@@ -2527,3 +2527,12 @@ TypeScript typecheck and focused lint PASS. Genuine HTTPS/PG18 BIA run
 actual diagnostic schema/correlation verified. Root cause remains unproven,
 not reproduced locally; no behavioral correction or exact-HEAD CI PASS claimed.
 A-S8-01/A-S1-06 remain PARTIAL; shared review and required CI remain gates.
+
+PR55 exact c918369 CI46239210971 retained one BIA failure: REVIEW completed200,
+then APPROVAL HTTP expected200/received503 at browser line163. Cause is still
+unproven. Follow-up diagnostics add strict operation-scoped admission/SQL reason
+codes and approval response observations, without new queries or altered
+assertions. Classifier/privacy14/14, typecheck/lint PASS; real focused run
+`23fca53bd4ba41e7a9d4a09a83a091aa` **2/2 PASS**, Maven0, unchanged source.
+The known held-admission scenario records REVIEW_SQL_TIMEOUT, while normal BIA
+records no resource failure. This is probe validation, not a fix for CI503.

@@ -145,13 +145,23 @@ class BiaReviewDiagnosticTests(unittest.TestCase):
     def test_review_emits_only_exact_bounded_schema_and_harness(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary);child, data = self.fixture(root)
-            harness = {'schema': 1, 'correlation': data['correlation'], 'setup': 'HOST_STARTED', 'browser': 'EXITED', 'exitCode': 1}
+            harness = {'schema': 1, 'correlation': data['correlation'], 'setup': 'HOST_STARTED', 'browser': 'EXITED', 'exitCode': 1,
+                       'resources': ['APPROVAL_READ_LOCK_BUSY']}
             (child / 'safe-core-harness.json').write_text(json.dumps(harness), encoding='utf-8')
             result = module.browser_failures(root)
             self.assertEqual(data, result['cases'][0]['review'])
             self.assertEqual(harness, result['cases'][0]['harness'])
             self.assertEqual(0, result['unavailable'])
             self.assertNotIn('private-token', json.dumps(result));self.assertNotIn('Bearer', json.dumps(result))
+
+    def test_resource_reasons_are_finite_and_reject_payloads(self):
+        for resources in (['Bearer private-token'], ['APPROVAL_SQL_password@example.invalid'], ['APPROVAL_READ_LOCK_BUSY'] * 9, 'APPROVAL_READ_LOCK_BUSY'):
+            with tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary);child, data = self.fixture(root)
+                harness = {'schema': 1, 'correlation': data['correlation'], 'setup': 'HOST_STARTED', 'browser': 'EXITED', 'exitCode': 1, 'resources': resources}
+                (child / 'safe-core-harness.json').write_text(json.dumps(harness), encoding='utf-8')
+                result = module.browser_failures(root);self.assertNotIn('harness', result['cases'][0]);self.assertGreater(result['unavailable'], 0)
+                self.assertNotIn('private-token', json.dumps(result));self.assertNotIn('example.invalid', json.dumps(result))
 
     def test_invalid_or_sensitive_review_values_fail_closed_without_losing_failure(self):
         mutations = [lambda d: d.update(secret='password@example.invalid'),

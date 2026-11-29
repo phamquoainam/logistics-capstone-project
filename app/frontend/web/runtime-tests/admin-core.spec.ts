@@ -8,8 +8,8 @@ if (!directory) throw new Error('OWNED_ADMIN_CORE_CONTEXT_REQUIRED');
 test('Customer submission through independent review activates real Organization and reconciles Dashboard Work and Audit', async ({ browser, page }, testInfo) => {
   page.setDefaultTimeout(15000);
   const mark = (stage: string) => writeFile(resolve(directory!, 'safe-core-stage.json'), JSON.stringify({ stage }));
-  type ReviewStep = 'REVIEW_LOGIN' | 'REVIEW_OPEN' | 'REVIEW_BEGIN' | 'REVIEW_DISCLOSE' | 'REVIEW_CHECKLIST' | 'REVIEW_COMPLETE' | 'REVIEW_REPLAY' | 'REVIEW_LOGOUT' | 'REVIEW_DONE';
-  type ReviewAssertion = 'NONE' | 'REVIEW_COMPLETE_HTTP' | 'REVIEW_HELD_HTTP' | 'REVIEW_REPLAY_HTTP';
+  type ReviewStep = 'REVIEW_LOGIN' | 'REVIEW_OPEN' | 'REVIEW_BEGIN' | 'REVIEW_DISCLOSE' | 'REVIEW_CHECKLIST' | 'REVIEW_COMPLETE' | 'REVIEW_REPLAY' | 'REVIEW_LOGOUT' | 'REVIEW_DONE' | 'APPROVAL_OPEN' | 'APPROVAL_STEPUP' | 'APPROVAL_COMMAND' | 'APPROVAL_DONE';
+  type ReviewAssertion = 'NONE' | 'REVIEW_COMPLETE_HTTP' | 'REVIEW_HELD_HTTP' | 'REVIEW_REPLAY_HTTP' | 'APPROVAL_STEPUP_HTTP' | 'APPROVAL_HTTP';
   const correlation = process.env.BIA_DIAGNOSTIC_REF;
   const reviewDiagnostic = { schema: 1, correlation: correlation && /^diag_[a-f0-9]{32}$/.test(correlation) ? correlation : 'diag_' + randomUUID().replaceAll('-', ''), step: 'REVIEW_LOGIN' as ReviewStep,
     assertion: 'NONE' as ReviewAssertion, expected: null as number | null, actual: null as number | null,
@@ -78,13 +78,14 @@ test('Customer submission through independent review activates real Organization
   const decisionContext = await browser.newContext({ baseURL: new URL(page.url()).origin }), reviewerContext = await browser.newContext({ baseURL: new URL(page.url()).origin });
   decisionContext.setDefaultTimeout(15000);reviewerContext.setDefaultTimeout(15000);
   // Diagnostic observation only: no extra requests, retries or altered outcomes.
-  reviewerContext.on('response', response => {
+  for (const context of [decisionContext, reviewerContext]) context.on('response', response => {
     if (!reviewStarted) return;
     const step = reviewDiagnostic.step, path = new URL(response.url()).pathname;
     const base = '/api/v1/admin/merchant-applications/' + application;
     const operation = path === base ? 'DETAIL' : path === base + '/revisions' ? 'REVISIONS'
       : path === base + '/review-data' ? 'DISCLOSE' : path === base + '/review' ? step === 'REVIEW_BEGIN' ? 'BEGIN' : 'REVIEW'
-        : path === '/api/v1/admin/merchant-governance/context' ? 'CONTEXT' : null;
+        : path === base + '/approval' ? 'APPROVAL' : path === '/api/v1/admin/governance-reauthentications' ? 'STEPUP'
+          : path === '/api/v1/admin/merchant-governance/context' ? 'CONTEXT' : null;
     if (!operation) return;
     const event = { step, operation, status: response.status(), code: 'NONE', state: 'UNKNOWN', version: null as number | null };
     const pending = response.json().then((body: unknown) => {
@@ -150,6 +151,7 @@ test('Customer submission through independent review activates real Organization
     await reviewer.getByRole('button', { name: 'Đăng xuất', exact: true }).click();await expect(reviewer).toHaveURL(/\/admin\/login$/);await reviewer.goto('about:blank');await login(decider, fixture.decider);
     reviewStep('REVIEW_DONE');
     await mark('APPROVAL');
+    reviewStep('APPROVAL_OPEN');
     if (fixture.businessIntake) await openApplication(decider);
     else await openWorkApplication(decider, 'MERCHANT_DECISION', 'APPROVE');
     await expect(decider.getByLabel('Quyết định', { exact: true })).toBeEnabled();
@@ -158,10 +160,11 @@ test('Customer submission through independent review activates real Organization
     await decider.getByLabel('Mật khẩu xác thực lại', { exact: true }).fill(fixture.password);
     const stepup = decider.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/admin/governance-reauthentications');
     const approved = decider.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/approval'));
-    await decider.getByRole('button', { name: 'Xác thực & phê duyệt hồ sơ', exact: true }).click();
-    expect((await stepup).status()).toBe(200);
-    expect((await approved).status()).toBe(200);
+    reviewStep('APPROVAL_STEPUP');await decider.getByRole('button', { name: 'Xác thực & phê duyệt hồ sơ', exact: true }).click();
+    const steppedUp = await stepup;reviewAssertion('APPROVAL_STEPUP_HTTP', 200, steppedUp.status());expect(steppedUp.status()).toBe(200);
+    reviewStep('APPROVAL_COMMAND');const approval = await approved;reviewAssertion('APPROVAL_HTTP', 200, approval.status());expect(approval.status()).toBe(200);
     await decider.waitForLoadState('networkidle');
+    reviewStep('APPROVAL_DONE');
     await mark('DASHBOARD');
     // The existing Admin acceptance keeps all its assertions. BIA reuses only
     // the canonical approval journey; it does not rerun unrelated Portal UX.

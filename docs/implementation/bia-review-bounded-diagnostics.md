@@ -69,3 +69,51 @@ mandatory CI before merging. Repository auto-merge was observed disabled; no
 setting or branch protection is changed. Only after a proven correction and
 valid integration should PR54 be synchronized and revalidated. Local PASS or
 producer publication is neither a correction nor consumer ACK.
+
+## Instrumented CI follow-up — c918369 / run46239210971
+
+Required PG18 job141271975924 failed one case (1346 PASS/one FAIL/five allowed
+skips): BIA at **APPROVAL**, `admin-core.spec.ts:163`, HTTP expected200/received503.
+Step-up assertion at162 passed. New metadata proves REVIEW completed200 at
+observed UNDER_REVIEW version10, contexts CLOSED and browser exit1. This is
+stronger evidence than the previous coarse REVIEW failure, not proof that every
+historical failure shared one cause. Source state at the failed approval response
+was not captured by the original reviewer-only observer.
+
+The read-admission code explicitly returns503 on failed population try-lock;
+the command boundary also maps SQL failures to503. Neither reason can be selected
+from HTTP503 alone. No blind retry, wait increase or runtime correction is made.
+
+The bounded follow-up observes both existing actor contexts through APPROVAL,
+records exact step-up/approval HTTP comparisons and includes fixed resource reason
+codes. The existing JDBC test proxy now observes ResultSet.getBoolean(1) only
+for the exact existing `SELECT pg_try_advisory_lock(?)` query. A false result is
+recorded as operation_READ_LOCK_BUSY; selected SQLSTATE classes map to closed
+CHECK/FK/UNIQUE/DENIED/DEADLOCK/TIMEOUT/OTHER codes. Request paths/SQL/identifiers
+are never emitted, no extra SQL is executed and return values/exceptions are
+unchanged. Reasons are scoped to APPROVAL/STEPUP/REVIEW/OTHER, deduplicated and
+bounded to8; the reducer accepts only that finite set. Legacy metadata remains
+readable. This tests the admission-versus-SQL hypothesis rather than changing
+production admission policy.
+
+Classifier/privacy tests14/14, typecheck and focused lint PASS. Original62/12
+assertion counts and timeout literals remain unchanged. The existing Admin Core
+held-admission503/replay scenario is used alongside BIA to validate the probe's
+causal signal under a controlled real PG18 condition; its original denial and
+same-key/body assertions are preserved.
+
+Fresh run `23fca53bd4ba41e7a9d4a09a83a091aa`: **2/2 PASS**, Maven0, no skips,
+sourceUnchanged=true; source-change manifest SHA256
+`e012eaeabcf2fb4b320fd4181122a5d249e9096a69735efb45216ea291857466`.
+Command uses the same focused runner with
+`IdentityGrantApplicationTests#biaRealHttpsCustomerApplicationToBusinessStation+adminCoreRealHttpsCustomerToIndependentActivation`.
+Both outputs passed schema/correlation validation, APPROVAL_DONE, HTTP200/200,
+contexts CLOSED. BIA recorded no resource reason; the existing intentionally held
+admission/replay case recorded REVIEW_SQL_TIMEOUT. This validates an actual SQL
+timeout signal under the controlled fixture condition, not a retrospective cause
+for the failed CI approval. Root cause of that approval503 remains unproven.
+
+A follow-up required CI execution is justified specifically to capture
+APPROVAL/STEPUP resource reason and safe response classification if503 recurs;
+the prior run proved the failed assertion but not its admission/SQL cause.
+Independent review remains requested; no behavioral correction or merge yet.

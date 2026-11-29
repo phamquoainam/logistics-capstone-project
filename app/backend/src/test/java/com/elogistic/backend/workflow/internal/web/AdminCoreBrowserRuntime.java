@@ -59,11 +59,28 @@ final class AdminCoreBrowserRuntime {
     private static String customerJwk()throws Exception{var g=KeyPairGenerator.getInstance("RSA");g.initialize(3072);var pair=g.generateKeyPair();return new com.nimbusds.jose.jwk.JWKSet(new com.nimbusds.jose.jwk.RSAKey.Builder((RSAPublicKey)pair.getPublic()).privateKey((RSAPrivateKey)pair.getPrivate()).keyID("customer-test").algorithm(com.nimbusds.jose.JWSAlgorithm.RS256).keyUse(com.nimbusds.jose.jwk.KeyUse.SIGNATURE).build()).toString(false);}
     /** Bounded SQLSTATE-only diagnostics: no SQL text, arguments, actor or private payload. */
     private static <T>T observe(T target,Class<T> contract,List<String> faults){
+        return observe(target,contract,faults,false);
+    }
+    private static <T>T observe(T target,Class<T> contract,List<String> faults,boolean populationProbe){
         Object proxy=java.lang.reflect.Proxy.newProxyInstance(contract.getClassLoader(),new Class<?>[]{contract},(object,method,args)->{
             if(method.getDeclaringClass()==Object.class)return switch(method.getName()){case "hashCode"->System.identityHashCode(object);case "equals"->object==args[0];default->"OwnedTestSqlResource[redacted]";};
-            try{Object result=method.invoke(target,args);if(result instanceof java.sql.Connection c)return observe(c,java.sql.Connection.class,faults);if(result instanceof java.sql.CallableStatement c)return observe(c,java.sql.CallableStatement.class,faults);if(result instanceof java.sql.PreparedStatement p)return observe(p,java.sql.PreparedStatement.class,faults);if(result instanceof java.sql.Statement s)return observe(s,java.sql.Statement.class,faults);return result;}
-            catch(java.lang.reflect.InvocationTargetException failure){Throwable cause=failure.getCause();if(cause instanceof java.sql.SQLException sql){var guard=java.util.regex.Pattern.compile("(?m)^ERROR: ([A-Z][A-Z0-9_]{3,100})$").matcher(Objects.toString(sql.getMessage(),""));String state=Objects.toString(sql.getSQLState(),"UNKNOWN");if(!state.matches("[A-Z0-9]{5}"))state="UNKNOWN";if(faults.size()<30)faults.add(state+":"+(guard.find()?guard.group(1):"SQL_FAILURE"));}throw cause;}
+            try{Object result=method.invoke(target,args);
+                if(populationProbe&&contract==java.sql.ResultSet.class&&method.getName().equals("getBoolean")&&args!=null&&args.length==1&&Integer.valueOf(1).equals(args[0])&&Boolean.FALSE.equals(result))resourceFailure(faults,"READ_LOCK_BUSY");
+                if(result instanceof java.sql.Connection c)return observe(c,java.sql.Connection.class,faults);
+                if(result instanceof java.sql.CallableStatement c)return observe(c,java.sql.CallableStatement.class,faults);
+                if(result instanceof java.sql.PreparedStatement p)return observe(p,java.sql.PreparedStatement.class,faults,method.getName().equals("prepareStatement")&&args!=null&&args.length>0&&"SELECT pg_try_advisory_lock(?)".equals(args[0]));
+                if(result instanceof java.sql.Statement s)return observe(s,java.sql.Statement.class,faults);
+                if(result instanceof java.sql.ResultSet r)return observe(r,java.sql.ResultSet.class,faults,populationProbe);
+                return result;}
+            catch(java.lang.reflect.InvocationTargetException failure){Throwable cause=failure.getCause();if(cause instanceof java.sql.SQLException sql){var guard=java.util.regex.Pattern.compile("(?m)^ERROR: ([A-Z][A-Z0-9_]{3,100})$").matcher(Objects.toString(sql.getMessage(),""));String state=Objects.toString(sql.getSQLState(),"UNKNOWN");if(!state.matches("[A-Z0-9]{5}"))state="UNKNOWN";
+                resourceFailure(faults,switch(state){case "23514"->"SQL_CHECK";case "23503"->"SQL_FK";case "23505"->"SQL_UNIQUE";case "42501"->"SQL_DENIED";case "40P01"->"SQL_DEADLOCK";case "55P03","57014"->"SQL_TIMEOUT";default->"SQL_OTHER";});
+                if(faults.size()<30)faults.add(state+":"+(guard.find()?guard.group(1):"SQL_FAILURE"));}throw cause;}
         });return contract.cast(proxy);
+    }
+    private static void resourceFailure(List<String> faults,String reason){
+        var attributes=org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();String operation="OTHER";
+        if(attributes instanceof org.springframework.web.context.request.ServletRequestAttributes request){String path=request.getRequest().getRequestURI();operation=path.endsWith("/approval")?"APPROVAL":path.endsWith("/governance-reauthentications")?"STEPUP":path.endsWith("/review")?"REVIEW":"OTHER";}
+        String code=operation+"_"+reason;if(faults.size()<30&&!faults.contains(code))faults.add(code);
     }
     static void run(DataSource source,String password,KeyPair pair,AdminOnboardingPostgresFixture onboarding,Map<String,Object> identities)throws Exception{run(source,password,pair,onboarding,identities,null);}
     static void runBusiness(DataSource source,String password,KeyPair pair,AdminOnboardingPostgresFixture onboarding,Map<String,Object> identities,PostgresTestcontainersSupport.Database db)throws Exception{run(source,password,pair,onboarding,identities,db);}
@@ -137,7 +154,7 @@ final class AdminCoreBrowserRuntime {
             var child=command.environment();child.keySet().removeIf(k->k.startsWith("PG_")||k.startsWith("IDENTITY_")||k.startsWith("CUSTOMER_")||k.startsWith("AWS_")||k.startsWith("SMTP_")||k.startsWith("GMAIL_")||Set.of("GITHUB_TOKEN","ACTIONS_RUNTIME_TOKEN","ACTIONS_ID_TOKEN_REQUEST_TOKEN").contains(k));
             child.put("S003_BROWSER_ORIGIN",origin);child.put("S003_BROWSER_CERT",dir.resolve("server-cert.pem").toString());child.put("S003_BROWSER_SPKI",pin);child.put("S003_BROWSER_PRIVATE_DIRECTORY",dir.toString());child.put("NODE_EXTRA_CA_CERTS",dir.resolve("server-cert.pem").toString());child.put("C04_SAFE_REPORT",dir.resolve("safe-browser-results.json").toString());
             String diagnosticRef="diag_"+UUID.randomUUID().toString().replace("-","");child.put("BIA_DIAGNOSTIC_REF",diagnosticRef);
-            var process=command.start();try{boolean exited=process.waitFor(180,TimeUnit.SECONDS);harnessDiagnostic(dir,diagnosticRef,exited,exited?process.exitValue():null);assertTrue(exited,()->"ADMIN_CORE_BROWSER_TIMEOUT BIA_SAFE_STAGE_"+safeStage(dir));assertEquals(0,process.exitValue(),()->"ADMIN_CORE_BROWSER_RUNTIME_FAILED BIA_SAFE_STAGE_"+safeStage(dir));}finally{if(process.isAlive()){process.toHandle().descendants().forEach(ProcessHandle::destroyForcibly);process.destroyForcibly();}}
+            var process=command.start();try{boolean exited=process.waitFor(180,TimeUnit.SECONDS);harnessDiagnostic(dir,diagnosticRef,exited,exited?process.exitValue():null,sqlFaults);assertTrue(exited,()->"ADMIN_CORE_BROWSER_TIMEOUT BIA_SAFE_STAGE_"+safeStage(dir));assertEquals(0,process.exitValue(),()->"ADMIN_CORE_BROWSER_RUNTIME_FAILED BIA_SAFE_STAGE_"+safeStage(dir));}finally{if(process.isAlive()){process.toHandle().descendants().forEach(ProcessHandle::destroyForcibly);process.destroyForcibly();}}
             var result=JsonMapper.builder().build().readTree(Files.readString(dir.resolve("safe-browser-results.json")));assertEquals("passed",result.get("status").asString());assertEquals(1,result.get("passed").asInt());assertEquals(0,result.get("failed").asInt());
             if(db!=null)try(var pdf=org.apache.pdfbox.Loader.loadPDF(dir.resolve("bia-labels.pdf").toFile())){
                 assertEquals(2,pdf.getNumberOfPages(),"BIA_SAFE_CHECK_LABEL_PAGES");String text=new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);assertTrue(text.contains("UNPAID"),"BIA_SAFE_CHECK_LABEL_UNPAID");assertTrue(text.contains("LOCAL/TEST SIMULATION"),"BIA_SAFE_CHECK_LABEL_SIMULATION");
@@ -149,10 +166,11 @@ final class AdminCoreBrowserRuntime {
         }
     }
     /** Fixed metadata only; diagnostic I/O must never replace the original test outcome. */
-    private static void harnessDiagnostic(Path directory,String reference,boolean exited,Integer exitCode){
+    private static void harnessDiagnostic(Path directory,String reference,boolean exited,Integer exitCode,List<String> faults){
         try{
             var facts=new LinkedHashMap<String,Object>();facts.put("schema",1);facts.put("correlation",reference);
             facts.put("setup","HOST_STARTED");facts.put("browser",exited?"EXITED":"TIMED_OUT");facts.put("exitCode",exitCode);
+            facts.put("resources",faults.stream().filter(code->code.matches("(APPROVAL|STEPUP|REVIEW|OTHER)_(READ_LOCK_BUSY|SQL_CHECK|SQL_FK|SQL_UNIQUE|SQL_DENIED|SQL_DEADLOCK|SQL_TIMEOUT|SQL_OTHER)")).distinct().limit(8).toList());
             Files.writeString(directory.resolve("safe-core-harness.json"),JsonMapper.builder().build().writeValueAsString(facts),StandardCharsets.UTF_8);
         }catch(java.io.IOException unavailable){/* The safe reducer reports absent evidence; assertions remain authoritative. */}
     }
