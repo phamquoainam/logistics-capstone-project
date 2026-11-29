@@ -136,7 +136,8 @@ final class AdminCoreBrowserRuntime {
             if(System.getenv("NODE_OPTIONS")!=null&&!System.getenv("NODE_OPTIONS").isBlank())throw new IllegalStateException("UNTRUSTED_NODE_OPTIONS");
             var child=command.environment();child.keySet().removeIf(k->k.startsWith("PG_")||k.startsWith("IDENTITY_")||k.startsWith("CUSTOMER_")||k.startsWith("AWS_")||k.startsWith("SMTP_")||k.startsWith("GMAIL_")||Set.of("GITHUB_TOKEN","ACTIONS_RUNTIME_TOKEN","ACTIONS_ID_TOKEN_REQUEST_TOKEN").contains(k));
             child.put("S003_BROWSER_ORIGIN",origin);child.put("S003_BROWSER_CERT",dir.resolve("server-cert.pem").toString());child.put("S003_BROWSER_SPKI",pin);child.put("S003_BROWSER_PRIVATE_DIRECTORY",dir.toString());child.put("NODE_EXTRA_CA_CERTS",dir.resolve("server-cert.pem").toString());child.put("C04_SAFE_REPORT",dir.resolve("safe-browser-results.json").toString());
-            var process=command.start();try{assertTrue(process.waitFor(180,TimeUnit.SECONDS),()->"ADMIN_CORE_BROWSER_TIMEOUT BIA_SAFE_STAGE_"+safeStage(dir));assertEquals(0,process.exitValue(),()->"ADMIN_CORE_BROWSER_RUNTIME_FAILED BIA_SAFE_STAGE_"+safeStage(dir));}finally{if(process.isAlive()){process.toHandle().descendants().forEach(ProcessHandle::destroyForcibly);process.destroyForcibly();}}
+            String diagnosticRef="diag_"+UUID.randomUUID().toString().replace("-","");child.put("BIA_DIAGNOSTIC_REF",diagnosticRef);
+            var process=command.start();try{boolean exited=process.waitFor(180,TimeUnit.SECONDS);harnessDiagnostic(dir,diagnosticRef,exited,exited?process.exitValue():null);assertTrue(exited,()->"ADMIN_CORE_BROWSER_TIMEOUT BIA_SAFE_STAGE_"+safeStage(dir));assertEquals(0,process.exitValue(),()->"ADMIN_CORE_BROWSER_RUNTIME_FAILED BIA_SAFE_STAGE_"+safeStage(dir));}finally{if(process.isAlive()){process.toHandle().descendants().forEach(ProcessHandle::destroyForcibly);process.destroyForcibly();}}
             var result=JsonMapper.builder().build().readTree(Files.readString(dir.resolve("safe-browser-results.json")));assertEquals("passed",result.get("status").asString());assertEquals(1,result.get("passed").asInt());assertEquals(0,result.get("failed").asInt());
             if(db!=null)try(var pdf=org.apache.pdfbox.Loader.loadPDF(dir.resolve("bia-labels.pdf").toFile())){
                 assertEquals(2,pdf.getNumberOfPages(),"BIA_SAFE_CHECK_LABEL_PAGES");String text=new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);assertTrue(text.contains("UNPAID"),"BIA_SAFE_CHECK_LABEL_UNPAID");assertTrue(text.contains("LOCAL/TEST SIMULATION"),"BIA_SAFE_CHECK_LABEL_SIMULATION");
@@ -146,6 +147,14 @@ final class AdminCoreBrowserRuntime {
             assertEquals(db==null?2:3,smtp.messages().size(),"BIA_SAFE_CHECK_SMTP_MESSAGES");assertTrue(scanner.requests.get()>=2,"BIA_SAFE_CHECK_SCANNER_REQUESTS");
         }finally{var held=heldAdmission.getAndSet(null);if(held!=null)held.close();Files.writeString(dir.resolve("safe-sql-faults.json"),JsonMapper.builder().build().writeValueAsString(sqlFaults),StandardCharsets.UTF_8);inbox.stop(0);executor.shutdownNow();}
         }
+    }
+    /** Fixed metadata only; diagnostic I/O must never replace the original test outcome. */
+    private static void harnessDiagnostic(Path directory,String reference,boolean exited,Integer exitCode){
+        try{
+            var facts=new LinkedHashMap<String,Object>();facts.put("schema",1);facts.put("correlation",reference);
+            facts.put("setup","HOST_STARTED");facts.put("browser",exited?"EXITED":"TIMED_OUT");facts.put("exitCode",exitCode);
+            Files.writeString(directory.resolve("safe-core-harness.json"),JsonMapper.builder().build().writeValueAsString(facts),StandardCharsets.UTF_8);
+        }catch(java.io.IOException unavailable){/* The safe reducer reports absent evidence; assertions remain authoritative. */}
     }
     private static String safeStage(Path directory){
         try{

@@ -66,6 +66,38 @@ _BROWSER_SOURCES = {
     'Customer submission through independent review activates real Organization and reconciles Dashboard Work and Audit': ('CORE', 'admin-core.spec.ts'),
 }
 
+REVIEW_STEPS = frozenset(('REVIEW_LOGIN', 'REVIEW_OPEN', 'REVIEW_BEGIN', 'REVIEW_DISCLOSE',
+    'REVIEW_CHECKLIST', 'REVIEW_COMPLETE', 'REVIEW_REPLAY', 'REVIEW_LOGOUT', 'REVIEW_DONE'))
+REVIEW_OPERATIONS = frozenset(('CONTEXT', 'DETAIL', 'REVISIONS', 'BEGIN', 'DISCLOSE', 'REVIEW', 'SESSION'))
+REVIEW_CODES = frozenset(('NONE', 'OTHER', 'SERVICE_UNAVAILABLE', 'ACCESS_DENIED', 'STATE_CONFLICT',
+    'PRECONDITION_STALE', 'SESSION_INVALID', 'RESPONSE_INVALID', 'RESOURCE_NOT_FOUND'))
+REVIEW_STATES = frozenset(('UNKNOWN', 'SUBMITTED', 'UNDER_REVIEW', 'NEEDS_INFORMATION', 'APPROVED', 'REJECTED', 'WITHDRAWN'))
+
+
+def review_diagnostic(value):
+    """Exact finite schema. Never derive public values from private error strings."""
+    def require(condition):
+        if not condition:
+            raise ValueError('UNAVAILABLE')
+    def http(value):
+        return value is None or type(value) is int and 100 <= value <= 599
+    require(isinstance(value, dict) and set(value) == {'schema', 'correlation', 'step', 'assertion', 'expected', 'actual', 'cleanup', 'events'})
+    require(type(value['schema']) is int and value['schema'] == 1)
+    require(isinstance(value['correlation'], str) and re.fullmatch(r'diag_[a-f0-9]{32}', value['correlation']) is not None)
+    require(value['step'] in REVIEW_STEPS and value['cleanup'] in ('NOT_STARTED', 'CLOSED', 'CLOSE_FAILED'))
+    require(value['assertion'] in ('NONE', 'REVIEW_COMPLETE_HTTP', 'REVIEW_HELD_HTTP', 'REVIEW_REPLAY_HTTP'))
+    require(http(value['expected']) and http(value['actual']))
+    require((value['assertion'] == 'NONE') == (value['expected'] is None and value['actual'] is None))
+    require(isinstance(value['events'], list) and len(value['events']) <= 16)
+    for event in value['events']:
+        require(isinstance(event, dict) and set(event) == {'step', 'operation', 'status', 'code', 'state', 'version'})
+        require(event['step'] in REVIEW_STEPS and event['operation'] in REVIEW_OPERATIONS)
+        require(type(event['status']) is int and http(event['status']) and event['code'] in REVIEW_CODES and event['state'] in REVIEW_STATES)
+        require(event['version'] is None or type(event['version']) is int and 0 < event['version'] <= 1000000)
+        require(event['state'] != 'UNKNOWN' or event['version'] is None)
+    # JSON primitives only, reconstructed after strict validation.
+    return {key: value[key] for key in ('schema', 'correlation', 'step', 'assertion', 'expected', 'actual', 'cleanup', 'events')}
+
 
 def browser_failures(directory):
     """Reduce private diagnostics to fixed labels, bounded source lines and HTTP codes.
@@ -121,6 +153,21 @@ def browser_failures(directory):
                         codes[label.lower()] = next(iter(values))
                 if len(codes) == 2:
                     entry['httpComparison'] = codes
+                if source == 'CORE' and (child / 'safe-core-review.json').exists():
+                    try:
+                        entry['review'] = review_diagnostic(read(child / 'safe-core-review.json', 8192))
+                        if (child / 'safe-core-harness.json').exists():
+                            harness = read(child / 'safe-core-harness.json', 1024)
+                            if (not isinstance(harness, dict) or set(harness) != {'schema', 'correlation', 'setup', 'browser', 'exitCode'}
+                                or type(harness['schema']) is not int or harness['schema'] != 1
+                                or harness['correlation'] != entry['review']['correlation'] or harness['setup'] != 'HOST_STARTED'
+                                or harness['browser'] not in ('EXITED', 'TIMED_OUT')
+                                or not (harness['exitCode'] is None if harness['browser'] == 'TIMED_OUT' else type(harness['exitCode']) is int and 0 <= harness['exitCode'] <= 255)):
+                                raise ValueError('UNAVAILABLE')
+                            entry['harness'] = harness
+                    except (OSError, ValueError, KeyError, TypeError):
+                        entry.pop('review', None);entry.pop('harness', None)
+                        result['unavailable'] += 1
                 if len(result['cases']) < 20:
                     result['cases'].append(entry)
         except (OSError, ValueError, KeyError, TypeError):

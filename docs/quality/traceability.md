@@ -2514,3 +2514,16 @@ selector remained. Shared Core/BIA test now follows real SPA navigation and
 checks canonical reviewer availability explicitly. Focused08aa954c under2 CPU
 2/2 PASS; typecheck/lint PASS. No production source/migration/authority change;
 exact-head full CI and merge still required.
+
+## BIA REVIEW diagnostics — Nam T1 fast-track, 29/11/2026
+
+Explicit Owner instruction assigns Nam the four-file diagnostics CODE_WRITER;
+independent review remains required. See [bounded scope and evidence](../implementation/bia-review-bounded-diagnostics.md).
+Fixed REVIEW substeps, strict allowlisted metadata and test-only correlation
+are diagnostic only; sanitizer/acceptance, all assertions/timeouts, production
+source and historical migrations remain unchanged. Schema/privacy13/13,
+TypeScript typecheck and focused lint PASS. Genuine HTTPS/PG18 BIA run
+`4674994a6fee49f6a70759e5414d9f36` **1/1 PASS**, Maven0, source unchanged;
+actual diagnostic schema/correlation verified. Root cause remains unproven,
+not reproduced locally; no behavioral correction or exact-HEAD CI PASS claimed.
+A-S8-01/A-S1-06 remain PARTIAL; shared review and required CI remain gates.
