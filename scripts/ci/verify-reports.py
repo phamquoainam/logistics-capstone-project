@@ -653,6 +653,85 @@ for _name, _methods in ADMIN_P0_UNIT_REQUIRED.items():
         REQUIRED.setdefault(_name, []).extend(_methods)
 REQUIRED[IDENTITY_GRANTS][12:12] = ADMIN_P0_PG_REQUIRED
 
+IAM_ONBOARDING_PG_REQUIRED = ['iamOnboardingProvisionResendActivationAndDelivery', 'iamOnboardingRealHttpsBrowserLifecycle']
+REQUIRED[IDENTITY_GRANTS][0:0] = IAM_ONBOARDING_PG_REQUIRED
+IAM_ONBOARDING_UNIT_REQUIRED = {
+    BASE + 'identity.internal.web.IamInvitationHttpTests': '''provisionUsesCurrentSessionAndAccepted201ResourceHeaders
+authorityDenialPrecedesProvisionBodyValidation unknownFieldsDuplicateJsonAndCallerSuppliedIdentityAreRejected
+unauthorizedTargetHidesPreconditionsAndDoesNotReserveQuota resendRequiresStrongVersionAndOriginalOperationKey
+activationUsesEnvelopeLocatorSecretAndPreauthWithoutSessionIssuance legacyAndMalformedTokensNeverReachApplicationOrLimiter
+crossPurposeCookiesAndOriginCannotActivate csrfFailureIsRejectedBeforeSecretConsumption
+quotaAndStorageFailureNeverClaimActivationOrLeakDiagnostics unavailableDefaultOffSurfaceDoesNotPerformAnyCommand
+validBearerGuardOwnsAdministrationAdmissionAndRequestPrivacyHeaders'''.split(),
+    BASE + 'identity.internal.infrastructure.IamInvitationJobsTests': '''envelopeRejectsLegacyNonCanonicalAndZeroSelectorsAndNeverPrintsSecret
+maintenanceRunsWithoutSenderIsBoundedAndStaleHealthDeniesIssuance unavailablePhysicalBindingPreventsPurgeAndSending
+providerOutcomesCloseOwnedDeliveryBeforeAcknowledgingTheExactLease providerExceptionClosesDeliveryAndLeavesLeaseUnacknowledged
+lostAcknowledgementNeverResendsInsideTheSameAttempt blockedProviderCannotStarveMaintenanceAndRevokedBindingStopsIssuance'''.split(),
+    BASE + 'identity.internal.IamOnboardingConfigurationTests': '''defaultOffAndNoDeliveryWithoutOnboarding
+exactFlagsAndLocalTestProfilesFailClosed environmentAndForwardedTrustCannotBeLabelsForProduction'''.split(),
+}
+REQUIRED.update(IAM_ONBOARDING_UNIT_REQUIRED)
+
+STAFF_DIRECTORY_PG_REQUIRED = ['staffDirectoryScopeMaskAuditAndRollback', 'staffDirectoryGenuineHttpsLifecycle']
+REQUIRED[IDENTITY_GRANTS][2:2] = STAFF_DIRECTORY_PG_REQUIRED
+STAFF_DIRECTORY_UNIT_REQUIRED = {
+    BASE + 'identity.internal.application.StaffDirectoryTests': '''ownerPausedListNeverReadsOrAuditsTheProjection
+detailUsesExactTargetAndNeverUsesIamTargetMutationAuthority missingIamOrRealmDeniesBeforeReadingStaff
+bindingLossAndAuditFailureDoNotReturnAStaffResponse expiryAfterProjectionRejectsAndInputBoundsDoNotReadTheSource'''.split(),
+    BASE + 'identity.internal.web.StaffDirectoryHttpTests': '''closedQueryValidationFollowsCurrentAuthorityAndPreventsExecution
+currentQueriesProduceExactMaskedJsonAndPrivacyHeaders unknownOrForeignDetailIsGenericAndUnavailableDoesNotBecomeEmptySuccess'''.split(),
+    BASE + 'identity.internal.StaffDirectoryConfigurationTests': '''defaultOffAndExactFlagAreRequired
+onlyIsolatedLocalTestProfilesAreAdmitted missingEnvironmentSandboxOrForwardedTrustFailsClosed'''.split(),
+}
+REQUIRED.update(STAFF_DIRECTORY_UNIT_REQUIRED)
+DOCKER_PREVIEW_UNIT_REQUIRED = {
+    BASE + 'testsupport.DockerIamLocalRuntimeTests': ['modeIsExplicitAndCannotConvertAnExistingPreview'],
+}
+REQUIRED.update(DOCKER_PREVIEW_UNIT_REQUIRED)
+SECURITY_EVENTS_PG_REQUIRED = ['securityEventsOwnHistoryScopePaginationReplayAndRollback']
+REQUIRED[IDENTITY_GRANTS][4:4] = SECURITY_EVENTS_PG_REQUIRED
+SECURITY_EVENTS_UNIT_REQUIRED = {
+    BASE + 'identity.internal.application.SecurityEventsTests': '''cursorBindsSubjectRealmWindowTypeAndUnsignedUuidTieOrdering
+currentAuthorityPrecedesProjectionAndInputValidation invalidCanonicalTimeRangeLimitsAndTypesNeverReadTheSource
+outOfWindowUnknownTypeDuplicateAndNonDescendingRowsFailClosed auditFailureAndBindingLossCannotReturnAResult
+finalSessionExpiryRejectsTheReadAfterAudit'''.split(),
+    BASE + 'identity.internal.web.SecurityEventsHttpTests': '''authorityPrecedesUnknownDuplicateQueryAndBodyValidation
+closedResponseAndPrivacyHeadersRetainCoverageWithoutHealthClaims failureCodesStaySafeAndNeverBecomeEmptySuccess'''.split(),
+    BASE + 'identity.internal.SecurityEventsConfigurationTests': '''defaultOffExactFlagAndIsolatedProfilesAreRequired
+missingPhysicalEnvironmentTlsOrSandboxConfigurationFailsClosed'''.split(),
+}
+REQUIRED.update(SECURITY_EVENTS_UNIT_REQUIRED)
+
+IAM_OPERATIONS_PG_REQUIRED = ['iamOperationsScopeTransportAuditAndRollback', 'iamOperationsReadTimeoutFailsClosedAndRecovers', 'iamOperationsConcurrentReaderRevocationIsSerialized']
+REQUIRED[IDENTITY_GRANTS][5:5] = IAM_OPERATIONS_PG_REQUIRED
+IAM_OPERATIONS_UNIT_REQUIRED = {
+    BASE + 'identity.internal.application.IamOperationsTests': '''authorizedNullAndEmptyEachAppendExactlyOneAccountTargetReadAudit
+missingAuthoritySelfAndExcludedTargetNeverReadMetadataOrEvents malformedTimesFiltersAndCursorNeverQueryEvents
+keysetPreservesUnsignedUuidOrderingAndBindsEveryDimension malformedStoredDeliveryAndForeignUnsortedEventsFailBeforeReadAudit
+auditFaultBindingLossAndFinalExpiryCannotPublishResult'''.split(),
+    BASE + 'identity.internal.web.IamOperationsHttpTests': '''admissionAndTargetAuthorityPrecedeClosedQueryAndBodyValidation
+exactDeliveryAndEventDtosHavePrivateHeadersAndCanonicalTimes sourceAndAuthorizationErrorsStaySafeAndDoNotBecomeSuccessfulEmpty'''.split(),
+    BASE + 'identity.internal.IamOperationsConfigurationTests': ['independentDefaultOffAndIsolatedLocalTestRequirements'],
+}
+REQUIRED.update(IAM_OPERATIONS_UNIT_REQUIRED)
+
+CONFIGURATION_READ_PG_REQUIRED = ['adminConfigurationScopeSnapshotBindingAndNoWrites', 'adminConfigurationFinalExpirySourceFailureAndClockBack', 'adminConfigurationTimeoutRecoveryAndConcurrentRevocation']
+REQUIRED[IDENTITY_GRANTS][8:8] = CONFIGURATION_READ_PG_REQUIRED
+CONFIGURATION_READ_UNIT_REQUIRED = {
+    BASE + 'platform.internal.infrastructure.StartupConfigurationFactsTests': '''defaultsOffAndNotReadyNeverReturnFalseSuccess
+snapshotIsAllowlistedImmutableAndCapturedOnce malformedOptionalFlagMakesWholeSourceUnavailableWithoutRewritingOwner
+isolationAndCanonicalOptInAreMandatory sourceChecksCurrentAuthorityBeforeExistenceAndAfterRead environmentMismatchIsUnavailable'''.split(),
+    BASE + 'workflow.internal.web.AdminConfigurationHttpTests': '''closedResponseAndSafeHeadersMatchReviewedWire
+queryAndBodyRejectedBeforeSourceAfterAuthority invalidSessionAndFinalRevocationNeverPublishSnapshot
+unavailableInvalidMetadataAndFutureSnapshotAre503NotEmpty noWriteHandlerExists customerAudienceCannotEnterConfigurationAdmission'''.split(),
+}
+REQUIRED.update(CONFIGURATION_READ_UNIT_REQUIRED)
+
+ADMIN_NOTIFICATIONS_PG_REQUIRED = ['adminNotificationsCurrentEventReplayReassignmentAndReadPurity', 'adminNotificationsOtherReviewerAuthorityDisabledAndRevokedScope', 'adminNotificationsConcurrentReassignmentFailsWithoutMixedPage', 'adminNotificationsSourceTimeoutRecoversAndExpiredScopeDenies', 'adminNotificationsOldRevisionDisappearsAfterRealResubmission']
+REQUIRED[IDENTITY_GRANTS][8:8] = ADMIN_NOTIFICATIONS_PG_REQUIRED
+ADMIN_NOTIFICATIONS_UNIT_REQUIRED = {'com.elogistic.backend.notifications.internal.application.CurrentAdminWorkNotificationsTests': ['projectsRealEventWithClosedCoverageAndCanonicalLink', 'admissionPrecedesMalformedInput', 'strictWindowAndCanonicalPageRejectBeforeSource', 'emptyAuthorizedProjectionHasNoUnreadOrHistoricalClaim', 'invalidSourceOrderingIdentityBoundsOrDuplicatesFailClosed', 'postgresUnsignedUuidTiesRemainDescending'], 'com.elogistic.backend.workflow.internal.web.AdminWorkNotificationsHttpTests': ['closedWireAndRequestIdHeaders', 'unknownDuplicateQueryAndBodiesRejectBeforeSource', 'authorityPrecedesQueryAndBodyValidation', 'boundedErrorsNeverLeakRowsOrDetails', 'routeHasNoWriteHandler'], 'com.elogistic.backend.identity.internal.AdminWorkFeedBindingTests': ['defaultOffAndConditionalBindingDoesNotEnableOtherFeatures', 'canonicalLocalTestCompositionAllowsOnlyDirectTls', 'productionDemoMigrationWrongRealmAndMissingProfilesFailStartup']}
+REQUIRED.update(ADMIN_NOTIFICATIONS_UNIT_REQUIRED)
+
 
 def expected_suites(mode):
     return {k: v for k, v in REQUIRED.items()

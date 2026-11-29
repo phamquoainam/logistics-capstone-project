@@ -1,0 +1,526 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PROPOSED Local Test Staff Directory D4",
+    "version": "0.1.0-proposed",
+    "description": "Review artifact only. No endpoint, permission expansion or runtime activation is approved by this file. Source: ADM-12 paragraphs 0469-0493. Limited to existing dedicated SUPPORT identities; not a workforce/employment register."
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "x-review-status": "PROPOSED_NOT_IMPLEMENTED",
+  "x-runtime-default-off": "identity.staff-directory.enabled",
+  "x-source-scope": "Registered SUPPORT principals in matching physically bound LOCAL/TEST Admin and Staff environments; existing current exact SYSTEM IAM admission.",
+  "x-no-new-migration": true,
+  "paths": {
+    "/admin/staff": {
+      "get": {
+        "operationId": "listLocalSupportStaffDirectory",
+        "summary": "PROPOSED masked Staff directory",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "not": {
+                "const": "00000000-0000-0000-0000-000000000000"
+              }
+            },
+            "description": "Exclusive account UUID keyset cursor from nextCursor; authorization reapplied on every read."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized, masked projection of registered SUPPORT Staff only.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffDirectoryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Reuse existing Identity error shape and codes.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/openapi/identity-access.yaml#/components/schemas/listIdentityAccountsError400"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Reuse existing Identity error shape and codes.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/openapi/identity-access.yaml#/components/schemas/listIdentityAccountsError401"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Reuse existing Identity error shape and codes.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/openapi/identity-access.yaml#/components/schemas/listIdentityAccountsError403"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Disabled, missing physical binding, audit or storage unavailable; fail closed with SERVICE_UNAVAILABLE.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/openapi/identity-access.yaml#/components/schemas/provisionIdentityAccountError503"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/staff/{accountId}": {
+      "get": {
+        "operationId": "getLocalSupportStaffDirectoryEntry",
+        "summary": "PROPOSED masked Staff identity detail",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "not": {
+                "const": "00000000-0000-0000-0000-000000000000"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized, masked projection of registered SUPPORT Staff only.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffDirectoryDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Reuse existing Identity error shape and codes.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/openapi/identity-access.yaml#/components/schemas/listIdentityAccountsError400"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Reuse existing Identity error shape and codes.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/openapi/identity-access.yaml#/components/schemas/listIdentityAccountsError401"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Reuse existing Identity error shape and codes.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/openapi/identity-access.yaml#/components/schemas/listIdentityAccountsError403"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ACCOUNT_NOT_ACCESSIBLE for unknown or out-of-scope principal.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/openapi/identity-access.yaml#/components/schemas/getIdentityAccountError404"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Disabled, missing physical binding, audit or storage unavailable; fail closed with SERVICE_UNAVAILABLE.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../../contracts/openapi/identity-access.yaml#/components/schemas/provisionIdentityAccountError503"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Existing current SYSTEM session; exact IAM grant and current physical bindings also required. No STAFF or Customer token."
+      }
+    },
+    "schemas": {
+      "StaffDirectoryItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "username",
+          "displayName",
+          "emailMasked",
+          "accountStatus",
+          "emailVerified",
+          "principalState",
+          "accountVersion",
+          "principalVersion"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "not": {
+              "const": "00000000-0000-0000-0000-000000000000"
+            }
+          },
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "emailMasked": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 258,
+            "description": "First character plus ••• plus domain, computed by backend. Never a full contact."
+          },
+          "accountStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING_ACTIVATION",
+              "ACTIVE",
+              "DISABLED"
+            ]
+          },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "principalState": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "ACTIVE",
+              "CANCELLED"
+            ]
+          },
+          "accountVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "principalVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        }
+      },
+      "StaffDirectorySources": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "employment",
+          "unitAssignments",
+          "accountSecurity"
+        ],
+        "properties": {
+          "employment": {
+            "type": "string",
+            "const": "SOURCE_NOT_IMPLEMENTED"
+          },
+          "unitAssignments": {
+            "type": "string",
+            "const": "SOURCE_NOT_IMPLEMENTED"
+          },
+          "accountSecurity": {
+            "type": "string",
+            "const": "SOURCE_NOT_IMPLEMENTED"
+          }
+        }
+      },
+      "StaffDirectoryPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "nextCursor",
+          "sources"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/StaffDirectoryItem"
+            }
+          },
+          "nextCursor": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "not": {
+                  "const": "00000000-0000-0000-0000-000000000000"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sources": {
+            "$ref": "#/components/schemas/StaffDirectorySources"
+          }
+        }
+      },
+      "StaffDirectoryDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "item",
+          "sources"
+        ],
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/StaffDirectoryItem"
+          },
+          "sources": {
+            "$ref": "#/components/schemas/StaffDirectorySources"
+          }
+        }
+      }
+    }
+  }
+}

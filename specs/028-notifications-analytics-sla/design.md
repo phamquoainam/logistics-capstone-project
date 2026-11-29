@@ -210,3 +210,14 @@ Trace REQ-AB-NOTIFICATIONS. Personal/Merchant inbox; verified Recipient channel;
 ## DES-AB-PORTAL-SHELL
 
 Trace REQ-AB-PORTAL-SHELL. Shared customer/Merchant shell; BE/application: Persistent sidebar/topbar/breadcrumb/context; responsive and keyboard; menu capability/spec/delivery status mapping; actual backend gates. Data DML giữ domain owner theo từng BC và cross-module contract, không duplicate master/projection authority. Contract result/errors/paging/version/key/permission reviewed before implement; wire/DB names not invented. Tests assert Each visible interactive action calls supported API or deliberate disabled availability explanation; no mock-only dashboards; no privileged menu by role label alone; current guard và failure/replay/recovery, no mock-only success.
+
+## Approved D9 current-assignee projection
+
+[ADR-0025](../../docs/architecture/decisions/ADR-0025-current-assignee-admin-notifications.md)
+composes Merchant current assignment/event facts through public ports, with
+Notifications owning its DTO and Workflow bridging the module boundary. This is
+not the Customer email outbox or a durable notification inbox. Existing Identity
+admissions own current authority/referenced subjects; no independent authorization
+engine or cross-role permission union. Default-off physical Local/Test startup
+checks and bounded source failures are mandatory. [Evidence](../../docs/implementation/admin-work-notifications.evidence.md)
+closes only this approved decomposition, leaving canonical inbox/KPI/SLA obligations open.

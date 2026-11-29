@@ -1,0 +1,18 @@
+# Use with iam-local.yaml and a NEW project only; mode must match persisted state.
+services:
+  secrets:
+    image: argopost-staff-preview:local
+    environment:
+      ARGOPOST_STAFF_PREVIEW: "true"
+  setup:
+    image: argopost-staff-preview:local
+    environment:
+      ARGOPOST_STAFF_PREVIEW: "true"
+  app:
+    image: argopost-staff-preview:local
+    environment:
+      ARGOPOST_STAFF_PREVIEW: "true"
+  operator:
+    image: argopost-staff-preview:local
+    environment:
+      ARGOPOST_STAFF_PREVIEW: "true"

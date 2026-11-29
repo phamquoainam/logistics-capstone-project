@@ -1,0 +1,14 @@
+.git
+.demo
+**/node_modules
+**/target
+**/dist
+**/dist-customer
+**/.env
+**/.env.*
+**/*.p12
+**/*.pem
+**/*.key
+**/test-results
+**/playwright-report
+**/__pycache__

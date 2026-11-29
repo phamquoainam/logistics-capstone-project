@@ -1,5 +1,19 @@
 # Production Identity contract — reconstructed candidate
 
+Latest bounded amendment2026-11-26: Owner requested continuation of menu6,
+closing the invitation503 contract and genuine HTTPS lifecycle.
+[ADR-0020](../../docs/architecture/decisions/ADR-0020-iam-invitation-unavailable-contract.md)
+adds only SERVICE_UNAVAILABLE503 to provisionIdentityAccount,
+resendIdentityInvitation and acceptIdentityInvitation, with existing Error/no-store/
+request-id shapes. Current SHA256
+`499b9134871b38250e8056096dc9415c8b6b522531484325c9d3922846335171`:
+550 contract checks and52 mutation controls PASS. Exact semantic comparison against
+HEAD confirms no other API/schema/policy changes after removing those three error
+responses/components. Real HTTPS/PG/SMTP browser evidence is in
+[menu6 implementation](../../docs/implementation/admin-personnel-security-v1.md).
+Historical technical acceptance below remains evidence for its exact old digest,
+not a new full-feature/CI/production acceptance claim.
+
 Current technical acceptance (2026-10-21): T-002-02 DONE under OWNER_T_002_02_FINAL_VERIFICATION_APPROVAL. The final review corrected logout/recovery and verified the exact contract SHA-256 acf92380c325698a1370a2ade6accff82bb338c4524f6328a9613d3e4b7b6128 with512 contract checks and strict Redocly2.64.0 on Linux: exit0,0 errors/0 warnings/0 ignored. Earlier candidate/review-pending wording below records reconstruction context; it is superseded for this exact technical contract revision. No backend/API or production acceptance is implied. [Final evidence and T-002-03 handoff](../../docs/implementation/t-002-02-identity-contract-evidence.md#t-002-02-final-review-and-acceptance-2026-10-21).
 
 This is a fresh T-002-02 candidate under [ADR-0009](../../docs/architecture/decisions/ADR-0009-production-identity-lifecycle.md), not the deleted historical artifact. No 187-test historical result is reused. The [OpenAPI3.1 document](../openapi/identity-access.yaml) uses JSON syntax, a valid YAML1.2 subset; it describes proposed production routes, not existing controllers.

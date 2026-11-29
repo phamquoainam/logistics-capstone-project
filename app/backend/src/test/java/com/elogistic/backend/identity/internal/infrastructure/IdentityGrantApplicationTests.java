@@ -55,10 +55,36 @@ class IdentityGrantApplicationTests {
         service = useCase(authority);
     }
     @AfterAll static void verifyPolicy() throws Exception { PostgresTestcontainersSupport.verifyRuntime(POSTGRES); }
+    @Test void iamOnboardingProvisionResendActivationAndDelivery()throws Exception{
+        try(var cases=new com.elogistic.backend.identity.internal.web.IamOnboardingPostgresCases(POSTGRES,SCOPE)){cases.provisionReplayResendActivationLoginQuotaAndPartition();}
+    }
+    @Test void iamOnboardingRealHttpsBrowserLifecycle()throws Exception{
+        try(var cases=new com.elogistic.backend.identity.internal.web.IamOnboardingPostgresCases(POSTGRES,SCOPE)){cases.realHttpsBrowserLifecycle();}
+    }
+    @Test void staffDirectoryScopeMaskAuditAndRollback()throws Exception{
+        try(var cases=new com.elogistic.backend.identity.internal.web.IamOnboardingPostgresCases(POSTGRES,SCOPE)){cases.staffDirectoryScopeMaskAuditAndRollback();}
+    }
+    @Test void staffDirectoryGenuineHttpsLifecycle()throws Exception{
+        try(var cases=new com.elogistic.backend.identity.internal.web.IamOnboardingPostgresCases(POSTGRES,SCOPE)){cases.staffDirectoryGenuineHttpsLifecycle();}
+    }
+    @Test void securityEventsOwnHistoryScopePaginationReplayAndRollback()throws Exception{
+        try(var cases=new com.elogistic.backend.identity.internal.web.IamOnboardingPostgresCases(POSTGRES,SCOPE)){cases.securityEventsOwnHistoryScopePaginationReplayAndRollback();}
+    }
+    @Test void iamOperationsScopeTransportAuditAndRollback()throws Exception{try(var cases=new com.elogistic.backend.identity.internal.web.IamOnboardingPostgresCases(POSTGRES,SCOPE)){cases.iamOperationsScopeTransportAuditAndRollback();}}
+    @Test void iamOperationsReadTimeoutFailsClosedAndRecovers()throws Exception{try(var cases=new com.elogistic.backend.identity.internal.web.IamOnboardingPostgresCases(POSTGRES,SCOPE)){cases.iamOperationsReadTimeoutFailsClosedAndRecovers();}}
+    @Test void iamOperationsConcurrentReaderRevocationIsSerialized()throws Exception{try(var cases=new com.elogistic.backend.identity.internal.web.IamOnboardingPostgresCases(POSTGRES,SCOPE)){cases.iamOperationsConcurrentReaderRevocationIsSerialized();}}
     // ADM-02–08 uses this existing owned lifecycle. No new suite alias or ownership/cleanup protocol change.
     private com.elogistic.backend.workflow.internal.web.AdminDashboardPostgresCases adminDashboardCases() throws Exception {
         return new com.elogistic.backend.workflow.internal.web.AdminDashboardPostgresCases(db,SCOPE);
     }
+    @Test void adminNotificationsCurrentEventReplayReassignmentAndReadPurity()throws Exception{try(var cases=adminDashboardCases()){cases.adminNotificationsCurrentEventReplayReassignmentAndReadPurity();}}
+    @Test void adminNotificationsOtherReviewerAuthorityDisabledAndRevokedScope()throws Exception{try(var cases=adminDashboardCases()){cases.adminNotificationsOtherReviewerAuthorityDisabledAndRevokedScope();}}
+    @Test void adminNotificationsConcurrentReassignmentFailsWithoutMixedPage()throws Exception{try(var cases=adminDashboardCases()){cases.adminNotificationsConcurrentReassignmentFailsWithoutMixedPage();}}
+    @Test void adminNotificationsSourceTimeoutRecoversAndExpiredScopeDenies()throws Exception{try(var cases=adminDashboardCases()){cases.adminNotificationsSourceTimeoutRecoversAndExpiredScopeDenies();}}
+    @Test void adminNotificationsOldRevisionDisappearsAfterRealResubmission()throws Exception{try(var cases=adminDashboardCases()){cases.adminNotificationsOldRevisionDisappearsAfterRealResubmission();}}
+    @Test void adminConfigurationScopeSnapshotBindingAndNoWrites()throws Exception{try(var cases=new com.elogistic.backend.workflow.internal.web.AdminConfigurationPostgresCases(db,SCOPE)){cases.scopeSnapshotBindingAndNoWrites();}}
+    @Test void adminConfigurationFinalExpirySourceFailureAndClockBack()throws Exception{try(var cases=new com.elogistic.backend.workflow.internal.web.AdminConfigurationPostgresCases(db,SCOPE)){cases.finalExpirySourceFailureAndClockBackFailClosed();}}
+    @Test void adminConfigurationTimeoutRecoveryAndConcurrentRevocation()throws Exception{try(var cases=new com.elogistic.backend.workflow.internal.web.AdminConfigurationPostgresCases(db,SCOPE)){cases.timeoutRecoveryAndConcurrentRevocationSerialize();}}
     @Test void adminDashboardTwoConnectionPoolAndUnavailableDatabase()throws Exception{try(var cases=adminDashboardCases()){cases.twoConnectionPoolExhaustionFailsClosedAndRecovers();}}
     @Test void adminDashboardInvitationHttpSecurityAndRealLogin()throws Exception{try(var cases=adminDashboardCases()){cases.invitationHttpUsesSystemCsrfAndRealProofBeforeLogin();}}
     @Test void adminDashboardSixApisAndSystemAdmission() throws Exception {try(var cases=adminDashboardCases()){cases.sixApisHaveRealCurrentSystemAdmissionAndNoImplicitRootAuthority();}}

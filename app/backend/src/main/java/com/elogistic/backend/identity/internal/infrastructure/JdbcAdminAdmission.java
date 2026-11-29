@@ -57,6 +57,7 @@ public final class JdbcAdminAdmission implements AdminAdmission {
                 if(expiry.size()!=1)throw new AdminFailure("SESSION_INVALID");
                 var limits=expiry.getFirst();Object identity=new Object(),physical=TransactionSynchronizationManager.getResource(source);current.set(identity);
                 AdminReadContext context=new AdminReadContext(){
+                    public UUID sessionId(){requireCurrent();return claim.sessionId();}public long authVersion(){requireCurrent();return claim.authVersion();}
                     public UUID accountId(){return authority.accountId();}public UUID realmId(){return authority.realmId();}public String displayName(){return authority.displayName();}public String environment(){return policy.environment();}public String permissionVersion(){return authority.version();}public Set<String> permissions(){return authority.permissions();}
                     public void requireCurrent(){
                         Instant now=clock.instant();

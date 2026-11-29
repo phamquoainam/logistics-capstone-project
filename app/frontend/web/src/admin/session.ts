@@ -1,8 +1,12 @@
-/** Accepted SYSTEM authentication + Owner-approved ADM read transport; no grant or write operation. */
+import type { IdentityProvisionInput } from './identity-data';
+import { maskIdentityEmail } from './identity-data';
+/** Accepted SYSTEM session and bounded IAM/Administration operations. Bearer stays private. */
 type Subject = Readonly<{ id: string; displayName: string; authorizationVersion: number }>;
 type State = Readonly<{ status: 'loading' | 'guest' | 'authenticated'; subject: Subject | null; error: string | null }>;
 type Ports = { fetch: typeof fetch; now: () => number; protocol: () => string; lock: <T>(work: () => Promise<T>) => Promise<T> };
-type Account = { id: string; displayName: string; signature: string };
+export type OwnAdminProfile = Readonly<{ id: string; username: string; displayName: string; emailMasked: string; grants: readonly Readonly<{ role: string; scopeType: 'IDENTITY'; scopeId: string }>[] }>;
+type Account = { id: string; displayName: string; signature: string; identityManagement: boolean; realm: string; profile: OwnAdminProfile };
+type IdentityCommand = { operation: 'disable' | 'reactivate' | 'resend'; id: string; version: number; key: string; reason: string } | { operation: 'provision'; input: IdentityProvisionInput; key: string };
 export class AdminSessionError extends Error {
   constructor(readonly code: string) { super(code); this.name = 'AdminSessionError'; }
 }
@@ -17,7 +21,8 @@ function account(value: unknown): Account {
     roles.add(grant.role); realms.add(grant.scopeId);
   }
   if (realms.size !== 1 || !(roles.size === 1 && roles.has('IDENTITY_MANAGEMENT')) && (!roles.has('ADMIN_DASHBOARD_READ') || [...roles].some(role => !['ADMIN_DASHBOARD_READ', 'ADMIN_MERCHANT_READ', 'ADMIN_NETWORK_READ', 'ADMIN_SHIPMENT_READ', 'ADMIN_FINANCE_READ', 'ADMIN_TECHNICAL_READ'].includes(role)))) throw invalid();
-  return { id: value.id, displayName: value.displayName, signature: JSON.stringify([value.version, [...realms].sort(), [...roles].sort()]) };
+  const profile: OwnAdminProfile = Object.freeze({ id: value.id, username: value.username, displayName: value.displayName, emailMasked: maskIdentityEmail(value.email), grants: Object.freeze([...roles].sort().map(role => Object.freeze({ role, scopeType: 'IDENTITY' as const, scopeId: [...realms][0] }))) });
+  return { id: value.id, displayName: value.displayName, signature: JSON.stringify([value.version, [...realms].sort(), [...roles].sort()]), identityManagement: roles.size === 1 && roles.has('IDENTITY_MANAGEMENT'), realm: [...realms][0], profile };
 }
 const browserLock: Ports['lock'] = work => typeof navigator !== 'undefined' && navigator.locks
   ? navigator.locks.request('argopost.system.session', work)
@@ -27,12 +32,14 @@ export function createAdminSession(ports: Ports = { fetch: (...args) => fetch(..
   let token: string | undefined;
   let expiresAt = 0;
   let signature: string | undefined, authorizationVersion = 0;
+  let identityManagement = false;
+  let identityRealm: string | undefined;
   let state: State = Object.freeze({ status: 'loading', subject: null, error: null });
   let initialization: Promise<void> | undefined;
   const listeners = new Set<() => void>();
   const publish = (next: State) => { state = Object.freeze(next); listeners.forEach(fn => fn()); };
-  const forget = (error: string | null = null) => { token = undefined; expiresAt = 0; signature = undefined; publish({ status: 'guest', subject: null, error }); };
-  const admit = (current: Account) => { if (signature !== current.signature) authorizationVersion++; signature = current.signature; publish({ status: 'authenticated', subject: Object.freeze({ id: current.id, displayName: current.displayName, authorizationVersion }), error: null }); };
+  const forget = (error: string | null = null) => { token = undefined; expiresAt = 0; signature = undefined; identityManagement = false; identityRealm = undefined; publish({ status: 'guest', subject: null, error }); };
+  const admit = (current: Account) => { if (signature !== current.signature) authorizationVersion++; signature = current.signature; identityManagement = current.identityManagement; identityRealm = current.realm; publish({ status: 'authenticated', subject: Object.freeze({ id: current.id, displayName: current.displayName, authorizationVersion }), error: null }); };
   async function request(operation: 'csrf' | 'login' | 'refresh' | 'me' | 'logout', body?: unknown, csrf?: string) {
     if (ports.protocol() !== 'https:') throw new AdminSessionError('HTTPS_REQUIRED');
     const read = operation === 'csrf' || operation === 'me';
@@ -71,23 +78,103 @@ export function createAdminSession(ports: Ports = { fetch: (...args) => fetch(..
     try { await ports.lock(async () => { await establish(await request('refresh', undefined, await csrf())); }); }
     catch (error) { forget(error instanceof AdminSessionError ? error.code : 'SERVICE_UNAVAILABLE'); }
   }
+  /** Existing IAM HTTP contract, separate from Dashboard admission; never exposes the bearer. */
+  async function identityRequest<T>(path: string, parse: (value: unknown) => T, command?: IdentityCommand) {
+    try {
+      if (ports.protocol() !== 'https:') throw new AdminSessionError('HTTPS_REQUIRED');
+      if (state.status !== 'authenticated' || !token) throw new AdminSessionError('SESSION_INVALID');
+      if (expiresAt <= ports.now() + 30000) await establish(await request('refresh', undefined, await csrf()));
+      if (!identityManagement) throw new AdminSessionError('ACCESS_DENIED');
+      if (command && command.operation !== 'provision' && command.id === state.subject?.id) throw new AdminSessionError('SELF_MANAGEMENT_FORBIDDEN');
+      if (command?.operation === 'provision' && command.input.grants[0].scopeId !== identityRealm) throw new AdminSessionError('ACCESS_DENIED');
+      const actor = state.subject?.id, generation = authorizationVersion;
+      let response: Response;
+      try { response = await ports.fetch(path, { method: command ? 'POST' : 'GET', ...(command ? { body: JSON.stringify(command.operation === 'provision' ? command.input : { reason: command.reason }) } : {}), headers: { Authorization: 'Bearer ' + token, ...(command ? { 'Content-Type': 'application/json', ...(command.operation === 'provision' ? {} : { 'If-Match': '"v' + command.version + '"' }), 'Idempotency-Key': command.key } : {}) }, credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000) }); }
+      catch { throw new AdminSessionError(command ? 'OUTCOME_UNKNOWN' : 'NETWORK_UNAVAILABLE'); }
+      if (state.status !== 'authenticated' || state.subject?.id !== actor || generation !== authorizationVersion) throw new AdminSessionError('SESSION_INVALID');
+      if (!response.ok) {
+        if (command && response.status >= 500) throw new AdminSessionError('OUTCOME_UNKNOWN');
+        const codes: Record<number, readonly string[]> = { 400: ['VALIDATION_FAILED', 'PRECONDITION_MALFORMED'], 403: ['SELF_MANAGEMENT_FORBIDDEN', 'AUTHORITY_REQUIRED'], 404: ['ACCOUNT_NOT_ACCESSIBLE'], 409: ['LAST_ADMIN_PROTECTED', 'IDEMPOTENCY_CONFLICT', 'INVALID_ACCOUNT_STATE', 'USERNAME_CONFLICT'], 412: ['PRECONDITION_STALE'], 428: ['PRECONDITION_REQUIRED'] };
+        let code = response.status === 401 ? 'SESSION_INVALID' : response.status === 403 ? 'ACCESS_DENIED' : response.status === 404 ? 'RESOURCE_NOT_FOUND' : response.status === 412 ? 'PRECONDITION_STALE' : response.status === 429 ? 'RATE_LIMITED' : 'SERVICE_UNAVAILABLE';
+        try { const text = await response.text(); if (text.length < 8192) { const body: unknown = JSON.parse(text); if (record(body) && typeof body.code === 'string' && codes[response.status]?.includes(body.code)) code = body.code === 'AUTHORITY_REQUIRED' ? 'ACCESS_DENIED' : body.code === 'ACCOUNT_NOT_ACCESSIBLE' ? 'RESOURCE_NOT_FOUND' : body.code; } } catch { /* Never expose provider diagnostics. */ }
+        throw new AdminSessionError(code);
+      }
+      try {
+        const text = await response.text();
+        const expected = command?.operation === 'provision' ? 201 : command?.operation === 'resend' ? 202 : 200;
+        if (response.status !== expected || text.length > 1048576 || !response.headers.get('Content-Type')?.toLowerCase().startsWith('application/json') || response.headers.get('Cache-Control') !== 'no-store') throw invalid();
+        const value: unknown = JSON.parse(text);
+        if (command?.operation !== 'resend' && (command || /^\/api\/v1\/admin\/users\/[a-f0-9-]{36}$/.test(path)) && (!record(value) || response.headers.get('ETag') !== '"v' + value.version + '"' || command && command.operation !== 'provision' && (!Number.isSafeInteger(value.version) || Number(value.version) <= command.version))) throw invalid();
+        if (command?.operation === 'provision' && (!record(value) || !uuid(value.id) || value.id === actor || response.headers.get('Location') !== '/api/v1/admin/users/' + value.id || value.username !== command.input.username || value.displayName !== command.input.displayName || value.email !== command.input.email)) throw invalid();
+        const result = parse(value);
+        if (state.status !== 'authenticated' || state.subject?.id !== actor || generation !== authorizationVersion || !identityManagement) throw new AdminSessionError('SESSION_INVALID');
+        return result;
+      } catch (failure) { if (failure instanceof AdminSessionError && failure.code === 'SESSION_INVALID') throw failure; throw new AdminSessionError(command ? 'OUTCOME_UNKNOWN' : 'RESPONSE_INVALID'); }
+    } catch (failure) { if (failure instanceof AdminSessionError && failure.code === 'SESSION_INVALID') forget('SESSION_INVALID'); throw failure; }
+  }
   return {
     getSnapshot: () => state,
     subscribe: (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
     initialize: () => initialization ??= restore(),
     discard: () => forget('SESSION_INVALID'),
-    read: <T>(operation: 'context' | 'dashboard' | 'shipments' | 'merchant-applications' | 'network' | 'platform' | 'shipment-detail' | 'governance-context' | 'application-list' | 'application-detail' | 'application-revisions' | 'application-review-data' | 'reviewer-candidates' | 'application-events' | 'organization-list' | 'organization-detail' | 'audit' | 'work-items', parameters: URLSearchParams, parse: (value: unknown) => T, resourceId?: string, version?: 2): Promise<T> => ports.lock(async () => {
+    hasIdentityManagement: () => state.status === 'authenticated' && identityManagement,
+    iamOperationsRead: <T>(target: string, operation: 'delivery' | 'events', parameters: URLSearchParams, parse: (value: unknown) => T): Promise<T> => ports.lock(async () => {
+      if (!uuid(target) || !['delivery', 'events'].includes(operation) || [...parameters.keys()].some(key => operation === 'delivery' || !['from', 'to', 'type', 'before', 'limit'].includes(key)) || [...parameters.keys()].some(key => parameters.getAll(key).length !== 1)) throw new AdminSessionError('VALIDATION_FAILED');
+      return identityRequest('/api/v1/admin/users/' + target + (operation === 'delivery' ? '/invitation-delivery' : '/my-administration-events') + (parameters.size ? '?' + parameters.toString() : ''), parse);
+    }),
+    /** Existing self endpoint only; no Dashboard/IAM directory permission is inferred. */
+    ownProfile: (): Promise<OwnAdminProfile> => ports.lock(async () => {
       try {
-        if (!['context', 'dashboard', 'shipments', 'merchant-applications', 'network', 'platform', 'shipment-detail', 'governance-context', 'application-list', 'application-detail', 'application-revisions', 'application-review-data', 'reviewer-candidates', 'application-events', 'organization-list', 'organization-detail', 'audit', 'work-items'].includes(operation) || (['shipment-detail', 'application-detail', 'application-revisions', 'application-review-data', 'application-events', 'organization-detail'].includes(operation) ? !uuid(resourceId) : resourceId !== undefined)) throw new AdminSessionError('VALIDATION_FAILED');
+        if (state.status !== 'authenticated' || !token) throw new AdminSessionError('SESSION_INVALID');
+        if (expiresAt <= ports.now() + 30000) await establish(await request('refresh', undefined, await csrf()));
+        const actor = state.subject?.id, generation = authorizationVersion;
+        const current = account(await request('me'));
+        if (state.status !== 'authenticated' || state.subject?.id !== actor || current.id !== actor || generation !== authorizationVersion || current.signature !== signature) throw new AdminSessionError('SESSION_INVALID');
+        return current.profile;
+      } catch (failure) { if (failure instanceof AdminSessionError && failure.code === 'SESSION_INVALID') forget('SESSION_INVALID'); throw failure; }
+    }),
+    securityEventsRead: <T>(parameters: URLSearchParams, parse: (value: unknown) => T): Promise<T> => ports.lock(async () => {
+      if ([...parameters.keys()].some(key => !['from', 'to', 'type', 'before', 'limit'].includes(key)) || [...parameters.keys()].some(key => parameters.getAll(key).length !== 1)) throw new AdminSessionError('VALIDATION_FAILED');
+      return identityRequest('/api/v1/admin/security-events?' + parameters.toString(), parse);
+    }),
+    staffDirectoryRead: <T>(parse: (value: unknown) => T, target?: string, after?: string): Promise<T> => ports.lock(async () => {
+      if (target !== undefined && !uuid(target) || after !== undefined && !uuid(after) || target !== undefined && after !== undefined) throw new AdminSessionError('VALIDATION_FAILED');
+      return identityRequest('/api/v1/admin/staff' + (target ? '/' + target : '?' + new URLSearchParams({ limit: '25', ...(after ? { after } : {}) })), parse);
+    }),
+    identityProvision: <T>(input: IdentityProvisionInput, key: string, parse: (value: unknown) => T): Promise<T> => ports.lock(async () => {
+      if (!input || Object.keys(input).length !== 4 || !uuid(key) || !Array.isArray(input.grants) || input.grants.length !== 1 || !record(input.grants[0]) || Object.keys(input.grants[0]).length !== 3 || input.grants[0].role !== 'IDENTITY_MANAGEMENT' || input.grants[0].scopeType !== 'IDENTITY' || !uuid(input.grants[0].scopeId) || ![input.username, input.displayName, input.email].every(value => typeof value === 'string' && !!value.trim() && !/[\uD800-\uDFFF]/u.test(value)) || [...input.username].length > 80 || [...input.displayName].length > 160 || input.email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(input.email)) throw new AdminSessionError('VALIDATION_FAILED');
+      return identityRequest('/api/v1/admin/users', parse, { operation: 'provision', input: structuredClone(input), key });
+    }),
+    identityResend: (id: string, version: number, key: string, reason: string): Promise<void> => ports.lock(async () => {
+      if (!uuid(id) || !uuid(key) || !Number.isSafeInteger(version) || version < 1 || !reason.trim() || [...reason].length > 300 || /[\uD800-\uDFFF]/u.test(reason)) throw new AdminSessionError('VALIDATION_FAILED');
+      return identityRequest('/api/v1/admin/users/' + id + '/invitation', value => { if (!record(value) || Object.keys(value).length !== 1 || value.message !== 'If eligible, instructions will be sent.') throw invalid(); }, { operation: 'resend', id, version, key, reason });
+    }),
+    identityRead: <T>(operation: 'users' | 'user' | 'roles' | 'scopes', parse: (value: unknown) => T, target?: string, cursor?: string): Promise<T> => ports.lock(async () => {
+      if (!['users', 'user', 'roles', 'scopes'].includes(operation) || (operation === 'user' ? !uuid(target) : target !== undefined) || cursor !== undefined && (operation !== 'users' || !/^[A-Za-z0-9_-]{1,512}$/.test(cursor))) throw new AdminSessionError('VALIDATION_FAILED');
+      return identityRequest('/api/v1/admin/' + (operation === 'user' ? 'users/' + target : operation) + (operation === 'users' ? '?' + new URLSearchParams({ limit: '25', ...(cursor ? { cursor } : {}) }) : ''), parse);
+    }),
+    identityWrite: <T>(operation: 'disable' | 'reactivate', id: string, version: number, key: string, reason: string, parse: (value: unknown) => T): Promise<T> => ports.lock(async () => {
+      if (!['disable', 'reactivate'].includes(operation) || !uuid(id) || !uuid(key) || !Number.isSafeInteger(version) || version < 1 || !reason.trim() || [...reason].length > 300 || /[\uD800-\uDFFF]/u.test(reason)) throw new AdminSessionError('VALIDATION_FAILED');
+      return identityRequest('/api/v1/admin/users/' + id + '/' + operation, parse, { operation, id, version, key, reason });
+    }),
+    read: <T>(operation: 'context' | 'dashboard' | 'shipments' | 'merchant-applications' | 'network' | 'platform' | 'notifications' | 'notifications' | 'configuration' | 'shipment-detail' | 'governance-context' | 'application-list' | 'application-detail' | 'application-revisions' | 'application-review-data' | 'reviewer-candidates' | 'application-events' | 'organization-list' | 'organization-detail' | 'audit' | 'work-items', parameters: URLSearchParams, parse: (value: unknown) => T, resourceId?: string, version?: 2): Promise<T> => ports.lock(async () => {
+      try {
+        if (!['context', 'dashboard', 'shipments', 'merchant-applications', 'network', 'platform', 'notifications', 'configuration', 'shipment-detail', 'governance-context', 'application-list', 'application-detail', 'application-revisions', 'application-review-data', 'reviewer-candidates', 'application-events', 'organization-list', 'organization-detail', 'audit', 'work-items'].includes(operation) || (['shipment-detail', 'application-detail', 'application-revisions', 'application-review-data', 'application-events', 'organization-detail'].includes(operation) ? !uuid(resourceId) : resourceId !== undefined)) throw new AdminSessionError('VALIDATION_FAILED');
         if (ports.protocol() !== 'https:') throw new AdminSessionError('HTTPS_REQUIRED');
         if (state.status !== 'authenticated' || !token) throw new AdminSessionError('SESSION_INVALID');
         if (expiresAt <= ports.now() + 30000) await establish(await request('refresh', undefined, await csrf()));
-        const path = operation === 'work-items' ? '/api/v1/admin/work-items' : operation === 'audit' ? '/api/v1/admin/audit' : operation === 'organization-list' ? '/api/v1/admin/merchant-organizations' : operation === 'organization-detail' ? '/api/v1/admin/merchant-organizations/' + resourceId : operation === 'shipment-detail' ? '/api/v1/admin/shipments/' + resourceId : operation === 'reviewer-candidates' ? '/api/v1/admin/merchant-governance/reviewer-candidates' : operation === 'governance-context' ? '/api/v1/admin/merchant-governance/context' : operation === 'application-list' ? '/api/v1/admin/merchant-applications' : ['application-detail', 'application-revisions', 'application-review-data', 'application-events'].includes(operation) ? '/api/v1/admin/merchant-applications/' + resourceId + (operation === 'application-revisions' ? '/revisions' : operation === 'application-review-data' ? '/review-data' : operation === 'application-events' ? '/events' : '') : '/api/v1/admin/dashboard' + (operation === 'dashboard' ? '' : '/' + operation);
+        if (operation === 'configuration' && (parameters.size > 0 || version !== undefined)) throw new AdminSessionError('VALIDATION_FAILED');
+        const readingActor = state.subject?.id, readingGeneration = authorizationVersion;
+        const path = operation === 'notifications' ? '/api/v1/admin/notifications' : operation === 'configuration' ? '/api/v1/admin/platform/configuration' : operation === 'work-items' ? '/api/v1/admin/work-items' : operation === 'audit' ? '/api/v1/admin/audit' : operation === 'organization-list' ? '/api/v1/admin/merchant-organizations' : operation === 'organization-detail' ? '/api/v1/admin/merchant-organizations/' + resourceId : operation === 'shipment-detail' ? '/api/v1/admin/shipments/' + resourceId : operation === 'reviewer-candidates' ? '/api/v1/admin/merchant-governance/reviewer-candidates' : operation === 'governance-context' ? '/api/v1/admin/merchant-governance/context' : operation === 'application-list' ? '/api/v1/admin/merchant-applications' : ['application-detail', 'application-revisions', 'application-review-data', 'application-events'].includes(operation) ? '/api/v1/admin/merchant-applications/' + resourceId + (operation === 'application-revisions' ? '/revisions' : operation === 'application-review-data' ? '/review-data' : operation === 'application-events' ? '/events' : '') : '/api/v1/admin/dashboard' + (operation === 'dashboard' ? '' : '/' + operation);
         let response: Response;
         try { response = await ports.fetch(path + (parameters.size ? '?' + parameters.toString() : ''), { method: 'GET', headers: { Authorization: 'Bearer ' + token, ...(version === 2 ? { Accept: 'application/vnd.argopost.admin-dashboard.v2+json' } : {}) }, credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000) }); }
         catch { throw new AdminSessionError('NETWORK_UNAVAILABLE'); }
         if (!response.ok) throw new AdminSessionError(response.status === 401 ? 'SESSION_INVALID' : response.status === 403 ? 'ACCESS_DENIED' : response.status === 404 ? 'RESOURCE_NOT_FOUND' : response.status === 409 ? 'SNAPSHOT_EXPIRED' : response.status === 422 ? 'SOURCE_UNAVAILABLE' : response.status === 406 ? 'NOT_ACCEPTABLE' : response.status === 400 ? 'VALIDATION_FAILED' : 'SERVICE_UNAVAILABLE');
         const text = await response.text();
+        if (operation === 'configuration' || operation === 'notifications') {
+          if (state.status !== 'authenticated' || state.subject?.id !== readingActor || authorizationVersion !== readingGeneration) throw new AdminSessionError('SESSION_INVALID');
+          if (text.length > 16384 || response.headers.get('Cache-Control') !== 'no-store' || response.headers.get('Referrer-Policy') !== 'no-referrer' || response.headers.get('X-Content-Type-Options') !== 'nosniff' || !uuid(response.headers.get('X-Request-Id'))) throw invalid();
+        }
         if (response.status !== 200 || text.length > 1048576 || !response.headers.get('Content-Type')?.toLowerCase().startsWith(version === 2 ? 'application/vnd.argopost.admin-dashboard.v2+json' : 'application/json')) throw invalid();
         let value: unknown; try { value = JSON.parse(text); } catch { throw invalid(); }
         try { return parse(value); } catch (failure) { if (failure instanceof AdminSessionError) throw failure; throw invalid(); }

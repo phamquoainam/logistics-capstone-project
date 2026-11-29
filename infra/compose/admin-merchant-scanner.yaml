@@ -1,0 +1,39 @@
+# Independent synthetic scanner verification, not a Merchant deployment.
+# Official linux/amd64 ClamAV 1.5.5 image, resolved on 2026-11-28.
+services:
+  scanner:
+    image: clamav/clamav:1.5.5@sha256:9b2f34be1f8be02f58edb1c8868dca99d6e04f8f8daf191f8448c762f563dde3
+    platform: linux/amd64
+    restart: "no"
+    mem_limit: 4g
+    cpus: 2
+    environment:
+      CLAMAV_NO_MILTERD: "true"
+      CLAMD_STARTUP_TIMEOUT: "240"
+      FRESHCLAM_CHECKS: "1"
+    volumes:
+      - signatures:/var/lib/clamav
+      - ../clamav/admin-merchant-clamd.conf:/etc/clamav/clamd.conf:ro
+    healthcheck:
+      test: [CMD, clamdscan, --ping=1]
+      interval: 5s
+      timeout: 3s
+      retries: 48
+      start_period: 30s
+  probe:
+    profiles: [tools]
+    image: ${ARGOPOST_SCANNER_PROBE_IMAGE:?Use scripts/dev/merchant-scanner.ps1}
+    pull_policy: never
+    network_mode: service:scanner
+    depends_on:
+      scanner: {condition: service_healthy}
+    entrypoint: [java, -Djava.awt.headless=true, --class-path, '/app/classes:/app/lib/*', /tools/ClamAvReadinessProbe.java]
+    user: "1000:1000"
+    read_only: true
+    tmpfs: ['/tmp:mode=1777,size=64m']
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - ../../scripts/dev/ClamAvReadinessProbe.java:/tools/ClamAvReadinessProbe.java:ro
+volumes:
+  signatures: {}

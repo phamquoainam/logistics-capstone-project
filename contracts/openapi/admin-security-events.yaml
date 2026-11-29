@@ -1,0 +1,336 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Own SYSTEM Security Events",
+    "version": "0.1.0",
+    "description": "Owner-approved D5 source/test, ADR-0022. Current exact SYSTEM IAM reads its own session events only, with atomic account-target read audit. Isolated physically bound Admin LOCAL/TEST; default off."
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "x-review-status": "ACCEPTED_FOR_SOURCE_TEST_D5",
+  "x-default-off-flag": "identity.security-events.enabled",
+  "x-no-new-migration": true,
+  "paths": {
+    "/admin/security-events": {
+      "get": {
+        "operationId": "listOwnSystemSecurityEvents",
+        "summary": "Own SYSTEM session security history",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "maxLength": 40,
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3}(?:\\d{3})?)?Z$"
+            },
+            "description": "Inclusive UTC start. Window <=31 days; from < to."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "maxLength": 40,
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3}(?:\\d{3})?)?Z$"
+            },
+            "description": "Exclusive UTC end, not after current server time. Repeat unchanged across pages."
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "IDENTITY_LOGIN",
+                "IDENTITY_REFRESH",
+                "IDENTITY_REFRESH_REPLAY",
+                "IDENTITY_LOGOUT"
+              ]
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "description": "Canonical base64url keyset cursor with subject/Realm/query binding; never an authority token."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized own SYSTEM session history; read audit commits before response.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnSecurityEventPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Existing Identity error shape; no raw diagnostic or submitted identifier.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "identity-access.yaml#/components/schemas/listIdentityAccountsError400"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Existing Identity error shape; no raw diagnostic or submitted identifier.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "identity-access.yaml#/components/schemas/listIdentityAccountsError401"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Existing Identity error shape; no raw diagnostic or submitted identifier.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "identity-access.yaml#/components/schemas/listIdentityAccountsError403"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Existing Identity error shape; no raw diagnostic or submitted identifier.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "identity-access.yaml#/components/schemas/provisionIdentityAccountError503"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Existing current SYSTEM session and exact IAM pair; not permission from portal/role label."
+      }
+    },
+    "schemas": {
+      "OwnSecurityEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "type",
+          "occurredAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "not": {
+              "const": "00000000-0000-0000-0000-000000000000"
+            }
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "IDENTITY_LOGIN",
+              "IDENTITY_REFRESH",
+              "IDENTITY_REFRESH_REPLAY",
+              "IDENTITY_LOGOUT"
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40,
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3}(?:\\d{3})?)?Z$"
+          }
+        }
+      },
+      "OwnSecurityEventCoverage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sessionEvents",
+          "failedAuthentication",
+          "privilegeChanges",
+          "unusualExports",
+          "incidents"
+        ],
+        "properties": {
+          "sessionEvents": {
+            "type": "string",
+            "const": "AVAILABLE"
+          },
+          "failedAuthentication": {
+            "type": "string",
+            "const": "SOURCE_NOT_IMPLEMENTED"
+          },
+          "privilegeChanges": {
+            "type": "string",
+            "const": "SOURCE_NOT_IMPLEMENTED"
+          },
+          "unusualExports": {
+            "type": "string",
+            "const": "SOURCE_NOT_IMPLEMENTED"
+          },
+          "incidents": {
+            "type": "string",
+            "const": "SOURCE_NOT_IMPLEMENTED"
+          }
+        }
+      },
+      "OwnSecurityEventPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "nextCursor",
+          "scope",
+          "coverage"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/OwnSecurityEvent"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 512,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "scope": {
+            "type": "string",
+            "const": "CURRENT_ACCOUNT"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/OwnSecurityEventCoverage"
+          }
+        }
+      }
+    }
+  }
+}

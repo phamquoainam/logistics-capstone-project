@@ -745,6 +745,21 @@
       "operationId": "logoutIdentity",
       "status": 503,
       "code": "SERVICE_UNAVAILABLE"
+    },
+    {
+      "operationId": "provisionIdentityAccount",
+      "status": 503,
+      "code": "SERVICE_UNAVAILABLE"
+    },
+    {
+      "operationId": "resendIdentityInvitation",
+      "status": 503,
+      "code": "SERVICE_UNAVAILABLE"
+    },
+    {
+      "operationId": "acceptIdentityInvitation",
+      "status": 503,
+      "code": "SERVICE_UNAVAILABLE"
     }
   ]
 }

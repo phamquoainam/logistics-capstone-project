@@ -2,6 +2,20 @@
 
 NOT_STARTED; thứ tự là contract/fixture → DB → BE/HTTP → UI/channel → verification → full acceptance. Mỗi BC là gói end-to-end nội bộ, không thay phương pháp Spec-by-Spec. Không task nào DONE trong rebuild docs.
 
+## D8 — approved Local/Test readonly startup inventory (not full BC350/351)
+
+- [x] D8-CONTRACT — Owner approved D8A–D8C on 2026-11-27; ADR-0024 and exact accepted OpenAPI. Existing entry+technical authority; no new SQL/grants/read audit.
+- [x] D8-BE — Platform immutable allowlist snapshot, Identity physical binding, Workflow GET with current/final authority and closed errors.
+- [x] D8-UI — ADM-13 strict decoder, readonly/filter/refresh, health link, denial/source/late-response/mobile/keyboard gates.
+- [x] D8-VERIFY — Focused source/config/HTTP/architecture tests, real PG expiry/revocation/timeout/no writes, owned Docker/SMTP/HTTPS/Edge, privacy/fingerprints/cleanup/runbook/traceability. [Evidence](../../docs/implementation/admin-personnel-security-v1.md#d8-approved-startup-configuration-read--2026-11-27). Component source/test only; full Spec acceptance remains open.
+
+The remaining canonical targets retain their original NOT_STARTED/BLOCKED status.
+
+## Selected non-S3 core handoff —2026-11-29
+
+- [x] NON-S3-HANDOFF-PACKET — Consolidated existing component/isolated-fixture PASS evidence, actual manual observations, resumable sandbox instructions and residual scope in the [handoff](../../docs/implementation/admin-core-non-s3-handoff.md). Documentation deliverable only; no new runtime authority or full-spec task closure.
+- [ ] NON-S3-OWNER-ACCEPTANCE — Owner acceptance decision is not yet recorded. Manual partial cases retain their evidence limits; AWS/S3-dependent Merchant UAT is deferred and Staff-list audit paused by Owner.
+
 ## REQ-V3-BC-031 / BC-031: Truy cập admin bằng quyền nghiệp vụ
 
 - [ ] **T-BC-031-CONTRACT** — Chốt operation «Truy cập admin bằng quyền nghiệp vụ»: allowed actor R04, guard «Không mặc nhiên có Identity quyền; permission code DECISION_REQUIRED (no runtime allowlist expansion)», resource policy/audit/read projection, exact input/result/error/state/version/key/retention; viết fixtures AC-BC-031-SUCCESS/DENY/RECOVERY với expected DB changes trước code.
@@ -169,3 +183,24 @@ NOT_STARTED; thứ tự là contract/fixture → DB → BE/HTTP → UI/channel �
 
 - [ ] T-L027-FULL: từng REQ có AC/design/task/code/API/DB/UI/test/receipt; lint/typecheck/build/test theo app liên quan, required Architecture/H2/PG18 CI exact revision, report/privacy/owned cleanup và backward compatibility giữ nguyên; no unresolved blocking findings.
 - [ ] T-L027-ACCEPT: scoped PR integration PASS → Owner merge → regression trên merge SHA → Owner full-spec acceptance riêng. Chưa tick vì docs promotion.
+
+## D9 — approved current-assignee notification component
+
+- [x] D9-CONTRACT — Owner explicitly approved D9A–D9C on 2026-11-27; ADR-0025 and exact accepted OpenAPI retain the reviewed source/authority/wire boundary.
+- [x] D9-BE — Merchant-owned bounded current-assignment/event projection; existing Identity read/referenced-subject admissions; Notifications DTO; Workflow public composition; default-off physical Local/Test gate; no DML/DDL/grants/provider.
+- [x] D9-UI — Notifications pane, strict decoder, own source link, same-policy mount, local time window/page/refresh, error and late-response clearing; explicit missing categories/history/read tracking.
+- [x] D9-LOCAL-VERIFY — 31 distinct targeted backend/architecture/real PG/native tests (checkpoint + fixture-only retest), 40 UI units, six FE units, 22 CI inventory tests, 110 contract checks/15 mutations, lint/build both modes PASS. See [evidence](../../docs/implementation/admin-work-notifications.evidence.md). Existing42 migration contents and user previews preserved.
+- [ ] D9-REAL-TARGET-UAT — No new target enabled or user preview rebuilt/granted; controlled real-target validation remains separate. This does not block the completed source/test component or imply full Spec/ADM-17 acceptance.
+
+Remaining canonical obligations and full-spec acceptance checkboxes above stay open.
+
+## Selected core6–9 regression tooling (no new business capability)
+
+- [x] CORE-REGRESSION-RUNNER — One explicit owned-check command; finite existing contract/PG method selection, fresh/all-pass receipts, sequential real Docker verifiers with separate image tags, source/preview preservation and bounded owned cleanup observation.
+- [x] CORE-REGRESSION-VERIFY — Final15 gates PASS in one run:150 backend including19 PG/five native,39 FE units,69 UI units, two Docker verifiers, lint/build/contract/inventory. See [evidence](../../docs/implementation/admin-core-regression.evidence.md).
+- [ ] CORE-MANUAL-UAT — Controlled real-target manual UAT remains separate; user preview defaults/grants remain unchanged. Full Spec acceptance and canonical BC tasks above remain open.
+
+## Manual core UAT preparation (2026-11-28)
+
+- [x] CORE-MANUAL-SANDBOX-PREP — Separate owned launcher/image/project/volumes and blank case checklist; probe verifies pending-invitation guards, ownership, stop/resume, cleanup, TLS/mail/Edge pages; handoff sandbox21443/21025 healthy. [Evidence](../../docs/implementation/admin-manual-uat-preparation.evidence.md).
+- [ ] CORE-MANUAL-OWNER-EXECUTION — Recipient verification/password choice and case-by-case actual UAT results remain pending. Merchant/D9 manual target is still a dependency; no full acceptance checkbox changed.

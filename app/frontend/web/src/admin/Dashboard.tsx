@@ -12,10 +12,12 @@ import MerchantApplications from './MerchantApplications';
 import MerchantOrganizations from './MerchantOrganizations';
 import MerchantAudit from './MerchantAudit';
 import AdminWorkCenter from './AdminWorkCenter';
+import PlatformConfiguration from './PlatformConfiguration';
 import AuthorityView from './AuthorityView';
-import { OperationalRisk } from './OverviewSources';
+import { OperationalRisk, ServiceHealth } from './OverviewSources';
 import DashboardV2View from './DashboardV2';
 import { parseGovernanceContext } from './governance';
+import { Link } from 'react-router-dom';
 
 const text = (error: unknown) => error instanceof AdminSessionError ? error.code : 'SERVICE_UNAVAILABLE';
 function problem(code: string) {
@@ -41,19 +43,21 @@ function Sources({ report }: { report: Report }) {
 }
 export default function AdminDashboard({ subject, logout, busy }: { subject: { id: string; displayName: string }; logout: () => void; busy: boolean }) {
   const navigate = useNavigate(), location = useLocation(), activeModule = resolveAdminModule(location.pathname);
-  const supportedSurface = !!activeModule && ['ADM-01', 'ADM-08', 'ADM-11', 'ADM-14'].includes(activeModule.id);
+  const supportedSurface = !!activeModule && ['ADM-01', 'ADM-08', 'ADM-11'].includes(activeModule.id);
   const [params, setParams] = useSearchParams(), today = todayVietnam();
   const from = params.get('from') ?? daysBefore(today, 29), to = params.get('to') ?? today, rawGrain = params.get('grain') ?? 'DAY', status = params.get('shipmentStatus');
   const query = useMemo<Query>(() => ({ from, to, grain: rawGrain as Query['grain'], shipmentStatus: status as Query['shipmentStatus'], regionId: null }), [from, to, rawGrain, status]);
   const valid = date(from) && date(to) && from <= to && to <= today && (Date.parse(to) - Date.parse(from)) / 86400000 < 366 && ['DAY', 'WEEK', 'MONTH'].includes(rawGrain) && (status === null || ['BOOKED', 'AT_STATION'].includes(status)) && [...params.keys()].every(k => ['from', 'to', 'grain', 'shipmentStatus', 'metric', 'page', 'tab'].includes(k)) && ['from', 'to', 'grain', 'shipmentStatus', 'metric', 'page', 'tab'].every(k => params.getAll(k).length <= 1);
   const [context, setContext] = useState<AdminContext | null>(null), [contextError, setContextError] = useState('');
+  const [contextAttempt, setContextAttempt] = useState(0);
   const [domainCapabilities, setDomainCapabilities] = useState<string[]>([]);
+  const [notificationScope, setNotificationScope] = useState('');
   const [sourceMode, setSourceMode] = useState<'v1' | 'v2' | null>(null);
   const advanced = activeModule?.id === 'ADM-01' && sourceMode === 'v2';
   const moduleAllowed = !!context && canOpenModule(activeModule?.id ?? '', context.permissions, domainCapabilities);
   useEffect(() => {
-    let active = true;setDomainCapabilities([]);setSourceMode(null);
-    if (context) void adminSession.read('governance-context', new URLSearchParams(), value => parseGovernanceContext(value, subject.id)).then(value => { if (active) { setDomainCapabilities([...new Set(value.assignments.flatMap(assignment => assignment.permissions))]);setSourceMode('v2'); } }).catch(() => { if (active) { setDomainCapabilities([]);setSourceMode('v1'); } });
+    let active = true;setDomainCapabilities([]);setNotificationScope('');setSourceMode(null);
+    if (context) void adminSession.read('governance-context', new URLSearchParams(), value => parseGovernanceContext(value, subject.id)).then(value => { if (active) { setDomainCapabilities([...new Set(value.assignments.flatMap(assignment => assignment.permissions))]);setNotificationScope(value.assignments.some(a => a.scopeType === 'POLICY' && ['task.read', 'application.read', 'application.review'].every(p => a.permissions.includes(p))) ? value.authorityVersion : '');setSourceMode('v2'); } }).catch(() => { if (active) { setDomainCapabilities([]);setSourceMode('v1'); } });
     return () => { active = false; };
   }, [context, subject.id]);
   const tab = activeModule?.id === 'ADM-11' ? 'finance' : activeModule?.id === 'ADM-14' ? 'platform' : activeModule?.id === 'ADM-08' ? 'overview' : params.get('tab') ?? 'overview';
@@ -70,7 +74,11 @@ export default function AdminDashboard({ subject, logout, busy }: { subject: { i
   const metrics = currentReport?.sections.flatMap(s => s.metrics) ?? [], metric = metrics.find(m => m.key === (params.get('metric') ?? (activeModule?.id === 'ADM-08' ? 'BOOKINGS' : null)));
   const visibleMetrics = metrics.filter(m => tab === 'overview' || tab === 'finance' && m.unit === 'VND');
   const page = /^(0|[1-9][0-9]{0,4})$/.test(params.get('page') ?? '0') ? Number(params.get('page') ?? '0') : -1;
-  useEffect(() => { let active = true; void adminSession.read('context', new URLSearchParams(), v => parseContext(v, subject.id)).then(value => { if (active) setContext(value); }).catch(e => { if (active) setContextError(text(e)); }); return () => { active = false; }; }, [subject.id]);
+  useEffect(() => {
+    let active = true; setContext(null); setContextError('');
+    void adminSession.read('context', new URLSearchParams(), v => parseContext(v, subject.id)).then(value => { if (active) setContext(value); }).catch(e => { if (active) setContextError(text(e)); });
+    return () => { active = false; };
+  }, [subject.id, contextAttempt]);
   useEffect(() => {
     if (!context || !valid || !moduleAllowed || !supportedSurface || sourceMode === null || advanced) return;
     let active = true; setReport(null); setError(''); setRows(null);
@@ -98,17 +106,19 @@ export default function AdminDashboard({ subject, logout, busy }: { subject: { i
   const selectedSeries = shipping?.metrics.some(m => m.key === seriesMetric) ? seriesMetric : 'BOOKINGS';
   const colors: Record<MetricKey, string> = { BOOKINGS: '#0B2D5B', WAITING_HANDOVER: '#d96200', ACCEPTED: '#118477', PARCELS: '#2460a1', CONFIRMED_FEES: '#0B2D5B', UNPAID_FEES: '#c65a00' };
   const allPoints = currentReport?.sections.flatMap(s => s.series) ?? [];
-  return <InternalShell portal="admin" name={subject.displayName} environment={context?.environment} permissions={context?.permissions} domainCapabilities={domainCapabilities} path={location.pathname} logout={logout} busy={busy}>
-      <section className="ap-dashboard"><div className="ap-dashboard-heading"><div><h1>{activeModule?.id === 'ADM-01' ? 'Tổng quan điều hành' : activeModule?.title ?? 'Tổng quan điều hành'}</h1><p>Dữ liệu nghiệp vụ theo quyền truy cập hiện hành.</p></div>{supportedSurface && !advanced && <button className="ap-secondary" disabled={!context || !currentReport && !error} onClick={() => setRefresh(n => n + 1)}>Làm mới</button>}</div>
+  return <InternalShell portal="admin" name={subject.displayName} environment={context?.environment} permissions={context?.permissions} domainCapabilities={domainCapabilities} identityManagement={adminSession.hasIdentityManagement()} authenticated path={location.pathname} logout={logout} busy={busy}>
+      <section className="ap-dashboard"><div className="ap-dashboard-heading"><div><h1>{activeModule?.id === 'ADM-01' ? 'Tổng quan điều hành' : activeModule?.title ?? 'Tổng quan điều hành'}</h1><p>Dữ liệu nghiệp vụ theo quyền truy cập hiện hành.</p></div>{supportedSurface && !advanced && <button className="ap-secondary" disabled={!contextError && (!context || !currentReport && !error)} onClick={() => { if (contextError) setContextAttempt(n => n + 1); else setRefresh(n => n + 1); }}>Làm mới</button>}</div>
         {!context && !contextError && <p className="ap-loading" role="status">Đang kiểm tra quyền truy cập…</p>}
-        {contextError && <section className="ap-panel ap-access-boundary" role="alert"><h2>Chưa có quyền xem dữ liệu điều hành</h2><p>{contextError === 'ACCESS_DENIED' ? 'Quyền quản trị Identity hiện tại chưa bao gồm quyền đọc dữ liệu điều hành Carrier.' : problem(contextError)}</p><p>Không có dữ liệu Merchant, vận đơn hoặc tài chính nào được hiển thị. Liên hệ người phụ trách cấp quyền để được hướng dẫn.</p></section>}
+        {contextError && <section className="ap-panel ap-access-boundary" role="alert"><h2>{contextError === 'ACCESS_DENIED' ? 'Chưa có quyền xem dữ liệu điều hành' : 'Chưa tải được dữ liệu điều hành'}</h2><p>{contextError === 'ACCESS_DENIED' ? 'Quyền quản trị Identity hiện tại chưa bao gồm quyền đọc dữ liệu điều hành Carrier.' : problem(contextError)}</p><p>{contextError === 'ACCESS_DENIED' ? 'Không có dữ liệu Merchant, vận đơn hoặc tài chính nào được hiển thị. Liên hệ người phụ trách cấp quyền để được hướng dẫn.' : 'Bạn có thể thử tải lại hoặc tiếp tục các chức năng đang được cấp quyền.'}</p>{adminSession.hasIdentityManagement() && <Link className="ap-secondary" to="/admin/security/staff">Mở Nhân sự & Bảo mật</Link>}</section>}
         {context && !moduleAllowed && <ModuleDependency id={activeModule?.id} allowed={false} />}
-        {context && moduleAllowed && activeModule?.id === 'ADM-17' && <AdminWorkCenter context={context} capabilities={domainCapabilities} />}
+        {context && moduleAllowed && activeModule?.id === 'ADM-17' && <AdminWorkCenter context={context} capabilities={domainCapabilities} notificationScope={notificationScope} />}
+        {context && moduleAllowed && activeModule?.id === 'ADM-13' && (params.size === 0 ? <PlatformConfiguration key={context.environment} environment={context.environment} /> : <SourceState state="FORBIDDEN" title="Tham số cấu hình không hợp lệ">Màn hình này không nhận key, tài khoản hoặc môi trường từ địa chỉ truy cập.</SourceState>)}
         {context && moduleAllowed && activeModule?.id === 'ADM-02' && <MerchantApplications accountId={subject.id} />}
         {context && moduleAllowed && activeModule?.id === 'ADM-03' && <MerchantOrganizations />}
-        {context && moduleAllowed && activeModule?.id === 'ADM-16' && <MerchantAudit />}
+        {context && moduleAllowed && activeModule?.id === 'ADM-16' && <MerchantAudit canReadApplications={context.permissions.includes('ADMIN_MERCHANT_READ') && domainCapabilities.includes('application.read')} canReadOrganizations={context.permissions.includes('ADMIN_MERCHANT_READ') && domainCapabilities.includes('org.read')} />}
         {context && moduleAllowed && activeModule?.id === 'ADM-18' && <AuthorityView accountId={subject.id} />}
-        {context && moduleAllowed && !supportedSurface && activeModule?.id !== 'ADM-17' && activeModule?.id !== 'ADM-02' && activeModule?.id !== 'ADM-03' && activeModule?.id !== 'ADM-16' && activeModule?.id !== 'ADM-18' && <ModuleDependency id={activeModule?.id} allowed />}
+        {context && moduleAllowed && activeModule?.id === 'ADM-14' && (params.size === 0 ? <ServiceHealth /> : <SourceState state="FORBIDDEN" title="Bộ lọc tình trạng dịch vụ không hợp lệ">Màn hình này kiểm tra nguồn API quản trị hiện hành, không nhận bộ lọc vận đơn hoặc tài khoản khác.</SourceState>)}
+        {context && moduleAllowed && !supportedSurface && activeModule?.id !== 'ADM-13' && activeModule?.id !== 'ADM-14' && activeModule?.id !== 'ADM-17' && activeModule?.id !== 'ADM-02' && activeModule?.id !== 'ADM-03' && activeModule?.id !== 'ADM-16' && activeModule?.id !== 'ADM-18' && <ModuleDependency id={activeModule?.id} allowed />}
         {context && moduleAllowed && advanced && <DashboardV2View context={context} />}
         {context && moduleAllowed && supportedSurface && !advanced && sourceMode !== null && <>
           {activeModule?.id === 'ADM-01' && <div className="iw-tabs" role="tablist" aria-label="Dashboard điều hành">{tabs.map((item, index) => <button key={item.id} id={'admin-tab-' + item.id} type="button" role="tab" aria-controls="admin-tab-panel" tabIndex={tab === item.id ? 0 : -1} aria-selected={tab === item.id} onClick={() => filters({ tab: item.id === 'overview' ? null : item.id })} onKeyDown={event => {

@@ -7,6 +7,9 @@ import java.util.UUID;
 public interface AdminReadContext {
     UUID accountId(); UUID realmId(); String displayName(); String environment();
     String permissionVersion(); Set<String> permissions();
+    /** Issuer-owned request/session binding for multi-admission reads; never an HTTP input. */
+    default UUID sessionId(){throw new AdminFailure("ACCESS_DENIED");}
+    default long authVersion(){throw new AdminFailure("ACCESS_DENIED");}
     void requireCurrent();
     default void require(String permission) { requireCurrent(); if(!permissions().contains(permission))throw new AdminFailure("ACCESS_DENIED"); }
     String ENTRY="ADMIN_DASHBOARD_READ",MERCHANT="ADMIN_MERCHANT_READ",NETWORK="ADMIN_NETWORK_READ",

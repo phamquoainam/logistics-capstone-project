@@ -1,0 +1,809 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "D8 Local/Test startup configuration inventory",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "x-review-status": "ACCEPTED_FOR_SOURCE_TEST_D8",
+  "x-runtime-status": "SOURCE_TEST_IMPLEMENTATION",
+  "x-default-off-flag": "platform.admin-configuration-read.enabled",
+  "x-required-permissions": [
+    "ADMIN_DASHBOARD_READ",
+    "ADMIN_TECHNICAL_READ"
+  ],
+  "x-source": "FIXED_ALLOWLIST_IMMUTABLE_STARTUP_SNAPSHOT",
+  "x-read-audit": "NO_NEW_PERSISTED_READ_AUDIT",
+  "x-no-new-migration": true,
+  "x-allowlist": [
+    "identity.admin-dashboard.enabled",
+    "identity.admin-onboarding.enabled",
+    "identity.iam-onboarding.enabled",
+    "identity.iam-onboarding.delivery-enabled",
+    "identity.staff-directory.enabled",
+    "identity.security-events.enabled",
+    "identity.iam-operations-read.enabled",
+    "merchant.admin-governance.enabled"
+  ],
+  "paths": {
+    "/admin/platform/configuration": {
+      "get": {
+        "operationId": "getLocalStartupConfiguration",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "x-reject-query-and-body": true,
+        "responses": {
+          "200": {
+            "description": "Fixed allowlisted startup metadata; configuredEnabled does not infer runtime readiness or permission.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+                  "not": {
+                    "const": "00000000-0000-0000-0000-000000000000"
+                  }
+                }
+              },
+              "Referrer-Policy": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              },
+              "X-Content-Type-Options": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartupConfiguration"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Closed safe error; no raw source, input or provider diagnostics.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+                  "not": {
+                    "const": "00000000-0000-0000-0000-000000000000"
+                  }
+                }
+              },
+              "Referrer-Policy": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              },
+              "X-Content-Type-Options": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationError400"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Closed safe error; no raw source, input or provider diagnostics.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+                  "not": {
+                    "const": "00000000-0000-0000-0000-000000000000"
+                  }
+                }
+              },
+              "Referrer-Policy": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              },
+              "X-Content-Type-Options": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationError401"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Closed safe error; no raw source, input or provider diagnostics.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+                  "not": {
+                    "const": "00000000-0000-0000-0000-000000000000"
+                  }
+                }
+              },
+              "Referrer-Policy": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              },
+              "X-Content-Type-Options": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationError403"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Closed safe error; no raw source, input or provider diagnostics.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+                  "not": {
+                    "const": "00000000-0000-0000-0000-000000000000"
+                  }
+                }
+              },
+              "Referrer-Policy": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              },
+              "X-Content-Type-Options": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationError503"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "ConfigurationFlag": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "owner",
+          "schema",
+          "sensitivity",
+          "configuredEnabled"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "identity.admin-dashboard.enabled",
+              "identity.admin-onboarding.enabled",
+              "identity.iam-onboarding.enabled",
+              "identity.iam-onboarding.delivery-enabled",
+              "identity.staff-directory.enabled",
+              "identity.security-events.enabled",
+              "identity.iam-operations-read.enabled",
+              "merchant.admin-governance.enabled"
+            ]
+          },
+          "owner": {
+            "type": "string",
+            "enum": [
+              "identity",
+              "merchant"
+            ]
+          },
+          "schema": {
+            "type": "string",
+            "const": "BOOLEAN"
+          },
+          "sensitivity": {
+            "type": "string",
+            "const": "NON_SECRET_OPERATIONAL_METADATA"
+          },
+          "configuredEnabled": {
+            "type": "boolean"
+          }
+        },
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "const": "identity.admin-dashboard.enabled"
+              },
+              "owner": {
+                "type": "string",
+                "const": "identity"
+              }
+            },
+            "required": [
+              "key",
+              "owner"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "const": "identity.admin-onboarding.enabled"
+              },
+              "owner": {
+                "type": "string",
+                "const": "identity"
+              }
+            },
+            "required": [
+              "key",
+              "owner"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "const": "identity.iam-onboarding.enabled"
+              },
+              "owner": {
+                "type": "string",
+                "const": "identity"
+              }
+            },
+            "required": [
+              "key",
+              "owner"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "const": "identity.iam-onboarding.delivery-enabled"
+              },
+              "owner": {
+                "type": "string",
+                "const": "identity"
+              }
+            },
+            "required": [
+              "key",
+              "owner"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "const": "identity.staff-directory.enabled"
+              },
+              "owner": {
+                "type": "string",
+                "const": "identity"
+              }
+            },
+            "required": [
+              "key",
+              "owner"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "const": "identity.security-events.enabled"
+              },
+              "owner": {
+                "type": "string",
+                "const": "identity"
+              }
+            },
+            "required": [
+              "key",
+              "owner"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "const": "identity.iam-operations-read.enabled"
+              },
+              "owner": {
+                "type": "string",
+                "const": "identity"
+              }
+            },
+            "required": [
+              "key",
+              "owner"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "const": "merchant.admin-governance.enabled"
+              },
+              "owner": {
+                "type": "string",
+                "const": "merchant"
+              }
+            },
+            "required": [
+              "key",
+              "owner"
+            ]
+          }
+        ]
+      },
+      "ConfigurationCoverage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "configurationVersions",
+          "changeApprovals",
+          "scheduledRollouts",
+          "runtimeHealth"
+        ],
+        "properties": {
+          "configurationVersions": {
+            "type": "string",
+            "const": "SOURCE_NOT_IMPLEMENTED"
+          },
+          "changeApprovals": {
+            "type": "string",
+            "const": "SOURCE_NOT_IMPLEMENTED"
+          },
+          "scheduledRollouts": {
+            "type": "string",
+            "const": "SOURCE_NOT_IMPLEMENTED"
+          },
+          "runtimeHealth": {
+            "type": "string",
+            "const": "NOT_INFERRED"
+          }
+        }
+      },
+      "StartupConfiguration": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "environment",
+          "rollout",
+          "capturedAt",
+          "observedAt",
+          "access",
+          "flags",
+          "coverage"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string",
+            "const": "CURRENT_DEPLOYMENT_STARTUP"
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "LOCAL",
+              "TEST"
+            ]
+          },
+          "rollout": {
+            "type": "string",
+            "const": "SANDBOX"
+          },
+          "capturedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?Z$"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?Z$"
+          },
+          "access": {
+            "type": "string",
+            "const": "READ_ONLY_RESTART_REQUIRED"
+          },
+          "flags": {
+            "type": "array",
+            "minItems": 8,
+            "maxItems": 8,
+            "prefixItems": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ConfigurationFlag"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "const": "identity.admin-dashboard.enabled"
+                      }
+                    },
+                    "required": [
+                      "key"
+                    ]
+                  }
+                ]
+              },
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ConfigurationFlag"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "const": "identity.admin-onboarding.enabled"
+                      }
+                    },
+                    "required": [
+                      "key"
+                    ]
+                  }
+                ]
+              },
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ConfigurationFlag"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "const": "identity.iam-onboarding.enabled"
+                      }
+                    },
+                    "required": [
+                      "key"
+                    ]
+                  }
+                ]
+              },
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ConfigurationFlag"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "const": "identity.iam-onboarding.delivery-enabled"
+                      }
+                    },
+                    "required": [
+                      "key"
+                    ]
+                  }
+                ]
+              },
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ConfigurationFlag"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "const": "identity.staff-directory.enabled"
+                      }
+                    },
+                    "required": [
+                      "key"
+                    ]
+                  }
+                ]
+              },
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ConfigurationFlag"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "const": "identity.security-events.enabled"
+                      }
+                    },
+                    "required": [
+                      "key"
+                    ]
+                  }
+                ]
+              },
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ConfigurationFlag"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "const": "identity.iam-operations-read.enabled"
+                      }
+                    },
+                    "required": [
+                      "key"
+                    ]
+                  }
+                ]
+              },
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ConfigurationFlag"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "const": "merchant.admin-governance.enabled"
+                      }
+                    },
+                    "required": [
+                      "key"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "items": false
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConfigurationCoverage"
+          }
+        },
+        "x-invariants": [
+          "observedAt >= capturedAt",
+          "environment equals current persisted Admin binding",
+          "snapshot immutable since successful startup"
+        ]
+      },
+      "ConfigurationError400": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "requestId"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "VALIDATION_FAILED"
+          },
+          "message": {
+            "type": "string",
+            "const": "Request rejected."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+            "not": {
+              "const": "00000000-0000-0000-0000-000000000000"
+            }
+          }
+        }
+      },
+      "ConfigurationError401": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "requestId"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "SESSION_INVALID"
+          },
+          "message": {
+            "type": "string",
+            "const": "Request rejected."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+            "not": {
+              "const": "00000000-0000-0000-0000-000000000000"
+            }
+          }
+        }
+      },
+      "ConfigurationError403": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "requestId"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "ACCESS_DENIED"
+          },
+          "message": {
+            "type": "string",
+            "const": "Request rejected."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+            "not": {
+              "const": "00000000-0000-0000-0000-000000000000"
+            }
+          }
+        }
+      },
+      "ConfigurationError503": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "requestId"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "SERVICE_UNAVAILABLE"
+          },
+          "message": {
+            "type": "string",
+            "const": "Request rejected."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+            "not": {
+              "const": "00000000-0000-0000-0000-000000000000"
+            }
+          }
+        }
+      }
+    }
+  }
+}
