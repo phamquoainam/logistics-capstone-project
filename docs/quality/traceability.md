@@ -3068,6 +3068,28 @@ checks canonical reviewer availability explicitly. Focused08aa954c under2 CPU
 2/2 PASS; typecheck/lint PASS. No production source/migration/authority change;
 exact-head full CI and merge still required.
 
+## V1.6 Nam T1 — 29/11/2026 documentation, handoffs and focused verification
+
+Owner-approved Phase2 produced [S1 handoff / Pickup notice](../implementation/v1-team/ArgoPost_V1_T1_Nam_P0_Handoffs_2026-11-29.md),
+[four-journey and Bulk reuse matrix](../implementation/v1-team/ArgoPost_V1_T1_Nam_Evidence_Matrix_2026-11-29.md)
+and [daily checkpoint](../implementation/v1-team/ArgoPost_V1_T1_Nam_Daily_Checkpoint_2026-11-29.md).
+A-S1-04/A-S2-01 remain consumer ACK_PENDING; A-S5-01/02/03 remain
+BLOCKED_APPROVAL. A-S8-01 records both matrix and CI investigation under one task.
+Three original V1.6 playbooks and packets were published in docs-only PR54;
+repository availability is not delivery or consumer ACK.
+
+Runtime baseline bb007e7, tested docs commit6aa4057: real isolated HTTPS/PG18
+focused run `4f35b1ef72944a0fb9f3bb98899d9a9e`, Business BIA + Personal S1 +
+Admin Core **3/3 PASS**, Maven0, no skips, unchanged source. Exact tree binding
+and command are in the matrix; helper snapshot hashes uncommitted paths only.
+Develop CI46226688065 Business BIA Assignment failure remains open: local PASS
+did not reproduce or prove correction. No runtime/test/migration source changed.
+
+A-S7-01 audit found existing imported Draft→Quote→Booking and current CI
+HTTP/PG18 import/replay/deny tests PASS; genuine multi-row browser→Booking→labels
+acceptance is still a gap. No task/Slice/Spec is marked DONE by this docs update;
+historical S1 SOURCE/TEST acceptance remains unchanged.
+
 ### Admin menus6–9 integration with develop (2026-11-29)
 
 Owner authorized local comparison and conflict resolution for feature921ef46 and
@@ -3080,3 +3102,21 @@ approval503. Separate develop comparison also fails in approval preparation, at
 different read endpoints; identical cause/no-regression is not established.
 Conflict resolution is not full integration acceptance or permission to merge the
 remote PR. See [integration evidence](../implementation/admin-develop-merge.evidence.md).
+
+Approved T1 continuation: [daily close](../implementation/v1-team/ArgoPost_V1_T1_Nam_Approved_Execution_Checkpoint_2026-11-29.md)
+records exact c9d4794 CI46281083539 PG18 1347 PASS/0 FAIL/error/5 allowed skips,
+Architecture/H2/Compose PASS and reused current Personal/BIA/Core/Import/
+pricing/Support/Claim evidence. No runtime rerun/source change in this continuation.
+Hoàng mapping HiHonnn confirmed by Owner; direct P0 handoff and proposed
+multi-row source-lock CR sent in PR54 comment7259101903, ACK still pending.
+PR55 independent review, PR54 integration, Pickup contract and actual PR56
+IdentityGrantApplicationTests.java source conflict remain blockers. Historical
+failure observations above are retained; no new full Task/Spec/Slice acceptance.
+# Nam T1 carry-over publication — 30/11/2026
+
+[PR54 publication and task register](../implementation/v1-team/ArgoPost_V1_T1_Nam_PR54_Publication_Checkpoint_2026-11-30.md)
+supersedes deferring docs publication until55 merge. Fresh PR54 ancestry includes
+developa9 and approved6a docs, excludes unmerged55/57. Both historical traceability
+sections and all original playbooks/packets remain. Actual exact-head CI and legal
+integration are separate gates; no voluntary review is newly requested. Required
+L2 review, consumer ACK, Pickup approval and full journey acceptance are retained.
