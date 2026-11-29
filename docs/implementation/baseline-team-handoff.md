@@ -36,3 +36,20 @@ Member assignments and calendar under [v1-team](v1-team/) remain original Owner
 documents. Older planning S1 PARTIAL is superseded by accepted S1 execution;
 calendar/assignment versions are recorded in the release report. No broad S2–S8
 implementation or unknown team decision has been inferred.
+
+## T1 follow-up — 29/11/2026 (documentation publication, not recipient ACK)
+
+Runtime source is published on develop at
+`bb007e76cd3e846f17da937aacf6fef03097ac0f`; PR52 merged as `8189d8e`.
+The earlier preparation/publication history is retained above. Current
+[Nam S1 packet and Pickup notice](v1-team/ArgoPost_V1_T1_Nam_P0_Handoffs_2026-11-29.md),
+[evidence matrix](v1-team/ArgoPost_V1_T1_Nam_Evidence_Matrix_2026-11-29.md) and
+[daily checkpoint](v1-team/ArgoPost_V1_T1_Nam_Daily_Checkpoint_2026-11-29.md)
+are published through [docs-only PR54](https://github.com/phamquoainam/logistics-capstone-project/pull/54).
+Packet/notice remain prepared, not directly sent or independently ACKed.
+
+Develop CI46226688065 has one Business Assignment browser failure. Fresh local
+genuine HTTPS/PG18 run `4f35b1ef72944a0fb9f3bb98899d9a9e` passed all three
+Business BIA, Personal S1 and Admin Core tests on unchanged source. Root cause is
+unproven; local PASS does not close CI_REGRESSION_OPEN or release shared locks.
+No Orders API, schema, permissions, physical events or payment policy changed.

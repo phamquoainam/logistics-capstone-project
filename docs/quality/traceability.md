@@ -2514,3 +2514,25 @@ selector remained. Shared Core/BIA test now follows real SPA navigation and
 checks canonical reviewer availability explicitly. Focused08aa954c under2 CPU
 2/2 PASS; typecheck/lint PASS. No production source/migration/authority change;
 exact-head full CI and merge still required.
+
+## V1.6 Nam T1 — 29/11/2026 documentation, handoffs and focused verification
+
+Owner-approved Phase2 produced [S1 handoff / Pickup notice](../implementation/v1-team/ArgoPost_V1_T1_Nam_P0_Handoffs_2026-11-29.md),
+[four-journey and Bulk reuse matrix](../implementation/v1-team/ArgoPost_V1_T1_Nam_Evidence_Matrix_2026-11-29.md)
+and [daily checkpoint](../implementation/v1-team/ArgoPost_V1_T1_Nam_Daily_Checkpoint_2026-11-29.md).
+A-S1-04/A-S2-01 remain consumer ACK_PENDING; A-S5-01/02/03 remain
+BLOCKED_APPROVAL. A-S8-01 records both matrix and CI investigation under one task.
+Three original V1.6 playbooks and packets were published in docs-only PR54;
+repository availability is not delivery or consumer ACK.
+
+Runtime baseline bb007e7, tested docs commit6aa4057: real isolated HTTPS/PG18
+focused run `4f35b1ef72944a0fb9f3bb98899d9a9e`, Business BIA + Personal S1 +
+Admin Core **3/3 PASS**, Maven0, no skips, unchanged source. Exact tree binding
+and command are in the matrix; helper snapshot hashes uncommitted paths only.
+Develop CI46226688065 Business BIA Assignment failure remains open: local PASS
+did not reproduce or prove correction. No runtime/test/migration source changed.
+
+A-S7-01 audit found existing imported Draft→Quote→Booking and current CI
+HTTP/PG18 import/replay/deny tests PASS; genuine multi-row browser→Booking→labels
+acceptance is still a gap. No task/Slice/Spec is marked DONE by this docs update;
+historical S1 SOURCE/TEST acceptance remains unchanged.

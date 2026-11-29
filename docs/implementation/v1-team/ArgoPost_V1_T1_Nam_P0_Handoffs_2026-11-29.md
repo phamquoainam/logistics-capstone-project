@@ -69,6 +69,11 @@ NEXT_INDEPENDENT_TASK: B-S2-01 proposal/source audit within Hoàng's authority
   `CI_REGRESSION_OPEN`. Historical S1 acceptance is retained separately.
 - [Current Portable Compose CI 46226688149](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46226688149)
   PASS. Hoàng/Triết machine parity and current consumer test are NOT_VERIFIED.
+- Fresh T1 local run `4f35b1ef72944a0fb9f3bb98899d9a9e` on docs commit6aa4057:
+  Business BIA, Personal S1 and Admin Core 3/3 PASS, Maven0, unchanged source.
+  The [matrix/investigation](ArgoPost_V1_T1_Nam_Evidence_Matrix_2026-11-29.md)
+  binds exact source trees and command. CI failure remains unproven/open;
+  local producer PASS does not supply consumer ACK or new downstream authority.
 
 ### Consumer action / response requested
 
