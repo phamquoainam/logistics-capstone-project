@@ -3112,3 +3112,11 @@ multi-row source-lock CR sent in PR54 comment7259101903, ACK still pending.
 PR55 independent review, PR54 integration, Pickup contract and actual PR56
 IdentityGrantApplicationTests.java source conflict remain blockers. Historical
 failure observations above are retained; no new full Task/Spec/Slice acceptance.
+# Nam T1 carry-over publication — 30/11/2026
+
+[PR54 publication and task register](../implementation/v1-team/ArgoPost_V1_T1_Nam_PR54_Publication_Checkpoint_2026-11-30.md)
+supersedes deferring docs publication until55 merge. Fresh PR54 ancestry includes
+developa9 and approved6a docs, excludes unmerged55/57. Both historical traceability
+sections and all original playbooks/packets remain. Actual exact-head CI and legal
+integration are separate gates; no voluntary review is newly requested. Required
+L2 review, consumer ACK, Pickup approval and full journey acceptance are retained.

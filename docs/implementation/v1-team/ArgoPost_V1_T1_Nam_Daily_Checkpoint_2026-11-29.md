@@ -112,3 +112,9 @@ teammate message or deployment was performed. Live PR checks and final closing
 documentation SHA must be read from GitHub/Git, not inferred from this snapshot.
 The three playbooks retain their original unchecked statuses; the observed
 execution is recorded here instead of rewriting their historical/template state.
+# Latest continuation — 30/11/2026 T1 carry-over
+
+The [PR54 publication checkpoint](ArgoPost_V1_T1_Nam_PR54_Publication_Checkpoint_2026-11-30.md)
+records the latest Owner-directed docs-only publication and current gates.
+Historical 29/11 observations below remain unchanged.
+
