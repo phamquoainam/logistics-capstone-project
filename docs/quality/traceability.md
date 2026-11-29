@@ -3120,3 +3120,16 @@ developa9 and approved6a docs, excludes unmerged55/57. Both historical traceabil
 sections and all original playbooks/packets remain. Actual exact-head CI and legal
 integration are separate gates; no voluntary review is newly requested. Required
 L2 review, consumer ACK, Pickup approval and full journey acceptance are retained.
+
+## Nam T1 carry-over — Business multi-row acceptance, 30/11/2026
+
+[Actual test implementation](../implementation/business-bulk-multirow-acceptance.md)
+and [carry-over checkpoint](../implementation/v1-team/ArgoPost_V1_T1_CarryOver_Nam_Checkpoint_2026-11-30.md):
+CSV/XLSX3rows (2valid/1invalid), one explicit commit, two real UI quote/book/receipt
+flows, private PDFs decoded to exact persisted Parcel IDs, wrong Organization404,
+unchanged Identity/Dispatch/Support assertions and existing negative/rollback
+tests. Normal Customer Entry1/1JUnit and19/19browser PASS; two Backend replay/
+isolation/late-failure cases PASS reused at unchanged definitions. No production,
+security, schema, provider, workflow or timeout change. PR56 active overlap is
+gone; scoped Nam L0 test work proceeds with independent review/integration still
+required. Full Task/S7/S8 and required CI on this new change-set are not claimed.
