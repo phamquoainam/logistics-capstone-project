@@ -207,6 +207,9 @@ const EXPECTED = [
       ],
       "429": [
         "RATE_LIMITED"
+      ],
+      "503": [
+        "SERVICE_UNAVAILABLE"
       ]
     }
   ],
@@ -255,6 +258,9 @@ const EXPECTED = [
       "409": [
         "USERNAME_CONFLICT",
         "IDEMPOTENCY_CONFLICT"
+      ],
+      "503": [
+        "SERVICE_UNAVAILABLE"
       ]
     }
   ],
@@ -419,6 +425,9 @@ const EXPECTED = [
       ],
       "429": [
         "RATE_LIMITED"
+      ],
+      "503": [
+        "SERVICE_UNAVAILABLE"
       ]
     }
   ],
@@ -1138,7 +1147,15 @@ test('logout.case-declarations-covered',()=>assert.deepEqual(fixtures.logoutCase
 for(const f of fixtures.logoutCases)test('logout.declaration-only.'+f.id,()=>{assert.equal(f.classification,'DECLARATIVE_NOT_RUNTIME_EXECUTED');assert.equal(f.expectedStatus,f.originValid&&f.csrfValid?204:403);});
 mutation('missing-auth-503','STATUSES',d=>delete d.paths['/auth/login'].post.responses['503']);
 mutation('mislabel-storage-outage','ERROR_BINDING',d=>d.components.schemas.loginIdentityError503.allOf[1].properties.code.enum=['RATE_LIMITED']);
-for(const f of fixtures.serviceUnavailableCases)test('unavailable.declaration.'+f.operationId,()=>{assert.equal(f.status,503);assert.equal(f.code,'SERVICE_UNAVAILABLE');assert(EXPECTED.slice(0,4).some(x=>x[0]===f.operationId));});
+for(const f of fixtures.serviceUnavailableCases)test('unavailable.declaration.'+f.operationId,()=>{assert.equal(f.status,503);assert.equal(f.code,'SERVICE_UNAVAILABLE');assert(['getIdentityCsrf','loginIdentity','refreshIdentity','logoutIdentity','provisionIdentityAccount','resendIdentityInvitation','acceptIdentityInvitation'].includes(f.operationId));});
+mutation('missing-provisionIdentityAccount-503','STATUSES',d=>delete d.paths["/admin/users"].post.responses['503']);
+mutation('mislabel-provisionIdentityAccount-503','ERROR_BINDING',d=>d.components.schemas.provisionIdentityAccountError503.allOf[1].properties.code.enum=['RATE_LIMITED']);
+mutation('missing-resendIdentityInvitation-503','STATUSES',d=>delete d.paths["/admin/users/{accountId}/invitation"].post.responses['503']);
+mutation('mislabel-resendIdentityInvitation-503','ERROR_BINDING',d=>d.components.schemas.resendIdentityInvitationError503.allOf[1].properties.code.enum=['RATE_LIMITED']);
+mutation('missing-acceptIdentityInvitation-503','STATUSES',d=>delete d.paths["/auth/invitations/accept"].post.responses['503']);
+mutation('mislabel-acceptIdentityInvitation-503','ERROR_BINDING',d=>d.components.schemas.acceptIdentityInvitationError503.allOf[1].properties.code.enum=['RATE_LIMITED']);
+test('unavailable.exact-seven-declarations',()=>assert.deepEqual(fixtures.serviceUnavailableCases.map(x=>x.operationId).sort(),['getIdentityCsrf','loginIdentity','refreshIdentity','logoutIdentity','provisionIdentityAccount','resendIdentityInvitation','acceptIdentityInvitation'].sort()));
+mutation('unexpected-recovery-503','STATUSES',d=>d.paths['/auth/recovery'].post.responses['503']=structuredClone(d.paths['/auth/login'].post.responses['503']));
 test('document-positive.nonpolicy-description',()=>{const d=structuredClone(doc);d.info.description+=' Documentation clarification.';assert.equal(inspect(d),true);});
 console.log(JSON.stringify({classification:'CONTRACT_ONLY_NOT_RUNTIME',passed,failed,skipped:0,documentMutationControls:mutations,operations:EXPECTED.length,schemas:Object.keys(validators).length,behavioralDeclarations:fixtures.expectations.length}));
 process.exitCode=failed?1:0;

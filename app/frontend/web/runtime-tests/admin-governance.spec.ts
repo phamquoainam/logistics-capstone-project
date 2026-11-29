@@ -13,10 +13,17 @@ test('genuine HTTPS SYSTEM reviewer uses scoped queue, immutable facts and curre
   const login = await logged;expect(login.status()).toBe(200);let access = (await login.json() as { accessToken: string }).accessToken;
   await expect(page.getByRole('heading', { name: 'Tổng quan điều hành', exact: true })).toBeVisible();
   await page.waitForLoadState('networkidle');
-  await page.goto('/admin/merchants/applications');
-  await expect(page.getByRole('heading', { name: 'Hồ sơ đã nộp', exact: true })).toBeVisible();
-  await expect(page.locator('tbody tr')).toHaveCount(1);await expect(page.locator('tbody')).not.toContainText('business-contact@example.invalid');
-  await page.getByRole('button', { name: 'Mở hồ sơ', exact: true }).click();
+  if (!fixture.flow || fixture.flow === 'REVIEW') {
+    await page.goto('/admin/account?tab=notifications');await expect(page.getByRole('heading', { name: 'Thông báo phân công của bạn', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Mở hồ sơ được phân công', exact: true })).toHaveAttribute('href', '/admin/merchants/applications?applicationId=' + fixture.applicationId);
+    await page.getByRole('link', { name: 'Mở hồ sơ được phân công', exact: true }).click();await expect(page).toHaveURL(new RegExp('applicationId=' + fixture.applicationId));
+    await page.goto('/admin/account?tab=queue');await expect(page.getByRole('heading', { name: 'Công việc của bạn', exact: true })).toBeVisible();await page.getByRole('link', { name: 'Mở hồ sơ', exact: true }).click();
+  } else await page.goto('/admin/merchants/applications');
+  if (fixture.flow === 'REJECT' || fixture.flow === 'APPROVE') {
+    await expect(page.getByRole('heading', { name: 'Hồ sơ đã nộp', exact: true })).toBeVisible();
+    await expect(page.locator('tbody tr')).toHaveCount(1);await expect(page.locator('tbody')).not.toContainText('business-contact@example.invalid');
+    await page.getByRole('button', { name: 'Mở hồ sơ', exact: true }).click();
+  }
   if (fixture.flow === 'REJECT' || fixture.flow === 'APPROVE') {
     const approval = fixture.flow === 'APPROVE';
     await expect(page.getByText('Đang thẩm định · Revision 1 · Phiên bản 6', { exact: true })).toBeVisible();
@@ -44,6 +51,14 @@ test('genuine HTTPS SYSTEM reviewer uses scoped queue, immutable facts and curre
   await page.getByRole('button', { name: 'Hoàn tất thẩm định', exact: true }).click();expect((await ready).status()).toBe(200);
   await expect(page.getByText('Đang thẩm định · Revision 1 · Phiên bản 6', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Hoàn tất thẩm định', exact: true })).toBeDisabled();
+  }
+  if (!fixture.flow || fixture.flow === 'REVIEW') {
+    const auditRead = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/admin/audit');
+    await page.getByRole('link', { name: 'Mở kiểm toán hồ sơ', exact: true }).click();const response = await auditRead;expect(response.status()).toBe(200);expect(new URL(response.url()).searchParams.get('targetId')).toBe(fixture.applicationId);
+    await expect(page.getByRole('cell', { name: 'READY_FOR_DECISION', exact: true })).toBeVisible();await expect(page.getByRole('cell', { name: 'BEGIN_REVIEW', exact: true })).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);await page.screenshot({ path: resolve(directory!, 'audit-source-real-mobile.png'), fullPage: true, animations: 'disabled' });
+    await page.getByRole('link', { name: 'Mở bản ghi nguồn', exact: true }).click();await expect(page.getByText('Đang thẩm định · Revision 1 · Phiên bản 6', { exact: true })).toBeVisible();await page.goBack();await expect(page.getByRole('cell', { name: 'READY_FOR_DECISION', exact: true })).toBeVisible();
+    await page.goto('/admin/account?tab=profile');await expect(page.getByRole('heading', { name: 'Tài khoản & Quyền hiện hành', exact: true })).toBeVisible();
   }
   if (fixture.flow === 'APPROVE') {
     // Let committed-command scope/list reads finish before unloading this app;

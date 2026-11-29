@@ -1,0 +1,15 @@
+# Owned disposable D8 verifier only. Never used by the user's IAM/Staff launchers.
+services:
+  secrets:
+    image: argopost-configuration-check:local
+  setup:
+    image: argopost-configuration-check:local
+  app:
+    image: argopost-configuration-check:local
+    environment:
+      ARGOPOST_CONFIGURATION_READ_PREVIEW: "true"
+  operator:
+    image: argopost-configuration-check:local
+    environment:
+      ARGOPOST_CONFIGURATION_READ_PREVIEW: "true"
+      ARGOPOST_OWNED_CONFIGURATION_INSTANCE: ${ARGOPOST_IAM_INSTANCE_ID:?Owned verifier only}

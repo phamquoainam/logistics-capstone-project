@@ -1,0 +1,77 @@
+# New, isolated preview project only. No existing database/container or external volume.
+services:
+  secrets:
+    image: argopost-iam-preview:local
+    build:
+      context: ../..
+      dockerfile: infra/docker/iam-local.Dockerfile
+    user: "0:0"
+    command: [secrets]
+    environment: &identity
+      ARGOPOST_IAM_INSTANCE_ID: ${ARGOPOST_IAM_INSTANCE_ID:?Use scripts/dev/iam-docker.ps1}
+      ARGOPOST_IAM_HTTPS_PORT: ${ARGOPOST_IAM_HTTPS_PORT:-8443}
+    volumes: [bootstrap:/bootstrap]
+    restart: "no"
+  postgres:
+    image: postgres:18.6-bookworm@sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c
+    depends_on:
+      secrets: {condition: service_completed_successfully}
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD_FILE: /bootstrap/postgres-password
+    volumes: [database:/var/lib/postgresql, bootstrap:/bootstrap:ro]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U postgres -d postgres']
+      interval: 2s
+      timeout: 3s
+      retries: 40
+  setup:
+    image: argopost-iam-preview:local
+    user: "0:0"
+    command: [init]
+    environment: *identity
+    depends_on:
+      postgres: {condition: service_healthy}
+    volumes: [bootstrap:/bootstrap, runtime:/runtime]
+    restart: "no"
+  app:
+    image: argopost-iam-preview:local
+    environment:
+      <<: *identity
+      ARGOPOST_SECURITY_EVENTS_PREVIEW: "true"
+      ARGOPOST_IAM_OPERATIONS_PREVIEW: "true"
+    depends_on:
+      setup: {condition: service_completed_successfully}
+    volumes: [runtime:/runtime:ro]
+    ports: ["127.0.0.1:${ARGOPOST_IAM_HTTPS_PORT:-8443}:8443", "127.0.0.1:${ARGOPOST_IAM_INBOX_PORT:-8025}:8025"]
+    healthcheck:
+      test: [CMD, java, -cp, '/app/classes:/app/test-classes:/app/lib/*', com.elogistic.backend.testsupport.DockerIamLocalRuntime, health]
+      interval: 5s
+      timeout: 8s
+      retries: 30
+      start_period: 30s
+  inbox:
+    image: public.ecr.aws/supabase/mailpit@sha256:37a38e48e9338cd7e89dfeb487f37b02ebfcd9cb23111bed2d345e79d37d6dd6
+    network_mode: service:app
+    depends_on:
+      app: {condition: service_started}
+    user: "0:0"
+    volumes: [mailbox:/data]
+    environment:
+      MP_SMTP_BIND_ADDR: "127.0.0.1:1025"
+      MP_UI_BIND_ADDR: "0.0.0.0:8025"
+      MP_MAX_MESSAGES: "100"
+      MP_DATABASE: /data/mailpit.db
+  operator:
+    image: argopost-iam-preview:local
+    profiles: [tools]
+    user: "0:0"
+    environment: *identity
+    volumes: [bootstrap:/bootstrap:ro, runtime:/runtime:ro]
+    command: [activate]
+volumes:
+  bootstrap: {}
+  runtime: {}
+  database: {}
+  mailbox: {}

@@ -1,5 +1,61 @@
 # Traceability Matrix (living document)
 
+## Admin parent menu 6 Personnel and Security — 2026-11-25
+
+Owner requested ADM-12/15/23 on `feature/admin-personnel-security`.
+The next two paragraphs record the initial frontend checkpoint; current approved
+onboarding implementation/evidence follows them.
+Existing-contract ADM-12 frontend implements SYSTEM IAM directory/detail,
+server cursor pagination, masked email, role/scope catalogs and reasoned
+disable/reactivate with ETag/idempotency/explicit unknown-outcome retry.
+Trace: Feature002/REQ-002-01..05 and canonical027 governance; no full-spec claim.
+Uses accepted Identity administration HTTP routes and existing SYSTEM session;
+no new Backend/permission/schema/grant, cross-purpose login or Carrier authority.
+Dashboard READ denies IAM access; self and last-admin Backend guards retained.
+
+Typecheck/lint/default+Customer builds PASS;58 affected unit tests and38 Edge UI
+fixture tests PASS. Desktop/mobile visually inspected. Initial selector and
+historical keyboard-tab expectation failures retained and corrected without
+changing production guards. Backend/PG/full HTTPS/live UAT/CI NOT RUN.
+Ordinary IAM provisioning has an accepted contract/initial same-realm grant pair,
+but remains runtime-security blocked by ADR-0011/0012. Broad Staff directory/
+assignment, incidents/privilege reviews and privacy/retention/legal-hold remain
+contract-blocked, not implemented features.
+See [scope, exact commands, results and dependencies](../implementation/admin-personnel-security-v1.md).
+
+Owner approved D1–D3 on2026-11-25 (“tôi duyệt hãy làm cho tôi”).
+[ADR-0019](../architecture/decisions/ADR-0019-local-test-iam-invitations.md) admits
+default-off ordinary IAM provision/resend/accept in the existing physically bound
+Local/Test environment, exact same-realm management pair only. Protected ordinary
+outbox delivery, bounded independent maintenance and in-transaction issuance health
+checks reuse existing crypto/receipts/SQL; no new migration, ACL or business role.
+UI provides explicit grant confirmation, pending-account resend and a separate
+fragment-scrubbing activation route; unknown outcomes retain the exact command.
+
+Final combined Backend run137 PASS/0 failure/error/skip (including23 architecture
+checks and1 owned PG18/SMTP loopback case),
+frontend unit38 PASS, Personnel UI11 PASS + activation UI2 PASS, focused CI report
+controls8 PASS and unchanged contract530/45 mutation controls PASS are recorded in
+the [implementation evidence](../implementation/admin-personnel-security-v1.md).
+Contract-only PASS does not model the new adapter's infrastructure503; that exact
+contract amendment, real HTTPS deployment/full concurrency/fault/CI and full-spec
+acceptance remain open. No real account/mailbox/grant or production rollout.
+Broad Staff/site scope, ADM-15 and ADM-23 remain unavailable contract dependencies.
+
+Follow-up2026-11-26, [ADR-0020](../architecture/decisions/ADR-0020-iam-invitation-unavailable-contract.md):
+the invitation503 contract gap and genuine HTTPS lifecycle are now closed for
+bounded Local/Test IAM. Exactly three operation-specific SERVICE_UNAVAILABLE503
+responses/components added;550 checks/52 mutation controls and exact additive
+semantic comparison PASS. Existing request/success/authority/migration semantics
+retained; resend unauthorized-target masking and Bearer-Origin errors align with
+the accepted contract. New owned HTTPS browser scenario passes through actual
+Spring configuration/guard, PG18, protected ordinary SMTP, resend/revoked-proof
+denial, activation/no-auto-session, login, disable/session revocation, reactivation
+and fresh login. TLS pin/hostname preflight enforced; no API interception or
+blanket TLS bypass. Backend86/86, report controls8/8, Customer build/typecheck and
+lint PASS. Current credential/privacy audit PASS. Full fault/concurrency/CI/live
+and broad menu6 acceptance remain unclaimed. See the current implementation evidence.
+
 ## Organization Support Hub / V1 authority manifest — 2026-11-17
 
 Owner approved V1 BUSINESS scope with conditions; exact API/DTO/schema/permission
@@ -2182,6 +2238,503 @@ No application/migration/runtime change or new full-suite PASS claim. Owner Nort
 Star/AGENTS WIP preserved and excluded; current task remains resolving CI + merge.
 See [failure evidence](../implementation/admin-p0-source-test-execution.md).
 
+### ADM-12 Local Docker IAM preview (2026-11-26)
+
+Bounded manual preview for the approved menu6 IAM core: pinned Docker image,
+isolated PostgreSQL18, actual SMTP inbox, HTTPS frontend/backend and explicit
+offline Root activation. Image build/test-compile/frontend build PASS; Compose
+config/health PASS; premature realm activation rejected. Separate fresh Docker
+project passed real Root invitation acceptance and explicit activation, then the
+existing genuine HTTPS Edge provisioning/resend/activation/login/disable/reactivate
+scenario (1 PASS/0 non-pass) with TLS preflight; repeat setup preserved state.
+Only the owned validation stack/volumes were removed. User preview Root remains
+pending for manual password selection. S3 bucket/region are not provisioned and
+uploads were not verified. This is test packaging, not Production or full menu6
+acceptance. [Runbook](../runbooks/local-iam-docker.md),
+[scope/evidence](../implementation/admin-personnel-security-v1.md#local-docker-preview--2026-11-26).
+
+### ADM-12 navigation after Dashboard context failure (2026-11-26)
+
+Corrected Dashboard shell presentation: an authenticated IAM session retains its
+navigation when the independent operational context returns403/404/503; Refresh
+retries context, source errors are not mislabeled as denied access,401 still
+invalidates the session. Pre-fix404 reproduction failed as expected; post-fix
+Dashboard/IAM UI units38 PASS, lint/build/typecheck PASS. Fresh owned Docker
+validation with real Root invitation, explicit activation and HTTPS Edge IAM
+lifecycle1 PASS now includes failed Dashboard -> IAM sidebar navigation. Updated
+user preview healthy with existing volumes retained. No new permissions, backend
+or migration changes. [Evidence](../implementation/admin-personnel-security-v1.md#dashboard-fallback-preserves-the-iam-session--2026-11-26).
+
+### ADM-12 Owner manual checkpoint (2026-11-26)
+
+Owner reported successful completion of the guided manual IAM check: reopen the
+corrected workspace, member login in a private window, Root disables the member,
+the member session returns to login, Root reactivates, fresh member login succeeds.
+Recorded as Owner-reported manual PASS for this sequence; automated results remain
+the separate evidence recorded above. Full menu6/spec acceptance and outstanding
+IAM fault/concurrency/rotation gates are unchanged. Staff/site, ADM-15 and ADM-23
+remain contract-dependent. [Checkpoint](../implementation/admin-personnel-security-v1.md#owner-manual-iam-verification--2026-11-26).
+
+### ADM-12 Staff reader proposal and IAM worker fault coverage (2026-11-26)
+
+Owner requested continued menu6 work. Source review verified V36's existing
+SUPPORT principal/runtime SELECT; employment/site governance has no accepted
+source contract. Prepared [D4](../implementation/admin-staff-directory-local-test.proposed.md)
+with an [exact OpenAPI proposal](../implementation/admin-staff-directory-contract.proposed.json)
+for two masked Local/Test read APIs. Status PROPOSED, not an implemented or
+accepted Staff directory, permission expansion or Spec027 completion.
+
+Approved IAM worker test coverage increased3->7 methods: provider outcomes and
+delivery closure, provider exception, lost acknowledgement without same-attempt
+resend, scheduled maintenance while SMTP blocks and binding revocation denies
+issuance. IAM unit22 PASS/0 failures/errors/skips; report inventory controls8 PASS.
+Both report modes require exact method inventory. Proposal structural/ref/link
+checks PASS; accepted Identity API fingerprint unchanged. No production source,
+DB migration, grants, Docker runtime or S3 change; actual PG fault/race/rotation
+acceptance remains open. [Evidence](../implementation/admin-personnel-security-v1.md#staff-directory-review-and-iam-worker-fault-gates--2026-11-26).
+
+### ADM-12 D4 detail lookup and paused list (2026-11-26)
+
+Owner approved D4A–D4C, then retained original D4B and paused list audit after its
+Realm target conflicted with V3's account FK. D4B-1 alternative was not chosen.
+Detail GET and Staff CSKH lookup by UUID now use shared exact current IAM admission,
+matching physical Admin/Staff bindings, backend-masked email, canonical Staff
+states and atomic immutable detail audit. No employment/site/MFA/session facts
+or Staff mutation granted. List remains503 with no source read or audit bypass.
+
+Final focused backend114 PASS; D4 unit+PG13 PASS including real SMTP/canonical
+Staff activation and HTTPS Edge detail/revocation scenario1 PASS; parser/session
+units33 PASS; Personnel+Staff UI18 PASS plus final4 Staff UI PASS; report controls9
+PASS; contract48 PASS. Build/typecheck/lint/Docker health PASS; credential scan and
+owned validation-resource absence checks PASS within their recorded limits.
+First2 PG fixture errors and1 initial UI locator failure retained with corrections
+in [evidence](../implementation/admin-personnel-security-v1.md#d4-implementation-with-owner-paused-list-audit--2026-11-26).
+Accepted Identity contract and historical migrations unchanged. Docker preview
+preserves user data and Staff binding stays disabled. Detail source/test verified;
+list/full D4/menu6/Spec027 acceptance unclaimed. [ADR-0021](../architecture/decisions/ADR-0021-local-staff-directory.md),
+[runbook](../runbooks/local-iam-docker.md#staff-cskh-sau-d4).
+
+### ADM-12 separate Staff Docker manual preview (2026-11-26)
+
+Owner authorized the next isolated runtime step. New Staff Compose overlay and
+launcher use their own image/project/volumes/9443+9025, fresh approved LOCAL Staff
+binding, pending Root/Staff and real protected invitations. Existing Staff
+activation/authentication/sender and D4 detail read are reused. Explicit persisted
+mode prevents conversion of the existing IAM8443 stack; no business grants or
+automatic password/verified/realm seed. List audit remains paused.
+
+Focused backend32 PASS; inventory controls8 PASS; build/config/health PASS.
+Fresh owned Docker+Edge/TLS run passed actual Root/Staff mail/UI activation,
+separate login, masked detail/reload/mobile, secure cookies, cross-audience401,
+foreign404, paused list503, mode mismatch and premature activation denial.
+Validation resources removed; real user Staff preview restart preserved pending
+accounts and both letters. Prior IAM preview stayed healthy. Limited actual
+credential scan PASS. First test-client certificate trust failure is retained in
+[evidence](../implementation/admin-personnel-security-v1.md#separate-staff-docker-manual-preview--2026-11-26).
+Manual verification is pending Owner action, not full menu6/Spec027 acceptance.
+[Runbook](../runbooks/local-staff-docker.md).
+
+### ADM-12 delegated verification and ADM-15 next packet (2026-11-26)
+
+Owner delegated Staff verification. Fresh owned Docker+PG+Edge/TLS checks PASS
+under `argopost-staff-check-960b32cca58a`; reusable explicit local runner added at
+`scripts/dev/verify-staff-docker.mjs` and executed successfully under
+`argopost-staff-check-f9f14d075257`. Actual SMTP/activation, separate sessions,
+masked detail, cross-audience401, paused list503, foreign404, secure cookies,
+reload/mobile/storage and bootstrap denial checks passed. Validation resources
+removed; user previews/invitations/password choice preserved. This records the
+agent's integration test, not Owner manual or full-menu acceptance.
+
+Prepared [D5 own SYSTEM event history](../implementation/admin-security-events-local-test.proposed.md)
+and [proposed contract](../implementation/admin-security-events-contract.proposed.json)
+for ADM-15. Status PROPOSED, awaiting explicit permission/API review; no runtime
+event reader or broad audit authority implemented. Proposal checks30 PASS at
+schema/reference level only. [Evidence](../implementation/admin-personnel-security-v1.md#owner-delegated-staff-verification-and-next-adm-15-contract--2026-11-26).
+
+### ADM-15 D5 own SYSTEM history (2026-11-27)
+
+Subsequent Owner direction authorized D5A–D5C; [ADR-0022](../architecture/decisions/ADR-0022-own-system-security-events.md)
+supersedes the preceding pending-proposal status for this bounded packet.
+Current exact IAM can read only its own canonical SYSTEM session events through
+`GET /api/v1/admin/security-events`. Closed ID/type/time DTO, bounded UTC/filter/
+keyset query and one atomic self-target read audit reuse existing admission/DB
+privileges. Default-off runtime; explicit isolated Local/Test Docker opt-in.
+Frontend provides **Sự kiện của tôi**, unavailable/empty separation and safe
+late-response handling. No other-user audit or incident authority added.
+
+Focused backend34 PASS, final D5-only11 PASS; genuine PG1 PASS with actual session
+replay/logout and transaction fault/expiry rollback; frontend units33 PASS;
+Personnel+D5 UI18 PASS and final D5 UI4 PASS; inventory controls9 PASS; contract31
+PASS, Identity550 PASS; lint/build/Docker PASS. Fresh owned Edge/HTTPS/PG/SMTP
+scenario passed own history, Staff401, actor override400, filter/mobile and prior
+Staff isolation. Owned resources removed; user data preserved. Initial failures
+and bounded privacy/fingerprint checks are retained in
+[evidence](../implementation/admin-personnel-security-v1.md#d5-own-system-session-history--2026-11-27).
+
+COMPONENT_SOURCE_TEST_READY only for the approved D5 subset. BC043/313/314,
+full ADM-15/Spec027/menu6/platform acceptance remain open; D4 list audit paused.
+[Contract](../../contracts/admin-security-events/README.md),
+[runbook](../runbooks/local-security-events.md).
+
+### Menus6–9 core-first: ADM-17 account and ADM-14 availability (2026-11-27)
+
+Latest Owner direction prioritizes a connected core across menus6–9 before deeper
+per-menu completion. Source Full Admin paragraphs0097–0126 require nine parent
+menus; the prior eight-group UI is corrected while retaining all23 ADM IDs and
+Overview shortcuts. ADM-17 paragraphs0602–0624 map to own account/context/grants,
+help/logout and independently authorized work. New IAM account screen reuses the
+accepted Feature002 `/auth/me`, with masked immutable projection and subject/
+authorization consistency; it does not require Dashboard admission or inherit
+task/audit/technical/Staff authority. Existing scoped Dashboard work remains.
+
+ADM-14 paragraphs0522–0546 map to the existing platform availability contract.
+Its direct technical page now reads independently from business aggregates;
+missing telemetry remains unavailable and failed refresh clears the old result.
+No new API/DB/ACL/role or policy. ADM-16 Merchant audit and ADM-17 work are reused
+and freshly verified at their existing scope, not reclassified as general IAM audit.
+
+Unit40 PASS; affected UI29 PASS and unchanged Personnel/D5 UI19 PASS; lint/
+typecheck/both builds PASS. Real PG2 methods PASS with6+1 genuine HTTPS browser
+cases, including technical health, Customer→independent review/decision→work/
+audit/SMTP. Owned Docker check PASS for IAM own profile/nine menus/mobile/reload/
+security link/work denial plus prior Staff/history protections. Initial broad UI
+selector and missing Chromium executable failures are retained and corrected;
+Windows uses installed Edge, with unchanged strict TLS checks. User Docker data
+preserved; owned resource absence, bounded credential scan and fingerprints PASS.
+[Evidence and commands](../implementation/admin-personnel-security-v1.md#core-implementation-checkpoint--menus79-and-existing-menu8),
+[runbook](../runbooks/admin-core-menus-6-9.md).
+
+Only the recorded components are source/test verified. Full menus6–9/Spec027 and
+shipment E2E remain unaccepted. General IAM audit and operational integration/job
+readers still need exact reviewed contracts; Staff list audit remains paused.
+
+### D7 ordinary IAM operations readers — proposal only (2026-11-27)
+
+Next Owner continuation maps ADM-12 provisioning/access history, ADM-14 truthful
+integration observation and ADM-16 scoped Identity trace to existing Identity
+outbox plus current-actor administration audit. No reader is yet approved by
+Spec002/027 or the existing D5 own-session capability. Prepared
+[D7A–D7C](../implementation/admin-iam-operations-read.local-test.proposed.md)
+and [exact two-GET proposal](../implementation/admin-iam-operations-read.contract.proposed.json).
+Restricted current ordinary target, current IAM, no cross-actor history, closed
+secret-free projection, atomic account-target read audits and default-off physical
+Local/Test gates are explicit. Staff list audit remains paused.
+
+Proposal validation114 PASS/12 mutation controls/9 schemas/7 links; accepted
+Identity fingerprint unchanged. No runtime/DB/browser claim or new permission,
+schema, accepted API, sender/Docker change. Status PROPOSED_NOT_APPROVED;
+[evidence](../implementation/admin-personnel-security-v1.md#d7-next-core-readers--review-preparation-2026-11-27)
+and [validator](../../contracts/iam-operations-review/README.md). Owner review of
+this specific capability/wire is the next gate, not another approval of prior work.
+
+### D7 approved ordinary IAM operations core (2026-11-27)
+
+Owner explicitly approved D7A–D7C; [ADR0023](../architecture/decisions/ADR-0023-ordinary-iam-operations-read.md)
+and [accepted contract](../../contracts/openapi/admin-iam-operations.yaml) supersede
+the preceding proposal gate. ADM-12/14/16/17 source mapping remains bounded to
+ordinary IAM target delivery state and current-actor administration events.
+Exact current SYSTEM IAM, target/Realm exclusions and final transactional checks
+reuse existing admission. No secret/contact/reason/correlation projection;
+account-target read audits satisfy current FK. Default-off physical Local/Test
+configuration and explicit Docker opt-in, without schema/ACL/grant/sender changes.
+
+Menu6 eligible detail links→menu7 latest invitation metadata→menu8 own operations
+with bounded filter/keyset→menu9 current account/logout works through real
+PG/SMTP/HTTPS/Edge on owned Docker validation. SENT is provider acceptance only;
+empty/null/unavailable are distinct. Other roles retain separate technical/work/
+Merchant-audit admission; Staff list audit remains paused.
+
+Focused backend41 PASS checkpoint and10 D7 unit methods after HTTP preflight;
+three distinct real PG cases PASS across two2-case final runs, including locked
+source timeout/recovery, stopped-delivery persisted read, audit/expiry rollback
+and concurrent reader revocation/advisory serialization. Frontend44 unit/4 final
+D7 UI PASS; existing UI evidence retained with scope; lint/typecheck/build/Docker
+PASS; report controls10 PASS. Contract127 PASS is structural evidence only.
+Bounded scan51 diagnostics/49 actual fixture values PASS;34 source fingerprints,
+unchanged Identity API/42 historical migration contents, owned cleanup and user
+data preservation PASS. Initial failures and real small-fixture plan/scale limits
+are recorded in [evidence](../implementation/admin-personnel-security-v1.md#d7-approved-implementation-and-verification--2026-11-27).
+
+COMPONENT_SOURCE_TEST_READY only for approved D7. No full menus6–9/Spec027,
+Production or platform acceptance claim. [Runbook](../runbooks/local-iam-operations.md).
+
+### Menu9 account navigation and proposed D8 configuration read (2026-11-27)
+
+Historical pre-approval checkpoint; current D8 implementation is recorded below.
+
+ADM-17 → `AdminWorkCenter.tsx` → existing account/work source: keyboard roving
+focus and tab/panel binding; duplicate/unknown/foreign query denied before work
+mount; selecting a known tab recovers. No authority expansion or new API.
+Edge intercepted-fixture UI suite27 PASS (two new cases), lint and both build
+modes including typecheck PASS. Backend/PG/Docker not rerun for UI-only change;
+existing preview images not rebuilt. [Evidence and limits](../implementation/admin-personnel-security-v1.md#menu9-work-center-hardening-and-d8-review-packet--2026-11-27).
+
+ADM-13 registry/environment → Spec027 BC350/351 → proposed platform public source
+and workflow read → **BLOCKED_CONTRACT / NOT_IMPLEMENTED**. [D8 packet](../implementation/admin-platform-configuration-read.local-test.proposed.md)
+defines current dedicated Admin entry+technical authority, eight immutable startup
+flags, explicit source gaps and closed GET/DTO/errors. [Review controls](../../contracts/platform-configuration-review/README.md)
+are proposal-only structural/negative/mutation evidence, not runtime acceptance.
+Current controls112 PASS, including15 mutations/7 schemas; prior34 selected D7
+source fingerprints and Admin source DOCX fingerprint remain unchanged.
+No feature write, rollout, approval, audit write, migration, grant, accepted
+permission/API change or full menu/Spec acceptance. D4 list audit stays paused.
+
+### D8 approved readonly startup configuration inventory (2026-11-27)
+
+ADM-13 registry/environment + ADM-14 technical observation → bounded Spec027
+BC350/351 support → [ADR-0024](../architecture/decisions/ADR-0024-local-test-startup-configuration-read.md)
+/ [accepted GET/DTO](../../contracts/openapi/admin-platform-configuration.yaml).
+Current dedicated SYSTEM entry+technical → public Platform immutable snapshot of
+eight allowlisted non-secret booleans → Workflow readonly RR composition →
+`/admin/platform/configuration` → health → own account/logout. LOCAL/TEST physically
+bound, SANDBOX/direct TLS, default off; no permission union, new SQL/grants/read
+audit, idle writes, flag mutation or inferred health. Staff-list audit paused.
+
+Focused backend35 PASS checkpoint plus six-case final HTTP (36 distinct methods),
+final real PG3 PASS, frontend17 units, existing Dashboard27 UI + final D8 four UI
+PASS, lint/typecheck/build both modes, contract/schema controls and10 focused
+report inventories PASS. Real owned Docker/PG/SMTP/HTTPS/Edge dedicated invitation,
+activation/login/read/refresh/filter/mobile/keyboard/health/account/logout PASS;
+IAM403/entry-only403/Staff401. Customer audience denial is a focused signed-bearer
+guard test, not Customer signup E2E. Actual native DTO validates accepted schema.
+Owned PG/native cleanup and bounded privacy/fingerprint/migration preservation
+checks PASS. Broad report controls were stopped incomplete after initial stale
+inventory failures; corrected focused inventories PASS, no full CI claim.
+
+**COMPONENT_SOURCE_TEST_READY for approved D8 only.** Two user preview images/
+grants are unchanged and D8 stays off there. No full ADM-13/BC350/351/Spec027,
+menu6–9, shipment/platform or Production acceptance. [Evidence and retained failures](../implementation/admin-personnel-security-v1.md#d8-approved-startup-configuration-read--2026-11-27),
+[runbook](../runbooks/local-platform-configuration.md).
+
+### Existing core queue → audit → source navigation (2026-11-27)
+
+ADM-17 own work (0604/0606/0624) → accepted Merchant application read/commands →
+ADM-16 approval metadata/source drill-through (0577–0583) → fresh authoritative
+application/organization read → own Profile/logout. No new backend wire/grant,
+permission taxonomy, SQL/source, audit export or role union. Staff-list audit
+remains paused. Closed UI query/date/page binding, explicit applied window,
+target-bound response, safe source links and audit-only denial preserve current
+scope. Organization deep link avoids directory enumeration; pending lifecycle
+intent survives browser Back/Forward query changes with the same retry key/proof.
+
+Nine frontend units PASS;30 distinct Edge UI methods complete across a29-pass
+checkpoint and final two-case organization rerun after a corrected fixture enum.
+Native PG18.6/SMTP/HTTPS/Edge reviewer flow PASS: queue→review→persisted exact
+audit→source→Back→Profile/logout; original DB/foreign/anonymous/mobile/TLS/storage
+checks retained. Lint/typecheck/build both modes and two report inventories PASS.
+[Evidence and limits](../implementation/admin-personnel-security-v1.md#core-work--scoped-audit--source-navigation--2026-11-27).
+This is existing-capability UI/source-test completion, not full menus6–9/Spec027,
+shipment or Production acceptance. Preview state and accepted D7/D8 APIs unchanged.
+
+### D9 Admin current-assignment notifications (Owner approved 2026-11-27)
+
+ADM-17 paragraphs0605/0613/0617/0622–0624 → Spec027 current Admin scope + Spec028
+committed-fact notifications → MerchantAdminAssignmentNotices current assignment /
+ASSIGN_REVIEWER event → Workflow public composition → AdminWorkNotificationReads
+closed GET `/api/v1/admin/notifications` → `/admin/account?tab=notifications` → exact
+application/current authority → My Queue/audit with separate permissions → account/logout.
+[ADR-0025](../architecture/decisions/ADR-0025-current-assignee-admin-notifications.md),
+[accepted API](../../contracts/openapi/admin-work-notifications.yaml),
+[approved packet](../implementation/admin-work-notifications.local-test.proposed.md),
+[runbook](../runbooks/local-admin-work-notifications.md),
+[evidence](../implementation/admin-work-notifications.evidence.md).
+
+**IMPLEMENTED_SOURCE_TEST_D9**: 31 distinct backend/architecture/real PG/native
+cases PASS across checkpoint + fixture-only focused retest,
+40 intercepted UI PASS, six FE unit PASS,22 CI inventory PASS,110 contract checks
+and15 mutations; lint/typecheck/normal+Customer build PASS. Current recipient,
+same-policy task/read/review, replay/reassign/resubmit, revocation/expiry,
+same-session binding, Customer/Staff audience denial, concurrent assignment/
+final-scope snapshot409, timeout/deadline503/recovery/no DML are exercised. Native owned
+PG18.6/SMTP/HTTPS/Edge without API interception PASS. No Task C containers/volumes
+remain after final retest; user preview data/images/grants unchanged (containers
+were found stopped when Docker Engine was reopened on resume).42 canonical migration contents,
+Identity/D7/D8 accepted wire and canonical Admin DOCX remain unchanged.
+
+No durable/historical inbox, read tracking, new category source, provider, DDL,
+new role/code/grant, read audit or idle extension. Flag defaults off; no user
+preview activation/rebuild/grant change. Staff-list audit pause remains. Full
+ADM-17/Spec027/028, portal acceptance, full CI/merge regression are still open.
+
+
+### Combined core Admin6–9 regression (2026-11-27)
+
+Existing approved IAM/Staff/own security → D7 delivery/own audit → D8 startup
+configuration → D9 current-assignment notifications/work/audit/account flows.
+[One-command checker](../../scripts/dev/verify-admin-core.ps1),
+[runbook](../runbooks/verify-admin-core.md),
+[evidence](../implementation/admin-core-regression.evidence.md).
+**PASSED_SELECTED_CORE_REGRESSION**: final15 gates PASS in one invocation,
+150 selected backend tests (exact19 existing PG methods, five native Edge groups),
+39 FE units,69 intercepted UI units, six validators,22 CI inventory controls,
+lint/build both modes and two owned Docker verifiers. Source1,040 files and
+existing preview ID/image/status/start snapshots unchanged;42 migrations/Admin
+DOCX unchanged; owned execution/project containers/volumes absent. No new API,
+permission, source, provider, migration or Production behavior; one D9 UI
+teardown fixture and D8 Docker request sequencing hardened without weaker assertions.
+
+Raw partial attempts are retained with their failures; final all-green UUID is
+`core-check-2d3f984b-b013-4c20-ba79-083ed3c549c9`. Existing Staff-list audit pause,
+D8/D9 default-off, full manual UAT/portal/spec acceptance and unsupported sources
+remain unchanged. No user preview restart/rebuild/grant/credential mutation.
+
+
+### Admin manual UAT sandbox preparation (2026-11-28)
+
+North Star change-based reuse + Admin ADM-12/13/14/16/17 → approved IAM/Staff/D7/D8
+runtime → separate owned synthetic manual sandbox. [Launcher](../../scripts/dev/admin-uat.ps1),
+[runbook](../runbooks/admin-manual-uat.md),
+[manual checklist](admin-core-manual-uat.md),
+[focused evidence](../implementation/admin-manual-uat-preparation.evidence.md).
+**OWNED_SANDBOX_PREPARED / OWNER_MANUAL_UAT_PENDING**: healthy app/PG/SMTP at
+21443/21025, Root and Staff remain pending activation, no password/proof consumed.
+Probe verified six negative/ownership cases, stop/resume identity preservation,
+owned cleanup/retirement, trusted HTTPS/hostname denial, anonymous401, genuine
+pending mail and real Edge login pages. Same public checks pass on handoff target.
+
+All1,040 previous core source files unchanged; existing accepted evidence reused
+without full-suite rerun. Two previous preview ID/image/status/start snapshots
+unchanged. No new runtime capability/API/schema/permission/provider/grant on user
+previews. New Technical actor can be invited only after verified Root/Realm using
+existing owned D8 operator; ordinary IAM and Technical/Merchant scopes stay separate.
+Manual rows are NOT_RUN; Merchant/D9 manual target remains BLOCKED_MERCHANT_TARGET.
+Full Spec/portal, LOCAL_UAT_READY and Production readiness remain unaccepted.
+
+
+### Assisted D8 manual-session observation (2026-11-28)
+
+Recipient verified/entered password and logged in; agent observed the live LOCAL
+Technical actor at21443 and tested eight startup flags, owner/key/empty filtering,
+refresh preserving startup snapshot, table keyboard focus, health refresh and
+explicit absent telemetry. Technical work/notification UI boundaries were shown.
+See [manual checklist](admin-core-manual-uat.md). No new runtime code or grants.
+Profile/logout could not be observed after browser control disconnected; one
+recovery attempt/native fallback failed. UAT stays PARTIAL, owner/full acceptance
+pending; no automated evidence substituted for those missing manual steps.
+
+Read-only resume check at2026-11-28 13:26 UTC+07:00: same sandbox/image healthy,
+Root/Staff ACTIVE,1,040 source fingerprints and canonical Admin DOCX unchanged;
+TLS-validated login documents200 and three anonymous API401/no-store checks PASS.
+Receipt is linked in [preparation evidence](../implementation/admin-manual-uat-preparation.evidence.md).
+Runbook resumes at Technical Profile/logout; browser access remains unavailable,
+so UAT status and acceptance are unchanged. No business source/authority change.
+
+### D9 real-target UAT dependency discovery (2026-11-28)
+
+[Readiness record](../implementation/admin-merchant-manual-uat-readiness.md) maps
+ADM-16/17 to existing D9 source/evidence and the first unchecked real-target task.
+It distinguishes configured dev S3 identifiers from unverified private-evidence
+access, controlled test scanning from a live scanner, and native synthetic fixtures
+from recipient-owned manual accounts. Default AWS config-presence checks only;
+no credentials read or AWS requests. Stale pre-approval/pending-invitation prose
+is labeled/corrected without changing approved wire or component acceptance.
+No target, flags, grants, migrations or runtime source changed; UAT-11–13 remain
+BLOCKED_MERCHANT_TARGET and Profile/logout remain unobserved.
+
+
+Technical manual session resumed on 2026-11-28: Profile confirmed the two exact
+D8 capabilities in SYSTEM/LOCAL; logout and subsequent protected-route navigation
+both reached login. UAT-10 closes for its recorded local scenario. UAT-09 negative
+IAM branch and UAT-14 mobile remain partial; no wider acceptance is inferred.
+
+Scanner dependency checkpoint2026-11-29: Docker Engine resumed; existing scanner
+restarted from its marker. Corrected probe tmpfs YAML quoting after actual invalid
+mount failure. Compose config and real-engine probe PASS for PING, production
+adapter PNG, standard antivirus marker, unsupported MIME and bounded timeout.
+[Scanner runbook](../runbooks/local-merchant-scanner.md); safe receipt in
+`.demo/merchant-scanner/current/safe-result.json`. Shared namespace of the probe
+preserves adapter loopback admission. No S3/DB access or Merchant UAT claim.
+
+Owner screenshot2026-11-29 confirms authenticated IAM Root at the exact D8
+configuration route with denied content and no flag inventory. UAT-09 records
+UI denial, leaving direct API denial pending; UAT-01 records Root login evidence
+without claiming the unobserved pre-verification negative. See manual checklist.
+
+Owner screenshot2026-11-29 confirms successful ordinary IAM provisioning for
+`uat.iam01`, PENDING_ACTIVATION and queued invitation under SYSTEM Identity scope.
+UAT-02 records a partial observation, with recipient delivery/activation pending;
+no duplicate provision or resend was requested from this evidence.
+
+UAT-03 Owner screenshot2026-11-29: exact ordinary target2465a988-d3dc-4f2f-9194-
+ded90230c945 has SENT delivery projection with attempts1 and bounded invitation
+expiry. Provider acceptance is not recorded as inbox delivery or activation.
+Ordinary detail separately shows pending/unverified/v1 and exact IAM-only scope;
+UAT-04/05 remain pending. See manual checklist for source screenshots/timestamps.
+
+Owner audit screenshot2026-11-29 binds the same ordinary target to one own
+PROVISION event25922282-aacc-4b0e-ac0f-6e24b6a27c52 at00:27:54. UAT-05 records
+the visible one-row result; changed-filter/multi-page/foreign-actor behavior
+was not observed in this manual session. Activation remains pending.
+
+Ordinary recipient checkpoint2026-11-29: Owner reports activation; Incognito
+Profile screenshot confirms `uat.iam01` on the same target UUID, masked email,
+SYSTEM context and sole IAM scope. Activation-fragment scrubbing/mail headers
+were not observed; profile/logout/storage acceptance remains partial. No secrets
+were collected. See manual UAT-02/04/08 notes.
+
+Ordinary own-history screenshot2026-11-29 shows login00:31:35 and refresh00:31:42
+in the current SYSTEM account journey. UAT-07 records that partial branch; Root
+and actor-override negatives are still unobserved. No MFA/session-inventory
+capability or logout success is inferred from this history screen.
+
+Owner reports completion of ordinary login filtering and logout/protected Profile
+check2026-11-29. Evidence is tagged OWNER_REPORTED; browser storage/API revocation
+was not independently observed. Manual acceptance remains bounded by checklist.
+
+Staff lookup Owner screenshot2026-11-29 confirms active/verified principal, masked
+email, versions2/2 and readonly projection for the supplied synthetic Staff UUID.
+UAT-06 remains partial for Staff login and Admin-denial branches; Staff-list
+audit pause remains in force. No new grants or staff lifecycle action occurred.
+
+Owner screenshots2026-11-29 show Staff-to-Admin navigation reaching Admin login
+and subsequent authenticated `/staff/cases` in the Incognito context. UAT-06 now
+records Staff lookup/login/UI separation; direct Admin API denial remains pending.
+No organization binding, business queue eligibility or Support permission claim.
+
+Staff logout checkpoint2026-11-29: Owner screenshot shows `/staff/login` after
+logout/protected cases navigation instructions. Terminal UI state recorded; API
+revocation remains unverified. Manual checklist consolidates ordinary IAM and
+Staff evidence and outstanding gates without promoting full portal acceptance.
+
+Assisted Chrome checkpoint2026-11-29:390px visual Staff/Profile, mobile menu
+open/close, active verified ordinary account in Root directory, and Root14-event
+history observed. Filter apply remains unverified after native-geometry/capture
+mismatch. UAT-07/14 remain partial; no overflow metric/direct API claim.
+Merchant target plan JSON records fixed dependencies and unresolved deployment/
+policy/actor/AWS inputs; it is not an executable manifest or target approval.
+
+Root own-history login filter was applied in assisted Chrome and yielded only
+two login rows. Owner audit screenshot2026-11-29 then shows Cấp tài khoản filter
+and the matching ordinary PROVISION event. UAT-05/07 retain isolation/negative
+branches pending; AWS/S3-dependent Merchant UAT is deferred per Owner direction.
+
+Owner screenshot2026-11-29 confirms the RESEND audit filter returns the explicit
+empty own-history state for the ordinary target, clearing the prior PROVISION
+row. Positive/empty manual filtering is now observed; cross-resource/actor and
+multi-page scenarios remain separate. No resend or AWS operation occurred.
+
+### Completed non-S3 source/test verification batch —2026-11-29
+
+[Evidence](../implementation/admin-non-s3-verification.evidence.md): existing
+Staff/IAM verifier and D8 verifier both passed on isolated Docker/PG/SMTP/HTTPS/
+Edge projects. Actual API negatives cover Staff audience401, own-history actor
+override400, foreign target404, IAM/entry-only D8 denial403 and former Technical
+token401 after logout. Empty browser storage, mobile390px, strict TLS and fixture
+cleanup passed. Three existing user-project snapshots and1,040 source hashes
+match; bounded privacy scan15 files/11 fixture secrets has zero matches.
+No AWS/S3 request, business source/contract change or full manual acceptance.
+
+### Non-S3 core handoff packet —2026-11-29
+
+[Handoff](../implementation/admin-core-non-s3-handoff.md) maps menus6–9 to Admin
+Full DOCX module/paragraph references, component/native verification and Owner
+manual observations. Exact source baseline/checker/manual image identities,
+existing synthetic account contexts, resume commands, deferred Merchant/S3,
+paused Staff-list audit and missing broader contract/source obligations are
+explicit. Packet is ready for Owner review; no Owner signature/full manual/Spec/
+portal acceptance is inferred. Docs/task status only, no runtime change or rerun
+of unchanged tests. Historical checkpoints remain labeled rather than deleted.
+
 
 ### Owner Menu1 bounded core acceptance review (2026-11-25)
 
@@ -2536,3 +3089,16 @@ A-S7-01 audit found existing imported Draft→Quote→Booking and current CI
 HTTP/PG18 import/replay/deny tests PASS; genuine multi-row browser→Booking→labels
 acceptance is still a gap. No task/Slice/Spec is marked DONE by this docs update;
 historical S1 SOURCE/TEST acceptance remains unchanged.
+
+### Admin menus6–9 integration with develop (2026-11-29)
+
+Owner authorized local comparison and conflict resolution for feature921ef46 and
+developbb007e7. All15 Git conflicts are combined without dropping either branch's
+required tests or released migrations. Frontend311 units and final79 intercepted
+UI cases PASS; default backend837 PASS/17 opt-in skips; six contract validators and
+148 report guards PASS. Initial selected PG batch33/35 PASS; Operations native
+rerun1 PASS after Windows Edge adapter correction. Business BIA remains failed at
+approval503. Separate develop comparison also fails in approval preparation, at
+different read endpoints; identical cause/no-regression is not established.
+Conflict resolution is not full integration acceptance or permission to merge the
+remote PR. See [integration evidence](../implementation/admin-develop-merge.evidence.md).

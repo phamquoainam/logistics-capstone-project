@@ -19,7 +19,7 @@ export const adminModules: readonly Module[] = [
   module(10, 'Hỗ trợ & Claims Governance', '/admin/support', null, 'Support Staff và Admin governance là authority riêng; bồi thường vẫn bị chặn theo policy.'),
   module(11, 'Giám sát tài chính', '/admin/finance', 'ADMIN_FINANCE_READ', 'Hiện đọc cước xác nhận/UNPAID; chưa có collection, COD, ageing, settlement hoặc adjustment approval.'),
   module(12, 'Nhân sự & Truy cập', '/admin/security/staff', null, 'Cần Staff IAM governance contract; Admin READ không bao gồm IDENTITY_MANAGEMENT.'),
-  module(13, 'Cấu hình & Feature Flags', '/admin/platform/configuration', null, 'Cần config registry, permission và approval policy; không dùng cờ UI để bật runtime.'),
+  module(13, 'Cấu hình & Feature Flags', '/admin/platform/configuration', 'ADMIN_TECHNICAL_READ', 'Chỉ đọc tám cờ khởi động Local/Test; version, approval và rollout chưa có nguồn. Không thay đổi cấu hình qua UI.'),
   module(14, 'IT & Tích hợp', '/admin/platform/health', 'ADMIN_TECHNICAL_READ', 'Hiện có availability của API quản trị; chưa có telemetry jobs/queues/webhooks/security/release.'),
   module(15, 'Bảo mật & Tuân thủ', '/admin/security', null, 'Cần quyền Security, nguồn incident và policy truy cập PII; không suy từ chức danh.'),
   module(16, 'Kiểm toán & Báo cáo', '/admin/audit', null, 'Cần audit reader/export contract có scope và purpose; không mở SQL audit trực tiếp.'),
@@ -56,7 +56,7 @@ export function overviewSelection(path: string, search: string) {
   const tab = new URLSearchParams(search).get('tab');
   return path === '/admin/account' || path === '/admin/governance/authority' ? 'approvals' : ['/admin', '/admin/dashboard'].includes(path) ? tab === 'risk' ? 'risk' : tab === 'platform' ? 'health' : 'executive' : null;
 }
-export function resolveAdminModule(path: string) { return adminModules.find(m => m.path === path || m.id === 'ADM-01' && path === '/admin/dashboard'); }
+export function resolveAdminModule(path: string) { return adminModules.find(m => m.path === path || m.id === 'ADM-01' && path === '/admin/dashboard' || m.id === 'ADM-14' && path === '/admin/platform/iam-invitations' || m.id === 'ADM-16' && path === '/admin/audit/iam'); }
 export function canOpenModule(id: string, permissions: readonly Permission[], domainCapabilities: readonly string[] = []) {
   if (id === 'ADM-16') return permissions.includes('ADMIN_DASHBOARD_READ') && domainCapabilities.includes('audit.read');
   if (id === 'ADM-18') return permissions.includes('ADMIN_DASHBOARD_READ') && domainCapabilities.length > 0;

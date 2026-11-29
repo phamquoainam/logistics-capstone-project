@@ -1,0 +1,85 @@
+{
+  "format": "argopost-merchant-manual-uat-preparation-v1",
+  "status": "BLOCKED_INPUT_NOT_EXECUTABLE_NOT_DEPLOYMENT_APPROVAL",
+  "preparedOn": "2026-11-29",
+  "scope": "D9-REAL-TARGET-UAT and UAT-11 through UAT-13",
+  "approvalReference": "ADR-0025 accepts source/test D9; target-specific execution remains separate",
+  "target": {
+    "project": null,
+    "instanceId": null,
+    "realmId": null,
+    "databasePhysicalIdentity": null,
+    "backendImageDigest": null,
+    "candidateHttpsPort": 22443,
+    "candidateInboxPort": 22025,
+    "portsMustBeFreeBeforeBinding": true,
+    "database": "new isolated PostgreSQL18.6; never reuse preview or existing manual sandbox volumes",
+    "backend": "one canonical BackendApplication artifact with Customer and Merchant composition; current DockerIamLocalRuntime image is insufficient"
+  },
+  "transport": {
+    "bindHost": "127.0.0.1",
+    "directTls": true,
+    "forwardHeadersStrategy": "NONE",
+    "profiles": ["identity", "customer", "postgres"],
+    "environment": "LOCAL",
+    "rollout": "SANDBOX",
+    "certificateAndOriginBinding": null
+  },
+  "requiredExistingProperties": {
+    "identity.admin-dashboard.enabled": true,
+    "identity.admin-dashboard.environment": "LOCAL",
+    "identity.business-contact.enabled": true,
+    "identity.admin-governance-step-up.enabled": true,
+    "merchant.application-workflow.enabled": true,
+    "merchant.admin-governance.enabled": true,
+    "notifications.admin-work-feed.enabled": true,
+    "support.claim-evidence.mode": "s3",
+    "support.claim-evidence.clamav-host": "127.0.0.1",
+    "support.claim-evidence.clamav-port": 3310,
+    "public.media.s3-bucket": "elogistics-dev-media-160905",
+    "public.media.s3-region": "ap-southeast-2"
+  },
+  "storage": {
+    "credentialsMechanism": null,
+    "privateEvidenceAuthorizationVerified": false,
+    "existingAdapterKeyPrefix": "private/claims/quarantine/",
+    "existingAdapterObjectOperations": ["s3:PutObject", "s3:GetObject"],
+    "existingAdapterEncryption": "AES256",
+    "noEndpointOverride": true,
+    "noGrantOrBucketPolicyMutation": true,
+    "note": "These operations describe current adapter calls, not a complete AWS IAM policy or permission approval. Credential/SSO mechanism and bucket policy need team input; no secrets belong in this document."
+  },
+  "scanner": {
+    "verifiedComponentProject": "argopost-scanner-e85f134385c0",
+    "verifiedImage": "clamav/clamav:1.5.5@sha256:9b2f34be1f8be02f58edb1c8868dca99d6e04f8f8daf191f8448c762f563dde3",
+    "integration": "dedicated scanner and Backend share a network namespace; scanner listens only on loopback; external ports belong to namespace owner",
+    "newTargetNamespaceOwner": null,
+    "composeBindingReviewed": false,
+    "hostPort3310Published": false,
+    "noExistingScannerNamespaceAttachment": true
+  },
+  "actors": [
+    {"purpose": "applicant", "accountId": null, "context": "Customer", "activation": "recipient verifies and chooses password", "source": "canonical personal registration and business-contact verification"},
+    {"purpose": "assigner", "accountId": null, "context": "SYSTEM", "identityReadCodes": ["ADMIN_DASHBOARD_READ", "ADMIN_MERCHANT_READ"], "policyPermissions": ["application.read", "application.assign"], "scopeId": null, "expiresAt": null},
+    {"purpose": "reviewer", "accountId": null, "context": "SYSTEM", "identityReadCodes": ["ADMIN_DASHBOARD_READ", "ADMIN_MERCHANT_READ"], "policyPermissions": ["task.read", "application.read", "application.review", "application.evidence.read", "audit.read"], "scopeId": null, "expiresAt": null},
+    {"purpose": "independent decider", "accountId": null, "context": "SYSTEM", "identityReadCodes": ["ADMIN_DASHBOARD_READ", "ADMIN_MERCHANT_READ"], "policyPermissions": ["task.read", "application.read", "application.decide", "audit.read"], "scopeId": null, "expiresAt": null}
+  ],
+  "policy": {
+    "policyId": null,
+    "publishedBodyDigest": null,
+    "consentVersion": null,
+    "approvedConsentText": null,
+    "canonicalOperatorFunctions": ["merchant.publish_local_application_policy", "merchant.configure_local_reviewer_scope"],
+    "operatorCredentialsInjectedIntoBackend": false,
+    "rawBusinessStateSeed": false,
+    "reviewerMustDifferFromDecider": true
+  },
+  "acceptance": {
+    "realWorkflow": ["personal verification", "business-contact attestation", "private evidence upload and actual screening", "immutable submit", "assignment command", "current reviewer notification", "review", "independent decision", "scoped audit and source", "Profile and logout"],
+    "mustRecordNegativeBranches": ["foreign reviewer", "reassignment", "resubmission revision", "revoked scope", "stale session", "expired task", "evidence source failure"],
+    "manualCasesPassed": [],
+    "fullSpecAcceptance": false
+  },
+  "preserve": ["IAM preview8443", "Staff preview9443", "manual sandbox21443/21025", "existing scanner component project", "Staff-list audit pause", "historical migrations", "working-tree changes"],
+  "beforeExecution": ["resolve all null values and verify actor permission compatibility", "record exact image/source hashes and free ports", "review target-specific bootstrap/operator membership and SMTP/keys", "confirm AWS access and synthetic object use", "review shared-namespace Compose and restore/stop plan", "obtain target-specific execution approval"]
+}

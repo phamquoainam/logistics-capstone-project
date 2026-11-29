@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import AdminActivation from './Activation';
+import IamActivation from './IamActivation';
+import { clearIamInvitation } from './iam-invitation';
 import { clearAdminInvitation } from './invitation';
 import { adminSession, AdminSessionError } from './session';
 import AdminDashboard from './Dashboard';
+import PersonnelSecurity from './PersonnelSecurity';
+import IamAccountCenter from './IamAccountCenter';
+import IamOperations from './IamOperations';
 import './admin.css';
 
 function errorText(code: string | null) {
@@ -74,19 +79,24 @@ function Login() {
   </main>;
 }
 function AccessBoundary() {
+  const location = useLocation();
   const session = useSyncExternalStore(adminSession.subscribe, adminSession.getSnapshot, adminSession.getSnapshot);
   const [busy, setBusy] = useState(false);
   if (session.status === 'loading') return <main className="ap-root ap-checking"><p role="status">Đang kiểm tra phiên quản trị…</p></main>;
   if (session.status !== 'authenticated' || !session.subject) return <Navigate to="/admin/login" replace />;
+  if (['/admin/platform/iam-invitations', '/admin/audit/iam'].includes(location.pathname)) return <IamOperations key={`${session.subject.id}:${session.subject.authorizationVersion}:${location.pathname}:${location.search}`} subject={session.subject} logoutBusy={busy} logout={() => { if (busy) return; setBusy(true); void adminSession.logout().catch(() => {}).finally(() => setBusy(false)); }} />;
+  if (location.pathname === '/admin/account' && adminSession.hasIdentityManagement()) return <IamAccountCenter key={`${session.subject.id}:${session.subject.authorizationVersion}:${location.search}`} subject={session.subject} logoutBusy={busy} logout={() => { if (busy) return; setBusy(true); void adminSession.logout().catch(() => {}).finally(() => setBusy(false)); }} />;
+  if (['/admin/security/staff', '/admin/security', '/admin/compliance/privacy'].includes(location.pathname)) return <PersonnelSecurity key={`${session.subject.id}:${session.subject.authorizationVersion}:${location.pathname}:${location.search}`} subject={session.subject} logoutBusy={busy} logout={() => { if (busy) return; setBusy(true); void adminSession.logout().catch(() => {}).finally(() => setBusy(false)); }} />;
   return <AdminDashboard key={`${session.subject.id}:${session.subject.authorizationVersion}`} subject={session.subject} busy={busy} logout={() => { if (busy) return; setBusy(true); void adminSession.logout().catch(() => {}).finally(() => setBusy(false)); }} />;
 }
 export default function AdminApp() {
-  const activation = useLocation().pathname === '/admin/activate';
+  const activation = ['/admin/activate', '/admin/iam/activate'].includes(useLocation().pathname);
   useEffect(() => {
     const previousTitle = document.title;
     document.title = 'ArgoPost | Administration Console';
     if (activation) return () => { document.title = previousTitle; };
     clearAdminInvitation();
+    clearIamInvitation();
     void adminSession.initialize();
     const check = () => { if (document.visibilityState === 'visible') void adminSession.checkSession(); };
     const timer = window.setInterval(check, 60000);
@@ -97,5 +107,5 @@ export default function AdminApp() {
     window.addEventListener('focus', check);
     return () => { document.title = previousTitle; window.clearInterval(timer); window.removeEventListener('focus', check); unsubscribe(); channel?.close(); };
   }, [activation]);
-  return <Routes><Route path="/admin/activate" element={<AdminActivation />} /><Route path="/admin/login" element={<Login />} /><Route path="/admin/*" element={<AccessBoundary />} /><Route path="*" element={<Navigate to="/admin/login" replace />} /></Routes>;
+  return <Routes><Route path="/admin/iam/activate" element={<IamActivation />} /><Route path="/admin/activate" element={<AdminActivation />} /><Route path="/admin/login" element={<Login />} /><Route path="/admin/*" element={<AccessBoundary />} /><Route path="*" element={<Navigate to="/admin/login" replace />} /></Routes>;
 }

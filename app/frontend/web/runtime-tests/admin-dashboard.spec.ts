@@ -46,6 +46,15 @@ test('real SYSTEM HTTPS login reads confirmed PostgreSQL counts and exact unpaid
   await expect(page.locator('[data-state="UNAVAILABLE"]')).toContainText('ApprovalTask');
   await page.getByRole('tab', { name: 'Platform Health', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Tình trạng API quản trị' })).toBeVisible();
+  const health = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/admin/dashboard/platform');
+  await page.goto('/admin/platform/health'); expect((await health).status()).toBe(200);
+  await expect(page.getByRole('heading', { name: 'Tình trạng dịch vụ', exact: true })).toBeVisible();
+  await expect(page.getByText('Đang phản hồi', { exact: true })).toBeVisible();
+  await expect(page.locator('.ap-service-health [data-state="UNAVAILABLE"]')).toHaveCount(3);
+  await expect(page.getByRole('form', { name: 'Bộ lọc điều hành' })).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: resolve(directory!, 'admin-platform-real-mobile.png'), fullPage: true, animations: 'disabled' });
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/admin/account?tab=profile');
   await expect(page.getByText('ADMIN_FINANCE_READ', { exact: true })).toBeVisible();
   await page.goto('/admin/security/staff');
