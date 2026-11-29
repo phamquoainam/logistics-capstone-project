@@ -1,5 +1,13 @@
 # ArgoPost V1.6 — Nam T1 P0 handoffs — 29/11/2026
 
+> Delivery follow-up: Owner confirmed Hoàng = `HiHonnn`. Both Hoàng and Triết
+> (`trietnguyenminh1502-nmt`) were directly mentioned in
+> [comment7259101903](https://github.com/phamquoainam/logistics-capstone-project/pull/54#issuecomment-7259101903).
+> Current state SENT/ACK_PENDING; Pickup still BLOCKED_APPROVAL. The packet
+> and earlier PREPARED/NOT_SENT observations below are preserved as history.
+> [Latest checkpoint](ArgoPost_V1_T1_Nam_Approved_Execution_Checkpoint_2026-11-29.md)
+> also records current CI_PASS and the shared-fixture change request; no ACK inferred.
+
 ROLE_ID: V1-A — Nam, Customer & Commercial. Authority: Owner's reviewed T1
 Phase 2 instruction in this session. Documentation and reuse only; no new
 API/schema/permission/Pickup/Finance authority. Runtime source baseline:

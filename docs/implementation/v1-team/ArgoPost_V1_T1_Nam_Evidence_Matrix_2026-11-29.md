@@ -1,5 +1,12 @@
 # ArgoPost V1.6 — Nam T1 evidence matrix / reuse audit
 
+> Current follow-up: [approved execution checkpoint](ArgoPost_V1_T1_Nam_Approved_Execution_Checkpoint_2026-11-29.md).
+> Exact c9d4794 PG18 CI46281083539 now1347 PASS/0 FAIL/error/5 allowed skips;
+> Architecture/H2/Compose PASS. Personal, Business BIA and Admin Core PASS.
+> The older failure descriptions below are historical observations retained.
+> P-DROP/B-DROP have current producer Station/read-back evidence; P-PICK/B-PICK
+> remain NOT_RUN/BLOCKED_APPROVAL and downstream/consumer/joint gates remain open.
+
 Date: 29/11/2026, T1, Asia/Saigon. ROLE_ID: V1-A. Tasks: A-S8-01,
 A-S1-05/06 and A-S7-01; supporting A-S7-02/A-S6-02 source inventory.
 Runtime/test baseline: `bb007e76cd3e846f17da937aacf6fef03097ac0f`.
