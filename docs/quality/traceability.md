@@ -3133,3 +3133,10 @@ isolation/late-failure cases PASS reused at unchanged definitions. No production
 security, schema, provider, workflow or timeout change. PR56 active overlap is
 gone; scoped Nam L0 test work proceeds with independent review/integration still
 required. Full Task/S7/S8 and required CI on this new change-set are not claimed.
+
+Published as [draft PR57](https://github.com/phamquoainam/logistics-capstone-project/pull/57),
+source79ffb7d, stacked on55 pending its legal integration. Triet independent
+review requested; absent develop-only checks are CI_NOT_RUN_DEPENDENCY.
+Controlled2CPU comparison reproduced the same unmodified Merchant Facilities
+25s timeout on baselineb6 and newsource; both resource runs remain FAIL, separate
+from the normal19/19browser PASS. Full new-revision CI remains unverified.
