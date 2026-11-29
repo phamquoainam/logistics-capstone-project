@@ -12,6 +12,7 @@ test('genuine HTTPS SYSTEM reviewer uses scoped queue, immutable facts and curre
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   const login = await logged;expect(login.status()).toBe(200);let access = (await login.json() as { accessToken: string }).accessToken;
   await expect(page.getByRole('heading', { name: 'Tổng quan điều hành', exact: true })).toBeVisible();
+  await page.waitForLoadState('networkidle');
   if (!fixture.flow || fixture.flow === 'REVIEW') {
     await page.goto('/admin/account?tab=notifications');await expect(page.getByRole('heading', { name: 'Thông báo phân công của bạn', exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Mở hồ sơ được phân công', exact: true })).toHaveAttribute('href', '/admin/merchants/applications?applicationId=' + fixture.applicationId);
@@ -60,6 +61,9 @@ test('genuine HTTPS SYSTEM reviewer uses scoped queue, immutable facts and curre
     await page.goto('/admin/account?tab=profile');await expect(page.getByRole('heading', { name: 'Tài khoản & Quyền hiện hành', exact: true })).toBeVisible();
   }
   if (fixture.flow === 'APPROVE') {
+    // Let committed-command scope/list reads finish before unloading this app;
+    // aborting the browser fetch does not release Backend admission immediately.
+    await page.waitForLoadState('networkidle');
     await page.goto('/admin/merchants/organizations');await expect(page.getByRole('heading', { name: 'Tổ chức Merchant', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Mở tổ chức', exact: true }).click();
     for (const operation of ['SUSPEND', 'REINSTATE'] as const) {

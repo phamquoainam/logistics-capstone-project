@@ -731,6 +731,44 @@ ADMIN_NOTIFICATIONS_PG_REQUIRED = ['adminNotificationsCurrentEventReplayReassign
 REQUIRED[IDENTITY_GRANTS][8:8] = ADMIN_NOTIFICATIONS_PG_REQUIRED
 ADMIN_NOTIFICATIONS_UNIT_REQUIRED = {'com.elogistic.backend.notifications.internal.application.CurrentAdminWorkNotificationsTests': ['projectsRealEventWithClosedCoverageAndCanonicalLink', 'admissionPrecedesMalformedInput', 'strictWindowAndCanonicalPageRejectBeforeSource', 'emptyAuthorizedProjectionHasNoUnreadOrHistoricalClaim', 'invalidSourceOrderingIdentityBoundsOrDuplicatesFailClosed', 'postgresUnsignedUuidTiesRemainDescending'], 'com.elogistic.backend.workflow.internal.web.AdminWorkNotificationsHttpTests': ['closedWireAndRequestIdHeaders', 'unknownDuplicateQueryAndBodiesRejectBeforeSource', 'authorityPrecedesQueryAndBodyValidation', 'boundedErrorsNeverLeakRowsOrDetails', 'routeHasNoWriteHandler'], 'com.elogistic.backend.identity.internal.AdminWorkFeedBindingTests': ['defaultOffAndConditionalBindingDoesNotEnableOtherFeatures', 'canonicalLocalTestCompositionAllowsOnlyDirectTls', 'productionDemoMigrationWrongRealmAndMissingProfilesFailStartup']}
 REQUIRED.update(ADMIN_NOTIFICATIONS_UNIT_REQUIRED)
+# Accepted NWS / Menu2 read-preparation / dual-audience S1 source, released together.
+# Explicit names and source order: missing, skipped or renamed invocations still fail.
+BASELINE_PG_INSERTIONS = [
+    ('adminNotificationsCurrentEventReplayReassignmentAndReadPurity', [
+        'biaOwnershipSchemaBindsCarrierEventsToCanonicalOwners',
+        'nwsV44DedicatedOperationsSchemaAndAudience',
+        'nwsOperationsInvitationAndAudienceIsolation',
+        'nwsNetworkOperatorReceiptAndRuntimeAclAreBound',
+        'nwsOperationsOutboxFailureRetryAndCancellationArePurposeBound',
+        'nwsScopedIntakeReusesAtomicCustodyAndCurrentAuthority',
+        'nwsRealHttpsBrowserAndPostgres']),
+    ('adminDashboardTwoConnectionPoolAndUnavailableDatabase', ['nwsAdminCarrierDirectoryIsPermissionBound']),
+    ('merchantGovernanceCurrentScopeAndRevocation', [
+        'organizationLifecycleV47PreparationSchema',
+        'organizationLifecycleV47PreparationHttps',
+        'merchantR01SearchCommentsAndScope',
+        'merchantR01ComparisonAndHttps',
+        'merchantR01ProfileAndMembers']),
+    ('merchantWorkAndOrganizationAuditCurrentAuthority', [
+        'biaRealHttpsCustomerApplicationToBusinessStation']),
+    ('businessBookingPersistsSharedParcelsUnpaidSnapshotAndPrivateLabels', [
+        'biaBusinessIntakeUsesCanonicalTimestampOwnershipAndAtomicPipeline',
+        'biaBusinessHandlingRetainsOrganizationOwnershipAndUnpaid']),
+]
+BASELINE_PG_REQUIRED = [method for _, methods in BASELINE_PG_INSERTIONS for method in methods]
+for _anchor, _methods in BASELINE_PG_INSERTIONS:
+    _at = REQUIRED[IDENTITY_GRANTS].index(_anchor)
+    REQUIRED[IDENTITY_GRANTS][_at:_at] = _methods
+REQUIRED[IDENTITY_MIGRATION][0:0] = ['nwsForwardUpgradePreservesV43RowsChecksumsAndPrivateGuardBoundary']
+BASELINE_UNIT_REQUIRED = {
+    BASE + 'identity.internal.ProductionOperationsConfigurationTests': [
+        'dedicatedOpsDefaultsOffAndCannotEnableInProductionOrCustomerRollout'],
+    BASE + 'merchant.internal.infrastructure.MerchantViewCursorTests': [
+        'cursorBindsCurrentActorRealmAuthorityQuerySourceSizeAndDeadline'],
+    BASE + 'merchant.internal.infrastructure.OrganizationCasePolicyTests': [
+        'ownerV1HasExactLimitsAndNoInventedRetentionOrTransferAuthority'],
+}
+REQUIRED.update(BASELINE_UNIT_REQUIRED)
 
 
 def expected_suites(mode):

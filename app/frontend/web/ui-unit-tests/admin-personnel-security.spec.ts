@@ -5,6 +5,8 @@ import type { BrowserContext } from '@playwright/test';
 const origin = 'https://identity.example.invalid', realm = '20000000-0000-4000-8000-000000000001';
 const actor = '10000000-0000-4000-8000-000000000001', target = '10000000-0000-4000-8000-000000000002', other = '10000000-0000-4000-8000-000000000003';
 const account = (id: string, name: string) => ({ id, username: 'fixture.' + id.slice(-1), displayName: name, email: 'synthetic-person@example.invalid', status: 'ACTIVE', version: 1, emailVerified: true, grants: [{ role: 'IDENTITY_MANAGEMENT', scopeType: 'IDENTITY', scopeId: realm }] });
+// Drain static asset handlers before Playwright disposes their API responses.
+test.afterEach(async ({ context }) => { await context.unrouteAll({ behavior: 'wait' }); });
 async function fixture(context: BrowserContext, option: { dashboardOnly?: boolean; lost?: boolean; stale?: boolean; lastAdmin?: boolean; detailDenied?: boolean; pending?: boolean } = {}) {
   const calls: { path: string; method: string; body: string | null; key?: string; version?: string }[] = [];
   const applied = new Set<string>();
