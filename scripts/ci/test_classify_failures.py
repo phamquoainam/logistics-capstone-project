@@ -146,7 +146,7 @@ class BiaReviewDiagnosticTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary);child, data = self.fixture(root)
             harness = {'schema': 1, 'correlation': data['correlation'], 'setup': 'HOST_STARTED', 'browser': 'EXITED', 'exitCode': 1,
-                       'resources': ['APPROVAL_READ_LOCK_BUSY']}
+                       'resources': ['APPROVAL_READ_LOCK_BUSY', 'APPROVAL_BLOCKED_BY_ADMIN_SESSION', 'APPROVAL_BLOCKED_BY_IDENTITY_SESSION']}
             (child / 'safe-core-harness.json').write_text(json.dumps(harness), encoding='utf-8')
             result = module.browser_failures(root)
             self.assertEqual(data, result['cases'][0]['review'])
@@ -155,7 +155,7 @@ class BiaReviewDiagnosticTests(unittest.TestCase):
             self.assertNotIn('private-token', json.dumps(result));self.assertNotIn('Bearer', json.dumps(result))
 
     def test_resource_reasons_are_finite_and_reject_payloads(self):
-        for resources in (['Bearer private-token'], ['APPROVAL_SQL_password@example.invalid'], ['APPROVAL_READ_LOCK_BUSY'] * 9, 'APPROVAL_READ_LOCK_BUSY'):
+        for resources in (['Bearer private-token'], ['APPROVAL_SQL_password@example.invalid'], ['APPROVAL_BLOCKED_BY_private@example.invalid'], ['APPROVAL_READ_LOCK_BUSY'] * 9, 'APPROVAL_READ_LOCK_BUSY'):
             with tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary);child, data = self.fixture(root)
                 harness = {'schema': 1, 'correlation': data['correlation'], 'setup': 'HOST_STARTED', 'browser': 'EXITED', 'exitCode': 1, 'resources': resources}

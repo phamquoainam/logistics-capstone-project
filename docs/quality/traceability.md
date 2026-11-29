@@ -2536,3 +2536,16 @@ assertions. Classifier/privacy14/14, typecheck/lint PASS; real focused run
 `23fca53bd4ba41e7a9d4a09a83a091aa` **2/2 PASS**, Maven0, unchanged source.
 The known held-admission scenario records REVIEW_SQL_TIMEOUT, while normal BIA
 records no resource failure. This is probe validation, not a fix for CI503.
+
+PR55 exact42a8ada CI46250340432: Architecture stopped before tests with Maven
+WRAPPER_VERSION/DOWNLOAD_FAILED (environment dependency); PG18 retained one BIA
+APPROVAL failure, line165 expected200/received503, now confirmed
+APPROVAL_READ_LOCK_BUSY. Competing holder remains unproven. Bounded test-only
+acquisition tracking adds fixed holder categories with release/reacquire guards;
+no business/security/assertion/timeout change. Classifier/privacy14/14 and local
+observer unit fixtures5/5 PASS. Initial holder tracker genuine BIA/Core run
+`3209c310f8d14cc2b89def023b307f90`2/2 PASS; final caller-category BIA run
+`c8490c0b84fb4c118e14f0823d91ae76`1/1 PASS, Maven0, unchanged source, approval200,
+cleanup CLOSED, no resource fault. Full cause remains INSUFFICIENT_EVIDENCE /
+NOT_REPRODUCED_LOCAL / CI_REGRESSION_OPEN. Review and new exact-HEAD required CI
+remain gates; no behavioral fix, integration acceptance or merge claimed.

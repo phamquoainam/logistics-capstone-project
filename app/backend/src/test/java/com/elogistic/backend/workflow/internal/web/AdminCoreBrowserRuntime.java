@@ -58,28 +58,74 @@ final class AdminCoreBrowserRuntime {
     private static String secret(){byte[] b=new byte[32];new SecureRandom().nextBytes(b);return Base64.getEncoder().encodeToString(b);}
     private static String customerJwk()throws Exception{var g=KeyPairGenerator.getInstance("RSA");g.initialize(3072);var pair=g.generateKeyPair();return new com.nimbusds.jose.jwk.JWKSet(new com.nimbusds.jose.jwk.RSAKey.Builder((RSAPublicKey)pair.getPublic()).privateKey((RSAPrivateKey)pair.getPrivate()).keyID("customer-test").algorithm(com.nimbusds.jose.JWSAlgorithm.RS256).keyUse(com.nimbusds.jose.jwk.KeyUse.SIGNATURE).build()).toString(false);}
     /** Bounded SQLSTATE-only diagnostics: no SQL text, arguments, actor or private payload. */
+    private enum PopulationProbe { NONE, READ, UNLOCK, WRITE }
+    private record PopulationHolder(String operation) {}
     private static <T>T observe(T target,Class<T> contract,List<String> faults){
-        return observe(target,contract,faults,false);
+        return observe(target,contract,faults,PopulationProbe.NONE,new ConcurrentHashMap<>(),null,Map.of());
     }
-    private static <T>T observe(T target,Class<T> contract,List<String> faults,boolean populationProbe){
+    private static <T>T observe(T target,Class<T> contract,List<String> faults,PopulationProbe probe,Map<Object,PopulationHolder> holders,Object connection,Map<Object,PopulationHolder> before){
+        boolean[] populationKey={false}; // Private to this statement wrapper, never an application field.
+        var attempt=new java.util.concurrent.atomic.AtomicReference<Map<Object,PopulationHolder>>(Map.of());
         Object proxy=java.lang.reflect.Proxy.newProxyInstance(contract.getClassLoader(),new Class<?>[]{contract},(object,method,args)->{
             if(method.getDeclaringClass()==Object.class)return switch(method.getName()){case "hashCode"->System.identityHashCode(object);case "equals"->object==args[0];default->"OwnedTestSqlResource[redacted]";};
-            try{Object result=method.invoke(target,args);
-                if(populationProbe&&contract==java.sql.ResultSet.class&&method.getName().equals("getBoolean")&&args!=null&&args.length==1&&Integer.valueOf(1).equals(args[0])&&Boolean.FALSE.equals(result))resourceFailure(faults,"READ_LOCK_BUSY");
-                if(result instanceof java.sql.Connection c)return observe(c,java.sql.Connection.class,faults);
-                if(result instanceof java.sql.CallableStatement c)return observe(c,java.sql.CallableStatement.class,faults);
-                if(result instanceof java.sql.PreparedStatement p)return observe(p,java.sql.PreparedStatement.class,faults,method.getName().equals("prepareStatement")&&args!=null&&args.length>0&&"SELECT pg_try_advisory_lock(?)".equals(args[0]));
-                if(result instanceof java.sql.Statement s)return observe(s,java.sql.Statement.class,faults);
-                if(result instanceof java.sql.ResultSet r)return observe(r,java.sql.ResultSet.class,faults,populationProbe);
+            try{
+                if(contract==java.sql.PreparedStatement.class&&probe==PopulationProbe.READ&&populationKey[0]&&method.getName().equals("executeQuery"))attempt.set(Map.copyOf(holders));
+                Object result=method.invoke(target,args);
+                if(contract==java.sql.Connection.class&&Set.of("commit","rollback","close").contains(method.getName())&&(args==null||args.length==0))holders.remove(connection);
+                if(contract==java.sql.PreparedStatement.class){
+                    if(method.getName().equals("clearParameters"))populationKey[0]=false;
+                    if(Set.of("setLong","setObject").contains(method.getName())&&args!=null&&args.length>=2&&Integer.valueOf(1).equals(args[0]))populationKey[0]=args[1] instanceof Number n&&n.longValue()==0x4944454e54495459L;
+                    if(probe==PopulationProbe.WRITE&&populationKey[0]&&method.getName().equals("executeQuery"))holders.put(connection,new PopulationHolder(requestOperation()));
+                }
+                if(contract==java.sql.ResultSet.class&&method.getName().equals("getBoolean")&&args!=null&&args.length==1&&Integer.valueOf(1).equals(args[0])){
+                    if(probe==PopulationProbe.READ){
+                        if(Boolean.TRUE.equals(result))holders.put(connection,new PopulationHolder(requestOperation()));
+                        else if(Boolean.FALSE.equals(result)){
+                            resourceFailure(faults,"READ_LOCK_BUSY");var active=new HashSet<String>();
+                            // Attribute only an identical acquisition spanning the attempted query;
+                            // a released/reacquired connection or a later request is not evidence.
+                            before.forEach((key,holder)->{if(holders.get(key)==holder)active.add(holder.operation());});
+                            if(active.isEmpty())resourceFailure(faults,"BLOCKED_BY_UNKNOWN");else for(String holder:active)resourceFailure(faults,"BLOCKED_BY_"+holder);
+                        }
+                    }else if(probe==PopulationProbe.UNLOCK&&Boolean.TRUE.equals(result))holders.remove(connection);
+                }
+                if(result instanceof java.sql.Connection c)return observe(c,java.sql.Connection.class,faults,PopulationProbe.NONE,holders,contract==DataSource.class?new Object():connection,Map.of());
+                if(result instanceof java.sql.CallableStatement c)return observe(c,java.sql.CallableStatement.class,faults,PopulationProbe.NONE,holders,connection,Map.of());
+                if(result instanceof java.sql.PreparedStatement p){
+                    PopulationProbe kind=PopulationProbe.NONE;
+                    if(method.getName().equals("prepareStatement")&&args!=null&&args.length>0&&args[0] instanceof String sql)kind=switch(sql){case "SELECT pg_try_advisory_lock(?)"->PopulationProbe.READ;case "SELECT pg_advisory_unlock(?)"->PopulationProbe.UNLOCK;case "SELECT pg_advisory_xact_lock(?)"->PopulationProbe.WRITE;default->PopulationProbe.NONE;};
+                    return observe(p,java.sql.PreparedStatement.class,faults,kind,holders,connection,Map.of());
+                }
+                if(result instanceof java.sql.Statement s)return observe(s,java.sql.Statement.class,faults,PopulationProbe.NONE,holders,connection,Map.of());
+                if(result instanceof java.sql.ResultSet r)return observe(r,java.sql.ResultSet.class,faults,populationKey[0]?probe:PopulationProbe.NONE,holders,connection,attempt.get());
                 return result;}
             catch(java.lang.reflect.InvocationTargetException failure){Throwable cause=failure.getCause();if(cause instanceof java.sql.SQLException sql){var guard=java.util.regex.Pattern.compile("(?m)^ERROR: ([A-Z][A-Z0-9_]{3,100})$").matcher(Objects.toString(sql.getMessage(),""));String state=Objects.toString(sql.getSQLState(),"UNKNOWN");if(!state.matches("[A-Z0-9]{5}"))state="UNKNOWN";
                 resourceFailure(faults,switch(state){case "23514"->"SQL_CHECK";case "23503"->"SQL_FK";case "23505"->"SQL_UNIQUE";case "42501"->"SQL_DENIED";case "40P01"->"SQL_DEADLOCK";case "55P03","57014"->"SQL_TIMEOUT";default->"SQL_OTHER";});
                 if(faults.size()<30)faults.add(state+":"+(guard.find()?guard.group(1):"SQL_FAILURE"));}throw cause;}
         });return contract.cast(proxy);
     }
+    private static String requestOperation(){
+        var attributes=org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if(!(attributes instanceof org.springframework.web.context.request.ServletRequestAttributes request))return callerOperation();
+        String path=request.getRequest().getRequestURI();
+        if(path.endsWith("/approval"))return "APPROVAL";if(path.endsWith("/governance-reauthentications"))return "STEPUP";if(path.endsWith("/review"))return "REVIEW";
+        if(path.startsWith("/api/v1/auth/"))return "ADMIN_SESSION";if(path.startsWith("/api/v1/customer"))return "CUSTOMER_REQUEST";
+        if(path.endsWith("/revisions"))return "REVISIONS";if(path.endsWith("/context"))return "CONTEXT";if(path.endsWith("/reviewer-candidates"))return "CANDIDATES";
+        if(path.matches("/api/v1/admin/merchant-applications/[a-f0-9-]{36}"))return "DETAIL";
+        return path.startsWith("/api/v1/admin/")?"ADMIN_REQUEST":"OTHER";
+    }
+    /** Pre-dispatch authentication may precede Spring's request attributes. Emit a fixed class category only. */
+    private static String callerOperation(){
+        return StackWalker.getInstance().walk(frames->frames.limit(48).map(frame->switch(frame.getClassName()){
+            case "com.elogistic.backend.identity.internal.application.IdentityCurrentSessions"->"IDENTITY_SESSION";
+            case "com.elogistic.backend.identity.internal.application.CustomerAdmissions"->"CUSTOMER_ADMISSION";
+            case "com.elogistic.backend.identity.internal.infrastructure.JdbcAdminAdmission"->"ADMIN_READ";
+            case "com.elogistic.backend.identity.internal.infrastructure.JdbcAdminCommandAdmission"->"ADMIN_COMMAND";
+            default->"OTHER";
+        }).filter(value->!value.equals("OTHER")).findFirst().orElse("OTHER"));
+    }
     private static void resourceFailure(List<String> faults,String reason){
-        var attributes=org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();String operation="OTHER";
-        if(attributes instanceof org.springframework.web.context.request.ServletRequestAttributes request){String path=request.getRequest().getRequestURI();operation=path.endsWith("/approval")?"APPROVAL":path.endsWith("/governance-reauthentications")?"STEPUP":path.endsWith("/review")?"REVIEW":"OTHER";}
+        String operation=requestOperation();if(!Set.of("APPROVAL","STEPUP","REVIEW").contains(operation))operation="OTHER";
         String code=operation+"_"+reason;if(faults.size()<30&&!faults.contains(code))faults.add(code);
     }
     static void run(DataSource source,String password,KeyPair pair,AdminOnboardingPostgresFixture onboarding,Map<String,Object> identities)throws Exception{run(source,password,pair,onboarding,identities,null);}
@@ -170,7 +216,7 @@ final class AdminCoreBrowserRuntime {
         try{
             var facts=new LinkedHashMap<String,Object>();facts.put("schema",1);facts.put("correlation",reference);
             facts.put("setup","HOST_STARTED");facts.put("browser",exited?"EXITED":"TIMED_OUT");facts.put("exitCode",exitCode);
-            facts.put("resources",faults.stream().filter(code->code.matches("(APPROVAL|STEPUP|REVIEW|OTHER)_(READ_LOCK_BUSY|SQL_CHECK|SQL_FK|SQL_UNIQUE|SQL_DENIED|SQL_DEADLOCK|SQL_TIMEOUT|SQL_OTHER)")).distinct().limit(8).toList());
+            facts.put("resources",faults.stream().filter(code->code.matches("(APPROVAL|STEPUP|REVIEW|OTHER)_(READ_LOCK_BUSY|SQL_CHECK|SQL_FK|SQL_UNIQUE|SQL_DENIED|SQL_DEADLOCK|SQL_TIMEOUT|SQL_OTHER|BLOCKED_BY_(APPROVAL|STEPUP|REVIEW|ADMIN_SESSION|CUSTOMER_REQUEST|DETAIL|REVISIONS|CONTEXT|CANDIDATES|ADMIN_REQUEST|IDENTITY_SESSION|CUSTOMER_ADMISSION|ADMIN_READ|ADMIN_COMMAND|OTHER|UNKNOWN))")).distinct().limit(8).toList());
             Files.writeString(directory.resolve("safe-core-harness.json"),JsonMapper.builder().build().writeValueAsString(facts),StandardCharsets.UTF_8);
         }catch(java.io.IOException unavailable){/* The safe reducer reports absent evidence; assertions remain authoritative. */}
     }

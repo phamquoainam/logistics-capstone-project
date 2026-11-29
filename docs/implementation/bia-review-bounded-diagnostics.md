@@ -117,3 +117,70 @@ A follow-up required CI execution is justified specifically to capture
 APPROVAL/STEPUP resource reason and safe response classification if503 recurs;
 the prior run proved the failed assertion but not its admission/SQL cause.
 Independent review remains requested; no behavioral correction or merge yet.
+
+## Admission-holder follow-up — 42a8ada / run46250340432
+
+The required jobs failed for two distinct reasons:
+
+- [Architecture job141306905300](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46250340432/job/141306905300):
+  Maven bootstrap stopped at WRAPPER_VERSION, exit1, DOWNLOAD_FAILED. Architecture
+  tests did not execute; missing report upload is consequential. This is an
+  environment dependency failure, not evidence of an architecture violation.
+- [PG18 job141306905063](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46250340432/job/141306905063):
+  1346 PASS/one FAIL/five allowed skips. BIA failed at
+  `admin-core.spec.ts:165`, APPROVAL HTTP expected200/received503. The instrumented
+  resource reason is **APPROVAL_READ_LOCK_BUSY**. Step-up returned200; the last
+  successful application read was UNDER_REVIEW version10; cleanup CLOSED, exit1.
+  Approval response itself has no observed lifecycle state/version. The read
+  admission try-lock rejection is established; the competing holder is unknown.
+
+This narrows the immediate cause to population admission contention. It does not
+establish TEST_FIXTURE_DEFECT, TEST_ISOLATION/RACE or PRODUCT_RUNTIME_DEFECT, nor
+prove the historical ASSIGNMENT and REVIEW failures had the same cause. Overall
+regression classification remains INSUFFICIENT_EVIDENCE; no behavioral fix.
+
+The three-file follow-up (Java test harness, classifier and its privacy tests)
+tracks only the existing population key's lock acquisitions and releases through
+the existing JDBC proxy. Internal connection tokens never leave the process.
+A BLOCKED_BY category is emitted only if the identical observed acquisition
+exists both before the attempted query and when its false result is read;
+release/reacquire or absent evidence produces UNKNOWN. Caller categories are
+fixed URI classes, with a fixed class-category fallback for pre-dispatch security
+calls. StackWalker frames are neither stored nor emitted. This identifies which
+observed caller holds the shared lock without publishing SQL, paths, identifiers
+or a stack. No extra SQL/HTTP, retries, timeout, assertion, security, workflow or
+production changes. The reducer still validates exact finite values and bounds.
+
+Actual validation:
+
+- `python -B -m unittest discover -s scripts/ci -p test_classify_failures.py -v`:
+  **14/14 PASS**, including rejection of a sensitive BLOCKED_BY value.
+- Local observer-only Java proxy fixtures: **5/5 PASS** against final compiled
+  harness. Stable holder attributed; closed, reacquired, other-key and committed
+  holders are not attributed. These execute no SQL/network/business workflow and
+  are unit evidence only, not E2E. Local fixture source is retained at
+  `.demo/t1-nam-20261129/PopulationProbeUnit.java`; execution uses
+  `java -cp ($probeClassPath+';'+(Resolve-Path .demo/t1-nam-20261129).Path) PopulationProbeUnit`,
+  where `$probeClassPath` is the focused run's compiled test classpath.
+- Initial holder tracker genuine BIA + existing controlled Admin Core scenario:
+  run `3209c310f8d14cc2b89def023b307f90`, **2/2 PASS**, Maven0, no skips,
+  source unchanged; modified-source manifest SHA256
+  `9d1e5668bce885972c90dbff8cd328e341a9ee3f1dec055c8ccb1ceb16b3da92`.
+  The controlled case retained REVIEW_SQL_TIMEOUT. Passing BIA recorded
+  OTHER_READ_LOCK_BUSY/OTHER_BLOCKED_BY_OTHER, motivating the pre-dispatch fixed
+  caller fallback; this nonterminal observation does not explain CI APPROVAL.
+- Final targeted command:
+  `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\ci\run-cskh-focused.ps1 -Tests 'IdentityGrantApplicationTests#biaRealHttpsCustomerApplicationToBusinessStation' -Offline`.
+  Run `c8490c0b84fb4c118e14f0823d91ae76`: **1/1 PASS**, Maven0, no skips,
+  sourceUnchanged=true; modified-source manifest SHA256
+  `933cd1642a312dba52c8bd12877805b1fc11e8465c2f48ed0ec6b7828ed8b2ed`.
+  Strict schema and correlation match; APPROVAL_DONE, HTTP200/200, CLOSED, exit0,
+  resources empty. Final contention failure remains NOT_REPRODUCED_LOCAL.
+- TypeScript is unchanged from42a8ada; its existing typecheck/lint evidence is
+  reused. Original browser62/Java12 assertions and timeout literals are retained.
+
+One new required CI run is justified by the newly proven try-lock cause and
+missing holder attribution. A push also retries the infrastructure bootstrap gate
+normally. Do not bypass that gate, run duplicate full suites or treat targeted
+PASS as regression resolution. Independent review and exact-revision required CI
+remain mandatory; PR54 remains docs-only and blocked.
