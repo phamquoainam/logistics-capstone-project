@@ -1,0 +1,131 @@
+# ArgoPost V1.6 — Nam T1 P0 handoffs — 29/11/2026
+
+ROLE_ID: V1-A — Nam, Customer & Commercial. Authority: Owner's reviewed T1
+Phase 2 instruction in this session. Documentation and reuse only; no new
+API/schema/permission/Pickup/Finance authority. Runtime source baseline:
+`develop@bb007e76cd3e846f17da937aacf6fef03097ac0f` (remote verified 29/11).
+
+## A2B-S1-BOOKED-CARGO — chuyển cho Hoàng (V1-B)
+
+```text
+TASK_IDS: A-S1-04 / A-S2-01
+PROVIDER / CONSUMER: Nam V1-A / Hoàng V1-B
+STATUS: PACKET_PREPARED; SENT=NO; ACKED=NO
+LEVEL: producer contract/source/evidence supplied for consumer verification;
+       CONTRACT_READY / INTEGRATION_READY / EVIDENCE_READY not jointly ACKed
+SOURCE_BRANCH / SHA: develop / bb007e76cd3e846f17da937aacf6fef03097ac0f
+SOURCE_DELIVERY: already published via PR52 merge 8189d8e and current develop;
+                 no runtime repush required; consumer checkout NOT_VERIFIED
+CONTRACT_VERSION: BIA-V1; application/vnd.argopost.station-cargo.v2+json
+CODE_WRITER: no Orders/Dispatch/runtime changes in this packet;
+             existing temporary Nam baseline lock has no recorded handback;
+             confirm affected paths/writer/reviewer before any shared patch
+RECEIVER_ACK: WAITING_FOR_HOANG; do not infer ACK from producer publication
+NEXT_INDEPENDENT_TASK: B-S2-01 proposal/source audit within Hoàng's authority
+```
+
+### Approved source and exact semantics
+
+- [PilotHandling.java](../../../app/backend/src/main/java/com/elogistic/backend/orders/api/PilotHandling.java)
+  provides `CarrierCargo`, `carrierLookup(CarrierAccess, barcode)` and
+  `carrierAtStation(CarrierAccess, shipmentId)`: Shipment ID/code, exact canonical Parcel list, quote/route/input,
+  owner binding, total and immutable Booking `createdAt`. PERSONAL uses account
+  ownership; BUSINESS uses Organization/facility ownership, not creator account.
+- [JdbcPilotHandling.java](../../../app/backend/src/main/java/com/elogistic/backend/orders/internal/infrastructure/JdbcPilotHandling.java)
+  reads Orders-owned persisted Booking time/Parcel set and rechecks live access.
+  Lookup is scoped to the booked drop-off site; unauthorized/mismatched site
+  resources are not disclosed. Business intake policy remains required.
+- [OperationalStationHttp.java](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/OperationalStationHttp.java)
+  composes approved public ports. Existing reads are
+  `GET /api/v1/ops/sites/{siteId}/parcels/{barcode}` and
+  `GET /api/v1/ops/sites/{siteId}/shipments/{id}` with the exact V2 Accept header.
+  `CarrierAccess` is server-created scoped authority, not a client grant.
+- Source facts contain customer data: preserve current actor/site/owner scope;
+  do not copy private Orders SQL into Network code or publish payloads/PII.
+  Booking does not mean Carrier Accepted; UNPAID does not mean collected/revenue.
+
+### Authority and evidence supplied, with limits
+
+- [S1 execution authority and final acceptance](../v1-dual-audience-source-test-execution.md)
+  supersede historical PROPOSED headings in the preserved BIA delta artifacts.
+  BIA-V1, BIA-TIMESTAMP-01, BIA-OWNER-01 and exact BIA-DB-GUARD-01 are
+  isolated SOURCE/TEST scope, not downstream permissions or deployment authority.
+- Business HTTPS/PG18 final run `2e00170d4f234bbfb9897d3dd72262c8`: 1/1 PASS,
+  real approval/setup/Booking/2-Parcel Station acceptance/AT_STATION; immutable
+  snapshot and UNPAID. Personal run `4221778d40bc40d29782196b94f8ae62` passed its
+  Personal case; its historical Business fixture failure remains recorded.
+- Security/transaction run `1bdee7cb12a24555809a0b0d23f48d3a`: Business pipeline
+  PASS including scope/chronology/finance denial, replay/race, eleven invalid
+  DML groups and five late rollback points. These are historical test results.
+- Current source V48 SHA256:
+  `be5fc80332e19aa89302e2548e8c7fc4402192da18f7f84e60889d81aea15321`;
+  V49: `92976319fb025afb313d97373f83956488ea1c1957ca4f0c059dee27247a0316`.
+  Phase 1 verified all 48 migration files against baseline hashes. Do not edit
+  historical migrations or infer the consumer DB catalog from these file hashes.
+- [Current Backend CI 46226688065](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46226688065)
+  on exact `bb007e7`: Architecture/H2 PASS; PG18 1346 PASS, one FAIL, five
+  allowed skips. Failure: `biaRealHttpsCustomerApplicationToBusinessStation`,
+  `BIA_STAGE_ASSIGNMENT`, browser `CORE:74 ACTION_TIMEOUT`. Root cause unproven;
+  `CI_REGRESSION_OPEN`. Historical S1 acceptance is retained separately.
+- [Current Portable Compose CI 46226688149](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46226688149)
+  PASS. Hoàng/Triết machine parity and current consumer test are NOT_VERIFIED.
+
+### Consumer action / response requested
+
+1. Record checkout SHA and verify approved V2/public reader signature; use the
+   [portable runbook](../../runbooks/portable-compose.md) for an owned test target.
+2. Query actual booked two-Parcel PERSONAL and BUSINESS shipments through the
+   approved adapter. Verify exact Parcel set, owner/Org/facility/site, route,
+   quote and Booking time; deny wrong site/owner/unbooked/revoked access.
+3. Reuse historical evidence only with matching source/dependencies. Report the
+   open Business browser regression independently; do not fake acceptance events.
+4. Return `ACK_ACCEPTED` or `REQUEST_CHANGES`, level, consumer SHA, real test/run
+   IDs and any missing fields. Provide `B2A-S1-ACCEPTED-EVENT` refs/read path for
+   Nam's tracking verification and explicitly disposition shared path locks.
+
+## A2C-S5-PICKUP-REQUEST — chuyển cho Triết (V1-C), Hoàng FYI
+
+```text
+TYPE: DEPENDENCY_NOTICE + BOUNDED_PROPOSAL_FOR_REVIEW
+TASK_IDS: A-S5-01 / A-S5-02 / A-S5-03
+FROM / TO / CC: Nam V1-A / Triết V1-C / Hoàng V1-B
+NEEDED_LEVEL: approved CONTRACT; INTEGRATION and physical EVIDENCE later
+NOTICE_STATUS: NOTICE_PREPARED_NOT_DELIVERED
+DELIVERY_PROOF / RECEIVER_ACK: NOT_DELIVERED / WAITING
+SOURCE_SHA: bb007e76cd3e846f17da937aacf6fef03097ac0f
+APPROVAL_STATUS: no exact approved Pickup request contract found;
+                 BLOCKED_APPROVAL, not CONTRACT_READY
+TARGET: CONTRACT by 30/11 T2; source/integration target 02/12 T4;
+        Personal+Business pickup E2E target 06/12 T8, conditional on gates
+BLOCKS: Triết pickup request consumer; later Courier -> Station convergence
+NEXT_INDEPENDENT_TASK: Nam A-S7-01 reuse/gap audit;
+                       Triết C-S4-01 contract audit within existing authority
+```
+
+### Bounded questions requiring domain agreement and technical review
+
+These are proposed business semantics and review questions, **not an executable
+DTO, API path, state enumeration, permission allowlist or schema**.
+
+| Review topic | Proposed boundary / exact decision needed |
+|---|---|
+| Owner and resource | Reuse canonical Shipment/Parcel. PERSONAL owner is account; BUSINESS is current Organization/facility scope. Confirm request owner/data domain and Dispatch consumer port; member assignment does not redefine domain ownership. |
+| Eligibility | Require approved service/coverage and sender authorization. Review pickup address/contact, address change cutoff and desired window policy; do not infer all routes support Pickup. |
+| Price | Reuse immutable approved quote/version. No pickup fee/window/version default is approved by this notice; decide whether a bounded pricing amendment is required. |
+| Lifecycle | Distinguish customer request from assignment, collection and Station acceptance. Agree admissible cancellation/reschedule, assignment/cancel race, stale version and failure recovery. Exact states remain undecided. |
+| Security and replay | Revalidate current owner/Org/facility grants; deny revoked/cross-owner reads and changes. Agree key binding, duplicate/conflicting retries, receipt/read-back and privacy/error behavior. No new permission is granted. |
+| Courier consumer | Triết to specify minimal read/claim/assignment needs, request revision freshness, contact minimization, cancellation observation and consumer tests; Nam does not write Courier assignment/scan/POD. |
+| Station convergence | Hoàng to confirm Courier-to-Station handover contract, exact Parcel set, current holder/receipt/version and acceptance boundary. Request creation never creates custody or an accepted event. |
+| UI and acceptance | Personal/Business form/read/cancel feedback must reach real HTTPS/PG18. Review loading/denial/conflict/retry and negative coverage/owner/replay/cancel-vs-assignment/rollback cases before implementation. |
+
+Requested reply: affected Co-Owners record agreed scope, sole writer per shared
+path, independent reviewer, exact approved contract/version and test gates.
+Security/ACL/payment/proof changes retain their separate required review.
+No runtime Pickup/schema/shared DTO is changed while this packet is pending.
+
+## Delivery boundary
+
+Repository publication makes these packets available; it does not prove either
+recipient has read them. Nam must forward the relevant section/link through the
+team's real channel, then record delivery and each level's actual ACK. No direct
+message was sent by Codex and no teammate ACK is recorded here.
