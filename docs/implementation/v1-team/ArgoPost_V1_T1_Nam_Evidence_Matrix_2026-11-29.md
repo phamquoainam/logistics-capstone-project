@@ -131,3 +131,29 @@ category=DOWNLOAD_FAILED` before H2 tests. Portable Compose CI46232024359 PASS.
 This additional bootstrap failure is environmental evidence, not an assertion
 failure or a reason to change application source. Final PR checks are live at
 [PR54](https://github.com/phamquoainam/logistics-capstone-project/pull/54).
+## 30/11/2026 — SOLO carry-over evidence update
+
+Historical29/11 rows above/below retain their original revision and failure
+observations. Current develop is `a9184ad` after PR54 merge. Its production
+Backend/Web/contracts/specs match the b6 runtime source; b6 test-only fixture
+correction is still unmerged. Reuse component evidence without equating it with
+new integrated CI or full journey acceptance.
+
+| Journey | Actual evidence available | Current full journey status / missing owner input |
+|---|---|---|
+| Personal × Drop-off | Personal HTTPS/PG18 Station acceptance and Customer read-back; exactb6 CI `nwsRealHttpsBrowserAndPostgres` PASS | PARTIAL; Hoang S1 consumer/B2A verification and Hub/Transfer; Triet Dispatch/Courier/POD; final Finance/joint acceptance |
+| Business × Drop-off | Actual BIA Organization→Business Quote/Booking→Station/read-back; exactb6 BIA PASS; no auto production grants inferred | PARTIAL; same downstream/consumer gates; independent55 correction review and final integrated revision remain separate |
+| Personal × Pickup | Existing Personal Booking/Parcel/labels; source explicitly reports unsupported Pickup | NOT_RUN / BLOCKED_APPROVAL for Pickup; Triet/Hoang contract and physical collection/acceptance needed |
+| Business × Pickup | Existing Organization/facility scoped Booking; exact tariff/UNPAID/read/replay component evidence | NOT_RUN / BLOCKED_APPROVAL for Pickup; approved window/coverage/fee/cancel/version/replay and Courier/Station lifecycle absent |
+
+Producer component source/tests may be ALREADY_VERIFIED while consumer delivery
+remains ACK_PENDING. A-S1-05 ownership/catalog acceptance is not replaced by UI
+tracking PASS. No false physical event, Delivered, PAID, COD or compensation fact.
+
+A-S7-01 unique two-test-file patch has an independent candidate from develop;
+genuine acceptance result and publication are recorded in the SOLO close. It does
+not create Pickup/POD or close S8. Controlled Merchant Facilities/HANDOVER2CPU
+baseline/patch failures stay FAIL, separate from normal multi-row PASS.
+
+[PR55 self technical audit](../PR55_SELF_TECHNICAL_AUDIT.md) is SELF_AUDIT only.
+No independent approval/consumer ACK exists. Full S7/S8 still require G5–G7.
