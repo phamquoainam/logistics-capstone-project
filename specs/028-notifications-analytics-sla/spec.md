@@ -236,3 +236,15 @@ Owner target: L028; source BC-017;BC-165;BC-172;BC-192; latest Owner portal scop
 Required behavior: Persistent sidebar/topbar/breadcrumb/context; responsive and keyboard; menu capability/spec/delivery status mapping; actual backend gates. Exact routes/DTO/permission/schema CONFIG/DECISION_REQUIRED before code.
 
 **AC-PORTAL-SHELL:** Given valid current actor/resource/state; When thực hiện workflow nguồn; Then Each visible interactive action calls supported API or deliberate disabled availability explanation; no mock-only dashboards; no privileged menu by role label alone. Negative: wrong owner/revoked/expired/illegal state → no unauthorized effect/private disclosure. Evidence: real source-owner HTTP/PG + browser/channel; TEST-AB-PORTAL-SHELL PLANNED_NOT_EXECUTED. Dependencies: L003;L009.
+
+## Controlled decomposition D9 — current-assignee notifications (2026-11-27)
+
+Owner approved D9A–D9C: [ADR-0025](../../docs/architecture/decisions/ADR-0025-current-assignee-admin-notifications.md)
+and [exact API](../../contracts/openapi/admin-work-notifications.yaml).
+ADM-17 notification obligation is decomposed into current own Merchant assignment
+facts, existing dedicated entry+Merchant and same-policy task.read/application.read/
+application.review. No cross-role union, historical inbox, unread/read tracking,
+new schema/grants/provider, read audit or idle extension. Merchant owns SQL and
+referenced eligibility, Notifications owns response, Workflow composes public ports.
+This approved component does not close the remaining canonical BC requirements,
+Production blockers, portal acceptance or full Spec027/028 acceptance.

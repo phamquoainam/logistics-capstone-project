@@ -1,0 +1,10 @@
+# Disposable core verification image only; does not change either user preview tag.
+services:
+  secrets:
+    image: argopost-core-check:local
+  setup:
+    image: argopost-core-check:local
+  app:
+    image: argopost-core-check:local
+  operator:
+    image: argopost-core-check:local

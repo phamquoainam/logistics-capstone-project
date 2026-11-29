@@ -2,6 +2,14 @@
 
 Alias lịch sử logical `L027`. CANONICAL_TARGET / NOT_STARTED / BLOCKED_FOR_IMPLEMENTATION. Owner accountable: `identity`; từng BC giữ DML owner riêng.
 
+Controlled exception D8 (Owner approved 2026-11-27): [ADR-0024](../../docs/architecture/decisions/ADR-0024-local-test-startup-configuration-read.md)
+permits only a Local/Test readonly startup configuration inventory under existing
+dedicated Admin entry+technical permissions. This decomposition does not accept
+BC350/351 mutations or close the blockers/full Spec. AC-D8: an authorized current
+reader gets exactly eight allowlisted startup flags; refresh preserves snapshot;
+wrong authority/query/environment/source/time fails closed without private data,
+idle/audit writes or configuration changes. Exact wire is the accepted D8 API.
+
 ## Outcome và boundary
 
 Governance phân tách admin/IT/Auditor. Identity policy, platform technical ops; business admin qua owner APIs.
@@ -201,3 +209,15 @@ Unit/ArchUnit/contract/HTTP real filter chain/H2 regression/PG18 empty+upgrade+p
 ## Full acceptance
 
 Mọi assigned CORE/negative/legacy obligation và supplemental portal requirement phải có real BE/API/PG/UI-channel evidence; minimum dependencies verified; mandatory CI, traceability và Owner feature acceptance. [Portal milestone](../../docs/portal/group-ab-acceptance.md) là cross-Spec, không tự PASS khi spec này hoàn tất.
+
+## Controlled decomposition D9 — current-assignee notifications (2026-11-27)
+
+Owner approved D9A–D9C: [ADR-0025](../../docs/architecture/decisions/ADR-0025-current-assignee-admin-notifications.md)
+and [exact API](../../contracts/openapi/admin-work-notifications.yaml).
+ADM-17 notification obligation is decomposed into current own Merchant assignment
+facts, existing dedicated entry+Merchant and same-policy task.read/application.read/
+application.review. No cross-role union, historical inbox, unread/read tracking,
+new schema/grants/provider, read audit or idle extension. Merchant owns SQL and
+referenced eligibility, Notifications owns response, Workflow composes public ports.
+This approved component does not close the remaining canonical BC requirements,
+Production blockers, portal acceptance or full Spec027/028 acceptance.

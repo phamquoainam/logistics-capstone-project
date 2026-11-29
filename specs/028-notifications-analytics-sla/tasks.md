@@ -186,3 +186,17 @@ NOT_STARTED; thứ tự là contract/fixture → DB → BE/HTTP → UI/channel �
 
 
 - [ ] **T-AB-PORTAL-SHELL** — REQ-AB-PORTAL-SHELL: close approved operation/state/data/UX/config contract + fixtures; implement owner API/DB/HTTP and integrated Shared customer/Merchant shell; unit/PG/security/browser or verified channel assert «Each visible interactive action calls supported API or deliberate disabled availability explanation; no mock-only dashboards; no privileged menu by role label alone»; TEST-AB-PORTAL-SHELL with source+integration receipts. Dependencies L003;L009; do not mark full spec when missing.
+
+## D9 — approved current-assignee notification component
+
+- [x] D9-CONTRACT — Owner explicitly approved D9A–D9C on 2026-11-27; ADR-0025 and exact accepted OpenAPI retain the reviewed source/authority/wire boundary.
+- [x] D9-BE — Merchant-owned bounded current-assignment/event projection; existing Identity read/referenced-subject admissions; Notifications DTO; Workflow public composition; default-off physical Local/Test gate; no DML/DDL/grants/provider.
+- [x] D9-UI — Notifications pane, strict decoder, own source link, same-policy mount, local time window/page/refresh, error and late-response clearing; explicit missing categories/history/read tracking.
+- [x] D9-LOCAL-VERIFY — 31 distinct targeted backend/architecture/real PG/native tests (checkpoint + fixture-only retest), 40 UI units, six FE units, 22 CI inventory tests, 110 contract checks/15 mutations, lint/build both modes PASS. See [evidence](../../docs/implementation/admin-work-notifications.evidence.md). Existing42 migration contents and user previews preserved.
+- [ ] D9-REAL-TARGET-UAT — No new target enabled or user preview rebuilt/granted; controlled real-target validation remains separate. [Readiness discovery](../../docs/implementation/admin-merchant-manual-uat-readiness.md) records the missing manual Merchant target, private-evidence access/scanner and actor/policy dependencies; it is not rollout approval or UAT PASS. This does not block the completed source/test component or imply full Spec/ADM-17 acceptance.
+
+Owner subsequently deferred AWS/S3-dependent manual Merchant UAT. D9 source/test
+evidence is preserved; the [non-S3 core handoff](../../docs/implementation/admin-core-non-s3-handoff.md)
+does not close this checkbox or the wider Notification Center requirement.
+
+Remaining canonical obligations and full-spec acceptance checkboxes above stay open.

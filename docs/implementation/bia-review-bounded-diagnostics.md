@@ -266,3 +266,15 @@ still required. Publish on PR55; one new mandatory full CI run is warranted by
 the actual isolation correction and worker regression assertions. Regression
 remains CI_OPEN until required checks pass on that exact revision. PR54 cannot
 be merged based on these focused results or an unreviewed PR55.
+
+## Integration baseline advanced during review
+
+Develop moved from bb007e7 to `a9b3852f4a4d93306dc713bade0ef591f10fc730`
+when PR56 merged. PR55 was synchronized by a history-preserving merge; the sole
+content conflict was append-only traceability and both evidence sections were
+retained. Production Backend/Web source and CI workflows match this new baseline;
+the diagnostic/isolation patch remains test-only. Old c9d4794 CI_PASS is preserved
+as historical evidence, not a substitute for the new revision's required checks.
+Independent review is requested from both Hoàng HiHonnn and Triết
+trietnguyenminh1502-nmt; review packet comment7259296959. PR54 synchronization
+remains conditional on a legal PR55 merge.

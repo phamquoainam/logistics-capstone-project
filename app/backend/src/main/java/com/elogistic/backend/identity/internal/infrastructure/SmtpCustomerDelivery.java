@@ -1,6 +1,7 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.identity.internal.application.port.CustomerDeliveryTransport;
+import com.elogistic.backend.identity.internal.application.port.IamInvitationEnvelope;
 import com.elogistic.backend.identity.internal.domain.*;
 import jakarta.mail.*;
 import jakarta.mail.internet.*;
@@ -197,6 +198,18 @@ public final class SmtpCustomerDelivery implements CustomerDeliveryTransport, co
             });
         }catch(RuntimeException invalid){return outcome(CustomerDeliveryTransport.Kind.BLOCKED);}
         finally{if(token!=null)Arrays.fill(token,(byte)0);}
+    }
+    /** Ordinary same-realm IAM partition only. The outbox worker owns eligibility and the lease. */
+    public CustomerDeliveryTransport.Outcome sendIamInvitation(JdbcInvitationOutbox.Delivery delivery){
+        if(delivery==null||delivery.purpose()!=ActionProof.Purpose.INVITATION||wireLoggingEnabled())return outcome(CustomerDeliveryTransport.Kind.BLOCKED);
+        try{
+            String link=settings.portalOrigin()+"/admin/iam/activate#token="+IamInvitationEnvelope.format(delivery.proofId(),delivery.token());
+            new CustomerEmail(delivery.destination());
+            return sendPrepared(delivery.messageId(),delivery.destination(),message->{
+                message.setSubject("ArgoPost — Kích hoạt tài khoản IAM","UTF-8");message.setSentDate(Date.from(clock.instant()));
+                message.setText("ArgoPost\n\nBạn được mời sử dụng tài khoản quản trị IAM. Mở liên kết để xác minh email và đặt mật khẩu:\n\n"+link+"\n\nLiên kết có hiệu lực trong 24 giờ, chỉ sử dụng một lần. Không chia sẻ liên kết này. Nếu không mong đợi lời mời, hãy bỏ qua email.","UTF-8");
+            });
+        }catch(RuntimeException invalid){return outcome(CustomerDeliveryTransport.Kind.BLOCKED);}
     }
     @Override public String toString(){return "SmtpCustomerDelivery[redacted]";}
 }

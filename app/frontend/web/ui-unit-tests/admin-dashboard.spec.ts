@@ -38,7 +38,7 @@ test('overview work center separates approvals profile and own authority with no
   await context.route(origin + '/api/v1/admin/work-items**', route => { kinds.push(new URL(route.request().url()).searchParams.get('kind') ?? '');return route.fulfill({ status: denied ? 403 : 200, contentType: 'application/json', body: JSON.stringify(denied ? { code: 'ACCESS_DENIED' } : { items: [{ id: policy, kind: 'MERCHANT_DECISION', applicationId: app, revision: 1, assignmentVersion: 1, createdAt: now, dueAt: null, targetPath: '/admin/merchants/applications?applicationId=' + app, allowedActions: ['APPROVE', 'REJECT'] }], page: 0, size: 20, hasNext: false }) }); });
   await page.goto(origin + '/admin/account?tab=approvals');await expect(page.getByRole('link', { name: 'My Approvals', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('tbody')).toContainText(app);expect(kinds).toEqual(['MERCHANT_DECISION']);
-  await page.getByRole('tab', { name: 'Notifications', exact: true }).click();await expect(page.getByRole('heading', { name: 'Thông báo Admin chưa có nguồn', exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Notifications', exact: true }).click();await expect(page.getByRole('heading', { name: 'Chưa có quyền thông báo phân công', exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'Profile', exact: true }).click();await expect(page.getByRole('heading', { name: 'Tài khoản & Quyền hiện hành', exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'MFA & Sessions', exact: true }).click();await expect(page.getByRole('heading', { name: 'MFA & danh sách phiên', exact: true })).toBeVisible();await expect(page.getByRole('button', { name: 'Đăng xuất tất cả' })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Approvals', exact: true }).click();denied = true;await page.getByRole('button', { name: 'Làm mới công việc', exact: true }).click();await expect(page.getByRole('alert')).toContainText('chưa có quyền');await expect(page.locator('tbody tr')).toHaveCount(0);
@@ -209,9 +209,26 @@ test('organization lifecycle keeps exact key on lost response and refreshes curr
   await page.goto(origin + '/admin/merchants/organizations');await page.getByRole('button', { name: 'Mở tổ chức', exact: true }).click();
   await page.getByLabel('Lý do thay đổi', { exact: true }).fill('Synthetic directory action');await page.getByLabel('Mật khẩu xác thực lại', { exact: true }).fill('synthetic-stepup-password');
   await page.getByRole('button', { name: 'Xác thực & tạm ngừng', exact: true }).click();await expect(page.getByRole('alert')).toContainText('Chưa xác định kết quả');
-  await expect(page.getByRole('button', { name: 'Về directory', exact: true })).toBeDisabled();await page.getByRole('button', { name: 'Thử lại đúng yêu cầu', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Về directory', exact: true })).toBeDisabled();
+  await page.goBack();await expect(page.getByRole('button', { name: 'Thử lại đúng yêu cầu', exact: true })).toBeVisible();expect(requests).toHaveLength(1);
+  await page.goForward();await page.getByRole('button', { name: 'Thử lại đúng yêu cầu', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Khôi phục tổ chức', exact: true })).toBeVisible();expect(proofs).toBe(1);expect(requests).toHaveLength(2);expect(requests[0]).toEqual(requests[1]);
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+});
+test('technical page reads its actual source independently of business aggregates and clears stale health on failure', async ({ page, context }) => {
+  const calls = await fixture(context); let availability = 'UP', failure = false;
+  await context.route(origin + '/api/v1/admin/dashboard/platform', route => route.fulfill({ status: failure ? 503 : 200, contentType: 'application/json', body: JSON.stringify(failure ? { code: 'SERVICE_UNAVAILABLE' } : { checkedAt: new Date().toISOString(), apiAvailability: availability, queues: { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] }, scheduledJobs: { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] }, integrationFailures: { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] } }) }));
+  await page.goto(origin + '/admin/platform/health'); await expect(page.getByRole('heading', { name: 'Tình trạng dịch vụ', exact: true })).toBeVisible();
+  await expect(page.getByText('Đang phản hồi', { exact: true })).toBeVisible(); await expect(page.locator('.ap-service-health [data-state="UNAVAILABLE"]')).toHaveCount(3);
+  expect(calls.some(path => path.startsWith('/api/v1/admin/dashboard?'))).toBe(false); await expect(page.getByRole('form', { name: 'Bộ lọc điều hành' })).toHaveCount(0);
+  availability = 'UNAVAILABLE'; await page.getByRole('button', { name: 'Kiểm tra lại dịch vụ', exact: true }).click(); await expect(page.getByText('Chưa khả dụng', { exact: true })).toBeVisible(); await expect(page.locator('.ap-service-health .ap-health-up')).toHaveCount(0);
+  failure = true; await page.getByRole('button', { name: 'Kiểm tra lại dịch vụ', exact: true }).click(); await expect(page.locator('.ap-service-health').getByRole('alert')).toBeVisible(); await expect(page.locator('.ap-service-health').getByRole('heading', { name: 'Administration API', exact: true })).toHaveCount(0);
+  failure = false; availability = 'UP'; await page.getByRole('button', { name: 'Kiểm tra lại dịch vụ', exact: true }).click(); await expect(page.getByText('Đang phản hồi', { exact: true })).toBeVisible();
+});
+test('technical page preserves current permission denial and rejects unsupported filters before reading health', async ({ page, context }) => {
+  const calls = await fixture(context, true); await page.goto(origin + '/admin/platform/health'); await expect(page.locator('[data-state="FORBIDDEN"]')).toBeVisible(); expect(calls.some(path => path.endsWith('/platform'))).toBe(false);
+  const permittedCalls = await fixture(context); await page.goto(origin + '/admin/platform/health?actorId=foreign'); await expect(page.getByRole('heading', { name: 'Bộ lọc tình trạng dịch vụ không hợp lệ', exact: true })).toBeVisible();
+  expect(permittedCalls.some(path => path.endsWith('/platform'))).toBe(false);
 });
 
 test('Merchant directory owns exactly one primary heading after its canonical list loads', async ({ page, context }) => {
@@ -232,12 +249,16 @@ test('Organization activation deep link binds exact target and handles denied ac
     const value = { id, displayName: 'Synthetic target organization', state: 'ACTIVE', admissionOrigin: 'LOCAL_OPERATOR_PROVISIONED', version: 1, initialOwnerMembershipId: owner, activation: null, membershipCounts: { OWNER: { ACTIVE: 1 } }, allowedActions: [] };
     return route.fulfill({ status: denied && path.endsWith(id) ? 403 : 200, contentType: 'application/json', body: JSON.stringify(path.endsWith(id) ? denied ? { code: 'ACCESS_DENIED' } : value : { items: [], page: 0, size: 20, hasNext: false }) });
   });
-  await page.goto(origin + '/admin/merchants/organizations?organizationId=' + id);
-  await expect(page.getByRole('heading', { name: 'Synthetic target organization', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Xác thực & tạm ngừng' })).toHaveCount(0);
-  denied = true;await page.reload();
-  await expect(page.getByRole('alert')).toContainText('không có quyền');
-  await expect(page.getByRole('heading', { name: 'Synthetic target organization', exact: true })).toHaveCount(0);
+  for (const view of ['', '&view=lifecycle']) {
+    denied = false;
+    await page.goto(origin + '/admin/merchants/organizations?organizationId=' + id + view);
+    await expect(page.getByRole('heading', { name: 'Synthetic target organization', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Xác thực & tạm ngừng' })).toHaveCount(0);
+    if (view) await expect(page.getByRole('heading', { level: 1, name: 'Organization Lifecycle', exact: true })).toBeVisible();
+    denied = true;await page.reload();
+    await expect(page.getByRole('alert')).toContainText('không có quyền');
+    await expect(page.getByRole('heading', { name: 'Synthetic target organization', exact: true })).toHaveCount(0);
+  }
 });
 async function fixture(context: BrowserContext, limited = false, expired = false, stale = false) {
   const calls: string[] = [], ctx = adminContext(limited ? ['ADMIN_DASHBOARD_READ', 'ADMIN_SHIPMENT_READ'] : adminPermissions);
@@ -303,7 +324,7 @@ test('responsive Dashboard shows truthful source availability without unsupporte
   await page.screenshot({ path: '../../../.demo/spec003-implementation/admin-dashboard-mobile.png', fullPage: true, animations: 'disabled' });
 });
 
-test('internal shell groups overview with work and distinguishes seven authorized dashboard views', async ({ page, context }) => {
+test('internal shell retains nine parent menus and distinguishes seven authorized dashboard views', async ({ page, context }) => {
   const calls = await fixture(context); await page.goto(origin + '/admin');
   await expect(page.getByRole('button', { name: 'Vận đơn đã đặt: 3 vận đơn' })).toBeVisible();
   await expect(page.locator('.iw-nav-group')).toHaveCount(9);
@@ -374,6 +395,21 @@ test('portal selector never lends SYSTEM Admin authority to operations or financ
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
 });
 
+test('work center keyboard navigation binds selected tab to its panel without granting work or security writes', async ({ page, context }) => {
+  const calls = await fixture(context); await page.goto(origin + '/admin/account?tab=profile');
+  const tabs = page.getByRole('tablist', { name: 'Công việc và tài khoản' }); const profile = tabs.getByRole('tab', { name: 'Profile', exact: true }); await expect(profile).toHaveAttribute('tabindex', '0');
+  await profile.focus(); await profile.press('ArrowRight'); const security = tabs.getByRole('tab', { name: 'MFA & Sessions', exact: true }); await expect(security).toBeFocused(); await expect(security).toHaveAttribute('aria-selected', 'true'); await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'admin-account-tab-security');
+  await security.press('End'); await expect(tabs.getByRole('tab', { name: 'Help', exact: true })).toBeFocused(); await expect(page.getByRole('heading', { name: 'Trợ giúp tài khoản quản trị', exact: true })).toBeVisible();
+  await tabs.getByRole('tab', { name: 'Help', exact: true }).press('Home'); await expect(tabs.getByRole('tab', { name: 'My Queue', exact: true })).toBeFocused(); await expect(page.getByRole('heading', { name: 'Chưa có quyền công việc', exact: true })).toBeVisible();
+  await tabs.getByRole('tab', { name: 'My Queue', exact: true }).press('ArrowLeft'); await expect(tabs.getByRole('tab', { name: 'Help', exact: true })).toBeFocused();
+  expect(calls.some(path => path.startsWith('/api/v1/admin/work-items') || path.startsWith('/api/v1/admin/audit'))).toBe(false);
+});
+test('ambiguous or unsupported account query never mounts private work data and a selected tab recovers', async ({ page, context }) => {
+  const calls = await fixture(context); const policy = '30000000-0000-4000-8000-000000000001';
+  await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ accountId: adminUser.id, realmId: policy, authorityVersion: 'a'.repeat(64), assignments: [{ id: policy, scopeType: 'POLICY', policyId: policy, organizationId: null, permissions: ['application.read', 'task.read'], version: 1, expiresAt: new Date(Date.now() + 3600000).toISOString() }] }) }));
+  for (const query of ['?tab=queue&tab=profile', '?tab=approvals&actorId=foreign', '?tab=unknown']) { await page.goto(origin + '/admin/account' + query); await expect(page.getByRole('alert')).toContainText('Mục tài khoản không hợp lệ.'); await expect(page.getByRole('region', { name: 'Hộp công việc Merchant' })).toHaveCount(0); }
+  expect(calls.some(path => path.startsWith('/api/v1/admin/work-items'))).toBe(false); await page.getByRole('tab', { name: 'Profile', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Tài khoản & Quyền hiện hành', exact: true })).toBeVisible(); await expect(page.getByRole('alert')).toHaveCount(0);
+});
 test('own account view shows current Backend grants without management or session-list authority', async ({ page, context }) => {
   const calls = await fixture(context); await page.goto(origin + '/admin/account?tab=profile');
   await expect(page.getByRole('heading', { name: 'Tài khoản & Quyền hiện hành' })).toBeVisible();
@@ -423,6 +459,9 @@ test('keyboard tab navigation selects only permitted panels and retains cohort w
   await expect(page.getByRole('button', { name: 'Vận đơn đã đặt: 3 vận đơn' })).toBeVisible();
   const overview = page.getByRole('tab', { name: 'Tổng quan', exact: true });
   await overview.focus(); await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('tab', { name: 'Operational Risk', exact: true })).toBeFocused();
+  await expect(page.getByRole('tabpanel', { name: 'Operational Risk', exact: true })).toBeVisible();
+  await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('tab', { name: 'Decisions', exact: true })).toBeFocused();
   await expect(page.getByRole('tabpanel', { name: 'Decisions', exact: true })).toBeVisible();
   await page.keyboard.press('Home'); await expect(overview).toBeFocused();
@@ -462,4 +501,34 @@ test('scoped audit shows metadata, preserves domain filters and clears rows on d
   expect(new URL(calls[0]).searchParams.get('domain')).toBe('MERCHANT_APPLICATION');expect(calls[0]).not.toContain('actorId=');
   denied = true;await page.getByRole('button', { name: 'Làm mới', exact: true }).click();await expect(page.getByRole('alert')).toBeVisible();await expect(page.getByRole('cell', { name: 'INDEPENDENT_REJECTION', exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+});
+
+test('assigned work reaches exact application audit and back to its current source without widening the target', async ({ page, context }) => {
+  await governanceFixture(context);const app = '40000000-0000-4000-8000-000000000001', policy = '30000000-0000-4000-8000-000000000001', realm = '20000000-0000-4000-8000-000000000001', now = new Date().toISOString();
+  await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ accountId: adminUser.id, realmId: realm, authorityVersion: 'a'.repeat(64), assignments: [{ id: app, scopeType: 'POLICY', policyId: policy, organizationId: null, permissions: ['application.read', 'application.review', 'audit.read', 'task.read'], version: 1, expiresAt: new Date(Date.now() + 3600000).toISOString() }] }) }));
+  await context.route(origin + '/api/v1/admin/work-items**', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: [{ id: policy, kind: 'MERCHANT_REVIEW', applicationId: app, revision: 1, assignmentVersion: 1, createdAt: now, dueAt: null, targetPath: '/admin/merchants/applications?applicationId=' + app, allowedActions: ['BEGIN'] }], page: 0, size: 20, hasNext: false }) }));
+  const auditCalls: string[] = [];
+  await context.route(origin + '/api/v1/admin/audit?**', route => { auditCalls.push(route.request().url());return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: [{ id: policy, actorId: adminUser.id, operation: 'ASSIGN_REVIEWER', targetType: 'APPLICATION', targetId: app, priorVersion: 2, newVersion: 3, revision: 1, policyVersion: '7', reasonCode: 'ASSIGNMENT', occurredAt: now, requestId: realm }], page: 0, size: 20, hasNext: false }) }); });
+  await page.goto(origin + '/admin/account?tab=queue');await page.getByRole('link', { name: 'Mở hồ sơ', exact: true }).click();await page.getByRole('link', { name: 'Mở kiểm toán hồ sơ', exact: true }).click();
+  await expect(page.getByRole('cell', { name: 'ASSIGNMENT', exact: true })).toBeVisible();expect(new URL(auditCalls[0]).searchParams.get('targetId')).toBe(app);expect(new URL(auditCalls[0]).searchParams.get('domain')).toBe('MERCHANT_APPLICATION');
+  await page.getByRole('link', { name: 'Mở bản ghi nguồn', exact: true }).click();await expect(page.getByRole('link', { name: 'Mở kiểm toán hồ sơ', exact: true })).toBeVisible();await page.goBack();await expect(page.getByRole('cell', { name: 'ASSIGNMENT', exact: true })).toBeVisible();
+  expect(auditCalls.every(url => new URL(url).searchParams.get('targetId') === app)).toBe(true);expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+});
+
+test('audit invalid route denies before source and audit-only authority never opens source detail links', async ({ page, context }) => {
+  await fixture(context);const app = '40000000-0000-4000-8000-000000000001', policy = '30000000-0000-4000-8000-000000000001', realm = '20000000-0000-4000-8000-000000000001';let reads = 0;
+  await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ accountId: adminUser.id, realmId: realm, authorityVersion: 'a'.repeat(64), assignments: [{ id: app, scopeType: 'POLICY', policyId: policy, organizationId: null, permissions: ['audit.read'], version: 1, expiresAt: new Date(Date.now() + 3600000).toISOString() }] }) }));
+  await context.route(origin + '/api/v1/admin/audit?**', route => { reads++;return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: [], page: 0, size: 20, hasNext: false }) }); });
+  for (const query of ['?domain=OTHER', '?targetId=' + app + '&targetId=' + realm, '?actorId=' + realm, '?page=10001', '?from=2026-02-30']) { await page.goto(origin + '/admin/audit' + query);await expect(page.getByRole('heading', { name: 'Đường dẫn kiểm toán không hợp lệ', exact: true })).toBeVisible(); }expect(reads).toBe(0);
+  await page.goto(origin + '/admin/audit?targetId=' + app);await expect(page.getByText('Không có sự kiện trong bộ lọc này.', { exact: true })).toBeVisible();await expect(page.getByRole('link', { name: 'Mở bản ghi nguồn', exact: true })).toHaveCount(0);
+});
+
+test('organization audit opens the exact readonly source and malformed source links never read a directory', async ({ page, context }) => {
+  await fixture(context);const org = '60000000-0000-4000-8000-000000000001', member = '60000000-0000-4000-8000-000000000002', event = '60000000-0000-4000-8000-000000000003', realm = '20000000-0000-4000-8000-000000000001';const reads: string[] = [];
+  await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ accountId: adminUser.id, realmId: realm, authorityVersion: 'a'.repeat(64), assignments: [{ id: event, scopeType: 'ORGANIZATION', policyId: null, organizationId: org, permissions: ['org.read', 'audit.read'], version: 1, expiresAt: new Date(Date.now() + 3600000).toISOString() }] }) }));
+  await context.route(origin + '/api/v1/admin/audit?**', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: [{ id: event, actorId: adminUser.id, operation: 'SUSPEND', targetType: 'ORGANIZATION', targetId: org, priorVersion: 1, newVersion: 2, revision: null, policyVersion: '1', reasonCode: 'SUSPEND', occurredAt: new Date().toISOString(), requestId: member }], page: 0, size: 20, hasNext: false }) }));
+  await context.route(origin + '/api/v1/admin/merchant-organizations**', route => { reads.push(new URL(route.request().url()).pathname);return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ id: org, displayName: 'Synthetic source organization', state: 'SUSPENDED', admissionOrigin: 'LOCAL_OPERATOR_PROVISIONED', version: 2, initialOwnerMembershipId: member, activation: null, membershipCounts: { OWNER: { ACTIVE: 1 } }, allowedActions: [] }) }); });
+  await page.goto(origin + '/admin/audit?domain=MERCHANT_ORGANIZATION&targetId=' + org);await page.getByRole('link', { name: 'Mở bản ghi nguồn', exact: true }).click();await expect(page.getByRole('heading', { name: 'Synthetic source organization', exact: true })).toBeVisible();expect(reads).toEqual(['/api/v1/admin/merchant-organizations/' + org]);
+  await expect(page.getByRole('button', { name: /Xác thực &/ })).toHaveCount(0);
+  await page.goto(origin + '/admin/merchants/organizations?organizationId=' + org + '&actorId=' + member);await expect(page.getByRole('heading', { name: 'Đường dẫn tổ chức không hợp lệ', exact: true })).toBeVisible();expect(reads).toHaveLength(1);
 });

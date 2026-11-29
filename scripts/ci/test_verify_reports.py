@@ -283,9 +283,9 @@ class ReportGuardTests(unittest.TestCase):
         self.assertEqual([20, 38, 17, 34], [len(v) for v in reports.S2_REQUIRED.values()])
         for name, methods in reports.S2_REQUIRED.items():
             self.assertEqual(len(methods), len(set(methods)), name)
-        # Prior cases retained; baseline adds three units and seventeen PG cases.
-        for mode, passed, skipped in [('architecture', 23, 0), ('h2', 756, 17),
-                                      ('postgres', 1347, 5), ('foundation', 5, 0)]:
+        # Retain both the released baseline and the approved Admin 6-9 inventory.
+        for mode, passed, skipped in [('architecture', 23, 0), ('h2', 837, 17),
+                                      ('postgres', 1444, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -1250,7 +1250,7 @@ class IdentityGrantApplicationInventoryTests(unittest.TestCase):
         methods = re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)
         self.assertEqual(16, len(reports.BASELINE_PG_REQUIRED))
         self.assertEqual(16, len(set(reports.BASELINE_PG_REQUIRED)))
-        self.assertEqual(33, len(methods) - sum(m.startswith('adminDashboard') for m in reports.REQUIRED[reports.IDENTITY_GRANTS]) - len(reports.IDENTITY_AUTHORITY_PG_REQUIRED) - len(reports.IDENTITY_REALM_PG_REQUIRED) - len(reports.IDENTITY_PROVISION_PG_REQUIRED) - len(reports.IDENTITY_INVITATION_PG_REQUIRED) - len(reports.IDENTITY_ACTIVATION_PG_REQUIRED) - len(reports.IDENTITY_SESSION_PG_REQUIRED) - len(reports.IDENTITY_CURRENT_SESSION_PG_REQUIRED) - len(reports.IDENTITY_ADMIN_PG_REQUIRED) - len(reports.IDENTITY_HTTP_PG_REQUIRED) - len(reports.IDENTITY_AUTH_PG_REQUIRED) - len(reports.CUSTOMER_ADMISSION_PG_REQUIRED) - len(reports.ADMIN_P0_PG_REQUIRED) - len(reports.BASELINE_PG_REQUIRED))
+        self.assertEqual(33, len(methods) - sum(m.startswith('adminDashboard') for m in reports.REQUIRED[reports.IDENTITY_GRANTS]) - len(reports.IDENTITY_AUTHORITY_PG_REQUIRED) - len(reports.IDENTITY_REALM_PG_REQUIRED) - len(reports.IDENTITY_PROVISION_PG_REQUIRED) - len(reports.IDENTITY_INVITATION_PG_REQUIRED) - len(reports.IDENTITY_ACTIVATION_PG_REQUIRED) - len(reports.IDENTITY_SESSION_PG_REQUIRED) - len(reports.IDENTITY_CURRENT_SESSION_PG_REQUIRED) - len(reports.IDENTITY_ADMIN_PG_REQUIRED) - len(reports.IDENTITY_HTTP_PG_REQUIRED) - len(reports.IDENTITY_AUTH_PG_REQUIRED) - len(reports.CUSTOMER_ADMISSION_PG_REQUIRED) - len(reports.ADMIN_P0_PG_REQUIRED) - len(reports.IAM_ONBOARDING_PG_REQUIRED) - len(reports.STAFF_DIRECTORY_PG_REQUIRED) - len(reports.SECURITY_EVENTS_PG_REQUIRED) - len(reports.IAM_OPERATIONS_PG_REQUIRED) - len(reports.CONFIGURATION_READ_PG_REQUIRED) - len(reports.ADMIN_NOTIFICATIONS_PG_REQUIRED) - len(reports.BASELINE_PG_REQUIRED))
         self.assertEqual(12, len(reports.IDENTITY_AUTHORITY_PG_REQUIRED))
         self.assertEqual(len(methods), len(set(methods)))
         self.assertEqual(methods, reports.REQUIRED[reports.IDENTITY_GRANTS])
@@ -1597,7 +1597,7 @@ class IdentityActivationInventoryTests(unittest.TestCase):
         self.assertEqual(list(ACTIVATION_UNIT_METHODS), reports.REQUIRED[reports.IDENTITY_ACTIVATION_UNIT])
         self.assertEqual(list(ACTIVATION_PG_METHODS), reports.IDENTITY_ACTIVATION_PG_REQUIRED)
         self.assertEqual(12, len(ACTIVATION_UNIT_METHODS)); self.assertEqual(20, len(ACTIVATION_PG_METHODS))
-        self.assertEqual(478, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(494, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
         self.assertEqual(3, len(reports.TASK_C_SUITES))
         self.assertNotIn(reports.IDENTITY_GRANTS, reports.expected_suites('h2'))
         for mode in ('h2', 'postgres'): self.assertIn(reports.IDENTITY_ACTIVATION_UNIT, reports.expected_suites(mode))
@@ -1647,7 +1647,7 @@ class IdentitySessionInventoryTests(unittest.TestCase):
         self.assertEqual(re.findall(r'@Test\s+void\s+(session\w+)\s*\(', pg), reports.IDENTITY_SESSION_PG_REQUIRED)
         self.assertEqual(24, len(reports.IDENTITY_SESSION_UNIT_REQUIRED))
         self.assertEqual(23, len(reports.IDENTITY_SESSION_PG_REQUIRED))
-        self.assertEqual(478, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(494, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
         self.assertEqual(3, len(reports.TASK_C_SUITES))
         for mode in ('h2', 'postgres'): self.assertIn(reports.IDENTITY_SESSION_UNIT, reports.expected_suites(mode))
         self.assertNotIn(reports.IDENTITY_SESSION_UNIT, reports.expected_suites('architecture'))
@@ -1702,7 +1702,7 @@ class IdentityCurrentSessionInventoryTests(unittest.TestCase):
         self.assertEqual(re.findall(r'@Test\s+void\s+(currentSession\w+)\s*\(', pg), reports.IDENTITY_CURRENT_SESSION_PG_REQUIRED)
         self.assertEqual(21, len(reports.IDENTITY_CURRENT_SESSION_UNIT_REQUIRED))
         self.assertEqual(14, len(reports.IDENTITY_CURRENT_SESSION_PG_REQUIRED))
-        self.assertEqual(478, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(494, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
         self.assertEqual(3, len(reports.TASK_C_SUITES))
         self.assertNotIn('@Disabled', unit)
         for mode in ('h2', 'postgres'): self.assertIn(reports.IDENTITY_CURRENT_SESSION_UNIT, reports.expected_suites(mode))
@@ -1748,12 +1748,13 @@ class IdentityAdministrationInventoryTests(unittest.TestCase):
         pg = (source / 'infrastructure/IdentityGrantApplicationTests.java').read_text(encoding='utf-8')
         self.assertEqual(re.findall(r'@Test\s+void\s+(\w+)\s*\(', unit), reports.IDENTITY_ADMIN_UNIT_REQUIRED)
         self.assertEqual(re.findall(r'@Test\s+void\s+(admin\w+)\s*\(', pg),
-                         [m for m in reports.REQUIRED[reports.IDENTITY_GRANTS] if m.startswith('adminDashboard')]
+                         reports.ADMIN_NOTIFICATIONS_PG_REQUIRED + reports.CONFIGURATION_READ_PG_REQUIRED
+                         + [m for m in reports.REQUIRED[reports.IDENTITY_GRANTS] if m.startswith('adminDashboard')]
                          + [m for m in reports.ADMIN_P0_PG_REQUIRED if m.startswith('admin')]
                          + reports.IDENTITY_ADMIN_PG_REQUIRED)
         self.assertEqual(36, len(reports.IDENTITY_ADMIN_UNIT_REQUIRED))
         self.assertEqual(34, len(reports.IDENTITY_ADMIN_PG_REQUIRED))
-        self.assertEqual(478, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(494, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
         self.assertEqual(3, len(reports.TASK_C_SUITES))
         composition = (root / 'app/backend/src/main/java/com/elogistic/backend/identity/internal/infrastructure/ProductionIdentityAdministrationComposition.java').read_text(encoding='utf-8')
         self.assertNotRegex(composition, r'@(Bean|Component|Configuration|Controller|RestController)\b')
@@ -1799,7 +1800,7 @@ class ProductionIdentityHttpInventoryTests(unittest.TestCase):
         self.assertEqual(re.findall(r'@Test\s+void\s+(\w+)\s*\(',unit),reports.IDENTITY_HTTP_UNIT_REQUIRED)
         self.assertEqual(re.findall(r'@Test\s+void\s+(httpRead\w+)\s*\(',pg),reports.IDENTITY_HTTP_PG_REQUIRED)
         self.assertEqual(44,len(reports.IDENTITY_HTTP_UNIT_REQUIRED));self.assertEqual(18,len(reports.IDENTITY_HTTP_PG_REQUIRED))
-        self.assertEqual(478,len(reports.REQUIRED[reports.IDENTITY_GRANTS]));self.assertEqual(3,len(reports.TASK_C_SUITES))
+        self.assertEqual(494,len(reports.REQUIRED[reports.IDENTITY_GRANTS]));self.assertEqual(3,len(reports.TASK_C_SUITES))
         self.assertNotIn('@Disabled',unit)
 
     def test_each_http_security_case_must_execute_and_cannot_be_skipped(self):
@@ -2011,6 +2012,109 @@ class AdminP0InventoryTests(unittest.TestCase):
                     ok = reports.verify(source, output, 'h2', 0)
                 self.assertEqual(status == 'passed', ok, status)
 
+class IamOnboardingInventoryTests(unittest.TestCase):
+    def test_exact_source_inventory_and_unchanged_pg_lifecycle(self):
+        root = Path(__file__).resolve().parents[2]
+        for name, methods in reports.IAM_ONBOARDING_UNIT_REQUIRED.items():
+            path = root / 'app/backend/src/test/java' / (name.replace('.', '/') + '.java')
+            self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', path.read_text(encoding='utf-8')))
+            for mode in ('h2', 'postgres'):
+                self.assertEqual(methods, reports.expected_suites(mode)[name])
+        self.assertEqual(22, sum(map(len, reports.IAM_ONBOARDING_UNIT_REQUIRED.values())))
+        self.assertEqual(['iamOnboardingProvisionResendActivationAndDelivery', 'iamOnboardingRealHttpsBrowserLifecycle'], reports.IAM_ONBOARDING_PG_REQUIRED)
+        browser = (root / 'app/frontend/web/runtime-tests/iam-personnel.spec.ts').read_text(encoding='utf-8')
+        for bypass in ('.route(', '.fulfill(', 'ignoreHTTPSErrors: true'):
+            self.assertNotIn(bypass, browser)
+        self.assertEqual(3, len(reports.TASK_C_SUITES))
+
+    def test_missing_or_skipped_onboarding_case_fails_closed(self):
+        name = next(iter(reports.IAM_ONBOARDING_UNIT_REQUIRED))
+        methods = reports.IAM_ONBOARDING_UNIT_REQUIRED[name]
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'raw'; source.mkdir()
+            path = source / ('TEST-' + name + '.xml')
+            for status in ('passed', 'missing', 'skipped'):
+                suite = ET.Element('testsuite', name=name, tests=str(len(methods)), failures='0', errors='0', skipped='0')
+                for method in methods:
+                    ET.SubElement(suite, 'testcase', classname=name, name=method, time='0.01')
+                if status == 'missing':
+                    suite.remove(suite[0]); suite.set('tests', str(len(methods)-1))
+                elif status == 'skipped':
+                    ET.SubElement(suite[0], 'skipped'); suite.set('skipped', '1')
+                ET.ElementTree(suite).write(path, encoding='utf-8')
+                with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
+                    ok = reports.verify(source, Path(directory) / status, 'h2', 0)
+                self.assertEqual(status == 'passed', ok)
+
+class StaffDirectoryInventoryTests(unittest.TestCase):
+    def test_exact_d4_inventory_is_registered_in_both_modes(self):
+        root = Path(__file__).resolve().parents[2]
+        for name, methods in reports.STAFF_DIRECTORY_UNIT_REQUIRED.items():
+            source = (root / 'app/backend/src/test/java' / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
+            self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
+            for mode in ('h2', 'postgres'):
+                self.assertEqual(methods, reports.expected_suites(mode)[name])
+        self.assertEqual(11, sum(map(len, reports.STAFF_DIRECTORY_UNIT_REQUIRED.values())))
+        self.assertTrue(set(reports.STAFF_DIRECTORY_PG_REQUIRED).issubset(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(3, len(reports.TASK_C_SUITES))
+
+    def test_docker_preview_mode_guard_is_required_in_both_modes(self):
+        root = Path(__file__).resolve().parents[2]
+        for name, methods in reports.DOCKER_PREVIEW_UNIT_REQUIRED.items():
+            source = (root / 'app/backend/src/test/java' / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
+            self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
+            for mode in ('h2', 'postgres'):
+                self.assertEqual(methods, reports.expected_suites(mode)[name])
+
+class SecurityEventsInventoryTests(unittest.TestCase):
+    def test_exact_d5_units_and_pg_case_are_registered(self):
+        root = Path(__file__).resolve().parents[2]
+        for name, methods in reports.SECURITY_EVENTS_UNIT_REQUIRED.items():
+            source = (root / 'app/backend/src/test/java' / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
+            self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
+            for mode in ('h2', 'postgres'):
+                self.assertEqual(methods, reports.expected_suites(mode)[name])
+        self.assertEqual(11, sum(map(len, reports.SECURITY_EVENTS_UNIT_REQUIRED.values())))
+        self.assertTrue(set(reports.SECURITY_EVENTS_PG_REQUIRED).issubset(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(3, len(reports.TASK_C_SUITES))
+
+class IamOperationsInventoryTests(unittest.TestCase):
+    def test_exact_d7_units_and_pg_case_are_registered(self):
+        root = Path(__file__).resolve().parents[2]
+        for name, methods in reports.IAM_OPERATIONS_UNIT_REQUIRED.items():
+            source = (root / 'app/backend/src/test/java' / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
+            self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
+            for mode in ('h2', 'postgres'):
+                self.assertEqual(methods, reports.expected_suites(mode)[name])
+        self.assertEqual(10, sum(map(len, reports.IAM_OPERATIONS_UNIT_REQUIRED.values())))
+        self.assertTrue(set(reports.IAM_OPERATIONS_PG_REQUIRED).issubset(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(3, len(reports.TASK_C_SUITES))
+
+class ConfigurationReadInventoryTests(unittest.TestCase):
+    def test_exact_d8_units_and_pg_cases_are_registered(self):
+        root = Path(__file__).resolve().parents[2]
+        for name, methods in reports.CONFIGURATION_READ_UNIT_REQUIRED.items():
+            source = (root / 'app/backend/src/test/java' / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
+            self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
+            for mode in ('h2', 'postgres'):
+                self.assertEqual(methods, reports.expected_suites(mode)[name])
+        self.assertEqual(12, sum(map(len, reports.CONFIGURATION_READ_UNIT_REQUIRED.values())))
+        self.assertTrue(set(reports.CONFIGURATION_READ_PG_REQUIRED).issubset(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(3, len(reports.TASK_C_SUITES))
+
+class AdminNotificationsInventoryTests(unittest.TestCase):
+    def test_exact_d9_unit_and_postgres_inventory(self):
+        root = Path(__file__).resolve().parents[2]
+        for name, methods in reports.ADMIN_NOTIFICATIONS_UNIT_REQUIRED.items():
+            source = (root / 'app/backend/src/test/java' / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
+            self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
+            for mode in ('h2', 'postgres'):
+                self.assertEqual(methods, reports.expected_suites(mode)[name])
+        self.assertEqual(14, sum(map(len, reports.ADMIN_NOTIFICATIONS_UNIT_REQUIRED.values())))
+        self.assertEqual(5, len(reports.ADMIN_NOTIFICATIONS_PG_REQUIRED))
+        self.assertTrue(set(reports.ADMIN_NOTIFICATIONS_PG_REQUIRED).issubset(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(494, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(3, len(reports.TASK_C_SUITES))
 class BaselineSourceInventoryTests(unittest.TestCase):
     def test_new_baseline_unit_sources_and_modes_are_explicit(self):
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'

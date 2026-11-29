@@ -69,6 +69,51 @@ public final class IdentityAdministration implements IdentityAdministrationComma
     private <T>T object(UUID request,Function<Admitted,T> action) {
         try{return execute(request,action);}catch(IdentityCommandFailure e){if(e.code()==AUTHORITY_REQUIRED)throw fail(ACCOUNT_NOT_ACCESSIBLE);throw e;}
     }
+    /** D5 shares the current IAM transaction; the client cannot choose an actor or Realm. */
+    public IdentitySecurityEventQueries securityEvents(SecurityEventProjection projection){
+        return query->{
+            if(query==null)throw fail(VALIDATION_FAILED);
+            return execute(query.requestId(),a->{
+                var window=SecurityEventWindow.parse(query,a.actor().id(),a.realm().id(),now());
+                if(projection==null)throw new IllegalStateException("SECURITY_EVENTS_UNAVAILABLE");
+                projection.requireAvailable();
+                var rows=projection.events(a.actor().id(),window.from,window.to,window.type,window.beforeTime,window.beforeId,window.limit+1);
+                if(rows.size()>window.limit+1)throw new IllegalStateException("SECURITY_EVENTS_RESPONSE_INVALID");
+                var order=Comparator.comparing(IdentitySecurityEventQueries.Event::occurredAt).thenComparing(row->row.id().toString());
+                IdentitySecurityEventQueries.Event previous=window.beforeTime==null?null:new IdentitySecurityEventQueries.Event(window.beforeId,"IDENTITY_LOGIN",window.beforeTime);
+                for(var row:rows){if(!window.contains(row)||previous!=null&&order.compare(row,previous)>=0)throw new IllegalStateException("SECURITY_EVENTS_RESPONSE_INVALID");previous=row;}
+                var items=rows.subList(0,Math.min(rows.size(),window.limit));
+                String cursor=rows.size()>window.limit?window.cursor(items.getLast().occurredAt(),items.getLast().id()):null;
+                projection.requireAvailable();projection.audit(a.actor().id(),query.requestId(),now());projection.requireAvailable();
+                return new IdentitySecurityEventQueries.Page(items,cursor,"CURRENT_ACCOUNT",IdentitySecurityEventQueries.Coverage.current());
+            });
+        };
+    }
+    /** D4 reuses this exact current-session/realm transaction, without widening IAM mutations. */
+    public IdentityStaffDirectoryQueries staffDirectory(StaffDirectoryProjection projection){
+        return new IdentityStaffDirectoryQueries(){
+            private void available(){if(projection==null)throw new IllegalStateException("STAFF_DIRECTORY_UNAVAILABLE");projection.requireAvailable();}
+            @Override public Page listStaff(IdentityStaffDirectoryQueries.Query query){
+                if(query==null)throw fail(VALIDATION_FAILED);
+                return execute(query.requestId(),a->{
+                    int limit=query.limit()==null?25:query.limit();
+                    if(limit<1||limit>50||query.after()!=null&&query.after().equals(new UUID(0,0)))throw fail(VALIDATION_FAILED);
+                    // Owner paused list audit: V3 target_id references accounts, not the Realm.
+                    // No source read or fallback audit mapping is authorized for list delivery.
+                    throw new IllegalStateException("STAFF_DIRECTORY_LIST_PAUSED");
+                });
+            }
+            @Override public Detail getStaff(UUID target,UUID request){
+                return execute(request,a->{
+                    if(target==null||target.equals(new UUID(0,0)))throw fail(VALIDATION_FAILED);
+                    available();var item=projection.detail(target).orElseThrow(()->fail(ACCOUNT_NOT_ACCESSIBLE));
+                    if(!item.id().equals(target))throw new IllegalStateException("STAFF_DIRECTORY_RESPONSE_INVALID");
+                    available();projection.audit(a.actor().id(),target,request,true,now());available();
+                    return new Detail(item,Sources.unavailable());
+                });
+            }
+        };
+    }
     private IdentityAccount target(Admitted a,UUID id,boolean selfDisable) {
         if(id==null)throw fail(ACCOUNT_NOT_ACCESSIBLE);
         var target=a.tx().accounts().lockAccount(id).orElseThrow(()->fail(ACCOUNT_NOT_ACCESSIBLE));
@@ -77,6 +122,36 @@ public final class IdentityAdministration implements IdentityAdministrationComma
         try{authority.requireManagement(a.actor(),target,Set.of());}
         catch(DomainViolation e){throw fail(e.reason()==DomainViolation.Reason.SELF_MANAGEMENT && selfDisable?SELF_MANAGEMENT_FORBIDDEN:ACCOUNT_NOT_ACCESSIBLE);}
         current(a,now());return target;
+    }
+    /** D7 uses the same target lock/current admission, adding ordinary-target exclusions. */
+    public IdentityIamOperationsQueries iamOperations(IamOperationsProjection projection){
+        return new IdentityIamOperationsQueries(){
+            private void ordinary(Admitted a,UUID id){
+                target(a,id,false);
+                if(projection==null)throw new IllegalStateException("IAM_OPERATIONS_UNAVAILABLE");
+                projection.requireAvailable();if(!projection.ordinaryTarget(id,a.realm().id()))throw fail(ACCOUNT_NOT_ACCESSIBLE);
+            }
+            private void finish(Admitted a,UUID target,UUID request,String event){
+                ordinary(a,target);projection.audit(a.actor().id(),target,request,event,now());ordinary(a,target);
+            }
+            @Override public Delivery invitationDelivery(UUID id,UUID request){
+                return execute(request,a->{ordinary(a,id);var invitation=projection.latestInvitation(id,a.realm().id());Instant observed=now();invitation.ifPresent(value->IamOperationWindow.validate(value,observed));finish(a,id,request,"IAM_INVITATION_DELIVERY_READ");return new Delivery(id,observed,"LATEST_ORDINARY_IAM_INVITATION",invitation.orElse(null));});
+            }
+            @Override public void requireTarget(UUID id,UUID request){execute(request,a->{ordinary(a,id);return null;});}
+            @Override public Page ownAdministrationEvents(Query q){
+                if(q==null)throw fail(VALIDATION_FAILED);
+                return execute(q.requestId(),a->{
+                    ordinary(a,q.accountId());var window=IamOperationWindow.parse(q,a.actor().id(),a.realm().id(),now());
+                    var rows=projection.events(a.actor().id(),q.accountId(),window.from,window.to,window.type,window.beforeAt,window.beforeId,window.limit+1);
+                    if(rows.size()>window.limit+1)throw new IllegalStateException("IAM_EVENTS_INVALID");
+                    var order=Comparator.comparing(Event::occurredAt).thenComparing(row->row.id().toString());
+                    Event previous=window.beforeAt==null?null:new Event(window.beforeId,"IDENTITY_ACCOUNT_PROVISIONED",window.beforeAt);
+                    for(var row:rows){if(!window.contains(row)||previous!=null&&order.compare(row,previous)>=0)throw new IllegalStateException("IAM_EVENTS_INVALID");previous=row;}
+                    var items=rows.subList(0,Math.min(rows.size(),window.limit));String cursor=rows.size()>window.limit?window.cursor(items.getLast().occurredAt(),items.getLast().id()):null;
+                    finish(a,q.accountId(),q.requestId(),"IAM_OWN_ADMIN_EVENTS_READ");return new Page(q.accountId(),"CURRENT_ACTOR_TARGET_ACCOUNT",items,cursor);
+                });
+            }
+        };
     }
     @Override public IdentityGrantCommands.Account getIdentityAccount(UUID id,UUID request) {
         return object(request,a->{var target=target(a,id,false);return a.tx().accounts().accountView(target.id());});

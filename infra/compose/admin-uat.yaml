@@ -1,0 +1,16 @@
+# Owned disposable manual-test sandbox. Separate image/project/volumes from user previews.
+# Uses the already approved D8 invitation operator, not a new grant/provisioning path.
+services:
+  secrets:
+    image: argopost-admin-uat:local
+  setup:
+    image: argopost-admin-uat:local
+  app:
+    image: argopost-admin-uat:local
+    environment:
+      ARGOPOST_CONFIGURATION_READ_PREVIEW: "true"
+  operator:
+    image: argopost-admin-uat:local
+    environment:
+      ARGOPOST_CONFIGURATION_READ_PREVIEW: "true"
+      ARGOPOST_OWNED_CONFIGURATION_INSTANCE: ${ARGOPOST_IAM_INSTANCE_ID:?Owned manual-test instance required}

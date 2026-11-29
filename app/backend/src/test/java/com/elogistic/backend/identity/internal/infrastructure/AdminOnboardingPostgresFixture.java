@@ -62,6 +62,15 @@ public final class AdminOnboardingPostgresFixture implements AutoCloseable {
         }
     }
     private DriverManagerDataSource governanceOperator;
+    private DriverManagerDataSource staffOperator;
+    /** Explicit owned-fixture action only; never called by the user's Docker setup. */
+    public synchronized DataSource staffOperator()throws Exception{
+        if(staffOperator==null){
+            staffOperator=operator(database().container(),"elogistics_local_staff_operator");
+            database().ownerExecute("SELECT identity.bind_local_staff_environment('"+UUID.randomUUID()+"','TEST','Synthetic D4 isolated Staff binding')");
+        }
+        return staffOperator;
+    }
     public synchronized Connection governanceOperatorConnection()throws Exception{
         if(governanceOperator==null)governanceOperator=operator(database().container(),"merchant_governance_operator");
         return governanceOperator.getConnection();

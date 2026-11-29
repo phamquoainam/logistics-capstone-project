@@ -21,3 +21,5 @@
 **/*.key
 **/*.p12
 **/*.jks
+**/test-results
+**/playwright-report
