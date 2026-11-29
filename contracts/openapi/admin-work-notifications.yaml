@@ -1,0 +1,673 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PROPOSED D9 current Admin reviewer-assignment notification projection",
+    "version": "0.1.0-proposed"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "x-review-status": "ACCEPTED_FOR_SOURCE_TEST_D9",
+  "x-runtime-status": "IMPLEMENTED_SOURCE_TEST",
+  "x-default-off-flag": "notifications.admin-work-feed.enabled",
+  "x-required-admin-permissions": [
+    "ADMIN_DASHBOARD_READ",
+    "ADMIN_MERCHANT_READ"
+  ],
+  "x-required-policy-permissions": [
+    "task.read",
+    "application.read",
+    "application.review"
+  ],
+  "x-source": "CURRENT_MERCHANT_REVIEW_ASSIGNMENT_EVENT",
+  "x-read-model": "NON_PERSISTENT_CURRENT_PROJECTION",
+  "x-no-new-migration": true,
+  "x-no-new-permission-code": true,
+  "x-read-audit": "NO_NEW_PERSISTED_READ_AUDIT",
+  "x-read-effects": "NO_DML_NO_IDLE_EXTENSION",
+  "x-source-admission": "EXISTING_READ_AND_REFERENCED_SUBJECT_BATCH_PROTOCOL",
+  "x-source-bounds": {
+    "batch": 50,
+    "candidates": 5000,
+    "deadlineSeconds": 10,
+    "statementTimeoutSeconds": 3
+  },
+  "paths": {
+    "/admin/notifications": {
+      "get": {
+        "operationId": "getOwnCurrentAssignmentNotifications",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?Z$"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?Z$"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100,
+              "default": 0
+            }
+          }
+        ],
+        "x-reject-unknown-duplicate-query-and-body": true,
+        "x-window": "from inclusive < to exclusive <= server now; at most 31 days",
+        "x-result-invariants": [
+          "source id is current ASSIGN_REVIEWER event",
+          "unique source ids and application ids",
+          "descending timestamp then PostgreSQL UUID",
+          "occurredAt in requested window and <= observedAt",
+          "targetPath binds exact applicationId",
+          "eligible before pagination; current scope/subjects/final admission"
+        ],
+        "responses": {
+          "200": {
+            "description": "Closed scoped result; no PII/provider diagnostics or unread/delivery claims.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+                  "not": {
+                    "const": "00000000-0000-0000-0000-000000000000"
+                  }
+                }
+              },
+              "Referrer-Policy": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              },
+              "X-Content-Type-Options": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminNotificationPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Closed scoped result; no PII/provider diagnostics or unread/delivery claims.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+                  "not": {
+                    "const": "00000000-0000-0000-0000-000000000000"
+                  }
+                }
+              },
+              "Referrer-Policy": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              },
+              "X-Content-Type-Options": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationError400"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Closed scoped result; no PII/provider diagnostics or unread/delivery claims.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+                  "not": {
+                    "const": "00000000-0000-0000-0000-000000000000"
+                  }
+                }
+              },
+              "Referrer-Policy": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              },
+              "X-Content-Type-Options": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationError401"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Closed scoped result; no PII/provider diagnostics or unread/delivery claims.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+                  "not": {
+                    "const": "00000000-0000-0000-0000-000000000000"
+                  }
+                }
+              },
+              "Referrer-Policy": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              },
+              "X-Content-Type-Options": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationError403"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Closed scoped result; no PII/provider diagnostics or unread/delivery claims.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+                  "not": {
+                    "const": "00000000-0000-0000-0000-000000000000"
+                  }
+                }
+              },
+              "Referrer-Policy": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              },
+              "X-Content-Type-Options": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationError409"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Closed scoped result; no PII/provider diagnostics or unread/delivery claims.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+                  "not": {
+                    "const": "00000000-0000-0000-0000-000000000000"
+                  }
+                }
+              },
+              "Referrer-Policy": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              },
+              "X-Content-Type-Options": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationError503"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "AdminAssignmentNotification": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "applicationId",
+          "revision",
+          "assignmentVersion",
+          "occurredAt",
+          "targetPath"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+            "not": {
+              "const": "00000000-0000-0000-0000-000000000000"
+            }
+          },
+          "kind": {
+            "type": "string",
+            "const": "MERCHANT_REVIEW_ASSIGNED"
+          },
+          "applicationId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+            "not": {
+              "const": "00000000-0000-0000-0000-000000000000"
+            }
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "assignmentVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?Z$"
+          },
+          "targetPath": {
+            "type": "string",
+            "pattern": "^/admin/merchants/applications\\?applicationId=[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+            "maxLength": 80
+          }
+        }
+      },
+      "AdminNotificationCoverage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "merchantReviewAssignments",
+          "decisionAlerts",
+          "securityIncidents",
+          "serviceNetworkChanges",
+          "integrationAlerts",
+          "readTracking",
+          "historicalInbox"
+        ],
+        "properties": {
+          "merchantReviewAssignments": {
+            "type": "string",
+            "const": "CURRENT_ASSIGNMENTS_ONLY"
+          },
+          "decisionAlerts": {
+            "type": "string",
+            "const": "SOURCE_NOT_IMPLEMENTED"
+          },
+          "securityIncidents": {
+            "type": "string",
+            "const": "SOURCE_NOT_IMPLEMENTED"
+          },
+          "serviceNetworkChanges": {
+            "type": "string",
+            "const": "SOURCE_NOT_IMPLEMENTED"
+          },
+          "integrationAlerts": {
+            "type": "string",
+            "const": "SOURCE_NOT_IMPLEMENTED"
+          },
+          "readTracking": {
+            "type": "string",
+            "const": "SOURCE_NOT_IMPLEMENTED"
+          },
+          "historicalInbox": {
+            "type": "string",
+            "const": "SOURCE_NOT_IMPLEMENTED"
+          }
+        }
+      },
+      "AdminNotificationPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "observedAt",
+          "items",
+          "page",
+          "size",
+          "hasNext",
+          "coverage"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string",
+            "const": "CURRENT_ASSIGNEE"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?Z$"
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 20,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/components/schemas/AdminAssignmentNotification"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "size": {
+            "type": "integer",
+            "const": 20
+          },
+          "hasNext": {
+            "type": "boolean"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/AdminNotificationCoverage"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "type": "object",
+              "properties": {
+                "hasNext": {
+                  "const": true
+                }
+              },
+              "required": [
+                "hasNext"
+              ]
+            },
+            "then": {
+              "type": "object",
+              "properties": {
+                "items": {
+                  "type": "array",
+                  "minItems": 20,
+                  "maxItems": 20
+                }
+              }
+            }
+          }
+        ]
+      },
+      "NotificationError400": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "requestId"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "VALIDATION_FAILED"
+          },
+          "message": {
+            "type": "string",
+            "const": "Request rejected."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+            "not": {
+              "const": "00000000-0000-0000-0000-000000000000"
+            }
+          }
+        }
+      },
+      "NotificationError401": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "requestId"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "SESSION_INVALID"
+          },
+          "message": {
+            "type": "string",
+            "const": "Request rejected."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+            "not": {
+              "const": "00000000-0000-0000-0000-000000000000"
+            }
+          }
+        }
+      },
+      "NotificationError403": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "requestId"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "ACCESS_DENIED"
+          },
+          "message": {
+            "type": "string",
+            "const": "Request rejected."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+            "not": {
+              "const": "00000000-0000-0000-0000-000000000000"
+            }
+          }
+        }
+      },
+      "NotificationError409": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "requestId"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "SNAPSHOT_EXPIRED"
+          },
+          "message": {
+            "type": "string",
+            "const": "Request rejected."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+            "not": {
+              "const": "00000000-0000-0000-0000-000000000000"
+            }
+          }
+        }
+      },
+      "NotificationError503": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "requestId"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "SERVICE_UNAVAILABLE"
+          },
+          "message": {
+            "type": "string",
+            "const": "Request rejected."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+            "not": {
+              "const": "00000000-0000-0000-0000-000000000000"
+            }
+          }
+        }
+      }
+    }
+  }
+}

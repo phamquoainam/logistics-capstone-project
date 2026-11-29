@@ -1909,6 +1909,45 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Required security dependency unavailable; request fails closed. No database, account or credential details.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Do not cache sensitive responses.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                },
+                "example": "no-store"
+              },
+              "X-Request-Id": {
+                "description": "Safe correlation UUID.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "example": "10000000-0000-4000-8000-000000000001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/acceptIdentityInvitationError503"
+                },
+                "examples": {
+                  "SERVICE_UNAVAILABLE": {
+                    "value": {
+                      "code": "SERVICE_UNAVAILABLE",
+                      "message": "Request could not be completed.",
+                      "requestId": "10000000-0000-4000-8000-000000000001"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -2370,6 +2409,45 @@
                   "IDEMPOTENCY_CONFLICT": {
                     "value": {
                       "code": "IDEMPOTENCY_CONFLICT",
+                      "message": "Request could not be completed.",
+                      "requestId": "10000000-0000-4000-8000-000000000001"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Required security dependency unavailable; request fails closed. No database, account or credential details.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Do not cache sensitive responses.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                },
+                "example": "no-store"
+              },
+              "X-Request-Id": {
+                "description": "Safe correlation UUID.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "example": "10000000-0000-4000-8000-000000000001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/provisionIdentityAccountError503"
+                },
+                "examples": {
+                  "SERVICE_UNAVAILABLE": {
+                    "value": {
+                      "code": "SERVICE_UNAVAILABLE",
                       "message": "Request could not be completed.",
                       "requestId": "10000000-0000-4000-8000-000000000001"
                     }
@@ -4143,6 +4221,45 @@
                   "RATE_LIMITED": {
                     "value": {
                       "code": "RATE_LIMITED",
+                      "message": "Request could not be completed.",
+                      "requestId": "10000000-0000-4000-8000-000000000001"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Required security dependency unavailable; request fails closed. No database, account or credential details.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Do not cache sensitive responses.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                },
+                "example": "no-store"
+              },
+              "X-Request-Id": {
+                "description": "Safe correlation UUID.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "example": "10000000-0000-4000-8000-000000000001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/resendIdentityInvitationError503"
+                },
+                "examples": {
+                  "SERVICE_UNAVAILABLE": {
+                    "value": {
+                      "code": "SERVICE_UNAVAILABLE",
                       "message": "Request could not be completed.",
                       "requestId": "10000000-0000-4000-8000-000000000001"
                     }
@@ -6499,6 +6616,69 @@
         ]
       },
       "logoutIdentityError503": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Error"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "SERVICE_UNAVAILABLE"
+                ]
+              }
+            },
+            "required": [
+              "code"
+            ]
+          }
+        ]
+      },
+      "provisionIdentityAccountError503": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Error"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "SERVICE_UNAVAILABLE"
+                ]
+              }
+            },
+            "required": [
+              "code"
+            ]
+          }
+        ]
+      },
+      "resendIdentityInvitationError503": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Error"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "SERVICE_UNAVAILABLE"
+                ]
+              }
+            },
+            "required": [
+              "code"
+            ]
+          }
+        ]
+      },
+      "acceptIdentityInvitationError503": {
         "allOf": [
           {
             "$ref": "#/components/schemas/Error"

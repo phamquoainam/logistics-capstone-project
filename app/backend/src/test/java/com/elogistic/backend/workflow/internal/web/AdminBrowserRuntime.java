@@ -25,16 +25,23 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Ephemeral pinned HTTPS, real Spring servlet and owned PG. No developer URL or API mock server. */
-final class AdminBrowserRuntime {
+public final class AdminBrowserRuntime {
     @TestConfiguration(proxyBeanMethods=false) @EnableAutoConfiguration
     @Import({ProductionIdentityHttpConfiguration.class,ProductionIdentityReads.class,ProductionIdentityErrors.class,
-        AdminDashboardHttp.class,MerchantOrganizationGovernanceHttp.class,com.elogistic.backend.notifications.internal.AdminDashboardConfiguration.class,
+        AdminDashboardHttp.class,MerchantOrganizationGovernanceHttp.class,AdminWorkNotificationsHttp.class,
+        com.elogistic.backend.notifications.internal.AdminWorkNotificationsConfiguration.class,
+        com.elogistic.backend.workflow.internal.AdminWorkNotificationsComposition.class,
+        com.elogistic.backend.merchant.internal.AdminAssignmentNoticesConfiguration.class,com.elogistic.backend.notifications.internal.AdminDashboardConfiguration.class,
         com.elogistic.backend.orders.internal.infrastructure.JdbcAdminShipmentFacts.class,
         com.elogistic.backend.orders.internal.infrastructure.JdbcAdminOversightReads.class,
         com.elogistic.backend.finance.internal.infrastructure.JdbcAdminObligationFacts.class,
         com.elogistic.backend.merchant.internal.infrastructure.AdminApplicationSource.class,
         com.elogistic.backend.dispatch.internal.infrastructure.AdminNetworkSource.class})
     static class Host {
+        @Bean @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="merchant.admin-governance.enabled",havingValue="true")
+        MerchantAuditHttp auditHttp(com.elogistic.backend.identity.api.admin.AdminAdmission reads,com.elogistic.backend.merchant.api.MerchantGovernance governance){return new MerchantAuditHttp(reads,governance);}
+        @Bean @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="merchant.admin-governance.enabled",havingValue="true")
+        MerchantWorkHttp workHttp(com.elogistic.backend.identity.api.admin.AdminAdmission reads,com.elogistic.backend.merchant.api.MerchantGovernance governance){return new MerchantWorkHttp(reads,governance);}
         @Bean @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="merchant.admin-governance.enabled",havingValue="true")
         MerchantGovernanceHttp governanceHttp(com.elogistic.backend.identity.api.admin.AdminAdmission reads,com.elogistic.backend.identity.api.admin.AdminCommandAdmission commands,com.elogistic.backend.merchant.api.MerchantGovernance governance,org.springframework.beans.factory.ObjectProvider<com.elogistic.backend.workflow.internal.application.MerchantNoticeComposition> notices){return new MerchantGovernanceHttp(reads,commands,governance,notices.getIfAvailable());}
 
@@ -44,10 +51,10 @@ final class AdminBrowserRuntime {
         MerchantGovernanceViewsHttp reviewViewsHttp(com.elogistic.backend.identity.api.admin.AdminAdmission reads,com.elogistic.backend.identity.api.admin.AdminCommandAdmission commands,com.elogistic.backend.merchant.api.MerchantGovernance governance,com.elogistic.backend.merchant.api.MerchantGovernanceViews views){return new MerchantGovernanceViewsHttp(reads,commands,governance,views);}
         @Bean @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="merchant.admin-governance.cases-enabled",havingValue="true")
         OrganizationGovernanceCasesHttp casesHttp(com.elogistic.backend.identity.api.admin.AdminAdmission reads,com.elogistic.backend.identity.api.admin.AdminCommandAdmission commands,com.elogistic.backend.merchant.api.OrganizationGovernanceCases cases){return new OrganizationGovernanceCasesHttp(reads,commands,cases);}
-        @Bean WebMvcConfigurer adminAssets(){return new WebMvcConfigurer(){public void addViewControllers(ViewControllerRegistry routes){for(String path:List.of("/admin","/admin/login","/admin/activate","/admin/account","/admin/shipments","/admin/security/staff","/admin/merchants/applications","/admin/merchants/organizations"))routes.addViewController(path).setViewName("forward:/index.html");}};}
+        @Bean WebMvcConfigurer adminAssets(){return new WebMvcConfigurer(){public void addViewControllers(ViewControllerRegistry routes){for(String path:List.of("/admin","/admin/login","/admin/activate","/admin/account","/admin/audit","/admin/platform/health","/admin/shipments","/admin/security/staff","/admin/merchants/applications","/admin/merchants/organizations"))routes.addViewController(path).setViewName("forward:/index.html");}};}
     }
     private static void finish(Process p)throws Exception{if(p!=null&&p.isAlive()){for(var child:p.toHandle().descendants().toList())child.destroyForcibly();p.destroyForcibly();assertTrue(p.waitFor(10,TimeUnit.SECONDS),"OWNED_ADMIN_CHILD_CLEANUP_FAILED");}}
-    static X509Certificate certificate(Path dir,String password)throws Exception{
+    public static X509Certificate certificate(Path dir,String password)throws Exception{
         String exe=Path.of(System.getProperty("java.home"),"bin",System.getProperty("os.name").startsWith("Windows")?"keytool.exe":"keytool").toString();
         var command=new ProcessBuilder(exe,"-genkeypair","-alias","server","-keyalg","RSA","-keysize","3072","-validity","1","-dname","CN=localhost","-ext","SAN=DNS:localhost,IP:127.0.0.1","-ext","EKU=serverAuth","-storetype","PKCS12","-keystore",dir.resolve("server.p12").toString(),"-storepass:env","ADMIN_TEST_STORE_PASSWORD","-keypass:env","ADMIN_TEST_STORE_PASSWORD","-noprompt");
         command.environment().put("ADMIN_TEST_STORE_PASSWORD",password);command.redirectErrorStream(true).redirectOutput(dir.resolve("keytool-private.log").toFile());var process=command.start();
@@ -85,13 +92,13 @@ final class AdminBrowserRuntime {
         p.put("spring.flyway.enabled",false);p.put("spring.sql.init.mode","never");p.put("spring.main.banner-mode","off");p.put("logging.level.root","WARN");p.put("server.error.include-message","never");p.put("server.error.include-stacktrace","never");p.put("spring.web.resources.static-locations",web.resolve("dist-customer").toUri().toString());p.put("spring.web.resources.cache.cachecontrol.no-store",true);
         var jwk=new com.nimbusds.jose.jwk.RSAKey.Builder((RSAPublicKey)pair.getPublic()).privateKey((RSAPrivateKey)pair.getPrivate()).keyID("admin-test").algorithm(JWSAlgorithm.RS256).keyUse(KeyUse.SIGNATURE).build();
         p.put("identity.security.issuer","https://identity.example.invalid");p.put("identity.security.audience","system-browser");p.put("identity.security.current-kid","admin-test");p.put("identity.security.jwk-set",new JWKSet(jwk).toString(false));p.put("identity.security.origin",origin);p.put("identity.security.limiter-hmac",Base64.getEncoder().encodeToString(Base64.getUrlDecoder().decode(PostgresTestcontainersSupport.password())));p.put("identity.admin-dashboard.enabled",true);p.put("identity.admin-dashboard.environment","TEST");
-        p.put("merchant.admin-governance.enabled",governance!=null);p.put("test.governance.decision",proofs!=null);p.put("merchant.admin-governance.views-enabled",views!=null);p.put("merchant.admin-governance.cases-enabled",cases!=null);p.putAll(onboarding.runtimeSettings());p.put("identity.admin-onboarding.enabled",true);p.put("identity.admin-invitations.delivery-enabled",false);p.put("identity.local-realm-bootstrap.enabled",false);p.put("customer.rollout","SANDBOX");p.put("customer.security.origin",origin);
+        p.put("merchant.admin-governance.enabled",governance!=null);p.put("notifications.admin-work-feed.enabled",governance!=null);p.put("identity.business-contact.enabled",governance!=null);p.put("identity.admin-governance-step-up.enabled",governance!=null);p.put("test.governance.decision",proofs!=null);p.put("merchant.admin-governance.views-enabled",views!=null);p.put("merchant.admin-governance.cases-enabled",cases!=null);p.putAll(onboarding.runtimeSettings());p.put("identity.admin-onboarding.enabled",true);p.put("identity.admin-invitations.delivery-enabled",false);p.put("identity.local-realm-bootstrap.enabled",false);p.put("customer.rollout","SANDBOX");p.put("customer.security.origin",origin);
         try(var invitation=onboarding.pendingWithSmtp(com.elogistic.backend.identity.api.admin.AdminReadContext.CODES,origin)){
         String invitedUsername=new org.springframework.jdbc.core.JdbcTemplate(source).queryForObject("SELECT username FROM identity.user_account WHERE id=?",String.class,invitation.account());
         byte[] proofToken=invitation.token();
         try{Files.writeString(dir.resolve("fixture-login.json"),JsonMapper.builder().build().writeValueAsString(Map.of("username",username,"password",password,"applicationId",application==null?"":application.toString(),"organizationId",organization==null?"":organization.toString(),"flow",notices!=null?"APPROVE":proofs==null?"REVIEW":"REJECT","activation",Map.of("proofId",invitation.proof(),"token",new String(proofToken,StandardCharsets.US_ASCII),"username",invitedUsername))),StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);}
         finally{Arrays.fill(proofToken,(byte)0);}
-        var env=new StandardServletEnvironment();env.getPropertySources().remove("systemEnvironment");env.getPropertySources().addFirst(new MapPropertySource("owned-admin-runtime",p));env.setActiveProfiles("identity","postgres");
+        var env=new StandardServletEnvironment();env.getPropertySources().remove("systemEnvironment");env.getPropertySources().addFirst(new MapPropertySource("owned-admin-runtime",p));env.setActiveProfiles("identity","postgres","customer");
         try(var host=new SpringApplicationBuilder(Host.class).environment(env).logStartupInfo(false).initializers(c->{c.getBeanFactory().registerSingleton("dataSource",source);if(governance!=null)c.getBeanFactory().registerSingleton("merchantGovernance",governance);if(views!=null)c.getBeanFactory().registerSingleton("merchantGovernanceViews",views);if(cases!=null)c.getBeanFactory().registerSingleton("organizationGovernanceCases",cases);if(proofs!=null)c.getBeanFactory().registerSingleton("governanceProofs",proofs);if(notices!=null)c.getBeanFactory().registerSingleton("merchantNoticeComposition",notices);}).run()){
             assertTrue(host.isActive(),"ADMIN_HTTPS_HOST_REQUIRED");
             var command=new ProcessBuilder("node",web.resolve("node_modules/@playwright/test/cli.js").toString(),"test","--config",web.resolve(cases!=null?"playwright-admin-cases-runtime.config.ts":views!=null?"playwright-admin-review-views-runtime.config.ts":governance==null?"playwright-admin-runtime.config.ts":"playwright-admin-governance-runtime.config.ts").toString()).directory(web.toFile()).redirectErrorStream(true).redirectOutput(dir.resolve("browser-private.log").toFile());

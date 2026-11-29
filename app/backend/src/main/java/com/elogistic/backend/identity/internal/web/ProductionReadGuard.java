@@ -11,12 +11,20 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /** Bearer-only production revision. No cookie/query/Demo principal authentication or forwarded-header trust. */
 public final class ProductionReadGuard extends OncePerRequestFilter {
+    private ProductionIamOperationsHttp iamOperations;
+    public ProductionReadGuard iamOperations(ProductionIamOperationsHttp value){iamOperations=Objects.requireNonNull(value);return this;}
     private final ProductionAccessTokens tokens;
     private final ProductionAccessAdmission admission;
     private final IdentityCurrentSessionCommands sessions;
     private final String origin;
     private ProductionAuthenticationHttp authentication;
+    private ProductionSecurityEventsHttp securityEvents;
+    public ProductionReadGuard securityEvents(ProductionSecurityEventsHttp value){securityEvents=Objects.requireNonNull(value);return this;}
+    private ProductionStaffDirectoryHttp staffDirectory;
+    public ProductionReadGuard staffDirectory(ProductionStaffDirectoryHttp value){staffDirectory=Objects.requireNonNull(value);return this;}
     private ProductionAdminInvitationHttp invitations=ProductionAdminInvitationHttp.disabled();
+    private ProductionIamInvitationHttp iamInvitations=ProductionIamInvitationHttp.disabled();
+    public ProductionReadGuard iamInvitations(ProductionIamInvitationHttp value){iamInvitations=Objects.requireNonNull(value);return this;}
     public ProductionReadGuard invitations(ProductionAdminInvitationHttp invitations){this.invitations=Objects.requireNonNull(invitations);return this;}
     public ProductionReadGuard browser(ProductionAuthenticationHttp authentication){this.authentication=Objects.requireNonNull(authentication);return this;}
     public ProductionReadGuard(ProductionAccessTokens tokens,ProductionAccessAdmission admission,IdentityCurrentSessionCommands sessions,String origin) {
@@ -30,9 +38,10 @@ public final class ProductionReadGuard extends OncePerRequestFilter {
         UUID requestId=UUID.randomUUID();response.setHeader("Cache-Control","no-store");response.setHeader("X-Request-Id",requestId.toString());
         response.setHeader("X-Content-Type-Options","nosniff");response.setHeader("Referrer-Policy","no-referrer");
         if(invitations.matches(request)){invitations.handle(request,response,requestId);return;}
+        if(iamInvitations.activation(request)){iamInvitations.handleActivation(request,response,requestId);return;}
         if(authentication!=null && authentication.matches(request)){authentication.handle(request,response);return;}
         try {
-            if(!request.isSecure() || !allowedMethod(request)){deny(response,401,"SESSION_INVALID");return;}
+            if(!request.isSecure() || !(allowedMethod(request)||iamInvitations.administration(request))){deny(response,401,"SESSION_INVALID");return;}
             var origins=Collections.list(request.getHeaders("Origin"));
             if(origins.size()>1 || (!origins.isEmpty() && !origin.equals(origins.getFirst())) || (governanceWrite(request)&&origins.isEmpty())){deny(response,401,"SESSION_INVALID");return;}
             var headers=Collections.list(request.getHeaders("Authorization"));
@@ -40,6 +49,10 @@ public final class ProductionReadGuard extends OncePerRequestFilter {
             var verified=tokens.verify(headers.getFirst().substring(7));
             try(var scope=admission.enter(requestId,verified)) {
                 sessions.getIdentityMe(requestId); // current persisted authority before Spring/controller admission
+                if(iamOperations!=null&&iamOperations.matches(request)){iamOperations.handle(request,response,requestId);return;}
+                if(securityEvents!=null&&securityEvents.matches(request)){securityEvents.handle(request,response,requestId);return;}
+                if(staffDirectory!=null&&staffDirectory.matches(request)){staffDirectory.handle(request,response,requestId);return;}
+                if(iamInvitations.administration(request)){iamInvitations.handleAdministration(request,response,requestId);return;}
                 var context=SecurityContextHolder.createEmptyContext();
                 context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(verified,"",List.of()));SecurityContextHolder.setContext(context);
                 chain.doFilter(request,response);

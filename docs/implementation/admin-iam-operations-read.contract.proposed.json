@@ -1,0 +1,887 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PROPOSED D7 bounded ordinary IAM operations readers",
+    "version": "0.1.0-proposed"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "x-review-status": "PROPOSED_NOT_APPROVED",
+  "x-authority": "CURRENT_EXACT_SYSTEM_IAM_MANAGEABLE_ORDINARY_TARGET",
+  "x-runtime-status": "NOT_IMPLEMENTED",
+  "x-default-off-flag": "identity.iam-operations-read.enabled",
+  "x-no-new-migration": true,
+  "x-audit-events": [
+    "IAM_INVITATION_DELIVERY_READ",
+    "IAM_OWN_ADMIN_EVENTS_READ"
+  ],
+  "paths": {
+    "/admin/users/{accountId}/invitation-delivery": {
+      "get": {
+        "operationId": "getOrdinaryIamInvitationDelivery",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+              "not": {
+                "const": "00000000-0000-0000-0000-000000000000"
+              }
+            },
+            "description": "Canonical ordinary IAM target UUID authorized before source read; no self, Root or dedicated Admin/Staff/Customer."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Proposed bounded current IAM read; immutable read audit commits before publication.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamInvitationDeliveryResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Safe closed error; no input or provider diagnostics.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadError400"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Safe closed error; no input or provider diagnostics.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadError401"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Safe closed error; no input or provider diagnostics.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadError403"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Safe closed error; no input or provider diagnostics.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadError404"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Safe closed error; no input or provider diagnostics.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadError503"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/users/{accountId}/my-administration-events": {
+      "get": {
+        "operationId": "listOwnIamAdministrationEventsForAccount",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+              "not": {
+                "const": "00000000-0000-0000-0000-000000000000"
+              }
+            },
+            "description": "Canonical ordinary IAM target UUID authorized before source read; no self, Root or dedicated Admin/Staff/Customer."
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "maxLength": 40,
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3}(?:\\d{3})?)?Z$"
+            },
+            "description": "Inclusive UTC start. Window <=31 days; from < to."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "maxLength": 40,
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3}(?:\\d{3})?)?Z$"
+            },
+            "description": "Exclusive UTC end, not after current server time. Repeat unchanged across pages."
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "IDENTITY_ACCOUNT_PROVISIONED",
+                "IDENTITY_INVITATION_RESENT",
+                "IDENTITY_ACCOUNT_DISABLED",
+                "IDENTITY_ACCOUNT_REACTIVATED"
+              ]
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "description": "Canonical base64url tuple bound to actor/Realm/target/window/type. Untrusted keyset boundary, not authority."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Proposed bounded current IAM read; immutable read audit commits before publication.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnIamAdministrationEventPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Safe closed error; no input or provider diagnostics.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadError400"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Safe closed error; no input or provider diagnostics.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadError401"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Safe closed error; no input or provider diagnostics.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadError403"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Safe closed error; no input or provider diagnostics.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadError404"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Safe closed error; no input or provider diagnostics.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadError503"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "IamInvitationDelivery": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "createdAt",
+          "expiresAt",
+          "status",
+          "attempts",
+          "nextAttemptAt",
+          "lastOutcome",
+          "finishedAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40,
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3}(?:\\d{3})?)?Z$"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40,
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3}(?:\\d{3})?)?Z$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "LEASED",
+              "SENT",
+              "FAILED",
+              "EXPIRED"
+            ]
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "nextAttemptAt": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40,
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3}(?:\\d{3})?)?Z$"
+          },
+          "lastOutcome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "SENT",
+                  "TRANSIENT_FAILURE",
+                  "PERMANENT_FAILURE",
+                  "NOT_ELIGIBLE",
+                  "ATTEMPTS_EXHAUSTED"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finishedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "maxLength": 40,
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3}(?:\\d{3})?)?Z$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "enum": [
+                    "PENDING",
+                    "LEASED"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "finishedAt": {
+                  "type": "null"
+                },
+                "lastOutcome": {
+                  "enum": [
+                    null,
+                    "TRANSIENT_FAILURE"
+                  ]
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "finishedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "maxLength": 40,
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3}(?:\\d{3})?)?Z$"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "SENT"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "lastOutcome": {
+                  "const": "SENT"
+                },
+                "attempts": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "LEASED"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "attempts": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "FAILED"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "lastOutcome": {
+                  "enum": [
+                    "PERMANENT_FAILURE",
+                    "ATTEMPTS_EXHAUSTED"
+                  ]
+                },
+                "attempts": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "EXPIRED"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "lastOutcome": {
+                  "const": "NOT_ELIGIBLE"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "IamInvitationDeliveryResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "accountId",
+          "observedAt",
+          "coverage",
+          "invitation"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+            "not": {
+              "const": "00000000-0000-0000-0000-000000000000"
+            }
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40,
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3}(?:\\d{3})?)?Z$"
+          },
+          "coverage": {
+            "type": "string",
+            "const": "LATEST_ORDINARY_IAM_INVITATION"
+          },
+          "invitation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IamInvitationDelivery"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "OwnIamAdministrationEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "type",
+          "occurredAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+            "not": {
+              "const": "00000000-0000-0000-0000-000000000000"
+            }
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "IDENTITY_ACCOUNT_PROVISIONED",
+              "IDENTITY_INVITATION_RESENT",
+              "IDENTITY_ACCOUNT_DISABLED",
+              "IDENTITY_ACCOUNT_REACTIVATED"
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40,
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3}(?:\\d{3})?)?Z$"
+          }
+        }
+      },
+      "OwnIamAdministrationEventPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "accountId",
+          "scope",
+          "items",
+          "nextCursor"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+            "not": {
+              "const": "00000000-0000-0000-0000-000000000000"
+            }
+          },
+          "scope": {
+            "type": "string",
+            "const": "CURRENT_ACTOR_TARGET_ACCOUNT"
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/OwnIamAdministrationEvent"
+            }
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512,
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ReadError400": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "requestId"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "VALIDATION_FAILED"
+          },
+          "message": {
+            "type": "string",
+            "const": "Request rejected."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ReadError401": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "requestId"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "SESSION_INVALID"
+          },
+          "message": {
+            "type": "string",
+            "const": "Request rejected."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ReadError403": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "requestId"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "AUTHORITY_REQUIRED"
+          },
+          "message": {
+            "type": "string",
+            "const": "Request rejected."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ReadError404": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "requestId"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "ACCOUNT_NOT_ACCESSIBLE"
+          },
+          "message": {
+            "type": "string",
+            "const": "Request rejected."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ReadError503": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "requestId"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "SERVICE_UNAVAILABLE"
+          },
+          "message": {
+            "type": "string",
+            "const": "Request rejected."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      }
+    }
+  }
+}

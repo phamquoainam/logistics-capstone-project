@@ -26,7 +26,10 @@ test('known read permissions do not imply IAM write pricing approval or another 
   const all: AdminContext['permissions'] = [...entry, 'ADMIN_MERCHANT_READ', 'ADMIN_NETWORK_READ', 'ADMIN_SHIPMENT_READ', 'ADMIN_FINANCE_READ', 'ADMIN_TECHNICAL_READ'];
   expect(canOpenModule('ADM-11', entry)).toBe(false);
   expect(canOpenModule('ADM-14', ['ADMIN_DASHBOARD_READ', 'ADMIN_TECHNICAL_READ'])).toBe(true);
-  for (const id of ['ADM-07', 'ADM-12', 'ADM-13', 'ADM-16', 'ADM-18']) expect(canOpenModule(id, all)).toBe(false);
+  for (const id of ['ADM-07', 'ADM-12', 'ADM-16', 'ADM-18']) expect(canOpenModule(id, all)).toBe(false);
+  expect(canOpenModule('ADM-13', entry)).toBe(false);
+  expect(canOpenModule('ADM-13', ['ADMIN_TECHNICAL_READ'])).toBe(false);
+  expect(canOpenModule('ADM-13', all)).toBe(true);
   for (const source of ['ops', 'finance', 'admin'] as const) for (const target of ['ops', 'finance', 'admin'] as const) expect(canSwitchPortal(source, target)).toBe(source === target);
 });
 test('dashboard tabs require their current granular read grant and no role label grants access', () => {

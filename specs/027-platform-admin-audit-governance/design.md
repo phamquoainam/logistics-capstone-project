@@ -2,6 +2,21 @@
 
 DESIGN_CANDIDATE / runtime NOT_IMPLEMENTED. [Spec](spec.md), [tasks](tasks.md).
 
+## Accepted bounded decomposition D8 (2026-11-27)
+
+[ADR-0024](../../docs/architecture/decisions/ADR-0024-local-test-startup-configuration-read.md)
+and [OpenAPI](../../contracts/openapi/admin-platform-configuration.yaml): Platform
+public AdminConfigurationFacts holds one immutable startup snapshot of eight
+booleans; Identity verifies its own physical binding at opt-in startup, existing
+AdminAdmission owns read-only RR/current authority, Workflow composes public ports.
+Default off, LOCAL/TEST + SANDBOX + direct TLS only. One GET, no query/body/writes,
+safe finite errors/request trace, no persisted read audit or idle extension, no
+SQL/ACL/schema change. UI ADM-13 decodes a closed response and does not infer
+readiness from configuredEnabled. Source unavailable and missing version/approval/
+rollout are explicit. Tests cover admission/source/final failures, PG revocation/
+timeout/no writes and owned Docker/SMTP/HTTPS/Edge activation→read→health→logout.
+This exception does not replace the remaining unapproved canonical targets below.
+
 ## Construction
 
 BE: Identity policy, platform technical ops; business admin qua owner APIs.
@@ -187,3 +202,15 @@ UI/channel: Internal scoped channel — Không impersonate Merchant tùy ý; act
 ## Legacy integration
 
 Các obligation ở spec phải có contract tests/DB assertions tương ứng; bảng ánh xạ lịch sử không tự tạo API/DDL. [Retirement](../../docs/reconciliation/v3/legacy-retirement.md).
+
+## Approved decomposition D9 — current assignment events
+
+[ADR-0025](../../docs/architecture/decisions/ADR-0025-current-assignee-admin-notifications.md)
+uses MerchantAdminAssignmentNotices, AdminWorkNotificationReads and Workflow public
+composition. Initial/final read-only RR admissions alternate with existing bounded
+READ_COMMITTED referenced-subject admissions, without DML in this GET. Current
+assignment/event and authority versions are rechecked; eligible filtering precedes
+page selection. Bounds: 50/batch, 5,000 candidates, 10-second projection deadline,
+3-second source statement timeout. No nested work() call or new authority engine.
+Notifications has no Merchant compile dependency. Flag defaults off and opt-in
+startup validates Local/Test/SANDBOX/profiles/direct TLS/physical binding.
