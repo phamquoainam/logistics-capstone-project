@@ -1,5 +1,9 @@
 # ArgoPost V1.6 — Nam daily checkpoint — 29/11/2026 / T1
 
+> Snapshot lịch sử. Tiếp nối bằng [approved execution daily close](ArgoPost_V1_T1_Nam_Approved_Execution_Checkpoint_2026-11-29.md):
+> current PR55 CI_PASS, direct Hoàng/Triết handoff và actual PR56 source conflict.
+> Nội dung cũ dưới đây giữ nguyên thời điểm quan sát, không phải live PR status.
+
 Authority: Owner's reviewed Phase 2 T1 instruction. This closes the executable
 documentation, fresh focused verification and independent reuse audit; it does
 not accept all tasks, release, downstream specs or Production. Historical evidence
