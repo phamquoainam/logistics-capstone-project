@@ -184,3 +184,85 @@ missing holder attribution. A push also retries the infrastructure bootstrap gat
 normally. Do not bypass that gate, run duplicate full suites or treat targeted
 PASS as regression resolution. Independent review and exact-revision required CI
 remain mandatory; PR54 remains docs-only and blocked.
+
+## Worker scheduling correction — Nam, 29/11/2026
+
+Exact833ff0e [PG18 job141326995615](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46256756828/job/141326995615)
+failed `adminCoreRealHttpsCustomerToIndependentActivation`, not the BIA case
+previously failing. The failed browser assertion at `admin-core.spec.ts:157`
+requires the decision control to be enabled. Safe metadata reaches APPROVAL_OPEN:
+detail200 but revisions503. The recorded REVIEW_REPLAY_HTTP200 is the last
+successful comparison, not the failed assertion. Resources include the intentional
+REVIEW_SQL_TIMEOUT plus OTHER_READ_LOCK_BUSY/OTHER_BLOCKED_BY_UNKNOWN. Cleanup
+closed. Architecture/H2/Compose passed. The older PR54 REVIEW failure's exact
+assertion remains unavailable; historical failures are not silently equated.
+
+Source establishes an uncontrolled fixture participant: production Customer
+Delivery scheduling polls every1000ms; `runOne()` expires and claims using owned
+transactions that take the same Identity population lock even without pending
+mail. Admin read admission intentionally rejects a busy population try-lock with
+503. Browser Web Locks cannot serialize a server-side scheduled worker.
+
+The Java test harness now captures the actual Spring fixed-delay task runnables
+in its own TaskScheduler and invokes them at the nonce-protected SMTP observation
+boundaries (`/contact`, `/ops-invitation`). Actual worker methods, DB leases,
+current-authority checks, encryption, SMTP transport and delivery postconditions
+still execute. No worker, SMTP response, transaction or admission is mocked.
+The fixture controls timing; production scheduling and security are unchanged.
+The browser's deliberate admission503/replay scenario remains unchanged.
+
+A new mandatory harness regression invokes the real captured Customer Delivery
+worker on its own thread. A thread-local JDBC observation hook pauses only that
+worker after its existing population xact-lock succeeds. A separate real PG18
+try-lock must return false; after releasing and joining the worker it must return
+true and unlock successfully. Latches, futures and executor have bounded cleanup.
+The fixed, private proof record contains only worker category, booleans and
+OWNED_MANUAL; no SQL text, stack, business data or credential is exported. This
+demonstrates actual worker contention independently of browser execution speed.
+The exact holder in the old CI remains unknown; new exact-HEAD CI must validate
+the correction against the full suite.
+
+Classification: **TEST_ISOLATION/RACE** for the demonstrated uncontrolled worker
+overlap in this acceptance fixture. Confidence is high in the lock mechanism and
+the isolated correction; attribution of each historical redacted failure remains
+limited. No production runtime defect or flaky-test label is inferred.
+
+Validation command:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\ci\run-cskh-focused.ps1 -Tests 'IdentityGrantApplicationTests#biaRealHttpsCustomerApplicationToBusinessStation+adminCoreRealHttpsCustomerToIndependentActivation' -Offline
+```
+
+Run `f08a3cb5a3d04c62aeeac04ac8dadd1d`: **2/2 PASS**, Maven0, zero fail/error/skip,
+sourceUnchanged=true. Modified-source manifest SHA256:
+`10c28527fee79de78f25111e620b06b7a8327c939a1ec7dc6e74cdf21a3aade9`.
+Both real-worker contention/release proofs passed before browser execution.
+Both browsers exited0 and contexts CLOSED. All original browser/Java assertions
+and timeout expressions remain; new Java assertions add controlled contention
+coverage. TypeScript and classifier source are unchanged, so their prior
+typecheck/lint/privacy14/14 evidence is reused.
+
+The initial implementation-only run `ec80713cc1ea41138008ba7654ec9f43` stopped
+both cases before browser execution: the probe incorrectly assumed Spring's
+captured Runnable was directly a ScheduledMethodRunnable. The corrected probe
+invokes captured tasks through Spring's actual wrapper and scopes its latch to
+the Customer Delivery JDBC call. This initial probe failure is retained, not
+represented as a historical product reproduction or a passing run.
+
+Resource-bounded repeat on the final unchanged source:
+`powershell.exe -NoProfile -ExecutionPolicy Bypass -File .demo/t1-nam-20261129/run-worker-isolation-two-cpu.ps1`.
+The local wrapper restricts its own process tree to two available logical CPUs
+and executes the same focused command. Run `e44068a0bb4d4153b219afb801cc0c38`:
+**2/2 PASS**, Maven0, zero fail/error/skip, sourceUnchanged=true and identical
+modified-source manifest10c28527. Both worker proofs, schema/correlation checks,
+approval200 and CLOSED cleanup passed. This constrains JVM/browser resources;
+it does not claim that Windows, the DB container and Linux full CI are identical.
+Observer-only local units were rerun against the final harness:5/5 PASS.
+`git diff --check` PASS. No local full PG18 suite rerun.
+
+The corrective change is confined to the already assigned Java test harness,
+with evidence/traceability updates. Nam is CODE_WRITER; independent review is
+still required. Publish on PR55; one new mandatory full CI run is warranted by
+the actual isolation correction and worker regression assertions. Regression
+remains CI_OPEN until required checks pass on that exact revision. PR54 cannot
+be merged based on these focused results or an unreviewed PR55.

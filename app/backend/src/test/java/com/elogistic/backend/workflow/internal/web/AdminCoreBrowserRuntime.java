@@ -47,6 +47,7 @@ final class AdminCoreBrowserRuntime {
       AdminDashboardHttp.class,MerchantGovernanceHttp.class,MerchantGovernanceDecisionHttp.class,
       MerchantOrganizationGovernanceHttp.class,MerchantAuditHttp.class,MerchantWorkHttp.class})
     static class Host {
+      @Bean OwnedDeliveryScheduler taskScheduler(){return new OwnedDeliveryScheduler();}
       @Bean WebMvcConfigurer assets(){return new WebMvcConfigurer(){public void addViewControllers(ViewControllerRegistry routes){for(String path:List.of("/ops","/ops/login","/ops/activate","/ops/station","/merchant/{org}/create","/merchant/{org}/shipments","/merchant/{org}/shipments/{id}","/","/login","/personal","/personal/profile","/personal/applications","/personal/applications/{id}","/admin","/admin/login","/admin/account","/admin/audit","/admin/merchants/applications","/admin/merchants/organizations"))routes.addViewController(path).setViewName("forward:/index.html");}};}
     }
     @TestConfiguration(proxyBeanMethods=false) @Import({Host.class,ProductionStaffConfiguration.class,
@@ -60,6 +61,40 @@ final class AdminCoreBrowserRuntime {
     /** Bounded SQLSTATE-only diagnostics: no SQL text, arguments, actor or private payload. */
     private enum PopulationProbe { NONE, READ, UNLOCK, WRITE }
     private record PopulationHolder(String operation) {}
+    private static final ThreadLocal<Runnable> workerLockProbe=new ThreadLocal<>();
+    /** Run the actual scheduled workers at SMTP observation boundaries in this owned fixture. */
+    static final class OwnedDeliveryScheduler extends org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler {
+        private final List<DeliveryTask> deliveries=new java.util.concurrent.CopyOnWriteArrayList<>();
+        private static final class DeliveryTask extends FutureTask<Void> implements ScheduledFuture<Void> {
+            private final Runnable command;
+            DeliveryTask(Runnable command){super(command,null);this.command=command;}
+            void tick(){if(!isCancelled())command.run();}
+            public long getDelay(TimeUnit unit){return Long.MAX_VALUE;}
+            public int compareTo(Delayed other){return Long.compare(getDelay(TimeUnit.NANOSECONDS),other.getDelay(TimeUnit.NANOSECONDS));}
+        }
+        @Override public ScheduledFuture<?> scheduleWithFixedDelay(Runnable task,java.time.Duration delay){
+            var scheduled=new DeliveryTask(task);deliveries.add(scheduled);return scheduled;
+        }
+        @Override public ScheduledFuture<?> scheduleWithFixedDelay(Runnable task,java.time.Instant start,java.time.Duration delay){return scheduleWithFixedDelay(task,delay);}
+        void deliver(){for(var task:deliveries)task.tick();}
+        void provePopulationContention(DataSource raw,Path directory)throws Exception{
+            assertFalse(deliveries.isEmpty(),"OWNED_DELIVERY_TASKS_REQUIRED");
+            var acquired=new CountDownLatch(1);var release=new CountDownLatch(1);var executor=Executors.newSingleThreadExecutor();
+            var work=executor.submit(()->{workerLockProbe.set(()->{acquired.countDown();try{if(!release.await(5,TimeUnit.SECONDS))throw new IllegalStateException("WORKER_PROBE_RELEASE_REQUIRED");}catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new IllegalStateException("WORKER_PROBE_INTERRUPTED");}});
+                try{deliver();}finally{workerLockProbe.remove();}});
+            try{
+                assertTrue(acquired.await(5,TimeUnit.SECONDS),"ACTUAL_DELIVERY_POPULATION_LOCK_REQUIRED");
+                try(var connection=raw.getConnection();var query=connection.prepareStatement("SELECT pg_try_advisory_lock(?)")){
+                    query.setLong(1,0x4944454e54495459L);try(var rows=query.executeQuery()){assertTrue(rows.next());assertFalse(rows.getBoolean(1),"DELIVERY_MUST_BLOCK_ADMIN_TRY_LOCK");}
+                }
+            }finally{release.countDown();try{work.get(10,TimeUnit.SECONDS);}finally{executor.shutdownNow();}}
+            try(var connection=raw.getConnection();var query=connection.prepareStatement("SELECT pg_try_advisory_lock(?)")){
+                query.setLong(1,0x4944454e54495459L);try(var rows=query.executeQuery()){assertTrue(rows.next());assertTrue(rows.getBoolean(1),"COMPLETED_DELIVERY_MUST_RELEASE_POPULATION");}
+                try(var unlock=connection.prepareStatement("SELECT pg_advisory_unlock(?)")){unlock.setLong(1,0x4944454e54495459L);try(var rows=unlock.executeQuery()){assertTrue(rows.next()&&rows.getBoolean(1));}}
+            }
+            Files.writeString(directory.resolve("safe-worker-isolation.json"),"{\"worker\":\"CUSTOMER_DELIVERY\",\"heldRead\":false,\"releasedRead\":true,\"scheduler\":\"OWNED_MANUAL\"}",StandardCharsets.UTF_8);
+        }
+    }
     private static <T>T observe(T target,Class<T> contract,List<String> faults){
         return observe(target,contract,faults,PopulationProbe.NONE,new ConcurrentHashMap<>(),null,Map.of());
     }
@@ -75,7 +110,10 @@ final class AdminCoreBrowserRuntime {
                 if(contract==java.sql.PreparedStatement.class){
                     if(method.getName().equals("clearParameters"))populationKey[0]=false;
                     if(Set.of("setLong","setObject").contains(method.getName())&&args!=null&&args.length>=2&&Integer.valueOf(1).equals(args[0]))populationKey[0]=args[1] instanceof Number n&&n.longValue()==0x4944454e54495459L;
-                    if(probe==PopulationProbe.WRITE&&populationKey[0]&&method.getName().equals("executeQuery"))holders.put(connection,new PopulationHolder(requestOperation()));
+                    if(probe==PopulationProbe.WRITE&&populationKey[0]&&method.getName().equals("executeQuery")){
+                        holders.put(connection,new PopulationHolder(requestOperation()));var hook=workerLockProbe.get();
+                        if(hook!=null&&StackWalker.getInstance().walk(frames->frames.limit(48).anyMatch(frame->frame.getClassName().equals("com.elogistic.backend.identity.internal.infrastructure.JdbcCustomerDeliveryStore"))))hook.run();
+                    }
                 }
                 if(contract==java.sql.ResultSet.class&&method.getName().equals("getBoolean")&&args!=null&&args.length==1&&Integer.valueOf(1).equals(args[0])){
                     if(probe==PopulationProbe.READ){
@@ -152,6 +190,7 @@ final class AdminCoreBrowserRuntime {
         if(db!=null){p.put("shipping.pilot.business-intake-enabled",true);p.put("identity.operations.enabled",true);p.put("identity.operations.environment","TEST");p.put("identity.staff.enabled",true);p.put("identity.staff.environment","TEST");}
         var business=db==null?null:new BusinessIntakeUatFixture(db,onboarding.operationsTestOperator(),p);
         var fixture=new HashMap<String,Object>(identities);fixture.put("businessIntake",business!=null);fixture.put("password",password);String nonce=UUID.randomUUID().toString();fixture.put("inboxNonce",nonce);
+        var deliveries=new java.util.concurrent.atomic.AtomicReference<OwnedDeliveryScheduler>();
         var inbox=com.sun.net.httpserver.HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);var executor=Executors.newSingleThreadExecutor();inbox.setExecutor(executor);
         if(business!=null){
             inbox.createContext("/shipping-setup",exchange->{try{
@@ -165,6 +204,7 @@ final class AdminCoreBrowserRuntime {
             }catch(Exception failure){exchange.sendResponseHeaders(503,-1);}finally{exchange.close();}});
             inbox.createContext("/ops-invitation",exchange->{try{
                 if(!"GET".equals(exchange.getRequestMethod())||!nonce.equals(exchange.getRequestHeaders().getFirst("X-Test-Nonce"))){exchange.sendResponseHeaders(403,-1);return;}
+                deliveries.get().deliver();
                 for(byte[] mail:smtp.received()){
                     var text=CustomerSmtpTestInbox.plainText(new jakarta.mail.internet.MimeMessage(jakarta.mail.Session.getInstance(new Properties()),new java.io.ByteArrayInputStream(mail)));
                     var match=java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(origin)+"/ops/activate#proofId=[a-f0-9-]{36}&token=[A-Za-z0-9_-]{43}").matcher(text);
@@ -186,6 +226,7 @@ final class AdminCoreBrowserRuntime {
         }catch(Exception failure){exchange.sendResponseHeaders(503,-1);}finally{exchange.close();}});
         inbox.createContext("/contact",exchange->{try{
             if(!"GET".equals(exchange.getRequestMethod())||!nonce.equals(exchange.getRequestHeaders().getFirst("X-Test-Nonce"))){exchange.sendResponseHeaders(403,-1);return;}
+            deliveries.get().deliver();
             var received=smtp.received();if(received.isEmpty()){exchange.sendResponseHeaders(404,-1);return;}
             String content=CustomerSmtpTestInbox.plainText(new jakarta.mail.internet.MimeMessage(jakarta.mail.Session.getInstance(new Properties()),new java.io.ByteArrayInputStream(received.getFirst())));
             var match=java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(origin)+"/personal/profile#applicationId=[a-f0-9-]{36}&proofId=[a-f0-9-]{36}&proof=[A-Za-z0-9_-]{43}").matcher(content);if(!match.find())throw new IllegalStateException();
@@ -195,6 +236,7 @@ final class AdminCoreBrowserRuntime {
         var sqlFaults=new java.util.concurrent.CopyOnWriteArrayList<String>();var observed=observe(source,DataSource.class,sqlFaults);
         var env=new StandardServletEnvironment();env.getPropertySources().remove("systemEnvironment");env.getPropertySources().addFirst(new MapPropertySource("owned-admin-core",p));env.setActiveProfiles("identity","customer","postgres");
         try(var host=new SpringApplicationBuilder(db==null?Host.class:ShippingHost.class).environment(env).logStartupInfo(false).initializers(c->c.getBeanFactory().registerSingleton("dataSource",observed)).run()){
+            deliveries.set(host.getBean(OwnedDeliveryScheduler.class));deliveries.get().provePopulationContention(source,dir);
             var command=new ProcessBuilder("node",web.resolve("node_modules/@playwright/test/cli.js").toString(),"test","--config",web.resolve("playwright-admin-core-runtime.config.ts").toString()).directory(web.toFile()).redirectErrorStream(true).redirectOutput(dir.resolve("browser-private.log").toFile());
             if(System.getenv("NODE_OPTIONS")!=null&&!System.getenv("NODE_OPTIONS").isBlank())throw new IllegalStateException("UNTRUSTED_NODE_OPTIONS");
             var child=command.environment();child.keySet().removeIf(k->k.startsWith("PG_")||k.startsWith("IDENTITY_")||k.startsWith("CUSTOMER_")||k.startsWith("AWS_")||k.startsWith("SMTP_")||k.startsWith("GMAIL_")||Set.of("GITHUB_TOKEN","ACTIONS_RUNTIME_TOKEN","ACTIONS_ID_TOKEN_REQUEST_TOKEN").contains(k));

@@ -2549,3 +2549,25 @@ observer unit fixtures5/5 PASS. Initial holder tracker genuine BIA/Core run
 cleanup CLOSED, no resource fault. Full cause remains INSUFFICIENT_EVIDENCE /
 NOT_REPRODUCED_LOCAL / CI_REGRESSION_OPEN. Review and new exact-HEAD required CI
 remain gates; no behavioral fix, integration acceptance or merge claimed.
+
+PR55 exact833ff0e CI46256756828 failed Admin Core decision-control readiness
+at browser line157, with revisions503/OTHER_READ_LOCK_BUSY; Architecture/H2/
+Compose PASS. Investigation found the acceptance host's real delivery worker
+polling the same population lock every1000ms. A mandatory real PG18 worker
+overlap/release proof now confirms busy=false then available=true try-lock
+results around that worker's transaction. The Java acceptance host owns scheduled
+task timing and runs actual delivery tasks at nonce-protected SMTP observation
+boundaries; production scheduling, security, browser assertions and intentional
+503/same-key/body replay are unchanged. Classification TEST_ISOLATION/RACE for
+the demonstrated fixture overlap; exact historical holder remains unavailable.
+Focused run `f08a3cb5a3d04c62aeeac04ac8dadd1d`2/2 PASS, Maven0, unchanged source,
+both proof records valid, approval200, cleanup CLOSED. Observer-only units5/5
+PASS. Full regression resolution still requires exact-revision CI and review;
+PR54 stays docs-only. See the bounded diagnostics evidence document for commands,
+initial instrumentation failure, manifest and scope limits.
+
+Final two-CPU process-tree run `e44068a0bb4d4153b219afb801cc0c38`2/2 PASS,
+Maven0, source unchanged, same manifest10c28527 as the normal focused run.
+Both mandatory real-worker contention/release probes and HTTP200/CLOSED outcomes
+validated. This is focused correction evidence; exact-HEAD full CI, independent
+review, consumer ACK and full V1 acceptance remain separate gates.
