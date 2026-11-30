@@ -46,3 +46,24 @@ test('early PDF mount can prepare the current private label before passive effec
   await page.goto('/operations/station');await page.getByLabel('Scan hoặc nhập mã kiện', { exact: true }).fill(f.barcode);await page.getByRole('button', { name: 'Scan & đối chiếu kiện', exact: true }).click();
   await expect.poll(() => reads).toBe(1);await expect(page.getByRole('link', { name: 'Lưu PDF', exact: true })).toBeVisible();
 });
+
+test('Station reload reads the same committed intake without repeating a physical command', async ({ page, context }) => {
+  const f = await fixture(context);let reads = 0;
+  context.on('request', request => { if (request.method() === 'GET' && new URL(request.url()).pathname.endsWith('/shipments/' + shipment)) reads++; });
+  await page.goto('/operations/station');await page.getByLabel('Scan hoặc nhập mã kiện', { exact: true }).fill(f.barcode);await page.getByLabel('Scan hoặc nhập mã kiện', { exact: true }).press('Enter');
+  await expect(page.getByText('1/1 kiện đã scan', { exact: false })).toBeVisible();await page.getByRole('checkbox').check();await page.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true }).click();
+  await page.getByRole('button', { name: 'Kiểm tra kết quả đã lưu', exact: true }).click();await expect(page.getByRole('region', { name: 'Receipt tiếp nhận', exact: true })).toContainText(scanId);
+  const before = reads;await page.reload();await expect(page.locator('.so-intake')).toContainText('Đã tiếp nhận tại Station');await expect(page.locator('.so-intake')).toContainText('UNPAID');expect(reads).toBeGreaterThan(before);expect(f.writes()).toBe(1);
+  expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);expect(new URL(page.url()).searchParams.get('shipment')).toBe(shipment);expect(page.url()).not.toContain('receipts');
+});
+
+test('Station reload never resolves a shipment through an unassigned site', async ({ page, context }) => {
+  await fixture(context);let reads = 0;context.on('request', request => { if (new URL(request.url()).pathname.includes('/shipments/')) reads++; });
+  await page.goto('/operations/station?station=SIM-DROP-B1&shipment=' + shipment);await expect(page.getByRole('alert')).toContainText('phân công');await expect(page.locator('.so-intake')).toHaveCount(0);expect(reads).toBe(0);
+});
+
+test('unknown Station outcome rejects a receipt for a different Shipment', async ({ page, context }) => {
+  const f = await fixture(context);await context.route('**/receipts/*', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ operation: 'ACCEPT', targetId: scanId, shipmentId: '10000000-0000-4000-8000-000000000099', outcome: 'COMMITTED' }) }));
+  await page.goto('/operations/station');await page.getByLabel('Scan hoặc nhập mã kiện', { exact: true }).fill(f.barcode);await page.getByRole('button', { name: 'Scan & đối chiếu kiện', exact: true }).click();await page.getByRole('checkbox').check();await page.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true }).click();
+  await page.getByRole('button', { name: 'Kiểm tra kết quả đã lưu', exact: true }).click();await expect(page.getByRole('heading', { name: 'Kết quả chưa xác định', exact: true })).toBeVisible();await expect(page.getByRole('region', { name: 'Receipt tiếp nhận', exact: true })).toHaveCount(0);await expect(page.locator('#intake-barcode')).toBeDisabled();expect(f.writes()).toBe(1);
+});

@@ -3,3 +3,4 @@
 .so-intake label.so-check{display:flex;align-items:flex-start}.so-intake label.so-check input{width:20px;min-height:20px;margin:3px 0 0;flex:0 0 20px}.so-header button{font:inherit;border:1px solid #dce5ef;border-radius:7px;background:#fff;padding:8px 12px;cursor:pointer}.so-main input:focus-visible,.so-main select:focus-visible{outline:2px solid #ff7a00;outline-offset:2px}
 
 .sl-status{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.sl-status small{color:#687990;font-size:12px}
+.so-receipt{margin:20px 0;padding:16px;border:1px solid #b4d7c5;border-radius:8px;background:#f2faf6}.so-receipt dl{margin:0}.so-receipt dd{margin:4px 0;overflow-wrap:anywhere}.so-main button:focus-visible,.so-main a:focus-visible{outline:2px solid #ff7a00;outline-offset:3px}.so-intake>button{margin-bottom:16px}
