@@ -2,11 +2,28 @@ import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
 const directory = process.env.S003_BROWSER_PRIVATE_DIRECTORY;
 if (!directory) throw new Error('OWNED_ADMIN_CORE_CONTEXT_REQUIRED');
 test('Customer submission through independent review activates real Organization and reconciles Dashboard Work and Audit', async ({ browser, page }, testInfo) => {
   page.setDefaultTimeout(15000);
   const mark = (stage: string) => writeFile(resolve(directory!, 'safe-core-stage.json'), JSON.stringify({ stage }));
+  type ReviewStep = 'REVIEW_LOGIN' | 'REVIEW_OPEN' | 'REVIEW_BEGIN' | 'REVIEW_DISCLOSE' | 'REVIEW_CHECKLIST' | 'REVIEW_COMPLETE' | 'REVIEW_REPLAY' | 'REVIEW_LOGOUT' | 'REVIEW_DONE' | 'APPROVAL_OPEN' | 'APPROVAL_STEPUP' | 'APPROVAL_COMMAND' | 'APPROVAL_DONE';
+  type ReviewAssertion = 'NONE' | 'REVIEW_COMPLETE_HTTP' | 'REVIEW_HELD_HTTP' | 'REVIEW_REPLAY_HTTP' | 'APPROVAL_STEPUP_HTTP' | 'APPROVAL_HTTP';
+  const correlation = process.env.BIA_DIAGNOSTIC_REF;
+  const reviewDiagnostic = { schema: 1, correlation: correlation && /^diag_[a-f0-9]{32}$/.test(correlation) ? correlation : 'diag_' + randomUUID().replaceAll('-', ''), step: 'REVIEW_LOGIN' as ReviewStep,
+    assertion: 'NONE' as ReviewAssertion, expected: null as number | null, actual: null as number | null,
+    cleanup: 'NOT_STARTED', events: [] as { step: ReviewStep; operation: string; status: number; code: string; state: string; version: number | null }[] };
+  let reviewStarted = false, diagnosticWrites = Promise.resolve();
+  const pendingDiagnostics = new Set<Promise<void>>();
+  const persistDiagnostic = () => {
+    const snapshot = JSON.stringify(reviewDiagnostic);
+    diagnosticWrites = diagnosticWrites.then(() => writeFile(resolve(directory!, 'safe-core-review.json'), snapshot)).catch(() => undefined);
+  };
+  const reviewStep = (step: ReviewStep) => { reviewStarted = true;reviewDiagnostic.step = step;persistDiagnostic(); };
+  const reviewAssertion = (assertion: ReviewAssertion, expected: number, actual: number) => {
+    reviewDiagnostic.assertion = assertion;reviewDiagnostic.expected = expected;reviewDiagnostic.actual = actual;persistDiagnostic();
+  };
   await mark('CUSTOMER_LOGIN');
   const fixture = JSON.parse(await readFile(resolve(directory!, 'fixture-login.json'), 'utf8')) as { password: string; customerEmail: string; reviewer: string; decider: string; reviewerId: string; inboxOrigin: string; inboxNonce: string; businessIntake?: boolean };
   if (fixture.businessIntake) test.setTimeout(180000);
@@ -60,6 +77,32 @@ test('Customer submission through independent review activates real Organization
   await page.locator('#application-display-name').fill('Synthetic Core Merchant');await page.getByRole('checkbox', { name: 'Synthetic accuracy statement', exact: true }).check();await page.getByRole('checkbox', { name: 'Synthetic representation statement', exact: true }).check();const submitted = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/submit'));await page.getByRole('button', { name: 'Nộp hồ sơ xét duyệt', exact: true }).click();expect((await submitted).status()).toBe(200);await page.waitForLoadState('networkidle');
   const decisionContext = await browser.newContext({ baseURL: new URL(page.url()).origin }), reviewerContext = await browser.newContext({ baseURL: new URL(page.url()).origin });
   decisionContext.setDefaultTimeout(15000);reviewerContext.setDefaultTimeout(15000);
+  // Diagnostic observation only: no extra requests, retries or altered outcomes.
+  for (const context of [decisionContext, reviewerContext]) context.on('response', response => {
+    if (!reviewStarted) return;
+    const step = reviewDiagnostic.step, path = new URL(response.url()).pathname;
+    const base = '/api/v1/admin/merchant-applications/' + application;
+    const operation = path === base ? 'DETAIL' : path === base + '/revisions' ? 'REVISIONS'
+      : path === base + '/review-data' ? 'DISCLOSE' : path === base + '/review' ? step === 'REVIEW_BEGIN' ? 'BEGIN' : 'REVIEW'
+        : path === base + '/approval' ? 'APPROVAL' : path === '/api/v1/admin/governance-reauthentications' ? 'STEPUP'
+          : path === '/api/v1/admin/merchant-governance/context' ? 'CONTEXT' : null;
+    if (!operation) return;
+    const event = { step, operation, status: response.status(), code: 'NONE', state: 'UNKNOWN', version: null as number | null };
+    const pending = response.json().then((body: unknown) => {
+      if (!body || typeof body !== 'object' || Array.isArray(body)) { event.code = 'OTHER';return; }
+      const value = body as Record<string, unknown>;
+      if ('code' in value) event.code = typeof value.code === 'string' && ['SERVICE_UNAVAILABLE', 'ACCESS_DENIED', 'STATE_CONFLICT', 'PRECONDITION_STALE', 'SESSION_INVALID', 'RESPONSE_INVALID', 'RESOURCE_NOT_FOUND'].includes(value.code) ? value.code : 'OTHER';
+      const candidate = 'application' in value ? value.application : value;
+      if (response.ok() && candidate && typeof candidate === 'object' && !Array.isArray(candidate)) {
+        const item = candidate as Record<string, unknown>;
+        if (item.id === application && typeof item.state === 'string' && ['SUBMITTED', 'UNDER_REVIEW', 'NEEDS_INFORMATION', 'APPROVED', 'REJECTED', 'WITHDRAWN'].includes(item.state)
+          && Number.isSafeInteger(item.version) && Number(item.version) > 0 && Number(item.version) <= 1000000) { event.state = item.state;event.version = Number(item.version); }
+      }
+    }).catch(() => { event.code = 'OTHER'; }).then(() => {
+      reviewDiagnostic.events.push(event);reviewDiagnostic.events = reviewDiagnostic.events.slice(-16);persistDiagnostic();
+    });
+    pendingDiagnostics.add(pending);void pending.finally(() => pendingDiagnostics.delete(pending));
+  });
   const httpFacts: { path: string; status: number; keys?: string[]; items?: number; code?: string }[] = [];
   for (const ctx of [decisionContext, reviewerContext]) ctx.on('response', response => {
     const path = new URL(response.url()).pathname;if (!path.startsWith('/api/v1/admin/')) return;
@@ -83,23 +126,32 @@ test('Customer submission through independent review activates real Organization
     // explicitly below, not by an unrelated 60-second browser timer.
     await decider.getByRole('button', { name: 'Đăng xuất', exact: true }).click();await expect(decider).toHaveURL(/\/admin\/login$/);await decider.goto('about:blank');
     await mark('REVIEW');
-    await login(reviewer, fixture.reviewer);if (fixture.businessIntake) await openApplication(reviewer);else await openWorkApplication(reviewer, 'MERCHANT_REVIEW', 'BEGIN');await reviewer.getByRole('textbox', { name: 'Lý do', exact: true }).fill('Synthetic full-stack review');await reviewer.getByRole('button', { name: 'Bắt đầu thẩm định', exact: true }).click();await reviewer.getByRole('button', { name: 'Mở dữ liệu thẩm định', exact: true }).click();
+    reviewStep('REVIEW_LOGIN');await login(reviewer, fixture.reviewer);
+    reviewStep('REVIEW_OPEN');if (fixture.businessIntake) await openApplication(reviewer);else await openWorkApplication(reviewer, 'MERCHANT_REVIEW', 'BEGIN');
+    reviewStep('REVIEW_BEGIN');await reviewer.getByRole('textbox', { name: 'Lý do', exact: true }).fill('Synthetic full-stack review');await reviewer.getByRole('button', { name: 'Bắt đầu thẩm định', exact: true }).click();
+    reviewStep('REVIEW_DISCLOSE');await reviewer.getByRole('button', { name: 'Mở dữ liệu thẩm định', exact: true }).click();
+    reviewStep('REVIEW_CHECKLIST');
     for (const name of ['Hồ sơ đăng ký hợp lệ', 'Thẩm quyền đại diện hợp lệ', 'Liên hệ đã xác minh', 'Đã đối chiếu trùng lặp', 'Không có xung đột đã biết']) await reviewer.getByRole('checkbox', { name, exact: true }).check();await reviewer.getByRole('textbox', { name: 'Lý do', exact: true }).fill('Synthetic complete checklist');await Promise.all([reviewer.waitForLoadState('networkidle'), decider.waitForLoadState('networkidle'), page.waitForLoadState('networkidle')]);
     if (fixture.businessIntake) {
+      reviewStep('REVIEW_COMPLETE');
       const review = reviewer.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/review'));
-      await reviewer.getByRole('button', { name: 'Hoàn tất thẩm định', exact: true }).click();expect((await review).status()).toBe(200);await reviewer.waitForLoadState('networkidle');
+      await reviewer.getByRole('button', { name: 'Hoàn tất thẩm định', exact: true }).click();const reviewed = await review;reviewAssertion('REVIEW_COMPLETE_HTTP', 200, reviewed.status());expect(reviewed.status()).toBe(200);await reviewer.waitForLoadState('networkidle');
     } else {
+    reviewStep('REVIEW_COMPLETE');
     const hold = await page.request.post(fixture.inboxOrigin + '/admission-hold?hold', { headers: { 'X-Test-Nonce': fixture.inboxNonce } });expect(hold.status()).toBe(204);
-    const ready = reviewer.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/review'));await reviewer.getByRole('button', { name: 'Hoàn tất thẩm định', exact: true }).click();const rejected = await ready;expect(rejected.status()).toBe(503);const original = rejected.request();
+    const ready = reviewer.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/review'));await reviewer.getByRole('button', { name: 'Hoàn tất thẩm định', exact: true }).click();const rejected = await ready;reviewAssertion('REVIEW_HELD_HTTP', 503, rejected.status());expect(rejected.status()).toBe(503);const original = rejected.request();
     const release = await page.request.post(fixture.inboxOrigin + '/admission-hold?release', { headers: { 'X-Test-Nonce': fixture.inboxNonce } });expect(release.status()).toBe(204);
     await expect(reviewer.getByRole('button', { name: 'Th\u1eed l\u1ea1i \u0111\u00fang y\u00eau c\u1ea7u', exact: true })).toBeVisible();
     const retry = reviewer.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/review'));
-    await reviewer.getByRole('button', { name: 'Th\u1eed l\u1ea1i \u0111\u00fang y\u00eau c\u1ea7u', exact: true }).click();const committed = await retry;expect(committed.status()).toBe(200);
+    reviewStep('REVIEW_REPLAY');await reviewer.getByRole('button', { name: 'Th\u1eed l\u1ea1i \u0111\u00fang y\u00eau c\u1ea7u', exact: true }).click();const committed = await retry;reviewAssertion('REVIEW_REPLAY_HTTP', 200, committed.status());expect(committed.status()).toBe(200);
     expect(committed.request().headers()['idempotency-key']).toBe(original.headers()['idempotency-key']);expect(committed.request().headers()['if-match']).toBe(original.headers()['if-match']);expect(committed.request().postData()).toBe(original.postData());await reviewer.waitForLoadState('networkidle');
     }
+    reviewStep('REVIEW_LOGOUT');
     if (!fixture.businessIntake) expect(await reviewer.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
     await reviewer.getByRole('button', { name: 'Đăng xuất', exact: true }).click();await expect(reviewer).toHaveURL(/\/admin\/login$/);await reviewer.goto('about:blank');await login(decider, fixture.decider);
+    reviewStep('REVIEW_DONE');
     await mark('APPROVAL');
+    reviewStep('APPROVAL_OPEN');
     if (fixture.businessIntake) await openApplication(decider);
     else await openWorkApplication(decider, 'MERCHANT_DECISION', 'APPROVE');
     await expect(decider.getByLabel('Quyết định', { exact: true })).toBeEnabled();
@@ -108,10 +160,11 @@ test('Customer submission through independent review activates real Organization
     await decider.getByLabel('Mật khẩu xác thực lại', { exact: true }).fill(fixture.password);
     const stepup = decider.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/admin/governance-reauthentications');
     const approved = decider.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/approval'));
-    await decider.getByRole('button', { name: 'Xác thực & phê duyệt hồ sơ', exact: true }).click();
-    expect((await stepup).status()).toBe(200);
-    expect((await approved).status()).toBe(200);
+    reviewStep('APPROVAL_STEPUP');await decider.getByRole('button', { name: 'Xác thực & phê duyệt hồ sơ', exact: true }).click();
+    const steppedUp = await stepup;reviewAssertion('APPROVAL_STEPUP_HTTP', 200, steppedUp.status());expect(steppedUp.status()).toBe(200);
+    reviewStep('APPROVAL_COMMAND');const approval = await approved;reviewAssertion('APPROVAL_HTTP', 200, approval.status());expect(approval.status()).toBe(200);
     await decider.waitForLoadState('networkidle');
+    reviewStep('APPROVAL_DONE');
     await mark('DASHBOARD');
     // The existing Admin acceptance keeps all its assertions. BIA reuses only
     // the canonical approval journey; it does not rerun unrelated Portal UX.
@@ -156,8 +209,11 @@ test('Customer submission through independent review activates real Organization
       } finally { await opsContext.close(); }
     }
   } finally {
+    // Persist before existing cleanup so a cleanup exception cannot erase the last substep.
+    if (reviewStarted) { persistDiagnostic();await diagnosticWrites; }
     const states = await Promise.all([decisionContext, reviewerContext].flatMap(c => c.pages()).map(async p => ({ path: new URL(p.url()).pathname, headings: await p.getByRole('heading').allTextContents(), alerts: await p.getByRole('alert').allTextContents(), buttons: await p.getByRole('button').allTextContents() })));
     await writeFile(resolve(directory!, 'safe-role-ui-state.json'), JSON.stringify(states));await writeFile(resolve(directory!, 'safe-http-facts.json'), JSON.stringify(httpFacts));
     const closed = await Promise.allSettled([decisionContext.close(), reviewerContext.close()]);if (testInfo.status === testInfo.expectedStatus) expect(closed.every(v => v.status === 'fulfilled')).toBe(true);
+    if (reviewStarted) { await Promise.allSettled([...pendingDiagnostics]);reviewDiagnostic.cleanup = closed.every(v => v.status === 'fulfilled') ? 'CLOSED' : 'CLOSE_FAILED';persistDiagnostic();await diagnosticWrites; }
   }
 });
