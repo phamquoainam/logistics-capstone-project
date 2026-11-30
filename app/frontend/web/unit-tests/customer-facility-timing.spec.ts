@@ -1,0 +1,104 @@
+import { test, expect } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { EventEmitter } from 'node:events';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { FacilityTiming, facilityRequestKind, observeFacilityTiming } from '../runtime-tests/support/customer-facility-timing';
+
+test('diagnostics retain only codes and numbers, never raw URL, merchant input or error', async () => {
+  const lines: string[] = []; let clock = 0;
+  const timing = new FacilityTiming({ enabled: true, clock: () => clock, sink: line => lines.push(line) });
+  const secret = 'SYNTHETIC_SECRET_MUST_NOT_APPEAR';
+  timing.mark(secret); timing.http(secret, secret, 403, 12, 8, 1);
+  const failure = new Error(secret);
+  await expect(timing.action(123, 7, async () => { clock = 11; throw failure; })).rejects.toBe(failure);
+  timing.finish(secret);
+  expect(lines.join('')).not.toContain(secret);
+  const records = lines.map(line => JSON.parse(line));
+  expect(records.at(-1)).toMatchObject({ code: 'RESULT', result: 'UNKNOWN' });
+  expect(records.find(v => v.code === 'ACTION_END')).toMatchObject({ line: 123, column: 7, result: 'ERROR', durationMs: 11 });
+  expect(facilityRequestKind('https://127.0.0.1/api/v1/merchant-organizations/private/shipments?token=' + secret)).toBe('BOOKING');
+  expect(facilityRequestKind('https://127.0.0.1/api/v1/handovers/private')).toBe('HANDOVER');
+  expect(facilityRequestKind('invalid')).toBeUndefined();
+});
+
+test('bounded records and monotonic timing preserve successful action return values', async () => {
+  const lines: string[] = []; let clock = 100;
+  const timing = new FacilityTiming({ enabled: true, clock: () => clock, sink: line => lines.push(line), maxRecords: 6 });
+  timing.mark('HANDOVER');
+  expect(await timing.action(7, 8, async () => { clock = 106; return 42; })).toBe(42);
+  clock = 102; timing.mark('DONE'); timing.finish('passed'); timing.finish('failed');
+  expect(lines).toHaveLength(6);
+  const elapsed = lines.map(line => JSON.parse(line).elapsedMs);
+  expect(elapsed).toEqual([...elapsed].sort((a, b) => a - b));
+  expect(lines.map(line => JSON.parse(line)).find(v => v.code === 'ACTION_END')).toMatchObject({ result: 'OK', durationMs: 6 });
+});
+
+test('disabled diagnostics perform no output and cannot replace the original outcome', async () => {
+  const lines: string[] = [];
+  const timing = new FacilityTiming({ enabled: false, sink: line => lines.push(line) });
+  timing.mark('HANDOVER'); timing.http('QUOTE', 'POST', 201, 1);
+  expect(await timing.action(1, 1, () => 'unchanged')).toBe('unchanged'); timing.finish('passed');
+  expect(lines).toEqual([]);
+});
+
+test('caller cannot expand the hard record cap past1024', () => {
+  const lines: string[] = [];
+  const timing = new FacilityTiming({ enabled: true, sink: line => lines.push(line), maxRecords: 99999 });
+  for (let i = 0; i < 1200; i++) timing.ready('LOAD');
+  expect(lines).toHaveLength(1024);
+});
+
+test('unavailable sink cannot mask the original failure or manufacture successful diagnostics', async () => {
+  const failure = new Error('SYNTHETIC_PRIVATE_ASSERTION');
+  const timing = new FacilityTiming({ enabled: true, sink: () => { throw new Error('SINK_FAILURE'); } });
+  await expect(timing.action(5, 6, () => { throw failure; })).rejects.toBe(failure);
+  expect(() => timing.finish('failed')).not.toThrow();
+});
+
+test('page observer redacts a rejected response and closes owned output/listeners exactly once', async ({}, testInfo) => {
+  const directory = testInfo.outputPath('owned-diagnostics'); mkdirSync(directory, { recursive: true });
+  process.env.FACILITY_BOUNDED_DIAGNOSTICS = '1';
+  try {
+    const page = new EventEmitter(); const secret = 'SYNTHETIC_PRIVATE_QUERY_AND_ERROR';
+    const observation = observeFacilityTiming(page as unknown as Page, 'https://127.0.0.1', directory);
+    const request = { url: () => 'https://127.0.0.1/api/v1/handovers/private?token=' + secret, method: () => 'POST', timing: () => ({ requestStart: 1, responseStart: 4, responseEnd: 6 }), response: async () => { throw new Error(secret); } };
+    page.emit('request', request); page.emit('requestfinished', request); page.emit('download');
+    await new Promise(resolve => setImmediate(resolve));
+    observation.finish('timedOut'); expect(() => observation.finish('failed')).not.toThrow();
+    const output = readFileSync(directory + '/facility-timing.jsonl', 'utf8');
+    expect(output).not.toContain(secret); expect(output).not.toContain('private');
+    expect(output.split('\n').filter(Boolean).map(line => JSON.parse(line))).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: 'HTTP_END', kind: 'HANDOVER', status: 0 }),
+      expect.objectContaining({ code: 'DOWNLOAD' }), expect.objectContaining({ code: 'RESULT', result: 'timedOut' }),
+    ]));
+    expect(page.eventNames()).toEqual([]);
+  } finally { delete process.env.FACILITY_BOUNDED_DIAGNOSTICS; }
+});
+
+test('disabled page observer creates no artifact or listeners', async ({}, testInfo) => {
+  delete process.env.FACILITY_BOUNDED_DIAGNOSTICS;
+  const page = new EventEmitter(), directory = testInfo.outputPath('disabled-no-directory');
+  const observation = observeFacilityTiming(page as unknown as Page, 'https://127.0.0.1', directory);
+  observation.finish('passed'); expect(page.eventNames()).toEqual([]); expect(existsSync(directory)).toBe(false);
+});
+
+for (const failurePoint of ['open', 'close'] as const) {
+  test(failurePoint + ' IO failure cannot replace original success/failure and still removes listeners', async ({}, testInfo) => {
+    process.env.FACILITY_BOUNDED_DIAGNOSTICS = '1';
+    try {
+      const page = new EventEmitter(), lines: string[] = []; let closeCalls = 0;
+      const observation = observeFacilityTiming(page as unknown as Page, 'https://127.0.0.1', testInfo.outputPath('injected-io'), {
+        open: () => { if (failurePoint === 'open') throw new Error('SYNTHETIC_PRIVATE_PATH'); return 123; },
+        write: (_file, line) => { lines.push(line); },
+        close: () => { closeCalls++; throw new Error('SYNTHETIC_PRIVATE_IO'); },
+      });
+      expect(await observation.timing.action(1, 1, () => 'ORIGINAL_SUCCESS')).toBe('ORIGINAL_SUCCESS');
+      const original = new Error('ORIGINAL_FAILURE');
+      await expect(observation.timing.action(2, 1, () => { throw original; })).rejects.toBe(original);
+      expect(() => observation.finish('failed')).not.toThrow(); expect(() => observation.finish('passed')).not.toThrow();
+      expect(observation.outputAvailable()).toBe(false); expect(page.eventNames()).toEqual([]);
+      expect(closeCalls).toBe(failurePoint === 'open' ? 0 : 1);
+      expect(lines.join('')).not.toContain('SYNTHETIC_PRIVATE');
+    } finally { delete process.env.FACILITY_BOUNDED_DIAGNOSTICS; }
+  });
+}

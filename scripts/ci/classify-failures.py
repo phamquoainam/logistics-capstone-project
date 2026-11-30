@@ -6,7 +6,9 @@ This program cannot turn a failed/cancelled verification into a success.
 import argparse
 import importlib.util
 import json
+import os
 import re
+import stat
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -224,6 +226,147 @@ def classify(source, inventory, max_file_bytes=32 * 1024 * 1024):
     return result
 
 
+# Diagnostic bounds, independent of all verification/acceptance limits.
+MAVEN_MAX_FILE_BYTES = 64 * 1024 * 1024
+MAVEN_MAX_READ_BYTES = 256 * 1024
+MAVEN_MAX_LINE_BYTES = 2048
+MAVEN_MAX_MARKERS = 4096
+MAVEN_MAX_SUITES = 128
+MAVEN_MAX_PENDING = 16
+MAVEN_MAX_OUTPUT_BYTES = 8192
+_MAVEN_SUITE = r'[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)+'
+_MAVEN_START = re.compile(r'\[INFO\] Running (?P<suite>' + _MAVEN_SUITE + r')')
+_MAVEN_COMPLETION = re.compile(
+    r'\[(?:INFO|WARNING|ERROR)\] Tests run: (?P<tests>[0-9]{1,7}), Failures: (?P<failures>[0-9]{1,7}), '
+    r'Errors: (?P<errors>[0-9]{1,7}), Skipped: (?P<skipped>[0-9]{1,7}), Time elapsed: '
+    r'[0-9]{1,7}(?:\.[0-9]{1,9})? s(?: <<< (?:FAILURE|ERROR)!)? -- in (?P<suite>' + _MAVEN_SUITE + r')')
+_MAVEN_SGR = re.compile(r'\x1b\[[0-9;]{0,32}m')
+
+
+def _empty_maven_progress(reason):
+    return {'availability': 'UNAVAILABLE', 'reason': reason, 'scope': 'TAIL_OBSERVATION_ONLY',
+            'tailTruncated': False, 'markersTruncated': False, 'pendingTruncated': False,
+            'lastStartedSuite': None, 'lastCompletedSuite': None,
+            'observedStarts': 0, 'observedCompletions': 0,
+            'pendingKnownCount': 0, 'pendingKnownSuites': []}
+
+
+def _maven_reparse(info):
+    return bool(getattr(info, 'st_file_attributes', 0) & getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0x400))
+
+
+def _read_maven_tail(directory):
+    """Read one literal regular file through a verified handle, never follow links."""
+    root = directory.absolute()
+    original_root = root.lstat()
+    if (not stat.S_ISDIR(original_root.st_mode) or _maven_reparse(original_root)
+            or root.resolve(strict=True) != root):
+        raise ValueError('UNSAFE_INPUT')
+    path = root / 'maven.log'
+    original = path.lstat()
+    if not stat.S_ISREG(original.st_mode) or _maven_reparse(original) or original.st_nlink != 1:
+        raise ValueError('UNSAFE_INPUT')
+    if not 0 <= original.st_size <= MAVEN_MAX_FILE_BYTES:
+        raise ValueError('FILE_LIMIT')
+    flags = os.O_RDONLY | getattr(os, 'O_BINARY', 0) | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
+    descriptor = os.open(path, flags)
+    try:
+        with os.fdopen(descriptor, 'rb') as stream:
+            descriptor = None
+            opened = os.fstat(stream.fileno())
+            current_root = root.lstat()
+            current = path.lstat()
+            if (not stat.S_ISREG(opened.st_mode) or opened.st_nlink != 1
+                    or (opened.st_dev, opened.st_ino) != (original.st_dev, original.st_ino)
+                    or (current.st_dev, current.st_ino) != (opened.st_dev, opened.st_ino)
+                    or not stat.S_ISREG(current.st_mode) or _maven_reparse(current)
+                    or (current_root.st_dev, current_root.st_ino) != (original_root.st_dev, original_root.st_ino)
+                    or not stat.S_ISDIR(current_root.st_mode) or _maven_reparse(current_root)
+                    or root.resolve(strict=True) != root):
+                raise ValueError('UNSAFE_INPUT')
+            if not 0 <= opened.st_size <= MAVEN_MAX_FILE_BYTES:
+                raise ValueError('FILE_LIMIT')
+            length = min(opened.st_size, MAVEN_MAX_READ_BYTES)
+            offset = opened.st_size - length
+            stream.seek(offset)
+            data = stream.read(length)
+            if len(data) != length:
+                raise ValueError('CHANGED_INPUT')
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+    if offset:
+        # Conservatively discard the first boundary line, even if the cut was exact.
+        data = data.partition(b'\n')[2]
+    # A writer may have been interrupted mid-line; never interpret that suffix.
+    lines = data.split(b'\n')[:-1]
+    return lines, bool(offset)
+
+
+def maven_progress(directory, inventory):
+    """Observe bounded known-suite markers, not test success, completeness or cause.
+
+    Only canonical literals from the existing trusted report inventory can leave
+    this function. Pending means an observed start without a later observed end
+    in this tail, not proof that that suite is currently running or responsible.
+    """
+    if (not isinstance(inventory, dict) or not 0 < len(inventory) <= MAVEN_MAX_SUITES
+            or any(type(name) is not str or len(name) > 256 or re.fullmatch(_MAVEN_SUITE, name) is None for name in inventory)):
+        return _empty_maven_progress('INVALID_INVENTORY')
+    canonical = {name: name for name in inventory}
+    try:
+        if not isinstance(directory, Path):
+            return _empty_maven_progress('UNSAFE_INPUT')
+        lines, truncated = _read_maven_tail(directory)
+        result = _empty_maven_progress('NO_KNOWN_MARKERS')
+        result.update(availability='AVAILABLE', tailTruncated=truncated)
+        pending = set()
+        for raw in lines:
+            if len(raw) > MAVEN_MAX_LINE_BYTES:
+                continue
+            try:
+                line = _MAVEN_SGR.sub('', raw.removesuffix(b'\r').decode('ascii'))
+            except UnicodeDecodeError:
+                continue
+            start = _MAVEN_START.fullmatch(line)
+            completion = _MAVEN_COMPLETION.fullmatch(line)
+            match = start or completion
+            if match is None or match['suite'] not in canonical:
+                continue
+            if completion and sum(int(completion[key]) for key in ('failures', 'errors', 'skipped')) > int(completion['tests']):
+                continue
+            if result['observedStarts'] + result['observedCompletions'] >= MAVEN_MAX_MARKERS:
+                result['markersTruncated'] = True
+                break
+            suite = canonical[match['suite']]
+            if start:
+                result['observedStarts'] += 1
+                result['lastStartedSuite'] = suite
+                pending.add(suite)
+            else:
+                result['observedCompletions'] += 1
+                result['lastCompletedSuite'] = suite
+                pending.discard(suite)
+        result['pendingKnownCount'] = len(pending)
+        result['pendingKnownSuites'] = sorted(pending)[:MAVEN_MAX_PENDING]
+        result['pendingTruncated'] = len(pending) > MAVEN_MAX_PENDING
+        if result['observedStarts'] or result['observedCompletions']:
+            result['reason'] = 'OBSERVED'
+        if len(json.dumps(result, sort_keys=True).encode('ascii')) > MAVEN_MAX_OUTPUT_BYTES:
+            return _empty_maven_progress('OUTPUT_LIMIT')
+        return result
+    except FileNotFoundError:
+        return _empty_maven_progress('MISSING_INPUT')
+    except ValueError as error:
+        reason = next((code for code in ('UNSAFE_INPUT', 'FILE_LIMIT', 'CHANGED_INPUT') if error.args == (code,)), 'UNSAFE_INPUT')
+        return _empty_maven_progress(reason)
+    except OSError:
+        return _empty_maven_progress('IO_ERROR')
+    except Exception:
+        # Diagnostic failure must not replace the existing classification/exit.
+        return _empty_maven_progress('DIAGNOSTIC_UNAVAILABLE')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--source', type=Path, required=True)
@@ -235,3 +378,4 @@ if __name__ == '__main__':
     print('SAFE_FAILURE_KINDS ' + json.dumps(classify(args.source, reports.REQUIRED), sort_keys=True))
     if args.browser_private is not None:
         print('SAFE_BROWSER_FAILURES ' + json.dumps(browser_failures(args.browser_private), sort_keys=True))
+        print('SAFE_MAVEN_PROGRESS ' + json.dumps(maven_progress(args.browser_private, reports.REQUIRED), sort_keys=True))

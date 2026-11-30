@@ -1,0 +1,35 @@
+{
+  "sourceSha": "6b07a595859b1a8ab8525245ebdbdf3dce6e4e2c",
+  "baseline": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+  "originalCustomerRuntimeAssertTokens": 420,
+  "allCustomerRuntimeAssertionsAndTimeoutsPreserved": true,
+  "onlyRuntimeTestDelta": "one explicit confirm acceptance before intentional Customer-owned form navigation",
+  "protectedPathsUnchanged": [
+    "app/backend",
+    "contracts",
+    "specs",
+    ".github",
+    "app/frontend/web/runtime-tests/operations-entry.spec.ts"
+  ],
+  "unitTests": {
+    "pilotAndBusiness": 35,
+    "managementAndTools": 32,
+    "totalPassed": 67
+  },
+  "lint": "PASS",
+  "productTypecheck": "PASS",
+  "customerBuild": "PASS",
+  "reproducedOriginalFailures": [
+    "PERSONAL_UNSAVED_LINK_NAVIGATION_NO_CONFIRMATION",
+    "BUSINESS_UI_FIXTURE_V1_MISSING_HANDLING"
+  ],
+  "correctedIntermediateHarnessFailures": [
+    "HIDDEN_SIDEBAR_SELECTOR",
+    "HANDLING_REQUIRES_EXISTING_MANAGEMENT_SCHEMA_V2"
+  ],
+  "realRun": "425ae11d-e6d3-4cfd-bb8c-03d0ac252521",
+  "realRunStatus": "PASS_JUNIT_1_BROWSER_19_PDF_5",
+  "integratedDevelop": "746a5196886082c528448db4f58a02716e6e8f88",
+  "pr55Status": "MERGED_EXACT_HEAD_REQUIRED_CI_PASS",
+  "businessReuse": "6fcb43f3-9689-4b1f-87e4-30d6ae4d322e; no Business production or backend runtime delta"
+}

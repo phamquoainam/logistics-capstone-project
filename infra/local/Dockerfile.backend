@@ -8,7 +8,7 @@ COPY app/backend/src src
 RUN ./mvnw -B -ntp --settings settings.xml -DskipTests package
 
 FROM eclipse-temurin:21-jdk@sha256:98155457fcdbeb0987472e8abf721657b698ede407aad52ac24ae42618c0931c
-RUN apt-get update && apt-get install -y --no-install-recommends curl postgresql-client && rm -rf /var/lib/apt/lists/* && useradd --uid 10001 --create-home argopost
+RUN sed -i -e 's|^URIs: http://archive.ubuntu.com/ubuntu/$|URIs: https://archive.ubuntu.com/ubuntu/|' -e 's|^URIs: http://security.ubuntu.com/ubuntu/$|URIs: https://security.ubuntu.com/ubuntu/|' /etc/apt/sources.list.d/ubuntu.sources && apt-get update && apt-get install -y --no-install-recommends curl postgresql-client && rm -rf /var/lib/apt/lists/* && useradd --uid 10001 --create-home argopost
 WORKDIR /app
 COPY --from=build /build/target/backend-0.0.1-SNAPSHOT.jar /app/backend.jar
 COPY app/frontend/web/public/media/ /app/public-media/

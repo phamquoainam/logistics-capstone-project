@@ -3183,3 +3183,71 @@ developa9 and approved6a docs, excludes unmerged55/57. Both historical traceabil
 sections and all original playbooks/packets remain. Actual exact-head CI and legal
 integration are separate gates; no voluntary review is newly requested. Required
 L2 review, consumer ACK, Pickup approval and full journey acceptance are retained.
+<!-- S1-PERSONAL-NAVIGATION-20261130 -->
+### S1 Personal form navigation — Nam V1-A, 2026-11-30
+
+Owner S1 complete-product execution; bounded L0 Customer UX, baseline
+`8db9c621aa5ad0cb4c5cadf796017a811804dd8d`. `ShippingDrafts.tsx` now asks before
+same-window link navigation abandons unsaved Personal fields or an uncertain
+operation. Cancel retains the form; confirmed navigation does not save implicitly.
+Keyboard link activation is covered. Pristine forms, new-tab/modified clicks,
+downloads and same-page anchors retain normal behavior. The existing native
+reload/close warning remains. History Back/Forward and programmatic router
+navigation are outside this bounded link guard; no full navigation guarantee.
+
+Regression first reproduced the missing confirmation (expected one dialog,
+actual zero). `npm.cmd run test:customer-ui -- pilot-ui.spec.ts
+shipment-entry-parity.spec.ts`: **35/35 PASS** after correction. Original Business
+tracking assertion is preserved; its synthetic management fixture now uses the
+existing `ORGANIZATION_MANAGEMENT_2` response with exact matching waiting Parcel
+handling. V1 omitted handling and could not establish an empty Carrier timeline.
+An intermediate wrong-schema fixture and hidden-menu selector failure were
+corrected and are not counted as PASS. Product lint/typecheck and Customer build
+PASS. These intercepted UI units are not genuine HTTPS/PG18 acceptance.
+
+One Customer-owned runtime navigation now explicitly confirms leaving the edited
+Personal form. All original business assertions, deadlines and zero-retry settings
+are preserved. Dedicated Operations source agreement remains pending at PR59
+comment 7271762115; `operations-entry.spec.ts` is unchanged. Business real E2E run
+`6fcb43f3-9689-4b1f-87e4-30d6ae4d322e` remains valid for its unchanged runtime paths.
+Targeted real Customer run `425ae11d-e6d3-4cfd-bb8c-03d0ac252521` now PASS:
+JUnit 1/1, browser 19/19, five own Personal two-page PDFs independently rendered/
+decoded against exact PG18 Parcels, all saved before first scan, owned cleanup
+STOPPED. Product UI regressions total 67/67 PASS. PR55 exact e5 required CI PASS,
+normal merge into develop `746a5196886082c528448db4f58a02716e6e8f88`; root clean.
+Final product correction exact-head hosted checks/review remain pending. Dedicated
+Personal OPS source agreement and transcript remain pending; legacy Staff proof
+is not relabeled dedicated OPS PASS. S1 whole-product and formal G7 **PARTIAL**.
+See [S1 product execution](../implementation/v1-team/ArgoPost_V1_S1_Product_Execution_Nam_2026-11-30.md).
+
+
+## 2026-11-30 ? S1 Personal History implementation (Nam V1-A)
+
+CR-S1-PERSONAL-HISTORY-20261130 is effective through Hoang L2 ACK7274542379:
+Nam sole writer, Hoang independent reviewer. Customer data-router provider and
+Personal useBlocker implemented within exact allowlist; InternalApp/demo, all
+Personal/Business menus/routes and proof initialization order preserved.
+Desktop/mobile History Back/Forward, Cancel/Confirm, programmatic navigation,
+known-save/unknown-receipt recovery, keyboard/anchor/new-tab regressions PASS.
+Consolidated selected UI units76/76 PASS; lint/typecheck/Customer build PASS.
+No production ACL/API/DB/CI/shared fixture changes or implicit personal storage.
+PR61-F01 independently closed:17/17 PASS, formal APPROVE6109841734 on9a7caaa.
+Fresh PR62 exact-head CI/review, genuine changed-provider HTTPS/PG18 verification
+and actual integration remain mandatory; S1 real full-stack/G7 PARTIAL.
+See [History completion](../implementation/v1-team/ArgoPost_V1_S1_History_Completion_Nam_2026-11-30.md).
+
+
+### 2026-11-30 emergency S1-S3 execution - Nam
+
+PR61 MERGED4288abc all4checksPASS; PR62 exact94aa HoangAPPROVE6110690947,
+Architecture/H2/ComposePASS andPG18pending. No oldheadCI/substitutedmerge.
+Implemented new Customer-only facility timing collector +6/6privacy/bounds/
+cleanup/disabled reportingunits, ESLint/typecheckPASS at29636ea. Sharedcase
+hookupWAITING_L2_ACK CR-S1-FACILITY-TIMING-20261130/comment7276026345; no
+sharedreporter/Identity/Backend/ACL/DB/CI/assertion/deadline/retrychanges andno
+third unchangedgenuinerun. Two FacilitiesHANDOVER25000msfailures retained
+ROOT_CAUSE_UNPROVEN. Nam source/traceconsumerACK verifiesHoang actual4288
+producer6c364be8manifest bindings, notnewNamrun/producerPDFdownload. Existing
+Ordersreaderreused; SPM/TRH/NER remainproposed/D02-D05blocked. No fabricated
+Networkevents/Hubarrival/consumerimplementation. S1PARTIAL,G7PARTIAL,S2/S3
+BLOCKED_APPROVAL. [Actual execution report](../implementation/v1-team/ArgoPost_V1_Emergency_S1_S3_Nam_2026-11-30.md).
