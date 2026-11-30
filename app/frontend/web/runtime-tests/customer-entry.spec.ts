@@ -400,6 +400,7 @@ test('personal address book persists CRUD and resolves a lost create through its
   await page.getByRole('button', { name: 'Kiểm tra trùng liên hệ', exact: true }).click(); await expect(page.locator('.ab-check-result')).toContainText('Có liên hệ đang hoạt động trùng');
   page.once('dialog', dialog => dialog.accept()); await page.getByRole('button', { name: 'Đóng chỉnh sửa', exact: true }).click();
   await page.getByRole('button', { name: 'Dùng tạo vận đơn', exact: true }).click(); await expect(page.locator('#sender-name')).toHaveValue('Synthetic browser contact'); await expect(page.locator('#sender-addressLine')).toHaveValue('Synthetic street');
+  page.once('dialog', dialog => dialog.accept());
   await page.locator('.se-contact').first().getByRole('link', { name: 'Sổ địa chỉ', exact: false }).click();
   await expect(page.locator('.ab-card')).toHaveCount(1);
   await page.getByRole('button', { name: 'Lưu trữ', exact: true }).click(); await page.getByRole('button', { name: 'Xác nhận lưu trữ', exact: true }).click(); await expect(page.getByText('Đã lưu trữ địa chỉ.', { exact: true })).toBeVisible(); await page.reload(); await expect(page.getByRole('heading', { name: 'Sổ địa chỉ của bạn đang trống' })).toBeVisible();

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useBlocker, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { customerClient, CustomerApiError } from './client';
 import { PilotBookingPanel } from './PilotShipping';
 import { emptyParcel, parcelTotals } from './shipping-entry';
@@ -17,7 +17,30 @@ function message(error: unknown) {
   const code = error instanceof CustomerApiError ? error.code : '';
   return ({ RESOURCE_NOT_FOUND: 'Bản nháp không còn khả dụng trong tài khoản này.', PRECONDITION_STALE: 'Bản nháp đã thay đổi ở nơi khác. Nội dung của bạn được giữ lại; hãy tải bản mới trước khi tiếp tục.', IDEMPOTENCY_CONFLICT: 'Mã thao tác đã gắn với nội dung khác.', VALIDATION_FAILED: 'Hãy kiểm tra liên hệ, số nguyên, trọng lượng và kích thước của các kiện.', OUTCOME_UNKNOWN: 'Chưa xác định kết quả lưu. Kiểm tra kết quả trước khi thực hiện thao tác mới.', NETWORK_UNAVAILABLE: 'Không kết nối được máy chủ. Vui lòng thử lại.' } as Record<string, string>)[code] ?? 'Không thể hoàn tất yêu cầu. Vui lòng thử lại sau.';
 }
-function useLeaveWarning(needed: boolean) { useEffect(() => { if (!needed) return; const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); }; window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn); }, [needed]); }
+function useLeaveWarning(needed: boolean) {
+  const committedDestination = useRef<string | undefined>(undefined);
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => {
+    if (committedDestination.current === nextLocation.pathname + nextLocation.search) {
+      committedDestination.current = undefined;
+      return false;
+    }
+    const samePageAnchor = currentLocation.pathname === nextLocation.pathname && currentLocation.search === nextLocation.search && currentLocation.hash !== nextLocation.hash;
+    return needed && !samePageAnchor;
+  });
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return;
+    if (window.confirm('Rời trang sẽ bỏ nội dung chưa lưu hoặc kết quả đang chờ xác nhận. Bạn có muốn tiếp tục?')) blocker.proceed();
+    else blocker.reset();
+  }, [blocker]);
+  useEffect(() => {
+    if (!needed) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [needed]);
+  // Only callers with a confirmed save/receipt may release their exact result route.
+  return (destination: string) => { committedDestination.current = destination; };
+}
 function ContactEditor({ kind, value, change, disabled, onLookup }: { kind: 'sender' | 'recipient'; value: DraftContact; change: (v: DraftContact) => void; disabled: boolean; onLookup: (busy: boolean) => void }) {
   const title = kind === 'sender' ? 'Người gửi' : 'Người nhận';
   const [contacts, setContacts] = useState<PersonalAddress[]>(), [error, setError] = useState(''), [query, setQuery] = useState(''), [search, setSearch] = useState(''), [page, setPage] = useState(0), [hasNext, setNext] = useState(false), [revision, setRevision] = useState(0);
@@ -84,9 +107,9 @@ function ShippingEntry({ id, senderId, recipientId, selectionError, preparation 
   }, [senderId, recipientId, selectionError, revision]);
   useEffect(() => { reviewHeading.current?.focus(); if (reviewDraft) window.scrollTo({ top: 0, behavior: 'instant' }); }, [reviewDraft]);
   const dirty = JSON.stringify(input) !== JSON.stringify(original?.input ?? blankInput()), totals = parcelTotals(input.parcels);
-  useLeaveWarning(uncertain || dirty);
+  const allowCommittedNavigation = useLeaveWarning(uncertain || dirty);
   function saved(result: ShippingDraft, intent: SaveIntent) {
-    if (intent === 'draft') { navigate('/personal/drafts/' + result.id, { replace: true }); return; }
+    if (intent === 'draft') { const destination = '/personal/drafts/' + result.id; allowCommittedNavigation(destination); navigate(destination, { replace: true }); return; }
     setOriginal(result); setInput(structuredClone(result.input)); setReviewDraft(result); setError('');
   }
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -110,7 +133,7 @@ function ShippingEntry({ id, senderId, recipientId, selectionError, preparation 
       pending.current = undefined; setUncertain(false);
       // A later committed edit must be reviewed in its authoritative detail, not quoted as the lost snapshot.
       if (result && result.version === receipt.version) saved(result, request.intent);
-      else navigate('/personal/drafts/' + receipt.targetId, { replace: true });
+      else { const destination = '/personal/drafts/' + receipt.targetId; allowCommittedNavigation(destination); navigate(destination, { replace: true }); }
     } catch { if (mounted.current) setError('Chưa xác nhận được kết quả. Không gửi thao tác mới hoặc tải lại trang. Hãy kiểm tra lại.'); }
     finally { running.current = false; if (mounted.current) setBusy(false); }
   }
@@ -143,9 +166,9 @@ export function ShippingDraftDetail() {
   const pending = useRef<string | undefined>(undefined), running = useRef(false), mounted = useRef(true), navigate = useNavigate();
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => { let active = true; setData(undefined); setError(''); customerClient.readShippingDraft(id).then(v => { if (active) setData(v); }).catch(e => { if (active) setError(message(e)); }); return () => { active = false; }; }, [id, revision]);
-  useLeaveWarning(uncertain);
-  async function archive() { if (!data || running.current || pending.current || !window.confirm('Lưu trữ bản nháp này? Lịch sử vẫn được bảo toàn.')) return; running.current = true; setBusy(true); const key = crypto.randomUUID(); pending.current = key; try { await customerClient.archiveShippingDraft(id, '"v' + data.version + '"', key); if (mounted.current) navigate('/personal/shipments?tab=drafts', { replace: true }); } catch (failure) { if (mounted.current) { const unknown = failure instanceof CustomerApiError && (failure.code === 'OUTCOME_UNKNOWN' || failure.status >= 500); setUncertain(unknown); if (!unknown) pending.current = undefined; setError(message(failure)); } } finally { running.current = false; if (mounted.current) setBusy(false); } }
-  async function resolve() { if (!pending.current || running.current) return; running.current = true; setBusy(true); try { const r = await customerClient.shippingDraftReceipt('archiveShippingDraft', pending.current); if (r.targetId !== id) throw new CustomerApiError('RESPONSE_INVALID'); if (mounted.current) navigate('/personal/shipments?tab=drafts', { replace: true }); } catch { if (mounted.current) setError('Chưa xác nhận được kết quả lưu trữ. Hãy kiểm tra lại, không gửi thao tác mới.'); } finally { running.current = false; if (mounted.current) setBusy(false); } }
+  const allowCommittedNavigation = useLeaveWarning(uncertain);
+  async function archive() { if (!data || running.current || pending.current || !window.confirm('Lưu trữ bản nháp này? Lịch sử vẫn được bảo toàn.')) return; running.current = true; setBusy(true); const key = crypto.randomUUID(); pending.current = key; try { await customerClient.archiveShippingDraft(id, '"v' + data.version + '"', key); if (mounted.current) { const destination = '/personal/shipments?tab=drafts'; allowCommittedNavigation(destination); navigate(destination, { replace: true }); } } catch (failure) { if (mounted.current) { const unknown = failure instanceof CustomerApiError && (failure.code === 'OUTCOME_UNKNOWN' || failure.status >= 500); setUncertain(unknown); if (!unknown) pending.current = undefined; setError(message(failure)); } } finally { running.current = false; if (mounted.current) setBusy(false); } }
+  async function resolve() { if (!pending.current || running.current) return; running.current = true; setBusy(true); try { const r = await customerClient.shippingDraftReceipt('archiveShippingDraft', pending.current); if (r.targetId !== id) throw new CustomerApiError('RESPONSE_INVALID'); if (mounted.current) { const destination = '/personal/shipments?tab=drafts'; allowCommittedNavigation(destination); navigate(destination, { replace: true }); } } catch { if (mounted.current) setError('Chưa xác nhận được kết quả lưu trữ. Hãy kiểm tra lại, không gửi thao tác mới.'); } finally { running.current = false; if (mounted.current) setBusy(false); } }
   const tabs = ['Tổng quan', 'Kiện hàng', 'Hành trình', 'Lấy hàng & Giao hàng', 'Cước & COD', 'Chứng từ', 'Yêu cầu & Hỗ trợ', 'Lịch sử'];
   return <section className="sd-page"><div className="pw-page-heading"><div><span className="pw-eyebrow">CHUẨN BỊ GỬI HÀNG</span><h1 tabIndex={-1}>Chi tiết bản nháp</h1></div><Link className="pw-secondary" to="/personal/shipments?tab=drafts">Về danh sách</Link></div>{error && <p className="cp-notice cp-error" role="alert">{error}</p>}{uncertain && <button className="pw-secondary" disabled={busy} onClick={() => { void resolve(); }}>Kiểm tra kết quả lưu trữ</button>}
     {!data ? error ? <button onClick={() => setRevision(v => v + 1)}>Tải lại bản nháp</button> : <p role="status">Đang tải bản nháp…</p> : <><PilotBookingPanel key={`${data.id}:${data.version}`} draft={data} /><div className="sd-detail-actions"><span className="pw-tag">Bản nháp · v{data.version}</span>{!uncertain && <Link className="pw-primary" to={'/personal/create?draft=' + data.id}>Tiếp tục chỉnh sửa</Link>}<button className="pw-secondary" disabled={busy || uncertain} onClick={() => { void archive(); }}>Lưu trữ bản nháp</button></div><div className="sd-tabs" role="tablist" aria-label="Nội dung bản nháp">{tabs.map((name, i) => <button key={name} id={'draft-tab-' + i} role="tab" aria-selected={tab === i} aria-controls="draft-panel" onClick={() => setTab(i)}>{name}</button>)}</div><section id="draft-panel" role="tabpanel" aria-labelledby={'draft-tab-' + tab} className="pw-panel sd-detail">
