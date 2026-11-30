@@ -170,8 +170,11 @@ Hoàng/Triết or claim Slice PASS / T1_ALL_TASKS_ACCEPTED.
   unproven; current develop PASS does not establish regression resolved.
 - The [handoff annex](ArgoPost_V1_T1_Nam_P0_Handoffs_2026-11-29.md) provides current
   A2B evidence and the exact S2/S3 input request. No Hoàng/Triết reply was present
-  in the scoped thread check. One material update will be delivered after this
-  packet is published. Publication is not ACK.
+  in the scoped thread check. The published packet `5cefd1697e7f9ddd9aa180acb801b133a4ac70e6`
+  was delivered directly to `@HiHonnn` in
+  [comment 7269326458](https://github.com/phamquoainam/logistics-capstone-project/pull/54#issuecomment-7269326458).
+  Delivery is confirmed; consumer ACK/B2A remains pending. No duplicate ping or
+  repeated status polling was used.
 - Next: Hoàng returns current consumer SHA/runs/ACK and genuine S1 handback, or
   REQUEST_CHANGES for a Nam-owned gap. Nam verifies Customer/Business read-back
   against that evidence. In parallel Hoàng supplies approved Spec012/013 event
@@ -181,3 +184,11 @@ Today's requested full S1–S3 acceptance is BLOCKED on these named dependencies
 The existing calendar is not silently rewritten. No other executable Nam-owned
 runtime gap was established in this scoped pass. Resume on real contract/evidence
 or REQUEST_CHANGES; do not poll or rerun unchanged suites to simulate progress.
+
+Publication validation: all 29 selected cases matched sanitized PASS results;
+five canonical Git-blob fingerprints verified, four documentation-only paths,
+264 existing/new relative links resolved, prior evidence text preserved and
+`git diff --check` PASS. An initial raw working-tree fingerprint check rejected
+one Windows line-ending difference; validation was corrected to compare exact
+canonical Git bytes against both pinned commits. No source file was changed.
+No new lint/typecheck/build/migration/runtime run applies to this docs-only diff.

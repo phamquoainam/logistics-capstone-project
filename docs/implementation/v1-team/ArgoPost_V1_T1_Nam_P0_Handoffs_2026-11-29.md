@@ -164,7 +164,8 @@ OTHER_REQUIRED_CHECKS: Architecture + H2 PASS on same exact source
 BOOKING_IDS: not exported by sanitized artifact; none invented
 RECEIVER_ACK: ACK_PENDING
 B2A_S1_ACCEPTED_EVENT: NOT_RECEIVED
-DELIVERY: prepared material update for the existing PR54 coordination thread
+DELIVERY: DIRECT_MENTION_SENT; PR54 comment 7269326458
+PUBLISHED_PACKET: 5cefd1697e7f9ddd9aa180acb801b133a4ac70e6
 ```
 
 Unchanged approved signatures:
@@ -195,3 +196,8 @@ on current develop. Nam will wire Customer tracking only after this authority
 exists and verify immutable booked price/route across actual movement. Site/link
 configuration and Merchant handover PDFs cannot substitute for physical events
 or a Carrier Manifest. No Hoàng/Triết ACK or signoff is fabricated.
+
+Delivery receipt:
+[PR54 comment 7269326458](https://github.com/phamquoainam/logistics-capstone-project/pull/54#issuecomment-7269326458)
+directly mentions `@HiHonnn` and links the published packet plus current CI.
+`SENT` is confirmed; recipient read/consumer test/ACK and B2A handback are not.

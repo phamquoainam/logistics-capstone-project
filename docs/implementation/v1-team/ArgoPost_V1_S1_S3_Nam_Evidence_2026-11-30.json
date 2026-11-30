@@ -240,5 +240,13 @@
   "runtimeChangesThisContinuation": false,
   "s1Verdict": "S1_ACCEPTANCE_BLOCKED",
   "s2Verdict": "BLOCKED_CONTRACT",
-  "s3Verdict": "BLOCKED_CONTRACT"
+  "s3Verdict": "BLOCKED_CONTRACT",
+  "handoffDelivery": {
+    "status": "DIRECT_MENTION_SENT",
+    "recipient": "HiHonnn",
+    "packetCommit": "5cefd1697e7f9ddd9aa180acb801b133a4ac70e6",
+    "url": "https://github.com/phamquoainam/logistics-capstone-project/pull/54#issuecomment-7269326458",
+    "consumerAck": "ACK_PENDING",
+    "b2aStationHandback": "NOT_RECEIVED"
+  }
 }
