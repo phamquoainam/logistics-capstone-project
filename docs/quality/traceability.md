@@ -3197,3 +3197,33 @@ Spec013 approvals and L2/L3 writer/reviewer/security requirements remain intact.
 No speculative runtime, private reads or lifecycle events were introduced.
 Observed postmerge8db CI: Architecture/H2/Compose SUCCESS, PG18 IN_PROGRESS;
 no inferred terminal PG18 PASS or repeated test run.
+
+### PR60 exact consumer review and stricter S1 real-E2E execution
+
+[Nam review/actual execution record](../implementation/v1-team/ArgoPost_V1_PR60_Nam_Review_And_S1_Real_E2E_2026-11-30.md)
+records formal COMMENT review6108611530 at candidatee24d163: bounded A-owned
+NER-D01 permission reuse approved, NER-C01…03 paging/cursor/facility findings and
+D02/D04/D05 security/source/writer gates pending. Proposal publication is not
+runtime approval. PR60 actual PG18 attempt2 had1443PASS/1BIAREVIEW_ACTION_TIMEOUT,
+distinct from attempt1 bootstrap DOWNLOAD_FAILED. No root-cause/flaky conclusion.
+
+New Owner real-E2E scope needs each browser's own correlated PDF/API/DB/UI trace.
+Existing source/test G0–G6 proof is not silently relabelled as that stricter PASS.
+Personal browser PASS with ownedDB observation but exact trace incomplete;
+Business actual REVIEWtimeout then separate ASSIGNMENT200expected/503actual
+failures retained. No production/source-Hoàng/ACL edits or fabricated custody.
+PR55 approved source was synchronized normally toe5abf20, unchanged reviewed
+four-file source; targetedBIA/Core2/2, both real worker probes/cleanup and
+privacy14/14PASS. New exactHEADCI pending; no merge/regressionresolved claim.
+
+Subsequent actual same-browser Business run6fcb43f3-9689-4b1f-87e4-30d6ae4d322e,
+runtime8db9c62/testharness7f8a302, **1/1PASS Maven0**, now proves its own UI→HTTPS→
+owned Business childPG18→UI chain with QUOTE_READY/BOOKED_WAITING/ACCEPTED/
+UI_READBACK checkpoints. Its exact two-Parcel PDF was independently decoded;
+accept command key, acceptance/custody/receipt/audit/tracking/event IDs match,
+Booking/UNPAID immutable and owned cleanupSTOPPED. Earlier observer wrong-parent-
+DB/assumed-handling-route failures remain recorded as instrumentation defects.
+Business scoped realE2E PASS is not wholeS1PASS: Personal own pre-intake PDF/
+protocol trace remains source-gated; formalG7 still PARTIAL. See
+[sanitized Business evidence](../implementation/v1-team/evidence/nam-business-same-browser-20261130.json)
+and [preserved review/run history](../implementation/v1-team/evidence/nam-pr60-review-s1-real-e2e-20261130.json).

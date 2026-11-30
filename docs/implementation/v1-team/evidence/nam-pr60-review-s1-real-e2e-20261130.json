@@ -1,0 +1,567 @@
+{
+  "format": "NAM_S1_REAL_E2E_CONTINUATION_V1",
+  "source": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+  "pr60Review": {
+    "reviewedHead": "e24d163d55707c4fbc10b89c224c6b3fcc38af6b",
+    "base": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+    "formalReview": {
+      "id": 6108611530,
+      "state": "COMMENTED",
+      "author": "phamquoainam",
+      "url": "https://github.com/phamquoainam/logistics-capstone-project/pull/60#pullrequestreview-6108611530"
+    },
+    "nerD01": "APPROVE_BOUNDED_EXISTING_READ_PERMISSION_REUSE_ONLY",
+    "nerD02": "PENDING_INDEPENDENT_SECURITY_ISSUER_DESIGN",
+    "nerD03": "CONSUMER_REQUIREMENTS_ACCEPTED_IN_PRINCIPLE_EXACT_DETAILS_PENDING",
+    "nerD04": "BLOCKED_SPEC012_SPEC013",
+    "nerD05": "UNASSIGNED_NO_SOURCE_LOCK",
+    "findings": [
+      "NER-C01 deterministic causal paging and stable source merge",
+      "NER-C02 cursor scope lifetime independent of one-request permit and explicit protected encoding",
+      "NER-C03 active-facility restriction is new event-read policy, not existing businessSelf behavior"
+    ],
+    "runtimeApproved": false,
+    "newS1WorkForTriet": false,
+    "ciAttempt2": {
+      "run": 46372883772,
+      "job": 141695783393,
+      "artifact": "backend-postgres-2",
+      "summary": {
+        "mode": "postgres",
+        "status": "FAIL",
+        "discovered": 1449,
+        "executed": 1444,
+        "passed": 1443,
+        "failure": 1,
+        "error": 0,
+        "skipped": 5,
+        "problems": [
+          "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests.biaRealHttpsCustomerApplicationToBusinessStation: required passed",
+          "Maven returned a nonzero exit code"
+        ]
+      },
+      "classification": [
+        {
+          "marker": "SAFE_FAILURE_KINDS",
+          "data": {
+            "cases": [
+              {
+                "kind": "BIA_STAGE_REVIEW",
+                "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+                "test": "biaRealHttpsCustomerApplicationToBusinessStation"
+              }
+            ],
+            "unavailable_reports": 0,
+            "unknown_cases": 0
+          }
+        },
+        {
+          "marker": "SAFE_BROWSER_FAILURES",
+          "data": {
+            "cases": [
+              {
+                "kind": "ACTION_TIMEOUT",
+                "line": null,
+                "source": "CORE",
+                "status": "failed"
+              }
+            ],
+            "unavailable": 0
+          }
+        }
+      ]
+    },
+    "followupDelivery": "https://github.com/phamquoainam/logistics-capstone-project/pull/60#issuecomment-7272514682"
+  },
+  "reviewedPr55Targeted": {
+    "head": "e5abf20c822e347ed858ab17e9c3bfa05809b764",
+    "base": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+    "approvedSource": "b6c9d086a71847d5e39e44051a3619e415f15c8c",
+    "reviewedSourceUnchanged": true,
+    "runId": "5280e076d2be4721aee067d42e2f41eb",
+    "summary": {
+      "mavenExit": 0,
+      "sourceSnapshotSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "sourceUnchanged": true,
+      "tests": 2,
+      "passed": 2,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "cases": [
+        {
+          "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+          "test": "biaRealHttpsCustomerApplicationToBusinessStation",
+          "status": "PASS"
+        },
+        {
+          "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+          "test": "adminCoreRealHttpsCustomerToIndependentActivation",
+          "status": "PASS"
+        }
+      ]
+    },
+    "proofs": [
+      {
+        "browserDir": "admin-core-browser-697a5662-4611-45aa-a0ea-07b35fa6059d",
+        "workerProbe": {
+          "worker": "CUSTOMER_DELIVERY",
+          "heldRead": false,
+          "releasedRead": true,
+          "scheduler": "OWNED_MANUAL"
+        },
+        "approvalStatus": 200,
+        "cleanup": "CLOSED"
+      },
+      {
+        "browserDir": "admin-core-browser-85b0a1fb-884d-43c2-b88c-61a0859ea66b",
+        "workerProbe": {
+          "worker": "CUSTOMER_DELIVERY",
+          "heldRead": false,
+          "releasedRead": true,
+          "scheduler": "OWNED_MANUAL"
+        },
+        "approvalStatus": 200,
+        "cleanup": "CLOSED"
+      }
+    ],
+    "privacyClassifier": "14/14 PASS",
+    "cleanup": "OWNED_STOPPED",
+    "productionDelta": false
+  },
+  "realRuns": [
+    {
+      "runId": "e4fb8940-140a-4430-8a6f-f5f64379cdf3",
+      "sourceSha": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+      "frontendBuildSha": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+      "backendBuildSha": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+      "harness": "f99cb60f3de2daa52ef41659def3b82e54d76634",
+      "startedAt": "2026-11-30T07:52:02.863105+00:00",
+      "finishedAt": "2026-11-30T07:53:51.398930+00:00",
+      "frontendUnchanged": true,
+      "backendUnchanged": true,
+      "summary": {
+        "passed": 1,
+        "cases": [
+          {
+            "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+            "status": "FAIL",
+            "test": "biaRealHttpsCustomerApplicationToBusinessStation"
+          },
+          {
+            "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+            "status": "PASS",
+            "test": "nwsRealHttpsBrowserAndPostgres"
+          }
+        ],
+        "mavenExit": 1,
+        "failed": 1,
+        "tests": 2,
+        "skipped": 0
+      },
+      "ownedLifecycleStopped": true,
+      "status": "FAIL_PRESERVED"
+    },
+    {
+      "runId": "08d7cb42-28a7-4ae0-ac6f-0f904be86ff2",
+      "sourceSha": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+      "frontendBuildSha": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+      "backendBuildSha": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+      "harness": "3c4baf88afb8475edceb438d11dab4100a41e84d",
+      "startedAt": "2026-11-30T08:03:08.630633+00:00",
+      "finishedAt": "2026-11-30T08:04:03.836621+00:00",
+      "frontendUnchanged": true,
+      "backendUnchanged": true,
+      "summary": {
+        "passed": 0,
+        "cases": [
+          {
+            "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+            "status": "FAIL",
+            "test": "biaRealHttpsCustomerApplicationToBusinessStation"
+          }
+        ],
+        "mavenExit": 1,
+        "failed": 1,
+        "tests": 1,
+        "skipped": 0
+      },
+      "ownedLifecycleStopped": true,
+      "status": "FAIL_PRESERVED"
+    },
+    {
+      "runId": "15d99923-c08d-4f9c-8677-3b3f0fc4e67b",
+      "sourceSha": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+      "frontendBuildSha": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+      "backendBuildSha": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+      "harness": "1fcc641acaa19bcb270d0748be15ca0f3d3c2d45",
+      "startedAt": "2026-11-30T08:09:59.228924+00:00",
+      "finishedAt": "2026-11-30T08:11:46.550185+00:00",
+      "frontendUnchanged": true,
+      "backendUnchanged": true,
+      "summary": {
+        "passed": 0,
+        "cases": [
+          {
+            "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+            "status": "FAIL",
+            "test": "biaRealHttpsCustomerApplicationToBusinessStation"
+          }
+        ],
+        "mavenExit": 1,
+        "failed": 1,
+        "tests": 1,
+        "skipped": 0
+      },
+      "ownedLifecycleStopped": true,
+      "status": "FAIL_PRESERVED"
+    },
+    {
+      "runId": "db00b422-8197-4756-b384-cb4ee4db0f69",
+      "sourceSha": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+      "frontendBuildSha": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+      "backendBuildSha": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+      "harness": "1fcc641acaa19bcb270d0748be15ca0f3d3c2d45",
+      "startedAt": "2026-11-30T08:14:32.084753+00:00",
+      "finishedAt": "2026-11-30T08:16:09.405949+00:00",
+      "frontendUnchanged": true,
+      "backendUnchanged": true,
+      "summary": {
+        "passed": 0,
+        "cases": [
+          {
+            "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+            "status": "FAIL",
+            "test": "biaRealHttpsCustomerApplicationToBusinessStation"
+          }
+        ],
+        "mavenExit": 1,
+        "failed": 1,
+        "tests": 1,
+        "skipped": 0
+      },
+      "ownedLifecycleStopped": true,
+      "status": "FAIL_PRESERVED"
+    },
+    {
+      "runId": "e739e8fb-aa52-46ed-be46-7f0d8f7fe8af",
+      "sourceSha": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+      "harness": "1fcc641acaa19bcb270d0748be15ca0f3d3c2d45",
+      "startedAt": "2026-11-30T08:17:06.276674+00:00",
+      "finishedAt": "2026-11-30T08:18:47.820994+00:00",
+      "summary": {
+        "passed": 0,
+        "cases": [
+          {
+            "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+            "status": "FAIL",
+            "test": "biaRealHttpsCustomerApplicationToBusinessStation"
+          }
+        ],
+        "mavenExit": 1,
+        "failed": 1,
+        "tests": 1,
+        "skipped": 0
+      },
+      "status": "INSTRUMENTATION_FAIL_PRESERVED",
+      "reason": "S1_ACTUAL_UI_HANDLING_RESPONSE_REQUIRED; actual Business UI uses management-list projection",
+      "ownedLifecycleStopped": true,
+      "browserCheckpointPhases": [
+        "QUOTE_READY",
+        "BOOKED_WAITING",
+        "ACCEPTED"
+      ]
+    }
+  ],
+  "personalProof": {
+    "runId": "e4fb8940-140a-4430-8a6f-f5f64379cdf3",
+    "source": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+    "mode": "READ_ONLY_CAPTURE_OF_REAL_UI_COMMAND_RESULTS",
+    "provenance": {
+      "execution": "local:e4fb8940-140a-4430-8a6f-f5f64379cdf3",
+      "taskRun": "07fb4661-d312-4ad1-9db9-96c458e117da",
+      "session": "60076865-5f38-47e4-b4de-2445f17697ef",
+      "pgContainer": "3488e0b03c493b95e63218e22df3b5f4ad4cdae483d82cbcd09fd134c26b4fd3",
+      "pgImage": "postgres:18.6-bookworm@sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c"
+    },
+    "proofs": [
+      {
+        "database": "task_c_02f8dec4a6124124bb093ad8fc8a0b9e",
+        "audience": "PERSONAL",
+        "sameOwnedBrowserFixture": true,
+        "bookingBeforeAcceptance": {
+          "quote": {
+            "quoteId": "abf9cfb6-3c5f-4c77-9808-bc94a62253e4",
+            "createdAt": "2026-11-30T07:53:40.973594+00:00",
+            "expiresAt": "2026-11-30T08:08:40.973594+00:00",
+            "consumedBy": "c079d5ad-31c3-4f2f-a7bd-a79970d5c32f"
+          },
+          "scans": [
+            {
+              "scanId": "4af432be-cc34-47db-9be7-6cef3d9857e9",
+              "actorId": "ac88d10b-34aa-4ce1-b39a-ef62186dff59",
+              "parcelId": "e8a129f4-2a35-4df6-802e-6006ff2b728f",
+              "requestId": "0c2de133-2779-469d-9b49-9cab9b727893",
+              "scannedAt": "2026-11-30T07:53:42.469973+00:00",
+              "shipmentId": "c079d5ad-31c3-4f2f-a7bd-a79970d5c32f",
+              "stationCode": "SIM-DROP-A1"
+            },
+            {
+              "scanId": "aad7645d-06e7-4325-aff4-141ea0eaddd2",
+              "actorId": "ac88d10b-34aa-4ce1-b39a-ef62186dff59",
+              "parcelId": "b900585e-6ad5-4de6-b1f7-d5930ed7562e",
+              "requestId": "ea9a39c9-ea23-4187-973b-9d47759315be",
+              "scannedAt": "2026-11-30T07:53:43.865734+00:00",
+              "shipmentId": "c079d5ad-31c3-4f2f-a7bd-a79970d5c32f",
+              "stationCode": "SIM-DROP-A1"
+            }
+          ],
+          "custody": [],
+          "parcels": [
+            {
+              "parcelId": "e8a129f4-2a35-4df6-802e-6006ff2b728f",
+              "parcelNumber": 1
+            },
+            {
+              "parcelId": "b900585e-6ad5-4de6-b1f7-d5930ed7562e",
+              "parcelNumber": 2
+            }
+          ],
+          "quoteId": "abf9cfb6-3c5f-4c77-9808-bc94a62253e4",
+          "totalVnd": 53000,
+          "tracking": [],
+          "accountId": "10000000-0000-4000-8000-000000000001",
+          "createdAt": "2026-11-30T07:53:41.201876+00:00",
+          "ownerType": "PERSONAL",
+          "acceptance": null,
+          "facilityId": null,
+          "obligation": {
+            "state": "UNPAID",
+            "quoteId": "abf9cfb6-3c5f-4c77-9808-bc94a62253e4",
+            "amountVnd": 53000,
+            "requestId": "03639df8-30b1-4057-aa1e-86bf34f67e54",
+            "shipmentId": "c079d5ad-31c3-4f2f-a7bd-a79970d5c32f",
+            "obligationId": "3dae8c65-9df3-4eda-a990-907fdce2b49d"
+          },
+          "shipmentId": "c079d5ad-31c3-4f2f-a7bd-a79970d5c32f",
+          "acceptAudits": [],
+          "bookingState": "CONFIRMED",
+          "carrierState": "NOT_ACCEPTED",
+          "parcelEvents": [],
+          "acceptReceipts": [],
+          "organizationId": null,
+          "bookingReceipts": [
+            {
+              "quoteId": "abf9cfb6-3c5f-4c77-9808-bc94a62253e4",
+              "createdAt": "2026-11-30T07:53:41.201876+00:00",
+              "shipmentId": "c079d5ad-31c3-4f2f-a7bd-a79970d5c32f",
+              "operationKey": "2895e632-bcbc-4df7-bb07-b88b507a916a"
+            }
+          ],
+          "draftSnapshotHash": "da6cc50239bf6f7270ab6602f21f979f",
+          "quoteSnapshotHash": "9c06efb509d6cdecd4118550f2a20151",
+          "organizationBookingReceipts": []
+        },
+        "acceptedAfterActualUi": {
+          "quote": {
+            "quoteId": "abf9cfb6-3c5f-4c77-9808-bc94a62253e4",
+            "createdAt": "2026-11-30T07:53:40.973594+00:00",
+            "expiresAt": "2026-11-30T08:08:40.973594+00:00",
+            "consumedBy": "c079d5ad-31c3-4f2f-a7bd-a79970d5c32f"
+          },
+          "scans": [
+            {
+              "scanId": "4af432be-cc34-47db-9be7-6cef3d9857e9",
+              "actorId": "ac88d10b-34aa-4ce1-b39a-ef62186dff59",
+              "parcelId": "e8a129f4-2a35-4df6-802e-6006ff2b728f",
+              "requestId": "0c2de133-2779-469d-9b49-9cab9b727893",
+              "scannedAt": "2026-11-30T07:53:42.469973+00:00",
+              "shipmentId": "c079d5ad-31c3-4f2f-a7bd-a79970d5c32f",
+              "stationCode": "SIM-DROP-A1"
+            },
+            {
+              "scanId": "aad7645d-06e7-4325-aff4-141ea0eaddd2",
+              "actorId": "ac88d10b-34aa-4ce1-b39a-ef62186dff59",
+              "parcelId": "b900585e-6ad5-4de6-b1f7-d5930ed7562e",
+              "requestId": "ea9a39c9-ea23-4187-973b-9d47759315be",
+              "scannedAt": "2026-11-30T07:53:43.865734+00:00",
+              "shipmentId": "c079d5ad-31c3-4f2f-a7bd-a79970d5c32f",
+              "stationCode": "SIM-DROP-A1"
+            }
+          ],
+          "custody": [
+            {
+              "scanId": "4af432be-cc34-47db-9be7-6cef3d9857e9",
+              "actorId": "ac88d10b-34aa-4ce1-b39a-ef62186dff59",
+              "parcelId": "e8a129f4-2a35-4df6-802e-6006ff2b728f",
+              "occurredAt": "2026-11-30T07:53:45.464648+00:00",
+              "shipmentId": "c079d5ad-31c3-4f2f-a7bd-a79970d5c32f",
+              "stationCode": "SIM-DROP-A1",
+              "acceptanceId": "c3a3f8ff-5adf-44e9-9503-49c67c8e8e54"
+            },
+            {
+              "scanId": "aad7645d-06e7-4325-aff4-141ea0eaddd2",
+              "actorId": "ac88d10b-34aa-4ce1-b39a-ef62186dff59",
+              "parcelId": "b900585e-6ad5-4de6-b1f7-d5930ed7562e",
+              "occurredAt": "2026-11-30T07:53:45.464648+00:00",
+              "shipmentId": "c079d5ad-31c3-4f2f-a7bd-a79970d5c32f",
+              "stationCode": "SIM-DROP-A1",
+              "acceptanceId": "c3a3f8ff-5adf-44e9-9503-49c67c8e8e54"
+            }
+          ],
+          "parcels": [
+            {
+              "parcelId": "e8a129f4-2a35-4df6-802e-6006ff2b728f",
+              "parcelNumber": 1
+            },
+            {
+              "parcelId": "b900585e-6ad5-4de6-b1f7-d5930ed7562e",
+              "parcelNumber": 2
+            }
+          ],
+          "quoteId": "abf9cfb6-3c5f-4c77-9808-bc94a62253e4",
+          "totalVnd": 53000,
+          "tracking": [
+            {
+              "actorId": "ac88d10b-34aa-4ce1-b39a-ef62186dff59",
+              "eventId": "6850f025-901c-48b7-9d52-270d02cd8f76",
+              "version": 1,
+              "accountId": "10000000-0000-4000-8000-000000000001",
+              "eventType": "CARRIER_ACCEPTED_AT_STATION",
+              "ownerType": "PERSONAL",
+              "facilityId": null,
+              "occurredAt": "2026-11-30T07:53:45.464648+00:00",
+              "shipmentId": "c079d5ad-31c3-4f2f-a7bd-a79970d5c32f",
+              "stationCode": "SIM-DROP-A1",
+              "organizationId": null,
+              "sourceAcceptanceId": "c3a3f8ff-5adf-44e9-9503-49c67c8e8e54"
+            }
+          ],
+          "accountId": "10000000-0000-4000-8000-000000000001",
+          "createdAt": "2026-11-30T07:53:41.201876+00:00",
+          "ownerType": "PERSONAL",
+          "acceptance": {
+            "actorId": "ac88d10b-34aa-4ce1-b39a-ef62186dff59",
+            "ownerType": "PERSONAL",
+            "requestId": "a713407d-0c58-4131-ba30-80b1a5aff699",
+            "occurredAt": "2026-11-30T07:53:45.464648+00:00",
+            "shipmentId": "c079d5ad-31c3-4f2f-a7bd-a79970d5c32f",
+            "parcelCount": 2,
+            "stationCode": "SIM-DROP-A1",
+            "acceptanceId": "c3a3f8ff-5adf-44e9-9503-49c67c8e8e54",
+            "expectedVersion": 0
+          },
+          "facilityId": null,
+          "obligation": {
+            "state": "UNPAID",
+            "quoteId": "abf9cfb6-3c5f-4c77-9808-bc94a62253e4",
+            "amountVnd": 53000,
+            "requestId": "03639df8-30b1-4057-aa1e-86bf34f67e54",
+            "shipmentId": "c079d5ad-31c3-4f2f-a7bd-a79970d5c32f",
+            "obligationId": "3dae8c65-9df3-4eda-a990-907fdce2b49d"
+          },
+          "shipmentId": "c079d5ad-31c3-4f2f-a7bd-a79970d5c32f",
+          "acceptAudits": [
+            {
+              "actorId": "ac88d10b-34aa-4ce1-b39a-ef62186dff59",
+              "auditId": "49d37f70-8e3e-4f6a-a464-669f1e6bba5a",
+              "targetId": "c3a3f8ff-5adf-44e9-9503-49c67c8e8e54",
+              "requestId": "a713407d-0c58-4131-ba30-80b1a5aff699",
+              "occurredAt": "2026-11-30T07:53:45.464648+00:00",
+              "shipmentId": "c079d5ad-31c3-4f2f-a7bd-a79970d5c32f",
+              "stationCode": "SIM-DROP-A1"
+            }
+          ],
+          "bookingState": "CONFIRMED",
+          "carrierState": "NOT_ACCEPTED",
+          "parcelEvents": [
+            {
+              "eventId": "6850f025-901c-48b7-9d52-270d02cd8f76",
+              "parcelId": "e8a129f4-2a35-4df6-802e-6006ff2b728f",
+              "eventType": "CARRIER_ACCEPTED_AT_STATION",
+              "occurredAt": "2026-11-30T07:53:45.464648+00:00",
+              "shipmentId": "c079d5ad-31c3-4f2f-a7bd-a79970d5c32f"
+            },
+            {
+              "eventId": "6850f025-901c-48b7-9d52-270d02cd8f76",
+              "parcelId": "b900585e-6ad5-4de6-b1f7-d5930ed7562e",
+              "eventType": "CARRIER_ACCEPTED_AT_STATION",
+              "occurredAt": "2026-11-30T07:53:45.464648+00:00",
+              "shipmentId": "c079d5ad-31c3-4f2f-a7bd-a79970d5c32f"
+            }
+          ],
+          "acceptReceipts": [
+            {
+              "actorId": "ac88d10b-34aa-4ce1-b39a-ef62186dff59",
+              "targetId": "c3a3f8ff-5adf-44e9-9503-49c67c8e8e54",
+              "createdAt": "2026-11-30T07:53:45.464648+00:00",
+              "shipmentId": "c079d5ad-31c3-4f2f-a7bd-a79970d5c32f",
+              "stationCode": "SIM-DROP-A1",
+              "operationKey": "7da3be23-b2b9-458c-8675-a0ea05b64180"
+            }
+          ],
+          "organizationId": null,
+          "bookingReceipts": [
+            {
+              "quoteId": "abf9cfb6-3c5f-4c77-9808-bc94a62253e4",
+              "createdAt": "2026-11-30T07:53:41.201876+00:00",
+              "shipmentId": "c079d5ad-31c3-4f2f-a7bd-a79970d5c32f",
+              "operationKey": "2895e632-bcbc-4df7-bb07-b88b507a916a"
+            }
+          ],
+          "draftSnapshotHash": "da6cc50239bf6f7270ab6602f21f979f",
+          "quoteSnapshotHash": "9c06efb509d6cdecd4118550f2a20151",
+          "organizationBookingReceipts": []
+        },
+        "missing": [
+          "No UI HTTP trace export for this exact Personal browser",
+          "No pre-intake saved/decoded PDF from this same Personal journey"
+        ],
+        "verdict": "PARTIAL_EVIDENCE_NOT_REAL_E2E_PASS"
+      }
+    ]
+  },
+  "personalVerdict": "PARTIAL_EVIDENCE; protected Operations trace source agreement pending",
+  "businessVerdict": "REAL_FULL_STACK_E2E_PASS_SCOPED_BUSINESS",
+  "technicalDecision": "PARTIAL; Business scoped REAL E2E PASS; Personal exact PDF/protocol trace missing/source gate",
+  "formalDecision": "PARTIAL_G7; no effective amendment",
+  "privacyChecks": "PASS",
+  "observerUnit": "PASS",
+  "combinedAssertions": {
+    "status": "PASS",
+    "reviewedBaseline": "e5abf20",
+    "originalReviewedAssertions": 65,
+    "combinedAssertions": 69,
+    "allReviewedAssertionsPreserved": true,
+    "operationsSourceUnchanged": true
+  },
+  "operationsOwnedSourceChanged": false,
+  "runtimeProductionChanged": false,
+  "traceHarnessPublished": false,
+  "newPr": false,
+  "observerCorrection": {
+    "provenCause": "Business uses exact IsolatedAdminTestDatabase child; original observer followed parent task_c only",
+    "fixedDiscovery": "Within same exact lifecycle/run/session labelled owned PG18; child owner bound to task_c parent owner; read-only only",
+    "readbackCorrection": "Use actual Business management-list handling projection with exactShipment match, not assume /handling route",
+    "runtimeProductChanged": false,
+    "timeLimitsChanged": false
+  },
+  "businessPassEvidence": {
+    "runId": "6fcb43f3-9689-4b1f-87e4-30d6ae4d322e",
+    "sourceSha": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+    "testHarnessSha": "7f8a302647392103aaa201f183e83168da12ab65",
+    "database": "argopost_admin_uat_4e46c0244b72",
+    "migrationVersion": "49",
+    "fourSameBrowserDbCheckpoints": [
+      "QUOTE_READY",
+      "BOOKED_WAITING",
+      "ACCEPTED",
+      "UI_READBACK"
+    ],
+    "pdfDecodedMatchesExactTwoParcels": true,
+    "oneAtomicAcceptanceAndCorrelatedRefs": true,
+    "unpaidAndImmutableBooking": true,
+    "cleanup": "OWNED_STOPPED"
+  },
+  "next": "Hoang affected-owner disposition7271762115 for Personal Operations trace; resolve NER-C01?03/security; exactPR55CI before integration"
+}

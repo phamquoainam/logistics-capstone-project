@@ -496,5 +496,24 @@
       }
     }
   },
-  "actualIntegratedDevelop": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d"
+  "actualIntegratedDevelop": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+  "newRealE2eAcceptanceTarget": {
+    "decision": "PARTIAL",
+    "business": "REAL_FULL_STACK_E2E_PASS_SCOPED_BUSINESS",
+    "businessRun": "6fcb43f3-9689-4b1f-87e4-30d6ae4d322e",
+    "runtimeSha": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+    "testHarnessSha": "7f8a302647392103aaa201f183e83168da12ab65",
+    "businessEvidence": "evidence/nam-business-same-browser-20261130.json",
+    "personal": "PARTIAL_EVIDENCE_SOURCE_GATE_BLOCKED; original browser PASS, actual ownedDB proof captured",
+    "personalSourceRequest": 7271762115,
+    "operationsFileChanged": false,
+    "formalG7": "PARTIAL / inactive scoped amendment",
+    "pr60Review": "COMMENTED6108611530; bounded NERD01 policy decision only; C01-C03/security/source/writer pending",
+    "pr60Attempt2": "1443PASS/1BIAREVIEW_ACTION_TIMEOUT; distinct from first bootstrapfailure",
+    "pr55CurrentHead": "e5abf20c822e347ed858ab17e9c3bfa05809b764",
+    "pr55Targeted": "2/2PASS + both real worker probes/cleanup + privacy14/14PASS",
+    "pr55ExactCi": "RUNNING at single current-head observation",
+    "priorAggregateEvidencePreserved": true,
+    "noWholeS1Pass": true
+  }
 }

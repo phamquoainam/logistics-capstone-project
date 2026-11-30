@@ -1,0 +1,1985 @@
+{
+  "journey": "BUSINESS_DROP_OFF",
+  "verdict": "REAL_FULL_STACK_E2E_PASS_SCOPED_BUSINESS",
+  "runId": "6fcb43f3-9689-4b1f-87e4-30d6ae4d322e",
+  "environment": "OWNED_LOCAL_REAL_HTTPS_EDGE_PG18",
+  "sourceSha": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+  "frontendBuildSha": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+  "backendBuildSha": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+  "testHarnessSha": "7f8a302647392103aaa201f183e83168da12ab65",
+  "startedAt": "2026-11-30T08:19:43.918838+00:00",
+  "finishedAt": "2026-11-30T08:21:25.053711+00:00",
+  "frontendHash": "eefbc1503e4f9acfdf700d887cc795d1aae0af2e6eb4656ae11566ff150246d4",
+  "backendJarHash": "003247db2dda3935be38d5b44c9d646a95468d58924fd65a25747feb43ac4dc8",
+  "backendClassesHash": "20bc00ea672c31f3f7e08884df21ea2e8f8476ebddce287de1949402b26a448d",
+  "migrationCount": 48,
+  "migrationVersion": "49",
+  "database": "argopost_admin_uat_4e46c0244b72",
+  "browserReport": {
+    "status": "passed",
+    "passed": 1,
+    "failed": 0,
+    "cases": [
+      {
+        "name": "Customer submission through independent review activates real Organization and reconciles Dashboard Work and Audit",
+        "status": "passed",
+        "errors": 0
+      }
+    ]
+  },
+  "browserHttp": [
+    {
+      "actor": "BUSINESS",
+      "method": "POST",
+      "path": "/api/v1/customer-auth/login",
+      "status": 200,
+      "at": "2026-11-30T08:20:11.209Z",
+      "facts": {
+        "expiresAt": "2026-11-30T08:35:11.157452Z",
+        "accountId": "4bcb60e8-ed09-4529-a42e-bdd969e19bcc"
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/customer-auth/me",
+      "status": 200,
+      "at": "2026-11-30T08:20:11.241Z",
+      "facts": {
+        "accountId": "4bcb60e8-ed09-4529-a42e-bdd969e19bcc"
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/customer-auth/me",
+      "status": 200,
+      "at": "2026-11-30T08:20:11.887Z",
+      "facts": {
+        "accountId": "4bcb60e8-ed09-4529-a42e-bdd969e19bcc"
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-applications",
+      "status": 200,
+      "at": "2026-11-30T08:20:11.956Z",
+      "facts": {
+        "items": []
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "POST",
+      "path": "/api/v1/merchant-applications",
+      "status": 201,
+      "at": "2026-11-30T08:20:12.119Z",
+      "operationKey": "af593afb-5857-4725-ae8d-bfccbaada199",
+      "facts": {
+        "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+        "version": 1
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115",
+      "status": 200,
+      "at": "2026-11-30T08:20:12.179Z",
+      "facts": {
+        "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+        "version": 1
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115/requirements",
+      "status": 422,
+      "at": "2026-11-30T08:20:12.244Z",
+      "facts": {
+        "requestId": "26d9c549-ffe1-4b15-a630-46f42855917f"
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "PUT",
+      "path": "/api/v1/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115",
+      "status": 200,
+      "at": "2026-11-30T08:20:12.518Z",
+      "operationKey": "27054857-fb70-456f-ab44-54cda8c5c37b",
+      "facts": {
+        "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+        "version": 2
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115/requirements",
+      "status": 200,
+      "at": "2026-11-30T08:20:12.574Z",
+      "facts": {}
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/customer-auth/me",
+      "status": 200,
+      "at": "2026-11-30T08:20:13.230Z",
+      "facts": {
+        "accountId": "4bcb60e8-ed09-4529-a42e-bdd969e19bcc"
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115",
+      "status": 200,
+      "at": "2026-11-30T08:20:13.476Z",
+      "facts": {
+        "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+        "version": 2
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "PUT",
+      "path": "/api/v1/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115",
+      "status": 200,
+      "at": "2026-11-30T08:20:13.619Z",
+      "operationKey": "6678ea30-f70d-4d3e-a829-18e6a383c0d9",
+      "facts": {
+        "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+        "version": 3
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115",
+      "status": 200,
+      "at": "2026-11-30T08:20:13.674Z",
+      "facts": {
+        "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+        "version": 3
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115/requirements",
+      "status": 200,
+      "at": "2026-11-30T08:20:13.722Z",
+      "facts": {}
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "POST",
+      "path": "/api/v1/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115/evidence",
+      "status": 201,
+      "at": "2026-11-30T08:20:14.432Z",
+      "operationKey": "da63820f-e715-4f6e-b2ea-593700288291",
+      "facts": {
+        "id": "2f690091-c3f9-4aad-91c4-fbd5921ba245",
+        "version": 1
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "PUT",
+      "path": "/api/v1/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115",
+      "status": 200,
+      "at": "2026-11-30T08:20:14.589Z",
+      "operationKey": "15616f70-b7cf-4bc0-ba03-4a809f7fbdd9",
+      "facts": {
+        "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+        "version": 4
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115",
+      "status": 200,
+      "at": "2026-11-30T08:20:14.630Z",
+      "facts": {
+        "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+        "version": 4
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115/requirements",
+      "status": 200,
+      "at": "2026-11-30T08:20:14.690Z",
+      "facts": {}
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115/evidence/2f690091-c3f9-4aad-91c4-fbd5921ba245",
+      "status": 200,
+      "at": "2026-11-30T08:20:14.731Z",
+      "facts": {
+        "id": "2f690091-c3f9-4aad-91c4-fbd5921ba245",
+        "version": 1
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "POST",
+      "path": "/api/v1/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115/evidence",
+      "status": 201,
+      "at": "2026-11-30T08:20:15.488Z",
+      "operationKey": "494f56bc-4f9f-4807-80f4-f5dcaa0425de",
+      "facts": {
+        "id": "dd624a55-554d-4b3d-9e82-9f8ac06d86fe",
+        "version": 1
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "PUT",
+      "path": "/api/v1/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115",
+      "status": 200,
+      "at": "2026-11-30T08:20:15.625Z",
+      "operationKey": "3838e1ce-3372-45f1-928e-1631b4163145",
+      "facts": {
+        "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+        "version": 5
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115",
+      "status": 200,
+      "at": "2026-11-30T08:20:15.667Z",
+      "facts": {
+        "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+        "version": 5
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115/requirements",
+      "status": 200,
+      "at": "2026-11-30T08:20:15.711Z",
+      "facts": {}
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115/evidence/2f690091-c3f9-4aad-91c4-fbd5921ba245",
+      "status": 200,
+      "at": "2026-11-30T08:20:15.752Z",
+      "facts": {
+        "id": "2f690091-c3f9-4aad-91c4-fbd5921ba245",
+        "version": 1
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115/evidence/dd624a55-554d-4b3d-9e82-9f8ac06d86fe",
+      "status": 200,
+      "at": "2026-11-30T08:20:15.793Z",
+      "facts": {
+        "id": "dd624a55-554d-4b3d-9e82-9f8ac06d86fe",
+        "version": 1
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "PUT",
+      "path": "/api/v1/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115",
+      "status": 200,
+      "at": "2026-11-30T08:20:16.046Z",
+      "operationKey": "cbb8ecdd-5cc2-4229-b417-a81c5d8429d4",
+      "facts": {
+        "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+        "version": 6
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "POST",
+      "path": "/api/v1/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115/submit",
+      "status": 200,
+      "at": "2026-11-30T08:20:16.207Z",
+      "operationKey": "59b397e7-9e62-40e1-9c8f-f11c81c0847d",
+      "facts": {
+        "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+        "state": "SUBMITTED",
+        "version": 7
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115",
+      "status": 200,
+      "at": "2026-11-30T08:20:16.270Z",
+      "facts": {
+        "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+        "state": "SUBMITTED",
+        "version": 7
+      }
+    },
+    {
+      "actor": "ADMIN_DECIDER",
+      "method": "GET",
+      "path": "/api/v1/admin/merchant-applications",
+      "status": 200,
+      "at": "2026-11-30T08:20:32.236Z",
+      "facts": {
+        "items": [
+          {
+            "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+            "state": "SUBMITTED",
+            "version": 7
+          }
+        ]
+      }
+    },
+    {
+      "actor": "ADMIN_DECIDER",
+      "method": "GET",
+      "path": "/api/v1/admin/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115",
+      "status": 200,
+      "at": "2026-11-30T08:20:32.387Z",
+      "facts": {
+        "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+        "state": "SUBMITTED",
+        "version": 7
+      }
+    },
+    {
+      "actor": "ADMIN_DECIDER",
+      "method": "GET",
+      "path": "/api/v1/admin/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115/revisions",
+      "status": 200,
+      "at": "2026-11-30T08:20:32.466Z",
+      "facts": {
+        "items": [
+          {}
+        ]
+      }
+    },
+    {
+      "actor": "ADMIN_DECIDER",
+      "method": "POST",
+      "path": "/api/v1/admin/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115/review-assignment",
+      "status": 200,
+      "at": "2026-11-30T08:20:32.787Z",
+      "operationKey": "47914f37-8655-4a27-b6aa-031b0bbf4123",
+      "facts": {
+        "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+        "state": "SUBMITTED",
+        "version": 8
+      }
+    },
+    {
+      "actor": "ADMIN_DECIDER",
+      "method": "GET",
+      "path": "/api/v1/admin/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115",
+      "status": 200,
+      "at": "2026-11-30T08:20:32.871Z",
+      "facts": {
+        "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+        "state": "SUBMITTED",
+        "version": 8
+      }
+    },
+    {
+      "actor": "ADMIN_DECIDER",
+      "method": "GET",
+      "path": "/api/v1/admin/merchant-applications",
+      "status": 200,
+      "at": "2026-11-30T08:20:33.032Z",
+      "facts": {
+        "items": [
+          {
+            "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+            "state": "SUBMITTED",
+            "version": 8
+          }
+        ]
+      }
+    },
+    {
+      "actor": "ADMIN_REVIEWER",
+      "method": "GET",
+      "path": "/api/v1/admin/merchant-applications",
+      "status": 200,
+      "at": "2026-11-30T08:20:49.025Z",
+      "facts": {
+        "items": [
+          {
+            "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+            "state": "SUBMITTED",
+            "version": 8
+          }
+        ]
+      }
+    },
+    {
+      "actor": "ADMIN_REVIEWER",
+      "method": "GET",
+      "path": "/api/v1/admin/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115",
+      "status": 200,
+      "at": "2026-11-30T08:20:49.175Z",
+      "facts": {
+        "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+        "state": "SUBMITTED",
+        "version": 8
+      }
+    },
+    {
+      "actor": "ADMIN_REVIEWER",
+      "method": "GET",
+      "path": "/api/v1/admin/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115/revisions",
+      "status": 200,
+      "at": "2026-11-30T08:20:49.247Z",
+      "facts": {
+        "items": [
+          {}
+        ]
+      }
+    },
+    {
+      "actor": "ADMIN_REVIEWER",
+      "method": "POST",
+      "path": "/api/v1/admin/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115/review",
+      "status": 200,
+      "at": "2026-11-30T08:20:49.459Z",
+      "operationKey": "47a86847-803f-4bc3-89f6-33db80faad39",
+      "facts": {
+        "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+        "version": 9
+      }
+    },
+    {
+      "actor": "ADMIN_REVIEWER",
+      "method": "GET",
+      "path": "/api/v1/admin/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115",
+      "status": 200,
+      "at": "2026-11-30T08:20:49.533Z",
+      "facts": {
+        "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+        "version": 9
+      }
+    },
+    {
+      "actor": "ADMIN_REVIEWER",
+      "method": "GET",
+      "path": "/api/v1/admin/merchant-applications",
+      "status": 200,
+      "at": "2026-11-30T08:20:49.668Z",
+      "facts": {
+        "items": [
+          {
+            "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+            "version": 9
+          }
+        ]
+      }
+    },
+    {
+      "actor": "ADMIN_REVIEWER",
+      "method": "GET",
+      "path": "/api/v1/admin/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115/revisions",
+      "status": 200,
+      "at": "2026-11-30T08:20:49.737Z",
+      "facts": {
+        "items": [
+          {}
+        ]
+      }
+    },
+    {
+      "actor": "ADMIN_REVIEWER",
+      "method": "GET",
+      "path": "/api/v1/admin/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115/review-data",
+      "status": 200,
+      "at": "2026-11-30T08:20:49.899Z",
+      "facts": {}
+    },
+    {
+      "actor": "ADMIN_REVIEWER",
+      "method": "POST",
+      "path": "/api/v1/admin/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115/review",
+      "status": 200,
+      "at": "2026-11-30T08:20:50.178Z",
+      "operationKey": "fce2ae87-cfdd-4e24-bcd8-5f78c3691f22",
+      "facts": {
+        "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+        "version": 10
+      }
+    },
+    {
+      "actor": "ADMIN_REVIEWER",
+      "method": "GET",
+      "path": "/api/v1/admin/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115",
+      "status": 200,
+      "at": "2026-11-30T08:20:50.258Z",
+      "facts": {
+        "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+        "version": 10
+      }
+    },
+    {
+      "actor": "ADMIN_REVIEWER",
+      "method": "GET",
+      "path": "/api/v1/admin/merchant-applications",
+      "status": 200,
+      "at": "2026-11-30T08:20:50.419Z",
+      "facts": {
+        "items": [
+          {
+            "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+            "version": 10
+          }
+        ]
+      }
+    },
+    {
+      "actor": "ADMIN_DECIDER",
+      "method": "GET",
+      "path": "/api/v1/admin/merchant-applications",
+      "status": 200,
+      "at": "2026-11-30T08:21:06.352Z",
+      "facts": {
+        "items": [
+          {
+            "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+            "version": 10
+          }
+        ]
+      }
+    },
+    {
+      "actor": "ADMIN_DECIDER",
+      "method": "GET",
+      "path": "/api/v1/admin/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115",
+      "status": 200,
+      "at": "2026-11-30T08:21:06.498Z",
+      "facts": {
+        "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+        "version": 10
+      }
+    },
+    {
+      "actor": "ADMIN_DECIDER",
+      "method": "GET",
+      "path": "/api/v1/admin/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115/revisions",
+      "status": 200,
+      "at": "2026-11-30T08:21:06.571Z",
+      "facts": {
+        "items": [
+          {}
+        ]
+      }
+    },
+    {
+      "actor": "ADMIN_DECIDER",
+      "method": "POST",
+      "path": "/api/v1/admin/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115/approval",
+      "status": 200,
+      "at": "2026-11-30T08:21:07.366Z",
+      "operationKey": "5597aeb1-27ec-4610-a8a0-4dc4beef7acd",
+      "facts": {
+        "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+        "state": "APPROVED",
+        "version": 11
+      }
+    },
+    {
+      "actor": "ADMIN_DECIDER",
+      "method": "GET",
+      "path": "/api/v1/admin/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115",
+      "status": 200,
+      "at": "2026-11-30T08:21:07.438Z",
+      "facts": {
+        "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+        "state": "APPROVED",
+        "version": 11
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/customer-auth/me",
+      "status": 200,
+      "at": "2026-11-30T08:21:07.809Z",
+      "facts": {
+        "accountId": "4bcb60e8-ed09-4529-a42e-bdd969e19bcc"
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-applications/7a860b03-5206-4ffa-8a54-e932bc297115",
+      "status": 200,
+      "at": "2026-11-30T08:21:07.858Z",
+      "facts": {
+        "id": "7a860b03-5206-4ffa-8a54-e932bc297115",
+        "state": "APPROVED",
+        "version": 11
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/customer-auth/me",
+      "status": 200,
+      "at": "2026-11-30T08:21:08.212Z",
+      "facts": {
+        "accountId": "4bcb60e8-ed09-4529-a42e-bdd969e19bcc"
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "POST",
+      "path": "/api/v1/merchant-organizations/9aa1db02-7e0f-4f28-9250-88a6048ee866/shipment-preparations",
+      "status": 201,
+      "at": "2026-11-30T08:21:08.795Z",
+      "operationKey": "4b8b00a8-df89-4b27-9552-dc01b75dfa0d",
+      "facts": {
+        "id": "fa324975-11e7-4c8b-b9ae-9663212bb494",
+        "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+        "facilityId": null,
+        "creatorAccountId": "4bcb60e8-ed09-4529-a42e-bdd969e19bcc",
+        "version": 1,
+        "createdAt": "2026-11-30T08:21:08.755173Z"
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-organizations/9aa1db02-7e0f-4f28-9250-88a6048ee866/shipment-preparations/fa324975-11e7-4c8b-b9ae-9663212bb494",
+      "status": 200,
+      "at": "2026-11-30T08:21:08.880Z",
+      "facts": {
+        "id": "fa324975-11e7-4c8b-b9ae-9663212bb494",
+        "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+        "facilityId": null,
+        "creatorAccountId": "4bcb60e8-ed09-4529-a42e-bdd969e19bcc",
+        "version": 1,
+        "createdAt": "2026-11-30T08:21:08.755173Z"
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "POST",
+      "path": "/api/v1/merchant-organizations/9aa1db02-7e0f-4f28-9250-88a6048ee866/shipment-preparations/fa324975-11e7-4c8b-b9ae-9663212bb494/quotes",
+      "status": 201,
+      "at": "2026-11-30T08:21:09.249Z",
+      "operationKey": "55b5712a-9752-4b0c-82b6-ecb2a470b061",
+      "facts": {
+        "quote": {
+          "id": "99a1ee72-d793-452b-818f-e20830349e27",
+          "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+          "facilityId": null,
+          "creatorAccountId": "4bcb60e8-ed09-4529-a42e-bdd969e19bcc",
+          "preparationId": "fa324975-11e7-4c8b-b9ae-9663212bb494",
+          "route": {
+            "originCode": "SIM-A1",
+            "destinationCode": "SIM-A2",
+            "dropOffCode": "SIM-DROP-A1"
+          },
+          "parcels": [
+            {},
+            {}
+          ],
+          "totalVnd": 50000,
+          "createdAt": "2026-11-30T08:21:09.191142Z",
+          "expiresAt": "2026-11-30T08:36:09.191142Z"
+        }
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "POST",
+      "path": "/api/v1/merchant-organizations/9aa1db02-7e0f-4f28-9250-88a6048ee866/shipment-preparations/fa324975-11e7-4c8b-b9ae-9663212bb494/bookings",
+      "status": 201,
+      "at": "2026-11-30T08:21:10.026Z",
+      "operationKey": "0ba690b0-37b1-4e90-8b07-c5958c72b24c",
+      "facts": {
+        "obligation": {
+          "id": "5a5d96b7-4a3d-437a-9cd7-c945cb3b5c7f",
+          "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+          "facilityId": null,
+          "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+          "quoteId": "99a1ee72-d793-452b-818f-e20830349e27",
+          "amountVnd": 50000,
+          "state": "UNPAID",
+          "createdAt": "2026-11-30T08:21:09.987701Z"
+        },
+        "shipment": {
+          "id": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+          "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+          "facilityId": null,
+          "creatorAccountId": "4bcb60e8-ed09-4529-a42e-bdd969e19bcc",
+          "preparationId": "fa324975-11e7-4c8b-b9ae-9663212bb494",
+          "bookingState": "CONFIRMED",
+          "carrierState": "NOT_ACCEPTED",
+          "quote": {
+            "id": "99a1ee72-d793-452b-818f-e20830349e27",
+            "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+            "facilityId": null,
+            "creatorAccountId": "4bcb60e8-ed09-4529-a42e-bdd969e19bcc",
+            "preparationId": "fa324975-11e7-4c8b-b9ae-9663212bb494",
+            "route": {
+              "originCode": "SIM-A1",
+              "destinationCode": "SIM-A2",
+              "dropOffCode": "SIM-DROP-A1"
+            },
+            "parcels": [
+              {},
+              {}
+            ],
+            "totalVnd": 50000,
+            "createdAt": "2026-11-30T08:21:09.191142Z",
+            "expiresAt": "2026-11-30T08:36:09.191142Z"
+          },
+          "totalVnd": 50000,
+          "createdAt": "2026-11-30T08:21:09.965044Z",
+          "parcels": [
+            {
+              "id": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+              "parcelNumber": 1
+            },
+            {
+              "id": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+              "parcelNumber": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-organizations/9aa1db02-7e0f-4f28-9250-88a6048ee866/shipments/f3dcf57f-1926-4122-8daf-c196ca17b5be",
+      "status": 200,
+      "at": "2026-11-30T08:21:10.114Z",
+      "facts": {
+        "obligation": {
+          "id": "5a5d96b7-4a3d-437a-9cd7-c945cb3b5c7f",
+          "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+          "facilityId": null,
+          "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+          "quoteId": "99a1ee72-d793-452b-818f-e20830349e27",
+          "amountVnd": 50000,
+          "state": "UNPAID",
+          "createdAt": "2026-11-30T08:21:09.987701Z"
+        },
+        "shipment": {
+          "id": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+          "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+          "facilityId": null,
+          "creatorAccountId": "4bcb60e8-ed09-4529-a42e-bdd969e19bcc",
+          "preparationId": "fa324975-11e7-4c8b-b9ae-9663212bb494",
+          "bookingState": "CONFIRMED",
+          "carrierState": "NOT_ACCEPTED",
+          "quote": {
+            "id": "99a1ee72-d793-452b-818f-e20830349e27",
+            "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+            "facilityId": null,
+            "creatorAccountId": "4bcb60e8-ed09-4529-a42e-bdd969e19bcc",
+            "preparationId": "fa324975-11e7-4c8b-b9ae-9663212bb494",
+            "route": {
+              "originCode": "SIM-A1",
+              "destinationCode": "SIM-A2",
+              "dropOffCode": "SIM-DROP-A1"
+            },
+            "parcels": [
+              {},
+              {}
+            ],
+            "totalVnd": 50000,
+            "createdAt": "2026-11-30T08:21:09.191142Z",
+            "expiresAt": "2026-11-30T08:36:09.191142Z"
+          },
+          "totalVnd": 50000,
+          "createdAt": "2026-11-30T08:21:09.965044Z",
+          "parcels": [
+            {
+              "id": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+              "parcelNumber": 1
+            },
+            {
+              "id": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+              "parcelNumber": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-organizations/9aa1db02-7e0f-4f28-9250-88a6048ee866/shipment-preparations/fa324975-11e7-4c8b-b9ae-9663212bb494",
+      "status": 200,
+      "at": "2026-11-30T08:21:10.200Z",
+      "facts": {
+        "id": "fa324975-11e7-4c8b-b9ae-9663212bb494",
+        "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+        "facilityId": null,
+        "creatorAccountId": "4bcb60e8-ed09-4529-a42e-bdd969e19bcc",
+        "version": 2,
+        "createdAt": "2026-11-30T08:21:08.755173Z"
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-organizations/9aa1db02-7e0f-4f28-9250-88a6048ee866/shipments",
+      "status": 200,
+      "at": "2026-11-30T08:21:10.299Z",
+      "facts": {
+        "items": [
+          {
+            "handling": {
+              "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+              "state": "WAITING_FOR_HANDOVER",
+              "version": 0,
+              "parcels": [
+                {
+                  "parcelId": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+                  "parcelNumber": 1,
+                  "barcode": "AP-P-437a97a5000f449a83997f80d5dd01f8",
+                  "state": "NOT_ACCEPTED"
+                },
+                {
+                  "parcelId": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+                  "parcelNumber": 2,
+                  "barcode": "AP-P-ea208b4170c346a8a55a1d69ba1b5f2f",
+                  "state": "NOT_ACCEPTED"
+                }
+              ],
+              "events": []
+            }
+          }
+        ]
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-organizations/9aa1db02-7e0f-4f28-9250-88a6048ee866/shipments/f3dcf57f-1926-4122-8daf-c196ca17b5be/assignment",
+      "status": 200,
+      "at": "2026-11-30T08:21:10.408Z",
+      "facts": {
+        "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+        "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+        "version": 0
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-organizations/9aa1db02-7e0f-4f28-9250-88a6048ee866/shipments/f3dcf57f-1926-4122-8daf-c196ca17b5be/labels",
+      "status": 200,
+      "at": "2026-11-30T08:21:11.000Z"
+    },
+    {
+      "actor": "OPS",
+      "method": "POST",
+      "path": "/api/v1/ops-auth/login",
+      "status": 200,
+      "at": "2026-11-30T08:21:12.830Z",
+      "facts": {
+        "expiresAt": "2026-11-30T08:36:12.786516Z",
+        "accountId": "ca530e1a-2363-4780-9f40-e7f739f16a86"
+      }
+    },
+    {
+      "actor": "OPS",
+      "method": "GET",
+      "path": "/api/v1/ops-auth/me",
+      "status": 200,
+      "at": "2026-11-30T08:21:12.866Z",
+      "facts": {
+        "accountId": "ca530e1a-2363-4780-9f40-e7f739f16a86"
+      }
+    },
+    {
+      "actor": "OPS",
+      "method": "GET",
+      "path": "/api/v1/ops/sites",
+      "status": 200,
+      "at": "2026-11-30T08:21:12.930Z",
+      "facts": {}
+    },
+    {
+      "actor": "OPS",
+      "method": "GET",
+      "path": "/api/v1/ops/sites/1180a7d3-04e6-4f99-aa14-c2e1222ecf1b/parcels/AP-P-437a97a5000f449a83997f80d5dd01f8",
+      "status": 200,
+      "at": "2026-11-30T08:21:13.591Z",
+      "facts": {
+        "scans": [],
+        "cargo": {
+          "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+          "ownerType": "BUSINESS",
+          "accountId": null,
+          "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+          "facilityId": null,
+          "quoteId": "99a1ee72-d793-452b-818f-e20830349e27",
+          "totalVnd": 50000,
+          "createdAt": "2026-11-30T08:21:09.965044Z",
+          "route": {
+            "originCode": "SIM-A1",
+            "destinationCode": "SIM-A2",
+            "dropOffCode": "SIM-DROP-A1"
+          },
+          "parcels": [
+            {
+              "id": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+              "parcelNumber": 1
+            },
+            {
+              "id": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+              "parcelNumber": 2
+            }
+          ],
+          "handling": {
+            "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+            "state": "WAITING_FOR_HANDOVER",
+            "version": 0,
+            "parcels": [
+              {
+                "parcelId": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+                "parcelNumber": 1,
+                "barcode": "AP-P-437a97a5000f449a83997f80d5dd01f8",
+                "state": "NOT_ACCEPTED"
+              },
+              {
+                "parcelId": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+                "parcelNumber": 2,
+                "barcode": "AP-P-ea208b4170c346a8a55a1d69ba1b5f2f",
+                "state": "NOT_ACCEPTED"
+              }
+            ],
+            "events": []
+          }
+        }
+      }
+    },
+    {
+      "actor": "OPS",
+      "method": "POST",
+      "path": "/api/v1/ops/sites/1180a7d3-04e6-4f99-aa14-c2e1222ecf1b/scans",
+      "status": 200,
+      "at": "2026-11-30T08:21:14.620Z",
+      "operationKey": "cf0251b9-cd29-41dc-9eeb-da97b59283e2",
+      "facts": {
+        "id": "7a890341-eee8-48da-ac3b-a2cca8596f2b",
+        "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+        "parcelId": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+        "barcode": "AP-P-437a97a5000f449a83997f80d5dd01f8",
+        "stationCode": "SIM-DROP-A1",
+        "scannedAt": "2026-11-30T08:21:14.484665Z"
+      }
+    },
+    {
+      "actor": "OPS",
+      "method": "GET",
+      "path": "/api/v1/ops/sites/1180a7d3-04e6-4f99-aa14-c2e1222ecf1b/shipments/f3dcf57f-1926-4122-8daf-c196ca17b5be",
+      "status": 200,
+      "at": "2026-11-30T08:21:14.758Z",
+      "facts": {
+        "scans": [
+          {
+            "id": "7a890341-eee8-48da-ac3b-a2cca8596f2b",
+            "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+            "parcelId": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+            "barcode": "AP-P-437a97a5000f449a83997f80d5dd01f8",
+            "stationCode": "SIM-DROP-A1",
+            "scannedAt": "2026-11-30T08:21:14.484665Z"
+          }
+        ],
+        "cargo": {
+          "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+          "ownerType": "BUSINESS",
+          "accountId": null,
+          "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+          "facilityId": null,
+          "quoteId": "99a1ee72-d793-452b-818f-e20830349e27",
+          "totalVnd": 50000,
+          "createdAt": "2026-11-30T08:21:09.965044Z",
+          "route": {
+            "originCode": "SIM-A1",
+            "destinationCode": "SIM-A2",
+            "dropOffCode": "SIM-DROP-A1"
+          },
+          "parcels": [
+            {
+              "id": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+              "parcelNumber": 1
+            },
+            {
+              "id": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+              "parcelNumber": 2
+            }
+          ],
+          "handling": {
+            "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+            "state": "WAITING_FOR_HANDOVER",
+            "version": 0,
+            "parcels": [
+              {
+                "parcelId": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+                "parcelNumber": 1,
+                "barcode": "AP-P-437a97a5000f449a83997f80d5dd01f8",
+                "state": "NOT_ACCEPTED"
+              },
+              {
+                "parcelId": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+                "parcelNumber": 2,
+                "barcode": "AP-P-ea208b4170c346a8a55a1d69ba1b5f2f",
+                "state": "NOT_ACCEPTED"
+              }
+            ],
+            "events": []
+          }
+        }
+      }
+    },
+    {
+      "actor": "OPS",
+      "method": "GET",
+      "path": "/api/v1/ops/sites/1180a7d3-04e6-4f99-aa14-c2e1222ecf1b/parcels/AP-P-ea208b4170c346a8a55a1d69ba1b5f2f",
+      "status": 200,
+      "at": "2026-11-30T08:21:15.342Z",
+      "facts": {
+        "scans": [
+          {
+            "id": "7a890341-eee8-48da-ac3b-a2cca8596f2b",
+            "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+            "parcelId": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+            "barcode": "AP-P-437a97a5000f449a83997f80d5dd01f8",
+            "stationCode": "SIM-DROP-A1",
+            "scannedAt": "2026-11-30T08:21:14.484665Z"
+          }
+        ],
+        "cargo": {
+          "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+          "ownerType": "BUSINESS",
+          "accountId": null,
+          "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+          "facilityId": null,
+          "quoteId": "99a1ee72-d793-452b-818f-e20830349e27",
+          "totalVnd": 50000,
+          "createdAt": "2026-11-30T08:21:09.965044Z",
+          "route": {
+            "originCode": "SIM-A1",
+            "destinationCode": "SIM-A2",
+            "dropOffCode": "SIM-DROP-A1"
+          },
+          "parcels": [
+            {
+              "id": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+              "parcelNumber": 1
+            },
+            {
+              "id": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+              "parcelNumber": 2
+            }
+          ],
+          "handling": {
+            "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+            "state": "WAITING_FOR_HANDOVER",
+            "version": 0,
+            "parcels": [
+              {
+                "parcelId": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+                "parcelNumber": 1,
+                "barcode": "AP-P-437a97a5000f449a83997f80d5dd01f8",
+                "state": "NOT_ACCEPTED"
+              },
+              {
+                "parcelId": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+                "parcelNumber": 2,
+                "barcode": "AP-P-ea208b4170c346a8a55a1d69ba1b5f2f",
+                "state": "NOT_ACCEPTED"
+              }
+            ],
+            "events": []
+          }
+        }
+      }
+    },
+    {
+      "actor": "OPS",
+      "method": "POST",
+      "path": "/api/v1/ops/sites/1180a7d3-04e6-4f99-aa14-c2e1222ecf1b/scans",
+      "status": 200,
+      "at": "2026-11-30T08:21:16.326Z",
+      "operationKey": "bef35bdb-2edb-4cbd-9ba9-bef37eb06f9e",
+      "facts": {
+        "id": "fc9386d5-c016-4932-8dab-982551554646",
+        "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+        "parcelId": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+        "barcode": "AP-P-ea208b4170c346a8a55a1d69ba1b5f2f",
+        "stationCode": "SIM-DROP-A1",
+        "scannedAt": "2026-11-30T08:21:16.182621Z"
+      }
+    },
+    {
+      "actor": "OPS",
+      "method": "GET",
+      "path": "/api/v1/ops/sites/1180a7d3-04e6-4f99-aa14-c2e1222ecf1b/shipments/f3dcf57f-1926-4122-8daf-c196ca17b5be",
+      "status": 200,
+      "at": "2026-11-30T08:21:16.468Z",
+      "facts": {
+        "scans": [
+          {
+            "id": "7a890341-eee8-48da-ac3b-a2cca8596f2b",
+            "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+            "parcelId": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+            "barcode": "AP-P-437a97a5000f449a83997f80d5dd01f8",
+            "stationCode": "SIM-DROP-A1",
+            "scannedAt": "2026-11-30T08:21:14.484665Z"
+          },
+          {
+            "id": "fc9386d5-c016-4932-8dab-982551554646",
+            "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+            "parcelId": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+            "barcode": "AP-P-ea208b4170c346a8a55a1d69ba1b5f2f",
+            "stationCode": "SIM-DROP-A1",
+            "scannedAt": "2026-11-30T08:21:16.182621Z"
+          }
+        ],
+        "cargo": {
+          "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+          "ownerType": "BUSINESS",
+          "accountId": null,
+          "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+          "facilityId": null,
+          "quoteId": "99a1ee72-d793-452b-818f-e20830349e27",
+          "totalVnd": 50000,
+          "createdAt": "2026-11-30T08:21:09.965044Z",
+          "route": {
+            "originCode": "SIM-A1",
+            "destinationCode": "SIM-A2",
+            "dropOffCode": "SIM-DROP-A1"
+          },
+          "parcels": [
+            {
+              "id": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+              "parcelNumber": 1
+            },
+            {
+              "id": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+              "parcelNumber": 2
+            }
+          ],
+          "handling": {
+            "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+            "state": "WAITING_FOR_HANDOVER",
+            "version": 0,
+            "parcels": [
+              {
+                "parcelId": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+                "parcelNumber": 1,
+                "barcode": "AP-P-437a97a5000f449a83997f80d5dd01f8",
+                "state": "NOT_ACCEPTED"
+              },
+              {
+                "parcelId": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+                "parcelNumber": 2,
+                "barcode": "AP-P-ea208b4170c346a8a55a1d69ba1b5f2f",
+                "state": "NOT_ACCEPTED"
+              }
+            ],
+            "events": []
+          }
+        }
+      }
+    },
+    {
+      "actor": "OPS",
+      "method": "POST",
+      "path": "/api/v1/ops/sites/1180a7d3-04e6-4f99-aa14-c2e1222ecf1b/shipments/f3dcf57f-1926-4122-8daf-c196ca17b5be/acceptance",
+      "status": 200,
+      "at": "2026-11-30T08:21:18.428Z",
+      "operationKey": "6643bd16-dd73-4e52-82ff-c0d61fa8d96a",
+      "facts": {
+        "scans": [
+          {
+            "id": "7a890341-eee8-48da-ac3b-a2cca8596f2b",
+            "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+            "parcelId": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+            "barcode": "AP-P-437a97a5000f449a83997f80d5dd01f8",
+            "stationCode": "SIM-DROP-A1",
+            "scannedAt": "2026-11-30T08:21:14.484665Z"
+          },
+          {
+            "id": "fc9386d5-c016-4932-8dab-982551554646",
+            "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+            "parcelId": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+            "barcode": "AP-P-ea208b4170c346a8a55a1d69ba1b5f2f",
+            "stationCode": "SIM-DROP-A1",
+            "scannedAt": "2026-11-30T08:21:16.182621Z"
+          }
+        ],
+        "cargo": {
+          "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+          "ownerType": "BUSINESS",
+          "accountId": null,
+          "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+          "facilityId": null,
+          "quoteId": "99a1ee72-d793-452b-818f-e20830349e27",
+          "totalVnd": 50000,
+          "createdAt": "2026-11-30T08:21:09.965044Z",
+          "route": {
+            "originCode": "SIM-A1",
+            "destinationCode": "SIM-A2",
+            "dropOffCode": "SIM-DROP-A1"
+          },
+          "parcels": [
+            {
+              "id": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+              "parcelNumber": 1
+            },
+            {
+              "id": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+              "parcelNumber": 2
+            }
+          ],
+          "handling": {
+            "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+            "state": "AT_STATION",
+            "version": 1,
+            "parcels": [
+              {
+                "parcelId": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+                "parcelNumber": 1,
+                "barcode": "AP-P-437a97a5000f449a83997f80d5dd01f8",
+                "state": "AT_STATION"
+              },
+              {
+                "parcelId": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+                "parcelNumber": 2,
+                "barcode": "AP-P-ea208b4170c346a8a55a1d69ba1b5f2f",
+                "state": "AT_STATION"
+              }
+            ],
+            "events": [
+              {
+                "id": "1d358179-b8cd-4b79-81f1-67f3ba86027a",
+                "type": "CARRIER_ACCEPTED_AT_STATION",
+                "stationCode": "SIM-DROP-A1",
+                "occurredAt": "2026-11-30T08:21:17.286400Z"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "actor": "OPS",
+      "method": "GET",
+      "path": "/api/v1/ops/sites/1180a7d3-04e6-4f99-aa14-c2e1222ecf1b/receipts/6643bd16-dd73-4e52-82ff-c0d61fa8d96a",
+      "status": 200,
+      "at": "2026-11-30T08:21:19.155Z",
+      "facts": {
+        "operation": "ACCEPT",
+        "targetId": "93467a78-7799-4e6e-a183-c174dee121f5",
+        "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+        "outcome": "COMMITTED"
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/customer-auth/me",
+      "status": 200,
+      "at": "2026-11-30T08:21:19.445Z",
+      "facts": {
+        "accountId": "4bcb60e8-ed09-4529-a42e-bdd969e19bcc"
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-organizations/9aa1db02-7e0f-4f28-9250-88a6048ee866/shipments/f3dcf57f-1926-4122-8daf-c196ca17b5be",
+      "status": 200,
+      "at": "2026-11-30T08:21:19.659Z",
+      "facts": {
+        "obligation": {
+          "id": "5a5d96b7-4a3d-437a-9cd7-c945cb3b5c7f",
+          "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+          "facilityId": null,
+          "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+          "quoteId": "99a1ee72-d793-452b-818f-e20830349e27",
+          "amountVnd": 50000,
+          "state": "UNPAID",
+          "createdAt": "2026-11-30T08:21:09.987701Z"
+        },
+        "shipment": {
+          "id": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+          "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+          "facilityId": null,
+          "creatorAccountId": "4bcb60e8-ed09-4529-a42e-bdd969e19bcc",
+          "preparationId": "fa324975-11e7-4c8b-b9ae-9663212bb494",
+          "bookingState": "CONFIRMED",
+          "carrierState": "NOT_ACCEPTED",
+          "quote": {
+            "id": "99a1ee72-d793-452b-818f-e20830349e27",
+            "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+            "facilityId": null,
+            "creatorAccountId": "4bcb60e8-ed09-4529-a42e-bdd969e19bcc",
+            "preparationId": "fa324975-11e7-4c8b-b9ae-9663212bb494",
+            "route": {
+              "originCode": "SIM-A1",
+              "destinationCode": "SIM-A2",
+              "dropOffCode": "SIM-DROP-A1"
+            },
+            "parcels": [
+              {},
+              {}
+            ],
+            "totalVnd": 50000,
+            "createdAt": "2026-11-30T08:21:09.191142Z",
+            "expiresAt": "2026-11-30T08:36:09.191142Z"
+          },
+          "totalVnd": 50000,
+          "createdAt": "2026-11-30T08:21:09.965044Z",
+          "parcels": [
+            {
+              "id": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+              "parcelNumber": 1
+            },
+            {
+              "id": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+              "parcelNumber": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-organizations/9aa1db02-7e0f-4f28-9250-88a6048ee866/shipment-preparations/fa324975-11e7-4c8b-b9ae-9663212bb494",
+      "status": 200,
+      "at": "2026-11-30T08:21:19.726Z",
+      "facts": {
+        "id": "fa324975-11e7-4c8b-b9ae-9663212bb494",
+        "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+        "facilityId": null,
+        "creatorAccountId": "4bcb60e8-ed09-4529-a42e-bdd969e19bcc",
+        "version": 2,
+        "createdAt": "2026-11-30T08:21:08.755173Z"
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-organizations/9aa1db02-7e0f-4f28-9250-88a6048ee866/shipments",
+      "status": 200,
+      "at": "2026-11-30T08:21:19.806Z",
+      "facts": {
+        "items": [
+          {
+            "handling": {
+              "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+              "state": "AT_STATION",
+              "version": 1,
+              "parcels": [
+                {
+                  "parcelId": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+                  "parcelNumber": 1,
+                  "barcode": "AP-P-437a97a5000f449a83997f80d5dd01f8",
+                  "state": "AT_STATION"
+                },
+                {
+                  "parcelId": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+                  "parcelNumber": 2,
+                  "barcode": "AP-P-ea208b4170c346a8a55a1d69ba1b5f2f",
+                  "state": "AT_STATION"
+                }
+              ],
+              "events": [
+                {
+                  "id": "1d358179-b8cd-4b79-81f1-67f3ba86027a",
+                  "type": "CARRIER_ACCEPTED_AT_STATION",
+                  "stationCode": "SIM-DROP-A1",
+                  "occurredAt": "2026-11-30T08:21:17.286400Z"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "actor": "BUSINESS",
+      "method": "GET",
+      "path": "/api/v1/merchant-organizations/9aa1db02-7e0f-4f28-9250-88a6048ee866/shipments/f3dcf57f-1926-4122-8daf-c196ca17b5be/assignment",
+      "status": 200,
+      "at": "2026-11-30T08:21:19.886Z",
+      "facts": {
+        "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+        "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+        "version": 0
+      }
+    }
+  ],
+  "browserCheckpoints": [
+    {
+      "sequence": 1,
+      "phase": "QUOTE_READY",
+      "data": {
+        "quoteId": "99a1ee72-d793-452b-818f-e20830349e27"
+      }
+    },
+    {
+      "sequence": 2,
+      "phase": "BOOKED_WAITING",
+      "data": {
+        "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+        "parcelIds": [
+          "437a97a5-000f-449a-8399-7f80d5dd01f8",
+          "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f"
+        ]
+      }
+    },
+    {
+      "sequence": 3,
+      "phase": "ACCEPTED",
+      "data": {
+        "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+        "parcelIds": [
+          "437a97a5-000f-449a-8399-7f80d5dd01f8",
+          "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f"
+        ],
+        "operationKey": "6643bd16-dd73-4e52-82ff-c0d61fa8d96a"
+      }
+    },
+    {
+      "sequence": 4,
+      "phase": "UI_READBACK",
+      "data": {
+        "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+        "parcelIds": [
+          "437a97a5-000f-449a-8399-7f80d5dd01f8",
+          "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f"
+        ],
+        "handlingState": "AT_STATION",
+        "trackingEventIds": [
+          "1d358179-b8cd-4b79-81f1-67f3ba86027a"
+        ]
+      }
+    }
+  ],
+  "dbCheckpoints": [
+    {
+      "sequence": 1,
+      "phase": "QUOTE_READY",
+      "database": "argopost_admin_uat_4e46c0244b72",
+      "snapshot": {
+        "quotes": [
+          {
+            "quoteId": "99a1ee72-d793-452b-818f-e20830349e27",
+            "totalVnd": 50000,
+            "accountId": null,
+            "createdAt": "2026-11-30T08:21:09.191142+00:00",
+            "expiresAt": "2026-11-30T08:36:09.191142+00:00",
+            "ownerType": "BUSINESS",
+            "consumedBy": null,
+            "facilityId": null,
+            "dropOffCode": "SIM-DROP-A1",
+            "tariffVersion": "ARGO-ROAD-TARIFF-1",
+            "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866"
+          }
+        ],
+        "database": "argopost_admin_uat_4e46c0244b72",
+        "shipments": [],
+        "capturedAt": "2026-11-30T08:21:09.7549+00:00",
+        "serverVersion": "18.6 (Debian 18.6-1.pgdg12+2)",
+        "migrationCount": 48,
+        "migrationVersion": "49"
+      }
+    },
+    {
+      "sequence": 2,
+      "phase": "BOOKED_WAITING",
+      "database": "argopost_admin_uat_4e46c0244b72",
+      "snapshot": {
+        "quotes": [
+          {
+            "quoteId": "99a1ee72-d793-452b-818f-e20830349e27",
+            "totalVnd": 50000,
+            "accountId": null,
+            "createdAt": "2026-11-30T08:21:09.191142+00:00",
+            "expiresAt": "2026-11-30T08:36:09.191142+00:00",
+            "ownerType": "BUSINESS",
+            "consumedBy": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+            "facilityId": null,
+            "dropOffCode": "SIM-DROP-A1",
+            "tariffVersion": "ARGO-ROAD-TARIFF-1",
+            "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866"
+          }
+        ],
+        "database": "argopost_admin_uat_4e46c0244b72",
+        "shipments": [
+          {
+            "quote": {
+              "quoteId": "99a1ee72-d793-452b-818f-e20830349e27",
+              "createdAt": "2026-11-30T08:21:09.191142+00:00",
+              "expiresAt": "2026-11-30T08:36:09.191142+00:00",
+              "consumedBy": "f3dcf57f-1926-4122-8daf-c196ca17b5be"
+            },
+            "scans": [],
+            "custody": [],
+            "parcels": [
+              {
+                "parcelId": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+                "parcelNumber": 1
+              },
+              {
+                "parcelId": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+                "parcelNumber": 2
+              }
+            ],
+            "quoteId": "99a1ee72-d793-452b-818f-e20830349e27",
+            "totalVnd": 50000,
+            "tracking": [],
+            "accountId": null,
+            "createdAt": "2026-11-30T08:21:09.965044+00:00",
+            "ownerType": "BUSINESS",
+            "acceptance": null,
+            "facilityId": null,
+            "obligation": {
+              "state": "UNPAID",
+              "quoteId": "99a1ee72-d793-452b-818f-e20830349e27",
+              "amountVnd": 50000,
+              "requestId": "c648b815-fd95-4e31-9efe-2ef107aec4d2",
+              "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+              "obligationId": "5a5d96b7-4a3d-437a-9cd7-c945cb3b5c7f"
+            },
+            "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+            "acceptAudits": [],
+            "bookingState": "CONFIRMED",
+            "carrierState": "NOT_ACCEPTED",
+            "parcelEvents": [],
+            "acceptReceipts": [],
+            "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+            "bookingReceipts": [],
+            "draftSnapshotHash": "9e4188c5a2c7c63e2aa35f90f0596b7d",
+            "quoteSnapshotHash": "8b31433b906e53ff1b64b8915d07a2c1",
+            "organizationBookingReceipts": [
+              {
+                "actorId": "4bcb60e8-ed09-4529-a42e-bdd969e19bcc",
+                "quoteId": "99a1ee72-d793-452b-818f-e20830349e27",
+                "createdAt": "2026-11-30T08:21:09.965044+00:00",
+                "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+                "operationKey": "0ba690b0-37b1-4e90-8b07-c5958c72b24c"
+              }
+            ]
+          }
+        ],
+        "capturedAt": "2026-11-30T08:21:10.38733+00:00",
+        "serverVersion": "18.6 (Debian 18.6-1.pgdg12+2)",
+        "migrationCount": 48,
+        "migrationVersion": "49"
+      }
+    },
+    {
+      "sequence": 3,
+      "phase": "ACCEPTED",
+      "database": "argopost_admin_uat_4e46c0244b72",
+      "snapshot": {
+        "quotes": [
+          {
+            "quoteId": "99a1ee72-d793-452b-818f-e20830349e27",
+            "totalVnd": 50000,
+            "accountId": null,
+            "createdAt": "2026-11-30T08:21:09.191142+00:00",
+            "expiresAt": "2026-11-30T08:36:09.191142+00:00",
+            "ownerType": "BUSINESS",
+            "consumedBy": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+            "facilityId": null,
+            "dropOffCode": "SIM-DROP-A1",
+            "tariffVersion": "ARGO-ROAD-TARIFF-1",
+            "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866"
+          }
+        ],
+        "database": "argopost_admin_uat_4e46c0244b72",
+        "shipments": [
+          {
+            "quote": {
+              "quoteId": "99a1ee72-d793-452b-818f-e20830349e27",
+              "createdAt": "2026-11-30T08:21:09.191142+00:00",
+              "expiresAt": "2026-11-30T08:36:09.191142+00:00",
+              "consumedBy": "f3dcf57f-1926-4122-8daf-c196ca17b5be"
+            },
+            "scans": [
+              {
+                "scanId": "7a890341-eee8-48da-ac3b-a2cca8596f2b",
+                "actorId": "ca530e1a-2363-4780-9f40-e7f739f16a86",
+                "parcelId": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+                "requestId": "96b3a8b6-bd04-40d9-a7b6-cafc87414e0c",
+                "scannedAt": "2026-11-30T08:21:14.484665+00:00",
+                "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+                "stationCode": "SIM-DROP-A1"
+              },
+              {
+                "scanId": "fc9386d5-c016-4932-8dab-982551554646",
+                "actorId": "ca530e1a-2363-4780-9f40-e7f739f16a86",
+                "parcelId": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+                "requestId": "4309b035-e93c-414e-99bc-63e846213ebf",
+                "scannedAt": "2026-11-30T08:21:16.182621+00:00",
+                "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+                "stationCode": "SIM-DROP-A1"
+              }
+            ],
+            "custody": [
+              {
+                "scanId": "7a890341-eee8-48da-ac3b-a2cca8596f2b",
+                "actorId": "ca530e1a-2363-4780-9f40-e7f739f16a86",
+                "parcelId": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+                "occurredAt": "2026-11-30T08:21:17.2864+00:00",
+                "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+                "stationCode": "SIM-DROP-A1",
+                "acceptanceId": "93467a78-7799-4e6e-a183-c174dee121f5"
+              },
+              {
+                "scanId": "fc9386d5-c016-4932-8dab-982551554646",
+                "actorId": "ca530e1a-2363-4780-9f40-e7f739f16a86",
+                "parcelId": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+                "occurredAt": "2026-11-30T08:21:17.2864+00:00",
+                "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+                "stationCode": "SIM-DROP-A1",
+                "acceptanceId": "93467a78-7799-4e6e-a183-c174dee121f5"
+              }
+            ],
+            "parcels": [
+              {
+                "parcelId": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+                "parcelNumber": 1
+              },
+              {
+                "parcelId": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+                "parcelNumber": 2
+              }
+            ],
+            "quoteId": "99a1ee72-d793-452b-818f-e20830349e27",
+            "totalVnd": 50000,
+            "tracking": [
+              {
+                "actorId": "ca530e1a-2363-4780-9f40-e7f739f16a86",
+                "eventId": "1d358179-b8cd-4b79-81f1-67f3ba86027a",
+                "version": 1,
+                "accountId": null,
+                "eventType": "CARRIER_ACCEPTED_AT_STATION",
+                "ownerType": "BUSINESS",
+                "facilityId": null,
+                "occurredAt": "2026-11-30T08:21:17.2864+00:00",
+                "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+                "stationCode": "SIM-DROP-A1",
+                "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+                "sourceAcceptanceId": "93467a78-7799-4e6e-a183-c174dee121f5"
+              }
+            ],
+            "accountId": null,
+            "createdAt": "2026-11-30T08:21:09.965044+00:00",
+            "ownerType": "BUSINESS",
+            "acceptance": {
+              "actorId": "ca530e1a-2363-4780-9f40-e7f739f16a86",
+              "ownerType": "BUSINESS",
+              "requestId": "244ea742-cf06-42f0-b848-5b9528b2ac5c",
+              "occurredAt": "2026-11-30T08:21:17.2864+00:00",
+              "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+              "parcelCount": 2,
+              "stationCode": "SIM-DROP-A1",
+              "acceptanceId": "93467a78-7799-4e6e-a183-c174dee121f5",
+              "expectedVersion": 0
+            },
+            "facilityId": null,
+            "obligation": {
+              "state": "UNPAID",
+              "quoteId": "99a1ee72-d793-452b-818f-e20830349e27",
+              "amountVnd": 50000,
+              "requestId": "c648b815-fd95-4e31-9efe-2ef107aec4d2",
+              "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+              "obligationId": "5a5d96b7-4a3d-437a-9cd7-c945cb3b5c7f"
+            },
+            "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+            "acceptAudits": [
+              {
+                "actorId": "ca530e1a-2363-4780-9f40-e7f739f16a86",
+                "auditId": "74ac4982-27bf-4861-bd72-cfb56419aab9",
+                "targetId": "93467a78-7799-4e6e-a183-c174dee121f5",
+                "requestId": "244ea742-cf06-42f0-b848-5b9528b2ac5c",
+                "occurredAt": "2026-11-30T08:21:17.2864+00:00",
+                "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+                "stationCode": "SIM-DROP-A1"
+              }
+            ],
+            "bookingState": "CONFIRMED",
+            "carrierState": "NOT_ACCEPTED",
+            "parcelEvents": [
+              {
+                "eventId": "1d358179-b8cd-4b79-81f1-67f3ba86027a",
+                "parcelId": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+                "eventType": "CARRIER_ACCEPTED_AT_STATION",
+                "occurredAt": "2026-11-30T08:21:17.2864+00:00",
+                "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be"
+              },
+              {
+                "eventId": "1d358179-b8cd-4b79-81f1-67f3ba86027a",
+                "parcelId": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+                "eventType": "CARRIER_ACCEPTED_AT_STATION",
+                "occurredAt": "2026-11-30T08:21:17.2864+00:00",
+                "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be"
+              }
+            ],
+            "acceptReceipts": [
+              {
+                "actorId": "ca530e1a-2363-4780-9f40-e7f739f16a86",
+                "targetId": "93467a78-7799-4e6e-a183-c174dee121f5",
+                "createdAt": "2026-11-30T08:21:17.2864+00:00",
+                "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+                "stationCode": "SIM-DROP-A1",
+                "operationKey": "6643bd16-dd73-4e52-82ff-c0d61fa8d96a"
+              }
+            ],
+            "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+            "bookingReceipts": [],
+            "draftSnapshotHash": "9e4188c5a2c7c63e2aa35f90f0596b7d",
+            "quoteSnapshotHash": "8b31433b906e53ff1b64b8915d07a2c1",
+            "organizationBookingReceipts": [
+              {
+                "actorId": "4bcb60e8-ed09-4529-a42e-bdd969e19bcc",
+                "quoteId": "99a1ee72-d793-452b-818f-e20830349e27",
+                "createdAt": "2026-11-30T08:21:09.965044+00:00",
+                "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+                "operationKey": "0ba690b0-37b1-4e90-8b07-c5958c72b24c"
+              }
+            ]
+          }
+        ],
+        "capturedAt": "2026-11-30T08:21:18.894499+00:00",
+        "serverVersion": "18.6 (Debian 18.6-1.pgdg12+2)",
+        "migrationCount": 48,
+        "migrationVersion": "49"
+      }
+    },
+    {
+      "sequence": 4,
+      "phase": "UI_READBACK",
+      "database": "argopost_admin_uat_4e46c0244b72",
+      "snapshot": {
+        "quotes": [
+          {
+            "quoteId": "99a1ee72-d793-452b-818f-e20830349e27",
+            "totalVnd": 50000,
+            "accountId": null,
+            "createdAt": "2026-11-30T08:21:09.191142+00:00",
+            "expiresAt": "2026-11-30T08:36:09.191142+00:00",
+            "ownerType": "BUSINESS",
+            "consumedBy": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+            "facilityId": null,
+            "dropOffCode": "SIM-DROP-A1",
+            "tariffVersion": "ARGO-ROAD-TARIFF-1",
+            "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866"
+          }
+        ],
+        "database": "argopost_admin_uat_4e46c0244b72",
+        "shipments": [
+          {
+            "quote": {
+              "quoteId": "99a1ee72-d793-452b-818f-e20830349e27",
+              "createdAt": "2026-11-30T08:21:09.191142+00:00",
+              "expiresAt": "2026-11-30T08:36:09.191142+00:00",
+              "consumedBy": "f3dcf57f-1926-4122-8daf-c196ca17b5be"
+            },
+            "scans": [
+              {
+                "scanId": "7a890341-eee8-48da-ac3b-a2cca8596f2b",
+                "actorId": "ca530e1a-2363-4780-9f40-e7f739f16a86",
+                "parcelId": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+                "requestId": "96b3a8b6-bd04-40d9-a7b6-cafc87414e0c",
+                "scannedAt": "2026-11-30T08:21:14.484665+00:00",
+                "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+                "stationCode": "SIM-DROP-A1"
+              },
+              {
+                "scanId": "fc9386d5-c016-4932-8dab-982551554646",
+                "actorId": "ca530e1a-2363-4780-9f40-e7f739f16a86",
+                "parcelId": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+                "requestId": "4309b035-e93c-414e-99bc-63e846213ebf",
+                "scannedAt": "2026-11-30T08:21:16.182621+00:00",
+                "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+                "stationCode": "SIM-DROP-A1"
+              }
+            ],
+            "custody": [
+              {
+                "scanId": "7a890341-eee8-48da-ac3b-a2cca8596f2b",
+                "actorId": "ca530e1a-2363-4780-9f40-e7f739f16a86",
+                "parcelId": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+                "occurredAt": "2026-11-30T08:21:17.2864+00:00",
+                "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+                "stationCode": "SIM-DROP-A1",
+                "acceptanceId": "93467a78-7799-4e6e-a183-c174dee121f5"
+              },
+              {
+                "scanId": "fc9386d5-c016-4932-8dab-982551554646",
+                "actorId": "ca530e1a-2363-4780-9f40-e7f739f16a86",
+                "parcelId": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+                "occurredAt": "2026-11-30T08:21:17.2864+00:00",
+                "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+                "stationCode": "SIM-DROP-A1",
+                "acceptanceId": "93467a78-7799-4e6e-a183-c174dee121f5"
+              }
+            ],
+            "parcels": [
+              {
+                "parcelId": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+                "parcelNumber": 1
+              },
+              {
+                "parcelId": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+                "parcelNumber": 2
+              }
+            ],
+            "quoteId": "99a1ee72-d793-452b-818f-e20830349e27",
+            "totalVnd": 50000,
+            "tracking": [
+              {
+                "actorId": "ca530e1a-2363-4780-9f40-e7f739f16a86",
+                "eventId": "1d358179-b8cd-4b79-81f1-67f3ba86027a",
+                "version": 1,
+                "accountId": null,
+                "eventType": "CARRIER_ACCEPTED_AT_STATION",
+                "ownerType": "BUSINESS",
+                "facilityId": null,
+                "occurredAt": "2026-11-30T08:21:17.2864+00:00",
+                "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+                "stationCode": "SIM-DROP-A1",
+                "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+                "sourceAcceptanceId": "93467a78-7799-4e6e-a183-c174dee121f5"
+              }
+            ],
+            "accountId": null,
+            "createdAt": "2026-11-30T08:21:09.965044+00:00",
+            "ownerType": "BUSINESS",
+            "acceptance": {
+              "actorId": "ca530e1a-2363-4780-9f40-e7f739f16a86",
+              "ownerType": "BUSINESS",
+              "requestId": "244ea742-cf06-42f0-b848-5b9528b2ac5c",
+              "occurredAt": "2026-11-30T08:21:17.2864+00:00",
+              "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+              "parcelCount": 2,
+              "stationCode": "SIM-DROP-A1",
+              "acceptanceId": "93467a78-7799-4e6e-a183-c174dee121f5",
+              "expectedVersion": 0
+            },
+            "facilityId": null,
+            "obligation": {
+              "state": "UNPAID",
+              "quoteId": "99a1ee72-d793-452b-818f-e20830349e27",
+              "amountVnd": 50000,
+              "requestId": "c648b815-fd95-4e31-9efe-2ef107aec4d2",
+              "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+              "obligationId": "5a5d96b7-4a3d-437a-9cd7-c945cb3b5c7f"
+            },
+            "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+            "acceptAudits": [
+              {
+                "actorId": "ca530e1a-2363-4780-9f40-e7f739f16a86",
+                "auditId": "74ac4982-27bf-4861-bd72-cfb56419aab9",
+                "targetId": "93467a78-7799-4e6e-a183-c174dee121f5",
+                "requestId": "244ea742-cf06-42f0-b848-5b9528b2ac5c",
+                "occurredAt": "2026-11-30T08:21:17.2864+00:00",
+                "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+                "stationCode": "SIM-DROP-A1"
+              }
+            ],
+            "bookingState": "CONFIRMED",
+            "carrierState": "NOT_ACCEPTED",
+            "parcelEvents": [
+              {
+                "eventId": "1d358179-b8cd-4b79-81f1-67f3ba86027a",
+                "parcelId": "437a97a5-000f-449a-8399-7f80d5dd01f8",
+                "eventType": "CARRIER_ACCEPTED_AT_STATION",
+                "occurredAt": "2026-11-30T08:21:17.2864+00:00",
+                "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be"
+              },
+              {
+                "eventId": "1d358179-b8cd-4b79-81f1-67f3ba86027a",
+                "parcelId": "ea208b41-70c3-46a8-a55a-1d69ba1b5f2f",
+                "eventType": "CARRIER_ACCEPTED_AT_STATION",
+                "occurredAt": "2026-11-30T08:21:17.2864+00:00",
+                "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be"
+              }
+            ],
+            "acceptReceipts": [
+              {
+                "actorId": "ca530e1a-2363-4780-9f40-e7f739f16a86",
+                "targetId": "93467a78-7799-4e6e-a183-c174dee121f5",
+                "createdAt": "2026-11-30T08:21:17.2864+00:00",
+                "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+                "stationCode": "SIM-DROP-A1",
+                "operationKey": "6643bd16-dd73-4e52-82ff-c0d61fa8d96a"
+              }
+            ],
+            "organizationId": "9aa1db02-7e0f-4f28-9250-88a6048ee866",
+            "bookingReceipts": [],
+            "draftSnapshotHash": "9e4188c5a2c7c63e2aa35f90f0596b7d",
+            "quoteSnapshotHash": "8b31433b906e53ff1b64b8915d07a2c1",
+            "organizationBookingReceipts": [
+              {
+                "actorId": "4bcb60e8-ed09-4529-a42e-bdd969e19bcc",
+                "quoteId": "99a1ee72-d793-452b-818f-e20830349e27",
+                "createdAt": "2026-11-30T08:21:09.965044+00:00",
+                "shipmentId": "f3dcf57f-1926-4122-8daf-c196ca17b5be",
+                "operationKey": "0ba690b0-37b1-4e90-8b07-c5958c72b24c"
+              }
+            ]
+          }
+        ],
+        "capturedAt": "2026-11-30T08:21:18.894499+00:00",
+        "serverVersion": "18.6 (Debian 18.6-1.pgdg12+2)",
+        "migrationCount": 48,
+        "migrationVersion": "49"
+      }
+    }
+  ],
+  "labelProof": {
+    "file": "bia-labels.pdf",
+    "sha256": "f9ab8096270ae700f90ba8be3f739ef527144b0d631824076ec4c52293bdb691",
+    "pages": 2,
+    "barcodes": [
+      "AP-P-437a97a5000f449a83997f80d5dd01f8",
+      "AP-P-ea208b4170c346a8a55a1d69ba1b5f2f"
+    ],
+    "unpaid": true,
+    "simulation": true
+  },
+  "workerProbe": {
+    "worker": "CUSTOMER_DELIVERY",
+    "heldRead": false,
+    "releasedRead": true,
+    "scheduler": "OWNED_MANUAL"
+  },
+  "cleanup": "OWNED_STOPPED",
+  "productionDelta": false,
+  "visualReview": "PRIVATE_SCREENSHOTS_NOT_INDEPENDENTLY_VISUALLY_REVIEWED; responsive assertions executed",
+  "limits": [
+    "Business allowed null facility; no non-null facility positive browser claim.",
+    "Source runtime8db unchanged; test-only scheduler from independently reviewed PR55 plus local trace harness.",
+    "No claim entire S1, formalG7, exactPR55CI, PR60CI or production accepted."
+  ]
+}

@@ -1,5 +1,34 @@
 # Nam V1-A — S1–S3 execution evidence — 30/11/2026
 
+## Latest — PR60 review and stricter real S1 journey evidence
+
+[Actual PR60 review and real-E2E continuation](ArgoPost_V1_PR60_Nam_Review_And_S1_Real_E2E_2026-11-30.md)
+supersedes earlier aggregate technical-PASS snapshots **for the new stricter
+same-browser trace acceptance target only**. Prior verified source/test evidence
+and actual signatures remain preserved, not erased or extended silently.
+
+- PR60 exacte24d163: Nam formal COMMENT review6108611530, scoped NER-D01
+  permission reuse approved; NER-C01…03 causal paging/cursor/facility findings
+  and issuer/security/source/writer gates pending. No runtime contract approval.
+- PR60 PG18 attempt2 actually1443PASS/1BIAREVIEW_ACTION_TIMEOUT; different from
+  first bootstrap DOWNLOAD_FAILED. No blind rerun or root-cause/flaky claim.
+- **Business same-browser real E2E PASS**: run6fcb43f3-9689-4b1f-87e4-30d6ae4d322e,
+  runtime8db9c62/harness7f8a302, actual independent admission→explicit setup→two-
+  Parcel Booking/PDF→OPS scan/Accept→correlated PG18 refs→Business AT_STATION.
+  Four exact UI/DB checkpoints and own PDFBox/ZXing barcode proof verified.
+- **Personal PARTIAL_EVIDENCE / SOURCE_GATE_BLOCKED**: actual browser PASS and
+  own booked/accepted DB proof retained; same-browser pre-intake PDF/protocol
+  instrumentation still needs affected-owner disposition7271762115. Protected
+  Operations source remains unchanged. No new Triết S1 work is assigned.
+- PR55 independent Hoàng approval verified onb6; non-force baseline sync toe5abf20
+  preserves reviewed source. Actual BIA/Core2/2 + two worker probes/cleanup and
+  privacy14/14PASS; pushed existing PR55, fresh required CI pending. No merge or
+  historical-regression-resolved declaration. No full suite rerun for luck.
+
+Current combined target: **S1_REAL_FULL_STACK_E2E = PARTIAL** (Business PASS,
+Personal incomplete); **formal S1_PARTIAL_G7**, no effective amendment.
+Existing S2/S3 source/policy/security dependencies are not approved by this work.
+
 ## Latest Owner coordination — scoped S1 acceptance and S2/S3 inputs
 
 **S1_TECHNICAL_ACCEPTANCE: PASS by Nam V1-A + Hoàng V1-B.** Scope:
