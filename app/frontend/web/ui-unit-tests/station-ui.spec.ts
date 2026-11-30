@@ -67,3 +67,29 @@ test('unknown Station outcome rejects a receipt for a different Shipment', async
   await page.goto('/operations/station');await page.getByLabel('Scan hoặc nhập mã kiện', { exact: true }).fill(f.barcode);await page.getByRole('button', { name: 'Scan & đối chiếu kiện', exact: true }).click();await page.getByRole('checkbox').check();await page.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true }).click();
   await page.getByRole('button', { name: 'Kiểm tra kết quả đã lưu', exact: true }).click();await expect(page.getByRole('heading', { name: 'Kết quả chưa xác định', exact: true })).toBeVisible();await expect(page.getByRole('region', { name: 'Receipt tiếp nhận', exact: true })).toHaveCount(0);await expect(page.locator('#intake-barcode')).toBeDisabled();expect(f.writes()).toBe(1);
 });
+
+test('Station conflict keeps custody unaccepted until an explicit persisted read-back', async ({ page, context }) => {
+  const f = await fixture(context);let writes = 0;
+  await context.route('**/acceptance', route => { writes++;return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ code: 'STATE_CONFLICT' }) }); });
+  await page.goto('/operations/station');await page.getByLabel('Scan hoặc nhập mã kiện', { exact: true }).fill(f.barcode);await page.getByRole('button', { name: 'Scan & đối chiếu kiện', exact: true }).click();await page.getByRole('checkbox').check();await page.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Đọc lại dữ liệu đã lưu');await expect(page.locator('.so-intake .so-heading')).toContainText('Chưa tiếp nhận');await expect(page.getByRole('region', { name: 'Receipt tiếp nhận', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Đọc lại dữ liệu đã lưu', exact: true }).click();await expect(page.getByRole('status')).toContainText('Đã đọc lại');await expect(page.getByRole('checkbox')).not.toBeChecked();await expect(page.locator('.so-intake')).toContainText('UNPAID');expect(writes).toBe(1);
+});
+
+test('pending Station acceptance blocks duplicate commands and never announces optimistic success', async ({ page, context }) => {
+  const f = await fixture(context);let writes = 0;let release: () => void = () => undefined;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await context.route('**/acceptance', async route => { writes++;await gate;await route.abort('failed'); });
+  try {
+    await page.goto('/operations/station');await page.getByLabel('Scan hoặc nhập mã kiện', { exact: true }).fill(f.barcode);await page.getByLabel('Scan hoặc nhập mã kiện', { exact: true }).press('Enter');await page.getByRole('checkbox').check();await page.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true }).click();
+    await expect(page.locator('main.so-main')).toHaveAttribute('aria-busy', 'true');await expect(page.locator('#intake-barcode')).toBeDisabled();await expect(page.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true })).toBeDisabled();await page.keyboard.press('Enter');await expect(page.locator('.so-intake .so-heading')).toContainText('Chưa tiếp nhận');expect(writes).toBe(1);
+    release();await expect(page.getByRole('heading', { name: 'Kết quả chưa xác định', exact: true })).toBeVisible();expect(writes).toBe(1);
+  } finally { release(); }
+});
+
+test('revoked Station read-back removes the previously visible private intake', async ({ page, context }) => {
+  const f = await fixture(context);let denied = false;
+  await context.route('**/shipments/' + shipment, route => route.fulfill({ status: denied ? 403 : 200, contentType: 'application/json', body: JSON.stringify(denied ? { code: 'AUTHORITY_REQUIRED' } : f.view()) }));
+  await page.goto('/operations/station');await page.getByLabel('Scan hoặc nhập mã kiện', { exact: true }).fill(f.barcode);await page.getByRole('button', { name: 'Scan & đối chiếu kiện', exact: true }).click();await expect(page.getByRole('status')).toContainText('Đã ghi nhận scan');await expect(page.locator('.so-intake')).toContainText('Synthetic Contact');denied = true;
+  await page.getByRole('button', { name: 'Đọc lại dữ liệu đã lưu', exact: true }).click();await expect(page.getByRole('alert')).toContainText('Quyền Station không còn hiệu lực');await expect(page.locator('.so-intake')).toHaveCount(0);await expect(page.getByRole('region', { name: 'Receipt tiếp nhận', exact: true })).toHaveCount(0);expect(f.writes()).toBe(0);
+});

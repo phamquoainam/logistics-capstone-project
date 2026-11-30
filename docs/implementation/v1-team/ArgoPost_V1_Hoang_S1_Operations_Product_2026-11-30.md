@@ -61,10 +61,16 @@ foreign-resource denial clear stale private details. Keyboard focus is visible.
 | PDF/protocol trace | Same Personal Shipment, download/render/decode and six actual HTTPS operations correlated to PG18; PASS |
 
 New targeted UI regressions reproduced two RED gaps before the fix. Final
-Station/Operations/Business read UI **10/10 PASS**; typecheck, targeted ESLint and
+Station/Operations/Business read UI initially **10/10 PASS**, extended final suite
+**13/13 PASS** including pending duplicate prevention, conflict/read-back and
+revoked read clearing private details; typecheck, targeted ESLint and
 customer build PASS. The initial sandbox-restricted UI process was stopped only
 after its ownership/descendants were verified; the real RED/GREEN runs used the
 required local-runtime permission. No assertion was weakened.
+The first extended run was12/13: the new revoked-read test toggled denial while
+the preceding scan's read was still pending. Waiting for the actual scan-success
+precondition before revocation resolved the test setup race; all original denial,
+private-detail clearing and no-write assertions remain. No runtime change for it.
 
 ## Backend integrity and acceptance limits
 

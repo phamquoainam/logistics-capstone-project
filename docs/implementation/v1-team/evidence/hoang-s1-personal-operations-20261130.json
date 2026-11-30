@@ -312,5 +312,13 @@
     "shipmentAndParcelBinding": true,
     "unpaidAndSimulation": true,
     "sha256": "22287cd87bf447127c65decb1a1f4b2b7e95f7f073cf6c8e1337649e6790164b"
+  },
+  "additionalUiRegressions": {
+    "passed": 13,
+    "failed": 0,
+    "kind": "ISOLATED_UI_FIXTURES",
+    "testPath": "app/frontend/web/ui-unit-tests/station-ui.spec.ts",
+    "testSha256": "d416c8280a18b8cfd140829a05e5a868d22827635c12a2c18d07a03340519a0a",
+    "runtimeSourceUnchangedFrom": "26be7885503cf1a1cbea24042a6f4e37084437a0"
   }
 }
