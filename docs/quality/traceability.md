@@ -3120,3 +3120,32 @@ developa9 and approved6a docs, excludes unmerged55/57. Both historical traceabil
 sections and all original playbooks/packets remain. Actual exact-head CI and legal
 integration are separate gates; no voluntary review is newly requested. Required
 L2 review, consumer ACK, Pickup approval and full journey acceptance are retained.
+<!-- S1-PERSONAL-NAVIGATION-20261130 -->
+### S1 Personal form navigation — Nam V1-A, 2026-11-30
+
+Owner S1 complete-product execution; bounded L0 Customer UX, baseline
+`8db9c621aa5ad0cb4c5cadf796017a811804dd8d`. `ShippingDrafts.tsx` now asks before
+same-window link navigation abandons unsaved Personal fields or an uncertain
+operation. Cancel retains the form; confirmed navigation does not save implicitly.
+Keyboard link activation is covered. Pristine forms, new-tab/modified clicks,
+downloads and same-page anchors retain normal behavior. The existing native
+reload/close warning remains. History Back/Forward and programmatic router
+navigation are outside this bounded link guard; no full navigation guarantee.
+
+Regression first reproduced the missing confirmation (expected one dialog,
+actual zero). `npm.cmd run test:customer-ui -- pilot-ui.spec.ts
+shipment-entry-parity.spec.ts`: **35/35 PASS** after correction. Original Business
+tracking assertion is preserved; its synthetic management fixture now uses the
+existing `ORGANIZATION_MANAGEMENT_2` response with exact matching waiting Parcel
+handling. V1 omitted handling and could not establish an empty Carrier timeline.
+An intermediate wrong-schema fixture and hidden-menu selector failure were
+corrected and are not counted as PASS. Product lint/typecheck and Customer build
+PASS. These intercepted UI units are not genuine HTTPS/PG18 acceptance.
+
+One Customer-owned runtime navigation now explicitly confirms leaving the edited
+Personal form. All original business assertions, deadlines and zero-retry settings
+are preserved. Dedicated Operations source agreement remains pending at PR59
+comment 7271762115; `operations-entry.spec.ts` is unchanged. Business real E2E run
+`6fcb43f3-9689-4b1f-87e4-30d6ae4d322e` remains valid for its unchanged runtime paths.
+Targeted real Customer HTTPS/PG18 verification and exact-head hosted checks remain
+pending; S1 whole-product and formal G7 are **PARTIAL**.

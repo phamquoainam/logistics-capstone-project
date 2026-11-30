@@ -17,7 +17,25 @@ function message(error: unknown) {
   const code = error instanceof CustomerApiError ? error.code : '';
   return ({ RESOURCE_NOT_FOUND: 'Bản nháp không còn khả dụng trong tài khoản này.', PRECONDITION_STALE: 'Bản nháp đã thay đổi ở nơi khác. Nội dung của bạn được giữ lại; hãy tải bản mới trước khi tiếp tục.', IDEMPOTENCY_CONFLICT: 'Mã thao tác đã gắn với nội dung khác.', VALIDATION_FAILED: 'Hãy kiểm tra liên hệ, số nguyên, trọng lượng và kích thước của các kiện.', OUTCOME_UNKNOWN: 'Chưa xác định kết quả lưu. Kiểm tra kết quả trước khi thực hiện thao tác mới.', NETWORK_UNAVAILABLE: 'Không kết nối được máy chủ. Vui lòng thử lại.' } as Record<string, string>)[code] ?? 'Không thể hoàn tất yêu cầu. Vui lòng thử lại sau.';
 }
-function useLeaveWarning(needed: boolean) { useEffect(() => { if (!needed) return; const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); }; window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn); }, [needed]); }
+function useLeaveWarning(needed: boolean) {
+  useEffect(() => {
+    if (!needed) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    const leave = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+      if (!(link instanceof HTMLAnchorElement) || link.hasAttribute('download') || link.target && link.target !== '_self') return;
+      const destination = new URL(link.href);
+      // Full document navigation keeps the browser's existing beforeunload warning.
+      // Same-page anchors and opening another tab leave the form intact.
+      if (destination.origin !== location.origin || destination.pathname === location.pathname && destination.search === location.search) return;
+      if (!window.confirm('Rời trang sẽ bỏ nội dung chưa lưu hoặc kết quả đang chờ xác nhận. Bạn có muốn tiếp tục?')) event.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    document.addEventListener('click', leave, true);
+    return () => { window.removeEventListener('beforeunload', warn); document.removeEventListener('click', leave, true); };
+  }, [needed]);
+}
 function ContactEditor({ kind, value, change, disabled, onLookup }: { kind: 'sender' | 'recipient'; value: DraftContact; change: (v: DraftContact) => void; disabled: boolean; onLookup: (busy: boolean) => void }) {
   const title = kind === 'sender' ? 'Người gửi' : 'Người nhận';
   const [contacts, setContacts] = useState<PersonalAddress[]>(), [error, setError] = useState(''), [query, setQuery] = useState(''), [search, setSearch] = useState(''), [page, setPage] = useState(0), [hasNext, setNext] = useState(false), [revision, setRevision] = useState(0);

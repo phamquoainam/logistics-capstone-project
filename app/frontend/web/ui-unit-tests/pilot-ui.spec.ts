@@ -130,6 +130,39 @@ test('lost entry save recovers its exact receipt into review without a second PO
   await expect(page.getByRole('heading', { name: 'Xác nhận thông tin & báo giá', exact: true })).toBeVisible();
   await expect(page.locator('.se-review-contact').first()).toContainText('Synthetic sender'); expect(writes).toBe(1);
 });
+test('Personal links retain unsaved contact fields when leaving is cancelled and navigate only after confirmation', async ({ page, context }) => {
+  const calls = await pilotFixture(context);
+  await page.goto('/personal/create');
+  await page.locator('#sender-name').fill('Synthetic unsaved sender');
+  const dialogs: string[] = [];
+  page.on('dialog', async dialog => { dialogs.push(dialog.type()); await dialog.dismiss(); });
+  await page.locator('.se-contact').first().getByRole('link', { name: 'Sổ địa chỉ', exact: false }).click();
+  expect(dialogs).toEqual(['confirm']);
+  await expect(page).toHaveURL(/\/personal\/create$/);
+  await expect(page.locator('#sender-name')).toHaveValue('Synthetic unsaved sender');
+  // Keyboard navigation from the surrounding workspace must protect the same form.
+  await page.getByRole('complementary').getByRole('button', { name: 'Quản lý', exact: true }).click();
+  await page.getByRole('complementary').getByRole('link', { name: 'Quản lý vận đơn', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  expect(dialogs).toEqual(['confirm', 'confirm']);
+  await expect(page.locator('#sender-name')).toHaveValue('Synthetic unsaved sender');
+  page.removeAllListeners('dialog');
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('.se-contact').first().getByRole('link', { name: 'Sổ địa chỉ', exact: false }).click();
+  await expect(page).toHaveURL(/\/personal\/addresses$/);
+  expect(calls.filter(c => c.method !== 'GET' && !c.path.endsWith('/refresh'))).toHaveLength(0);
+});
+
+test('a pristine Personal form leaves without a confirmation or an implicit save', async ({ page, context }) => {
+  const calls = await pilotFixture(context), dialogs: string[] = [];
+  page.on('dialog', async dialog => { dialogs.push(dialog.type()); await dialog.dismiss(); });
+  await page.goto('/personal/create');
+  await page.locator('.se-contact').first().getByRole('link', { name: 'Sổ địa chỉ', exact: false }).click();
+  await expect(page).toHaveURL(/\/personal\/addresses$/);
+  expect(dialogs).toEqual([]);
+  expect(calls.filter(c => c.method !== 'GET' && !c.path.endsWith('/refresh'))).toHaveLength(0);
+});
+
 test('entry reset asks before dropping unsaved fields and never mutates server data', async ({ page, context }) => {
   const calls = await pilotFixture(context); await page.goto('/personal/create'); await page.locator('#sender-name').fill('Synthetic unsaved');
   page.once('dialog', dialog => dialog.dismiss()); await page.getByRole('button', { name: 'Làm mới', exact: true }).click(); await expect(page.locator('#sender-name')).toHaveValue('Synthetic unsaved');
