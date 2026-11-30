@@ -65,6 +65,17 @@ Required behavior:
    registry/connection/callback and revalidates current owning authority before
    and after read. RequestId is correlation only. This remains an unimplemented
    candidate requiring distinct security review and genuine forgery/lifetime tests.
+   **Issuance provenance is a separate unresolved D02 boundary:** the existing
+   `ShippingDrafts.Access` and `BusinessPreparations.Access` are public interfaces,
+   not themselves issuer-registered Identity capabilities. A caller-created
+   Access with matching account fields and a no-op `requireCurrent` must not be
+   allowed to obtain a genuine Permit merely by opening a transaction. The exact
+   trusted admission-to-issuer bridge, source ownership and current-context proof
+   must be specified and independently approved before implementation. A private
+   Permit registry protects Permit validation after issuance; it does not alone
+   authenticate that input bridge. Do not add private Identity/Merchant SQL or
+   treat transaction presence, RequestId or a callback as that proof. This is a
+   design review requirement, not an assertion of an implemented vulnerability.
 4. No business mutation/meaningfulAction, token retention or extended callback
    lifetime. No new role/permission/grant or SPM physical policy bypass.
 
@@ -96,8 +107,9 @@ canonical UUID path IDs; route Org equals verified resource Org. Read-only,
 no Idempotency-Key/write ETag; response private,no-store and no cross-subject cache.
 
 Errors proposed:400 VALIDATION_FAILED/CURSOR_INVALID;401 SESSION_INVALID;
-403 AUTHORITY_REQUIRED for absent current audience/permission;404
-RESOURCE_NOT_FOUND for foreign resource;409 CURSOR_STALE when scope/watermark
+403 AUTHORITY_REQUIRED only where the actual owning admission maps that denial;
+404 RESOURCE_NOT_FOUND for unavailable Business context or resource-bound
+Org/facility/permission denial, consistent with the current owning reader;409 CURSOR_STALE when scope/watermark
 changes;503 SOURCE_UNAVAILABLE. Recheck permission before private existence/count/
 receipt details. Unknown/missing/corrupt source must not become empty timeline.
 
@@ -240,7 +252,8 @@ an additional ACTIVE-facility shipping-creation gate:
 | Business valid current Org/member + draft.read at immutable facility | Allow authorized immutable history even if that facility is now inactive; no new shipment/action authority |
 | Null facility | Require current Org-wide draft.read; a facility grant cannot widen |
 | Current scope no longer permits that Shipment/facility or foreign Org |404 RESOURCE_NOT_FOUND, no existence/count leak |
-| Sender account/session/member or Organization context suspended/ineligible | Existing owning admission denies401 SESSION_INVALID or403 AUTHORITY_REQUIRED as applicable; history is not a bypass |
+| Requesting account/session admission is invalid or ineligible | Preserve the actual owning CustomerAdmission denial; no status inferred from stored Shipment creator |
+| Business Org/member/initial-Owner context cannot be admitted, including current inactive Org/member or ineligible initial Owner | Current `BusinessWorkspaces` raises BUSINESS_CONTEXT_UNAVAILABLE; `BusinessPreparationHttp` returns HTTP404 with that existing code. Proposed NER RESOURCE_NOT_FOUND normalization needs explicit review; do not silently replace with a blanket401/403 |
 | Source cannot establish current authority/facility binding/history |503 SOURCE_UNAVAILABLE, not empty events or inferred access |
 
 The suspended-context classification must be mapped to the actual owning adapter
@@ -248,13 +261,38 @@ under review, not inferred from a stored Shipment creator or a UI flag. A future
 ACTIVE-only-history rule would be an explicit additional policy amendment, not
 byte-for-byte existing S1 reuse. Existing S1 reads are unchanged by this proposal.
 
+### 4.5 Actual adapter/source mapping — review evidence, not activation
+
+Read on actual develop `4288abcadf60a6cb7ffdf78d97e4aef68e31e3bd` and candidate
+`4480ec7b9d8530b63b687c56e80b04a2e67bf942`; the relevant production adapter files
+are byte-identical between those revisions. These are existing S1 readers, not
+an implemented NER issuer, event API or runtime approval.
+
+| Boundary | Actual existing source / behavior | Remaining NER decision |
+|---|---|---|
+| Personal owning read | `orders/internal/infrastructure/JdbcPilotHandling.java`, `owned`/`self`: current `ShippingDrafts.Access`, joined owning datasource transaction, `shipments.find(accountId, shipmentId)` and canonical Parcel projection. `workflow/internal/web/StationIntakeHttp.java` exposes the current Personal handling read. | New issuer must bind the genuine current admission and canonical resource/set; the public Access interface alone is not issuance provenance. Explicit pre/post NER validation remains mandatory. |
+| Business owning callback | `workflow/internal/web/BusinessPreparationHttp.java`, `executeWithContext`: discover referenced subjects, genuine CustomerAdmission callback, then `BusinessWorkspaces.inOrganization`; Access.requireCurrent delegates to both admission and current scope. | Keep the actual physical transaction/callback and owning denial mapping. No fake Access, escaped scope or new audience grant. |
+| Immutable Org/facility read | `JdbcPilotHandling.businessSelf`: exact canonical Org equality plus `scope.permits("shipment.draft.read", immutableFacility)`; no `requireActiveFacility` call. `merchant/api/customer/BusinessWorkspaces.Scope` requires Org-wide authority for null facility. | Nam's functional CURRENT_READER_PARITY ACK6109687706 applies as intent; exact new endpoint/issuer/security activation is still pending. |
+| Current Business-context eligibility | `merchant/internal/infrastructure/JdbcBusinessWorkspaces.java`: active Org/member/initial Owner and eligible initial-Owner account are required for `inOrganization`; unavailable context raises BUSINESS_CONTEXT_UNAVAILABLE. `BusinessPreparationHttp` maps that and RESOURCE_NOT_FOUND to404. | Distinguish this current requesting/context decision from immutable Shipment creator and from privileged physical-custody policy. No blanket401/403 claim. |
+| Stable authority revision inputs | `BusinessWorkspaces.Context.authorityVersion` exposes the membership authority version. `ShippingDrafts.Access` and `BusinessPreparations.Access` do not themselves expose all account/grant/facility revision inputs listed in4.2. | Name approved owning revision sources/bridge and change semantics for each fingerprint input. Do not fabricate revision values, read private tables across modules or substitute RequestId. This remains D02/D03 review work. |
+| Event sequence/cost bounds | SPM/TRH authentic sequence/causal-source implementations still do not exist under approved runtime contracts. | The10000-node/64-watermark limits remain candidates; exact source mapping, cost and failure tests require review. No benchmark or resource-limit approval is claimed from this adapter inspection. |
+
+All paths above are relative to `app/backend/src/main/java/com/elogistic/backend/`.
+No existing S1 source, HTTP error behavior, authority, DB role, migration or read
+policy was changed by this clarification. Constructed-Access issuance denial,
+actual context expiry/escape, revoked-grant fingerprint change and Business
+unavailable-context404 are required new-boundary tests after effective approval.
+Any normalization of existing BUSINESS_CONTEXT_UNAVAILABLE into the proposed
+NER RESOURCE_NOT_FOUND envelope is a new adapter decision for explicit review,
+not a claim that the current owning reader already returns that code.
+
 ## 5. Review decisions and tests
 
 | ID | Required decision / owner | Status |
 |---|---|---|
 | NER-D01 | Nam: bounded current Personal/Business permission reuse | APPROVED_BOUNDED_REUSE_ONLY review6108611530; new issuer/history policy not approved |
 | NER-D02 | Nam/Hoàng + independent security reviewer: private issuer registry/lifetime/current validation, NER-SEC-CURSOR-01 | PENDING_INDEPENDENT_SECURITY; no key/provider/source assignment |
-| NER-D03 | Hoàng source/Nam consumer: reduced envelope, deterministic DAG pages/cursor bounds, NER-FAC-HISTORY-01 | REQUIREMENTS_ACCEPTED_IN_PRINCIPLE; C01…03 revision awaiting exact review |
+| NER-D03 | Hoàng source/Nam consumer: reduced envelope, deterministic DAG pages/cursor bounds, NER-FAC-HISTORY-01 | FUNCTIONAL_PARITY_INTENT_ACK6109687706; actual adapter/error/revision mapping and final source/cost limits still require exact review |
 | NER-D04 | Approved SPM/TRH source/schema/guards; no private cross-read workaround | BLOCKED_SPEC012_SPEC013 |
 | NER-D05 | Sole writer per Orders/Dispatch/Workflow/client path + different reviewer | UNASSIGNED; Hoàng authors docs only |
 
