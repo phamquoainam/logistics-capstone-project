@@ -135,6 +135,161 @@ class PrivateBrowserDiagnosticTests(unittest.TestCase):
             self.assertEqual(1, module.browser_failures(root / 'missing')['unavailable'])
 
 
+class CustomerStationDiagnosticTests(unittest.TestCase):
+    name = 'station staff scans all parcel labels and atomically accepts custody with visible Personal tracking'
+
+    def fixture(self, root, *, prefix='customer-browser-', name=None, status='failed',
+                message='Bearer private-token secret@example.invalid',
+                stack='at /private/runtime-tests/customer-entry.spec.ts:560:12'):
+        child = root / (prefix + 'owned');child.mkdir()
+        name = self.name if name is None else name
+        (child / 'safe-browser-results.json').write_text(json.dumps({'cases': [{'name': name, 'status': status}]}), encoding='utf-8')
+        (child / 'browser-private-diagnostics.json').write_text(json.dumps([{'name': name, 'errors': [
+            {'message': message, 'stack': stack, 'snippet': 'secret-cookie proof-url',
+             'location': {'file': '/private/secret-identity', 'line': 579}}]}]), encoding='utf-8')
+        return child
+
+    def test_literal_station_case_has_only_finite_labels_and_one_stack_line(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary);self.fixture(root)
+            result = module.browser_failures(root)
+            self.assertEqual({'cases': [{'source': 'CUSTOMER_STATION', 'status': 'failed',
+                                        'kind': 'ASSERTION_OR_OTHER', 'line': 560}], 'unavailable': 0}, result)
+            for secret in ('Bearer', 'private-token', 'example.invalid', 'secret-cookie', 'proof-url', '/private', 'snippet', 'secret-identity'):
+                self.assertNotIn(secret, json.dumps(result))
+
+    def test_stack_formats_boundaries_and_finite_status_kinds(self):
+        for stack, expected in (
+            ('at C:\\private\\customer-entry.spec.ts:520:1', 520),
+            ('at Object.<anonymous> (file:///private/customer-entry.spec.ts:582:9)', 582),
+            ('\x1b[31m  at customer-entry.spec.ts:560:12\x1b[0m\n    at /other/customer-entry.spec.ts:560:20', 560),
+        ):
+            with self.subTest(stack=stack), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary);self.fixture(root, stack=stack, status='timedOut', message='Test timeout of 25000ms exceeded')
+                case = module.browser_failures(root)['cases'][0]
+                self.assertEqual(expected, case['line']);self.assertEqual('TEST_TIMEOUT', case['kind'])
+                self.assertEqual('timedOut', case['status'])
+        for message, expected in (('strict mode violation', 'STRICT_SELECTOR'), ('TimeoutError', 'ACTION_TIMEOUT'),
+                                  ('SecurityError', 'SECURITY_ORIGIN'), ('unrecognized private message', 'ASSERTION_OR_OTHER')):
+            with tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary);self.fixture(root, message=message, status='interrupted')
+                self.assertEqual(expected, module.browser_failures(root)['cases'][0]['kind'])
+
+    def test_wrong_case_status_and_directory_do_not_gain_a_station_label(self):
+        for options in ({'name': self.name + ' secret'}, {'name': next(iter(module._BROWSER_SOURCES))},
+                        {'prefix': 'admin-browser-'}, {'prefix': 'unapproved-browser-'},
+                        {'status': 'passed'}, {'status': 'skipped'}, {'status': 'secret-status'}):
+            with self.subTest(options=options), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary);self.fixture(root, **options)
+                self.assertEqual([], module.browser_failures(root)['cases'])
+
+    def test_foreign_ambiguous_out_of_range_and_malformed_frames_have_null_line(self):
+        valid = 'at /private/customer-entry.spec.ts:560:12'
+        for stack in (
+            'at /private/other.spec.ts:560:12',
+            'at /private/foreign-customer-entry.spec.ts:560:12',
+            'at /private/customer-entry.spec.ts:519:12',
+            'at /private/customer-entry.spec.ts:583:12',
+            valid + '\n at /private/customer-entry.spec.ts:561:1',
+            valid + '\n at /private/other.spec.ts:560:12',
+            valid + '\n at /private/helper.ts:1:1',
+            valid + '\n at /private/customer-entry.spec.ts:583:12',
+            valid + '\n at /private/customer-entry.spec.ts:99999:12',
+            valid + '\n at /private/customer-entry.spec.ts:560:0',
+            'private text customer-entry.spec.ts:560:12', '',
+        ):
+            with self.subTest(stack=stack), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary);self.fixture(root, stack=stack, message=valid)
+                self.assertIsNone(module.browser_failures(root)['cases'][0]['line'])
+
+    def test_only_matching_error_stacks_can_supply_the_line(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary);child = self.fixture(root, stack='')
+            path = child / 'browser-private-diagnostics.json'
+            diagnostics = json.loads(path.read_text())
+            diagnostics.append({'name': 'foreign case', 'errors': [{'stack': 'at customer-entry.spec.ts:560:1'}]})
+            path.write_text(json.dumps(diagnostics), encoding='utf-8')
+            self.assertIsNone(module.browser_failures(root)['cases'][0]['line'])
+
+    def test_no_customer_http_comparison_even_at_http_assertion_line(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary);self.fixture(root, stack='at customer-entry.spec.ts:537:1',
+                message='Expected: 200\nReceived: 503\nExpected: 123456\npassword=private-token')
+            case = module.browser_failures(root)['cases'][0]
+            self.assertEqual({'source', 'status', 'kind', 'line'}, set(case))
+            self.assertNotIn('123456', json.dumps(case));self.assertNotIn('httpComparison', case)
+
+    def test_malformed_oversize_and_nonstring_customer_inputs_fail_closed(self):
+        for target, value in (
+            ('safe-browser-results.json', '['),
+            ('safe-browser-results.json', json.dumps({'cases': [{}] * 101})),
+            ('browser-private-diagnostics.json', '['),
+            ('browser-private-diagnostics.json', json.dumps([{'errors': []}] * 21)),
+            ('browser-private-diagnostics.json', json.dumps([{'name': self.name, 'errors': [{}] * 21}])),
+            ('browser-private-diagnostics.json', json.dumps([{'name': self.name, 'errors': [{'message': {'private': 'secret'}}]}])),
+            ('browser-private-diagnostics.json', json.dumps([{'name': self.name, 'errors': [{'stack': ['private-token']}]}])),
+            ('safe-browser-results.json', 'x' * (512 * 1024 + 1)),
+            ('browser-private-diagnostics.json', 'x' * (512 * 1024 + 1)),
+        ):
+            with self.subTest(target=target), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary);child = self.fixture(root)
+                (child / target).write_text(value, encoding='utf-8')
+                result = module.browser_failures(root)
+                self.assertEqual([], result['cases']);self.assertGreater(result['unavailable'], 0)
+                self.assertNotIn('private-token', json.dumps(result));self.assertNotIn('secret', json.dumps(result))
+
+    def test_customer_inputs_keep_existing_directory_and_case_budgets(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for index in range(65):
+                holder = root / str(index);holder.mkdir()
+                child = self.fixture(holder)
+                child.rename(root / ('customer-browser-' + str(index).zfill(3)))
+            result = module.browser_failures(root)
+            self.assertEqual(20, len(result['cases']));self.assertEqual(1, result['unavailable'])
+
+    def test_symlinked_customer_reports_and_directories_are_not_followed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary);child = self.fixture(root)
+            target = root / 'private.json';path = child / 'browser-private-diagnostics.json';path.replace(target)
+            try:
+                path.symlink_to(target)
+            except OSError:
+                self.skipTest('Host denies symlink creation; Linux and existing refusal checks remain required')
+            result = module.browser_failures(root)
+            self.assertEqual([], result['cases']);self.assertGreater(result['unavailable'], 0)
+            path.unlink();target.replace(path)
+            moved = root / 'outside';child.rename(moved);child.symlink_to(moved, target_is_directory=True)
+            self.assertEqual([], module.browser_failures(root)['cases'])
+
+    def test_existing_admin_result_is_unchanged_in_a_mixed_private_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary);PrivateBrowserDiagnosticTests().fixture(root)
+            before = module.browser_failures(root)['cases']
+            self.fixture(root, message='Expected: 200\nReceived: 503')
+            after = module.browser_failures(root)['cases']
+            self.assertEqual(before, after[:1]);self.assertEqual(2, len(after))
+            self.assertNotIn('httpComparison', after[1])
+
+    def test_cli_emits_existing_records_once_and_keeps_private_values_private(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary);self.fixture(root)
+            run = subprocess.run([sys.executable, '-B', module.__file__, '--source', str(root),
+                                  '--browser-private', str(root)], capture_output=True, text=True, check=False)
+            self.assertEqual(0, run.returncode);self.assertEqual('', run.stderr)
+            records = [line.split(' ', 1) for line in run.stdout.splitlines()]
+            self.assertEqual(['SAFE_FAILURE_KINDS', 'SAFE_BROWSER_FAILURES', 'SAFE_MAVEN_PROGRESS'], [key for key, _ in records])
+            self.assertEqual('CUSTOMER_STATION', json.loads(records[1][1])['cases'][0]['source'])
+            for secret in ('private-token', 'example.invalid', 'proof-url', 'secret-cookie', str(root)):
+                self.assertNotIn(secret, run.stdout)
+
+    def test_line_fence_matches_the_real_unchanged_station_case(self):
+        path = Path(module.__file__).resolve().parents[2] / 'app/frontend/web/runtime-tests/customer-entry.spec.ts'
+        lines = path.read_text(encoding='utf-8').splitlines()
+        self.assertTrue(lines[519].startswith("test('" + self.name + "'"))
+        self.assertEqual('});', lines[581])
+
+
 class BiaReviewDiagnosticTests(unittest.TestCase):
     def fixture(self, root):
         child = root / 'admin-core-browser-owned';child.mkdir()
