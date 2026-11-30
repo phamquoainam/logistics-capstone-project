@@ -1,0 +1,27 @@
+{
+  "packet": 7278815374,
+  "producerRun": "6524e117a47b494982b8e4f82aceb885",
+  "source": "4480ec7b9d8530b63b687c56e80b04a2e67bf942",
+  "checks": [
+    "exact reviewed candidate",
+    "genuine two selected producer methods",
+    "same personal identity scope",
+    "trace binds PG shipment actor site",
+    "two exact parcel sets",
+    "before has no physical facts",
+    "after exactly one acceptance event audit and two custody",
+    "acceptance target bindings",
+    "event exact source and parcel set",
+    "custody exact scanned parcel mapping",
+    "receipt and audit match actual acceptance",
+    "personal protocol authentic path shape and statuses",
+    "pdf producer binding and unpaid invariant",
+    "business and cleanup producer receipts",
+    "own prior dedicated consumer production compatibility"
+  ],
+  "count": 15,
+  "result": "PACKET_CONSISTENCY_AND_PRODUCTION_COMPATIBILITY_PASS",
+  "scope": "Receiver source/contract/trace binding review; producer raw PDF and PG not independently re-executed/downloaded. Own dedicated Personal b306 and Business82e5 genuine tests reused on byte-compatible product source; no relabel as6524 execution.",
+  "newFullStackRun": false,
+  "formalG7": "PARTIAL"
+}

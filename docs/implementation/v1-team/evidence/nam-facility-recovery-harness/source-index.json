@@ -1,0 +1,27 @@
+{
+  "run-facility-diagnostic.py": {
+    "executedLocalSha256": "045fbbf050677aa036df660828b7da88c2374b65b48daa7d4d143df092311da7",
+    "publishedGitBlobSha256": "9f8d0b5b3321547b5dec6bb1fded6db3650feee6674bb9f2c6dd304b3aeaaaf1",
+    "normalization": "CRLF_TO_LF_ONLY"
+  },
+  "run-facility-correction.py": {
+    "executedLocalSha256": "d1003592b930c15c07402a81018f395ab92dcbaf972acda343eee033da6f3b38",
+    "publishedGitBlobSha256": "a8e97b0fcbc532ce577f35ca455ef41a84cc2d37d63046f8dcf342eced9b15a6",
+    "normalization": "CRLF_TO_LF_ONLY"
+  },
+  "run-facility-v3-regression.py": {
+    "executedLocalSha256": "905842ae47ac8120b633d5935cf0d2d3b7438017d820f78c0a16ca263aa56d48",
+    "publishedGitBlobSha256": "47b4af550bc8d5b154dde45aac655722f46a271430346a7a829b3a27e995d1f8",
+    "normalization": "CRLF_TO_LF_ONLY"
+  },
+  "run-facility-session-cleanup-regression.py": {
+    "executedLocalSha256": "7939a0dd1533602826dabda9df3c3b0328b989fc94f657bf471c0522cf422825",
+    "publishedGitBlobSha256": "eca271112c6ccafbeaea62b5535693874d9e79e8e6796e20d01b79354dc3200f",
+    "normalization": "CRLF_TO_LF_ONLY"
+  },
+  "collect-final-personal-proof.py": {
+    "executedLocalSha256": "e2e6950b3955a0423444dff7e06345ac5d029db88242b9bcb3f477f3075f51c9",
+    "publishedGitBlobSha256": "dfc577d87afdf75a57f00990ce893d5919914346accb19fd4f94c2a132c24d56",
+    "normalization": "CRLF_TO_LF_ONLY"
+  }
+}

@@ -3295,3 +3295,17 @@ STOPPED. BothPRs OPEN/BLOCKED, PG18 pending; actualdevelop746a519. G0 local
 authority PASS; scoped unit/HTTPS/PG18 evidence PASS; CI/integration and G6/G7
 PARTIAL. No merge/protection change, third unchanged run or private upload.
 [Current final UX/integration report](../implementation/v1-team/ArgoPost_V1_S1_Final_UX_Integration_Nam_2026-11-30.md).
+
+### S1 bounded Facilities correction terminal evidence - Nam V1-A, 2026-11-30
+
+Effective exact L2 diagnostics/V2/V3/integration ACKs7276508534/7276824181/
+7277047024/7278679323; candidate4480ec7 independent source APPROVE6112783625.
+Run a0938fa0: Maven0/JUnit1of1/browser20of20 PASS, original420assertions retained
+in422, strict manifest/PDF/receipt/zero-active-session guards unchanged and PASS;
+owned STOPPED. Own five PDFs/Personal DB verified, legacy Staff path distinguished
+from dedicated OPS handback6524. Fifteen receiver trace/product-compatibility checks
+PASS; scoped source/trace ACK, no new6524 execution or proxy G7. Peer4480 global120s
+timeout and old94aa hosted Station negative remain; PR62 not merged develop,
+current Compose cold build FAIL Ubuntu HTTP dependency access, PG18 pending.
+No protected infra edit without CR7279604490 effective ACK. G6/G7 PARTIAL.
+[Current recovery report](../implementation/v1-team/ArgoPost_V1_S1_Facilities_Recovery_Nam_2026-11-30.md).

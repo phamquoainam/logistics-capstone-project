@@ -1,0 +1,854 @@
+{
+  "format": "NAM_S1_FACILITY_RECOVERY_1",
+  "date": "2026-11-30",
+  "testedSource": "4480ec7b9d8530b63b687c56e80b04a2e67bf942",
+  "sourceAuthority": {
+    "diagnostics": 7276508534,
+    "scenarioExtraction": 7276824181,
+    "strictS003Manifest": 7277047024,
+    "candidateIntegration": 7278679323,
+    "writer": "phamquoainam",
+    "reviewer": "HiHonnn"
+  },
+  "independentCodeApproval": 6111705514,
+  "runId": "a0938fa0-202c-4b3e-b1a5-8c57e899ba0a",
+  "maven": {
+    "passed": 1,
+    "cases": [
+      {
+        "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+        "status": "PASS",
+        "test": "customerEntryBrowserUsesActualHttpsPostgresAndSmtp"
+      }
+    ],
+    "mavenExit": 0,
+    "failed": 0,
+    "tests": 1,
+    "skipped": 0
+  },
+  "browser": {
+    "status": "passed",
+    "passed": 20,
+    "failed": 0,
+    "cases": [
+      {
+        "name": "retail guest registration uses the real HTTPS API",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "verification consumes the actual SMTP message only after confirmation",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "verified login has isolated customer cookies and no SYSTEM authority",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "profile lost response resolves through the real committed receipt",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "support and avatar settings reuse actual self profile without claiming unsupported workflows",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "personal support ticket uses real staff assignment conversation review and closure",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "business workspace uses real organization membership without reusing Personal facts",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "organization support uses committed ticket conversation reports and notices on real HTTPS",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "organization contacts and internal work persist through real scoped APIs without Carrier writes",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "merchant facilities persist real site-bound parcel preparation and internal handover without Carrier acceptance",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "organization team self permissions and invitation lifecycle use real HTTPS without Carrier writes",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "personal address book persists CRUD and resolves a lost create through its real receipt",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "personal shipping preparation persists address snapshots parcels and unknown-write recovery",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "approved simulation quote booking persists shipment parcels and UNPAID obligation with receipt recovery",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "station staff scans all parcel labels and atomically accepts custody with visible Personal tracking",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "merchant draft uses the real HTTPS API and resolves one lost write",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "logout and recovery request use the actual verified destination",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "recovery confirmation changes the credential with the actual second message",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "fresh login rejects the old credential and revoked browser loses its workspace",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "unknown email and invalid proof do not fabricate account activation",
+        "status": "passed",
+        "errors": 0
+      }
+    ]
+  },
+  "strictRuntimeWrapper": {
+    "status": "PASS",
+    "phase": "CLEANUP",
+    "category": "NONE",
+    "execution": "REAL_HTTPS_POSTGRES18_SMTP_BROWSER",
+    "revision": "LOCAL_UNPUBLISHED",
+    "cases": [
+      {
+        "status": "passed",
+        "name": "retail guest registration uses the real HTTPS API"
+      },
+      {
+        "status": "passed",
+        "name": "verification consumes the actual SMTP message only after confirmation"
+      },
+      {
+        "status": "passed",
+        "name": "verified login has isolated customer cookies and no SYSTEM authority"
+      },
+      {
+        "status": "passed",
+        "name": "profile lost response resolves through the real committed receipt"
+      },
+      {
+        "status": "passed",
+        "name": "support and avatar settings reuse actual self profile without claiming unsupported workflows"
+      },
+      {
+        "status": "passed",
+        "name": "personal support ticket uses real staff assignment conversation review and closure"
+      },
+      {
+        "status": "passed",
+        "name": "business workspace uses real organization membership without reusing Personal facts"
+      },
+      {
+        "status": "passed",
+        "name": "organization support uses committed ticket conversation reports and notices on real HTTPS"
+      },
+      {
+        "status": "passed",
+        "name": "organization contacts and internal work persist through real scoped APIs without Carrier writes"
+      },
+      {
+        "status": "passed",
+        "name": "merchant facilities persist real site-bound parcel preparation and internal handover without Carrier acceptance"
+      },
+      {
+        "status": "passed",
+        "name": "organization team self permissions and invitation lifecycle use real HTTPS without Carrier writes"
+      },
+      {
+        "status": "passed",
+        "name": "personal address book persists CRUD and resolves a lost create through its real receipt"
+      },
+      {
+        "status": "passed",
+        "name": "personal shipping preparation persists address snapshots parcels and unknown-write recovery"
+      },
+      {
+        "status": "passed",
+        "name": "approved simulation quote booking persists shipment parcels and UNPAID obligation with receipt recovery"
+      },
+      {
+        "status": "passed",
+        "name": "station staff scans all parcel labels and atomically accepts custody with visible Personal tracking"
+      },
+      {
+        "status": "passed",
+        "name": "merchant draft uses the real HTTPS API and resolves one lost write"
+      },
+      {
+        "status": "passed",
+        "name": "logout and recovery request use the actual verified destination"
+      },
+      {
+        "status": "passed",
+        "name": "recovery confirmation changes the credential with the actual second message"
+      },
+      {
+        "status": "passed",
+        "name": "fresh login rejects the old credential and revoked browser loses its workspace"
+      },
+      {
+        "status": "passed",
+        "name": "unknown email and invalid proof do not fabricate account activation"
+      }
+    ]
+  },
+  "metadata": {
+    "execution": "a0938fa0-202c-4b3e-b1a5-8c57e899ba0a",
+    "sourceSha": "4480ec7b9d8530b63b687c56e80b04a2e67bf942",
+    "personalSource": "6892ea8aac4fa507c965bd9373dfedcf69b428e9",
+    "stationSource": "9a7caaa3033c11b6039325cc59e6ad64e8840e72",
+    "backendSource": "4288abcadf60a6cb7ffdf78d97e4aef68e31e3bd",
+    "frontendArtifactBuildSource": "a81bce427af88e4129aab1e715df56936ebe9fe6",
+    "frontendArtifactReusedOnByteIdenticalProductSource": true,
+    "kind": "APPROVED_TEAM_REAL_LOGOUT_AND_STRICT_FULL_CUSTOMER_REGRESSION",
+    "tests": "IdentityGrantApplicationTests#customerEntryBrowserUsesActualHttpsPostgresAndSmtp",
+    "reason": "effective V2ACK7276824181 + V3ACK7277047024; exact20-title Java CASES alignment; real Team UI logout added underV2 own-cleanup; strict Java0active-session guard unchanged; original420assertions retained in422; Facilities/Team25s/global120s/retry0; no production changes",
+    "startedAt": "2026-11-30T11:38:29.740398+00:00",
+    "controllerSha256": "7939a0dd1533602826dabda9df3c3b0328b989fc94f657bf471c0522cf422825",
+    "frontendArtifactSha256": "b3c6fae16ca869c425e1fbb91a462ff32acd4342cbe23584cfe5b05ea40dbde8",
+    "finishedAt": "2026-11-30T11:40:48.689196+00:00",
+    "sourceUnmodified": true,
+    "frontendArtifactUnchanged": true,
+    "observerExits": {
+      "general": 0,
+      "personal": null
+    },
+    "mavenExit": 0
+  },
+  "facilityTimingResult": {
+    "sequence": 446,
+    "code": "RESULT",
+    "stage": "CLEANUP",
+    "elapsedMs": 20983.67,
+    "result": "passed",
+    "diagnosticSink": "AVAILABLE"
+  },
+  "facilityTimingRecords": 446,
+  "originalAssertionPreservation": {
+    "original": 420,
+    "current": 422,
+    "allOriginalAssertionsRetained": true,
+    "extraOnly": "new Team login and logout readiness"
+  },
+  "v3FullFilePreservation": {
+    "authority": 7277047024,
+    "onlyOneExactListItemAdded": true,
+    "restOfEntireS003FileUnchanged": true,
+    "expectedNamesMatchActual20CaseOrder": true,
+    "allStrictGuardsPreserved": true,
+    "unchangedIdentityGrantApplicationTests": true
+  },
+  "mandatoryZeroActiveSessionGuard": "UNCHANGED_AND_EXECUTED_PASS_IN_FINAL_JUNIT",
+  "smtpMembershipOrder": "ACTUAL_MAIL1_AND_LATER_RECOVERY_UI_FLOWS_PASS",
+  "cleanup": "OWNED_STOPPED",
+  "personalOwnDbAndPdf": {
+    "schemaVersion": "NAM_S1_PERSONAL_PDF_UX_1",
+    "runId": "a0938fa0-202c-4b3e-b1a5-8c57e899ba0a",
+    "verdict": "PERSONAL_DB_PDF_AND_FULL_CUSTOMER20_JUNIT_PASS_AFTER_APPROVED_FIXES",
+    "strictDedicatedOperationsAcceptance": "THIS_RUN_IS_LEGACY_STAFF; separate_b306_dedicated_proof_compatibility_retained",
+    "source": {
+      "execution": "a0938fa0-202c-4b3e-b1a5-8c57e899ba0a",
+      "sourceSha": "4480ec7b9d8530b63b687c56e80b04a2e67bf942",
+      "personalSource": "6892ea8aac4fa507c965bd9373dfedcf69b428e9",
+      "stationSource": "9a7caaa3033c11b6039325cc59e6ad64e8840e72",
+      "backendSource": "4288abcadf60a6cb7ffdf78d97e4aef68e31e3bd",
+      "frontendArtifactBuildSource": "a81bce427af88e4129aab1e715df56936ebe9fe6",
+      "frontendArtifactReusedOnByteIdenticalProductSource": true,
+      "kind": "APPROVED_TEAM_REAL_LOGOUT_AND_STRICT_FULL_CUSTOMER_REGRESSION",
+      "tests": "IdentityGrantApplicationTests#customerEntryBrowserUsesActualHttpsPostgresAndSmtp",
+      "reason": "effective V2ACK7276824181 + V3ACK7277047024; exact20-title Java CASES alignment; real Team UI logout added underV2 own-cleanup; strict Java0active-session guard unchanged; original420assertions retained in422; Facilities/Team25s/global120s/retry0; no production changes",
+      "startedAt": "2026-11-30T11:38:29.740398+00:00",
+      "controllerSha256": "7939a0dd1533602826dabda9df3c3b0328b989fc94f657bf471c0522cf422825",
+      "frontendArtifactSha256": "b3c6fae16ca869c425e1fbb91a462ff32acd4342cbe23584cfe5b05ea40dbde8",
+      "finishedAt": "2026-11-30T11:40:48.689196+00:00",
+      "sourceUnmodified": true,
+      "frontendArtifactUnchanged": true,
+      "observerExits": {
+        "general": 0,
+        "personal": null
+      },
+      "mavenExit": 0
+    },
+    "maven": {
+      "passed": 1,
+      "cases": [
+        {
+          "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+          "status": "PASS",
+          "test": "customerEntryBrowserUsesActualHttpsPostgresAndSmtp"
+        }
+      ],
+      "mavenExit": 0,
+      "failed": 0,
+      "tests": 1,
+      "skipped": 0
+    },
+    "browser": {
+      "status": "passed",
+      "passed": 20,
+      "failed": 0,
+      "cases": [
+        {
+          "name": "retail guest registration uses the real HTTPS API",
+          "status": "passed",
+          "errors": 0
+        },
+        {
+          "name": "verification consumes the actual SMTP message only after confirmation",
+          "status": "passed",
+          "errors": 0
+        },
+        {
+          "name": "verified login has isolated customer cookies and no SYSTEM authority",
+          "status": "passed",
+          "errors": 0
+        },
+        {
+          "name": "profile lost response resolves through the real committed receipt",
+          "status": "passed",
+          "errors": 0
+        },
+        {
+          "name": "support and avatar settings reuse actual self profile without claiming unsupported workflows",
+          "status": "passed",
+          "errors": 0
+        },
+        {
+          "name": "personal support ticket uses real staff assignment conversation review and closure",
+          "status": "passed",
+          "errors": 0
+        },
+        {
+          "name": "business workspace uses real organization membership without reusing Personal facts",
+          "status": "passed",
+          "errors": 0
+        },
+        {
+          "name": "organization support uses committed ticket conversation reports and notices on real HTTPS",
+          "status": "passed",
+          "errors": 0
+        },
+        {
+          "name": "organization contacts and internal work persist through real scoped APIs without Carrier writes",
+          "status": "passed",
+          "errors": 0
+        },
+        {
+          "name": "merchant facilities persist real site-bound parcel preparation and internal handover without Carrier acceptance",
+          "status": "passed",
+          "errors": 0
+        },
+        {
+          "name": "organization team self permissions and invitation lifecycle use real HTTPS without Carrier writes",
+          "status": "passed",
+          "errors": 0
+        },
+        {
+          "name": "personal address book persists CRUD and resolves a lost create through its real receipt",
+          "status": "passed",
+          "errors": 0
+        },
+        {
+          "name": "personal shipping preparation persists address snapshots parcels and unknown-write recovery",
+          "status": "passed",
+          "errors": 0
+        },
+        {
+          "name": "approved simulation quote booking persists shipment parcels and UNPAID obligation with receipt recovery",
+          "status": "passed",
+          "errors": 0
+        },
+        {
+          "name": "station staff scans all parcel labels and atomically accepts custody with visible Personal tracking",
+          "status": "passed",
+          "errors": 0
+        },
+        {
+          "name": "merchant draft uses the real HTTPS API and resolves one lost write",
+          "status": "passed",
+          "errors": 0
+        },
+        {
+          "name": "logout and recovery request use the actual verified destination",
+          "status": "passed",
+          "errors": 0
+        },
+        {
+          "name": "recovery confirmation changes the credential with the actual second message",
+          "status": "passed",
+          "errors": 0
+        },
+        {
+          "name": "fresh login rejects the old credential and revoked browser loses its workspace",
+          "status": "passed",
+          "errors": 0
+        },
+        {
+          "name": "unknown email and invalid proof do not fabricate account activation",
+          "status": "passed",
+          "errors": 0
+        }
+      ]
+    },
+    "observerProvenance": {
+      "execution": "local:a0938fa0-202c-4b3e-b1a5-8c57e899ba0a",
+      "taskRun": "08baea9c-7010-417c-9327-fb8d2f086979",
+      "session": "e77f560b-1d81-4e40-b3b1-6258ce27460c",
+      "pgContainer": "17003c9213aa72c84379098d55aebb9af9c9a3874f0f3986d93238327e12b34f",
+      "pgImage": "postgres:18.6-bookworm@sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c"
+    },
+    "database": "task_c_8c98d11c4d2141e48e541ef9c34bfca0",
+    "serverVersion": "18.6 (Debian 18.6-1.pgdg12+2)",
+    "migrationCount": 48,
+    "migrationVersion": "49",
+    "personalBeforeAcceptance": {
+      "quote": {
+        "quoteId": "1324fcc5-7bee-48d6-93ff-7e6cf814873f",
+        "createdAt": "2026-11-30T11:40:18.507951+00:00",
+        "expiresAt": "2026-11-30T11:55:18.507951+00:00",
+        "consumedBy": "c01b3d21-67e6-4e96-81b8-efc540a758a6"
+      },
+      "scans": [
+        {
+          "scanId": "1717e456-5b97-4411-b1e6-85f3544845d6",
+          "actorId": "10000000-0000-4000-8000-000000000002",
+          "parcelId": "4d34acac-0ffe-4fd0-9be3-a314a727d5ce",
+          "requestId": "724cf85a-a543-4b57-a75e-dfd491d71fbe",
+          "scannedAt": "2026-11-30T11:40:29.164418+00:00",
+          "shipmentId": "c01b3d21-67e6-4e96-81b8-efc540a758a6",
+          "stationCode": "SIM-DROP-A1"
+        },
+        {
+          "scanId": "0e53bfe3-fb49-49cd-adbc-8bb4244f3214",
+          "actorId": "10000000-0000-4000-8000-000000000002",
+          "parcelId": "75c6df74-470d-4a51-b31c-bcc1beec3a54",
+          "requestId": "490d34a2-bdb1-425a-9a05-d1014c5dcdd3",
+          "scannedAt": "2026-11-30T11:40:29.773497+00:00",
+          "shipmentId": "c01b3d21-67e6-4e96-81b8-efc540a758a6",
+          "stationCode": "SIM-DROP-A1"
+        }
+      ],
+      "custody": [],
+      "parcels": [
+        {
+          "parcelId": "4d34acac-0ffe-4fd0-9be3-a314a727d5ce",
+          "parcelNumber": 1
+        },
+        {
+          "parcelId": "75c6df74-470d-4a51-b31c-bcc1beec3a54",
+          "parcelNumber": 2
+        }
+      ],
+      "quoteId": "1324fcc5-7bee-48d6-93ff-7e6cf814873f",
+      "totalVnd": 53000,
+      "tracking": [],
+      "accountId": "7e2029ef-388d-4c8b-8097-9f6e70417c8c",
+      "createdAt": "2026-11-30T11:40:18.967608+00:00",
+      "ownerType": "PERSONAL",
+      "acceptance": null,
+      "facilityId": null,
+      "obligation": {
+        "state": "UNPAID",
+        "quoteId": "1324fcc5-7bee-48d6-93ff-7e6cf814873f",
+        "amountVnd": 53000,
+        "requestId": "d19791f8-b1d6-4dcf-a91d-5fb1a69e3a1a",
+        "shipmentId": "c01b3d21-67e6-4e96-81b8-efc540a758a6",
+        "obligationId": "e2e3be5a-1c9c-4e4c-90b4-c0198bfbd526"
+      },
+      "shipmentId": "c01b3d21-67e6-4e96-81b8-efc540a758a6",
+      "acceptAudits": [],
+      "bookingState": "CONFIRMED",
+      "carrierState": "NOT_ACCEPTED",
+      "parcelEvents": [],
+      "acceptReceipts": [],
+      "organizationId": null,
+      "bookingReceipts": [
+        {
+          "quoteId": "1324fcc5-7bee-48d6-93ff-7e6cf814873f",
+          "createdAt": "2026-11-30T11:40:18.967608+00:00",
+          "shipmentId": "c01b3d21-67e6-4e96-81b8-efc540a758a6",
+          "operationKey": "2a1475e7-61a7-4296-aa69-84d63f59ad8d"
+        }
+      ],
+      "draftSnapshotHash": "30241a9a226a7275ecba6beafd9e6e12",
+      "quoteSnapshotHash": "611212e06880b6bbeccbfb4d932ecc7a",
+      "organizationBookingReceipts": []
+    },
+    "personalAfterAcceptance": {
+      "quote": {
+        "quoteId": "1324fcc5-7bee-48d6-93ff-7e6cf814873f",
+        "createdAt": "2026-11-30T11:40:18.507951+00:00",
+        "expiresAt": "2026-11-30T11:55:18.507951+00:00",
+        "consumedBy": "c01b3d21-67e6-4e96-81b8-efc540a758a6"
+      },
+      "scans": [
+        {
+          "scanId": "1717e456-5b97-4411-b1e6-85f3544845d6",
+          "actorId": "10000000-0000-4000-8000-000000000002",
+          "parcelId": "4d34acac-0ffe-4fd0-9be3-a314a727d5ce",
+          "requestId": "724cf85a-a543-4b57-a75e-dfd491d71fbe",
+          "scannedAt": "2026-11-30T11:40:29.164418+00:00",
+          "shipmentId": "c01b3d21-67e6-4e96-81b8-efc540a758a6",
+          "stationCode": "SIM-DROP-A1"
+        },
+        {
+          "scanId": "0e53bfe3-fb49-49cd-adbc-8bb4244f3214",
+          "actorId": "10000000-0000-4000-8000-000000000002",
+          "parcelId": "75c6df74-470d-4a51-b31c-bcc1beec3a54",
+          "requestId": "490d34a2-bdb1-425a-9a05-d1014c5dcdd3",
+          "scannedAt": "2026-11-30T11:40:29.773497+00:00",
+          "shipmentId": "c01b3d21-67e6-4e96-81b8-efc540a758a6",
+          "stationCode": "SIM-DROP-A1"
+        }
+      ],
+      "custody": [
+        {
+          "scanId": "1717e456-5b97-4411-b1e6-85f3544845d6",
+          "actorId": "10000000-0000-4000-8000-000000000002",
+          "parcelId": "4d34acac-0ffe-4fd0-9be3-a314a727d5ce",
+          "occurredAt": "2026-11-30T11:40:30.109608+00:00",
+          "shipmentId": "c01b3d21-67e6-4e96-81b8-efc540a758a6",
+          "stationCode": "SIM-DROP-A1",
+          "acceptanceId": "2f6a3e34-180c-42c3-9443-9f830a6ea475"
+        },
+        {
+          "scanId": "0e53bfe3-fb49-49cd-adbc-8bb4244f3214",
+          "actorId": "10000000-0000-4000-8000-000000000002",
+          "parcelId": "75c6df74-470d-4a51-b31c-bcc1beec3a54",
+          "occurredAt": "2026-11-30T11:40:30.109608+00:00",
+          "shipmentId": "c01b3d21-67e6-4e96-81b8-efc540a758a6",
+          "stationCode": "SIM-DROP-A1",
+          "acceptanceId": "2f6a3e34-180c-42c3-9443-9f830a6ea475"
+        }
+      ],
+      "parcels": [
+        {
+          "parcelId": "4d34acac-0ffe-4fd0-9be3-a314a727d5ce",
+          "parcelNumber": 1
+        },
+        {
+          "parcelId": "75c6df74-470d-4a51-b31c-bcc1beec3a54",
+          "parcelNumber": 2
+        }
+      ],
+      "quoteId": "1324fcc5-7bee-48d6-93ff-7e6cf814873f",
+      "totalVnd": 53000,
+      "tracking": [
+        {
+          "actorId": "10000000-0000-4000-8000-000000000002",
+          "eventId": "6fc24253-8d65-4a62-984f-615b3cd4e442",
+          "version": 1,
+          "accountId": "7e2029ef-388d-4c8b-8097-9f6e70417c8c",
+          "eventType": "CARRIER_ACCEPTED_AT_STATION",
+          "ownerType": "PERSONAL",
+          "facilityId": null,
+          "occurredAt": "2026-11-30T11:40:30.109608+00:00",
+          "shipmentId": "c01b3d21-67e6-4e96-81b8-efc540a758a6",
+          "stationCode": "SIM-DROP-A1",
+          "organizationId": null,
+          "sourceAcceptanceId": "2f6a3e34-180c-42c3-9443-9f830a6ea475"
+        }
+      ],
+      "accountId": "7e2029ef-388d-4c8b-8097-9f6e70417c8c",
+      "createdAt": "2026-11-30T11:40:18.967608+00:00",
+      "ownerType": "PERSONAL",
+      "acceptance": {
+        "actorId": "10000000-0000-4000-8000-000000000002",
+        "ownerType": "PERSONAL",
+        "requestId": "b7b41baa-880f-4061-8699-d2659febca88",
+        "occurredAt": "2026-11-30T11:40:30.109608+00:00",
+        "shipmentId": "c01b3d21-67e6-4e96-81b8-efc540a758a6",
+        "parcelCount": 2,
+        "stationCode": "SIM-DROP-A1",
+        "acceptanceId": "2f6a3e34-180c-42c3-9443-9f830a6ea475",
+        "expectedVersion": 0
+      },
+      "facilityId": null,
+      "obligation": {
+        "state": "UNPAID",
+        "quoteId": "1324fcc5-7bee-48d6-93ff-7e6cf814873f",
+        "amountVnd": 53000,
+        "requestId": "d19791f8-b1d6-4dcf-a91d-5fb1a69e3a1a",
+        "shipmentId": "c01b3d21-67e6-4e96-81b8-efc540a758a6",
+        "obligationId": "e2e3be5a-1c9c-4e4c-90b4-c0198bfbd526"
+      },
+      "shipmentId": "c01b3d21-67e6-4e96-81b8-efc540a758a6",
+      "acceptAudits": [
+        {
+          "actorId": "10000000-0000-4000-8000-000000000002",
+          "auditId": "4c17d68a-da86-4c96-925d-5c391c548798",
+          "targetId": "2f6a3e34-180c-42c3-9443-9f830a6ea475",
+          "requestId": "b7b41baa-880f-4061-8699-d2659febca88",
+          "occurredAt": "2026-11-30T11:40:30.109608+00:00",
+          "shipmentId": "c01b3d21-67e6-4e96-81b8-efc540a758a6",
+          "stationCode": "SIM-DROP-A1"
+        }
+      ],
+      "bookingState": "CONFIRMED",
+      "carrierState": "NOT_ACCEPTED",
+      "parcelEvents": [
+        {
+          "eventId": "6fc24253-8d65-4a62-984f-615b3cd4e442",
+          "parcelId": "4d34acac-0ffe-4fd0-9be3-a314a727d5ce",
+          "eventType": "CARRIER_ACCEPTED_AT_STATION",
+          "occurredAt": "2026-11-30T11:40:30.109608+00:00",
+          "shipmentId": "c01b3d21-67e6-4e96-81b8-efc540a758a6"
+        },
+        {
+          "eventId": "6fc24253-8d65-4a62-984f-615b3cd4e442",
+          "parcelId": "75c6df74-470d-4a51-b31c-bcc1beec3a54",
+          "eventType": "CARRIER_ACCEPTED_AT_STATION",
+          "occurredAt": "2026-11-30T11:40:30.109608+00:00",
+          "shipmentId": "c01b3d21-67e6-4e96-81b8-efc540a758a6"
+        }
+      ],
+      "acceptReceipts": [
+        {
+          "actorId": "10000000-0000-4000-8000-000000000002",
+          "targetId": "2f6a3e34-180c-42c3-9443-9f830a6ea475",
+          "createdAt": "2026-11-30T11:40:30.109608+00:00",
+          "shipmentId": "c01b3d21-67e6-4e96-81b8-efc540a758a6",
+          "stationCode": "SIM-DROP-A1",
+          "operationKey": "f8b44c7c-d4ff-43a9-b37d-78b4da5951f5"
+        }
+      ],
+      "organizationId": null,
+      "bookingReceipts": [
+        {
+          "quoteId": "1324fcc5-7bee-48d6-93ff-7e6cf814873f",
+          "createdAt": "2026-11-30T11:40:18.967608+00:00",
+          "shipmentId": "c01b3d21-67e6-4e96-81b8-efc540a758a6",
+          "operationKey": "2a1475e7-61a7-4296-aa69-84d63f59ad8d"
+        }
+      ],
+      "draftSnapshotHash": "30241a9a226a7275ecba6beafd9e6e12",
+      "quoteSnapshotHash": "611212e06880b6bbeccbfb4d932ecc7a",
+      "organizationBookingReceipts": []
+    },
+    "pdfs": [
+      {
+        "file": "customer-label-0.pdf",
+        "sha256": "4728dc49c72062c4958bc0ebc746f8287bc89c1e60b76927775fc6cbe1b4c61b",
+        "pages": 2,
+        "barcodes": [
+          "AP-P-4d34acac0ffe4fd09be3a314a727d5ce",
+          "AP-P-75c6df74470d4a51b31cbcc1beec3a54"
+        ],
+        "unpaid": true,
+        "simulation": true,
+        "savedAt": "2026-11-30T11:40:25.838207+00:00",
+        "savedBeforeFirstScan": true,
+        "exactPersistedParcelSet": true
+      },
+      {
+        "file": "customer-label-1.pdf",
+        "sha256": "f4c6ca37ccb3368fbaf7e9e79c79df614440d6f49862611f3e60707cced2adfa",
+        "pages": 2,
+        "barcodes": [
+          "AP-P-4d34acac0ffe4fd09be3a314a727d5ce",
+          "AP-P-75c6df74470d4a51b31cbcc1beec3a54"
+        ],
+        "unpaid": true,
+        "simulation": true,
+        "savedAt": "2026-11-30T11:40:26.345849+00:00",
+        "savedBeforeFirstScan": true,
+        "exactPersistedParcelSet": true
+      },
+      {
+        "file": "customer-label-2.pdf",
+        "sha256": "5a7d8032bc3a8ca01a9d089b9f12c0e56f80284e49c3c28bb0b03c312b1d65e9",
+        "pages": 2,
+        "barcodes": [
+          "AP-P-4d34acac0ffe4fd09be3a314a727d5ce",
+          "AP-P-75c6df74470d4a51b31cbcc1beec3a54"
+        ],
+        "unpaid": true,
+        "simulation": true,
+        "savedAt": "2026-11-30T11:40:26.819761+00:00",
+        "savedBeforeFirstScan": true,
+        "exactPersistedParcelSet": true
+      },
+      {
+        "file": "customer-label-3.pdf",
+        "sha256": "8eec712e7a66a07319c96d10d84ebaa549fa82bca747306782b14985d84c7cb1",
+        "pages": 2,
+        "barcodes": [
+          "AP-P-4d34acac0ffe4fd09be3a314a727d5ce",
+          "AP-P-75c6df74470d4a51b31cbcc1beec3a54"
+        ],
+        "unpaid": true,
+        "simulation": true,
+        "savedAt": "2026-11-30T11:40:27.308643+00:00",
+        "savedBeforeFirstScan": true,
+        "exactPersistedParcelSet": true
+      },
+      {
+        "file": "customer-label-4.pdf",
+        "sha256": "571a767343d1b22992e4a2749f016919cfd94b238d870c8dd7a9ae5aeee4fc60",
+        "pages": 2,
+        "barcodes": [
+          "AP-P-4d34acac0ffe4fd09be3a314a727d5ce",
+          "AP-P-75c6df74470d4a51b31cbcc1beec3a54"
+        ],
+        "unpaid": true,
+        "simulation": true,
+        "savedAt": "2026-11-30T11:40:27.787012+00:00",
+        "savedBeforeFirstScan": true,
+        "exactPersistedParcelSet": true
+      }
+    ],
+    "protocolEvidence": {
+      "level": "ACTUAL_BROWSER_ASSERTIONS_AND_DB_CORRELATION",
+      "privatePdfGet": "HTTP_200_APPLICATION_PDF_NO_STORE_ATTACHMENT",
+      "fiveIndependentReads": "PASS_NO_RETRIES",
+      "quoteAndBooking": "REAL_201_WITH_ONE_LOST_RESPONSE_AND_RECEIPT_RECOVERY",
+      "uiReadback": "PERSONAL_RELOAD_AT_STATION_AND_UNPAID",
+      "dedicatedOpsPerRequestTranscript": "SEPARATE_b306_dedicated_consumer_not_relabelled_this_legacy_run"
+    },
+    "observerLimit": "Database aggregate accepted is null because two separate Business shipments remain unaccepted; exact Personal evidence is verified from last, not relabeled aggregate PASS.",
+    "screenshots": [
+      {
+        "file": "analytics-real-overview.png",
+        "sha256": "7ff9b2b860da8f3de2a000f7b77b4ec34a0c4fec687c4194d4a06d7be1eb8556"
+      },
+      {
+        "file": "business-booking-real.png",
+        "sha256": "a14514041f248692a83d066136b567bd9988b202fd3da64afa3828a186ea9325"
+      },
+      {
+        "file": "business-finance-real.png",
+        "sha256": "b6fc7ebbec2bb9a506980363f782c279beb9cd013c2068bc4f364dfde7d9b641"
+      },
+      {
+        "file": "business-import-real.png",
+        "sha256": "d03ec70ba03c0bb614b54a4ac344031843da8e2c4855b650c492af4246f00af5"
+      },
+      {
+        "file": "business-management-real.png",
+        "sha256": "b4c9b5f7fecc13b1b6dbd128dea393fe8a0992635446e8acb80d89f16d14bc5c"
+      },
+      {
+        "file": "business-preparation-real.png",
+        "sha256": "8b66529aa57a9c6defe18758664f62da0ab18bcfa07fe436c79ee937a0e6f3e1"
+      },
+      {
+        "file": "business-real-limited-context.png",
+        "sha256": "b7bd3228d4ff2498d01fbeb864d6bc05afeab341e52724e3432bed57d735b806"
+      },
+      {
+        "file": "management-real-booked.png",
+        "sha256": "bd2e5ab5d13a48037006e33e447984e492ed5bc24207e5a531e71958780e3170"
+      },
+      {
+        "file": "merchant-handover-real.png",
+        "sha256": "472ace4b272d8cc3b4866abd3ee5a149ae8af7c07f0892a23fd813e8026fb37f"
+      },
+      {
+        "file": "organization-action-real.png",
+        "sha256": "f6327b14e59faf7294d3a03a287e3e4efccd43fe298605add0e523a3d9c44a29"
+      },
+      {
+        "file": "organization-support-real.png",
+        "sha256": "e9af0caf5e61726356e7300e8ee02de0d52fc9d452f78609654f8f414e0c38c3"
+      },
+      {
+        "file": "shipping-fees-real.png",
+        "sha256": "064637d3c484c2c8ceda68ab0e78e4aa385d0412aaa6321e5384813eb01f1399"
+      },
+      {
+        "file": "shipping-reports-real.png",
+        "sha256": "f9b9e5186980bd2d7c649d172488d1d2d299c849f11bbb7abebe1d65e67405d8"
+      },
+      {
+        "file": "tools-estimate-real.png",
+        "sha256": "51089b18ddd9291c8c61f1eeb9e5f817b6ac5afc8408b736994767653890572f"
+      },
+      {
+        "file": "tools-labels-real.png",
+        "sha256": "5fc6e061ebfc25879b0b939919367ebf7363de5df3f9ba350a191762d5fed5c9"
+      }
+    ],
+    "cleanup": "OWNED_STOPPED",
+    "publicRawArtifacts": false
+  },
+  "dedicatedEvidence": {
+    "producerRun": "6524e117a47b494982b8e4f82aceb885",
+    "receipt": 7278815374,
+    "source": "4480ec7b9d8530b63b687c56e80b04a2e67bf942",
+    "result": "PRODUCER_DEDICATED_PERSONAL_BUSINESS_2_PASS; separate from Nam legacy-Staff run"
+  },
+  "businessFacilityLimit": "Dedicated Business positive uses null Facility/Org-wide scope; non-null-Facility Carrier acceptance not newly proved",
+  "historicalOwnFailures": [
+    {
+      "run": "3f13dfe0-8972-4311-82dc-143940eebe54",
+      "source": "a81bce4",
+      "result": "9PASS_1TIMEOUT_9SKIP_JUNIT_FAIL",
+      "cause": "CUMULATIVE_CASE_BUDGET_EXHAUSTION"
+    },
+    {
+      "run": "229e2bd3-52b3-4e43-88fa-f1ee09260b48",
+      "source": "19b4ff1",
+      "result": "BROWSER20PASS_JUNIT_FAIL",
+      "cause": "STRICT_MANIFEST_EXPECTED19_ACTUAL20"
+    },
+    {
+      "run": "093a8095-651e-417e-85c2-dc68fcb9ce52",
+      "source": "f528318",
+      "result": "BROWSER20PASS_S003_PASS_JUNIT_FAIL",
+      "cause": "NEW_TEAM_CONTEXT_NOT_LOGGED_OUT; JAVA_EXPECTED0_ACTUAL1"
+    }
+  ],
+  "independentResidualFailure": {
+    "source": "4480ec7b9d8530b63b687c56e80b04a2e67bf942",
+    "run": "d26d7b30318c474cbc85dbe87f8e47bf",
+    "result": "GLOBAL120S_TIMEOUT_AFTER14COMPLETED_PASS_REMAINING6_INCOMPLETE",
+    "receipt": 7278679323,
+    "notDismissedByNamPass": true
+  },
+  "oldHostedResidual": {
+    "source": "94aa778",
+    "attempt1": "45MIN_CANCEL_PARTIAL19BROWSER_PASS",
+    "attempt2": "45MIN_CANCEL_13PASS_STATION_FAIL_5SKIP; exact assertion unknown",
+    "receipt": 7278246436
+  },
+  "localTargetedVerdict": "PASS_AFTER_APPROVED_FIXES",
+  "s1TechnicalAcceptance": "PARTIAL_CI_INTEGRATION_AND_GLOBAL_BUDGET_EVIDENCE_PENDING",
+  "formalG7": "PARTIAL_NO_EFFECTIVE_AMENDMENT",
+  "networkPreparation": {
+    "source": "3f343a2b45f18646b548fb7eae3340a01e856c79",
+    "currentReaderBoundaryTests": 8,
+    "networkEventsActivated": false,
+    "nerD02D05": "PENDING_APPROVAL_AND_PRODUCER_SOURCE"
+  },
+  "rawSensitiveArtifactsPublished": false
+}
