@@ -1,0 +1,50 @@
+{
+  "format": "NAM_PR61_F01_INDEPENDENT_REVIEW_1",
+  "sourceSha": "9a7caaa3033c11b6039325cc59e6ad64e8840e72",
+  "correctionSha": "8f79bcfb6318a1f6d1b9c0a5a57734e8fbd7a24f",
+  "writer": "HiHonnn",
+  "independentReviewer": "phamquoainam",
+  "originalFinding": "PR61-F01",
+  "sourceFix": "resolve catch invokes existing clearDenied(e), no policy/grant changes",
+  "independentTests": [
+    {
+      "command": "npm.cmd run test:customer-ui -- station-ui.spec.ts operations-ui.spec.ts business-intake-read-ui.spec.ts",
+      "kind": "ISOLATED_UI_REGRESSIONS",
+      "passed": 16,
+      "failed": 0
+    },
+    {
+      "command": "node node_modules/@playwright/test/cli.js test --config .demo/consumer-review.config.ts",
+      "kind": "SAME_NAM_ORIGINAL_403_RED_TO_GREEN",
+      "passed": 1,
+      "failed": 0
+    }
+  ],
+  "actualAssertions": [
+    "receipt401/403/404 status asserted",
+    "private intake/receipt/PDF controls absent",
+    "401 expires session and redirects to existing login",
+    "403/404 keep scan disabled, later recovery uses identical original receipt key",
+    "exactly one Acceptance POST, no physical command retry",
+    "positive acceptance/receipt, unknown, wrong-receipt, conflict, reload and Business current reader retained"
+  ],
+  "typecheck": "PASS",
+  "targetedEslint": "PASS",
+  "customerBuild": "PASS",
+  "sourceUnmodifiedByReviewer": true,
+  "backendContractsAclSchemaCiUnchanged": true,
+  "formalReview": {
+    "state": "APPROVED",
+    "id": 6109841734,
+    "commit": "9a7caaa3033c11b6039325cc59e6ad64e8840e72"
+  },
+  "positiveEvidenceReuse": {
+    "run": "3ac8bcff-7dc6-4e16-91d8-ccee596c6a5a",
+    "source": "7622c1f7c54d695a9dce6a5e58b4fd698244ba33",
+    "limit": "denial catch only changed; not relabeled as a fresh physical run on9a7"
+  },
+  "integration": "PENDING_EXACT_HEAD_REQUIRED_CI",
+  "historyRouter": "BLOCKED_L2_ACK_NOT_OBSERVED_INITIAL_CHANNEL_READ",
+  "pr62Head": "e3bcb1350901e4773fdac843adba05b4a6adce29",
+  "existingPersonalBusinessFeatures": "PRESERVED"
+}

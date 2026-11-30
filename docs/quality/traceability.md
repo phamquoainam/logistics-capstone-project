@@ -3204,3 +3204,23 @@ edit. Whole S1/G7 PARTIAL. No Triet S1 assignment and no PR60 runtime.
 
 Immutable producer trace plus independently verified Nam manifest/report:
 [Hoang response and Nam consumer verification](../implementation/v1-team/ArgoPost_V1_S1_Hoang_Review_Response_Nam_2026-11-30.md).
+
+### S1 final UX continuation ? PR61-F01 independent closure, 2026-11-30
+
+Exact producer PR61 `9a7caaa3033c11b6039325cc59e6ad64e8840e72` / correction
+`8f79bcfb6318a1f6d1b9c0a5a57734e8fbd7a24f`: Nam independent16/16 current
+Station/Operations/Business-read UI regressions and original403 RED-to-GREEN1/1
+PASS; typecheck/targeted ESLint/Customer build PASS. Actual401/403/404 denial clears
+private detail/receipt/PDF controls;403/404 keep original key for valid recovery
+with exactly one Acceptance POST. Hoang is writer; Nam did not edit producer.
+FormalAPPROVED6109841734 closes F01 on9a7; original RED/REQUEST_CHANGES retained
+as history. No new physical run on9a7 claimed; positive3ac8bcff reused only for
+unchanged successful branch, final integrated verification pending actual merge.
+
+Personal History Back/Forward RED persists on unchanged PR62e3bcb135. L2 request
+CR-S1-PERSONAL-HISTORY-20261130 remains the single pending7274060066 request;
+Hoang ACK not observed, no shared main.tsx/provider patch. All existing Customer/
+Business features/routes/menus/assertions retained. Actual develop746a519 clean;
+PR61 fresh exact CI and PR62 review/CI/integration still required. Whole S1/G7
+PARTIAL. No new docs-only PR or duplicate full suite.
+[Independent closure manifest](../implementation/v1-team/evidence/nam-pr61-f01-independent-closure-20261130.json).
