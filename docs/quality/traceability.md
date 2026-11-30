@@ -3276,3 +3276,22 @@ PR61-F01 independently closed:17/17 PASS, formal APPROVE6109841734 on9a7caaa.
 Fresh PR62 exact-head CI/review, genuine changed-provider HTTPS/PG18 verification
 and actual integration remain mandatory; S1 real full-stack/G7 PARTIAL.
 See [History completion](../implementation/v1-team/ArgoPost_V1_S1_History_Completion_Nam_2026-11-30.md).
+
+
+### S1 final UX candidate verification - Nam V1-A, 2026-11-30
+
+History CR effective ACK7274542379; PR62 exact6892ea8 writer76/76 PASS and
+Hoang independent76/76 PASS/formal APPROVE6110258274. All Personal/Business
+features/routes/menus preserved. PR61 exact9a7 independent17/17 PASS/APPROVE
+6109841734; current provider plus Station privacy/positive units16/16 PASS.
+Combined source4e22a5c is candidate only, not integrated develop. Fresh Business
+run82e5ee02 scoped1/1 PASS; Personal dedicated OPS runb3061799 scoped1/1 PASS,
+exact DB/receipt/custody/Tracking/UNPAID/PDF barcode bindings independently PASS.
+Initial combined observer failure retained, corrected only by starting local
+observer at actual Personal trace; no product/harness assertion change.
+Customer Facilities/HANDOVER25000ms timeout reproduced twice (9PASS,1timedout,
+9serialskipped); ROOT_CAUSE_UNPROVEN, not called flaky/resolved. Owned cleanup
+STOPPED. BothPRs OPEN/BLOCKED, PG18 pending; actualdevelop746a519. G0 local
+authority PASS; scoped unit/HTTPS/PG18 evidence PASS; CI/integration and G6/G7
+PARTIAL. No merge/protection change, third unchanged run or private upload.
+[Current final UX/integration report](../implementation/v1-team/ArgoPost_V1_S1_Final_UX_Integration_Nam_2026-11-30.md).
