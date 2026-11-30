@@ -1,0 +1,1154 @@
+{
+  "runId": "3f13dfe0-8972-4311-82dc-143940eebe54",
+  "sourceSha": "a81bce427af88e4129aab1e715df56936ebe9fe6",
+  "coordinateRevision": "94aa778842578d66e3b8de890fd552e7ad84211b",
+  "authorityComment": 7276508534,
+  "sourceMap": {
+    "coordinateRevision": "94aa778842578d66e3b8de890fd552e7ad84211b",
+    "actions": [
+      {
+        "line": 303,
+        "column": 20,
+        "api": "newContext"
+      },
+      {
+        "line": 303,
+        "column": 102,
+        "api": "newPage"
+      },
+      {
+        "line": 306,
+        "column": 5,
+        "api": "goto"
+      },
+      {
+        "line": 306,
+        "column": 34,
+        "api": "fill"
+      },
+      {
+        "line": 306,
+        "column": 118,
+        "api": "fill"
+      },
+      {
+        "line": 306,
+        "column": 207,
+        "api": "click"
+      },
+      {
+        "line": 306,
+        "column": 285,
+        "api": "toBeVisible"
+      },
+      {
+        "line": 307,
+        "column": 27,
+        "api": "goto"
+      },
+      {
+        "line": 307,
+        "column": 68,
+        "api": "toBeVisible"
+      },
+      {
+        "line": 307,
+        "column": 167,
+        "api": "click"
+      },
+      {
+        "line": 307,
+        "column": 249,
+        "api": "fill"
+      },
+      {
+        "line": 307,
+        "column": 343,
+        "api": "fill"
+      },
+      {
+        "line": 308,
+        "column": 250,
+        "api": "fill"
+      },
+      {
+        "line": 309,
+        "column": 29,
+        "api": "check"
+      },
+      {
+        "line": 309,
+        "column": 111,
+        "api": "check"
+      },
+      {
+        "line": 309,
+        "column": 197,
+        "api": "check"
+      },
+      {
+        "line": 309,
+        "column": 273,
+        "api": "click"
+      },
+      {
+        "line": 309,
+        "column": 364,
+        "api": "fill"
+      },
+      {
+        "line": 309,
+        "column": 440,
+        "api": "fill"
+      },
+      {
+        "line": 310,
+        "column": 158,
+        "api": "click"
+      },
+      {
+        "line": 310,
+        "column": 260,
+        "api": "AWAIT_PROMISE"
+      },
+      {
+        "line": 310,
+        "column": 323,
+        "api": "json"
+      },
+      {
+        "line": 310,
+        "column": 384,
+        "api": "toHaveCount"
+      },
+      {
+        "line": 310,
+        "column": 516,
+        "api": "click"
+      },
+      {
+        "line": 310,
+        "column": 594,
+        "api": "toBeVisible"
+      },
+      {
+        "line": 310,
+        "column": 697,
+        "api": "click"
+      },
+      {
+        "line": 311,
+        "column": 54,
+        "api": "toContainText"
+      },
+      {
+        "line": 311,
+        "column": 153,
+        "api": "click"
+      },
+      {
+        "line": 311,
+        "column": 241,
+        "api": "check"
+      },
+      {
+        "line": 311,
+        "column": 293,
+        "api": "click"
+      },
+      {
+        "line": 311,
+        "column": 377,
+        "api": "toContainText"
+      },
+      {
+        "line": 312,
+        "column": 28,
+        "api": "goto"
+      },
+      {
+        "line": 312,
+        "column": 105,
+        "api": "click"
+      },
+      {
+        "line": 312,
+        "column": 196,
+        "api": "toHaveValue"
+      },
+      {
+        "line": 313,
+        "column": 228,
+        "api": "fill"
+      },
+      {
+        "line": 314,
+        "column": 5,
+        "api": "click"
+      },
+      {
+        "line": 315,
+        "column": 36,
+        "api": "fill"
+      },
+      {
+        "line": 315,
+        "column": 209,
+        "api": "fill"
+      },
+      {
+        "line": 316,
+        "column": 5,
+        "api": "fill"
+      },
+      {
+        "line": 316,
+        "column": 82,
+        "api": "click"
+      },
+      {
+        "line": 316,
+        "column": 168,
+        "api": "toBeVisible"
+      },
+      {
+        "line": 317,
+        "column": 36,
+        "api": "goto"
+      },
+      {
+        "line": 318,
+        "column": 5,
+        "api": "check"
+      },
+      {
+        "line": 319,
+        "column": 5,
+        "api": "check"
+      },
+      {
+        "line": 320,
+        "column": 5,
+        "api": "click"
+      },
+      {
+        "line": 320,
+        "column": 93,
+        "api": "toContainText"
+      },
+      {
+        "line": 321,
+        "column": 5,
+        "api": "click"
+      },
+      {
+        "line": 322,
+        "column": 5,
+        "api": "toBeVisible"
+      },
+      {
+        "line": 323,
+        "column": 5,
+        "api": "check"
+      },
+      {
+        "line": 323,
+        "column": 102,
+        "api": "toContainText"
+      },
+      {
+        "line": 323,
+        "column": 169,
+        "api": "click"
+      },
+      {
+        "line": 323,
+        "column": 267,
+        "api": "toHaveText"
+      },
+      {
+        "line": 323,
+        "column": 353,
+        "api": "innerText"
+      },
+      {
+        "line": 324,
+        "column": 37,
+        "api": "goto"
+      },
+      {
+        "line": 325,
+        "column": 5,
+        "api": "fill"
+      },
+      {
+        "line": 325,
+        "column": 82,
+        "api": "click"
+      },
+      {
+        "line": 326,
+        "column": 5,
+        "api": "toContainText"
+      },
+      {
+        "line": 326,
+        "column": 77,
+        "api": "click"
+      },
+      {
+        "line": 327,
+        "column": 5,
+        "api": "toBeVisible"
+      },
+      {
+        "line": 327,
+        "column": 107,
+        "api": "click"
+      },
+      {
+        "line": 329,
+        "column": 5,
+        "api": "fill"
+      },
+      {
+        "line": 329,
+        "column": 82,
+        "api": "click"
+      },
+      {
+        "line": 330,
+        "column": 5,
+        "api": "click"
+      },
+      {
+        "line": 330,
+        "column": 86,
+        "api": "click"
+      },
+      {
+        "line": 331,
+        "column": 5,
+        "api": "click"
+      },
+      {
+        "line": 331,
+        "column": 94,
+        "api": "toBeVisible"
+      },
+      {
+        "line": 332,
+        "column": 5,
+        "api": "toContainText"
+      },
+      {
+        "line": 332,
+        "column": 84,
+        "api": "toContainText"
+      },
+      {
+        "line": 333,
+        "column": 5,
+        "api": "click"
+      },
+      {
+        "line": 334,
+        "column": 5,
+        "api": "toBeVisible"
+      },
+      {
+        "line": 335,
+        "column": 5,
+        "api": "toContainText"
+      },
+      {
+        "line": 336,
+        "column": 5,
+        "api": "click"
+      },
+      {
+        "line": 336,
+        "column": 86,
+        "api": "click"
+      },
+      {
+        "line": 337,
+        "column": 5,
+        "api": "toContainText"
+      },
+      {
+        "line": 339,
+        "column": 5,
+        "api": "click"
+      },
+      {
+        "line": 340,
+        "column": 5,
+        "api": "toContainText"
+      },
+      {
+        "line": 341,
+        "column": 5,
+        "api": "toContainText"
+      },
+      {
+        "line": 342,
+        "column": 5,
+        "api": "toContainText"
+      },
+      {
+        "line": 343,
+        "column": 5,
+        "api": "click"
+      },
+      {
+        "line": 344,
+        "column": 5,
+        "api": "toBeVisible"
+      },
+      {
+        "line": 347,
+        "column": 5,
+        "api": "fill"
+      },
+      {
+        "line": 347,
+        "column": 83,
+        "api": "fill"
+      },
+      {
+        "line": 348,
+        "column": 5,
+        "api": "click"
+      },
+      {
+        "line": 348,
+        "column": 87,
+        "api": "toBeVisible"
+      },
+      {
+        "line": 349,
+        "column": 26,
+        "api": "AWAIT_PROMISE"
+      },
+      {
+        "line": 350,
+        "column": 22,
+        "api": "newPage"
+      },
+      {
+        "line": 352,
+        "column": 7,
+        "api": "goto"
+      },
+      {
+        "line": 352,
+        "column": 56,
+        "api": "toBeVisible"
+      },
+      {
+        "line": 353,
+        "column": 7,
+        "api": "click"
+      },
+      {
+        "line": 353,
+        "column": 90,
+        "api": "toContainText"
+      },
+      {
+        "line": 354,
+        "column": 7,
+        "api": "click"
+      },
+      {
+        "line": 354,
+        "column": 92,
+        "api": "click"
+      },
+      {
+        "line": 355,
+        "column": 7,
+        "api": "toBeVisible"
+      },
+      {
+        "line": 356,
+        "column": 14,
+        "api": "close"
+      },
+      {
+        "line": 357,
+        "column": 5,
+        "api": "click"
+      },
+      {
+        "line": 358,
+        "column": 89,
+        "api": "toHaveCount"
+      },
+      {
+        "line": 359,
+        "column": 5,
+        "api": "click"
+      },
+      {
+        "line": 361,
+        "column": 7,
+        "api": "click"
+      },
+      {
+        "line": 361,
+        "column": 76,
+        "api": "fill"
+      },
+      {
+        "line": 362,
+        "column": 7,
+        "api": "fill"
+      },
+      {
+        "line": 362,
+        "column": 100,
+        "api": "click"
+      },
+      {
+        "line": 363,
+        "column": 7,
+        "api": "toContainText"
+      },
+      {
+        "line": 365,
+        "column": 5,
+        "api": "goto"
+      },
+      {
+        "line": 365,
+        "column": 34,
+        "api": "toBeVisible"
+      },
+      {
+        "line": 366,
+        "column": 37,
+        "api": "goto"
+      },
+      {
+        "line": 366,
+        "column": 74,
+        "api": "fill"
+      },
+      {
+        "line": 366,
+        "column": 150,
+        "api": "click"
+      },
+      {
+        "line": 367,
+        "column": 5,
+        "api": "toHaveCount"
+      },
+      {
+        "line": 367,
+        "column": 72,
+        "api": "click"
+      },
+      {
+        "line": 368,
+        "column": 60,
+        "api": "click"
+      },
+      {
+        "line": 368,
+        "column": 134,
+        "api": "saveAs"
+      },
+      {
+        "line": 368,
+        "column": 141,
+        "api": "AWAIT_PROMISE"
+      },
+      {
+        "line": 369,
+        "column": 5,
+        "api": "click"
+      },
+      {
+        "line": 370,
+        "column": 27,
+        "api": "goto"
+      },
+      {
+        "line": 370,
+        "column": 56,
+        "api": "click"
+      },
+      {
+        "line": 370,
+        "column": 144,
+        "api": "click"
+      },
+      {
+        "line": 371,
+        "column": 31,
+        "api": "selectOption"
+      },
+      {
+        "line": 371,
+        "column": 113,
+        "api": "click"
+      },
+      {
+        "line": 371,
+        "column": 204,
+        "api": "toBeEnabled"
+      },
+      {
+        "line": 372,
+        "column": 5,
+        "api": "click"
+      },
+      {
+        "line": 372,
+        "column": 94,
+        "api": "click"
+      },
+      {
+        "line": 372,
+        "column": 187,
+        "api": "toContainText"
+      },
+      {
+        "line": 373,
+        "column": 24,
+        "api": "click"
+      },
+      {
+        "line": 373,
+        "column": 118,
+        "api": "click"
+      },
+      {
+        "line": 373,
+        "column": 209,
+        "api": "check"
+      },
+      {
+        "line": 373,
+        "column": 300,
+        "api": "click"
+      },
+      {
+        "line": 373,
+        "column": 392,
+        "api": "click"
+      },
+      {
+        "line": 374,
+        "column": 31,
+        "api": "selectOption"
+      },
+      {
+        "line": 374,
+        "column": 118,
+        "api": "click"
+      },
+      {
+        "line": 374,
+        "column": 209,
+        "api": "toBeEnabled"
+      },
+      {
+        "line": 375,
+        "column": 5,
+        "api": "click"
+      },
+      {
+        "line": 375,
+        "column": 100,
+        "api": "toContainText"
+      },
+      {
+        "line": 375,
+        "column": 236,
+        "api": "click"
+      },
+      {
+        "line": 375,
+        "column": 322,
+        "api": "saveAs"
+      },
+      {
+        "line": 375,
+        "column": 329,
+        "api": "AWAIT_PROMISE"
+      },
+      {
+        "line": 375,
+        "column": 430,
+        "api": "screenshot"
+      },
+      {
+        "line": 376,
+        "column": 5,
+        "api": "reload"
+      },
+      {
+        "line": 376,
+        "column": 28,
+        "api": "click"
+      },
+      {
+        "line": 376,
+        "column": 116,
+        "api": "click"
+      },
+      {
+        "line": 376,
+        "column": 210,
+        "api": "toContainText"
+      },
+      {
+        "line": 376,
+        "column": 292,
+        "api": "click"
+      },
+      {
+        "line": 376,
+        "column": 370,
+        "api": "toBeVisible"
+      },
+      {
+        "line": 377,
+        "column": 177,
+        "api": "allTextContents"
+      },
+      {
+        "line": 377,
+        "column": 234,
+        "api": "allTextContents"
+      },
+      {
+        "line": 377,
+        "column": 314,
+        "api": "close"
+      }
+    ]
+  },
+  "preservation": {
+    "originalCaseCount": 19,
+    "currentCaseCount": 19,
+    "otherCasesByteSemanticPreserved": true,
+    "assertionsBefore": 420,
+    "assertionsAfter": 420,
+    "timeoutRetryConfigUnchanged": true
+  },
+  "reportingUnits": {
+    "passed": 9,
+    "failed": 0,
+    "lint": "PASS",
+    "typecheck": "PASS",
+    "customerBuild": "PASS"
+  },
+  "junit": {
+    "passed": 0,
+    "cases": [
+      {
+        "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+        "status": "FAIL",
+        "test": "customerEntryBrowserUsesActualHttpsPostgresAndSmtp"
+      }
+    ],
+    "mavenExit": 1,
+    "failed": 1,
+    "tests": 1,
+    "skipped": 0
+  },
+  "browser": {
+    "status": "failed",
+    "passed": 9,
+    "failed": 10,
+    "cases": [
+      {
+        "name": "retail guest registration uses the real HTTPS API",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "verification consumes the actual SMTP message only after confirmation",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "verified login has isolated customer cookies and no SYSTEM authority",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "profile lost response resolves through the real committed receipt",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "support and avatar settings reuse actual self profile without claiming unsupported workflows",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "personal support ticket uses real staff assignment conversation review and closure",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "business workspace uses real organization membership without reusing Personal facts",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "organization support uses committed ticket conversation reports and notices on real HTTPS",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "organization contacts and internal work persist through real scoped APIs without Carrier writes",
+        "status": "passed",
+        "errors": 0
+      },
+      {
+        "name": "merchant facilities persist real site-bound parcel preparation and internal handover without Carrier acceptance",
+        "status": "timedOut",
+        "errors": 2
+      },
+      {
+        "name": "personal address book persists CRUD and resolves a lost create through its real receipt",
+        "status": "skipped",
+        "errors": 0
+      },
+      {
+        "name": "personal shipping preparation persists address snapshots parcels and unknown-write recovery",
+        "status": "skipped",
+        "errors": 0
+      },
+      {
+        "name": "approved simulation quote booking persists shipment parcels and UNPAID obligation with receipt recovery",
+        "status": "skipped",
+        "errors": 0
+      },
+      {
+        "name": "station staff scans all parcel labels and atomically accepts custody with visible Personal tracking",
+        "status": "skipped",
+        "errors": 0
+      },
+      {
+        "name": "merchant draft uses the real HTTPS API and resolves one lost write",
+        "status": "skipped",
+        "errors": 0
+      },
+      {
+        "name": "logout and recovery request use the actual verified destination",
+        "status": "skipped",
+        "errors": 0
+      },
+      {
+        "name": "recovery confirmation changes the credential with the actual second message",
+        "status": "skipped",
+        "errors": 0
+      },
+      {
+        "name": "fresh login rejects the old credential and revoked browser loses its workspace",
+        "status": "skipped",
+        "errors": 0
+      },
+      {
+        "name": "unknown email and invalid proof do not fabricate account activation",
+        "status": "skipped",
+        "errors": 0
+      }
+    ]
+  },
+  "timingSha256": "31672dce42abcb25cdcd1ff0bf8100d5bc36180b5e82c668d23e7683a1158dbb",
+  "records": 535,
+  "collectorOutput": "AVAILABLE_NO_TRUNCATION",
+  "stages": [
+    {
+      "sequence": 20,
+      "code": "STAGE_END",
+      "stage": "START",
+      "elapsedMs": 741.858,
+      "durationMs": 741.839
+    },
+    {
+      "sequence": 33,
+      "code": "STAGE_END",
+      "stage": "SITE_CREATE",
+      "elapsedMs": 1004.759,
+      "durationMs": 262.909
+    },
+    {
+      "sequence": 41,
+      "code": "STAGE_END",
+      "stage": "SITE_FORM",
+      "elapsedMs": 1045.71,
+      "durationMs": 40.952999999999975
+    },
+    {
+      "sequence": 54,
+      "code": "STAGE_END",
+      "stage": "SITE_CONTACT",
+      "elapsedMs": 1079.087,
+      "durationMs": 33.37799999999993
+    },
+    {
+      "sequence": 69,
+      "code": "STAGE_END",
+      "stage": "SITE_METADATA",
+      "elapsedMs": 1260.897,
+      "durationMs": 181.80500000000006
+    },
+    {
+      "sequence": 97,
+      "code": "STAGE_END",
+      "stage": "SITE_SAVE",
+      "elapsedMs": 2770.791,
+      "durationMs": 1509.875
+    },
+    {
+      "sequence": 109,
+      "code": "STAGE_END",
+      "stage": "SITE_TEAM",
+      "elapsedMs": 3147.246,
+      "durationMs": 376.45600000000013
+    },
+    {
+      "sequence": 167,
+      "code": "STAGE_END",
+      "stage": "SITE_BOOKING",
+      "elapsedMs": 4305.683,
+      "durationMs": 1158.4259999999995
+    },
+    {
+      "sequence": 213,
+      "code": "STAGE_END",
+      "stage": "MERCHANT_TOOLS_QUOTE",
+      "elapsedMs": 6892.097,
+      "durationMs": 2586.4440000000004
+    },
+    {
+      "sequence": 239,
+      "code": "STAGE_END",
+      "stage": "MERCHANT_TOOLS_LOOKUP",
+      "elapsedMs": 7742.244,
+      "durationMs": 850.1499999999996
+    },
+    {
+      "sequence": 280,
+      "code": "STAGE_END",
+      "stage": "ORGANIZATION_SUPPORT_HUB",
+      "elapsedMs": 9013.279,
+      "durationMs": 1271.0080000000007
+    },
+    {
+      "sequence": 307,
+      "code": "STAGE_END",
+      "stage": "ORGANIZATION_TEAM_SELF",
+      "elapsedMs": 10055.434,
+      "durationMs": 1042.1819999999989
+    },
+    {
+      "sequence": 413,
+      "code": "STAGE_END",
+      "stage": "ORGANIZATION_TEAM_INVITATION",
+      "elapsedMs": 16488.059,
+      "durationMs": 6432.628000000001
+    },
+    {
+      "sequence": 443,
+      "code": "STAGE_END",
+      "stage": "MERCHANT_TOOLS_LABELS",
+      "elapsedMs": 17926.857,
+      "durationMs": 1438.8009999999995
+    },
+    {
+      "sequence": 493,
+      "code": "STAGE_END",
+      "stage": "PREPARATION",
+      "elapsedMs": 22258.907,
+      "durationMs": 4332.049999999999
+    }
+  ],
+  "httpSummary": {
+    "completed": 164,
+    "medianMs": 70.7645,
+    "maximumMs": 418.381,
+    "statuses": {
+      "200": 155,
+      "401": 1,
+      "204": 1,
+      "201": 5,
+      "503": 2
+    }
+  },
+  "maximumCompletedActionMs": 898.9550000000017,
+  "lastRecords": [
+    {
+      "sequence": 520,
+      "code": "ACTION_START",
+      "stage": "HANDOVER",
+      "elapsedMs": 24504.557,
+      "line": 374,
+      "column": 31
+    },
+    {
+      "sequence": 521,
+      "code": "ACTION_END",
+      "stage": "HANDOVER",
+      "elapsedMs": 24508.405,
+      "line": 374,
+      "column": 31,
+      "result": "OK",
+      "durationMs": 3.8469999999979336
+    },
+    {
+      "sequence": 522,
+      "code": "ACTION_START",
+      "stage": "HANDOVER",
+      "elapsedMs": 24508.448,
+      "line": 374,
+      "column": 118
+    },
+    {
+      "sequence": 523,
+      "code": "ACTION_END",
+      "stage": "HANDOVER",
+      "elapsedMs": 24545.705,
+      "line": 374,
+      "column": 118,
+      "result": "OK",
+      "durationMs": 37.27000000000044
+    },
+    {
+      "sequence": 524,
+      "code": "ACTION_START",
+      "stage": "HANDOVER",
+      "elapsedMs": 24545.778,
+      "line": 374,
+      "column": 209
+    },
+    {
+      "sequence": 525,
+      "code": "HTTP_END",
+      "stage": "HANDOVER",
+      "elapsedMs": 24579.576,
+      "kind": "OTHER_API",
+      "method": "GET",
+      "status": 200,
+      "durationMs": 23.504,
+      "ttfbMs": 21.111,
+      "downloadMs": 0.613
+    },
+    {
+      "sequence": 526,
+      "code": "HTTP_END",
+      "stage": "HANDOVER",
+      "elapsedMs": 24765.994,
+      "kind": "HANDOVER",
+      "method": "POST",
+      "status": 200,
+      "durationMs": 186.452,
+      "ttfbMs": 184.147,
+      "downloadMs": 0.561
+    },
+    {
+      "sequence": 527,
+      "code": "HTTP_END",
+      "stage": "HANDOVER",
+      "elapsedMs": 24854.356,
+      "kind": "HANDOVER",
+      "method": "GET",
+      "status": 200,
+      "durationMs": 87.012,
+      "ttfbMs": 85.105,
+      "downloadMs": 0.534
+    },
+    {
+      "sequence": 528,
+      "code": "ACTION_END",
+      "stage": "HANDOVER",
+      "elapsedMs": 24858.19,
+      "line": 374,
+      "column": 209,
+      "result": "OK",
+      "durationMs": 312.41399999999703
+    },
+    {
+      "sequence": 529,
+      "code": "ACTION_START",
+      "stage": "HANDOVER",
+      "elapsedMs": 24858.236,
+      "line": 375,
+      "column": 5
+    },
+    {
+      "sequence": 530,
+      "code": "ACTION_END",
+      "stage": "HANDOVER",
+      "elapsedMs": 24894.263,
+      "line": 375,
+      "column": 5,
+      "result": "OK",
+      "durationMs": 36.026999999998225
+    },
+    {
+      "sequence": 531,
+      "code": "ACTION_START",
+      "stage": "HANDOVER",
+      "elapsedMs": 24894.322,
+      "line": 375,
+      "column": 100
+    },
+    {
+      "sequence": 532,
+      "code": "HTTP_END",
+      "stage": "HANDOVER",
+      "elapsedMs": 24943.014,
+      "kind": "OTHER_API",
+      "method": "GET",
+      "status": 200,
+      "durationMs": 35.797,
+      "ttfbMs": 33.729,
+      "downloadMs": 0.684
+    },
+    {
+      "sequence": 533,
+      "code": "HTTP_PENDING",
+      "stage": "HANDOVER",
+      "elapsedMs": 24964.476,
+      "kind": "OTHER_API",
+      "method": "GET",
+      "durationMs": 21811.24
+    },
+    {
+      "sequence": 534,
+      "code": "HTTP_PENDING",
+      "stage": "HANDOVER",
+      "elapsedMs": 24964.518,
+      "kind": "HANDOVER",
+      "method": "POST",
+      "durationMs": 21.363
+    },
+    {
+      "sequence": 535,
+      "code": "RESULT",
+      "stage": "HANDOVER",
+      "elapsedMs": 24964.548,
+      "result": "timedOut",
+      "diagnosticSink": "AVAILABLE"
+    }
+  ],
+  "causalMechanism": "CASE_DEADLINE_EXHAUSTED_AFTER_MULTIPLE_DISTINCT_COMMERCIAL_JOURNEYS",
+  "classification": "TEST_ORCHESTRATION_BUDGET_DEFECT",
+  "confidence": "HIGH_FOR_DEADLINE_MECHANISM; no proof excluding every product/host latency contribution",
+  "notProven": "No DB lock/worker/host saturation measurement; long-lived OTHER_API pending request not causally classified",
+  "proposedCorrection": "Extract only existing ORGANIZATION_TEAM_SELF/INVITATION journey to a dedicated25s serial case; preserve every original assertion/operation, global120s/retry0, original Facilities25s and all other cases. Requires effective supplemental L2 approval before edit.",
+  "resolution": "NOT_YET_FIXED",
+  "cleanupStopped": true,
+  "privateRawArtifactsPublished": false
+}
