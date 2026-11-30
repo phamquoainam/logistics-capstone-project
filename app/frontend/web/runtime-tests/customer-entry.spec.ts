@@ -331,7 +331,19 @@ test('organization contacts and internal work persist through real scoped APIs w
 
 test('merchant facilities persist real site-bound parcel preparation and internal handover without Carrier acceptance', async ({ browser }) => {
   const business = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: false }), target = await business.newPage(), org = '10000000-0000-4000-8000-000000000901', base = '/merchant/' + org;
-  const stage = (value: string) => writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/facility-stage.json', JSON.stringify({ stage: value }));
+  type FacilityStep = 'LOGIN' | 'SITE_CREATE' | 'SITE_FORM' | 'SITE_CONTACT' | 'SITE_METADATA' | 'SITE_SAVE' | 'SITE_TEAM' | 'SITE_BOOKING'
+    | 'MERCHANT_TOOLS_QUOTE' | 'MERCHANT_TOOLS_LOOKUP' | 'ORGANIZATION_SUPPORT_HUB' | 'ORGANIZATION_TEAM_SELF' | 'ORGANIZATION_TEAM_INVITATION'
+    | 'MERCHANT_TOOLS_LABELS' | 'PREPARATION' | 'HANDOVER' | 'HANDOVER_ITEMS' | 'HANDOVER_READY' | 'HANDOVER_PDF' | 'HANDOVER_SCREENSHOT'
+    | 'HANDOVER_RELOAD' | 'HANDOVER_REOPEN_PREPARATION' | 'HANDOVER_REOPEN_LIST' | 'HANDOVER_READBACK' | 'HANDOVER_LOGOUT' | 'HANDOVER_LOGIN_READBACK' | 'DONE';
+  const facilityStarted = Date.now(), facilityTimings: { step: FacilityStep; elapsedMs: number }[] = [];
+  const stage = (value: FacilityStep) => {
+    facilityTimings.push({ step: value, elapsedMs: Math.max(0, Date.now() - facilityStarted) });
+    try {
+      writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/facility-stage.json', JSON.stringify({ stage: value }));
+      writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/facility-timings.json', JSON.stringify(facilityTimings.slice(-32)));
+    } catch { /* Optional bounded diagnostics must not replace the acceptance result. */ }
+  };
+  stage('LOGIN');
   try {
     await target.goto('/login'); await target.getByLabel('Email đã xác minh').fill('browser-staff@example.invalid'); await target.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-session-password'); await target.getByRole('button', { name: 'Đăng nhập', exact: true }).click(); await expect(target.getByRole('heading', { name: 'Tổng quan', exact: true })).toBeVisible();
     stage('SITE_CREATE'); await target.goto(base + '/facilities'); await expect(target.locator('.wf-heading h1')).toBeVisible({ timeout: 8000 }); stage('SITE_FORM'); await target.getByRole('button', { name: 'Thêm địa điểm', exact: true }).click(); await target.getByLabel('Tên địa điểm', { exact: true }).fill('Synthetic Browser Warehouse'); await target.getByLabel('Mã địa điểm', { exact: true }).fill('BROWSER-WH-1');
@@ -401,10 +413,19 @@ test('merchant facilities persist real site-bound parcel preparation and interna
     for (const n of [1, 2]) { await target.getByLabel('Kết quả kiện ' + n, { exact: true }).selectOption('OK'); await target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true }).click(); await expect(target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true })).toBeEnabled(); }
     await target.getByRole('button', { name: 'Xác nhận đã đóng gói', exact: true }).click(); await target.getByRole('button', { name: 'Sẵn sàng bàn giao nội bộ', exact: true }).click(); await expect(target.locator('.fw-detail header')).toContainText('Sẵn sàng bàn giao');
     stage('HANDOVER'); await target.getByRole('button', { name: 'Danh sách bàn giao nội bộ', exact: true }).click(); await target.getByRole('button', { name: 'Tạo danh sách bàn giao', exact: true }).click(); await target.getByRole('checkbox', { name: 'Chọn ' + shipmentCode, exact: true }).check(); await target.getByRole('button', { name: 'Tạo danh sách đối chiếu', exact: true }).click(); await target.getByRole('button', { name: 'Mở đối chiếu kiện', exact: true }).click();
+    stage('HANDOVER_ITEMS');
     for (const n of [1, 2]) { await target.getByLabel('Kết quả kiện ' + n, { exact: true }).selectOption('PRESENT'); await target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true }).click(); await expect(target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true })).toBeEnabled(); }
-    await target.getByRole('button', { name: 'Xác nhận sẵn sàng bàn giao', exact: true }).click(); await expect(target.locator('.fw-detail header')).toContainText('Sẵn sàng bàn giao'); const download = target.waitForEvent('download'); await target.getByRole('button', { name: 'Tải danh sách PDF', exact: true }).click(); await (await download).saveAs(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/merchant-handover-real.pdf'); await target.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/merchant-handover-real.png', fullPage: true, animations: 'disabled' });
-    await target.reload(); await target.getByRole('button', { name: 'Chuẩn bị & Bàn giao', exact: true }).click(); await target.getByRole('button', { name: 'Danh sách bàn giao nội bộ', exact: true }).click(); await expect(target.locator('.fw-workspace')).toContainText('Sẵn sàng bàn giao'); await target.getByRole('button', { name: 'Đăng xuất', exact: true }).click(); await expect(target.getByLabel('Email đã xác minh')).toBeVisible(); stage('DONE');
-  } catch (error) { writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/facility-page-private.json', JSON.stringify({ path: new URL(target.url()).pathname, headings: await target.locator('h1,h2').allTextContents(), alerts: await target.getByRole('alert').allTextContents() })); throw error; } finally { await business.close(); }
+    stage('HANDOVER_READY'); await target.getByRole('button', { name: 'Xác nhận sẵn sàng bàn giao', exact: true }).click(); await expect(target.locator('.fw-detail header')).toContainText('Sẵn sàng bàn giao');
+    stage('HANDOVER_PDF'); const download = target.waitForEvent('download'); await target.getByRole('button', { name: 'Tải danh sách PDF', exact: true }).click(); await (await download).saveAs(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/merchant-handover-real.pdf');
+    stage('HANDOVER_SCREENSHOT'); await target.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/merchant-handover-real.png', fullPage: true, animations: 'disabled' });
+    stage('HANDOVER_RELOAD'); await target.reload(); stage('HANDOVER_REOPEN_PREPARATION'); await target.getByRole('button', { name: 'Chuẩn bị & Bàn giao', exact: true }).click();
+    stage('HANDOVER_REOPEN_LIST'); await target.getByRole('button', { name: 'Danh sách bàn giao nội bộ', exact: true }).click(); stage('HANDOVER_READBACK'); await expect(target.locator('.fw-workspace')).toContainText('Sẵn sàng bàn giao');
+    stage('HANDOVER_LOGOUT'); await target.getByRole('button', { name: 'Đăng xuất', exact: true }).click(); stage('HANDOVER_LOGIN_READBACK'); await expect(target.getByLabel('Email đã xác minh')).toBeVisible(); stage('DONE');
+  } catch (error) {
+    try { writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/facility-page-private.json', JSON.stringify({ path: new URL(target.url()).pathname, headings: await target.locator('h1,h2').allTextContents(), alerts: await target.getByRole('alert').allTextContents() })); }
+    catch { /* Keep the original failure when diagnostic DOM access also times out. */ }
+    throw error;
+  } finally { await business.close(); }
 });
 
 test('personal address book persists CRUD and resolves a lost create through its real receipt', async () => {
