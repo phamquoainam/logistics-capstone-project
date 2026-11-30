@@ -2,13 +2,18 @@
 
 ## Latest — S1 final acceptance execution
 
-**S1_FINAL_DECISION: PARTIAL. G5 and scoped G6 closed; G7/PR59 CI/integration
-remain blocked.** This update supersedes earlier ACK_PENDING and missing-handback
+**S1_FINAL_DECISION: PARTIAL. G0–G6 closed in scope; PR59 merged with all
+premerge checks PASS; G7 lacks Triết's decision.** This update supersedes earlier ACK_PENDING and missing-handback
 snapshots below. Current session scope is S1 only; no S2/S3 work or approval.
 
 Runtime/consumer/producer SHA: `a9184adf1ecd367ebdf98687aa335ed1b2dde975`.
 Reviewed PR59 docs HEAD: `7c6f74eab6f2e644b91440d2aebd7aa56f3086d2`.
-Actual develop remains a9184ad; PR59 has not merged. This document's new
+Actual integrated develop is `8db9c621aa5ad0cb4c5cadf796017a811804dd8d`.
+PR59 merged by Hoàng `HiHonnn` at `2026-11-30T06:45:12Z`; Nam independently
+verified API receipt, both parents a9184ad + 7c6f74e, ancestry, exact complete-tree
+equality of reviewed7c6f74e and merged8db9c62, and zero runtime/dependency change
+from a9184ad. Root develop fast-forwarded cleanly; origin/develop matches.
+This document's new
 publication SHA is not represented as a required-CI-tested runtime revision.
 
 - **A2B_ACK: VERIFIED** — [Hoàng receipt7269273762](https://github.com/phamquoainam/logistics-capstone-project/pull/54#issuecomment-7269273762),
@@ -28,16 +33,28 @@ publication SHA is not represented as a required-CI-tested runtime revision.
   from writer Hoàng, on exact7c6f74e, review6107768664. All six docs/evidence paths
   inspected; no runtime/test/API/schema/ACL/workflow edit or unresolved thread.
   Publication approval does not approve the S2/S3/DEH/SPM proposals it preserves.
-- **SIGNOFF_NAM: SIGNED_V1_A_SOURCE_TEST at a9184ad** in that actual review.
-  FINAL_INTEGRATED_GO remains pending; Nam does not sign for other Co-Owners.
-  Hoàng was asked for V1-B S1 signoff, not another A2B ACK; Triết was asked for
-  the applicable decision under [Member01 G7](ArgoPost_V1_Member_01_Owner_Customer_Commercial.md#L190).
-  Neither missing signoff is inferred from tests or silence.
-- **PR59_EXACT_HEAD_CI:** final merge-gate observation still Architecture/H2/
-  Compose SUCCESS; required PG18 run46357116815 attempt2,
+- **SIGNOFF_NAM: SIGNED_S1_SOURCE_TEST_V1_A, confirmed on integrated8db9c62**
+  in [final G7 receipt7270984737](https://github.com/phamquoainam/logistics-capstone-project/pull/59#issuecomment-7270984737).
+  The same comment was updated after concurrent integration; its original request
+  snapshot is retained below the latest status. No repeated request was posted.
+- **SIGNOFF_HOANG: VERIFIED SIGNED_V1_B_SOURCE_TEST** — authenticated
+  [signature7270967903](https://github.com/phamquoainam/logistics-capstone-project/pull/59#issuecomment-7270967903)
+  and [integrated-revision confirmation7270990477](https://github.com/phamquoainam/logistics-capstone-project/pull/59#issuecomment-7270990477).
+  His earlier scoped verification was not retroactively relabelled as a signature;
+  this explicit new signed record closes his G7 role contribution.
+- **SIGNOFF_TRIET: REQUIRED / NOT_RECORDED** — [Member01 G7](ArgoPost_V1_Member_01_Owner_Customer_Commercial.md#L190),
+  Member02 G7 and Member03 G7 line190 explicitly require three Co-Owner signoffs.
+  L1 provider/consumer-only confirmation is G5, not a G7 exception. Historical
+  27/11 source/test acceptance does not amend the V1.6 gate. One FINAL request
+  was delivered in receipt7270984737; no consent/signature is inferred.
+- **PR59_EXACT_HEAD_CI:** Architecture/H2/Compose SUCCESS; PG18 run46357116815 attempt2,
   [job141665575369](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46357116815/job/141665575369)
-  IN_PROGRESS. Compose run46357116801. **PR59_MERGE: NOT_MERGED / OPEN_BLOCKED**.
-  No new integrated SHA, terminal PG18 PASS or regression-resolved claim.
+  **SUCCESS**, completed `2026-11-30T06:40:15Z`, exact head7c6f74e verified by
+  the attempts/2 API. Compose run46357116801 SUCCESS. **PR59_MERGE: MERGED**,
+  actual8db9c62 verified. No new manual test or CI rerun.
+- Automatic postmerge checks on actual8db9c62 are separately IN_PROGRESS at the
+  single observation: Backend46368591165 and Compose46368591243. Premerge PASS
+  is not relabelled as postmerge PASS or proof that the old timeout cause is fixed.
 
 | Gate | Latest status | Actual evidence / source | Remaining blocker |
 |---|---|---|---|
@@ -48,7 +65,7 @@ publication SHA is not represented as a required-CI-tested runtime revision.
 | G4 | SOURCE_TEST_PASS | Real HTTPS→PG18→Customer/Business read-back; a9184ad | No new physical event |
 | G5 | S1_G5_HANDOFF_PASS | Hoàng and Nam receipts above; a9184ad | Approved S1 scope only |
 | G6 | S1_G6_JOINT_E2E_PASS scoped | Two-Parcel dual-audience joint SOURCE/TEST evidence; a9184ad | No Pickup/UAT/Production claim |
-| G7 | PARTIAL / BLOCKED_FINAL_GO | Nam source/test signature and independent docs review | Hoàng/Triết legitimate signoffs; PR59 PG18/normal integration/final revision confirmation |
+| G7 | PARTIAL / MISSING_TRIET | Nam and Hoàng source/test signatures confirmed on integrated8db9c62; Nam formal APPROVED review | Triết's legitimate applicable same-source G7 decision; postmerge checks observed separately |
 
 Limits remain explicit: HTTP security event IDs are not browser database IDs.
 Personal Station browser fetches a PDF for its actual Shipment; exact two-Parcel
@@ -61,13 +78,15 @@ Hub movement, revenue or Delivered. G6 is approved SOURCE/TEST P/B Drop-off only
 
 Effective develop rules require strict Architecture/H2/PG18 checks, a PR,
 resolved conversations and no force push; project Compose gate retained. Nam
-has actual merge rights, but pending PG18 forbids normal merge. No bypass,
-protection change, new PR, CI rerun or PR59 push occurred. Only the initial gate
-read and final decision read after independent work were made; no polling.
+did not invoke merge or bypass; Hoàng concurrently integrated the docs PR after
+terminal exact-head checks and independent review. Documentation integration
+does not supply missing G7 signatures. No protection change, new PR, CI rerun or
+PR59 push was made by Nam. No CI polling was used.
 
-Next smallest action: terminal exact-HEAD PG18 result, normal eligible PR59 merge
-and actual develop SHA verification; record genuine Hoàng/Triết S1 decisions and
-any required final integrated-revision confirmation before declaring full S1.
+Next smallest action: Triết records the legitimate G7 S1 SOURCE/TEST decision
+on integrated8db9c62 and compatible evidence, or concrete REQUEST_CHANGES;
+record terminal automatic postmerge results when available. No new source audit
+or unchanged E2E rerun is needed. S1_FULL_STACK_ACCEPTED is not yet declared.
 
 ## Earlier verification snapshot — before final receiver ACK
 
