@@ -3316,3 +3316,13 @@ stopped180s, owned0containers, no cold/restart/browser PASS. Changed-source host
 Compose validation pending; disclosed concurrent dispatch/cancelled receipt,
 no manual cancellation or further retry. Current runtime candidate/develop and
 S1 G6/G7 acceptance remain unchanged pending actual review/CI/integration.
+
+### S1 PG18 timeout diagnostic - Nam independent review, 2026-11-30
+
+Actual59eb recovery attempt2/job141924182654 exceeded45min; only20CustomerPASS,
+no full Maven summary/last-suite evidence. Effective2path ACK7281200834;
+Hoang candidate d243ab9/PR65, Nam independent APPROVE6115419673. Windows30PASS/
+1host symlinkSKIP; isolated Linux31PASS/0skip; original classifier AST/CLI and
+all product/acceptance/timeout/privacy guards preserved. Normal FF into PR62,
+new required Backend46454817100 IN_PROGRESS; no manual dispatch or runtime fix.
+G6/G7 not closed. Exact source/test evidence is in Nam current S1 task register.

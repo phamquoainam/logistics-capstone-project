@@ -1,0 +1,75 @@
+{
+  "head": "d243ab9f2b9d9adb249e453a11f21abbff838a92",
+  "actualDevelop": "4288abcadf60a6cb7ffdf78d97e4aef68e31e3bd",
+  "prior59ebAttempt2": {
+    "run": 46438988904,
+    "job": 141924182654,
+    "conclusion": "CANCELLED_EXPLICIT45MIN_JOB_DEADLINE",
+    "startedAt": "2026-11-30T14:35:07Z",
+    "completedAt": "2026-11-30T15:20:24Z",
+    "artifact": 15393731185,
+    "digest": "6f3c84f5a2937f0ffb537298ad6a9a8203b189caf743270ad546edbef3acd223",
+    "onlyFile": "customer-browser-results.json",
+    "browserPassed": 20,
+    "mavenSummaryAvailable": false,
+    "lastGlobalSuite": "UNKNOWN",
+    "recordedRevision": "9a82b10a4e6de8a1ed2b132c2b2fcf9863a11300",
+    "equalTree": "f7d027982c10693b89d00a3e45c219e4a2677b6e"
+  },
+  "newDiagnosticJustification": "ACTUAL_REPEATED45MIN_CANCELLATION_WITH_NO_FINITE_GLOBAL_MAVEN_PROGRESS",
+  "authority": 7281200834,
+  "writer": "HiHonnn",
+  "reviewer": "phamquoainam",
+  "formalReview": 6115419673,
+  "independentReviewEvidence": {
+    "source": "d243ab9f2b9d9adb249e453a11f21abbff838a92",
+    "baseline": "59ebebbf1535a4e423432693050f22625563528c",
+    "onlyTwoAssignedPaths": true,
+    "originalFunctionsASTIdentical": [
+      "bounded_browser_kind",
+      "browser_failures",
+      "classify",
+      "kind",
+      "review_diagnostic"
+    ],
+    "oldMainASTIdenticalAfterRemovingSingleNewPrint": true,
+    "windowsIndependentTests": {
+      "discovered": 31,
+      "passed": 30,
+      "skipped": 1,
+      "skipReason": "HOST_DENIES_SYMLINK_CREATION"
+    },
+    "sourceFiles": {
+      "scripts/ci/classify-failures.py": "20ec5cfdab62a7e468550f2108478c7f30c8b52c606c569d018e449054bd5a82",
+      "scripts/ci/test_classify_failures.py": "e7ec739f1fd3a67650e151832a1551e50bf1cc85da48b2370ad6a0aa99321b31"
+    },
+    "linuxIndependentTests": {
+      "image": "python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016",
+      "python": "3.12",
+      "tests": 31,
+      "passed": 31,
+      "skipped": 0,
+      "network": "NONE",
+      "sourceMount": "READ_ONLY",
+      "user": "65534",
+      "capabilities": "ALL_DROPPED",
+      "remainingOwnedContainers": 0
+    }
+  },
+  "pr65": "MERGED_INTO_PR62_FEATURE_NOT_DEVELOP",
+  "integration": "NORMAL_NON_FORCE_FF59EB_TO_D243",
+  "preservedAncestorAnchors": {
+    "privacy": "9a7caaa3033c11b6039325cc59e6ad64e8840e72",
+    "history": "6892ea8aac4fa507c965bd9373dfedcf69b428e9",
+    "dockerfile": "59ebebbf1535a4e423432693050f22625563528c"
+  },
+  "productRuntimeAndProtectedGuards": "IDENTICAL_TO59EB_EXCEPT_TWO_ASSIGNED_DIAGNOSTIC_FILES",
+  "backendRun": 46454817100,
+  "pg18Job": 141974789610,
+  "composeRun": 46454816956,
+  "ciStatus": "IN_PROGRESS_AT_PUBLICATION_READ",
+  "manualDispatch": false,
+  "runtimeRootCause": "NOT_PROVEN_NO_PRODUCT_PATCH",
+  "g6": "NOT_ACCEPTED_BEFORE_REQUIRED_CI_AND_ACTUAL_DEVELOP_INTEGRATION",
+  "g7": "PENDING_LEGITIMATE_SIGNOFF_NO_WAIVER"
+}

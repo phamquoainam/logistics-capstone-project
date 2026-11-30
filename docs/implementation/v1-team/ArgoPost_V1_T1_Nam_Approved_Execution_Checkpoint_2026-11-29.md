@@ -2,14 +2,24 @@
 
 ## Current S1 recovery register - 30/11/2026 (historical entries retained below)
 
-Published candidate/actual PR62 HEAD59ebebb; actual develop4288abc remains.
-PR62 OPEN/BLOCKED. PR64 MERGED into PR62 feature branch at14:25:10Z,
-source59ebebb; this is not a develop merge or standalone infra release.
-Its only delta against4480 is the reviewed Dockerfile transport correction.
-Hosted Portable46428177033/artifact15382783107 digest15a92ae0 verified PASS:
-cold/start/restart/HTTPS; no Station/whole-S1 acceptance inferred.
-Both4480 PG18 runs terminated45minCANCELLED; normal artifact15385381894 contains
-only Customer20PASS, no full-suite summary. No unchanged retry.
+Current actual PR62 HEADd243ab9f2b9d9adb249e453a11f21abbff838a92;
+actual develop4288abc remains. PR64 and PR65 are merged into PR62 feature branch,
+not develop. Latest59eb recovery attempt2 reached explicit45minute deadline,
+not a new product failure. Artifact15393731185/digest6f3c84f5 verified: ONLY
+20CustomerPASS/CLEANUP; no full Maven summary or last global suite proof.
+
+This new terminal evidence justified the already-delegated two-file finite
+Maven progress diagnostic. Nam independent PR65 review6115419673 exactd243:
+original5functions/CLI AST preserved; Windows30PASS/1host-symlinkSKIP, isolated
+Linux3.12 31/31PASS/0skip, read-only/nonroot/networkNONE/owned0containers.
+Normal FF59eb-to-d243 published once; no manual dispatch. Required normal
+Backend46454817100/PG18job141974789610 and Compose46454816956 IN_PROGRESS at
+publication read. Combined integration-preservation review requested; prior
+product59eb and new2file independent approvals retain their exact scopes.
+No production engine/DB/UI/History/Privacy/Facilities/Dockerfile/runner/workflow/
+accepted inventory/assertion/timeout/retry/security delta. G6/G7 not accepted.
+[Exact finite evidence](evidence/nam-s1-pr65-independent-review-20261130.json).
+
 
 | Task ID | Verification completed / evidence | Actual acceptance status / remaining gate |
 |---|---|---|
@@ -38,17 +48,17 @@ old4480 check terminal. This publishes the independently reviewed/hosted-validat
 correction for its mandatory new-head required CI; no manual full-suite rerun.
 Diagnostics handback was not yet available: ACK7281200834 assigns only classifier
 + classifier tests to Hoang, Nam reviewer; no concurrent Nam edit or guard change.
-Current59eb normal run46438988904 attempt1 terminalFAILURE: job141918581577
+Historical pre-d243 state:59eb normal run46438988904 attempt1 terminalFAILURE: job141918581577
 failed in WRAPPER_VERSION/DOWNLOAD_FAILED/exit1 before Maven/tests, not45minutes.
 No PG18 report artifacts were produced; upload error is secondary. Existing
 Architecture/H2/ComposeSUCCESS. Exact distribution read-only HTTPS HEAD200 now;
 transport subtype remains UNKNOWN. One PG18-only recovery was accepted after
 preconditions, attempt2/job141924182654 IN_PROGRESS at last read, same source.
 No extra workflow dispatch, source/timeout/assertion/security change. Combined
-current-head Hoang formal APPROVE received14:36:08Z; threads0. Merge remains
-blocked solely by mandatory PG18 terminalSUCCESS, then actual develop proof.
+current-head Hoang formal APPROVE received14:36:08Z; threads0. At that observation merge was blocked by PG18 terminalSUCCESS. Recovery later
+reached45min deadline; current d243 gates are recorded above.
 
-Current concise decision: technical integration is not accepted before the
+Acceptance decision: technical integration is not accepted before the
 remaining PG18 gate; source review is complete. Old4480 trigger is the explicit
 45minute job deadline, last global suite/progress/resource cause UNKNOWN;
 Customer20PASS is not full-suite proof. Diagnostics writer remains Hoang under
