@@ -1,0 +1,225 @@
+{
+  "scope": "MINIMUM_S1_PERSONAL_BUSINESS_DROP_OFF_SOURCE_TEST",
+  "technicalAcceptance": "S1_TECHNICAL_E2E_PASS_G0_G6",
+  "formalG7": "PENDING_ACTUAL_NAM_HOANG_TRIET_SIGNOFF_ON_INTEGRATED_REVISION",
+  "formalUAT": "NOT_PROVEN_NOT_RELABELLED_SOURCE_TEST",
+  "productionAcceptance": "NOT_CLAIMED",
+  "pr62": {
+    "head": "d243ab9f2b9d9adb249e453a11f21abbff838a92",
+    "state": "MERGED",
+    "merge": "d552dc19778d5fb3965f4e0a27e5b25964fcf9ac",
+    "mergedAt": "2026-11-30T16:29:39Z"
+  },
+  "actualDevelop": "d552dc19778d5fb3965f4e0a27e5b25964fcf9ac",
+  "equalTestedTree": "2db5c597f4526126e005bb5cb91fdf25062007d1",
+  "sourceBinding": {
+    "recorded": "c1b0d82edc36a7b71a08d040603ae15a2e4817eb",
+    "head": "d243ab9f2b9d9adb249e453a11f21abbff838a92",
+    "equalTree": "2db5c597f4526126e005bb5cb91fdf25062007d1"
+  },
+  "pg18": {
+    "run": 46454817100,
+    "job": 141974789610,
+    "artifact": 15399450455,
+    "digest": "05cc10f20a6a661d2623747265c824870514a1244c2f3852a95ef8a7ca231358",
+    "summary": {
+      "mode": "postgres",
+      "status": "PASS",
+      "discovered": 1449,
+      "executed": 1444,
+      "passed": 1444,
+      "failure": 0,
+      "error": 0,
+      "skipped": 5,
+      "problems": []
+    },
+    "dedicatedPersonalBusinessAndCustomerMethods": "EACH_EXECUTED_PASS_NO_SKIP",
+    "customerBrowser": "20/20_PASS_CLEANUP_NONE"
+  },
+  "portable": {
+    "run": 46454816956,
+    "artifact": 15396761332,
+    "digest": "be71a5057a434de13abd23fe384bf02e9e48040a9bd691a230c9f342669a846b",
+    "coldRestartHttps": "VERIFIED_PASS"
+  },
+  "reusedGenuineEvidence": {
+    "producer6524": "Personal/Business dedicatedOPS at4480; entireapp source identical to integrateddevelop",
+    "ownA093": "JUnit1/1_browser20/20_at4480; entireapp identical, Facilities20983.670ms",
+    "history": "76/76 at6892; source reviewed and preserved",
+    "privacy": "17/17 at9a7; source reviewed and preserved",
+    "receiverAck": 7279661056
+  },
+  "authority": {
+    "productReview": 6114118356,
+    "diagnosticReview": 6115419673,
+    "integrationAck": 7283760512,
+    "ciProviderHandback": 7284665301
+  },
+  "sourceAndWorkingTreePreservation": "ROOT_DEVELOP_FF_CLEAN; OTHER_OWNER_WORKTREES_UNTOUCHED",
+  "noRedundantTestOrDispatch": true,
+  "historicalFailures": "PRESERVED_NOT_RECLASSIFIED_AS_PASS; old45min cause beyonddeadline stillunproven",
+  "allTeamMarkdownRead": {
+    "count": 21,
+    "mode": "PARALLEL_READ_ONLY_WORKSTREAM_FULL_CONTENT_REVIEW",
+    "files": [
+      {
+        "path": "docs/implementation/v1-team/ArgoPost_V1_Emergency_S1_S3_Nam_2026-11-30.md",
+        "bytes": 8362,
+        "lines": 126,
+        "sha256": "73f6b013a103c2deced9bab64c2ae0bbdc841bd286619e68b547b60ea9195c93"
+      },
+      {
+        "path": "docs/implementation/v1-team/ArgoPost_V1_Facilities_Causal_Diagnosis_Nam_2026-11-30.md",
+        "bytes": 3776,
+        "lines": 60,
+        "sha256": "0ebfc7860a6471b1d69e2c23a5e8ffef20f66bf8b5fe61fcfac3db65ca8e5e34"
+      },
+      {
+        "path": "docs/implementation/v1-team/ArgoPost_V1_Hoang_S1_Operations_Product_2026-11-30.md",
+        "bytes": 11394,
+        "lines": 160,
+        "sha256": "af0af4ed3a671242c2ec3ddee78248b760d034564d3d5ae1e69b6f98b67f17c7"
+      },
+      {
+        "path": "docs/implementation/v1-team/ArgoPost_V1_Member_01_Owner_Customer_Commercial.md",
+        "bytes": 100527,
+        "lines": 612,
+        "sha256": "a45993d37a1aa11d004919144fb936aba2fba82bb75dd105a9eacc895025a110"
+      },
+      {
+        "path": "docs/implementation/v1-team/ArgoPost_V1_Member_02_Carrier_Network_Custody.md",
+        "bytes": 99553,
+        "lines": 615,
+        "sha256": "cee2530c7ed595f341ced1f9b88f2757b2bfd2949b3d7eb2675c78ab9d09727d"
+      },
+      {
+        "path": "docs/implementation/v1-team/ArgoPost_V1_Member_03_Dispatch_Courier_Delivery.md",
+        "bytes": 97939,
+        "lines": 613,
+        "sha256": "8714432d966e93ccea24ebfa69c98d4b18566a8c54d68af8e6a94dc83ef63fe1"
+      },
+      {
+        "path": "docs/implementation/v1-team/ArgoPost_V1_S1_History_Completion_Nam_2026-11-30.md",
+        "bytes": 3836,
+        "lines": 66,
+        "sha256": "268b56428e0f3f98012597312f2f4d0d8452025f1550143ba1307a6c78cd960e"
+      },
+      {
+        "path": "docs/implementation/v1-team/ArgoPost_V1_S1_Product_Execution_Nam_2026-11-30.md",
+        "bytes": 10514,
+        "lines": 160,
+        "sha256": "833cd3c74c130c076efa63c796c7e684f89b0e547d5a2b2a56c7e38f8281cf45"
+      },
+      {
+        "path": "docs/implementation/v1-team/ArgoPost_V1_T1_Nam_Approved_Execution_Checkpoint_2026-11-29.md",
+        "bytes": 13061,
+        "lines": 168,
+        "sha256": "5f96afd5e6e0deecbed81e5f5735bd86c119191a5d79d075f98b517348c6914c"
+      },
+      {
+        "path": "docs/implementation/v1-team/ArgoPost_V1_T1_Nam_Daily_Checkpoint_2026-11-29.md",
+        "bytes": 8421,
+        "lines": 120,
+        "sha256": "35354f68cf295bf8d34ffa60e5b76aa9783ca2b999bfe01c69e4bc4c14ab9059"
+      },
+      {
+        "path": "docs/implementation/v1-team/ArgoPost_V1_T1_Nam_Evidence_Matrix_2026-11-29.md",
+        "bytes": 11844,
+        "lines": 133,
+        "sha256": "e937f64c267b0c9dfbdfed32b00ae8f06d2f743968cde1a486b6fa8645f76c6d"
+      },
+      {
+        "path": "docs/implementation/v1-team/ArgoPost_V1_T1_Nam_P0_Handoffs_2026-11-29.md",
+        "bytes": 10201,
+        "lines": 144,
+        "sha256": "9b7c1d048bb853cdfbfd04087dee9176ac7d6a8fa36f7a949dcc1bf65978adf2"
+      },
+      {
+        "path": "docs/implementation/v1-team/ArgoPost_V1_T1_Nam_PR54_Publication_Checkpoint_2026-11-30.md",
+        "bytes": 5866,
+        "lines": 86,
+        "sha256": "06088c6c798f4301bff32ebc1759cc452ea58dd19aef926a9f03681618bcf809"
+      },
+      {
+        "path": "docs/implementation/v1-team/ArgoPost_V1_T2_Hoang_Daily_Checkpoint_2026-11-30.md",
+        "bytes": 11932,
+        "lines": 143,
+        "sha256": "a9d7b292add2d8ad6164422773d4becc73e5df8643b128ddb0b7edb66bcde58e"
+      },
+      {
+        "path": "docs/implementation/v1-team/ArgoPost_V1_T2_Hoang_S1_Consumer_Handback_2026-11-30.md",
+        "bytes": 10031,
+        "lines": 152,
+        "sha256": "ec1b4cfebe10933fc59c90d9c20aff1da8f7b921af970993010c7af714087f81"
+      },
+      {
+        "path": "docs/implementation/v1-team/ArgoPost_V1_T2_Hoang_S2_S3_Readiness_2026-11-30.md",
+        "bytes": 11372,
+        "lines": 125,
+        "sha256": "fdcf4fa1131c77233d0e226f53b9a69f4866051e52a8c84f5ead87f889b5595c"
+      },
+      {
+        "path": "docs/implementation/v1-team/ArgoPost_V1_Team_Execution_Calendar_2026-11-28_to_2026-12-05.md",
+        "bytes": 42243,
+        "lines": 248,
+        "sha256": "278065e0e72afb8d6339e307f462ed90af085d295d35c0c772a95540a5253866"
+      },
+      {
+        "path": "docs/implementation/v1-team/ArgoPost_V1_Team_Execution_Calendar_2026-11-29_to_2026-12-07.md",
+        "bytes": 15576,
+        "lines": 105,
+        "sha256": "df67842631ba45e0ac205b236e897af030f11b5b3c810ea95449771480ae51f4"
+      },
+      {
+        "path": "docs/implementation/v1-team/ArgoPost_V1_v1.6_Daily_Execution_Hoang_29Nov_07Dec2026.md",
+        "bytes": 54053,
+        "lines": 615,
+        "sha256": "3cd2cfcd986e430bc66160c60551251a1e3be0265bf4fc6b506c69d9f4e68071"
+      },
+      {
+        "path": "docs/implementation/v1-team/ArgoPost_V1_v1.6_Daily_Execution_Nam_29Nov_07Dec2026.md",
+        "bytes": 55424,
+        "lines": 609,
+        "sha256": "a43ce7a37cf87c5f2285549992092cc57740cda365eb51468c94367bf15acbc2"
+      },
+      {
+        "path": "docs/implementation/v1-team/ArgoPost_V1_v1.6_Daily_Execution_Triet_29Nov_07Dec2026.md",
+        "bytes": 53001,
+        "lines": 613,
+        "sha256": "512b47433a1896084ea823990cf5cc0f8e6b8083918826b673e6313993abe809"
+      }
+    ]
+  },
+  "postmergeCIObserved": {
+    "run": 46462516450,
+    "pg18": "IN_PROGRESS_AT_SINGLE_READ",
+    "architectureH2Compose": "SUCCESS",
+    "manualDispatch": false
+  },
+  "teamTaskCounts": {
+    "S1": {
+      "Nam": 6,
+      "Hoang": 7,
+      "TrietFoundation": 3,
+      "total": 16
+    },
+    "S2": {
+      "Nam": 2,
+      "Hoang": 6,
+      "Triet": 2,
+      "total": 10
+    },
+    "S3": {
+      "Nam": 2,
+      "Hoang": 6,
+      "Triet": 2,
+      "total": 10
+    }
+  },
+  "taskFormalDoneCounts": {
+    "S1": 0,
+    "S2": 0,
+    "S3": 0
+  },
+  "namTechnicalVerifiedS1": 6
+}
