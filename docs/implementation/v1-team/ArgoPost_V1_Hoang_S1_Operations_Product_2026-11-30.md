@@ -1,7 +1,9 @@
 # Hoàng V1-B — S1 Station Operations product verification
 
 30/11/2026 · Asia/Ho_Chi_Minh · SOURCE/TEST LOCAL/TEST simulation only.
-Tested source **26be7885503cf1a1cbea24042a6f4e37084437a0**, base integrated8db9c62.
+Personal tested source **26be7885503cf1a1cbea24042a6f4e37084437a0**, base integrated8db9c62.
+Subsequent integrated candidate/Business tested source
+**b8b1f2c890d43d01efa4f488dedc00378b0d9a7d**, base746a519 after Nam merged PR55.
 Current request is S1 Operations product completion; Spec012/013/NER do not gate it.
 
 ## Actual Personal agreement and correlated execution
@@ -74,8 +76,12 @@ private-detail clearing and no-write assertions remain. No runtime change for it
 
 ## Backend integrity and acceptance limits
 
-Production Backend, contracts, Identity/shared Java fixtures, migrations, ACL and
+Production Backend, contracts, Identity/S003 Personal fixtures, migrations, ACL and
 Workflow are byte-identical to integrated8db9 (also the prior accepted S1 runtime).
+Candidateb8b1f2c inherits only Nam's legally merged PR55 test scheduler/diagnostic
+changes from develop746a519; it does not claim all shared test files are unchanged.
+The exact Personal IdentityGrant test, S003 host, Operations browser, all production
+frontend/backend and contracts were compared between26be788 andb8b1f2c: byte-identical.
 Existing focused backend/architecture16/16 and frontend transport11/11 evidence
 at the [earlier packet](ArgoPost_V1_T2_Hoang_S1_Consumer_Handback_2026-11-30.md)
 is reused only for unchanged owner/site/revocation, stale/replay/race/rollback,
@@ -93,6 +99,24 @@ run does not claim that run's database or identities. Nam's additional LOCAL_ONL
 Personal PDF/protocol harness needs an accessible exact source packet if it
 differs from the approved Operations journey agreed above. No unseen patch or
 protected V1-A/shared writer assignment is approved by this report.
+
+Independent Business regression on exactb8b1f2c: run
+**00d8ea3fdedc44eca5cf2fd54a7ca541**, selector
+`IdentityGrantApplicationTests#biaRealHttpsCustomerApplicationToBusinessStation`,
+**1/1 PASS**, Maven0, no failure/error/skip, source unchanged;
+`BUSINESS_AT_STATION_VERIFIED`. Actual independent reviewer/decider activation,
+Business two-Parcel Booking → dedicated OPS Scan/Accept/receipt → Business current
+tracking remains verified after the shared Station UI changes. Desktop/mobile
+screenshots were visually inspected, including actual COMMITTED receipt feedback;
+no overlap or overflow observed. This is an additional producer regression, not
+Nam's6fcb43f3 run or Personal DB identities. Its report/source/hashes supplement
+the same manifest. New-revision consumer verification and final CI are still pending.
+
+[Initial fresh handback SENT7273709216](https://github.com/phamquoainam/logistics-capstone-project/pull/59#issuecomment-7273709216)
+and [implementation PR61](https://github.com/phamquoainam/logistics-capstone-project/pull/61)
+make the Personal source/refs accessible to Nam before S2/S3. Follow-up publication
+adds13/13 UI coverage, the normal baseline merge and this Business regression.
+No recipient ACK or formal full-S1 signoff is authored on Nam's behalf.
 
 Reproduce using the checked-in focused runner with an available isolated Maven
 cache, pinned Node24.13.0, current customer build and owned Docker PG18; set

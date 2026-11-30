@@ -320,5 +320,62 @@
     "testPath": "app/frontend/web/ui-unit-tests/station-ui.spec.ts",
     "testSha256": "d416c8280a18b8cfd140829a05e5a868d22827635c12a2c18d07a03340519a0a",
     "runtimeSourceUnchangedFrom": "26be7885503cf1a1cbea24042a6f4e37084437a0"
+  },
+  "businessRegression": {
+    "sourceSha": "b8b1f2c890d43d01efa4f488dedc00378b0d9a7d",
+    "runId": "00d8ea3fdedc44eca5cf2fd54a7ca541",
+    "summary": {
+      "mavenExit": 0,
+      "sourceSnapshotSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "sourceUnchanged": true,
+      "tests": 1,
+      "passed": 1,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "cases": [
+        {
+          "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+          "test": "biaRealHttpsCustomerApplicationToBusinessStation",
+          "status": "PASS"
+        }
+      ]
+    },
+    "browserReport": {
+      "status": "passed",
+      "passed": 1,
+      "failed": 0,
+      "cases": [
+        {
+          "name": "Customer submission through independent review activates real Organization and reconciles Dashboard Work and Audit",
+          "status": "passed",
+          "errors": 0
+        }
+      ]
+    },
+    "finalStage": "BUSINESS_AT_STATION_VERIFIED",
+    "ownRuntimeUnchangedFrom": "26be7885503cf1a1cbea24042a6f4e37084437a0",
+    "baseline": "746a5196886082c528448db4f58a02716e6e8f88",
+    "scope": "BUSINESS_REAL_BROWSER_REGRESSION; NOT_PERSONAL_IDENTITY_EVIDENCE",
+    "hashes": [
+      {
+        "sha256": "fd8a9ba6bda5f75ae67a7e7cfc9f6196605f1ae96e9893ea05619b5cd98cc1d9",
+        "file": "safe-browser-results.json"
+      },
+      {
+        "sha256": "6e285f1d29782cafe7d28beadd50e4d38c5439c9ebd8ed8fcf9c35ad940c45bd",
+        "file": "bia-operations-desktop.png"
+      },
+      {
+        "sha256": "816cf651e09706e47ea13921f105e8236ba85894d9df0b39898651013299b178",
+        "file": "bia-operations-mobile.png"
+      }
+    ],
+    "visualInspection": {
+      "mobile390": "PASS",
+      "desktop": "PASS",
+      "horizontalOverflow": false
+    },
+    "ownedContainersRemaining": 0
   }
 }
