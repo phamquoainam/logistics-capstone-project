@@ -1,5 +1,76 @@
 # Nam V1-A — S1–S3 execution evidence — 30/11/2026
 
+## Latest — S1 final acceptance execution
+
+**S1_FINAL_DECISION: PARTIAL. G5 and scoped G6 closed; G7/PR59 CI/integration
+remain blocked.** This update supersedes earlier ACK_PENDING and missing-handback
+snapshots below. Current session scope is S1 only; no S2/S3 work or approval.
+
+Runtime/consumer/producer SHA: `a9184adf1ecd367ebdf98687aa335ed1b2dde975`.
+Reviewed PR59 docs HEAD: `7c6f74eab6f2e644b91440d2aebd7aa56f3086d2`.
+Actual develop remains a9184ad; PR59 has not merged. This document's new
+publication SHA is not represented as a required-CI-tested runtime revision.
+
+- **A2B_ACK: VERIFIED** — [Hoàng receipt7269273762](https://github.com/phamquoainam/logistics-capstone-project/pull/54#issuecomment-7269273762),
+  contract BIA-V1 / `application/vnd.argopost.station-cargo.v2+json`. No repeat ACK.
+- **B2A_RECEIVER_ACK: ACK_ACCEPTED / SOURCE_TEST_EVIDENCE_ACCEPTED** — actual
+  [Nam receipt7270619763](https://github.com/phamquoainam/logistics-capstone-project/pull/59#issuecomment-7270619763),
+  read back from GitHub and verified as `phamquoainam`.
+- **S1_G5_HANDOFF_PASS** — two actual actors, compatible source/contracts,
+  traceable consumer tests and canonicalized fingerprints, both real receipts.
+- **S1_PERSONAL_E2E / S1_BUSINESS_E2E: SOURCE_TEST_PASS** and
+  **S1_G6_JOINT_E2E_PASS** — compatible same-source cross-role HTTPS/PG18 browser
+  runs and complementary label/security/catalog/transaction proofs, detailed in
+  [Nam's final acceptance review](https://github.com/phamquoainam/logistics-capstone-project/pull/59#pullrequestreview-6107768664).
+  Reuses Nam CI46299695695 and Hoàng six-case run79b5278bc48745879bf5d0ceca49542a
+  plus ten complementary cases. No new live co-run or unchanged-suite rerun.
+- **PR59 independent documentation review: APPROVED** by Nam, a different actor
+  from writer Hoàng, on exact7c6f74e, review6107768664. All six docs/evidence paths
+  inspected; no runtime/test/API/schema/ACL/workflow edit or unresolved thread.
+  Publication approval does not approve the S2/S3/DEH/SPM proposals it preserves.
+- **SIGNOFF_NAM: SIGNED_V1_A_SOURCE_TEST at a9184ad** in that actual review.
+  FINAL_INTEGRATED_GO remains pending; Nam does not sign for other Co-Owners.
+  Hoàng was asked for V1-B S1 signoff, not another A2B ACK; Triết was asked for
+  the applicable decision under [Member01 G7](ArgoPost_V1_Member_01_Owner_Customer_Commercial.md#L190).
+  Neither missing signoff is inferred from tests or silence.
+- **PR59_EXACT_HEAD_CI:** final merge-gate observation still Architecture/H2/
+  Compose SUCCESS; required PG18 run46357116815 attempt2,
+  [job141665575369](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46357116815/job/141665575369)
+  IN_PROGRESS. Compose run46357116801. **PR59_MERGE: NOT_MERGED / OPEN_BLOCKED**.
+  No new integrated SHA, terminal PG18 PASS or regression-resolved claim.
+
+| Gate | Latest status | Actual evidence / source | Remaining blocker |
+|---|---|---|---|
+| G0 | PASS scoped | Existing approved BIA source and docs-only review; a9184ad | No new authority granted |
+| G1 | SOURCE_TEST_PASS | Canonical quote/owner/Booking/intake/read tests; a9184ad | None in the scoped source proof |
+| G2 | SOURCE_TEST_PASS | Actual PG18 owners/catalog/upgrade/ACL/guard/race/rollback; a9184ad | Not deployment acceptance |
+| G3 | SOURCE_TEST_PASS | Actual P/B/Admin/OPS browser journeys; a9184ad | Private visual limits retained |
+| G4 | SOURCE_TEST_PASS | Real HTTPS→PG18→Customer/Business read-back; a9184ad | No new physical event |
+| G5 | S1_G5_HANDOFF_PASS | Hoàng and Nam receipts above; a9184ad | Approved S1 scope only |
+| G6 | S1_G6_JOINT_E2E_PASS scoped | Two-Parcel dual-audience joint SOURCE/TEST evidence; a9184ad | No Pickup/UAT/Production claim |
+| G7 | PARTIAL / BLOCKED_FINAL_GO | Nam source/test signature and independent docs review | Hoàng/Triết legitimate signoffs; PR59 PG18/normal integration/final revision confirmation |
+
+Limits remain explicit: HTTP security event IDs are not browser database IDs.
+Personal Station browser fetches a PDF for its actual Shipment; exact two-Parcel
+PDFBox/ZXing decoding is complementary Customer Entry evidence, not an invented
+assertion in that Station browser. Business browser saves its own PDF and Java
+verifies two pages/exact Parcel barcodes. Private screenshot/untracked runner
+original bytes were not independently rechecked. Positive Business facility is
+permitted null. Tests prove Station custody, immutable Booking and UNPAID, not
+Hub movement, revenue or Delivered. G6 is approved SOURCE/TEST P/B Drop-off only.
+
+Effective develop rules require strict Architecture/H2/PG18 checks, a PR,
+resolved conversations and no force push; project Compose gate retained. Nam
+has actual merge rights, but pending PG18 forbids normal merge. No bypass,
+protection change, new PR, CI rerun or PR59 push occurred. Only the initial gate
+read and final decision read after independent work were made; no polling.
+
+Next smallest action: terminal exact-HEAD PG18 result, normal eligible PR59 merge
+and actual develop SHA verification; record genuine Hoàng/Triết S1 decisions and
+any required final integrated-revision confirmation before declaring full S1.
+
+## Earlier verification snapshot — before final receiver ACK
+
 ## Verdict and baseline
 
 **S1_ACCEPTANCE_BLOCKED; S2/S3 BLOCKED_CONTRACT.** Existing S1 implementation

@@ -3138,3 +3138,22 @@ Spec012/013 event readers and real producer facts; A-S3-02 is PARTIAL (Station
 snapshot proof exists, Hub movement/new route-policy proof does not). No S2/S3
 or T1_ALL_TASKS_ACCEPTED declaration. PR58's separate required PG18 failure and
 PR55's unmerged L2 review blocker are not erased by current develop PASS.
+
+### S1 final acceptance update — actual G5/G6 closure
+
+[Latest Nam execution/signoff register](../implementation/v1-team/ArgoPost_V1_S1_S3_Nam_Execution_2026-11-30.md)
+supersedes the preceding missing-ACK snapshot for S1. Hoàng A2B receipt7269273762
+is VERIFIED; Nam actual B2A receiver receipt7270619763 is ACK_ACCEPTED at level
+SOURCE_TEST_EVIDENCE_ACCEPTED. Both were authenticated/read back on GitHub.
+**S1_G5_HANDOFF_PASS** and scoped **S1_G6_JOINT_E2E_PASS** are recorded in
+[Nam independent review6107768664](https://github.com/phamquoainam/logistics-capstone-project/pull/59#pullrequestreview-6107768664)
+on exact PR59 docs HEAD7c6f74e; producer/consumer runtime both a9184ad.
+Nam SIGNED_V1_A_SOURCE_TEST and APPROVED docs publication as a different actor
+from Hoàng. Existing exact-source browser/PG18/PDF/security/catalog/rollback
+evidence was reused; no test rerun, runtime edit or fabricated cross-scenario IDs.
+
+Full S1 remains PARTIAL: Hoàng/Triết G7 signoffs and final integration confirmation
+are missing, and PR59 required PG18 run46357116815 attempt2 was IN_PROGRESS at
+the final gate observation (Architecture/H2/Compose PASS). PR59 was not merged;
+actual develop remains a9184ad. No CI_PASS/final integrated SHA or full-S1 claim.
+S2/S3 proposals and all unrelated PR blockers remain unchanged.

@@ -233,12 +233,12 @@
     ]
   },
   "fingerprintEncoding": "canonical Git blob bytes; not Windows working-tree line endings",
-  "consumerAck": "ACK_PENDING",
-  "b2aStationHandback": "NOT_RECEIVED",
+  "consumerAck": "ACK_ACCEPTED_VERIFIED",
+  "b2aStationHandback": "RECEIVED_VERIFIED_ACK_ACCEPTED",
   "correlationIds": "NOT_EXPORTED_BY_SANITIZED_ARTIFACT; no IDs invented",
   "runtimeRerunThisContinuation": false,
   "runtimeChangesThisContinuation": false,
-  "s1Verdict": "S1_ACCEPTANCE_BLOCKED",
+  "s1Verdict": "PARTIAL: G5/G6 scoped PASS; G7/PR59 CI/integration pending",
   "s2Verdict": "BLOCKED_CONTRACT",
   "s3Verdict": "BLOCKED_CONTRACT",
   "handoffDelivery": {
@@ -246,7 +246,64 @@
     "recipient": "HiHonnn",
     "packetCommit": "5cefd1697e7f9ddd9aa180acb801b133a4ac70e6",
     "url": "https://github.com/phamquoainam/logistics-capstone-project/pull/54#issuecomment-7269326458",
-    "consumerAck": "ACK_PENDING",
-    "b2aStationHandback": "NOT_RECEIVED"
+    "consumerAck": "ACK_ACCEPTED_VERIFIED",
+    "b2aStationHandback": "RECEIVED_VERIFIED_ACK_ACCEPTED"
+  },
+  "s1FinalAcceptance": {
+    "runtimeSource": "a9184adf1ecd367ebdf98687aa335ed1b2dde975",
+    "reviewedPr59Head": "7c6f74eab6f2e644b91440d2aebd7aa56f3086d2",
+    "a2bAck": {
+      "status": "ACK_ACCEPTED_VERIFIED",
+      "author": "HiHonnn",
+      "url": "https://github.com/phamquoainam/logistics-capstone-project/pull/54#issuecomment-7269273762"
+    },
+    "b2aReceiverAck": {
+      "status": "ACK_ACCEPTED",
+      "level": "SOURCE_TEST_EVIDENCE_ACCEPTED",
+      "author": "phamquoainam",
+      "url": "https://github.com/phamquoainam/logistics-capstone-project/pull/59#issuecomment-7270619763",
+      "receiptReadBack": true
+    },
+    "g5": "S1_G5_HANDOFF_PASS",
+    "g6": "S1_G6_JOINT_E2E_PASS scoped SOURCE_TEST PERSONAL/BUSINESS DROP_OFF",
+    "g7": "PARTIAL / BLOCKED_FINAL_GO",
+    "personalE2e": "SOURCE_TEST_PASS_BY_VALID_COMPATIBLE_EVIDENCE_REUSE",
+    "businessE2e": "SOURCE_TEST_PASS_BY_VALID_COMPATIBLE_EVIDENCE_REUSE",
+    "jointVerification": "PASS_SCOPED_SAME_SOURCE_CROSS_ROLE_EVIDENCE; no new live co-run",
+    "namSignoff": "SIGNED_V1_A_SOURCE_TEST at a9184ad; FINAL_INTEGRATED_GO_PENDING",
+    "independentReview": {
+      "state": "APPROVED",
+      "reviewer": "phamquoainam",
+      "writer": "HiHonnn",
+      "id": 6107768664,
+      "url": "https://github.com/phamquoainam/logistics-capstone-project/pull/59#pullrequestreview-6107768664",
+      "commit": "7c6f74eab6f2e644b91440d2aebd7aa56f3086d2",
+      "receiptReadBack": true
+    },
+    "hoangSignoff": "REQUESTED_NOT_RECORDED",
+    "trietG7Decision": "REQUESTED_NOT_RECORDED",
+    "pr59Ci": {
+      "backendRun": 46357116815,
+      "pg18Attempt": 2,
+      "pg18Job": 141665575369,
+      "pg18": "IN_PROGRESS_AT_FINAL_GATE_OBSERVATION",
+      "architecture": "SUCCESS",
+      "h2": "SUCCESS",
+      "composeRun": 46357116801,
+      "compose": "SUCCESS"
+    },
+    "pr59Merge": "NOT_MERGED / OPEN_BLOCKED",
+    "actualDevelop": "a9184adf1ecd367ebdf98687aa335ed1b2dde975",
+    "fullS1Accepted": false,
+    "noNewPr": true,
+    "noRuntimeChanges": true,
+    "runtimeTestsRerun": false,
+    "limits": [
+      "HTTP security event IDs are not browser database IDs.",
+      "Complementary PDF/HTTP assertions are not invented as Station-browser assertions.",
+      "Private screenshots and untracked adapted runner original bytes not independently reinspected.",
+      "Business positive browser permitted null facility.",
+      "SOURCE_TEST P/B DROP_OFF only; no UAT/Production/Pickup/Hub/revenue/Delivered claim."
+    ]
   }
 }
