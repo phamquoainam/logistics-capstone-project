@@ -340,34 +340,6 @@ test('merchant facilities persist real site-bound parcel preparation and interna
     await timing.action(335, 5, async () => (expect(target.locator('.os-claims-hub')).toContainText('Quyết định và thực hiện bồi thường chưa được mở')));
     await timing.action(336, 5, async () => (target.getByRole('link', { name: 'Xem hành trình', exact: true }).click())); await timing.action(336, 86, async () => (target.getByRole('link', { name: 'Quay lại hỗ trợ doanh nghiệp', exact: true }).click()));
     await timing.action(337, 5, async () => (expect(target.locator('.os-context-facts')).toContainText(shipmentCode)));
-    stage('ORGANIZATION_TEAM_SELF');
-    await timing.action(339, 5, async () => (target.getByRole('navigation', { name: 'Điều hướng Business', exact: true }).getByRole('link', { name: 'Nhân sự & Phân quyền', exact: true }).click()));
-    await timing.action(340, 5, async () => (expect(target.getByRole('region', { name: 'Membership của tôi', exact: true })).toContainText('Đang hoạt động')));
-    await timing.action(341, 5, async () => (expect(target.getByRole('region', { name: 'Quyền của tôi', exact: true })).toContainText('Xem tổng quan doanh nghiệp')));
-    await timing.action(342, 5, async () => (expect(target.locator('.otm-aside')).toContainText('không làm thay đổi tài khoản cá nhân')));
-    await timing.action(343, 5, async () => (target.getByRole('button', { name: 'Kiểm tra lại quyền', exact: true }).click()));
-    await timing.action(344, 5, async () => (expect(target.locator('.otm-capabilities')).toBeVisible()));
-    stage('ORGANIZATION_TEAM_INVITATION');
-    const invitationPanel=target.getByRole('region',{name:'Lời mời thành viên',exact:true});
-    await timing.action(347, 5, async () => (invitationPanel.getByLabel('Email người nhận',{exact:true}).fill(email)));await timing.action(347, 83, async () => (invitationPanel.getByLabel('Lý do quản trị',{exact:true}).fill('Synthetic end-to-end invitation')));
-    await timing.action(348, 5, async () => (invitationPanel.getByRole('button',{name:'Gửi lời mời',exact:true}).click()));await timing.action(348, 87, async () => (expect(invitationPanel.getByRole('status').filter({hasText:'Đã lưu lời mời'})).toBeVisible()));
-    const invitationMail=await timing.action(349, 26, async () => (mail(1)));if(!invitationMail.invitation)throw new Error('TEAM_INVITATION_EMAIL_REQUIRED');
-    const invitePage=await timing.action(350, 22, async () => (page.context().newPage()));
-    try{
-      await timing.action(352, 7, async () => (invitePage.goto(invitationMail.invitation)));await timing.action(352, 56, async () => (expect(invitePage.getByRole('button',{name:'Chấp nhận lời mời',exact:true})).toBeVisible()));expect(new URL(invitePage.url()).hash).toBe('');
-      await timing.action(353, 7, async () => (invitePage.getByRole('button',{name:'Chấp nhận lời mời',exact:true}).click()));await timing.action(353, 90, async () => (expect(invitePage.getByRole('status')).toContainText('Đã chấp nhận lời mời')));
-      await timing.action(354, 7, async () => (invitePage.getByRole('link',{name:'Về không gian cá nhân',exact:true}).click()));await timing.action(354, 92, async () => (invitePage.getByRole('button',{name:'ArgoPost Personal',exact:true}).click()));
-      await timing.action(355, 7, async () => (expect(invitePage.locator('a[href="'+base+'/overview"]')).toBeVisible()));
-    }finally{await timing.action(356, 14, async () => (invitePage.close()));}
-    await timing.action(357, 5, async () => (target.getByRole('button',{name:'Kiểm tra lại quyền',exact:true}).click()));
-    const directory=target.getByRole('region',{name:'Danh sách thành viên',exact:true});await timing.action(358, 89, async () => (expect(directory.locator('tbody tr')).toHaveCount(2)));
-    await timing.action(359, 5, async () => (directory.locator('tbody tr').filter({hasText:'Nhân viên vận hành'}).getByRole('button',{name:/Xem quyền/}).click()));
-    for(const operation of ['Tạm khóa Membership','Mở lại Membership','Thu hồi Membership']){
-      await timing.action(361, 7, async () => (target.getByRole('button',{name:operation,exact:true}).click()));await timing.action(361, 76, async () => (target.getByLabel('Lý do thay đổi',{exact:true}).fill('Synthetic end-to-end membership lifecycle')));
-      await timing.action(362, 7, async () => (target.getByLabel('Mật khẩu hiện tại',{exact:true}).fill('synthetic-session-password')));await timing.action(362, 100, async () => (target.getByRole('button',{name:'Xác nhận thay đổi',exact:true}).click()));
-      await timing.action(363, 7, async () => (expect(directory.locator('tbody tr').filter({hasText:'Nhân viên vận hành'})).toContainText(operation==='Tạm khóa Membership'?'Tạm khóa':operation==='Mở lại Membership'?'Đang hoạt động':'Đã thu hồi')));
-    }
-    await timing.action(365, 5, async () => (page.goto('/personal')));await timing.action(365, 34, async () => (expect(page.getByRole('heading',{name:'Tổng quan',exact:true})).toBeVisible()));
     stage('MERCHANT_TOOLS_LABELS'); await timing.action(366, 37, async () => (target.goto(base + '/labels'))); await timing.action(366, 74, async () => (target.getByLabel('Tìm vận đơn', { exact: true }).fill(shipmentCode))); await timing.action(366, 150, async () => (target.getByRole('button', { name: 'Áp dụng bộ lọc', exact: true }).click()));
     await timing.action(367, 5, async () => (expect(target.locator('.om-table tbody tr')).toHaveCount(1))); await timing.action(367, 72, async () => (target.getByRole('button', { name: 'Xem / In PDF', exact: true }).click()));
     const labelDownload = target.waitForEvent('download'); await timing.action(368, 60, async () => (target.getByRole('link', { name: 'Lưu PDF', exact: true }).click())); await timing.action(368, 134, async () => ((await timing.action(368, 141, async () => (labelDownload))).saveAs(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/business-tools-label-real.pdf')));
@@ -380,6 +352,43 @@ test('merchant facilities persist real site-bound parcel preparation and interna
     await timing.action(375, 5, async () => (target.getByRole('button', { name: 'Xác nhận sẵn sàng bàn giao', exact: true }).click())); await timing.action(375, 100, async () => (expect(target.locator('.fw-detail header')).toContainText('Sẵn sàng bàn giao'))); const download = target.waitForEvent('download'); await timing.action(375, 236, async () => (target.getByRole('button', { name: 'Tải danh sách PDF', exact: true }).click())); await timing.action(375, 322, async () => ((await timing.action(375, 329, async () => (download))).saveAs(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/merchant-handover-real.pdf'))); await timing.action(375, 430, async () => (target.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/merchant-handover-real.png', fullPage: true, animations: 'disabled' })));
     await timing.action(376, 5, async () => (target.reload())); await timing.action(376, 28, async () => (target.getByRole('button', { name: 'Chuẩn bị & Bàn giao', exact: true }).click())); await timing.action(376, 116, async () => (target.getByRole('button', { name: 'Danh sách bàn giao nội bộ', exact: true }).click())); await timing.action(376, 210, async () => (expect(target.locator('.fw-workspace')).toContainText('Sẵn sàng bàn giao'))); await timing.action(376, 292, async () => (target.getByRole('button', { name: 'Đăng xuất', exact: true }).click())); await timing.action(376, 370, async () => (expect(target.getByLabel('Email đã xác minh')).toBeVisible())); stage('DONE');
   } catch (error) { writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/facility-page-private.json', JSON.stringify({ path: new URL(target.url()).pathname, headings: await timing.action(377, 177, async () => (target.locator('h1,h2').allTextContents())), alerts: await timing.action(377, 234, async () => (target.getByRole('alert').allTextContents())) })); throw error; } finally { timing.mark('CLEANUP'); await timing.action(377, 314, async () => (business.close())); }
+});
+
+test('organization team self permissions and invitation lifecycle use real HTTPS without Carrier writes', async ({ browser }) => {
+  const business = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: false }), target = await business.newPage(), org = '10000000-0000-4000-8000-000000000901', base = '/merchant/' + org;
+  const stage = (value: string) => writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/team-stage.json', JSON.stringify({ stage: value }));
+  try {
+    await target.goto('/login'); await target.getByLabel('Email đã xác minh').fill('browser-staff@example.invalid'); await target.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-session-password'); await target.getByRole('button', { name: 'Đăng nhập', exact: true }).click(); await expect(target.getByRole('heading', { name: 'Tổng quan', exact: true })).toBeVisible();
+    await target.goto(base + '/overview');
+    stage('ORGANIZATION_TEAM_SELF');
+    await target.getByRole('navigation', { name: 'Điều hướng Business', exact: true }).getByRole('link', { name: 'Nhân sự & Phân quyền', exact: true }).click();
+    await expect(target.getByRole('region', { name: 'Membership của tôi', exact: true })).toContainText('Đang hoạt động');
+    await expect(target.getByRole('region', { name: 'Quyền của tôi', exact: true })).toContainText('Xem tổng quan doanh nghiệp');
+    await expect(target.locator('.otm-aside')).toContainText('không làm thay đổi tài khoản cá nhân');
+    await target.getByRole('button', { name: 'Kiểm tra lại quyền', exact: true }).click();
+    await expect(target.locator('.otm-capabilities')).toBeVisible();
+    stage('ORGANIZATION_TEAM_INVITATION');
+    const invitationPanel=target.getByRole('region',{name:'Lời mời thành viên',exact:true});
+    await invitationPanel.getByLabel('Email người nhận',{exact:true}).fill(email);await invitationPanel.getByLabel('Lý do quản trị',{exact:true}).fill('Synthetic end-to-end invitation');
+    await invitationPanel.getByRole('button',{name:'Gửi lời mời',exact:true}).click();await expect(invitationPanel.getByRole('status').filter({hasText:'Đã lưu lời mời'})).toBeVisible();
+    const invitationMail=await mail(1);if(!invitationMail.invitation)throw new Error('TEAM_INVITATION_EMAIL_REQUIRED');
+    const invitePage=await page.context().newPage();
+    try{
+      await invitePage.goto(invitationMail.invitation);await expect(invitePage.getByRole('button',{name:'Chấp nhận lời mời',exact:true})).toBeVisible();expect(new URL(invitePage.url()).hash).toBe('');
+      await invitePage.getByRole('button',{name:'Chấp nhận lời mời',exact:true}).click();await expect(invitePage.getByRole('status')).toContainText('Đã chấp nhận lời mời');
+      await invitePage.getByRole('link',{name:'Về không gian cá nhân',exact:true}).click();await invitePage.getByRole('button',{name:'ArgoPost Personal',exact:true}).click();
+      await expect(invitePage.locator('a[href="'+base+'/overview"]')).toBeVisible();
+    }finally{await invitePage.close();}
+    await target.getByRole('button',{name:'Kiểm tra lại quyền',exact:true}).click();
+    const directory=target.getByRole('region',{name:'Danh sách thành viên',exact:true});await expect(directory.locator('tbody tr')).toHaveCount(2);
+    await directory.locator('tbody tr').filter({hasText:'Nhân viên vận hành'}).getByRole('button',{name:/Xem quyền/}).click();
+    for(const operation of ['Tạm khóa Membership','Mở lại Membership','Thu hồi Membership']){
+      await target.getByRole('button',{name:operation,exact:true}).click();await target.getByLabel('Lý do thay đổi',{exact:true}).fill('Synthetic end-to-end membership lifecycle');
+      await target.getByLabel('Mật khẩu hiện tại',{exact:true}).fill('synthetic-session-password');await target.getByRole('button',{name:'Xác nhận thay đổi',exact:true}).click();
+      await expect(directory.locator('tbody tr').filter({hasText:'Nhân viên vận hành'})).toContainText(operation==='Tạm khóa Membership'?'Tạm khóa':operation==='Mở lại Membership'?'Đang hoạt động':'Đã thu hồi');
+    }
+    await page.goto('/personal');await expect(page.getByRole('heading',{name:'Tổng quan',exact:true})).toBeVisible();
+  } finally { await business.close(); }
 });
 
 test('personal address book persists CRUD and resolves a lost create through its real receipt', async () => {
