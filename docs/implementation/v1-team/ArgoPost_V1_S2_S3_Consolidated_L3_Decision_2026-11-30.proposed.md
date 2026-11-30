@@ -9,6 +9,44 @@
 
 ## A. One decision, bounded dispositions, no invented authority
 
+### Latest bounded contract review - exact5de7dca
+
+Hoang published the requested immutable amendment in existing PR60:
+`5de7dca22bd680678d429bf348d6531f90227d4e`, SPM blob
+`2b7b1e390a366682cdeac68b66bd0704e582d4c8`; one-file delta +86/-3 from e20f199.
+Nam's [formal COMMENT review6117080069](https://github.com/phamquoainam/logistics-capstone-project/pull/60#pullrequestreview-6117080069)
+records **APPROVE_BOUNDED_CONTRACT_ONLY** for section4.1's field/port projection,
+Orders compatibility/privacy/current-custody cohort, and the exact transport
+choice: current OPS/site authority first, then400 VALIDATION_FAILED whenever
+unsupported `preparationState` appears, including empty. Two first GET methods
+use InventoryReadQuery/InventoryReadPage/InventoryParcelDetail; full later SPM
+signatures are not simultaneously activated or silently redefined.
+
+This closes the immutable functional amendment review requested at7285823186;
+it does not set blanket GitHub APPROVED for PR60, approve API exposure, supply
+protected DDL/ACL/capability decisions, appoint a qualified reviewer, acquire a
+source lock or authorize implementation. No runtime tests were run for this
+docs-only review. All paths and boundaries of existing D01 reuse remain.
+
+| Delta | Exact revision/reference | Current release gate |
+|---|---|---|
+| A Inventory-first reduced contract | 5de7dca / blob2b7b1e3 / bounded review6117080069 | Bounded consumer/privacy contract disposition recorded; protected activation still pending |
+| B capability / C API exposure | Existing CR-SPM-INVENTORY-FIRST exact proposed scope | Effective capability/authority/path/writer/reviewer decisions missing |
+| D forward DB guard/operator/ACL | Existing V45 forward-only proposal; no migration reserved | Exact SQL/ACL/registry and qualified independent review missing |
+| E consumer integration | Existing approved readers/preparation retained | Approved producer/API runtime and exact implementation assignment missing |
+| F Sorting/Manifest / G SPM-NER | Existing consolidated policy/issuer/key proposals | Protected decisions and genuine producers missing |
+| H transport source/proof / I Hub/customer tracking | Existing TRH/NER proposals | Actual owning source/proof authority and genuine sealed S2 source missing |
+
+No new protected runtime delta became READY_FOR_IMPLEMENTATION from this review.
+Actual PR60 required PG18 run46470121140/job142029405199 on head5de7dca is
+FAILURE at WRAPPER_VERSION/exit1/DOWNLOAD_FAILED (Linux/X64), before Backend
+Maven/PG18 tests. Earlier frontend/UI/report-guard checks did execute successfully;
+cleanup succeeded and artifact-upload failure is secondary. This is an observed
+bootstrap/environment failure, not Inventory runtime evidence or a CI waiver.
+No opaque rerun was requested. No blanket PR60 merge eligibility is claimed.
+The following 0b87d80 disposition is historical; its requested immutable revision
+and unsupported-filter functional choice are now addressed above, while L3 gates remain.
+
 ### Incremental disposition - 01/12/2026 (Asia/Saigon)
 
 This addendum updates this same decision record; it is not another package or

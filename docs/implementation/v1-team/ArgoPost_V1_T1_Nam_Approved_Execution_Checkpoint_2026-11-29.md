@@ -2,6 +2,57 @@
 
 ## Current integrated S1 close and S2/S3 execution register - 30/11/2026
 
+### Latest actual postmerge gate - 01/12/2026
+
+**S1_PARTIAL / POSTMERGE_CI_BLOCKED / FORMAL_G7_PENDING.** Actual develop remains
+D552. New postmerge PG18 run46462516450/job142002298145 ended CANCELLED at
+17:15:01Z; annotation explicitly reports the45minute maximum. Maven step ran
+16:33:31-17:14:57Z; classifier/artifact/owned cleanup succeeded. This is not
+manual/concurrency cancellation inferred from a status label.
+
+Independently downloaded ZIP artifact15404175414 SHA256
+`04e391f86a8a004b0b7fcb7eb10e47ac6fa8bd51be147b8c79dc8c7a33140f3f` contains only
+actual D552 Customer receipt: FAIL/BROWSER/AssertionFailedError,14passed/1failed/
+5skipped. Case15 is Station scans/atomic acceptance/Personal tracking. Inner
+assertion, line and physical outcome are unavailable in this sanitized artifact;
+no full summary/tests.xml exists. Safe classifier says BROWSER_RUNTIME;
+SAFE_MAVEN_PROGRESS is bounded tail observation only:16starts/16completions,
+pendingKnownCount1 PostgresTestcontainersTests, not a proven culprit/running suite.
+Hoang's separate focused compatible10/10 local PASS7286074139 is author evidence,
+not a correction or replacement for this cancelled full CI.
+
+Historical equal-tree1444PASS/5allowed and genuine physical/History/privacy proofs
+below remain valid historical evidence. They do not override this new current
+postmerge regression. No G7 signoffs arrived; no canonical DONE uplift, new
+full-suite dispatch or timeout/assertion change. Targeted investigation results
+are recorded below, separately from hosted CI.
+
+Targeted investigation is now terminal; no Station reproduction was obtained:
+
+| Local run, actualD243 equal whole treeD552 | Actual outcome | Interpretation |
+|---|---|---|
+| dd8a8e7b-f20c-4fe1-afbe-83a8badec325 | Maven1/JUnit1FAIL;9browserPASS/1timedOut/10SKIP; Facilities HANDOVER25000ms; cleanup line354 | Station NOT_REACHED; inner causal action unknown, not a runtime fix |
+| f9ea525e-e612-4137-848b-47b1608506d8 | Maven1/JUnit1FAIL;7browserPASS/1timedOut/12SKIP; earlier OrganizationSupport existing45000ms override; cleanup line276 | Existing approved Facilities collector enabled, but its case NOT_REACHED/no timing file; Station NOT_REACHED |
+
+Both runs kept source/build unchanged; exact-owned-label checks found0containers/
+0volumes after each. Default25s, existing OrgSupport45s override, global120s and
+retry0/assertions were preserved. These local Windows runs are not hosted Linux
+full-suite evidence. No third unchanged reproduction is justified. The new
+failure-specific [bounded two-file classifier request7286414939](https://github.com/phamquoainam/logistics-capstone-project/pull/62#issuecomment-7286414939)
+proposes Hoang writer/Nam independent reviewer; L2 ACK pending, no source edited.
+
+Inventory contract has advanced to exact5de7dca/blob2b7b1e3. Nam formal COMMENT
+review6117080069 accepts bounded section4.1 projection/privacy and authorized-first
+unsupported-filter400. No effective L3 assignment/privilege/runtime grant follows;
+S2/S3 full-DONE remain0/10 each. The earlier refresh and technical close below
+are preserved chronological evidence, not current postmerge PASS claims.
+
+Separate PR60 current-head PG18 run46470121140/job142029405199 FAILURE is
+WRAPPER_VERSION/exit1/DOWNLOAD_FAILED at17:12:36Z, before Backend Maven/PG18
+tests. Frontend/UI/report-guard checks already ran PASS; owned cleanup SUCCESS,
+upload FAIL secondary. Network transport subtype remains UNKNOWN. This is not
+an Inventory product-test failure and is not waived by bounded contract review.
+
 ### Incremental execution - 01/12/2026 (Asia/Saigon)
 
 Actual origin/develop remains D552; no runtime/source dependency delta.

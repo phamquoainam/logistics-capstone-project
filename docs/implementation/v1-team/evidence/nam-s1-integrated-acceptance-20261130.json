@@ -1,6 +1,6 @@
 {
   "scope": "MINIMUM_S1_PERSONAL_BUSINESS_DROP_OFF_SOURCE_TEST",
-  "technicalAcceptance": "S1_TECHNICAL_E2E_PASS_G0_G6",
+  "technicalAcceptance": "PARTIAL_POSTMERGE_CUSTOMER_REGRESSION_UNRESOLVED",
   "formalG7": "PENDING_ACTUAL_NAM_HOANG_TRIET_SIGNOFF_ON_INTEGRATED_REVISION",
   "formalUAT": "NOT_PROVEN_NOT_RELABELLED_SOURCE_TEST",
   "productionAcceptance": "NOT_CLAIMED",
@@ -226,11 +226,161 @@
     "actualDevelop": "d552dc19778d5fb3965f4e0a27e5b25964fcf9ac",
     "runtimeDelta": false,
     "postmergeBackendRun": 46462516450,
-    "postmergePG18": "IN_PROGRESS_AT_OBSERVATION",
+    "postmergePG18": "CANCELLED_45MIN_WITH_NEW_CUSTOMER_STATION_FAILURE",
     "formalG7NewDispositions": [],
     "hoangFunctionalDisposition": 7285362954,
     "inventoryConsumerDisposition": "ACK_FUNCTIONAL_FIRST_SUBSET_INTENT_ONLY",
     "newEffectiveL3Deltas": [],
-    "newRuntimeTests": "NOT_RUN_NO_RUNTIME_AUTHORITY_OR_SOURCE_CHANGE"
+    "newRuntimeTests": "TWO_TARGETED_INVESTIGATIONS_FAILED_EARLIER_CASES_STATION_NOT_REACHED"
+  },
+  "historicalTechnicalAcceptanceBeforeNewPostmergeFailure": "S1_TECHNICAL_E2E_PASS_G0_G6",
+  "postmergeActual": {
+    "head": "d552dc19778d5fb3965f4e0a27e5b25964fcf9ac",
+    "run": 46462516450,
+    "pg18Job": 142002298145,
+    "conclusion": "CANCELLED",
+    "startedAt": "2026-11-30T16:29:44Z",
+    "completedAt": "2026-11-30T17:15:01Z",
+    "annotation": "JOB_MAXIMUM_EXECUTION_TIME_45M0S",
+    "mavenStep": {
+      "startedAt": "2026-11-30T16:33:31Z",
+      "completedAt": "2026-11-30T17:14:57Z",
+      "conclusion": "CANCELLED"
+    },
+    "artifact": 15404175414,
+    "zipSha256": "04e391f86a8a004b0b7fcb7eb10e47ac6fa8bd51be147b8c79dc8c7a33140f3f",
+    "artifactOnlyContains": "customer-browser-results.json",
+    "browser": {
+      "phase": "BROWSER",
+      "category": "AssertionFailedError",
+      "passed": 14,
+      "failed": 1,
+      "skipped": 5,
+      "failedCase": "STATION_SCANS_ATOMIC_ACCEPTANCE_PERSONAL_TRACKING",
+      "innerAssertion": "UNAVAILABLE"
+    },
+    "fullTestSummary": "MISSING_NOT_PASS",
+    "safeMavenProgress": {
+      "scope": "TAIL_OBSERVATION_ONLY",
+      "tailTruncated": true,
+      "observedStarts": 16,
+      "observedCompletions": 16,
+      "pendingKnownCount": 1,
+      "pendingKnownSuites": [
+        "com.elogistic.backend.demo.PostgresTestcontainersTests"
+      ],
+      "causalAttribution": "NOT_PROVEN"
+    },
+    "h2": {
+      "passed": 837,
+      "skipped": 17,
+      "failure": 0,
+      "error": 0
+    },
+    "architecture": {
+      "passed": 23,
+      "skipped": 0,
+      "failure": 0,
+      "error": 0
+    },
+    "underlyingRootCause": "INSUFFICIENT_EVIDENCE"
+  },
+  "inventoryContractReview": {
+    "head": "5de7dca22bd680678d429bf348d6531f90227d4e",
+    "blob": "2b7b1e390a366682cdeac68b66bd0704e582d4c8",
+    "review": 6117080069,
+    "githubState": "COMMENTED",
+    "boundedDisposition": "APPROVE_BOUNDED_CONTRACT_ONLY",
+    "newEffectiveL3Deltas": [],
+    "runtimeAuthority": "NOT_EFFECTIVE",
+    "requiredPG18": {
+      "run": 46470121140,
+      "job": 142029405199,
+      "apiHead": "5de7dca22bd680678d429bf348d6531f90227d4e",
+      "conclusion": "FAILURE",
+      "stage": "WRAPPER_VERSION",
+      "exitCode": 1,
+      "category": "DOWNLOAD_FAILED",
+      "runnerOs": "Linux",
+      "runnerArch": "X64",
+      "failedAt": "2026-11-30T17:12:36Z",
+      "backendMavenPG18Tests": "NOT_STARTED",
+      "earlierFrontendUIReportGuard": "PASS",
+      "cleanup": "SUCCESS",
+      "artifactUpload": "FAIL_SECONDARY",
+      "transportSubtype": "UNKNOWN",
+      "rerunRequested": false
+    }
+  },
+  "newTargetedInvestigations": [
+    {
+      "run": "dd8a8e7b-f20c-4fe1-afbe-83a8badec325",
+      "mavenExit": 1,
+      "junit": {
+        "tests": 1,
+        "failed": 1,
+        "passed": 0,
+        "skipped": 0
+      },
+      "browser": {
+        "passed": 9,
+        "timedOut": 1,
+        "skipped": 10
+      },
+      "failure": "FACILITIES_HANDOVER_25000MS_DEADLINE",
+      "sourceLine": 354,
+      "lineMeaning": "SECONDARY_CLEANUP_NOT_CAUSAL_ASSERTION",
+      "station": "NOT_REACHED",
+      "existingFacilityCollector": "NOT_ENABLED",
+      "ownedContainers": 0,
+      "ownedVolumes": 0,
+      "actualSource": "d243ab9f2b9d9adb249e453a11f21abbff838a92",
+      "compatibleIntegratedSource": "d552dc19778d5fb3965f4e0a27e5b25964fcf9ac",
+      "equalWholeTree": "2db5c597f4526126e005bb5cb91fdf25062007d1",
+      "sourceUnmodified": true,
+      "frontendArtifactUnchanged": true,
+      "environment": "LOCAL_WINDOWS_NOT_HOSTED_LINUX_FULL_SUITE",
+      "result": "FAIL_NOT_A_CI_CORRECTION_OR_STATION_REPRODUCTION"
+    },
+    {
+      "run": "f9ea525e-e612-4137-848b-47b1608506d8",
+      "mavenExit": 1,
+      "junit": {
+        "tests": 1,
+        "failed": 1,
+        "passed": 0,
+        "skipped": 0
+      },
+      "browser": {
+        "passed": 7,
+        "timedOut": 1,
+        "skipped": 12
+      },
+      "failure": "ORGANIZATION_SUPPORT_EXISTING_45000MS_DEADLINE",
+      "sourceLine": 276,
+      "lineMeaning": "SECONDARY_CLEANUP_NOT_CAUSAL_ASSERTION",
+      "station": "NOT_REACHED",
+      "existingFacilityCollector": "ENABLED_BUT_FACILITIES_CASE_NOT_REACHED_NO_TIMING_FILE",
+      "ownedContainers": 0,
+      "ownedVolumes": 0,
+      "actualSource": "d243ab9f2b9d9adb249e453a11f21abbff838a92",
+      "compatibleIntegratedSource": "d552dc19778d5fb3965f4e0a27e5b25964fcf9ac",
+      "equalWholeTree": "2db5c597f4526126e005bb5cb91fdf25062007d1",
+      "sourceUnmodified": true,
+      "frontendArtifactUnchanged": true,
+      "environment": "LOCAL_WINDOWS_NOT_HOSTED_LINUX_FULL_SUITE",
+      "result": "FAIL_NOT_A_CI_CORRECTION_OR_STATION_REPRODUCTION"
+    }
+  ],
+  "newDiagnosticScopeRequest": {
+    "id": "CR-S1-CUSTOMER-STATION-CLASSIFIER-20261201",
+    "comment": 7286414939,
+    "status": "PENDING_L2_ACK_NO_SOURCE_EDIT",
+    "proposedWriter": "Hoang",
+    "proposedIndependentReviewer": "Nam",
+    "paths": [
+      "scripts/ci/classify-failures.py",
+      "scripts/ci/test_classify_failures.py"
+    ]
   }
 }

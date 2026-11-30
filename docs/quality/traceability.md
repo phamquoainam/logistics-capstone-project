@@ -3352,3 +3352,23 @@ explicit pending unsupported-filter semantics. Original SPM wire contract is
 not silently changed; Hoang-owned immutable amendment and protected scope/
 writer/reviewer decisions still required. No new runtime source or tests;
 S1 compatible technical PASS retained, formal G7 and postmerge PG18 pending.
+
+### Inventory immutable review and new postmerge failure - 2026-12-01
+
+SPM amendment5de7dca/blob2b7b1e3 reviewed as bounded functional contract only at
+PR60 review6117080069 (formal COMMENT, no blanket PR approval/L3 grant). Exact
+two-GET projection,15operational fields, absent4fields and authorized-first
+unsupported-filter400 accepted; protected capability/DDL/ACL/assignments pending.
+New actual D552 postmerge PG18job142002298145 CANCELLED45min with digestverified
+artifact15404175414 containing14CustomerPASS/1StationcaseFAIL/5SKIP, no complete
+summary/inner assertion. Root cause unproven; historical equal-tree premerge
+PASS is retained separately. Current S1 PARTIAL/POSTMERGE_CI_BLOCKED/G7_PENDING.
+
+Two scoped unchanged-tree local investigations dd8a8e7b/f9ea525e both JUnitFAIL
+before Station: Facilities HANDOVER25s (9PASS/1timedOut/10SKIP), then earlier
+OrgSupport's unchanged45s override (7PASS/1timedOut/12SKIP). Facilities collector
+was enabled only in second run but its case was not reached. Neither supplies
+the CI Station inner assertion or a proven product cause; cleanup frames354/276
+are not causal source findings. Exact owned containers/volumes0 after each;
+source/build unchanged. New two-file classifier L2 request7286414939 pending;
+no shared source patch or third unchanged/hosted full-suite retry.
