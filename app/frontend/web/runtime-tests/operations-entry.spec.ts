@@ -1,7 +1,26 @@
 import { test, expect } from '@playwright/test';
+import type { Response } from '@playwright/test';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 
 test('verified Operations Staff accepts both real Customer parcels at its assigned Station without changing UNPAID', async ({ browser, page, context }) => {
   const origin = new URL(process.env.S003_BROWSER_ORIGIN ?? '').origin;
+  const directory = process.env.S003_BROWSER_PRIVATE_DIRECTORY!;
+  const protocol: { method: string; path: string; status: number; etag: string | null; key: string | null }[] = [];
+  const trace = { phase: 'STARTED', actorId: '', siteId: '', shipmentId: '', parcelIds: [] as string[], scanIds: [] as string[], acceptanceId: '', eventIds: [] as string[], labelSha256: '', protocol };
+  const saveTrace = (phase: string) => { trace.phase = phase;writeFileSync(directory + '/personal-operations-trace.json', JSON.stringify(trace)); };
+  async function observe(response: Response) {
+    protocol.push({ method: response.request().method(), path: new URL(response.url()).pathname, status: response.status(), etag: response.headers().etag ?? null, key: response.request().headers()['idempotency-key'] ?? null });
+  }
+  async function capturedDatabase(phase: 'before' | 'after') {
+    if (process.env.V1B_CAPTURE_OWNED_PG18 !== '1') return;
+    const file = directory + '/personal-pg18-' + phase + '.json';
+    await expect.poll(() => existsSync(file), { timeout: 10000 }).toBe(true);
+    const db = JSON.parse(readFileSync(file, 'utf8')) as { shipmentId: string; actorId: string; siteId: string; parcelIds: string[]; acceptanceCount: number; custodyCount: number; trackingCount: number; bookingCarrierState: string; paymentState: string; acceptanceId: string | null; eventId: string | null; receiptTargetId: string | null; auditCount: number };
+    expect(db.shipmentId).toBe(trace.shipmentId);expect(db.actorId).toBe(trace.actorId);expect(db.siteId).toBe(trace.siteId);expect(db.parcelIds.slice().sort()).toEqual(trace.parcelIds.slice().sort());expect(db.bookingCarrierState).toBe('NOT_ACCEPTED');expect(db.paymentState).toBe('UNPAID');
+    expect(db.acceptanceCount).toBe(phase === 'before' ? 0 : 1);expect(db.custodyCount).toBe(phase === 'before' ? 0 : 2);expect(db.trackingCount).toBe(phase === 'before' ? 0 : 1);
+    if (phase === 'after') { expect(db.acceptanceId).toBe(trace.acceptanceId);expect(db.receiptTargetId).toBe(trace.acceptanceId);expect(trace.eventIds).toContain(db.eventId);expect(db.auditCount).toBe(1); }
+  }
   const inbox = new URL(process.env.S003_BROWSER_INBOX ?? '');
   if (inbox.protocol !== 'http:' || inbox.hostname !== '127.0.0.1' || inbox.pathname !== '/') throw new Error('OWNED_INBOX_REQUIRED');
   let invitation = '', access = '';
@@ -25,9 +44,11 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Tiếp nhận tại Station', exact: true })).toBeVisible();
   await expect.poll(() => access.length > 100).toBe(true);
+  const me = await page.request.get('/api/v1/ops-auth/me', { headers: { Authorization: 'Bearer ' + access, Origin: origin } });expect(me.status()).toBe(200);trace.actorId = (await me.json() as { accountId: string }).accountId;
   await expect.poll(async () => {
     const r = await page.request.get('/api/v1/ops/sites', { headers: { Authorization: 'Bearer ' + access, Origin: origin } });
-    return r.status() === 200 && (await r.json() as { sites: unknown[] }).sites.length === 1;
+    if (r.status() !== 200) return false;
+    const sites = (await r.json() as { sites: { id: string }[] }).sites;if (sites.length === 1) trace.siteId = sites[0].id;return sites.length === 1;
   }).toBe(true);
   await page.reload(); await expect(page.locator('#intake-station')).toHaveValue('SIM-DROP-A1');
   for (const name of ['__Host-argopost.ops.csrf', '__Host-argopost.ops.refresh']) expect((await context.cookies()).find(c => c.name === name)).toMatchObject({ secure: true, httpOnly: true, sameSite: 'Strict', path: '/' });
@@ -50,16 +71,30 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     await sender.locator('#pilot-origin').selectOption('SIM-A1'); await sender.locator('#pilot-destination').selectOption('SIM-A2'); await sender.getByLabel('Tôi xác nhận chỉ khai hàng thông thường', { exact: false }).check(); await sender.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await expect(sender.locator('.pb-total')).toContainText('53.000');
     await sender.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await expect(sender.getByRole('heading', { name: 'Chi tiết vận đơn', exact: true })).toBeVisible();
     await sender.getByRole('tab', { name: 'Kiện hàng', exact: true }).click(); const parcelCodes = sender.getByRole('tabpanel').locator('code.sl-code');await expect(parcelCodes).toHaveCount(2);const codes = await parcelCodes.allTextContents(); expect(codes).toHaveLength(2);
+    trace.shipmentId = new URL(sender.url()).pathname.split('/').at(-1)!;trace.parcelIds = codes.map(code => { const id = code.slice(5);return [id.slice(0, 8), id.slice(8, 12), id.slice(12, 16), id.slice(16, 20), id.slice(20)].join('-'); });
+    const labelResponse = sender.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/customer/shipments/' + trace.shipmentId + '/labels.pdf');
+    await sender.getByRole('button', { name: 'Tải / In nhãn', exact: true }).click();const pdf = await labelResponse;await observe(pdf);expect(pdf.status()).toBe(200);expect(pdf.headers()['content-type']).toBe('application/pdf');expect(pdf.headers()['cache-control']).toContain('no-store');
+    const downloaded = sender.waitForEvent('download');await sender.getByRole('link', { name: 'Lưu PDF', exact: true }).click();const label = await downloaded;expect(label.suggestedFilename()).toBe('argopost-simulation-' + trace.shipmentId + '.pdf');await label.saveAs(directory + '/personal-operations-labels.pdf');const bytes = readFileSync(directory + '/personal-operations-labels.pdf');expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');trace.labelSha256 = createHash('sha256').update(bytes).digest('hex');
+    saveTrace('BOOKED');await capturedDatabase('before');
     for (let i = 0; i < codes.length; i++) {
-      await page.locator('#intake-barcode').fill(codes[i]); await page.getByRole('button', { name: 'Scan & đối chiếu kiện', exact: true }).click(); await expect(page.locator('.so-intake')).toContainText((i + 1) + '/2 kiện đã scan');
+      const scanned = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/scans'));
+      await page.locator('#intake-barcode').fill(codes[i]); await page.locator('#intake-barcode').press('Enter');const scan = await scanned;await observe(scan);expect(scan.status()).toBe(200);const value = await scan.json() as { id: string; shipmentId: string; parcelId: string };expect(value.shipmentId).toBe(trace.shipmentId);expect(value.parcelId).toBe(trace.parcelIds[i]);trace.scanIds.push(value.id);await expect(page.locator('.so-intake')).toContainText((i + 1) + '/2 kiện đã scan');
       if (i === 0) await expect(page.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true })).toBeDisabled();
     }
-    await page.getByRole('checkbox', { name: /Tôi đã đối chiếu đủ kiện/ }).check(); await page.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true }).click(); await expect(page.locator('.so-intake .so-heading')).toContainText('Đã tiếp nhận tại Station'); await expect(page.locator('.so-intake')).toContainText('UNPAID');
+    await expect(page.locator('.so-intake .so-heading')).toContainText('Chưa tiếp nhận');
+    const accepted = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/acceptance'));
+    const receiptResponse = page.waitForResponse(response => new URL(response.url()).pathname.includes('/receipts/'));
+    await page.getByRole('checkbox', { name: /Tôi đã đối chiếu đủ kiện/ }).check(); await page.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true }).click();const acceptance = await accepted;await observe(acceptance);expect(acceptance.status()).toBe(200);
+    const actual = await acceptance.json() as { cargo: { handling: { events: { id: string }[] } } };trace.eventIds = actual.cargo.handling.events.map(event => event.id);
+    const receipt = await receiptResponse;await observe(receipt);expect(receipt.status()).toBe(200);const committed = await receipt.json() as { operation: string; targetId: string; shipmentId: string; outcome: string };expect(committed).toMatchObject({ operation: 'ACCEPT', shipmentId: trace.shipmentId, outcome: 'COMMITTED' });trace.acceptanceId = committed.targetId;
+    await expect(page.getByRole('region', { name: 'Receipt tiếp nhận', exact: true })).toContainText(trace.acceptanceId);await expect(page.locator('.so-intake .so-heading')).toContainText('Đã tiếp nhận tại Station'); await expect(page.locator('.so-intake')).toContainText('UNPAID');saveTrace('ACCEPTED');await capturedDatabase('after');
+    const readBack = page.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname.endsWith('/shipments/' + trace.shipmentId));
+    await page.reload();await observe(await readBack);await expect(page.locator('.so-intake')).toContainText('Đã tiếp nhận tại Station');await expect(page.getByRole('region', { name: 'Sự kiện tiếp nhận đã lưu', exact: true })).toContainText(trace.eventIds[0]);
     await page.getByRole('button', { name: 'Tải / In nhãn', exact: true }).click(); await expect(page.getByRole('link', { name: 'Lưu PDF', exact: true })).toBeVisible();
     await page.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/operations-real-desktop.png', fullPage: true, animations: 'disabled' });
     await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/operations-real-mobile.png', fullPage: true, animations: 'disabled' });
-    await sender.reload(); await expect(sender.locator('.pb-shipment-heading')).toContainText('UNPAID'); await sender.getByRole('tab', { name: 'Hành trình', exact: true }).click(); await expect(sender.getByRole('tabpanel')).toContainText('Carrier tiếp nhận tại Station');
+    await sender.reload(); await expect(sender.locator('.pb-shipment-heading')).toContainText('UNPAID'); await sender.getByRole('tab', { name: 'Hành trình', exact: true }).click(); await expect(sender.getByRole('tabpanel')).toContainText('Carrier tiếp nhận tại Station');saveTrace('CUSTOMER_READBACK_PASS');
     await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Đăng nhập Operations', exact: true })).toBeVisible();
     expect((await page.request.get('/api/v1/ops-auth/me', { headers: { Authorization: 'Bearer ' + access, Origin: origin } })).status()).toBe(401); access = '';
   } finally { await customer.close(); }
