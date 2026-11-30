@@ -170,7 +170,7 @@ test('business workspace uses real organization membership without reusing Perso
     const templateDownload = businessPage.waitForEvent('download'); await businessPage.getByRole('button', { name: 'Tải file mẫu', exact: true }).click(); await businessPage.getByRole('button', { name: /CSV UTF-8/ }).click();
     expect((await templateDownload).suggestedFilename()).toBe('argopost-business-mau.csv');
     const headers = ['source_channel', 'source_order_reference', 'sender_name', 'sender_phone', 'sender_country', 'sender_administrative_area', 'sender_locality', 'sender_address_line', 'recipient_name', 'recipient_phone', 'recipient_country', 'recipient_administrative_area', 'recipient_locality', 'recipient_address_line', 'parcels_json', 'reference', 'instructions'];
-    const csvRows = [1, 2].map(n => ['BROWSER_CSV', 'CSV-' + n, n === 1 ? 'Synthetic sender' : '=Synthetic invalid formula', '0901234567', 'VN', 'Synthetic area', 'Synthetic locality', 'Synthetic sender street', 'Synthetic recipient', '0901234567', 'VN', 'Synthetic destination', 'Synthetic locality', 'Synthetic recipient street', JSON.stringify([{ description: 'Synthetic imported parcel', quantity: 1, weightGrams: 500, lengthMm: 100, widthMm: 100, heightMm: 100, declaredValueVnd: 0 }]), 'SYNTHETIC-IMPORT-' + n, ''].map(v => '"' + v.replaceAll('"', '""') + '"').join(','));
+    const csvRows = [1, 2, 3].map(n => ['BROWSER_CSV', 'CSV-' + n, n === 2 ? '=Synthetic invalid formula' : 'Synthetic sender', '0901234567', 'VN', 'Synthetic area', 'Synthetic locality', 'Synthetic sender street', 'Synthetic recipient', '0901234567', 'VN', 'Synthetic destination', 'Synthetic locality', 'Synthetic recipient street', JSON.stringify([{ description: n === 3 ? 'Synthetic second imported parcel' : 'Synthetic imported parcel', quantity: 1, weightGrams: 500, lengthMm: 100, widthMm: 100, heightMm: 100, declaredValueVnd: 0 }]), 'SYNTHETIC-IMPORT-' + n, ''].map(v => '"' + v.replaceAll('"', '""') + '"').join(','));
     const csv = headers.join(',') + '\r\n' + csvRows.join('\r\n') + '\r\n';
     await businessPage.getByLabel('Chọn file CSV hoặc Excel', { exact: true }).setInputFiles({ name: 'synthetic.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
     await expect(businessPage.getByLabel('Điện thoại người gửi — dòng 1', { exact: true })).toHaveValue('0901234567');
@@ -182,16 +182,20 @@ test('business workspace uses real organization membership without reusing Perso
     await businessPage.route('**/api/v1/merchant-organizations/' + first + '/shipment-imports', async route => { if (route.request().method() !== 'POST') return route.continue(); previews++; const actual = await route.fetch({ maxRetries: 0 }); expect(actual.status()).toBe(201); await route.abort('failed'); });
     await businessPage.getByRole('button', { name: 'Kiểm tra dữ liệu', exact: true }).click();
     await expect(businessPage.getByRole('button', { name: 'Kiểm tra kết quả nhập', exact: true })).toBeVisible(); await businessPage.getByRole('button', { name: 'Kiểm tra kết quả nhập', exact: true }).click();
-    await expect(businessPage.locator('.bp-import-totals dd')).toHaveText(['2', '1', '1', '0', '0']); expect(previews).toBe(1);
+    await expect(businessPage.locator('.bp-import-totals dd')).toHaveText(['3', '2', '1', '0', '0']); expect(previews).toBe(1);
     await businessPage.getByLabel('Chọn dòng 2', { exact: true }).check(); await expect(businessPage.getByRole('button', { name: 'Lưu 0 dòng thành nháp', exact: true })).toBeDisabled();
     await businessPage.getByRole('button', { name: 'Chọn tất cả dòng hợp lệ', exact: true }).click();
     await businessPage.route('**/api/v1/merchant-organizations/' + first + '/shipment-imports/*/commit', async route => { commits++; const actual = await route.fetch({ maxRetries: 0 }); expect(actual.status()).toBe(200); await route.abort('failed'); });
-    businessPage.once('dialog', dialog => dialog.accept()); await businessPage.getByRole('button', { name: 'Lưu 1 dòng thành nháp', exact: true }).click();
+    businessPage.once('dialog', dialog => dialog.accept()); await businessPage.getByRole('button', { name: 'Lưu 2 dòng thành nháp', exact: true }).click();
     await expect(businessPage.getByRole('button', { name: 'Kiểm tra kết quả nhập', exact: true })).toBeVisible(); await businessPage.getByRole('button', { name: 'Kiểm tra kết quả nhập', exact: true }).click();
-    await expect(businessPage.locator('.bp-import-totals dd')).toHaveText(['2', '0', '1', '1', '0']); expect(commits).toBe(1);
-    await businessPage.reload(); await expect(businessPage.locator('.bp-import-totals dd')).toHaveText(['2', '0', '1', '1', '0']);
+    await expect(businessPage.locator('.bp-import-totals dd')).toHaveText(['3', '0', '1', '2', '0']); expect(commits).toBe(1);
+    await businessPage.reload(); await expect(businessPage.locator('.bp-import-totals dd')).toHaveText(['3', '0', '1', '2', '0']);
+    const importUrl = businessPage.url(), importedLinks = businessPage.getByRole('link', { name: 'Mở nháp', exact: true });
+    await expect(importedLinks).toHaveCount(2);
+    const firstDraftHref = await importedLinks.nth(0).getAttribute('href'), secondDraftHref = await importedLinks.nth(1).getAttribute('href');
+    expect(firstDraftHref).toMatch(/\/create\?draft=[a-f0-9-]{36}$/); expect(secondDraftHref).toMatch(/\/create\?draft=[a-f0-9-]{36}$/); expect(firstDraftHref).not.toBe(secondDraftHref);
     await businessPage.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/business-import-real.png', fullPage: true, animations: 'disabled' });
-    await businessPage.getByRole('link', { name: 'Mở nháp', exact: true }).click(); await expect(businessPage.locator('#draft-reference')).toHaveValue('SYNTHETIC-IMPORT-1');
+    await importedLinks.nth(0).click(); await expect(businessPage.locator('#draft-reference')).toHaveValue('SYNTHETIC-IMPORT-1');
     await businessPage.getByRole('button', { name: 'Xem lại thông tin', exact: true }).click(); await expect(businessPage.getByRole('heading', { name: 'Xác nhận thông tin doanh nghiệp', exact: true })).toBeVisible(); await expect(businessPage.getByLabel('Kiện hàng đã lưu')).toContainText('Synthetic imported parcel');
     businessStage('REVIEW'); let quoteWrites = 0, bookingWrites = 0;
     await businessPage.route('**/api/v1/merchant-organizations/' + first + '/shipment-preparations/*/quotes', async route => { quoteWrites++; const actual = await route.fetch({ maxRetries: 0 }); expect(actual.status()).toBe(201); await route.abort('failed'); });
@@ -199,6 +203,7 @@ test('business workspace uses real organization membership without reusing Perso
     await businessPage.route('**/api/v1/merchant-organizations/' + first + '/shipment-preparations/*/bookings', async route => { bookingWrites++; const actual = await route.fetch({ maxRetries: 0 }); expect(actual.status()).toBe(201); await route.abort('failed'); });
     await businessPage.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await expect(businessPage.getByRole('button', { name: '← Chỉnh sửa thông tin', exact: true })).toBeDisabled(); await businessPage.getByRole('button', { name: 'Kiểm tra kết quả booking', exact: true }).click(); await expect(businessPage.getByRole('heading', { name: 'Chi tiết vận đơn doanh nghiệp', exact: true })).toBeVisible(); await expect(businessPage.locator('.pb-unpaid')).toHaveText('UNPAID'); expect(bookingWrites).toBe(1);
     businessStage('LABEL_DOWNLOAD'); const labels = businessPage.waitForEvent('download'); await businessPage.getByRole('button', { name: 'Tải nhãn tất cả kiện', exact: true }).click(); const label = await labels; expect(readFileSync((await label.path())!).subarray(0, 5).toString()).toBe('%PDF-');
+    await label.saveAs(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/bulk-row-1.pdf');
     await businessPage.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/business-booking-real.png', fullPage: true, animations: 'disabled' });
     const businessCode = await businessPage.locator('.pb-code').innerText();
     await businessPage.getByRole('navigation', { name: 'Điều hướng Business' }).getByRole('link', { name: 'Đơn cần xử lý', exact: true }).click();
@@ -216,13 +221,37 @@ test('business workspace uses real organization membership without reusing Perso
     await businessPage.getByRole('navigation', { name: 'Điều hướng Business' }).getByRole('link', { name: 'Báo cáo vận hành Merchant', exact: true }).click();
     await expect(businessPage.getByRole('heading', { name: 'Báo cáo vận hành Merchant', exact: true })).toBeVisible(); await expect(businessPage.locator('.mr-kpis > *').first()).toContainText('Vận đơn trong kỳ1'); await expect(businessPage.locator('.mr-kpis')).toContainText('25.000');
     await businessPage.getByLabel('Nhóm thời gian', { exact: true }).selectOption('WEEK'); await expect(businessPage.locator('.mr-bars').first()).toBeVisible();
-    await businessPage.getByRole('button', { name: 'Hoạt động nội bộ', exact: true }).click(); await expect(businessPage.locator('.mr-internal-states > div')).toContainText(['Đang nháp0', 'Đã Booking1', 'Đã lưu trữ1']);
+    await businessPage.getByRole('button', { name: 'Hoạt động nội bộ', exact: true }).click(); await expect(businessPage.locator('.mr-internal-states > div')).toContainText(['Đang nháp1', 'Đã Booking1', 'Đã lưu trữ1']);
     await businessPage.getByRole('button', { name: 'Sản lượng', exact: true }).click(); const reportExportEvent = businessPage.waitForEvent('download'); await businessPage.getByRole('button', { name: 'Xuất CSV', exact: true }).click(); const reportExport = readFileSync((await (await reportExportEvent).path())!, 'utf8'); expect(reportExport).toContain('25000'); expect(reportExport).toContain('LOCAL/TEST SIMULATION'); expect(reportExport).not.toContain('Synthetic recipient');
     await businessPage.getByRole('button', { name: 'Lịch sử xuất', exact: true }).click(); await expect(businessPage.getByRole('link', { name: 'Mở lại bộ lọc', exact: true })).toHaveCount(1); await businessPage.getByRole('link', { name: 'Mở lại bộ lọc', exact: true }).click(); await expect(businessPage.getByLabel('Nhóm thời gian')).toHaveValue('WEEK');
     await businessPage.getByRole('navigation', { name: 'Điều hướng Business' }).getByRole('link', { name: 'Cước, COD & Đối soát', exact: true }).click(); await expect(businessPage.locator('.mr-table-scroll tbody tr')).toHaveCount(1); await expect(businessPage.locator('.mr-table-scroll')).toContainText(businessCode); await expect(businessPage.locator('.mr-table-scroll')).toContainText('UNPAID');
     await businessPage.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/business-finance-real.png', fullPage: true, animations: 'disabled' });
     await businessPage.locator('.mr-table-scroll tbody a').first().click(); await expect(businessPage.locator('.pb-code')).toHaveText(businessCode); await businessPage.getByRole('link', { name: 'Quay lại cước & đối soát', exact: true }).click(); await expect(businessPage.getByRole('heading', { name: 'Cước, COD & Đối soát', exact: true })).toBeVisible();
     await businessPage.getByRole('button', { name: 'COD & Đối soát', exact: true }).click(); await expect(businessPage.locator('.mr-dependencies')).toContainText('Chưa mở chính sách COD');
+    // Keep the original first-row assignment/report/privacy checks above intact.
+    // Complete the second imported Draft through actual UI writes and receipt recovery.
+    await businessPage.goto(importUrl); await expect(businessPage.locator('.bp-import-totals dd')).toHaveText(['3', '0', '1', '2', '0']);
+    await businessPage.locator('a[href="' + secondDraftHref + '"]').click(); await expect(businessPage.locator('#draft-reference')).toHaveValue('SYNTHETIC-IMPORT-3');
+    await businessPage.getByRole('button', { name: 'Xem lại thông tin', exact: true }).click(); await expect(businessPage.getByLabel('Kiện hàng đã lưu')).toContainText('Synthetic second imported parcel');
+    businessStage('QUOTE_RECEIPT');
+    await businessPage.getByRole('checkbox', { name: /Tôi xác nhận chỉ khai hàng thông thường/ }).check(); await businessPage.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click();
+    await businessPage.getByRole('button', { name: 'Kiểm tra kết quả báo giá', exact: true }).click(); await expect(businessPage.locator('.pb-total')).toContainText('25.000'); expect(quoteWrites).toBe(2);
+    await businessPage.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await expect(businessPage.getByRole('button', { name: '← Chỉnh sửa thông tin', exact: true })).toBeDisabled();
+    businessStage('BOOKING_RECEIPT');
+    const secondRead = businessPage.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname.startsWith('/api/v1/merchant-organizations/' + first + '/shipments/'));
+    await businessPage.getByRole('button', { name: 'Kiểm tra kết quả booking', exact: true }).click(); const secondResponse = await secondRead; expect(secondResponse.status()).toBe(200);
+    await expect(businessPage.getByRole('heading', { name: 'Chi tiết vận đơn doanh nghiệp', exact: true })).toBeVisible(); await expect(businessPage.locator('.pb-unpaid')).toHaveText('UNPAID'); expect(bookingWrites).toBe(2);
+    const secondCode = await businessPage.locator('.pb-code').innerText(); expect(secondCode).not.toBe(businessCode);
+    businessStage('LABEL_DOWNLOAD');
+    const secondLabels = businessPage.waitForEvent('download'); await businessPage.getByRole('button', { name: 'Tải nhãn tất cả kiện', exact: true }).click(); const secondLabel = await secondLabels;
+    expect(readFileSync((await secondLabel.path())!).subarray(0, 5).toString()).toBe('%PDF-'); await secondLabel.saveAs(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/bulk-row-3.pdf');
+    const authorization = (await secondResponse.request().allHeaders()).authorization;
+    expect(Boolean(authorization?.startsWith('Bearer '))).toBe(true);
+    businessStage('CONTEXT_RETURN');
+    const wrongOrganization = await businessPage.request.get(secondResponse.url().replace('/' + first + '/', '/' + second + '/'), { headers: { Authorization: authorization, Origin: origin } });
+    expect(wrongOrganization.status()).toBe(404);
+    await businessPage.reload(); await expect(businessPage.locator('.pb-code')).toHaveText(secondCode); await expect(businessPage.locator('.pb-unpaid')).toHaveText('UNPAID');
+    expect([previews, commits, quoteWrites, bookingWrites]).toEqual([1, 1, 2, 2]);
     businessStage('CONTEXT_RETURN'); await businessPage.getByRole('button', { name: 'Synthetic organization', exact: true }).click(); await businessPage.locator('a[href="/merchant/' + second + '/overview"]').click(); await expect(businessPage).toHaveURL(new RegExp(second + '/overview$'));
     await expect(businessPage.locator('.bw-kpi')).toHaveCount(4); await expect(businessPage.getByRole('heading', { name: 'Chi phí vận chuyển', exact: true })).toHaveCount(0); await expect(businessPage.getByRole('heading', { name: 'Hoạt động nhân viên', exact: true })).toHaveCount(0);
     await businessPage.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/business-real-limited-context.png', fullPage: true, animations: 'disabled' });
@@ -288,7 +317,8 @@ test('organization contacts and internal work persist through real scoped APIs w
     stage('IMPORT');
     await target.getByRole('button', { name: 'Nhập CSV / Excel', exact: true }).click(); const csv = 'kind,label,reference,group,contact_name,contact_phone,country,administrative_area,locality,address_line\r\nRECIPIENT,,BROWSER-CONTACT-IMPORT,,Synthetic Imported Recipient,0901234567,VN,Synthetic Area,Synthetic Locality,Synthetic Import Street\r\n'; await target.locator('.oc-import input[type=file]').setInputFiles({ name: 'synthetic-contacts.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) }); await expect(target.locator('.oc-import [role=status]')).toContainText('1 dòng hợp lệ'); await target.getByRole('checkbox', { name: 'Chọn dòng 1', exact: true }).check(); target.once('dialog', d => d.accept()); await target.getByRole('button', { name: 'Lưu 1 dòng đã chọn', exact: true }).click(); await expect(target.locator('.oc-import [role=status]')).toContainText('1 liên hệ đã lưu');
     stage('TASK_CREATE');
-    await target.goto('/merchant/' + org + '/shipments?category=ACTION'); await target.getByRole('button', { name: 'Công việc nội bộ', exact: true }).click(); await target.getByRole('button', { name: 'Tạo công việc mới', exact: true }).click(); await target.getByRole('combobox', { name: 'Nguồn công việc', exact: true }).selectOption('SHIPMENT'); const source = target.getByRole('combobox', { name: 'Đơn liên quan', exact: true }); await expect(source.locator('option')).toHaveCount(2); await source.selectOption({ index: 1 }); await target.getByLabel('Tiêu đề', { exact: true }).fill('Synthetic Browser Internal Review'); await target.getByLabel('Nội dung cần xử lý', { exact: true }).fill('Check synthetic handover readiness'); await target.getByRole('button', { name: 'Tạo công việc', exact: true }).click(); await expect(target.locator('.ot-detail h2')).toHaveText('Synthetic Browser Internal Review');
+    // Placeholder plus the two actually booked import rows; assignee authority is unchanged.
+    await target.goto('/merchant/' + org + '/shipments?category=ACTION'); await target.getByRole('button', { name: 'Công việc nội bộ', exact: true }).click(); await target.getByRole('button', { name: 'Tạo công việc mới', exact: true }).click(); await target.getByRole('combobox', { name: 'Nguồn công việc', exact: true }).selectOption('SHIPMENT'); const source = target.getByRole('combobox', { name: 'Đơn liên quan', exact: true }); await expect(source.locator('option')).toHaveCount(3); await source.selectOption({ index: 1 }); await target.getByLabel('Tiêu đề', { exact: true }).fill('Synthetic Browser Internal Review'); await target.getByLabel('Nội dung cần xử lý', { exact: true }).fill('Check synthetic handover readiness'); await target.getByRole('button', { name: 'Tạo công việc', exact: true }).click(); await expect(target.locator('.ot-detail h2')).toHaveText('Synthetic Browser Internal Review');
     stage('ASSIGNMENT');
     await target.getByRole('combobox', { name: 'Thao tác', exact: true }).selectOption('ASSIGNMENT'); const assignees = target.getByRole('combobox', { name: 'Người phụ trách', exact: true }); await expect(assignees.locator('option')).toHaveCount(2); await assignees.selectOption('10000000-0000-4000-8000-000000000002'); await target.getByLabel('Nội dung / Lý do', { exact: true }).fill('Synthetic self-assignment with explicit rights'); await target.getByRole('button', { name: 'Phân công', exact: true }).click();
     stage('TRANSITIONS');
@@ -301,7 +331,19 @@ test('organization contacts and internal work persist through real scoped APIs w
 
 test('merchant facilities persist real site-bound parcel preparation and internal handover without Carrier acceptance', async ({ browser }) => {
   const business = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: false }), target = await business.newPage(), org = '10000000-0000-4000-8000-000000000901', base = '/merchant/' + org;
-  const stage = (value: string) => writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/facility-stage.json', JSON.stringify({ stage: value }));
+  type FacilityStep = 'LOGIN' | 'SITE_CREATE' | 'SITE_FORM' | 'SITE_CONTACT' | 'SITE_METADATA' | 'SITE_SAVE' | 'SITE_TEAM' | 'SITE_BOOKING'
+    | 'MERCHANT_TOOLS_QUOTE' | 'MERCHANT_TOOLS_LOOKUP' | 'ORGANIZATION_SUPPORT_HUB' | 'ORGANIZATION_TEAM_SELF' | 'ORGANIZATION_TEAM_INVITATION'
+    | 'MERCHANT_TOOLS_LABELS' | 'PREPARATION' | 'HANDOVER' | 'HANDOVER_ITEMS' | 'HANDOVER_READY' | 'HANDOVER_PDF' | 'HANDOVER_SCREENSHOT'
+    | 'HANDOVER_RELOAD' | 'HANDOVER_REOPEN_PREPARATION' | 'HANDOVER_REOPEN_LIST' | 'HANDOVER_READBACK' | 'HANDOVER_LOGOUT' | 'HANDOVER_LOGIN_READBACK' | 'DONE';
+  const facilityStarted = Date.now(), facilityTimings: { step: FacilityStep; elapsedMs: number }[] = [];
+  const stage = (value: FacilityStep) => {
+    facilityTimings.push({ step: value, elapsedMs: Math.max(0, Date.now() - facilityStarted) });
+    try {
+      writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/facility-stage.json', JSON.stringify({ stage: value }));
+      writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/facility-timings.json', JSON.stringify(facilityTimings.slice(-32)));
+    } catch { /* Optional bounded diagnostics must not replace the acceptance result. */ }
+  };
+  stage('LOGIN');
   try {
     await target.goto('/login'); await target.getByLabel('Email đã xác minh').fill('browser-staff@example.invalid'); await target.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-session-password'); await target.getByRole('button', { name: 'Đăng nhập', exact: true }).click(); await expect(target.getByRole('heading', { name: 'Tổng quan', exact: true })).toBeVisible();
     stage('SITE_CREATE'); await target.goto(base + '/facilities'); await expect(target.locator('.wf-heading h1')).toBeVisible({ timeout: 8000 }); stage('SITE_FORM'); await target.getByRole('button', { name: 'Thêm địa điểm', exact: true }).click(); await target.getByLabel('Tên địa điểm', { exact: true }).fill('Synthetic Browser Warehouse'); await target.getByLabel('Mã địa điểm', { exact: true }).fill('BROWSER-WH-1');
@@ -371,10 +413,19 @@ test('merchant facilities persist real site-bound parcel preparation and interna
     for (const n of [1, 2]) { await target.getByLabel('Kết quả kiện ' + n, { exact: true }).selectOption('OK'); await target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true }).click(); await expect(target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true })).toBeEnabled(); }
     await target.getByRole('button', { name: 'Xác nhận đã đóng gói', exact: true }).click(); await target.getByRole('button', { name: 'Sẵn sàng bàn giao nội bộ', exact: true }).click(); await expect(target.locator('.fw-detail header')).toContainText('Sẵn sàng bàn giao');
     stage('HANDOVER'); await target.getByRole('button', { name: 'Danh sách bàn giao nội bộ', exact: true }).click(); await target.getByRole('button', { name: 'Tạo danh sách bàn giao', exact: true }).click(); await target.getByRole('checkbox', { name: 'Chọn ' + shipmentCode, exact: true }).check(); await target.getByRole('button', { name: 'Tạo danh sách đối chiếu', exact: true }).click(); await target.getByRole('button', { name: 'Mở đối chiếu kiện', exact: true }).click();
+    stage('HANDOVER_ITEMS');
     for (const n of [1, 2]) { await target.getByLabel('Kết quả kiện ' + n, { exact: true }).selectOption('PRESENT'); await target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true }).click(); await expect(target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true })).toBeEnabled(); }
-    await target.getByRole('button', { name: 'Xác nhận sẵn sàng bàn giao', exact: true }).click(); await expect(target.locator('.fw-detail header')).toContainText('Sẵn sàng bàn giao'); const download = target.waitForEvent('download'); await target.getByRole('button', { name: 'Tải danh sách PDF', exact: true }).click(); await (await download).saveAs(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/merchant-handover-real.pdf'); await target.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/merchant-handover-real.png', fullPage: true, animations: 'disabled' });
-    await target.reload(); await target.getByRole('button', { name: 'Chuẩn bị & Bàn giao', exact: true }).click(); await target.getByRole('button', { name: 'Danh sách bàn giao nội bộ', exact: true }).click(); await expect(target.locator('.fw-workspace')).toContainText('Sẵn sàng bàn giao'); await target.getByRole('button', { name: 'Đăng xuất', exact: true }).click(); await expect(target.getByLabel('Email đã xác minh')).toBeVisible(); stage('DONE');
-  } catch (error) { writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/facility-page-private.json', JSON.stringify({ path: new URL(target.url()).pathname, headings: await target.locator('h1,h2').allTextContents(), alerts: await target.getByRole('alert').allTextContents() })); throw error; } finally { await business.close(); }
+    stage('HANDOVER_READY'); await target.getByRole('button', { name: 'Xác nhận sẵn sàng bàn giao', exact: true }).click(); await expect(target.locator('.fw-detail header')).toContainText('Sẵn sàng bàn giao');
+    stage('HANDOVER_PDF'); const download = target.waitForEvent('download'); await target.getByRole('button', { name: 'Tải danh sách PDF', exact: true }).click(); await (await download).saveAs(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/merchant-handover-real.pdf');
+    stage('HANDOVER_SCREENSHOT'); await target.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/merchant-handover-real.png', fullPage: true, animations: 'disabled' });
+    stage('HANDOVER_RELOAD'); await target.reload(); stage('HANDOVER_REOPEN_PREPARATION'); await target.getByRole('button', { name: 'Chuẩn bị & Bàn giao', exact: true }).click();
+    stage('HANDOVER_REOPEN_LIST'); await target.getByRole('button', { name: 'Danh sách bàn giao nội bộ', exact: true }).click(); stage('HANDOVER_READBACK'); await expect(target.locator('.fw-workspace')).toContainText('Sẵn sàng bàn giao');
+    stage('HANDOVER_LOGOUT'); await target.getByRole('button', { name: 'Đăng xuất', exact: true }).click(); stage('HANDOVER_LOGIN_READBACK'); await expect(target.getByLabel('Email đã xác minh')).toBeVisible(); stage('DONE');
+  } catch (error) {
+    try { writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/facility-page-private.json', JSON.stringify({ path: new URL(target.url()).pathname, headings: await target.locator('h1,h2').allTextContents(), alerts: await target.getByRole('alert').allTextContents() })); }
+    catch { /* Keep the original failure when diagnostic DOM access also times out. */ }
+    throw error;
+  } finally { await business.close(); }
 });
 
 test('personal address book persists CRUD and resolves a lost create through its real receipt', async () => {
