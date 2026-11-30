@@ -9,6 +9,71 @@
 
 ## A. One decision, bounded dispositions, no invented authority
 
+### Incremental disposition - 01/12/2026 (Asia/Saigon)
+
+This addendum updates this same decision record; it is not another package or
+an effective protected-contract amendment. Hoang's authenticated
+[functional disposition7285362954](https://github.com/phamquoainam/logistics-capstone-project/pull/60#issuecomment-7285362954)
+binds original package `ebc51cee4bdfc9104c413b6f69f5bdc4c6ba9584` and proposed
+SPM source `e20f199d3c2e43c9499b4868a096eed0ecd9f7c7`, blob
+`79ef54a70bf4edfd2557fe1a02fc02dd245d276f`. No newer formal L3 review was
+observed at this refresh. Actual develop remains D552; S1 G7 and postmerge PG18
+are external gates, not prerequisites for an otherwise authorized Inventory increment.
+
+**Nam V1-A consumer/privacy disposition:**
+`CR-SPM-INVENTORY-FIRST-20261130 = ACK_FUNCTIONAL_FIRST_SUBSET_INTENT`.
+No blocking consumer/privacy objection to the following reduced operational
+shape within genuine OPS/current authorized Station custody. This ACK is not
+Nam's formal G7 signature, an L3 security approval, a source lock or a runtime grant.
+
+| Item | Bounded first increment to bind in immutable contract revision |
+|---|---|
+| Operations | SPM-API01/02 and only the two GET methods of SPM-PORT01; list/detail/search/filter/paging/read-back |
+| DTO01 | `{query?,serviceCode?,destinationArea?,page,size}`; code-only query max80, page>=0, size1-50; omit `preparationState` filter |
+| DTO02 | Existing `{items,total,page,size,generatedAt}` unchanged |
+| DTO03 | `{parcelId,barcode,shipmentId,shipmentCode,ownerType,parcelNumber,weightGrams,lengthMm,widthMm,heightMm,serviceCode,destinationArea,siteId,acceptanceId,acceptedAt}` |
+| Absent fields | `preparationVersion,preparationState,sortDecision,manifestId`; no fabricated0/null/UNSORTED placeholders |
+| Compatibility | Explicitly bind API01/02 to this first subset; do not silently redefine the full proposed ParcelDetail referenced by ManifestDetail. Sort/Manifest remain outside this increment. |
+| Unsupported filter | Handling of a submitted `preparationState` is still a transport decision to bind. Proposed: existing `400 VALIDATION_FAILED`, rather than silently ignoring it. This proposal is not an already-approved error-policy change. |
+
+Required source/privacy invariants for that amendment:
+
+- List/count/search share the same authorized accepted-current-Station-custody
+  cohort and filter predicates in a consistent read; detail checks the same base
+  cohort by Parcel ID. One Parcel produces one item, without join-multiplied totals.
+- Dispatch owns current custody and committed acceptance references; canonical
+  Orders facts supply only operational metadata. Origin acceptance alone does
+  not prove a later current holder. `generatedAt` is not a custody/source version.
+- Current genuine OPS/site/assignment checks precede private existence/count;
+  proposed `PARCEL_INVENTORY_READ` plus existing SITE_READ remains unactivated.
+  No implicit STATION_INTAKE/Admin grant, Customer permission expansion, Hub
+  reader or active-Org intake wrapper is introduced for existing physical custody.
+- No contact/address/fee/account/Organization/facility/actor/proof/receipt-key
+  payload is added. Preserve current authority/foreign-resource/source-unavailable
+  boundaries: no denied cached detail and no unavailable-as-empty/zero result.
+- No Sort/Manifest reservation, movement, second inventory balance, acceptance,
+  network event or financial mutation belongs to this increment.
+
+| Delta | Current disposition after this response | Remaining gate |
+|---|---|---|
+| Inventory-first functional subset | Provider requested exact reduction; Nam consumer/privacy intent ACK | Hoang-owned immutable SPM amendment and review of its exact revision, including unsupported-filter semantics |
+| Inventory capability/API/DB guard/ACL | `CHANGES_REQUIRED` contract; `BLOCKED_BY_SOURCE_AUTHORITY` runtime | Effective capability/forward constraint/operator/ACL decisions, exact paths/registry, sole writer and accepted qualified different reviewer |
+| Sort/Manifest | `BLOCKED_PROTECTED_DISPOSITION` | Exact policy/rule source/DDL/guard/ACL and per-path assignments |
+| Transport Proof/TRH | `BLOCKED_MISSING_APPROVED_SOURCE_AND_PROTECTED_DISPOSITION` | Actual owning public source/authority/proof plus protected decisions; genuine sealed S2 source separately required |
+| NER-D02-D05 / issuer/key | `BLOCKED_PROTECTED_AND_PRODUCER_DEPENDENCIES` | Trusted issuer/revisions/key lifecycle/paths and genuine producers; D01 bounded reuse unchanged |
+
+Implementation CODE_WRITER and qualified L3 reviewer remain **NOT_EFFECTIVE**;
+the proposed roster is not activated. Hoang remains the Network contract source
+owner; Nam has not edited that shared SPM contract or acquired a lock. Next
+contract action is the bounded immutable revision in the existing PR60 path,
+not a new package, runtime patch or duplicate approval reminder.
+
+After effective authority, targeted acceptance must prove list/count/detail/search
+cohort agreement, Personal/Business custody, wrong-site/revoked/unaccepted/foreign
+denials, source-unavailable behavior, absent four fields and no write side effect.
+New-runtime tests: **NOT_RUN**. Existing reader-preparation8/8 is unchanged and
+is not substituted for Inventory acceptance.
+
 This is the sole consolidated approval package for the protected deltas below. The immutable SPM/TRH/NER/DEH proposals remain the detailed design inputs; this record does not silently edit their wire contracts or mark them accepted. Existing Task IDs/DoD/deadlines and domain ownership remain. Existing NER-D01 permission reuse and functional split/parity ACKs are recorded separately from missing L3 decisions.
 
 Proposed cross-member independent review: Nam writes -> Hoang or Triet reviews; Hoang writes -> Nam or Triet reviews; Triet writes -> Nam or Hoang reviews. Affected Co-Owners must name the exact change-set, one writer, a different reviewer and the reviewer's accepted qualified scope/actual authority. **The roster is not an active policy/appointment.** A suitably qualified and legitimately appointed Co-Owner may cover technical/security review; this package does not require a new external person or certification by invention. If competence/authority for a protected part is absent, identify the actual qualified approver rather than infer it from a functional role. No writer reviews their own delta; multi-writer composition keeps a separate independent receipt per owned part.

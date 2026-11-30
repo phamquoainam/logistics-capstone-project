@@ -221,5 +221,16 @@
     "S2": 0,
     "S3": 0
   },
-  "namTechnicalVerifiedS1": 6
+  "namTechnicalVerifiedS1": 6,
+  "incrementalRefresh20261201": {
+    "actualDevelop": "d552dc19778d5fb3965f4e0a27e5b25964fcf9ac",
+    "runtimeDelta": false,
+    "postmergeBackendRun": 46462516450,
+    "postmergePG18": "IN_PROGRESS_AT_OBSERVATION",
+    "formalG7NewDispositions": [],
+    "hoangFunctionalDisposition": 7285362954,
+    "inventoryConsumerDisposition": "ACK_FUNCTIONAL_FIRST_SUBSET_INTENT_ONLY",
+    "newEffectiveL3Deltas": [],
+    "newRuntimeTests": "NOT_RUN_NO_RUNTIME_AUTHORITY_OR_SOURCE_CHANGE"
+  }
 }

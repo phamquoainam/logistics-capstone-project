@@ -3341,3 +3341,14 @@ Existing Nam current register now carries exact merge/evidence/task/dependency
 matrix. One proposed consolidated S2/S3 L3 decision record covers all protected
 deltas, paths, writer/reviewer nominations, rollback/AC and genuine missing
 source; PROPOSED/NOT_EFFECTIVE, not a new permission/grant/migration/contract.
+
+### S2 Inventory-first incremental functional disposition - 2026-12-01
+
+PR60 Hoang7285362954 requests a bounded first read shape excluding unavailable
+preparation/sort/manifest fields. Nam consumer/privacy ACK_FUNCTIONAL_FIRST_SUBSET_INTENT
+is recorded in the same V16-S2S3-L3-20261130 package: exact retained operational
+fields, consistent current-custody cohort, absent4fields, no phantom state and
+explicit pending unsupported-filter semantics. Original SPM wire contract is
+not silently changed; Hoang-owned immutable amendment and protected scope/
+writer/reviewer decisions still required. No new runtime source or tests;
+S1 compatible technical PASS retained, formal G7 and postmerge PG18 pending.
