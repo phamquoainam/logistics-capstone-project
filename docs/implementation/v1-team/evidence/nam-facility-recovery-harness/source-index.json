@@ -23,5 +23,10 @@
     "executedLocalSha256": "e2e6950b3955a0423444dff7e06345ac5d029db88242b9bcb3f477f3075f51c9",
     "publishedGitBlobSha256": "dfc577d87afdf75a57f00990ce893d5919914346accb19fd4f94c2a132c24d56",
     "normalization": "CRLF_TO_LF_ONLY"
+  },
+  "probe-compose-apt.py": {
+    "executedLocalSha256": "2bcc1b354134612e9d8a4b9b4a74202ef3c3d506fe50e721ddf2a37ba089c945",
+    "publishedGitBlobSha256": "2bcc1b354134612e9d8a4b9b4a74202ef3c3d506fe50e721ddf2a37ba089c945",
+    "normalization": "CRLF_TO_LF_ONLY"
   }
 }

@@ -1,0 +1,16 @@
+{
+  "authority": 7279631440,
+  "base": "4480ec7b9d8530b63b687c56e80b04a2e67bf942",
+  "image": "eclipse-temurin:21-jdk@sha256:98155457fcdbeb0987472e8abf721657b698ede407aad52ac24ae42618c0931c",
+  "container": "nam-s1-apt-fec9aca9e6d6",
+  "sourceDiff": "ONLY_TWO_ANCHORED_URI_SUBSTITUTIONS",
+  "tlsAndSignatureBypass": false,
+  "samePackageFlagsAndUser": true,
+  "exitCode": "CONTROLLER_180S_LIMIT",
+  "elapsedSeconds": 180.372,
+  "configurationPass": true,
+  "aptInstallPass": false,
+  "ownedContainersRemaining": 0,
+  "privateLogSha256": "1f16e115cd7486c936ead455649fc81ee923064e35c4f32c6863017d474f1c16",
+  "classification": "LOCAL_NETWORK_OR_DEPENDENCY_PROBE_FAILED_NOT_HOSTED_PROOF"
+}

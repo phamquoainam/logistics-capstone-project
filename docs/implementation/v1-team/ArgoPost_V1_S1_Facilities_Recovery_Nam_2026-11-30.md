@@ -114,3 +114,25 @@ and actual develop compatibility verification. No unchanged full-suite rerun.
 S2/S3 current-reader8/8 tests remain preparation on3f343a2; latest PR60 candidate
 2d84e0e still lacks NER-D02-D05/security/producer/source assignment decisions.
 No new network event/IN_TRANSIT/Hub runtime is activated by S1 evidence.
+
+## Subsequent authorized infra execution
+
+Hoang ACK7279631440 activates only the one-file Dockerfile transport change,
+Nam writer/Hoang independent reviewer. Published candidate
+**59ebebbf1535a4e423432693050f22625563528c**, draftPR64 stacked on4480;
+source diff/check and full pinned-image ubuntu.sources preservation PASS. Exact
+apt install did not finish before controller180s, owned container removed/0left;
+no package/cold-start/restart/browser PASS. [Probe result](evidence/nam-s1-compose-apt-probe-20261130.json).
+No TLS/signature/timeout/retry/CI weakening or protected behavior change.
+
+Nam dispatched one changed-source Compose validation46428177033 after a read
+showed no candidate runs; concurrent Hoang dispatch46428156921 seven seconds
+earlier was only discovered afterward and automatically CANCELLED by same-ref
+workflow concurrency. Both receipts retained; no manual cancellation or further
+dispatch. Independent review/hosted success still pending at this publication;
+PR62 remains4480, actualdevelop4288. Do not infer source integration from PR64.
+
+Nam scoped functional PR60 review6112879876 on2d84e0e accepts Inventory read-only
+split and actual current-reader/error mapping intent; no L3 permission/issuer/key
+or SPM/TRH runtime activation. NER error normalization/final bounds/producers
+and per-path source assignment remain separately pending.

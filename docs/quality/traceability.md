@@ -3309,3 +3309,10 @@ timeout and old94aa hosted Station negative remain; PR62 not merged develop,
 current Compose cold build FAIL Ubuntu HTTP dependency access, PG18 pending.
 No protected infra edit without CR7279604490 effective ACK. G6/G7 PARTIAL.
 [Current recovery report](../implementation/v1-team/ArgoPost_V1_S1_Facilities_Recovery_Nam_2026-11-30.md).
+
+Subsequent infra ACK7279631440: Nam one-file candidate59ebebb/PR64 changes only
+official APT URIs to HTTPS. Source preservation PASS; exact local package probe
+stopped180s, owned0containers, no cold/restart/browser PASS. Changed-source hosted
+Compose validation pending; disclosed concurrent dispatch/cancelled receipt,
+no manual cancellation or further retry. Current runtime candidate/develop and
+S1 G6/G7 acceptance remain unchanged pending actual review/CI/integration.
