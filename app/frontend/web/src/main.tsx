@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, HashRouter } from 'react-router-dom';
+import { BrowserRouter, HashRouter, RouterProvider, createBrowserRouter } from 'react-router-dom';
 import App from './App';
 import CustomerApp from './customer/CustomerApp';
 import { customerClient } from './customer/client';
@@ -27,7 +27,7 @@ if (mode === 'customer') {
   captureBusinessContactProof(window.location, window.history);
   captureEntryProof(window.location, window.history);
   void customerClient.initialize();
-  createRoot(document.getElementById('root')!).render(<StrictMode><BrowserRouter><CustomerApp /></BrowserRouter></StrictMode>);
+  createRoot(document.getElementById('root')!).render(<StrictMode><RouterProvider router={createBrowserRouter([{ path: '*', element: <CustomerApp /> }])} /></StrictMode>);
   }
 } else {
   createRoot(document.getElementById('root')!).render(<StrictMode><HashRouter><App /></HashRouter></StrictMode>);

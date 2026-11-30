@@ -116,6 +116,78 @@ async function fillNewEntry(page: Page) {
   await page.locator('#parcel-description-0').fill('Synthetic goods');
   for (const [field, value] of Object.entries({ weightGrams: '500', lengthMm: '10', widthMm: '10', heightMm: '10' })) await page.locator('#' + field + '0').fill(value);
 }
+
+for (const width of [1280, 390]) for (const direction of ['Back', 'Forward'] as const) test(`Personal History ${direction} preserves cancelled input and confirms leaving at ${width}px`, async ({ page, context }) => {
+  const calls = await pilotFixture(context), dialogs: string[] = [];
+  await page.setViewportSize({ width, height: 900 });
+  page.on('dialog', async dialog => { dialogs.push(dialog.type()); await dialog.dismiss(); });
+  await page.goto('/personal/shipments');
+  await page.locator('.pw-page-heading a[href="/personal/create"]').click();
+  await expect(page.locator('#sender-name')).toBeVisible();
+  if (direction === 'Forward') {
+    await page.locator('.pw-page-heading a').click();
+    await expect(page).toHaveURL(/tab=drafts/);
+    await page.goBack();
+    await expect(page.locator('#sender-name')).toBeVisible();
+  }
+  await page.locator('#sender-name').fill('Synthetic unsaved history input');
+  if (direction === 'Back') await page.goBack(); else await page.goForward();
+  await expect.poll(() => dialogs.length).toBe(1);
+  expect(dialogs).toEqual(['confirm']);
+  await expect(page).toHaveURL(/\/personal\/create$/);
+  await expect(page.locator('#sender-name')).toHaveValue('Synthetic unsaved history input');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  page.removeAllListeners('dialog'); page.once('dialog', dialog => dialog.accept());
+  if (direction === 'Back') await page.goBack(); else await page.goForward();
+  await expect(page).toHaveURL(direction === 'Back' ? /\/personal\/shipments$/ : /tab=drafts/);
+  expect(calls.filter(c => c.method !== 'GET' && !c.path.endsWith('/refresh'))).toHaveLength(0);
+});
+
+test('Personal same-page anchor and modified new-tab link retain dirty fields without a dialog', async ({ page, context }) => {
+  await pilotFixture(context); const dialogs: string[] = [];
+  page.on('dialog', async dialog => { dialogs.push(dialog.type()); await dialog.dismiss(); });
+  await page.goto('/personal/create'); await page.locator('#sender-name').fill('Synthetic retained anchor input');
+  await page.locator('a.cp-skip').focus(); await page.keyboard.press('Enter');
+  await expect(page.locator('#sender-name')).toHaveValue('Synthetic retained anchor input');
+  const popup = context.waitForEvent('page');
+  await page.locator('.se-contact').first().getByRole('link', { name: 'Sổ địa chỉ', exact: false }).click({ modifiers: ['Control'] });
+  const other = await popup; await other.waitForLoadState('domcontentloaded'); await other.close();
+  await expect(page.locator('#sender-name')).toHaveValue('Synthetic retained anchor input');
+  expect(dialogs).toEqual([]);
+});
+
+for (const lost of [false, true]) test(`known Personal ${lost ? 'receipt recovery' : 'successful save'} leaves without a second warning or POST`, async ({ page, context }) => {
+  await pilotFixture(context); let writes = 0, stored: unknown, originalKey = '', recoveredKey = '';
+  const dialogs: string[] = [], record = () => ({ id: draftId, accountId: owner, ownerType: 'PERSONAL', state: 'DRAFT', input: stored, version: 1, createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z' });
+  page.on('dialog', async dialog => { dialogs.push(dialog.type()); await dialog.dismiss(); });
+  await context.route('**/api/v1/customer/shipment-drafts', route => {
+    writes++; stored = route.request().postDataJSON(); originalKey = route.request().headers()['idempotency-key'];
+    return lost ? route.abort('failed') : route.fulfill({ status: 201, headers: { ETag: '"v1"' }, contentType: 'application/json', body: JSON.stringify(record()) });
+  });
+  await context.route('**/api/v1/customer/shipment-draft-receipts/**', route => {
+    recoveredKey = new URL(route.request().url()).pathname.split('/').at(-1)!;
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ operationId: 'createShippingDraft', targetId: draftId, outcome: 'COMMITTED', version: 1 }) });
+  });
+  await context.route('**/api/v1/customer/shipment-drafts/' + draftId, route => route.fulfill({ headers: { ETag: '"v1"' }, contentType: 'application/json', body: JSON.stringify(record()) }));
+  await page.goto('/personal/create'); await fillNewEntry(page);
+  await page.getByRole('button', { name: 'Lưu bản nháp', exact: true }).click();
+  if (lost) {
+    await expect(page.getByRole('alert')).toContainText('Chưa xác định');
+    await page.locator('.pw-page-heading a').click();
+    await expect.poll(() => dialogs.length).toBe(1);
+    await expect(page.locator('#sender-name')).toHaveValue('Synthetic sender');
+    await expect(page.locator('#sender-name')).toBeDisabled();
+    const recovered = page.waitForResponse(response => new URL(response.url()).pathname.includes('/shipment-draft-receipts/'));
+    await page.getByRole('button', { name: 'Kiểm tra kết quả lưu', exact: true }).click();
+    expect((await recovered).status()).toBe(200);
+    expect(recoveredKey).toBe(originalKey);
+  }
+  await expect(page).toHaveURL(new RegExp('/personal/drafts/' + draftId + '$'));
+  await expect(page.getByRole('heading', { name: 'Chi tiết bản nháp', exact: true })).toBeVisible();
+  await page.locator('.pw-page-heading a').click();
+  await expect(page).toHaveURL(/tab=drafts/);
+  expect(dialogs).toHaveLength(lost ? 1 : 0); expect(writes).toBe(1);
+});
 test('lost entry save recovers its exact receipt into review without a second POST', async ({ page, context }) => {
   await pilotFixture(context); let writes = 0, stored: unknown;
   const record = () => ({ id: draftId, accountId: owner, ownerType: 'PERSONAL', state: 'DRAFT', input: stored, version: 1, createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z' });
@@ -144,6 +216,7 @@ test('Personal links retain unsaved contact fields when leaving is cancelled and
   await page.getByRole('complementary').getByRole('button', { name: 'Quản lý', exact: true }).click();
   await page.getByRole('complementary').getByRole('link', { name: 'Quản lý vận đơn', exact: true }).focus();
   await page.keyboard.press('Enter');
+  await expect.poll(() => dialogs.length).toBe(2);
   expect(dialogs).toEqual(['confirm', 'confirm']);
   await expect(page.locator('#sender-name')).toHaveValue('Synthetic unsaved sender');
   page.removeAllListeners('dialog');
