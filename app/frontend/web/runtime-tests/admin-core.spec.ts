@@ -2,10 +2,13 @@ import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { beginS1Evidence, parcelIdFromS1Barcode } from './support/s1-real-evidence';
 const directory = process.env.S003_BROWSER_PRIVATE_DIRECTORY;
 if (!directory) throw new Error('OWNED_ADMIN_CORE_CONTEXT_REQUIRED');
 test('Customer submission through independent review activates real Organization and reconciles Dashboard Work and Audit', async ({ browser, page }, testInfo) => {
   page.setDefaultTimeout(15000);
+  const real = beginS1Evidence('BUSINESS', directory!);
+  real.attach(page.context(), 'BUSINESS');
   const mark = (stage: string) => writeFile(resolve(directory!, 'safe-core-stage.json'), JSON.stringify({ stage }));
   await mark('CUSTOMER_LOGIN');
   const fixture = JSON.parse(await readFile(resolve(directory!, 'fixture-login.json'), 'utf8')) as { password: string; customerEmail: string; reviewer: string; decider: string; reviewerId: string; inboxOrigin: string; inboxNonce: string; businessIntake?: boolean };
@@ -60,6 +63,7 @@ test('Customer submission through independent review activates real Organization
   await page.locator('#application-display-name').fill('Synthetic Core Merchant');await page.getByRole('checkbox', { name: 'Synthetic accuracy statement', exact: true }).check();await page.getByRole('checkbox', { name: 'Synthetic representation statement', exact: true }).check();const submitted = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/submit'));await page.getByRole('button', { name: 'Nộp hồ sơ xét duyệt', exact: true }).click();expect((await submitted).status()).toBe(200);await page.waitForLoadState('networkidle');
   const decisionContext = await browser.newContext({ baseURL: new URL(page.url()).origin }), reviewerContext = await browser.newContext({ baseURL: new URL(page.url()).origin });
   decisionContext.setDefaultTimeout(15000);reviewerContext.setDefaultTimeout(15000);
+  real.attach(decisionContext, 'ADMIN_DECIDER');real.attach(reviewerContext, 'ADMIN_REVIEWER');
   const httpFacts: { path: string; status: number; keys?: string[]; items?: number; code?: string }[] = [];
   for (const ctx of [decisionContext, reviewerContext]) ctx.on('response', response => {
     const path = new URL(response.url()).pathname;if (!path.startsWith('/api/v1/admin/')) return;
@@ -136,11 +140,16 @@ test('Customer submission through independent review activates real Organization
       for (let i = 0; i < 2; i++) { await page.locator('#parcel-description-' + i).fill('Synthetic Business parcel ' + (i + 1));for (const [key, value] of Object.entries({ quantity: '1', weightGrams: '500', declaredValueVnd: '0', lengthMm: '10', widthMm: '10', heightMm: '10' })) await page.locator('#' + key + i).fill(value); }
       await page.getByRole('button', { name: 'Xem lại thông tin', exact: true }).click();await expect(page.getByRole('heading', { name: 'Xác nhận thông tin doanh nghiệp', exact: true })).toBeVisible();
       await page.locator('#pilot-origin').selectOption('SIM-A1');await page.locator('#pilot-destination').selectOption('SIM-A2');await page.getByRole('checkbox', { name: /Tôi xác nhận chỉ khai hàng thông thường/ }).check();
+      const realQuote = real.enabled ? page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/quotes')) : undefined;
       await mark('BUSINESS_QUOTE_BOOKING');await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click();await expect(page.locator('.pb-total')).toContainText('50.000');
+      if (realQuote) { const response = await realQuote;expect(response.status()).toBe(201);const q = await response.json() as { quote: { id: string } };await real.checkpoint('QUOTE_READY', { quoteId: q.quote.id }); }
       await page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click();await expect(page.getByRole('heading', { name: 'Chi tiết vận đơn doanh nghiệp', exact: true })).toBeVisible();await expect(page.locator('.pb-unpaid')).toHaveText('UNPAID');
       const shipment = new URL(page.url()).pathname.split('/').at(-1)!;await page.getByRole('tab', { name: 'Kiện hàng', exact: true }).click();const parcelCodes = page.getByRole('tabpanel').locator('code.om-parcel-code');await expect(parcelCodes).toHaveCount(2);const codes = await parcelCodes.allTextContents();expect(codes).toHaveLength(2);
+      const realParcelIds = codes.map(parcelIdFromS1Barcode);
+      if (real.enabled) { await expect(page.locator('.pb-shipment-heading')).toContainText('Chờ bàn giao');await real.checkpoint('BOOKED_WAITING', { shipmentId: shipment, parcelIds: realParcelIds }); }
       await page.getByRole('tab', { name: 'Chứng từ', exact: true }).click();const download = page.waitForEvent('download');await page.getByRole('button', { name: 'Tải nhãn tất cả kiện', exact: true }).click();await (await download).saveAs(resolve(directory!, 'bia-labels.pdf'));
       const opsContext = await browser.newContext({ baseURL: new URL(page.url()).origin });
+      real.attach(opsContext, 'OPS');
       try {
         const ops = await opsContext.newPage();ops.setDefaultTimeout(15000);let invitation = '';
         await expect.poll(async () => { const r = await page.request.get(fixture.inboxOrigin + '/ops-invitation', { headers: { 'X-Test-Nonce': fixture.inboxNonce } });if (r.status() !== 200) return false;invitation = (await r.json() as { link: string }).link;return !!invitation; }).toBe(true);
@@ -150,8 +159,10 @@ test('Customer submission through independent review activates real Organization
         await mark('BUSINESS_SCAN_ACCEPTANCE');
         for (let i = 0; i < codes.length; i++) { await ops.locator('#intake-barcode').fill(codes[i]);await ops.getByRole('button', { name: 'Scan & đối chiếu kiện', exact: true }).click();await expect(ops.locator('.so-intake')).toContainText((i + 1) + '/2 kiện đã scan');if (i === 0) await expect(ops.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true })).toBeDisabled(); }
         await ops.getByRole('checkbox', { name: /Tôi đã đối chiếu đủ kiện/ }).check();await ops.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true }).click();await expect(ops.locator('.so-intake .so-heading')).toContainText('Đã tiếp nhận tại Station');await expect(ops.locator('.so-intake')).toContainText('UNPAID');
+        if (real.enabled) { await real.checkpoint('ACCEPTED', { shipmentId: shipment, parcelIds: realParcelIds, operationKey: await real.acceptKey('OPS') });const receipt = await real.readReceipt(ops, 'OPS');expect(receipt?.shipmentId).toBe(shipment);await real.step('STATION_UI_ACCEPTED', { shipmentId: shipment }, ops); }
         await ops.screenshot({ path: resolve(directory!, 'bia-operations-desktop.png'), fullPage: true });await ops.setViewportSize({ width: 390, height: 844 });expect(await ops.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);await ops.screenshot({ path: resolve(directory!, 'bia-operations-mobile.png'), fullPage: true });
         await page.goto('/merchant/' + organizationId + '/shipments/' + shipment);await expect(page.locator('.pb-unpaid')).toHaveText('UNPAID');await page.getByRole('tab', { name: 'Hành trình', exact: true }).click();await expect(page.getByRole('tabpanel')).toContainText('Carrier đã tiếp nhận tại SIM-DROP-A1');
+        if (real.enabled) { await real.checkpoint('UI_READBACK', { shipmentId: shipment, parcelIds: realParcelIds, ...await real.readbackFacts('BUSINESS', shipment) });await page.screenshot({ path: resolve(directory!, 's1-business-customer-desktop.png'), fullPage: true });await page.setViewportSize({ width: 390, height: 844 });expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);await page.screenshot({ path: resolve(directory!, 's1-business-customer-mobile.png'), fullPage: true });await real.finish(page); }
         await mark('BUSINESS_AT_STATION_VERIFIED');await ops.getByRole('button', { name: 'Đăng xuất', exact: true }).click();await expect(ops).toHaveURL(/\/ops\/login$/);
       } finally { await opsContext.close(); }
     }
