@@ -1,0 +1,19 @@
+{
+  "date": "2026-11-30",
+  "baseSha": "94aa778842578d66e3b8de890fd552e7ad84211b",
+  "scope": "TEST_ONLY_CURRENT_APPROVED_CUSTOMER_READER_BOUNDARY",
+  "tests": {
+    "passed": 8,
+    "failed": 0,
+    "lint": "PASS",
+    "typecheck": "PASS",
+    "realHttpsPg18": false
+  },
+  "initialAttempt": "7PASS_1FAIL_NEW_BUSINESS_FIXTURE_MISSING_NO_STORE_HEADER",
+  "productionChanges": false,
+  "networkActivation": false,
+  "nerD02D05": "BLOCKED_APPROVAL_AND_GENUINE_PRODUCER_SOURCE",
+  "facilitiesHookup": "NO_EFFECTIVE_L2_ACK",
+  "s1Acceptance": "PARTIAL",
+  "g7": "PARTIAL"
+}

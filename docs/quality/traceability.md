@@ -3235,3 +3235,16 @@ PR61-F01 independently closed:17/17 PASS, formal APPROVE6109841734 on9a7caaa.
 Fresh PR62 exact-head CI/review, genuine changed-provider HTTPS/PG18 verification
 and actual integration remain mandatory; S1 real full-stack/G7 PARTIAL.
 See [History completion](../implementation/v1-team/ArgoPost_V1_S1_History_Completion_Nam_2026-11-30.md).
+
+
+### 2026-11-30 Customer Tracking contract-boundary preparation - Nam
+
+CurrentPilotHandling/Customerclient reused; new test-only Personal+Business
+contracts8/8PASS, ESLint/typecheckPASS. ExacttwoParcelStationread/approvedGET,
+foreignShipment/unapprovedHuborevent/pagingpayloadreject,403/404/503propagation
+withoutemptytimeline/blindretry covered. InitialfixturemissingBusinessno-store
+header corrected,notproductdefect. No Networkruntime/DTO/API/status/permission/
+sourceevent enabled. NERD02-D05/SPM/TRH remainmandatory approval/sourcegates.
+SharedFacilitieshookupstillawaitsactualL2ACK7276026345; no thirdunchangedrun.
+PR62 exact94aa approved,ownPG18pending; actualdevelop4288baselineCIseparate.
+[Contract-boundary evidence](../implementation/v1-team/ArgoPost_V1_Tracking_Contract_Boundary_Nam_2026-11-30.md).
