@@ -3235,3 +3235,19 @@ PR61-F01 independently closed:17/17 PASS, formal APPROVE6109841734 on9a7caaa.
 Fresh PR62 exact-head CI/review, genuine changed-provider HTTPS/PG18 verification
 and actual integration remain mandatory; S1 real full-stack/G7 PARTIAL.
 See [History completion](../implementation/v1-team/ArgoPost_V1_S1_History_Completion_Nam_2026-11-30.md).
+
+
+### 2026-11-30 emergency S1-S3 execution - Nam
+
+PR61 MERGED4288abc all4checksPASS; PR62 exact94aa HoangAPPROVE6110690947,
+Architecture/H2/ComposePASS andPG18pending. No oldheadCI/substitutedmerge.
+Implemented new Customer-only facility timing collector +6/6privacy/bounds/
+cleanup/disabled reportingunits, ESLint/typecheckPASS at29636ea. Sharedcase
+hookupWAITING_L2_ACK CR-S1-FACILITY-TIMING-20261130/comment7276026345; no
+sharedreporter/Identity/Backend/ACL/DB/CI/assertion/deadline/retrychanges andno
+third unchangedgenuinerun. Two FacilitiesHANDOVER25000msfailures retained
+ROOT_CAUSE_UNPROVEN. Nam source/traceconsumerACK verifiesHoang actual4288
+producer6c364be8manifest bindings, notnewNamrun/producerPDFdownload. Existing
+Ordersreaderreused; SPM/TRH/NER remainproposed/D02-D05blocked. No fabricated
+Networkevents/Hubarrival/consumerimplementation. S1PARTIAL,G7PARTIAL,S2/S3
+BLOCKED_APPROVAL. [Actual execution report](../implementation/v1-team/ArgoPost_V1_Emergency_S1_S3_Nam_2026-11-30.md).
