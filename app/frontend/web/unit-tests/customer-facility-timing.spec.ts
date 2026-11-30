@@ -41,6 +41,13 @@ test('disabled diagnostics perform no output and cannot replace the original out
   expect(lines).toEqual([]);
 });
 
+test('caller cannot expand the hard record cap past1024', () => {
+  const lines: string[] = [];
+  const timing = new FacilityTiming({ enabled: true, sink: line => lines.push(line), maxRecords: 99999 });
+  for (let i = 0; i < 1200; i++) timing.ready('LOAD');
+  expect(lines).toHaveLength(1024);
+});
+
 test('unavailable sink cannot mask the original failure or manufacture successful diagnostics', async () => {
   const failure = new Error('SYNTHETIC_PRIVATE_ASSERTION');
   const timing = new FacilityTiming({ enabled: true, sink: () => { throw new Error('SINK_FAILURE'); } });
@@ -74,3 +81,24 @@ test('disabled page observer creates no artifact or listeners', async ({}, testI
   const observation = observeFacilityTiming(page as unknown as Page, 'https://127.0.0.1', directory);
   observation.finish('passed'); expect(page.eventNames()).toEqual([]); expect(existsSync(directory)).toBe(false);
 });
+
+for (const failurePoint of ['open', 'close'] as const) {
+  test(failurePoint + ' IO failure cannot replace original success/failure and still removes listeners', async ({}, testInfo) => {
+    process.env.FACILITY_BOUNDED_DIAGNOSTICS = '1';
+    try {
+      const page = new EventEmitter(), lines: string[] = []; let closeCalls = 0;
+      const observation = observeFacilityTiming(page as unknown as Page, 'https://127.0.0.1', testInfo.outputPath('injected-io'), {
+        open: () => { if (failurePoint === 'open') throw new Error('SYNTHETIC_PRIVATE_PATH'); return 123; },
+        write: (_file, line) => { lines.push(line); },
+        close: () => { closeCalls++; throw new Error('SYNTHETIC_PRIVATE_IO'); },
+      });
+      expect(await observation.timing.action(1, 1, () => 'ORIGINAL_SUCCESS')).toBe('ORIGINAL_SUCCESS');
+      const original = new Error('ORIGINAL_FAILURE');
+      await expect(observation.timing.action(2, 1, () => { throw original; })).rejects.toBe(original);
+      expect(() => observation.finish('failed')).not.toThrow(); expect(() => observation.finish('passed')).not.toThrow();
+      expect(observation.outputAvailable()).toBe(false); expect(page.eventNames()).toEqual([]);
+      expect(closeCalls).toBe(failurePoint === 'open' ? 0 : 1);
+      expect(lines.join('')).not.toContain('SYNTHETIC_PRIVATE');
+    } finally { delete process.env.FACILITY_BOUNDED_DIAGNOSTICS; }
+  });
+}

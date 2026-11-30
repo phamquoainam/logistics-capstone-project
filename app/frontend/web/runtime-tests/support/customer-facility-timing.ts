@@ -2,7 +2,7 @@ import { closeSync, openSync, writeSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Page, Request } from '@playwright/test';
 
-const stages = new Set(['START', 'SITE_CREATE', 'SITE_FORM', 'SITE_CONTACT', 'SITE_METADATA', 'SITE_SAVE', 'SITE_TEAM', 'SITE_BOOKING', 'SITE_QUOTE', 'SITE_PARCELS', 'SITE_MANAGEMENT', 'SITE_FINANCE', 'PREPARATION', 'HANDOVER', 'DONE', 'CLEANUP']);
+const stages = new Set(['START', 'SITE_CREATE', 'SITE_FORM', 'SITE_CONTACT', 'SITE_METADATA', 'SITE_SAVE', 'SITE_TEAM', 'SITE_BOOKING', 'SITE_QUOTE', 'SITE_PARCELS', 'SITE_MANAGEMENT', 'SITE_FINANCE', 'MERCHANT_TOOLS_QUOTE', 'MERCHANT_TOOLS_LOOKUP', 'ORGANIZATION_SUPPORT_HUB', 'ORGANIZATION_TEAM_SELF', 'ORGANIZATION_TEAM_INVITATION', 'MERCHANT_TOOLS_LABELS', 'PREPARATION', 'HANDOVER', 'DONE', 'CLEANUP']);
 const results = new Set(['passed', 'failed', 'timedOut', 'skipped', 'interrupted']);
 const methods = new Set(['GET', 'POST', 'PATCH', 'PUT', 'DELETE']);
 const kinds = new Set(['QUOTE', 'BOOKING', 'HANDOVER', 'FACILITY', 'PREPARATION', 'PDF', 'OTHER_API']);
@@ -40,7 +40,7 @@ export class FacilityTiming {
   }
   private emit(code: string, data: Record<string, number | string> = {}) {
     if (!this.options.enabled || this.ended) return;
-    const limit = Math.max(1, Math.min(384, this.options.maxRecords ?? 384));
+    const limit = Math.max(1, Math.min(1024, this.options.maxRecords ?? 1024));
     if (this.sequence >= limit) return;
     const line = JSON.stringify({ sequence: ++this.sequence, code, stage: this.stage, elapsedMs: this.elapsed(), ...data }) + '\n';
     try { this.options.sink(line); } catch { this.sinkUnavailable = true; }
@@ -63,6 +63,9 @@ export class FacilityTiming {
     const duration = (v: number) => Number.isFinite(v) && v >= 0 ? Math.round(v * 1000) / 1000 : -1;
     this.emit('HTTP_END', { kind: kinds.has(kind) ? kind : 'OTHER_API', method: methods.has(method) ? method : 'OTHER', status: Number.isInteger(status) && status >= 100 && status <= 599 ? status : 0, durationMs: duration(durationMs), ttfbMs: duration(ttfbMs), downloadMs: duration(downloadMs) });
   }
+  httpPending(kind: string, method: string, durationMs: number) {
+    this.emit('HTTP_PENDING', { kind: kinds.has(kind) ? kind : 'OTHER_API', method: methods.has(method) ? method : 'OTHER', durationMs: Number.isFinite(durationMs) && durationMs >= 0 ? Math.round(durationMs * 1000) / 1000 : -1 });
+  }
   ready(code: string) { if (['DOM_READY', 'LOAD', 'CLOSE', 'CRASH', 'DOWNLOAD'].includes(code)) this.emit(code); }
   finish(status: string) {
     if (this.ended) return;
@@ -71,10 +74,17 @@ export class FacilityTiming {
   }
 }
 
-export function observeFacilityTiming(page: Page, origin: string, directory: string) {
+type TimingIo = { open: (path: string) => number; write: (file: number, line: string) => void; close: (file: number) => void };
+const defaultIo: TimingIo = { open: path => openSync(path, 'wx', 0o600), write: (file, line) => { writeSync(file, line); }, close: closeSync };
+
+export function observeFacilityTiming(page: Page, origin: string, directory: string, io: TimingIo = defaultIo) {
   const enabled = process.env.FACILITY_BOUNDED_DIAGNOSTICS === '1';
-  const file = enabled ? openSync(resolve(directory, 'facility-timing.jsonl'), 'wx', 0o600) : undefined;
-  const timing = new FacilityTiming({ enabled, sink: line => { if (file !== undefined) writeSync(file, line); } });
+  let file: number | undefined, available = enabled;
+  if (enabled) { try { file = io.open(resolve(directory, 'facility-timing.jsonl')); } catch { available = false; } }
+  const timing = new FacilityTiming({ enabled, sink: line => {
+    if (file === undefined) throw new Error('DIAGNOSTIC_OUTPUT_UNAVAILABLE');
+    try { io.write(file, line); } catch { available = false; throw new Error('DIAGNOSTIC_OUTPUT_UNAVAILABLE'); }
+  } });
   const pending = new Map<Request, { kind: string; at: number }>();
   const begin = (request: Request) => {
     if (!enabled || new URL(request.url()).origin !== origin) return;
@@ -96,12 +106,15 @@ export function observeFacilityTiming(page: Page, origin: string, directory: str
     page.on('domcontentloaded', dom); page.on('load', load); page.on('close', close); page.on('crash', crash); page.on('download', download);
   }
   let closed = false;
-  return { timing, finish(status: string) {
+  return { timing, outputAvailable: () => available, finish(status: string) {
     if (closed) return; closed = true;
+    for (const [request, record] of pending) timing.httpPending(record.kind, request.method(), performance.now() - record.at);
     timing.finish(status);
     if (!enabled) return;
-    page.off('request', begin); page.off('requestfinished', end); page.off('requestfailed', end);
-    page.off('domcontentloaded', dom); page.off('load', load); page.off('close', close); page.off('crash', crash); page.off('download', download);
-    pending.clear(); if (file !== undefined) closeSync(file);
+    const remove = [() => page.off('request', begin), () => page.off('requestfinished', end), () => page.off('requestfailed', end),
+      () => page.off('domcontentloaded', dom), () => page.off('load', load), () => page.off('close', close), () => page.off('crash', crash), () => page.off('download', download)];
+    for (const dispose of remove) { try { dispose(); } catch { available = false; } }
+    pending.clear();
+    if (file !== undefined) { try { io.close(file); } catch { available = false; } }
   } };
 }
