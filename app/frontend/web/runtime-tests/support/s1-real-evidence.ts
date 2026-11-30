@@ -39,7 +39,8 @@ export function beginS1Evidence(audience: 'PERSONAL' | 'BUSINESS', directory: st
   const tokens = new Map<string, string>();
   const pending = new Set<Promise<void>>();
   const data = { format: 'S1_REAL_SAME_BROWSER_V1', audience, status: 'RUNNING', startedAt: new Date().toISOString(), origin: process.env.S003_BROWSER_ORIGIN, testRunId: process.env.TASK_C_EXECUTION_ID, sourceSha: process.env.S1_SOURCE_SHA, frontendBuildSha: process.env.S1_FRONTEND_BUILD_SHA, backendBuildSha: process.env.S1_BACKEND_BUILD_SHA, testHarnessSha: process.env.S1_TEST_HARNESS_SHA, http: [] as HttpFact[], checkpoints: [] as { sequence: number; phase: string; data: Facts }[], steps: [] as { name: string; at: string; route?: string; facts: Facts }[] };
-  const save = () => writeFile(path, JSON.stringify(data));
+  let persistence = Promise.resolve();
+  const save = () => { const text = JSON.stringify(data);persistence = persistence.then(() => writeFile(path, text));return persistence; };
   async function flush() { while (pending.size) await Promise.all([...pending]); }
   async function record(response: Response, actor: string) {
     const url = new URL(response.url());
@@ -58,7 +59,7 @@ export function beginS1Evidence(audience: 'PERSONAL' | 'BUSINESS', directory: st
   function attach(context: BrowserContext, actor: string) {
     if (!enabled) return;
     context.on('response', response => {
-      const work = record(response, actor); pending.add(work); void work.finally(() => pending.delete(work));
+      const work = record(response, actor).then(save); pending.add(work); void work.finally(() => pending.delete(work));
     });
   }
   async function step(name: string, facts: Facts = {}, page?: Page) {
