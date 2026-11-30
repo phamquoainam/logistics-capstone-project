@@ -130,3 +130,31 @@ previously documented runner copy with relocated settings/cache paths only.
 Shared traceability writer remains Nam for PR55; hand back this immutable packet
 for its append-only integration rather than concurrently editing that shared file.
 Review, CI, source agreement and actual consumer ACK remain distinct records.
+
+## Subsequent independent review — PR61-F01 correction
+
+Nam [review6109531335](https://github.com/phamquoainam/logistics-capstone-project/pull/61#pullrequestreview-6109531335)
+reproduced stale private detail after an unknown Acceptance's receipt GET403.
+His independent positive Personal run3ac8bcff/PDF proof does not waive that
+negative finding. Hoàng reproduced403 and404 detail count1 where0 was required.
+
+Correction **8f79bcfb6318a1f6d1b9c0a5a57734e8fbd7a24f** calls the existing
+`clearDenied(e)` in `resolve()` catch, clearing view/matched/receipt on401/403/404.
+It does not clear the pending operation/key or unknown flag, issue another write,
+or modify current authorization, Backend, API, DB, shared source or timeouts.
+
+Final **16/16 Station/Operations/Business-read UI regressions PASS**, including:
+receipt403/404 explicitly asserted, no private detail/receipt/label remains,
+scan stays disabled, later valid receipt GET uses the same original key, and
+exactly one Acceptance POST. Receipt401 retains existing session-expiry redirect
+to login with private controls removed and no additional Acceptance; no key
+retention across an invalidated/unmounted session is invented. The first new401
+test wrongly expected mounted controls after logout; corrected to the existing
+authenticated-client behavior. The403/404 pre-fix RED reproductions remain valid.
+Targeted ESLint and the UI runner's typecheck/customer build PASS.
+
+The earlier positive producer traces remain scoped to their actual recorded SHAs;
+this correction changes only the denial catch, with focused risk-based tests above.
+No new genuine PG18 execution or byte-identical whole-component claim is made for
+8f79bcf. Nam's re-review/consumer decision and required current-head CI remain
+PENDING; his REQUEST_CHANGES is not dismissed or marked accepted by the writer.

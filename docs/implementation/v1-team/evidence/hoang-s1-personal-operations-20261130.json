@@ -377,5 +377,31 @@
       "horizontalOverflow": false
     },
     "ownedContainersRemaining": 0
+  },
+  "pr61F01Correction": {
+    "sourceSha": "8f79bcfb6318a1f6d1b9c0a5a57734e8fbd7a24f",
+    "reviewId": 6109531335,
+    "finding": "PR61-F01",
+    "red": [
+      "receipt403 retains stale detail",
+      "receipt404 retains stale detail"
+    ],
+    "greenUiTests": 16,
+    "failedUiTests": 0,
+    "recovery": {
+      "deniedStatuses": [
+        403,
+        404
+      ],
+      "acceptancePosts": 1,
+      "privateDetailsCleared": true,
+      "sameReceiptKeyRetained": true
+    },
+    "session401": "Existing session invalidation and login redirect, no additional Acceptance",
+    "sourceFile": "app/frontend/web/src/customer/StationOperations.tsx",
+    "sourceSha256": "509162108ff766390a1d4d5e4ce6e941de2553ab178412a61514870af54b70e8",
+    "testSha256": "8403b3f94e36cc33291a115beccfb1c61ab6e93732e9c2d25b198c2bf77a98ed",
+    "consumerReReview": "PENDING",
+    "newPhysicalRun": "NOT_RUN; focused denial-path verification only"
   }
 }
