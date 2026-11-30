@@ -239,13 +239,16 @@ access. Exact issuer and permission reuse remain **PENDING_NAM_REVIEW**, not an
 existing public port or new grants.
 
 Proposed NER-V1 page declares contractVersion; event projection fields are
-`{sourceEventId,shipmentId,parcelIds,type,occurredAt,sourceKind,sourceId,
-sourceVersion,sourceSequence,previousMovementRefs,siteId}`.
+`{sourceEventId,shipmentId,parcelIds,type,occurredAt,sourceKind,
+previousMovementRefs,siteId}`. Operational source IDs/versions/sequences, counts
+and full mixed-Manifest sets stay internal pending separate disclosure approval.
 No customer contacts, tariffs/payment state, arbitrary proof URLs or actor PII.
 SPM events expose preparation only; TRH events expose actual handover/receipt only.
-Per-source sequence and per-Parcel movement link are explicit; do not invent a
-global timestamp order across Manifest/transfer/Shipment. Opaque scoped cursor
-binds owner/resource/query and an upper event watermark for consistent paging.
+Internal per-source sequence and authorized per-Parcel movement links are explicit;
+NER4.1 defines deterministic topological display pages, never timestamp causality.
+Its encrypted cursor candidate binds a stable cross-request authority fingerprint,
+watermarks/digest and continuation while each request needs a fresh genuine permit.
+Exact protection/key/lifetime decisions remain pending independent review.
 Source event IDs immutable; mixed-source projection dedup uses
 `(sourceEventId,shipmentId)`; repeats have no business effect.
 No missing-source event or mutable Booking-state rewrite as a tracking shortcut.
@@ -255,6 +258,12 @@ existence/receipt; no empty-array substitution for unavailable movement source.
 Nam confirms minimal fields, idempotent rendering/order/owner-safe read-back and
 canonical Customer tracking requirements. Approval, implementation SHA, consumer
 run/ACK and actual event refs remain separate handoff levels.
+
+Nam review6108611530 approves only bounded NER-D01 existing permission reuse;
+NER-C01…03 responses now specify causal pages, cursor/permit lifetime separation,
+reduced disclosure and proposed CURRENT_READER_PARITY facility history. No new
+issuer/security/key/facility policy or TRH/SPM runtime approval is inferred. These
+post-Station proposals are not prerequisites for S1 product verification in PR61.
 
 ## 8. Required tests and review ownership
 

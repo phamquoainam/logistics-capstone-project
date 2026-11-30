@@ -44,14 +44,27 @@ Required behavior:
    same physical Identity transaction. Revalidate canonical Shipment/Parcel set.
    Personal account is owner; Business uses actual Organization and immutable
    facility, never creator account as owner.
-2. Reuse current owning handling/Shipment read permission only if Nam explicitly
-   approves (including `shipment.draft.read` where current code uses it). Recheck
-   current membership/authority version, facility scope/active facility. Null
-   facility requires Org-wide authority and never widens a facility grant.
+2. Nam [review6108611530](https://github.com/phamquoainam/logistics-capstone-project/pull/60#pullrequestreview-6108611530)
+   **approves bounded NER-D01 permission reuse only**: current Personal owner or
+   Business `shipment.draft.read` at the immutable Shipment facility. Current
+   membership/authority and scope still revalidate. Null facility requires
+   Org-wide authority. This is not approval of the new issuer or event runtime.
+   Current `JdbcPilotHandling.businessSelf` uses `scope.permits`; it does **not**
+   call `requireActiveFacility`. Additional facility policy is proposed in4.4.
 3. `requireCurrent` validates the actual issued instance, issuer/datasource,
    transaction/callback lifetime and current owner/grants, before and after read.
    Copied/constructed/escaped/foreign-source permit denies; matching public fields
-   or a no-op callback never grants authority. Exact issuance design needs review.
+   or a no-op callback never grants authority. Concrete issuer design for D02:
+   private final Permit implementation, no exported constructor; an issuer-private
+   IdentityHashMap binds actual object identity to canonical facts, issuing
+   datasource, actual transaction/physical connection and callback-lifetime flag.
+   The registry is scoped to that transaction through a private synchronization
+   resource key; callback exit invalidates its permits in finally, and transaction
+   completion clears the registry. No static/global permit cache or caller
+   validator. The validator resolves the actual Orders issuer, checks this live
+   registry/connection/callback and revalidates current owning authority before
+   and after read. RequestId is correlation only. This remains an unimplemented
+   candidate requiring distinct security review and genuine forgery/lifetime tests.
 4. No business mutation/meaningfulAction, token retention or extended callback
    lifetime. No new role/permission/grant or SPM physical policy bypass.
 
@@ -93,8 +106,7 @@ receipt details. Unknown/missing/corrupt source must not become empty timeline.
 ```text
 NetworkEventPage {contractVersion:"NER-V1",shipmentId,items:NetworkEvent[],
                   nextCursor:string|null,hasNext:boolean,observedAt:serverInstant}
-NetworkEvent {sourceEventId,shipmentId,parcelIds,sourceKind,sourceId,
-              sourceVersion,sourceSequence,type,occurredAt,siteId,
+NetworkEvent {sourceEventId,shipmentId,parcelIds,sourceKind,type,occurredAt,siteId,
               previousMovementRefs}
 ```
 
@@ -112,39 +124,137 @@ Manifest lists cannot leak. `siteId` exposes only reviewed operational location.
 | HUB_PARCELS_RECEIVED / TRANSFER | Actually confirmed received subset/destination receiver | Missing Parcels received/shortage resolved |
 | TRANSFER_RECONCILED / TRANSFER | Complete expected receipts and approved exception closure | Courier/POD/Finance outcome |
 
-`sourceId/sourceVersion/sourceSequence` bind real immutable owning facts;
-Manifest version, movement revision and S1 handling version are different.
-`previousMovementRefs` includes only authorized `{parcelId,movementRevision,
-sourceEventId}`. Exclude contacts, addresses, money/payment, actor/driver PII,
+Internal `sourceId/sourceVersion/sourceSequence` bind real immutable owning facts;
+**they are not Customer fields**. Mixed-Manifest counts, full sets and operational
+revision/sequence disclosures are excluded until separately approved. Manifest,
+movement and S1 handling versions remain distinct inside the provider.
+`previousMovementRefs` includes only `{parcelId,sourceEventId}` whose Parcel and
+authentic predecessor event are independently known and authorized for this same
+Shipment. Unknown/foreign references never enter the page or cursor. Missing
+required authentic predecessor makes the source unavailable, not silently causal.
+Exclude contacts, addresses, money/payment, actor/driver PII,
 scan/private proof URLs, credentials and operational receipt keys.
 
 Publishing/reading does not mutate immutable Booking snapshot or S1 Handling.
 New UI status mappings need separate approval; partial movement cannot silently
 become whole-Shipment state. Finance/Claims fee triggers are outside this reader.
 
-## 4. Causal order, cursor and replay
+## 4. NER-C01…03 response — exact candidate, still subject to review
 
-- Preserve per-source sequence and per-Parcel movement chain. Timestamp sorting
-  is display only, not invented global causal order across Manifest/transfer.
-- First query captures consistent source watermark vector in its transaction.
-  Cursor binds version, verified subject/resource scope fingerprint, page size,
-  watermarks and last source keys. Opaque integrity-protected encoding/key use
-  must be reviewed; raw unvalidated base64 JSON is insufficient. No new provider/
-  secret/key policy is selected by this candidate.
-- Same current-authority cursor gives stable page membership; later events beyond
-  captured watermark appear only in a fresh first query. Changed/unavailable scope
-  or source cannot reset to global data. Foreign account/Org/facility/Shipment
-  cursor denies before enumeration; revocation invalidates page/receipt replay.
-- No runtime mutation/dedup table is needed for the read. Nam deduplicates by
-  projection tuple; repeated pages cannot create custody/payment effects.
+### 4.1 Deterministic causal pages (NER-C01)
+
+1. In one consistent authorized read capture each relevant owning aggregate's
+   immutable maximum source sequence. Filter by exact authorized Shipment/Parcel
+   intersection **before** building the projection. Watermarks remain internal.
+   The source must guarantee append-only monotonic sequences and no late insertion
+   below a captured watermark; otherwise503 SOURCE_UNAVAILABLE, no partial page.
+2. Node key is `(sourceEventId,shipmentId)`. Edges are previous authorized projected
+   event of the same source, actual per-Parcel movement predecessor, and transfer
+   handover's genuine referenced sealed-Manifest event. Resolve authorized S1
+   acceptance predecessors through existing owning handling facts as validated
+   anchors; do not fabricate a new SPM event for S1. Unknown/foreign mandatory
+   predecessors or cycles fail503; never publish a successor first.
+3. Compute a complete deterministic Kahn topological order. Among currently ready
+   nodes choose ascending `(sourceKindRank,sourceEventId)`; ranks SORT_DECISION10,
+   MANIFEST20, TRANSFER30, UUID canonical lowercase unsigned-byte order. Timestamp
+   is display metadata only. Ties within one source remain constrained by its
+   source-sequence edges. Projected source gaps from other Shipments reveal no
+   count/sequence and do not become visible nodes.
+4. Page1 returns the first size nodes; cursor records emittedCount and last node,
+   source watermarks and graph digest. Next request recomputes the identical
+   ordered projection at those watermarks, verifies digest/count/last node, then
+   returns the next size. A predecessor can be an authorized S1 anchor or on a
+   previous page; never after its successor. Same cursor deterministically replays
+   the same page. New events above the watermark wait for a fresh first query.
+   No cursor reset, skip, duplicate tuple or mutable dedup business table.
+
+Example, page size1: sortA(timestamp10:05), sealM(timestamp10:10, depends sortA),
+handoverT(timestamp09:59 due clock skew, depends sealM/S1 anchor), receiveR(10:00,
+depends T). Pages are **sortA → sealM → T → R**, not timestamp order. T's predecessor
+M is on page2, already emitted when T appears on page3; R cannot appear before T.
+An independent ready sortB is placed by the fixed rank/UUID tie-break, identically
+on recomputation. New arrivalR2 beyond the captured source watermarks is absent
+from all pages of that snapshot. A missing authentic M is unavailable, not omitted.
+
+Candidate work bounds: maximum10000 projected nodes and64 source-watermark entries,
+not a silent truncation. Exceeding bounds is503 SOURCE_UNAVAILABLE with no partial
+timeline/count/cursor. These limits and cost need explicit NER-D03 review before
+implementation; this candidate does not assert all future histories fit them.
+
+### 4.2 Stable scope across fresh request permits (NER-C02)
+
+`scopeFingerprint = SHA-256(canonical length-prefixed binary encoding of realm,
+authenticated account UUID, PERSONAL/BUSINESS, canonical owner UUID, immutable
+facility UUID-or-null, Shipment UUID, sorted canonical Parcel IDs, sorted current
+account/membership/permission-scope authority revisions, NER facility-policy ID)`.
+Only actual owning sources supply these values. No requestId, access-token jti,
+physical transaction ID, callback object identity or permit instance enters this
+fingerprint. Two legitimate page requests issue two different permits while the
+fingerprint stays equal if authority/resource facts are unchanged. Both new
+permits still require genuine issuer/current validation before and after read.
+
+Revoked membership/session/account denies through current admission before cursor
+replay. A valid reader whose relevant grant revision or canonical resource binding
+changed gets409 CURSOR_STALE, not an expanded/rebased snapshot. A foreign-resource
+cursor is400 CURSOR_INVALID after current resource authorization, without foreign
+existence/source details. No foreign or unknown previousMovementRefs are serialized.
+
+### 4.3 Concrete protected cursor candidate — NER-SEC-CURSOR-01 [PROPOSED]
+
+Bound token4096 ASCII bytes, decoded plaintext2048 bytes, lifetime15minutes from
+server issue time (no sliding renewal), page size1–50 fixed for continuation.
+Reject expired/future/unknown-version/unknown-key/malformed/oversize token as400
+CURSOR_INVALID; missing required configured protection/source is503, never an
+unsigned/base64 fallback. Authentication/resource authority always precede private
+cursor/source detail.
+
+Proposed encoding `NER1.kid.base64url(nonce || ciphertext || tag)` with canonical
+unpadded base64url, approved-registry kid1–16 ASCII alphanumerics,96-bit random
+nonce, AES-256-GCM128-bit tag, AAD UTF-8 encoding of `ARGOPOST:NER-V1:cursor:` concatenated with kid. Canonical binary
+plaintext binds fingerprint32bytes, Shipment16, graph digest32, size1byte,
+emittedCount unsigned32, last sourceEventId16 plus presence byte, issued/expires
+unsigned64, and vector count unsigned16 followed by sorted unique entries
+`(sourceKind1byte,aggregateUUID16,maxSequence unsigned64)`, maximum64. Only
+internal owning references occur inside authenticated **encrypted** payload;
+no operational sourceVersion/count is returned as a Customer field. Every
+encoding/width/range and duplicate entry is validated before allocation/query.
+
+**Key decision is not approved or provisioned:** propose a dedicated cursor-only
+32-byte server key, purpose-separated from IAM/CSRF/receipt/mail keys; current and
+previous kid accepted only during remaining15minute token lifetime, retired kid
+rejected. No client/derived public key or nonce reuse. Exact owning key registry,
+provisioning/rotation/retention authority and independent cryptographic review
+must be recorded under NER-SEC-CURSOR-01; no new provider/secret/storage policy is
+selected or reused without approval. Algorithm text is a review candidate, not
+activation. D02/D03 runtime stays blocked until this exact decision is approved.
+
+### 4.4 Immutable facility history policy (NER-C03)
+
+Proposed **NER-FAC-HISTORY-01: CURRENT_READER_PARITY**, awaiting Nam's affected-owner
+decision. Event history reuses current `businessSelf` authority semantics, not
+an additional ACTIVE-facility shipping-creation gate:
+
+| Case | Proposed read disposition |
+|---|---|
+| Current admitted Personal owner | Existing current owner/admission checks |
+| Business valid current Org/member + draft.read at immutable facility | Allow authorized immutable history even if that facility is now inactive; no new shipment/action authority |
+| Null facility | Require current Org-wide draft.read; a facility grant cannot widen |
+| Current scope no longer permits that Shipment/facility or foreign Org |404 RESOURCE_NOT_FOUND, no existence/count leak |
+| Sender account/session/member or Organization context suspended/ineligible | Existing owning admission denies401 SESSION_INVALID or403 AUTHORITY_REQUIRED as applicable; history is not a bypass |
+| Source cannot establish current authority/facility binding/history |503 SOURCE_UNAVAILABLE, not empty events or inferred access |
+
+The suspended-context classification must be mapped to the actual owning adapter
+under review, not inferred from a stored Shipment creator or a UI flag. A future
+ACTIVE-only-history rule would be an explicit additional policy amendment, not
+byte-for-byte existing S1 reuse. Existing S1 reads are unchanged by this proposal.
 
 ## 5. Review decisions and tests
 
 | ID | Required decision / owner | Status |
 |---|---|---|
-| NER-D01 | Nam: Personal/Business issuer and exact current read-permission reuse | PENDING_NAM_REVIEW |
-| NER-D02 | Nam/Hoàng + independent security reviewer: genuine permit/source/lifetime/current validation | PENDING |
-| NER-D03 | Hoàng source/Nam consumer: envelope/types/privacy/order/cursor/dedup | PENDING |
+| NER-D01 | Nam: bounded current Personal/Business permission reuse | APPROVED_BOUNDED_REUSE_ONLY review6108611530; new issuer/history policy not approved |
+| NER-D02 | Nam/Hoàng + independent security reviewer: private issuer registry/lifetime/current validation, NER-SEC-CURSOR-01 | PENDING_INDEPENDENT_SECURITY; no key/provider/source assignment |
+| NER-D03 | Hoàng source/Nam consumer: reduced envelope, deterministic DAG pages/cursor bounds, NER-FAC-HISTORY-01 | REQUIREMENTS_ACCEPTED_IN_PRINCIPLE; C01…03 revision awaiting exact review |
 | NER-D04 | Approved SPM/TRH source/schema/guards; no private cross-read workaround | BLOCKED_SPEC012_SPEC013 |
 | NER-D05 | Sole writer per Orders/Dispatch/Workflow/client path + different reviewer | UNASSIGNED; Hoàng authors docs only |
 
