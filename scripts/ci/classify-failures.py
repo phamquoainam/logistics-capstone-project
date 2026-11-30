@@ -92,7 +92,7 @@ def _customer_station_line(errors):
                 location = location.rsplit('(', 1)[1][:-1]
             match = re.fullmatch(r'(?:[^\r\n]*[/\\])?([^/\\:]+\.tsx?):([0-9]{1,4}):([0-9]{1,4})', location)
             if match is None:
-                if '.ts:' in location or '.tsx:' in location:
+                if re.search(r'\.tsx?\b', location):
                     return None
                 continue
             filename, line, column = match.groups()
