@@ -1,5 +1,147 @@
 # Hoàng V1-B — T2 execution checkpoint — 30/11/2026
 
+## Latest fast-track observation — 30/11/2026, T2, after 20:58 ICT
+
+This section supersedes **current-state** statements in the historical checkpoint
+below; historical sources, failures, tests and delivery dates remain attributed
+to their original revisions. The latest Owner direction prioritizes approved
+S2/S3 full-stack increments; S1 formal G7 is **not** their prerequisite.
+
+**Observed source/authority:** clean root develop
+`4288abcadf60a6cb7ffdf78d97e4aef68e31e3bd` contains merged PR61. PR62 now has exact
+`4480ec7b9d8530b63b687c56e80b04a2e67bf942`; PR63 merged into that PR62 branch,
+**not develop**. Hoàng's [current combined-head source approval6112783625](https://github.com/phamquoainam/logistics-capstone-project/pull/62#pullrequestreview-6112783625)
+is source review only. Nam remains writer of the approved Customer/Facilities/
+S003 changes; the [effective Facilities L2 ACK7276508534](https://github.com/phamquoainam/logistics-capstone-project/pull/62#issuecomment-7276508534)
+and bounded V2/V3 amendments do not authorize Network runtime or shared infra.
+No new runtime/migration lock is acquired by this checkpoint.
+
+**Network G0:** PR60 contract candidate
+`2d84e0ec1b69f8f3daf7bb9234f28c9b65198423` still has no effective Spec012/SPM or
+Spec013/TRH technical approval. Checkpoint-only publication95b9 did not change
+its SPM/TRH/NER contract blobs. [Nam review6112879876](https://github.com/phamquoainam/logistics-capstone-project/pull/60#pullrequestreview-6112879876)
+ACKs the functional Inventory split and actual NER source-mapping/parity subset,
+but explicitly leaves capability/security/runtime approval blocked. NER-D01 has bounded reuse approval; D02 independent
+security/issuer/key lifecycle, D03 final adapter/limits, D04 genuine producers and
+D05 per-path writer/reviewer remain incomplete. An authorized independent L3
+approver has not been identified in the checked decisions. No SPM/TRH API, ACL,
+schema or physical producer is activated by the proposal or this checkpoint.
+
+| Task ID | Current implementation/UI/API/PG18 disposition | Missing acceptance gate |
+|---|---|---|
+| B-S2-01 | Existing S1 custody reused as design source; new Inventory list/detail vertical NOT_IMPLEMENTED | Approved Inventory reader/capability/policy and per-path assignment |
+| B-S2-02 | Sorting runtime/UI NOT_IMPLEMENTED | Approved route policy/rule provenance, authority and immutable decisions |
+| B-S2-03 | Manifest Draft runtime/UI NOT_IMPLEMENTED | Approved schema/port/exact-set/reservation contract and actual Inventory/sort |
+| B-S2-04 | Seal/concurrency runtime NOT_IMPLEMENTED | Approved immutable Seal, idempotency, ordered locks and PG18 race/rollback |
+| B-S2-05 | Existing Station Intake UI is not Inventory/Sorting/Manifest UI | Functional approved Ops vertical, states, accessibility and reload |
+| B-S2-06 | New S2 PG18/security/UI acceptance NOT_RUN | Implemented approved S2 plus genuine Personal/Business negative evidence |
+| B-S3-01 | Handover runtime/UI NOT_IMPLEMENTED | Effective TRH, genuine sealed SPM set and authorized transport proof source |
+| B-S3-02 | New IN_TRANSIT producer NOT_IMPLEMENTED | Real atomic sender-to-transport custody handover; Seal is insufficient |
+| B-S3-03 | Hub scan/reconciliation runtime/UI NOT_IMPLEMENTED | Approved receiving/discrepancy contract and expected versus actual scans |
+| B-S3-04 | Hub receive/custody runtime NOT_IMPLEMENTED | Authorized receiver, genuine transport holder, actual per-Parcel receipt |
+| B-S3-05 | Destination eligibility/event runtime NOT_IMPLEMENTED | Actual valid Hub custody and approved downstream eligibility contract |
+| B-S3-06 | New S3 PG18/security/E2E acceptance NOT_RUN | Genuine transfer/receive, concurrency/replay/partial/discrepancy/rollback |
+
+All twelve tasks remain **BLOCKED_APPROVAL** for runtime; no full Task/DoD box is
+checked. For both slices: G0 BLOCKED; G1–G4 NOT_RUN; G5 BLOCKED; G6 NOT_RUN;
+G7 BLOCKED. No new S2/S3 test or source-only claim replaces physical E2E.
+
+**Decision delivery:** [fast-track request7279554401](https://github.com/phamquoainam/logistics-capstone-project/pull/60#issuecomment-7279554401)
+was actually sent to Nam and Triết, with four exact decision records:
+`CR-SPM-INVENTORY-FIRST-20261130`, `CR-SPM-SORT-MANIFEST-20261130`,
+`CR-TRH-PROOF-SOURCE-20261130`, and `CR-NER-SEC-SOURCE-20261130`.
+The first now has Nam's functional split ACK; it does not silently approve
+runtime or amend security requirements. [Exact proposed path allowlist7279778777](https://github.com/phamquoainam/logistics-capstone-project/pull/60#issuecomment-7279778777)
+was sent after that disposition. Hoàng is the proposed Network writer; affected public reader,
+Workflow/nav/migration and independent security assignments still require actual
+agreement. Nam reviews affected Orders/Customer semantics; Triết reviews affected
+Dispatch/Courier boundary. Transport identity/leg/proof source remains missing.
+The current user has been asked to identify the authorized independent security
+reviewer or existing decision reference; no answer or approval is inferred.
+
+**S1 evidence, kept separate:** Hoàng independently executed dedicated Personal
+and Business UI→HTTPS→PG18 run `6524e117a47b494982b8e4f82aceb885` on exact4480:
+Maven0, 2/2 PASS, unchanged source, own resources stopped. Same-Personal before/
+after custody/receipt/audit/tracking/UNPAID, protocol and two-barcode PDF were
+verified; [sanitized handback7278815374](https://github.com/phamquoainam/logistics-capstone-project/pull/63#issuecomment-7278815374)
+has actual [Nam ACK_ACCEPTED7279661056](https://github.com/phamquoainam/logistics-capstone-project/pull/63#issuecomment-7279661056),
+bounded to source/contract and sanitized trace consistency after15 executed
+receiver checks plus compatible own dedicated evidence. Business screenshots capture receipt read
+in flight and are not claimed as settled receipt-UI screenshots. Nam's
+[terminal handoff7279417296](https://github.com/phamquoainam/logistics-capstone-project/pull/63#issuecomment-7279417296)
+reports a0938fa0 Maven/JUnit1/1 and browser20/20 PASS on4480 with all strict
+post-browser guards. His [immutable publication b565bf9019806171f8475eb4badd649ea6d9313b](https://github.com/phamquoainam/logistics-capstone-project/blob/b565bf9019806171f8475eb4badd649ea6d9313b/docs/implementation/v1-team/evidence/nam-s1-facility-recovery-20261130.json)
+was actually read; Hoàng executed16/16 read-only source/manifest/result binding
+checks PASS and sent [verified receipt7279734664](https://github.com/phamquoainam/logistics-capstone-project/pull/63#issuecomment-7279734664).
+This does not claim access to Nam's private PDFs/DB or another browser rerun. His
+whole-Customer legacy Staff path is not relabelled dedicated Ops. Hoàng's d26
+global-timeout/14 completed PASS and older hosted94aa negatives remain retained.
+
+**CI, not whole-S1 PASS:** current4480 validation backend run46423454025 has
+Architecture/H2 SUCCESS and PG18 job141864261669 **CANCELLED at45minutes**. Its
+artifact15384447984 digest was verified:
+`883615bda5491b59f6b35da638f782b512648e8541c5279958e74590987b446a`.
+Only actual4480 Customer browser20/20 CLEANUP/PASS is present; no full summary or
+tests.xml. Normal PR62 backend46425692587 also has Architecture/H2 SUCCESS and
+PG18 job141871927803 **CANCELLED at45minutes**. Artifact15385381894 digest verified:
+`4bf8573faef4d77b18dfa9acf12b56347b6538ec5082f2b169165dee7bd2f337`.
+Its20/20 browser PASS retains actual GitHub merge SHA
+`b1ca672b2a578294803190c018e18062e28e3b2b`; independently read commit objects prove
+parents4288/4480 and full tree `f15b22219e6965e55c8c32d02081e2cdb2752909`
+identical to4480. Again no summary/tests.xml/full-suite receipt. Empty finite
+failure-classifier results are not proof that no failure occurred. [Actual terminal handback7280639723](https://github.com/phamquoainam/logistics-capstone-project/pull/62#issuecomment-7280639723)
+was sent; no unchanged retry, timeout increase or protection override.
+
+Portable run46423459037
+attempt1 plus one bounded recovery both FAIL before cold-start/browser: Ubuntu
+HTTP repositories unreachable, apt cannot locate postgresql-client, exit100.
+Normal4480 Portable46425692549 is also FAILURE; Nam independently checked its own
+same HTTP80 dependency mechanism. No browser acceptance occurred in those jobs.
+
+**Approved bounded infrastructure correction, separate from Network:**
+[L2 ACK7279631440](https://github.com/phamquoainam/logistics-capstone-project/pull/62#issuecomment-7279631440)
+assigns Nam writer / Hoàng independent reviewer for ONLY
+`infra/local/Dockerfile.backend`, two anchored official Ubuntu URI substitutions
+HTTP→verified HTTPS. Nam published draftPR64 exact
+`59ebebbf1535a4e423432693050f22625563528c`; Hoàng independently verified complete
+file equality except that prefix and one-commit parent4480, then issued
+[source APPROVE6112947180](https://github.com/phamquoainam/logistics-capstone-project/pull/64#pullrequestreview-6112947180).
+Pinned image, packages, trust, UID/runtime and CI settings are unchanged.
+Nam's local180s package-probe timeout remains negative. Hosted Portable
+[run46428177033](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46428177033)
+on59eb **SUCCESS** was independently artifact-verified:15382783107,
+SHA256 `15a92ae03b9b5b75914e54f90ef48b5b219df82b8a1e93c03bf79952b226d6a5`.
+Cold/restart health, PG18 version180006,48migrations/0failures, source checks,
+unchanged database/migrations/environment receipts/audit, no automatic accounts
+and real HTTPS/SMTP/security browser PASS; job cleanup SUCCESS.
+[Evidence handback7280075843](https://github.com/phamquoainam/logistics-capstone-project/pull/64#issuecomment-7280075843)
+was sent immediately. A7second dispatch race cancelled Hoàng's earlier46428156921
+through existing concurrency; no manual cancel or further duplicate dispatch.
+This is Portable baseline acceptance, not Station/Network E2E. PR64 remains
+draft/unmerged into PR62 at the latest source observation; develop remains4288.
+New combined-head required checks/review/protection still precede develop merge.
+
+**Next independent source request:** [CR-CI-PG18-FINITE-PROGRESS-20261130 /7280305740](https://github.com/phamquoainam/logistics-capstone-project/pull/62#issuecomment-7280305740)
+requests Hoàng writer / Nam reviewer for ONLY `scripts/ci/classify-failures.py`
+and `scripts/ci/test_classify_failures.py`: bounded read-only finite known-suite
+progress from existing private Maven log, without raw/private output or changes
+to acceptance inventory, Workflow, Maven invocation, timeouts, retries or guards.
+It is **PENDING_L2; no tracked CI source changed**. Public logs cannot show the
+last running suite because existing runner redirects Maven output privately;
+the timeout root cause remains unknown. No diagnostic run is launched without
+effective assignment and coordinated exact source.
+
+**Next:** review actual G0 decisions immediately; start B-S2-01/05/06 Inventory
+UI→HTTPS→PG18→reload only after its effective bounded contract and authority,
+then sort/Draft/Seal and genuine B2A producer handoff. Prepare/review TRH in
+parallel; physical S3 additionally requires genuine S2 Seal and transport source.
+Current scoped source/evidence/CI reviews and handoffs above are completed;
+next source work waits for its actual L2/L3 authority. No approved Network runtime increment was found to implement.
+S2 03/12, S3 04/12 and dependent S4 05/12 remain **AT_RISK**; dates and DoD are
+unchanged. Joint Personal/Business Network E2E is NOT_RUN.
+
+## Historical execution record — original source and receipts
+
 Execution date: **30/11/2026 / T2 / Asia/Ho_Chi_Minh**.
 Preflight/toolchain+units 11:43–11:46 ICT; S1 runtime evidence 11:49–11:58;
 S1 delivery **12:00:33 ICT**; Network review notice **12:01:53 ICT**.
