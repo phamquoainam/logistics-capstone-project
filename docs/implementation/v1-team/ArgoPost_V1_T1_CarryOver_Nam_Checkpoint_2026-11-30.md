@@ -103,3 +103,22 @@ This receipt changes documentation only; source under test is still79ffb7d.
 Next: obtain actual PR55 review, then integrate55/54 legally; retarget57 to actual
 develop and run its own required CI. Pickup/consumer/joint acceptance gates stay
 open. No Task/Spec/Slice DONE declaration.
+## Superseding independent integration result — 30/11/2026
+
+Original57 history remains recorded above. Independent candidate on actual
+developa9184ad contains no55 ancestry/source; original57 branch stays unchanged.
+One initial parentFAIL at unchanged Facilities/HANDOVER25s was diagnosed with
+private fixed substeps/timings only; optional diagnostic failure now preserves
+the original exception. All19cases/assertions/timeouts/security checks remain.
+
+Tested source2519472, run57c6121d7eae4a6eaa2d73e3f5c5acee:1/1JUnit and
+19/19browser PASS, zero fail/error/skip, source unchanged. Java final DB/Parcel/
+PDF mapping and original postconditions all reached. Typecheck/focusedlint PASS;
+unchanged backend2/2PASS reused. FacilitiesDONE23875ms under unchanged25000ms;
+historical failures/root-cause uncertainty retained, no whole-resource-suitePASS.
+
+G0 approved bounded Nam Business test scope; G1–G4 local acceptance PASS at this
+source; G5 integration/ownexactCI pending, G6 scoped negatives/replay/rollback
+PASS with stated reuse, G7 applicable acceptance pending. No Solo policy waiver,
+consumer ACK, Pickup contract, full Task/Slice or CI_PASS is invented.
+Independent integration PR must pass its own required checks before normal merge.

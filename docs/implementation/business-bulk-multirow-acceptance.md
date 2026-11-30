@@ -120,3 +120,43 @@ test/docs change-set, không trộn isolation patch vào review mới hoặc doc
 Không merge vào PR55. Sau PR55 legal merge, retarget develop, synchronize history
 non-force nếu cần và chạy exact-head required CI trước ready/merge. Workflow
 filters chỉ chạy develop PR/push; absence of checks trên draft base không là PASS.
+## Independent integration verification — 30/11/2026
+
+Latest Owner authorizes bounded Facilities diagnosis and completion of Bulk
+integration. Original57 and its b6-based evidence above remain unchanged.
+Independent branch `integrate/nam-bulk-independent` starts at actual develop
+`a9184adf1ecd367ebdf98687aa335ed1b2dde975`, cherry-picks only unique57 changes;
+no55 commit/source is in this ancestry. Java Customer Entry uses the separate
+S003 harness, not AdminCore's owned scheduler. Production/CI/contract source
+matches develop; no importer engine, policy, schema or permission change.
+
+Initial candidate1d88808 run9b0794d4e5cc472a8bbb1db5e1672381 FAILed at the
+unchanged Facilities/HANDOVER25s case:9browserPASS/1timeout/9skip, final Java
+postconditions NOT_REACHED. Both bulk PDFs existed; that was not acceptancePASS.
+
+Existing error evidence included a second timeout in diagnostic DOM access at
+the catch block. Minimal diagnostic change2519472 adds private finite substep
+labels plus elapsed milliseconds (max32records) and keeps the original exception
+if optional DOM diagnostics fail. No new HTTP request, upload, timeout, case,
+product assertion or production behavior is changed.
+
+New exact source `2519472f70533b9f80d3dc4a3914005b8b3ea5e2`:
+typecheck/focused ESLint PASS; source guards confirm19cases and original expect
+calls/timeouts unchanged. Focused command is the same Customer Entry runner
+recorded above; run `57c6121d7eae4a6eaa2d73e3f5c5acee` **1/1JUnit PASS,
+19/19browser PASS**, Maven0,0failure/error/skip, sourceUnchanged=true. All final
+Java Identity/Dispatch/Support postconditions and exact row/Parcel/PDF mapping
+were reached and PASS. Existing two backend replay/isolation/rollback cases have
+unchanged definitions/dependencies, so their actual2/2PASS evidence is reused.
+
+Safe Facilities timings: HANDOVER20499ms, PDF22929ms, reload23205ms, final
+DONE23875ms; original case timeout remains25000ms. This is near the existing
+budget. The new run did not reproduce the timeout; no runtime/performance fix or
+flaky classification is proved. Historical normal/controlled2CPU failures remain
+FAIL evidence, not erased by this PASS. Exact integration CI is still required.
+
+Publication uses an independent integration PR against develop. Existing57
+already contains55 ancestry; removing it from that same branch would require
+history rewrite or importing unreviewed55, so original57 is preserved as DRAFT.
+The independent branch is the tested path forward; no force-push or replacement
+of historical evidence. No Solo governance exception is used or assumed active.

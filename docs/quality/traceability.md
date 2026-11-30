@@ -3140,3 +3140,10 @@ review requested; absent develop-only checks are CI_NOT_RUN_DEPENDENCY.
 Controlled2CPU comparison reproduced the same unmodified Merchant Facilities
 25s timeout on baselineb6 and newsource; both resource runs remain FAIL, separate
 from the normal19/19browser PASS. Full new-revision CI remains unverified.
+Independent Bulk integration verified on developa9184ad without55 ancestry:
+source2519472, focusedrun57c6121d7eae4a6eaa2d73e3f5c5acee1/1JUnit and
+19/19browser PASS; all Java final mapping/Identity/Dispatch/Support checks reached.
+Private Facilities diagnostics preserve original failure and expose finite
+timings only; original timeout25000ms/cases/assertions/production unchanged.
+DONE23875ms does not prove historical timeout root cause or full resource-suite
+resolution. Separate integration PR/ownCI required; original57 history retained.
