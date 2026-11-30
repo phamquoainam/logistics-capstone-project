@@ -136,3 +136,18 @@ Nam scoped functional PR60 review6112879876 on2d84e0e accepts Inventory read-onl
 split and actual current-reader/error mapping intent; no L3 permission/issuer/key
 or SPM/TRH runtime activation. NER error normalization/final bounds/producers
 and per-path source assignment remain separately pending.
+
+### Closing observed state after independent infra review
+
+PR64 exact59ebebb independent source APPROVE6112947180 received. Surviving
+changed-source Compose46428177033 remains IN_PROGRESS; old4480 required PG18
+remains IN_PROGRESS, Architecture/H2SUCCESS and ComposeFAIL. PR62 still4480
+OPEN/BLOCKED; actualdevelop4288 verified directly. Do not publish the child into
+PR62 while doing so would interrupt existing4480 CI; no unchanged retry/dispatch.
+No new source edits are needed before these external results. Required new-head
+CI and exact combined review/protection remain mandatory after any integration.
+
+G0 existing approved scope PASS; G1/G2/G3/G4 scoped test evidence PASS, G5 bounded
+source/trace ACK accepted; G6 integrated/portable PARTIAL, G7PARTIAL. No whole-S1
+PASS or S2/S3 activation. Local network probe failure and independent global120s
+risk remain visible. Existing feature routes/menus are preserved.
