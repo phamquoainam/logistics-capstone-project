@@ -113,9 +113,19 @@ export function beginS1Evidence(audience: 'PERSONAL' | 'BUSINESS', directory: st
   }
   async function readbackFacts(actor: string, shipment: string) {
     await flush();
-    const entry = data.http.findLast(h => h.actor === actor && h.method === 'GET' && h.path.endsWith('/shipments/' + shipment + '/handling') && h.status === 200);
-    if (!entry?.facts || entry.facts.state !== 'AT_STATION' || !Array.isArray(entry.facts.events)) throw new Error('S1_ACTUAL_UI_HANDLING_RESPONSE_REQUIRED');
-    return { handlingState: entry.facts.state, trackingEventIds: entry.facts.events.map(e => (e as Facts).id) };
+    let handling: Facts | undefined;
+    for (const h of [...data.http].reverse()) {
+      if (h.actor !== actor || h.method !== 'GET' || h.status !== 200) continue;
+      if (h.path.endsWith('/shipments/' + shipment + '/handling')) handling = h.facts;
+      // Business detail currently consumes the canonical management-list projection,
+      // not the separate /handling endpoint. Match this journey's exact Shipment.
+      else if (/^\/api\/v1\/merchant-organizations\/[a-f0-9-]{36}\/shipments$/.test(h.path) && Array.isArray(h.facts?.items)) {
+        handling = h.facts.items.map(item => (item as Facts).handling as Facts).find(value => value?.shipmentId === shipment);
+      }
+      if (handling) break;
+    }
+    if (!handling || handling.shipmentId !== shipment || handling.state !== 'AT_STATION' || !Array.isArray(handling.events)) throw new Error('S1_ACTUAL_UI_HANDLING_RESPONSE_REQUIRED');
+    return { handlingState: handling.state, trackingEventIds: handling.events.map(e => (e as Facts).id) };
   }
   async function finish(page: Page) {
     if (!enabled) return;
