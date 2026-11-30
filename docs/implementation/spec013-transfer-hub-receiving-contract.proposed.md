@@ -223,26 +223,31 @@ implementation gate; proposing these names is not SQL review acceptance.
 ## 7. B2A-S2/S3 event consumer contract decision
 
 Proposed read-only `dispatch.api.NetworkExecutionFacts` owns scoped immutable
-operational events. Signature candidate:
+operational events. [NER-V1 / A-NET-EVENT-READ-01](network-customer-event-contract.proposed.md)
+now specifies the exact owner-scoped authorization candidate in response to Nam's
+concrete consumer finding. Signature candidate:
 
 ```java
-NetworkEventPage shipmentEvents(NetworkFactsAccess actor, UUID shipmentId,
+NetworkEventPage shipmentEvents(NetworkEventReadAuthorization.Permit permit,
                                String afterCursor, int size);
 ```
 
-Access must come from validated consumer context with current Shipment owner/
-Organization/facility/site scope and approved evidence permission; it cannot be
-constructed from body owner IDs. Exact trusted capability producer and receiver
-are **PENDING_NAM_REVIEW**, not an existing public port or new grants.
+Orders issues the permit inside its owning Personal/Business callback; Dispatch
+asks the approved issuer to validate current instance/source/owner/grants before
+and after the read. Arbitrary caller-constructed fields/interfaces cannot grant
+access. Exact issuer and permission reuse remain **PENDING_NAM_REVIEW**, not an
+existing public port or new grants.
 
-Proposed event DTO `{eventId,contractVersion,shipmentId,parcelIds,type,occurredAt,
-sourceKind,sourceId,sourceVersion,sourceSequence,previousMovementRefs,siteId}`.
+Proposed NER-V1 page declares contractVersion; event projection fields are
+`{sourceEventId,shipmentId,parcelIds,type,occurredAt,sourceKind,sourceId,
+sourceVersion,sourceSequence,previousMovementRefs,siteId}`.
 No customer contacts, tariffs/payment state, arbitrary proof URLs or actor PII.
 SPM events expose preparation only; TRH events expose actual handover/receipt only.
 Per-source sequence and per-Parcel movement link are explicit; do not invent a
 global timestamp order across Manifest/transfer/Shipment. Opaque scoped cursor
 binds owner/resource/query and an upper event watermark for consistent paging.
-Event IDs immutable; consumer inbox/dedup by ID; repeats have no business effect.
+Source event IDs immutable; mixed-source projection dedup uses
+`(sourceEventId,shipmentId)`; repeats have no business effect.
 No missing-source event or mutable Booking-state rewrite as a tracking shortcut.
 
 Read unavailable→503, foreign resource→404, revoked authority→denial before

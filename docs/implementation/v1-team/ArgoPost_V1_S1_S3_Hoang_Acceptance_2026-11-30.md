@@ -18,7 +18,7 @@ its preparation-time ACK_PENDING/CI_PENDING history. No historical PASS is backd
 | G3/G4 | PASS scoped actual PERSONAL and BUSINESS two-Parcel Web→HTTPS→owned PG18→Customer/Business AT_STATION; separate genuine OPS actors |
 | G5 | **S1_G5_HANDOFF_PASS**: actual Hoàng A2B ACK and Nam B2A receiver ACK |
 | G6 | **S1_G6_JOINT_E2E_PASS**: Nam independent review corroborates Hoàng fresh runs with compatible exact-source evidence; no new live co-run claimed |
-| G7 | **PARTIAL/BLOCKED**: Nam + Hoàng scoped signatures present, legitimate Triết same-integrated-revision decision missing; integrated CI recorded separately below |
+| G7 | **PARTIAL under current formal rule**: Nam + Hoàng scoped signatures present; S1-only governance amendment PROPOSED/NOT_EFFECTIVE; integrated CI recorded separately below |
 
 - [Hoàng A2B ACK and B2A delivery7269273762](https://github.com/phamquoainam/logistics-capstone-project/pull/54#issuecomment-7269273762).
 - [Nam receiver ACK7270619763](https://github.com/phamquoainam/logistics-capstone-project/pull/59#issuecomment-7270619763).
@@ -77,7 +77,7 @@ done; S2 UI/test/gap/disposition is done; S3 exact review candidate now complete
 review. No concrete S1 consumer mismatch or approved new runtime change is open.
 Do not rerun unchanged S1 tests or implement an unapproved substitute feature.
 
-Remaining external decisions: Triết applicable S1 G7; Spec012/013 exact approved
+Remaining external decisions: valid formal S1 G7 disposition; Spec012/013 exact approved
 scope and independent security/technical review; assigned sole writer/reviewer for
 any shared Workflow/Orders/Identity/ACL/migration change. These are not granted by
 Nam's S1 ACK or by a successful documentation CI/merge. No third-party decision
@@ -85,3 +85,23 @@ is fabricated. No Courier/POD/Pickup/Admin expansion is opened by this continuat
 
 **Goal remains ACTIVE / NOT COMPLETE**. S1 final acceptance is still PARTIAL_G7;
 S2/S3 BLOCKED_CONTRACT. Original S2 03/12 and S3 04/12 target dates are unchanged.
+
+## Subsequent Nam disposition / concrete consumer finding
+
+[Nam7271443756](https://github.com/phamquoainam/logistics-capstone-project/pull/59#issuecomment-7271443756)
+confirms S1 technical acceptance PASS by Nam+Hoàng and A-S2-01_INPUT_READY /
+EXISTING_CONTRACT_REUSE_CONFIRMED; no additional Orders edit lock. Existing valid
+booked-Station cargo contract is reused, not extended to Inventory/Hub permission.
+Nam withdraws the active request for additional Triết S1 work at this stage;
+this receipt does not send a duplicate request. Formal three-Co-Owner G7 remains
+PARTIAL because S1-only amendment is PROPOSED/NOT_EFFECTIVE. Technical signatures
+are not governance votes. S1 release G7 is not the blocker for authorized S2/S3;
+their missing own contract/policy/source authority is.
+
+Finding **A-NET-EVENT-READ-01** is addressed by the concrete
+[NER-V1 owner-scoped event-reader candidate](../network-customer-event-contract.proposed.md):
+Orders-issued current Personal/Business permit, Dispatch public facts, exact HTTP/
+envelope/privacy/causal-order/cursor/dedup/denial and affected-owner decisions.
+It replaces the vague NetworkFactsAccess placeholder without implementing or
+claiming approval for a new Orders port. Nam technical/consumer review remains
+PENDING. New source/runtime tests are NOT_RUN; no fake upstream event is created.
