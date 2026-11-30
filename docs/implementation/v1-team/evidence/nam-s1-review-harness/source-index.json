@@ -1,0 +1,52 @@
+{
+  "format": "NAM_S1_EXISTING_HARNESS_REVIEW_SNAPSHOT_1",
+  "businessRun": "6fcb43f3-9689-4b1f-87e4-30d6ae4d322e",
+  "businessRuntimeSource": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+  "businessBrowserHarnessSource": "7f8a302647392103aaa201f183e83168da12ab65",
+  "personalRun": "425ae11d-e6d3-4cfd-bb8c-03d0ac252521",
+  "personalCustomerSource": "6b07a595859b1a8ab8525245ebdbdf3dce6e4e2c",
+  "files": [
+    {
+      "file": "run-real-e2e.py",
+      "sha256": "d2721669cee309cf88c70f35f7532a26d175091456f3adc8c790a1f154abdce0",
+      "kind": "REVIEW_SOURCE_SNAPSHOT_NOT_AUTOMATIC_EXECUTION"
+    },
+    {
+      "file": "run-selected.ps1",
+      "sha256": "7b0eb67a4158b8b53877ef7c05c1eed6df907e72482d23d5d3df2a7c89765927",
+      "kind": "REVIEW_SOURCE_SNAPSHOT_NOT_AUTOMATIC_EXECUTION"
+    },
+    {
+      "file": "observe-owned-browser-db.py",
+      "sha256": "271d10390136a519e178fabf703ca27c18ba3d4c945671a86270c9c9a23a8d00",
+      "kind": "REVIEW_SOURCE_SNAPSHOT_NOT_AUTOMATIC_EXECUTION"
+    },
+    {
+      "file": "browser-db-observer.sql",
+      "sha256": "4f25715ea18d510c902d7caa392fdb508e0c53db30da8b2e89f664b56cda2d17",
+      "kind": "REVIEW_SOURCE_SNAPSHOT_NOT_AUTOMATIC_EXECUTION"
+    },
+    {
+      "file": "S1LabelProof.java",
+      "sha256": "61aa56b2fbb03d62dfcc5222220e204d98c400eb84f04904912a20819d03be43",
+      "kind": "REVIEW_SOURCE_SNAPSHOT_NOT_AUTOMATIC_EXECUTION"
+    },
+    {
+      "file": "test_observer_checkpoints.py",
+      "sha256": "917a6a34dd196312926d9447f431cc4207cb9c4fd256246fa59f398b8c373091",
+      "kind": "REVIEW_SOURCE_SNAPSHOT_NOT_AUTOMATIC_EXECUTION"
+    },
+    {
+      "file": "run-personal-ux.py",
+      "sha256": "3094420f4ffb98346494fd9a654e74b135d0a9a04437700c256f0f1975b762a5",
+      "kind": "REVIEW_SOURCE_SNAPSHOT_NOT_AUTOMATIC_EXECUTION"
+    },
+    {
+      "file": "collect-personal-proof.py",
+      "sha256": "ef4118d0743b9fe09e9aa8e96e8b0f5b6af93dc701d9f804b4f2972680425ed6",
+      "kind": "REVIEW_SOURCE_SNAPSHOT_NOT_AUTOMATIC_EXECUTION"
+    }
+  ],
+  "scope": "Exact previously local controller/observer/validator bytes made accessible for review; no retroactive technical approval, no private artifacts",
+  "historicalPersonalControllerHashAtRunStart": "NOT_RECORDED_SEPARATELY; source snapshot published now, not represented as a pre-existing signed hash"
+}
