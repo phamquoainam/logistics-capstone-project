@@ -2,8 +2,9 @@
 
 ## Current S1 recovery register - 30/11/2026 (historical entries retained below)
 
-Verified candidate59ebebb; actual develop4288abc, PR62 remote4480ec7 remains
-OPEN/BLOCKED. PR64 is stacked on PR62, not a standalone one-file develop PR.
+Published candidate/actual PR62 HEAD59ebebb; actual develop4288abc remains.
+PR62 OPEN/BLOCKED. PR64 MERGED into PR62 feature branch at14:25:10Z,
+source59ebebb; this is not a develop merge or standalone infra release.
 Its only delta against4480 is the reviewed Dockerfile transport correction.
 Hosted Portable46428177033/artifact15382783107 digest15a92ae0 verified PASS:
 cold/start/restart/HTTPS; no Station/whole-S1 acceptance inferred.
@@ -37,8 +38,10 @@ old4480 check terminal. This publishes the independently reviewed/hosted-validat
 correction for its mandatory new-head required CI; no manual full-suite rerun.
 Diagnostics handback was not yet available: ACK7281200834 assigns only classifier
 + classifier tests to Hoang, Nam reviewer; no concurrent Nam edit or guard change.
-Final new-head review/CI and actual develop merge remain mandatory. GitHub merge
-state is verified separately; source push is not final develop integration.
+Normal new-head Backend workflow46438988904 is IN_PROGRESS on59eb. A final
+pre-dispatch check found that existing run, so Nam did NOT manually dispatch an
+extra Backend/full-suite/Compose job. Formal combined-head re-review requested
+once; current required checks and actual develop merge remain mandatory.
 
 Latest local proof: recovery-verified-evidence.json under the existing ignored
 Nam s1-final-closure evidence directory; published matching sanitized evidence
