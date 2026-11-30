@@ -1,5 +1,31 @@
 # ARGOPOST V1 — LỊCH ĐIỀU PHỐI CHUNG 29/11–07/12/2026
 
+> **Workflow transition:** Sau activation tại mục 1 của
+> [Student Lean Workflow](ArgoPost_V1_Student_Lean_Workflow.md), file này là bảng
+> tiến độ duy nhất; dùng TODO/IN_PROGRESS/TESTING/DONE/BLOCKED. Các yêu cầu thủ tục
+> về writer/reviewer/approval/G7/chữ ký ở phần lịch/playbook cũ được supersede.
+> Giữ Task IDs, functional scope, forecast và mọi tiêu chí kỹ thuật/nghiệp vụ.
+
+## Tiến độ thực tế — 01/12/2026
+
+Không tự công nhận activation hoặc DONE từ bảng này. Các evidence cũ vẫn giữ ở
+PR/CI/checkpoint lịch sử; không tạo thêm progress/approval package.
+
+| Phạm vi | Trạng thái | Evidence / dependency thực tế | Việc tiếp theo |
+|---|---|---|---|
+| Chuyển workflow chung | IN_PROGRESS | Amendment đang chờ xác nhận chung một lần và merge hợp lệ | Nam/Hoàng/Triết xác nhận cùng PR; không yêu cầu mỗi task ký lại |
+| S1 — Task IDs trong ba Member assignments | TESTING | developD552 đã merge; premerge equal-tree1444PASS/5allowed giữ lịch sử; postmerge46462516450 CANCELLED45min, CustomerStation14PASS/1FAIL/5SKIP, inner assertion chưa có | Thu finite Station diagnostic theo request7286414939; sửa theo causal evidence, không rerun mù |
+| S2 — 10 mandatory tasks | IN_PROGRESS | Inventory-first5de7dca/blob2b7b1e3 đã bounded consumer review6117080069; producer/API/DB/Ops UI chưa có; CI46470121140 bootstrap DOWNLOAD_FAILED | Sau transition, Hoàng triển khai Inventory-first theo contract; Nam consume source thật khi có; chốt phần business/source còn thiếu đúng nội dung |
+| S3 — 10 mandatory tasks | BLOCKED | Chưa có genuine sealed S2 source/transport source-proof và producer events | Hoàng xác định owning transport source/proof; Nam chuẩn bị consumer theo shared contract, không tạo milestone giả |
+
+S1 G7 cũ chưa có đủ chữ ký; sau activation chỉ supersede yêu cầu thủ tục, không
+ghi historical G7 PASS. Postmerge CI/test failure vẫn là lỗi thật cần xử lý.
+Hai targeted Customer investigations dd8a8e7b/f9ea525e FAIL trước Station (Facilities
+25s, OrgSupport existing45s); không chứng minh causal Station defect. Reporting
+evidence3b05c18 không phải runtime SHA. Chưa có S2/S3 full acceptance mới.
+
+Phần dưới giữ lịch/nhận định ban đầu để truy xuất, không thay actual status ở trên.
+
 > **Version:** `TEAM-CALENDAR-v1.6 — 29NOV–07DEC-2026` · ngày lập 29/11/2026.  
 > **Active timeline:** 29/11–07/12 (9 ngày lịch; Việt Nam; **không đặt giờ cố định**).  
 > **3 Co-Owners ngang quyền:** **Nam** (Customer/Commercial, V1-A), **Hoàng** (Network/Custody, V1-B), **Triết** (Dispatch/Courier, V1-C).  

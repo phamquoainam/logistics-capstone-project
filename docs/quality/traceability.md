@@ -3251,3 +3251,13 @@ producer6c364be8manifest bindings, notnewNamrun/producerPDFdownload. Existing
 Ordersreaderreused; SPM/TRH/NER remainproposed/D02-D05blocked. No fabricated
 Networkevents/Hubarrival/consumerimplementation. S1PARTIAL,G7PARTIAL,S2/S3
 BLOCKED_APPROVAL. [Actual execution report](../implementation/v1-team/ArgoPost_V1_Emergency_S1_S3_Nam_2026-11-30.md).
+
+### Student development workflow transition - 2026-12-01
+
+One proposed [Student Lean Workflow](../implementation/v1-team/ArgoPost_V1_Student_Lean_Workflow.md)
+replaces administrative per-task approval/reviewer/writer/G7 chains only after
+one valid joint confirmation and normal merge. Canonical Task IDs, domain split,
+runtime security/SoD, DB invariants, required CI and genuine E2E acceptance remain.
+No runtime, policy activation, signature, completed task or repository setting
+change is claimed by this docs-only proposal. Existing Team Calendar is the one
+progress board; historical PASS/FAIL/signoffs remain intact.
