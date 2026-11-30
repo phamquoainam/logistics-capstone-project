@@ -381,7 +381,7 @@
       "headSha": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
       "backendRun": 46368591165,
       "composeRun": 46368591243,
-      "observation": "single current-task read",
+      "observation": "Initial and closing decision snapshots; same result; no continuous polling",
       "checks": [
         {
           "name": "Portable Compose PostgreSQL 18 HTTPS",
@@ -473,8 +473,27 @@
         "needed": "Exact approved owner-safe event publication contract, version/order/replay/provenance/denial semantics and real producer source/evidence",
         "noSpeculativeWiring": true
       },
-      "nextNam": "Deliver bounded existing Orders input/consumer-contract disposition; review exact A-owned delta, then implement Tracking after accepted owner-safe event reader",
+      "nextNam": "Orders input/consumer-contract disposition DELIVERED; next review exact A-owned reader/authorization delta, then implement Tracking after accepted owner-safe event contract/source",
       "nextHoang": "Resolve bounded SPM/Spec013 contract/consumer-reader gap and required policy/security/writer-reviewer gates; after G0 implement B-S2-01/05 Inventory+Ops, then Sorting/Manifest and Transfer/Hub"
+    },
+    "scopedCoordinationDelivery": {
+      "retiredPriorS1Request": {
+        "id": 7270984737,
+        "url": "https://github.com/phamquoainam/logistics-capstone-project/pull/59#issuecomment-7270984737",
+        "author": "phamquoainam",
+        "updatedAt": "2026-11-30T07:10:49Z",
+        "readBackExact": true,
+        "historyPreserved": true,
+        "noActiveTrietS1Assignment": true
+      },
+      "hoangOrdersTrackingDisposition": {
+        "id": 7271443756,
+        "url": "https://github.com/phamquoainam/logistics-capstone-project/pull/59#issuecomment-7271443756",
+        "author": "phamquoainam",
+        "deliveredAt": "2026-11-30T07:10:50Z",
+        "readBackExact": true,
+        "status": "DELIVERED; no consumer ACK or new approval inferred"
+      }
     }
   },
   "actualIntegratedDevelop": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d"

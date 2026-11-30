@@ -23,13 +23,14 @@ shared-governance decision or verified delegated amendment authority, not conver
 of technical signatures into governance votes. No S1 task is requested from Triết
 to obtain this decision now; formal acceptance remains partial while inactive.
 
-### Current CI — observed once on integrated8db9c62
+### Current CI — integrated8db9c62 decision snapshots
 
 Automatic postmerge Architecture/H2 SUCCESS (Backend46368591165), Compose
 SUCCESS (46368591243), PostgreSQL18 IN_PROGRESS
 ([job141679943023](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46368591165/job/141679943023)).
 Exact premerge7c6f74e all-four SUCCESS remains valid evidence, kept distinct
-from unfinished postmerge PG18. No polling, manual retry or full-suite rerun.
+from unfinished postmerge PG18. Initial and closing decision snapshots agree;
+no continuous polling, manual retry or full-suite rerun.
 
 ### A-S2-01 — Nam's executable existing-contract disposition
 
@@ -73,8 +74,14 @@ No Customer→OPS-token reuse, private Dispatch SQL or fake lifecycle projection
 | A-S2-02 Customer Sorting/Manifest reader | BLOCKED_CONTRACT — concrete A-NET-EVENT-READ-01 above |
 | A-S3-01 Transfer/Hub reader and actual sealed/transfer facts | Spec013 BLOCKED_FOR_IMPLEMENTATION; genuine upstream source missing |
 
-**Nam next executable task:** deliver this bounded Orders-input/consumer-contract
-disposition to Hoàng and review the exact A-owned reader/authorization delta;
+**Actual delivery completed:** [Hoàng disposition7271443756](https://github.com/phamquoainam/logistics-capstone-project/pull/59#issuecomment-7271443756)
+was posted by Nam with direct Hoàng mention and read back byte-for-byte. The
+[previous FINAL request7270984737](https://github.com/phamquoainam/logistics-capstone-project/pull/59#issuecomment-7270984737)
+was updated/read back: no active S1 task for Triết, original evidence/history
+preserved. Publication/delivery is not inferred Hoàng ACK or governance approval.
+
+**Nam next executable task:** review the exact A-owned reader/authorization delta
+when Hoàng provides it; current Orders-input/consumer-contract disposition is delivered;
 after accepted event contract/source, implement A-S2-02/A-S3-01 owner-safe Tracking.
 **Hoàng next executable task:** resolve the bounded SPM/Spec013 contract and this
 consumer-reader gap, with required policy/security approval and exact writer/
