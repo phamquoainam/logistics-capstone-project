@@ -142,3 +142,56 @@ Repository publication makes these packets available; it does not prove either
 recipient has read them. Nam must forward the relevant section/link through the
 team's real channel, then record delivery and each level's actual ACK. No direct
 message was sent by Codex and no teammate ACK is recorded here.
+
+## 30/11 — S1–S3 current-source handoff update
+
+This annex adds new integrated evidence to the previously delivered packet;
+earlier preparation/delivery snapshots above remain historical. See the
+[current execution report](ArgoPost_V1_S1_S3_Nam_Execution_2026-11-30.md) and
+[sanitized evidence manifest](ArgoPost_V1_S1_S3_Nam_Evidence_2026-11-30.json).
+
+```text
+HANDOFF_ID: A2B-S1-BOOKED-CARGO
+FROM / TO: Nam V1-A / Hoang V1-B (@HiHonnn)
+TASK_IDS: A-S1-04 / A-S1-06 / A-S2-01
+SOURCE_SHA: a9184adf1ecd367ebdf98687aa335ed1b2dde975
+CONTRACT: BIA-V1 / application/vnd.argopost.station-cargo.v2+json
+PUBLIC_PORT: PilotHandling.CarrierCargo / carrierLookup / carrierAtStation
+LEVEL: SOURCE_TEST_VERIFIED; consumer integration NOT_ACKNOWLEDGED
+BACKEND_RUN: 46299695695; PG18 1444 PASS / 0 FAIL / 0 ERROR / 5 allowed skips
+COMPOSE_RUN: 46299695655 PASS
+OTHER_REQUIRED_CHECKS: Architecture + H2 PASS on same exact source
+BOOKING_IDS: not exported by sanitized artifact; none invented
+RECEIVER_ACK: ACK_PENDING
+B2A_S1_ACCEPTED_EVENT: NOT_RECEIVED
+DELIVERY: prepared material update for the existing PR54 coordination thread
+```
+
+Unchanged approved signatures:
+`CarrierCargo carrierLookup(CarrierAccess actor, String barcode)` and
+`CarrierCargo carrierAtStation(CarrierAccess actor, UUID shipment)`.
+Existing HTTP reads are `/api/v1/ops/sites/{siteId}/parcels/{barcode}` and
+`/api/v1/ops/sites/{siteId}/shipments/{id}` with the V2 Accept header.
+Server-created `CarrierAccess` rechecks current actor/site authority. Cargo binds
+Shipment ID/code, exact Parcel set, PERSONAL account or BUSINESS Org/facility,
+immutable Booking time, route/input/quote/total and handling. UNPAID remains a
+separate Finance obligation; it is not a new Cargo field or collected revenue.
+
+**Hoàng's concrete S1 response needed:** verify the two-Parcel Personal and
+Business public-reader/Station paths on the same integrated revision; return
+`ACK_ACCEPTED` or `REQUEST_CHANGES` with consumer SHA, contract version and real
+HTTPS/PG18 run IDs. Supply `B2A-S1-ACCEPTED-EVENT`: authorized Station actor/site,
+exact Parcel set, genuine receipt/custody/audit/event refs and read-back path.
+Use the approved safe channel for any private identifiers. Confirm current path
+locks before any shared edit. Producer CI does not stand in for this response.
+
+**Additional S2/S3 input request — `B2A-S2/S3-EVENTS`:** Hoàng to provide exact
+approved Spec012/013 scope/decision refs, public event-reader version/signature,
+owner/Org/site authorization, event ID/Parcel/Shipment binding, lifecycle/version,
+ordering/replay/error semantics and real source/test runs. These are requested
+contract topics, not newly approved fields or an executable DTO. Existing SPM-V1
+is still PROPOSED/BLOCKED_CONTRACT; no accepted Manifest/Transfer reader was found
+on current develop. Nam will wire Customer tracking only after this authority
+exists and verify immutable booked price/route across actual movement. Site/link
+configuration and Merchant handover PDFs cannot substitute for physical events
+or a Carrier Manifest. No Hoàng/Triết ACK or signoff is fabricated.

@@ -1,0 +1,244 @@
+{
+  "date": "2026-11-30",
+  "timezone": "Asia/Saigon",
+  "acceptanceSource": "a9184adf1ecd367ebdf98687aa335ed1b2dde975",
+  "backendRun": 46299695695,
+  "composeRun": 46299695655,
+  "summary": {
+    "mode": "postgres",
+    "status": "PASS",
+    "discovered": 1449,
+    "executed": 1444,
+    "passed": 1444,
+    "failure": 0,
+    "error": 0,
+    "skipped": 5,
+    "problems": []
+  },
+  "artifacts": [
+    {
+      "name": "summary.json",
+      "sha256": "6c845bc2f1b7e1d59306041f4632aca41cfc69cc088de49f8507e699ddc2da00"
+    },
+    {
+      "name": "tests.xml",
+      "sha256": "e024ec3c22b006a39b32057468ba2b680f960e190e8df8ce729bfcea57a0b265"
+    }
+  ],
+  "selectedTests": [
+    {
+      "suite": "com.elogistic.backend.demo.PostgresFoundationTests",
+      "test": "runtimeCannotDdlAssumeOwnerOrReadHistory",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/demo/PostgresFoundationTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.demo.PostgresTestcontainersTests",
+      "test": "coldStartAppliesV1AndV2",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/demo/PostgresTestcontainersTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.demo.PostgresTestcontainersTests",
+      "test": "schemasAndObjectsBelongToOwner",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/demo/PostgresTestcontainersTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.demo.PostgresTestcontainersTests",
+      "test": "runtimeCannotDdlAssumeOwnerOrReadHistory",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/demo/PostgresTestcontainersTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+      "test": "stationCustodyAuditReceiptAndTrackingFaultsRollBackAcceptanceEntirely",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityGrantApplicationTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+      "test": "stationForeignShipmentScansAndRevocationAfterLookupCannotBecomeCustody",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityGrantApplicationTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+      "test": "merchantR01SearchCommentsAndScope",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityGrantApplicationTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+      "test": "customerEntryBrowserUsesActualHttpsPostgresAndSmtp",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityGrantApplicationTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+      "test": "stationAuthorizedAllParcelAcceptancePersistsCustodyTrackingAndUnpaidAtomically",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityGrantApplicationTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+      "test": "biaRealHttpsCustomerApplicationToBusinessStation",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityGrantApplicationTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+      "test": "businessBookingConcurrencyAndMandatoryEvidenceRollbackAreAtomic",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityGrantApplicationTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+      "test": "nwsScopedIntakeReusesAtomicCustodyAndCurrentAuthority",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityGrantApplicationTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+      "test": "stationIncompleteForeignDuplicateScansMismatchAndStaleVersionCannotAccept",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityGrantApplicationTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+      "test": "businessBookingSerializesWithContractSuspension",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityGrantApplicationTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+      "test": "businessBookingPersistsSharedParcelsUnpaidSnapshotAndPrivateLabels",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityGrantApplicationTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+      "test": "stationSameKeyConcurrentAcceptanceReplaysAndDifferentBindingConflicts",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityGrantApplicationTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+      "test": "stationDisabledProductionModesAndRevokedIdentityCannotPerformAcceptance",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityGrantApplicationTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+      "test": "biaBusinessIntakeUsesCanonicalTimestampOwnershipAndAtomicPipeline",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityGrantApplicationTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+      "test": "stationInactiveCapabilityInjectedAuthorityAndRuntimePrivilegeExpansionAreDenied",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityGrantApplicationTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+      "test": "pilotQuoteUsesApprovedRoutesExactFeesAndImmutableFifteenMinuteSnapshot",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityGrantApplicationTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+      "test": "pilotStaleDraftRequiresNewQuoteAndBookedSnapshotsStayImmutable",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityGrantApplicationTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+      "test": "stationCustomerMissingRevokedWrongStationAndUnknownBarcodeAreDenied",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityGrantApplicationTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+      "test": "stationTwoStaffRaceHasOneAcceptanceAndEveryParcelEventExactlyOnce",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityGrantApplicationTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+      "test": "stationLabelsArePrivateStableMultiParcelPdfAndDraftsNeverGetLabels",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityGrantApplicationTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+      "test": "nwsRealHttpsBrowserAndPostgres",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityGrantApplicationTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityMigrationTests",
+      "test": "stationV21OwnerProvisioningIsExplicitAuditedAndNotRuntimeCallable",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityMigrationTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityMigrationTests",
+      "test": "stationV21DatabaseRejectsUnapprovedNetworkAndMutableAuthorityIdentity",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityMigrationTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityMigrationTests",
+      "test": "nwsForwardUpgradePreservesV43RowsChecksumsAndPrivateGuardBoundary",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityMigrationTests.java"
+    },
+    {
+      "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityMigrationTests",
+      "test": "stationV21UpgradePreservesV20SnapshotsAndSeedsNoStaffAuthority",
+      "result": "PASS",
+      "source": "../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityMigrationTests.java"
+    }
+  ],
+  "producerFingerprintComparison": {
+    "source": "a9184adf1ecd367ebdf98687aa335ed1b2dde975",
+    "acceptedBaseline": "bb007e76cd3e846f17da937aacf6fef03097ac0f",
+    "files": [
+      {
+        "path": "app/backend/src/main/java/com/elogistic/backend/orders/api/PilotHandling.java",
+        "sha256": "754730bdada4effcf9df37fa403551b98c7369786de6858a8a2aec4b42eadcde",
+        "matchesAcceptedS1Baseline": true
+      },
+      {
+        "path": "app/backend/src/main/java/com/elogistic/backend/orders/internal/infrastructure/JdbcPilotHandling.java",
+        "sha256": "d234eb151e539383c237a3dedb04796d2e365aad8f842b84b5a61469e3675c14",
+        "matchesAcceptedS1Baseline": true
+      },
+      {
+        "path": "app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/OperationalStationHttp.java",
+        "sha256": "deebbb5f55eee7fd47ef9f70c97e54e2bd389acbd58160d2804e58b86c5fbd51",
+        "matchesAcceptedS1Baseline": true
+      },
+      {
+        "path": "app/backend/src/main/resources/db/migration/V48__business_station_intake_ownership.sql",
+        "sha256": "be5fc80332e19aa89302e2548e8c7fc4402192da18f7f84e60889d81aea15321",
+        "matchesAcceptedS1Baseline": true
+      },
+      {
+        "path": "app/backend/src/main/resources/db/migration/V49__canonical_review_comment_table_owner.sql",
+        "sha256": "92976319fb025afb313d97373f83956488ea1c1957ca4f0c059dee27247a0316",
+        "matchesAcceptedS1Baseline": true
+      }
+    ]
+  },
+  "fingerprintEncoding": "canonical Git blob bytes; not Windows working-tree line endings",
+  "consumerAck": "ACK_PENDING",
+  "b2aStationHandback": "NOT_RECEIVED",
+  "correlationIds": "NOT_EXPORTED_BY_SANITIZED_ARTIFACT; no IDs invented",
+  "runtimeRerunThisContinuation": false,
+  "runtimeChangesThisContinuation": false,
+  "s1Verdict": "S1_ACCEPTANCE_BLOCKED",
+  "s2Verdict": "BLOCKED_CONTRACT",
+  "s3Verdict": "BLOCKED_CONTRACT"
+}

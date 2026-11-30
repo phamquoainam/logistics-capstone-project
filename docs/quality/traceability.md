@@ -3120,3 +3120,21 @@ developa9 and approved6a docs, excludes unmerged55/57. Both historical traceabil
 sections and all original playbooks/packets remain. Actual exact-head CI and legal
 integration are separate gates; no voluntary review is newly requested. Required
 L2 review, consumer ACK, Pickup approval and full journey acceptance are retained.
+
+## Nam S1–S3 execution — 30/11/2026
+
+[Execution register, per-Slice G0–G7 and blockers](../implementation/v1-team/ArgoPost_V1_S1_S3_Nam_Execution_2026-11-30.md)
+and [selected exact-source test manifest](../implementation/v1-team/ArgoPost_V1_S1_S3_Nam_Evidence_2026-11-30.json)
+bind producer evidence to integrated develop
+`a9184adf1ecd367ebdf98687aa335ed1b2dde975`: Architecture/H2/PG18/Compose PASS,
+PG18 1444 PASS/zero failures/errors/five allowed skips. Actual catalog/owner/ACL,
+populated forward-upgrade, two-Parcel browser/PDF, scope/replay/race/rollback and
+immutable Booking component tests are reused. No runtime patch or test rerun.
+
+A-S1-01..05 producer source/test is verified; A-S1-04/A-S1-06 and A-S2-01 still
+need Hoàng consumer verification. Genuine B2A Station handback and G7 signoffs are
+missing. S1_ACCEPTANCE_BLOCKED. A-S2-02/A-S3-01 are BLOCKED_CONTRACT on approved
+Spec012/013 event readers and real producer facts; A-S3-02 is PARTIAL (Station
+snapshot proof exists, Hub movement/new route-policy proof does not). No S2/S3
+or T1_ALL_TASKS_ACCEPTED declaration. PR58's separate required PG18 failure and
+PR55's unmerged L2 review blocker are not erased by current develop PASS.
