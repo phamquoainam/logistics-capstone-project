@@ -1,0 +1,316 @@
+{
+  "format": "HOANG_S1_PERSONAL_OPERATIONS_PRODUCT_V1",
+  "date": "2026-11-30",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "sourceSha": "26be7885503cf1a1cbea24042a6f4e37084437a0",
+  "baseSha": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+  "runId": "3e38399d54134b38bc35c9df1c354e30",
+  "journey": "DEDICATED_OPERATIONS_PERSONAL_TWO_PARCEL_UI_HTTPS_PG18",
+  "summary": {
+    "mavenExit": 0,
+    "sourceSnapshotSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "sourceUnchanged": true,
+    "tests": 1,
+    "passed": 1,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      {
+        "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+        "test": "nwsRealHttpsBrowserAndPostgres",
+        "status": "PASS"
+      }
+    ]
+  },
+  "visualInspection": {
+    "mobile390": "PASS",
+    "desktop": "PASS",
+    "horizontalOverflow": false
+  },
+  "ownedContainersRemaining": 0,
+  "uiRegressions": {
+    "failed": 0,
+    "kind": "ISOLATED_UI_FIXTURES_NOT_PHYSICAL_EVIDENCE",
+    "passed": 10
+  },
+  "hashes": [
+    {
+      "sha256": "18fd20dd431f17abcd4f301d79715396e07a544e46697641dd018bb6259ee813",
+      "file": "personal-operations-trace.json"
+    },
+    {
+      "sha256": "bcfc9d0bd3c6602541b089bc43288ea69023b862b5a0a2465230bb1c90caacb2",
+      "file": "personal-pg18-before.json"
+    },
+    {
+      "sha256": "c11e48b0269e0f319fa1ad7c9aa5474cc1d3808f23dbd292c8ea2275fd8af3d8",
+      "file": "personal-pg18-after.json"
+    },
+    {
+      "sha256": "22287cd87bf447127c65decb1a1f4b2b7e95f7f073cf6c8e1337649e6790164b",
+      "file": "personal-operations-labels.pdf"
+    },
+    {
+      "sha256": "69cc5be49ecc7b8cc2f03cb132f8318aa5598407e4118831439fb68231d6c284",
+      "file": "safe-browser-results.json"
+    },
+    {
+      "sha256": "d6e2135b91e127f80b86e8ed0de56c1bc6384c898223374ed12e60063ab6f8d0",
+      "file": "operations-real-desktop.png"
+    },
+    {
+      "sha256": "c4f2927ce52b622071d45e614889b8e994e0b79e714ea7030e3641103a8ed06d",
+      "file": "operations-real-mobile.png"
+    }
+  ],
+  "browserReport": {
+    "status": "passed",
+    "passed": 1,
+    "failed": 0,
+    "cases": [
+      {
+        "name": "verified Operations Staff accepts both real Customer parcels at its assigned Station without changing UNPAID",
+        "status": "passed",
+        "errors": 0
+      }
+    ]
+  },
+  "trace": {
+    "phase": "CUSTOMER_READBACK_PASS",
+    "actorId": "3087e597-0322-484e-9646-d917ec414e1e",
+    "siteId": "0f620750-e977-4501-b7cf-cde35fc54d36",
+    "shipmentId": "2be6a2d6-b36a-4d55-8f0c-b4239eb4e8d2",
+    "parcelIds": [
+      "fcd69a44-2821-4be1-86bf-d6d169c37ad4",
+      "0bec41c5-a298-4562-ada7-7b28aa069b92"
+    ],
+    "scanIds": [
+      "2e433d59-c529-4dd5-b12b-634da856a02a",
+      "3b1acb18-a65f-4ede-9a6f-5592fcd707ad"
+    ],
+    "acceptanceId": "28fe3055-38db-4148-95ab-3e9ffa81cfc5",
+    "eventIds": [
+      "24d09723-4af7-4bc2-bbed-6abd0a9c8ceb"
+    ],
+    "labelSha256": "22287cd87bf447127c65decb1a1f4b2b7e95f7f073cf6c8e1337649e6790164b",
+    "protocol": [
+      {
+        "method": "GET",
+        "path": "/api/v1/customer/shipments/2be6a2d6-b36a-4d55-8f0c-b4239eb4e8d2/labels.pdf",
+        "status": 200,
+        "etag": null,
+        "key": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/ops/sites/0f620750-e977-4501-b7cf-cde35fc54d36/scans",
+        "status": 200,
+        "etag": null,
+        "key": "79fc6e61-d368-4765-be5a-089f91c52fb0"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/ops/sites/0f620750-e977-4501-b7cf-cde35fc54d36/scans",
+        "status": 200,
+        "etag": null,
+        "key": "39e3af82-6051-4215-ac49-5387e988f5f4"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/ops/sites/0f620750-e977-4501-b7cf-cde35fc54d36/shipments/2be6a2d6-b36a-4d55-8f0c-b4239eb4e8d2/acceptance",
+        "status": 200,
+        "etag": "\"i1\"",
+        "key": "cb921858-888d-45c8-8144-7fe38ff8c548"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/ops/sites/0f620750-e977-4501-b7cf-cde35fc54d36/receipts/cb921858-888d-45c8-8144-7fe38ff8c548",
+        "status": 200,
+        "etag": null,
+        "key": null
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/ops/sites/0f620750-e977-4501-b7cf-cde35fc54d36/shipments/2be6a2d6-b36a-4d55-8f0c-b4239eb4e8d2",
+        "status": 200,
+        "etag": null,
+        "key": null
+      }
+    ]
+  },
+  "postgresBefore": {
+    "capturedAt": "2026-11-30T16:00:41.756838+07:00",
+    "database": "task_c_9d939ac09fd64ce6b370e45610c72d2f",
+    "shipmentId": "2be6a2d6-b36a-4d55-8f0c-b4239eb4e8d2",
+    "ownerType": "PERSONAL",
+    "ownerId": "10000000-0000-4000-8000-000000000001",
+    "organizationId": null,
+    "facilityId": null,
+    "actorId": "3087e597-0322-484e-9646-d917ec414e1e",
+    "siteId": "0f620750-e977-4501-b7cf-cde35fc54d36",
+    "parcelIds": [
+      "0bec41c5-a298-4562-ada7-7b28aa069b92",
+      "fcd69a44-2821-4be1-86bf-d6d169c37ad4"
+    ],
+    "bookingCarrierState": "NOT_ACCEPTED",
+    "paymentState": "UNPAID",
+    "obligationId": "5b94d321-bff8-4c2d-b548-4110be69e2b6",
+    "amountVnd": 53000,
+    "acceptanceCount": 0,
+    "custodyCount": 0,
+    "trackingCount": 0,
+    "acceptanceId": null,
+    "eventId": null,
+    "receiptTargetId": null,
+    "auditCount": 0,
+    "acceptance": null,
+    "scans": null,
+    "custody": null,
+    "tracking": null,
+    "receipts": null,
+    "audits": null
+  },
+  "postgresAfter": {
+    "capturedAt": "2026-11-30T16:00:50.047625+07:00",
+    "database": "task_c_9d939ac09fd64ce6b370e45610c72d2f",
+    "shipmentId": "2be6a2d6-b36a-4d55-8f0c-b4239eb4e8d2",
+    "ownerType": "PERSONAL",
+    "ownerId": "10000000-0000-4000-8000-000000000001",
+    "organizationId": null,
+    "facilityId": null,
+    "actorId": "3087e597-0322-484e-9646-d917ec414e1e",
+    "siteId": "0f620750-e977-4501-b7cf-cde35fc54d36",
+    "parcelIds": [
+      "0bec41c5-a298-4562-ada7-7b28aa069b92",
+      "fcd69a44-2821-4be1-86bf-d6d169c37ad4"
+    ],
+    "bookingCarrierState": "NOT_ACCEPTED",
+    "paymentState": "UNPAID",
+    "obligationId": "5b94d321-bff8-4c2d-b548-4110be69e2b6",
+    "amountVnd": 53000,
+    "acceptanceCount": 1,
+    "custodyCount": 2,
+    "trackingCount": 1,
+    "acceptanceId": "28fe3055-38db-4148-95ab-3e9ffa81cfc5",
+    "eventId": "24d09723-4af7-4bc2-bbed-6abd0a9c8ceb",
+    "receiptTargetId": "28fe3055-38db-4148-95ab-3e9ffa81cfc5",
+    "auditCount": 1,
+    "acceptance": {
+      "id": "28fe3055-38db-4148-95ab-3e9ffa81cfc5",
+      "actorId": "3087e597-0322-484e-9646-d917ec414e1e",
+      "siteId": "0f620750-e977-4501-b7cf-cde35fc54d36",
+      "stationCode": "SIM-DROP-A1",
+      "requestId": "0f42c24a-7f39-4999-96cb-1c938a5ac6a6",
+      "occurredAt": "2026-11-30T16:00:48.068887+07:00",
+      "parcelCount": 2,
+      "policyVersion": "BR13-LOCAL-INTAKE-01"
+    },
+    "scans": [
+      {
+        "scanId": "3b1acb18-a65f-4ede-9a6f-5592fcd707ad",
+        "parcelId": "0bec41c5-a298-4562-ada7-7b28aa069b92",
+        "actorId": "3087e597-0322-484e-9646-d917ec414e1e",
+        "siteId": "0f620750-e977-4501-b7cf-cde35fc54d36",
+        "stationCode": "SIM-DROP-A1",
+        "requestId": "d2c26156-968b-413b-9fba-1c1738cf2e9d",
+        "scannedAt": "2026-11-30T16:00:46.587565+07:00"
+      },
+      {
+        "scanId": "2e433d59-c529-4dd5-b12b-634da856a02a",
+        "parcelId": "fcd69a44-2821-4be1-86bf-d6d169c37ad4",
+        "actorId": "3087e597-0322-484e-9646-d917ec414e1e",
+        "siteId": "0f620750-e977-4501-b7cf-cde35fc54d36",
+        "stationCode": "SIM-DROP-A1",
+        "requestId": "4223b424-d41b-44bd-b55a-e3fa323ba7ee",
+        "scannedAt": "2026-11-30T16:00:44.678058+07:00"
+      }
+    ],
+    "custody": [
+      {
+        "acceptanceId": "28fe3055-38db-4148-95ab-3e9ffa81cfc5",
+        "parcelId": "0bec41c5-a298-4562-ada7-7b28aa069b92",
+        "scanId": "3b1acb18-a65f-4ede-9a6f-5592fcd707ad",
+        "actorId": "3087e597-0322-484e-9646-d917ec414e1e",
+        "stationCode": "SIM-DROP-A1",
+        "occurredAt": "2026-11-30T16:00:48.068887+07:00"
+      },
+      {
+        "acceptanceId": "28fe3055-38db-4148-95ab-3e9ffa81cfc5",
+        "parcelId": "fcd69a44-2821-4be1-86bf-d6d169c37ad4",
+        "scanId": "2e433d59-c529-4dd5-b12b-634da856a02a",
+        "actorId": "3087e597-0322-484e-9646-d917ec414e1e",
+        "stationCode": "SIM-DROP-A1",
+        "occurredAt": "2026-11-30T16:00:48.068887+07:00"
+      }
+    ],
+    "tracking": [
+      {
+        "eventId": "24d09723-4af7-4bc2-bbed-6abd0a9c8ceb",
+        "sourceAcceptanceId": "28fe3055-38db-4148-95ab-3e9ffa81cfc5",
+        "version": 1,
+        "eventType": "CARRIER_ACCEPTED_AT_STATION",
+        "occurredAt": "2026-11-30T16:00:48.068887+07:00",
+        "parcelIds": [
+          "0bec41c5-a298-4562-ada7-7b28aa069b92",
+          "fcd69a44-2821-4be1-86bf-d6d169c37ad4"
+        ]
+      }
+    ],
+    "receipts": [
+      {
+        "operation": "ACCEPT",
+        "operationKey": "cb921858-888d-45c8-8144-7fe38ff8c548",
+        "targetId": "28fe3055-38db-4148-95ab-3e9ffa81cfc5",
+        "actorId": "3087e597-0322-484e-9646-d917ec414e1e",
+        "stationCode": "SIM-DROP-A1"
+      },
+      {
+        "operation": "SCAN",
+        "operationKey": "39e3af82-6051-4215-ac49-5387e988f5f4",
+        "targetId": "3b1acb18-a65f-4ede-9a6f-5592fcd707ad",
+        "actorId": "3087e597-0322-484e-9646-d917ec414e1e",
+        "stationCode": "SIM-DROP-A1"
+      },
+      {
+        "operation": "SCAN",
+        "operationKey": "79fc6e61-d368-4765-be5a-089f91c52fb0",
+        "targetId": "2e433d59-c529-4dd5-b12b-634da856a02a",
+        "actorId": "3087e597-0322-484e-9646-d917ec414e1e",
+        "stationCode": "SIM-DROP-A1"
+      }
+    ],
+    "audits": [
+      {
+        "auditId": "8288e95c-ed6a-42bc-b6f0-4b8cd25b3abd",
+        "operation": "SCAN",
+        "requestId": "4223b424-d41b-44bd-b55a-e3fa323ba7ee",
+        "targetId": "2e433d59-c529-4dd5-b12b-634da856a02a",
+        "actorId": "3087e597-0322-484e-9646-d917ec414e1e"
+      },
+      {
+        "auditId": "fb674745-3d8e-4f1d-bcc0-347a72822b64",
+        "operation": "SCAN",
+        "requestId": "d2c26156-968b-413b-9fba-1c1738cf2e9d",
+        "targetId": "3b1acb18-a65f-4ede-9a6f-5592fcd707ad",
+        "actorId": "3087e597-0322-484e-9646-d917ec414e1e"
+      },
+      {
+        "auditId": "06704e7d-eb49-4e33-bda4-7b953b5f4252",
+        "operation": "ACCEPT",
+        "requestId": "0f42c24a-7f39-4999-96cb-1c938a5ac6a6",
+        "targetId": "28fe3055-38db-4148-95ab-3e9ffa81cfc5",
+        "actorId": "3087e597-0322-484e-9646-d917ec414e1e"
+      }
+    ]
+  },
+  "downloadedPdfVerification": {
+    "status": "PASS",
+    "pages": 2,
+    "decodedCode128": 2,
+    "mediaMm": "100x150",
+    "shipmentAndParcelBinding": true,
+    "unpaidAndSimulation": true,
+    "sha256": "22287cd87bf447127c65decb1a1f4b2b7e95f7f073cf6c8e1337649e6790164b"
+  }
+}
