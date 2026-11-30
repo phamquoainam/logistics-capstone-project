@@ -1,0 +1,20 @@
+{
+  "producerCurrentHead": "a8af91ca57d4f401da4b3a6da6a08efd4bf02312",
+  "producerSourceAgreement": "RECEIVED_VERIFIED_OPTION_A_HOANG_WRITER",
+  "positiveConsumerRun": "3ac8bcff-7dc6-4e16-91d8-ccee596c6a5a",
+  "source762CompatibleWithA8": true,
+  "sourcePrivacyFinding": "PR61-F01_OPEN_SAME_COMPONENT_BYTES",
+  "independentUi": {
+    "existingPassed": 9,
+    "additionalDenialFailed": 1
+  },
+  "personalHistoryRed": {
+    "back": "FAIL_EXPECTED_CONFIRM1_ACTUAL0",
+    "forward": "FAIL_EXPECTED_CONFIRM1_ACTUAL0"
+  },
+  "routerAuthority": "PROPOSED_NAM_AGREES_HOANG_ACK_PENDING",
+  "pr62HeadPreserved": "e3bcb1350901e4773fdac843adba05b4a6adce29",
+  "featuresPreserved": true,
+  "publicPrivateArtifacts": false,
+  "consumerControllerHash": "54b39490cda83bc85ce64017cee4c7c3980a12d60825833c42a04962d3c5367d"
+}

@@ -1,0 +1,14 @@
+{
+  "files": [
+    {
+      "file": "run-pr61-consumer.py",
+      "sha256": "54b39490cda83bc85ce64017cee4c7c3980a12d60825833c42a04962d3c5367d"
+    },
+    {
+      "file": "collect-pr61-consumer.py",
+      "sha256": "4c2f30c4a374ca7dfae9ab1f93bbe2a49255f33df19d6da62fa08f0bceea3dd2"
+    }
+  ],
+  "runId": "3ac8bcff-7dc6-4e16-91d8-ccee596c6a5a",
+  "kind": "ACTUAL_INDEPENDENT_CONSUMER_CAPTURE_SOURCE"
+}
