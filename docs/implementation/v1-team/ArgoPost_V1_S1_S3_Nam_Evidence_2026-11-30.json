@@ -238,7 +238,7 @@
   "correlationIds": "NOT_EXPORTED_BY_SANITIZED_ARTIFACT; no IDs invented",
   "runtimeRerunThisContinuation": false,
   "runtimeChangesThisContinuation": false,
-  "s1Verdict": "PARTIAL: PR59 merged / exact-head CI PASS; G0-G6 scoped PASS; G7 missing Triet",
+  "s1Verdict": "S1_TECHNICAL_ACCEPTANCE_PASS by Nam+Hoang; formal S1_PARTIAL_G7; no Triet S1 assignment",
   "s2Verdict": "BLOCKED_CONTRACT",
   "s3Verdict": "BLOCKED_CONTRACT",
   "handoffDelivery": {
@@ -266,7 +266,7 @@
     },
     "g5": "S1_G5_HANDOFF_PASS",
     "g6": "S1_G6_JOINT_E2E_PASS scoped SOURCE_TEST PERSONAL/BUSINESS DROP_OFF",
-    "g7": "PARTIAL_MISSING_TRIET",
+    "g7": "S1_PARTIAL_G7; S1_ONLY_AMENDMENT_PROPOSED_NOT_EFFECTIVE",
     "personalE2e": "SOURCE_TEST_PASS_BY_VALID_COMPATIBLE_EVIDENCE_REUSE",
     "businessE2e": "SOURCE_TEST_PASS_BY_VALID_COMPATIBLE_EVIDENCE_REUSE",
     "jointVerification": "PASS_SCOPED_SAME_SOURCE_CROSS_ROLE_EVIDENCE; no new live co-run",
@@ -281,7 +281,7 @@
       "receiptReadBack": true
     },
     "hoangSignoff": "VERIFIED_SIGNED_V1_B_SOURCE_TEST_CONFIRMED_INTEGRATED_8db9c62",
-    "trietG7Decision": "REQUIRED_NOT_RECORDED",
+    "trietG7Decision": "NO_S1_TASK_OR_SIGNOFF_REQUEST_IN_CURRENT_PHASE; formal rule unchanged pending lawful amendment",
     "pr59Ci": {
       "backendRun": 46357116815,
       "pg18Attempt": 2,
@@ -372,19 +372,49 @@
         }
       ],
       "reason": "G7 explicitly requires three Co-Owner signatures; two-party L1 closes G5 only; no controlled G7 exception established",
-      "requestReceipt": 7270984737
+      "requestReceipt": 7270984737,
+      "currentPhaseCoordination": "No further S1 execution, retest or signoff assigned/requested from Triet",
+      "currentRequestDisposition": "Prior FINAL request retired as an active S1 assignment under latest Owner direction; history preserved",
+      "formalRuleStatus": "Three-owner G7 remains effective; no controlled exception activated"
     },
     "postmergeCi": {
       "headSha": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
       "backendRun": 46368591165,
       "composeRun": 46368591243,
-      "status": "IN_PROGRESS_AT_SINGLE_OBSERVATION; not premerge result"
+      "observation": "single current-task read",
+      "checks": [
+        {
+          "name": "Portable Compose PostgreSQL 18 HTTPS",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46368591243/job/141679943277"
+        },
+        {
+          "name": "Backend PostgreSQL 18",
+          "status": "in_progress",
+          "conclusion": null,
+          "url": "https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46368591165/job/141679943023"
+        },
+        {
+          "name": "Architecture gate",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46368591165/job/141679942999"
+        },
+        {
+          "name": "Backend default / H2",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46368591165/job/141679942625"
+        }
+      ]
     },
     "remainingBlocker": {
-      "gate": "G7",
-      "owner": "Triet V1-C / trietnguyenminh1502-nmt",
-      "needed": "Legitimate applicable S1 SOURCE_TEST signoff or evidence-grounded REQUEST_CHANGES on integrated8db9c62 and compatible evidence",
-      "postmergeCi": "Record terminal automatic results separately when available"
+      "gate": "FORMAL_G7",
+      "needed": "Lawfully activated S1-only amendment or other valid authority; no new S1 task assigned to Triet in this phase",
+      "technicalAcceptance": "PASS by Nam and Hoang",
+      "blocksOtherwiseApprovedS2S3": false,
+      "postmergeCi": "Record terminal PG18 when available; current observation IN_PROGRESS"
     },
     "commentReviewClassification": {
       "pr59IssueCommentsRead": 7,
@@ -403,6 +433,48 @@
       "hoang7270673164": "G5/G6 confirmation; not a formal review or final G7 signature",
       "hoang7270967903": "Explicit role signoff; not a GitHub formal review",
       "triet": "No signature/review recorded in fetched channels"
+    },
+    "technicalAcceptance": {
+      "status": "PASS",
+      "scope": "SOURCE_TEST PERSONAL/BUSINESS BOOKING -> TWO_PARCEL_STATION_ACCEPTANCE -> AT_STATION",
+      "owners": [
+        "Nam V1-A",
+        "Hoang V1-B"
+      ],
+      "integratedSha": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d",
+      "basis": "Existing verified G0-G6, bilateral ACKs and actual integrated role signatures; no source/test rerun"
+    },
+    "formalAcceptance": "S1_PARTIAL_G7",
+    "scopedAmendment": {
+      "id": "S1-SCOPED-G7-20261130",
+      "path": "docs/decisions/PROPOSED_S1_SCOPED_ACCEPTANCE_2026-11-30.md",
+      "status": "PROPOSED_NOT_EFFECTIVE",
+      "scope": "S1 SOURCE_TEST PERSONAL/BUSINESS DROP_OFF only",
+      "requiredAuthority": "Legitimate joint decision of affected shared-governance owners or verifiable delegated authority for this exact exception",
+      "approvalRecorded": false,
+      "canonicalAssignmentsChanged": false,
+      "trietS1WorkRequested": false
+    },
+    "s2s3Disposition": {
+      "s1TechnicalInput": "AVAILABLE; G0-G6 verified",
+      "s1ReleaseLevelG7BlocksImplementation": false,
+      "ordersInput": "A-S2-01_INPUT_READY / EXISTING_CONTRACT_REUSE_CONFIRMED under original actor/site/purpose only",
+      "sourceOwner": "Nam V1-A; no Orders edit or writer lock claimed",
+      "inventoryPurposeAuthority": "NOT_GRANTED_BY_ORDERS_REUSE_ACK",
+      "s2Contract": "SPM-V1/Spec012 PROPOSED_BLOCKED_CONTRACT; no new approval observed",
+      "s3Contract": "Spec013 BLOCKED_FOR_IMPLEMENTATION; no accepted Transfer/Hub reader/source",
+      "consumerFinding": {
+        "id": "A-NET-EVENT-READ-01",
+        "tasks": [
+          "A-S2-02",
+          "A-S3-01"
+        ],
+        "finding": "Proposed SPM OperationalStaffAdmission-context port does not provide an approved Customer owner/Org/facility-scoped event reader",
+        "needed": "Exact approved owner-safe event publication contract, version/order/replay/provenance/denial semantics and real producer source/evidence",
+        "noSpeculativeWiring": true
+      },
+      "nextNam": "Deliver bounded existing Orders input/consumer-contract disposition; review exact A-owned delta, then implement Tracking after accepted owner-safe event reader",
+      "nextHoang": "Resolve bounded SPM/Spec013 contract/consumer-reader gap and required policy/security/writer-reviewer gates; after G0 implement B-S2-01/05 Inventory+Ops, then Sorting/Manifest and Transfer/Hub"
     }
   },
   "actualIntegratedDevelop": "8db9c621aa5ad0cb4c5cadf796017a811804dd8d"

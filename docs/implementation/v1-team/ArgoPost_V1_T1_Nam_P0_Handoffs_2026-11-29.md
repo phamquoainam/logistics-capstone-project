@@ -249,3 +249,29 @@ G0–G6 PASS scoped; G7 PARTIAL_MISSING_TRIET; final S1 remains PARTIAL, not ful
 acceptance. Automatic postmerge Backend46368591165/Compose46368591243 on8db9c62
 were IN_PROGRESS at the single observation; premerge PASS is retained separately.
 No source/contract/dependency delta, new PR, test rerun or CI polling by Nam.
+
+## Current coordination — S1 technical PASS; no Triết S1 assignment
+
+Latest Owner direction accepts S1 technical execution/verification by Nam V1-A
+and Hoàng V1-B only: approved SOURCE/TEST Personal/Business Booking → Station
+Acceptance → AT_STATION. G0–G6 and both real signatures/ACKs remain PASS on
+integrated8db9c62; no repeat audit/test. Prior requests for Triết to perform/sign
+S1 are no longer active work assignments in this phase; their history is retained.
+
+Formal G7 remains **S1_PARTIAL_G7** until a lawful
+[S1-only scoped amendment](../../decisions/PROPOSED_S1_SCOPED_ACCEPTANCE_2026-11-30.md)
+becomes effective. Proposal is NOT_EFFECTIVE, not a policy bypass or third-owner
+signature by proxy. No new S1 task/request is sent to Triết.
+
+Nam confirms **A-S2-01_INPUT_READY** for the existing approved V2 Orders public
+reader under its original actor/site/purpose scope. Exact canonical booked Parcel
+set and immutable owner/route/quote/time remain available; do not expose complete
+Cargo/private contact/Finance payloads in Inventory DTOs or expand permissions.
+S1 formal release G7 is not a dependency hold for approved S2/S3 implementation.
+
+**A-NET-EVENT-READ-01:** proposed SPM port is OPS-only and does not provide the
+approved owner/Org/facility-scoped event reader needed by Nam's Customer Tracking.
+Hoàng supplies the exact approved event contract/source/version/provenance and
+authority semantics, Nam reviews/consumes it. Spec012/SPM and Spec013 approvals,
+actual Inventory/Manifest/Transfer source and writer/reviewer remain their own
+G0 blockers. This confirms existing A-owned facts, not a new API/DB/ACL approval.

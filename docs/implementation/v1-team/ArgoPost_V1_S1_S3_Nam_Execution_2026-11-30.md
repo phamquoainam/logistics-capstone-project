@@ -1,6 +1,89 @@
 # Nam V1-A — S1–S3 execution evidence — 30/11/2026
 
-## Latest — S1 final acceptance execution
+## Latest Owner coordination — scoped S1 acceptance and S2/S3 inputs
+
+**S1_TECHNICAL_ACCEPTANCE: PASS by Nam V1-A + Hoàng V1-B.** Scope:
+SOURCE/TEST Personal/Business Booking → two-Parcel Station scan/atomic acceptance
+→ AT_STATION, immutable Booking/UNPAID, actor/owner/site and transaction gates.
+Integrated develop remains `8db9c621aa5ad0cb4c5cadf796017a811804dd8d`.
+Existing source, dependencies, G0–G6, receipts, signatures and limitations are
+preserved; no source audit, E2E rerun, new grant or event is performed.
+
+**No further S1 execution, retest or signature work is assigned to Triết in
+this phase.** The earlier FINAL G7 request is superseded as an active work request
+by this Owner coordination; its timestamped history/signatures remain evidence.
+
+**S1 formal acceptance: S1_PARTIAL_G7.** Current Member01/02/03 G7 explicitly
+requires three Co-Owner signatures; L1 allows the two affected owners to close
+handoff/technical integration, not to silently rewrite G7. The
+[S1-only proposed exception](../../decisions/PROPOSED_S1_SCOPED_ACCEPTANCE_2026-11-30.md)
+defines the exact bounded delta, authority and activation conditions. Status
+PROPOSED/NOT_EFFECTIVE; no canonical rule is changed. It requires a legitimate
+shared-governance decision or verified delegated amendment authority, not conversion
+of technical signatures into governance votes. No S1 task is requested from Triết
+to obtain this decision now; formal acceptance remains partial while inactive.
+
+### Current CI — observed once on integrated8db9c62
+
+Automatic postmerge Architecture/H2 SUCCESS (Backend46368591165), Compose
+SUCCESS (46368591243), PostgreSQL18 IN_PROGRESS
+([job141679943023](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46368591165/job/141679943023)).
+Exact premerge7c6f74e all-four SUCCESS remains valid evidence, kept distinct
+from unfinished postmerge PG18. No polling, manual retry or full-suite rerun.
+
+### A-S2-01 — Nam's executable existing-contract disposition
+
+**A-S2-01_INPUT_READY / EXISTING_CONTRACT_REUSE_CONFIRMED.** Nam confirms the
+already approved Orders-owned `PilotHandling.CarrierCargo`,
+`carrierLookup(CarrierAccess,String)` and `carrierAtStation(CarrierAccess,UUID)`
+as the existing canonical input component for Hoàng: exact booked Shipment/Parcel
+IDs, owner account versus Organization/facility, immutable Booking time, route/
+input/quote/total and scoped handling facts. Current BIA-V1/V2 compatibility and
+denials are already verified/ACKed. No port, engine, DTO or test is rebuilt.
+
+This confirms reuse under **existing valid actor/site/purpose authority only**.
+Cargo contains sensitive input; do not serialize the entire object into mixed-
+customer Inventory DTOs. Project only approved operational facts; no contacts or
+Finance payload exposure. It grants no new Inventory permission or authority to
+read at future Hubs; intake permissions cannot silently become preparation rights.
+No Orders/shared-source edit or writer lock is claimed by this disposition.
+
+### Concrete remaining consumer contract gap — A-NET-EVENT-READ-01
+
+SPM-PORT-01 currently proposes an Operations-context `StationParcelPreparation`
+port for Inventory/Sort/Manifest. It does **not** supply an approved Personal/
+Organization/facility-scoped Customer event reader for A-S2-02/A-S3-01. Existing
+S1 handling reads do not create Sorting/Manifest/Transfer/Hub source facts.
+
+Hoàng's next contract deliverable needs the exact reviewed customer-facing event
+publication boundary: canonical Shipment/Parcel binding, current owner/Org/facility
+authorization, event identity/provenance, order/version/replay semantics, scoped
+failure/unavailable behavior and real producer source/test evidence. These are
+review topics, not approved new wire fields/signatures/API paths. Nam will review
+its consumer boundary and implement Tracking only after that contract is accepted.
+No Customer→OPS-token reuse, private Dispatch SQL or fake lifecycle projection.
+
+### S2/S3 dependency decision and next executable work
+
+| Dependency | Current disposition |
+|---|---|
+| S1 Booking/Parcel/Station custody and G0–G6 technical proof | AVAILABLE; not blocked on S1 release-level signature |
+| Existing approved Orders input port / immutable snapshot | SOURCE_TEST_VERIFIED and reuse confirmed by Nam; no code reimplementation |
+| S2 policy/API/schema/ACL/writer-reviewer | SPM-V1 / Spec012 still PROPOSED/BLOCKED_CONTRACT; no new approval found |
+| A-S2-02 Customer Sorting/Manifest reader | BLOCKED_CONTRACT — concrete A-NET-EVENT-READ-01 above |
+| A-S3-01 Transfer/Hub reader and actual sealed/transfer facts | Spec013 BLOCKED_FOR_IMPLEMENTATION; genuine upstream source missing |
+
+**Nam next executable task:** deliver this bounded Orders-input/consumer-contract
+disposition to Hoàng and review the exact A-owned reader/authorization delta;
+after accepted event contract/source, implement A-S2-02/A-S3-01 owner-safe Tracking.
+**Hoàng next executable task:** resolve the bounded SPM/Spec013 contract and this
+consumer-reader gap, with required policy/security approval and exact writer/
+independent reviewer; after its own G0 passes, implement B-S2-01/05 Inventory+Ops
+UI, then Sorting/Manifest and approved Transfer/Hub. No S1 G7 gate is inserted
+before otherwise authorized S2/S3 work. Existing unapproved runtime is not relabelled
+READY_TO_IMPLEMENT merely because S1 technical acceptance passed.
+
+## Prior formal-G7 closure snapshot — before current coordination
 
 **S1_FINAL_DECISION: PARTIAL. G0–G6 closed in scope; PR59 merged with all
 premerge checks PASS; G7 lacks Triết's decision.** This update supersedes earlier ACK_PENDING and missing-handback

@@ -3177,3 +3177,23 @@ G7 PARTIAL_MISSING_TRIET; S1 final PARTIAL. No S1_FULL_STACK_ACCEPTED claim.
 Automatic postmerge Backend46368591165/Compose46368591243 were separately pending
 on8db9c62; old premerge PASS was not relabelled as postmerge PASS. No test rerun,
 source re-audit, new docs PR or scope expansion; historical pending states remain.
+
+### Current S1 scoped technical acceptance and S2/S3 disposition
+
+Owner now limits S1 work/technical acceptance to Nam+Hoàng. **S1 technical PASS**
+for SOURCE/TEST Personal/Business Booking→two-Parcel Station acceptance→AT_STATION
+on integrated8db9c62; all prior G0–G6, ACKs, signatures and limits preserved.
+No new S1 task or signoff is assigned/requested from Triết. Existing generic G7
+is unchanged; formal status **S1_PARTIAL_G7**, with a bounded
+[PROPOSED/NOT_EFFECTIVE S1-only amendment](../decisions/PROPOSED_S1_SCOPED_ACCEPTANCE_2026-11-30.md).
+Technical signatures do not activate that shared governance amendment.
+
+[Nam's current input/Tracking disposition](../implementation/v1-team/ArgoPost_V1_S1_S3_Nam_Execution_2026-11-30.md)
+confirms A-S2-01 existing-contract input ready; S1 release-level G7 is not a
+blocker for otherwise approved S2/S3 work. Concrete A-NET-EVENT-READ-01: SPM's
+proposed OPS-context port lacks an approved Customer owner/Org/facility event
+reader. A-S2-02/A-S3-01 remain blocked on that contract/producer source; SPM/
+Spec013 approvals and L2/L3 writer/reviewer/security requirements remain intact.
+No speculative runtime, private reads or lifecycle events were introduced.
+Observed postmerge8db CI: Architecture/H2/Compose SUCCESS, PG18 IN_PROGRESS;
+no inferred terminal PG18 PASS or repeated test run.
