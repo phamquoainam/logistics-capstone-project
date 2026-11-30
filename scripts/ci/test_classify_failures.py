@@ -1,8 +1,14 @@
 import importlib.util
 import json
+import os
 from pathlib import Path
+import stat
+import subprocess
+import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 spec = importlib.util.spec_from_file_location('classify_failures', Path(__file__).with_name('classify-failures.py'))
@@ -208,6 +214,254 @@ class BiaReviewDiagnosticTests(unittest.TestCase):
             try: (child / 'safe-core-review.json').symlink_to(target)
             except OSError: return  # Windows may deny creating links; other negative cases still run.
             result = module.browser_failures(root);self.assertNotIn('review', result['cases'][0]);self.assertGreater(result['unavailable'], 0)
+
+
+class MavenProgressDiagnosticTests(unittest.TestCase):
+    inventory = {'known.FirstSuite': ['firstCase'], 'known.SecondSuite': ['secondCase']}
+
+    @staticmethod
+    def start(suite):
+        return f'[INFO] Running {suite}\n'.encode('ascii')
+
+    @staticmethod
+    def complete(suite):
+        return f'[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.002 s -- in {suite}\n'.encode('ascii')
+
+    def observe(self, data, inventory=None):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            (root / 'maven.log').write_bytes(data)
+            return module.maven_progress(root, self.inventory if inventory is None else inventory)
+
+    def test_known_tail_observations_do_not_claim_test_pass_or_cause(self):
+        result = self.observe(self.start('known.FirstSuite') + self.complete('known.FirstSuite') + self.start('known.SecondSuite'))
+        self.assertEqual('AVAILABLE', result['availability'])
+        self.assertEqual('OBSERVED', result['reason'])
+        self.assertEqual('TAIL_OBSERVATION_ONLY', result['scope'])
+        self.assertEqual('known.SecondSuite', result['lastStartedSuite'])
+        self.assertEqual('known.FirstSuite', result['lastCompletedSuite'])
+        self.assertEqual((2, 1), (result['observedStarts'], result['observedCompletions']))
+        self.assertEqual(['known.SecondSuite'], result['pendingKnownSuites'])
+        self.assertEqual(1, result['pendingKnownCount'])
+        self.assertNotIn('PASS', json.dumps(result))
+        self.assertNotIn('cause', result)
+
+    def test_unknown_and_adversarial_lines_cannot_publish_private_data_or_markers(self):
+        invalid = [
+            b'[INFO] Running secret.person@example.invalid\n',
+            b'Bearer token-canary [INFO] Running known.FirstSuite\n',
+            b'[INFO] Running known.FirstSuite password=secret-canary\n',
+            b'[INFO] Running known.FirstSuiteExtra\n',
+            b'[INFO] Running known.FirstSuite\rBearer secret-canary\n',
+            b'[INFO] Running known.FirstSuite\x00\n',
+            b'\x1b]0;secret-canary\x07[INFO] Running known.FirstSuite\n',
+            b'\xff[INFO] Running known.FirstSuite\n',
+            self.complete('unknown.SecretSuite'),
+            self.complete('known.FirstSuite').replace(b'Failures: 0', b'Failures: 3'),
+            self.complete('known.FirstSuite').replace(b'Tests run: 2', b'Tests run: -2'),
+            self.complete('known.FirstSuite').replace(b'1.002 s', b'NaN s'),
+            self.complete('known.FirstSuite').replace(b' -- in', b' secret-canary -- in'),
+            self.complete('known.FirstSuite').rstrip(b'\n') + b' Bearer token-canary\n',
+        ]
+        for data in invalid:
+            with self.subTest(data=data):
+                result = self.observe(data)
+                self.assertEqual(0, result['observedStarts'])
+                self.assertEqual(0, result['observedCompletions'])
+                rendered = json.dumps(result)
+                for secret in ('secret-canary', 'token-canary', 'example.invalid', 'SecretSuite', 'Bearer'):
+                    self.assertNotIn(secret, rendered)
+
+    def test_only_sgr_and_crlf_are_normalized(self):
+        data = b'\x1b[34m[INFO]\x1b[0m Running \x1b[1mknown.FirstSuite\x1b[0m\r\n'
+        data += self.complete('known.FirstSuite').replace(b'[INFO]', b'\x1b[31m[ERROR]\x1b[0m').replace(b' s --', b' s <<< FAILURE! --')
+        result = self.observe(data)
+        self.assertEqual((1, 1), (result['observedStarts'], result['observedCompletions']))
+        self.assertEqual([], result['pendingKnownSuites'])
+        self.assertNotIn('PASS', json.dumps(result))
+
+    def test_incomplete_eof_and_first_tail_boundary_are_discarded(self):
+        result = self.observe(self.start('known.FirstSuite') + self.start('known.SecondSuite').rstrip(b'\n'))
+        self.assertEqual('known.FirstSuite', result['lastStartedSuite'])
+        self.assertEqual(1, result['observedStarts'])
+        tail = self.start('known.FirstSuite') + self.start('known.SecondSuite')
+        with patch.object(module, 'MAVEN_MAX_READ_BYTES', len(tail)):
+            result = self.observe(b'private-prefix' + tail)
+        self.assertTrue(result['tailTruncated'])
+        self.assertEqual(1, result['observedStarts'])
+        self.assertEqual(['known.SecondSuite'], result['pendingKnownSuites'])
+
+    def test_actual_file_reads_are_bounded_and_only_tail_is_observed(self):
+        requested = []
+        real_fdopen = module.os.fdopen
+
+        class TrackingStream:
+            def __init__(self, stream): self.stream = stream
+            def __enter__(self): return self
+            def __exit__(self, *args): self.stream.close()
+            def fileno(self): return self.stream.fileno()
+            def seek(self, offset): return self.stream.seek(offset)
+            def read(self, count):
+                requested.append(count)
+                return self.stream.read(count)
+
+        data = self.start('known.FirstSuite') + b'x' * module.MAVEN_MAX_READ_BYTES + b'\n' + self.start('known.SecondSuite')
+        with patch.object(module.os, 'fdopen', side_effect=lambda *args: TrackingStream(real_fdopen(*args))):
+            result = self.observe(data)
+        self.assertEqual([module.MAVEN_MAX_READ_BYTES], requested)
+        self.assertTrue(result['tailTruncated'])
+        self.assertEqual(1, result['observedStarts'])
+        self.assertEqual(['known.SecondSuite'], result['pendingKnownSuites'])
+
+    def test_oversize_file_is_rejected_without_opening_or_reading(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            with (root / 'maven.log').open('wb') as stream:
+                stream.truncate(module.MAVEN_MAX_FILE_BYTES + 1)
+            with patch.object(module.os, 'open') as opened:
+                result = module.maven_progress(root, self.inventory)
+            opened.assert_not_called()
+            self.assertEqual('FILE_LIMIT', result['reason'])
+
+    def test_empty_or_long_line_input_is_not_a_success_or_unbounded_record(self):
+        for data in (b'', b'private-canary' * module.MAVEN_MAX_LINE_BYTES + b'\n'):
+            result = self.observe(data)
+            self.assertEqual('NO_KNOWN_MARKERS', result['reason'])
+            self.assertEqual(0, result['observedStarts'])
+            self.assertNotIn('private-canary', json.dumps(result))
+
+    def test_marker_budget_never_claims_unobserved_later_completion(self):
+        data = self.start('known.FirstSuite') * (module.MAVEN_MAX_MARKERS + 1) + self.complete('known.FirstSuite')
+        self.assertLess(len(data), module.MAVEN_MAX_READ_BYTES)
+        result = self.observe(data)
+        self.assertEqual(module.MAVEN_MAX_MARKERS, result['observedStarts'])
+        self.assertTrue(result['markersTruncated'])
+        self.assertIsNone(result['lastCompletedSuite'])
+        self.assertEqual(['known.FirstSuite'], result['pendingKnownSuites'])
+
+    def test_pending_suites_and_serialized_output_have_explicit_bounds(self):
+        inventory = {('known.Suite' + str(i).zfill(3)).ljust(256, 'X'): ['case'] for i in range(module.MAVEN_MAX_SUITES)}
+        result = self.observe(b''.join(self.start(name) for name in inventory), inventory)
+        self.assertEqual(module.MAVEN_MAX_SUITES, result['pendingKnownCount'])
+        self.assertEqual(module.MAVEN_MAX_PENDING, len(result['pendingKnownSuites']))
+        self.assertTrue(result['pendingTruncated'])
+        self.assertTrue(set(result['pendingKnownSuites']) <= set(inventory))
+        self.assertLessEqual(len(json.dumps(result, sort_keys=True).encode('ascii')), module.MAVEN_MAX_OUTPUT_BYTES)
+
+    def test_invalid_inventory_never_opens_a_private_file_or_echoes_keys(self):
+        for inventory in ({}, {'private@example.invalid': []}, {'known.' + 'X' * 257: []},
+                          {f'known.Suite{i}': [] for i in range(module.MAVEN_MAX_SUITES + 1)}):
+            with patch.object(module, '_read_maven_tail') as read:
+                result = module.maven_progress(Path('unused'), inventory)
+            read.assert_not_called()
+            self.assertEqual('INVALID_INVENTORY', result['reason'])
+            self.assertNotIn('example.invalid', json.dumps(result))
+
+    def test_missing_nonregular_and_unsafe_paths_are_unavailable(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            self.assertEqual('MISSING_INPUT', module.maven_progress(root / 'missing', self.inventory)['reason'])
+            self.assertEqual('MISSING_INPUT', module.maven_progress(root, self.inventory)['reason'])
+            (root / 'maven.log').mkdir()
+            with patch.object(module.os, 'open') as opened:
+                self.assertEqual('UNSAFE_INPUT', module.maven_progress(root, self.inventory)['reason'])
+            opened.assert_not_called()
+            self.assertEqual('UNSAFE_INPUT', module.maven_progress(root / 'maven.log' / '..', self.inventory)['reason'])
+
+    def test_reparse_and_nonregular_entries_are_rejected_before_open(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            (root / 'maven.log').write_bytes(self.start('known.FirstSuite'))
+            original_lstat = Path.lstat
+            for mode, attributes in ((stat.S_IFLNK, 0), (stat.S_IFIFO, 0), (stat.S_IFREG, 0x400)):
+                def changed(path, *args, **kwargs):
+                    if path == root / 'maven.log':
+                        return SimpleNamespace(st_mode=mode, st_file_attributes=attributes)
+                    return original_lstat(path, *args, **kwargs)
+                with patch.object(Path, 'lstat', changed), patch.object(module.os, 'open') as opened:
+                    result = module.maven_progress(root, self.inventory)
+                opened.assert_not_called()
+                self.assertEqual('UNSAFE_INPUT', result['reason'])
+            def junction(path, *args, **kwargs):
+                if path == root:
+                    return SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=0x400)
+                return original_lstat(path, *args, **kwargs)
+            with patch.object(Path, 'lstat', junction), patch.object(module.os, 'open') as opened:
+                result = module.maven_progress(root, self.inventory)
+            opened.assert_not_called()
+            self.assertEqual('UNSAFE_INPUT', result['reason'])
+
+    def test_actual_symlinks_are_not_followed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            private = root / 'private';private.mkdir()
+            (private / 'maven.log').write_bytes(self.start('known.FirstSuite'))
+            link = root / 'linked'
+            try:
+                link.symlink_to(private, target_is_directory=True)
+            except OSError:
+                self.skipTest('Host denies symlink creation; mocked reparse/refusal coverage still executes')
+            self.assertEqual('UNSAFE_INPUT', module.maven_progress(link, self.inventory)['reason'])
+            child = root / 'input';child.mkdir()
+            (child / 'maven.log').symlink_to(private / 'maven.log')
+            self.assertEqual('UNSAFE_INPUT', module.maven_progress(child, self.inventory)['reason'])
+            (private / 'nested').mkdir()
+            self.assertEqual('UNSAFE_INPUT', module.maven_progress(link / 'nested', self.inventory)['reason'])
+
+    def test_hardlinked_log_is_not_read(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            path = root / 'maven.log';path.write_bytes(self.start('known.FirstSuite'))
+            os.link(path, root / 'other')
+            with patch.object(module.os, 'open') as opened:
+                result = module.maven_progress(root, self.inventory)
+            opened.assert_not_called()
+            self.assertEqual('UNSAFE_INPUT', result['reason'])
+
+    def test_io_and_unexpected_diagnostic_errors_never_echo_exception(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            (root / 'maven.log').write_bytes(self.start('known.FirstSuite'))
+            for error, reason in ((PermissionError('password=canary@example.invalid'), 'IO_ERROR'),
+                                  (RuntimeError('Bearer token-canary'), 'DIAGNOSTIC_UNAVAILABLE')):
+                with patch.object(module.os, 'open', side_effect=error):
+                    result = module.maven_progress(root, self.inventory)
+                self.assertEqual(reason, result['reason'])
+                for secret in ('password', 'example.invalid', 'Bearer', 'token-canary'):
+                    self.assertNotIn(secret, json.dumps(result))
+
+    def test_opened_handle_replacement_is_rejected_before_read(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            path = root / 'maven.log';path.write_bytes(self.start('known.FirstSuite'))
+            info = path.stat()
+            replacement = SimpleNamespace(st_mode=info.st_mode, st_nlink=1, st_dev=info.st_dev, st_ino=info.st_ino + 1)
+            with patch.object(module.os, 'fstat', return_value=replacement):
+                result = module.maven_progress(root, self.inventory)
+            self.assertEqual('UNSAFE_INPUT', result['reason'])
+
+    def test_cli_preserves_old_records_and_exit_while_adding_one_finite_record(self):
+        spec = importlib.util.spec_from_file_location('actual_inventory', Path(module.__file__).with_name('verify-reports.py'))
+        reports = importlib.util.module_from_spec(spec);spec.loader.exec_module(reports)
+        suite = next(iter(reports.REQUIRED))
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            (root / 'maven.log').write_bytes(self.start(suite) + b'Bearer secret-canary person@example.invalid\n')
+            run = subprocess.run([sys.executable, '-B', module.__file__, '--source', str(root), '--browser-private', str(root)], capture_output=True, text=True, check=False)
+            self.assertEqual(0, run.returncode, run.stderr)
+            records = dict(line.split(' ', 1) for line in run.stdout.splitlines())
+            self.assertEqual({'SAFE_FAILURE_KINDS', 'SAFE_BROWSER_FAILURES', 'SAFE_MAVEN_PROGRESS'}, set(records))
+            self.assertEqual(3, len(run.stdout.splitlines()))
+            self.assertEqual(module.classify(root, reports.REQUIRED), json.loads(records['SAFE_FAILURE_KINDS']))
+            self.assertEqual(module.browser_failures(root), json.loads(records['SAFE_BROWSER_FAILURES']))
+            self.assertEqual(suite, json.loads(records['SAFE_MAVEN_PROGRESS'])['lastStartedSuite'])
+            self.assertEqual('', run.stderr)
+            for secret in ('secret-canary', 'person@example.invalid', 'Bearer', str(root)):
+                self.assertNotIn(secret, run.stdout)
+            run = subprocess.run([sys.executable, '-B', module.__file__, '--source', str(root)], capture_output=True, text=True, check=False)
+            self.assertEqual(0, run.returncode)
+            self.assertEqual(1, len(run.stdout.splitlines()))
+            self.assertNotIn('SAFE_MAVEN_PROGRESS', run.stdout)
 
 
 if __name__ == '__main__':
