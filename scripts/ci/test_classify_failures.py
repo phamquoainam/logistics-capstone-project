@@ -129,5 +129,86 @@ class PrivateBrowserDiagnosticTests(unittest.TestCase):
             self.assertEqual(1, module.browser_failures(root / 'missing')['unavailable'])
 
 
+class BiaReviewDiagnosticTests(unittest.TestCase):
+    def fixture(self, root):
+        child = root / 'admin-core-browser-owned';child.mkdir()
+        name = 'Customer submission through independent review activates real Organization and reconciles Dashboard Work and Audit'
+        (child / 'safe-browser-results.json').write_text(json.dumps({'cases': [{'name': name, 'status': 'failed'}]}), encoding='utf-8')
+        (child / 'browser-private-diagnostics.json').write_text(json.dumps([{'name': name, 'errors': [{'message': 'private-token@example.invalid', 'stack': 'Bearer secret'}]}]), encoding='utf-8')
+        data = {'schema': 1, 'correlation': 'diag_' + 'a' * 32, 'step': 'REVIEW_COMPLETE',
+                'assertion': 'REVIEW_COMPLETE_HTTP', 'expected': 200, 'actual': 503,
+                'cleanup': 'CLOSED', 'events': [{'step': 'REVIEW_COMPLETE', 'operation': 'REVIEW',
+                  'status': 503, 'code': 'SERVICE_UNAVAILABLE', 'state': 'UNDER_REVIEW', 'version': 3}]}
+        (child / 'safe-core-review.json').write_text(json.dumps(data), encoding='utf-8')
+        return child, data
+
+    def test_review_emits_only_exact_bounded_schema_and_harness(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary);child, data = self.fixture(root)
+            harness = {'schema': 1, 'correlation': data['correlation'], 'setup': 'HOST_STARTED', 'browser': 'EXITED', 'exitCode': 1,
+                       'resources': ['APPROVAL_READ_LOCK_BUSY', 'APPROVAL_BLOCKED_BY_ADMIN_SESSION', 'APPROVAL_BLOCKED_BY_IDENTITY_SESSION']}
+            (child / 'safe-core-harness.json').write_text(json.dumps(harness), encoding='utf-8')
+            result = module.browser_failures(root)
+            self.assertEqual(data, result['cases'][0]['review'])
+            self.assertEqual(harness, result['cases'][0]['harness'])
+            self.assertEqual(0, result['unavailable'])
+            self.assertNotIn('private-token', json.dumps(result));self.assertNotIn('Bearer', json.dumps(result))
+
+    def test_resource_reasons_are_finite_and_reject_payloads(self):
+        for resources in (['Bearer private-token'], ['APPROVAL_SQL_password@example.invalid'], ['APPROVAL_BLOCKED_BY_private@example.invalid'], ['APPROVAL_READ_LOCK_BUSY'] * 9, 'APPROVAL_READ_LOCK_BUSY'):
+            with tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary);child, data = self.fixture(root)
+                harness = {'schema': 1, 'correlation': data['correlation'], 'setup': 'HOST_STARTED', 'browser': 'EXITED', 'exitCode': 1, 'resources': resources}
+                (child / 'safe-core-harness.json').write_text(json.dumps(harness), encoding='utf-8')
+                result = module.browser_failures(root);self.assertNotIn('harness', result['cases'][0]);self.assertGreater(result['unavailable'], 0)
+                self.assertNotIn('private-token', json.dumps(result));self.assertNotIn('example.invalid', json.dumps(result))
+
+    def test_invalid_or_sensitive_review_values_fail_closed_without_losing_failure(self):
+        mutations = [lambda d: d.update(secret='password@example.invalid'),
+            lambda d: d.update(step='Bearer secret'), lambda d: d.update(correlation='application-id'),
+            lambda d: d.update(expected=True), lambda d: d.update(actual=999),
+            lambda d: d.update(assertion='private request'), lambda d: d.update(cleanup='cookie'),
+            lambda d: d['events'][0].update(state='private merchant'),
+            lambda d: d['events'][0].update(version=True), lambda d: d['events'][0].update(version=-1),
+            lambda d: d['events'][0].update(code='TOKEN_VALUE'),
+            lambda d: d['events'][0].update(payload='private-token'),
+            lambda d: d.update(events=d['events'] * 17)]
+        for mutate in mutations:
+            with self.subTest(mutate=mutate), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary);child, data = self.fixture(root);mutate(data)
+                (child / 'safe-core-review.json').write_text(json.dumps(data), encoding='utf-8')
+                result = module.browser_failures(root)
+                self.assertEqual(1, len(result['cases']))
+                self.assertNotIn('review', result['cases'][0]);self.assertGreater(result['unavailable'], 0)
+                for secret in ('password', 'merchant', 'TOKEN_VALUE', 'private-token', 'Bearer'):
+                    self.assertNotIn(secret, json.dumps(result))
+
+    def test_bad_harness_and_foreign_source_cannot_publish_review(self):
+        for harness in ({'schema': 1, 'correlation': 'diag_' + 'b' * 32, 'setup': 'HOST_STARTED', 'browser': 'EXITED', 'exitCode': 1},
+                        {'schema': 1, 'correlation': 'diag_' + 'a' * 32, 'setup': 'HOST_STARTED', 'browser': 'EXITED', 'exitCode': True}):
+            with tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary);child, _ = self.fixture(root)
+                (child / 'safe-core-harness.json').write_text(json.dumps(harness), encoding='utf-8')
+                result = module.browser_failures(root);self.assertNotIn('review', result['cases'][0]);self.assertGreater(result['unavailable'], 0)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary);child, _ = self.fixture(root)
+            name = 'genuine HTTPS SYSTEM reviewer uses scoped queue, immutable facts and current PG18 checklist'
+            (child / 'safe-browser-results.json').write_text(json.dumps({'cases': [{'name': name, 'status': 'failed'}]}), encoding='utf-8')
+            (child / 'browser-private-diagnostics.json').write_text(json.dumps([{'name': name, 'errors': []}]), encoding='utf-8')
+            self.assertNotIn('review', module.browser_failures(root)['cases'][0])
+
+    def test_oversize_and_symlink_cannot_publish_review(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary);child, _ = self.fixture(root)
+            (child / 'safe-core-review.json').write_bytes(b'x' * 8193)
+            result = module.browser_failures(root);self.assertNotIn('review', result['cases'][0]);self.assertGreater(result['unavailable'], 0)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary);child, _ = self.fixture(root)
+            target = root / 'private.json';(child / 'safe-core-review.json').replace(target)
+            try: (child / 'safe-core-review.json').symlink_to(target)
+            except OSError: return  # Windows may deny creating links; other negative cases still run.
+            result = module.browser_failures(root);self.assertNotIn('review', result['cases'][0]);self.assertGreater(result['unavailable'], 0)
+
+
 if __name__ == '__main__':
     unittest.main()
