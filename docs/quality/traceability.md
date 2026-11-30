@@ -3210,5 +3210,12 @@ Personal form. All original business assertions, deadlines and zero-retry settin
 are preserved. Dedicated Operations source agreement remains pending at PR59
 comment 7271762115; `operations-entry.spec.ts` is unchanged. Business real E2E run
 `6fcb43f3-9689-4b1f-87e4-30d6ae4d322e` remains valid for its unchanged runtime paths.
-Targeted real Customer HTTPS/PG18 verification and exact-head hosted checks remain
-pending; S1 whole-product and formal G7 are **PARTIAL**.
+Targeted real Customer run `425ae11d-e6d3-4cfd-bb8c-03d0ac252521` now PASS:
+JUnit 1/1, browser 19/19, five own Personal two-page PDFs independently rendered/
+decoded against exact PG18 Parcels, all saved before first scan, owned cleanup
+STOPPED. Product UI regressions total 67/67 PASS. PR55 exact e5 required CI PASS,
+normal merge into develop `746a5196886082c528448db4f58a02716e6e8f88`; root clean.
+Final product correction exact-head hosted checks/review remain pending. Dedicated
+Personal OPS source agreement and transcript remain pending; legacy Staff proof
+is not relabeled dedicated OPS PASS. S1 whole-product and formal G7 **PARTIAL**.
+See [S1 product execution](../implementation/v1-team/ArgoPost_V1_S1_Product_Execution_Nam_2026-11-30.md).
