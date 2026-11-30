@@ -3068,6 +3068,63 @@ checks canonical reviewer availability explicitly. Focused08aa954c under2 CPU
 2/2 PASS; typecheck/lint PASS. No production source/migration/authority change;
 exact-head full CI and merge still required.
 
+## BIA REVIEW diagnostics — Nam T1 fast-track, 29/11/2026
+
+Explicit Owner instruction assigns Nam the four-file diagnostics CODE_WRITER;
+independent review remains required. See [bounded scope and evidence](../implementation/bia-review-bounded-diagnostics.md).
+Fixed REVIEW substeps, strict allowlisted metadata and test-only correlation
+are diagnostic only; sanitizer/acceptance, all assertions/timeouts, production
+source and historical migrations remain unchanged. Schema/privacy13/13,
+TypeScript typecheck and focused lint PASS. Genuine HTTPS/PG18 BIA run
+`4674994a6fee49f6a70759e5414d9f36` **1/1 PASS**, Maven0, source unchanged;
+actual diagnostic schema/correlation verified. Root cause remains unproven,
+not reproduced locally; no behavioral correction or exact-HEAD CI PASS claimed.
+A-S8-01/A-S1-06 remain PARTIAL; shared review and required CI remain gates.
+
+PR55 exact c918369 CI46239210971 retained one BIA failure: REVIEW completed200,
+then APPROVAL HTTP expected200/received503 at browser line163. Cause is still
+unproven. Follow-up diagnostics add strict operation-scoped admission/SQL reason
+codes and approval response observations, without new queries or altered
+assertions. Classifier/privacy14/14, typecheck/lint PASS; real focused run
+`23fca53bd4ba41e7a9d4a09a83a091aa` **2/2 PASS**, Maven0, unchanged source.
+The known held-admission scenario records REVIEW_SQL_TIMEOUT, while normal BIA
+records no resource failure. This is probe validation, not a fix for CI503.
+
+PR55 exact42a8ada CI46250340432: Architecture stopped before tests with Maven
+WRAPPER_VERSION/DOWNLOAD_FAILED (environment dependency); PG18 retained one BIA
+APPROVAL failure, line165 expected200/received503, now confirmed
+APPROVAL_READ_LOCK_BUSY. Competing holder remains unproven. Bounded test-only
+acquisition tracking adds fixed holder categories with release/reacquire guards;
+no business/security/assertion/timeout change. Classifier/privacy14/14 and local
+observer unit fixtures5/5 PASS. Initial holder tracker genuine BIA/Core run
+`3209c310f8d14cc2b89def023b307f90`2/2 PASS; final caller-category BIA run
+`c8490c0b84fb4c118e14f0823d91ae76`1/1 PASS, Maven0, unchanged source, approval200,
+cleanup CLOSED, no resource fault. Full cause remains INSUFFICIENT_EVIDENCE /
+NOT_REPRODUCED_LOCAL / CI_REGRESSION_OPEN. Review and new exact-HEAD required CI
+remain gates; no behavioral fix, integration acceptance or merge claimed.
+
+PR55 exact833ff0e CI46256756828 failed Admin Core decision-control readiness
+at browser line157, with revisions503/OTHER_READ_LOCK_BUSY; Architecture/H2/
+Compose PASS. Investigation found the acceptance host's real delivery worker
+polling the same population lock every1000ms. A mandatory real PG18 worker
+overlap/release proof now confirms busy=false then available=true try-lock
+results around that worker's transaction. The Java acceptance host owns scheduled
+task timing and runs actual delivery tasks at nonce-protected SMTP observation
+boundaries; production scheduling, security, browser assertions and intentional
+503/same-key/body replay are unchanged. Classification TEST_ISOLATION/RACE for
+the demonstrated fixture overlap; exact historical holder remains unavailable.
+Focused run `f08a3cb5a3d04c62aeeac04ac8dadd1d`2/2 PASS, Maven0, unchanged source,
+both proof records valid, approval200, cleanup CLOSED. Observer-only units5/5
+PASS. Full regression resolution still requires exact-revision CI and review;
+PR54 stays docs-only. See the bounded diagnostics evidence document for commands,
+initial instrumentation failure, manifest and scope limits.
+
+Final two-CPU process-tree run `e44068a0bb4d4153b219afb801cc0c38`2/2 PASS,
+Maven0, source unchanged, same manifest10c28527 as the normal focused run.
+Both mandatory real-worker contention/release probes and HTTP200/CLOSED outcomes
+validated. This is focused correction evidence; exact-HEAD full CI, independent
+review, consumer ACK and full V1 acceptance remain separate gates.
+
 ## V1.6 Nam T1 — 29/11/2026 documentation, handoffs and focused verification
 
 Owner-approved Phase2 produced [S1 handoff / Pickup notice](../implementation/v1-team/ArgoPost_V1_T1_Nam_P0_Handoffs_2026-11-29.md),
@@ -3102,6 +3159,12 @@ approval503. Separate develop comparison also fails in approval preparation, at
 different read endpoints; identical cause/no-regression is not established.
 Conflict resolution is not full integration acceptance or permission to merge the
 remote PR. See [integration evidence](../implementation/admin-develop-merge.evidence.md).
+
+PR55 synchronization: develop advanced to a9b3852 via PR56 while independent
+review was being requested. Both histories above are retained. The prior c9d4794
+CI_PASS belongs to its old baseline; the synchronized PR55 requires fresh exact-
+revision checks and independent review. Production source and required workflows
+are inherited intact from develop, with no additional production correction.
 
 Approved T1 continuation: [daily close](../implementation/v1-team/ArgoPost_V1_T1_Nam_Approved_Execution_Checkpoint_2026-11-29.md)
 records exact c9d4794 CI46281083539 PG18 1347 PASS/0 FAIL/error/5 allowed skips,
