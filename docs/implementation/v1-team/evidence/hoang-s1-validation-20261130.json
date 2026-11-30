@@ -1,0 +1,218 @@
+{
+  "sourceSha": "a9184adf1ecd367ebdf98687aa335ed1b2dde975",
+  "recordedAt": "2026-11-30T11:59:18.7984677+07:00",
+  "backendRuns": [
+    {
+      "id": "79b5278bc48745879bf5d0ceca49542a",
+      "command": ".demo/hoang-phase2-20261130/run-s1-focused.ps1 -Tests IdentityGrantApplicationTests#biaRealHttpsCustomerApplicationToBusinessStation+nwsScopedIntakeReusesAtomicCustodyAndCurrentAuthority+biaBusinessHandlingRetainsOrganizationOwnershipAndUnpaid+biaBusinessIntakeUsesCanonicalTimestampOwnershipAndAtomicPipeline+biaOwnershipSchemaBindsCarrierEventsToCanonicalOwners+nwsRealHttpsBrowserAndPostgres -Offline",
+      "summary": {
+        "mavenExit": 0,
+        "sourceSnapshotSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "sourceUnchanged": true,
+        "tests": 6,
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0,
+        "cases": [
+          {
+            "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+            "test": "biaRealHttpsCustomerApplicationToBusinessStation",
+            "status": "PASS"
+          },
+          {
+            "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+            "test": "nwsScopedIntakeReusesAtomicCustodyAndCurrentAuthority",
+            "status": "PASS"
+          },
+          {
+            "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+            "test": "biaBusinessHandlingRetainsOrganizationOwnershipAndUnpaid",
+            "status": "PASS"
+          },
+          {
+            "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+            "test": "biaBusinessIntakeUsesCanonicalTimestampOwnershipAndAtomicPipeline",
+            "status": "PASS"
+          },
+          {
+            "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+            "test": "biaOwnershipSchemaBindsCarrierEventsToCanonicalOwners",
+            "status": "PASS"
+          },
+          {
+            "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+            "test": "nwsRealHttpsBrowserAndPostgres",
+            "status": "PASS"
+          }
+        ]
+      },
+      "summarySha256": "1b6a19115c101686812579913d8d37a46e62268c18f8a2d3409277b487e2bee7",
+      "lifecycleStoppedFiles": [
+        "identity-grants.stopped"
+      ]
+    },
+    {
+      "id": "64dd2e8c4ff846b59192174d5cfaac6d",
+      "command": ".demo/hoang-phase2-20261130/run-s1-focused.ps1 -Tests ArchitectureTests#moduleGraphHasNoCycles+modulesOnlyUsePublicApis+modulesFollowApprovedDependencyDirection+publicApisDoNotLeakInternals,IdentityMigrationTests#nwsForwardUpgradePreservesV43RowsChecksumsAndPrivateGuardBoundary -Offline",
+      "summary": {
+        "mavenExit": 0,
+        "sourceSnapshotSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "sourceUnchanged": true,
+        "tests": 5,
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0,
+        "cases": [
+          {
+            "suite": "com.elogistic.backend.architecture.ArchitectureTests",
+            "test": "moduleGraphHasNoCycles",
+            "status": "PASS"
+          },
+          {
+            "suite": "com.elogistic.backend.architecture.ArchitectureTests",
+            "test": "modulesOnlyUsePublicApis",
+            "status": "PASS"
+          },
+          {
+            "suite": "com.elogistic.backend.architecture.ArchitectureTests",
+            "test": "modulesFollowApprovedDependencyDirection",
+            "status": "PASS"
+          },
+          {
+            "suite": "com.elogistic.backend.architecture.ArchitectureTests",
+            "test": "publicApisDoNotLeakInternals",
+            "status": "PASS"
+          },
+          {
+            "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityMigrationTests",
+            "test": "nwsForwardUpgradePreservesV43RowsChecksumsAndPrivateGuardBoundary",
+            "status": "PASS"
+          }
+        ]
+      },
+      "summarySha256": "d47a1ddf68695937381b4c51c4186167726e069e41c11f277c435d1f2d02381c",
+      "lifecycleStoppedFiles": [
+        "identity-migration.stopped"
+      ]
+    },
+    {
+      "id": "c205c63fe77a484b84accd62583d637c",
+      "command": ".demo/hoang-phase2-20261130/run-s1-focused.ps1 -Tests IdentityMigrationTests#coldStartValidateAndRerunPreserveHistoryAndIdentityData -Offline",
+      "summary": {
+        "mavenExit": 0,
+        "sourceSnapshotSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "sourceUnchanged": true,
+        "tests": 1,
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0,
+        "cases": [
+          {
+            "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityMigrationTests",
+            "test": "coldStartValidateAndRerunPreserveHistoryAndIdentityData",
+            "status": "PASS"
+          }
+        ]
+      },
+      "summarySha256": "7d1c7c323657b9fdcf59aa4bef23fd9c36bfb38425787bcfd6ab9637f92adda4",
+      "lifecycleStoppedFiles": [
+        "identity-migration.stopped"
+      ]
+    },
+    {
+      "id": "3fab8e2e09bb470a82ee7dd2a5cce74c",
+      "command": ".demo/hoang-phase2-20261130/run-s1-focused.ps1 -Tests PostgresTestcontainersTests#schemasAndObjectsBelongToOwner -Offline",
+      "summary": {
+        "mavenExit": 0,
+        "sourceSnapshotSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "sourceUnchanged": true,
+        "tests": 1,
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0,
+        "cases": [
+          {
+            "suite": "com.elogistic.backend.demo.PostgresTestcontainersTests",
+            "test": "schemasAndObjectsBelongToOwner",
+            "status": "PASS"
+          }
+        ]
+      },
+      "summarySha256": "76b948f7915cef277817f5b32656e33a67a7eea2c42554285c6ed6c51d97a1f9",
+      "lifecycleStoppedFiles": [
+        "demo-postgres.stopped"
+      ]
+    },
+    {
+      "id": "066bd23837c74f9396a6ebd3607b4cba",
+      "command": ".demo/hoang-phase2-20261130/run-s1-focused.ps1 -Tests IdentityGrantApplicationTests#stationForeignShipmentScansAndRevocationAfterLookupCannotBecomeCustody+stationCustomerMissingRevokedWrongStationAndUnknownBarcodeAreDenied+stationTwoStaffRaceHasOneAcceptanceAndEveryParcelEventExactlyOnce -Offline",
+      "summary": {
+        "mavenExit": 0,
+        "sourceSnapshotSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "sourceUnchanged": true,
+        "tests": 3,
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0,
+        "cases": [
+          {
+            "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+            "test": "stationForeignShipmentScansAndRevocationAfterLookupCannotBecomeCustody",
+            "status": "PASS"
+          },
+          {
+            "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+            "test": "stationCustomerMissingRevokedWrongStationAndUnknownBarcodeAreDenied",
+            "status": "PASS"
+          },
+          {
+            "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+            "test": "stationTwoStaffRaceHasOneAcceptanceAndEveryParcelEventExactlyOnce",
+            "status": "PASS"
+          }
+        ]
+      },
+      "summarySha256": "a75b5d19079c60b0ef009e960b6c0f788e502bcbce0d4ef305433b5886b61a9f",
+      "lifecycleStoppedFiles": [
+        "identity-grants.stopped"
+      ]
+    }
+  ],
+  "backendExecuted": 16.0,
+  "frontend": {
+    "source": "a9184adf1ecd367ebdf98687aa335ed1b2dde975",
+    "nodeVersion": "v24.13.0",
+    "unitExit": 0,
+    "typecheckExit": 0,
+    "completedAt": "2026-11-30T11:45:50.2530901+07:00",
+    "stats": {
+      "startTime": "2026-11-30T04:45:34.401Z",
+      "duration": 2085.1490000000003,
+      "expected": 11,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    }
+  },
+  "frontendUnitCommand": "pinned node node_modules/@playwright/test/cli.js test --config playwright-unit.config.ts business-intake-read.spec.ts operations-authority.spec.ts station-client.spec.ts --reporter=json",
+  "buildCommand": "pinned npm run build:customer",
+  "buildExit": 0,
+  "buildLogSha256": "35e96a6678dcc3157f6283d75c4d866f528bc20b60a44046ed9e7b7874371e93",
+  "checkedInRunner": "scripts/ci/run-cskh-focused.ps1",
+  "checkedInRunnerSha256": "3282e3baa4864bafff31e5447be459728a5bcb72b32f3d4574d282135b1519f2",
+  "localRunnerSha256": "a41cff66d839219670b3eb94fd6396629f43c4e33137b6fbdd8a3130d7ffa737",
+  "localRunnerOnlyChanges": [
+    "settings file relative path for local runner location",
+    "existing workspace .demo/iam-onboarding/m2 cache instead of .demo/maven-repository"
+  ],
+  "limits": [
+    "Commands list actual discovered/executed cases; unmatched owner selector in first upgrade invocation is not counted.",
+    "No runtime or test source edited; no new full-suite rerun.",
+    "G5 B2A consumer acknowledgement and G7 signoffs remain pending."
+  ]
+}
