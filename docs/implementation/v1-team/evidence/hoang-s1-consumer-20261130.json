@@ -1,0 +1,306 @@
+{
+  "format": "HOANG_S1_SOURCE_TEST_EVIDENCE_V1",
+  "sourceSha": "a9184adf1ecd367ebdf98687aa335ed1b2dde975",
+  "runId": "79b5278bc48745879bf5d0ceca49542a",
+  "summary": {
+    "mavenExit": 0,
+    "sourceSnapshotSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "sourceUnchanged": true,
+    "tests": 6,
+    "passed": 6,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      {
+        "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+        "test": "biaRealHttpsCustomerApplicationToBusinessStation",
+        "status": "PASS"
+      },
+      {
+        "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+        "test": "nwsScopedIntakeReusesAtomicCustodyAndCurrentAuthority",
+        "status": "PASS"
+      },
+      {
+        "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+        "test": "biaBusinessHandlingRetainsOrganizationOwnershipAndUnpaid",
+        "status": "PASS"
+      },
+      {
+        "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+        "test": "biaBusinessIntakeUsesCanonicalTimestampOwnershipAndAtomicPipeline",
+        "status": "PASS"
+      },
+      {
+        "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+        "test": "biaOwnershipSchemaBindsCarrierEventsToCanonicalOwners",
+        "status": "PASS"
+      },
+      {
+        "suite": "com.elogistic.backend.identity.internal.infrastructure.IdentityGrantApplicationTests",
+        "test": "nwsRealHttpsBrowserAndPostgres",
+        "status": "PASS"
+      }
+    ]
+  },
+  "browserReports": [
+    {
+      "directory": "admin-core-browser-2ff3c332-65fc-41ac-8bf0-29b420f48bd4",
+      "report": {
+        "status": "passed",
+        "passed": 1,
+        "failed": 0,
+        "cases": [
+          {
+            "name": "Customer submission through independent review activates real Organization and reconciles Dashboard Work and Audit",
+            "status": "passed",
+            "errors": 0
+          }
+        ]
+      },
+      "reportSha256": "fd8a9ba6bda5f75ae67a7e7cfc9f6196605f1ae96e9893ea05619b5cd98cc1d9",
+      "screenshots": [
+        {
+          "file": "bia-operations-desktop.png",
+          "sha256": "f91fab0eeb5b4d81fc9f3b414957716df8310e402a644fab1600d92db0a8de46"
+        },
+        {
+          "file": "bia-operations-mobile.png",
+          "sha256": "71c4e60aca1e727048bba46cab2b093f85da7dba73458bb513d4d28923dbaecb"
+        }
+      ]
+    },
+    {
+      "directory": "operations-browser-16972089901936549593",
+      "report": {
+        "status": "passed",
+        "passed": 1,
+        "failed": 0,
+        "cases": [
+          {
+            "name": "verified Operations Staff accepts both real Customer parcels at its assigned Station without changing UNPAID",
+            "status": "passed",
+            "errors": 0
+          }
+        ]
+      },
+      "reportSha256": "69cc5be49ecc7b8cc2f03cb132f8318aa5598407e4118831439fb68231d6c284",
+      "screenshots": [
+        {
+          "file": "operations-real-desktop.png",
+          "sha256": "15102b61131718edf3109d88cdf3f90e4e88fe3e1f3fb280377d83cf24462777"
+        },
+        {
+          "file": "operations-real-mobile.png",
+          "sha256": "81a2b3190f5a5d1a109a570f52cc66ae641be9fbc8327d7a019f2914516a1cfe"
+        }
+      ]
+    }
+  ],
+  "actualEventExamples": [
+    {
+      "captureSource": "READ_ONLY_OWNED_PG18_HTTP_SECURITY_SCENARIO",
+      "database": "task_c_1fa5fd6b8d724dc994df9afbaf566f26",
+      "capturedAt": "2026-11-30T11:52:35.390651+07:00",
+      "migrationCount": 48,
+      "guards": [
+        {
+          "signature": "dispatch.require_complete_pilot_custody()",
+          "owner": "owner_1fa5fd6b8d724dc994df9afbaf566f26",
+          "securityDefiner": false,
+          "acl": "{owner_1fa5fd6b8d724dc994df9afbaf566f26=X/owner_1fa5fd6b8d724dc994df9afbaf566f26,runtime_1fa5fd6b8d724dc994df9afbaf566f26=X/owner_1fa5fd6b8d724dc994df9afbaf566f26}"
+        },
+        {
+          "signature": "orders.require_complete_pilot_tracking()",
+          "owner": "owner_1fa5fd6b8d724dc994df9afbaf566f26",
+          "securityDefiner": false,
+          "acl": "{owner_1fa5fd6b8d724dc994df9afbaf566f26=X/owner_1fa5fd6b8d724dc994df9afbaf566f26,runtime_1fa5fd6b8d724dc994df9afbaf566f26=X/owner_1fa5fd6b8d724dc994df9afbaf566f26}"
+        }
+      ],
+      "acceptance": {
+        "acceptanceId": "ad80728b-2142-4518-ba54-611c00753fb8",
+        "shipmentId": "dc0bf59b-4479-4894-81b1-dae36169011e",
+        "ownerType": "PERSONAL",
+        "actorId": "8547e298-1469-4f3e-b808-4ddf36126515",
+        "siteId": "45d83104-a095-42b6-ab18-05a58903eb89",
+        "stationCode": "SIM-DROP-A1",
+        "occurredAt": "2026-11-30T11:52:25.338018+07:00",
+        "requestId": "f474c06b-37f3-4fc9-9dce-549e75a3071b",
+        "parcelCount": 2,
+        "parcels": [
+          {
+            "parcelId": "0c8f146f-8748-41f2-8501-8fa663903abb",
+            "scanId": "fef456d0-6bc7-402b-9dd8-6a0b61eb8ec8",
+            "acceptanceId": "ad80728b-2142-4518-ba54-611c00753fb8",
+            "stationCode": "SIM-DROP-A1",
+            "actorId": "8547e298-1469-4f3e-b808-4ddf36126515",
+            "occurredAt": "2026-11-30T11:52:25.338018+07:00"
+          },
+          {
+            "parcelId": "2128e11f-c12f-4a66-b208-dd3ebf2b5518",
+            "scanId": "212b468e-dbb8-46cf-93cc-1d00dc3e86dc",
+            "acceptanceId": "ad80728b-2142-4518-ba54-611c00753fb8",
+            "stationCode": "SIM-DROP-A1",
+            "actorId": "8547e298-1469-4f3e-b808-4ddf36126515",
+            "occurredAt": "2026-11-30T11:52:25.338018+07:00"
+          }
+        ],
+        "tracking": [
+          {
+            "eventId": "d6db2532-72a5-4267-83c5-3193861efea8",
+            "sourceAcceptanceId": "ad80728b-2142-4518-ba54-611c00753fb8",
+            "ownerType": "PERSONAL",
+            "accountId": "10000000-0000-4000-8000-000000000001",
+            "organizationId": null,
+            "facilityId": null,
+            "version": 1,
+            "eventType": "CARRIER_ACCEPTED_AT_STATION",
+            "occurredAt": "2026-11-30T11:52:25.338018+07:00",
+            "parcelEvents": 2
+          }
+        ],
+        "receipts": [
+          {
+            "actorId": "8547e298-1469-4f3e-b808-4ddf36126515",
+            "stationCode": "SIM-DROP-A1",
+            "operationKey": "8ba7adac-61c9-4d7f-859e-502933aeb046",
+            "operation": "ACCEPT",
+            "targetId": "ad80728b-2142-4518-ba54-611c00753fb8",
+            "shipmentId": "dc0bf59b-4479-4894-81b1-dae36169011e"
+          }
+        ],
+        "audits": [
+          {
+            "auditId": "747aa7b1-07ea-4204-94b4-881607e3bd1e",
+            "requestId": "f474c06b-37f3-4fc9-9dce-549e75a3071b",
+            "operation": "ACCEPT"
+          }
+        ]
+      }
+    },
+    {
+      "captureSource": "READ_ONLY_OWNED_PG18_HTTP_SECURITY_SCENARIO",
+      "database": "task_c_f9a2a73e58fa413181ed4e36e0cd9379",
+      "capturedAt": "2026-11-30T11:53:18.075056+07:00",
+      "migrationCount": 48,
+      "guards": [
+        {
+          "signature": "dispatch.require_complete_pilot_custody()",
+          "owner": "owner_f9a2a73e58fa413181ed4e36e0cd9379",
+          "securityDefiner": false,
+          "acl": "{owner_f9a2a73e58fa413181ed4e36e0cd9379=X/owner_f9a2a73e58fa413181ed4e36e0cd9379,runtime_f9a2a73e58fa413181ed4e36e0cd9379=X/owner_f9a2a73e58fa413181ed4e36e0cd9379}"
+        },
+        {
+          "signature": "orders.require_complete_pilot_tracking()",
+          "owner": "owner_f9a2a73e58fa413181ed4e36e0cd9379",
+          "securityDefiner": false,
+          "acl": "{owner_f9a2a73e58fa413181ed4e36e0cd9379=X/owner_f9a2a73e58fa413181ed4e36e0cd9379,runtime_f9a2a73e58fa413181ed4e36e0cd9379=X/owner_f9a2a73e58fa413181ed4e36e0cd9379}"
+        }
+      ],
+      "acceptance": {
+        "acceptanceId": "4cf8ba1e-e63a-4d45-b373-10a938902ab1",
+        "shipmentId": "9072e7f5-16d0-49ba-8a93-1fb86443a666",
+        "ownerType": "BUSINESS",
+        "actorId": "f230d260-9b1d-441c-b641-d6cd3f0309c5",
+        "siteId": "5af1106e-69b5-45fb-88f4-947c93c812d7",
+        "stationCode": "SIM-DROP-A1",
+        "occurredAt": "2026-11-30T11:52:59.15354+07:00",
+        "requestId": "d5a85eb0-48c2-40ee-8d09-2140e27ff20f",
+        "parcelCount": 2,
+        "parcels": [
+          {
+            "parcelId": "69161470-e867-48d7-8e4a-28e5475cf4b6",
+            "scanId": "f0e673d3-9767-442d-b63a-125a8ff790a7",
+            "acceptanceId": "4cf8ba1e-e63a-4d45-b373-10a938902ab1",
+            "stationCode": "SIM-DROP-A1",
+            "actorId": "f230d260-9b1d-441c-b641-d6cd3f0309c5",
+            "occurredAt": "2026-11-30T11:52:59.15354+07:00"
+          },
+          {
+            "parcelId": "6e12186e-d7c8-464f-8e7e-28adf4c386b3",
+            "scanId": "025f30d0-71e6-41d6-9fd4-2ccce07f6584",
+            "acceptanceId": "4cf8ba1e-e63a-4d45-b373-10a938902ab1",
+            "stationCode": "SIM-DROP-A1",
+            "actorId": "f230d260-9b1d-441c-b641-d6cd3f0309c5",
+            "occurredAt": "2026-11-30T11:52:59.15354+07:00"
+          }
+        ],
+        "tracking": [
+          {
+            "eventId": "a7a99a28-bd32-4b1b-bb99-9a943ae3e914",
+            "sourceAcceptanceId": "4cf8ba1e-e63a-4d45-b373-10a938902ab1",
+            "ownerType": "BUSINESS",
+            "accountId": null,
+            "organizationId": "10000000-0000-4000-8000-000000000878",
+            "facilityId": null,
+            "version": 1,
+            "eventType": "CARRIER_ACCEPTED_AT_STATION",
+            "occurredAt": "2026-11-30T11:52:59.15354+07:00",
+            "parcelEvents": 2
+          }
+        ],
+        "receipts": [
+          {
+            "actorId": "f230d260-9b1d-441c-b641-d6cd3f0309c5",
+            "stationCode": "SIM-DROP-A1",
+            "operationKey": "40c9d8dc-9660-4a3f-a515-ec3f1733e398",
+            "operation": "ACCEPT",
+            "targetId": "4cf8ba1e-e63a-4d45-b373-10a938902ab1",
+            "shipmentId": "9072e7f5-16d0-49ba-8a93-1fb86443a666"
+          }
+        ],
+        "audits": [
+          {
+            "auditId": "cf817b48-19bc-47e6-9f7d-e5bf7a2c858c",
+            "requestId": "d5a85eb0-48c2-40ee-8d09-2140e27ff20f",
+            "operation": "ACCEPT"
+          }
+        ]
+      }
+    }
+  ],
+  "limits": [
+    "Event examples are committed HTTP security-test transactions from this run, not the separate browser database IDs.",
+    "Synthetic Local/Test only. Owned databases were torn down; identifiers are immutable evidence references, not retained live URLs.",
+    "No Nam B2A consumer ACK or G7 team signoff is inferred."
+  ],
+  "sourceHashes": [
+    {
+      "path": "app/backend/src/main/java/com/elogistic/backend/orders/api/PilotHandling.java",
+      "sha256": "e899bbb0065caec07e8c831da110b29fe360ebc850440f3964727fb4a4cb34a4"
+    },
+    {
+      "path": "app/backend/src/main/java/com/elogistic/backend/orders/internal/infrastructure/JdbcPilotHandling.java",
+      "sha256": "efabb53139320fb436e94b04e9bc925fe4a7258f3a4399e87a60c430515149e5"
+    },
+    {
+      "path": "app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcStationIntake.java",
+      "sha256": "162c7353ba3b66c8a1cd0373e0d568ac6533bc8fb0332cfcd972a84eed0048ce"
+    },
+    {
+      "path": "app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/OperationalStationHttp.java",
+      "sha256": "3d6db8dcf09dad40bf1206cef7b4ef2b09d1cbe48f80b4c848a0887e871a8e80"
+    },
+    {
+      "path": "app/backend/src/main/resources/db/migration/V48__business_station_intake_ownership.sql",
+      "sha256": "be5fc80332e19aa89302e2548e8c7fc4402192da18f7f84e60889d81aea15321"
+    },
+    {
+      "path": "app/backend/src/main/resources/db/migration/V49__canonical_review_comment_table_owner.sql",
+      "sha256": "92976319fb025afb313d97373f83956488ea1c1957ca4f0c059dee27247a0316"
+    },
+    {
+      "path": "app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityGrantApplicationTests.java",
+      "sha256": "d6b2b5f2d375587f8a79bdd2d2c033ac8a999986bc10b61f14789bcdf5bb22dc"
+    },
+    {
+      "path": "app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/S003CustomerBrowserRuntime.java",
+      "sha256": "d22a2ba52155b2f4fd1719b51f9ec4b24f50e823563936ccbebc19f43a125b63"
+    },
+    {
+      "path": "app/backend/src/test/java/com/elogistic/backend/workflow/internal/web/AdminCoreBrowserRuntime.java",
+      "sha256": "0a0c9be60b886ceaec0ec0ba5925ddf1443f5d1f25701d2eab6aa8acf9eec8e6"
+    }
+  ]
+}
