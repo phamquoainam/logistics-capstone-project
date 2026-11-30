@@ -388,6 +388,7 @@ test('organization team self permissions and invitation lifecycle use real HTTPS
       await expect(directory.locator('tbody tr').filter({hasText:'Nhân viên vận hành'})).toContainText(operation==='Tạm khóa Membership'?'Tạm khóa':operation==='Mở lại Membership'?'Đang hoạt động':'Đã thu hồi');
     }
     await page.goto('/personal');await expect(page.getByRole('heading',{name:'Tổng quan',exact:true})).toBeVisible();
+    await target.getByRole('button', { name: 'Đăng xuất', exact: true }).click(); await expect(target.getByLabel('Email đã xác minh')).toBeVisible();
   } finally { await business.close(); }
 });
 
