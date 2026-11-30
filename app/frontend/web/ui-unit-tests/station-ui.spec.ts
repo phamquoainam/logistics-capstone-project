@@ -93,3 +93,19 @@ test('revoked Station read-back removes the previously visible private intake', 
   await page.goto('/operations/station');await page.getByLabel('Scan hoặc nhập mã kiện', { exact: true }).fill(f.barcode);await page.getByRole('button', { name: 'Scan & đối chiếu kiện', exact: true }).click();await expect(page.getByRole('status')).toContainText('Đã ghi nhận scan');await expect(page.locator('.so-intake')).toContainText('Synthetic Contact');denied = true;
   await page.getByRole('button', { name: 'Đọc lại dữ liệu đã lưu', exact: true }).click();await expect(page.getByRole('alert')).toContainText('Quyền Station không còn hiệu lực');await expect(page.locator('.so-intake')).toHaveCount(0);await expect(page.getByRole('region', { name: 'Receipt tiếp nhận', exact: true })).toHaveCount(0);expect(f.writes()).toBe(0);
 });
+
+for (const status of [401, 403, 404]) test('receipt ' + status + ' clears private Station detail ' + (status === 401 ? 'through session expiry' : 'and preserves the original unknown command'), async ({ page, context }) => {
+  const f = await fixture(context);let denied = true;const receiptKeys: string[] = [];
+  await context.route('**/receipts/*', route => {
+    receiptKeys.push(new URL(route.request().url()).pathname.split('/').at(-1)!);
+    return route.fulfill({ status: denied ? status : 200, contentType: 'application/json', body: JSON.stringify(denied ? { code: status === 401 ? 'SESSION_INVALID' : status === 404 ? 'RESOURCE_NOT_FOUND' : 'AUTHORITY_REQUIRED' } : { operation: 'ACCEPT', targetId: scanId, shipmentId: shipment, outcome: 'COMMITTED' }) });
+  });
+  await page.goto('/operations/station');await page.getByLabel('Scan hoặc nhập mã kiện', { exact: true }).fill(f.barcode);await page.getByLabel('Scan hoặc nhập mã kiện', { exact: true }).press('Enter');await expect(page.getByRole('status')).toContainText('Đã ghi nhận scan');
+  await page.getByRole('checkbox').check();await page.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true }).click();await expect(page.getByRole('heading', { name: 'Kết quả chưa xác định', exact: true })).toBeVisible();
+  const response = page.waitForResponse(r => new URL(r.url()).pathname.includes('/receipts/'));await page.getByRole('button', { name: 'Kiểm tra kết quả đã lưu', exact: true }).click();expect((await response).status()).toBe(status);
+  await expect(page.locator('.so-intake')).toHaveCount(0);await expect(page.getByRole('region', { name: 'Receipt tiếp nhận', exact: true })).toHaveCount(0);await expect(page.getByRole('button', { name: 'Tải / In nhãn', exact: true })).toHaveCount(0);expect(f.writes()).toBe(1);
+  if (status === 401) { await expect(page).toHaveURL(/\/login\?workspace=station$/);await expect(page.locator('#intake-barcode')).toHaveCount(0);expect(receiptKeys).toHaveLength(1);return; }
+  await expect(page.locator('#intake-barcode')).toBeDisabled();
+  denied = false;await page.getByRole('button', { name: 'Kiểm tra kết quả đã lưu', exact: true }).click();await expect(page.getByRole('region', { name: 'Receipt tiếp nhận', exact: true })).toContainText(scanId);await expect(page.locator('.so-intake')).toContainText('Đã tiếp nhận tại Station');
+  expect(receiptKeys).toHaveLength(2);expect(receiptKeys[1]).toBe(receiptKeys[0]);expect(f.writes()).toBe(1);
+});
