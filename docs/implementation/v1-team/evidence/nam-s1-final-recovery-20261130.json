@@ -1,0 +1,46 @@
+{
+  "candidate": "59ebebbf1535a4e423432693050f22625563528c",
+  "actualDevelop": "4288abcadf60a6cb7ffdf78d97e4aef68e31e3bd",
+  "integrated": false,
+  "portableRun": 46428177033,
+  "portableArtifact": 15382783107,
+  "portableDigest": "15a92ae03b9b5b75914e54f90ef48b5b219df82b8a1e93c03bf79952b226d6a5",
+  "portableColdRestartHttps": "VERIFIED_PASS_EXACT59EB",
+  "ownCustomerRun": "a0938fa0-202c-4b3e-b1a5-8c57e899ba0a",
+  "ownCustomerSource": "4480ec7b9d8530b63b687c56e80b04a2e67bf942",
+  "ownMethod": "customerEntryBrowserUsesActualHttpsPostgresAndSmtp",
+  "facilitiesAndAllSerialDependents": "EXECUTED20_OF20_PASS_OWN_AND_HOSTED_PARTIAL_RECEIPT",
+  "facilityMs": 20983.67,
+  "hosted4480Artifact": 15385381894,
+  "hostedRecordedRevision": "b1ca672b2a578294803190c018e18062e28e3b2b",
+  "hostedPG18": "CANCELLED45M_NOT_FULL_PASS",
+  "productionCompatibility": {
+    "oldSource": "4e22a5ce97d1826e9a3ea2e38963a223da65ea24",
+    "currentCandidate": "59ebebbf1535a4e423432693050f22625563528c",
+    "comparedPaths": [
+      "app/backend/src/main",
+      "app/frontend/web/src",
+      "app/frontend/web/public",
+      "app/frontend/web/package.json",
+      "app/frontend/web/package-lock.json"
+    ],
+    "changed": []
+  },
+  "formalG7": "PARTIAL",
+  "backendNegativeAndMigrationEvidenceReuse": {
+    "from": "a9184adf1ecd367ebdf98687aa335ed1b2dde975",
+    "to": "59ebebbf1535a4e423432693050f22625563528c",
+    "allBackendMainIncludingMigrationsByteIdentical": true
+  },
+  "pr62NormalFastForwardPublished": "4480ec7_to59ebebb",
+  "progressDiagnostics": {
+    "ack": 7281200834,
+    "writer": "HiHonnn",
+    "reviewer": "phamquoainam",
+    "sourceStatus": "HAND_BACK_PENDING",
+    "scopedPaths": [
+      "scripts/ci/classify-failures.py",
+      "scripts/ci/test_classify_failures.py"
+    ]
+  }
+}

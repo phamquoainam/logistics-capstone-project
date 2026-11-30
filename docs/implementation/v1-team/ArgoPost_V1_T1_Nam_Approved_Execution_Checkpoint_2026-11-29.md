@@ -1,5 +1,49 @@
 # ArgoPost V1.6 — Nam approved execution / daily close — 29/11/2026 T1
 
+## Current S1 recovery register - 30/11/2026 (historical entries retained below)
+
+Verified candidate59ebebb; actual develop4288abc, PR62 remote4480ec7 remains
+OPEN/BLOCKED. PR64 is stacked on PR62, not a standalone one-file develop PR.
+Its only delta against4480 is the reviewed Dockerfile transport correction.
+Hosted Portable46428177033/artifact15382783107 digest15a92ae0 verified PASS:
+cold/start/restart/HTTPS; no Station/whole-S1 acceptance inferred.
+Both4480 PG18 runs terminated45minCANCELLED; normal artifact15385381894 contains
+only Customer20PASS, no full-suite summary. No unchanged retry.
+
+| Task ID | Verification completed / evidence | Actual acceptance status / remaining gate |
+|---|---|---|
+| A-S1-01 | Personal real registration/login/Quote/2Parcel/PDF: own a0938fa0 on4480 JUnit1/1/browser20/20; dedicated b306 on byte-compatible4e22;59eb Portable smoke PASS | SOURCE_TEST_VERIFIED; final integrated-develop acceptance pending |
+| A-S1-02 | Hoang6524e117 on4480 dedicated Business method PASS; independent review/activation/explicit test-only Shipping setup preserved; producer packet7278815374, receiverACK7279661056 | SOURCE_TEST_VERIFIED scoped; full required CI/integration pending; no self-grant or non-null-Facility browser claim |
+| A-S1-03 | Own Personalb306/Business82e5 PDF/PG18/UNPAID proofs; Hoang6524 same-Personal exact2Parcel/receipt/event packet; product main/src/public/dependency bytes4e22-to59eb identical | SOURCE_TEST_VERIFIED scoped; final integrated source/read-back and required CI pending |
+| A-S1-04 | Approved BIA-V1/station-cargo.v2 public Orders reads retained; genuine Hoang consumer79b5278b/a9184ad and current6524/4480; actual source/trace ACK7279661056 | HANDOFF_VERIFIED scoped; not whole-S1/G7 acceptance |
+| A-S1-05 | Forward-only V49 source retained, no V46 rewrite; existing owned PG18 cold/upgrade/catalog evidence79b5278b/64dd2e8c/c205c63f/3fab8e2e at a9184ad, unchanged migrations/production boundary | REMEDIATION_SOURCE_TEST_VERIFIED; no fresh migration run or current full-CI claim |
+| A-S1-06 | History76/76, privacy17/17 on compatible source; genuine dedicated Personal/Business6524/4480 and Nam b306/82e5; actual AT_STATION/UNPAID read-back | PARTIAL: final develop integration, required PG18/portable and G6 closure |
+
+No canonical assignment checkbox is changed to full DONE: applicable final
+acceptance/CI gates are still incomplete. Existing audit/consumer evidence is
+retained with its actual source/run, not re-executed or relabelled current-develop.
+G0 scoped authority PASS; G1-G4 scoped evidence PASS/current required CI incomplete;
+G5 bounded actual ACK; G6 PARTIAL integrated; G7 PARTIAL, no effective amendment
+or proxy signoff. No additional S1 task/signoff assigned to Triet.
+
+Facilities case and all19 other cases actually PASS in own4480 a093 and normal
+hosted merge b1ca672 receipt (entire tree verified equal4480). Timings3f13 establish
+cumulative case-budget exhaustion in that run; later a093 Facilities20983.670ms
+PASS. Peer global120s/14completedPASS and old94aa hosted Station negative remain;
+no universal CI-regression-resolved claim or new unnecessary reproduction.
+
+Nam prepared and normally pushed FF4480-to59eb into PR62 after confirming every
+old4480 check terminal. This publishes the independently reviewed/hosted-validated
+correction for its mandatory new-head required CI; no manual full-suite rerun.
+Diagnostics handback was not yet available: ACK7281200834 assigns only classifier
++ classifier tests to Hoang, Nam reviewer; no concurrent Nam edit or guard change.
+Final new-head review/CI and actual develop merge remain mandatory. GitHub merge
+state is verified separately; source push is not final develop integration.
+
+Latest local proof: recovery-verified-evidence.json under the existing ignored
+Nam s1-final-closure evidence directory; published matching sanitized evidence
+is linked in the S1 recovery report. Formal S1 acceptance remains PARTIAL.
+
 Authority: chỉ thị PHASE 2 EXECUTE APPROVED DAILY PLAN của Nam trong phiên này.
 Checkpoint bổ sung, giữ nguyên [snapshot T1 trước](ArgoPost_V1_T1_Nam_Daily_Checkpoint_2026-11-29.md),
 [packet](ArgoPost_V1_T1_Nam_P0_Handoffs_2026-11-29.md) và historical S1 acceptance.

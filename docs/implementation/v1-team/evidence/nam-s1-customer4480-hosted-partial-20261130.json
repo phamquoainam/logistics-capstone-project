@@ -1,0 +1,105 @@
+{
+  "artifactId": 15385381894,
+  "digest": "4bf8573faef4d77b18dfa9acf12b56347b6538ec5082f2b169165dee7bd2f337",
+  "workflowRun": {
+    "id": 46425692587,
+    "repository_id": 1414551756,
+    "head_repository_id": 1414551756,
+    "head_branch": "fix/nam-s1-personal-navigation",
+    "head_sha": "4480ec7b9d8530b63b687c56e80b04a2e67bf942"
+  },
+  "files": [
+    "customer-browser-results.json"
+  ],
+  "json": {
+    "customer-browser-results.json": {
+      "cases": [
+        {
+          "status": "passed",
+          "name": "retail guest registration uses the real HTTPS API"
+        },
+        {
+          "status": "passed",
+          "name": "verification consumes the actual SMTP message only after confirmation"
+        },
+        {
+          "status": "passed",
+          "name": "verified login has isolated customer cookies and no SYSTEM authority"
+        },
+        {
+          "status": "passed",
+          "name": "profile lost response resolves through the real committed receipt"
+        },
+        {
+          "status": "passed",
+          "name": "support and avatar settings reuse actual self profile without claiming unsupported workflows"
+        },
+        {
+          "status": "passed",
+          "name": "personal support ticket uses real staff assignment conversation review and closure"
+        },
+        {
+          "status": "passed",
+          "name": "business workspace uses real organization membership without reusing Personal facts"
+        },
+        {
+          "status": "passed",
+          "name": "organization support uses committed ticket conversation reports and notices on real HTTPS"
+        },
+        {
+          "status": "passed",
+          "name": "organization contacts and internal work persist through real scoped APIs without Carrier writes"
+        },
+        {
+          "status": "passed",
+          "name": "merchant facilities persist real site-bound parcel preparation and internal handover without Carrier acceptance"
+        },
+        {
+          "status": "passed",
+          "name": "organization team self permissions and invitation lifecycle use real HTTPS without Carrier writes"
+        },
+        {
+          "status": "passed",
+          "name": "personal address book persists CRUD and resolves a lost create through its real receipt"
+        },
+        {
+          "status": "passed",
+          "name": "personal shipping preparation persists address snapshots parcels and unknown-write recovery"
+        },
+        {
+          "status": "passed",
+          "name": "approved simulation quote booking persists shipment parcels and UNPAID obligation with receipt recovery"
+        },
+        {
+          "status": "passed",
+          "name": "station staff scans all parcel labels and atomically accepts custody with visible Personal tracking"
+        },
+        {
+          "status": "passed",
+          "name": "merchant draft uses the real HTTPS API and resolves one lost write"
+        },
+        {
+          "status": "passed",
+          "name": "logout and recovery request use the actual verified destination"
+        },
+        {
+          "status": "passed",
+          "name": "recovery confirmation changes the credential with the actual second message"
+        },
+        {
+          "status": "passed",
+          "name": "fresh login rejects the old credential and revoked browser loses its workspace"
+        },
+        {
+          "status": "passed",
+          "name": "unknown email and invalid proof do not fabricate account activation"
+        }
+      ],
+      "status": "PASS",
+      "phase": "CLEANUP",
+      "category": "NONE",
+      "execution": "REAL_HTTPS_POSTGRES18_SMTP_BROWSER",
+      "revision": "b1ca672b2a578294803190c018e18062e28e3b2b"
+    }
+  }
+}

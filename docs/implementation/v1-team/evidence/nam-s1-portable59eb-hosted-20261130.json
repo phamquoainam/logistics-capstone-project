@@ -1,0 +1,675 @@
+{
+  "artifactId": 15382783107,
+  "digest": "15a92ae03b9b5b75914e54f90ef48b5b219df82b8a1e93c03bf79952b226d6a5",
+  "workflowRun": {
+    "id": 46428177033,
+    "repository_id": 1414551756,
+    "head_repository_id": 1414551756,
+    "head_branch": "fix/nam-s1-compose-apt-https",
+    "head_sha": "59ebebbf1535a4e423432693050f22625563528c"
+  },
+  "files": [
+    "restart.json",
+    "browser.json",
+    "cold.json"
+  ],
+  "json": {
+    "restart.json": {
+      "postgresVersion": "180006",
+      "migrationCount": 48,
+      "migrationFailureCount": 0,
+      "migrations": [
+        {
+          "version": "1",
+          "script": "V1__ownership_schemas.sql",
+          "checksum": -1533163014
+        },
+        {
+          "version": "2",
+          "script": "V2__demo_identity_merchant_drafts.sql",
+          "checksum": 1234525598
+        },
+        {
+          "version": "3",
+          "script": "V3__production_identity.sql",
+          "checksum": -1429243027
+        },
+        {
+          "version": "4",
+          "script": "V4__identity_system_realm.sql",
+          "checksum": 2108637928
+        },
+        {
+          "version": "5",
+          "script": "V5__identity_invitation_outbox.sql",
+          "checksum": 338037969
+        },
+        {
+          "version": "6",
+          "script": "V6__identity_shared_rate_limiter.sql",
+          "checksum": -614332600
+        },
+        {
+          "version": "7",
+          "script": "V7__customer_identity_admission.sql",
+          "checksum": 1864003935
+        },
+        {
+          "version": "8",
+          "script": "V8__customer_enrollment_proof_delivery.sql",
+          "checksum": -1876554396
+        },
+        {
+          "version": "9",
+          "script": "V9__customer_durable_abuse_policies.sql",
+          "checksum": 1255343478
+        },
+        {
+          "version": "10",
+          "script": "V10__customer_recovery_and_proof_receipts.sql",
+          "checksum": 128307809
+        },
+        {
+          "version": "11",
+          "script": "V11__independent_customer_business_profile.sql",
+          "checksum": -2049116960
+        },
+        {
+          "version": "12",
+          "script": "V12__customer_reauthentication_receipts.sql",
+          "checksum": 703972650
+        },
+        {
+          "version": "13",
+          "script": "V13__customer_owner_recovery_consent_receipts.sql",
+          "checksum": 149368690
+        },
+        {
+          "version": "14",
+          "script": "V14__merchant_application_drafts.sql",
+          "checksum": 1611915675
+        },
+        {
+          "version": "15",
+          "script": "V15__unverified_customer_phone_contact.sql",
+          "checksum": 1729343854
+        },
+        {
+          "version": "16",
+          "script": "V16__customer_enrollment_otp.sql",
+          "checksum": 1613507563
+        },
+        {
+          "version": "17",
+          "script": "V17__customer_recovery_otp.sql",
+          "checksum": -792949399
+        },
+        {
+          "version": "18",
+          "script": "V18__personal_address_book.sql",
+          "checksum": 1074978018
+        },
+        {
+          "version": "19",
+          "script": "V19__shipping_preparation_drafts.sql",
+          "checksum": -219292293
+        },
+        {
+          "version": "20",
+          "script": "V20__approved_personal_pilot_quote_booking.sql",
+          "checksum": -1782437934
+        },
+        {
+          "version": "21",
+          "script": "V21__personal_labels_station_intake_tracking.sql",
+          "checksum": -1003057427
+        },
+        {
+          "version": "22",
+          "script": "V22__personal_support_tickets.sql",
+          "checksum": 1368217949
+        },
+        {
+          "version": "23",
+          "script": "V23__local_business_workspace_access.sql",
+          "checksum": 1038211312
+        },
+        {
+          "version": "24",
+          "script": "V24__organization_shipping_preparation.sql",
+          "checksum": 431534304
+        },
+        {
+          "version": "25",
+          "script": "V25__organization_csv_imports.sql",
+          "checksum": -2023044644
+        },
+        {
+          "version": "26",
+          "script": "V26__business_confirmed_shipping.sql",
+          "checksum": -967140194
+        },
+        {
+          "version": "27",
+          "script": "V27__organization_shipment_management.sql",
+          "checksum": -666924700
+        },
+        {
+          "version": "28",
+          "script": "V28__merchant_reports_finance_reads.sql",
+          "checksum": 1020117376
+        },
+        {
+          "version": "29",
+          "script": "V29__organization_contacts.sql",
+          "checksum": -1468868419
+        },
+        {
+          "version": "30",
+          "script": "V30__organization_internal_actions.sql",
+          "checksum": -967670997
+        },
+        {
+          "version": "31",
+          "script": "V31__merchant_facility_management.sql",
+          "checksum": -967114241
+        },
+        {
+          "version": "32",
+          "script": "V32__merchant_parcel_handover_preparation.sql",
+          "checksum": -1480467103
+        },
+        {
+          "version": "34",
+          "script": "V34__organization_team_access.sql",
+          "checksum": 667729765
+        },
+        {
+          "version": "35",
+          "script": "V35__organization_support_tickets.sql",
+          "checksum": -599636176
+        },
+        {
+          "version": "36",
+          "script": "V36__local_support_staff_identity.sql",
+          "checksum": 739827437
+        },
+        {
+          "version": "37",
+          "script": "V37__request_bound_support_staff_grants.sql",
+          "checksum": 50475833
+        },
+        {
+          "version": "38",
+          "script": "V38__organization_claim_intake.sql",
+          "checksum": -1079917049
+        },
+        {
+          "version": "39",
+          "script": "V39__isolated_admin_onboarding.sql",
+          "checksum": -350159411
+        },
+        {
+          "version": "40",
+          "script": "V40__isolated_system_first_bootstrap.sql",
+          "checksum": 1057813618
+        },
+        {
+          "version": "41",
+          "script": "V41__admin_governance_proof_bridge.sql",
+          "checksum": 1370888563
+        },
+        {
+          "version": "42",
+          "script": "V42__merchant_application_governance.sql",
+          "checksum": -1090279870
+        },
+        {
+          "version": "43",
+          "script": "V43__merchant_application_atomic_activation.sql",
+          "checksum": -1491763433
+        },
+        {
+          "version": "44",
+          "script": "V44__operational_staff_identity.sql",
+          "checksum": 1652574211
+        },
+        {
+          "version": "45",
+          "script": "V45__carrier_sites_operational_scope.sql",
+          "checksum": -1165096870
+        },
+        {
+          "version": "46",
+          "script": "V46__merchant_governance_review_views.sql",
+          "checksum": -1260957430
+        },
+        {
+          "version": "47",
+          "script": "V47__merchant_organization_governance_preparation.sql",
+          "checksum": -873423187
+        },
+        {
+          "version": "48",
+          "script": "V48__business_station_intake_ownership.sql",
+          "checksum": -1477124834
+        },
+        {
+          "version": "49",
+          "script": "V49__canonical_review_comment_table_owner.sql",
+          "checksum": -2022074179
+        }
+      ],
+      "loginOwnedDomainTables": 0,
+      "operatorFlags": {
+        "super": false,
+        "createRole": false,
+        "createDb": false,
+        "bypassRls": false,
+        "replication": false
+      },
+      "operatorMemberships": [
+        {
+          "role": "elogistics_local_admin_operator",
+          "inherit": true,
+          "set": false,
+          "admin": false
+        }
+      ],
+      "runtimeControlSystem": false,
+      "operatorControlSystem": false,
+      "operatorPrivateRelationAccess": 0,
+      "operatorIdentityExecute": [
+        "bind_local_admin_environment",
+        "configure_local_admin_permissions",
+        "disable_local_admin_environment",
+        "disposition_local_admin_invitation",
+        "local_admin_environment_matches",
+        "local_admin_invitation_destination",
+        "local_admin_operator_status",
+        "provision_local_admin",
+        "revoke_local_admin",
+        "seal_local_admin_invitation"
+      ],
+      "realmState": "INACTIVE",
+      "accounts": 0,
+      "applicationGrants": 0,
+      "adminEnvironmentBound": true,
+      "staffEnvironmentBound": true,
+      "envBindReceipts": 1,
+      "envBindAudit": 1,
+      "scriptsMatchSource": true,
+      "operatorBoundary": true,
+      "services": [
+        {
+          "service": "backend",
+          "state": "running",
+          "health": "healthy"
+        },
+        {
+          "service": "mail",
+          "state": "running",
+          "health": "healthy"
+        },
+        {
+          "service": "postgres",
+          "state": "running",
+          "health": "healthy"
+        },
+        {
+          "service": "scanner",
+          "state": "running",
+          "health": "healthy"
+        },
+        {
+          "service": "web",
+          "state": "running",
+          "health": "healthy"
+        }
+      ],
+      "project": "argopost-baseline-ci",
+      "database": "argopost_admin_uat_cc4cd19bf439",
+      "deploymentId": "54e7a9bf-541c-4c1e-a6e3-271c2255c483",
+      "noAutomaticAccounts": true,
+      "healthPass": true,
+      "verification": "PASS"
+    },
+    "browser.json": {
+      "result": "PASS",
+      "target": "https://localhost:5443",
+      "registration": true,
+      "smtpOtp": true,
+      "verification": true,
+      "login": true,
+      "secureCookie": true,
+      "csrfDenial": true,
+      "systemIsolation": true,
+      "businessContactVerification": true,
+      "merchantStillDraft": true,
+      "responsive": true,
+      "logout": true,
+      "syntheticAccountsCreated": 1,
+      "noPrivilegedProvisioning": true
+    },
+    "cold.json": {
+      "postgresVersion": "180006",
+      "migrationCount": 48,
+      "migrationFailureCount": 0,
+      "migrations": [
+        {
+          "version": "1",
+          "script": "V1__ownership_schemas.sql",
+          "checksum": -1533163014
+        },
+        {
+          "version": "2",
+          "script": "V2__demo_identity_merchant_drafts.sql",
+          "checksum": 1234525598
+        },
+        {
+          "version": "3",
+          "script": "V3__production_identity.sql",
+          "checksum": -1429243027
+        },
+        {
+          "version": "4",
+          "script": "V4__identity_system_realm.sql",
+          "checksum": 2108637928
+        },
+        {
+          "version": "5",
+          "script": "V5__identity_invitation_outbox.sql",
+          "checksum": 338037969
+        },
+        {
+          "version": "6",
+          "script": "V6__identity_shared_rate_limiter.sql",
+          "checksum": -614332600
+        },
+        {
+          "version": "7",
+          "script": "V7__customer_identity_admission.sql",
+          "checksum": 1864003935
+        },
+        {
+          "version": "8",
+          "script": "V8__customer_enrollment_proof_delivery.sql",
+          "checksum": -1876554396
+        },
+        {
+          "version": "9",
+          "script": "V9__customer_durable_abuse_policies.sql",
+          "checksum": 1255343478
+        },
+        {
+          "version": "10",
+          "script": "V10__customer_recovery_and_proof_receipts.sql",
+          "checksum": 128307809
+        },
+        {
+          "version": "11",
+          "script": "V11__independent_customer_business_profile.sql",
+          "checksum": -2049116960
+        },
+        {
+          "version": "12",
+          "script": "V12__customer_reauthentication_receipts.sql",
+          "checksum": 703972650
+        },
+        {
+          "version": "13",
+          "script": "V13__customer_owner_recovery_consent_receipts.sql",
+          "checksum": 149368690
+        },
+        {
+          "version": "14",
+          "script": "V14__merchant_application_drafts.sql",
+          "checksum": 1611915675
+        },
+        {
+          "version": "15",
+          "script": "V15__unverified_customer_phone_contact.sql",
+          "checksum": 1729343854
+        },
+        {
+          "version": "16",
+          "script": "V16__customer_enrollment_otp.sql",
+          "checksum": 1613507563
+        },
+        {
+          "version": "17",
+          "script": "V17__customer_recovery_otp.sql",
+          "checksum": -792949399
+        },
+        {
+          "version": "18",
+          "script": "V18__personal_address_book.sql",
+          "checksum": 1074978018
+        },
+        {
+          "version": "19",
+          "script": "V19__shipping_preparation_drafts.sql",
+          "checksum": -219292293
+        },
+        {
+          "version": "20",
+          "script": "V20__approved_personal_pilot_quote_booking.sql",
+          "checksum": -1782437934
+        },
+        {
+          "version": "21",
+          "script": "V21__personal_labels_station_intake_tracking.sql",
+          "checksum": -1003057427
+        },
+        {
+          "version": "22",
+          "script": "V22__personal_support_tickets.sql",
+          "checksum": 1368217949
+        },
+        {
+          "version": "23",
+          "script": "V23__local_business_workspace_access.sql",
+          "checksum": 1038211312
+        },
+        {
+          "version": "24",
+          "script": "V24__organization_shipping_preparation.sql",
+          "checksum": 431534304
+        },
+        {
+          "version": "25",
+          "script": "V25__organization_csv_imports.sql",
+          "checksum": -2023044644
+        },
+        {
+          "version": "26",
+          "script": "V26__business_confirmed_shipping.sql",
+          "checksum": -967140194
+        },
+        {
+          "version": "27",
+          "script": "V27__organization_shipment_management.sql",
+          "checksum": -666924700
+        },
+        {
+          "version": "28",
+          "script": "V28__merchant_reports_finance_reads.sql",
+          "checksum": 1020117376
+        },
+        {
+          "version": "29",
+          "script": "V29__organization_contacts.sql",
+          "checksum": -1468868419
+        },
+        {
+          "version": "30",
+          "script": "V30__organization_internal_actions.sql",
+          "checksum": -967670997
+        },
+        {
+          "version": "31",
+          "script": "V31__merchant_facility_management.sql",
+          "checksum": -967114241
+        },
+        {
+          "version": "32",
+          "script": "V32__merchant_parcel_handover_preparation.sql",
+          "checksum": -1480467103
+        },
+        {
+          "version": "34",
+          "script": "V34__organization_team_access.sql",
+          "checksum": 667729765
+        },
+        {
+          "version": "35",
+          "script": "V35__organization_support_tickets.sql",
+          "checksum": -599636176
+        },
+        {
+          "version": "36",
+          "script": "V36__local_support_staff_identity.sql",
+          "checksum": 739827437
+        },
+        {
+          "version": "37",
+          "script": "V37__request_bound_support_staff_grants.sql",
+          "checksum": 50475833
+        },
+        {
+          "version": "38",
+          "script": "V38__organization_claim_intake.sql",
+          "checksum": -1079917049
+        },
+        {
+          "version": "39",
+          "script": "V39__isolated_admin_onboarding.sql",
+          "checksum": -350159411
+        },
+        {
+          "version": "40",
+          "script": "V40__isolated_system_first_bootstrap.sql",
+          "checksum": 1057813618
+        },
+        {
+          "version": "41",
+          "script": "V41__admin_governance_proof_bridge.sql",
+          "checksum": 1370888563
+        },
+        {
+          "version": "42",
+          "script": "V42__merchant_application_governance.sql",
+          "checksum": -1090279870
+        },
+        {
+          "version": "43",
+          "script": "V43__merchant_application_atomic_activation.sql",
+          "checksum": -1491763433
+        },
+        {
+          "version": "44",
+          "script": "V44__operational_staff_identity.sql",
+          "checksum": 1652574211
+        },
+        {
+          "version": "45",
+          "script": "V45__carrier_sites_operational_scope.sql",
+          "checksum": -1165096870
+        },
+        {
+          "version": "46",
+          "script": "V46__merchant_governance_review_views.sql",
+          "checksum": -1260957430
+        },
+        {
+          "version": "47",
+          "script": "V47__merchant_organization_governance_preparation.sql",
+          "checksum": -873423187
+        },
+        {
+          "version": "48",
+          "script": "V48__business_station_intake_ownership.sql",
+          "checksum": -1477124834
+        },
+        {
+          "version": "49",
+          "script": "V49__canonical_review_comment_table_owner.sql",
+          "checksum": -2022074179
+        }
+      ],
+      "loginOwnedDomainTables": 0,
+      "operatorFlags": {
+        "super": false,
+        "createRole": false,
+        "createDb": false,
+        "bypassRls": false,
+        "replication": false
+      },
+      "operatorMemberships": [
+        {
+          "role": "elogistics_local_admin_operator",
+          "inherit": true,
+          "set": false,
+          "admin": false
+        }
+      ],
+      "runtimeControlSystem": false,
+      "operatorControlSystem": false,
+      "operatorPrivateRelationAccess": 0,
+      "operatorIdentityExecute": [
+        "bind_local_admin_environment",
+        "configure_local_admin_permissions",
+        "disable_local_admin_environment",
+        "disposition_local_admin_invitation",
+        "local_admin_environment_matches",
+        "local_admin_invitation_destination",
+        "local_admin_operator_status",
+        "provision_local_admin",
+        "revoke_local_admin",
+        "seal_local_admin_invitation"
+      ],
+      "realmState": "INACTIVE",
+      "accounts": 0,
+      "applicationGrants": 0,
+      "adminEnvironmentBound": true,
+      "staffEnvironmentBound": true,
+      "envBindReceipts": 1,
+      "envBindAudit": 1,
+      "scriptsMatchSource": true,
+      "operatorBoundary": true,
+      "services": [
+        {
+          "service": "backend",
+          "state": "running",
+          "health": "healthy"
+        },
+        {
+          "service": "mail",
+          "state": "running",
+          "health": "healthy"
+        },
+        {
+          "service": "postgres",
+          "state": "running",
+          "health": "healthy"
+        },
+        {
+          "service": "scanner",
+          "state": "running",
+          "health": "healthy"
+        },
+        {
+          "service": "web",
+          "state": "running",
+          "health": "healthy"
+        }
+      ],
+      "project": "argopost-baseline-ci",
+      "database": "argopost_admin_uat_cc4cd19bf439",
+      "deploymentId": "54e7a9bf-541c-4c1e-a6e3-271c2255c483",
+      "noAutomaticAccounts": true,
+      "healthPass": true,
+      "verification": "PASS"
+    }
+  }
+}
