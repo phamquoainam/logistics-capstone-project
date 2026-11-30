@@ -3135,3 +3135,17 @@ Business case/PDF presence is not full candidatePASS; no timeout/assertion edit,
 publish/retarget or fullCI was used to bypass the failed focused gate. Original57
 and historical normalPASS/2CPUFAIL evidence remain preserved. Four-journey matrix
 updated; consumerACK/Pickup/POD/joint gates remain explicit T2carry-over.
+## T1 acceptance recovery — producer current proof and executable Bulk integration
+
+[Final acceptance register](../implementation/v1-team/ArgoPost_V1_T1_Nam_Acceptance_Register_2026-11-30.md)
+separates accepted T1 packet/notice/audit/matrix from full Task/Slice gates, using
+original playbook and Owner-reviewed/approved execution scope. Producer S1 port,
+adapter, V2 boundary andV48/V49 hash-equal acceptedbaseline; currentdevelopa918
+sanitized PG18 confirms1444PASS/0FAIL/error/5allowed skips and selected12casesPASS.
+No producer source gap or repeated runtime implementation/test required.
+
+Actual new Bulk work is independentPR58HEAD841ff62, testedsource2519472:
+bounded private Facilities substeps preserve original errors, no timeout/assertion
+change; genuine1JUnit/19browser/allJavafinalPASS, historical failures retained.
+Own exact CI pending. Solo amendment4cf96e2 is PROPOSED_NOT_EFFECTIVE, not a waiver
+of PR55 mandatory L2 review or consumer ACK. Current T1_ACCEPTANCE_PENDING.

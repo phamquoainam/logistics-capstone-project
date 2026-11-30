@@ -142,3 +142,47 @@ Repository publication makes these packets available; it does not prove either
 recipient has read them. Nam must forward the relevant section/link through the
 team's real channel, then record delivery and each level's actual ACK. No direct
 message was sent by Codex and no teammate ACK is recorded here.
+## Acceptance closure annex — current producer binding, 30/11/2026
+
+Historical packet/source/observations above remain intact. Current accessible
+producer source is develop `a9184adf1ecd367ebdf98687aa335ed1b2dde975` after PR54.
+The approved S1 port, JDBC owner adapter, Operations V2 boundary and migrations
+below are byte-identical to accepted S1 baseline `bb007e7`:
+
+| Source | SHA256 at current develop |
+|---|---|
+| `orders/api/PilotHandling.java` | `754730bdada4effcf9df37fa403551b98c7369786de6858a8a2aec4b42eadcde` |
+| `orders/internal/infrastructure/JdbcPilotHandling.java` | `d234eb151e539383c237a3dedb04796d2e365aad8f842b84b5a61469e3675c14` |
+| `workflow/internal/web/OperationalStationHttp.java` | `deebbb5f55eee7fd47ef9f70c97e54e2bd389acbd58160d2804e58b86c5fbd51` |
+| `V48__business_station_intake_ownership.sql` | `be5fc80332e19aa89302e2548e8c7fc4402192da18f7f84e60889d81aea15321` |
+| `V49__canonical_review_comment_table_owner.sql` | `92976319fb025afb313d97373f83956488ea1c1957ca4f0c059dee27247a0316` |
+
+CarrierCargo still supplies exact Parcel IDs, owner/Org/facility, immutable
+Booking createdAt, quote/total/input/route. `station-cargo.v2` operations still
+use server-scoped CarrierAccess and approved Orders ports. Source audit found
+no producer contract/authorization gap requiring code or a new API. No S1 repush.
+Hash equality is not proof of a consumer's current PostgreSQL catalog/ACL.
+
+Reuse exact b6 CI46287531153 PASS for
+`biaBusinessIntakeUsesCanonicalTimestampOwnershipAndAtomicPipeline`,
+`biaRealHttpsCustomerApplicationToBusinessStation`, and Personal Station/read-back
+evidence, because the producer files/dependencies are unchanged. The unmerged55
+test scheduler has its own review gate; no claim it is on current develop.
+
+Existing direct comment7259101903 was read and verified to contain both handoff
+IDs, actual Hoang/Triet mappings and consumer/ACK requirements. No teammate reply
+or new approved Pickup decision exists at the closure observation. Preserve
+SENT / ACK_PENDING; delivery to the authorized channel does not prove human read.
+
+T1 Pickup notice content/publication is complete: **T1_NOTICE_DELIVERED** at
+SENT-to-authorized-channel level, **CONTRACT_APPROVAL_PENDING_FOR_T2**. No new
+notice/reminder, source, schema, policy or synthetic Station receipt is created.
+Full consumer acceptance remains pending where the required handoff level needs
+actual tests/ACK. See the separate final T1 Acceptance Register for gate scope.
+
+Current exact-develop evidence now verified from sanitized artifact46299695695:
+`a9184ad`1444PASS/0failure/error/5allowed skips. Personal Station/read-back,
+Business BIA and `biaBusinessIntakeUsesCanonicalTimestampOwnershipAndAtomicPipeline`
+all PASS. Both post-merge Backend and Compose workflows SUCCESS. This strengthens
+current producer proof without repeating tests; it does not manufacture Hoang's
+consumer checkout/tests/ACK or claim PR55 correction is merged.

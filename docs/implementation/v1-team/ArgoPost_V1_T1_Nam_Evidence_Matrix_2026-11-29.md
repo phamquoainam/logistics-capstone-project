@@ -157,3 +157,47 @@ baseline/patch failures stay FAIL, separate from normal multi-row PASS.
 
 [PR55 self technical audit](../PR55_SELF_TECHNICAL_AUDIT.md) is SELF_AUDIT only.
 No independent approval/consumer ACK exists. Full S7/S8 still require G5–G7.
+## Final T1 matrix deliverable check — 30/11/2026
+
+The T1 matrix deliverable is verified separately from TASK_FULL_ACCEPTANCE and
+SLICE_FULL_STACK_ACCEPTANCE. Current production source `a9184ad` has unchanged
+S1 ports relative to acceptedbb007e7; regression evidenceb6/CI46287531153 belongs
+to its exact test revision. Pickup request contracts below remain unapproved.
+
+Let `C=/api/v1/customer`, `B=/api/v1/merchant-organizations/{organizationId}`.
+Personal Quote/Booking routes are `C/shipment-drafts/{id}/quotes|bookings`;
+Business routes are `B/shipment-preparations/{id}/quotes|bookings`. Read-back is
+`C/shipments/{id}` or `B/shipments/{id}` and Business `B/shipments/{id}/handling`.
+Station V2 reads use `/api/v1/ops/sites/{siteId}/shipments/{id}`. These are existing
+approved routes, not a proposed Pickup API. Do not expand the abbreviated routes
+into a new interface or infer permissions from them.
+
+| Journey | Actor | UI | API | PG18 | Source SHA | Evidence | Missing Step | Owner / milestone | G0–G7 | Next Action |
+|---|---|---|---|---|---|---|---|---|---|---|
+| V1-E2E-P-DROP | Verified Personal Customer; dedicated OPS actor | `/personal/create`, `/personal/shipments/:id`, `/ops` | Personal routes above + Station V2 read | Canonical Shipment/Parcel/UNPAID, actual test acceptance and read-back | Currenta9184ad; historical6aa4057/acceptedbb007e7 | Current CI46299695695 `nwsRealHttpsBrowserAndPostgres` PASS; historical4221778d; T1run4f35b1ef3/3 | Consumer/B2A; Hub/Transfer, Courier/POD, Finance/joint | Hoang S2–S3; Triet S4; Finance/team S7–S8 | P-DROP full-gate row below | Hoang verifies source/tests/ACK, supplies B2A; then consume authentic downstream facts |
+| V1-E2E-B-DROP | Customer application; independent Admin actors; explicit shipping setup; Business/OPS actors | Business create/shipment workspace and `/ops` | Business routes above + Station V2 | Org/facility-owned Booking + exact2Parcels, custody/tracking, immutable fee/read-back | Currenta9184ad; historical6aa4057/acceptedbb007e7 | Current CI46299695695 BIA + canonical timestamp/ownership/atomic-pipeline PASS; historical2e00170d; T1run3/3 | Consumer SHA/tests/ACK/B2A; physical downstream/POD and joint evidence | Hoang S2–S3; Triet S4; Finance/team S7–S8 | B-DROP full-gate row below | Hoang returns actual consumer evidence; track55 review/integration separately; preserve immutable Booking |
+| V1-E2E-P-PICK | Existing verified Personal Customer | Existing Personal Booking; request UI unapproved | Existing Personal Booking routes only; Pickup API NOT_APPROVED | Booking facts available; Pickup request/collection→Station NOT_RUN | a9184ad existing Booking; no approved request source | No genuine Pickup run; unsupported-Pickup source recorded | Approved request contract, physical collection/acceptance and downstream | Triet/Hoang T2 contract; Nam T3–T4; Courier/Station S5; team S8 | P-PICK full-gate row below | Obtain exact affected-owner contract before runtime wiring; no fabricated receipts |
+| V1-E2E-B-PICK | Current Organization/facility-authorized Business Customer | Existing Business Booking; request/cancel unapproved | Existing Business routes only; Pickup API NOT_APPROVED | Booking/UNPAID/tenant facts available; Pickup custody chain NOT_RUN | a9184ad existing Booking; no approved request source | No genuine Pickup run; pricing/current-grant tests are component evidence only | Same Pickup chain plus facility revocation/immutable price acceptance | Triet/Hoang T2; Nam T3–T4; Courier/Station S5; team S8 | B-PICK full-gate row below | Agree Org/facility/price/cancel/replay contract and then prove real UI/HTTPS/PG18 request |
+
+| Full journey scope | G0 | G1 | G2 | G3 | G4 | G5 | G6 | G7 |
+|---|---|---|---|---|---|---|---|---|
+| P-DROP | PASS | PARTIAL | PARTIAL | PARTIAL | PARTIAL | BLOCKED | BLOCKED | BLOCKED |
+| B-DROP | PASS | PARTIAL | PARTIAL | PARTIAL | PARTIAL | BLOCKED | BLOCKED | BLOCKED |
+| P-PICK | BLOCKED | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN | BLOCKED | NOT_RUN | BLOCKED |
+| B-PICK | BLOCKED | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN | BLOCKED | NOT_RUN | BLOCKED |
+
+These rows deliberately retain full-journey gaps; they do not prevent verifying
+that the T1 audit matrix itself has all four actors/UI/API/PG18/evidence/source,
+provider, milestone and current gate fields. That document deliverable is PASS;
+S8_FULL_STACK_PASS is not granted. Reused facts are genuine isolated SOURCE/TEST
+transactions, not a new B2A consumer handback or real production physical event.
+
+Current-source supplement: sanitized actualdevelopa9184ad PG18 CI46299695695 has
+1444PASS/0failure/error/5allowed skips. PersonalDrop-off, BusinessBIA and canonical
+timestamp/ownership/atomic-pipeline cases were read and verified PASS; current
+pricing/UNPAID/import/Claims/support guards also PASS. Thus existing P/B-DROP
+producer component evidence is current, while full journey/consumer rows remain
+PARTIAL/BLOCKED. New Bulk multi-row source2519472 has1JUnit/19browser/fullJava
+postconditions PASS and is published independently as PR58HEAD841ff62; own CI
+still pending. This does not turn PickupNOT_RUN, historical FacilitiesFAIL or
+missing physical/consumer/joint acceptance into PASS.
