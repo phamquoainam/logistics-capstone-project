@@ -2,6 +2,7 @@
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { createHash, randomBytes, X509Certificate } from 'node:crypto';
+import { runPublicEstimateAcceptance } from '../../app/frontend/web/runtime-tests/prc-02.mjs';
 
 const require = createRequire(new URL('../../app/frontend/web/package.json', import.meta.url));
 const { chromium, expect } = require('@playwright/test');
@@ -84,7 +85,8 @@ try {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await page.setViewportSize({width:1280,height:900});
   stage = 'logout'; await page.getByRole('button',{name:'Đăng xuất',exact:true}).click(); await expect(page.locator('#login-email')).toBeVisible();
-  console.log(JSON.stringify({result:'PASS',target:origin.origin,registration:true,smtpOtp:true,verification:true,login:true,secureCookie:true,csrfDenial:true,systemIsolation:true,businessContactVerification:true,merchantStillDraft:true,responsive:true,logout:true,syntheticAccountsCreated:1,noPrivilegedProvisioning:true}));
+  stage = 'public_estimate'; const publicEstimate = await runPublicEstimateAcceptance({browser,origin:origin.origin});
+  console.log(JSON.stringify({result:'PASS',target:origin.origin,registration:true,smtpOtp:true,verification:true,login:true,secureCookie:true,csrfDenial:true,systemIsolation:true,businessContactVerification:true,merchantStillDraft:true,responsive:true,logout:true,syntheticAccountsCreated:1,noPrivilegedProvisioning:true,publicEstimate}));
 } catch {
   console.error(JSON.stringify({result:'FAIL',stage,denials,noSecretsPublished:true}));process.exitCode=1;
 } finally { await browser?.close(); }
