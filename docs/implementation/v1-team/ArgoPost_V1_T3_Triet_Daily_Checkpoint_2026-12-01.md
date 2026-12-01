@@ -1,0 +1,122 @@
+# ArgoPost V1.6 — T3 Triet daily execution checkpoint
+
+Execution date: **01/12/2026 / T3 / Asia/Ho_Chi_Minh**.  
+Role: **V1-C — Dispatch & Courier Delivery**.  
+Overall: **RED for the S4/S5/S6 critical path; docs-only P0 handoff delivered**.
+No runtime, source, permission, or business-policy change was made.
+
+## A. Baseline
+
+| Item | Observed state |
+|---|---|
+| Current date | Local system observed `2026-12-01` in ICT (UTC+07:00); executed as T3, not backdated to T1/T2. |
+| Current code baseline | Fetched `origin/develop` and local `develop` are both `4fb09f659b9d4ab48f050d8b0c4b74c5d8b6b5a3`, merge PR #67. |
+| T3 branch | `triet/t3-s5-handoffs-20261201`, created in an isolated worktree from `origin/develop`; P0 handoff commit `5dde24d6fe9c6851786f6b132f81aa336f0e184e` is pushed. |
+| Original worktree / WIP | Original `develop` worktree remains at `4fb09f6` with only the pre-existing modifications to `compose.yaml`, `infra/postgres/bootstrap.sh`, and `infra/postgres/bootstrap.sql`. No reset, clean, stash, checkout, or staging of those paths occurred. New T3 worktree is separate. |
+| Source changes since S1 consumer baseline | `a9184ad` → `4fb09f6` includes Customer/Station source and tests, including Station receipt recovery (`4288abc`), Personal navigation/history (`6892ea8`), and CI diagnostics (PR #67). Current diff includes `ShippingDrafts.tsx`, `StationOperations.tsx`, Operations/Customer browser tests, and CI classifier files. These are not Triet changes. |
+| Latest CI | PR #67 merged at exact `4fb09f6`; Architecture, H2, PostgreSQL 18 and Compose HTTPS checks all succeeded. This does not establish Courier, Dispatch, Pickup, POD, or full S1 regression acceptance. |
+| Other PRs | PR #55 is merged; no repeat review. PR #57 is open Draft with Triet requested and no checks (status pending, zero statuses); explicitly not reviewed in this execution. PR #58 is open: Architecture/H2/Compose succeeded, PostgreSQL 18 failed with 1,443 pass / 1 failure (review-assignment returned 503 rather than expected 200). PR #60 is Draft and behind its old base. PR #66 is open and unrelated. |
+| T3 branch CI | GitHub Actions query for `triet/t3-s5-handoffs-20261201` returned zero workflow runs at checkpoint time. |
+| Local containers | `argopost-baseline-web`, `backend`, `postgres`, `mail`, and `scanner` were observed healthy. This is container health only; no HTTPS→PG18 Courier integration was run. Other non-ArgoPost containers were not touched. |
+| Specs and contracts | Specs 014/015/029 remain `NOT_STARTED / BLOCKED_FOR_IMPLEMENTATION`. A2C Pickup has no approved version; B2C DEH-V1 remains a proposal. Dedicated Courier identity/session/scope and actual Hub→Courier evidence are absent. |
+| Locks and checkpoint | No Triet checkpoint or source-lock register existed before this work. `DOCUMENT_CONFLICT` remains open: V1-C assignment vs Spec 015 accountable owner `orders`. Existing root baseline handoff identifies Nam's temporary Compose/bootstrap/release writer scope; it is not a Triet source lock. |
+
+## B. Prioritized task queue
+
+| Order | Priority | Task ID / Slice | Actual status | Remaining implementation / decision | Dependency / receiver | Deliverable & PASS gate |
+|---:|---|---|---|---|---|---|
+| 1 | P0 carry-over | C-S5-01 / A2C-S5-PICKUP-REQUEST | `PARTIAL`; decision request recorded and pushed; contract remains `BLOCKED_APPROVAL` | Resolve owner context, service/coverage, address/contact, window/fees, lifecycle/cancel/reschedule, version/replay/errors, Courier reads and Station Receiving. No Pickup runtime. | Nam V1-A; Hoang V1-B for Station receiving; Triet consumer response | [Decision request](ArgoPost_V1_T3_Triet_Handoff_Decision_Request_2026-12-01.md); PASS requires approved versioned contract plus consumer ACK, then separate integration/evidence gates. |
+| 2 | P0 carry-over | C-S2-01/02 + C-S3-01/02 / B2C-S4-DISPATCH-READY | `PARTIAL`; proposal reviewed and questions recorded; `CONTRACT_PENDING`, no consumer ACK | Exact eligible Parcel set, Hub/site/current holder and per-Parcel custody version, actual receive receipt, route/status, denial/stale/concurrent assignment semantics, and reader vs physical release/acceptance. `Manifest SEALED` alone is insufficient. | Hoang V1-B producer; Triet V1-C consumer | [Decision request/review](ArgoPost_V1_T3_Triet_Handoff_Decision_Request_2026-12-01.md); PASS requires approved version + consumer ACK. Physical Hub evidence remains a separate gate. |
+| 3 | P1 carry-over | C-S1-01/02/03 / Courier foundation | Audit deliverable completed; C-S1-01 scoped audit `PASS`, C-S1-02/03 `PARTIAL` | Dedicated Courier identity/scope, approved contracts and path ownership remain missing. No S1 rebuild or Mobile build/test. | Identity/security and affected-domain owners | [Readiness register](ArgoPost_V1_T3_Triet_Courier_Foundation_Readiness_2026-12-01.md); task audit close is not S1 Slice acceptance. |
+| 4 | P2 fallback | C-S4-06 / C-S6-01 | `PARTIAL`; proposal-only POD privacy/proof, failure/retry/negative matrix recorded | Policy choices and tests remain unapproved/NOT_RUN; no proof, failure, retry, return or custody facts created. | Nam/Hoang and affected policy/technical reviewers | Matrix in [handoff decision request](ArgoPost_V1_T3_Triet_Handoff_Decision_Request_2026-12-01.md); PASS requires owner decisions and approved source/test gates. |
+| 5 | P1 runtime | C-S4-01/02/03/09 and dependent C-S5-03 | `BLOCKED`; no runtime code started | All runtime prerequisites are unmet: approved versioned contract, Specs 014/015/029 unblocked, dedicated Courier identity/session/scope, and source lock plus Hoang eligibility contract. | Nam, Hoang, affected Orders/Dispatch owners | No runtime acceptance claimed. C-S4-03 consumer-only UI can be an independent later task, explicitly not API or integration evidence. |
+
+The P0 artifacts above were committed and pushed on the dedicated branch in
+`5dde24d6fe9c6851786f6b132f81aa336f0e184e`. Branch publication does not prove
+the recipients have read the new commit; no new GitHub comment, direct ACK, or
+approval was made.
+
+## C. Handoff and source coordination
+
+| Handoff ID | Direction | Source / contract | Evidence | ACK / approval | Required action | Blocker |
+|---|---|---|---|---|---|---|
+| A2C-S5-PICKUP-REQUEST | Nam → Triet; Hoang consulted | Nam's packet references proposal baseline `bb007e7`; no approved Pickup version. Current code baseline `4fb09f6`. | Notice published in PR #54 comments 7252651185 and 7259101903; new decision packet is commit `5dde24d`. No request/collection runtime evidence. | `SENT / ACK_PENDING / BLOCKED_APPROVAL`; no consumer decision observed. | Nam to decide the listed owner/service/coverage/address/window/fee/lifecycle/version semantics; Triet to confirm minimal consumer fields; Hoang to agree Station Receiving boundary. | Business and technical decisions remain open. |
+| B2C-S4-DISPATCH-READY | Hoang → Triet | `DEH-V1-PROPOSED-20261130`, source review baseline `a9184ad`; proposal is `NOT_IMPLEMENTED`. | Proposal and request delivered in PR #59 comment 7269293550; no actual Hub→Courier custody event or current eligible Parcel evidence. | `CONTRACT_PENDING`; Triet review questions recorded, no ACK/approval. | Hoang to provide approved contract/version, current producer source/tests, custody version semantics, and exact writer/reviewer; Triet to respond only after decisions are explicit. | Exact eligibility and physical Hub release/receipt remain unproven. |
+| C2B-S5-PICKUP-HANDOVER | Triet → Hoang | No approved collection/Station handover contract or runtime source. | No actual Sender→Courier scan, current-holder transition, or Station receipt observed. | `WAITING_FOR_HANDOFF`; no ACK. | Later provide exact Parcel/actor/site/receipt/version refs and let Hoang verify Station Receiving. | A2C approval and genuine collection evidence absent. |
+| C2B-S6-RETURN-HANDOVER | Triet → Hoang | No approved reverse-custody contract. | No genuine failure/return reason, current holder/site, reverse transfer, or receipt observed. | `WAITING_FOR_HANDOFF`; no ACK. | Later provide actual reason and custody/receipt refs; Hoang verifies reverse handover. | Failure/retry/return policy and physical evidence absent. |
+| C2A-S4-POD-FACTS | Triet → Nam | No Attempt/POD/Delivered runtime or approved Orders write contract. | No genuine Attempt/POD/Delivered references or owner-safe tracking evidence. | `NOT_READY`; no ACK. | Only publish immutable references after approved ownership and genuine events exist. | Spec 015/Orders ownership conflict and proof policy unresolved. |
+| C2A-S7-FINANCE-EVIDENCE | Triet → Nam | No authenticated Pickup/Delivery/Return operational facts published. | No authentic operational facts available. | `NOT_READY`; no ACK. | Supply only authentic immutable operational references; do not infer payment/COD/revenue. | Requires real events and approved consumer reader. |
+| A2B-S1-BOOKED-CARGO | Nam → Hoang | BIA-V1 / `station-cargo.v2`, consumer source `a9184ad`. | Hoang reported consumer tests and ACK in PR #54 comment 7269273762. | `ACK_ACCEPTED / INTEGRATION_READY` at recorded source revision. | Reuse existing evidence; do not repeat S1 work for Triet. | Evidence is historical relative to current `4fb09f6`. |
+| B2A-S1-ACCEPTED-EVENT | Hoang → Nam | Packet commit `4e10272`; runtime/test source `a9184ad`. | Hoang published actual handback in PR #59 comment 7270619763; Nam acknowledged in 7270673164. | `ACK_ACCEPTED / SOURCE_TEST_EVIDENCE_ACCEPTED`; S1 handoff G5 recorded PASS at that revision. | No Triet re-test requested; keep S1 handoff status separate from Courier/Slice/S8 acceptance. | Not a Courier or current-HEAD S4/S8 evidence claim. |
+
+**PR #55 dependency:** merged on 30/11; no review task remains. PR #57 has a
+stale Triet reviewer request, but this execution explicitly did not review it.
+PR #58's PostgreSQL 18 failure is recorded as observed; no cause is inferred or
+review performed. PR #60 remains Draft/behind and was not reviewed.
+
+## D. Execution order
+
+1. **FIRST_TASK — C-S5-01:** verify prior notice, record the missing A2C decisions,
+   prepare/push the bounded request. **Done:** docs commit
+   `5dde24d6fe9c6851786f6b132f81aa336f0e184e`. **Gate:** Nam/Hoang decision and
+   explicit contract version/consumer ACK; not yet met.
+2. **C-S2-01/02 + C-S3-01/02:** review DEH proposal, keep the read contract
+   separate from physical Hub→Courier custody, and publish open questions.
+   **Done as review only;** no ACK, contract approval or evidence.
+3. **C-S1-01/02/03:** audit Mobile/API/identity/ownership and write readiness
+   register. **Done as bounded audit;** no S1 rebuild, test, or runtime.
+4. **C-S4-06/C-S6-01:** preserve policy choices as a proposal-only negative
+   test matrix while handoffs are blocked. **Done; NOT_RUN.**
+5. **Next independent task for T4:** triage actual A2C/B2C replies. If no approved
+   contract arrives, proceed only with a bounded C-S4-03 Mobile consumer-only
+   UI task (no mock API, no Courier auth claim, no integration claim); stop if
+   it requires inventing an API, identity, proof or business policy.
+
+## E. G0–G7, risks and decisions
+
+### G0–G7 status
+
+`N/A` applies only to gates outside a docs-only deliverable; it is not a runtime
+PASS. `NOT_RUN` means no tests/integration were run in this execution.
+
+| Task scope | G0 | G1 | G2 | G3 | G4 | G5 | G6 | G7 |
+|---|---|---|---|---|---|---|---|---|
+| C-S5-01 decision request | BLOCKED | N/A | N/A | N/A | N/A | BLOCKED | NOT_RUN | BLOCKED |
+| C-S2-01/02 + C-S3-01/02 review | BLOCKED | N/A | N/A | N/A | N/A | BLOCKED | NOT_RUN | BLOCKED |
+| C-S1-01/02/03 audit deliverable | PARTIAL | N/A | N/A | N/A | N/A | N/A | NOT_RUN | N/A |
+| C-S4-06 / C-S6-01 proposal matrix | PARTIAL | N/A | N/A | N/A | N/A | BLOCKED | NOT_RUN | BLOCKED |
+| S4/S5/S6 Courier runtime | BLOCKED | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN | BLOCKED | NOT_RUN | BLOCKED |
+
+### Risks and decisions
+
+- **Overall RED on the critical path.**
+- **S4 — 05/12: RED.** No approved DispatchEligibility, dedicated Courier
+  identity, Dispatcher/Mobile runtime, Hub→Courier release, Attempt/POD policy,
+  or genuine delivery evidence.
+- **S5/S6 — 06/12: RED.** Pickup request decisions, collection/Station receiving,
+  failure/retry/return policy and reverse-custody evidence are absent.
+- **S7 — 06/12: RED/AMBER.** No authentic Courier operational facts are
+  available to Nam; payment/COD/revenue inference remains prohibited.
+- **S8 — 07/12: RED.** No integrated four-journey same-revision evidence or
+  three-Co-Owner acceptance. Generic CI and mobile starter UI cannot satisfy it.
+- **Approvals/locks:** A2C pickup remains `BLOCKED_APPROVAL`; B2C remains
+  `CONTRACT_PENDING`; Specs 014/015/029 remain blocked; no Triet lock register;
+  Attempt/POD ownership conflict remains open. Do not implement protected
+  runtime until all four prerequisites in the execution request are met.
+- **Observed:** fetched refs, source tree, WIP paths, container health, PR/check
+  results, existing notices and S1 ACK comments stated above.
+- **Reported/historical:** Hoang's S1 runs/ACKs at `a9184ad`; they are not
+  relabeled as a current Courier or full V1 pass.
+- **Planned:** approved contracts, Dispatcher/Courier runtime, physical custody,
+  POD, retry/return and S8 acceptance; none is evidence.
+
+## Verification and publication
+
+- Source changes: **none**. Documentation only.
+- Tests/build/mobile/HTTPS→PG18 integration: **NOT_RUN, no code changed**.
+- `git diff --cached --check`: PASS for the two staged P0 docs before commit.
+- P0 handoff/readiness commit: `5dde24d6fe9c6851786f6b132f81aa336f0e184e`,
+  pushed to `origin/triet/t3-s5-handoffs-20261201`.
+- New branch CI: no workflow runs observed after the push. Do not infer CI PASS.
+- This checkpoint is committed/pushed separately; its own commit SHA is reported
+  in the execution summary rather than self-referenced in its contents.
