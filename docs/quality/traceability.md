@@ -3351,3 +3351,16 @@ Only scoped DEV-01.a reuses complete Compose/CI evidence as DONE; broader parent
 and business journeys remain unaccepted until their actual DoD. Source/runtime,
 schema/ACL/security, mandatory CI and accepted provider/business policy are unchanged.
 Current integration evidence and exact-revision required CI are recorded in its PR.
+
+### 2026-12-01 — OPS-01 Carrier directory denied/recovery consumer
+
+OPS-01 UI/negative acceptance and Spec004 scoped read privacy/recovery map to
+`CarrierSites.tsx` and five `ui-unit-tests/carrier-sites.spec.ts` cases: deny clears
+prior rows; successful detail retry clears stale error; list retry preserves the
+applied query; detail ID matches the requested site; late detail cannot repopulate
+a changed filter. Backend workflow retains existing Merchant checks and runs the
+five Carrier cases. These are synthetic presentation regressions, not new
+Backend/PG18/M0 acceptance. No API/permission/schema/provider contract changes.
+Full M0 assessment and unresolved Courier/network authority remain at the single
+[Task Directory checkpoint](../tasks/README.md#m0-hoang-20261201); no full parent
+DONE or extra approval workflow is introduced.

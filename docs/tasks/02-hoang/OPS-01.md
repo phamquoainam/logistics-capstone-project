@@ -128,6 +128,19 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 
 **Existing source / remaining gap:** Có registry/site/route NWS; không đồng nhất pilot dataset với mọi policy coverage/route trong đặc tả đích.
 
+Assessment 01/12/2026 trên `2a4b690`: actual UI `/admin/network` →
+`GET /api/v1/admin/carrier-sites?state&type&areaCode&page&size` và
+`GET /api/v1/admin/carrier-sites/{id}`. Cả hai yêu cầu current
+`ADMIN_DASHBOARD_READ` + `ADMIN_NETWORK_READ`; lỗi 400/401/403/404/503 theo adapter.
+Nguồn vật lý là V45 `dispatch.carrier_site`, `carrier_site_version` và
+`carrier_site_link`; `CarrierNetworkReads` không có command ghi.
+[ADR-0019](../../architecture/decisions/ADR-0019-dedicated-operations-staff-foundation.md)
+giữ registry/assignment writes ở offline operator, không cấp quyền POST/PATCH qua
+Task Pack. Full quản lý địa điểm/tuyến và public coverage cần controlled amendment
+với API/permission/schema/version/audit/retry rõ ràng. Phần sửa consumer READ dùng
+5 case `ui-unit-tests/carrier-sites.spec.ts`; kết quả, status và publication chỉ
+ghi tại [README checkpoint](../README.md#m0-hoang-20261201).
+
 
 ## 8. Implementation plan & Docker Compose
 
