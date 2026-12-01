@@ -97,17 +97,21 @@ Số lượng là phân bổ **task cha duy nhất**, không phải số deliver
 - Hosted source `8708cb8`: [Compose46657761848](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46657761848), Architecture/H2/guards và presentation PASS. [Backend46657761718](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46657761718) attempt1 PG18 FAIL trước discover test: Maven bootstrap `DOWNLOAD_FAILED`, CURL22/HTTP_ERROR và WGET8/SERVER_RESPONSE_ERROR; artifact15494006015 digest `07fac2d83f7d2cc7930ef858a8457e57b92b2e09efe6666c19537cf37317f959`. Đã rerun riêng job lỗi hạ tầng, giữ FAIL. Khi lập checkpoint PR nháp, publication DEV-01 `SYNC_PENDING`; kết quả required CI/genuine runtime từng revision, merge và integrated verification được cập nhật trong [PR72](https://github.com/phamquoainam/logistics-capstone-project/pull/72). Checkpoint này không tự chứng minh parent/M0 DONE.
 
 <a id="m0-hoang-r28-20261201"></a>
-**Ưu tiên Nam PR74 — Identity producer R28:** theo yêu cầu Owner, xử lý
+**Ưu tiên Nam PR74 — Identity producer R28:** xử lý
 [comment7316069141](https://github.com/phamquoainam/logistics-capstone-project/pull/74#issuecomment-7316069141)
-trước khi tiếp tục M0 Courier/network WIP. Base `fafae52`; current SYSTEM admission
-chỉ exact IAM hoặc dedicated Admin read, chưa có scoped R28 publisher. Bốn business
-points của Nam được giữ accepted, không hỏi lại. [Technical contract R28](../../contracts/pricing-publication-authority/README.md)
-đề xuất PRICING purpose/session riêng, callback current permission/service/route và
-transaction/revoke semantics. Chưa có Owner decision cho technical choice này,
-chưa có runtime producer hay publish acceptance; không dùng Customer, role label,
-ADMIN_FINANCE_READ hoặc tạm cấp IAM để thay thế. Source native M0 vẫn bảo toàn ở
-`feature/iam-01`; contract-only work ở `feature/iam-02`, publication `SYNC_PENDING`.
-Không tick IAM-02/PRC-01.a/M0 DONE từ contract đề xuất.
+trước khi tiếp tục M0 Courier/network WIP. Owner đã chốt **“Chốt R28 LOCAL/TEST,
+triển khai producer”** cho [contract](../../contracts/pricing-publication-authority/README.md)
+và [ADR-0027](../architecture/decisions/ADR-0027-local-pricing-publication-identity.md).
+PR74 đã merge vào develop `34f92e0`; giữ các quyết định và source Quote của Nam.
+Producer đang triển khai ở `feature/iam-02`/[PR76](https://github.com/phamquoainam/logistics-capstone-project/pull/76):
+PRICING invitation/login/audience riêng, explicit capability theo service/dataset/route,
+callback current authority đến commit, audited grant/revoke và session invalidation.
+Local8/8 PASS trên owned HTTPS/PG18/SMTP (không fake tariff publication),
+source unchanged; migration fresh49 + upgradeV49→V50/checksum PASS. Required
+CI/normal merge/integrated verification **chưa hoàn tất**; chưa có tariff
+publication acceptance. Không dùng Customer, Admin READ, role label hoặc IAM thay quyền publish.
+Source native M0 vẫn bảo toàn ở `feature/iam-01`; publication `SYNC_PENDING`.
+Không tick IAM-02/PRC-01.a/M0 DONE từ approval hoặc scoped producer work.
 
 <a id="m1"></a>
 ### M1 — Booking & Station Acceptance (P0)
@@ -318,7 +322,7 @@ M1–M4 gần đúng S1–S4 cũ; M5 liên quan S5–S7; M6 hỗ trợ S8. [TASK
 |---|---|---|---|---|---|---|---|---|
 | <a id="dev-01"></a> **DEV-01** | Môi trường chạy chung, dữ liệu demo và CI nền tảng | M0 | P0 | TB / 3 | — | `[ ] TESTING` | [DEV-01.md](02-hoang/DEV-01.md) | [Actual post-merge FAIL + follow-up](#m0-hoang-dev01-20261201): 0d98278 PG18 có 1 Customer/Station logout failure; [PR72](https://github.com/phamquoainam/logistics-capstone-project/pull/72) sửa pending/logout race và tăng HTTP/revocation verification, lưu kết quả CI/runtime/merge/integrated theo revision tại PR. Không hạ tests hoặc sửa source quyền. Chưa đủ ba máy/consumer/Mobile; parent không DONE. |
 | <a id="iam-01"></a> **IAM-01** | Identity, RBAC và resource scope dùng chung | M0 | P0 | Khó / 5 | DEV-01.a | `[ ] BLOCKED` | [IAM-01.md](02-hoang/IAM-01.md) | [M0 assessment](#m0-hoang-20261201) đã sync qua PR71/0d98278: reuse Customer/SUPPORT/OPS; full parent chưa có Courier/native transport contract theo ADR-0009 (Hoàng xác nhận chưa chốt ngoài develop). Hoàng + Triết chốt accepted purpose/audience/session/scope; increment .a còn [logout verification](#m0-hoang-dev01-20261201). [mapping/evidence](TASK-MAPPING.md). |
-| <a id="iam-02"></a> **IAM-02** | Staff provisioning, Internal Shell và phân quyền địa điểm | M0 | P0 | Khó / 5 | IAM-01.a | `[ ] BLOCKED` | [IAM-02.md](02-hoang/IAM-02.md) | [M0 assessment](#m0-hoang-20261201) đã sync qua PR71/0d98278: reuse offline invitation/provision + Internal Shell; full Courier/resource matrix chưa có. ADR-0019/0021 chưa cấp runtime Staff/site-grant mutations (Hoàng xác nhận chưa chốt); cần controlled amendment cho operation/scope còn thiếu và phối hợp Triết Courier. |
+| <a id="iam-02"></a> **IAM-02** | Staff provisioning, Internal Shell và phân quyền địa điểm | M0 | P0 | Khó / 5 | IAM-01.a | `[ ] IN_PROGRESS` | [IAM-02.md](02-hoang/IAM-02.md) | Owner đã chốt R28 LOCAL/TEST; producer đang triển khai ở [PR76](https://github.com/phamquoainam/logistics-capstone-project/pull/76), [checkpoint](#m0-hoang-r28-20261201). Full Staff/Courier/site matrix chưa đạt DoD; không suy ra parent/M0 DONE. Native/network WIP bảo toàn ở feature/iam-01. |
 | <a id="ops-01"></a> **OPS-01** | Quản lý Station, Hub, vùng phục vụ và tuyến | M0 | P0 | TB / 3 | IAM-01.a | `[ ] BLOCKED` | [OPS-01.md](02-hoang/OPS-01.md) | [M0 checkpoint](#m0-hoang-20261201), PR71/0d98278: denied/retry/target-binding/stale-response READ đã merge, required PR CI PASS, 5 Carrier UI post-merge PASS. Full CRUD/coverage vẫn bị ADR-0019 offline-only writes; Hoàng xác nhận chưa chốt amendment/public coverage contract. Source publication SYNCED; runtime follow-up tại DEV-01, không parent DONE. |
 | <a id="ops-02"></a> **OPS-02** | Custody Engine và lịch sử bàn giao kiện | M0 | P0 | Khó / 5 | IAM-01.a, OPS-01 | `[ ] TODO` | [OPS-02.md](02-hoang/OPS-02.md) | Reuse/gap: Có Station custody/exact-set guards; custody Transfer/Hub/Courier/Return chưa được chứng minh đầy đủ. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
 | <a id="ops-03"></a> **OPS-03** | Station Intake cho Personal và Business Drop-off | M1 | P0 | Khó / 5 | CUS-03, CUS-04.a, OPS-02.a | `[ ] TESTING` | [OPS-03.md](02-hoang/OPS-03.md) | Reuse/gap: Reuse S1 Personal/Business Drop-off đã có HTTPS/PG18 evidence; còn đối chiếu toàn bộ DoD mới và runtime Compose tương ứng. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |

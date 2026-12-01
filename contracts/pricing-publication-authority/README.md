@@ -1,6 +1,8 @@
 # R28 Pricing publication — Identity producer contract
 
-Status: **PROPOSED technical security amendment**, 01/12/2026.
+Status: **ACCEPTED FOR LOCAL/TEST SOURCE/TEST**, Owner01/12/2026.
+Authority: Owner explicitly replied **“Chốt R28 LOCAL/TEST, triển khai producer”**
+to the concrete purpose/session/scoped capability contract in this file.
 Base `fafae52a3ccf365ff5cfca6bb508c03dbce48eca`.
 Request: [Nam PR74 comment7316069141](https://github.com/phamquoainam/logistics-capstone-project/pull/74#issuecomment-7316069141).
 Current consumer branch `feature/prc-01`, observed HEAD `f243adda534971b32770a129e07874e92b5684ca`.
@@ -36,7 +38,8 @@ Login uses `{email,password}`; invitation uses existing `{proofId,token,password
 and `Idempotency-Key`; response/error shapes reuse Staff auth with Pricing purpose.
 No pricing cookie/token is accepted by Customer/SUPPORT/OPS/SYSTEM endpoints.
 
-Default flag `identity.pricing-publication.enabled=false`. Enabling requires
+Default flag `identity.pricing-publication.enabled=false`; explicit environment
+`identity.pricing-publication.environment=LOCAL|TEST`. Enabling requires
 identity/customer/postgres, LOCAL/TEST, SANDBOX, same bound database/Realm, trusted
 direct HTTPS and no forwarded-header trust; missing prerequisites fail closed.
 No production activation, real account seed or live SQL fixture acceptance.
@@ -47,7 +50,7 @@ for Courier + Network/Staff does not by itself manufacture Pricing authority.
 
 ## 3. Public callback port for Nam
 
-Owning module: Identity. Proposed exact file:
+Owning module: Identity. Exact public file:
 `app/backend/src/main/java/com/elogistic/backend/identity/api/pricing/PricingPublicationAdmission.java`.
 
 ```java
@@ -68,8 +71,16 @@ public interface PricingPublicationAdmission {
     }
     <T> T execute(String encodedAccess, UUID requestId,
                   Function<Context,T> work);
+    void requireCurrent(Context context);
+    void requireCurrent(Context context, Object physicalTransactionResource);
 }
 ```
+
+A JDBC owning adapter also calls
+`admission.requireCurrent(context, TransactionSynchronizationManager.getResource(ownDataSource))`
+inside the callback. Identity checks the exact bound resource object; a separately
+configured DataSource/connection is not the same physical transaction. One-argument
+validation alone does not attest the owning adapter's connection.
 
 The record Scope is a value, never authority. Context is an issuer-owned object,
 valid only inside its callback on its exact physical DataSource/transaction.
@@ -94,6 +105,10 @@ Permission mapping is explicit persisted capability, not a job label:
 For M0, scope references ROAD_STANDARD/ARGO-SIM-COVERAGE-1 and the four approved
 canonical routes; this is pilot scope, not a permanent product limit. Future
 services need real canonical resource registration and explicit grants.
+The controlled issuer binds one R25/R28/R29 capability profile per new Pricing
+principal; profiles cannot be mixed, including after revocation, to turn an R29
+proposal principal into a publisher. Every capability still needs its explicit
+operation and exact scope; the profile itself is never a runtime permit.
 No wildcard, prefix/region inheritance, body-selected actor, claims-only grant,
 machine principal, Admin-read fallback or cached forever permit.
 
@@ -166,7 +181,35 @@ tariff/quote/Finance invariants and proves actual publish→new Quote + historic
 Quote consumption. A producer test callback is not tariff publication acceptance.
 Identity does not write tariff/quote/ledger facts or mark PRC-01.a DONE.
 
-Until technical choice2 is accepted and the producer actually exists, the factual
-handoff is **MISSING_IDENTITY_PRODUCER**, not a request to repeat the four approved
-business decisions or revive L1/L2/L3/G7. Owner decision is recorded here once;
-implementation/source/test/PR references replace this paragraph as they become real.
+Owner decision: **“Chốt R28 LOCAL/TEST, triển khai producer”**. Technical choice2
+is accepted; source/test implementation is now authorized, not already complete.
+Actual producer/runtime/CI/merge evidence remains required. No further approval
+of this same bounded choice or the four Pricing business decisions is requested.
+
+## 7. Producer composition and consumer handoff
+
+`ProductionPricingConfiguration` exposes `PricingPublicationAdmission` and qualified
+`StaffRequestContext("pricingRequests")`. The `/api/v1/pricing-operations/**` filter
+authenticates the fixed purpose and verifies TLS/Origin/CSRF only. Each owning
+controller must enter the callback and call `require` with the **persisted target**
+scope; successful transport authentication never means publication permission.
+No tariff command/controller is supplied by this Identity increment.
+
+`Context` is issuer-owned; `admission.requireCurrent(context)` also rejects an
+implementation created by a caller. `PricingPublicationAdmission.Failure` exposes
+only `SESSION_INVALID`, `AUTHORITY_REQUIRED`, `RESOURCE_NOT_FOUND` or
+`SERVICE_UNAVAILABLE`; translate to the statuses in section5 at the owning HTTP
+boundary. Scope construction failures are malformed400, not an inferred permission.
+
+Controlled offline composition uses `LocalSupportStaffProvisioner.pricing` with
+an independently authorized `elogistics_local_pricing_operator` DataSource and the
+existing configured `InvitationProtection`. `LocalPricingCapabilityProvisioner`
+accepts typed `Grant`/`Revoke` commands and returns bound immutable receipts.
+Neither operator DataSource nor provisioner is a runtime bean. Existing runtime
+credentials cannot issue capabilities or become this operator.
+
+Pricing delivery uses the existing protected outbox/worker and configured sandbox
+SMTP. The private email carries proofId/token for the configured LOCAL/TEST API
+client to call the accepted invitation endpoint and choose its own password. It
+does not link to an unimplemented Pricing UI; a complete publisher UI remains
+with the Pricing consumer. Never copy mail/token/password into shared evidence.

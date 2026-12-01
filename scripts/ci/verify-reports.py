@@ -806,6 +806,10 @@ BASELINE_UNIT_REQUIRED = {
 REQUIRED.update(BASELINE_UNIT_REQUIRED)
 
 
+# R28 producer: additive inventory, existing owned PG lifecycle remains unchanged.
+REQUIRED[BASE + 'identity.internal.ProductionPricingConfigurationTests'] = ['dedicatedPricingDefaultsOffAndCannotEnableInProductionOrCustomerRollout']
+REQUIRED[IDENTITY_GRANTS][0:0] = ['r28RealHttpsInvitationSessionAndScopedCallback', 'r28FreshAndV49UpgradePreserveChecksumsAndExposeOnlyExplicitAcl', 'r28GenuineSmtpActivationLoginAndExplicitScopeHaveSeparatePurpose', 'r28R29CannotPublishAndCanonicalReferencesCannotBeInvented', 'r28GrantRevokeReplayAndReceiptFailureAreAtomic', 'r28ContextLifetimeSuspensionExpiryAndMandatoryAuditFailClosed', 'r28ConcurrentRevokeSerializesAfterCurrentCallbackCommit']
+
 def expected_suites(mode):
     return {k: v for k, v in REQUIRED.items()
             if (k in FOUNDATION_ONLY if mode == 'foundation' else mode != 'architecture' or '.architecture.' in k)

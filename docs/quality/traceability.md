@@ -3406,3 +3406,16 @@ added. Existing private tokens stay private; public diagnostics remain the same
 finite source/kind/line schema. Post-merge FAIL, local partial/failed executions
 and the new revision's actual outcomes are retained in the single
 [DEV-01 checkpoint](../tasks/README.md#m0-hoang-dev01-20261201).
+
+### 2026-12-02 — Approved R28 Identity producer implementation
+
+Owner explicitly approved the concrete LOCAL/TEST contract: “Chốt R28 LOCAL/TEST,
+triển khai producer”. ADR-0027 and the contract bind the new PRICING purpose,
+V50 forward migration, current scoped callback, controlled capability issuer,
+protected SMTP invitation and existing browser session transport. Additive tests
+cover fresh/upgrade, purpose/scope isolation, R29 limits, receipt/audit rollback,
+context lifetime and concurrent revocation; actual results/CI/integrated status
+remain in [PR76](https://github.com/phamquoainam/logistics-capstone-project/pull/76)
+and the [checkpoint](../tasks/README.md#m0-hoang-r28-20261201). Source/test work is
+not a tariff publication result or full IAM-02/PRC-01.a/M0 DONE. Historical contract-only
+assessment above describes its own revision and is retained.

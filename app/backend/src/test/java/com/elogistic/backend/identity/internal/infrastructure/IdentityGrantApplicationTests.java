@@ -43,7 +43,7 @@ class IdentityGrantApplicationTests {
 
     @BeforeEach void fixture() throws Exception {
         db = PostgresTestcontainersSupport.database(POSTGRES);
-        assertEquals(48, db.flyway("latest", SCOPE).migrate().migrationsExecuted);
+        assertEquals(49, db.flyway("latest", SCOPE).migrate().migrationsExecuted);
         account(A, "ACTIVE", List.of(ADMIN)); account(B, "ACTIVE", List.of(ADMIN)); account(T, "ACTIVE", List.of(GX));
         session(S, A); session(AS, B); session(TS, T);
         execute("INSERT INTO identity.refresh_token(id,session_id,token_hash,issued_at,expires_at) VALUES ('" + id(20) + "','" + TS + "',decode(repeat('01',32),'hex'),TIMESTAMPTZ '2026-10-21 00:00:00Z',TIMESTAMPTZ '2026-10-21 08:00:00Z')");
@@ -56,6 +56,13 @@ class IdentityGrantApplicationTests {
         service = useCase(authority);
     }
     @AfterAll static void verifyPolicy() throws Exception { PostgresTestcontainersSupport.verifyRuntime(POSTGRES); }
+    @Test void r28RealHttpsInvitationSessionAndScopedCallback()throws Exception{new PricingPublicationPostgresCases(POSTGRES).realHttpsInvitationSessionAndScopedCallback();}
+    @Test void r28FreshAndV49UpgradePreserveChecksumsAndExposeOnlyExplicitAcl()throws Exception{new PricingPublicationPostgresCases(POSTGRES).freshAndV49UpgradePreserveChecksumsAndExposeOnlyExplicitAcl();}
+    @Test void r28GenuineSmtpActivationLoginAndExplicitScopeHaveSeparatePurpose()throws Exception{new PricingPublicationPostgresCases(POSTGRES).genuineSmtpActivationLoginAndExplicitScopeHaveSeparatePurpose();}
+    @Test void r28R29CannotPublishAndCanonicalReferencesCannotBeInvented()throws Exception{new PricingPublicationPostgresCases(POSTGRES).r29CannotPublishAndCanonicalReferencesCannotBeInvented();}
+    @Test void r28GrantRevokeReplayAndReceiptFailureAreAtomic()throws Exception{new PricingPublicationPostgresCases(POSTGRES).grantRevokeReplayAndReceiptFailureAreAtomic();}
+    @Test void r28ContextLifetimeSuspensionExpiryAndMandatoryAuditFailClosed()throws Exception{new PricingPublicationPostgresCases(POSTGRES).contextLifetimeSuspensionExpiryAndMandatoryAuditFailClosed();}
+    @Test void r28ConcurrentRevokeSerializesAfterCurrentCallbackCommit()throws Exception{new PricingPublicationPostgresCases(POSTGRES).concurrentRevokeSerializesAfterCurrentCallbackCommit();}
     @Test void iamOnboardingProvisionResendActivationAndDelivery()throws Exception{
         try(var cases=new com.elogistic.backend.identity.internal.web.IamOnboardingPostgresCases(POSTGRES,SCOPE)){cases.provisionReplayResendActivationLoginQuotaAndPartition();}
     }
