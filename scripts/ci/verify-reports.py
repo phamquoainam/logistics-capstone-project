@@ -491,6 +491,22 @@ CUSTOMER_ADMISSION_UNIT_REQUIRED['pricing.internal.application.PilotQuoteSnapsho
     'missingHistoricalVersionCannotBeSubstitutedWithCurrentVersion',
     'tamperedMoneyLinesTaxTtlAndRouteClassificationFailHistoricalValidation',
 ]
+CUSTOMER_ADMISSION_UNIT_REQUIRED['pricing.internal.application.TariffPublicationApplicationTests'] = [
+    'draftAndPreviewReuseServerPolicyWithoutIssuingQuoteOrPublication',
+    'globalTariffRequiresEveryAffectedScopeAndPublishCapability',
+    'currentAuthorityPrecedesMalformedInputAndResourceExistence',
+    'explicitActivationAndLocalTestEnvironmentAreMandatory',
+    'draftUpdateUsesOriginalVersionAndKeepsPolicyAndCreationHistory',
+    'publicationAppendsOnceAndReceiptBindsOperationTargetAndOriginalVersion',
+    'replayRequiresCurrentExactAuthorityAndActorBoundKey',
+    'invalidMoneyBackdatingAndSubMicrosecondDatesHaveNoEffects',
+    'utcEffectivityBoundaryAndDuplicatePublicationDateFailClosed',
+    'missingPhysicalTransactionAndCanonicalCatalogDriftDenyBeforeWrites',
+    'publishedDraftCannotBeChangedOrRepublishedWithAnotherKey',
+    'protectedPreviewRequiresAuditAndCannotExtendIdle',
+    'storageFailureAndFinalRevocationNeverReturnSuccessfulMutation',
+    'previewResolvesCanonicalClassificationAndRejectsForeignOrExcessParcels',
+]
 CUSTOMER_ADMISSION_UNIT_REQUIRED['orders.internal.infrastructure.PilotLabelTests'] = ['bookedMultiParcelLabelsRenderVietnameseAndDecodeStableUniqueCode128', 'labelBarcodeParserRejectsNonCanonicalAndCredentialOrPathPayloads']
 CUSTOMER_ADMISSION_UNIT_REQUIRED['pricing.internal.domain.RoadPilotCandidateTests'] = ['roundsEachParcelAtFiveHundredGramBoundary', 'dimensionalWeightUsesExactIntegerUnitsAndPerParcelSum', 'rejectsUnsupportedSizeGirthWeightAndParcelCount']
 CUSTOMER_ADMISSION_UNIT_REQUIRED['merchant.internal.domain.CustomerAddressTests'] = ['domesticContactNormalizesWithoutBecomingIdentityCredential', 'invalidPhonesControlCharactersAndUnknownCountryFailBeforePersistence', 'archivePreservesBindingAndHistoryVersionButRemovesDefault', 'snapshotsAndQueriesNeverPrintPrivateContact']
@@ -823,6 +839,10 @@ PRICING_SNAPSHOT_PG_REQUIRED = [method for _, methods in PRICING_SNAPSHOT_PG_INS
 for _anchor, _methods in PRICING_SNAPSHOT_PG_INSERTIONS:
     _at = REQUIRED[IDENTITY_GRANTS].index(_anchor)
     REQUIRED[IDENTITY_GRANTS][_at:_at] = _methods
+
+PUBLICATION_COVERAGE_PG_REQUIRED = ['publicationResourcePredicateRequiresExactOwnedWriteTransactionAndPublicRoute']
+_at = REQUIRED[IDENTITY_GRANTS].index('biaOwnershipSchemaBindsCarrierEventsToCanonicalOwners')
+REQUIRED[IDENTITY_GRANTS][_at:_at] = PUBLICATION_COVERAGE_PG_REQUIRED
 
 
 def expected_suites(mode):

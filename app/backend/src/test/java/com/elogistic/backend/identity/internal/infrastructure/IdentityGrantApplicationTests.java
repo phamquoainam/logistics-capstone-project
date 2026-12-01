@@ -74,6 +74,37 @@ class IdentityGrantApplicationTests {
     @Test void iamOperationsScopeTransportAuditAndRollback()throws Exception{try(var cases=new com.elogistic.backend.identity.internal.web.IamOnboardingPostgresCases(POSTGRES,SCOPE)){cases.iamOperationsScopeTransportAuditAndRollback();}}
     @Test void iamOperationsReadTimeoutFailsClosedAndRecovers()throws Exception{try(var cases=new com.elogistic.backend.identity.internal.web.IamOnboardingPostgresCases(POSTGRES,SCOPE)){cases.iamOperationsReadTimeoutFailsClosedAndRecovers();}}
     @Test void iamOperationsConcurrentReaderRevocationIsSerialized()throws Exception{try(var cases=new com.elogistic.backend.identity.internal.web.IamOnboardingPostgresCases(POSTGRES,SCOPE)){cases.iamOperationsConcurrentReaderRevocationIsSerialized();}}
+    @Test void publicationResourcePredicateRequiresExactOwnedWriteTransactionAndPublicRoute() throws Exception {
+        var source=new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());
+        var coverage=new com.elogistic.backend.merchant.internal.infrastructure.JdbcPilotCoverage(source,null,Clock.systemUTC(),null,"TEST");
+        assertThrows(IllegalStateException.class,()->coverage.publicationScopeExists("ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-A2"));
+        var transaction=new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(source));
+        transaction.execute(status->{
+            assertEquals("ARGO-SIM-COVERAGE-1",coverage.publicationCatalog().datasetVersion());
+            assertEquals(4,coverage.publicationCatalog().routes().size());
+            assertTrue(coverage.publicationScopeExists("ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-A2"));
+            assertTrue(coverage.publicationScopeExists("ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A2","SIM-A1"));
+            assertTrue(coverage.publicationScopeExists("ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-B1"));
+            assertTrue(coverage.publicationScopeExists("ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-B1","SIM-A1"));
+            assertFalse(coverage.publicationScopeExists("OTHER","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-A2"));
+            assertFalse(coverage.publicationScopeExists("ROAD_STANDARD","OTHER","SIM-A1","SIM-A2"));
+            assertFalse(coverage.publicationScopeExists("ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A2","SIM-B1"));
+            assertFalse(coverage.publicationScopeExists("ROAD_STANDARD",null,"SIM-A1","SIM-A2"));
+            var foreign=new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());
+            var unbound=new com.elogistic.backend.merchant.internal.infrastructure.JdbcPilotCoverage(foreign,null,Clock.systemUTC(),null,"TEST");
+            assertThrows(IllegalStateException.class,()->unbound.publicationScopeExists("ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-A2"));
+            for(String environment:List.of("PRODUCTION","DISABLED")){
+                var disabled=new com.elogistic.backend.merchant.internal.infrastructure.JdbcPilotCoverage(source,null,Clock.systemUTC(),null,environment);
+                assertThrows(IllegalStateException.class,()->disabled.publicationScopeExists("ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-A2"));
+            }
+            return null;
+        });
+        transaction.setReadOnly(true);
+        assertThrows(IllegalStateException.class,()->transaction.execute(status->coverage.publicationScopeExists("ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-A2")));
+        assertEquals(0,scalar("SELECT count(*) FROM pricing.pilot_quote"));
+        assertEquals(0,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation"));
+        assertEquals(1,scalar("SELECT count(*) FROM pricing.pilot_tariff_version"));
+    }
     @Test void biaOwnershipSchemaBindsCarrierEventsToCanonicalOwners() throws Exception {
         assertEquals(3,scalar("SELECT count(*) FROM information_schema.columns WHERE table_schema='orders' AND table_name='pilot_tracking_event' AND column_name IN ('owner_type','organization_id','facility_id')"));
         assertEquals(1,scalar("SELECT count(*) FROM information_schema.columns WHERE table_schema='dispatch' AND table_name='pilot_intake_acceptance' AND column_name='owner_type'"));
