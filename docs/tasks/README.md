@@ -112,6 +112,12 @@ CI/normal merge/integrated verification **chưa hoàn tất**; chưa có tariff
 publication acceptance. Không dùng Customer, Admin READ, role label hoặc IAM thay quyền publish.
 Source native M0 vẫn bảo toàn ở `feature/iam-01`; publication `SYNC_PENDING`.
 Không tick IAM-02/PRC-01.a/M0 DONE từ approval hoặc scoped producer work.
+R28-A03 đã bổ sung và local PASS: capability hết hạn tại beforeCommit khi access
+và session vẫn hợp lệ; callback/audit rollback, self metadata vẫn đọc được nhưng
+protected scope bị từ chối. Audit fault cũng rollback last_activity_at. Contract
+đã ghi [technical scope approval của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/76#issuecomment-7319844795)
+và yêu cầu global tariff phải kiểm toàn bộ affected scopes.
+
 CI đầu `37daec4`/[Backend46707695647](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46707695647)
 đã phát hiện web→JDBC dependency và fixture controller bị scan vào context thường;
 [Compose46707695704](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46707695704)

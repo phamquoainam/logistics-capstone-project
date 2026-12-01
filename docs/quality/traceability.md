@@ -3443,3 +3443,15 @@ all five services healthy and49 successful migrations; its exact count changes
 harness/verifier corrections, not an architecture exception or relaxed acceptance.
 Historical failures and the new revision's actual CI/integration outcomes remain
 in PR76 and the R28 checkpoint.
+
+### 2026-12-02 — R28-A03 independent capability lease boundary
+
+`r28ContextLifetimeSuspensionExpiryAndMandatoryAuditFailClosed` now distinguishes
+capability expiry from access/session expiry: a genuine issued60-second capability
+expires at beforeCommit while the signed access token and session remain valid.
+The protected callback and its audit roll back, a new self-metadata read remains
+admissible, and protected scope use denies afterward. The same case marks meaningful
+activity before an injected mandatory-audit failure and checks last_activity_at is
+unchanged after rollback. No live SQL authority seed, product timeout or permission
+rule changes; only the missing lease/atomic-activity verification is added.
+
