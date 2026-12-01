@@ -1,7 +1,6 @@
 package com.elogistic.backend.identity.internal.web;
 
 import com.elogistic.backend.identity.api.IdentityCommandFailure;
-import com.elogistic.backend.identity.internal.infrastructure.JdbcPricingPublicationAdmission;
 import com.elogistic.backend.identity.api.pricing.PricingPublicationAdmission;
 import com.elogistic.backend.identity.internal.application.port.*;
 import jakarta.servlet.*;
@@ -21,19 +20,21 @@ public final class ProductionPricingGuard extends OncePerRequestFilter {
     private static final JsonMapper JSON=JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
     private final ProductionAccessTokens tokens;
     private final ProductionStaffRequestAdmission requests;
-    private final JdbcPricingPublicationAdmission staff;
+    private final PricingPublicationAdmission staff;
+    private final PricingRequestAuthentication authenticator;
     private final ProductionAuthenticationHttp authentication;
     private final StaffInvitationActivation activation;
     private final IdentityBrowserState browser;
     private final IdentityRateLimiter limiter;
     private final String origin,environment;
     private final BooleanSupplier available;
-    private ProductionPricingGuard(){tokens=null;requests=null;staff=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;available=()->false;}
+    private ProductionPricingGuard(){tokens=null;requests=null;staff=null;authenticator=null;authentication=null;activation=null;browser=null;limiter=null;origin=null;environment=null;available=()->false;}
     public static ProductionPricingGuard disabled(){return new ProductionPricingGuard();}
-    public ProductionPricingGuard(ProductionAccessTokens tokens,ProductionStaffRequestAdmission requests,JdbcPricingPublicationAdmission staff,
+    public ProductionPricingGuard(ProductionAccessTokens tokens,ProductionStaffRequestAdmission requests,PricingPublicationAdmission staff,PricingRequestAuthentication authenticator,
         ProductionAuthenticationHttp authentication,StaffInvitationActivation activation,IdentityBrowserState browser,
         IdentityRateLimiter limiter,String origin,String environment,BooleanSupplier available){
         this.tokens=Objects.requireNonNull(tokens);this.requests=Objects.requireNonNull(requests);this.staff=Objects.requireNonNull(staff);
+        this.authenticator=Objects.requireNonNull(authenticator);
         this.authentication=Objects.requireNonNull(authentication);this.activation=Objects.requireNonNull(activation);
         this.browser=Objects.requireNonNull(browser);this.limiter=Objects.requireNonNull(limiter);
         this.origin=ProductionCustomerRequestAdmission.requireOrigin(origin);
@@ -61,7 +62,7 @@ public final class ProductionPricingGuard extends OncePerRequestFilter {
                     response.setStatus(200);response.setContentType("application/json;charset=UTF-8");response.getWriter().write(JSON.writeValueAsString(result));return;
                 }
                 if(!operationsOperation(request.getMethod(),path)){deny(response,403,"AUTHORITY_REQUIRED");return;}
-                staff.authenticate(encoded,requestId);
+                authenticator.authenticate(encoded,requestId);
                 var security=SecurityContextHolder.createEmptyContext();security.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(requests.current(),"",List.of()));SecurityContextHolder.setContext(security);
                 try{chain.doFilter(request,response);}finally{SecurityContextHolder.clearContext();}
             }

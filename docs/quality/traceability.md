@@ -3425,3 +3425,15 @@ assessment above describes its own revision and is retained.
 Owner Nam approved [four bounded business decisions](../decisions/shipping-policy-v1-owner-packet.md#m0-pricing-amendment--owner-nam-accepted-2026-12-01); execution [PRC-01](../tasks/03-nam/PRC-01.md#m0-pricing-decisions). `PilotQuoteSnapshotTests` verifies historical pricing, exclusive TTL, owner/revocation/stale draft denial, absent historical version and fee/line/tax/classification tampering. `pilotTariffSupersessionKeepsIssuedQuoteAndUnpaidBookingSnapshot` verifies new Personal Quote selects new effective tariff while old unexpired Quote books its original UNPAID amount. `businessContractTariffDoesNotFollowUnrelatedPublicSupersession` protects the Organization's existing contract from unrelated public rate changes. Current contract/Org/facility/entitlement/eligibility and all original booking assertions remain. Version insertion is an isolated PG fixture, not actual R28 publication acceptance.
 
 Local verification: Architecture23/23 + Pricing7/7 PASS; focused PG18 suites6/6 and5/5 PASS for snapshot, ownership, expiry, negative Business, positive Business, races and mandatory Finance rollback. Compose `nam-m0-cus01`, HTTPS localhost15443, real SMTP localhost18025: genuine self registration/verification/login → draft two Parcels → server quote59000VND → no-client-money/wrong-owner denial → Booking/replay/scoped readback, six consumer cases PASS. Read-only PG18 confirms one immutable UNPAID obligation, one Shipment, two Parcels, one receipt, consumed quote and booking audit; no foreign or PAID obligation. This is scoped FIN-01.a consumer evidence; no Charges UI, collection, full Finance task or M0 completion implied. Required CI/normal merge/postmerge verification remain mandatory.
+
+### 2026-12-02 — R28 integration regressions caught by unchanged CI
+
+Architecture `webDoesNotUsePersistenceAdapters` and default `contextLoads` both
+reproduce FAIL/ERROR on37daec4: web referenced the JDBC adapter, and the test
+probe was scanned outside its owned host. Transport now uses an inward application
+port; the probe requires its explicit test-only profile. Portable Compose proved
+all five services healthy and49 successful migrations; its exact count changes
+48→49 for V50, retaining all source/migration/ACL/health checks. These are source/
+harness/verifier corrections, not an architecture exception or relaxed acceptance.
+Historical failures and the new revision's actual CI/integration outcomes remain
+in PR76 and the R28 checkpoint.

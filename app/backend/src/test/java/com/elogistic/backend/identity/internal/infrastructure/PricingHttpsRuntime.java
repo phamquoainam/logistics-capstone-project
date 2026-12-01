@@ -35,7 +35,7 @@ final class PricingHttpsRuntime {
     @TestConfiguration(proxyBeanMethods=false) @EnableAutoConfiguration
     @Import({ProductionPricingConfiguration.class,Probe.class})
     static class Host {}
-    @RestController static class Probe {
+    @RestController @Profile("r28-producer-test") static class Probe {
         private final PricingPublicationAdmission admission;private final StaffRequestContext requests;
         Probe(PricingPublicationAdmission admission,@org.springframework.beans.factory.annotation.Qualifier("pricingRequests") StaffRequestContext requests){this.admission=admission;this.requests=requests;}
         @PostMapping("/api/v1/pricing-operations/test-admission") Map<String,Object> command(){
@@ -76,7 +76,7 @@ final class PricingHttpsRuntime {
         // Inbox starts before Spring/TLS, matching the existing owned HTTPS harness policy.
         try(var inbox=new CustomerSmtpTestInbox(1,false,false,250,null,120000)){
             properties.put("customer.smtp.mode","TEST_LOOPBACK");properties.put("customer.smtp.host","127.0.0.1");properties.put("customer.smtp.port",inbox.port());properties.put("customer.smtp.sender","pricing-sender@example.invalid");properties.put("customer.smtp.approved-sender-domains","example.invalid");
-            var environment=new StandardServletEnvironment();environment.getPropertySources().remove("systemEnvironment");environment.getPropertySources().addFirst(new MapPropertySource("owned-pricing-https",properties));environment.setActiveProfiles("identity","postgres","customer");
+            var environment=new StandardServletEnvironment();environment.getPropertySources().remove("systemEnvironment");environment.getPropertySources().addFirst(new MapPropertySource("owned-pricing-https",properties));environment.setActiveProfiles("identity","postgres","customer","r28-producer-test");
             try(var host=new SpringApplicationBuilder(Host.class).environment(environment).logStartupInfo(false).initializers(c->c.getBeanFactory().registerSingleton("dataSource",f.source)).run();var client=new Client(origin,tls)){
                 var provision=LocalSupportStaffProvisioner.pricing(f.operator,f.admin.protection()).provision(new LocalSupportStaffProvisioner.OfflineStaffProvision(UUID.randomUUID(),"Synthetic HTTPS Pricing staff","https-pricing@example.invalid","Owned R28 HTTPS producer"));
                 var services=host.getBean(ProductionPricingComposition.Services.class);assertTrue(services.delivery().runOne());assertFalse(services.delivery().runOne());

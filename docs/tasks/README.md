@@ -112,6 +112,14 @@ CI/normal merge/integrated verification **chưa hoàn tất**; chưa có tariff
 publication acceptance. Không dùng Customer, Admin READ, role label hoặc IAM thay quyền publish.
 Source native M0 vẫn bảo toàn ở `feature/iam-01`; publication `SYNC_PENDING`.
 Không tick IAM-02/PRC-01.a/M0 DONE từ approval hoặc scoped producer work.
+CI đầu `37daec4`/[Backend46707695647](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46707695647)
+đã phát hiện web→JDBC dependency và fixture controller bị scan vào context thường;
+[Compose46707695704](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46707695704)
+healthy/migrate49 PASS nhưng verifier còn expected48 nên FAIL. Đã tái hiện local
+2/2 FAIL/ERROR trước sửa; đang sửa wiring application port, profile của test probe
+và exact migration count49. Local3/3 regression/HTTPS PASS sau sửa, source unchanged.
+Giữ FAIL lịch sử; CI mới phải kiểm đủ source mới.
+
 
 <a id="m1"></a>
 ### M1 — Booking & Station Acceptance (P0)

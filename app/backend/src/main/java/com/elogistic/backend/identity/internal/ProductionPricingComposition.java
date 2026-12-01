@@ -25,6 +25,6 @@ public final class ProductionPricingComposition {
         var auth=new ProductionAuthenticationHttp(sessions,sessionAdmission,browser,limiter,tokens,origin,clock,ProductionAuthenticationHttp.Transport.PRICING);
         var activation=JdbcStaffInvitationActivation.pricing(source,protection,clock);
         var outbox=JdbcInvitationOutbox.pricing(source,protection,new JdbcInvitationOutbox.Policy(3,java.time.Duration.ofSeconds(30),java.time.Duration.ofSeconds(30)),clock);
-        return new Services(admission,requestAdmission,new ProductionPricingGuard(tokens,requestAdmission,admission,auth,activation,browser,limiter,origin,environment,available),StaffInvitationDeliveryWorker.pricing(outbox,transport,available));
+        return new Services(admission,requestAdmission,new ProductionPricingGuard(tokens,requestAdmission,admission,admission::authenticate,auth,activation,browser,limiter,origin,environment,available),StaffInvitationDeliveryWorker.pricing(outbox,transport,available));
     }
 }
