@@ -3381,6 +3381,18 @@ sanitized result JSON, not cohort inputs, credentials or screenshots. Historical
 baseline PG18 Station failure is retained; PR72 producer correction is integrated
 separately. Current progress/evidence remain at [CUS-01](../tasks/README.md#cus-01).
 
+### 2026-12-01 — IAM-02 scoped R28 publication producer contract
+
+Nam PR74 comment7316069141 requests current account/session + service/resource
+scope + permission/version/revocation in one physical transaction. The four Pricing
+business decisions remain accepted; no reapproval is requested. The proposed
+[Identity producer contract](../../contracts/pricing-publication-authority/README.md)
+records the actual missing-purpose/current-admission conflict and exact callback
+surface, genuine invitation/provision/revoke flow and required security tests.
+This change is contract-only: no permission, schema, auth, Pricing or CI behavior
+changes, no runtime acceptance or new DONE. Publication/checkpoint is at
+[Task Directory](../tasks/README.md#m0-hoang-r28-20261201).
+
 ### 2026-12-01 — DEV-01 Station logout pending and genuine session revocation
 
 DEV-01.b and IAM-01 session/revocation criteria map to the existing Station logout
@@ -3395,11 +3407,67 @@ finite source/kind/line schema. Post-merge FAIL, local partial/failed executions
 and the new revision's actual outcomes are retained in the single
 [DEV-01 checkpoint](../tasks/README.md#m0-hoang-dev01-20261201).
 
+### 2026-12-02 — Approved R28 Identity producer implementation
+
+Owner explicitly approved the concrete LOCAL/TEST contract: “Chốt R28 LOCAL/TEST,
+triển khai producer”. ADR-0027 and the contract bind the new PRICING purpose,
+V50 forward migration, current scoped callback, controlled capability issuer,
+protected SMTP invitation and existing browser session transport. Additive tests
+cover fresh/upgrade, purpose/scope isolation, R29 limits, receipt/audit rollback,
+context lifetime and concurrent revocation; actual results/CI/integrated status
+remain in [PR76](https://github.com/phamquoainam/logistics-capstone-project/pull/76)
+and the [checkpoint](../tasks/README.md#m0-hoang-r28-20261201). Source/test work is
+not a tariff publication result or full IAM-02/PRC-01.a/M0 DONE. Historical contract-only
+assessment above describes its own revision and is retained.
+
 ## M0 Pricing — issued Quote snapshot amendment, 2026-12-01
 
 Owner Nam approved [four bounded business decisions](../decisions/shipping-policy-v1-owner-packet.md#m0-pricing-amendment--owner-nam-accepted-2026-12-01); execution [PRC-01](../tasks/03-nam/PRC-01.md#m0-pricing-decisions). `PilotQuoteSnapshotTests` verifies historical pricing, exclusive TTL, owner/revocation/stale draft denial, absent historical version and fee/line/tax/classification tampering. `pilotTariffSupersessionKeepsIssuedQuoteAndUnpaidBookingSnapshot` verifies new Personal Quote selects new effective tariff while old unexpired Quote books its original UNPAID amount. `businessContractTariffDoesNotFollowUnrelatedPublicSupersession` protects the Organization's existing contract from unrelated public rate changes. Current contract/Org/facility/entitlement/eligibility and all original booking assertions remain. Version insertion is an isolated PG fixture, not actual R28 publication acceptance.
 
 Local verification: Architecture23/23 + Pricing7/7 PASS; focused PG18 suites6/6 and5/5 PASS for snapshot, ownership, expiry, negative Business, positive Business, races and mandatory Finance rollback. Compose `nam-m0-cus01`, HTTPS localhost15443, real SMTP localhost18025: genuine self registration/verification/login → draft two Parcels → server quote59000VND → no-client-money/wrong-owner denial → Booking/replay/scoped readback, six consumer cases PASS. Read-only PG18 confirms one immutable UNPAID obligation, one Shipment, two Parcels, one receipt, consumed quote and booking audit; no foreign or PAID obligation. This is scoped FIN-01.a consumer evidence; no Charges UI, collection, full Finance task or M0 completion implied. Required CI/normal merge/postmerge verification remain mandatory.
+
+### 2026-12-02 — R28 integration regressions caught by unchanged CI
+
+Architecture `webDoesNotUsePersistenceAdapters` and default `contextLoads` both
+reproduce FAIL/ERROR on37daec4: web referenced the JDBC adapter, and the test
+probe was scanned outside its owned host. Transport now uses an inward application
+port; the probe requires its explicit test-only profile. Portable Compose proved
+all five services healthy and49 successful migrations; its exact count changes
+48→49 for V50, retaining all source/migration/ACL/health checks. These are source/
+harness/verifier corrections, not an architecture exception or relaxed acceptance.
+Historical failures and the new revision's actual CI/integration outcomes remain
+in PR76 and the R28 checkpoint.
+
+### 2026-12-02 — R28-A03 independent capability lease boundary
+
+`r28ContextLifetimeSuspensionExpiryAndMandatoryAuditFailClosed` now distinguishes
+capability expiry from access/session expiry: a genuine issued60-second capability
+expires at beforeCommit while the signed access token and session remain valid.
+The protected callback and its audit roll back, a new self-metadata read remains
+admissible, and protected scope use denies afterward. The same case marks meaningful
+activity before an injected mandatory-audit failure and checks last_activity_at is
+unchanged after rollback. No live SQL authority seed, product timeout or permission
+rule changes; only the missing lease/atomic-activity verification is added.
+
+### 2026-12-02 — R28 complete migration inventory and finite CI budget
+
+Nam identified the stale foundation cold-start count48/stream ending49. The
+current V50 stream requires49 scripts and all four authority tables; ownership
+assertions now require their exact dedicated `identity_staff_writer` owner while
+preserving every prior table and owner. The first focused run reproduced ownership
+FAIL9/10; the corrected suite passed10/10, with a report-guard file change during
+execution explicitly invalidating its all-source fingerprint. Two affected cases
+then passed2/2 on stable source (`5aeca2bd455c404688eecaee90398572`); no migration/ACL
+assertion removed. Report-budget guards passed3 with one POSIX-only local skip.
+
+Hosted run46718078561 reached its45-minute ceiling with709 PASS, zero reported
+failures/errors and an incomplete inventory. Digest-verified artifact15531760364
+does not prove the unreported cases. Increase only the finite PG scheduling budget
+to60 minutes and keep its regression guard explicit. Application/test timeouts,
+retry0, all1468 required/allowed-skip identities, Docker ownership and sanitization
+remain unchanged. This permits collecting complete evidence; it is not CI_PASS
+until the exact new HEAD actually finishes. Nam's PR77 source-consumer ACK is
+bounded LOCAL/TEST evidence; producer normal merge/postmerge remains mandatory.
 
 ## M0 public estimate — PRC-02.a, Owner-approved 2026-12-01
 

@@ -834,6 +834,12 @@ _at = REQUIRED[IDENTITY_GRANTS].index('pilotQuoteUsesApprovedRoutesExactFeesAndI
 REQUIRED[IDENTITY_GRANTS][_at:_at] = PUBLIC_ESTIMATE_PG_REQUIRED
 
 
+# R28 producer: additive inventory, existing owned PG lifecycle remains unchanged.
+REQUIRED[BASE + 'identity.internal.ProductionPricingConfigurationTests'] = ['dedicatedPricingDefaultsOffAndCannotEnableInProductionOrCustomerRollout']
+PRICING_PUBLICATION_PG_REQUIRED = ['r28RealHttpsInvitationSessionAndScopedCallback', 'r28FreshAndV49UpgradePreserveChecksumsAndExposeOnlyExplicitAcl', 'r28GenuineSmtpActivationLoginAndExplicitScopeHaveSeparatePurpose', 'r28R29CannotPublishAndCanonicalReferencesCannotBeInvented', 'r28GrantRevokeReplayAndReceiptFailureAreAtomic', 'r28ContextLifetimeSuspensionExpiryAndMandatoryAuditFailClosed', 'r28ConcurrentRevokeSerializesAfterCurrentCallbackCommit']
+
+REQUIRED[IDENTITY_GRANTS][0:0] = PRICING_PUBLICATION_PG_REQUIRED
+
 def expected_suites(mode):
     return {k: v for k, v in REQUIRED.items()
             if (k in FOUNDATION_ONLY if mode == 'foundation' else mode != 'architecture' or '.architecture.' in k)
