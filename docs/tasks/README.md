@@ -126,6 +126,22 @@ healthy/migrate49 PASS nhưng verifier còn expected48 nên FAIL. Đã tái hi�
 và exact migration count49. Local3/3 regression/HTTPS PASS sau sửa, source unchanged.
 Giữ FAIL lịch sử; CI mới phải kiểm đủ source mới.
 
+Checkpoint02/12: Nam đã [ACK source consumer](https://github.com/phamquoainam/logistics-capstone-project/pull/76#issuecomment-7323004462)
+qua PR77; đây chưa thay required producer CI/merge/postmerge. HEAD4090137 có
+Architecture/H2/guards/Compose PASS; PG18 run46718078561 dừng ở job ceiling45m,
+artifact15531760364 SHA256 `3207d8281bb2b70373053826aa3cfcc8969ecafba86aff025402ca6cf926fdbb`
+chỉ có709 PASS và thiếu phần còn lại, không full PASS. Đã sửa finding của Nam:
+foundation latest phải đếm49 scripts đếnV50 và kiểm exact owner bốn bảng V50
+`identity_staff_writer`, mọi bảng cũ giữ nguyên owner. Không sửa migration cũ/ACL.
+Suite foundation10/10 PASS sau sửa nhưng fingerprint thay đổi do chỉnh guard CI;
+hai assertion ảnh hưởng đã chạy lại2/2 PASS, source unchanged, evidence
+`.demo/cskh-focused-5aeca2bd455c404688eecaee90398572/summary.json`. Chỉ tăng finite
+PG job budget45→60m để thu đủ inventory1468; không tăng product/test timeout,
+retry, không bỏ test hay đổi accepted skips. Required checks mới vẫn bắt buộc.
+Hoàng đã [phản hồi trực tiếp](https://github.com/phamquoainam/logistics-capstone-project/pull/76#issuecomment-7323207676):
+V51 thuộc Pricing PR77; Courier chưa phát hành chuyểnV52. Goal M0→M1 cho phép
+tiếp tục phần Courier độc lập trong khi chờ CI; không suy ra producer READY.
+
 
 <a id="m1"></a>
 ### M1 — Booking & Station Acceptance (P0)

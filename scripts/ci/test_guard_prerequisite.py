@@ -27,11 +27,11 @@ class ReportGuardPrerequisiteTests(unittest.TestCase):
         self.assertRegex(self.verify, r'(?m)^    if: \$\{\{ always\(\) \}\}$')
         self.assertNotIn('continue-on-error:', guard + self.verify)
 
-    def test_required_names_and_existing_job_limits_are_preserved(self):
-        modes = re.findall(r'- mode: (\w+)\n\s+name: ([^\n]+)\n\s+timeout_minutes: (\d+)', self.verify)
+    def test_required_names_and_explicit_finite_job_limits_are_preserved(self):
+        modes = re.findall(r'- mode: (\w+)\n\s+name: ([^\n]+)\n(?:\s+#[^\n]*\n)*\s+timeout_minutes: (\d+)', self.verify)
         self.assertEqual([('architecture', 'Architecture gate', '30'),
                           ('h2', 'Backend default / H2', '30'),
-                          ('postgres', 'Backend PostgreSQL 18', '45')], modes)
+                          ('postgres', 'Backend PostgreSQL 18', '60')], modes)
         self.assertIn('bash scripts/ci/run-backend.sh "$VERIFICATION_MODE"', self.verify)
         self.assertIn('cancel-in-progress: true', self.workflow)
         self.assertIn('contents: read', self.workflow)
