@@ -202,3 +202,27 @@ Các obligation ở spec phải có contract tests/DB assertions tương ứng; 
 ## DES-AB-QUOTE-FORMULA
 
 Trace REQ-AB-QUOTE-FORMULA. Quote/service/promotion/price ETA summary; BE/application: Versioned volumetric formula/max(actual,volumetric), exact units/rounding/order of surcharges/discounts; freight payer/COD eligibility/route supported service/promotion; ETA only from actual policy. Data DML giữ domain owner theo từng BC và cross-module contract, không duplicate master/projection authority. Contract result/errors/paging/version/key/permission reviewed before implement; wire/DB names not invented. Tests assert Golden fixtures boundaries/expired quote/publish races/private rate isolation; missing rule rejects rather than guesses; unsupported international/immediate not advertised active; current guard và failure/replay/recovery, no mock-only success.
+
+
+## M0 publisher persistence — bounded implementation scope, 02/12/2026
+
+Status: Owner Nam APPROVED the exact bounded persistence/verification scope in this section on02/12/2026 (explicit response in the M0 execution session). Implementation authorized, not already applied or accepted; no V51 file installed or DB mutation performed yet. The initial V51 write was rejected by automatic approval review for missing specific schema/privilege authorization; the explicit Owner approval now supplies that scope. The reviewed implementation must use the dedicated least-privilege NOLOGIN writer, not the initial schema-owner definer approach, and pass migration/security tests before activation. This is an execution-tool authorization boundary, not a restored L1/L2/L3/G7 process or reapproval of Pricing business rules. Existing business and PR76 purpose/grant decisions remain accepted.
+
+Scope for one forward-only `V51__scoped_tariff_drafts_and_publications.sql` and its controlled role prerequisites:
+
+| Object | Purpose / required invariant |
+|---|---|
+| `pricing.tariff_draft` | Current scoped draft, exact CAS revision; immutable creator/catalog; published draft cannot be edited/deleted. |
+| `pricing.tariff_draft_revision` | Append-only full snapshots; deferred FK binds current revision, no missing history. |
+| `pricing.tariff_publication` | One append-only publication per draft, binds existing `pilot_tariff_version`; old Quote/Booking snapshots unchanged. |
+| `pricing.tariff_command_receipt` | Actor + key + operation + target + original version + canonical payload; exact replay, changed binding conflict. |
+| `pricing.tariff_audit` | Verified actor/session/request/permission-version facts, mandatory mutation/read evidence, no token/password or merchant PII. Mutation audit and receipt constrained atomically. |
+| `merchant.pricing_publication_covers_catalog` | Owner-public boolean checking the complete current service/dataset route set. Reuse V50 resource semantics; Pricing never reads private foreign SQL. |
+| Narrow mutation/read-audit functions | Static SQL only, fixed `search_path=pg_catalog`, PUBLIC EXECUTE revoked. Use dedicated NOLOGIN `pricing_tariff_writer`, not the database/schema super-owner. Runtime gets bounded EXECUTE + necessary SELECT only; no direct table INSERT/UPDATE/DELETE or writer membership. |
+| Unique effective instant | Add unique `(service_code,effective_from)`; fail migration on pre-existing conflicts rather than deleting/repricing data. Publication remains append-only, UTC, no backdating. |
+
+Authority remains the genuine Identity-owned callback and its exact physical transaction resource; SQL audit facts are not a new authority token, GUC proof, role label, cached grant or issuer. Workflow verifies owner-issued context/current permission on every affected persisted scope before disclosure/write/replay and after work; Identity checks expiry/revoke through commit. The writer functions enforce owning persistence invariants. They must not read private Identity tables, grant capabilities, join purposes, enable Production or alter historical migrations. Provisioning and capability grant/revoke remain Hoang's producer.
+
+Security/migration review requirements before applying the authorized implementation: validate closed JSON shapes and explicit NULL rejection; verify every draft formula/limit/TTL/tax snapshot against the historical Pricing master; keep all affected canonical scopes and source metadata; constrain append-only transitions, exact original-version CAS, rate integer/overflow limits, publication-date uniqueness and deferred audit/receipt completion. Confirm the NOLOGIN role has no privilege outside its exact owning table/function needs, no runtime membership and no PUBLIC execution. Preserve fsync/synchronous_commit, isolation, current IAM binding and original assertions/timeouts.
+
+Required tests: fresh + populated V50 upgrade/checksum preservation; malformed/NULL payload and direct DML/role denial; historical Quote/Booking invariants; audit/receipt fault rollback; exact replay/conflict and concurrent publication/revoke; genuine owned Compose HTTPS/UI/PG18/SMTP with real controlled R28 provisioning; required CI on exact HEAD, normal merge and integrated verification. No fake grants, SQL business-state seeding or N/A feature runtime acceptance. The local 14 consumer unit cases and 8 integrated producer/resource cases do not satisfy this persistence/feature DoD.

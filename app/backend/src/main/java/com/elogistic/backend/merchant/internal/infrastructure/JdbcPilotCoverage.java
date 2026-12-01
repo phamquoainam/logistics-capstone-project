@@ -11,18 +11,19 @@ public final class JdbcPilotCoverage implements PilotCoverage {
     public JdbcPilotCoverage(DataSource source,CustomerAdmission admission,Clock clock,com.elogistic.backend.identity.api.staff.OperationalStaffAdmission operations){this(source,admission,clock,operations,"DISABLED");}
     public JdbcPilotCoverage(DataSource source,CustomerAdmission admission,Clock clock,com.elogistic.backend.identity.api.staff.OperationalStaffAdmission operations,String environment){this.operations=operations;this.source=source;this.admission=admission;this.clock=clock;this.environment=environment;jdbc=new JdbcTemplate(source);}
     private void current(CustomerAdmission.Context c){admission.requireCurrent(c);if(!TransactionSynchronizationManager.isActualTransactionActive()||!TransactionSynchronizationManager.hasResource(source))throw new IllegalStateException("PILOT_COVERAGE_ADMISSION_REQUIRED");}
-    @Override public Catalog publicationCatalog(){
+    private void publicationJoined(){
         if(!("LOCAL".equals(environment)||"TEST".equals(environment))
             ||!TransactionSynchronizationManager.isActualTransactionActive()
             ||TransactionSynchronizationManager.isCurrentTransactionReadOnly()
             ||!TransactionSynchronizationManager.hasResource(source))throw new IllegalStateException("PUBLICATION_COVERAGE_UNAVAILABLE");
+    }
+    @Override public Catalog publicationCatalog(){
+        publicationJoined();
         return catalogRead(()->{});
     }
     @Override public boolean publicationScopeExists(String service,String dataset,String origin,String destination){
-        var catalog=publicationCatalog();
-        if(!"ROAD_STANDARD".equals(service)||dataset==null||origin==null||destination==null)return false;
-        return catalog.routes().stream().anyMatch(r->r.datasetVersion().equals(dataset)
-            &&r.originCode().equals(origin)&&r.destinationCode().equals(destination));
+        publicationJoined();
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT merchant.pricing_publication_scope_bound(?,?,?,?)",Boolean.class,service,dataset,origin,destination));
     }
 
     @Override public Catalog publicCatalog(){
