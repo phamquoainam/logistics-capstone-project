@@ -1904,6 +1904,11 @@
           },
           "message": {
             "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Opaque correlation identifier on Identity transport denials; owning Pricing controller errors may omit it."
           }
         }
       }
