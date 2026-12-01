@@ -2,6 +2,8 @@
 
 DESIGN_CANDIDATE / runtime NOT_IMPLEMENTED. [Spec](spec.md), [tasks](tasks.md).
 
+Scoped M0 amendment accepted by Owner Nam on2026-12-01: [canonical decision](../../docs/decisions/shipping-policy-v1-owner-packet.md#m0-pricing-amendment--owner-nam-accepted-2026-12-01). Tariff publication is append-only and UTC effective-dated; new Quotes use the applicable version, issued Quotes keep the historical snapshot until expiry. Historical-version validation must preserve current owner/scope/eligibility and contract/draft checks. Guest estimates expose public tariff facts only and never a consumable Quote. R28 publication requires current scoped authority; R29 cannot publish. Preserve R25 and existing SoD. This scoped decision supersedes generic pending-review language below only for these approved M0 outcomes; full target remains open.
+
 ## Construction
 
 BE: Rate/effective interval/rounding/phụ phí/Sales proposal/approval; authoritative Merchant contract versions/renewal decisions, Sales scoped proposal.

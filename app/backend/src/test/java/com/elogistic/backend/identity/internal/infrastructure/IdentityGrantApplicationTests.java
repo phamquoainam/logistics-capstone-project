@@ -2841,6 +2841,11 @@ class IdentityGrantApplicationTests {
     private static final Instant PILOT_NOW=Instant.parse("2026-11-02T00:00:00Z");
     private Map<String,Object> pilotDraftInput(String reference){var body=new HashMap<String,Object>(shippingDraftInput(reference));body.put("parcels",List.of(Map.of("description","Synthetic one","quantity",1,"weightGrams",501,"lengthMm",100,"widthMm",100,"heightMm",100,"declaredValueVnd",0),Map.of("description","Synthetic two","quantity",1,"weightGrams",500,"lengthMm",100,"widthMm",100,"heightMm",100,"declaredValueVnd",0)));return body;}
     private Map<String,Object> pilotRoute(String origin,String destination){return Map.of("originCode",origin,"destinationCode",destination,"ordinaryGoodsConfirmed",true);}
+    private void snapshotTariffVersion(String version,long firstVnd)throws Exception{
+        if(!version.matches("M0-TEST-[A-Z0-9-]{1,32}")||firstVnd<1)throw new IllegalArgumentException();
+        // Isolated persistence fixture only, never a live publication or grant producer.
+        db.ownerExecute("INSERT INTO pricing.pilot_tariff_version SELECT '"+version+"',service_code,'M0-SNAPSHOT-TEST',TIMESTAMPTZ '2026-11-02T00:00:00Z',NULL,"+firstVnd+",intra_step_vnd,inter_first_vnd,inter_step_vnd,step_grams,volumetric_divisor,max_parcels,max_actual_grams,max_dimension_mm,max_girth_mm,quote_ttl_seconds,tax_treatment FROM pricing.pilot_tariff_version WHERE version='ARGO-ROAD-TARIFF-1'");
+    }
     private org.springframework.mock.web.MockHttpServletResponse pilotQuote(org.springframework.test.web.servlet.MockMvc mvc,ProfileBrowser b,String draft,UUID key,String origin,String destination)throws Exception{return onboardingWrite(mvc,b,"POST",DRAFT_PATH+"/"+draft+"/quotes",key,"\"v1\"",pilotRoute(origin,destination));}
     private String pilotQuoteId(org.springframework.mock.web.MockHttpServletResponse r)throws Exception{assertEquals(201,r.getStatus(),this::safeOnboardingFailure);return new tools.jackson.databind.ObjectMapper().readTree(r.getContentAsString()).get("quote").get("id").asString();}
     private String pilotShipmentId(org.springframework.mock.web.MockHttpServletResponse r)throws Exception{assertEquals(201,r.getStatus(),this::safeOnboardingFailure);return new tools.jackson.databind.ObjectMapper().readTree(r.getContentAsString()).get("shipment").get("id").asString();}
@@ -2849,6 +2854,30 @@ class IdentityGrantApplicationTests {
         customerFixture(false);try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true)){
             var mvc=httpMvc(c);var b=profileBrowser(mvc);var catalog=httpRead(mvc,"/api/v1/customer/shipping-catalog",b.access());assertEquals(200,catalog.getStatus());var data=new tools.jackson.databind.ObjectMapper().readTree(catalog.getContentAsString());assertEquals(3,data.get("coverage").get("areas").size());assertEquals(4,data.get("coverage").get("routes").size());assertEquals("SIMULATION",data.get("coverage").get("provenance").asString());
             String draft=responseId(onboardingWrite(mvc,b,"POST",DRAFT_PATH,KEY,null,pilotDraftInput("Quote")),"id");UUID qkey=id(1300);var first=pilotQuote(mvc,b,draft,qkey,"SIM-A1","SIM-A2");String quote=pilotQuoteId(first);var q=new tools.jackson.databind.ObjectMapper().readTree(first.getContentAsString()).get("quote");assertEquals(53000,q.get("totalVnd").asLong());assertEquals("ARGO-ROAD-TARIFF-1",q.get("tariffVersion").asString());assertEquals("SIMULATION_NOT_TAX_INVOICE",q.get("taxTreatment").asString());assertEquals(900,Duration.between(Instant.parse(q.get("createdAt").asString()),Instant.parse(q.get("expiresAt").asString())).toSeconds());assertEquals(first.getContentAsString(),pilotQuote(mvc,b,draft,qkey,"SIM-A1","SIM-A2").getContentAsString());assertEquals(409,pilotQuote(mvc,b,draft,qkey,"SIM-A1","SIM-B1").getStatus());assertEquals(1,scalar("SELECT count(*) FROM pricing.pilot_quote"));assertEquals(0,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation"));assertTrue(httpRead(mvc,"/api/v1/customer/quote-receipts/"+qkey,b.access()).getContentAsString().contains(quote));
+        }
+    }
+    @Test void pilotTariffSupersessionKeepsIssuedQuoteAndUnpaidBookingSnapshot()throws Exception{
+        customerFixture(false);
+        try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var context=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true)){
+            var mvc=httpMvc(context);var owner=profileBrowser(mvc);var other=addressOtherBrowser(mvc);
+            String draft=responseId(onboardingWrite(mvc,owner,"POST",DRAFT_PATH,UUID.randomUUID(),null,pilotDraftInput("Historical snapshot")),"id");
+            String old=pilotQuoteId(pilotQuote(mvc,owner,draft,UUID.randomUUID(),"SIM-A1","SIM-A2"));
+            // Scoped storage fixture, NOT a genuine R28 publication or IAM capability receipt.
+            snapshotTariffVersion("M0-TEST-TARIFF-2",30000);
+            var fresh=intakeJson(pilotQuote(mvc,owner,draft,UUID.randomUUID(),"SIM-A1","SIM-A2")).get("quote");
+            assertEquals("M0-TEST-TARIFF-2",fresh.get("tariffVersion").asString());assertEquals(63000,fresh.get("totalVnd").asLong());
+            var historical=intakeJson(httpRead(mvc,"/api/v1/customer/shipping-quotes/"+old,owner.access()));
+            assertTrue(historical.get("usable").asBoolean());assertEquals(53000,historical.get("quote").get("totalVnd").asLong());
+            assertEquals(404,httpRead(mvc,"/api/v1/customer/shipping-quotes/"+old,other.access()).getStatus());
+            UUID bookingKey=UUID.randomUUID();var booking=pilotBook(mvc,owner,draft,old,bookingKey);String shipment=pilotShipmentId(booking);
+            var result=intakeJson(booking);assertEquals(53000,result.get("obligation").get("amountVnd").asLong());
+            assertEquals("UNPAID",result.get("obligation").get("state").asString());
+            assertEquals("ARGO-ROAD-TARIFF-1",result.get("shipment").get("quote").get("tariffVersion").asString());
+            assertEquals(booking.getContentAsString(),pilotBook(mvc,owner,draft,old,bookingKey).getContentAsString());
+            assertTrue(httpRead(mvc,"/api/v1/customer/shipments/"+shipment,owner.access()).getContentAsString().contains("ARGO-ROAD-TARIFF-1"));
+            assertEquals(1,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE amount_vnd=53000 AND state='UNPAID'"));
+            assertEquals(1,scalar("SELECT count(*) FROM pricing.pilot_quote WHERE consumed_by IS NOT NULL AND tariff_version='ARGO-ROAD-TARIFF-1'"));
+            assertThrows(SQLException.class,()->execute("UPDATE pricing.pilot_tariff_version SET intra_first_vnd=1 WHERE version='ARGO-ROAD-TARIFF-1'"));
         }
     }
     @Test void pilotQuoteRejectsUnsupportedRoutesOversizeAndNonOrdinaryGoods()throws Exception{
@@ -3195,6 +3224,22 @@ class IdentityGrantApplicationTests {
     private String businessTestDraft(org.springframework.test.web.servlet.MockMvc mvc,ProfileBrowser owner,UUID org)throws Exception{var r=onboardingWrite(mvc,owner,"POST",preparationPath(org),UUID.randomUUID(),null,pilotDraftInput("Synthetic Business Booking"));assertEquals(201,r.getStatus(),this::safeOnboardingFailure);return responseId(r,"id");}
     private org.springframework.mock.web.MockHttpServletResponse businessTestQuote(org.springframework.test.web.servlet.MockMvc mvc,ProfileBrowser owner,UUID org,String draft,UUID key)throws Exception{return onboardingWrite(mvc,owner,"POST",preparationPath(org)+"/"+draft+"/quotes",key,"\"v1\"",Map.of("originCode","SIM-A1","destinationCode","SIM-A2","ordinaryGoodsConfirmed",true));}
     private org.springframework.mock.web.MockHttpServletResponse businessTestBook(org.springframework.test.web.servlet.MockMvc mvc,ProfileBrowser owner,UUID org,String draft,String quote,UUID key)throws Exception{return onboardingWrite(mvc,owner,"POST",preparationPath(org)+"/"+draft+"/bookings",key,"\"v1\"",Map.of("quoteId",quote));}
+    @Test void businessContractTariffDoesNotFollowUnrelatedPublicSupersession()throws Exception{
+        customerFixture(true);
+        try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true)){
+            var mvc=httpMvc(c);var owner=profileBrowser(mvc);UUID org=id(870);businessShippingOwner(org);businessTestContract(org);
+            String draft=businessTestDraft(mvc,owner,org);
+            String old=intakeJson(businessTestQuote(mvc,owner,org,draft,UUID.randomUUID())).get("quote").get("id").asString();
+            snapshotTariffVersion("M0-TEST-TARIFF-2",30000);
+            var fresh=businessTestQuote(mvc,owner,org,draft,UUID.randomUUID());assertEquals(201,fresh.getStatus(),this::safeOnboardingFailure);
+            assertEquals("ARGO-ROAD-TARIFF-1",intakeJson(fresh).get("quote").get("tariffVersion").asString());
+            assertEquals(53000,intakeJson(fresh).get("quote").get("totalVnd").asLong());
+            assertTrue(intakeJson(httpRead(mvc,businessShippingBase(org)+"/shipping-quotes/"+old,owner.access())).get("usable").asBoolean());
+            var booking=businessTestBook(mvc,owner,org,draft,old,UUID.randomUUID());assertEquals(201,booking.getStatus(),this::safeOnboardingFailure);
+            assertEquals(53000,intakeJson(booking).get("obligation").get("amountVnd").asLong());
+            assertEquals("UNPAID",intakeJson(booking).get("obligation").get("state").asString());
+        }
+    }
     @Test void businessQuoteUsesSeparateContractExactTariffAndScopedReceipts()throws Exception{
         customerFixture(true);try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var c=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true)){
             var mvc=httpMvc(c);var owner=profileBrowser(mvc);UUID org=id(870);businessShippingOwner(org);String base=businessShippingBase(org),draft=businessTestDraft(mvc,owner,org);UUID key=UUID.randomUUID();

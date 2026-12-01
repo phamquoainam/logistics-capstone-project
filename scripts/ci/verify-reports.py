@@ -484,6 +484,13 @@ CUSTOMER_ADMISSION_UNIT_REQUIRED['platform.internal.infrastructure.S3Development
 CUSTOMER_ADMISSION_UNIT_REQUIRED['identity.internal.infrastructure.SmtpCustomerDeliveryTests'] += ['verificationAndRecoveryUseDistinctVietnameseMessagesAndExactFrontendRoutes']
 CUSTOMER_ADMISSION_UNIT_REQUIRED['orders.internal.domain.ShippingPreparationTests'] = ['normalizesIndependentSnapshotsWithoutClaimingServiceEligibility', 'rejectsInvalidIntegersContactsAndParcelCount', 'preparationValidationDoesNotActivateCandidateCommercialLimits']
 CUSTOMER_ADMISSION_UNIT_REQUIRED['pricing.internal.domain.RoadTariffCalculationTests'] = ['calculatesApprovedPerParcelFeesFromVersionedRulesWithExactUnits', 'enforcesEveryApprovedBoundaryWithoutImplyingPayment']
+CUSTOMER_ADMISSION_UNIT_REQUIRED['pricing.internal.application.PilotQuoteSnapshotTests'] = [
+    'laterTariffAffectsNewQuotesWhileIssuedQuoteKeepsPriceUntilTtl',
+    'ttlRemainsExclusiveAndClockBeforeIssuanceIsDenied',
+    'historicalSnapshotDoesNotBypassOwnerRevocationOrDraftVersion',
+    'missingHistoricalVersionCannotBeSubstitutedWithCurrentVersion',
+    'tamperedMoneyLinesTaxTtlAndRouteClassificationFailHistoricalValidation',
+]
 CUSTOMER_ADMISSION_UNIT_REQUIRED['orders.internal.infrastructure.PilotLabelTests'] = ['bookedMultiParcelLabelsRenderVietnameseAndDecodeStableUniqueCode128', 'labelBarcodeParserRejectsNonCanonicalAndCredentialOrPathPayloads']
 CUSTOMER_ADMISSION_UNIT_REQUIRED['pricing.internal.domain.RoadPilotCandidateTests'] = ['roundsEachParcelAtFiveHundredGramBoundary', 'dimensionalWeightUsesExactIntegerUnitsAndPerParcelSum', 'rejectsUnsupportedSizeGirthWeightAndParcelCount']
 CUSTOMER_ADMISSION_UNIT_REQUIRED['merchant.internal.domain.CustomerAddressTests'] = ['domesticContactNormalizesWithoutBecomingIdentityCredential', 'invalidPhonesControlCharactersAndUnknownCountryFailBeforePersistence', 'archivePreservesBindingAndHistoryVersionButRemovesDefault', 'snapshotsAndQueriesNeverPrintPrivateContact']
@@ -805,10 +812,24 @@ BASELINE_UNIT_REQUIRED = {
 }
 REQUIRED.update(BASELINE_UNIT_REQUIRED)
 
+# Owner-approved M0 snapshot amendment: extend, never replace, the released inventory.
+PRICING_SNAPSHOT_PG_INSERTIONS = [
+    ('pilotQuoteRejectsUnsupportedRoutesOversizeAndNonOrdinaryGoods', [
+        'pilotTariffSupersessionKeepsIssuedQuoteAndUnpaidBookingSnapshot']),
+    ('businessQuoteUsesSeparateContractExactTariffAndScopedReceipts', [
+        'businessContractTariffDoesNotFollowUnrelatedPublicSupersession']),
+]
+PRICING_SNAPSHOT_PG_REQUIRED = [method for _, methods in PRICING_SNAPSHOT_PG_INSERTIONS for method in methods]
+for _anchor, _methods in PRICING_SNAPSHOT_PG_INSERTIONS:
+    _at = REQUIRED[IDENTITY_GRANTS].index(_anchor)
+    REQUIRED[IDENTITY_GRANTS][_at:_at] = _methods
+
 
 # R28 producer: additive inventory, existing owned PG lifecycle remains unchanged.
 REQUIRED[BASE + 'identity.internal.ProductionPricingConfigurationTests'] = ['dedicatedPricingDefaultsOffAndCannotEnableInProductionOrCustomerRollout']
-REQUIRED[IDENTITY_GRANTS][0:0] = ['r28RealHttpsInvitationSessionAndScopedCallback', 'r28FreshAndV49UpgradePreserveChecksumsAndExposeOnlyExplicitAcl', 'r28GenuineSmtpActivationLoginAndExplicitScopeHaveSeparatePurpose', 'r28R29CannotPublishAndCanonicalReferencesCannotBeInvented', 'r28GrantRevokeReplayAndReceiptFailureAreAtomic', 'r28ContextLifetimeSuspensionExpiryAndMandatoryAuditFailClosed', 'r28ConcurrentRevokeSerializesAfterCurrentCallbackCommit']
+PRICING_PUBLICATION_PG_REQUIRED = ['r28RealHttpsInvitationSessionAndScopedCallback', 'r28FreshAndV49UpgradePreserveChecksumsAndExposeOnlyExplicitAcl', 'r28GenuineSmtpActivationLoginAndExplicitScopeHaveSeparatePurpose', 'r28R29CannotPublishAndCanonicalReferencesCannotBeInvented', 'r28GrantRevokeReplayAndReceiptFailureAreAtomic', 'r28ContextLifetimeSuspensionExpiryAndMandatoryAuditFailClosed', 'r28ConcurrentRevokeSerializesAfterCurrentCallbackCommit']
+
+REQUIRED[IDENTITY_GRANTS][0:0] = PRICING_PUBLICATION_PG_REQUIRED
 
 def expected_suites(mode):
     return {k: v for k, v in REQUIRED.items()
