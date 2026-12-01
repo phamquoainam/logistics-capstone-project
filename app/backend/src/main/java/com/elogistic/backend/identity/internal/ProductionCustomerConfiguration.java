@@ -43,6 +43,11 @@ public class ProductionCustomerConfiguration {
         if(audience.equals(environment.getRequiredProperty("customer.security.audience"))||audience.equals(environment.getRequiredProperty("identity.security.audience")))throw new IllegalStateException("STAFF_JWT_PURPOSE_CONFIGURATION_INVALID");
         return purposeTokens(environment,clock,audience);
     }
+    static ProductionAccessTokens pricingTokens(Environment environment,Clock clock){
+        String audience="argopost-local-pricing-staff";
+        if(audience.equals(environment.getRequiredProperty("customer.security.audience"))||audience.equals(environment.getRequiredProperty("identity.security.audience")))throw new IllegalStateException("PRICING_JWT_PURPOSE_CONFIGURATION_INVALID");
+        return purposeTokens(environment,clock,audience);
+    }
     static ProductionAccessTokens operationsTokens(Environment environment,Clock clock){
         String audience="argopost-local-operations-staff";
         if(audience.equals(environment.getRequiredProperty("customer.security.audience"))||audience.equals(environment.getRequiredProperty("identity.security.audience")))throw new IllegalStateException("OPS_JWT_PURPOSE_CONFIGURATION_INVALID");

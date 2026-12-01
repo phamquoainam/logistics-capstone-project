@@ -3381,6 +3381,18 @@ sanitized result JSON, not cohort inputs, credentials or screenshots. Historical
 baseline PG18 Station failure is retained; PR72 producer correction is integrated
 separately. Current progress/evidence remain at [CUS-01](../tasks/README.md#cus-01).
 
+### 2026-12-01 — IAM-02 scoped R28 publication producer contract
+
+Nam PR74 comment7316069141 requests current account/session + service/resource
+scope + permission/version/revocation in one physical transaction. The four Pricing
+business decisions remain accepted; no reapproval is requested. The proposed
+[Identity producer contract](../../contracts/pricing-publication-authority/README.md)
+records the actual missing-purpose/current-admission conflict and exact callback
+surface, genuine invitation/provision/revoke flow and required security tests.
+This change is contract-only: no permission, schema, auth, Pricing or CI behavior
+changes, no runtime acceptance or new DONE. Publication/checkpoint is at
+[Task Directory](../tasks/README.md#m0-hoang-r28-20261201).
+
 ### 2026-12-01 — DEV-01 Station logout pending and genuine session revocation
 
 DEV-01.b and IAM-01 session/revocation criteria map to the existing Station logout
@@ -3395,6 +3407,19 @@ finite source/kind/line schema. Post-merge FAIL, local partial/failed executions
 and the new revision's actual outcomes are retained in the single
 [DEV-01 checkpoint](../tasks/README.md#m0-hoang-dev01-20261201).
 
+### 2026-12-02 — Approved R28 Identity producer implementation
+
+Owner explicitly approved the concrete LOCAL/TEST contract: “Chốt R28 LOCAL/TEST,
+triển khai producer”. ADR-0027 and the contract bind the new PRICING purpose,
+V50 forward migration, current scoped callback, controlled capability issuer,
+protected SMTP invitation and existing browser session transport. Additive tests
+cover fresh/upgrade, purpose/scope isolation, R29 limits, receipt/audit rollback,
+context lifetime and concurrent revocation; actual results/CI/integrated status
+remain in [PR76](https://github.com/phamquoainam/logistics-capstone-project/pull/76)
+and the [checkpoint](../tasks/README.md#m0-hoang-r28-20261201). Source/test work is
+not a tariff publication result or full IAM-02/PRC-01.a/M0 DONE. Historical contract-only
+assessment above describes its own revision and is retained.
+
 ## M0 Pricing — issued Quote snapshot amendment, 2026-12-01
 
 Owner Nam approved [four bounded business decisions](../decisions/shipping-policy-v1-owner-packet.md#m0-pricing-amendment--owner-nam-accepted-2026-12-01); execution [PRC-01](../tasks/03-nam/PRC-01.md#m0-pricing-decisions). `PilotQuoteSnapshotTests` verifies historical pricing, exclusive TTL, owner/revocation/stale draft denial, absent historical version and fee/line/tax/classification tampering. `pilotTariffSupersessionKeepsIssuedQuoteAndUnpaidBookingSnapshot` verifies new Personal Quote selects new effective tariff while old unexpired Quote books its original UNPAID amount. `businessContractTariffDoesNotFollowUnrelatedPublicSupersession` protects the Organization's existing contract from unrelated public rate changes. Current contract/Org/facility/entitlement/eligibility and all original booking assertions remain. Version insertion is an isolated PG fixture, not actual R28 publication acceptance.
@@ -3406,3 +3431,15 @@ Local verification: Architecture23/23 + Pricing7/7 PASS; focused PG18 suites6/6 
 [Public OpenAPI](../../contracts/openapi/public-shipping-estimates.yaml) binds two exact anonymous HTTPS operations to the existing simulation tariff/coverage: GET catalog and POST non-consumable estimate. Current tariff parcel ceiling retained in backend and UI; no client money/owner/Org/contract/quote inputs, no private Merchant/Ops SQL, no new Quote/Shipment/obligation, migration or Identity issuer. Existing authenticated owner-bound Booking and Walk-in remain separate. Composition owns the enforced read-only PG transaction outside HTTP; original architecture rules/assertions/timeouts/retry0 preserved.
 
 Evidence: Architecture23/23, fresh PG18 public4/4 (`2b780e0661a290404548c0cc14099b5217fd6665de93979cc4344ff23bcd9aac`, source unchanged), UI fixtures4/4 (not full-stack), strict Redocly0/0/0 + Ajv actual wire5 checks, real Compose browser12/12 desktop/mobile and PG counts unchanged. Local screenshots reviewed after checkbox/timer corrections; no CI browser artifact upload. Existing browser smoke keeps every prior Customer/Business-contact/CUS-01/security assertion and adds public coverage. Finite report inventory now requires5 snapshot unit tests and6 new PG cases across the two Pricing change-sets; every pre-existing identity/negative/skip identity remains. Local149 report+72 other guard checks PASS; required CI/legal merge/postmerge acceptance pending. Task status only [Task Directory](../tasks/README.md#m0-nam-20261201); R28 publication remains a genuine producer/integration dependency, not a reviewer approval loop.
+
+### 2026-12-02 — R28 integration regressions caught by unchanged CI
+
+Architecture `webDoesNotUsePersistenceAdapters` and default `contextLoads` both
+reproduce FAIL/ERROR on37daec4: web referenced the JDBC adapter, and the test
+probe was scanned outside its owned host. Transport now uses an inward application
+port; the probe requires its explicit test-only profile. Portable Compose proved
+all five services healthy and49 successful migrations; its exact count changes
+48→49 for V50, retaining all source/migration/ACL/health checks. These are source/
+harness/verifier corrections, not an architecture exception or relaxed acceptance.
+Historical failures and the new revision's actual CI/integration outcomes remain
+in PR76 and the R28 checkpoint.
