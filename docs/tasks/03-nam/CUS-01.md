@@ -166,13 +166,15 @@ Các dòng N là điểm kiểm tra hành vi, cần triển khai test riêng the
 - [x] Customer không vào Staff Workspace (cookie context và bearer audience denial).
 - [x] Account được xác minh đúng, session lifecycle hợp lệ, không role Merchant/Staff tự phát sinh (reset→old session401; PG grants/membership0).
 - [x] Kịch bản runtime của task đã được thực hiện trên Docker Compose source0d98278; UI/consumer, API, DB và test CUS-01 áp dụng đều đạt. Final integrated revision còn ở gate dưới.
-- [ ] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#cus-01).
+- [x] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#cus-01).
 
 ## 11. Evidence — một record trong PR
 
 Ghi revision, URL/menu/role (không credential), Compose readiness, screenshot/recording nếu có UI, case ID + actual result, API status/request ID, PostgreSQL SELECT/result đã che PII, automated test/CI link và integrated smoke. Mặc định **chưa thực hiện**. Không thêm status register riêng.
 
 Evidence01/12: `node app/frontend/web/runtime-tests/cus-01.mjs` và `python scripts/dev/verify-cus01.py --project nam-m0-cus01 --cohort .demo/nam-m0-cus01/cohort.json` đều exit0. Integrated `node infra/local/browser-smoke.mjs` exit0, giữ genuine Business Contact→Draft và toàn bộ old security checks, thêm CUS01 cases + PG read-back. Local files `.demo/nam-m0-cus01/{cold,browser,database,integrated-browser}.json`, masked `register-desktop.png`/`register-mobile.png`; không commit/upload credentials, cohort files hoặc CI screenshots. Phiên bảned scripts nằm ở các links mục7; CI/merge references tiếp tục cập nhật trong PR của branch `feature/cus-01`.
+
+Postmerge closure01/12: [PR73](https://github.com/phamquoainam/logistics-capstone-project/pull/73) MERGED `fafae52a3ccf365ff5cfca6bb508c03dbce48eca`; exact tested HEAD `f156310` and merge share tree `4ae8f144cb5a4014f3ca26d84e8384ccc50dbf39`. Required Architecture/H2/PG18/Compose PASS; PG1444 executed/PASS,5 allowed skips, artifact15507905453 SHA256 `e6caf87c5709aee4627b5b247c8c71871ee0a7120295aba309d4cfe9b8414bfa`. Rebuilt actual develop in isolated Compose with all five services healthy. `node app/frontend/web/runtime-tests/cus-01.mjs` with local evidence directory `.demo/nam-m0-cus01-postmerge` again11/11 PASS, followed by `verify-cus01.py` scoped SELECT PASS: one active verified identity/identifier, three Customer sessions/all ended, zero SYSTEM session/grant/Org membership; real expired proof unconsumed/no expired account. Correlation `9572be82-7cb0-421d-a35d-344cc28cad1a`. No runtime source changed for CUS-01; preserve all prior Customer/Business features. Task DoD met; Task Directory status publication pending normal PR75 integration, not a new docs-only PR. Automatic develop CI is separately tracked and not claimed terminal here.
 
 ## 12. Common gotchas
 
