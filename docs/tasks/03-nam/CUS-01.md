@@ -123,7 +123,11 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
-**Existing source / remaining gap:** Có registration/verification/login/recovery và Customer UX; cần đối chiếu đầy đủ public/role/responsive DoD, không dựng lại auth.
+**Existing source / remaining gap:** Assessment trên develop `0d98278822e6183204009643252e69cae623659b`: PublicWebsite/CustomerApp, enrollment/OTP/recovery và context hiện có được reuse; không thay auth, routes hoặc menu Personal/Business. [Real Compose browser cases](../../../app/frontend/web/runtime-tests/cus-01.mjs) và [read-only PG verifier](../../../scripts/dev/verify-cus01.py) bổ sung evidence, [portable smoke](../../../infra/local/browser-smoke.mjs) giữ assertions cũ và chạy thêm CUS-01. Source business không đổi.
+
+Binding thực tế: `/`, `/services`, `/register`, `/verify-email`, `/login`, `/recover`, `/recover/otp`, `/recover/confirm`, `/personal`; Customer API `/api/v1/customer-auth/{csrf,enrollments,verifications,login,me,refresh,logout,recovery,recovery-verifications,recovery-confirm}` theo method/DTO hiện có ở controller/client. Identity owns `user_account`, `customer_identifier`, `customer_proof`, `customer_auth_session` và related refresh bindings. Runtime Customer không được cấp System/Staff grant hay Organization membership; test-owned PG read-back chỉ `BEGIN READ ONLY`, không sửa ACL hoặc business state. Public service information giữ đúng trạng thái chưa công bố; không coi đây là acceptance của public catalog/quote thuộc PRC-01/02.
+
+Local runtime trên project `nam-m0-cus01`, HTTPS `https://localhost:15443`, SMTP loopback18025: 11 browser cases và CUS-01-D01 PASS, source SUT0d98278; fresh48 migrations/health/source checks PASS. Desktop1440×900 và mobile390×844, keyboard Tab, masked local screenshots đã kiểm tra. Còn exact-HEAD required CI, merge regression coverage và integrated verification; baseline Backend run46645430279 FAIL ở Station logout, producer correction là PR72 của Hoàng. Không gán lỗi này cho Customer auth hoặc gọi flaky.
 
 
 ## 8. Implementation plan & Docker Compose
@@ -157,16 +161,18 @@ Các dòng N là điểm kiểm tra hành vi, cần triển khai test riêng the
 
 Áp dụng checklist chung [WORKFLOW](../WORKFLOW.md#definition-of-done), cộng điều kiện riêng:
 
-- [ ] Đăng ký/xác minh/đăng nhập thật trên môi trường test.
-- [ ] Token hết hạn bị từ chối.
-- [ ] Customer không vào Staff Workspace.
-- [ ] Account được xác minh đúng, session lifecycle hợp lệ, không role Merchant/Staff tự phát sinh.
-- [ ] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
+- [x] Đăng ký/xác minh/đăng nhập thật trên môi trường test.
+- [x] Token hết hạn bị từ chối (chờ real server deadline, không sửa clock/TTL/DB).
+- [x] Customer không vào Staff Workspace (cookie context và bearer audience denial).
+- [x] Account được xác minh đúng, session lifecycle hợp lệ, không role Merchant/Staff tự phát sinh (reset→old session401; PG grants/membership0).
+- [x] Kịch bản runtime của task đã được thực hiện trên Docker Compose source0d98278; UI/consumer, API, DB và test CUS-01 áp dụng đều đạt. Final integrated revision còn ở gate dưới.
 - [ ] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#cus-01).
 
 ## 11. Evidence — một record trong PR
 
 Ghi revision, URL/menu/role (không credential), Compose readiness, screenshot/recording nếu có UI, case ID + actual result, API status/request ID, PostgreSQL SELECT/result đã che PII, automated test/CI link và integrated smoke. Mặc định **chưa thực hiện**. Không thêm status register riêng.
+
+Evidence01/12: `node app/frontend/web/runtime-tests/cus-01.mjs` và `python scripts/dev/verify-cus01.py --project nam-m0-cus01 --cohort .demo/nam-m0-cus01/cohort.json` đều exit0. Integrated `node infra/local/browser-smoke.mjs` exit0, giữ genuine Business Contact→Draft và toàn bộ old security checks, thêm CUS01 cases + PG read-back. Local files `.demo/nam-m0-cus01/{cold,browser,database,integrated-browser}.json`, masked `register-desktop.png`/`register-mobile.png`; không commit/upload credentials, cohort files hoặc CI screenshots. Phiên bảned scripts nằm ở các links mục7; CI/merge references tiếp tục cập nhật trong PR của branch `feature/cus-01`.
 
 ## 12. Common gotchas
 

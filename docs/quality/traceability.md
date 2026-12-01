@@ -3364,3 +3364,19 @@ Backend/PG18/M0 acceptance. No API/permission/schema/provider contract changes.
 Full M0 assessment and unresolved Courier/network authority remain at the single
 [Task Directory checkpoint](../tasks/README.md#m0-hoang-20261201); no full parent
 DONE or extra approval workflow is introduced.
+
+### 2026-12-01 — CUS-01 existing account lifecycle on real Compose
+
+CUS-01/REQ-AB-ENTRY uses existing PublicWebsite, CustomerApp and Spec003
+enrollment/recovery contracts. `runtime-tests/cus-01.mjs` executes eleven real
+HTTPS/browser/SMTP cases: public/responsive/keyboard, enrollment/verification,
+wrong password, reload, cookie/privacy, Staff audience denial, logout, duplicate
+email, reset/login, prior-session revocation and real OTP expiry. The test-owned
+`scripts/dev/verify-cus01.py` uses an exact Compose target and read-only SQL;
+counts prove one active identifier, no expired-account activation, no current
+session after logout and zero System grants/Organization memberships.
+Local SUT0d98278 and integrated portable smoke passed; no business API/schema,
+Customer/Business feature or mandatory assertion is removed. CI publishes only
+sanitized result JSON, not cohort inputs, credentials or screenshots. Historical
+baseline PG18 Station failure is retained; PR72 producer correction is integrated
+separately. Current progress/evidence remain at [CUS-01](../tasks/README.md#cus-01).
