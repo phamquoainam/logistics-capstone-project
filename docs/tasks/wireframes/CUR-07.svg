@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 680" role="img" aria-labelledby="title"><title id="title">CUR-07 — Ghi nhận giao thất bại</title>
+<rect width="100%" height="100%" fill="#f6f7f9"/>
+<rect x="16" y="14" width="388" height="650" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="34" y="43" font-family="Arial, sans-serif" font-size="15" font-weight="600" fill="#526176">ArgoPost  /  Courier</text>
+<text x="34" y="77" font-family="Arial, sans-serif" font-size="22" font-weight="400" fill="#14243a">Ghi nhận giao thất bại</text>
+<rect x="34" y="122" width="352" height="65" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="46" y="147" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#526176">Nhiệm vụ và kiện</text>
+<rect x="34" y="199" width="352" height="65" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="46" y="224" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#526176">Lý do theo policy</text>
+<rect x="34" y="276" width="352" height="65" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="46" y="301" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#526176">Bằng chứng cần thiết</text>
+<rect x="34" y="353" width="352" height="65" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="46" y="378" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#526176">Xác nhận kết quả</text>
+<rect x="34" y="544" width="352" height="38" rx="5" fill="#2259ad" stroke="#2259ad"/>
+<text x="46" y="568" font-family="Arial, sans-serif" font-size="14" font-weight="600" fill="#ffffff">Ghi nhận thất bại</text>
+<text x="34" y="609" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#526176">Quay về Station</text>
+<text x="34" y="648" font-family="Arial, sans-serif" font-size="11" font-weight="400" fill="#64748b">Wireframe · dữ liệu và trạng thái từ API thật</text>
+</svg>

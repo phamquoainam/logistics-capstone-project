@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 650" role="img"><title>CUS-03 Booking wizard</title><rect width="100%" height="100%" fill="#f5f7fa"/>
+<rect x="14" y="14" width="1092" height="622" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<rect x="14" y="14" width="182" height="622" rx="5" fill="#edf1f5" stroke="#d4dbe2"/>
+<text x="30" y="48" font-family="Arial,sans-serif" font-size="22" font-weight="700" fill="#23364b">ArgoPost</text>
+<text x="30" y="84" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#526176">Customer</text>
+<text x="34" y="112" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Tổng quan</text>
+<text x="34" y="152" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Tạo đơn</text>
+<text x="34" y="192" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Đơn hàng</text>
+<text x="34" y="232" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Theo dõi</text>
+<text x="34" y="272" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Tài khoản</text>
+<text x="220" y="44" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#526176">Customer / Tạo đơn</text>
+<text x="220" y="84" font-family="Arial,sans-serif" font-size="25" font-weight="700" fill="#23364b">Tạo đơn gửi hàng</text>
+<rect x="220" y="110" width="204" height="36" rx="5" fill="#dce8f7" stroke="#d4dbe2"/>
+<text x="230" y="133" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#23364b">1. Người gửi / nhận</text>
+<rect x="435" y="110" width="204" height="36" rx="5" fill="#f5f7fa" stroke="#d4dbe2"/>
+<text x="445" y="133" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">2. Kiện hàng</text>
+<rect x="650" y="110" width="204" height="36" rx="5" fill="#f5f7fa" stroke="#d4dbe2"/>
+<text x="660" y="133" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">3. Dịch vụ</text>
+<rect x="865" y="110" width="204" height="36" rx="5" fill="#f5f7fa" stroke="#d4dbe2"/>
+<text x="875" y="133" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">4. Xác nhận</text>
+<rect x="220" y="166" width="570" height="375" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="238" y="196" font-family="Arial,sans-serif" font-size="16" font-weight="700" fill="#23364b">Thông tin người gửi</text>
+<text x="238" y="225" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#526176">Họ tên *</text>
+<rect x="238" y="234" width="255" height="37" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="249" y="258" font-family="Arial,sans-serif" font-size="14" font-weight="400" fill="#23364b"></text>
+<text x="511" y="225" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#526176">Số điện thoại *</text>
+<rect x="511" y="234" width="260" height="37" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="522" y="258" font-family="Arial,sans-serif" font-size="14" font-weight="400" fill="#23364b"></text>
+<text x="238" y="295" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#526176">Địa chỉ *</text>
+<rect x="238" y="304" width="533" height="37" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="249" y="328" font-family="Arial,sans-serif" font-size="14" font-weight="400" fill="#23364b"></text>
+<text x="238" y="377" font-family="Arial,sans-serif" font-size="16" font-weight="700" fill="#23364b">Thông tin người nhận</text>
+<text x="238" y="406" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#526176">Họ tên *</text>
+<rect x="238" y="415" width="255" height="37" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="249" y="439" font-family="Arial,sans-serif" font-size="14" font-weight="400" fill="#23364b"></text>
+<text x="511" y="406" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#526176">Số điện thoại *</text>
+<rect x="511" y="415" width="260" height="37" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="522" y="439" font-family="Arial,sans-serif" font-size="14" font-weight="400" fill="#23364b"></text>
+<text x="238" y="476" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#526176">Địa chỉ *</text>
+<rect x="238" y="485" width="533" height="37" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="249" y="509" font-family="Arial,sans-serif" font-size="14" font-weight="400" fill="#23364b"></text>
+<rect x="808" y="166" width="268" height="220" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="824" y="196" font-family="Arial,sans-serif" font-size="16" font-weight="700" fill="#23364b">Tóm tắt đơn</text>
+<text x="824" y="233" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Phương thức: chọn ở bước 3</text>
+<text x="824" y="261" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Số kiện: chưa nhập</text>
+<text x="824" y="289" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Cước: chưa có báo giá</text>
+<text x="824" y="327" font-family="Arial,sans-serif" font-size="12" font-weight="400" fill="#526176">Không tính giá trên client.</text>
+<rect x="900" y="557" width="176" height="38" rx="5" fill="#2259ad" stroke="#2259ad"/>
+<text x="913" y="581" font-family="Arial,sans-serif" font-size="14" font-weight="700" fill="#fff">Tiếp tục</text>
+<text x="220" y="612" font-family="Arial,sans-serif" font-size="12" font-weight="400" fill="#526176">Wireframe • bước 1. Các trường và điều kiện cuối cùng theo Booking contract thực tế.</text>
+</svg>

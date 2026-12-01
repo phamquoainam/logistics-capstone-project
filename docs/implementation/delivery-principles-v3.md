@@ -10,6 +10,12 @@
 
 **Spec-first → Spec-by-Spec → Full-stack End-to-end Delivery → Full Spec Acceptance.**
 
+Milestone-first M0–M6 theo [Task Directory](../tasks/README.md) là thứ tự ưu tiên
+thực thi và nghiệm thu xuyên spec, không thay nguồn yêu cầu/contract canonical.
+Increment có output verified có thể mở consumer trước parent DONE; scoped milestone
+PASS không tự trở thành Full Spec/Full Slice/Production acceptance. Lean đã active
+từ PR66; các yêu cầu approval/reviewer hành chính lịch sử bên dưới không được tái tạo.
+
 Owner authorization2026-10-27 cho docs rebuild/canonical promotion, không production implementation. Vertical slices chỉ là decomposition nội bộ trong một spec/gói contract phụ thuộc, không methodology thay thế hoặc lý do tuyên bố partial feature thành complete. Phát triển feature trong backend/web hiện hữu, không repo theo role/module.
 
 1. Canonical spec business/actor/guard/state/AC trước design/contracts/code. Accepted architecture/security giữ nguyên cho tới controlled amendment explicit; latest Owner account-first direction là target, chưa tự đổi runtime.

@@ -1,5 +1,12 @@
 # ARGOPOST V1 — TRIẾT — Dispatch & Courier Delivery
 
+> **Task Directory integration:** Sau normal merge change-set theo chỉ thị Owner01/12,
+> tiến độ hiện tại chỉ cập nhật tại [docs/tasks/README](../../tasks/README.md).
+> [Mapping100legacy IDs](../../tasks/TASK-MAPPING.md) giữ scope/ownership và evidence;
+> checklists/lịch dưới đây là nguồn yêu cầu và lịch sử, không là progress board thứ hai.
+> Các thủ tục L1/L2/L3/reviewer/writer/G7 cũ đã được Lean supersede; runtime/DB/security vẫn giữ.
+
+
 > **Workflow transition:** [Student Lean Workflow](ArgoPost_V1_Student_Lean_Workflow.md)
 > thay các thủ tục L1/L2/L3, writer/reviewer/approval packages, G7 và chữ ký nhóm
 > trong file này và playbooks liên quan **sau khi mục 1 của amendment có hiệu lực**.

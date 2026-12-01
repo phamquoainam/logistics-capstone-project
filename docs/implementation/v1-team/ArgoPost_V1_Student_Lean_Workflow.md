@@ -41,7 +41,7 @@ triển khai ngay; không chờ cả nhóm duyệt. Không sửa private domain 
 
 Chỉ dùng **TODO, IN_PROGRESS, TESTING, DONE, BLOCKED**. BLOCKED ghi dependency thật,
 nguyên nhân, người xử lý và hành động cần thiết; tiếp tục task độc lập khác.
-Bảng tiến độ duy nhất là [Team Execution Calendar](ArgoPost_V1_Team_Execution_Calendar_2026-11-29_to_2026-12-07.md).
+Theo chỉ thị integration Task Directory01/12/2026, sau khi change-set được merge hợp lệ vào develop, bảng tiến độ duy nhất là [Task Directory](../../tasks/README.md). [Team Execution Calendar](ArgoPost_V1_Team_Execution_Calendar_2026-11-29_to_2026-12-07.md) giữ lịch sử/forecast; không ghi tiến độ song song. Đây chỉ là chuyển nguồn trạng thái, không đổi functional ownership hoặc required gates.
 Các checkpoint/approval packages cũ chỉ là historical evidence, không thêm bản mới.
 
 `develop → feature branch → implementation → relevant local tests → PR → required CI PASS → merge → integration verification`.

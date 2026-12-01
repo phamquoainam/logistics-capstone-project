@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 650" role="img"><title>OPS-06 Draft</title><rect width="100%" height="100%" fill="#f5f7fa"/>
+<rect x="14" y="14" width="1092" height="622" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<rect x="14" y="14" width="182" height="622" rx="5" fill="#edf1f5" stroke="#d4dbe2"/>
+<text x="30" y="48" font-family="Arial,sans-serif" font-size="22" font-weight="700" fill="#23364b">ArgoPost</text>
+<text x="30" y="84" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#526176">Operations</text>
+<text x="34" y="112" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Tổng quan</text>
+<text x="34" y="152" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Station</text>
+<text x="34" y="192" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Inventory</text>
+<text x="34" y="232" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Sorting</text>
+<rect x="24" y="250" width="162" height="33" rx="5" fill="#dce8f7" stroke="#dce8f7"/>
+<text x="34" y="272" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Manifest</text>
+<text x="34" y="312" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Transfer</text>
+<text x="34" y="352" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Receiving</text>
+<text x="220" y="44" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#526176">Operations / Manifest / Draft</text>
+<text x="220" y="84" font-family="Arial,sans-serif" font-size="25" font-weight="700" fill="#23364b">Manifest Draft</text>
+<text x="220" y="128" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#526176">Điểm đi (theo scope)</text>
+<rect x="220" y="137" width="244" height="37" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="231" y="161" font-family="Arial,sans-serif" font-size="14" font-weight="400" fill="#23364b">Station A</text>
+<text x="478" y="128" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#526176">Điểm đến *</text>
+<rect x="478" y="137" width="278" height="37" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="489" y="161" font-family="Arial,sans-serif" font-size="14" font-weight="400" fill="#23364b">Hub A</text>
+<text x="768" y="128" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#526176">Tuyến *</text>
+<rect x="768" y="137" width="308" height="37" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="779" y="161" font-family="Arial,sans-serif" font-size="14" font-weight="400" fill="#23364b">Chọn tuyến hợp lệ</text>
+<text x="220" y="205" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#526176">Quét / nhập barcode</text>
+<rect x="220" y="214" width="390" height="37" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="231" y="238" font-family="Arial,sans-serif" font-size="14" font-weight="400" fill="#23364b"></text>
+<rect x="622" y="214" width="135" height="38" rx="5" fill="#2259ad" stroke="#2259ad"/>
+<text x="635" y="238" font-family="Arial,sans-serif" font-size="14" font-weight="700" fill="#fff">Thêm kiện</text>
+<rect x="220" y="270" width="630" height="136" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<rect x="220" y="270" width="630" height="44" rx="0" fill="#e9edf2" stroke="#d4dbe2"/>
+<text x="232" y="298" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#23364b">Mã kiện</text>
+<text x="422" y="298" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#23364b">Tuyến</text>
+<text x="592" y="298" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#23364b">Điều kiện</text>
+<text x="742" y="298" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#23364b"></text>
+<path d="M220 314 H850" stroke="#e1e6ec"/>
+<text x="232" y="342" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">PCL-001</text>
+<text x="422" y="342" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">A → Hub A</text>
+<text x="592" y="342" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Hợp lệ</text>
+<text x="742" y="342" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#2259ad">Xóa</text>
+<path d="M220 360 H850" stroke="#e1e6ec"/>
+<text x="232" y="388" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">PCL-002</text>
+<text x="422" y="388" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">A → Hub A</text>
+<text x="592" y="388" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Hợp lệ</text>
+<text x="742" y="388" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#2259ad">Xóa</text>
+<rect x="864" y="270" width="212" height="174" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="880" y="300" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="#23364b">Tóm tắt Draft</text>
+<text x="880" y="335" font-family="Arial,sans-serif" font-size="14" font-weight="400" fill="#23364b">Số kiện: 2</text>
+<text x="880" y="364" font-family="Arial,sans-serif" font-size="14" font-weight="400" fill="#23364b">Trạng thái: Draft</text>
+<text x="880" y="393" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Version: từ API</text>
+<rect x="220" y="474" width="138" height="38" rx="5" fill="#fff" stroke="#bac6d2"/>
+<text x="233" y="498" font-family="Arial,sans-serif" font-size="14" font-weight="700" fill="#2259ad">Lưu nháp</text>
+<rect x="900" y="474" width="176" height="38" rx="5" fill="#2259ad" stroke="#2259ad"/>
+<text x="913" y="498" font-family="Arial,sans-serif" font-size="14" font-weight="700" fill="#fff">Seal Manifest</text>
+<text x="220" y="551" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#526176">Seal chỉ khi đủ điều kiện. Confirmation hiển thị exact set, điểm đích và hậu quả khóa chỉnh sửa.</text>
+<text x="220" y="602" font-family="Arial,sans-serif" font-size="12" font-weight="400" fill="#526176">Wireframe • dữ liệu minh họa. Không có nút Depart; Seal không chuyển custody.</text>
+</svg>
