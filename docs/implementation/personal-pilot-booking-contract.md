@@ -12,6 +12,17 @@ DISABLED and any Production/unknown mode deny issuance/booking even if rows exis
 Activation additionally checks current approved immutable service/tariff/coverage
 versions/effective periods. No request-controlled environment/region/amount/status.
 
+M0 amendment accepted by Owner Nam on2026-12-01:
+[canonical decision](../decisions/shipping-policy-v1-owner-packet.md#m0-pricing-amendment--owner-nam-accepted-2026-12-01).
+New Quotes use the effective tariff; an already issued, unexpired Quote keeps its
+original price snapshot after a new tariff becomes effective. Read/consume validates
+the historical tariff at issuance, exact fee lines/total/tax/TTL, current owner and
+entitlement, draft version and current route eligibility. A missing historical
+version fails closed; it never falls back to today's price. Booking and Finance
+retain the original UNPAID amount. Existing expiry/replay/rollback rules below stay
+in force. Guest estimates are non-consumable; online Booking still requires a
+valid authenticated owner-bound Quote. No change to Station Walk-in.
+
 merchant owns the approved simulation dataset,3 area/drop-off records and exactly4
 directed routes A1↔A2 INTRA/A1↔B1 INTER. Pricing owns immutable approved tariff,
 persisted own quotes and consumption. Orders owns confirmed pilot Shipment/Parcel,

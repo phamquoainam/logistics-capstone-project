@@ -42,6 +42,10 @@ Mỗi increment mở dependency khi output đã có thực (code + contract + re
 
 ## Ownership và actual source
 
+Pricing M0: [Owner Nam decision2026-12-01](../decisions/shipping-policy-v1-owner-packet.md#m0-pricing-amendment--owner-nam-accepted-2026-12-01) is effective. R28 draft/publish within current granted scope; R29 proposal only; preserve R25/RBAC/SoD. Published tariff values are immutable and UTC effective-dated. New Quotes use the effective version; an unexpired issued Quote retains its historical snapshot with owner, current entitlement, eligibility, draft/contract and TTL checks. Guest estimates expose public data only, cannot be consumed for Booking, and do not reveal Merchant rates. LOCAL/TEST D1/D3/four routes is pilot scope, not a permanent product restriction.
+
+Actual dependency: current Identity SYSTEM admission supports IAM management and dedicated Admin read purposes, not a scoped R28 publisher. Nam must not use `ADMIN_FINANCE_READ`, Customer sessions or a client role label as publication authority. Hoàng owns the genuine IAM capability/provision/revocation producer; absence blocks actual R28 publication acceptance, not historical Quote validation or public-estimate preparation. No new administrative review/approval package is required.
+
 Finance01…06 thuộc Nam; Triết cung cấp Courier collection/POD/fee-trigger facts,
 không ghi thẳng Finance tables hoặc tự tạo payment receipt. OPS-07/08 Trip/Network
 facts thuộc Hoàng; CUR-06 là Driver client/consumer của Triết, không tự thiết lập

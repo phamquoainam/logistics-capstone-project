@@ -165,3 +165,31 @@ stays disabled until a separately authorized Carrier/Finance evidence contract.
 Explicitly accepting this text would permit **unpaid pilot booking while collection
 remains BLOCKED**. Without acceptance, booking remains blocked by BR13; quote can
 proceed once D2 and its own implementation/verification gates are satisfied.
+
+## M0 pricing amendment — Owner Nam accepted, 2026-12-01
+
+Authority: explicit Owner response in the Nam M0 execution conversation on
+2026-12-01. This records the accepted business decision, not a new approval gate.
+Historical proposals above remain historical; existing accepted D1/D3, coverage
+and BR13 pilot decisions remain in force within their documented scope.
+
+1. R28 may create tariff drafts and publish within its current granted scope;
+   R29 may propose only. Preserve R25 rights, delegated authority, RBAC and SoD.
+   A role label or Customer identity does not establish a publication capability.
+2. LOCAL/TEST retains the four simulated routes and approved D1/D3 policy for
+   this pilot. These are not permanent product limits. Versions use UTC,
+   append-only publication and effective dating; no retrospective value edits.
+3. A new tariff applies to new Quotes only. An issued, unexpired Quote retains
+   its immutable pricing snapshot after tariff publication. Replace the
+   current-tariff-version recheck with validation against its historical
+   version. Preserve ownership, expiry, current entitlement, eligibility,
+   draft/contract bindings and every other business invariant. Booking does
+   not recompute a client-supplied amount or imply PAID.
+4. Guests may obtain only a redacted public estimate. It is not an owner-bound
+   Quote and cannot be consumed for online Booking. Booking requires an
+   authenticated identity and a valid owner-bound Quote. Merchant contract
+   rates remain private; Station Walk-in semantics are unchanged.
+
+Implementation and DoD are tracked at [PRC-01](../tasks/03-nam/PRC-01.md#m0-pricing-decisions)
+and [PRC-02](../tasks/03-nam/PRC-02.md). This does not activate production,
+collection, COD, arbitrary coverage or an unimplemented IAM grant issuer.
