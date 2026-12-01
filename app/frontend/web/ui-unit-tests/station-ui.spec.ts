@@ -19,6 +19,29 @@ async function fixture(context: BrowserContext, denied = false, guest = false) {
     return reply({ code: 'ISOLATED_UI_ROUTE_UNSUPPORTED' }, 503);
   });return { barcode, writes: () => writes, view, scan };
 }
+test('pending Station logout locks the form until the server acknowledges the one logout command', async ({ page, context }) => {
+  await fixture(context);
+  let release!: () => void, started!: () => void, writes = 0;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const seen = new Promise<void>(resolve => { started = resolve; });
+  await context.route('**/api/v1/customer-auth/logout', async route => {
+    writes++; started(); await gate; await route.fulfill({ status: 204 });
+  });
+  try {
+    await page.goto('/operations/station');
+    await expect(page.locator('#intake-station')).toHaveValue('SIM-DROP-A1');
+    await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
+    await seen;
+    await expect(page.getByRole('button', { name: 'Đăng xuất', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Đăng xuất', exact: true })).toHaveText('Đang đăng xuất…');
+    await expect(page.locator('main.so-main')).toHaveAttribute('aria-busy', 'true');
+    await expect(page.locator('#intake-barcode')).toBeDisabled();
+    expect(writes).toBe(1);
+  } finally { release(); }
+  await expect(page.getByRole('heading', { name: 'Đăng nhập bằng mật khẩu', exact: true })).toBeVisible();
+  expect(writes).toBe(1);
+});
+
 test('Operations denies a personal-only account without rendering staff actions or Personal sidebar', async ({ page, context }) => {
   await fixture(context, true);await page.goto('/operations/station');await expect(page.getByRole('alert')).toContainText('chưa có permission');await expect(page.locator('#intake-barcode')).toHaveCount(0);await expect(page.locator('#personal-sidebar')).toHaveCount(0);
 });
