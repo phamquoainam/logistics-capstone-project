@@ -2,17 +2,14 @@ package com.elogistic.backend.workflow.internal.web;
 
 import com.elogistic.backend.merchant.api.customer.PilotCoverage;
 import com.elogistic.backend.pricing.api.*;
+import com.elogistic.backend.workflow.internal.application.port.PublicShippingReads;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.util.*;
 import java.util.function.Supplier;
-import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.*;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.*;
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.JsonNode;
@@ -24,14 +21,12 @@ public final class PublicShippingHttp {
     private static final JsonMapper JSON = JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
     private final PilotCoverage coverage;
     private final PublicPilotEstimates estimates;
-    private final TransactionTemplate read;
+    private final PublicShippingReads read;
     private final String origin;
-    public PublicShippingHttp(DataSource source, PilotCoverage coverage, PublicPilotEstimates estimates,
+    public PublicShippingHttp(PublicShippingReads read, PilotCoverage coverage, PublicPilotEstimates estimates,
                               @Value("${identity.security.origin}") String origin) {
         this.coverage = coverage; this.estimates = estimates; this.origin = origin;
-        read = new TransactionTemplate(new DataSourceTransactionManager(source));
-        read.setReadOnly(true);
-        read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        this.read = read;
     }
     private void boundary(HttpServletRequest request, boolean submit) {
         var origins = Collections.list(request.getHeaders("Origin"));
@@ -42,7 +37,7 @@ public final class PublicShippingHttp {
     private <T> ResponseEntity<T> result(Supplier<T> operation) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
             .header("X-Content-Type-Options", "nosniff").header("Referrer-Policy", "no-referrer")
-            .body(read.execute(status -> operation.get()));
+            .body(read.read(operation));
     }
     @GetMapping("/api/v1/public/shipping/catalog")
     public ResponseEntity<Map<String,Object>> catalog(HttpServletRequest request) {
@@ -56,7 +51,7 @@ public final class PublicShippingHttp {
         boundary(request, true);
         // Enforce the current tariff's parcel ceiling, including D1's five-parcel pilot limit.
         // The calculation revalidates the complete policy in its own read-only transaction.
-        int maximumParcels = read.execute(status -> estimates.rules().maxParcels());
+        int maximumParcels = read.read(() -> estimates.rules().maxParcels());
         if (request.getContentType() == null || !request.getContentType().split(";", 2)[0].equalsIgnoreCase("application/json")) throw new Failure(400, "VALIDATION_FAILED");
         byte[] bytes = request.getInputStream().readNBytes(4097);
         try {
