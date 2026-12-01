@@ -3455,3 +3455,6 @@ activity before an injected mandatory-audit failure and checks last_activity_at 
 unchanged after rollback. No live SQL authority seed, product timeout or permission
 rule changes; only the missing lease/atomic-activity verification is added.
 
+### 2026-12-02 — M0 Pricing publisher consumer, PRC-01.a
+
+BC-319–328/R28 bound to default-off TariffPublicationCommands → genuine Workflow/Identity physical callback → Pricing JDBC/V51 writer; strict [HTTP contract](../../contracts/openapi/pricing-tariff-publication.yaml), Finance `/finance/pricing` reuses Staff/Internal shell. All current affected route scopes, immutable history/Quote snapshots, original-key receipts, audit/rollback/lease/same-instant races and R29 deny are preserved. No private cross-domain SQL, new issuer, direct runtime DML, Production activation or browser artifact upload. Source8db2640; integrationb09f2f9. Local genuine Compose UI/SMTP/grants/publication/new Quote/historical Quote Booking/read-back/revoke12 scoped cases and SELECT-only PG invariants PASS;5 focused PG cases/configuration1,14 core unit/Architecture23 and Web client10/UI3/OPS1 PASS. Historical setup/adapter/owner/test-assertion failures retained; exact required CI, legal merge and postmerge remain necessary. Single status/evidence [checkpoint](../tasks/README.md#m0-nam-20261201); .a TESTING, parent/M0 not DONE.
