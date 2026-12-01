@@ -3448,3 +3448,9 @@ admissible, and protected scope use denies afterward. The same case marks meanin
 activity before an injected mandatory-audit failure and checks last_activity_at is
 unchanged after rollback. No live SQL authority seed, product timeout or permission
 rule changes; only the missing lease/atomic-activity verification is added.
+
+## M0 public estimate — PRC-02.a, Owner-approved 2026-12-01
+
+[Public OpenAPI](../../contracts/openapi/public-shipping-estimates.yaml) binds two exact anonymous HTTPS operations to the existing simulation tariff/coverage: GET catalog and POST non-consumable estimate. Current tariff parcel ceiling retained in backend and UI; no client money/owner/Org/contract/quote inputs, no private Merchant/Ops SQL, no new Quote/Shipment/obligation, migration or Identity issuer. Existing authenticated owner-bound Booking and Walk-in remain separate. Composition owns the enforced read-only PG transaction outside HTTP; original architecture rules/assertions/timeouts/retry0 preserved.
+
+Evidence: Architecture23/23, fresh PG18 public4/4 (`2b780e0661a290404548c0cc14099b5217fd6665de93979cc4344ff23bcd9aac`, source unchanged), UI fixtures4/4 (not full-stack), strict Redocly0/0/0 + Ajv actual wire5 checks, real Compose browser12/12 desktop/mobile and PG counts unchanged. Local screenshots reviewed after checkbox/timer corrections; no CI browser artifact upload. Existing browser smoke keeps every prior Customer/Business-contact/CUS-01/security assertion and adds public coverage. Finite report inventory now requires5 snapshot unit tests and6 new PG cases across the two Pricing change-sets; every pre-existing identity/negative/skip identity remains. Local149 report+72 other guard checks PASS; required CI/legal merge/postmerge acceptance pending. Task status only [Task Directory](../tasks/README.md#m0-nam-20261201); R28 publication remains a genuine producer/integration dependency, not a reviewer approval loop.
