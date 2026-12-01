@@ -10,7 +10,7 @@ Workflow: Draft→duyệt/publish→quote→expiry/requote; không lộ giá ten
 
 Hard minimum contracts: L004. Consumer/soft: none. Hard là dependency chức năng tối thiểu đã chứng minh, không buộc cả spec upstream accepted. Soft không cho phép fake missing facts.
 
-Blockers trước first use: DEC-07; DEC-08; D-V3-04. [Decision register](../../docs/reconciliation/v3/decisions.md).
+Blockers của full target: DEC-07; DEC-08; D-V3-04. [Decision register](../../docs/reconciliation/v3/decisions.md). Bounded M0 exception: [Owner-approved pricing amendment 2026-12-01](../../docs/decisions/shipping-policy-v1-owner-packet.md#m0-pricing-amendment--owner-nam-accepted-2026-12-01) cho LOCAL/TEST D1/D3, R28 scoped draft/publish, R29 proposal-only, immutable unexpired Quote snapshot và Guest public estimate. Không cần duyệt lại bốn quyết định này; current capability, security, runtime và CI vẫn phải được chứng minh. Không tuyên bố full spec accepted.
 
 ## Requirements và acceptance từng BC
 

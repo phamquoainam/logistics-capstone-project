@@ -130,6 +130,24 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 
 **Existing source / remaining gap:** Có ROAD_STANDARD pilot; không coi full service/tariff publish/contract-rate management đã đạt.
 
+<a id="m0-pricing-decisions"></a>
+### M0 business decisions — Owner Nam APPROVED 01/12/2026
+
+Assessment01/12 trên develop `0d98278`: đã có bốn tuyến `ARGO-SIM-COVERAGE-1`, quote reader và công thức D3; chưa có tariff draft/publish API, current R28 publication capability hoặc Public Guest estimate contract. Đây không phải yêu cầu phục hồi L1/L2/L3/reviewer. Lean cho Nam tự thiết kế API/DDL trong domain sau khi business/security scope rõ; không tự suy ra authority mới từ Task Pack.
+
+Nam đã chấp thuận cả bốn điểm dưới đây trong phiên thực thi M0. Canonical decision: [M0 pricing amendment](../../decisions/shipping-policy-v1-owner-packet.md#m0-pricing-amendment--owner-nam-accepted-2026-12-01). Quyết định cho phép triển khai trong scope; không tự chứng minh runtime/DoD đã đạt.
+
+1. R28 Pricing/Billing Administrator được tạo draft và publish tariff trong scope LOCAL/TEST được cấp; R29 Sales chỉ đề xuất, không publish. Identity/IAM phải cung cấp current capability/scope và revoke semantics thật; không cấp quyền từ role label hoặc tự thêm grant cho tài khoản Customer.
+2. Giữ ROAD_STANDARD, bốn tuyến mô phỏng và công thức/giới hạn D1/D3 đã được Owner chấp thuận; không thêm COD, thuế, surcharge, coverage thật hoặc commercial payment. Catalog/phiên bản mới có UTC effectivity, tối đa một giá áp dụng theo route/service; supersession append-only, không sửa published values hay Booking snapshots.
+3. Quote đã phát hành và còn TTL tiếp tục dùng snapshot cũ; chỉ quote mới lấy tariff mới. Sửa current-version recheck tương ứng, giữ ownership, expiry, current entitlement/eligibility, draft/contract binding và business invariants.
+4. Public Guest chỉ xem estimate đã redacted theo tariff public; không trả Merchant contract, identity hoặc quote dùng Booking. Muốn Booking phải đăng nhập và tạo owner-bound quote theo contract hiện hành; không anonymous Shipment.
+
+Các quyết định trên đã được Owner chấp thuận; không yêu cầu lại approval nghiệp vụ này. Căn cứ: Spec005 BC-002/131/319–328, [bounded pilot approval](../../decisions/br13-local-pilot-01.md), [shipping policy](../../decisions/shipping-policy-v1-owner-packet.md) D1/D3 và amendment M0, [business variants](../../decisions/business-shipping-owner-variants.md). Giữ quyền R25 và RBAC/delegation/SoD hiện hành; R28/R29 không tự được cấp quyền từ nhãn trong Task Pack. Bốn tuyến/giới hạn D1/D3 chỉ là pilot policy, không là giới hạn vĩnh viễn.
+
+Nam triển khai publication/reader trong Pricing theo quyết định đã được chấp thuận; dùng public Network readers đã có, không đợi OPS-01 parent DONE và không sửa registry private SQL. Hoàng là dependency producer cho current IAM publication capability hiện chưa có. Acceptance: wrong/revoked scope deny, UTC boundary/overlap/concurrent publication, immutable history, snapshot/TTL, actual publish→quote và PG18 rollback; không cần vòng review hành chính mới.
+
+Implementation01/12, branch `feature/prc-01`, base `8aa7d9f`: historical tariff lookup at issuance; new Personal Quote selects latest effective ROAD_STANDARD tariff, tie fails closed; new Business Quotes keep the active Organization contract tariff instead of following unrelated public supersession; Personal/Business consumption validates original fee lines/total/tax/TTL. Keeps current owner/Org/facility/contract/draft/route checks and UNPAID invariant. No migration, publisher grant, UI/menu removal or production activation. `PilotQuoteSnapshotTests`5/5 + `RoadTariffCalculationTests`2/2; Architecture23/23; focused PG18 runs6/6 +5/5 +5/5 (overlapping regression cases, not16 unique cases) including supersession→old Quote Booking, owner denial, TTL, Finance rollback and Business denial. The supersession PG fixture inserts a version as test owner only; **not genuine R28 publication evidence**. Compose Backend rebuilt with matching mail/scanner network namespace; real HTTPS Booking consumer six cases PASS and read-only PostgreSQL obligation/Shipment/two Parcels/receipt/audit counts PASS. Required CI/legal merge/integrated acceptance pending; draft/publish remains incomplete.
+
 
 ## 8. Implementation plan & Docker Compose
 

@@ -13,6 +13,7 @@ public interface PilotQuotes {
     Rules rules(Access access);
     Quote create(Access access,Request request,UUID key);
     Quote get(Access access,UUID id);
+    boolean usable(Access access,Quote quote);
     UUID receipt(Access access,UUID key);
     Quote consume(Access access,UUID id,UUID draft,long version,UUID shipment);
 }

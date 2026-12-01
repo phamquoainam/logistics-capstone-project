@@ -2,6 +2,7 @@ package com.elogistic.backend.pricing.internal.application;
 import com.elogistic.backend.pricing.api.*;
 import com.elogistic.backend.pricing.internal.application.port.PilotQuoteStore;
 import com.elogistic.backend.pricing.internal.domain.RoadTariffCalculation;
+import com.elogistic.backend.pricing.internal.domain.QuoteSnapshotPolicy;
 import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.security.MessageDigest;
@@ -22,6 +23,14 @@ public final class PilotQuoteApplication implements PilotQuotes {
         Rules rules=store.rules(clock.instant());List<Line> lines;try{lines=RoadTariffCalculation.calculate(rules,r.classification(),request.parcels());}catch(IllegalArgumentException invalid){throw fail(PARCEL_NOT_ELIGIBLE);}long total=0;for(var line:lines)total=Math.addExact(total,line.feeVnd());Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);Quote quote=new Quote(UUID.randomUUID(),a.accountId(),request.draftId(),request.draftVersion(),rules.version(),r,request.parcels(),lines,total,rules.taxTreatment(),now,now.plusSeconds(rules.ttlSeconds()),null);String kid=store.activeKey();byte[] hash=store.fingerprint(kid,a.accountId(),input);try{store.insert(quote,key,kid,hash);}finally{Arrays.fill(hash,(byte)0);}a.requireCurrent();a.meaningfulAction();return quote;
     }
     @Override public Quote get(Access a,UUID id){current(a);if(id==null)throw fail(VALIDATION_FAILED);Quote q=store.find(a.accountId(),id,false).orElseThrow(()->fail(RESOURCE_NOT_FOUND));a.requireCurrent();return q;}
+    @Override public boolean usable(Access a,Quote q){
+        current(a);
+        if(q==null||!a.accountId().equals(q.accountId()))throw fail(RESOURCE_NOT_FOUND);
+        Instant now=clock.instant();
+        boolean valid=q.consumedBy()==null&&!now.isBefore(q.createdAt())&&now.isBefore(q.expiresAt())
+            &&store.issuedRules(q.tariffVersion(),q.createdAt()).filter(r->QuoteSnapshotPolicy.valid(r,q.route().classification(),q.createdAt(),q.expiresAt(),q.parcels(),q.feeLines(),q.totalVnd(),q.taxTreatment())).isPresent();
+        a.requireCurrent();return valid;
+    }
     @Override public UUID receipt(Access a,UUID key){current(a);if(key==null)throw fail(VALIDATION_FAILED);var q=store.byKey(a.accountId(),key).orElseThrow(()->fail(RESOURCE_NOT_FOUND)).quote();a.requireCurrent();return q.id();}
-    @Override public Quote consume(Access a,UUID id,UUID draft,long version,UUID shipment){current(a);if(id==null||draft==null||version<1||shipment==null)throw fail(VALIDATION_FAILED);Quote q=store.find(a.accountId(),id,true).orElseThrow(()->fail(RESOURCE_NOT_FOUND));if(!q.draftId().equals(draft)||q.draftVersion()!=version)throw fail(PRECONDITION_STALE);if(q.consumedBy()!=null)throw fail(QUOTE_CONSUMED);Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);if(now.isBefore(q.createdAt())||!now.isBefore(q.expiresAt()))throw fail(QUOTE_EXPIRED);if(!store.rules(now).version().equals(q.tariffVersion()))throw fail(QUOTE_EXPIRED);store.consume(a.accountId(),id,shipment,now);a.requireCurrent();return new Quote(q.id(),q.accountId(),q.draftId(),q.draftVersion(),q.tariffVersion(),q.route(),q.parcels(),q.feeLines(),q.totalVnd(),q.taxTreatment(),q.createdAt(),q.expiresAt(),shipment);}
+    @Override public Quote consume(Access a,UUID id,UUID draft,long version,UUID shipment){current(a);if(id==null||draft==null||version<1||shipment==null)throw fail(VALIDATION_FAILED);Quote q=store.find(a.accountId(),id,true).orElseThrow(()->fail(RESOURCE_NOT_FOUND));if(!q.draftId().equals(draft)||q.draftVersion()!=version)throw fail(PRECONDITION_STALE);if(q.consumedBy()!=null)throw fail(QUOTE_CONSUMED);Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);if(now.isBefore(q.createdAt())||!now.isBefore(q.expiresAt()))throw fail(QUOTE_EXPIRED);if(!usable(a,q))throw fail(QUOTE_EXPIRED);store.consume(a.accountId(),id,shipment,now);a.requireCurrent();return new Quote(q.id(),q.accountId(),q.draftId(),q.draftVersion(),q.tariffVersion(),q.route(),q.parcels(),q.feeLines(),q.totalVnd(),q.taxTreatment(),q.createdAt(),q.expiresAt(),shipment);}
 }

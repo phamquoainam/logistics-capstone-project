@@ -15,6 +15,15 @@ collection, Pickup, production activation or Merchant Carrier acceptance.
 Current Identity + active Organization/Membership + explicit permission/facility
 scope on every read/write/replay; role names never grant authority.
 
+M0 Owner amendment2026-12-01 preserves issued unexpired Quote snapshots across
+tariff publication: [decision](../decisions/shipping-policy-v1-owner-packet.md#m0-pricing-amendment--owner-nam-accepted-2026-12-01).
+An Organization's active contract remains authoritative for new Business Quotes;
+an unrelated public tariff publication neither replaces its contracted rate nor
+disables the contract. New Business Quotes require that contract's referenced
+tariff to be effective; existing Quotes validate their historical issuance version
+and keep current contract/version/state, actor/Org/facility, eligibility and TTL
+checks. This adds no Merchant contract publication or collection authority.
+
 ## Wire — same organization prefix, existing guard/receipt conventions
 
 Prefix `/api/v1/merchant-organizations/{organizationId}`. JSON unknown/duplicate

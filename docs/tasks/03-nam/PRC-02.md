@@ -126,6 +126,8 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 
 **Existing source / remaining gap:** Có owner-scoped pilot quotes/TTL/coverage; public/Guest quote chỉ triển khai nếu actual public contract cho phép.
 
+M0 assessment01/12 trên `0d98278`: private pilot Quote/TTL/coverage đã có. Nam đã chấp thuận [bốn quyết định nghiệp vụ M0](PRC-01.md#m0-pricing-decisions): Guest public estimate redacted, authenticated owner-bound Quote cho Booking, snapshot cũ còn TTL và R28 scoped publication. Triển khai theo [canonical amendment](../../decisions/shipping-policy-v1-owner-packet.md#m0-pricing-amendment--owner-nam-accepted-2026-12-01), giữ current entitlement/eligibility, ownership/expiry và không lộ giá Merchant. Không gọi private-pilot PASS là full PRC-02.a PASS. Hoàng cung cấp Network/IAM outputs, Nam sở hữu Pricing consumer; không đợi toàn bộ OPS-01 parent khi read contract đã hợp lệ. Không thay đổi Station Walk-in hoặc coi approval là runtime evidence.
+
 
 ## 8. Implementation plan & Docker Compose
 
