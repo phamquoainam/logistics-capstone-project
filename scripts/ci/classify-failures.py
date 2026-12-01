@@ -68,6 +68,39 @@ _BROWSER_SOURCES = {
     'Customer submission through independent review activates real Organization and reconciles Dashboard Work and Audit': ('CORE', 'admin-core.spec.ts'),
 }
 
+_CUSTOMER_STATION_SOURCES = {
+    'station staff scans all parcel labels and atomically accepts custody with visible Personal tracking':
+        ('CUSTOMER_STATION', 'customer-entry.spec.ts'),
+}
+
+
+def _customer_station_line(errors):
+    """Only one in-case TypeScript stack location, never messages or snippets.
+
+    A line locates an observation; it is not a culprit or physical-outcome claim.
+    Conflicting, foreign or malformed TypeScript frames fail closed to null.
+    """
+    locations = set()
+    for error in errors:
+        stack = re.sub(r'\x1b\[[0-9;]*m', '', error.get('stack', ''))
+        for frame in stack.splitlines():
+            frame = frame.strip()
+            if not frame.startswith('at '):
+                continue
+            location = frame[3:]
+            if location.endswith(')') and '(' in location:
+                location = location.rsplit('(', 1)[1][:-1]
+            match = re.fullmatch(r'(?:[^\r\n]*[/\\])?([^/\\:]+\.tsx?):([0-9]{1,4}):([0-9]{1,4})', location)
+            if match is None:
+                if re.search(r'\.tsx?\b', location):
+                    return None
+                continue
+            filename, line, column = match.groups()
+            if filename != 'customer-entry.spec.ts' or not 520 <= int(line) <= 582 or int(column) == 0:
+                return None
+            locations.add(int(line))
+    return next(iter(locations)) if len(locations) == 1 else None
+
 REVIEW_STEPS = frozenset(('REVIEW_LOGIN', 'REVIEW_OPEN', 'REVIEW_BEGIN', 'REVIEW_DISCLOSE',
     'REVIEW_CHECKLIST', 'REVIEW_COMPLETE', 'REVIEW_REPLAY', 'REVIEW_LOGOUT', 'REVIEW_DONE',
     'APPROVAL_OPEN', 'APPROVAL_STEPUP', 'APPROVAL_COMMAND', 'APPROVAL_DONE'))
@@ -116,7 +149,8 @@ def browser_failures(directory):
     if not directory.is_dir() or directory.is_symlink():
         result['unavailable'] = 1
         return result
-    directories = sorted(set(directory.glob('admin-browser-*')) | set(directory.glob('admin-core-browser-*')))
+    directories = sorted(set(directory.glob('admin-browser-*')) | set(directory.glob('admin-core-browser-*'))
+                         | set(directory.glob('customer-browser-*')))
     budget = 16 * 1024 * 1024
     def read(path, limit=512 * 1024):
         nonlocal budget
@@ -135,7 +169,9 @@ def browser_failures(directory):
             report = read(child / 'safe-browser-results.json')
             if not isinstance(report, dict) or not isinstance(report.get('cases'), list) or len(report['cases']) > 100:
                 raise ValueError('UNAVAILABLE')
-            failed = [c for c in report['cases'] if isinstance(c, dict) and isinstance(c.get('name'), str) and c['name'] in _BROWSER_SOURCES and c.get('status') in ('failed', 'timedOut', 'interrupted')]
+            customer = child.name.startswith('customer-browser-')
+            sources = _CUSTOMER_STATION_SOURCES if customer else _BROWSER_SOURCES
+            failed = [c for c in report['cases'] if isinstance(c, dict) and isinstance(c.get('name'), str) and c['name'] in sources and c.get('status') in ('failed', 'timedOut', 'interrupted')]
             if not failed:
                 continue
             diagnostics = read(child / 'browser-private-diagnostics.json')
@@ -144,8 +180,10 @@ def browser_failures(directory):
             if any(not isinstance(d, dict) or not isinstance(d.get('errors'), list) or len(d['errors']) > 20 for d in diagnostics):
                 raise ValueError('UNAVAILABLE')
             for case in failed[:20]:
-                source, filename = _BROWSER_SOURCES[case['name']]
+                source, filename = sources[case['name']]
                 errors = [e for d in diagnostics if isinstance(d, dict) and d.get('name') == case['name'] for e in d.get('errors', []) if isinstance(e, dict)]
+                if customer and any(not isinstance(e.get(key, ''), str) for e in errors for key in ('message', 'stack')):
+                    raise ValueError('UNAVAILABLE')
                 text = '\n'.join(str(e.get('message', '')) + '\n' + str(e.get('stack', '')) for e in errors)
                 text = re.sub(r'\x1b\[[0-9;]*m', '', text)
                 category = next((label for label, needle in (
@@ -153,12 +191,14 @@ def browser_failures(directory):
                     ('ACTION_TIMEOUT', 'TimeoutError'), ('SECURITY_ORIGIN', 'SecurityError')) if needle in text), 'ASSERTION_OR_OTHER')
                 lines = {int(v) for v in re.findall(re.escape(filename) + r':([0-9]{1,4}):[0-9]{1,4}\b', text) if 0 < int(v) <= 2000}
                 entry = {'source': source, 'status': case['status'], 'kind': category, 'line': next(iter(lines)) if len(lines) == 1 else None}
+                if customer:
+                    entry['line'] = _customer_station_line(errors)
                 codes = {}
                 for label in ('Expected', 'Received'):
                     values = {int(v) for v in re.findall(r'^\s*' + label + r':\s*([1-5][0-9]{2})\s*$', text, re.M)}
                     if len(values) == 1:
                         codes[label.lower()] = next(iter(values))
-                if len(codes) == 2:
+                if not customer and len(codes) == 2:
                     entry['httpComparison'] = codes
                 if source == 'CORE' and (child / 'safe-core-review.json').exists():
                     try:
