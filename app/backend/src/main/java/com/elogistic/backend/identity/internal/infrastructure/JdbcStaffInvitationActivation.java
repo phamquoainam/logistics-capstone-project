@@ -14,7 +14,7 @@ import static com.elogistic.backend.identity.api.IdentityCommandFailure.Code.*;
 /** Existing Identity proof/credential engine; SQL-05 owns the atomic Staff state transition. */
 public final class JdbcStaffInvitationActivation implements com.elogistic.backend.identity.internal.application.port.StaffInvitationActivation {
     private final JdbcIdentityGrantStore transactions;
-    private final String purpose;
+    private final StaffIdentityPurpose purpose;
     private final JdbcTemplate jdbc;
     private final InvitationProtection protection;
     private final ProtectedInvitationCredentials credentials;
@@ -24,15 +24,14 @@ public final class JdbcStaffInvitationActivation implements com.elogistic.backen
         this(runtime,protection,clock,false);
     }
     public JdbcStaffInvitationActivation(DataSource runtime,InvitationProtection protection,Clock clock,boolean operations) {
-        this.purpose=operations?"OPERATIONS":"SUPPORT";transactions=new JdbcIdentityGrantStore(runtime,operations?IdentitySessionStorage.OPS:IdentitySessionStorage.STAFF);jdbc=new JdbcTemplate(runtime);
+        this(runtime,protection,clock,operations?StaffIdentityPurpose.OPERATIONS:StaffIdentityPurpose.SUPPORT);
+    }
+    public static JdbcStaffInvitationActivation pricing(DataSource source,InvitationProtection protection,Clock clock) {return new JdbcStaffInvitationActivation(source,protection,clock,StaffIdentityPurpose.PRICING);}
+    public static JdbcStaffInvitationActivation courier(DataSource source,InvitationProtection protection,Clock clock) {return new JdbcStaffInvitationActivation(source,protection,clock,StaffIdentityPurpose.COURIER);}
+    private JdbcStaffInvitationActivation(DataSource runtime,InvitationProtection protection,Clock clock,StaffIdentityPurpose purpose) {
+        this.purpose=Objects.requireNonNull(purpose);transactions=new JdbcIdentityGrantStore(runtime,purpose.storage);jdbc=new JdbcTemplate(runtime);
         this.protection=Objects.requireNonNull(protection);credentials=new ProtectedInvitationCredentials(protection);this.clock=Objects.requireNonNull(clock);
     }
-    private JdbcStaffInvitationActivation(DataSource runtime,InvitationProtection protection,Clock clock,String purpose) {
-        if(!"COURIER".equals(purpose))throw failure(VALIDATION_FAILED);this.purpose=purpose;
-        transactions=new JdbcIdentityGrantStore(runtime,IdentitySessionStorage.COURIER);jdbc=new JdbcTemplate(runtime);
-        this.protection=Objects.requireNonNull(protection);credentials=new ProtectedInvitationCredentials(protection);this.clock=Objects.requireNonNull(clock);
-    }
-    public static JdbcStaffInvitationActivation courier(DataSource runtime,InvitationProtection protection,Clock clock) {return new JdbcStaffInvitationActivation(runtime,protection,clock,"COURIER");}
     public void accept(UUID proofId,byte[] supplied,String password,UUID key,UUID request) {
         if(proofId==null || supplied==null || key==null || request==null)throw failure(VALIDATION_FAILED);
         try{PasswordPolicy.validateNew(password);}catch(DomainViolation invalid){throw failure(VALIDATION_FAILED);}
@@ -41,7 +40,7 @@ public final class JdbcStaffInvitationActivation implements com.elogistic.backen
         try {
             transactions.transaction(tx->{
                 tx.lockAdministration();
-                var rows=jdbc.query("SELECT p.*,s.state AS staff_state FROM identity.action_proof p JOIN identity.local_staff_principal s ON s.account_id=p.account_id WHERE p.id=? AND p.purpose='STAFF_INV' AND s.purpose='"+purpose+"' FOR UPDATE OF p",(r,n)->{
+                var rows=jdbc.query("SELECT p.*,s.state AS staff_state FROM identity.action_proof p JOIN identity.local_staff_principal s ON s.account_id=p.account_id WHERE p.id=? AND p.purpose='STAFF_INV' AND s.purpose='"+purpose.name()+"' FOR UPDATE OF p",(r,n)->{
                     var revoked=r.getTimestamp("revoked_at");var consumed=r.getTimestamp("consumed_at");
                     var state=revoked!=null?ActionProof.State.REVOKED:consumed!=null?ActionProof.State.CONSUMED:ActionProof.State.AVAILABLE;
                     return new Stored(new ActionProof(proofId,r.getObject("account_id",UUID.class),ActionProof.Purpose.STAFF_INV,r.getTimestamp("created_at").toInstant(),r.getTimestamp("expires_at").toInstant(),state,revoked!=null?revoked.toInstant():consumed!=null?consumed.toInstant():null),r.getString("verifier_key_id"),r.getBytes("token_hash"));
@@ -62,9 +61,9 @@ public final class JdbcStaffInvitationActivation implements com.elogistic.backen
                     if(prior.isEmpty()) {
                         try{account.activateStaffInvitation(proof,password,account.version().version(),clock.instant());}
                         catch(DomainViolation invalid){throw failure(TOKEN_INVALID_OR_EXPIRED);}
-                    } else if(proof.state()!=ActionProof.State.CONSUMED || !Boolean.TRUE.equals(jdbc.queryForObject("SELECT identity."+purpose.toLowerCase(java.util.Locale.ROOT)+"_staff_eligible(?)",Boolean.class,account.id())))throw failure(TOKEN_INVALID_OR_EXPIRED);
+                    } else if(proof.state()!=ActionProof.State.CONSUMED || !Boolean.TRUE.equals(jdbc.queryForObject("SELECT identity."+purpose.functionPart()+"_staff_eligible(?)",Boolean.class,account.id())))throw failure(TOKEN_INVALID_OR_EXPIRED);
                     String verifier=credentials.hashPassword(password);
-                    jdbc.query("SELECT identity.accept_local_"+purpose.toLowerCase(java.util.Locale.ROOT)+"_staff_invitation(?,?,?,?,?)",r->{},proofId,key,fingerprint,verifier,request);
+                    jdbc.query("SELECT identity.accept_local_"+purpose.functionPart()+"_staff_invitation(?,?,?,?,?)",r->{},proofId,key,fingerprint,verifier,request);
                     return null;
                 }finally{Arrays.fill(stored.hash(),(byte)0);if(fingerprint!=null)Arrays.fill(fingerprint,(byte)0);}
             });

@@ -24,22 +24,22 @@ public final class LocalSupportStaffProvisioner {
     public record OfflineStaffProvisionReceipt(UUID requestId,UUID accountId,UUID proofId,String committedOutcome,String currentPrincipalState,boolean replayed) {}
     private record Reservation(UUID account,UUID proof,UUID message,Instant created,Instant expires,boolean replayed,String state) {}
     private final DataSource operator;
-    private final String purpose;
+    private final StaffIdentityPurpose purpose;
     private final InvitationProtection protection;
 
     public LocalSupportStaffProvisioner(DataSource operator,InvitationProtection protection) {
         this(operator,protection,false);
     }
     private LocalSupportStaffProvisioner(DataSource operator,InvitationProtection protection,boolean operations) {
-        this.purpose=operations?"operations":"support";this.operator=Objects.requireNonNull(operator);this.protection=Objects.requireNonNull(protection);
+        this(operator,protection,operations?StaffIdentityPurpose.OPERATIONS:StaffIdentityPurpose.SUPPORT);
+    }
+    private LocalSupportStaffProvisioner(DataSource operator,InvitationProtection protection,StaffIdentityPurpose purpose) {
+        this.purpose=Objects.requireNonNull(purpose);this.operator=Objects.requireNonNull(operator);this.protection=Objects.requireNonNull(protection);
     }
     public static LocalSupportStaffProvisioner operations(DataSource source,InvitationProtection protection) { return new LocalSupportStaffProvisioner(source,protection,true); }
-    private LocalSupportStaffProvisioner(DataSource source,InvitationProtection protection,String purpose) {
-        if(!"courier".equals(purpose))throw rejected();this.purpose=purpose;
-        this.operator=Objects.requireNonNull(source);this.protection=Objects.requireNonNull(protection);
-    }
-    public static LocalSupportStaffProvisioner courier(DataSource source,InvitationProtection protection) {return new LocalSupportStaffProvisioner(source,protection,"courier");}
-    private String function(String name) {return "identity."+name+"_"+purpose+"_staff";}
+    public static LocalSupportStaffProvisioner pricing(DataSource source,InvitationProtection protection) {return new LocalSupportStaffProvisioner(source,protection,StaffIdentityPurpose.PRICING);}
+    public static LocalSupportStaffProvisioner courier(DataSource source,InvitationProtection protection) {return new LocalSupportStaffProvisioner(source,protection,StaffIdentityPurpose.COURIER);}
+    private String function(String name) {return "identity."+name+"_"+purpose.functionPart()+"_staff";}
     public OfflineStaffProvisionReceipt provision(OfflineStaffProvision command) {
         if(command==null)throw rejected();new CustomerEmail(command.email());
         requireTransactionOwnership();

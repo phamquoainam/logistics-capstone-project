@@ -1,5 +1,15 @@
 # Tasks 005 — pricing-contracts-quotation
 
+## Owner-directed M0 pricing amendment — 2026-12-01
+
+[Accepted business decision](../../docs/decisions/shipping-policy-v1-owner-packet.md#m0-pricing-amendment--owner-nam-accepted-2026-12-01), execution [PRC-01](../../docs/tasks/03-nam/PRC-01.md)/[PRC-02](../../docs/tasks/03-nam/PRC-02.md). Business approval is effective; implementation/acceptance is not implied.
+
+- [ ] M0-TARIFF — scoped R28 draft/publish, R29 proposal-only, UTC append-only versions, overlap/race/replay/rollback and current-authority denial.
+- [ ] M0-SNAPSHOT — new tariff affects new Quotes only; unexpired historical snapshots retain owner/draft/contract/eligibility/TTL checks.
+- [ ] M0-PUBLIC — redacted Guest estimate, no Merchant-rate exposure or online Booking without authenticated owner-bound Quote.
+
+Preserve R25 rights and existing RBAC/SoD; LOCAL/TEST four-route D1/D3 policy is a bounded pilot, not a permanent product limit. Use the effective Lean workflow, not an additional approval package.
+
 ## Owner-directed Personal Local/Test pilot — 2026-11-02
 
 Bounded amendment, not closure of all canonical BCs below:

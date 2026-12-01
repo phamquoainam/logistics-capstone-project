@@ -180,6 +180,23 @@ public final class SmtpCustomerDelivery implements CustomerDeliveryTransport, co
         }catch(RuntimeException invalid){return outcome(CustomerDeliveryTransport.Kind.BLOCKED);}
         finally{Arrays.fill(token,(byte)0);}
     }
+    /** Private proof for the configured LOCAL/TEST Pricing API client. */
+    public CustomerDeliveryTransport.Outcome sendPricingInvitation(JdbcInvitationOutbox.Delivery delivery){
+        if(delivery==null||delivery.purpose()!=ActionProof.Purpose.STAFF_INV||wireLoggingEnabled())return outcome(CustomerDeliveryTransport.Kind.BLOCKED);
+        byte[] token=delivery.token().clone();
+        try{
+            byte[] decoded=Base64.getUrlDecoder().decode(token);
+            try{if(decoded.length!=32||!Arrays.equals(token,Base64.getUrlEncoder().withoutPadding().encode(decoded)))return outcome(CustomerDeliveryTransport.Kind.BLOCKED);}
+            finally{Arrays.fill(decoded,(byte)0);}
+            new CustomerEmail(delivery.destination());
+            String proof="proofId="+delivery.proofId()+"\ntoken="+new String(token,StandardCharsets.US_ASCII);
+            return sendPrepared(delivery.messageId(),delivery.destination(),message->{
+                message.setSubject("ArgoPost — Pricing invitation (LOCAL/TEST)","UTF-8");message.setSentDate(Date.from(clock.instant()));
+                message.setText("Activate using your configured LOCAL/TEST Pricing client. Verify this email and choose your password.\n\n"+proof+"\n\nThis proof expires after 24 hours. Do not share it. Ignore an unexpected invitation.","UTF-8");
+            });
+        }catch(RuntimeException invalid){return outcome(CustomerDeliveryTransport.Kind.BLOCKED);}
+        finally{Arrays.fill(token,(byte)0);}
+    }
     /** AON protected format1 invitation. Generated login appears only in this private email. */
     public CustomerDeliveryTransport.Outcome sendAdminInvitation(JdbcInvitationOutbox.Delivery delivery){
         if(delivery==null||delivery.purpose()!=ActionProof.Purpose.INVITATION||wireLoggingEnabled())return outcome(CustomerDeliveryTransport.Kind.BLOCKED);

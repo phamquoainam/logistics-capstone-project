@@ -1,0 +1,368 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ArgoPost Owner-approved public Local/Test shipping estimates",
+    "version": "1.0.0",
+    "description": "Owner Nam M0 amendment2026-12-01. Redacted public simulation only; no Merchant contract lookup, Quote identity/receipt, anonymous Shipment or Booking capability. Stateless computation in a read-only PG transaction. Existing authenticated owner-bound Quote and Station Walk-in paths unchanged. D1/D3 limits apply to this pilot, not permanent product limits."
+  },
+  "servers": [
+    {
+      "url": "/api/v1",
+      "description": "Same-origin HTTPS reverse proxy in the explicitly selected LOCAL/TEST environment."
+    }
+  ],
+  "security": [],
+  "paths": {
+    "/public/shipping/catalog": {
+      "get": {
+        "operationId": "getPublicPilotShippingCatalog",
+        "x-query-parameters": "none; unknown query rejected",
+        "responses": {
+          "200": {
+            "description": "Public simulation catalog only.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicCatalog"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict JSON/query/input validation failed.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS or exact Origin boundary failed.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "LOCAL/TEST sandbox pilot disabled, not effective or unavailable.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PublicPilotEstimate"
+        ],
+        "summary": "Read public simulation service and tariff"
+      }
+    },
+    "/public/shipping/estimates": {
+      "post": {
+        "operationId": "estimatePublicPilotShipping",
+        "description": "Same-Origin HTTPS JSON computation. No authentication cookies/bearer required or consumed, no business mutation, no idempotency receipt. Repeat reads may have a new serverTime. Client amount/owner/organization/contract/quote fields are rejected. Login and a fresh owner-bound Quote are mandatory for online Booking.",
+        "x-query-parameters": "none; unknown query rejected",
+        "x-max-body-bytes": 4096,
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "description": "Must exactly match configured trusted web origin.",
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EstimateInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Non-consumable estimate; expiry does not create a reservation or reset a private Quote TTL.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicEstimate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict JSON/query/input validation failed.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTPS or exact Origin boundary failed.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Unsupported route/goods or parcel not eligible.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "LOCAL/TEST sandbox pilot disabled, not effective or unavailable.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PublicPilotEstimate"
+        ],
+        "summary": "Calculate a non-consumable public simulation estimate"
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "EstimateInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "originCode": {
+            "type": "string",
+            "pattern": "^[A-Z0-9-]{1,32}$"
+          },
+          "destinationCode": {
+            "type": "string",
+            "pattern": "^[A-Z0-9-]{1,32}$"
+          },
+          "ordinaryGoodsConfirmed": {
+            "const": true
+          },
+          "parcels": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "description": "Current D1 pilot ceiling; runtime enforces tariff.maxParcels, not a permanent product cap.",
+            "items": {
+              "$ref": "./personal-pilot-booking.yaml#/components/schemas/ParcelMeasurement"
+            }
+          }
+        },
+        "required": [
+          "originCode",
+          "destinationCode",
+          "ordinaryGoodsConfirmed",
+          "parcels"
+        ]
+      },
+      "PublicEstimate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "PUBLIC_ESTIMATE"
+          },
+          "serviceCode": {
+            "const": "ROAD_STANDARD"
+          },
+          "tariffVersion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "feeLines": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "items": {
+              "$ref": "./personal-pilot-booking.yaml#/components/schemas/FeeLine"
+            }
+          },
+          "totalVnd": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "currency": {
+            "const": "VND"
+          },
+          "taxTreatment": {
+            "const": "SIMULATION_NOT_TAX_INVOICE"
+          },
+          "serverTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "bookingAllowed": {
+            "const": false
+          }
+        },
+        "required": [
+          "kind",
+          "serviceCode",
+          "tariffVersion",
+          "feeLines",
+          "totalVnd",
+          "currency",
+          "taxTreatment",
+          "serverTime",
+          "expiresAt",
+          "bookingAllowed"
+        ]
+      },
+      "PublicCatalog": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "PUBLIC_SIMULATION_CATALOG"
+          },
+          "simulation": {
+            "const": true
+          },
+          "serviceCode": {
+            "const": "ROAD_STANDARD"
+          },
+          "coverage": {
+            "$ref": "./personal-pilot-booking.yaml#/components/schemas/Coverage"
+          },
+          "tariff": {
+            "$ref": "./personal-pilot-booking.yaml#/components/schemas/Rules"
+          },
+          "bookingAllowed": {
+            "const": false
+          }
+        },
+        "required": [
+          "kind",
+          "simulation",
+          "serviceCode",
+          "coverage",
+          "tariff",
+          "bookingAllowed"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z0-9_]+$"
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "code",
+          "requestId"
+        ]
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "PublicPilotEstimate",
+      "description": "Owner-approved redacted simulation tariff; no online Booking authority."
+    }
+  ]
+}

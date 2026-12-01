@@ -3,6 +3,7 @@ package com.elogistic.backend.pricing.internal.infrastructure;
 import com.elogistic.backend.pricing.api.*;
 import com.elogistic.backend.pricing.api.BusinessQuotes.*;
 import com.elogistic.backend.pricing.internal.domain.RoadTariffCalculation;
+import com.elogistic.backend.pricing.internal.domain.QuoteSnapshotPolicy;
 import java.security.MessageDigest;
 import java.sql.*;
 import java.time.*;
@@ -24,7 +25,7 @@ public final class JdbcBusinessQuotes implements BusinessQuotes {
     private void permit(Access a,UUID facility){org(a);a.requirePermission("shipment.draft.read",facility);a.requirePermission("shipment.quote",facility);}
     @Override public Optional<Contract> contract(Access a){return jdbc.query("SELECT id,organization_id,version,tariff_version,state,effective_from,effective_to FROM pricing.organization_pilot_contract WHERE organization_id=? ORDER BY version DESC LIMIT 1",(r,n)->new Contract(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getLong(3),r.getString(4),r.getString(5),r.getTimestamp(6).toInstant(),r.getTimestamp(7)==null?null:r.getTimestamp(7).toInstant()),org(a)).stream().findFirst();}
     private Contract active(Access a){var c=contract(a).orElseThrow(()->fail(PILOT_DISABLED));Instant now=clock.instant();if(!c.state().equals("ACTIVE")||now.isBefore(c.effectiveFrom())||(c.effectiveTo()!=null&&!now.isBefore(c.effectiveTo())))throw fail(PILOT_DISABLED);return c;}
-    @Override public PilotQuotes.Rules rules(Access a){var c=active(a);var r=protection.rules(clock.instant());if(!c.tariffVersion().equals(r.version()))throw fail(PILOT_DISABLED);return r;}
+    @Override public PilotQuotes.Rules rules(Access a){var c=active(a);return protection.issuedRules(c.tariffVersion(),clock.instant()).orElseThrow(()->fail(PILOT_DISABLED));}
     private Quote row(ResultSet r,int ignored)throws SQLException{return new Quote(r.getObject("id",UUID.class),r.getObject("organization_id",UUID.class),r.getObject("facility_id",UUID.class),r.getObject("creator_account_id",UUID.class),r.getObject("organization_preparation_id",UUID.class),r.getLong("organization_preparation_version"),r.getObject("contract_id",UUID.class),r.getLong("contract_version"),r.getString("tariff_version"),new PilotQuotes.Route(r.getString("coverage_version"),r.getString("origin_code"),r.getString("destination_code"),r.getString("classification"),r.getString("drop_off_code")),Arrays.asList(JSON.readValue(r.getString("parcel_facts"),PilotQuotes.Parcel[].class)),Arrays.asList(JSON.readValue(r.getString("fee_lines"),PilotQuotes.Line[].class)),r.getLong("total_vnd"),"SIMULATION_NOT_TAX_INVOICE",r.getTimestamp("created_at").toInstant(),r.getTimestamp("expires_at").toInstant(),r.getObject("consumed_by",UUID.class));}
     @Override public Quote get(Access a,UUID id){var rows=jdbc.query("SELECT * FROM pricing.pilot_quote WHERE owner_type='BUSINESS' AND organization_id=? AND id=?",this::row,org(a),id);if(rows.size()!=1)throw fail(RESOURCE_NOT_FOUND);Quote q=rows.getFirst();permit(a,q.facilityId());a.requireCurrent();return q;}
     private record Receipt(UUID target,UUID facility,long expected,String kid,byte[] hash){}
@@ -44,11 +45,11 @@ public final class JdbcBusinessQuotes implements BusinessQuotes {
         }finally{Arrays.fill(hash,(byte)0);}a.meaningfulAction();return get(a,target);
     }
     @Override public UUID receipt(Access a,UUID key){var r=prior(a,key).orElseThrow(()->fail(RESOURCE_NOT_FOUND));permit(a,r.facility());return get(a,r.target()).id();}
-    @Override public boolean usable(Access a,Quote q){permit(a,q.facilityId());var c=contract(a);Instant now=clock.instant();return q.consumedBy()==null&&!now.isBefore(q.createdAt())&&now.isBefore(q.expiresAt())&&c.isPresent()&&c.get().state().equals("ACTIVE")&&c.get().id().equals(q.contractId())&&c.get().version()==q.contractVersion()&&!now.isBefore(c.get().effectiveFrom())&&(c.get().effectiveTo()==null||now.isBefore(c.get().effectiveTo()));}
+    @Override public boolean usable(Access a,Quote q){permit(a,q.facilityId());var c=contract(a);Instant now=clock.instant();return q.consumedBy()==null&&!now.isBefore(q.createdAt())&&now.isBefore(q.expiresAt())&&c.isPresent()&&c.get().state().equals("ACTIVE")&&c.get().id().equals(q.contractId())&&c.get().version()==q.contractVersion()&&c.get().tariffVersion().equals(q.tariffVersion())&&!now.isBefore(c.get().effectiveFrom())&&(c.get().effectiveTo()==null||now.isBefore(c.get().effectiveTo()));}
     @Override public Quote consume(Access a,UUID id,UUID preparation,long version,UUID shipment){
         Quote q=get(a,id);a.requirePermission("shipment.book",q.facilityId());if(!q.creatorAccountId().equals(a.actorAccountId()))throw fail(RESOURCE_NOT_FOUND);
         if(!q.preparationId().equals(preparation)||q.preparationVersion()!=version)throw fail(PRECONDITION_STALE);
-        if(q.consumedBy()!=null)throw fail(QUOTE_CONSUMED);if(!usable(a,q)||!rules(a).version().equals(q.tariffVersion()))throw fail(QUOTE_EXPIRED);
+        if(q.consumedBy()!=null)throw fail(QUOTE_CONSUMED);if(!usable(a,q)||!protection.issuedRules(q.tariffVersion(),q.createdAt()).filter(r->QuoteSnapshotPolicy.valid(r,q.route().classification(),q.createdAt(),q.expiresAt(),q.parcels(),q.feeLines(),q.totalVnd(),q.taxTreatment())).isPresent())throw fail(QUOTE_EXPIRED);
         Instant now=clock.instant().truncatedTo(ChronoUnit.MICROS);if(jdbc.update("UPDATE pricing.pilot_quote SET consumed_by=?,consumed_at=? WHERE owner_type='BUSINESS' AND organization_id=? AND id=? AND consumed_by IS NULL AND expires_at>?",shipment,Timestamp.from(now),org(a),id,Timestamp.from(now))!=1)throw fail(QUOTE_CONSUMED);
         return get(a,id);
     }
