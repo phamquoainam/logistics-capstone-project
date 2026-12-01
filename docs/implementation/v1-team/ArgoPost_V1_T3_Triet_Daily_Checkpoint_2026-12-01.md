@@ -11,7 +11,7 @@ No runtime, source, permission, or business-policy change was made.
 |---|---|
 | Current date | Local system observed `2026-12-01` in ICT (UTC+07:00); executed as T3, not backdated to T1/T2. |
 | Current code baseline | Fetched `origin/develop` and local `develop` are both `4fb09f659b9d4ab48f050d8b0c4b74c5d8b6b5a3`, merge PR #67. |
-| T3 branch | `docs/triet-courier-handoffs-20261201`, created in an isolated worktree from `origin/develop`; remote branch matched HEAD `2286135d6121ec5ec9ad88529a54724d59d1babe` before this checkpoint-only update. |
+| T3 branch | `docs/triet-courier-handoffs-20261201`, created in an isolated worktree from `origin/develop`; checkpoint follow-up was pushed at `3d900d11ff50d58c8f51915cfa0fb92b75eb85b0` before the current status update. |
 | Original worktree / WIP | Original `develop` worktree remains at `4fb09f6` with only the pre-existing modifications to `compose.yaml`, `infra/postgres/bootstrap.sh`, and `infra/postgres/bootstrap.sql`. No reset, clean, stash, checkout, or staging of those paths occurred. New T3 worktree is separate. |
 | Source changes since S1 consumer baseline | `a9184ad` → `4fb09f6` includes Customer/Station source and tests, including Station receipt recovery (`4288abc`), Personal navigation/history (`6892ea8`), and CI diagnostics (PR #67). Current diff includes `ShippingDrafts.tsx`, `StationOperations.tsx`, Operations/Customer browser tests, and CI classifier files. These are not Triet changes. |
 | Latest CI | PR #67 merged at exact `4fb09f6`; Architecture, H2, PostgreSQL 18 and Compose HTTPS checks all succeeded. This does not establish Courier, Dispatch, Pickup, POD, or full S1 regression acceptance. |
@@ -150,8 +150,9 @@ PASS. `NOT_RUN` means no tests/integration were run in this execution.
   `6b1ed396496e7499f539f82aadfde1437e1ce1d4`, pushed to the renamed branch.
 - New branch CI: no workflow runs observed after the push. Do not infer CI PASS.
 - The original T3 checkpoint noted that its own commit SHA should be reported in
-  the execution summary rather than self-referenced. This follow-up update is
-  working-tree-only; it has not been committed or pushed.
+  the execution summary rather than self-referenced. Follow-up checkpoint
+  revisions are tracked on this branch; report their exact SHA in the execution
+  summary rather than self-referencing them here.
 
 ## Follow-up status — 01/12/2026
 
@@ -167,10 +168,10 @@ PASS. `NOT_RUN` means no tests/integration were run in this execution.
   complete as design deliverables; no UI runtime or mock API was added.
 - **Draft PR and coordination comments:** no Draft PR was opened, no reply was
   posted on PR #54, and no reminder was posted to Hoang. Therefore there are no
-  PR/comment URLs or IDs to record at this checkpoint snapshot. The user has
-  now authorized resuming those GitHub actions; do not treat prepared review
-  text as delivered until the posts are verified.
-- **Next action:** after the user resumes GitHub coordination, create the Draft
-  PR from this branch, publish the non-ACK DEH-V1 review to Hoang, reply to Nam
-  on PR #54 with the Draft PR link, then record the verified PR/comment IDs and
-  resulting branch SHA here.
+  PR/comment URLs or IDs to record. The user authorized resuming those GitHub
+  actions, but the authenticated Edge page became blank/inaccessible after
+  navigation. The attempt was stopped without submitting anything; prepared
+  review text is not delivered.
+- **Next action:** restore an accessible signed-in GitHub page or publish the
+  PR/comments manually. Then record verified PR/comment IDs and the resulting
+  branch SHA here.
