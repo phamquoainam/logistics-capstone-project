@@ -2,6 +2,7 @@
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash, randomBytes, X509Certificate } from 'node:crypto';
+import { runPublicEstimateAcceptance } from '../../app/frontend/web/runtime-tests/prc-02.mjs';
 import { execFileSync } from 'node:child_process';
 import { runCustomerAccountAcceptance } from '../../app/frontend/web/runtime-tests/cus-01.mjs';
 
@@ -93,7 +94,8 @@ try {
   stage='CUS01_DATABASE';
   const customerDatabase=JSON.parse(execFileSync(process.platform==='win32'?'python':'python3',['-B','scripts/dev/verify-cus01.py','--project',process.env.COMPOSE_PROJECT_NAME??'argopost-baseline','--cohort',cohortFile],{encoding:'utf8',stdio:['ignore','pipe','pipe']}));
   expect(customerDatabase.result).toBe('PASS');
-  console.log(JSON.stringify({result:'PASS',target:origin.origin,registration:true,smtpOtp:true,verification:true,login:true,secureCookie:true,csrfDenial:true,systemIsolation:true,businessContactVerification:true,merchantStillDraft:true,responsive:true,logout:true,syntheticAccountsCreated:1+customerM0.syntheticAccountsCreated,noPrivilegedProvisioning:true,customerM0,customerDatabase}));
+  stage = 'public_estimate'; const publicEstimate = await runPublicEstimateAcceptance({browser,origin:origin.origin});
+  console.log(JSON.stringify({result:'PASS',target:origin.origin,registration:true,smtpOtp:true,verification:true,login:true,secureCookie:true,csrfDenial:true,systemIsolation:true,businessContactVerification:true,merchantStillDraft:true,responsive:true,logout:true,syntheticAccountsCreated:1+customerM0.syntheticAccountsCreated,noPrivilegedProvisioning:true,customerM0,customerDatabase,publicEstimate}));
 } catch {
   console.error(JSON.stringify({result:'FAIL',stage,denials,noSecretsPublished:true}));process.exitCode=1;
 } finally { await browser?.close(); }

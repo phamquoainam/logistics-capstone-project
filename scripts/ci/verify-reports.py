@@ -824,6 +824,15 @@ for _anchor, _methods in PRICING_SNAPSHOT_PG_INSERTIONS:
     _at = REQUIRED[IDENTITY_GRANTS].index(_anchor)
     REQUIRED[IDENTITY_GRANTS][_at:_at] = _methods
 
+PUBLIC_ESTIMATE_PG_REQUIRED = [
+    'publicEstimateUsesRealPublicTariffWithoutIssuingQuoteOrPrivateContract',
+    'publicEstimateRejectsPrivateFieldsInvalidRouteBoundsAndExcessParcels',
+    'publicEstimatePreservesHttpsOriginAndExactOperationBoundary',
+    'publicEstimateCannotActivateDisabledOrProductionPilot',
+]
+_at = REQUIRED[IDENTITY_GRANTS].index('pilotQuoteUsesApprovedRoutesExactFeesAndImmutableFifteenMinuteSnapshot')
+REQUIRED[IDENTITY_GRANTS][_at:_at] = PUBLIC_ESTIMATE_PG_REQUIRED
+
 
 def expected_suites(mode):
     return {k: v for k, v in REQUIRED.items()
