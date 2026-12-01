@@ -191,12 +191,41 @@ case "${MVNW_PASSWORD:+has-password}" in
 has-password) [ -n "${MVNW_USERNAME-}" ] || MVNW_USERNAME='' MVNW_PASSWORD='' ;;
 esac
 
+# Project-local download resilience; keep the pinned URL, TLS and install checks.
+download_with_curl() {
+  if curl ${__MVNW_QUIET_CURL:+"$__MVNW_QUIET_CURL"} -f -L --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 1 --retry-max-time 90 --retry-connrefused -o "$TMP_DOWNLOAD_DIR/$distributionUrlName" "$distributionUrl"; then
+    return 0
+  else
+    download_exit=$?
+    printf '%s\n' "MVNW_DOWNLOAD_FAILURE client=CURL exit_code=$download_exit" >&2
+    return "$download_exit"
+  fi
+}
+
 if [ -z "${MVNW_USERNAME-}" ] && command -v wget >/dev/null; then
   verbose "Found wget ... using wget"
-  wget ${__MVNW_QUIET_WGET:+"$__MVNW_QUIET_WGET"} "$distributionUrl" -O "$TMP_DOWNLOAD_DIR/$distributionUrlName" || die "wget: Failed to fetch $distributionUrl"
+  if wget ${__MVNW_QUIET_WGET:+"$__MVNW_QUIET_WGET"} --tries=1 --timeout=20 "$distributionUrl" -O "$TMP_DOWNLOAD_DIR/$distributionUrlName"; then
+    :
+  else
+    download_exit=$?
+    printf '%s\n' "MVNW_DOWNLOAD_FAILURE client=WGET exit_code=$download_exit" >&2
+    case "$download_exit" in
+    4 | 7 | 8)
+      # Network/protocol/server failures may use the other client. Never retry
+      # argument, filesystem, certificate or authentication errors with it.
+      if command -v curl >/dev/null; then
+        rm -f -- "$TMP_DOWNLOAD_DIR/$distributionUrlName"
+        download_with_curl || die "curl: Failed to fetch $distributionUrl"
+      else
+        die "wget: Failed to fetch $distributionUrl"
+      fi
+      ;;
+    *) die "wget: Failed to fetch $distributionUrl" ;;
+    esac
+  fi
 elif [ -z "${MVNW_USERNAME-}" ] && command -v curl >/dev/null; then
   verbose "Found curl ... using curl"
-  curl ${__MVNW_QUIET_CURL:+"$__MVNW_QUIET_CURL"} -f -L -o "$TMP_DOWNLOAD_DIR/$distributionUrlName" "$distributionUrl" || die "curl: Failed to fetch $distributionUrl"
+  download_with_curl || die "curl: Failed to fetch $distributionUrl"
 elif set_java_home; then
   verbose "Falling back to use Java to download"
   javaSource="$TMP_DOWNLOAD_DIR/Downloader.java"

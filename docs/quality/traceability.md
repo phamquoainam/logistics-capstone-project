@@ -3261,3 +3261,23 @@ runtime security/SoD, DB invariants, required CI and genuine E2E acceptance rema
 No runtime, policy activation, signature, completed task or repository setting
 change is claimed by this docs-only proposal. Existing Team Calendar is the one
 progress board; historical PASS/FAIL/signoffs remain intact.
+
+### CI Maven bootstrap recovery - 2026-12-01
+
+PR66 c925 PG18 attempts1/2 failed WRAPPER_VERSION/DOWNLOAD_FAILED before Backend
+tests. The POSIX wrapper stopped at failed wget without trying available curl.
+Anonymous network/protocol/server failures now fall back to curl on the same
+pinned Maven3.10.0 URL; bounded download retries/timeouts, partial-file removal,
+fatal certificate/auth/filesystem failures, optional checksum/extraction and
+credentialed Java branch are preserved. Runner exposes finite transport failure
+codes only; raw bootstrap logs/URLs/credentials remain private. No test/job
+timeouts, mandatory assertions, CI protections or application behavior changed.
+
+Actual verification: offline wrapper failover regression RED on original;
+13/13 focused tests and209/209 full CI privacy/report guards PASS in isolated
+Linux (`python -B -m unittest discover -s scripts/ci -p 'test_*.py' -v`),0skip.
+Fresh-home Linux/JDK21 smoke forced wget network failure and used real curl to
+download/install the pinned distribution; actual Maven3.10.0 --version PASS.
+Underlying hosted DNS/TLS/HTTP subtype was unavailable in old logs; correction
+closes the failover gap, not every possible network outage. Required hosted CI
+must PASS on the corrected revision before merge/acceptance.
