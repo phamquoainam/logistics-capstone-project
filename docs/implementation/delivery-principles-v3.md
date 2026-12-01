@@ -1,5 +1,13 @@
 # Delivery principles V3 — phương pháp Owner đã chốt
 
+> **Student workflow transition 01/12/2026:** Sau khi điều kiện kích hoạt trong
+> [Student Lean Workflow](v1-team/ArgoPost_V1_Student_Lean_Workflow.md) đạt,
+> các yêu cầu packet/Owner/developer-review approval mang tính thủ tục ở đây
+> theo workflow mới; không bắt approval riêng cho routine domain development/test.
+> Các ràng buộc nghiệp vụ, kiến trúc, runtime security và actual tests vẫn giữ.
+> Các câu về authorization/docs-only ngày 27/10 dưới đây mô tả phạm vi lịch sử
+> của lần rebuild đó, không phải lệnh cấm triển khai mọi task được giao sau này.
+
 **Spec-first → Spec-by-Spec → Full-stack End-to-end Delivery → Full Spec Acceptance.**
 
 Owner authorization2026-10-27 cho docs rebuild/canonical promotion, không production implementation. Vertical slices chỉ là decomposition nội bộ trong một spec/gói contract phụ thuộc, không methodology thay thế hoặc lý do tuyên bố partial feature thành complete. Phát triển feature trong backend/web hiện hữu, không repo theo role/module.

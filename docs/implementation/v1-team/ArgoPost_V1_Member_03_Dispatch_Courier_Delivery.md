@@ -1,5 +1,12 @@
 # ARGOPOST V1 — TRIẾT — Dispatch & Courier Delivery
 
+> **Workflow transition:** [Student Lean Workflow](ArgoPost_V1_Student_Lean_Workflow.md)
+> thay các thủ tục L1/L2/L3, writer/reviewer/approval packages, G7 và chữ ký nhóm
+> trong file này và playbooks liên quan **sau khi mục 1 của amendment có hiệu lực**.
+> Khi đó dùng năm trạng thái task và checklist kỹ thuật thống nhất; giữ substantive
+> G0–G6, toàn bộ Task IDs/functional ownership và runtime security/SoD. Các thủ tục
+> cũ bên dưới được supersede, không xóa hoặc giả lịch sử approval/evidence.
+
 > **V1.6 — Tri-Co-Owner governance, full-stack acceptance & rescheduled execution.** Work assignment độc lập cho Codex của Triết. Đọc toàn bộ file trước khi lập kế hoạch hoặc sửa source. Không dùng file của thành viên khác để tự nhận thêm quyền.
 
 ---

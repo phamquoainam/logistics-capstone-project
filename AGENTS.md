@@ -31,6 +31,18 @@ Nếu mâu thuẫn, **dừng và nêu xung đột**, không sửa nghĩa báo c�
 - Kích thước thay đổi phải nhỏ và kiểm chứng được. Nếu còn `BLOCKING`, ưu tiên foundation và spike.
 
 
+## Student project workflow — one-time transition, 2026-12-01
+
+Đọc [Student Lean Workflow](docs/implementation/v1-team/ArgoPost_V1_Student_Lean_Workflow.md).
+Đây là amendment đề xuất, chỉ có hiệu lực theo điều kiện xác nhận chung và merge
+tại mục 1; không tự coi branch này là policy đã được kích hoạt. Sau khi có hiệu
+lực, workflow đó thay các gate hành chính cũ về L1/L2/L3, reviewer/writer assignment,
+approval packages và G7/ba chữ ký trong development/test. Công việc kỹ thuật thông
+thường trong domain không cần từng approval riêng. Giữ nguyên Task IDs, ownership,
+required CI, runtime auth/SoD/ACL/privacy, DB/transaction invariants và quy tắc bảo
+toàn source/evidence. Contract/business/trust chưa rõ vẫn cần giải quyết; workflow
+không tự cho phép production, real credentials hoặc thay đổi dữ liệu thật.
+
 ## Canonical V3 — latest Owner direction, 2026-10-27
 
 Đọc [delivery principles](docs/implementation/delivery-principles-v3.md), [index](specs/INDEX.md), [account-first decision](docs/decisions/customer-account-merchant-admission.md) và [portal coverage](docs/portal/group-ab-coverage.md). Phương pháp hiện hành: Spec-first → Spec-by-Spec → Full-stack End-to-end Delivery → Full Spec Acceptance; vertical slice chỉ decomposition nội bộ, không partial feature acceptance.

@@ -3251,3 +3251,57 @@ producer6c364be8manifest bindings, notnewNamrun/producerPDFdownload. Existing
 Ordersreaderreused; SPM/TRH/NER remainproposed/D02-D05blocked. No fabricated
 Networkevents/Hubarrival/consumerimplementation. S1PARTIAL,G7PARTIAL,S2/S3
 BLOCKED_APPROVAL. [Actual execution report](../implementation/v1-team/ArgoPost_V1_Emergency_S1_S3_Nam_2026-11-30.md).
+
+### Student development workflow transition - 2026-12-01
+
+One proposed [Student Lean Workflow](../implementation/v1-team/ArgoPost_V1_Student_Lean_Workflow.md)
+replaces administrative per-task approval/reviewer/writer/G7 chains only after
+one valid joint confirmation and normal merge. Canonical Task IDs, domain split,
+runtime security/SoD, DB invariants, required CI and genuine E2E acceptance remain.
+No runtime, policy activation, signature, completed task or repository setting
+change is claimed by this docs-only proposal. Existing Team Calendar is the one
+progress board; historical PASS/FAIL/signoffs remain intact.
+
+### CI Maven bootstrap recovery - 2026-12-01
+
+PR66 c925 PG18 attempts1/2 failed WRAPPER_VERSION/DOWNLOAD_FAILED before Backend
+tests. The POSIX wrapper stopped at failed wget without trying available curl.
+Anonymous network/protocol/server failures now fall back to curl on the same
+pinned Maven3.10.0 URL; bounded download retries/timeouts, partial-file removal,
+fatal certificate/auth/filesystem failures, optional checksum/extraction and
+credentialed Java branch are preserved. Runner exposes finite transport failure
+codes only; raw bootstrap logs/URLs/credentials remain private. No test/job
+timeouts, mandatory assertions, CI protections or application behavior changed.
+
+Actual verification: offline wrapper failover regression RED on original;
+13/13 focused tests and209/209 full CI privacy/report guards PASS in isolated
+Linux (`python -B -m unittest discover -s scripts/ci -p 'test_*.py' -v`),0skip.
+Fresh-home Linux/JDK21 smoke forced wget network failure and used real curl to
+download/install the pinned distribution; actual Maven3.10.0 --version PASS.
+Underlying hosted DNS/TLS/HTTP subtype was unavailable in old logs; correction
+closes the failover gap, not every possible network outage. Required hosted CI
+must PASS on the corrected revision before merge/acceptance.
+
+### CI report-guard prerequisite and PG18 budget - 2026-12-01
+
+Source9f74108 PG18job142415221287 reached the45minute job deadline after bootstrap
+verified and actual Customer20/20PASS/CLEANUP. Artifact15455899946 digest27df5877
+contains only that partial receipt, no full summary/tests.xml. Finite classifiers
+observed no failure cases; tail-truncated progress had no known markers, so no
+last-suite/culprit or full-suite success is inferred. Historical cancellation stays.
+
+Identical profile-independent Python report/privacy guards consumed79s inside
+each matrix job. They now execute once in an Ubuntu24.04 prerequisite job.
+All three original required checks depend on it, always run and explicitly fail
+unless its result is success; failed/skipped/cancelled/missing guards cannot
+produce a skipped passing required check. Their names/limits, PG45m, complete
+Maven suite, UI/negative checks, artifact/privacy and cleanup remain unchanged.
+No branch protection/settings, application source or approved policy text changed.
+
+Four prerequisite regression tests include all dependency outcomes and required
+names/limits. Actual isolated Linux full guard command:
+`python -B -m unittest discover -s scripts/ci -p 'test_*.py' -v`:
+213/213PASS,0skip,54.363s. Original matrix steps except the relocated guards are
+byte-identical. This removes duplicate work and isolates its budget; it does not
+speed up Maven or prove the complete timeout cause resolved. Exact-source hosted
+required CI must still PASS before merge and workflow activation.

@@ -29,6 +29,7 @@ else
   if ! python3 - "$bootstrap_log" "$bootstrap_rc" 2>/dev/null <<'BOOTSTRAP_DIAGNOSTIC'
 import os, re, sys
 category = 'UNKNOWN'
+downloads = set()
 try:
     with open(sys.argv[1], 'rb') as source:
         captured = source.read(65537)
@@ -48,6 +49,9 @@ try:
                    if any(re.fullmatch(pattern, line) for pattern in patterns for line in lines)}
         if len(matches) == 1:
             category = matches.pop()
+        downloads = {match.groups() for line in lines
+                     if (match := re.fullmatch(r'MVNW_DOWNLOAD_FAILURE client=(WGET|CURL) exit_code=([1-9][0-9]{0,2})', line))
+                     and int(match.group(2)) <= 255}
 except (OSError, ValueError):
     pass
 runner_os = os.environ.get('RUNNER_OS', 'UNKNOWN')
@@ -56,6 +60,20 @@ runner_os = runner_os if runner_os in {'Linux', 'Windows', 'macOS'} else 'UNKNOW
 runner_arch = runner_arch if runner_arch in {'X64', 'X86', 'ARM', 'ARM64'} else 'UNKNOWN'
 print('MAVEN_BOOTSTRAP_DIAGNOSTIC stage=WRAPPER_VERSION exit_code=' + str(int(sys.argv[2]))
       + ' category=' + category + ' runner_os=' + runner_os + ' runner_arch=' + runner_arch)
+# Fixed labels/numbers only; no raw client messages, endpoints or credentials.
+if category == 'DOWNLOAD_FAILED' and 0 < len(downloads) <= 2 and len({v[0] for v in downloads}) == len(downloads):
+    kinds = {
+        'WGET': {2: 'ARGUMENT_FAILED', 3: 'FILESYSTEM_FAILED', 4: 'NETWORK_FAILURE',
+                 5: 'TLS_VALIDATION_FAILED', 6: 'AUTHENTICATION_FAILED',
+                 7: 'PROTOCOL_ERROR', 8: 'SERVER_RESPONSE_ERROR'},
+        'CURL': {3: 'ARGUMENT_FAILED', 5: 'PROXY_RESOLUTION_FAILED', 6: 'DNS_FAILED',
+                 7: 'CONNECT_FAILED', 22: 'HTTP_ERROR', 23: 'FILESYSTEM_FAILED',
+                 28: 'TRANSFER_TIMEOUT', 35: 'TLS_HANDSHAKE_FAILED',
+                 47: 'REDIRECT_LIMIT', 51: 'TLS_VALIDATION_FAILED', 60: 'TLS_VALIDATION_FAILED'},
+    }
+    for client, code in sorted(downloads):
+        print('MAVEN_DOWNLOAD_DIAGNOSTIC client=' + client + ' exit_code=' + code
+              + ' category=' + kinds[client].get(int(code), 'OTHER_FAILURE'))
 BOOTSTRAP_DIAGNOSTIC
   then
     printf 'MAVEN_BOOTSTRAP_DIAGNOSTIC stage=WRAPPER_VERSION exit_code=%s category=UNKNOWN runner_os=UNKNOWN runner_arch=UNKNOWN\n' "$bootstrap_rc"
