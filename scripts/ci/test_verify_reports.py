@@ -629,7 +629,7 @@ class ReportGuardTests(unittest.TestCase):
                     ET.SubElement(suite, 'properties', password=marker)
                     self.save(suite)
                     self.seed_rejection(mode, missing=case.attrib['name'])
-                    self.assertEqual({'summary.json', 'tests.xml'}, {p.name for p in self.output.iterdir()})
+                    self.assertEqual({'summary.json', 'tests.xml', 'performance.json'}, {p.name for p in self.output.iterdir()})
                     for artifact in self.output.iterdir():
                         self.assertNotIn(marker, artifact.read_text(encoding='utf-8'))
 
@@ -829,7 +829,7 @@ class IdentityMigrationInventoryTests(unittest.TestCase):
                     ET.SubElement(suite, 'properties', password=marker)
                     self.save(suite)
                     self.assert_rejected(missing=method)
-                    self.assertEqual({'summary.json', 'tests.xml'}, {p.name for p in self.output.iterdir()})
+                    self.assertEqual({'summary.json', 'tests.xml', 'performance.json'}, {p.name for p in self.output.iterdir()})
                     for artifact in self.output.iterdir():
                         self.assertNotIn(marker, artifact.read_text(encoding='utf-8'))
 
