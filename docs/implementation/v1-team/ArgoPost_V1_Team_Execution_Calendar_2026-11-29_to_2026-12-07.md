@@ -1,12 +1,12 @@
 # ARGOPOST V1 — LỊCH ĐIỀU PHỐI CHUNG 29/11–07/12/2026
 
 > **Workflow transition:** Sau activation tại mục 1 của
-> [Student Lean Workflow](ArgoPost_V1_Student_Lean_Workflow.md), file này là bảng
-> tiến độ duy nhất; dùng TODO/IN_PROGRESS/TESTING/DONE/BLOCKED. Các yêu cầu thủ tục
+> [Student Lean Workflow](ArgoPost_V1_Student_Lean_Workflow.md), sau merge Task Directory integration, [docs/tasks/README](../../tasks/README.md)
+> là nguồn tiến độ duy nhất. File này chỉ giữ snapshot lịch sử và forecast, không cập nhật song song. Các yêu cầu thủ tục
 > về writer/reviewer/approval/G7/chữ ký ở phần lịch/playbook cũ được supersede.
 > Giữ Task IDs, functional scope, forecast và mọi tiêu chí kỹ thuật/nghiệp vụ.
 
-## Tiến độ thực tế — 01/12/2026
+## Snapshot lịch sử — 01/12/2026 trước Task Directory integration
 
 Không tự công nhận activation hoặc DONE từ bảng này. Các evidence cũ vẫn giữ ở
 PR/CI/checkpoint lịch sử; không tạo thêm progress/approval package.
@@ -24,7 +24,7 @@ Hai targeted Customer investigations dd8a8e7b/f9ea525e FAIL trước Station (Fa
 25s, OrgSupport existing45s); không chứng minh causal Station defect. Reporting
 evidence3b05c18 không phải runtime SHA. Chưa có S2/S3 full acceptance mới.
 
-Phần dưới giữ lịch/nhận định ban đầu để truy xuất, không thay actual status ở trên.
+Toàn bộ snapshot/lịch dưới đây giữ để truy xuất lịch sử; trạng thái hiện tại xem Task Directory.
 
 > **Version:** `TEAM-CALENDAR-v1.6 — 29NOV–07DEC-2026` · ngày lập 29/11/2026.  
 > **Active timeline:** 29/11–07/12 (9 ngày lịch; Việt Nam; **không đặt giờ cố định**).  

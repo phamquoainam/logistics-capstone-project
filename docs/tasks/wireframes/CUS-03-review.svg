@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 650" role="img"><title>CUS-03 Quote review</title><rect width="100%" height="100%" fill="#f5f7fa"/>
+<rect x="14" y="14" width="1092" height="622" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<rect x="14" y="14" width="182" height="622" rx="5" fill="#edf1f5" stroke="#d4dbe2"/>
+<text x="30" y="48" font-family="Arial,sans-serif" font-size="22" font-weight="700" fill="#23364b">ArgoPost</text>
+<text x="30" y="84" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#526176">Customer</text>
+<text x="34" y="112" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Tổng quan</text>
+<text x="34" y="152" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Tạo đơn</text>
+<text x="34" y="192" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Đơn hàng</text>
+<text x="34" y="232" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Theo dõi</text>
+<text x="34" y="272" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Tài khoản</text>
+<text x="220" y="44" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#526176">Customer / Tạo đơn / Xác nhận</text>
+<text x="220" y="84" font-family="Arial,sans-serif" font-size="25" font-weight="700" fill="#23364b">Xác nhận đơn gửi hàng</text>
+<rect x="220" y="112" width="550" height="380" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="240" y="142" font-family="Arial,sans-serif" font-size="17" font-weight="700" fill="#23364b">Kiểm tra thông tin gửi hàng</text>
+<text x="240" y="180" font-family="Arial,sans-serif" font-size="14" font-weight="700" fill="#23364b">Người gửi / người nhận</text>
+<text x="240" y="208" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Thông tin đã nhập — xem và chỉnh sửa</text>
+<text x="240" y="245" font-family="Arial,sans-serif" font-size="14" font-weight="700" fill="#23364b">Danh sách kiện</text>
+<rect x="240" y="262" width="510" height="136" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<rect x="240" y="262" width="510" height="44" rx="0" fill="#e9edf2" stroke="#d4dbe2"/>
+<text x="252" y="290" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#23364b">Mã tạm</text>
+<text x="422.0" y="290" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#23364b">Khối lượng</text>
+<text x="592.0" y="290" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#23364b">Kích thước</text>
+<path d="M240 306 H750" stroke="#e1e6ec"/>
+<text x="252" y="334" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Kiện 1</text>
+<text x="422.0" y="334" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Theo input</text>
+<text x="592.0" y="334" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Theo input</text>
+<path d="M240 352 H750" stroke="#e1e6ec"/>
+<text x="252" y="380" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Kiện 2</text>
+<text x="422.0" y="380" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Theo input</text>
+<text x="592.0" y="380" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Theo input</text>
+<text x="240" y="428" font-family="Arial,sans-serif" font-size="14" font-weight="400" fill="#23364b">Drop-off · Station theo báo giá</text>
+<rect x="788" y="112" width="288" height="380" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="804" y="144" font-family="Arial,sans-serif" font-size="17" font-weight="700" fill="#23364b">Báo giá</text>
+<text x="804" y="188" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Cước / phụ phí theo API</text>
+<text x="804" y="227" font-family="Arial,sans-serif" font-size="14" font-weight="700" fill="#23364b">Tổng tiền và currency</text>
+<text x="804" y="264" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Hạn báo giá từ server</text>
+<text x="804" y="306" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Nghĩa vụ thanh toán</text>
+<rect x="804" y="380" width="256" height="38" rx="5" fill="#2259ad" stroke="#2259ad"/>
+<text x="817" y="404" font-family="Arial,sans-serif" font-size="14" font-weight="700" fill="#fff">Xác nhận tạo đơn</text>
+<rect x="220" y="516" width="166" height="38" rx="5" fill="#fff" stroke="#bac6d2"/>
+<text x="233" y="540" font-family="Arial,sans-serif" font-size="14" font-weight="700" fill="#2259ad">Quay lại sửa</text>
+<text x="220" y="606" font-family="Arial,sans-serif" font-size="12" font-weight="400" fill="#526176">Wireframe • chỉ hiển thị giá hợp lệ; báo giá hết hạn yêu cầu tính lại.</text>
+</svg>

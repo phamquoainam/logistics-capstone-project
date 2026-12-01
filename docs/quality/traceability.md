@@ -3337,3 +3337,17 @@ Compose PASS is claimed for this new revision before hosted results exist.
 Required inventory equality with08aa: architecture23, H2854, PostgreSQL1449,
 foundation5. Caching/sharding/fixture reuse remain deferred until measurement and
 isolation evidence support them. CI_OPTIMIZATION=PARTIAL/TESTING, not DONE.
+
+### 2026-12-01 — Task Directory and Milestone-first integration
+
+Owner-directed documentation integration: [Task Directory](../tasks/README.md)
+is the single task/increment/E2E progress source after normal merge; the former
+Team Calendar remains historical. [Mapping](../tasks/TASK-MAPPING.md) preserves
+100 legacy S1–S8 IDs and existing functional ownership.48 full-stack task specs,
+50 unchanged SVG wireframes and57 unchanged Milestone acceptance cases are retained;
+M0–M6 ordering does not replace canonical specs or reduce four-journey S8 acceptance.
+Lean PR66 is effective; no reviewer/writer/L1/L2/L3/G7 administrative gate is recreated.
+Only scoped DEV-01.a reuses complete Compose/CI evidence as DONE; broader parents
+and business journeys remain unaccepted until their actual DoD. Source/runtime,
+schema/ACL/security, mandatory CI and accepted provider/business policy are unchanged.
+Current integration evidence and exact-revision required CI are recorded in its PR.

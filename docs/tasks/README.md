@@ -1,0 +1,409 @@
+# Danh mục chi tiết công việc — E-Logistics Management Platform
+
+> **Milestone-first Development — nguồn tiến độ chung sau merge tích hợp vào develop**, theo chỉ thị Owner01/12/2026 và [Lean Workflow](../implementation/v1-team/ArgoPost_V1_Student_Lean_Workflow.md) đã active từ [PR66](https://github.com/phamquoainam/logistics-capstone-project/pull/66). Task, increment và E2E evidence chỉ quản lý tại README này; calendar/checkpoint cũ giữ lịch sử. Không có vòng reviewer/writer/L1/L2/L3/G7 mới.
+>
+> Task Pack tham chiếu Business Operations & Role Handbook; logical API/wireframe không tự promote Proposed Business Baseline thành accepted business/security contract. Đã bind source/canonical specs tại mục7 của48task, giữ ownership có hiệu lực và required CI.
+
+**Tổng:** 48 task · P0 27 · P1 17 · P2 4.
+
+## Quy ước quản lý
+
+- P0: MVP — đăng ký, Personal/Business Drop-off, Station → Hub/Station đích → Courier → Delivered (không COD), tracking và nghĩa vụ cước cơ bản.
+- P1: mở rộng luồng chính — pickup, COD, nộp quỹ, đối soát/settlement, billing, giao thất bại/hoàn, Merchant staff/import, support/claims.
+- P2: nâng cao — partner, walk-in, enterprise, risk/report, offline/reliability; chỉ làm sau core hoặc khi còn thời gian. Không đồng nghĩa toàn bộ handbook đã được nghiệm thu ở P0.
+- Điểm 3/5 là ước lượng độ phức tạp tương đối, không phải giờ/ngày. Sau audit source hãy chia task lớn thành subtask khi cần, vẫn giữ ID gốc.
+- Năm trạng thái `[ ] TODO`, `IN_PROGRESS`, `TESTING`, `[x] DONE`, `BLOCKED` phản ánh assessment thực tế theo [Workflow](WORKFLOW.md#state-driven-execution), không phải chuỗi bước bắt buộc. Cho phép TODO → TESTING/DONE khi đủ evidence; TESTING chỉ khi implementation đúng scope đã sẵn sàng. Chỉ sửa trạng thái tại README này; file task chứa checklist tiêu chí, không tạo bảng status thứ hai.
+- Mỗi task một owner; người khác có thể hỗ trợ cùng task hoặc subtask/branch riêng đã phối hợp, không cùng sửa file shared tùy tiện.
+- Assessment trước khi tạo branch; chỉ mở/tái sử dụng `feature/<task-id-lowercase>` khi còn work cần thực hiện. DONE với evidence còn hợp lệ không cần branch/implementation/rerun mới. PR, required CI, merge hợp lệ, test tích hợp rồi tick DONE. Không cần reviewer assignment riêng khi chính sách repo cho phép.
+- Tối đa 1–2 task đang làm/người. Ưu tiên task ready giải phóng dependency cho Milestone chưa DONE sớm nhất; không đợi toàn nhóm nếu task độc lập sẵn sàng.
+- Baseline assessment `bbfce11a41056a80d144f6b9915bb037b7fb8f1f`: map đủ100legacy IDs và48task; reuse source/evidence đã kiểm chứng. TODO còn implementation trong scope, không phải lệnh viết lại toàn feature; thiếu acceptance khi implementation sẵn sàng thì TESTING. Ba parent DEV-01, OPS-03, CUS-03 đang đối chiếu nghiệm thu giữ TESTING; CUS-05 parent còn gap implementation .c–.f nên TODO, không suy từ .a/.b đã có. Chỉ DEV-01.a được ghi DONE theo scoped Compose/CI evidence, chưa parent nào DONE. Xem [mapping](TASK-MAPPING.md) và [Brownfield assessment](WORKFLOW.md#brownfield-assessment).
+- Cấu hình branch protection, workflow cũ và ownership chỉ thay đổi bằng quyền/quyết định hợp lệ; không tự bypass. Giữ security runtime, business approvals (Merchant/Finance/Claims), dữ liệu và mandatory tests.
+
+## Hướng dẫn sử dụng
+
+- [WORKFLOW](WORKFLOW.md): quy trình Git, năm trạng thái và DoD.
+- [UX-UI-STANDARDS](UX-UI-STANDARDS.md): design system, wireframe, anti-AI-slop và visual acceptance.
+- [RUNTIME-TESTING](RUNTIME-TESTING.md): bắt buộc Docker Compose, browser/app, API và PostgreSQL; kiểm thử có trọng tâm.
+- [CONTRACTS](CONTRACTS.md): dependency ở cấp output/increment, không chờ parent DONE khi không cần.
+- [TASK-MAPPING](TASK-MAPPING.md): đối chiếu S1–S8 trước khi thực hiện.
+
+Mỗi task giữ đầy đủ wireframe, Full-stack requirements, control, logical API, DB invariant, test cases và DoD. Mục7 đã bind canonical specs/actual source cùng gap;50SVG cho48task (CUS-03 và OPS-06 có màn hình bổ sung). Finance thuộc Nam theo Member assignments hiện hành; Triết cung cấp Courier/POD/collection facts. Mọi trạng thái mới không thay historical PASS hoặc tự mở runtime quyền ghi Finance.
+
+## 1. Milestone Directory — ưu tiên thực thi
+
+M0–M4 = MVP Drop-off không COD; M5 = mở rộng nghiệp vụ; M6 = nâng cao và tích hợp cuối. Đây là thứ tự **ưu tiên nghiệm thu**, không phải waterfall. Bắt đầu task ở mốc sau nếu output phụ thuộc đã sẵn sàng; ưu tiên giải phóng đường găng của mốc chưa DONE sớm nhất. Không tạo một branch lớn cho cả M. Mỗi task/increment có PR nhỏ, owner rõ ràng; WIP 1–2/người. Mốc là kết quả chung, không phải tầng phê duyệt mới.
+
+| Mốc | Mục tiêu | Triết | Hoàng | Nam | Task cha phân bổ chính | E2E / evidence |
+|---|---|---|---|---|---:|---|
+| [M0](#m0) | Foundation | 2 | 5 | 4 | 11 | PENDING / có scoped DEV-01.a; thiếu Courier foundation/runtime và full acceptance |
+| [M1](#m1) | Booking & Station Intake | 0 | 1 | 4 | 5 | PENDING / [S1 SOURCE/TEST evidence](TASK-MAPPING.md), chưa đủ toàn bộ M1 criteria |
+| [M2](#m2) | Inventory, Sorting & Seal | 0 | 3 | 0 | 3 | PENDING / — |
+| [M3](#m3) | Transfer & Destination Receiving | 1 | 3 | 0 | 4 | PENDING / — |
+| [M4](#m4) | Delivery & Tracking | 3 | 0 | 1 | 4 | PENDING / — |
+| [M5](#m5) | Pickup, Returns, Finance, Merchant & Support | 3 | 2 | 12 | 17 | PENDING / — |
+| [M6](#m6) | Advanced & Final Integration | 1 | 2 | 1 | 4 | PENDING / — |
+| **Tổng** | | **10** | **16** | **22** | **48** | Full milestone acceptance chưa được suy ra từ scoped evidence |
+
+Số lượng là phân bổ **task cha duy nhất**, không phải số deliverable bắt buộc của mỗi mốc, không phải tiến độ thật. Ví dụ Nam có 0 task cha phân bổ M2 nhưng có CUS-05.c ở M2. Tiến độ task lấy từ bảng Task Directory bên dưới; tiến độ increment lấy từ bảng Increment; không ghi một bản sao status task vào bảng Milestone. Cột E2E chỉ ghi kết quả nghiệm thu tích hợp thực tế (PENDING/PASS/FAIL/BLOCKED + link evidence). Suy ra trạng thái Milestone khi đọc các deliverable bắt buộc: TODO nếu chưa bắt đầu; IN_PROGRESS nếu còn thực thi; TESTING nếu đủ implementation nhưng thiếu acceptance; BLOCKED nếu còn điều kiện bắt buộc không thể thực hiện; DONE khi mọi deliverable đúng phạm vi đạt DoD và E2E PASS trên develop tương thích. Không cộng % task thay cho % mốc. Nếu regression làm mất điều kiện PASS, cập nhật kết quả hiện hành và mở lại task liên quan, giữ lịch sử.
+
+### Quy tắc nghiệm thu chung áp dụng cho tất cả M
+
+- Đọc đặc tả từng task, [WORKFLOW](WORKFLOW.md), [UX/UI](UX-UI-STANDARDS.md), [Runtime](RUNTIME-TESTING.md), [Contracts](CONTRACTS.md). Các mục dưới đây là kịch bản tích hợp bổ sung, không thay thế test riêng của 48 task, canonical specs hay mandatory CI. Task cha DONE chỉ khi đủ toàn scope; increment bàn giao có DoD theo scope của nó và không thay full acceptance. Phân bổ M và tiêu chí là đề xuất cần đối chiếu policy/source; không tự đổi business rules.
+- **Precondition**: dùng actual develop SHA đã merge hợp lệ; xác minh required CI của revision/tree theo chính sách, môi trường Compose cô lập từng member, config/profile/URL/test roles thực tế, migration và readiness. Chạy `docker compose config --quiet`, `docker compose up -d`, `docker compose ps`; rebuild đúng service khi cần, không dùng image cũ hoặc xóa volume để ép PASS. Không chạy production; không lưu password/token/PII thật. Ghi rõ revision thực chạy, không chỉ HEAD worktree.
+- **Dữ liệu**: tạo cohort test qua UI/API được phép (Personal và Business, ưu tiên ít nhất 2 Parcel/Shipment nếu pilot hỗ trợ), mã định danh riêng; có account/organization/facility/assignment đối chứng, Station A và đích B hoạt động, route/tariff hợp lệ. Có thể seed cấu hình/tài khoản test hợp lệ, không seed trạng thái kết thúc cần chứng minh. Mỗi scenario dùng cohort riêng hoặc nối upstream thật; không giả producer, custody, tracking, POD, ledger. Fixture chỉ cho scoped test, không dùng làm bằng chứng E2E.
+- **UX/UI**: thao tác thật trên browser (Playwright hoặc manual có evidence) và emulator/thiết bị test nếu liên quan. Đúng menu, role, scope, wireframe tham khảo, Design System; giao diện phục vụ tác vụ, không AI slop/KPI giả, không cột/filter chưa có nguồn; kiểm loading/empty/error/success/forbidden, validation, keyboard/focus và responsive phù hợp. Lỗi có hướng xử lý, không mất dữ liệu form vô lý; kiểm reload/back/submit lặp. Backend-only dùng consumer/API/DB thật, không tạo UI giả.
+- **Backend & PostgreSQL**: thu API method/path/status/correlation ID và business outcome; kiểm role/scope ở server, transition, idempotency, concurrency/rollback khi áp dụng. Dùng SELECT read-only theo ID trước/sau; kiểm exact set, record counts, FK/unique/invariants, actor/time/version, event history, ledger và dữ liệu tồn tại sau reload. Fresh + upgrade nếu migration thay đổi. Không coi HTTP 200 hoặc container Running là PASS. Race/rollback có thể dùng PG integration tests thay vì cố gây lỗi bằng UI.
+- **Evidence tối thiểu**: một link PR/test run hoặc report hiện có cho từng mốc, gồm SHA + CI, Compose commands/readiness, URL/menu/actor/scope/device, cohort IDs đã che thông tin nhạy cảm, từng case ID expected/actual/PASS/FAIL/SKIP/N/A, screenshot UI thật nếu áp dụng, API/PG read-back và regression result. Không bắt buộc thêm nhiều file/chữ ký. Không đánh dấu PASS nếu thiếu runtime hoặc dependency; N/A chỉ khi tiêu chí thật sự không áp dụng theo contract, có lý do, không dùng để bỏ chức năng bắt buộc. Chạy targeted test trong dev, required CI và regression theo phạm vi mốc/policy; không lặp full suite vô căn cứ.
+
+<a id="m0"></a>
+### M0 — Shared Foundation (P0)
+
+**Mục tiêu:** hệ thống khởi động được, có danh tính và phạm vi quyền, mạng lưới/giá thật, các service nền tảng có thể được consumer sử dụng. Không đợi Booking hoặc Delivery để nghiệm thu output nền tảng.
+
+| Owner | Task cha phân bổ M0 | Deliverable bắt buộc tại M0 | Phần hoàn tất ở mốc sau |
+|---|---|---|---|
+| Triết | CUR-01, CUR-02 | CUR-01, CUR-02.a | CUR-02.b: M3/M4 |
+| Hoàng | DEV-01, IAM-01, IAM-02, OPS-01, OPS-02 | DEV-01.a, IAM-01.a, IAM-02, OPS-01, OPS-02.a | DEV-01.b: kiểm consumer hiện có, mở rộng theo M1–M4; IAM-01.b và OPS-02.b: M1 |
+| Nam | CUS-01, PRC-01, PRC-02, FIN-01 | CUS-01, PRC-01.a, PRC-02.a, FIN-01.a | PRC-01.b, PRC-02.b, FIN-01.b: M1 |
+
+**Thứ tự:** DEV-01.a → IAM-01.a → IAM-02/OPS-01/CUS-01; OPS-01 + IAM-02 → PRC-01.a → PRC-02.a. FIN-01.a và OPS-02.a độc lập khi foundation đủ; CUR-01 → CUR-02.a. Đây là handoff output, không chờ full parent.
+
+| Case | Thao tác thật / precondition | Expected UI, backend và DB |
+|---|---|---|
+| M0-01 | Chạy Compose fresh test và upgrade từ baseline nếu có migration; mở portal đã triển khai | Service readiness, DB kết nối, schema đúng revision; seed lặp không duplicate; không lỗi migration; actual URL vào được |
+| M0-02 | Public → đăng ký Personal → xác minh → login → logout; thử credential sai/token hết hạn | Account/session đúng policy; không tạo Staff/Merchant Owner từ Public; form lỗi rõ; revoke/expired token không dùng được |
+| M0-03 | Admin cấp staff có role/site, kích hoạt và đăng nhập Internal Web/Mobile; thử account sai scope và thu hồi grant | Portal/menu đúng quyền; API chặn sai audience/site/revoked session; audit grant/revoke; không tự cấp role |
+| M0-04 | Admin cấu hình Station/Hub, coverage/route active; Public tìm bưu cục và thử địa chỉ ngoài vùng | Dữ liệu canonical có FK/phạm vi; chỉ tuyến hợp lệ dùng được, inactive bị loại/chặn; không lộ PII |
+| M0-05 | Pricing tạo/publish tariff theo quyền, Customer/Public lấy quote hợp lệ và quote ngoài vùng/hết TTL | Giá tính từ version đã publish, breakdown đúng quy tắc, quote/TTL theo contract; không sửa tariff cũ lặng lẽ; không coi estimate là booking |
+| M0-06 | Chạy service/integration test FIN-01.a, OPS-02.a trên PG test; thử duplicate, unauthorized, rollback | Obligation contract có thể dùng, không ghi tiền giả; đúng invariant một current holder/parcel, transaction atomic, chống replay/race; scoped evidence, không claim booking/custody E2E |
+| M0-07 | Courier login trên emulator, scanner/evidence test với mẫu barcode test hợp lệ và invalid | Mobile shell đúng quyền; scan/permission/upload errors rõ; evidence được bảo vệ; chưa nhận assignment/custody giả |
+
+**Điểm kết thúc:** foundation outputs đã tích hợp, consumer contract tests PASS, UI nền tảng chạy thật; không tick FIN-01, OPS-02, CUR-02 hoặc parent khác nếu phần sau còn thiếu. DEV-01.b chỉ yêu cầu các consumer đã có ở scope, không ép toàn hệ thống sẵn sàng tại M0. E2E foundation không phải E2E vận chuyển.
+
+<a id="m1"></a>
+### M1 — Booking & Station Acceptance (P0)
+
+**Mục tiêu:** Personal và Business Drop-off thực tế: account/merchant hợp lệ → quote → booking → nhãn → quầy Station scan đủ kiện → receipt và tracking AT_STATION.
+
+| Owner | Task cha phân bổ M1 | Deliverable bắt buộc |
+|---|---|---|
+| Nam | MER-01, MER-02, CUS-03, CUS-04 | MER-01, MER-02.a/b, CUS-03.a/b, CUS-04.a/b; PRC-01.b, PRC-02.b, FIN-01.b, CUS-05.a/b từ task cha khác |
+| Hoàng | OPS-03 | OPS-03, OPS-02.b, IAM-01.b (Staff/Merchant contexts) |
+| Triết | — | Không có deliverable S1 riêng; chuẩn bị Courier foundation trong ownership, không ghi Finance |
+
+**Thứ tự:** MER-02.a trước Business Booking; FIN-01.a/PRC-02.a trước CUS-03; CUS-04.a trước OPS-03; consumer read-back không chặn producer. Nếu CUS-03.a đã sẵn sàng có thể nghiệm thu Personal trước; full M1 cần cả hai.
+
+| Case | Thao tác thật | Expected UI, backend và DB |
+|---|---|---|
+| M1-01 | Customer gửi Merchant application; Business Admin review, yêu cầu bổ sung/resubmit, approve; thử rejected/pending/self-approve | Organization + owner membership atomic khi approve, hồ sơ/version/audit lưu đúng; activation không tự cấp shipping permission; grant/tariff theo policy; sai quyền bị chặn |
+| M1-02 | Personal tạo quote, nhập sender/recipient/parcel, chọn Drop-off/service/site, review/confirm | Form lỗi rõ, price snapshot đúng quote; Shipment + exact Parcel IDs + obligation theo policy; owner PERSONAL, không duplicate khi retry, không nhầm với Merchant |
+| M1-03 | Merchant operator hợp lệ làm tương tự với tổ chức/địa điểm được cấp; đổi context/đơn vị đối chứng | Owner BUSINESS đúng org/facility; giá hợp đồng hợp lệ; không leak chéo context, pending/suspended/không grant không book được |
+| M1-04 | Mở shipment detail, tải/in PDF label, dùng barcode thật để lookup trên Station | Mỗi kiện có identity/label đúng; barcode đọc được, không tráo parcel; API/DB khớp Shipment/Parcel/label; download đúng quyền |
+| M1-05 | Station clerk đúng site scan exact set (ít nhất 2 nếu pilot hỗ trợ), Accept và xem receipt | UI progress chính xác, chỉ accept khi đủ điều kiện; transaction ghi custody/receipt/audit/tracking đúng set, holder là Station, không duplicate event; Customer thấy AT_STATION |
+| M1-06 | Thử thiếu/thừa/duplicate barcode, sai origin/site/owner, revoked operator, stale/version, nghĩa vụ không hợp lệ; retry/race/late rollback | Không partial accept hoặc custody giả; replay đúng semantics; dữ liệu trước/sau chứng minh rollback/no double intake; không có receipt thành công sai |
+| M1-07 | Reload Customer/Merchant, Ops receipt history, Finance Charges; đối chiếu cùng IDs và thay đổi tariff sau booking | Tracking/receipt/fee snapshot nhất quán; UNPAID không thành PAID/revenue; giá booking không đổi; dữ liệu còn đúng sau reload |
+
+**Điểm kết thúc:** hai cohort Personal/Business có receipt Station và genuine custody/Tracking, UI thật + API/PG khớp. Không cần sorting, manifest, pickup hay COD để M1 DONE.
+
+<a id="m2"></a>
+### M2 — Inventory, Sorting & Manifest (P0)
+
+| Owner | Task cha phân bổ M2 | Deliverable bắt buộc |
+|---|---|---|
+| Hoàng | OPS-04, OPS-05, OPS-06 | Cả 3 task; genuine inventory → sorting → sealed manifest |
+| Nam | — | CUS-05.c: consume event theo visibility contract; nếu không public milestone, xác minh không hiển thị sai/không leak |
+| Triết | — | Không có deliverable riêng tại M2; có thể hỗ trợ hoặc làm CUR-06 foundation hợp lệ |
+
+**Precondition:** kiện M1 đã thực sự Accepted tại Station; route/site active, account Station/Sorting đúng scope. OPS-04 → OPS-05 → OPS-06; không đợi CUS-05 parent.
+
+| Case | Thao tác thật | Expected UI, backend và DB |
+|---|---|---|
+| M2-01 | Mở Station Inventory, tìm barcode, filter/site, mở detail; thử người khác site | Exact cohort đang được Station giữ, count/pagination đúng source; không PII dư, Inventory-first không có preparation/sort/manifest field chưa có nguồn |
+| M2-02 | Scan kiện trong Sorting, chọn/áp dụng route hợp lệ; kiểm quyết định và re-sort nếu policy cho phép | UI báo route/lỗi đúng; decision lưu route/policy version/actor/time; không đổi holder chỉ vì scan/sort |
+| M2-03 | Tạo Manifest Draft, chọn đích/tuyến, thêm/bỏ kiện đủ điều kiện, lưu và reload | Draft exact eligible set, đúng scope/version, không trùng allocation; UI bảng/form rõ, count khớp DB |
+| M2-04 | Seal manifest hợp lệ, mở detail và thử chỉnh sửa sau seal | SEALED immutable exact set, một seal event/actor/time theo contract; edit bị chặn; holder vẫn Station, không IN_TRANSIT |
+| M2-05 | Sai tuyến, foreign parcel/site, hold, duplicate allocation, stale version, simultaneous seal/allocation, forced rollback | Backend reject hoặc idempotent đúng contract; không double allocation, không partial seal, không custody/event giả |
+| M2-06 | Mở Customer Tracking và downstream transfer eligibility read contract | Chỉ genuine events được phép hiển thị, đúng thứ tự/visibility; sealed manifest/version/exact set sẵn sàng cho M3; không giả vận chuyển |
+
+**Điểm kết thúc:** sealed manifest thật từ M1, DB kiểm exact parcel set và holder, consumer có output hợp lệ; không yêu cầu transfer thực trước M3.
+
+<a id="m3"></a>
+### M3 — Transfer & Destination Receiving (P0)
+
+| Owner | Task cha phân bổ M3 | Deliverable bắt buộc |
+|---|---|---|
+| Hoàng | OPS-07, OPS-08, OPS-09 | OPS-07.a/b, OPS-08, OPS-09.a (eligibility) |
+| Triết | CUR-06 | CUR-06; CUR-02.b phần scan/proof line-haul |
+| Nam | — | CUS-05.d: transfer/hub tracking |
+
+**Thứ tự:** genuine seal M2 → OPS-07.a → CUR-06 / OPS-07.b phối hợp theo contract → OPS-08 → OPS-09.a. Chỉ proof thật hợp lệ mở bước custody, arrival không tự xác nhận receive. OPS-09.b chuyển M4.
+
+| Case | Thao tác thật | Expected UI, backend và DB |
+|---|---|---|
+| M3-01 | Ops chọn sealed manifest, lập trip/đích/driver được phép | Chỉ manifest đủ điều kiện được chọn; assignment, seal version và expected exact set lưu đúng; không cấp trùng trip |
+| M3-02 | Driver nhận trip trên Mobile, scan/đối chiếu seal/kiện, sender và driver xác nhận theo policy | Handover receipt/proof đúng actor/time, holder đổi atomically khi đủ điều kiện; IN_TRANSIT chỉ sau genuine proof; assignment không đồng nghĩa custody |
+| M3-03 | Driver cập nhật hành trình/arrival hợp lệ; Hub clerk mở expected inbound | Đúng trip/đích, trạng thái arrival không đồng nghĩa receive; thông tin tối thiểu, evidence bảo vệ theo scope |
+| M3-04 | Hub scan đủ exact set, xác nhận receive; xem Hub inventory | Transaction inbound receipt/audit, holder đích đúng cho từng parcel; không còn holder cũ đồng thời, manifest gốc được giữ |
+| M3-05 | Cohort sai lệch: thiếu/thừa/sai barcode, sai đích/actor, seal sai, duplicate/stale; thử confirm hoặc reconcile | Discrepancy case rõ, không nhận kiện chưa xác nhận; xử lý đúng policy, không tự xóa lịch sử; rollback/replay không tạo double custody |
+| M3-06 | Mở dispatch eligibility và Customer Tracking | Chỉ parcel thực nhận, đúng site/tuyến/hold, đủ điều kiện được xuất qua OPS-09.a; tracking transfer/arrival từ producer thật, không suy diễn DELIVERED; giá booking bất biến |
+
+**Điểm kết thúc:** custody chain Station → transport actor → Hub/Station đích được truy vết, đúng một holder hiện hành cho mỗi kiện, dispatch-ready thật. Nếu cần chặng Hub → Station khác theo route, lặp transfer/receive đúng policy trước dispatch; không dịch chuyển giả.
+
+<a id="m4"></a>
+### M4 — Delivery & Customer Tracking (P0, MVP)
+
+| Owner | Task cha phân bổ M4 | Deliverable bắt buộc |
+|---|---|---|
+| Triết | DSP-01, CUR-03, CUR-04 | Cả 3 task trong non-COD P0; CUR-02.b scan/evidence delivery |
+| Hoàng | — | OPS-09.b: actual release/handover; DEV-01.b kiểm consumer MVP còn lại |
+| Nam | CUS-05 | CUS-05.e/f và đủ toàn scope P0 của CUS-05 (a–f, .c theo visibility contract) |
+
+**Thứ tự:** OPS-09.a → DSP-01 → CUR-03 phối hợp OPS-09.b → CUR-04 → CUS-05.e/f. Không bắt DSP-01 chờ release. Không coi CUR-04 P0 là COD completion.
+
+| Case | Thao tác thật | Expected UI, backend và DB |
+|---|---|---|
+| M4-01 | Dispatcher mở Delivery Pool, phân công courier active đúng site, thử parcel held/không eligible | Danh sách eligible thật, assignment version/scope đúng; không double assignment, không nhận parcel sai site |
+| M4-02 | Courier xem task đúng assignment trên Mobile, scan nhận tải cùng Station release | Exact set, genuine handover, receipt/custody chuyển đúng; thiếu kiện/sai courier/revoked assignment bị chặn |
+| M4-03 | Courier bắt đầu tuyến, thực hiện giao non-COD, ghi POD theo policy và xác nhận | UI yêu cầu proof hợp lệ; delivery attempt/POD/event/holder và lifecycle đúng, chỉ DELIVERED khi đủ điều kiện; không tạo COD collection giả |
+| M4-04 | Thử thiếu proof, sai assignment/parcel, stale/retry/đồng thời submit | Reject/replay đúng contract, không tạo POD/attempt/terminal event trùng, không tự giao thay courier |
+| M4-05 | Mở Personal/Merchant Shipment Timeline, Public Tracking, thông báo | Genuine event theo thứ tự và visibility, status/read-back khớp DB; public không lộ địa chỉ/điện thoại/POD private; notification retry không tạo sai event |
+| M4-06 | Chạy xuyên suốt M1 → M2 → M3 → M4 trên develop với Personal và Business non-COD mới; kiểm reload và regression | Toàn chain booking/parcel/label/receipt/custody/manifest/trip/assignment/POD/tracking khớp IDs, không fake upstream, không mất/nhân đôi kiện; các portal/app liên quan hoạt động |
+
+**Điểm kết thúc:** MVP có thể demo trọn luồng Drop-off non-COD; mọi deliverable P0 bắt buộc và read-back đã đạt, full scope từng P0 task được đối chiếu trước khi ghi 27/27. Nếu task còn phần ngoài mốc chưa đạt thì không tick parent. M0–M4 acceptance không đồng nghĩa đã có Pickup, COD, Returns hay toàn platform.
+
+<a id="m5"></a>
+### M5 — Extended Business Operations (P1)
+
+17 task cha. Chia thành bốn nhóm nghiệm thu nhỏ dưới đây để chạy song song theo dependency, không tạo task ID mới. M5 DONE khi cả bốn nhóm đạt toàn phạm vi bắt buộc và regression MVP PASS. CUS-07 có thể dùng tracking increment phù hợp; SUP-02.a không chờ toàn Finance DONE; không tự bịa deadline/limit/fee/compensation policy.
+
+| Nhóm | Triết | Hoàng | Nam | Tổng |
+|---|---|---|---|---:|
+| M5.1 Pickup | DSP-02, CUR-05 | OPS-10 | CUS-06 | 4 |
+| M5.2 Failed / Return | CUR-07 | OPS-11 | CUS-07 | 3 |
+| M5.3 COD / Finance | Courier collection/POD facts qua contract | — | FIN-02, FIN-03, FIN-04, FIN-05, FIN-06 | 5 |
+| M5.4 Merchant / Support | — | — | CUS-02, MER-03, MER-04, SUP-01, SUP-02 | 5 |
+
+**M5.1 — Pickup** (CUS-06 → DSP-02 → CUR-05 → OPS-10; phối hợp handoff không chờ consumer full DONE)
+
+| Case | Thao tác thật | Expected UI, backend và DB |
+|---|---|---|
+| M5.1-01 | Customer/Merchant tạo pickup request, warehouse chuẩn bị và scan đúng kiện, chọn địa điểm/time window theo policy | Request liên kết booking/parcel/owner; không tự ghi carrier accepted; lỗi ngoài coverage/time window rõ |
+| M5.1-02 | Dispatcher assign pickup, Courier nhận task, scan/pickup proof; thử sai assignment hoặc thiếu kiện | Assignment đúng phạm vi, pickup receipt/custody chỉ khi đủ proof; thất bại có reason, không chuyển holder giả |
+| M5.1-03 | Courier về Station, clerk đối chiếu và nhận; thử thiếu/thừa/duplicate/wrong site | Exact set, receipt và custody chuyển atomically; discrepancy được xử lý đúng; tracking cập nhật từ fact thật; có thể tiếp tục M2 |
+
+**M5.2 — Failed Delivery, Reattempt & Return** (CUR-07/CUS-07/OPS-11 phối hợp trên cùng lifecycle)
+
+| Case | Thao tác thật | Expected UI, backend và DB |
+|---|---|---|
+| M5.2-01 | Courier ghi failed attempt với lý do/proof, trả kiện chưa giao về Station | Attempt history giữ nguyên, không DELIVERED, Station nhận thực tế; trạng thái COD phản ánh giao dịch thật |
+| M5.2-02 | Customer/CSKH yêu cầu giao lại; dispatcher tạo assignment hợp lệ và courier giao lại | Request không tự tạo POD; attempt mới liên kết shipment, không ghi đè attempt cũ; quyền, lịch và custody đúng |
+| M5.2-03 | Yêu cầu hủy/sửa/return theo policy, staff xử lý quyết định, chuyển ngược qua network, sender/merchant nhận hoàn | Return flow liên kết shipment gốc, reverse custody/receipt thật, phí và nghĩa vụ xử lý đúng policy, không đơn giản reset status |
+| M5.2-04 | Thử hủy quá điều kiện, sai quyền, giữ kiện/hold, retry hoặc return sai đích | Backend reject đúng; hold/release có authority/audit, không mất history, không hoàn tiền/đổi COD tùy ý |
+
+**M5.3 — COD & Finance** (FIN-02 → FIN-03 → FIN-04 → FIN-05; FIN-06 có thể làm song song từ FIN-01.a/PRC-01.a/CUS-03)
+
+| Case | Thao tác thật | Expected UI, backend và DB |
+|---|---|---|
+| M5.3-01 | Tạo Business COD shipment qua booking hợp lệ; giao bằng Courier, thu số tiền đúng và POD | COD snapshot cố định theo policy; collection, proof và ledger đúng amount/currency, không suy từ DELIVERED; retry không thu hai lần |
+| M5.3-02 | Courier xem nghĩa vụ nộp quỹ và nộp, Cashier kiểm đếm/xác nhận đúng hoặc lệch | Tách collected/remitted, receipt đúng actor/amount; thiếu/thừa thành discrepancy, không tự ghi settled; Courier không tự xác nhận nộp |
+| M5.3-03 | Finance đối soát shipment/POD/collection/remittance, xử lý chênh lệch hợp lệ | Bảng kỳ, line items, totals nhất quán, adjustment có audit/authority; closed reconciliation không bị sửa lặng lẽ |
+| M5.3-04 | Tạo settlement đủ điều kiện, approve/execute theo policy trong sandbox, Merchant xem statement | Net payable đúng công thức chính thức, chỉ PAID khi có xác nhận hợp lệ; payout retry không double; statement đúng org, khớp ledger |
+| M5.3-05 | Kiểm Billing/charges/debt, adjustment/refund theo policy, export chứng từ nếu scope có | Cước/fee adjustment có version/reason/authority; invoice/balance đọc từ nguồn chính thức; UNPAID không thành revenue; immutable lịch sử |
+| M5.3-06 | Sai tiền, sai scope, kỳ chưa reconcile, replay, concurrent payout, rollback | Không double money, không mutate closed ledger, không lộ finance cross-org; không tạo giao dịch ngân hàng thật |
+
+**M5.4 — Merchant & Support** (CUS-02, MER-03, MER-04, SUP-01/02 theo dependency)
+
+| Case | Thao tác thật | Expected UI, backend và DB |
+|---|---|---|
+| M5.4-01 | Customer sửa profile/address; reload, thử truy cập của account khác | Validation và ownership đúng, address không sửa lịch sử booking đã chốt |
+| M5.4-02 | Merchant Owner invite Operator/Warehouse/Finance/Support theo quyền, accept và revoke | Membership đúng identity/role/facility; expired/revoked/wrong email/cross-org bị chặn; không tự nâng quyền |
+| M5.4-03 | Import file hợp lệ và file lỗi, preview/confirm, tải nhãn | Báo lỗi từng dòng, xử lý partial/atomic theo contract, chống duplicate retry; thật sự tạo booking/parcel hợp lệ, không tạo row giả |
+| M5.4-04 | Customer/Merchant tạo ticket; CSKH tiếp nhận, phân loại, trao đổi, chuyển bộ phận và đóng | Ticket timeline, assignee, SLA nếu có nguồn, trạng thái và quyền đúng; CSKH không sửa trực tiếp custody/POD/COD |
+| M5.4-05 | Mở claim gắn shipment, thu evidence, điều tra, đề xuất và quyết định theo policy | Claim/evidence immutable theo policy, actor khác nhau khi SoD yêu cầu; không cấp bồi thường nếu chưa có authority; khách xem đúng scope |
+| M5.4-06 | Khi compensation policy/authorization đã chốt, thực hiện giao dịch test hợp lệ, thử duplicate/sai quyền | Ledger và decision liên kết đúng, không chi trả trùng/giả. Nếu thiếu policy, nghiệm thu intake riêng, giữ phần bắt buộc còn lại BLOCKED; không ghi SUP-02/M5 full DONE |
+
+**Điểm kết thúc:** các hành trình Pickup, Failed/Reattempt/Return, COD/Finance, Merchant/Support hoạt động bằng producer thật; kiểm tracking/custody/ledger xuyên mốc và regression M1–M4. Nếu settlement/compensation policy chưa đủ thì chỉ ghi kết quả scoped; báo blocker cụ thể, không hạ scope để tick.
+
+<a id="m6"></a>
+### M6 — Advanced Features & Final Integration (P2 + release readiness)
+
+| Owner | Task cha phân bổ M6 | Deliverable |
+|---|---|---|
+| Triết | CUR-08 | Team Leader + offline sync/replay (chia .a/.b nếu cần) |
+| Hoàng | OPS-12, ADM-01 | Walk-in/Partner theo canonical policy; Dashboard/Audit/SLA/Risk/Health đúng scope và nguồn thật |
+| Nam | INT-01 | API credentials, scoped integration, webhook/retry/revoke |
+
+**Precondition:** những producer liên quan đã sẵn sàng; P2 làm sau core hoặc khi độc lập không cản critical path. Walk-in tại quầy do staff/partner được cấp quyền khác với anonymous online shipment; giữ quyết định account-first, không tự mở Guest Quick Shipment. Chọn scope P2 theo quyết định nhóm, không tự loại bỏ yêu cầu. Full backlog M6 DONE cần cả 4 task đầy đủ và regression toàn scope; nếu chỉ demo scope đã chọn, ghi scoped release PASS và phần deferred rõ ràng, không claim full 48/48 hoặc full handbook.
+
+| Case | Thao tác thật | Expected UI, backend và DB |
+|---|---|---|
+| M6-01 | Team Leader xem workload, nhiệm vụ quá hạn; Courier mất mạng, queue hành động được hỗ trợ, reconnect | Dữ liệu assignment đúng team; offline pending rõ, replay/idempotency/conflict xử lý theo server, không đánh dấu delivered trước xác nhận |
+| M6-02 | Station/Partner thực hiện walk-in theo policy, nhận và cấp receipt; thử khác partner/site | Booking/custody/receipt đúng authority, scope, owner; không mở quyền staff/anonymous trái canonical decision; audit đầy đủ |
+| M6-03 | Admin/Auditor xem dashboard, drill-through, audit, SLA/risk/health theo scope | Metric có source/version/filter/timezone/freshness khi contract yêu cầu; số liệu khớp query; không fake KPI/revenue, kỹ thuật và audit đúng role; hold/release có policy, không tự thay ledger |
+| M6-04 | Merchant tạo API credential test, gọi quote/book/label/tracking, webhook đến receiver test | Client scope riêng, idempotency, signature/retry theo contract, không leak secret; credential revoke chặn request mới; duplicate webhook không duplicate nghiệp vụ |
+| M6-05 | Fresh Compose và upgrade từ baseline được hỗ trợ, kiểm restart/persistence/health, chạy required regression | Build/readiness đúng SHA, migration/data integrity, không mất dữ liệu; health/backup-recovery test theo policy thực tế; không xóa volume để PASS |
+| M6-06 | Demo tích hợp Public, Customer, Admin, Operations, Finance, Courier App theo toàn scope đã thống nhất; chạy negative access và regression xuyên M0–M5 | Các hành trình thật truy vết được; quyền và invariant đúng, no known blocking regressions, evidence cho từng M; demo reproducible với test accounts, không dùng production secrets |
+
+**Điểm kết thúc:** report phạm vi release test, kết quả từng journey, known limitations và evidence. Không đồng nhất release demo với production deployment hoặc full handbook nếu còn gap. Các policy chưa chốt phải ghi rõ, không tự giả định.
+
+### Cách dùng lệnh ngắn
+
+- `Triển khai M2 — Hoàng.` / `Tiếp tục M2 — Hoàng.` — thực hiện phần được giao, theo dependency, từng task branch; không tự lấy ownership người khác.
+- `Triển khai OPS-06.` / `Tiếp tục OPS-06.` — thực hiện đúng task, không mặc định làm toàn M.
+- `Nghiệm thu M2.` — kiểm tất cả deliverable và case M2 trên develop, chỉ sửa khi được yêu cầu/được phép; thiếu output thì ghi blocker.
+- `Kiểm tra tiến độ M0–M6.` — báo tiến độ suy ra từ source/evidence/README, không tự chạy implementation.
+- `Thực hiện Task tiếp theo của Nam.` — chọn task ready giải phóng dependency cho mốc ưu tiên sớm nhất, chỉ mở rộng trong phạm vi được giao.
+
+M1–M4 gần đúng S1–S4 cũ; M5 liên quan S5–S7; M6 hỗ trợ S8. [TASK-MAPPING](TASK-MAPPING.md) là mapping tham khảo, cần bind ID/evidence thực tế trước khi thay đổi trạng thái. Không xóa historical evidence.
+
+## Phân bổ khối lượng dự kiến
+
+| Thành viên | Nhóm | Task | Điểm | P0 | P1 | P2 |
+|---|---|---:|---:|---:|---:|---:|
+| Triết | Courier & Dispatch | 10 | 44 | 6 | 3 | 1 |
+| Hoàng | Network, Operations & Platform | 16 | 74 | 12 | 2 | 2 |
+| Nam | Customer, Merchant, Commercial & Finance | 22 | 96 | 9 | 12 | 1 |
+
+Điểm chưa tính phần đã hoàn thành; cân bằng theo effort còn lại sau source audit, không ép chia đều số task.
+
+## Task Directory — danh sách theo thành viên
+
+### Triết — Courier & Dispatch
+
+| Mã Task | Tên công việc | Mốc chính | Ưu tiên | Mức độ / điểm | Dependency | Trạng thái | File đặc tả | Evidence |
+|---|---|---|---|---|---|---|---|---|
+| <a id="cur-01"></a> **CUR-01** | Đăng nhập Courier và Mobile App Shell | M0 | P0 | TB / 3 | IAM-01.a, IAM-02 | `[ ] TODO` | [CUR-01.md](01-triet/CUR-01.md) | Reuse/gap: Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="cur-02"></a> **CUR-02** | Quét barcode và ghi nhận bằng chứng hiện trường | M0 | P0 | TB / 3 | CUR-01 | `[ ] TODO` | [CUR-02.md](01-triet/CUR-02.md) | Reuse/gap: Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="cur-06"></a> **CUR-06** | Line-haul Driver: nhận chuyến, vận chuyển và đến đích | M3 | P0 | Khó / 5 | OPS-07.a, CUR-02.a | `[ ] TODO` | [CUR-06.md](01-triet/CUR-06.md) | Reuse/gap: Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="dsp-01"></a> **DSP-01** | Delivery Pool và phân công giao hàng | M4 | P0 | Khó / 5 | OPS-09.a, IAM-02 | `[ ] TODO` | [DSP-01.md](01-triet/DSP-01.md) | Reuse/gap: Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="cur-03"></a> **CUR-03** | Nhận tải và bàn giao Hub/Station → Courier | M4 | P0 | Khó / 5 | DSP-01, CUR-02.a, OPS-09.a | `[ ] TODO` | [CUR-03.md](01-triet/CUR-03.md) | Reuse/gap: Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="cur-04"></a> **CUR-04** | Giao hàng thành công và Proof of Delivery | M4 | P0 | Khó / 5 | CUR-03 | `[ ] TODO` | [CUR-04.md](01-triet/CUR-04.md) | Reuse/gap: Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="dsp-02"></a> **DSP-02** | Pickup Pool và phân công lấy hàng | M5 | P1 | TB / 3 | CUS-06, IAM-02 | `[ ] TODO` | [DSP-02.md](01-triet/DSP-02.md) | Reuse/gap: Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="cur-05"></a> **CUR-05** | Thực hiện Pickup và bàn giao về Station | M5 | P1 | Khó / 5 | DSP-02, CUR-02.a, OPS-02.a | `[ ] TODO` | [CUR-05.md](01-triet/CUR-05.md) | Reuse/gap: Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="cur-07"></a> **CUR-07** | Failed Attempt, giao lại và bàn giao kiện chưa giao | M5 | P1 | Khó / 5 | CUR-04, OPS-02.a | `[ ] TODO` | [CUR-07.md](01-triet/CUR-07.md) | Reuse/gap: Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="cur-08"></a> **CUR-08** | Courier Team Leader, offline queue và đồng bộ | M6 | P2 | Khó / 5 | CUR-04, CUR-05, CUR-06, CUR-07 | `[ ] TODO` | [CUR-08.md](01-triet/CUR-08.md) | Reuse/gap: Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+
+### Hoàng — Network, Operations & Platform
+
+| Mã Task | Tên công việc | Mốc chính | Ưu tiên | Mức độ / điểm | Dependency | Trạng thái | File đặc tả | Evidence |
+|---|---|---|---|---|---|---|---|---|
+| <a id="dev-01"></a> **DEV-01** | Môi trường chạy chung, dữ liệu demo và CI nền tảng | M0 | P0 | TB / 3 | — | `[ ] TESTING` | [DEV-01.md](02-hoang/DEV-01.md) | Reuse/gap: Compose/CI nền tảng đã có; chưa có evidence đủ ba máy và mọi Portal/Mobile của task rộng này. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="iam-01"></a> **IAM-01** | Identity, RBAC và resource scope dùng chung | M0 | P0 | Khó / 5 | DEV-01.a | `[ ] TODO` | [IAM-01.md](02-hoang/IAM-01.md) | Reuse/gap: Có Customer/Staff/Ops admission; không suy ra Courier audience hoặc trust mới đã được triển khai. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="iam-02"></a> **IAM-02** | Staff provisioning, Internal Shell và phân quyền địa điểm | M0 | P0 | Khó / 5 | IAM-01.a | `[ ] TODO` | [IAM-02.md](02-hoang/IAM-02.md) | Reuse/gap: Có staff provisioning/scope và Internal Shell; Courier provisioning và toàn bộ resource matrix còn cần xác minh. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="ops-01"></a> **OPS-01** | Quản lý Station, Hub, vùng phục vụ và tuyến | M0 | P0 | TB / 3 | IAM-01.a | `[ ] TODO` | [OPS-01.md](02-hoang/OPS-01.md) | Reuse/gap: Có registry/site/route NWS; không đồng nhất pilot dataset với mọi policy coverage/route trong đặc tả đích. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="ops-02"></a> **OPS-02** | Custody Engine và lịch sử bàn giao kiện | M0 | P0 | Khó / 5 | IAM-01.a, OPS-01 | `[ ] TODO` | [OPS-02.md](02-hoang/OPS-02.md) | Reuse/gap: Có Station custody/exact-set guards; custody Transfer/Hub/Courier/Return chưa được chứng minh đầy đủ. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="ops-03"></a> **OPS-03** | Station Intake cho Personal và Business Drop-off | M1 | P0 | Khó / 5 | CUS-03, CUS-04.a, OPS-02.a | `[ ] TESTING` | [OPS-03.md](02-hoang/OPS-03.md) | Reuse/gap: Reuse S1 Personal/Business Drop-off đã có HTTPS/PG18 evidence; còn đối chiếu toàn bộ DoD mới và runtime Compose tương ứng. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="ops-04"></a> **OPS-04** | Station Inventory và current location | M2 | P0 | TB / 3 | OPS-03 | `[ ] TODO` | [OPS-04.md](02-hoang/OPS-04.md) | Reuse/gap: Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="ops-05"></a> **OPS-05** | Sorting và quyết định tuyến phân loại | M2 | P0 | Khó / 5 | OPS-04, OPS-01 | `[ ] TODO` | [OPS-05.md](02-hoang/OPS-05.md) | Reuse/gap: Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="ops-06"></a> **OPS-06** | Manifest Draft và Seal | M2 | P0 | Khó / 5 | OPS-05 | `[ ] TODO` | [OPS-06.md](02-hoang/OPS-06.md) | Reuse/gap: Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="ops-07"></a> **OPS-07** | Transfer planning và bàn giao điểm đi | M3 | P0 | Khó / 5 | OPS-06, OPS-02.a, IAM-02 | `[ ] TODO` | [OPS-07.md](02-hoang/OPS-07.md) | Reuse/gap: Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="ops-08"></a> **OPS-08** | Hub/Station đích nhận hàng và đối chiếu sai lệch | M3 | P0 | Khó / 5 | OPS-07.a, CUR-06 | `[ ] TODO` | [OPS-08.md](02-hoang/OPS-08.md) | Reuse/gap: Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="ops-09"></a> **OPS-09** | Destination Dispatch Eligibility và xuất kiện cho Courier | M3 | P0 | Khó / 5 | OPS-08 | `[ ] TODO` | [OPS-09.md](02-hoang/OPS-09.md) | Reuse/gap: Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="ops-10"></a> **OPS-10** | Tiếp nhận hàng Pickup từ Courier về Station | M5 | P1 | Khó / 5 | CUR-05, OPS-02.a | `[ ] TODO` | [OPS-10.md](02-hoang/OPS-10.md) | Reuse/gap: Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="ops-11"></a> **OPS-11** | Return Logistics, hold/release và xử lý ngoại lệ mạng lưới | M5 | P1 | Khó / 5 | CUR-07, OPS-02.a | `[ ] TODO` | [OPS-11.md](02-hoang/OPS-11.md) | Reuse/gap: Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="ops-12"></a> **OPS-12** | Walk-in Counter và Partner Workspace | M6 | P2 | Khó / 5 | OPS-03, OPS-01, PRC-02.a | `[ ] TODO` | [OPS-12.md](02-hoang/OPS-12.md) | Reuse/gap: Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="adm-01"></a> **ADM-01** | Admin Dashboard, Audit, SLA và Platform Health | M6 | P2 | Khó / 5 | IAM-02, OPS-08, FIN-04 | `[ ] TODO` | [ADM-01.md](02-hoang/ADM-01.md) | Reuse/gap: Có Dashboard/Audit/Health reads; từng metric cần nguồn thật. Task Directory ADM-01 không đổi taxonomy9menu/ADM-01…23 của Portal. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+
+### Nam — Customer, Merchant, Commercial & Finance
+
+| Mã Task | Tên công việc | Mốc chính | Ưu tiên | Mức độ / điểm | Dependency | Trạng thái | File đặc tả | Evidence |
+|---|---|---|---|---|---|---|---|---|
+| <a id="fin-01"></a> **FIN-01** | Nghĩa vụ cước và sổ giao dịch tài chính cơ bản | M0 | P0 | Khó / 5 | IAM-01.a | `[ ] TODO` | [FIN-01.md](03-nam/FIN-01.md) | Reuse/gap: Reuse Finance UNPAID obligations/readers; chưa chứng minh full ledger/collection/remittance/reconcile/settlement. Payment/COD/provider policy còn thiếu chỉ chặn increment liên quan; không giả PAID. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="fin-02"></a> **FIN-02** | Thu COD và xác nhận bằng chứng thanh toán | M5 | P1 | Khó / 5 | FIN-01.a, CUR-04, CUS-03 | `[ ] TODO` | [FIN-02.md](03-nam/FIN-02.md) | Reuse/gap: Reuse Finance UNPAID obligations/readers; chưa chứng minh full ledger/collection/remittance/reconcile/settlement. Payment/COD/provider policy còn thiếu chỉ chặn increment liên quan; không giả PAID. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="fin-03"></a> **FIN-03** | Nộp COD và Cashier kiểm đếm | M5 | P1 | Khó / 5 | FIN-02 | `[ ] TODO` | [FIN-03.md](03-nam/FIN-03.md) | Reuse/gap: Reuse Finance UNPAID obligations/readers; chưa chứng minh full ledger/collection/remittance/reconcile/settlement. Payment/COD/provider policy còn thiếu chỉ chặn increment liên quan; không giả PAID. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="fin-04"></a> **FIN-04** | Đối soát COD và xử lý chênh lệch | M5 | P1 | Khó / 5 | FIN-03 | `[ ] TODO` | [FIN-04.md](03-nam/FIN-04.md) | Reuse/gap: Reuse Finance UNPAID obligations/readers; chưa chứng minh full ledger/collection/remittance/reconcile/settlement. Payment/COD/provider policy còn thiếu chỉ chặn increment liên quan; không giả PAID. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="fin-05"></a> **FIN-05** | Settlement và Merchant COD Statement | M5 | P1 | Khó / 5 | FIN-04, MER-02.a | `[ ] TODO` | [FIN-05.md](03-nam/FIN-05.md) | Reuse/gap: Reuse Finance UNPAID obligations/readers; chưa chứng minh full ledger/collection/remittance/reconcile/settlement. Payment/COD/provider policy còn thiếu chỉ chặn increment liên quan; không giả PAID. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="fin-06"></a> **FIN-06** | Billing, công nợ và điều chỉnh phí | M5 | P1 | Khó / 5 | FIN-01.a, PRC-01.a, CUS-03 | `[ ] TODO` | [FIN-06.md](03-nam/FIN-06.md) | Reuse/gap: Reuse Finance UNPAID obligations/readers; chưa chứng minh full ledger/collection/remittance/reconcile/settlement. Payment/COD/provider policy còn thiếu chỉ chặn increment liên quan; không giả PAID. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="cus-01"></a> **CUS-01** | Public Website và Customer Authentication UX | M0 | P0 | TB / 3 | IAM-01.a | `[ ] TODO` | [CUS-01.md](03-nam/CUS-01.md) | Reuse/gap: Có registration/verification/login/recovery và Customer UX; cần đối chiếu đầy đủ public/role/responsive DoD, không dựng lại auth. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="mer-01"></a> **MER-01** | Merchant Application và hồ sơ đăng ký | M1 | P0 | TB / 3 | CUS-01 | `[ ] TODO` | [MER-01.md](03-nam/MER-01.md) | Reuse/gap: Có Merchant application source; private document/draft/version acceptance theo actual contract, không cấp Owner khi submit. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="prc-01"></a> **PRC-01** | Service Catalog, Tariff và Contract Rates | M0 | P0 | Khó / 5 | OPS-01, IAM-02 | `[ ] TODO` | [PRC-01.md](03-nam/PRC-01.md) | Reuse/gap: Có ROAD_STANDARD pilot; không coi full service/tariff publish/contract-rate management đã đạt. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="mer-02"></a> **MER-02** | Merchant Review, kích hoạt Organization và quyền gửi hàng | M1 | P0 | Khó / 5 | MER-01, IAM-02, PRC-01.a | `[ ] TODO` | [MER-02.md](03-nam/MER-02.md) | Reuse/gap: Có genuine independent review/Organization/shipping S1; không coi ACTIVE tự cấp shipping/tariff. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="prc-02"></a> **PRC-02** | Quote Engine và kiểm tra vùng phục vụ | M0 | P0 | Khó / 5 | PRC-01.a, OPS-01 | `[ ] TODO` | [PRC-02.md](03-nam/PRC-02.md) | Reuse/gap: Có owner-scoped pilot quotes/TTL/coverage; public/Guest quote chỉ triển khai nếu actual public contract cho phép. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="cus-03"></a> **CUS-03** | Personal và Business Booking, Shipment/Parcel | M1 | P0 | Khó / 5 | Personal: CUS-01, PRC-02.a, FIN-01.a; Business thêm MER-02.a | `[ ] TESTING` | [CUS-03.md](03-nam/CUS-03.md) | Reuse/gap: Reuse Quote/Booking Personal+Business 2 Parcels, immutable UNPAID và privacy đã PASS; full task vẫn cần đối chiếu DoD. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="cus-04"></a> **CUS-04** | Nhãn vận chuyển, barcode và in danh sách kiện | M1 | P0 | TB / 3 | CUS-03 | `[ ] TODO` | [CUS-04.md](03-nam/CUS-04.md) | Reuse/gap: Có PDF/Code128 và Station scan evidence S1; cần đối chiếu list/print/reload và toàn bộ negative/runtime criteria. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="cus-05"></a> **CUS-05** | Tracking công khai, Personal/Merchant Timeline và thông báo | M4 | P0 | Khó / 5 | .a CUS-03; .b OPS-03; .c OPS-05/06; .d OPS-07/08 + CUR-06; .e CUR-04 | `[ ] TODO` | [CUS-05.md](03-nam/CUS-05.md) | Brownfield correction từ TESTING trên bbcccf2: parent còn implementation .c–.f, chưa có full timeline/notifications từ genuine producer. Giữ Booking/AT_STATION source và .a/.b TESTING; không xây lại. [mapping/evidence](TASK-MAPPING.md); missing criteria/contract ở mục7 và DoD của task; branch/commit, publication status và checkpoint tại [PR70](https://github.com/phamquoainam/logistics-capstone-project/pull/70). |
+| <a id="cus-06"></a> **CUS-06** | Pickup Request và Merchant Warehouse Preparation | M5 | P1 | TB / 3 | CUS-03, CUS-04.a | `[ ] TODO` | [CUS-06.md](03-nam/CUS-06.md) | Reuse/gap: Có Business preparation; chưa có genuine Personal/Business Pickup Request → Courier → Station hoàn chỉnh. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="cus-02"></a> **CUS-02** | Hồ sơ cá nhân và sổ địa chỉ | M5 | P1 | TB / 3 | CUS-01 | `[ ] TODO` | [CUS-02.md](03-nam/CUS-02.md) | Reuse/gap: Có profile/address source và negative tests; cần nối evidence với toàn bộ DoD task này. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="mer-03"></a> **MER-03** | Merchant Staff Invitation và Facility Membership | M5 | P1 | Khó / 5 | MER-02.a | `[ ] TODO` | [MER-03.md](03-nam/MER-03.md) | Reuse/gap: Có team/facility primitives; full invitation/membership task cần xác minh scope và consumer evidence. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="cus-07"></a> **CUS-07** | Yêu cầu hủy, sửa thông tin, giao lại và hoàn hàng | M5 | P1 | TB / 3 | CUS-03, CUS-05 (increment cần dùng) | `[ ] TODO` | [CUS-07.md](03-nam/CUS-07.md) | Reuse/gap: Có scoped management/actions; không suy ra Return/reattempt producer hoặc quyền sửa snapshot đã có. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="mer-04"></a> **MER-04** | Bulk Shipment Import và quản lý Merchant vận hành | M5 | P1 | Khó / 5 | CUS-03, CUS-04.a, MER-03 | `[ ] TODO` | [MER-04.md](03-nam/MER-04.md) | Reuse/gap: Có importer/worker/preview/draft primitives; PR57/58 còn OPEN tại audit, không ghi multi-row acceptance đã integrated. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="sup-01"></a> **SUP-01** | CSKH Ticket và hỗ trợ khách hàng | M5 | P1 | TB / 3 | CUS-03, IAM-02 | `[ ] TODO` | [SUP-01.md](03-nam/SUP-01.md) | Reuse/gap: Có Personal/Organization support source; full agent workflow/SLA theo canonical policy vẫn cần acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="sup-02"></a> **SUP-02** | Claims, điều tra và đề xuất bồi thường | M5 | P1 | Khó / 5 | SUP-01, CUS-05 (increment cần dùng), FIN-06 | `[ ] TODO` | [SUP-02.md](03-nam/SUP-02.md) | Reuse/gap: Có V35/V38 intake/evidence; compensation execution còn ngoài scope nếu thiếu business policy thực sự. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="int-01"></a> **INT-01** | Enterprise API, Webhooks và quản lý tích hợp | M6 | P2 | Khó / 5 | CUS-03, CUS-04.a, CUS-05 (increment cần dùng), MER-03 | `[ ] TODO` | [INT-01.md](03-nam/INT-01.md) | Reuse/gap: Chưa xác minh enterprise credential issuer/rotation/webhook implementation; không lấy Business REST làm enterprise acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+
+## Increment Directory — nguồn trạng thái chi tiết khi cần handoff
+
+Các mã dưới đây lấy từ CONTRACTS.md; mỗi dòng là một output độc lập, không tính thêm vào 48 task cha. Chỉ cập nhật trạng thái/evidence tại đây cho increment, không đánh dấu parent DONE trước khi đủ phạm vi. Khi increment có nhiều consumer, evidence ghi rõ phần đã đạt; trạng thái chỉ DONE khi đủ scope của increment. Các task khác có thể dùng output hẹp đã kiểm chứng, không đợi parent. Trạng thái hiện tại theo source/evidence/gap tại từng dòng, không mặc định tất cả TODO hoặc ép triển khai lại; khi xác minh thay đổi, [đồng bộ ngay](WORKFLOW.md#status-synchronization).
+
+| Increment | Owner | Mốc nghiệm thu | Output | Status | Evidence |
+|---|---|---|---|---|---|
+| DEV-01.a | Hoàng | M0 | Compose/build/revision, PG, readiness, URL test | `[x] DONE` | [PR69 Compose/Backend PASS](https://github.com/phamquoainam/logistics-capstone-project/pull/69), tested cd1319f tree=bbfce11; scoped build/HTTPS/PG/readiness/cold+restart. Không chứng minh ba máy/mọi Portal/Mobile hoặc parent DONE. |
+| DEV-01.b | Hoàng | M0–M4 | Consumer/portal/emulator theo scope đã có | `[ ] TESTING` | Có Customer/Staff/Ops scoped evidence [PR69](https://github.com/phamquoainam/logistics-capstone-project/pull/69); Courier/emulator và consumer còn lại chưa đủ. |
+| IAM-01.a | Hoàng | M0 | Identity/session/RBAC/scope | `[ ] TESTING` | [Reuse source/test](TASK-MAPPING.md): pilot Personal/Business Drop-off/Station hoặc foundation hiện hữu; còn đối chiếu full increment và Compose runtime cases tương ứng. Không xây lại phần đã đạt. |
+| IAM-01.b | Hoàng | M1 | Staff/Merchant context switch thật | `[ ] TESTING` | [Reuse source/test](TASK-MAPPING.md): pilot Personal/Business Drop-off/Station hoặc foundation hiện hữu; còn đối chiếu full increment và Compose runtime cases tương ứng. Không xây lại phần đã đạt. |
+| OPS-02.a | Hoàng | M0 | Custody service/invariant/PG tests | `[ ] TESTING` | [Reuse source/test](TASK-MAPPING.md): pilot Personal/Business Drop-off/Station hoặc foundation hiện hữu; còn đối chiếu full increment và Compose runtime cases tương ứng. Không xây lại phần đã đạt. |
+| OPS-02.b | Hoàng | M1 | History/receipt consumer | `[ ] TESTING` | [Reuse source/test](TASK-MAPPING.md): pilot Personal/Business Drop-off/Station hoặc foundation hiện hữu; còn đối chiếu full increment và Compose runtime cases tương ứng. Không xây lại phần đã đạt. |
+| FIN-01.a | Nam | M0 | Obligation contract/service/PG tests | `[ ] TESTING` | [Reuse source/test](TASK-MAPPING.md): pilot Personal/Business Drop-off/Station hoặc foundation hiện hữu; còn đối chiếu full increment và Compose runtime cases tương ứng. Không xây lại phần đã đạt. |
+| FIN-01.b | Nam | M1 | Charges UI/Booking read-back | `[ ] TODO` | — |
+| CUR-02.a | Triết | M0 | Scanner/evidence service scoped | `[ ] TODO` | — |
+| CUR-02.b | Triết | M3–M4 | Scan/proof line-haul và delivery thật | `[ ] TODO` | — |
+| PRC-01.a | Nam | M0 | Tariff publish/reader contract | `[ ] TODO` | — |
+| PRC-01.b | Nam | M1 | Quote/Booking snapshot read-back | `[ ] TODO` | — |
+| PRC-02.a | Nam | M0 | Quote/coverage/TTL | `[ ] TESTING` | [Reuse source/test](TASK-MAPPING.md): pilot Personal/Business Drop-off/Station hoặc foundation hiện hữu; còn đối chiếu full increment và Compose runtime cases tương ứng. Không xây lại phần đã đạt. |
+| PRC-02.b | Nam | M1 | Booking snapshot check | `[ ] TESTING` | [Reuse source/test](TASK-MAPPING.md): pilot Personal/Business Drop-off/Station hoặc foundation hiện hữu; còn đối chiếu full increment và Compose runtime cases tương ứng. Không xây lại phần đã đạt. |
+| MER-02.a | Nam | M1 | Review/activation/grant | `[ ] TESTING` | [Reuse source/test](TASK-MAPPING.md): pilot Personal/Business Drop-off/Station hoặc foundation hiện hữu; còn đối chiếu full increment và Compose runtime cases tương ứng. Không xây lại phần đã đạt. |
+| MER-02.b | Nam | M1 | Quote/Booking read-back | `[ ] TESTING` | [Reuse source/test](TASK-MAPPING.md): pilot Personal/Business Drop-off/Station hoặc foundation hiện hữu; còn đối chiếu full increment và Compose runtime cases tương ứng. Không xây lại phần đã đạt. |
+| CUS-03.a | Nam | M1 | Personal Booking | `[ ] TESTING` | [Reuse source/test](TASK-MAPPING.md): pilot Personal/Business Drop-off/Station hoặc foundation hiện hữu; còn đối chiếu full increment và Compose runtime cases tương ứng. Không xây lại phần đã đạt. |
+| CUS-03.b | Nam | M1 | Business Booking | `[ ] TESTING` | [Reuse source/test](TASK-MAPPING.md): pilot Personal/Business Drop-off/Station hoặc foundation hiện hữu; còn đối chiếu full increment và Compose runtime cases tương ứng. Không xây lại phần đã đạt. |
+| CUS-04.a | Nam | M1 | PDF/barcode | `[ ] TESTING` | [Reuse source/test](TASK-MAPPING.md): pilot Personal/Business Drop-off/Station hoặc foundation hiện hữu; còn đối chiếu full increment và Compose runtime cases tương ứng. Không xây lại phần đã đạt. |
+| CUS-04.b | Nam | M1 | Station scan integration | `[ ] TESTING` | [Reuse source/test](TASK-MAPPING.md): pilot Personal/Business Drop-off/Station hoặc foundation hiện hữu; còn đối chiếu full increment và Compose runtime cases tương ứng. Không xây lại phần đã đạt. |
+| CUS-05.a | Nam | M1 | Booking tracking foundation | `[ ] TESTING` | [Reuse source/test](TASK-MAPPING.md): pilot Personal/Business Drop-off/Station hoặc foundation hiện hữu; còn đối chiếu full increment và Compose runtime cases tương ứng. Không xây lại phần đã đạt. |
+| CUS-05.b | Nam | M1 | Station tracking | `[ ] TESTING` | [Reuse source/test](TASK-MAPPING.md): pilot Personal/Business Drop-off/Station hoặc foundation hiện hữu; còn đối chiếu full increment và Compose runtime cases tương ứng. Không xây lại phần đã đạt. |
+| CUS-05.c | Nam | M2 | Sorting/manifest visibility theo contract | `[ ] TODO` | — |
+| CUS-05.d | Nam | M3 | Transfer/hub tracking | `[ ] TODO` | — |
+| CUS-05.e | Nam | M4 | Delivery/POD tracking | `[ ] TODO` | — |
+| CUS-05.f | Nam | M4 | Public/privacy/notifications | `[ ] TODO` | — |
+| OPS-07.a | Hoàng | M3 | Trip planning/assignment | `[ ] TODO` | — |
+| OPS-07.b | Hoàng | M3 | Genuine outbound handover | `[ ] TODO` | — |
+| OPS-09.a | Hoàng | M3 | Dispatch eligibility | `[ ] TODO` | — |
+| OPS-09.b | Hoàng | M4 | Courier release/handover | `[ ] TODO` | — |
+| ADM-01.a | Hoàng | M6 | Dashboard theo genuine scoped source | `[ ] TODO` | Reuse current Dashboard source; kiểm full metric/visibility DoD |
+| ADM-01.b | Hoàng | M6 | Audit Explorer | `[ ] TODO` | — |
+| ADM-01.c | Hoàng | M6 | SLA/Risk theo business policy thật | `[ ] TODO` | — |
+| ADM-01.d | Hoàng | M6 | Platform Health theo nguồn hiện hữu | `[ ] TODO` | — |
+| CUR-08.a | Triết | M6 | Team Leader workload/overdue theo scope | `[ ] TODO` | — |
+| CUR-08.b | Triết | M6 | Offline sync/replay/conflict | `[ ] TODO` | — |
+| SUP-02.a | Nam | M5 | Claim intake/evidence | `[ ] TESTING` | Reuse V35/V38 source/tests; chưa full Compose/claim acceptance |
+| SUP-02.b | Nam | M5 | Investigation/proposal/decision | `[ ] TODO` | — |
+| SUP-02.c | Nam | M5 | Compensation khi business policy đủ | `[ ] BLOCKED` | Compensation execution ngoài V1 nếu chưa có quyết định nghiệp vụ/Finance contract thật; không phải L3/reviewer approval |
+
+ADM-01.a–d và CUR-08.a/b chỉ tạo dòng theo CONTRACTS.md nếu thực sự tách triển khai; không ép thành branch/task mới nếu scope đủ nhỏ.
+
+## Ranh giới contract tối thiểu
+
+| Contract | Producer | Consumer | Nội dung cần chốt |
+|---|---|---|---|
+| Identity | IAM-01/02 | Mọi module | principal, audience, role, scope, revoke |
+| Coverage/Route | OPS-01 | PRC-01/02, CUS-03, OPS-05 | facility, route, active, policy version |
+| Quote/BookedCargo | PRC-02, CUS-03/04 | FIN-01, OPS-03 | owner, exact Parcel IDs, quote snapshot, station, label, obligation |
+| Custody | OPS-02 | OPS-03/07/08/09/10/11, Courier | holder, exact set, actor, proof, version, idempotency |
+| Sealed Manifest/Transfer | OPS-06/07 | CUR-06, OPS-08 | manifest/version, exact set, route, seal, origin/dest, assignment |
+| Dispatch Ready | OPS-09 | DSP-01, CUR-03 | actual receive, hold, eligible set, scope, version |
+| Pickup Request | CUS-06 | DSP-02, CUR-05, OPS-10 | request, time window, exact set, origin |
+| Tracking events | Network/Courier | CUS-05 | event ID, type, source, timestamp, visibility, no fake milestone |
+| Money facts | FIN-01–06 | Customer/Merchant, Ops, Courier | exact obligations, receipt, collection/remittance/reconcile/settlement states |
+
+
+## Đối chiếu S1–S8 và ưu tiên hiện tại
+
+[TASK-MAPPING](TASK-MAPPING.md) giữ100legacy IDs và ownership. M6 final integration
+không thay four-journey S8: Personal/Business × Drop-off/Pickup; M0–M4 MVP non-COD
+không tự trở thành full S8/48task/full platform PASS. Status của mốc chỉ suy ra từ
+deliverables và E2E cases ở trên, không thêm bảng trạng thái khác.
+
+- Triết: đóng CUR-01 và CUR-02.a ở M0 bằng genuine Courier audience/runtime, không cấp grant/proof giả; tiếp tục contract/UX/test preparation hợp lệ khi producer chưa có.
+- Hoàng: đối chiếu IAM-01/02 và DEV-01.b theo scope M0; reuse Station receipt, bắt đầu OPS-04 Inventory-first M2 khi reader/custody outputs đủ, không chờ CUS-05 parent.
+- Nam: đối chiếu FIN-01.a, PRC-01.a/PRC-02.a và CUS-03/04 M1 trên Compose-compatible source, reuse S1/labels/history/privacy evidence; chuẩn bị CUS-05.c/.d theo genuine Network contracts.
+
+Các runtime/backend Task chưa đủ DoD giữ TODO/TESTING/BLOCKED theo gap. Việc tích hợp
+Task Directory là docs-only, không tự chạy hay nghiệm thu các M0–M6 business journeys.
