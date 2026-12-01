@@ -3281,3 +3281,27 @@ download/install the pinned distribution; actual Maven3.10.0 --version PASS.
 Underlying hosted DNS/TLS/HTTP subtype was unavailable in old logs; correction
 closes the failover gap, not every possible network outage. Required hosted CI
 must PASS on the corrected revision before merge/acceptance.
+
+### CI report-guard prerequisite and PG18 budget - 2026-12-01
+
+Source9f74108 PG18job142415221287 reached the45minute job deadline after bootstrap
+verified and actual Customer20/20PASS/CLEANUP. Artifact15455899946 digest27df5877
+contains only that partial receipt, no full summary/tests.xml. Finite classifiers
+observed no failure cases; tail-truncated progress had no known markers, so no
+last-suite/culprit or full-suite success is inferred. Historical cancellation stays.
+
+Identical profile-independent Python report/privacy guards consumed79s inside
+each matrix job. They now execute once in an Ubuntu24.04 prerequisite job.
+All three original required checks depend on it, always run and explicitly fail
+unless its result is success; failed/skipped/cancelled/missing guards cannot
+produce a skipped passing required check. Their names/limits, PG45m, complete
+Maven suite, UI/negative checks, artifact/privacy and cleanup remain unchanged.
+No branch protection/settings, application source or approved policy text changed.
+
+Four prerequisite regression tests include all dependency outcomes and required
+names/limits. Actual isolated Linux full guard command:
+`python -B -m unittest discover -s scripts/ci -p 'test_*.py' -v`:
+213/213PASS,0skip,54.363s. Original matrix steps except the relocated guards are
+byte-identical. This removes duplicate work and isolates its budget; it does not
+speed up Maven or prove the complete timeout cause resolved. Exact-source hosted
+required CI must still PASS before merge and workflow activation.
