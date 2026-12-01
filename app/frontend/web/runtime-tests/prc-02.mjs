@@ -35,20 +35,20 @@ export async function runPublicEstimateAcceptance({ browser, origin, evidenceDir
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
       expect(await page.evaluate(()=>[localStorage.length,sessionStorage.length])).toEqual([0,0]);
       expect(shippingWrites).toEqual([]);
-      if(evidenceDirectory){await mkdir(evidenceDirectory,{recursive:true});await page.screenshot({path:resolve(evidenceDirectory,'public-estimate-'+name+'.png'),fullPage:true});}
+      if(evidenceDirectory){await mkdir(evidenceDirectory,{recursive:true});await page.evaluate(()=>{if(document.activeElement instanceof HTMLElement)document.activeElement.blur();window.scrollTo(0,0);});await page.screenshot({path:resolve(evidenceDirectory,'public-estimate-'+name+'.png'),fullPage:true});}
       passed('PRC-02-UI01-'+name.toUpperCase());
       await page.locator('#estimate-1-weightGrams').fill('1200');await expect(page.getByRole('region',{name:'Kết quả ước tính'})).toHaveCount(0);passed('PRC-02-NO-STALE-RESULT-'+name.toUpperCase());
       await page.reload();await expect(page.locator('#estimate-origin')).toHaveValue('');await expect(page.locator('#estimate-0-weightGrams')).toHaveValue('');passed('PRC-02-R01-'+name.toUpperCase());
       if(name==='desktop'){
-        stage='NEGATIVE_API';
+        stage='NEGATIVE_ROUTE';
         const input={originCode:'SIM-A1',destinationCode:'SIM-A2',ordinaryGoodsConfirmed:true,parcels:[{weightGrams:700,lengthMm:100,widthMm:100,heightMm:100}]};
         async function post(body){return page.evaluate(async body=>{const r=await fetch('/api/v1/public/shipping/estimates',{method:'POST',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});return r.status;},body);}
         expect(await post({...input,originCode:'SIM-A2',destinationCode:'SIM-B1'})).toBe(409);passed('PRC-02-N01');
-        expect(await post({...input,parcels:[{...input.parcels[0],weightGrams:20001}]})).toBe(409);passed('PRC-02-N02');
-        for(const key of ['contractId','organizationId','ownerId','amountVnd','quoteId'])expect(await post({...input,[key]:'untrusted'})).toBe(400);passed('PRC-02-N04-N05');
-        expect(await post({...input,parcels:Array.from({length:6},()=>input.parcels[0])})).toBe(400);passed('PRC-02-D1-MAX-PARCELS');
-        expect(await page.evaluate(async()=> (await fetch('/api/v1/customer/shipment-drafts/11111111-1111-4111-8111-111111111111/bookings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({quoteId:'11111111-1111-4111-8111-111111111111'})})).status)).toBe(401);passed('PRC-02-GUEST-CANNOT-BOOK');
-        await page.locator('#estimate-origin').focus();await page.keyboard.press('Tab');await expect(page.locator('#estimate-destination')).toBeFocused();passed('PRC-02-KEYBOARD');
+        stage='NEGATIVE_WEIGHT';expect(await post({...input,parcels:[{...input.parcels[0],weightGrams:20001}]})).toBe(409);passed('PRC-02-N02');
+        stage='NEGATIVE_PRIVATE_FIELDS';for(const key of ['contractId','organizationId','ownerId','amountVnd','quoteId'])expect(await post({...input,[key]:'untrusted'})).toBe(400);passed('PRC-02-N04-N05');
+        stage='NEGATIVE_MAX_PARCELS';expect(await post({...input,parcels:Array.from({length:6},()=>input.parcels[0])})).toBe(400);passed('PRC-02-D1-MAX-PARCELS');
+        stage='GUEST_BOOKING';expect(await page.evaluate(async()=> (await fetch('/api/v1/customer/shipment-drafts/11111111-1111-4111-8111-111111111111/bookings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({quoteId:'11111111-1111-4111-8111-111111111111'})})).status)).toBe(401);passed('PRC-02-GUEST-CANNOT-BOOK');
+        stage='KEYBOARD';await page.locator('#estimate-origin').selectOption('SIM-A1');await page.locator('#estimate-origin').focus();await page.keyboard.press('Tab');await expect(page.locator('#estimate-destination')).toBeFocused();passed('PRC-02-KEYBOARD');
       }
     }
     return {result:'PASS',cases,scope:'PUBLIC_LOCAL_TEST_ESTIMATE_ONLY',noQuoteIssued:true,noSecretsPublished:true};

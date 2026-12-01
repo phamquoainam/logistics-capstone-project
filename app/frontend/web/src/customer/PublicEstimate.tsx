@@ -57,8 +57,9 @@ export default function PublicEstimate() {
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => {
     if (!estimate) return;
-    const deadline = performance.now() + Date.parse(estimate.expiresAt) - Date.parse(estimate.serverTime);
-    const tick = () => setRemaining(Math.max(0, Math.ceil((deadline - performance.now()) / 1000)));
+    const duration = Date.parse(estimate.expiresAt) - Date.parse(estimate.serverTime);
+    const deadline = performance.now() + duration;
+    const tick = () => setRemaining(Math.min(Math.ceil(duration / 1000), Math.max(0, Math.ceil((deadline - performance.now()) / 1000))));
     tick(); const timer = window.setInterval(tick, 1000); return () => window.clearInterval(timer);
   }, [estimate]);
   const destinations = catalog?.coverage.areas.filter(a => catalog.coverage.routes.some(r => r.originCode === from && r.destinationCode === a.code)) ?? [];
