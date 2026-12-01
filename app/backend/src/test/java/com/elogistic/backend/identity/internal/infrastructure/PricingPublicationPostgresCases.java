@@ -186,13 +186,34 @@ final class PricingPublicationPostgresCases {
                     return c;
                 });denied(Code.SESSION_INVALID,()->f.admission.requireCurrent(escaped));denied(Code.SESSION_INVALID,escaped::accountId);
                 long before=f.count("pricing_admission_audit");
-                f.fault("pricing_admission_audit",true);try{denied(Code.SERVICE_UNAVAILABLE,()->f.admission.execute(token,UUID.randomUUID(),Context::accountId));}finally{f.fault("pricing_admission_audit",false);}
+                var activity=f.jdbc.queryForObject("SELECT last_activity_at FROM identity.auth_session WHERE id=?",java.sql.Timestamp.class,login.access().sessionId());
+                f.fault("pricing_admission_audit",true);try{denied(Code.SERVICE_UNAVAILABLE,()->f.admission.execute(token,UUID.randomUUID(),c->{c.meaningfulAction();return c.accountId();}));}finally{f.fault("pricing_admission_audit",false);}
                 assertEquals(before,f.count("pricing_admission_audit"));
+                assertEquals(activity,f.jdbc.queryForObject("SELECT last_activity_at FROM identity.auth_session WHERE id=?",java.sql.Timestamp.class,login.access().sessionId()));
                 denied(Code.SESSION_INVALID,()->f.admission.execute(token,UUID.randomUUID(),c->{
                     c.require(OWN,TARIFF_PUBLISH);
                     TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){public int getOrder(){return Integer.MIN_VALUE;}public void beforeCommit(boolean readOnly){clock.advance(Duration.ofMinutes(16));}});
                     return c.accountId();
                 }));assertEquals(before,f.count("pricing_admission_audit"));
+            }
+        }
+        var capabilityClock=new MutableClock();
+        try(var f=new Fixture(capabilityClock)){
+            UUID account=f.principal("capability-expiry@example.invalid");
+            var command=f.command(account,R28,TARIFF_PUBLISH,OWN);
+            f.capabilities.grant(new LocalPricingCapabilityProvisioner.Grant(command.operationId(),account,command.profile(),command.permission(),OWN,command.from(),capabilityClock.instant().plusSeconds(60),command.reason()));
+            try(var login=f.login("capability-expiry@example.invalid")){
+                String token=f.tokens.issue(login.access());long before=f.count("pricing_admission_audit");
+                denied(Code.SESSION_INVALID,()->f.admission.execute(token,UUID.randomUUID(),c->{
+                    c.require(OWN,TARIFF_PUBLISH);
+                    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){public int getOrder(){return Integer.MIN_VALUE;}public void beforeCommit(boolean readOnly){capabilityClock.advance(Duration.ofSeconds(61));}});
+                    return c.accountId();
+                }));
+                assertEquals(before,f.count("pricing_admission_audit"));
+                assertDoesNotThrow(()->f.tokens.verify(token));
+                assertEquals(account,f.admission.execute(token,UUID.randomUUID(),Context::accountId));
+                denied(Code.RESOURCE_NOT_FOUND,()->f.admission.execute(token,UUID.randomUUID(),c->{c.require(OWN,TARIFF_PUBLISH);return null;}));
+                assertEquals(before+1,f.count("pricing_admission_audit"));
             }
         }
     }

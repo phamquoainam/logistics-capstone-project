@@ -3,6 +3,9 @@
 Status: **ACCEPTED FOR LOCAL/TEST SOURCE/TEST**, Owner01/12/2026.
 Authority: Owner explicitly replied **“Chốt R28 LOCAL/TEST, triển khai producer”**
 to the concrete purpose/session/scoped capability contract in this file.
+Nam separately approved the bounded technical scope at proposal84a0844 in
+[comment7319844795](https://github.com/phamquoainam/logistics-capstone-project/pull/76#issuecomment-7319844795).
+This permits implementation; it is not Nam signing producer acceptance.
 Base `fafae52a3ccf365ff5cfca6bb508c03dbce48eca`.
 Request: [Nam PR74 comment7316069141](https://github.com/phamquoainam/logistics-capstone-project/pull/74#issuecomment-7316069141).
 Current consumer branch `feature/prc-01`, observed HEAD `f243adda534971b32770a129e07874e92b5684ca`.
@@ -109,6 +112,11 @@ The controlled issuer binds one R25/R28/R29 capability profile per new Pricing
 principal; profiles cannot be mixed, including after revocation, to turn an R29
 proposal principal into a publisher. Every capability still needs its explicit
 operation and exact scope; the profile itself is never a runtime permit.
+The current pilot tariff is service-wide across the four directed routes.
+An owning global draft/publication command must resolve **all affected persisted
+canonical scopes** and require DRAFT/PUBLISH for every one. A grant for one route
+cannot change prices for the others. Workflow may map this callback into a
+Pricing-owned Access port, preserving module direction and all snapshot rules.
 No wildcard, prefix/region inheritance, body-selected actor, claims-only grant,
 machine principal, Admin-read fallback or cached forever permit.
 
