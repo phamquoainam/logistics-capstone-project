@@ -3305,3 +3305,35 @@ names/limits. Actual isolated Linux full guard command:
 byte-identical. This removes duplicate work and isolates its budget; it does not
 speed up Maven or prove the complete timeout cause resolved. Exact-source hosted
 required CI must still PASS before merge and workflow activation.
+
+### 2026-12-01 — bounded CI performance evidence and frontend build deduplication
+
+Owner's FULL CI PERFORMANCE OPTIMIZATION directive; scoped baseline PR66
+`08aa095a657234c76acd7b0bf459c8ecb842582f`, separate optimization branch.
+See [measured audit and limitations](ci-performance-2026-12-01.md).
+Historical PG18 successful sample n3: median2632s, range1992–2665s;
+backend class timing unavailable in prior sanitized reports. Existing45min
+cancellations and bootstrap HTTP failures remain recorded, with no flaky/product
+root-cause claim. PR66 HEAD is preserved while its required job runs.
+
+Verifier now exports only accepted canonical class/method identifiers and finite,
+bounded integer timing, with explicit incomplete/unavailable inventory. Existing
+test-discovery/status/privacy guards remain; the two exact artifact whitelists
+include performance.json and continue checking every file for private markers.
+Cancellation/failure snapshots use nonzero Maven exit and remain FAIL. Fixed-label
+numeric phase records add no raw logs. No test assertion is weakened, no application,
+DB, ACL, policy, permission, timeout, retry or isolation change is introduced.
+
+Both real frontend bundles reuse one immediately preceding mandatory typecheck;
+normal developer build commands retain their own typechecks. Three counterbalanced
+local pairs on Node24.13.0: build-command median28.273→10.502s, both output trees
+SHA256-identical each time. This is a local focused benchmark, not hosted CI speedup.
+Frontend lint and320/320unit tests PASS. Seven focused timing/privacy/fail-closed
+tests PASS. Full final Windows guard discovery:220run,207PASS,13POSIX-only skips,
+0failure/error,474.068s. Linux execution and exact optimized hosted CI remain gates;
+Docker/Linux are unavailable on the current local Windows host. No full-PG18 or
+Compose PASS is claimed for this new revision before hosted results exist.
+
+Required inventory equality with08aa: architecture23, H2854, PostgreSQL1449,
+foundation5. Caching/sharding/fixture reuse remain deferred until measurement and
+isolation evidence support them. CI_OPTIMIZATION=PARTIAL/TESTING, not DONE.

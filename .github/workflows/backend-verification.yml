@@ -97,11 +97,11 @@ jobs:
           npm --prefix packages/api-client ci --ignore-scripts --no-audit --no-fund
           npm --prefix packages/api-client run build
           npm --prefix app/frontend/web ci --ignore-scripts --no-audit --no-fund
-          npm --prefix app/frontend/web run typecheck
           npm --prefix app/frontend/web run lint
           npm --prefix app/frontend/web run test
-          npm --prefix app/frontend/web run build
-          npm --prefix app/frontend/web run build:customer
+          npm --prefix app/frontend/web run typecheck
+          # The unchanged source already passed typecheck above; build both real bundles once.
+          npm --prefix app/frontend/web run build:bundles
           cd app/frontend/web
           npx --no-install playwright install --with-deps chromium
       - name: Organization development UI regression with synthetic API fixtures
@@ -125,7 +125,16 @@ jobs:
         run: bash scripts/ci/run-backend.sh "$VERIFICATION_MODE"
       - name: Classify failures without publishing raw diagnostics
         if: failure() || cancelled()
-        run: python3 -B scripts/ci/classify-failures.py --source app/backend/target/surefire-reports --browser-private "$RUNNER_TEMP/d1-05-private"
+        env:
+          VERIFICATION_MODE: ${{ matrix.mode }}
+        run: |
+          if python3 -B scripts/ci/classify-failures.py --source app/backend/target/surefire-reports --browser-private "$RUNNER_TEMP/d1-05-private"; then
+            :
+          else
+            echo 'FAIL: sanitized failure classification unavailable'
+          fi
+          # Partial timing stays useful after cancellation. Nonzero verification remains FAIL.
+          python3 -B scripts/ci/verify-reports.py --source app/backend/target/surefire-reports --output "$RUNNER_TEMP/d1-05-reports" --mode "$VERIFICATION_MODE" --maven-exit 1
       - name: Upload sanitized test evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -134,6 +143,7 @@ jobs:
           path: |
             ${{ runner.temp }}/d1-05-reports/summary.json
             ${{ runner.temp }}/d1-05-reports/tests.xml
+            ${{ runner.temp }}/d1-05-reports/performance.json
             ${{ runner.temp }}/d1-05-reports/customer-browser-results.json
           if-no-files-found: error
           include-hidden-files: false

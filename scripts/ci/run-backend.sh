@@ -22,10 +22,12 @@ trap 'rm -f -- "$bootstrap_log" 2>/dev/null' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
+phase_started=$SECONDS
 if bash ./mvnw --version > "$bootstrap_log" 2>&1; then
   :
 else
   bootstrap_rc=$?
+  printf 'CI_PHASE_TIMING phase=WRAPPER_BOOTSTRAP elapsed_seconds=%d exit_code=%d\n' "$((SECONDS - phase_started))" "$bootstrap_rc"
   if ! python3 - "$bootstrap_log" "$bootstrap_rc" 2>/dev/null <<'BOOTSTRAP_DIAGNOSTIC'
 import os, re, sys
 category = 'UNKNOWN'
@@ -80,6 +82,7 @@ BOOTSTRAP_DIAGNOSTIC
   fi
   exit "$bootstrap_rc"
 fi
+printf 'CI_PHASE_TIMING phase=WRAPPER_BOOTSTRAP elapsed_seconds=%d exit_code=0\n' "$((SECONDS - phase_started))"
 grep -q 'Apache Maven 3.10.0' "$bootstrap_log" || { echo 'FAIL: Maven 3.10.0 required'; exit 1; }
 rm -f -- "$bootstrap_log"
 trap - EXIT HUP INT TERM
@@ -99,7 +102,10 @@ case "$mode" in
     ;;
 esac
 code=0
+phase_started=$SECONDS
 if bash ./mvnw "${args[@]}" clean verify > "$private/maven.log" 2>&1; then code=0; else code=$?; fi
+printf 'CI_PHASE_TIMING phase=MAVEN_CLEAN_VERIFY elapsed_seconds=%d exit_code=%d\n' "$((SECONDS - phase_started))" "$code"
+phase_started=$SECONDS
 # MockMvc failure diagnostics can contain bearer tokens. Never stream or upload raw logs/XML.
 if ! python3 "$root/scripts/ci/verify-reports.py" --source target/surefire-reports \
   --output "$public" --mode "$mode" --maven-exit "$code"; then code=1; fi
@@ -131,4 +137,5 @@ PY
   then code=1; fi
 fi
 if [[ "$code" != 0 ]]; then echo 'FAIL: private Maven diagnostics retained on runner; raw logs are not artifacts'; fi
+printf 'CI_PHASE_TIMING phase=REPORT_PRIVACY_CLEANUP_AUDITS elapsed_seconds=%d exit_code=%d\n' "$((SECONDS - phase_started))" "$code"
 exit "$code"

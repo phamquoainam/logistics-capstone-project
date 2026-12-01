@@ -6,8 +6,43 @@ import re
 import stat
 import subprocess
 import time
+from decimal import Decimal
 from pathlib import Path
 import xml.etree.ElementTree as ET
+
+
+def elapsed_ms(value):
+    # Finite Surefire seconds only; no properties/messages/paths or non-finite values.
+    if not isinstance(value, str) or not re.fullmatch(r'[0-9]{1,5}(?:\.[0-9]{1,9})?', value):
+        return None
+    seconds = Decimal(value)
+    return int(seconds * 1000) if seconds <= 86400 else None
+
+
+def suite_timing(suite, canonical_name, canonical_cases):
+    # Called only after the existing validator accepted names, outcomes and counts.
+    return {'class': canonical_name, 'elapsedMs': elapsed_ms(suite.get('time')),
+            'cases': [{'method': method, 'elapsedMs': elapsed_ms(case.get('time'))}
+                      for method, case in canonical_cases]}
+
+
+def performance_report(mode, suites, verification_passed):
+    expected = expected_suites(mode)
+    measured = sum(suite['elapsedMs'] is not None for suite in suites)
+    case_count = sum(len(suite['cases']) for suite in suites)
+    measured_cases = sum(case['elapsedMs'] is not None for suite in suites for case in suite['cases'])
+    inventory_complete = (set(expected) == {suite['class'] for suite in suites}
+                          and all(set(expected[suite['class']]) == {case['method'] for case in suite['cases']}
+                                  for suite in suites))
+    complete = bool(suites) and inventory_complete and measured == len(suites) and measured_cases == case_count
+    return {'schemaVersion': 1, 'mode': mode,
+            'verification': 'PASS' if verification_passed else 'FAIL',
+            'timingStatus': 'AVAILABLE' if complete else 'PARTIAL' if measured or measured_cases else 'UNAVAILABLE',
+            'inventoryComplete': inventory_complete,
+            'requiredSuites': len(expected), 'reportedSuites': len(suites),
+            'requiredCases': sum(len(methods) for methods in expected.values()), 'reportedCases': case_count,
+            # Suite time includes setup/teardown; never add it to case time or call it wall time.
+            'suites': sorted(suites, key=lambda suite: suite['class'])}
 
 BASE = 'com.elogistic.backend.'
 REQUIRED = {
@@ -923,6 +958,7 @@ def audit_task_c_cleanup(evidence, docker='docker', timeout=30):
 
 def verify(source, output, mode, maven_exit):
     problems, seen, rows = [], {}, []
+    timings = []
     expected = expected_suites(mode)
     for path in sorted(Path(source).glob('TEST-*.xml')):
         try:
@@ -932,6 +968,7 @@ def verify(source, output, mode, maven_exit):
                 raise ValueError('Unexpected/duplicate suite')
             cases = suite.findall('testcase')
             names, counts = {}, dict(tests=len(cases), failures=0, errors=0, skipped=0)
+            canonical_cases = []
             for case in cases:
                 method = SUREFIRE_NAMES.get((name, case.attrib['name']), case.attrib['name'])
                 # Do not publish arbitrary report strings (including secrets in dynamic names).
@@ -947,9 +984,11 @@ def verify(source, output, mode, maven_exit):
                         status = tag
                 names[method] = status
                 rows.append((name, method, status))
+                canonical_cases.append((method, case))
             if any(int(suite.attrib[k]) != value for k, value in counts.items()):
                 raise ValueError('Inconsistent counts')
             seen[name] = names
+            timings.append(suite_timing(suite, name, canonical_cases))
         except (ET.ParseError, KeyError, ValueError, OSError):
             problems.append('Malformed, unexpected or inconsistent Surefire report')
     for name, methods in expected.items():
@@ -969,6 +1008,8 @@ def verify(source, output, mode, maven_exit):
     destination = Path(output)
     destination.mkdir(parents=True, exist_ok=True)
     (destination / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')
+    (destination / 'performance.json').write_text(
+        json.dumps(performance_report(mode, timings, not problems), indent=2) + '\n', encoding='utf-8')
     safe = ET.Element('testsuite', name=f'CI-{mode}', tests=str(len(rows)),
                       failures=str(counts['failure']), errors=str(counts['error']), skipped=str(counts['skipped']))
     for name, method, status in rows:
