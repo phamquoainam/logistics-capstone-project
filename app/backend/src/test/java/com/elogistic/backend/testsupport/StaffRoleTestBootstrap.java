@@ -8,7 +8,7 @@ import java.util.List;
 final class StaffRoleTestBootstrap {
     private static final List<String> ROLES = List.of(
         "elogistics_local_staff_operator", "identity_staff_writer", "support_grant_writer",
-        "elogistics_local_operations_operator", "elogistics_local_pricing_operator", "dispatch_network_writer", "merchant_coverage_reader");
+        "elogistics_local_operations_operator", "elogistics_local_pricing_operator", "dispatch_network_writer", "merchant_coverage_reader", "pricing_tariff_writer");
 
     private StaffRoleTestBootstrap() {}
 
@@ -30,7 +30,7 @@ final class StaffRoleTestBootstrap {
             }
             // Only the trusted migration owner can SET for ownership transfer; no inherited DML.
             statement.execute("GRANT identity_staff_writer,support_grant_writer TO " + owner + " WITH INHERIT FALSE, SET TRUE");
-            statement.execute("GRANT dispatch_network_writer,merchant_coverage_reader TO " + owner + " WITH INHERIT FALSE, SET TRUE");
+            statement.execute("GRANT dispatch_network_writer,merchant_coverage_reader,pricing_tariff_writer TO " + owner + " WITH INHERIT FALSE, SET TRUE");
             admin.commit();
         } catch (SQLException | RuntimeException failure) {
             admin.rollback();

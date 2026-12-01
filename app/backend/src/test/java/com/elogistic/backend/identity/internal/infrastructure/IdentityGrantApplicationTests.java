@@ -44,10 +44,10 @@ class IdentityGrantApplicationTests {
     @BeforeEach void fixture() throws Exception {
         db = PostgresTestcontainersSupport.database(POSTGRES);
         // Build each fresh application fixture atomically; migration/upgrade suites still
-        // exercise the normal per-version transactions. Keep validation and all 49 scripts.
+        // exercise the normal per-version transactions. Keep validation and all 50 scripts.
         var schema = org.flywaydb.core.Flyway.configure()
             .configuration(db.flyway("latest", SCOPE).getConfiguration()).group(true).load();
-        assertEquals(49, schema.migrate().migrationsExecuted);
+        assertEquals(50, schema.migrate().migrationsExecuted);
         account(A, "ACTIVE", List.of(ADMIN)); account(B, "ACTIVE", List.of(ADMIN)); account(T, "ACTIVE", List.of(GX));
         session(S, A); session(AS, B); session(TS, T);
         execute("INSERT INTO identity.refresh_token(id,session_id,token_hash,issued_at,expires_at) VALUES ('" + id(20) + "','" + TS + "',decode(repeat('01',32),'hex'),TIMESTAMPTZ '2026-10-21 00:00:00Z',TIMESTAMPTZ '2026-10-21 08:00:00Z')");
@@ -60,6 +60,9 @@ class IdentityGrantApplicationTests {
         service = useCase(authority);
     }
     @AfterAll static void verifyPolicy() throws Exception { PostgresTestcontainersSupport.verifyRuntime(POSTGRES); }
+    @Test void tariffGenuinePublisherDraftPreviewPublishReplayAndImmutableReader()throws Exception{new TariffPublisherPostgresCases(POSTGRES).genuineDraftPreviewPublishReplayAndImmutableReader();}
+    @Test void tariffPublisherScopeAndAuditRollbackAreAtomic()throws Exception{new TariffPublisherPostgresCases(POSTGRES).scopeDenialAndMandatoryAuditFailureRollbackMutation();}
+    @Test void tariffConcurrentPublicationHasOneEffectiveVersion()throws Exception{new TariffPublisherPostgresCases(POSTGRES).concurrentPublicationHasOneEffectiveVersion();}
     @Test void r28RealHttpsInvitationSessionAndScopedCallback()throws Exception{new PricingPublicationPostgresCases(POSTGRES).realHttpsInvitationSessionAndScopedCallback();}
     @Test void r28FreshAndV49UpgradePreserveChecksumsAndExposeOnlyExplicitAcl()throws Exception{new PricingPublicationPostgresCases(POSTGRES).freshAndV49UpgradePreserveChecksumsAndExposeOnlyExplicitAcl();}
     @Test void r28GenuineSmtpActivationLoginAndExplicitScopeHaveSeparatePurpose()throws Exception{new PricingPublicationPostgresCases(POSTGRES).genuineSmtpActivationLoginAndExplicitScopeHaveSeparatePurpose();}

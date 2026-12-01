@@ -12,7 +12,7 @@ import java.util.*;
 import java.util.function.Supplier;
 import static com.elogistic.backend.pricing.api.TariffPublicationFailure.Code.*;
 
-/** Unwired Pricing consumer core; authority, physical persistence and HTTP remain prerequisites. */
+/** Pricing commands run only inside a genuine current, scoped, physically bound admission. */
 public final class TariffPublicationApplication implements TariffPublications {
     private final TariffPublicationStore store;
     private final Clock clock;
@@ -150,7 +150,7 @@ public final class TariffPublicationApplication implements TariffPublications {
         validate(before.change(), catalog);
         String service = catalog.routes().getFirst().scope().serviceCode();
         if (store.publicationAt(service, before.change().effectiveFrom())) throw fail(EFFECTIVE_DATE_CONFLICT);
-        String published = "ARGO-ROAD-" + Objects.requireNonNull(ids.get());
+        String published = "ARGO-ROAD-" + Objects.requireNonNull(ids.get()).toString().toUpperCase(Locale.ROOT);
         var after = new Draft(before.id(), Math.incrementExact(before.version()), before.catalog(), before.change(),
             before.createdBy(), before.createdAt(), now(), published);
         var publication = new Publication(published, after, rules(catalog, after.change().rates(), published), access.accountId(), now());
@@ -170,5 +170,36 @@ public final class TariffPublicationApplication implements TariffPublications {
         store.previewAudit(access.accountId(), draft.id(), canonical.scope(), now());
         authorize(access, catalog, Permission.TARIFF_DRAFT);
         return new Preview(lines, total, "VND", original.policy().taxTreatment());
+    }
+    @Override public com.elogistic.backend.pricing.api.TariffPublicationCommands.Page list(Access access, int page) {
+        var current = catalog(access, Permission.TARIFF_DRAFT);
+        if (page < 0 || page > 1000) throw fail(VALIDATION_FAILED);
+        var scope = current.routes().getFirst().scope();
+        var rows = store.page(scope.serviceCode(), scope.datasetVersion(), page);
+        for (var row : rows) authorize(access, checked(row.catalog()), Permission.TARIFF_DRAFT);
+        store.readAudit(access.accountId(), null);
+        authorize(access, current, Permission.TARIFF_DRAFT);
+        return new com.elogistic.backend.pricing.api.TariffPublicationCommands.Page(current, rows.stream().limit(20).toList(), page, rows.size() > 20);
+    }
+    @Override public Draft get(Access access, UUID id) {
+        var current = catalog(access, Permission.TARIFF_DRAFT);
+        if (id == null) throw fail(VALIDATION_FAILED);
+        var draft = store.draftForUpdate(id).orElseThrow(() -> fail(RESOURCE_NOT_FOUND));
+        authorize(access, checked(draft.catalog()), Permission.TARIFF_DRAFT);
+        store.readAudit(access.accountId(), draft.id());
+        authorize(access, current, Permission.TARIFF_DRAFT);
+        return draft;
+    }
+    @Override public Receipt receipt(Access access, UUID key, Operation operation) {
+        if (operation == null) throw fail(VALIDATION_FAILED);
+        var permission = operation == Operation.PUBLISH ? Permission.TARIFF_PUBLISH : Permission.TARIFF_DRAFT;
+        var current = catalog(access, permission);
+        if (key == null) throw fail(VALIDATION_FAILED);
+        var receipt = store.receipt(access.accountId(), key).orElseThrow(() -> fail(RESOURCE_NOT_FOUND));
+        if (receipt.binding().operation() != operation) throw fail(RESOURCE_NOT_FOUND);
+        authorize(access, checked(receipt.result().catalog()), permission);
+        store.readAudit(access.accountId(), receipt.result().id());
+        authorize(access, current, permission);
+        return receipt;
     }
 }

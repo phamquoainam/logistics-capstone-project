@@ -4,8 +4,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/** Pricing-owned commands. Workflow must adapt the genuine callback-scoped IAM producer.
- * No HTTP adapter or authority provider is registered by this preparation increment. */
+/** Pricing-owned operations. Workflow adapts the genuine callback-scoped IAM producer;
+ * transport uses TariffPublicationCommands and never supplies an Access implementation. */
 public interface TariffPublications {
     enum Permission { TARIFF_DRAFT, TARIFF_PUBLISH }
     enum Operation { CREATE, UPDATE, PUBLISH }
@@ -42,4 +42,7 @@ public interface TariffPublications {
     Draft update(Access access, UUID draftId, long expectedVersion, Change change, UUID operationKey);
     Draft publish(Access access, UUID draftId, long expectedVersion, UUID operationKey);
     Preview preview(Access access, UUID draftId, Scope route, List<PilotQuotes.Parcel> parcels);
+    TariffPublicationCommands.Page list(Access access, int page);
+    Draft get(Access access, UUID id);
+    Receipt receipt(Access access, UUID key, Operation operation);
 }

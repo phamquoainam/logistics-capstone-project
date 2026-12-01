@@ -859,6 +859,13 @@ PRICING_PUBLICATION_PG_REQUIRED = ['r28RealHttpsInvitationSessionAndScopedCallba
 
 REQUIRED[IDENTITY_GRANTS][0:0] = PRICING_PUBLICATION_PG_REQUIRED
 
+REQUIRED[BASE + 'pricing.internal.TariffPublicationConfigurationTests'] = ['publicationDefaultsOffAndRequiresMatchingGenuineLocalTestProducer']
+TARIFF_PUBLISHER_PG_REQUIRED = ['tariffGenuinePublisherDraftPreviewPublishReplayAndImmutableReader', 'tariffPublisherScopeAndAuditRollbackAreAtomic', 'tariffConcurrentPublicationHasOneEffectiveVersion']
+REQUIRED[BASE + 'identity.internal.infrastructure.IdentityGrantApplicationTests'][0:0] = TARIFF_PUBLISHER_PG_REQUIRED
+
+TARIFF_PERSISTENCE_MIGRATION_REQUIRED = ['tariffV51FreshAndUpgradePreservePublishedQuotesAndChecksums', 'tariffV51RejectsMalformedSnapshotsAndRuntimeDirectWrites']
+REQUIRED[IDENTITY_MIGRATION][0:0] = TARIFF_PERSISTENCE_MIGRATION_REQUIRED
+
 def expected_suites(mode):
     return {k: v for k, v in REQUIRED.items()
             if (k in FOUNDATION_ONLY if mode == 'foundation' else mode != 'architecture' or '.architecture.' in k)
