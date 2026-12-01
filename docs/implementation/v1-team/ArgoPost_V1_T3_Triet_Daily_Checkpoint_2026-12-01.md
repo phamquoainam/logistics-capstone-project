@@ -34,11 +34,11 @@ unimplemented tasks PASS.
 | T1/T2 — C-S4-01: DeliveryRun preview/assignment consumer fields | T3 proposal-only questions added to the [handoff review](ArgoPost_V1_T3_Triet_Handoff_Decision_Request_2026-12-01.md), supplement commit `47af599b0cfbf4102a5bd2850f388fb7feb9df31`. | `PARTIAL`; no approved DeliveryRun contract, consumer ACK, or exact DTO/API. |
 | T1/T2 — C-S4-02: Assignment authority and stale/deny behavior | Reviewed as questions against DEH and Spec 014; runtime remains gated. | `PARTIAL / BLOCKED_APPROVAL`; no permission, assignment transaction, or source lock approved. |
 | T1/T2 — C-S4-03: Mobile foundation, dedicated Courier actor and screens | Audited starter app and missing Courier identity. | Runtime `BLOCKED`; not implemented. No emulator/build run. |
-| T1 — C-S4-09: Mobile smoke/denial plan | No code changed; no build or smoke test run; no separate Mobile-auth denial plan was authored. | `NOT_RUN`; do not treat Expo starter or the separate POD/failure proposal matrix as Courier readiness. |
-| T1 — C-S5-03: Pickup map/list/accept UI design | Only A2C consumer fields and open decisions were recorded; no screen/task-state design was completed. | `NOT_STARTED / WAITING_FOR_HANDOFF`; requires approved Pickup contract for authoritative states. |
+| T1 — C-S4-09: Mobile smoke/denial plan | T3 denial/recovery test-design matrix recorded in the [Mobile consumer readiness artifact](ArgoPost_V1_T3_Triet_Mobile_Consumer_Readiness_2026-12-01.md). | `PARTIAL — DESIGN ONLY`; tests/build remain `NOT_RUN`; no Courier integration evidence. |
+| T1 — C-S5-03: Pickup map/list/accept UI design | T3 proposal-only screen map recorded in the [Mobile consumer readiness artifact](ArgoPost_V1_T3_Triet_Mobile_Consumer_Readiness_2026-12-01.md). | `PARTIAL — DESIGN ONLY`; no implementation; approved Pickup fields/states still required. |
 | T1/T2 — C-S4-06: POD privacy/proof proposal | Proposal-only test matrix added to the handoff document. | `PARTIAL`; proof, consent, storage and retention policy remain undecided; tests `NOT_RUN`. |
 | T2 — C-S2-01/02: DispatchEligibility contract | DEH proposal reviewed; exact set, Hub/holder/version, route, denial and physical evidence questions recorded. | `PARTIAL / CONTRACT_PENDING`; no Triet ACK or approved version. |
-| T2 — C-S5-01 / C-S5-03: Pickup DTO and Mobile task-list design | C-S5-01 decision request published; no Mobile task-list/test design. | C-S5-01 `PARTIAL / BLOCKED_APPROVAL`; C-S5-03 `NOT_STARTED / WAITING_FOR_HANDOFF`. |
+| T2 — C-S5-01 / C-S5-03: Pickup DTO and Mobile task-list design | C-S5-01 decision request published; C-S5-03 proposal-only screen/test design completed on T3. | C-S5-01 `PARTIAL / BLOCKED_APPROVAL`; C-S5-03 `PARTIAL — DESIGN ONLY`; no API/UI implementation until approved contract/identity. |
 | T2 end-of-day gates | No Dispatcher/assignment API, dedicated Courier login, emulator, or approved handoff was produced. | Not met on 30/11; reported as T3 carry-over, not retroactively completed. |
 
 ## B. Prioritized task queue
@@ -48,15 +48,16 @@ unimplemented tasks PASS.
 | 1 | P0 carry-over | C-S5-01 / A2C-S5-PICKUP-REQUEST | `PARTIAL`; decision request recorded and pushed; contract remains `BLOCKED_APPROVAL` | Resolve owner context, service/coverage, address/contact, window/fees, lifecycle/cancel/reschedule, version/replay/errors, Courier reads and Station Receiving. No Pickup runtime. | Nam V1-A; Hoang V1-B for Station receiving; Triet consumer response | [Decision request](ArgoPost_V1_T3_Triet_Handoff_Decision_Request_2026-12-01.md); PASS requires approved versioned contract plus consumer ACK, then separate integration/evidence gates. |
 | 2 | P0 carry-over | C-S2-01/02 + C-S3-01/02 / B2C-S4-DISPATCH-READY | `PARTIAL`; proposal reviewed and questions recorded; `CONTRACT_PENDING`, no consumer ACK | Exact eligible Parcel set, Hub/site/current holder and per-Parcel custody version, actual receive receipt, route/status, denial/stale/concurrent assignment semantics, and reader vs physical release/acceptance. `Manifest SEALED` alone is insufficient. | Hoang V1-B producer; Triet V1-C consumer | [Decision request/review](ArgoPost_V1_T3_Triet_Handoff_Decision_Request_2026-12-01.md); PASS requires approved version + consumer ACK. Physical Hub evidence remains a separate gate. |
 | 3 | P1 carry-over | C-S1-01/02/03 / Courier foundation | Audit deliverable completed; C-S1-01 scoped audit `PASS`, C-S1-02/03 `PARTIAL` | Dedicated Courier identity/scope, approved contracts and path ownership remain missing. No S1 rebuild or Mobile build/test. | Identity/security and affected-domain owners | [Readiness register](ArgoPost_V1_T3_Triet_Courier_Foundation_Readiness_2026-12-01.md); task audit close is not S1 Slice acceptance. |
-| 4 | P2 fallback | C-S4-06 / C-S6-01 | `PARTIAL`; proposal-only POD privacy/proof, failure/retry/negative matrix recorded | Policy choices and tests remain unapproved/NOT_RUN; no proof, failure, retry, return or custody facts created. | Nam/Hoang and affected policy/technical reviewers | Matrix in [handoff decision request](ArgoPost_V1_T3_Triet_Handoff_Decision_Request_2026-12-01.md); PASS requires owner decisions and approved source/test gates. |
-| 5 | P2 carry-over | C-S5-03 / Pickup Mobile task-list design | `NOT_STARTED / WAITING_FOR_HANDOFF`; only consumer decision questions exist. | Define UI map/list/accept states and consumer test expectations without inventing request lifecycle or Courier authority. | Nam A2C contract; Triet Mobile consumer scope | Design-only deliverable after approved fields/states; no mock API or integration claim. |
-| 6 | P1 runtime | C-S4-01/02/03/09 and dependent C-S5-03 | `BLOCKED`; no runtime code started | All runtime prerequisites are unmet: approved versioned contract, Specs 014/015/029 unblocked, dedicated Courier identity/session/scope, and source lock plus Hoang eligibility contract. Mobile build/smoke remains `NOT_RUN`. | Nam, Hoang, affected Orders/Dispatch owners | No runtime acceptance claimed. Any later C-S4-03 consumer-only UI is explicitly not API or integration evidence. |
+| 4 | P1 runtime | C-S4-01/02/03/09 | `BLOCKED`; proposal/review and denial-test design only; no runtime code started | All runtime prerequisites are unmet: approved versioned contract, Specs 014/015/029 unblocked, dedicated Courier identity/session/scope, and source lock plus Hoang eligibility contract. Mobile build/smoke remains `NOT_RUN`. | Nam, Hoang, affected Orders/Dispatch owners | No runtime acceptance claimed. Any later C-S4-03 consumer-only UI is explicitly not API or integration evidence. |
+| 5 | P2 fallback | C-S4-06 / C-S6-01 | `PARTIAL`; proposal-only POD privacy/proof, failure/retry/negative matrix recorded | Policy choices and tests remain unapproved/NOT_RUN; no proof, failure, retry, return or custody facts created. | Nam/Hoang and affected policy/technical reviewers | Matrix in [handoff decision request](ArgoPost_V1_T3_Triet_Handoff_Decision_Request_2026-12-01.md); PASS requires owner decisions and approved source/test gates. |
+| 6 | P2 carry-over | C-S5-03 / Pickup Mobile task-list design | `PARTIAL — DESIGN ONLY`; proposed screen map recorded in [Mobile consumer readiness](ArgoPost_V1_T3_Triet_Mobile_Consumer_Readiness_2026-12-01.md). | Approved Pickup fields/states and Courier identity are still needed before UI implementation. | Nam A2C contract; Triet Mobile consumer scope | Design deliverable only; no mock API or integration claim. |
 
 The P0 artifacts above were committed and pushed on the dedicated branch in
 `5dde24d6fe9c6851786f6b132f81aa336f0e184e`; the C-S4-01 T1/T2 review supplement
-was pushed in `47af599b0cfbf4102a5bd2850f388fb7feb9df31`. Branch publication
-does not prove the recipients have read the new commits; no new GitHub comment,
-direct ACK, or approval was made.
+was pushed in `47af599b0cfbf4102a5bd2850f388fb7feb9df31`; the Mobile design
+deliverable was pushed in `6b1ed396496e7499f539f82aadfde1437e1ce1d4`. Branch
+publication does not prove the recipients have read the new commits; no new
+GitHub comment, direct ACK, or approval was made.
 
 ## C. Handoff and source coordination
 
@@ -87,8 +88,10 @@ review performed. PR #60 remains Draft/behind and was not reviewed.
    **Done as review only;** no ACK, contract approval or evidence.
 3. **C-S1-01/02/03:** audit Mobile/API/identity/ownership and write readiness
    register. **Done as bounded audit;** no S1 rebuild, test, or runtime.
-4. **C-S4-06/C-S6-01:** preserve policy choices as a proposal-only negative
-   test matrix while handoffs are blocked. **Done; NOT_RUN.**
+4. **C-S4-06/C-S6-01 + C-S5-03/C-S4-09:** preserve policy choices as a
+   proposal-only negative test matrix and complete Mobile task UI/denial test
+   design while handoffs are blocked. **Design deliverables done on T3; tests
+   NOT_RUN.**
 5. **Next independent task for T4:** triage actual A2C/B2C replies. If no approved
    contract arrives, proceed only with a bounded C-S4-03 Mobile consumer-only
    UI task (no mock API, no Courier auth claim, no integration claim); stop if
@@ -107,6 +110,7 @@ PASS. `NOT_RUN` means no tests/integration were run in this execution.
 | C-S2-01/02 + C-S3-01/02 review | BLOCKED | N/A | N/A | N/A | N/A | BLOCKED | NOT_RUN | BLOCKED |
 | C-S1-01/02/03 audit deliverable | PARTIAL | N/A | N/A | N/A | N/A | N/A | NOT_RUN | N/A |
 | C-S4-06 / C-S6-01 proposal matrix | PARTIAL | N/A | N/A | N/A | N/A | BLOCKED | NOT_RUN | BLOCKED |
+| C-S5-03 / C-S4-09 UI and denial-design deliverables | PARTIAL | N/A | N/A | N/A | N/A | BLOCKED | NOT_RUN | BLOCKED |
 | S4/S5/S6 Courier runtime | BLOCKED | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN | BLOCKED | NOT_RUN | BLOCKED |
 
 ### Risks and decisions
@@ -141,6 +145,8 @@ PASS. `NOT_RUN` means no tests/integration were run in this execution.
   pushed to `origin/triet/t3-s5-handoffs-20261201`.
 - T1/T2 DeliveryRun consumer review supplement:
   `47af599b0cfbf4102a5bd2850f388fb7feb9df31`, pushed to the same branch.
+- T1/T2 Mobile task UI and denial/recovery design:
+  `6b1ed396496e7499f539f82aadfde1437e1ce1d4`, pushed to the same branch.
 - New branch CI: no workflow runs observed after the push. Do not infer CI PASS.
 - This checkpoint is committed/pushed separately; its own commit SHA is reported
   in the execution summary rather than self-referenced in its contents.
