@@ -25,6 +25,13 @@ public final class JdbcPilotCoverage implements PilotCoverage {
             &&r.originCode().equals(origin)&&r.destinationCode().equals(destination));
     }
 
+    @Override public Catalog publicCatalog(){
+        if(!java.util.Set.of("LOCAL","TEST").contains(environment)
+            ||!TransactionSynchronizationManager.isActualTransactionActive()
+            ||!TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+            ||!TransactionSynchronizationManager.hasResource(source))throw new IllegalStateException("PUBLIC_PILOT_COVERAGE_UNAVAILABLE");
+        return catalogRead(()->{});
+    }
     @Override public Catalog catalog(CustomerAdmission.Context c){current(c);return catalogRead(()->admission.requireCurrent(c));}
     @Override public Catalog catalog(com.elogistic.backend.identity.api.staff.OperationalStaffAdmission.Context c){if(operations==null)throw new IllegalStateException("OPS_CONTEXT_REQUIRED");operations.requireCurrent(c);if(!TransactionSynchronizationManager.isActualTransactionActive()||!TransactionSynchronizationManager.hasResource(source))throw new IllegalStateException("PILOT_COVERAGE_ADMISSION_REQUIRED");return catalogRead(()->operations.requireCurrent(c));}
     private void currentOps(com.elogistic.backend.identity.api.staff.OperationalStaffAdmission.Context c){

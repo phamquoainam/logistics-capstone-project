@@ -843,6 +843,14 @@ for _anchor, _methods in PRICING_SNAPSHOT_PG_INSERTIONS:
 PUBLICATION_COVERAGE_PG_REQUIRED = ['publicationResourcePredicateRequiresExactOwnedWriteTransactionAndPublicRoute']
 _at = REQUIRED[IDENTITY_GRANTS].index('biaOwnershipSchemaBindsCarrierEventsToCanonicalOwners')
 REQUIRED[IDENTITY_GRANTS][_at:_at] = PUBLICATION_COVERAGE_PG_REQUIRED
+PUBLIC_ESTIMATE_PG_REQUIRED = [
+    'publicEstimateUsesRealPublicTariffWithoutIssuingQuoteOrPrivateContract',
+    'publicEstimateRejectsPrivateFieldsInvalidRouteBoundsAndExcessParcels',
+    'publicEstimatePreservesHttpsOriginAndExactOperationBoundary',
+    'publicEstimateCannotActivateDisabledOrProductionPilot',
+]
+_at = REQUIRED[IDENTITY_GRANTS].index('pilotQuoteUsesApprovedRoutesExactFeesAndImmutableFifteenMinuteSnapshot')
+REQUIRED[IDENTITY_GRANTS][_at:_at] = PUBLIC_ESTIMATE_PG_REQUIRED
 
 
 def expected_suites(mode):
