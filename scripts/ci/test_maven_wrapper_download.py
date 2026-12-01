@@ -49,6 +49,8 @@ name=Path(sys.argv[0]).name
 with open(os.environ['FIXTURE_CALLS'],'a') as f:f.write(json.dumps({'client':name,'args':sys.argv[1:]})+'\\n')
 target=Path(sys.argv[sys.argv.index('-O' if name=='wget' else '-o')+1])
 code=int(os.environ['FIXTURE_'+name.upper()+'_EXIT'])
+if name=='curl' and '--write-out' in sys.argv and os.environ.get('FIXTURE_CURL_HTTP'):
+ print(os.environ['FIXTURE_CURL_HTTP'],end='')
 if code:
  target.write_bytes(b'partial-untrusted-download')
  raise SystemExit(code)
@@ -66,7 +68,8 @@ shutil.copyfile(os.environ['FIXTURE_TGZ' if url.endswith('.tar.gz') else 'FIXTUR
         self.env.update(PATH=str(self.bin) + os.pathsep + self.env['PATH'],
                         MAVEN_USER_HOME=str(self.root / 'fresh-maven'),
                         FIXTURE_CALLS=str(self.calls), FIXTURE_ZIP=str(self.zip),
-                        FIXTURE_TGZ=str(self.tgz), FIXTURE_WGET_EXIT='0', FIXTURE_CURL_EXIT='0')
+                        FIXTURE_TGZ=str(self.tgz), FIXTURE_WGET_EXIT='0', FIXTURE_CURL_EXIT='0',
+                        FIXTURE_CURL_HTTP='')
 
     def run_wrapper(self):
         result = subprocess.run(['bash', str(self.work / 'mvnw'), '--version'],
@@ -127,6 +130,27 @@ shutil.copyfile(os.environ['FIXTURE_TGZ' if url.endswith('.tar.gz') else 'FIXTUR
         self.assertIn('-L', args)
         self.assertNotIn('-k', args)
         self.assertNotIn('--insecure', args)
+
+    def test_failed_curl_reports_exact_http_status_without_installing(self):
+        self.env.update(FIXTURE_WGET_EXIT='8', FIXTURE_CURL_EXIT='22', FIXTURE_CURL_HTTP='403')
+        result, calls = self.run_wrapper()
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('MVNW_DOWNLOAD_FAILURE client=CURL exit_code=22', result.stderr)
+        self.assertIn('MVNW_DOWNLOAD_HTTP_STATUS client=CURL status=403', result.stderr)
+        self.assertEqual('%{http_code}', calls[1]['args'][calls[1]['args'].index('--write-out') + 1])
+        self.assert_not_installed()
+
+    def test_http_status_capture_does_not_echo_malformed_or_private_stdout(self):
+        self.env.update(FIXTURE_WGET_EXIT='8', FIXTURE_CURL_EXIT='22')
+        for value in ('403\nprivate-token', '403 https://secret.invalid/private-token', '000', '200', '600', '403404'):
+            with self.subTest(value=value):
+                self.env['FIXTURE_CURL_HTTP'] = value
+                result, _ = self.run_wrapper()
+                self.assertNotEqual(0, result.returncode)
+                self.assertNotIn('MVNW_DOWNLOAD_HTTP_STATUS', result.stderr)
+                self.assertNotIn('private-token', result.stdout + result.stderr)
+                self.assertNotIn('secret.invalid', result.stdout + result.stderr)
+                self.assert_not_installed()
 
     def test_invalid_archive_never_installs_or_executes_maven(self):
         self.env['FIXTURE_WGET_EXIT'] = '4'
@@ -222,6 +246,31 @@ class MavenBootstrapPrivacyTests(unittest.TestCase):
             result = self.diagnostic('wget: Failed to fetch https://synthetic.invalid/archive\nMVNW_DOWNLOAD_FAILURE ' + markers + '\n')
             self.assertNotIn('MAVEN_DOWNLOAD_DIAGNOSTIC', result)
             self.assertNotIn('injected-secret', result)
+
+    def test_http_status_is_forwarded_only_as_allowlisted_numbers_and_categories(self):
+        for status, category in ((401, 'AUTHENTICATION_REQUIRED'), (403, 'FORBIDDEN'),
+                                 (404, 'NOT_FOUND'), (408, 'REQUEST_TIMEOUT'),
+                                 (429, 'RATE_LIMITED'), (503, 'SERVER_ERROR')):
+            with self.subTest(status=status):
+                result = self.diagnostic('curl: Failed to fetch https://secret.invalid/private-token\n'
+                                         'Cookie: private-secret\nMVNW_DOWNLOAD_FAILURE client=CURL exit_code=22\n'
+                                         f'MVNW_DOWNLOAD_HTTP_STATUS client=CURL status={status}\n')
+                self.assertIn(f'MAVEN_HTTP_DIAGNOSTIC client=CURL status_code={status} category={category}', result)
+                for secret in ('https://', 'secret.invalid', 'private-token', 'private-secret', 'Cookie'):
+                    self.assertNotIn(secret, result)
+
+    def test_http_status_rejects_ambiguity_missing_http_failure_and_injection(self):
+        base = 'curl: Failed to fetch https://secret.invalid/archive\n'
+        for markers in ('MVNW_DOWNLOAD_HTTP_STATUS client=CURL status=403\n',
+                        'MVNW_DOWNLOAD_FAILURE client=CURL exit_code=60\nMVNW_DOWNLOAD_HTTP_STATUS client=CURL status=403\n',
+                        'MVNW_DOWNLOAD_FAILURE client=CURL exit_code=22\nMVNW_DOWNLOAD_HTTP_STATUS client=CURL status=600\n',
+                        'MVNW_DOWNLOAD_FAILURE client=CURL exit_code=22\nMVNW_DOWNLOAD_HTTP_STATUS client=CURL status=403 private-secret\n',
+                        'MVNW_DOWNLOAD_FAILURE client=CURL exit_code=22\nMVNW_DOWNLOAD_HTTP_STATUS client=CURL status=403\nMVNW_DOWNLOAD_HTTP_STATUS client=CURL status=404\n'):
+            with self.subTest(markers=markers):
+                result = self.diagnostic(base + markers)
+                self.assertNotIn('MAVEN_HTTP_DIAGNOSTIC', result)
+                self.assertNotIn('private-secret', result)
+                self.assertNotIn('secret.invalid', result)
 
     def test_existing_bootstrap_category_and_oversize_fail_closed(self):
         result = self.diagnostic('failed to unzip\nMVNW_DOWNLOAD_FAILURE client=WGET exit_code=4\n')

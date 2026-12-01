@@ -32,6 +32,7 @@ else
 import os, re, sys
 category = 'UNKNOWN'
 downloads = set()
+http_statuses = set()
 try:
     with open(sys.argv[1], 'rb') as source:
         captured = source.read(65537)
@@ -54,6 +55,8 @@ try:
         downloads = {match.groups() for line in lines
                      if (match := re.fullmatch(r'MVNW_DOWNLOAD_FAILURE client=(WGET|CURL) exit_code=([1-9][0-9]{0,2})', line))
                      and int(match.group(2)) <= 255}
+        http_statuses = {match.group(1) for line in lines
+                         if (match := re.fullmatch(r'MVNW_DOWNLOAD_HTTP_STATUS client=CURL status=([45][0-9]{2})', line))}
 except (OSError, ValueError):
     pass
 runner_os = os.environ.get('RUNNER_OS', 'UNKNOWN')
@@ -76,6 +79,12 @@ if category == 'DOWNLOAD_FAILED' and 0 < len(downloads) <= 2 and len({v[0] for v
     for client, code in sorted(downloads):
         print('MAVEN_DOWNLOAD_DIAGNOSTIC client=' + client + ' exit_code=' + code
               + ' category=' + kinds[client].get(int(code), 'OTHER_FAILURE'))
+    if ('CURL', '22') in downloads and len(http_statuses) == 1:
+        status = next(iter(http_statuses))
+        kind = {401: 'AUTHENTICATION_REQUIRED', 403: 'FORBIDDEN', 404: 'NOT_FOUND',
+                408: 'REQUEST_TIMEOUT', 429: 'RATE_LIMITED'}.get(int(status),
+                'SERVER_ERROR' if status.startswith('5') else 'OTHER_HTTP_ERROR')
+        print('MAVEN_HTTP_DIAGNOSTIC client=CURL status_code=' + status + ' category=' + kind)
 BOOTSTRAP_DIAGNOSTIC
   then
     printf 'MAVEN_BOOTSTRAP_DIAGNOSTIC stage=WRAPPER_VERSION exit_code=%s category=UNKNOWN runner_os=UNKNOWN runner_arch=UNKNOWN\n' "$bootstrap_rc"
