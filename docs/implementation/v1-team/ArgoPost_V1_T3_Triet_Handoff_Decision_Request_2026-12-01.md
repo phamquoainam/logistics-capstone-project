@@ -67,6 +67,27 @@ version or actual Hub→Courier custody event is established by the proposal.
 source and consumer test/ACK. `EVIDENCE_READY` additionally requires genuine
 Hub receipt/release and Courier acceptance evidence.
 
+### T1/T2 carry-over — C-S4-01 / C-S4-02 DeliveryRun consumer boundary
+
+The T1/T2 playbook also requires a DeliveryRun preview/assignment consumer
+request to Hoang. This is a **partial, proposal-only** review captured on T3;
+the DEH proposal review is not an approved DeliveryRun contract or ACK. The
+logical questions below are for review, not an exact DTO, API, permission, or
+state machine:
+
+| Consumer concern | Decision/evidence needed |
+|---|---|
+| Candidate preview | Define how a read-only candidate identifies an exact canonical Parcel set and digest, requested site/route/service context, per-Parcel eligibility, denial category, source provenance and freshness. A candidate read must not reserve cargo or mutate custody. |
+| Assignment intent | Define the binding among DeliveryRun, exact Parcel set, authorized dispatcher/site and dedicated Courier assignment; specify the expected source/custody version and how server-side authority is revalidated. |
+| Physical readiness | Define how assignment checks Hoang's current Hub/site/holder/receipt facts. Assignment or `Manifest SEALED` must not create Hub release, Courier acceptance, `OUT_FOR_DELIVERY`, or movement. |
+| Stale, denial and replay | Decide wrong-site/actor, revoked Courier, held/moved/returned Parcel, stale version, duplicate assignment, same-key replay and changed-input conflict behavior without private-data disclosure or partial mutation. |
+| Writer and transaction | Name one writer for DeliveryRun/assignment and the affected custody writer/reviewer; specify atomicity or an approved recovery protocol before any runtime work. |
+
+T1 requested the fields/consumer boundary; T2 required Spec014 authority review
+and fail-closed behavior before runtime. Those tasks were **not completed on
+their original dates**. This T3 note records the remaining questions and keeps
+runtime `BLOCKED`; it does not backdate completion or move the 05/12 S4 target.
+
 ## C-S4-06 / C-S6-01 — PROPOSAL, not policy
 
 This design/test matrix is the bounded independent fallback while A2C and B2C
