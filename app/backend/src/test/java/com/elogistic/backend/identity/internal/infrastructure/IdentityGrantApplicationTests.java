@@ -43,7 +43,11 @@ class IdentityGrantApplicationTests {
 
     @BeforeEach void fixture() throws Exception {
         db = PostgresTestcontainersSupport.database(POSTGRES);
-        assertEquals(48, db.flyway("latest", SCOPE).migrate().migrationsExecuted);
+        // Build each fresh application fixture atomically; migration/upgrade suites still
+        // exercise the normal per-version transactions. Keep validation and all 48 scripts.
+        var schema = org.flywaydb.core.Flyway.configure()
+            .configuration(db.flyway("latest", SCOPE).getConfiguration()).group(true).load();
+        assertEquals(48, schema.migrate().migrationsExecuted);
         account(A, "ACTIVE", List.of(ADMIN)); account(B, "ACTIVE", List.of(ADMIN)); account(T, "ACTIVE", List.of(GX));
         session(S, A); session(AS, B); session(TS, T);
         execute("INSERT INTO identity.refresh_token(id,session_id,token_hash,issued_at,expires_at) VALUES ('" + id(20) + "','" + TS + "',decode(repeat('01',32),'hex'),TIMESTAMPTZ '2026-10-21 00:00:00Z',TIMESTAMPTZ '2026-10-21 08:00:00Z')");
