@@ -107,7 +107,7 @@ Producer đang triển khai ở `feature/iam-02`/[PR76](https://github.com/phamq
 PRICING invitation/login/audience riêng, explicit capability theo service/dataset/route,
 callback current authority đến commit, audited grant/revoke và session invalidation.
 Local8/8 PASS trên owned HTTPS/PG18/SMTP (không fake tariff publication),
-source unchanged; migration fresh49 + upgradeV49→V50/checksum PASS. Required
+source unchanged; fresh tới V50 (49 migrations) + upgradeV49→V50/checksum PASS. Required
 CI/normal merge/integrated verification **chưa hoàn tất**; chưa có tariff
 publication acceptance. Không dùng Customer, Admin READ, role label hoặc IAM thay quyền publish.
 Source native M0 vẫn bảo toàn ở `feature/iam-01`; publication `SYNC_PENDING`.
