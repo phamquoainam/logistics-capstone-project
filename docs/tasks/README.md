@@ -96,6 +96,19 @@ Số lượng là phân bổ **task cha duy nhất**, không phải số deliver
 - Lần local đầu chưa có đúng Chromium: fail setup, không tính acceptance. Sau cài browser, lần `41eed4961ace451e9a5827c4d55ec5f0` source không đổi có 15 case PASS (kể cả Station), nhưng safe reporter `timedout` và thiếu năm case: whole test vẫn FAIL. Lần source mới `09abafbd969a4394948bbc061483e311`, fingerprint `aee78395673313f1c7f29afb72b9aab9d9b97999af5c280d18f84b4a45d7ce17`, giữ source ổn định, dùng owned Testcontainers/loopback TLS+SMTP: `nwsScopedIntakeReusesAtomicCustodyAndCurrentAuthority` và `nwsOperationsInvitationAndAudienceIsolation` PASS; browser global120s `timedout` sau 13 case PASS, chưa tới Station, whole test FAIL. Không dùng partial output làm acceptance. Classifier guards 43/43 PASS. Một lần UI chạy sai cwd bị từ chối ghi screenshot ngoài workspace; chạy lại từ đúng thư mục Web đạt21/21, không nới quyền filesystem.
 - Hosted source `8708cb8`: [Compose46657761848](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46657761848), Architecture/H2/guards và presentation PASS. [Backend46657761718](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46657761718) attempt1 PG18 FAIL trước discover test: Maven bootstrap `DOWNLOAD_FAILED`, CURL22/HTTP_ERROR và WGET8/SERVER_RESPONSE_ERROR; artifact15494006015 digest `07fac2d83f7d2cc7930ef858a8457e57b92b2e09efe6666c19537cf37317f959`. Đã rerun riêng job lỗi hạ tầng, giữ FAIL. Khi lập checkpoint PR nháp, publication DEV-01 `SYNC_PENDING`; kết quả required CI/genuine runtime từng revision, merge và integrated verification được cập nhật trong [PR72](https://github.com/phamquoainam/logistics-capstone-project/pull/72). Checkpoint này không tự chứng minh parent/M0 DONE.
 
+<a id="m0-hoang-r28-20261201"></a>
+**Ưu tiên Nam PR74 — Identity producer R28:** theo yêu cầu Owner, xử lý
+[comment7316069141](https://github.com/phamquoainam/logistics-capstone-project/pull/74#issuecomment-7316069141)
+trước khi tiếp tục M0 Courier/network WIP. Base `fafae52`; current SYSTEM admission
+chỉ exact IAM hoặc dedicated Admin read, chưa có scoped R28 publisher. Bốn business
+points của Nam được giữ accepted, không hỏi lại. [Technical contract R28](../../contracts/pricing-publication-authority/README.md)
+đề xuất PRICING purpose/session riêng, callback current permission/service/route và
+transaction/revoke semantics. Chưa có Owner decision cho technical choice này,
+chưa có runtime producer hay publish acceptance; không dùng Customer, role label,
+ADMIN_FINANCE_READ hoặc tạm cấp IAM để thay thế. Source native M0 vẫn bảo toàn ở
+`feature/iam-01`; contract-only work ở `feature/iam-02`, publication `SYNC_PENDING`.
+Không tick IAM-02/PRC-01.a/M0 DONE từ contract đề xuất.
+
 <a id="m1"></a>
 ### M1 — Booking & Station Acceptance (P0)
 

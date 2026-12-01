@@ -3381,6 +3381,18 @@ sanitized result JSON, not cohort inputs, credentials or screenshots. Historical
 baseline PG18 Station failure is retained; PR72 producer correction is integrated
 separately. Current progress/evidence remain at [CUS-01](../tasks/README.md#cus-01).
 
+### 2026-12-01 — IAM-02 scoped R28 publication producer contract
+
+Nam PR74 comment7316069141 requests current account/session + service/resource
+scope + permission/version/revocation in one physical transaction. The four Pricing
+business decisions remain accepted; no reapproval is requested. The proposed
+[Identity producer contract](../../contracts/pricing-publication-authority/README.md)
+records the actual missing-purpose/current-admission conflict and exact callback
+surface, genuine invitation/provision/revoke flow and required security tests.
+This change is contract-only: no permission, schema, auth, Pricing or CI behavior
+changes, no runtime acceptance or new DONE. Publication/checkpoint is at
+[Task Directory](../tasks/README.md#m0-hoang-r28-20261201).
+
 ### 2026-12-01 — DEV-01 Station logout pending and genuine session revocation
 
 DEV-01.b and IAM-01 session/revocation criteria map to the existing Station logout
