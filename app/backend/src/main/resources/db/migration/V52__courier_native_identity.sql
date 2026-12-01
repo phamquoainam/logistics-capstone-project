@@ -1,21 +1,23 @@
--- ADR-0026 / Owner M0-v1 LOCAL/TEST. New purpose, existing Identity algorithms.
--- No account/grant seed, historical migration rewrite, browser transport or operator fallback.
+-- ADR-0026 / Owner-approved Courier LOCAL/TEST. No seed or historical rewrite.
 DO $$ BEGIN
- IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='elogistics_local_courier_operator'
-  AND NOT rolcanlogin AND NOT rolsuper AND NOT rolcreaterole AND NOT rolcreatedb AND NOT rolreplication AND NOT rolbypassrls)
- OR pg_has_role('${runtimeRole}','elogistics_local_courier_operator','MEMBER') THEN
-  RAISE EXCEPTION 'COURIER_ROLE_PREREQUISITE_REQUIRED' USING ERRCODE='42501'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='elogistics_local_courier_operator' AND NOT rolcanlogin AND NOT rolsuper AND NOT rolcreaterole AND NOT rolcreatedb AND NOT rolreplication AND NOT rolbypassrls)
+ OR pg_has_role('${runtimeRole}','elogistics_local_courier_operator','MEMBER') THEN RAISE EXCEPTION 'COURIER_ROLE_PREREQUISITE_REQUIRED' USING ERRCODE='42501'; END IF;
 END $$;
 ALTER TABLE identity.local_staff_principal DROP CONSTRAINT local_staff_principal_purpose_check;
-ALTER TABLE identity.local_staff_principal ADD CONSTRAINT local_staff_principal_purpose_check CHECK(purpose IN ('SUPPORT','OPERATIONS','COURIER'));
+ALTER TABLE identity.local_staff_principal ADD CONSTRAINT local_staff_principal_purpose_check CHECK(purpose IN ('SUPPORT','OPERATIONS','PRICING','COURIER'));
 ALTER TABLE identity.local_staff_operator_receipt DROP CONSTRAINT local_staff_operator_receipt_namespace_check;
-ALTER TABLE identity.local_staff_operator_receipt ADD CONSTRAINT local_staff_operator_receipt_namespace_check CHECK(namespace IN ('CSKH_IDENTITY_V1','OPS_IDENTITY_V1','COURIER_IDENTITY_V1'));
+ALTER TABLE identity.local_staff_operator_receipt ADD CONSTRAINT local_staff_operator_receipt_namespace_check CHECK(namespace IN ('CSKH_IDENTITY_V1','OPS_IDENTITY_V1','PRICING_IDENTITY_V1','COURIER_IDENTITY_V1'));
 ALTER TABLE identity.auth_session ALTER COLUMN audience TYPE VARCHAR(7);
 ALTER TABLE identity.auth_session DROP CONSTRAINT auth_session_audience_check;
-ALTER TABLE identity.auth_session ADD CONSTRAINT auth_session_audience_check CHECK(audience IN ('SYSTEM','STAFF','OPS','COURIER'));
--- Native never receives CSRF/refresh cookies: csrf_binding's browser CHECK stays unchanged.
+ALTER TABLE identity.auth_session ADD CONSTRAINT auth_session_audience_check CHECK(audience IN ('SYSTEM','STAFF','OPS','PRICING','COURIER'));
 GRANT USAGE ON SCHEMA identity TO elogistics_local_courier_operator;
 GRANT CREATE ON SCHEMA identity TO identity_staff_writer;
+GRANT SELECT ON identity.realm,identity.local_admin_environment TO identity_staff_writer;
+GRANT SELECT ON identity.auth_session,identity.refresh_token TO identity_staff_writer;
+GRANT UPDATE(revoked_at) ON identity.auth_session,identity.refresh_token TO identity_staff_writer;
+SET ROLE identity_admin_writer;
+GRANT EXECUTE ON FUNCTION identity.local_admin_environment_matches(TEXT) TO identity_staff_writer;
+RESET ROLE;
 CREATE FUNCTION identity.courier_staff_registered(p_account UUID) RETURNS BOOLEAN LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
  SELECT EXISTS(SELECT 1 FROM identity.local_staff_principal WHERE account_id=p_account AND purpose='COURIER')
 $$;
@@ -23,7 +25,10 @@ $$;
 CREATE FUNCTION identity.courier_staff_eligible(p_account UUID) RETURNS BOOLEAN LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $$
  SELECT identity.local_staff_environment_matches() AND EXISTS(SELECT 1 FROM identity.local_staff_principal s JOIN identity.user_account a ON a.id=s.account_id
  JOIN identity.local_staff_environment e ON e.singleton AND s.environment=e.environment
- WHERE s.account_id=p_account AND s.purpose='COURIER' AND s.state='ACTIVE' AND a.status='ACTIVE' AND a.email_verified AND a.password_hash IS NOT NULL)
+ JOIN identity.local_admin_environment ae ON ae.singleton AND ae.environment=e.environment
+ JOIN identity.realm realm ON realm.id=ae.realm_id AND realm.status='ACTIVE'
+ WHERE s.account_id=p_account AND s.purpose='COURIER' AND s.state='ACTIVE' AND a.status='ACTIVE' AND a.email_verified AND a.password_hash IS NOT NULL
+ AND identity.local_admin_environment_matches(e.environment))
 $$;
 
 CREATE FUNCTION identity.lock_local_courier_staff_subject(p_account UUID,p_require_eligible BOOLEAN) RETURNS VOID
@@ -199,11 +204,12 @@ BEGIN
  IF TG_TABLE_NAME='auth_session' AND TG_OP='INSERT' THEN
   IF (NEW.audience='STAFF' AND NOT identity.support_staff_eligible(NEW.account_id)) OR
    (NEW.audience='OPS' AND NOT identity.operations_staff_eligible(NEW.account_id)) OR
+   (NEW.audience='PRICING' AND NOT identity.pricing_staff_eligible(NEW.account_id)) OR
    (NEW.audience='COURIER' AND NOT identity.courier_staff_eligible(NEW.account_id)) OR
    (NEW.audience='SYSTEM' AND identity.support_staff_registered(NEW.account_id)) THEN
    RAISE EXCEPTION 'SESSION_PRINCIPAL_DENIED' USING ERRCODE='23514';END IF;
  END IF;
- IF NEW.audience IN ('STAFF','OPS','COURIER') AND NOT identity.local_staff_environment_matches() THEN
+ IF NEW.audience IN ('STAFF','OPS','PRICING','COURIER') AND NOT identity.local_staff_environment_matches() THEN
   RAISE EXCEPTION 'STAFF_UNAVAILABLE' USING ERRCODE='42501';END IF;
  RETURN NEW;
 END $$;
@@ -223,7 +229,7 @@ BEGIN
  END IF;
  SELECT * INTO a FROM identity.user_account WHERE id=target;
  SELECT * INTO r FROM identity.local_staff_operator_receipt WHERE request_id=s.provision_request_id;
- IF r.namespace IS DISTINCT FROM (CASE s.purpose WHEN 'SUPPORT' THEN 'CSKH_IDENTITY_V1' WHEN 'OPERATIONS' THEN 'OPS_IDENTITY_V1' WHEN 'COURIER' THEN 'COURIER_IDENTITY_V1' END) THEN RAISE EXCEPTION 'STAFF_PURPOSE_RECEIPT_REQUIRED' USING ERRCODE='23514'; END IF;
+ IF r.namespace IS DISTINCT FROM (CASE s.purpose WHEN 'SUPPORT' THEN 'CSKH_IDENTITY_V1' WHEN 'OPERATIONS' THEN 'OPS_IDENTITY_V1' WHEN 'PRICING' THEN 'PRICING_IDENTITY_V1' WHEN 'COURIER' THEN 'COURIER_IDENTITY_V1' END) THEN RAISE EXCEPTION 'STAFF_PURPOSE_RECEIPT_REQUIRED' USING ERRCODE='23514'; END IF;
  IF a.id IS NULL OR r.operation<>'PROVISION' OR r.account_id<>target OR r.created_at<>s.created_at
  OR r.environment<>s.environment OR a.email COLLATE "C"<>s.exact_email OR
  EXISTS(SELECT 1 FROM identity.customer_identifier WHERE account_id=target) OR
@@ -257,33 +263,35 @@ END $$;
 
 REVOKE ALL ON FUNCTION identity.courier_staff_registered(UUID) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION identity.courier_staff_registered(UUID) TO CURRENT_USER;
-ALTER FUNCTION identity.courier_staff_registered(UUID) OWNER TO identity_staff_writer;
 GRANT EXECUTE ON FUNCTION identity.courier_staff_registered(UUID) TO "${runtimeRole}";
+ALTER FUNCTION identity.courier_staff_registered(UUID) OWNER TO identity_staff_writer;
 REVOKE ALL ON FUNCTION identity.courier_staff_eligible(UUID) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION identity.courier_staff_eligible(UUID) TO CURRENT_USER;
-ALTER FUNCTION identity.courier_staff_eligible(UUID) OWNER TO identity_staff_writer;
 GRANT EXECUTE ON FUNCTION identity.courier_staff_eligible(UUID) TO "${runtimeRole}";
+ALTER FUNCTION identity.courier_staff_eligible(UUID) OWNER TO identity_staff_writer;
 REVOKE ALL ON FUNCTION identity.lock_local_courier_staff_subject(UUID,BOOLEAN) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION identity.lock_local_courier_staff_subject(UUID,BOOLEAN) TO CURRENT_USER;
 ALTER FUNCTION identity.lock_local_courier_staff_subject(UUID,BOOLEAN) OWNER TO identity_staff_writer;
 REVOKE ALL ON FUNCTION identity.provision_local_courier_staff(UUID,TEXT,TEXT,TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION identity.provision_local_courier_staff(UUID,TEXT,TEXT,TEXT) TO CURRENT_USER;
-ALTER FUNCTION identity.provision_local_courier_staff(UUID,TEXT,TEXT,TEXT) OWNER TO identity_staff_writer;
 GRANT EXECUTE ON FUNCTION identity.provision_local_courier_staff(UUID,TEXT,TEXT,TEXT) TO elogistics_local_courier_operator;
+ALTER FUNCTION identity.provision_local_courier_staff(UUID,TEXT,TEXT,TEXT) OWNER TO identity_staff_writer;
 REVOKE ALL ON FUNCTION identity.seal_local_courier_staff_invitation(UUID,TEXT,TEXT,BYTEA,BYTEA,BYTEA) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION identity.seal_local_courier_staff_invitation(UUID,TEXT,TEXT,BYTEA,BYTEA,BYTEA) TO CURRENT_USER;
-ALTER FUNCTION identity.seal_local_courier_staff_invitation(UUID,TEXT,TEXT,BYTEA,BYTEA,BYTEA) OWNER TO identity_staff_writer;
 GRANT EXECUTE ON FUNCTION identity.seal_local_courier_staff_invitation(UUID,TEXT,TEXT,BYTEA,BYTEA,BYTEA) TO elogistics_local_courier_operator;
+ALTER FUNCTION identity.seal_local_courier_staff_invitation(UUID,TEXT,TEXT,BYTEA,BYTEA,BYTEA) OWNER TO identity_staff_writer;
 REVOKE ALL ON FUNCTION identity.disposition_local_courier_staff_invitation(UUID,UUID,TEXT,TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION identity.disposition_local_courier_staff_invitation(UUID,UUID,TEXT,TEXT) TO CURRENT_USER;
-ALTER FUNCTION identity.disposition_local_courier_staff_invitation(UUID,UUID,TEXT,TEXT) OWNER TO identity_staff_writer;
 GRANT EXECUTE ON FUNCTION identity.disposition_local_courier_staff_invitation(UUID,UUID,TEXT,TEXT) TO elogistics_local_courier_operator;
+ALTER FUNCTION identity.disposition_local_courier_staff_invitation(UUID,UUID,TEXT,TEXT) OWNER TO identity_staff_writer;
 REVOKE ALL ON FUNCTION identity.accept_local_courier_staff_invitation(UUID,UUID,BYTEA,TEXT,UUID) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION identity.accept_local_courier_staff_invitation(UUID,UUID,BYTEA,TEXT,UUID) TO CURRENT_USER;
-ALTER FUNCTION identity.accept_local_courier_staff_invitation(UUID,UUID,BYTEA,TEXT,UUID) OWNER TO identity_staff_writer;
 GRANT EXECUTE ON FUNCTION identity.accept_local_courier_staff_invitation(UUID,UUID,BYTEA,TEXT,UUID) TO "${runtimeRole}";
+ALTER FUNCTION identity.accept_local_courier_staff_invitation(UUID,UUID,BYTEA,TEXT,UUID) OWNER TO identity_staff_writer;
 REVOKE ALL ON FUNCTION identity.local_courier_staff_invitation_destination(UUID) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION identity.local_courier_staff_invitation_destination(UUID) TO CURRENT_USER;
-ALTER FUNCTION identity.local_courier_staff_invitation_destination(UUID) OWNER TO identity_staff_writer;
 GRANT EXECUTE ON FUNCTION identity.local_courier_staff_invitation_destination(UUID) TO elogistics_local_courier_operator;
+ALTER FUNCTION identity.local_courier_staff_invitation_destination(UUID) OWNER TO identity_staff_writer;
 REVOKE CREATE ON SCHEMA identity FROM identity_staff_writer;
+
+-- Native transport has no browser CSRF binding or refresh cookie. The browser CHECK remains SYSTEM/STAFF/OPS/PRICING.

@@ -87,6 +87,7 @@ public final class JdbcInvitationOutbox {
         selection="o.purpose='"+purpose.name()+"' AND ("+partition+")";
         eligibility=admin?"identity.local_admin_environment_matches('"+environment+"') AND ("+ADMIN_ELIGIBLE+(bootstrapEnabled?" OR ("+BOOTSTRAP_ELIGIBLE+")":"")+")":purpose==ActionProof.Purpose.INVITATION?ELIGIBLE:STAFF_ELIGIBLE;
     }
+    public static JdbcInvitationOutbox courier(DataSource source,InvitationProtection protection,Policy policy,Clock clock) {return new JdbcInvitationOutbox(source,protection,policy,clock,ActionProof.Purpose.STAFF_INV,false,null,false,StaffIdentityPurpose.COURIER);}
     public static JdbcInvitationOutbox pricing(DataSource source,InvitationProtection protection,Policy policy,Clock clock) {
         return new JdbcInvitationOutbox(source,protection,policy,clock,ActionProof.Purpose.STAFF_INV,false,null,false,StaffIdentityPurpose.PRICING);
     }
