@@ -11,12 +11,12 @@ No runtime, source, permission, or business-policy change was made.
 |---|---|
 | Current date | Local system observed `2026-12-01` in ICT (UTC+07:00); executed as T3, not backdated to T1/T2. |
 | Current code baseline | Fetched `origin/develop` and local `develop` are both `4fb09f659b9d4ab48f050d8b0c4b74c5d8b6b5a3`, merge PR #67. |
-| T3 branch | `triet/t3-s5-handoffs-20261201`, created in an isolated worktree from `origin/develop`; P0 handoff commit `5dde24d6fe9c6851786f6b132f81aa336f0e184e` is pushed. |
+| T3 branch | `docs/triet-courier-handoffs-20261201`, created in an isolated worktree from `origin/develop`; remote branch matched HEAD `2286135d6121ec5ec9ad88529a54724d59d1babe` before this checkpoint-only update. |
 | Original worktree / WIP | Original `develop` worktree remains at `4fb09f6` with only the pre-existing modifications to `compose.yaml`, `infra/postgres/bootstrap.sh`, and `infra/postgres/bootstrap.sql`. No reset, clean, stash, checkout, or staging of those paths occurred. New T3 worktree is separate. |
 | Source changes since S1 consumer baseline | `a9184ad` → `4fb09f6` includes Customer/Station source and tests, including Station receipt recovery (`4288abc`), Personal navigation/history (`6892ea8`), and CI diagnostics (PR #67). Current diff includes `ShippingDrafts.tsx`, `StationOperations.tsx`, Operations/Customer browser tests, and CI classifier files. These are not Triet changes. |
 | Latest CI | PR #67 merged at exact `4fb09f6`; Architecture, H2, PostgreSQL 18 and Compose HTTPS checks all succeeded. This does not establish Courier, Dispatch, Pickup, POD, or full S1 regression acceptance. |
 | Other PRs | PR #55 is merged; no repeat review. PR #57 is open Draft with Triet requested and no checks (status pending, zero statuses); explicitly not reviewed in this execution. PR #58 is open: Architecture/H2/Compose succeeded, PostgreSQL 18 failed with 1,443 pass / 1 failure (review-assignment returned 503 rather than expected 200). PR #60 is Draft and behind its old base. PR #66 is open and unrelated. |
-| T3 branch CI | GitHub Actions query for `triet/t3-s5-handoffs-20261201` returned zero workflow runs at checkpoint time. |
+| T3 branch CI | GitHub Actions query for `docs/triet-courier-handoffs-20261201` returned zero workflow runs at checkpoint time. |
 | Local containers | `argopost-baseline-web`, `backend`, `postgres`, `mail`, and `scanner` were observed healthy. This is container health only; no HTTPS→PG18 Courier integration was run. Other non-ArgoPost containers were not touched. |
 | Specs and contracts | Specs 014/015/029 remain `NOT_STARTED / BLOCKED_FOR_IMPLEMENTATION`. A2C Pickup has no approved version; B2C DEH-V1 remains a proposal. Dedicated Courier identity/session/scope and actual Hub→Courier evidence are absent. |
 | Locks and checkpoint | No Triet checkpoint or source-lock register existed before this work. `DOCUMENT_CONFLICT` remains open: V1-C assignment vs Spec 015 accountable owner `orders`. Existing root baseline handoff identifies Nam's temporary Compose/bootstrap/release writer scope; it is not a Triet source lock. |
@@ -142,11 +142,35 @@ PASS. `NOT_RUN` means no tests/integration were run in this execution.
 - Tests/build/mobile/HTTPS→PG18 integration: **NOT_RUN, no code changed**.
 - `git diff --cached --check`: PASS for the two staged P0 docs before commit.
 - P0 handoff/readiness commit: `5dde24d6fe9c6851786f6b132f81aa336f0e184e`,
-  pushed to `origin/triet/t3-s5-handoffs-20261201`.
+  pushed on the branch later renamed to
+  `origin/docs/triet-courier-handoffs-20261201`.
 - T1/T2 DeliveryRun consumer review supplement:
-  `47af599b0cfbf4102a5bd2850f388fb7feb9df31`, pushed to the same branch.
+  `47af599b0cfbf4102a5bd2850f388fb7feb9df31`, pushed to the renamed branch.
 - T1/T2 Mobile task UI and denial/recovery design:
-  `6b1ed396496e7499f539f82aadfde1437e1ce1d4`, pushed to the same branch.
+  `6b1ed396496e7499f539f82aadfde1437e1ce1d4`, pushed to the renamed branch.
 - New branch CI: no workflow runs observed after the push. Do not infer CI PASS.
-- This checkpoint is committed/pushed separately; its own commit SHA is reported
-  in the execution summary rather than self-referenced in its contents.
+- The original T3 checkpoint noted that its own commit SHA should be reported in
+  the execution summary rather than self-referenced. This follow-up update is
+  working-tree-only; it has not been committed or pushed.
+
+## Follow-up status — 01/12/2026
+
+- **DEH-V1:** consumer review was rechecked against the proposal. The review
+  findings remain non-ACK questions recorded in the handoff decision request;
+  no approval or consumer ACK was given. No GitHub review reply was sent.
+- **POD/failure/retry:** the proposal-only matrix is already in the handoff
+  decision request. It remains design-only, not policy; no tests were run.
+- **Consumer-only runtime:** the Mobile source is still the Expo starter.
+  Inspection found no safe Courier screen that can be implemented without the
+  missing dedicated identity, approved assignment/read contract, and privacy
+  decisions. The C-S5-03 screen map and C-S4-09 denial/recovery matrix are
+  complete as design deliverables; no UI runtime or mock API was added.
+- **Draft PR and coordination comments:** no Draft PR was opened, no reply was
+  posted on PR #54, and no reminder was posted to Hoang. Therefore there are no
+  PR/comment URLs or IDs to record at this checkpoint snapshot. The user has
+  now authorized resuming those GitHub actions; do not treat prepared review
+  text as delivered until the posts are verified.
+- **Next action:** after the user resumes GitHub coordination, create the Draft
+  PR from this branch, publish the non-ACK DEH-V1 review to Hoang, reply to Nam
+  on PR #54 with the Draft PR link, then record the verified PR/comment IDs and
+  resulting branch SHA here.
