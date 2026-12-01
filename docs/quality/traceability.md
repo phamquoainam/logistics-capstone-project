@@ -3364,3 +3364,17 @@ Backend/PG18/M0 acceptance. No API/permission/schema/provider contract changes.
 Full M0 assessment and unresolved Courier/network authority remain at the single
 [Task Directory checkpoint](../tasks/README.md#m0-hoang-20261201); no full parent
 DONE or extra approval workflow is introduced.
+
+### 2026-12-01 — DEV-01 Station logout pending and genuine session revocation
+
+DEV-01.b and IAM-01 session/revocation criteria map to the existing Station logout
+consumer in `StationOperations.tsx`. `station-ui.spec.ts` reproduces the enabled
+logout/form while POST is pending and an earlier Station read clearing the shared
+loading flag, then verifies busy/single-flight behavior across both cases.
+The genuine `customer-entry.spec.ts` Station journey now binds the actual logout
+POST204 and checks the original bearer 200 before/401 after logout, retaining the
+login UI assertion. No timeout/retry/security relaxation or business mutation is
+added. Existing private tokens stay private; public diagnostics remain the same
+finite source/kind/line schema. Post-merge FAIL, local partial/failed executions
+and the new revision's actual outcomes are retained in the single
+[DEV-01 checkpoint](../tasks/README.md#m0-hoang-dev01-20261201).
