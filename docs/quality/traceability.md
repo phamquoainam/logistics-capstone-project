@@ -3455,6 +3455,26 @@ activity before an injected mandatory-audit failure and checks last_activity_at 
 unchanged after rollback. No live SQL authority seed, product timeout or permission
 rule changes; only the missing lease/atomic-activity verification is added.
 
+### 2026-12-02 — R28 complete migration inventory and finite CI budget
+
+Nam identified the stale foundation cold-start count48/stream ending49. The
+current V50 stream requires49 scripts and all four authority tables; ownership
+assertions now require their exact dedicated `identity_staff_writer` owner while
+preserving every prior table and owner. The first focused run reproduced ownership
+FAIL9/10; the corrected suite passed10/10, with a report-guard file change during
+execution explicitly invalidating its all-source fingerprint. Two affected cases
+then passed2/2 on stable source (`5aeca2bd455c404688eecaee90398572`); no migration/ACL
+assertion removed. Report-budget guards passed3 with one POSIX-only local skip.
+
+Hosted run46718078561 reached its45-minute ceiling with709 PASS, zero reported
+failures/errors and an incomplete inventory. Digest-verified artifact15531760364
+does not prove the unreported cases. Increase only the finite PG scheduling budget
+to60 minutes and keep its regression guard explicit. Application/test timeouts,
+retry0, all1468 required/allowed-skip identities, Docker ownership and sanitization
+remain unchanged. This permits collecting complete evidence; it is not CI_PASS
+until the exact new HEAD actually finishes. Nam's PR77 source-consumer ACK is
+bounded LOCAL/TEST evidence; producer normal merge/postmerge remains mandatory.
+
 ### 2026-12-02 — M0 Pricing publisher consumer, PRC-01.a
 
 BC-319–328/R28 bound to default-off TariffPublicationCommands → genuine Workflow/Identity physical callback → Pricing JDBC/V51 writer; strict [HTTP contract](../../contracts/openapi/pricing-tariff-publication.yaml), Finance `/finance/pricing` reuses Staff/Internal shell. All current affected route scopes, immutable history/Quote snapshots, original-key receipts, audit/rollback/lease/same-instant races and R29 deny are preserved. No private cross-domain SQL, new issuer, direct runtime DML, Production activation or browser artifact upload. Source8db2640; integrationb09f2f9. Local genuine Compose UI/SMTP/grants/publication/new Quote/historical Quote Booking/read-back/revoke12 scoped cases and SELECT-only PG invariants PASS;5 focused PG cases/configuration1,14 core unit/Architecture23 and Web client10/UI3/OPS1 PASS. Historical setup/adapter/owner/test-assertion failures retained; exact required CI, legal merge and postmerge remain necessary. Single status/evidence [checkpoint](../tasks/README.md#m0-nam-20261201); .a TESTING, parent/M0 not DONE.
