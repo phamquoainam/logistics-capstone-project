@@ -1,0 +1,205 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ArgoPost current actor Station intake receipt",
+    "version": "1.0.0",
+    "description": "Additive M0-v1 LOCAL/TEST OPERATIONS read. Requires current SITE_READ and STATION_INTAKE at the effective Station plus existing route/organization/UNPAID policy. No query/body, mutation, new authority, generic transfer or payment receipt."
+  },
+  "paths": {
+    "/api/v1/ops/sites/{siteId}/shipments/{id}/intake-receipt": {
+      "get": {
+        "operationId": "readOwnStationIntakeReceipt",
+        "security": [
+          {
+            "operationsBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "siteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "not": {
+                "const": "00000000-0000-0000-0000-000000000000"
+              }
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "not": {
+                "const": "00000000-0000-0000-0000-000000000000"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Own stored initial intake receipt and exact custody set, or acceptance null. No foreign actor receipt disclosure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "shipmentId",
+                    "stationCode",
+                    "acceptance"
+                  ],
+                  "properties": {
+                    "shipmentId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "not": {
+                        "const": "00000000-0000-0000-0000-000000000000"
+                      }
+                    },
+                    "stationCode": {
+                      "type": "string",
+                      "pattern": "^[A-Z0-9-]{1,32}$"
+                    },
+                    "acceptance": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "receipt",
+                            "actorId",
+                            "occurredAt",
+                            "parcels"
+                          ],
+                          "properties": {
+                            "receipt": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "operation",
+                                "targetId",
+                                "shipmentId",
+                                "outcome"
+                              ],
+                              "properties": {
+                                "operation": {
+                                  "const": "ACCEPT"
+                                },
+                                "targetId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "not": {
+                                    "const": "00000000-0000-0000-0000-000000000000"
+                                  }
+                                },
+                                "shipmentId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "not": {
+                                    "const": "00000000-0000-0000-0000-000000000000"
+                                  }
+                                },
+                                "outcome": {
+                                  "const": "COMMITTED"
+                                }
+                              }
+                            },
+                            "actorId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "not": {
+                                "const": "00000000-0000-0000-0000-000000000000"
+                              }
+                            },
+                            "occurredAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "parcels": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 5,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "parcelId",
+                                  "scanId",
+                                  "stationCode"
+                                ],
+                                "properties": {
+                                  "parcelId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "not": {
+                                      "const": "00000000-0000-0000-0000-000000000000"
+                                    }
+                                  },
+                                  "scanId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "not": {
+                                      "const": "00000000-0000-0000-0000-000000000000"
+                                    }
+                                  },
+                                  "stationCode": {
+                                    "type": "string",
+                                    "pattern": "^[A-Z0-9-]{1,32}$"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid canonical ID or unsupported query/body"
+          },
+          "401": {
+            "description": "Invalid or wrong-purpose session"
+          },
+          "403": {
+            "description": "Current site authority or policy denied"
+          },
+          "404": {
+            "description": "Shipment not in current site scope"
+          },
+          "503": {
+            "description": "Source unavailable or inconsistent stored binding"
+          }
+        },
+        "summary": "Read own initial Station acceptance receipt"
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "operationsBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://127.0.0.1:5443",
+      "description": "Isolated LOCAL/TEST Compose; configured port may differ"
+    }
+  ]
+}

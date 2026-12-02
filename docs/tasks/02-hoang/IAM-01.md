@@ -159,12 +159,14 @@ Các dòng N là điểm kiểm tra hành vi, cần triển khai test riêng the
 
 Áp dụng checklist chung [WORKFLOW](../WORKFLOW.md#definition-of-done), cộng điều kiện riêng:
 
-- [ ] Token hết hạn/thu hồi bị chặn.
-- [ ] Customer không vào staff scope.
-- [ ] Sai owner/facility bị từ chối.
-- [ ] Không tạo role tự động ngoài policy; không có session active sau thu hồi theo contract; không lưu plaintext secret.
-- [ ] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
-- [ ] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#iam-01).
+- [x] Token hết hạn/thu hồi bị chặn.
+- [x] Customer không vào staff scope.
+- [x] Sai owner/facility bị từ chối.
+- [x] Không tạo role tự động ngoài policy; không có session active sau thu hồi theo contract; không lưu plaintext secret.
+- [x] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
+- [x] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#iam-01).
+
+Nghiệm thu trong accepted M0-v1 LOCAL/TEST: [current integrated evidence](../README.md#m0-hoang-closure-20261202), actual develop0f99018, full required CI và source-bound Compose/API/PG/browser sau merge. Shared Mobile/ba máy hoặc security purpose tương lai không được suy ra từ checklist này. Trạng thái chỉ ở Task Directory.
 
 ## 11. Evidence — một record trong PR
 

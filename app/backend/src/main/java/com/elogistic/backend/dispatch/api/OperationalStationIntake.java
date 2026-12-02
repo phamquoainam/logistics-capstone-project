@@ -6,6 +6,13 @@ import java.util.*;
 
 /** Dedicated OPS admission into the existing Dispatch intake transaction. */
 public interface OperationalStationIntake {
+    record HeldParcel(UUID parcelId,UUID scanId,String stationCode) {}
+    record ReceiptDetail(StationIntake.Receipt receipt,UUID actorId,Instant occurredAt,List<HeldParcel> parcels) {
+        public ReceiptDetail { parcels=List.copyOf(parcels); }
+    }
+    /** Initial intake evidence owned by the current actor; never a generic custody timeline. */
+    record OwnHistory(UUID shipmentId,String stationCode,ReceiptDetail acceptance) {}
+    default OwnHistory ownHistory(OperationalStaffAdmission.Context context,UUID siteId,PilotHandling.CarrierCargo cargo){throw new IllegalStateException("CARRIER_INTAKE_HISTORY_UNAVAILABLE");}
     record OperationalSite(UUID id,String code,String name,String type,String state,long version,List<String> capabilities,Instant effectiveFrom,Instant effectiveTo) {
         public OperationalSite { capabilities=List.copyOf(capabilities); }
     }

@@ -2,6 +2,7 @@ import { createStaffClient } from './staff-client';
 import { customerClient, CustomerApiError } from './client';
 import type { StationScan, CarrierStationView } from './client';
 import type { StationOperationsClient } from './StationOperations';
+import { parseIntakeHistory } from './station-history';
 
 const session = createStaffClient({ fetch: (...args) => fetch(...args), now: () => Date.now(), lock: work => navigator.locks ? navigator.locks.request('argopost.ops.session', work) : Promise.reject(new CustomerApiError('UNSUPPORTED_BROWSER')) }, 'OPERATIONS');
 const sites = new Map<string, string>();
@@ -22,6 +23,7 @@ const station: StationOperationsClient = {
   }),
   lookupStationParcel: (code, barcode) => { if (!/^AP-P-[a-f0-9]{32}$/.test(barcode)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED')); return session.operationsRequest(path(code, '/parcels/' + barcode), v => view(v, code)); },
   readStationShipment: (code, id) => { if (!uuid(id)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED')); return session.operationsRequest(path(code, '/shipments/' + id), v => view(v, code, id)); },
+  readStationHistory: (code, id) => { if (!uuid(id)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED')); return session.operationsRequest(path(code, '/shipments/' + id + '/intake-receipt'), v => parseIntakeHistory(v, code, id, session.getSnapshot().subject?.accountId)); },
   scanStationParcel: (code, barcode, key) => session.operationsRequest(path(code, '/scans'), value => {
     if (!object(value) || Object.keys(value).length !== 6 || !uuid(value.id) || !uuid(value.shipmentId) || !uuid(value.parcelId) || value.stationCode !== code || value.barcode !== barcode || typeof value.scannedAt !== 'string' || !Number.isFinite(Date.parse(value.scannedAt))) throw invalid(); return value as StationScan;
   }, 'POST', { barcode }, key),

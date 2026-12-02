@@ -3711,3 +3711,156 @@ operator gap; Business shipping authority/contract remains independently pending
 ### 2026-12-02 — MER-01/02 real Compose evidence download
 
 Genuine LOCAL/TEST Customer submit→information request→resubmit→independent SYSTEM approval/atomic Organization+Owner reuses V42/V43 and actual SMTP/private storage/ClamAV. TLS edge duplicated Backend security headers, so the strict Admin evidence consumer rejected HTTP200 `nosniff, nosniff`. The exact existing PR83 Nginx correction is reused to hide upstream duplicates and emits exactly one existing no-store/nosniff/no-referrer value; client validation, auth, evidence privacy and DB invariants remain unchanged. Existing Compose verifier now exercises real static200/publicAPI200/privateAPI401 header contracts (RED before, GREEN after correction). Reviewer UI downloads both original SHA256-matched files; exact current-scope/revocation/activation/race/rollback source coverage is reused from digest-verified PR82 PG artifact (104 Merchant-named cases PASS, no new Backend delta). [Single task/runtime record](../tasks/README.md#m1-nam-20261202) distinguishes current patch CI/integration from completed local checks and Business/Station/Finance dependencies. No full M1 or Production acceptance inferred.
+
+
+### 2026-12-02 — Hoàng M0 integrated foundation closure
+
+PR83 normal protected merge0f9901895f8d6277390a6605f3ff8b2b45d573f3 preserves tested
+de07 product trees and all5 exact-head CI PASS. Digest-verified PG15599814957:
+1503 executed PASS/5 allowed skips; Architecture24, H2=862/17 allowed skips;
+Compose15599940522 cold/restart53/source/ACL/headers/noAutomaticAccounts PASS.
+Both owned backend/web images rebuilt at actual0f99018; postmerge API/native/public
+28 checks/5 stages + READ browser1/1(retries0), verifier and SELECT-only Intake11/
+Network8/native9 PASS. Original two-parcel business snapshot remainsed519c15b6d53fc7707c4fc35f0b0d35,
+UNPAID preserved, bootstrap/onboarding off. Actual populated-target accounts/grants
+are distinguished from clean CI zero-account checks. Native current-scope expiry,
+explicit regrant/old-session revocation and recovery/logout preserve original facts.
+Task-level accepted IAM01/02/OPS01 DoD and M0 scoped increments are documented at
+[the single current Task Directory record](../tasks/README.md#m0-hoang-closure-20261202).
+Nam993681 genuine Merchant/Business-context acceptance contribution is preserved;
+IAM-01.b does not imply shipping authority. Shared M0 Courier emulator/PR86, parent
+DEV01/OPS02 future scope and genuine Business/Finance M1 dependencies remain explicit.
+Status publication remains pending the normal acceptance-change merge. No new
+purpose/provider/permission, private cross-domain SQL, historical migration edit,
+production activation, fabricated receipt/assignment or financial state is implied.
+
+### 2026-12-02 — OPS-02.b own initial intake receipt reload
+
+OPS-02.b remaining-gap assessment on PR83/de07 found that the existing Ops view
+restored Handling events after reload but retained its command receipt only in
+React memory. Additive [contract](../../contracts/m0-foundation/station-intake-history.md)
+and [closed OpenAPI](../../contracts/openapi/operations-intake-history.yaml) bind
+one current OPERATIONS actor/site/shipment to the stored Dispatch acceptance,
+ACCEPT receipt and authoritative exact custody set. Existing physical transaction,
+SITE_READ/STATION_INTAKE, organization/route/UNPAID policies remain mandatory;
+no migration, grant, purpose, mutation, holder editor or second engine is added.
+The legacy Station consumer and closed station-cargo v2 DTO remain compatible.
+
+PG scoped current-authority/privacy/read-purity1/1 PASS (`dc4414c10fb544a39eba7902d696fb38`,
+source snapshot4004efa397c35edeec0dd5141d56969d3e607c58844bba8c472f12a7d93557a2).
+Business canonical pipeline + genuine HTTPS browser/PG2/2 PASS
+(`d9d7594b46ea4c5390486dadb5f8f9dc`, snapshotb6a9b74b403e72de6f39b62577885800c143e01cd9cc17792bb340b136966ad7),
+including receipt persistence for two genuinely booked/scanned/accepted Personal
+parcels after reload, own actor/site/time, unchanged UNPAID and exact PostgreSQL
+custody. Scoped Business fixture coverage is distinguished from pending genuine
+Business entitlement/booking acceptance. Both runner snapshots remained unchanged.
+Final wording/reload genuine browser1/1 PASS (`ba642f65e1464339937515b63d2eec71`);
+Architecture24/24 PASS (`f3edb98bf4a44ca4a9f8fdf7813bddf5`). Both final source
+snapshots35acd179a080c30914f87e4ef3873d6a0b4e1ba1b67e23f0511702f7d19f9e31
+remain unchanged. Mobile390 screenshot inspected. Web unit344/344, presentation17/17, full lint/typecheck/customer build and
+strict OpenAPI PASS. Initial OpenAPI metadata lint failures (missing server/summary,
+then localhost publishing rule) were corrected without rule exceptions. Required
+CI now includes this contract's strict lint. Source-labelled b589 backend/web
+images are healthy on owned Compose; genuine original two-parcel browser1/1 PASS,
+receipt persists after reload with actor/site/time, no Intake writes, three API
+denials and desktop/mobile390 screenshots inspected. SELECT-only11 checks before/
+after preserve original snapshoted519c15b6d53fc7707c4fc35f0b0d35. Required exact-head
+CI, normal merge, postmerge and full OPS-02.b DoD remain pending. Task status remains
+solely in the [Task Directory](../tasks/README.md#ops-02).
+
+
+### 2026-12-02 — OPS-03 selected Shipment and scan feedback
+
+Task controls require rejecting a wrong-Shipment parcel during unfinished intake,
+explaining duplicate scan progress, and lookup by exact Shipment/barcode. Existing
+UI silently changed Shipment and described duplicates as another scan. It now
+keeps the selected expected set, rejects that barcode before any scan POST, reads
+already-scanned facts with a clear unchanged-progress message, and provides explicit
+navigation/current-site AP-SIM lookup through the existing GET. No production
+Backend/API/migration/permission or custody/finance engine change. Pending/unknown
+commands still lock navigation; private prepared labels cannot cross Shipments.
+
+Presentation20/20 and Web344/lint/typecheck/build PASS. Historical19/20 fixture
+failure is retained: private-label navigation now explicitly chooses the other
+Shipment and keeps all binding assertions. Genuine HTTPS/PG browser1/1 PASS on
+unchanged9e869f178929e629f541e39f394938a22c17c270c5058e6673462f56ebb20b78
+(1e54f80f8209486daf450ca2a06f2d52): two real two-Parcel Bookings; exactly two scan
+POSTs for the chosen Shipment despite lookup/duplicate/foreign barcode; one
+acceptance,2 custody rows, receipt/reload/Customer tracking and two UNPAID
+obligations. Foreign Shipment0 scans/acceptance/tracking and2 actual Parcels are
+asserted against PostgreSQL. Desktop/mobile390 inspected. Accessible help text
+association adds no business behavior. [Single current record](../tasks/README.md#m1-hoang-ops03-controls-20261202)
+keeps Compose/current-head CI/normal integration and genuine Business still pending.
+
+
+OPS-03 owned portable Compose continuation at source-labelled d36aac4 backend/web:
+genuine browser1/1 PASS, retries0, actual two new two-Parcel Bookings via existing
+Customer/Operations actors; no invitation/proof replay or new grant. Current-site
+lookup/duplicate/foreign barcode leave exactly two chosen scan POSTs; one acceptance,
+exact custody/receipt/reload/Customer event. SELECT-only17 checks PASS, other Shipment
+has0 scan/acceptance/tracking and2 real Parcels, both UNPAID53000. Scoped snapshot
+91f518d887b4eeb15efb80e08aa9ffe9; original cohort11 checks still match unchanged
+ed519c15b6d53fc7707c4fc35f0b0d35. Compose desktop/mobile390 screenshots inspected.
+Current-head CI/legal integration/postmerge and genuine Business stay pending.
+Nam PR88's cross-JVM immutable-submission hash regression blocks publishing the old
+MER-01 DONE contribution unchanged; source review7346391629 preserves strict facts,
+48 historical byte orders and no data/ACL rewrite, pending exact new-head CI and
+actual restart evidence. Do not conflate this with Hoàng's completed M0 foundation.
+
+### 2026-12-02 — PR87 required PG failure and Merchant regression reconciliation
+
+PR87 exact26fabb3 PostgreSQL inventory1503 executed retains1502 PASS/one network
+HTTPS lifecycle assertion; digest-verified artifact15609380292 remains FAIL. The
+unchanged exact case then passed genuine PostgreSQL/HTTPS1/1 locally, which does
+not identify the original cause or replace required CI. Diagnostic-only classifier
+adds a case-bound allowlisted Java source line, without raw messages, response
+bodies, stacks, identity values or any change to test acceptance. All44 sanitizer
+tests PASS, including foreign/malformed/injected-frame denial. MER-01 current row
+reopened to TESTING after Nam's genuine cross-JVM immutable-snapshot regression;
+old acceptance history is preserved. PR88 current PG bootstrap separately failed
+with literal HTTP429 before test discovery; only that terminal job was rerun once.
+[Current integration evidence](../tasks/README.md#m0-hoang-closure-20261202) keeps
+Hoang M0 completion evidence distinct from pending PR87/88 integration and Business
+entitlement/Station acceptance. No product code or migration changes in this batch.
+
+### 2026-12-02 — Merchant submission snapshots across JVM restarts
+
+Postmerge develop0f99018 genuine reviewer read returned409 STATE_CONFLICT after Backend replacement while all25 canonical business-table fingerprints remained unchanged. Two independent offline JVMs each verified both stored revisions against exactly one of48 historical nested Map.of key orders; default-JVM serialization matched neither. MerchantSubmissionSnapshot now sorts both nested contact/evidence maps for new writes and verifies historical digests against the bounded original key orders without changing stored hashes, authenticated contact/submission facts, evidence order or privacy/authority checks. Command HMAC fingerprints and historical migrations are unchanged. MerchantSubmissionSnapshotTests:3 focused tests PASS covering all48 map orders, stable new hashes and changed input/name/policy/contact/evidence denial. Existing runtime/CI evidence remains historical; current full MER-01 acceptance stays TESTING pending corrected runtime, required CI, merge and postmerge restart verification.
+
+
+### 2026-12-02 — OPS03 reusable Network fixture count correction
+
+The Operations browser deliberately creates a second real Customer Booking to
+prove wrong-Shipment rejection without scan/custody. Reused Network open-work
+assertions now expect2 Bookings/4 Parcels/2 UNPAID, keeping2 custody and all original
+exact-set/replay/rollback/source protection plus comparison0scan/acceptance/tracking.
+Historical e0fb fullPG remains FAIL1505/1506; a separate local run also observed
+Acceptance503 before aggregate assertions. Its cause remains unresolved. The
+strict200 requirement is unchanged and exactlyonePOST is additionally asserted;
+there is no recovery-as-success branch or command retry. Test-only admission
+wrapper preserves the original failure and logs only enum/source locations.
+Fresh genuine Registry runs41fe8c6 and519344c PASS1/1, with source snapshots unchanged;
+these do not replace required current-head CI/integration or Business acceptance.
+[Single current record](../tasks/README.md#m1-hoang-ops03-controls-20261202).
+
+### 2026-12-02 — Combined PR87 verification and strict actual-base update
+
+Combinedba2343e keeps Nam f83c810 Merchant commits unchanged and MER-01 TESTING.
+All five latest checks PASS: PG1506/5 allowed skips, H2865/17, Architecture24,
+Compose53 cold/restart and real Customer11/PG; all artifact digests verified.
+Owned labelled backend/web plus genuine API/native/public28, receipt browser1/1
+and SELECT-only11 preserve the original immutable two-Parcel facts and UNPAID.
+Both screenshots inspected; native scoped lease renewal preserves old history and
+revokes the old session. Historical Network assertion failures remain explicit;
+three fresh JVMs and combined87/89 fullPG pass the same HTTPS case without a claim
+that its original cause is fixed. Separate OPS03 current Registry/browser503 issue
+remains under investigation with original Acceptance200, no mutation retry.
+
+Actual develop advanced925b967 through PR84; normal PR87 merge was rejected by the
+existing strict three-check rule, so47be5bb preserves that source via a normal
+merge. No rule/required status is changed or bypassed. Backend/Web/contract trees
+match testedba; mobile/Compose lifecycle delta is preserved and new exact-head
+CI remains mandatory. Diagnostic-only46 privacy guard tests pass; new labels carry
+only allowlisted source locations and bounded HTTP/enums, not raw messages or
+credentials. [Current evidence](../tasks/README.md#m0-hoang-closure-20261202) keeps
+feature publication and genuine Business dependencies distinct from proven M0.
