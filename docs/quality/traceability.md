@@ -3909,3 +3909,13 @@ Admin Finance transport/browser units cover exact scopes, separate target/capabi
 versions, original-key outcome recovery and READ-role denial. Scoped fixtures do
 not replace genuine acceptance on the two existing obligations; that integrated
 HTTPS/browser/PG evidence, full required CI and normal feature merge/postmerge remain.
+
+FinanceHttpsRuntime now exercises the actual trusted TLS server, SYSTEM invitation,
+SMTP fragment/activation, isolated secure cookies/CSRF/login/refresh, current `me`,
+grant/replay/revoke/receipt and real Finance-owner query in the bound transaction.
+Its scoped Organization fixture contains no Finance obligations and does not replace
+the genuine two-obligation Business/Personal acceptance. FinanceUpgradePostgresCases
+proves populated V56→V57 byte-preservation of11 Identity fact sets, unchanged53
+historical checksums/cluster roles, old Staff replay/current reads, zero new grants,
+and narrow runtime/writer/PUBLIC privileges. These two new PG cases are mandatory;
+the published V57 migration remains unchanged.

@@ -61,6 +61,8 @@ class IdentityGrantApplicationTests {
     }
     @AfterAll static void verifyPolicy() throws Exception { PostgresTestcontainersSupport.verifyRuntime(POSTGRES); }
     @Test void financeWorkforceSmtpActivationAndPurposeIsolation()throws Exception{new FinanceChargesPostgresCases(POSTGRES).workforceSmtpActivationAndPurposeIsolation();}
+    @Test void financeGenuineHttpsSessionAndSystemScopes()throws Exception{new FinanceChargesPostgresCases(POSTGRES).genuineHttpsSessionAndSystemScopes();}
+    @Test void financeV56UpgradePreservesExistingStaffAndNarrowAcl()throws Exception{new FinanceUpgradePostgresCases(POSTGRES).v56UpgradePreservesExistingStaffAndNarrowAcl();}
     @Test void tariffGenuinePublisherDraftPreviewPublishReplayAndImmutableReader()throws Exception{new TariffPublisherPostgresCases(POSTGRES).genuineDraftPreviewPublishReplayAndImmutableReader();}
     @Test void tariffPublisherScopeAndAuditRollbackAreAtomic()throws Exception{new TariffPublisherPostgresCases(POSTGRES).scopeDenialAndMandatoryAuditFailureRollbackMutation();}
     @Test void tariffConcurrentPublicationHasOneEffectiveVersion()throws Exception{new TariffPublisherPostgresCases(POSTGRES).concurrentPublicationHasOneEffectiveVersion();}
