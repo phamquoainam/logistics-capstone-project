@@ -69,6 +69,7 @@ final class NetworkAdministrationPostgresCases {
             UUID writer=fixture.admin(Set.of(AdminReadContext.ENTRY,AdminReadContext.NETWORK,AdminReadContext.NETWORK_WRITE),password),reader=fixture.admin(AdminReadContext.CODES,password),other=fixture.admin(Set.of(AdminReadContext.ENTRY,AdminReadContext.FINANCE),password);
             NetworkHttpsRuntime.run(source,fixture,password,writer,reader,other);
         }
+        new TariffPublisherPostgresCases(container).networkReaderTracksGenuinePublicationCutover();
     }
     private static final class MovingClock extends Clock {
         final AtomicReference<Instant> now=new AtomicReference<>(Instant.now());
