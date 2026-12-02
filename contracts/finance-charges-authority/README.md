@@ -3,6 +3,7 @@
 Authority: `NAM-M1-LOCAL-BUSINESS-FINANCE-20261203`, recorded by Owner Nam in
 [Spec018](../../specs/018-billing-ledger-fees-invoices/design.md#m1-finance-charges-admission-20261203),
 commit `ee5f733fcaa75a6a3940b0900e9630dd3a395acf`.
+Canonical scope clarification: `877298392e9df0b2c789f76bca93227ae6a3ba3e`.
 [ADR-0028](../../docs/architecture/decisions/ADR-0028-local-finance-charges-identity.md)
 binds the approved purpose to the existing Identity implementation. This contract
 defines the producer boundary; implementation/runtime readiness needs separate evidence.
@@ -39,16 +40,25 @@ version must still hold before disclosure and through commit.
 | Scope kind | Exact canonical ID | Consumer binding |
 |---|---|---|
 | ORGANIZATION | Merchant Organization UUID | Business obligation's owning Organization |
-| CARRIER_SITE | Dispatch carrier-site UUID in the physical Realm | Owning public source must establish the charge's actual site binding |
+| FACILITY | Merchant facility UUID plus its owning Organization UUID | Both stored Organization and non-null facility must match |
 | PERSONAL_OBLIGATION | Finance Personal obligation UUID | Personal obligation row, including its immutable Shipment binding |
 | BUSINESS_OBLIGATION | Finance Business obligation UUID | Business obligation row, including its immutable Organization/Shipment binding |
 
-The resource kind disambiguates the two obligation namespaces. Scope IDs are
-locators. They do not establish actor, ownership or permission. A Merchant
-facility UUID, route label or current holder cannot stand in for a carrier-site
-UUID. If the owning source cannot establish a site binding, the Site grant
-cannot authorize that row. Nam and Hoang must bind this owner port before Site
-consumer acceptance; no permissive fallback or fabricated relationship.
+The two obligation kinds represent canonical OBLIGATION scope with an explicit
+Personal/Business namespace. Scope IDs are locators, not actor or ownership
+authority. FACILITY is a Merchant facility; null/unavailable facility cannot
+satisfy it. This bounded contract activates no Carrier Station authority.
+Initial genuine UAT uses exact finite OBLIGATION grants for the two accepted
+Personal/Business charges only, with no wildcard or Organization-wide grant.
+
+`Resource(ownerType,obligationId,shipmentId,organizationId,facilityId)` contains
+the actual immutable Finance-row references. Personal has no Organization or
+facility; Business requires its actual Organization and permits a null facility.
+The Finance adapter constructs this from its own persisted facts in the bound
+transaction and calls `context.require(resource,FINANCE_CHARGES_READ)` before
+disclosure. Matching an Organization grant is Business-only; FACILITY matches
+both Organization and facility; exact obligation grants match their namespace
+and obligation ID. An HTTP body/cursor cannot establish these bindings.
 
 Finance owns Charges queries/DTOs and authorizes actual stored bindings before
 filtering/paging and before each returned detail. Query selectors or cursor
