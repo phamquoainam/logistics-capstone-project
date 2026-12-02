@@ -69,14 +69,59 @@ No financial amount, payer, contact or snapshot enters Identity grant/audit data
 
 ## Browser transport binding
 
-The planned fixed namespace is `/api/v1/finance-auth`: existing csrf bootstrap,
+The fixed namespace is `/api/v1/finance-auth`: existing csrf bootstrap,
 login, refresh, logout, invitation acceptance and current `me` transport. The
 private owner namespace is GET-only `/api/v1/finance-operations/charges` and its
 detail route. Production enables these only under explicit default-off
 `identity.finance-charges.enabled`, matching LOCAL/TEST Admin/Staff physical
 bindings, SANDBOX and trusted direct HTTPS. Missing prerequisites deny access.
-Wire DTOs/OpenAPI and endpoint implementation must be delivered together; these
-paths are not evidence that a running endpoint exists.
+[OpenAPI v1](../openapi/finance-charges-identity.yaml) binds the implemented source
+DTOs, headers, cookies and errors. Source implementation is not a runtime-ready
+claim; genuine integrated acceptance/CI/merge still needs its own evidence.
+
+The SMTP invitation uses the configured trusted HTTPS origin and
+`/finance/charges/activate#proofId=<uuid>&token=<proof>`. The existing protected
+delivery stores no plaintext token. The consumer scrubs the fragment before
+router/render and retains only temporary in-memory proof; acceptance creates no
+session or grant. Login/refresh returns exactly `accessToken,expiresAt,accountId`;
+refresh stays in the isolated HttpOnly cookie. `me` returns exactly
+`accountId,realmId,principalType,purpose,environment,permissions,permissionVersion`.
+Each permission scope has `kind,id,organizationId`; non-FACILITY kinds use null
+Organization. `financeRequests` supplies server-issued request metadata for the
+owner callback, with the actual bound ConnectionHolder verified through commit.
+
+## SYSTEM management wire
+
+Reuse `/api/v1/admin/workforce/invitations` with purpose `FINANCE`; the existing
+workforce lifecycle/query surface manages this immutable target. Creating a new
+Finance invitation also requires the Finance feature opt-in. Management of an
+already-issued Staff lifecycle does not restore Charges grants or old sessions.
+Ordinary IAM role replacement and Carrier site assignment still exclude Finance.
+
+| Route under `/api/v1/admin/workforce/{accountId}` | Behavior |
+|---|---|
+| GET `/finance-capabilities` | Current unrevoked finite grants and target security version; includes future/expired leases without claiming effective permission |
+| POST `/finance-capabilities` | Exact kind/ID/owning Organization, permission, UTC lease and reason; original Idempotency-Key plus target If-Match |
+| POST `/finance-capabilities/{id}/revoke` | Target If-Match plus body `expectedVersion` for the capability and reason |
+| GET `/finance-capability-commands/{originalKey}` | Current same actor/Realm/target original receipt; no mutation replay or idle extension |
+
+Strong ETag/If-Match uses `"vN"` for the target security version. The closed
+eight-field receipt includes `operationId,targetId,capabilityId,operation,
+committedVersion,capabilityVersion,outcome,replayed`; original versions stay
+unchanged on exact replay. Missing precondition428, stale412 and changed-key
+content409 are distinct. A lease is positive and finite, at most24h, with expiry
+no more than24h from commit; at most128 unrevoked grants. Revoke an old scope
+before regranting. Grant/revoke increases target auth_version once and revokes
+existing FINANCE sessions/refresh tokens atomically with immutable evidence.
+
+V57 uses the existing NOLOGIN `identity_staff_writer`; no new role or membership.
+The owning Merchant/Finance roles provide only boolean fixed predicates
+`merchant.finance_charge_scope_bound(kind,id,organizationId,environment)` and
+`finance.charge_obligation_scope_bound(kind,id)`. PUBLIC/runtime cannot execute
+these owner predicates or read private command/audit tables; Identity's writer
+receives narrow EXECUTE/USAGE. Unknown IDs/kinds fail closed. Finance data-owner
+[ACK](https://github.com/phamquoainam/logistics-capstone-project/pull/76#issuecomment-7355098388)
+confirms the exact canonical obligation namespace and immutable binding.
 
 ## Acceptance
 

@@ -215,6 +215,23 @@ public final class SmtpCustomerDelivery implements CustomerDeliveryTransport, co
         }catch(RuntimeException invalid){return outcome(CustomerDeliveryTransport.Kind.BLOCKED);}
         finally{Arrays.fill(token,(byte)0);}
     }
+    /** Same protected Staff proof and configured sandbox transport, fixed Finance purpose. */
+    public CustomerDeliveryTransport.Outcome sendFinanceInvitation(JdbcInvitationOutbox.Delivery delivery){
+        if(delivery==null||delivery.purpose()!=ActionProof.Purpose.STAFF_INV||wireLoggingEnabled())return outcome(CustomerDeliveryTransport.Kind.BLOCKED);
+        byte[] token=delivery.token().clone();
+        try{
+            byte[] decoded=Base64.getUrlDecoder().decode(token);
+            try{if(decoded.length!=32||!Arrays.equals(token,Base64.getUrlEncoder().withoutPadding().encode(decoded)))return outcome(CustomerDeliveryTransport.Kind.BLOCKED);}
+            finally{Arrays.fill(decoded,(byte)0);}
+            new CustomerEmail(delivery.destination());
+            String link=settings.portalOrigin()+"/finance/charges/activate#proofId="+delivery.proofId()+"&token="+new String(token,StandardCharsets.US_ASCII);
+            return sendPrepared(delivery.messageId(),delivery.destination(),message->{
+                message.setSubject("ArgoPost — Finance invitation (LOCAL/TEST)","UTF-8");message.setSentDate(Date.from(clock.instant()));
+                message.setText("Open your LOCAL/TEST Finance invitation to verify this email and choose your password.\n\n"+link+"\n\nThis proof expires after 24 hours. Do not share it. Ignore an unexpected invitation.","UTF-8");
+            });
+        }catch(RuntimeException invalid){return outcome(CustomerDeliveryTransport.Kind.BLOCKED);}
+        finally{Arrays.fill(token,(byte)0);}
+    }
     /** AON protected format1 invitation. Generated login appears only in this private email. */
     public CustomerDeliveryTransport.Outcome sendAdminInvitation(JdbcInvitationOutbox.Delivery delivery){
         if(delivery==null||delivery.purpose()!=ActionProof.Purpose.INVITATION||wireLoggingEnabled())return outcome(CustomerDeliveryTransport.Kind.BLOCKED);

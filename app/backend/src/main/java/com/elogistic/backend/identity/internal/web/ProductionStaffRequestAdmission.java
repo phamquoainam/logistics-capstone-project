@@ -27,6 +27,9 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
     public static ProductionStaffRequestAdmission pricing(IdentityBrowserState browser,String origin) {
         return new ProductionStaffRequestAdmission(browser,origin,"__Host-argopost.pricing.csrf");
     }
+    public static ProductionStaffRequestAdmission finance(IdentityBrowserState browser,String origin) {
+        return new ProductionStaffRequestAdmission(browser,origin,"__Host-argopost.finance.csrf");
+    }
     AutoCloseable enter(UUID request,String access,UUID session,HttpServletRequest http) {
         if(request==null || access==null || session==null || http==null || current.get()!=null)throw invalid();
         current.set(new State(new Request(request,access),session,http));return current::remove;

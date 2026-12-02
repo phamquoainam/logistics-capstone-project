@@ -72,3 +72,15 @@ Identity owns auth, invitation, session and provisioning contracts; this file
 does not define another issuer or enable the unfinished producer. No payment,
 ledger, COD or Production behavior is implied. Strict Redocly validation and
 source/schema field checks are component evidence, not genuine runtime acceptance.
+
+## Finance Charges Identity — bounded LOCAL/TEST producer
+
+[finance-charges-identity.yaml](finance-charges-identity.yaml) records the isolated
+Finance browser session/invitation and current SYSTEM Workforce grant/revoke/receipt
+surface under [ADR0028](../../docs/architecture/decisions/ADR-0028-local-finance-charges-identity.md).
+[Producer contract](../finance-charges-authority/README.md) binds exact Organization,
+Merchant facility plus owning Organization, and typed Personal/Business obligation
+scopes to the same physical transaction. Initial genuine UAT grants only the two
+preserved exact obligations. Identity owns this authority wire; the Charges GET
+DTOs above remain Finance-owned. Source/component evidence does not mark the
+unfinished integrated runtime, feature CI, merge or full M1 DONE.

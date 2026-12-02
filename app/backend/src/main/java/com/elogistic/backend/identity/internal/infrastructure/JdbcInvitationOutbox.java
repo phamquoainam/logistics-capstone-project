@@ -92,6 +92,9 @@ public final class JdbcInvitationOutbox {
     public static JdbcInvitationOutbox pricing(DataSource source,InvitationProtection protection,Policy policy,Clock clock) {
         return new JdbcInvitationOutbox(source,protection,policy,clock,ActionProof.Purpose.STAFF_INV,false,null,false,StaffIdentityPurpose.PRICING);
     }
+    public static JdbcInvitationOutbox finance(DataSource source,InvitationProtection protection,Policy policy,Clock clock) {
+        return new JdbcInvitationOutbox(source,protection,policy,clock,ActionProof.Purpose.STAFF_INV,false,null,false,StaffIdentityPurpose.FINANCE);
+    }
     private static final String COURIER_RECOVERY_ELIGIBLE="identity.courier_staff_eligible(o.account_id) AND o.realm_id IS NULL AND o.format_version=3 AND EXISTS(SELECT 1 FROM identity.action_proof p JOIN identity.user_account a ON a.id=p.account_id JOIN identity.local_staff_principal s ON s.account_id=a.id WHERE p.id=o.proof_id AND p.account_id=o.account_id AND p.purpose='RECOVERY' AND o.purpose='RECOVERY' AND p.consumed_at IS NULL AND p.revoked_at IS NULL AND p.expires_at=p.created_at+INTERVAL '15 minutes' AND a.email COLLATE \"C\"=o.destination COLLATE \"C\" AND s.exact_email=o.destination COLLATE \"C\" AND s.purpose='COURIER')";
     private Instant now(){return clock.instant().truncatedTo(ChronoUnit.MICROS);}
     private static Timestamp stamp(Instant value){return Timestamp.from(value);}

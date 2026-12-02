@@ -5,7 +5,7 @@ import java.time.Instant;
 
 /** Accepted M0 workforce commands; the producer derives authority from the current SYSTEM request. */
 public interface WorkforceCommands {
-    enum Purpose { SUPPORT,OPERATIONS,COURIER }
+    enum Purpose { SUPPORT,OPERATIONS,COURIER,FINANCE }
     record Invitation(String displayName,String email,Purpose purpose,String reason) {
         @Override public String toString(){return "WorkforceInvitation[redacted]";}
     }

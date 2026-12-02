@@ -15,6 +15,7 @@ public final class StaffInvitationDeliveryWorker {
     private StaffInvitationDeliveryWorker(JdbcInvitationOutbox outbox,SmtpCustomerDelivery transport,java.util.function.BooleanSupplier available,StaffIdentityPurpose purpose){this(outbox,transport,available,purpose,false);}
     private StaffInvitationDeliveryWorker(JdbcInvitationOutbox outbox,SmtpCustomerDelivery transport,java.util.function.BooleanSupplier available,StaffIdentityPurpose purpose,boolean recovery){this.recovery=recovery;this.purpose=purpose;this.outbox=Objects.requireNonNull(outbox);this.transport=Objects.requireNonNull(transport);this.available=Objects.requireNonNull(available);}
     public static StaffInvitationDeliveryWorker pricing(JdbcInvitationOutbox outbox,SmtpCustomerDelivery transport,java.util.function.BooleanSupplier available){return new StaffInvitationDeliveryWorker(outbox,transport,available,StaffIdentityPurpose.PRICING);}
+    public static StaffInvitationDeliveryWorker finance(JdbcInvitationOutbox outbox,SmtpCustomerDelivery transport,java.util.function.BooleanSupplier available){return new StaffInvitationDeliveryWorker(outbox,transport,available,StaffIdentityPurpose.FINANCE);}
     public static StaffInvitationDeliveryWorker courier(JdbcInvitationOutbox outbox,SmtpCustomerDelivery transport,java.util.function.BooleanSupplier available){return new StaffInvitationDeliveryWorker(outbox,transport,available,StaffIdentityPurpose.COURIER);}
     public static StaffInvitationDeliveryWorker courierRecovery(JdbcInvitationOutbox outbox,SmtpCustomerDelivery transport,java.util.function.BooleanSupplier available){return new StaffInvitationDeliveryWorker(outbox,transport,available,StaffIdentityPurpose.COURIER,true);}
     public boolean runOne(){
@@ -22,7 +23,7 @@ public final class StaffInvitationDeliveryWorker {
         var claim=outbox.claim();if(claim.isEmpty())return false;
         var lease=claim.get();JdbcInvitationOutbox.Outcome result;
         try(var delivery=outbox.open(lease)){
-            var sent=recovery?transport.sendCourierRecovery(delivery):switch(purpose){case SUPPORT->transport.sendStaffInvitation(delivery);case OPERATIONS->transport.sendOperationsInvitation(delivery);case PRICING->transport.sendPricingInvitation(delivery);case COURIER->transport.sendCourierInvitation(delivery);};
+            var sent=recovery?transport.sendCourierRecovery(delivery):switch(purpose){case SUPPORT->transport.sendStaffInvitation(delivery);case OPERATIONS->transport.sendOperationsInvitation(delivery);case PRICING->transport.sendPricingInvitation(delivery);case COURIER->transport.sendCourierInvitation(delivery);case FINANCE->transport.sendFinanceInvitation(delivery);};
             result=switch(sent.kind()){case ACCEPTED_BY_PROVIDER->JdbcInvitationOutbox.Outcome.SENT;case TRANSIENT_FAILURE->JdbcInvitationOutbox.Outcome.TRANSIENT_FAILURE;default->JdbcInvitationOutbox.Outcome.PERMANENT_FAILURE;};
         }
         outbox.complete(lease,result);return true;

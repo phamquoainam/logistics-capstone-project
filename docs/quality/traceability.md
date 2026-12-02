@@ -3884,3 +3884,28 @@ native Identity producer or full runtime acceptance. Genuine provisioning, HTTPS
 PG18 read-back, revoke/race evidence, required CI and normal merge/postmerge remain
 required. [Canonical API and binding](../../specs/018-billing-ledger-fees-invoices/design.md#m1-finance-charges-consumer-api)
 and [single Task status](../tasks/README.md#fin-01) preserve IN_PROGRESS.
+
+
+## Identity Finance Charges producer — ADR0028
+
+IAM-01/IAM-02 supply the bounded FIN-01.b authority dependency under the accepted
+[Owner decision](../../specs/018-billing-ledger-fees-invoices/design.md#m1-finance-charges-admission-20261203)
+and [ADR0028](../architecture/decisions/ADR-0028-local-finance-charges-identity.md).
+[Producer contract](../../contracts/finance-charges-authority/README.md) and
+[closed Identity OpenAPI](../../contracts/openapi/finance-charges-identity.yaml)
+bind isolated FINANCE Staff invitation/SMTP/activation/authentication, current
+SYSTEM Workforce capability grants/revokes/receipts, finite exact scopes and
+current same-ConnectionHolder callback admission. V57 is forward-only, reusing
+existing NOLOGIN owners; default-off LOCAL/TEST, with no money or provider mutation.
+
+Source checks: FinanceChargesPostgresCases exercises genuine controlled SYSTEM
+invitation/SMTP/activation/login, purpose isolation, canonical scoped grant/replay,
+receipt/admission failure rollback, future/expired lease, no idle extension,
+stale/revoked session, forged/escaped/thread/physical contexts and concurrent revoke.
+ProductionFinanceCapabilitiesHttpTests binds strict DTO/precondition/sibling receipt
+routing to the application port. Nam's Finance/Orders/workflow tests preserve
+scope-before-paging, immutable Booking references and current Resource admission.
+Admin Finance transport/browser units cover exact scopes, separate target/capability
+versions, original-key outcome recovery and READ-role denial. Scoped fixtures do
+not replace genuine acceptance on the two existing obligations; that integrated
+HTTPS/browser/PG evidence, full required CI and normal feature merge/postmerge remain.

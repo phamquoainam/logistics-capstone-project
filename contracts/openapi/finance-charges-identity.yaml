@@ -1,0 +1,357 @@
+openapi: 3.1.0
+info:
+  title: ArgoPost LOCAL/TEST Finance Charges Identity
+  version: 1.0.0
+  description: >-
+    ADR0028 / NAM-M1-LOCAL-BUSINESS-FINANCE-20261203. Default-off isolated FINANCE
+    Staff audience; same issuer, keys, invitation, credential and session engines.
+    HTTPS/SANDBOX, trusted direct Origin and matching physical Admin/Staff Realm
+    bindings are mandatory. No Customer, Admin READ, Pricing, Courier or Operations
+    alias. No invitation grants business authority. Only current SYSTEM IAM manages
+    explicit FINANCE_CHARGES_READ. No payment/ledger/provider/Production mutation.
+    JSON objects are closed, duplicate/trailing JSON and unknown query fields deny;
+    maximum body16384 UTF-8 bytes. UUIDs are canonical nonzero locators, not authority.
+    Readiness requires separate genuine API/PG/browser, CI and integration evidence.
+servers:
+  - url: /
+x-contract-id: FINANCE-CHARGES-IDENTITY-v1
+x-authority: NAM-M1-LOCAL-BUSINESS-FINANCE-20261203
+tags:
+  - {name: Finance Identity, description: Isolated Finance Staff invitation and browser session.}
+  - {name: Finance Capability Management, description: Current SYSTEM IAM management of finite Charges read scopes.}
+x-browser-cookies:
+  refresh: __Host-argopost.finance.refresh
+  csrf: __Host-argopost.finance.csrf
+  attributes: Secure; HttpOnly; SameSite=Strict; Path=/
+  transport: Access bearer stays in memory. Refresh is cookie-only and is never returned in JSON.
+x-invitation-entry: /finance/charges/activate#proofId=<uuid>&token=<proof>
+x-invitation-privacy: Proof fragment is scrubbed before router/render; no query, persistent storage or auto-login.
+paths:
+  /api/v1/finance-auth/csrf:
+    get:
+      operationId: bootstrapFinanceCsrf
+      summary: Bootstrap isolated Finance CSRF
+      tags: [Finance Identity]
+      description: Same-origin HTTPS bootstrap. No body/query. Sets the purpose-specific CSRF cookie.
+      security: []
+      responses:
+        '200':
+          description: Current challenge, no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [csrfToken]
+                properties:
+                  csrfToken: {type: string}
+        '400': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/finance-auth/login:
+    post:
+      operationId: loginFinanceStaff
+      summary: Authenticate Finance Staff
+      tags: [Finance Identity]
+      description: Trusted Origin plus CSRF header/cookie; login creates no Charges permission.
+      security: [{financeCsrf: []}]
+      parameters: [{$ref: '#/components/parameters/Origin'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+                password: {type: string, writeOnly: true, maxLength: 72}
+      responses:
+        '200': {$ref: '#/components/responses/Access'}
+        '400': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/finance-auth/refresh:
+    post:
+      operationId: refreshFinanceStaff
+      summary: Rotate the Finance browser session
+      tags: [Finance Identity]
+      description: Cookie-only strict refresh rotation. No JSON/body/query. Reuse revokes the affected session.
+      security: [{financeCsrf: []}]
+      parameters: [{$ref: '#/components/parameters/Origin'}]
+      responses:
+        '200': {$ref: '#/components/responses/Access'}
+        '400': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/finance-auth/logout:
+    post:
+      operationId: logoutFinanceStaff
+      summary: Revoke the Finance browser session
+      tags: [Finance Identity]
+      description: Current CSRF plus refresh cookie. No body/query. Revoke and clear the Finance refresh cookie.
+      security: [{financeCsrf: []}]
+      parameters: [{$ref: '#/components/parameters/Origin'}]
+      responses:
+        '204': {description: Logged out; no response body.}
+        '400': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/finance-auth/invitations/accept:
+    post:
+      operationId: acceptFinanceStaffInvitation
+      summary: Activate an invited Finance Staff identity
+      tags: [Finance Identity]
+      description: >-
+        Existing STAFF_INV engine with immutable FINANCE purpose. Proof expires after24h.
+        Trusted Origin/CSRF and the original Idempotency-Key are required. Password policy
+        remains existing minimum15 codepoints/maximum72 UTF-8 bytes. Exact original-key
+        retry is safe; changed content conflicts. No session or Charges grant is created.
+      security: [{financeCsrf: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [proofId, token, password]
+              properties:
+                proofId: {$ref: '#/components/schemas/Id'}
+                token: {type: string, pattern: '^[A-Za-z0-9_-]{43}$', writeOnly: true}
+                password: {type: string, minLength: 15, maxLength: 72, writeOnly: true}
+      responses:
+        '204': {description: Activated; authenticate separately after current permission is assigned.}
+        '400': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/finance-auth/me:
+    get:
+      operationId: currentFinanceChargesAuthority
+      summary: Read current effective Finance authority
+      tags: [Finance Identity]
+      description: Current effective authority; at least one effective Charges grant required. No body/query/idle extension.
+      security: [{financeBearer: []}]
+      responses:
+        '200':
+          description: Seven-field current authority. Scope is always the exact three-field record.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [accountId, realmId, principalType, purpose, environment, permissions, permissionVersion]
+                properties:
+                  accountId: {$ref: '#/components/schemas/Id'}
+                  realmId: {$ref: '#/components/schemas/Id'}
+                  principalType: {const: STAFF}
+                  purpose: {const: FINANCE}
+                  environment: {enum: [LOCAL, TEST]}
+                  permissionVersion: {type: string, pattern: '^[a-f0-9]{64}$'}
+                  permissions:
+                    type: array
+                    minItems: 1
+                    maxItems: 128
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [scope, permission, version]
+                      properties:
+                        scope: {$ref: '#/components/schemas/Scope'}
+                        permission: {const: FINANCE_CHARGES_READ}
+                        version: {type: integer, minimum: 1}
+        '400': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/admin/workforce/{accountId}/finance-capabilities:
+    parameters: [{$ref: '#/components/parameters/AccountId'}]
+    get:
+      operationId: listFinanceChargeCapabilities
+      summary: List exact unrevoked Finance grants
+      tags: [Finance Capability Management]
+      description: >-
+        Current SYSTEM IAM detail audit and exact FINANCE target/Realm. Lists at most128
+        unrevoked grants, including future/expired leases; these are not effective-authority
+        assertions. No body/query or Staff idle extension. ETag is target security version.
+      security: [{systemBearer: []}]
+      responses:
+        '200':
+          description: Current scoped metadata only, no-store.
+          headers: {ETag: {$ref: '#/components/headers/Version'}}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [accountId, targetVersion, items]
+                properties:
+                  accountId: {$ref: '#/components/schemas/Id'}
+                  targetVersion: {type: integer, minimum: 1}
+                  items: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/Capability'}}
+        '400': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
+    post:
+      operationId: grantFinanceChargeRead
+      summary: Grant finite exact Finance read authority
+      tags: [Finance Capability Management]
+      description: >-
+        Current exact SYSTEM IDENTITY_MANAGEMENT/IDENTITY/physical Realm, trusted Origin,
+        original key and strong target If-Match required. Owner predicates validate real
+        canonical scope. Lease positive, finite, at most24h and expiry no more than24h from
+        commit; at most128 unrevoked grants. Revoke an old lease before granting the same
+        scope again. FACILITY requires both Merchant facility and owning Organization,
+        never Carrier Station. Exact receipt/audit/capability/auth-version/session revocation
+        commit or roll back together. Current actor/target checked before replay; replay
+        returns the immutable original versions without another write.
+      security: [{systemBearer: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+        - {$ref: '#/components/parameters/IfMatch'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [scopeKind, scopeId, organizationId, permission, effectiveFrom, effectiveTo, reason]
+              properties:
+                scopeKind: {$ref: '#/components/schemas/ScopeKind'}
+                scopeId: {$ref: '#/components/schemas/Id'}
+                organizationId: {type: [string, 'null'], format: uuid}
+                permission: {const: FINANCE_CHARGES_READ}
+                effectiveFrom: {type: string, format: date-time}
+                effectiveTo: {type: string, format: date-time}
+                reason: {$ref: '#/components/schemas/Reason'}
+      responses:
+        '201': {$ref: '#/components/responses/Receipt'}
+        '400': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/admin/workforce/{accountId}/finance-capabilities/{capabilityId}/revoke:
+    post:
+      operationId: revokeFinanceChargeRead
+      summary: Revoke an exact Finance grant
+      tags: [Finance Capability Management]
+      description: >-
+        Current SYSTEM IAM and original key. If-Match is current target security version;
+        body expectedVersion is the exact capability version. Revoke is allowed for a
+        verified ACTIVE/DISABLED FINANCE target, including future/expired unrevoked leases.
+        Atomic audit/receipt/version/session revocation and original-key replay as grant.
+      security: [{systemBearer: []}]
+      parameters:
+        - {$ref: '#/components/parameters/AccountId'}
+        - name: capabilityId
+          in: path
+          required: true
+          schema: {$ref: '#/components/schemas/Id'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+        - {$ref: '#/components/parameters/IfMatch'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expectedVersion, reason]
+              properties:
+                expectedVersion: {type: integer, minimum: 1}
+                reason: {$ref: '#/components/schemas/Reason'}
+      responses:
+        '200': {$ref: '#/components/responses/Receipt'}
+        '400': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/admin/workforce/{accountId}/finance-capability-commands/{operationId}:
+    get:
+      operationId: recoverFinanceChargeCapabilityReceipt
+      summary: Recover an original Finance capability receipt
+      tags: [Finance Capability Management]
+      description: Current actor/Realm/FINANCE target required. Original immutable receipt; no body/query or replayed mutation.
+      security: [{systemBearer: []}]
+      parameters:
+        - {$ref: '#/components/parameters/AccountId'}
+        - name: operationId
+          in: path
+          required: true
+          schema: {$ref: '#/components/schemas/Id'}
+      responses:
+        '200': {$ref: '#/components/responses/Receipt'}
+        '400': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
+components:
+  securitySchemes:
+    financeBearer: {type: http, scheme: bearer, bearerFormat: isolated FINANCE JWT}
+    systemBearer: {type: http, scheme: bearer, bearerFormat: current SYSTEM IAM JWT}
+    financeCsrf: {type: apiKey, in: header, name: X-CSRF-Token, description: Matching purpose-specific HttpOnly CSRF cookie is also required.}
+  parameters:
+    Origin: {name: Origin, in: header, required: true, schema: {type: string, format: uri}, description: One exact configured trusted HTTPS origin.}
+    IdempotencyKey: {name: Idempotency-Key, in: header, required: true, schema: {$ref: '#/components/schemas/Id'}}
+    IfMatch: {name: If-Match, in: header, required: true, schema: {type: string, pattern: '^"v[1-9][0-9]{0,17}"$'}, description: 'Strong current target security version. Missing428, stale412.'}
+    AccountId: {name: accountId, in: path, required: true, schema: {$ref: '#/components/schemas/Id'}}
+  headers:
+    Version: {schema: {type: string, pattern: '^"v[1-9][0-9]*"$'}, description: 'Target security version, not capability version.'}
+  schemas:
+    Id: {type: string, format: uuid, pattern: '^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$', not: {const: '00000000-0000-0000-0000-000000000000'}}
+    Reason: {type: string, minLength: 1, maxLength: 500, description: Trimmed nonblank reason without control characters.}
+    ScopeKind: {enum: [ORGANIZATION, FACILITY, PERSONAL_OBLIGATION, BUSINESS_OBLIGATION]}
+    Scope:
+      type: object
+      additionalProperties: false
+      required: [kind, id, organizationId]
+      properties:
+        kind: {$ref: '#/components/schemas/ScopeKind'}
+        id: {$ref: '#/components/schemas/Id'}
+        organizationId: {type: [string, 'null'], format: uuid}
+      description: FACILITY requires nonzero owning Organization; all other kinds require null organizationId.
+    Capability:
+      type: object
+      additionalProperties: false
+      required: [id, scopeKind, scopeId, organizationId, permission, version, effectiveFrom, effectiveTo]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        scopeKind: {$ref: '#/components/schemas/ScopeKind'}
+        scopeId: {$ref: '#/components/schemas/Id'}
+        organizationId: {type: [string, 'null'], format: uuid}
+        permission: {const: FINANCE_CHARGES_READ}
+        version: {type: integer, minimum: 1}
+        effectiveFrom: {type: string, format: date-time}
+        effectiveTo: {type: string, format: date-time}
+    Receipt:
+      type: object
+      additionalProperties: false
+      required: [operationId, targetId, capabilityId, operation, committedVersion, capabilityVersion, outcome, replayed]
+      properties:
+        operationId: {$ref: '#/components/schemas/Id'}
+        targetId: {$ref: '#/components/schemas/Id'}
+        capabilityId: {$ref: '#/components/schemas/Id'}
+        operation: {enum: [GRANT, REVOKE]}
+        committedVersion: {type: integer, minimum: 1}
+        capabilityVersion: {type: integer, minimum: 1}
+        outcome: {const: COMMITTED}
+        replayed: {type: boolean}
+    Access:
+      type: object
+      additionalProperties: false
+      required: [accessToken, expiresAt, accountId]
+      properties:
+        accessToken: {type: string}
+        expiresAt: {type: string, format: date-time}
+        accountId: {$ref: '#/components/schemas/Id'}
+  responses:
+    Access:
+      description: Three-field access response plus rotated secure refresh cookie; no-store. Existing session deadlines remain unchanged.
+      content: {application/json: {schema: {$ref: '#/components/schemas/Access'}}}
+    Receipt:
+      description: Committed immutable receipt, no-store; original versions are retained on replay.
+      headers: {ETag: {$ref: '#/components/headers/Version'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Receipt'}}}
+    Failure:
+      description: Safe finite code only; no contact, proof, token, charge or SQL diagnostics. 400invalid,401session,403scope/Origin/CSRF,404resource,409conflict,412stale,428missing-precondition,429rate-limit,503unavailable.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code]
+            properties:
+              code: {type: string}
