@@ -3864,3 +3864,23 @@ CI remains mandatory. Diagnostic-only46 privacy guard tests pass; new labels car
 only allowlisted source locations and bounded HTTP/enums, not raw messages or
 credentials. [Current evidence](../tasks/README.md#m0-hoang-closure-20261202) keeps
 feature publication and genuine Business dependencies distinct from proven M0.
+
+### 2026-12-03 — FIN-01.b read-only Charges consumer
+
+Nam `feature/fin-01` reuses the public Identity contract3cf and existing Finance
+obligations. Finance filters current exact scope before keyset paging; workflow
+checks the actual Resource and physical transaction with Identity, then uses the
+Orders-owned minimal immutable Booking snapshot port. `/finance/charges` retains
+the Internal shell and Staff session engine with isolated FINANCE audience/me,
+Realm, scoped grants, fragment-scrubbed invitation and GET-only data requests.
+UNPAID remains distinct from payment/revenue; no money mutation, Nam migration,
+runtime privilege, private cross-domain SQL or Production behavior is added.
+
+Focused reader/snapshot/bridge/HTTP/architecture27 and shared Staff/Pricing/Station
+frontend21 tests PASS; five isolated Finance browser cases PASS across3 initial
+cases, one corrected synchronization rerun and one invitation retry case. An
+additional invitation-scrub unit also PASS; no source assertion was weakened. These synthetic units do not prove
+native Identity producer or full runtime acceptance. Genuine provisioning, HTTPS,
+PG18 read-back, revoke/race evidence, required CI and normal merge/postmerge remain
+required. [Canonical API and binding](../../specs/018-billing-ledger-fees-invoices/design.md#m1-finance-charges-consumer-api)
+and [single Task status](../tasks/README.md#fin-01) preserve IN_PROGRESS.
