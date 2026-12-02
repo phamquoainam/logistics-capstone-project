@@ -8,7 +8,7 @@ import java.util.List;
 final class StaffRoleTestBootstrap {
     private static final List<String> ROLES = List.of(
         "elogistics_local_staff_operator", "identity_staff_writer", "support_grant_writer",
-        "elogistics_local_operations_operator", "elogistics_local_pricing_operator", "dispatch_network_writer", "merchant_coverage_reader", "pricing_tariff_writer");
+        "elogistics_local_operations_operator", "elogistics_local_pricing_operator", "elogistics_local_courier_operator", "dispatch_network_writer", "merchant_coverage_reader", "pricing_tariff_writer");
 
     private StaffRoleTestBootstrap() {}
 

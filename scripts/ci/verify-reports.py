@@ -865,6 +865,10 @@ REQUIRED[BASE + 'identity.internal.infrastructure.IdentityGrantApplicationTests'
 
 TARIFF_PERSISTENCE_MIGRATION_REQUIRED = ['tariffV51FreshAndUpgradePreservePublishedQuotesAndChecksums', 'tariffV51RejectsMalformedSnapshotsAndRuntimeDirectWrites']
 REQUIRED[IDENTITY_MIGRATION][0:0] = TARIFF_PERSISTENCE_MIGRATION_REQUIRED
+REQUIRED[BASE + 'identity.internal.ProductionCourierConfigurationTests'] = ['nativeCourierDefaultsOffAndRequiresEveryLocalTestGate']
+COURIER_NATIVE_PG_REQUIRED = ['courierNativeFreshUpgradeAndPurposeAcl', 'courierNativeRecoveryGenericPurposeAndRollback', 'courierNativeRecoveryExpiryAndProofIsolation', 'courierNativeRealHttpsSessionLifecycle', 'courierNativeSmtpActivationJsonSessionsAndReplay', 'courierNativeContextLifetimeActivityRollbackAndExpiry']
+REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED)] = COURIER_NATIVE_PG_REQUIRED
+
 
 def expected_suites(mode):
     return {k: v for k, v in REQUIRED.items()

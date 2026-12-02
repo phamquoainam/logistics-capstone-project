@@ -55,10 +55,10 @@ public final class InvitationProtection {
         }
         public Context {
             if(messageId==null || proofId==null || accountId==null || destination==null || destination.isEmpty()
-                || purpose==null || !Set.of(ActionProof.Purpose.INVITATION,ActionProof.Purpose.STAFF_INV).contains(purpose)
+                || purpose==null || !Set.of(ActionProof.Purpose.INVITATION,ActionProof.Purpose.STAFF_INV,ActionProof.Purpose.RECOVERY).contains(purpose)
                 || (purpose==ActionProof.Purpose.INVITATION ? realmId==null : realmId!=null)
                 || createdAt==null || expiresAt==null || !createdAt.equals(createdAt.truncatedTo(ChronoUnit.MICROS))
-                || !expiresAt.equals(createdAt.plusSeconds(86400)) || !validId(verifierKeyId) || !validId(encryptionKeyId)) throw rejected();
+                || !expiresAt.equals(createdAt.plus(purpose.lifetime())) || !validId(verifierKeyId) || !validId(encryptionKeyId)) throw rejected();
         }
         @Override public String toString(){return "InvitationContext[redacted]";}
     }
@@ -71,6 +71,10 @@ public final class InvitationProtection {
         return new Context(message,proof.id(),proof.accountId(),null,destination,proof.createdAt(),proof.expiresAt(),verifierId,encryptionId,ActionProof.Purpose.STAFF_INV);
     }
     /** Holds protected buffers only, no token. No plaintext enters the JDBC boundary. */
+    public Context courierRecoveryContext(UUID message,ActionProof proof,String destination){
+        if(proof==null||proof.purpose()!=ActionProof.Purpose.RECOVERY||proof.state()!=ActionProof.State.AVAILABLE)throw rejected();
+        return new Context(message,proof.id(),proof.accountId(),null,destination,proof.createdAt(),proof.expiresAt(),verifierId,encryptionId,ActionProof.Purpose.RECOVERY);
+    }
     public static final class Sealed implements AutoCloseable {
         private final byte[] verifier,nonce,ciphertext;
         private boolean closed;
@@ -96,7 +100,11 @@ public final class InvitationProtection {
     }
     /** Caller must verify current DB proof state and atomically consume it in the later activation transaction. */
     public boolean matches(ActionProof proof,String keyId,byte[] supplied,byte[] expected,Instant now) {
-        if(proof==null || !Set.of(ActionProof.Purpose.INVITATION,ActionProof.Purpose.STAFF_INV).contains(proof.purpose()) || proof.state()!=ActionProof.State.AVAILABLE
+        return matches(proof,keyId,supplied,expected,now,false);
+    }
+    public boolean matchesCourierRecovery(ActionProof proof,String keyId,byte[] supplied,byte[] expected,Instant now){return matches(proof,keyId,supplied,expected,now,true);}
+    private boolean matches(ActionProof proof,String keyId,byte[] supplied,byte[] expected,Instant now,boolean recovery){
+        if(proof==null || !(recovery?proof.purpose()==ActionProof.Purpose.RECOVERY:Set.of(ActionProof.Purpose.INVITATION,ActionProof.Purpose.STAFF_INV).contains(proof.purpose())) || proof.state()!=ActionProof.State.AVAILABLE
             || now==null || now.isBefore(proof.createdAt()) || !now.isBefore(proof.expiresAt())
             || expected==null || expected.length!=32 || !validId(keyId) || !verifiers.containsKey(keyId) || !canonicalToken(supplied))return false;
         byte[] actual=verifier(proof.id(),proof.accountId(),proof.purpose(),proof.createdAt(),proof.expiresAt(),keyId,supplied);
@@ -109,7 +117,8 @@ public final class InvitationProtection {
         byte[] encoded=password.getBytes(StandardCharsets.UTF_8);
         try {
             Mac mac=Mac.getInstance("HmacSHA256");mac.init(verifiers.get(keyId));
-            mac.update(contextBytes(proof.purpose()==ActionProof.Purpose.STAFF_INV?"identity-staff-invitation-acceptance-fingerprint-v2":"identity-invitation-acceptance-fingerprint-v1",proof.id(),proof.accountId(),proof.purpose().name(),proof.createdAt(),proof.expiresAt(),keyId));
+            String label=switch(proof.purpose()){case STAFF_INV->"identity-staff-invitation-acceptance-fingerprint-v2";case INVITATION->"identity-invitation-acceptance-fingerprint-v1";case RECOVERY->"identity-courier-recovery-acceptance-fingerprint-v1";};
+            mac.update(contextBytes(label,proof.id(),proof.accountId(),proof.purpose().name(),proof.createdAt(),proof.expiresAt(),keyId));
             mac.update(token);return mac.doFinal(encoded);
         }catch(GeneralSecurityException failure){throw rejected();}
         finally {wipe(encoded);}
@@ -133,7 +142,8 @@ public final class InvitationProtection {
     private byte[] verifier(UUID proof,UUID account,ActionProof.Purpose purpose,Instant created,Instant expires,String keyId,byte[] token) {
         try {
             Mac mac=Mac.getInstance("HmacSHA256");mac.init(verifiers.get(keyId));
-            mac.update(contextBytes(purpose==ActionProof.Purpose.STAFF_INV?"identity-staff-invitation-verifier-v2":"identity-invitation-verifier-v1",proof,account,purpose.name(),created,expires,keyId));
+            String label=switch(purpose){case STAFF_INV->"identity-staff-invitation-verifier-v2";case INVITATION->"identity-invitation-verifier-v1";case RECOVERY->"identity-courier-recovery-verifier-v1";};
+            mac.update(contextBytes(label,proof,account,purpose.name(),created,expires,keyId));
             return mac.doFinal(token);
         }catch(GeneralSecurityException | IllegalArgumentException failure){throw rejected();}
     }
@@ -141,8 +151,8 @@ public final class InvitationProtection {
         try {
             var key=encryptors.get(c.encryptionKeyId());if(key==null)throw rejected();
             Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(mode,key,new GCMParameterSpec(128,nonce));
-            boolean staff=c.purpose()==ActionProof.Purpose.STAFF_INV;
-            cipher.updateAAD(contextBytes(staff?"identity-staff-invitation-delivery-v2":"identity-invitation-delivery-v1",c.messageId(),c.proofId(),c.accountId(),staff?"NO_REALM":c.realmId(),
+            String label=switch(c.purpose()){case STAFF_INV->"identity-staff-invitation-delivery-v2";case INVITATION->"identity-invitation-delivery-v1";case RECOVERY->"identity-courier-recovery-delivery-v1";};
+            cipher.updateAAD(contextBytes(label,c.messageId(),c.proofId(),c.accountId(),c.purpose()==ActionProof.Purpose.INVITATION?c.realmId():"NO_REALM",
                 c.purpose().name(),c.destination(),c.createdAt(),c.expiresAt(),c.verifierKeyId(),c.encryptionKeyId()));
             return cipher.doFinal(input);
         }catch(GeneralSecurityException | IllegalArgumentException failure){throw rejected();}

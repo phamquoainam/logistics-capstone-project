@@ -54,9 +54,10 @@ final class PricingPublicationPostgresCases {
         final JdbcPricingPublicationAdmission admission;
         final String password=PostgresTestcontainersSupport.password();
         Fixture()throws Exception{this(Clock.systemUTC());}
-        Fixture(Clock clock)throws Exception{
+        Fixture(Clock clock)throws Exception{this(clock,"latest");}
+        Fixture(Clock clock,String migrationTarget)throws Exception{
             this.clock=clock;admin=new AdminOnboardingPostgresFixture(POSTGRES,UUID.randomUUID());
-            admin.database().flyway("latest").migrate();admin.staffOperator();operator=admin.pricingTestOperator();
+            admin.database().flyway(migrationTarget).migrate();admin.staffOperator();operator=admin.pricingTestOperator();
             source=new DriverManagerDataSource(admin.database().url(),admin.database().runtime(),admin.database().runtimePassword());
             jdbc=new JdbcTemplate(source);capabilities=new LocalPricingCapabilityProvisioner(operator);
             tokens=tokens("argopost-local-pricing-staff",clock);
