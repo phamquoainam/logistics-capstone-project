@@ -713,6 +713,38 @@ ed519c15b6d53fc7707c4fc35f0b0d35. Images and both screenshots inspected locally.
 Exact-head required CI, legal merge/postmerge and full .b DoD remain pending. OPS-03 still requires genuine Business Drop-off. Parent OPS-02 keeps its
 Transfer/Hub/Courier/Return scope; this record cannot mark those transitions DONE.
 
+<a id="m1-hoang-ops03-controls-20261202"></a>
+**OPS-03 remaining control gaps02/12 — feature branch acceptance:**
+`feature/ops-03-intake-controls`, based on PR87/26fabb3, reuses the existing S1
+production APIs. Scoped assessment found duplicate scans had no explicit reason,
+and another Shipment's barcode silently changed an unfinished intake. Current UI
+keeps that Shipment/expected set, refuses the foreign barcode without a scan POST,
+explains duplicate progress without another POST, and provides explicit navigation
+to another Shipment. AP-SIM lookup uses the existing current-site GET and claims
+no scan; AP-P scan and server exact-set/scoped acceptance contracts stay unchanged.
+
+Web344, presentation20/20, lint/typecheck/customer build PASS. Initial presentation
+run19/20 retained: the old private-label test implicitly switched unfinished
+Shipments; it now explicitly chooses another Shipment while retaining all private
+Blob/label binding assertions. Three new UI cases cover lookup-no-write,
+duplicate-no-write and wrong-Shipment/no-auto-switch/current-inspection reset.
+Genuine HTTPS/PG18 browser1/1 PASS in1e54f80f8209486daf450ca2a06f2d52, frozen snapshot
+9e869f178929e629f541e39f394938a22c17c270c5058e6673462f56ebb20b78 unchanged:
+two real two-Parcel Customer Bookings, Shipment lookup0 scans, first Parcel scan,
+duplicate/foreign Parcel leave progress1/2 with only1 POST, second Parcel completes
+2/2, exactly one acceptance/2 custody rows/receipt and original Customer AT_STATION
+read-back. Second Booking has0 scans/acceptance/tracking,2 Parcels; both obligations
+remain UNPAID. Desktop/mobile390 screenshots inspected. An accessible description
+binds the code-format instructions to the existing field; source behavior is the
+same as this browser proof. Owned Compose/current-head CI/normal merge/postmerge
+remain required; no Business or full OPS-03/M1 completion is inferred.
+
+Business standard non-COD policy already exists; Nam's exact operator execution
+proposal is [7345276998](https://github.com/phamquoainam/logistics-capstone-project/pull/83#issuecomment-7345276998)
+and source ACK [7345673533](https://github.com/phamquoainam/logistics-capstone-project/pull/83#issuecomment-7345673533).
+It remains pending the existing Owner technical question, not a new administrative
+chain. No V42 operator reuse, new privilege or shipping entitlement is inferred.
+
 <a id="m1"></a>
 ### M1 — Booking & Station Acceptance (P0)
 
@@ -925,7 +957,7 @@ M1–M4 gần đúng S1–S4 cũ; M5 liên quan S5–S7; M6 hỗ trợ S8. [TASK
 | <a id="iam-02"></a> **IAM-02** | Staff provisioning, Internal Shell và phân quyền địa điểm | M0 | P0 | Khó / 5 | IAM-01.a | `[x] DONE` | [IAM-02.md](02-hoang/IAM-02.md) | Genuine SYSTEM IAM→Staff/Courier invitation/SMTP/native activation/site grant/revoke/internal shell, current-scope denial and preserved history verified; PR76/78/79/83 legally integrated, postmerge0f99018 PASS. [Full task evidence](#m0-hoang-closure-20261202). Publication qua PR87; chỉ SYNCED khi normal-merge. |
 | <a id="ops-01"></a> **OPS-01** | Quản lý Station, Hub, vùng phục vụ và tuyến | M0 | P0 | TB / 3 | IAM-01.a | `[x] DONE` | [OPS-01.md](02-hoang/OPS-01.md) | Explicit Writer canonical Station/Hub/link + versioned Coverage and public redaction/real Pricing cutoff meet accepted M0-v1 DoD; PR83 normal merge0f99018/all5 CI + source-bound Compose/browser/API/PG postmerge PASS. [Evidence/handoff](#m0-hoang-closure-20261202). Publication qua PR87; chỉ SYNCED khi normal-merge. |
 | <a id="ops-02"></a> **OPS-02** | Custody Engine và lịch sử bàn giao kiện | M0 | P0 | Khó / 5 | IAM-01.a, OPS-01 | `[ ] TESTING` | [OPS-02.md](02-hoang/OPS-02.md) | Initial Station custody/exact-set engine reused; OPS-02.b current own receipt/history reload has scoped API/PG/browser PASS, [evidence](#m1-hoang-history-20261202). Feature integration/Compose pending; Transfer/Hub/Courier/Return parent scope remains unproved. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
-| <a id="ops-03"></a> **OPS-03** | Station Intake cho Personal và Business Drop-off | M1 | P0 | Khó / 5 | CUS-03, CUS-04.a, OPS-02.a | `[ ] TESTING` | [OPS-03.md](02-hoang/OPS-03.md) | Reuse/gap: Reuse S1 Personal/Business Drop-off đã có HTTPS/PG18 evidence; còn đối chiếu toàn bộ DoD mới và runtime Compose tương ứng. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="ops-03"></a> **OPS-03** | Station Intake cho Personal và Business Drop-off | M1 | P0 | Khó / 5 | CUS-03, CUS-04.a, OPS-02.a | `[ ] TESTING` | [OPS-03.md](02-hoang/OPS-03.md) | S1 engine reused; genuine Personal two-Parcel intake/receipt/tracking and lookup/duplicate/wrong-Shipment control guards have scoped HTTPS/PG/UI PASS, [evidence](#m1-hoang-ops03-controls-20261202). Current feature Compose/CI/integration and genuine Business shipping entitlement/Booking/intake remain required. |
 | <a id="ops-04"></a> **OPS-04** | Station Inventory và current location | M2 | P0 | TB / 3 | OPS-03 | `[ ] TODO` | [OPS-04.md](02-hoang/OPS-04.md) | Reuse/gap: Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
 | <a id="ops-05"></a> **OPS-05** | Sorting và quyết định tuyến phân loại | M2 | P0 | Khó / 5 | OPS-04, OPS-01 | `[ ] TODO` | [OPS-05.md](02-hoang/OPS-05.md) | Reuse/gap: Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
 | <a id="ops-06"></a> **OPS-06** | Manifest Draft và Seal | M2 | P0 | Khó / 5 | OPS-05 | `[ ] TODO` | [OPS-06.md](02-hoang/OPS-06.md) | Reuse/gap: Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |

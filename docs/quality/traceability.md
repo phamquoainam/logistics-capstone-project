@@ -3767,3 +3767,27 @@ denials and desktop/mobile390 screenshots inspected. SELECT-only11 checks before
 after preserve original snapshoted519c15b6d53fc7707c4fc35f0b0d35. Required exact-head
 CI, normal merge, postmerge and full OPS-02.b DoD remain pending. Task status remains
 solely in the [Task Directory](../tasks/README.md#ops-02).
+
+
+### 2026-12-02 — OPS-03 selected Shipment and scan feedback
+
+Task controls require rejecting a wrong-Shipment parcel during unfinished intake,
+explaining duplicate scan progress, and lookup by exact Shipment/barcode. Existing
+UI silently changed Shipment and described duplicates as another scan. It now
+keeps the selected expected set, rejects that barcode before any scan POST, reads
+already-scanned facts with a clear unchanged-progress message, and provides explicit
+navigation/current-site AP-SIM lookup through the existing GET. No production
+Backend/API/migration/permission or custody/finance engine change. Pending/unknown
+commands still lock navigation; private prepared labels cannot cross Shipments.
+
+Presentation20/20 and Web344/lint/typecheck/build PASS. Historical19/20 fixture
+failure is retained: private-label navigation now explicitly chooses the other
+Shipment and keeps all binding assertions. Genuine HTTPS/PG browser1/1 PASS on
+unchanged9e869f178929e629f541e39f394938a22c17c270c5058e6673462f56ebb20b78
+(1e54f80f8209486daf450ca2a06f2d52): two real two-Parcel Bookings; exactly two scan
+POSTs for the chosen Shipment despite lookup/duplicate/foreign barcode; one
+acceptance,2 custody rows, receipt/reload/Customer tracking and two UNPAID
+obligations. Foreign Shipment0 scans/acceptance/tracking and2 actual Parcels are
+asserted against PostgreSQL. Desktop/mobile390 inspected. Accessible help text
+association adds no business behavior. [Single current record](../tasks/README.md#m1-hoang-ops03-controls-20261202)
+keeps Compose/current-head CI/normal integration and genuine Business still pending.
