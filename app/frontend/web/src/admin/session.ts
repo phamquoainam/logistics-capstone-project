@@ -1,5 +1,6 @@
 import type { IdentityProvisionInput } from './identity-data';
 import type { WorkforceWrite } from './workforce-data';
+import { networkOperation } from './network-data';
 import type { NetworkWrite } from './network-data';
 import { maskIdentityEmail } from './identity-data';
 /** Accepted SYSTEM session and bounded IAM/Administration operations. Bearer stays private. */
@@ -88,7 +89,9 @@ export function createAdminSession(ports: Ports = { fetch: (...args) => fetch(..
     try {
       if (ports.protocol() !== 'https:') throw new AdminSessionError('HTTPS_REQUIRED');
       if (state.status !== 'authenticated' || !token) throw new AdminSessionError('SESSION_INVALID');
+      const requestedActor = state.subject?.id;
       if (expiresAt <= ports.now() + 30000) await establish(await request('refresh', undefined, await csrf()));
+      if (state.status !== 'authenticated' || state.subject?.id !== requestedActor) throw new AdminSessionError('SESSION_INVALID');
       const authorized = () => permission === 'iam' ? identityManagement : permission === 'network-write' ? networkWrite : networkRead;
       if (!authorized()) throw new AdminSessionError('ACCESS_DENIED');
       if (permission === 'iam' && command && command.operation !== 'provision' && command.id === state.subject?.id) throw new AdminSessionError('SELF_MANAGEMENT_FORBIDDEN');
@@ -115,8 +118,8 @@ export function createAdminSession(ports: Ports = { fetch: (...args) => fetch(..
         const value: unknown = JSON.parse(text);
         if (!workforce && command?.operation !== 'resend' && (command || /^\/api\/v1\/admin\/users\/[a-f0-9-]{36}$/.test(path)) && (!record(value) || response.headers.get('ETag') !== '"v' + value.version + '"' || command && command.operation !== 'provision' && (!Number.isSafeInteger(value.version) || Number(value.version) <= Number(command.version)))) throw invalid();
         if (workforce && (!record(value) || value.operationId !== workforce.key || workforce.id !== undefined && value.targetId !== workforce.id || value.operation !== workforce.resultOperation || workforce.tag && response.headers.get('ETag') !== '"v' + value.committedVersion + '"' || workforce.resultOperation === 'INVITE' && response.headers.get('Location') !== '/api/v1/admin/workforce/' + value.targetId)) throw invalid();
-        if (command?.operation === 'network' && (!record(value) || response.headers.get('Location') !== '/api/v1/admin/' + (command.resultOperation.startsWith('SITE_') ? 'carrier-sites/' : 'carrier-links/') + value.targetId)) throw invalid();
-        if (!command && /^\/api\/v1\/admin\/workforce\/[a-f0-9-]{36}$/.test(path) && (!record(value) || response.headers.get('ETag') !== '"v' + value.version + '"')) throw invalid();
+        if (command?.operation === 'network' && (!record(value) || response.headers.get('Location') !== '/api/v1/admin/' + (command.resultOperation.startsWith('COVERAGE_') ? 'network-coverage/' : command.resultOperation.startsWith('SITE_') ? 'carrier-sites/' : 'carrier-links/') + value.targetId)) throw invalid();
+        if (!command && /^\/api\/v1\/admin\/(workforce|network-coverage)\/[a-f0-9-]{36}$/.test(path) && (!record(value) || response.headers.get('ETag') !== '"v' + value.version + '"')) throw invalid();
         if (command?.operation === 'provision' && (!record(value) || !uuid(value.id) || value.id === actor || response.headers.get('Location') !== '/api/v1/admin/users/' + value.id || value.username !== command.input.username || value.displayName !== command.input.displayName || value.email !== command.input.email)) throw invalid();
         const result = parse(value);
         if (state.status !== 'authenticated' || state.subject?.id !== actor || generation !== authorizationVersion || !authorized()) throw new AdminSessionError('SESSION_INVALID');
@@ -137,15 +140,19 @@ export function createAdminSession(ports: Ports = { fetch: (...args) => fetch(..
       const path = kind === 'receipt' ? '/api/v1/admin/carrier-commands/' + id : '/api/v1/admin/carrier-' + (kind === 'site' ? 'sites/' : 'links/') + id + '/versions?' + new URLSearchParams({ limit: '20', ...(before === undefined ? {} : { before: String(before) }) });
       return identityRequest(path, parse, undefined, kind === 'receipt' ? 'network-write' : 'network-read');
     }),
+    coverageRead: <T>(operation: 'list' | 'detail', parse: (value: unknown) => T, options: { target?: string; after?: string } = {}): Promise<T> => ports.lock(async () => {
+      if (!['list', 'detail'].includes(operation) || operation === 'detail' && (!uuid(options.target) || options.after !== undefined) || operation === 'list' && (options.target !== undefined || options.after !== undefined && !uuid(options.after))) throw new AdminSessionError('VALIDATION_FAILED');
+      return identityRequest('/api/v1/admin/network-coverage' + (operation === 'detail' ? '/' + options.target : '?' + new URLSearchParams({ limit: '20', ...(options.after ? { after: options.after } : {}) })), parse, undefined, 'network-read');
+    }),
     networkWrite: <T>(input: NetworkWrite, parse: (value: unknown) => T): Promise<T> => ports.lock(async () => {
-      if (!input || !['site', 'link'].includes(input.kind) || !uuid(input.key) || input.target !== undefined && (!uuid(input.target) || !Number.isSafeInteger(input.version) || Number(input.version) < 1) || input.target === undefined && input.version !== undefined) throw new AdminSessionError('VALIDATION_FAILED');
+      if (!input || !['site', 'link', 'coverage'].includes(input.kind) || !uuid(input.key) || input.target !== undefined && (!uuid(input.target) || !Number.isSafeInteger(input.version) || Number(input.version) < 1) || input.target === undefined && input.version !== undefined) throw new AdminSessionError('VALIDATION_FAILED');
       const actor = state.subject?.id;if (!actor || !networkWrite) throw new AdminSessionError('ACCESS_DENIED');
       const command = structuredClone(input), existing = pendingNetwork.get(actor);
       if (existing && JSON.stringify(existing) !== JSON.stringify(command)) throw new AdminSessionError('OUTCOME_UNKNOWN');
       pendingNetwork.set(actor, command);
-      const root = '/api/v1/admin/carrier-' + (command.kind === 'site' ? 'sites' : 'links');
+      const root = command.kind === 'coverage' ? '/api/v1/admin/network-coverage' : '/api/v1/admin/carrier-' + (command.kind === 'site' ? 'sites' : 'links');
       try {
-        const result = await identityRequest(root + (command.target ? '/' + command.target + '/versions' : ''), parse, { operation: 'network', id: command.target, version: command.version, key: command.key, body: command.body, method: 'POST', expected: 201, tag: true, resultOperation: (command.kind === 'site' ? 'SITE_' : 'LINK_') + (command.target ? 'VERSION' : 'CREATE') }, 'network-write');
+        const result = await identityRequest(root + (command.target ? '/' + command.target + (command.kind === 'coverage' ? '/publish' : '/versions') : ''), parse, { operation: 'network', id: command.target, version: command.version, key: command.key, body: command.body, method: 'POST', expected: command.kind === 'coverage' && command.target ? 200 : 201, tag: true, resultOperation: networkOperation(command) }, 'network-write');
         pendingNetwork.delete(actor);return result;
       } catch (error) { if (error instanceof AdminSessionError && !['OUTCOME_UNKNOWN', 'SESSION_INVALID'].includes(error.code)) pendingNetwork.delete(actor);throw error; }
     }),

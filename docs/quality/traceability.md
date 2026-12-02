@@ -3583,3 +3583,26 @@ Local CI guards221 tests PASS/11 existing Windows skips. No integrated migration
 Nam Pricing implementation, lock guard or old checksum was changed. Merchant
 coverage/public, actual open-work guards, full CI/enabled Compose/normal merge and
 postmerge remain required; no full OPS-01/M0 result is inferred.
+
+
+## M0 Coverage producer/read — unmerged continuation02/12
+
+Merchant owns immutable coverage DRAFT1/PUBLISHED2, three bounded private tables,
+receipts/audit and interval CAS. Dispatch supplies fixed key/reference/redaction
+ports, without private foreign relation privileges. Shared current Network issuer
+and physical transaction checks serialize cross-owner command keys; exact replay
+precedes stale preconditions. Fresh/owner/core3/3 PASS after a retained PL/pgSQL
+CASE syntax failure. HTTPS create/publish/receipt/current denial proof PASS with
+existing genuine registry browser2/2; no production admission/lock guard changes.
+
+Admin latest committed list/detail and public current published stations/coverage
+are bound in [Network OpenAPI](../../contracts/openapi/carrier-network.yaml).
+One physical read-only RR snapshot provides server asOf to existing published
+Pricing owner facts; exact canonical dataset/service/route is checked first.
+The additive public tariff read overload performs no mutation or calculation.
+Fresh/owner/architecture/actual HTTPS/public27/27 PASS
+(`a54b6f2d88ea477980f9ec5aa13df068`, source unchanged), including controlled source
+failure503 with no fabricated zero/success and restored ACL. Nam's interface-shape
+ACK is scoped; V55 combined publication cutover, Coverage browser, genuine open-work
+guards, enabled Compose and full publication/integration remain required. Hold
+further develop merges during PR77's exact-head CI; task status only in README.

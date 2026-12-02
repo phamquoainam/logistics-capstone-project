@@ -368,6 +368,30 @@ records only finite admission code/source lines in private evidence; reproductio
 passed without changing production admission/locks, so503 cause remains unproven.
 Coverage admin/public readers, UI and full task acceptance are still pending.
 
+
+Coverage reader continuation: current unmerged candidate now implements bounded
+Admin list/detail and anonymous redacted stations/coverage. Fresh/exact owner,
+full architecture and real HTTPS/public flows27/27 PASS
+(`a54b6f2d88ea477980f9ec5aa13df068`, source unchanged), retaining genuine Network
+browser2/2. Real configuration creation/publication/effective time precedes the
+public result; DRAFT/scheduled rows stay hidden, compatible current pilot tariff
+makes quoteEligible true and uncovered route false. A controlled Pricing SELECT
+revocation returns503 SOURCE_UNAVAILABLE with no false/zero decision; original ACL
+is restored in finally. Public shape is closed and excludes Staff/grants/reasons.
+Read-only PG snapshot timestamp is shared with the existing owner tariff reader;
+no Quote/Booking or Pricing mutation is created. Additive `rules(capturedAt)` is
+fail-closed for older adapters; no-arg behavior is unchanged. Strict wire lint PASS.
+
+[Pricing read shape ACK](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7337089358)
+is bounded to the interface, not adapter/full task acceptance. Exact canonical
+public dataset/route is verified before owner Pricing reads; a global pilot tariff
+alone cannot enable a new/unmapped Network dataset. The current proof uses the
+approved existing pilot master. [Hold develop merges](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7337014508)
+while Nam's docs-synced PR77/a3623e1 runs exact-head CI; source/evidence stay on this
+feature branch. Pricing V55 combined publication/cutover, Coverage browser UI,
+genuine booking/custody-use rejection, enabled Compose and final publication/full
+acceptance still remain; no parent/M0 DONE is inferred.
+
 <a id="m1"></a>
 ### M1 — Booking & Station Acceptance (P0)
 

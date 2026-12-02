@@ -393,3 +393,33 @@ stale checks. Deferred constraints require matching current-actor audit/receipt/
 fact in the same XID. Runtime gets EXECUTE only, not raw coverage table access.
 POST create201 and publish200 are in the Network OpenAPI; public/admin coverage
 read models and UI remain a separate pending part of the same accepted task.
+
+
+Coverage read binding: GET `/admin/network-coverage?after&limit` returns latest
+committed per configuration; GET `/admin/network-coverage/{id}` provides the strong
+current ETag. Both require current ENTRY+NETWORK_READ before input/disclosure.
+Public GET stations/coverage uses only current effective PUBLISHED configurations,
+active compatible topology and fixed Dispatch owner redaction. No Staff/grant,
+reason, audit or receipt fields leave public ports. One enforced read-only RR
+physical transaction supplies PostgreSQL `transaction_timestamp()` to the tariff
+reader, rather than accepting asOf from HTTP.
+
+The read shape has [Nam's bounded ACK](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7337089358).
+The separate unmerged Network candidate supplies `NetworkCoverageComposition`:
+exact `PilotCoverage.publicCatalog()` dataset/service/route matching, then the
+existing genuine `PublicPilotEstimates` owner reader via a fail-closed additive
+`rules(Instant capturedAt)` overload. The existing no-arg method/calculation and all
+Pricing mutations remain unchanged. The Pricing owner still reads effective
+published `pilot_tariff_version` facts; no fabricated parcels, Quote or zero price.
+New/unmapped dataset, absent/unavailable reader or unsupported timestamp remains
+UNAVAILABLE; public HTTP returns503 SOURCE_UNAVAILABLE without a normal decision.
+NOT_COVERED returns available=false/quoteEligible=false; a known published network
+with confirmed NOT_PUBLISHED tariff may retain available=true/quoteEligible=false.
+AVAILABLE requires genuine compatible tariff facts. Current candidate runtime
+proves the approved existing pilot master; Pricing V55 combined/current publication
+cutover checks remain required after PR77 integration. No broad/new-dataset or full
+M0 readiness is inferred from the interface-shape ACK or this scoped reader proof.
+
+Per [Nam's merge-order coordination](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7337014508),
+keep this source/evidence on the Network branch and hold develop merges until PR77
+finishes current exact-head CI/normal merge. No PR77 source/HEAD or old data is changed.

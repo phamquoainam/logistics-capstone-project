@@ -747,3 +747,90 @@ GRANT EXECUTE ON FUNCTION merchant.network_coverage_key_used(UUID,UUID,BIGINT,UU
 GRANT EXECUTE ON FUNCTION merchant.read_network_coverage_command(UUID,UUID,BIGINT,UUID,TEXT,UUID),merchant.manage_network_coverage(UUID,UUID,BIGINT,UUID,TEXT,UUID,UUID,BIGINT,JSONB,TEXT) TO "${runtimeRole}";
 DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='merchant')); END $$;
 REVOKE CREATE ON SCHEMA merchant FROM merchant_coverage_reader;
+
+
+-- Redacted owner read ports. No Staff identities, grants, reasons or receipts are public.
+SET LOCAL ROLE identity_admin_writer;
+GRANT EXECUTE ON FUNCTION identity.local_admin_environment_matches(TEXT) TO merchant_coverage_reader;
+SET LOCAL ROLE identity_staff_writer;
+GRANT EXECUTE ON FUNCTION identity.local_staff_environment_matches(TEXT) TO merchant_coverage_reader;
+DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='dispatch')); END $$;
+GRANT CREATE ON SCHEMA dispatch TO dispatch_network_writer;
+SET LOCAL ROLE dispatch_network_writer;
+CREATE FUNCTION dispatch.coverage_link_revision(p_config JSONB,p_environment TEXT,p_at TIMESTAMPTZ) RETURNS BIGINT
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+ SELECT version FROM dispatch.carrier_site_link WHERE id=dispatch.coverage_link_reference(p_config,p_environment,p_at)
+$$;
+CREATE FUNCTION dispatch.public_network_station(p_id UUID,p_environment TEXT,p_at TIMESTAMPTZ) RETURNS JSONB
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+ SELECT jsonb_build_object('id',s.id,'code',s.code,'name',v.name,'type',s.type,'locationText',v.location_text,'areaCode',v.area_code,
+  'latitude',v.latitude,'longitude',v.longitude,'timezone',v.timezone,'operatingHours',v.operating_hours,'effectiveFrom',v.effective_from,
+  'effectiveTo',least(v.effective_to,(SELECT min(x.effective_from) FROM dispatch.carrier_site_version x WHERE x.site_id=s.id AND x.effective_from>v.effective_from)), 'provenance','LOCAL_TEST')
+ FROM dispatch.carrier_site s JOIN dispatch.carrier_site_version v ON v.site_id=s.id
+ WHERE s.id=p_id AND v.environment=p_environment AND p_environment IN('LOCAL','TEST') AND v.state='ACTIVE' AND 'SITE_READ'=ANY(v.capabilities)
+  AND v.effective_from<=p_at AND(v.effective_to IS NULL OR v.effective_to>p_at)
+  AND v.version=(SELECT max(x.version) FROM dispatch.carrier_site_version x WHERE x.site_id=s.id AND x.effective_from<=p_at)
+$$;
+REVOKE ALL ON FUNCTION dispatch.coverage_link_revision(JSONB,TEXT,TIMESTAMPTZ),dispatch.public_network_station(UUID,TEXT,TIMESTAMPTZ) FROM PUBLIC,"${runtimeRole}";
+GRANT EXECUTE ON FUNCTION dispatch.coverage_link_revision(JSONB,TEXT,TIMESTAMPTZ),dispatch.public_network_station(UUID,TEXT,TIMESTAMPTZ) TO merchant_coverage_reader;
+DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='dispatch')); END $$;
+REVOKE CREATE ON SCHEMA dispatch FROM dispatch_network_writer;
+DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='merchant')); END $$;
+GRANT CREATE ON SCHEMA merchant TO merchant_coverage_reader;
+SET LOCAL ROLE merchant_coverage_reader;
+CREATE FUNCTION merchant.require_network_coverage_environment(p_environment TEXT) RETURNS VOID
+LANGUAGE plpgsql STABLE SET search_path=pg_catalog AS $$ BEGIN
+ IF NOT coalesce(p_environment IN('LOCAL','TEST') AND identity.local_admin_environment_matches(p_environment) AND identity.local_staff_environment_matches(p_environment),FALSE)
+ THEN RAISE EXCEPTION 'SERVICE_UNAVAILABLE';END IF;
+END $$;
+CREATE FUNCTION merchant.network_coverage_revision_json(p_id UUID) RETURNS JSONB
+LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
+ SELECT jsonb_build_object('id',coverage_id,'version',version,'state',state,'configuration',configuration,'provenance','LOCAL_TEST') FROM merchant.network_coverage_version WHERE id=p_id
+$$;
+CREATE FUNCTION merchant.read_network_coverage(p_environment TEXT,p_after UUID,p_limit INTEGER,p_id UUID) RETURNS JSONB
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE items JSONB:='[]'::JSONB;next_id UUID;last_id UUID;row merchant.network_coverage_version;seen INTEGER:=0;BEGIN
+ PERFORM merchant.require_network_coverage_environment(p_environment);
+ IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 50 OR(p_id IS NOT NULL AND p_after IS NOT NULL) THEN RAISE EXCEPTION 'VALIDATION_FAILED';END IF;
+ FOR row IN SELECT DISTINCT ON(coverage_id)* FROM merchant.network_coverage_version
+   WHERE environment=p_environment AND(p_after IS NULL OR coverage_id>p_after) AND(p_id IS NULL OR coverage_id=p_id) ORDER BY coverage_id,version DESC LIMIT p_limit+1 LOOP
+  seen:=seen+1;IF seen>p_limit THEN next_id:=last_id;EXIT;END IF;
+  items:=items||jsonb_build_array(merchant.network_coverage_revision_json(row.id));last_id:=row.coverage_id;
+ END LOOP;
+ RETURN jsonb_build_object('items',items,'nextCursor',next_id);
+END $$;
+CREATE FUNCTION merchant.public_network_coverage(p_environment TEXT,p_from TEXT,p_to TEXT,p_service TEXT) RETURNS JSONB
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE row merchant.network_coverage_version;revision BIGINT;BEGIN
+ PERFORM merchant.require_network_coverage_environment(p_environment);
+ SELECT * INTO row FROM merchant.network_coverage_version WHERE environment=p_environment AND state='PUBLISHED'
+  AND from_area_code=p_from AND to_area_code=p_to AND service_code=p_service AND effective_from<=transaction_timestamp()
+  AND(effective_to IS NULL OR effective_to>transaction_timestamp());
+ IF NOT FOUND THEN RETURN jsonb_build_object('available',FALSE,'reasonCode','NOT_COVERED','datasetVersion',NULL,'serviceCode',p_service,'originSiteId',NULL,'destinationSiteId',NULL,'linkId',NULL,'linkVersion',NULL);END IF;
+ revision:=dispatch.coverage_link_revision(row.configuration,p_environment,transaction_timestamp());
+ IF revision IS NULL THEN RETURN jsonb_build_object('available',FALSE,'reasonCode','NETWORK_CONFIGURATION_UNAVAILABLE','datasetVersion',row.dataset_version,'serviceCode',p_service,'originSiteId',NULL,'destinationSiteId',NULL,'linkId',NULL,'linkVersion',NULL);END IF;
+ RETURN jsonb_build_object('available',TRUE,'reasonCode','NETWORK_AVAILABLE','datasetVersion',row.dataset_version,'serviceCode',p_service,'originSiteId',row.origin_site_id,'destinationSiteId',row.destination_site_id,'linkId',row.link_id,'linkVersion',revision);
+END $$;
+CREATE FUNCTION merchant.public_network_stations(p_environment TEXT,p_area TEXT,p_service TEXT,p_after UUID,p_limit INTEGER) RETURNS JSONB
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE items JSONB:='[]'::JSONB;next_id UUID;last_id UUID;row RECORD;seen INTEGER:=0;BEGIN
+ PERFORM merchant.require_network_coverage_environment(p_environment);
+ IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 50 THEN RAISE EXCEPTION 'VALIDATION_FAILED';END IF;
+ FOR row IN SELECT refs.id,dispatch.public_network_station(refs.id,p_environment,transaction_timestamp()) AS projection
+  FROM(SELECT DISTINCT endpoint.id FROM merchant.network_coverage_version v
+   CROSS JOIN LATERAL(VALUES(v.origin_site_id),(v.destination_site_id))endpoint(id)
+   WHERE v.environment=p_environment AND v.state='PUBLISHED' AND v.effective_from<=transaction_timestamp() AND(v.effective_to IS NULL OR v.effective_to>transaction_timestamp())
+    AND(p_service IS NULL OR v.service_code=p_service) AND(p_after IS NULL OR endpoint.id>p_after)
+    AND dispatch.coverage_link_revision(v.configuration,p_environment,transaction_timestamp()) IS NOT NULL)refs
+  WHERE dispatch.public_network_station(refs.id,p_environment,transaction_timestamp()) IS NOT NULL
+   AND(p_area IS NULL OR dispatch.public_network_station(refs.id,p_environment,transaction_timestamp())->>'areaCode'=p_area)
+  ORDER BY refs.id LIMIT p_limit+1 LOOP
+  seen:=seen+1;IF seen>p_limit THEN next_id:=last_id;EXIT;END IF;
+  items:=items||jsonb_build_array(row.projection);last_id:=row.id;
+ END LOOP;
+ RETURN jsonb_build_object('items',items,'nextCursor',next_id);
+END $$;
+REVOKE ALL ON FUNCTION merchant.require_network_coverage_environment(TEXT),merchant.network_coverage_revision_json(UUID),merchant.read_network_coverage(TEXT,UUID,INTEGER,UUID),merchant.public_network_coverage(TEXT,TEXT,TEXT,TEXT),merchant.public_network_stations(TEXT,TEXT,TEXT,UUID,INTEGER) FROM PUBLIC,"${runtimeRole}";
+GRANT EXECUTE ON FUNCTION merchant.read_network_coverage(TEXT,UUID,INTEGER,UUID),merchant.public_network_coverage(TEXT,TEXT,TEXT,TEXT),merchant.public_network_stations(TEXT,TEXT,TEXT,UUID,INTEGER) TO "${runtimeRole}";
+DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='merchant')); END $$;
+REVOKE CREATE ON SCHEMA merchant FROM merchant_coverage_reader;
