@@ -212,6 +212,8 @@ Scope for one forward-only `V55__scoped_tariff_drafts_and_publications.sql` and 
 
 Forward-order correction02/12: integrated develop9d9c1f8 already applies Courier V52 with out-of-order=false; unpublished Pricing V51 is moved to V55 after reserved WorkforceV53/NetworkV54 ([coordination](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7335350817)). The canonical SQL bytes and approved object/ACL scope are unchanged. Required upgrade baseline is actual V52, retaining all historical checksums and populated Quote/Booking/obligation rows. Existing owned pre-release V51 data stays intact under a local legacy application image; it is not repaired, reset or silently adopted as V55. Canonical forward acceptance uses a separate isolated target. No Production/shared migration history or out-of-order setting changes.
 
+Subsequent baseline update: PR79 normal-merged as developd09ed73 with WorkforceV53. Current required populated upgrade is therefore V53→V55 (all51 earlier scripts/checksums retained), with52 total active scripts. The earlier V52→V55 proof remains historical. Existing pre-V53 test targets that already applied55 are preserved separately; no missing53 is inserted beneath55 and no existing data/history is deleted or repaired.
+
 | Object | Purpose / required invariant |
 |---|---|
 | `pricing.tariff_draft` | Current scoped draft, exact CAS revision; immutable creator/catalog; published draft cannot be edited/deleted. |

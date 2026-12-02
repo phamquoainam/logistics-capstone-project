@@ -869,6 +869,10 @@ REQUIRED[BASE + 'identity.internal.ProductionCourierConfigurationTests'] = ['nat
 COURIER_NATIVE_PG_REQUIRED = ['courierNativeFreshUpgradeAndPurposeAcl', 'courierNativeRecoveryGenericPurposeAndRollback', 'courierNativeRecoveryExpiryAndProofIsolation', 'courierNativeRealHttpsSessionLifecycle', 'courierNativeSmtpActivationJsonSessionsAndReplay', 'courierNativeContextLifetimeActivityRollbackAndExpiry']
 REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED)] = COURIER_NATIVE_PG_REQUIRED
 
+REQUIRED[BASE + 'identity.internal.ProductionWorkforceConfigurationTests'] = ['workforceIsDefaultOffAndRequiresEveryExistingPurposeInSameLocalTestBinding']
+WORKFORCE_PG_REQUIRED = ['workforceSystemIamContextIsCurrentAndCommitBound', 'workforceRuntimeInvitationAtomicReplayAndDelivery', 'workforceGenuineHttpsInvitationAndNativeConsumer', 'workforceSiteGrantRevokeAndNativeReadAreAtomic', 'workforceGenuineBrowserLifecycle', 'workforceV52UpgradePreservesCourierEvidenceAndNarrowAcl']
+REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED)] = WORKFORCE_PG_REQUIRED
+
 
 def expected_suites(mode):
     return {k: v for k, v in REQUIRED.items()

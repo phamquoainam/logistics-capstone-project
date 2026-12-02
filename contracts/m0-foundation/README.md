@@ -150,6 +150,24 @@ Staff JSON body tối đa16KiB; displayName1..120, email theo CustomerEmail hi�
 purpose đóng SUPPORT/OPERATIONS/COURIER; reason1..500. Native proof tối đa512 ký tự,
 không echo proof trong validation errors hoặc audit.
 
+Wire schema: [Workforce OpenAPI](../openapi/workforce-management.yaml). Staff
+`version`/ETag là security version hiện tại. `CommandReceipt.targetId` là Staff
+account; `committedVersion` là security version của Staff sau lệnh, kể cả lệnh site.
+`SiteGrant.id/version` là assignment ID/version riêng, lấy từ GET sites; dùng
+assignment version cho If-Match khi revoke. Sau lệnh thành công, đọc lại Staff/sites
+để có current versions; receipt replay không phải current-resource snapshot.
+Cursor hiện tại là token opaque do server phát, bind actor/security version/Realm/
+filter/limit và masked snapshot; hết hạn15 phút hoặc source đổi thì400, tải lại từ
+trang đầu. Không suy ra tổng nhân viên từ số dòng trang hiện tại.
+
+Scope writer dùng public owner ports trong một physical callback: Identity tạo
+intent/receipt/audit và tăng version/revoke sessions; Dispatch ghi canonical
+assignment cùng receipt riêng rồi seal intent qua hàm Identity chỉ cấp EXECUTE cho
+`dispatch_network_writer`. Runtime không được seal hoặc raw DML các evidence này.
+Deferred constraints từ chối Identity intent thiếu completion hoặc Dispatch receipt
+thiếu fact; không có Identity SELECT/DML private Dispatch table hay chiều ngược lại.
+NWS offline receipts/assignment IDs/FKs và lịch sử activation/recovery giữ nguyên.
+
 Activation SUPPORT/OPERATIONS dùng adapter được cấp quyền hiện tại; COURIER dùng
 native activation ở mục2. Proof không trả cho Admin trong receipt/list và không
 auto-login. Email bằng sandbox intent/outbox sau commit, không gửi trong DB transaction.

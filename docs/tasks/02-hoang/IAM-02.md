@@ -131,6 +131,18 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 
 **Existing source / remaining gap:** Có staff provisioning/scope và Internal Shell; Courier provisioning và toàn bộ resource matrix còn cần xác minh.
 
+**M0-v1 runtime binding (02/12/2026, LOCAL/TEST):**
+[accepted contract](../../../contracts/m0-foundation/README.md) và
+[Workforce OpenAPI](../../../contracts/openapi/workforce-management.yaml) quy định
+namespace `/api/v1/admin/workforce`, invitation/state/site commands và receipt;
+route `/admin/security/staff?tab=workforce` tái sử dụng Internal Shell/session.
+Identity `StaffAdministration`/`WorkforceCommands`/`WorkforceQueries` phối hợp qua
+Workflow với Dispatch `WorkforceSiteAssignments`; V53 giữ assignment canonical,
+audit/receipt và thu hồi session trong cùng transaction. Không thay frozen Staff
+directory, không tạo HR facts hoặc cấp Finance/Pricing authority qua Workforce.
+Trạng thái publication/acceptance và evidence mới nhất chỉ ở
+[Task Directory checkpoint](../README.md#m0-hoang-workforce-20261202).
+
 
 ## 8. Implementation plan & Docker Compose
 

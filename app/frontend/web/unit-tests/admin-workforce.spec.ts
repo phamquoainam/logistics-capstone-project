@@ -1,0 +1,38 @@
+import { test, expect } from '@playwright/test';
+import { createAdminSession } from '../src/admin/session';
+import { parseWorkforcePage, parseWorkforceReceipt, parseWorkforceSites, parseWorkforceStaff } from '../src/admin/workforce-data';
+import type { WorkforceWrite } from '../src/admin/workforce-data';
+const actor = '10000000-0000-4000-8000-000000000001', target = '10000000-0000-4000-8000-000000000002', realm = '20000000-0000-4000-8000-000000000001', key = '30000000-0000-4000-8000-000000000001', site = '40000000-0000-4000-8000-000000000001';
+const now = Date.parse('2026-12-02T00:00:00Z');
+const staff = { accountId: target, displayName: 'Synthetic Courier', maskedEmail: 'c•••@example.invalid', purpose: 'COURIER', accountStatus: 'ACTIVE', version: 2 };
+const receipt = (operation = 'DISABLE', committedVersion = 3) => ({ operationId: key, targetId: target, operation, committedVersion, outcome: 'COMMITTED', replayed: false });
+function fixture(handle: (path: string, init: RequestInit) => Response | Promise<Response>, readOnly = false) {
+  const calls: { path: string; init: RequestInit }[] = [], account = { id: actor, username: 'synthetic.iam', displayName: 'Synthetic IAM', email: 'iam@example.invalid', status: 'ACTIVE', version: 1, emailVerified: true, grants: [{ role: readOnly ? 'ADMIN_DASHBOARD_READ' : 'IDENTITY_MANAGEMENT', scopeType: 'IDENTITY', scopeId: realm }] };
+  const json = (value: unknown) => Response.json(value, { headers: { 'Cache-Control': 'no-store' } });
+  const client = createAdminSession({ protocol: () => 'https:', now: () => now, lock: work => work(), fetch: async (url, init = {}) => {
+    const path = String(url);calls.push({ path, init });if (path.endsWith('/csrf')) return json({ csrfToken: 'synthetic-csrf-challenge-123456' });if (path.endsWith('/me')) return json(account);if (path.startsWith('/api/v1/auth/')) return json({ accessToken: 'a'.repeat(128), tokenType: 'Bearer', expiresIn: 900, sessionExpiresAt: new Date(now + 28800000).toISOString(), user: account });return handle(path, init);
+  } });return { client, calls };
+}
+test('workforce projections reject contact/proof disclosure and foreign targets', () => {
+  expect(parseWorkforceStaff(staff, target).purpose).toBe('COURIER');expect(parseWorkforcePage({ items: [staff], nextCursor: null }).items).toHaveLength(1);
+  for (const row of [{ ...staff, maskedEmail: 'courier@example.invalid' }, { ...staff, proof: 'forbidden' }, { ...staff, purpose: 'PRICING' }, { ...staff, version: 0 }]) expect(() => parseWorkforceStaff(row, target)).toThrow();
+  expect(() => parseWorkforceStaff(staff, actor)).toThrow();expect(() => parseWorkforceReceipt(receipt(), actor, target)).toThrow();expect(() => parseWorkforcePage({ items: [staff, staff], nextCursor: null })).toThrow();
+  expect(() => parseWorkforceSites({ items: [{ id: key, accountId: actor, siteId: site, permission: 'SITE_READ', state: 'ACTIVE', effectiveFrom: new Date(now).toISOString(), effectiveTo: new Date(now + 3600000).toISOString(), version: 1 }] }, target)).toThrow();
+});
+test('workforce state command uses SYSTEM bearer and strong target version without exposing credentials', async () => {
+  const f = fixture(() => Response.json(receipt(), { headers: { 'Cache-Control': 'no-store', ETag: '"v3"' } }));await f.client.login('synthetic.iam', 'synthetic-password');
+  const command: WorkforceWrite = { kind: 'disable', target, version: 2, key, reason: 'Synthetic reason' };expect(await f.client.workforceWrite(command, value => parseWorkforceReceipt(value, key, target))).toEqual(receipt());
+  const sent = f.calls.at(-1)!;expect(sent.path).toBe('/api/v1/admin/workforce/' + target + '/state');expect(sent.init.method).toBe('PUT');expect(sent.init.headers).toMatchObject({ 'If-Match': '"v2"', 'Idempotency-Key': key });expect(JSON.parse(String(sent.init.body))).toEqual({ state: 'DISABLED', reason: 'Synthetic reason' });expect(sent.init.body).not.toContain('actor');
+});
+test('unknown workforce outcome has no automatic retry and retains the same command on explicit retry', async () => {
+  let writes = 0;const f = fixture(() => { if (++writes === 1) throw new Error('synthetic lost response');return Response.json({ ...receipt(), replayed: true }, { headers: { 'Cache-Control': 'no-store', ETag: '"v3"' } }); });await f.client.login('synthetic.iam', 'synthetic-password');
+  const command: WorkforceWrite = { kind: 'disable', target, version: 2, key, reason: 'Synthetic reason' };await expect(f.client.workforceWrite(command, value => parseWorkforceReceipt(value, key, target))).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' });expect(writes).toBe(1);
+  expect((await f.client.workforceWrite(command, value => parseWorkforceReceipt(value, key, target))).replayed).toBe(true);const sent = f.calls.filter(c => c.path.endsWith('/state'));expect(sent).toHaveLength(2);expect(sent[0].init.body).toBe(sent[1].init.body);expect(sent[0].init.headers).toEqual(sent[1].init.headers);
+});
+test('site revocation carries the assignment version while receipt carries Staff security version', async () => {
+  const f = fixture(() => Response.json(receipt('REVOKE_SITE', 9), { headers: { 'Cache-Control': 'no-store' } }));await f.client.login('synthetic.iam', 'synthetic-password');
+  expect((await f.client.workforceWrite({ kind: 'revoke', target, grantId: site, version: 1, key, reason: 'Synthetic revoke' }, value => parseWorkforceReceipt(value, key, target))).committedVersion).toBe(9);expect(f.calls.at(-1)!.init.headers).toMatchObject({ 'If-Match': '"v1"' });
+});
+test('Admin READ cannot use workforce read or write transports', async () => {
+  const f = fixture(() => { throw new Error('must not be called'); }, true);await f.client.login('synthetic.iam', 'synthetic-password');await expect(f.client.workforceRead('list', parseWorkforcePage)).rejects.toMatchObject({ code: 'ACCESS_DENIED' });await expect(f.client.workforceWrite({ kind: 'disable', target, version: 2, key, reason: 'Synthetic reason' }, value => value)).rejects.toMatchObject({ code: 'ACCESS_DENIED' });expect(f.calls.some(call => call.path.includes('/workforce'))).toBe(false);
+});
