@@ -3826,3 +3826,19 @@ entitlement/Station acceptance. No product code or migration changes in this bat
 ### 2026-12-02 — Merchant submission snapshots across JVM restarts
 
 Postmerge develop0f99018 genuine reviewer read returned409 STATE_CONFLICT after Backend replacement while all25 canonical business-table fingerprints remained unchanged. Two independent offline JVMs each verified both stored revisions against exactly one of48 historical nested Map.of key orders; default-JVM serialization matched neither. MerchantSubmissionSnapshot now sorts both nested contact/evidence maps for new writes and verifies historical digests against the bounded original key orders without changing stored hashes, authenticated contact/submission facts, evidence order or privacy/authority checks. Command HMAC fingerprints and historical migrations are unchanged. MerchantSubmissionSnapshotTests:3 focused tests PASS covering all48 map orders, stable new hashes and changed input/name/policy/contact/evidence denial. Existing runtime/CI evidence remains historical; current full MER-01 acceptance stays TESTING pending corrected runtime, required CI, merge and postmerge restart verification.
+
+
+### 2026-12-02 — OPS03 reusable Network fixture count correction
+
+The Operations browser deliberately creates a second real Customer Booking to
+prove wrong-Shipment rejection without scan/custody. Reused Network open-work
+assertions now expect2 Bookings/4 Parcels/2 UNPAID, keeping2 custody and all original
+exact-set/replay/rollback/source protection plus comparison0scan/acceptance/tracking.
+Historical e0fb fullPG remains FAIL1505/1506; a separate local run also observed
+Acceptance503 before aggregate assertions. Its cause remains unresolved. The
+strict200 requirement is unchanged and exactlyonePOST is additionally asserted;
+there is no recovery-as-success branch or command retry. Test-only admission
+wrapper preserves the original failure and logs only enum/source locations.
+Fresh genuine Registry runs41fe8c6 and519344c PASS1/1, with source snapshots unchanged;
+these do not replace required current-head CI/integration or Business acceptance.
+[Single current record](../tasks/README.md#m1-hoang-ops03-controls-20261202).

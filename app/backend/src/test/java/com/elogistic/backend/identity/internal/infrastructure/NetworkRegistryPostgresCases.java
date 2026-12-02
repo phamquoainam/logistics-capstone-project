@@ -124,9 +124,11 @@ final class NetworkRegistryPostgresCases {
                 // Reuse the real existing Customer/Operations browser producer; no SQL-created Shipment, grant, scan or custody.
                 S003CustomerBrowserRuntime.registerVerifiedOperationsCustomer(source);
                 S003CustomerBrowserRuntime.runOperations(source,fixture.operationsTestOperator(),station.targetId());
-                assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_shipment WHERE booking_state='CONFIRMED'",Integer.class));
+                // Operations runtime books an untouched comparison Shipment for wrong-Parcel rejection.
+                assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_shipment WHERE booking_state='CONFIRMED'",Integer.class));
+                assertEquals(4,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_parcel",Integer.class));
                 assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE station_code='SIM-DROP-A1'",Integer.class));
-                assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'",Integer.class));
+                assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'",Integer.class));
                 var before=new LinkedHashMap<String,String>();
                 for(String table:List.of("pricing.pilot_quote","orders.pilot_shipment","orders.pilot_parcel","dispatch.pilot_custody","finance.pilot_shipping_obligation"))before.put(table,jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM "+table+" t",String.class));
                 UUID deniedKey=UUID.randomUUID();Instant revisionAt=Instant.now().plusSeconds(60);

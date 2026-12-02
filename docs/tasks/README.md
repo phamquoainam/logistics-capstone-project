@@ -730,6 +730,28 @@ Transfer/Hub/Courier/Return scope; this record cannot mark those transitions DON
 
 <a id="m1-hoang-ops03-controls-20261202"></a>
 **OPS-03 remaining control gaps02/12 — feature branch acceptance:**
+
+Current fixture integration correction: PR89/e0fb fullPG artifact15618305009
+(SHA2565380325654c37a7632323cf4606aba24c330d9db387805c44740e71efff4d713)
+retains1505/1506 PASS/one Registry/Operations assertion; the separate Network HTTPS
+case PASS. The reusable Operations runtime now genuinely books a comparison
+Shipment, so the Network open-work test must expect2 Bookings/4 Parcels/2 UNPAID
+obligations while preserving exactly2 custody Parcels, one acceptance and the
+comparison Shipment's0 scan/acceptance/tracking assertions. A focused runba61b429
+also observed Acceptance503 before aggregate assertions; that is a separate
+unresolved observation, not relabelled fixed by correcting counts.
+
+Diagnostic-only wrapper records enum/owning source frames without changing the
+original admission/transaction failure. Strict HTTP200, exactly one Acceptance
+POST and all exact-set/Customer/PG checks remain mandatory. Fresh genuine focused
+Registry runs41fe8c681d6d43f8ae6a29676e739398 and519344c930844a819b679c67fe21a413
+PASS1/1 each, source unchanged (snapshotse79d1a1e58b8874296e4bb2a82c06bf42578fd1c15d9a0f9ccac9d335c0daa0e
+and18c79c0a4d1003dc15497a727a431618c8bf2c3754f54c7644790cc1b80af91c).
+The previous two-case run retains Network HTTPS PASS/Registry FAIL. No test accepts
+503 as success, retries the mutation or omits the untouched comparison shipment.
+Current-head full CI, legal merge/postmerge and genuine Business acceptance remain
+required; OPS03 stays TESTING.
+
 `feature/ops-03-intake-controls`, based on PR87/26fabb3, reuses the existing S1
 production APIs. Scoped assessment found duplicate scans had no explicit reason,
 and another Shipment's barcode silently changed an unfinished intake. Current UI
