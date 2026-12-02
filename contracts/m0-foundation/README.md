@@ -1,0 +1,314 @@
+# M0-v1 — Courier/native và quyền ghi Network/Staff
+
+Ngày: 01/12/2026. Base: `fafae52a3ccf365ff5cfca6bb508c03dbce48eca`.
+
+**ACCEPTED FOR LOCAL/TEST SOURCE/TEST IMPLEMENTATION — Owner01/12/2026.**
+Quyết định Owner trong chat: **“Chốt M0-v1 LOCAL/TEST, triển khai tiếp”**, trả lời
+trực tiếp câu hỏi chốt bốn quyết định M0-NATIVE/M0-STAFF/M0-NETWORK/M0-ENV.
+Controlled amendment: [ADR-0026](../../docs/architecture/decisions/ADR-0026-m0-native-workforce-network.md).
+Đây là quyền triển khai theo contract, không phải bằng chứng code/runtime đã có,
+quyền production hoặc lý do để tick task DONE trước nghiệm thu.
+
+## 1. Quyết định cần chốt một lần
+
+| ID | Contract M0-v1 đề xuất |
+|---|---|
+| M0-NATIVE | Purpose `COURIER`, JWT audience `COURIER`; opaque refresh trong OS secure storage, gửi bằng JSON qua HTTPS, không dùng cookie browser. |
+| M0-STAFF | Current exact SYSTEM `IDENTITY_MANAGEMENT` + scope `IDENTITY` của Realm được mời, khóa/mở Staff và cấp/thu hồi explicit site scope qua API riêng. Không đổi target exclusions của API ordinary IAM. |
+| M0-NETWORK | Dedicated SYSTEM Admin có `ADMIN_DASHBOARD_READ` + `ADMIN_NETWORK_READ` + **grant mới, explicit** `ADMIN_NETWORK_WRITE` trong cùng Realm được ghi site/link/coverage. READ không suy ra WRITE. |
+| M0-ENV | Chỉ source/test và môi trường LOCAL/TEST cô lập, các flag mặc định false; mail SANDBOX. Không chọn production provider hoặc cấp tài khoản thật. |
+
+Reuse engine Identity/session/proof/outbox/password và Station custody hiện hữu.
+Không tạo auth engine, registry, coverage calculator hoặc custody truth thứ hai.
+
+Flags mới đề xuất: `identity.courier-native.enabled`,
+`identity.workforce-management.enabled`, `dispatch.network-write.enabled`,
+`merchant.network-coverage-write.enabled`, tất cả default false. Enabling chỉ hợp
+lệ với LOCAL/TEST, physical bindings/trusted HTTPS/SANDBOX hiện hữu; thiếu một
+prerequisite phải fail closed, không fallback sang Demo hoặc operator credentials.
+
+Các delta cần chốt:
+
+- [ADR-0009](../../docs/architecture/decisions/ADR-0009-production-identity-lifecycle.md): thêm native transport; giữ nguyên browser JWT/cookie/CSRF.
+- [ADR-0019 NWS](../../docs/architecture/decisions/ADR-0019-dedicated-operations-staff-foundation.md): thêm Courier purpose/admission và runtime registry/site-assignment commands.
+- [ADR-0021](../../docs/architecture/decisions/ADR-0021-local-staff-directory.md): thêm workforce write/read surface riêng; giữ nguyên SUPPORT-only GET và quyết định paused list cũ.
+- Dedicated Admin registration/grant allowlist chỉ thêm `ADMIN_NETWORK_WRITE` sau explicit provisioning. Ordinary IAM account vẫn giữ exact IAM pair, không union với Admin/Staff.
+
+## 2. Courier/native
+
+### 2.1. Identity và transport
+
+- Tài khoản mới do Staff invitation tạo, purpose bất biến `COURIER`. Không chuyển
+  Customer/SUPPORT/OPERATIONS/SYSTEM sang Courier, không public self-registration.
+- Audience `COURIER` độc lập với SYSTEM/STAFF/OPS/Customer; server kiểm purpose,
+  account ACTIVE + verified, session, auth version, expiry/revocation mỗi request.
+  JWT signature hoặc role/name từ client không tạo authority.
+- Reuse giới hạn đã accepted: access tối đa900s, absolute session28800s,
+  meaningful-activity idle1800s; JWT không vượt session deadlines.
+- Access chỉ trong memory. Opaque refresh lưu OS secure storage có bảo vệ bởi
+  Keychain/Keystore; không AsyncStorage/plaintext/log/URL/clipboard. Không lưu password.
+  Contract không chọn một Expo SDK API chưa được kiểm chứng cho SDK57 của repo.
+- Native auth POST không nhận Cookie/Origin/Authorization và không trả Set-Cookie;
+  transport lẫn browser trả403 `NATIVE_TRANSPORT_REQUIRED`. Đây là chống lẫn context,
+  không phải chứng minh một ứng dụng/device đáng tin. HTTPS kiểm chain + hostname;
+  không trust-all, không hardcode production key/provider hoặc app secret.
+- Refresh single-flight, atomic rotate, strict replay revoke family, không grace
+  hoặc blind retry. Mất response refresh hoặc lỗi persist refresh mới: xóa local
+  credentials, yêu cầu login; không gửi lại refresh cũ. Refresh/me polling không
+  gia hạn idle. Backend mới là authority về thời gian.
+- Logout ACK204 mới chứng minh server revoke. Mất response: xóa local credentials,
+  hiện kết quả server chưa xác nhận, không báo chắc đã revoke. Disable/reset/revoke
+  scope phía Admin phải revoke sessions trong transaction và request tiếp theo deny.
+- Invitation single-use24h và recovery single-use15min, dùng proof/hash/outbox
+  hiện hữu; password policy15 Unicode code points, tối đa72 UTF-8 bytes, không trim.
+
+### 2.2. HTTP native (base `/api/v1`)
+
+JSON object đóng, reject field lạ/duplicate key; auth body tối đa8KiB; không query
+token. Error flat `{ "code": "..." }`; `X-Request-Id` do server sinh và
+`Cache-Control: no-store`. Refresh canonical base64url32bytes; JWT không xuất ra logs.
+
+| Method/path | Request JSON | Thành công |
+|---|---|---|
+| POST `/courier-auth/activation` | `{token, password}`; purpose lấy từ proof record | 204, không auto-login |
+| POST `/courier-auth/login` | `{email, password}` theo exact identity hiện hữu | 200 `NativeSession` |
+| POST `/courier-auth/refresh` | `{refreshToken}` | 200 `NativeSession`, token cũ consumed |
+| POST `/courier-auth/logout` | `{refreshToken}` | 204, idempotent family revoke |
+| GET `/courier-auth/me` | Một `Authorization: Bearer <access>`; không Cookie/Origin/body/query | 200 `CourierSubject` |
+| POST `/courier-auth/recovery` | `{email}` | 202 generic dù account không tồn tại/sai purpose |
+| POST `/courier-auth/recovery/confirm` | `{token, password}` | 204, revoke mọi session cũ |
+| GET `/courier/sites` | Một Courier bearer; không body; current Dispatch scope | 200 `{items:[{id,code,name,type,version}]}` |
+
+`NativeSession = {accountId, accessToken, refreshToken, expiresAt, absoluteExpiresAt}`.
+Native proof `token` có encoding `v1.<proofId>.<verifier>`: proofId canonical nonzero
+UUID và verifier canonical base64url của32 random bytes (43 ký tự). Locator không
+phải authority; backend xác minh purpose/subject/expiry/current principal + HMAC.
+Activation/recovery-confirm dùng proofId làm operation key nội bộ, fingerprint có
+key bind token + password + purpose. Exact retry còn hợp lệ trả204; payload khác
+trả409, không activate/reset lần nữa. Không cần client gửi actor/purpose/realm.
+Courier recovery reuse `RECOVERY`15m hiện hữu, HMAC/AAD label riêng cho Courier,
+sealed outbox format3/no Realm; không mở generic invitation verifier cho recovery.
+Invitation format1/Staff format2 và byte binding hiện hữu được giữ nguyên.
+Wire contract cho client: [Courier native OpenAPI](../openapi/courier-native-auth.yaml).
+
+`CourierSubject = {accountId, displayName, securityVersion}`. IDs canonical nonzero
+UUID, times RFC3339 UTC. DTO đóng, không roles do client chọn. Login sai/expired/
+revoked/replay trả401; malformed400; proof invalid/expired400
+`TOKEN_INVALID_OR_EXPIRED`; rate limit429; dependency503. Không leak email existence.
+GET sites trả current ACTIVE + effective SITE_READ grants của đúng Courier;
+principal hợp lệ chưa được cấp site nhận danh sách rỗng. Không trả assignment/POD
+hoặc claim Courier đã nhận custody từ việc login/được cấp site.
+
+## 3. Staff write contract
+
+### 3.1. Actor, target và scope
+
+- Actor là current exact SYSTEM IAM pair `IDENTITY_MANAGEMENT/IDENTITY/<realmId>`.
+  Browser commands giữ Bearer + exact trusted Origin + HTTPS như IAM commands hiện
+  hữu; cookie không làm command authority. Browser auth/activation giữ nguyên CSRF
+  binding + `X-CSRF-Token` hiện hữu, không áp native transport lên browser.
+  Không cho Customer/SUPPORT/OPS/COURIER gọi API quản trị.
+- Target mới chỉ `SUPPORT`, `OPERATIONS`, `COURIER` trong cùng physically bound
+  LOCAL/TEST Realm. Không target Root, dedicated Admin, ordinary IAM, Customer,
+  chính actor; không purpose conversion hoặc tự cấp quyền quản trị.
+- Provision chỉ tạo pending account + invitation intent/audit/receipt atomic;
+  không mặc định site/business grant. Sau activation, Admin cấp site riêng.
+- Inviter có authority toàn Realm, chỉ cấp site thuộc chính bound registry đó,
+  explicit UUID và effective interval. Không wildcard/region inheritance, không
+  cấp domain permission ngoài allowlist/capability của target purpose/site.
+- OPERATIONS: `SITE_READ`, `STATION_INTAKE` theo NWS hiện tại; INTAKE chỉ STATION
+  có capability tương ứng. COURIER: `SITE_READ` cho foundation. SUPPORT: không
+  nhận Dispatch site permission qua contract này. Ticket/Finance/POD grants tách biệt.
+- Grant/revoke và account-state change bump security version/revoke affected
+  sessions trong cùng transaction. Revoke giữ lịch sử; grant mới có ID mới.
+  Mở lại chỉ verified account đã DISABLED; không kích hoạt pending hoặc hồi sinh session.
+
+### 3.2. HTTP Staff (SYSTEM browser, base `/api/v1`)
+
+API mới `/admin/workforce` tránh đổi semantics/capture route của frozen
+`GET /admin/staff[/{id}]` và `/admin/users`.
+
+| Method/path | Request | Thành công |
+|---|---|---|
+| GET `/admin/workforce` | Query `purpose?`, `state?`, `after?`, `limit?` (default20, max50); không body | 200 `WorkforcePage` |
+| GET `/admin/workforce/{accountId}` | không body/query | 200 `StaffRecord` + ETag |
+| POST `/admin/workforce/invitations` | `{displayName,email,purpose,reason}` | 201 `CommandReceipt` |
+| POST `/admin/workforce/{id}/invitation/resend` | `{reason}` + If-Match | 200 `CommandReceipt` |
+| POST `/admin/workforce/{id}/invitation/cancel` | `{reason}` + If-Match | 200 `CommandReceipt` |
+| PUT `/admin/workforce/{id}/state` | `{state:"ACTIVE"\|"DISABLED",reason}` + If-Match | 200 `CommandReceipt` |
+| GET `/admin/workforce/{id}/sites` | không body/query | 200 `{items:[SiteGrant]}` |
+| POST `/admin/workforce/{id}/sites` | `{siteId,permission,effectiveFrom,effectiveTo,reason}` + If-Match Staff ETag | 201 `CommandReceipt` |
+| POST `/admin/workforce/{id}/sites/{grantId}/revoke` | `{reason}` + If-Match grant ETag | 200 `CommandReceipt` |
+
+`StaffRecord = {accountId,displayName,maskedEmail,purpose,accountStatus,version}`;
+accountStatus là `PENDING_ACTIVATION|ACTIVE|DISABLED` hiện hữu, không employment/HR facts.
+`WorkforcePage = {items:[StaffRecord],nextCursor}`; cursor opaque bind actor/Realm/
+filters/snapshot, current authority recheck mỗi page. `SiteGrant = {id,accountId,
+siteId,permission,state,effectiveFrom,effectiveTo,version}`, state ACTIVE/REVOKED.
+Staff search chỉ có các filter đã liệt kê; không fake facility/title/phone dữ liệu.
+Staff JSON body tối đa16KiB; displayName1..120, email theo CustomerEmail hiện hữu,
+purpose đóng SUPPORT/OPERATIONS/COURIER; reason1..500. Native proof tối đa512 ký tự,
+không echo proof trong validation errors hoặc audit.
+
+Activation SUPPORT/OPERATIONS dùng adapter được cấp quyền hiện tại; COURIER dùng
+native activation ở mục2. Proof không trả cho Admin trong receipt/list và không
+auto-login. Email bằng sandbox intent/outbox sau commit, không gửi trong DB transaction.
+Duplicate identity trả generic409 `IDENTITY_CONFLICT`, không disclosure purpose cũ.
+
+## 4. Network write và Coverage/Route
+
+### 4.1. Permission
+
+`ADMIN_NETWORK_WRITE` là code mới, scope `IDENTITY/<same Realm>`, chỉ được cấp
+explicit qua dedicated Admin provisioning/delegation được amendment này chấp nhận.
+Không tự grant/migrate tất cả Admin READ thành WRITE; Staff API không cấp code này.
+Kênh cấp ban đầu là controlled offline Root/Admin provisioner, explicit opt-in
+cho từng account; không có API tự cấp/network-role delegation mới trong M0.
+Mỗi network command yêu cầu conjunction ENTRY + NETWORK_READ + NETWORK_WRITE,
+current dedicated Admin registration, same physical/environment binding.
+
+Admin IAM/Staff write không mặc nhiên có network write và ngược lại. Ops/Courier
+site grant không cho cấu hình registry hoặc quản lý grant. Portal/menu lấy từ
+authority server; có READ hiển thị read-only, không có nút ghi rồi dựa vào lỗi403.
+
+### 4.2. HTTP Network (SYSTEM browser, base `/api/v1`)
+
+Giữ hai GET `/admin/carrier-sites[/{id}]` hiện hữu. Bổ sung:
+
+| Method/path | Request | Thành công |
+|---|---|---|
+| POST `/admin/carrier-sites` | `SiteInput` | 201 `CommandReceipt` |
+| POST `/admin/carrier-sites/{id}/versions` | `SiteRevisionInput` + If-Match | 201 `CommandReceipt` |
+| POST `/admin/carrier-links` | `LinkInput` | 201 `CommandReceipt` |
+| POST `/admin/carrier-links/{id}/versions` | `LinkRevisionInput` + If-Match | 201 `CommandReceipt` |
+| GET `/admin/network-coverage` | `after?`, `limit?` max50; current Admin READ | 200 `{items:[CoverageRevision],nextCursor}` |
+| POST `/admin/network-coverage` | `CoverageInput` | 201 `CommandReceipt` (DRAFT) |
+| POST `/admin/network-coverage/{id}/publish` | `{reason}` + If-Match | 200 `CommandReceipt` (PUBLISHED) |
+| GET `/public/network/stations` | `areaCode`, `serviceCode?`, `after?`, `limit?` max50 | 200 public active site page |
+| GET `/public/network/coverage` | `fromAreaCode,toAreaCode,serviceCode` | 200 `CoverageDecision` |
+
+Body đóng, tối đa32KiB, không PATCH/DELETE trực tiếp fact/version đã xuất bản:
+
+- `SiteInput = {code,name,type,locationText,areaCode,latitude?,longitude?,timezone,
+  operatingHours,capabilities,state,effectiveFrom,effectiveTo?,reason}`.
+  Code uppercase `[A-Z0-9][A-Z0-9-]{0,31}`, name1..120, locationText1..500;
+  type STATION/HUB bất biến cùng code; area/service refs phải có trong canonical
+  catalog. Coordinates phải cùng có/cùng vắng, lat[-90,90]/lon[-180,180]; không provider.
+  timezone IANA. operatingHours map MON..SUN tới max2 interval `HH:mm-HH:mm` mỗi ngày,
+  không overlap/cross-midnight (tách thành hai ngày). capabilities whitelist
+  SITE_READ/STATION_INTAKE, HUB không STATION_INTAKE; state ACTIVE/INACTIVE.
+- `SiteRevisionInput` là SiteInput bỏ code/type; bắt buộc full replacement các
+  trường cấu hình để tránh lost update. EffectiveFrom không quá khứ; end nếu có >start.
+- `LinkInput = {fromSiteId,toSiteId,serviceCode,datasetVersion,areaCode,dropOffCode,
+  effectiveFrom,effectiveTo?,reason}`; hai endpoint khác nhau, cùng environment,
+  đúng current site/version/capability và canonical service/coverage refs.
+  `LinkRevisionInput` giữ cùng endpoints và thay effective configuration; không
+  gán link là bằng chứng trip/arrival/custody hoặc tự tính ETA.
+- `CoverageInput = {datasetVersion,serviceCode,fromAreaCode,toAreaCode,originSiteId,
+  destinationSiteId,linkId,effectiveFrom,effectiveTo?,reason}`; refs phải đồng nhất,
+  route directed, site active. Dataset/version immutable, không publish chồng interval
+  cùng service/from/to hoặc hồi tố; không thêm/sửa tariff và không sửa old quote/booking.
+- `CoverageRevision` thêm server `id,version,state` DRAFT/PUBLISHED và public
+  provenance `LOCAL_TEST`; `CoverageDecision = {available,quoteEligible,reasonCode,
+  datasetVersion,serviceCode,originSiteId,destinationSiteId,linkId,linkVersion}`.
+  Khi unavailable, refs nullable và reasonCode bắt buộc. Không suy ra có tariff
+  từ việc có tuyến; quoteEligible chỉ true khi Pricing reader xác nhận published
+  tariff tương thích. Chưa có Pricing source phải unavailable, không hardcode giá0.
+
+Không đổi hồi tố bản đã chốt; newest effective revision governs và end thực tế là
+min(declared end,next revision start), không UPDATE historical open-ended snapshots.
+Deactivate site/link phải kiểm open booking/custody qua public owner ports và
+trả409 `RESOURCE_IN_USE` khi làm mồ côi việc đang mở; không âm thầm reroute/release.
+Không bắt future Trip producer chưa được phép chạy làm dependency M0, nhưng phải
+bổ sung its reference guard trước khi kích hoạt future producer đó.
+
+Coverage vẫn do **Merchant** sở hữu (Spec004), registry/link/site scope do **Dispatch**.
+Workflow gọi public write/read ports của từng owner trong transaction được chấp nhận;
+Dispatch không DML/SELECT private Merchant tables. Public reader chỉ xuất site name/
+public location/hours/coverage, không Staff identities/permissions/private grant data.
+Không tạo coverage engine mới hoặc lấy registry topology làm price/booking truth.
+
+## 5. Quy tắc mutation, lỗi và data ownership
+
+- Mọi Staff/Network write: strict JSON, `Idempotency-Key` canonical nonzero UUID,
+  reason1..500, current authority trước lookup/validation/replay/disclosure và
+  recheck đến physical commit. Update/revoke/publish có If-Match strong `"v<n>"`.
+- `CommandReceipt = {operationId,targetId,operation,committedVersion,outcome,replayed}`;
+  outcome COMMITTED, không email/proof/password/refresh. Receipt lookup dùng
+  authenticated same actor + same operationId; thêm GET `/admin/workforce-commands/{key}`
+  cho Staff và GET `/admin/carrier-commands/{key}` cho Network, current authority
+  vẫn phải hợp lệ. Chỉ retry cùng key sau unknown outcome, không tạo key mới để đoán.
+- Receipt bind actor/Realm/operation/target/canonical payload hash/precondition;
+  same-key exact replay không thêm effect, different payload409. Bound receipt
+  được kiểm trước stale-version theo O7, nhưng không vượt current authority.
+- 400 malformed/unknown/duplicate field;401 expired/revoked/wrong audience;
+  403 thiếu permission;404 resource ngoài scope/không tồn tại không disclosure;
+  428 thiếu If-Match;412 stale;409 conflict/reused code/open work/incompatible refs;
+  429 rate limit;503 missing binding/provider/audit/dependency. Rate-limit namespaces
+  và thresholds reuse existing corresponding auth/invitation policy, không tắt limiter.
+- Identity: purpose/principal, account/session/refresh/proof/outbox và Staff mutation
+  audit. Dispatch: site/version/link/assignments và network audit/receipt. Merchant:
+  coverage/catalog snapshots. Workflow phối hợp public ports, không private import.
+- Historical migrations giữ byte-for-byte. New migrations mới được thêm sau recheck
+  stream: audience VARCHAR phải chứa COURIER7chars, fixed CHECKs, purpose COURIER;
+  purpose-exclusive registration và family/audience binding. OPS assignment hiện hữu
+  giữ IDs/FKs; Courier site assignment tách purpose, không hợp nhất Ops authority.
+- New workforce list audit có Realm FK + nullable targetAccount FK riêng, không
+  nhét Realm UUID vào V3 account target FK hoặc sửa workaround cho frozen D4 list.
+  Empty list cũng phải audit trong cùng snapshot/transaction; audit fail không emit data.
+- Không inject operator DataSource/role vào runtime. Runtime chỉ EXECUTE các SQL
+  command functions mới, fixed search_path, no PUBLIC EXECUTE, kiểm current session/
+  Realm/grants/target/site/version dưới lock; giữ deny cũ cho offline-only functions
+  và raw DML. New functions không nhận role/actor/security context từ HTTP body.
+- Lock order: Identity administration/population → account IDs sorted → sessions →
+  Dispatch registry/site/assignment → owner resources → receipt/audit; mọi offline
+  và runtime writer cùng locks. Command trước revoke được commit; command sau revoke
+  deny kể cả receipt replay. Lỗi bất kỳ: rollback facts/audit/receipt/revocation cùng nhau.
+
+## 6. Public ports và binding để implementation
+
+| Phần | Reuse/bổ sung được đề xuất |
+|---|---|
+| Identity core | IdentitySessions, JdbcIdentitySessionStore, IdentitySessionStorage; thêm COURIER adapter, không copy engine |
+| Courier admission | `identity.api.staff.CourierAdmission` có owner-issued callback Context + requireCurrent/meaningfulAction như OperationalStaffAdmission; không nhận Context qua HTTP |
+| Staff administration | Public `identity.api.StaffAdministration` xác minh exact SYSTEM IAM; provision/resend/cancel/state + new workforce query/audit, giữ ordinary IAM exclusions |
+| Native site reader | Dispatch public port nhận genuine CourierAdmission.Context; narrow architecture exception chỉ type/nested types này |
+| Network commands | Public `dispatch.api.CarrierNetworkCommands`, genuine AdminCommandContext; declare narrow public-type architecture exception, không mở import Identity internals |
+| Coverage | Merchant public `CoverageAdministration`/reader; Workflow phối hợp current Admin command context; không Dispatcher private SQL hoặc tự publish tariff |
+| Scope invalidation | Dispatch site grant writer + Identity public revocation port trong một physical transaction; dùng principal purpose chọn đúng adapter |
+| Web | Reuse InternalApp và CarrierSites; Staff form ở IAM workspace, Network form ở Admin Network. Không tạo portal/login mới |
+| Mobile | Triết tiêu thụ NativeSession/CourierSubject/sites contract; backend và contract tests thuộc Hoàng. SDK57 API/development build phải được kiểm riêng trước app code |
+
+Không chọn migration number khi chưa implement và kiểm stream; không tự đổi ownership
+Nam/Hoàng/Triết. Exact method/DTO/OpenAPI và generated-client gate phải cập nhật cùng
+implementation theo contract này, không dùng tài liệu như endpoint đã tồn tại.
+
+## 7. Acceptance và điều kiện gỡ block
+
+| Case | Bằng chứng bắt buộc trước DONE |
+|---|---|
+| M0-C01 | Admin invite Courier → actual sandbox proof → activation → native HTTPS login/refresh/me/logout; PG hash-only, family/session revoke, cookie/audience isolation |
+| M0-C02 | Refresh race/replay, lost response, secure-store failure; one effect/revoke; no blind retry, no secret artifacts |
+| M0-S01 | SYSTEM IAM invite Staff; activation; grant siteA; login own workspace; siteB/customer/wrong-purpose denied; revoke → next request401/403 và immutable old facts |
+| M0-S02 | Escalation/self-target/pending activation/duplicate identity/expired proof/stale/grant race/transaction fault; no partial staff/grant/audit/receipt |
+| M0-N01 | Explicit NETWORK_WRITE Admin creates Station/Hub/link/coverage; inactive/out-of-scope/stale/duplicate refs denied; Public finds active site và rejects uncovered route |
+| M0-N02 | Reader-only Admin và Ops/Courier không ghi; old quote/booking snapshots unchanged; open-work deactivation denied; publish/rollback/replay/race atomic |
+| M0-I01 | Fresh + upgrade PG migration, historical checksum, architecture/ACL negatives, full required CI, isolated Compose genuine browser/native consumer, normal merge + integrated checks |
+
+DEV-01.a giữ DONE theo evidence hiện có; không dựng lại Compose/DB. IAM-01.a và
+OPS-02.a phải đối chiếu đầy đủ foundation criteria với source/test/evidence hiện có,
+không coi parent/Courier/Transfer toàn phần đã xong. M0 Native Emulator/CUR-01 của
+Triết có acceptance riêng, không dùng CLI fixture để tick Mobile runtime.
+
+Khi Owner chốt contract này: dependency **thiếu quyết định** được thay bằng công việc
+implementation có thể thực thi, không chuyển thẳng DONE. IAM-01 native adapter bắt đầu
+IN_PROGRESS; IAM-02 và OPS-01 vẫn chờ các producer/public ports cần thiết rồi thực hiện
+trên branch riêng. README chỉ gỡ BLOCKED khi dependency tương ứng thực sự đủ; mọi
+status khác chỉ cập nhật theo code/runtime/CI/merge đã quan sát.
+
+## 8. Review receipt
+
+Owner01/12/2026: **“Chốt M0-v1 LOCAL/TEST, triển khai tiếp”**. Bốn quyết định ở mục1
+đã được chấp nhận cho LOCAL/TEST source/test. Triển khai từng task/branch và ghi
+evidence thật tại README/PR; không yêu cầu chốt lại cùng quyết định.
+Không cần L1/L2/L3/G7 hoặc ba chữ ký hành chính đã được Lean loại bỏ.

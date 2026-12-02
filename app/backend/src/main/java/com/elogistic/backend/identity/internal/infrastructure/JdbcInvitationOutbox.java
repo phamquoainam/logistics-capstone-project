@@ -75,7 +75,7 @@ public final class JdbcInvitationOutbox {
         return new JdbcInvitationOutbox(source,protection,policy,clock,ActionProof.Purpose.STAFF_INV,false,null,false,StaffIdentityPurpose.OPERATIONS);
     }
     private JdbcInvitationOutbox(DataSource runtime,InvitationProtection protection,Policy policy,Clock clock,ActionProof.Purpose purpose,boolean admin,String environment,boolean bootstrapEnabled,StaffIdentityPurpose staffPurpose) {
-        if(purpose!=ActionProof.Purpose.INVITATION && purpose!=ActionProof.Purpose.STAFF_INV)throw rejected();
+        if(purpose!=ActionProof.Purpose.INVITATION && purpose!=ActionProof.Purpose.STAFF_INV && !(purpose==ActionProof.Purpose.RECOVERY&&staffPurpose==StaffIdentityPurpose.COURIER&&!admin))throw rejected();
         dataSource=Objects.requireNonNull(runtime);jdbc=new JdbcTemplate(runtime);transactions=new JdbcIdentityGrantStore(runtime);
         this.protection=Objects.requireNonNull(protection);this.policy=Objects.requireNonNull(policy);this.clock=Objects.requireNonNull(clock);
         this.admin=admin;
@@ -83,13 +83,16 @@ public final class JdbcInvitationOutbox {
         if(admin&&!aon)throw rejected();
         String root="EXISTS(SELECT 1 FROM identity.realm ar WHERE ar.id=o.realm_id AND ar.bootstrap_account_id=o.account_id AND ar.activated_at IS NULL AND ar.status='INACTIVE') AND (identity.local_admin_environment_matches('LOCAL') OR identity.local_admin_environment_matches('TEST'))";
         String partition=purpose==ActionProof.Purpose.STAFF_INV||!aon?"TRUE":admin?"(identity.local_admin_registered(o.account_id)"+(bootstrapEnabled?" OR ("+root+")":"")+")":"NOT identity.local_admin_registered(o.account_id) AND NOT ("+root+")";
-        if(purpose==ActionProof.Purpose.STAFF_INV)partition="EXISTS(SELECT 1 FROM identity.local_staff_principal sp WHERE sp.account_id=o.account_id AND sp.purpose='"+staffPurpose.name()+"')";
+        if(purpose==ActionProof.Purpose.STAFF_INV||purpose==ActionProof.Purpose.RECOVERY)partition="EXISTS(SELECT 1 FROM identity.local_staff_principal sp WHERE sp.account_id=o.account_id AND sp.purpose='"+staffPurpose.name()+"')";
         selection="o.purpose='"+purpose.name()+"' AND ("+partition+")";
-        eligibility=admin?"identity.local_admin_environment_matches('"+environment+"') AND ("+ADMIN_ELIGIBLE+(bootstrapEnabled?" OR ("+BOOTSTRAP_ELIGIBLE+")":"")+")":purpose==ActionProof.Purpose.INVITATION?ELIGIBLE:STAFF_ELIGIBLE;
+        eligibility=admin?"identity.local_admin_environment_matches('"+environment+"') AND ("+ADMIN_ELIGIBLE+(bootstrapEnabled?" OR ("+BOOTSTRAP_ELIGIBLE+")":"")+")":purpose==ActionProof.Purpose.INVITATION?ELIGIBLE:purpose==ActionProof.Purpose.RECOVERY?COURIER_RECOVERY_ELIGIBLE:STAFF_ELIGIBLE;
     }
+    public static JdbcInvitationOutbox courier(DataSource source,InvitationProtection protection,Policy policy,Clock clock) {return new JdbcInvitationOutbox(source,protection,policy,clock,ActionProof.Purpose.STAFF_INV,false,null,false,StaffIdentityPurpose.COURIER);}
+    public static JdbcInvitationOutbox courierRecovery(DataSource source,InvitationProtection protection,Policy policy,Clock clock){return new JdbcInvitationOutbox(source,protection,policy,clock,ActionProof.Purpose.RECOVERY,false,null,false,StaffIdentityPurpose.COURIER);}
     public static JdbcInvitationOutbox pricing(DataSource source,InvitationProtection protection,Policy policy,Clock clock) {
         return new JdbcInvitationOutbox(source,protection,policy,clock,ActionProof.Purpose.STAFF_INV,false,null,false,StaffIdentityPurpose.PRICING);
     }
+    private static final String COURIER_RECOVERY_ELIGIBLE="identity.courier_staff_eligible(o.account_id) AND o.realm_id IS NULL AND o.format_version=3 AND EXISTS(SELECT 1 FROM identity.action_proof p JOIN identity.user_account a ON a.id=p.account_id JOIN identity.local_staff_principal s ON s.account_id=a.id WHERE p.id=o.proof_id AND p.account_id=o.account_id AND p.purpose='RECOVERY' AND o.purpose='RECOVERY' AND p.consumed_at IS NULL AND p.revoked_at IS NULL AND p.expires_at=p.created_at+INTERVAL '15 minutes' AND a.email COLLATE \"C\"=o.destination COLLATE \"C\" AND s.exact_email=o.destination COLLATE \"C\" AND s.purpose='COURIER')";
     private Instant now(){return clock.instant().truncatedTo(ChronoUnit.MICROS);}
     private static Timestamp stamp(Instant value){return Timestamp.from(value);}
     private static IllegalStateException rejected(){return new IllegalStateException("INVITATION_DELIVERY_REJECTED");}
@@ -138,7 +141,8 @@ public final class JdbcInvitationOutbox {
                     byte[] token=protection.open(c,r.getBytes("nonce"),r.getBytes("ciphertext"),now);
                     try {
                         var proof=new ActionProof(c.proofId(),c.accountId(),c.purpose(),c.createdAt(),c.expiresAt(),ActionProof.State.AVAILABLE,null);
-                        if(!protection.matches(proof,c.verifierKeyId(),token,r.getBytes("token_hash"),now))throw rejected();
+                        boolean valid=c.purpose()==ActionProof.Purpose.RECOVERY?protection.matchesCourierRecovery(proof,c.verifierKeyId(),token,r.getBytes("token_hash"),now):protection.matches(proof,c.verifierKeyId(),token,r.getBytes("token_hash"),now);
+                        if(!valid)throw rejected();
                         return new Delivery(c.messageId(),c.proofId(),c.purpose(),c.destination(),token,admin?r.getString("delivery_username"):null);
                     }catch(RuntimeException failure){InvitationProtection.wipe(token);throw failure;}
                 },lease.messageId(),lease.leaseId(),stamp(now),stamp(now),stamp(now));

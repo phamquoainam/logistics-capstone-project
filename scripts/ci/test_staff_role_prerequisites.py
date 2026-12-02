@@ -7,13 +7,13 @@ roles,database=_module.roles,_module.database
 
 
 class StaffRolePrerequisiteTests(unittest.TestCase):
-    def test_only_exact_owned_owner_and_twelve_approved_nologin_roles(self):
+    def test_only_exact_owned_owner_and_thirteen_approved_nologin_roles(self):
         owner='elogistics_test_owner_012345abcdef'
         sql=roles(owner)
-        self.assertEqual(12,sql.count('CREATE ROLE '))
+        self.assertEqual(13,sql.count('CREATE ROLE '))
         for role in ('elogistics_local_staff_operator','identity_staff_writer','support_grant_writer',
                      'elogistics_local_admin_operator','identity_admin_writer','elogistics_local_realm_operator',
-                     'elogistics_local_pricing_operator','merchant_governance_operator','merchant_governance_writer','elogistics_local_operations_operator','dispatch_network_writer','merchant_coverage_reader'):
+                     'elogistics_local_pricing_operator', 'elogistics_local_courier_operator','merchant_governance_operator','merchant_governance_writer','elogistics_local_operations_operator','dispatch_network_writer','merchant_coverage_reader'):
             self.assertIn('CREATE ROLE '+role+' NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;',sql)
         self.assertIn('TO '+owner+' WITH INHERIT FALSE, SET TRUE;',sql)
         self.assertTrue(database(owner).startswith('GRANT EXECUTE ON FUNCTION pg_catalog.pg_control_system() TO identity_staff_writer,'+owner+';\n'

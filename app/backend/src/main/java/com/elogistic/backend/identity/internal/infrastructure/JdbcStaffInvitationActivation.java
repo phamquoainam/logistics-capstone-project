@@ -27,6 +27,7 @@ public final class JdbcStaffInvitationActivation implements com.elogistic.backen
         this(runtime,protection,clock,operations?StaffIdentityPurpose.OPERATIONS:StaffIdentityPurpose.SUPPORT);
     }
     public static JdbcStaffInvitationActivation pricing(DataSource source,InvitationProtection protection,Clock clock) {return new JdbcStaffInvitationActivation(source,protection,clock,StaffIdentityPurpose.PRICING);}
+    public static JdbcStaffInvitationActivation courier(DataSource source,InvitationProtection protection,Clock clock) {return new JdbcStaffInvitationActivation(source,protection,clock,StaffIdentityPurpose.COURIER);}
     private JdbcStaffInvitationActivation(DataSource runtime,InvitationProtection protection,Clock clock,StaffIdentityPurpose purpose) {
         this.purpose=Objects.requireNonNull(purpose);transactions=new JdbcIdentityGrantStore(runtime,purpose.storage);jdbc=new JdbcTemplate(runtime);
         this.protection=Objects.requireNonNull(protection);credentials=new ProtectedInvitationCredentials(protection);this.clock=Objects.requireNonNull(clock);

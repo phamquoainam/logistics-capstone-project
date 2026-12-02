@@ -840,6 +840,11 @@ PRICING_PUBLICATION_PG_REQUIRED = ['r28RealHttpsInvitationSessionAndScopedCallba
 
 REQUIRED[IDENTITY_GRANTS][0:0] = PRICING_PUBLICATION_PG_REQUIRED
 
+REQUIRED[BASE + 'identity.internal.ProductionCourierConfigurationTests'] = ['nativeCourierDefaultsOffAndRequiresEveryLocalTestGate']
+COURIER_NATIVE_PG_REQUIRED = ['courierNativeFreshUpgradeAndPurposeAcl', 'courierNativeRecoveryGenericPurposeAndRollback', 'courierNativeRecoveryExpiryAndProofIsolation', 'courierNativeRealHttpsSessionLifecycle', 'courierNativeSmtpActivationJsonSessionsAndReplay', 'courierNativeContextLifetimeActivityRollbackAndExpiry']
+REQUIRED[IDENTITY_GRANTS][0:0] = COURIER_NATIVE_PG_REQUIRED
+
+
 def expected_suites(mode):
     return {k: v for k, v in REQUIRED.items()
             if (k in FOUNDATION_ONLY if mode == 'foundation' else mode != 'architecture' or '.architecture.' in k)

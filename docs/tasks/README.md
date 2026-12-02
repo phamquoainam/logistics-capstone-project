@@ -143,6 +143,51 @@ V51 thuộc Pricing PR77; Courier chưa phát hành chuyểnV52. Goal M0→M1 ch
 tiếp tục phần Courier độc lập trong khi chờ CI; không suy ra producer READY.
 
 
+**R28 latest02/12 — integrated producer READY, scoped LOCAL/TEST:** Nam normal-merged
+PR76 thành `a63c59538a103b64ae8c654a2ff32f24ed5a0606`; tested949a488 và merge cùng
+tree `ef0e83ea44bc26a4ef3400feb117261b626ceea9`. Năm exact-head checks PASS;
+artifact15541646665 digest `76ece06264d62e4751f3af35a080c84d902bde1662e2c05a300347aca0373765`
+đã xác thực:1463 PASS,0 fail/error,5 allowed skips. Hai assertion stale của960
+đã được Nam sửa ở949: Spring Foundation list đếnV50 và V46→latest delta4;
+không đổi product/V50/authority. Postmerge trên đúng actual developa63c595:
+genuine HTTPS/SMTP/PG18 + grant/revoke/receipt rollback + expiry/activity rollback,
+3/3 PASS, source unchanged (`03c818b74a8447488762c694b5d524e4`). Public port
+`PricingPublicationAdmission` đã được giao; consumer ACK source được Nam ghi ở
+[comment7323949733](https://github.com/phamquoainam/logistics-capstone-project/pull/76#issuecomment-7323949733).
+PR77 vẫn chịu CI/merge/postmerge riêng. Full IAM-02/M0/M1 chưa DONE.
+
+<a id="m0-hoang-courier-20261202"></a>
+**Courier producer02/12 — LOCAL/TEST:** Owner đã chốt
+[M0-v1](../../contracts/m0-foundation/README.md)/ADR-0026, thay dependency chưa
+chốt ở checkpoint01/12 trong đúng phạm vi được duyệt. `feature/iam-01` bảo toàn
+WIP, đồng bộ R28/Nam reader và dùng migration **V52 chưa phát hành**; V51 thuộc
+Pricing PR77. Purpose/audience `COURIER`, exact invitation/credential/session engine
+hiện hữu, JSON auth không Cookie/Origin/Set-Cookie, opaque refresh rotation/replay
+và public `CourierAdmission` gắn đúng physical callback transaction đến commit.
+Local3/3 native PG18/SMTP cases PASS, source unchanged (`aa8ef373bb3f495ba5b91f3c57074621`);
+thêm genuine HTTPS/SMTP/PG18 + late activity rollback/expiry, Architecture23 và
+default context:26/26 PASS, source unchanged (`4d5ca939d446429eb0b5b437b5735f0f`).
+Đây chưa phải emulator/OS secure storage acceptance hay đầy đủ M0-C01/C02.
+Recovery15m đang triển khai/kiểm thử; site read/grant, runtime Workforce/internal
+shell, full required CI/normal merge/postmerge và consumer ACK còn thiếu.
+Publication `SYNC_PENDING`; không tick IAM-01.a/IAM-02/M0 DONE từ scoped tests.
+Resume trên actual developa63c595, bảo toàn WIP ở7a4450b rồi normal mergeac49de1.
+V52 giữ V51 của Nam. Local full migration/foundation + native/Ops/Merchant/config:
+104 cases,103 PASS/1 ERROR, source unchanged (`c385ce0e993e419f8e1e9e2cc22bd39b`).
+ERROR ở worker fixture dùng moving clock với các bước virtual+6/+8s; giữ lease5s,
+đổi fixture sang fixed clock và xác nhận cancellation từ chối lease vẫn còn hạn.
+Final affected3/3 PASS, source unchanged (`2b9c7bd5d480466f809d4b023b6376dd`),
+gồm native HTTPS/recovery/sites và JSON duplicate/trailing-root rejection. Không
+đổi ERROR cũ thành full-suite PASS. Inventory10 PASS/1 POSIX-only skip;
+OpenAPI recommended-strict lint PASS. Required CI/normal merge/postmerge còn chờ.
+Source đã publish [PR78](https://github.com/phamquoainam/logistics-capstone-project/pull/78),
+handoff cho Triết ở [comment7332395702](https://github.com/phamquoainam/logistics-capstone-project/pull/68#issuecomment-7332395702).
+CI đầu fe73492 phát hiện subtotal fixture33 chưa trừ cohort6 Courier mới;
+giữ nguyên subtotal33 và mọi case cũ, bổ sung kiểm6 case distinct và phép trừ cohort.
+Hai source-inventory regressions PASS; required full CI source mới còn chờ.
+Runtime Staff invitation/state/site-grant UI và positive Courier site-grant matrix
+thuộc increment Workforce tiếp theo; chưa claim emulator/secure-storage hoặc full M0.
+
 <a id="m1"></a>
 ### M1 — Booking & Station Acceptance (P0)
 
@@ -351,9 +396,9 @@ M1–M4 gần đúng S1–S4 cũ; M5 liên quan S5–S7; M6 hỗ trợ S8. [TASK
 | Mã Task | Tên công việc | Mốc chính | Ưu tiên | Mức độ / điểm | Dependency | Trạng thái | File đặc tả | Evidence |
 |---|---|---|---|---|---|---|---|---|
 | <a id="dev-01"></a> **DEV-01** | Môi trường chạy chung, dữ liệu demo và CI nền tảng | M0 | P0 | TB / 3 | — | `[ ] TESTING` | [DEV-01.md](02-hoang/DEV-01.md) | [Actual post-merge FAIL + follow-up](#m0-hoang-dev01-20261201): 0d98278 PG18 có 1 Customer/Station logout failure; [PR72](https://github.com/phamquoainam/logistics-capstone-project/pull/72) sửa pending/logout race và tăng HTTP/revocation verification, lưu kết quả CI/runtime/merge/integrated theo revision tại PR. Không hạ tests hoặc sửa source quyền. Chưa đủ ba máy/consumer/Mobile; parent không DONE. |
-| <a id="iam-01"></a> **IAM-01** | Identity, RBAC và resource scope dùng chung | M0 | P0 | Khó / 5 | DEV-01.a | `[ ] BLOCKED` | [IAM-01.md](02-hoang/IAM-01.md) | [M0 assessment](#m0-hoang-20261201) đã sync qua PR71/0d98278: reuse Customer/SUPPORT/OPS; full parent chưa có Courier/native transport contract theo ADR-0009 (Hoàng xác nhận chưa chốt ngoài develop). Hoàng + Triết chốt accepted purpose/audience/session/scope; increment .a còn [logout verification](#m0-hoang-dev01-20261201). [mapping/evidence](TASK-MAPPING.md). |
+| <a id="iam-01"></a> **IAM-01** | Identity, RBAC và resource scope dùng chung | M0 | P0 | Khó / 5 | DEV-01.a | `[ ] IN_PROGRESS` | [IAM-01.md](02-hoang/IAM-01.md) | Owner đã chốt M0-v1 LOCAL/TEST; [Courier checkpoint](#m0-hoang-courier-20261202) có scoped PG/SMTP/HTTPS PASS, đang hoàn thiện recovery/site và required publication. Reuse Customer/SUPPORT/OPS + genuine logout PR72; full resource matrix/native consumer và M1 context chưa đủ DoD. |
 | <a id="iam-02"></a> **IAM-02** | Staff provisioning, Internal Shell và phân quyền địa điểm | M0 | P0 | Khó / 5 | IAM-01.a | `[ ] IN_PROGRESS` | [IAM-02.md](02-hoang/IAM-02.md) | Owner đã chốt R28 LOCAL/TEST; producer đang triển khai ở [PR76](https://github.com/phamquoainam/logistics-capstone-project/pull/76), [checkpoint](#m0-hoang-r28-20261201). Full Staff/Courier/site matrix chưa đạt DoD; không suy ra parent/M0 DONE. Native/network WIP bảo toàn ở feature/iam-01. |
-| <a id="ops-01"></a> **OPS-01** | Quản lý Station, Hub, vùng phục vụ và tuyến | M0 | P0 | TB / 3 | IAM-01.a | `[ ] BLOCKED` | [OPS-01.md](02-hoang/OPS-01.md) | [M0 checkpoint](#m0-hoang-20261201), PR71/0d98278: denied/retry/target-binding/stale-response READ đã merge, required PR CI PASS, 5 Carrier UI post-merge PASS. Full CRUD/coverage vẫn bị ADR-0019 offline-only writes; Hoàng xác nhận chưa chốt amendment/public coverage contract. Source publication SYNCED; runtime follow-up tại DEV-01, không parent DONE. |
+| <a id="ops-01"></a> **OPS-01** | Quản lý Station, Hub, vùng phục vụ và tuyến | M0 | P0 | TB / 3 | IAM-01.a | `[ ] TODO` | [OPS-01.md](02-hoang/OPS-01.md) | Contract blocker đã gỡ trong M0-v1 LOCAL/TEST/ADR-0026: explicit ADMIN_NETWORK_WRITE + audited/versioned network/coverage writes được duyệt, default-off. Full write implementation/acceptance chờ sau hai Identity producer hiện hành. Reuse PR71/0d98278 READ +5 Carrier UI PASS; không suy ra full task DONE. |
 | <a id="ops-02"></a> **OPS-02** | Custody Engine và lịch sử bàn giao kiện | M0 | P0 | Khó / 5 | IAM-01.a, OPS-01 | `[ ] TODO` | [OPS-02.md](02-hoang/OPS-02.md) | Reuse/gap: Có Station custody/exact-set guards; custody Transfer/Hub/Courier/Return chưa được chứng minh đầy đủ. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
 | <a id="ops-03"></a> **OPS-03** | Station Intake cho Personal và Business Drop-off | M1 | P0 | Khó / 5 | CUS-03, CUS-04.a, OPS-02.a | `[ ] TESTING` | [OPS-03.md](02-hoang/OPS-03.md) | Reuse/gap: Reuse S1 Personal/Business Drop-off đã có HTTPS/PG18 evidence; còn đối chiếu toàn bộ DoD mới và runtime Compose tương ứng. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
 | <a id="ops-04"></a> **OPS-04** | Station Inventory và current location | M2 | P0 | TB / 3 | OPS-03 | `[ ] TODO` | [OPS-04.md](02-hoang/OPS-04.md) | Reuse/gap: Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |

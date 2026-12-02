@@ -180,6 +180,24 @@ public final class SmtpCustomerDelivery implements CustomerDeliveryTransport, co
         }catch(RuntimeException invalid){return outcome(CustomerDeliveryTransport.Kind.BLOCKED);}
         finally{Arrays.fill(token,(byte)0);}
     }
+    /** Native activation uses a locator/secret envelope, never a browser cookie or orphan portal URL. */
+    public CustomerDeliveryTransport.Outcome sendCourierInvitation(JdbcInvitationOutbox.Delivery delivery){
+        return sendCourierProof(delivery,false);
+    }
+    public CustomerDeliveryTransport.Outcome sendCourierRecovery(JdbcInvitationOutbox.Delivery delivery){return sendCourierProof(delivery,true);}
+    private CustomerDeliveryTransport.Outcome sendCourierProof(JdbcInvitationOutbox.Delivery delivery,boolean recovery){
+        if(delivery==null||delivery.purpose()!=(recovery?ActionProof.Purpose.RECOVERY:ActionProof.Purpose.STAFF_INV)||wireLoggingEnabled())return outcome(CustomerDeliveryTransport.Kind.BLOCKED);
+        byte[] token=delivery.token().clone();
+        try{
+            new CustomerEmail(delivery.destination());
+            String envelope=com.elogistic.backend.identity.internal.application.port.CourierProofEnvelope.format(delivery.proofId(),token);
+            return sendPrepared(delivery.messageId(),delivery.destination(),message->{
+                message.setSubject(recovery?"ArgoPost — Khôi phục mật khẩu Courier (LOCAL/TEST)":"ArgoPost — Kích hoạt tài khoản Courier (LOCAL/TEST)","UTF-8");message.setSentDate(Date.from(clock.instant()));
+                message.setText((recovery?"Đặt lại mật khẩu bằng ứng dụng Courier LOCAL/TEST được cấu hình.":"Xác minh email và đặt mật khẩu bằng ứng dụng Courier LOCAL/TEST được cấu hình.")+"\n\nToken: "+envelope+"\n\nMã có hiệu lực "+(recovery?"15 phút":"24 giờ")+", chỉ dùng một lần. Không chia sẻ mã. Nếu không yêu cầu thao tác này, hãy bỏ qua email này.","UTF-8");
+            });
+        }catch(RuntimeException invalid){return outcome(CustomerDeliveryTransport.Kind.BLOCKED);}
+        finally{Arrays.fill(token,(byte)0);}
+    }
     /** Private proof for the configured LOCAL/TEST Pricing API client. */
     public CustomerDeliveryTransport.Outcome sendPricingInvitation(JdbcInvitationOutbox.Delivery delivery){
         if(delivery==null||delivery.purpose()!=ActionProof.Purpose.STAFF_INV||wireLoggingEnabled())return outcome(CustomerDeliveryTransport.Kind.BLOCKED);

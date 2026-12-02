@@ -38,6 +38,7 @@ public final class LocalSupportStaffProvisioner {
     }
     public static LocalSupportStaffProvisioner operations(DataSource source,InvitationProtection protection) { return new LocalSupportStaffProvisioner(source,protection,true); }
     public static LocalSupportStaffProvisioner pricing(DataSource source,InvitationProtection protection) {return new LocalSupportStaffProvisioner(source,protection,StaffIdentityPurpose.PRICING);}
+    public static LocalSupportStaffProvisioner courier(DataSource source,InvitationProtection protection) {return new LocalSupportStaffProvisioner(source,protection,StaffIdentityPurpose.COURIER);}
     private String function(String name) {return "identity."+name+"_"+purpose.functionPart()+"_staff";}
     public OfflineStaffProvisionReceipt provision(OfflineStaffProvision command) {
         if(command==null)throw rejected();new CustomerEmail(command.email());
