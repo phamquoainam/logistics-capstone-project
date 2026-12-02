@@ -38,6 +38,15 @@ final class WorkforceHttpsRuntime {
         String csrf()throws Exception{var response=call("GET","/api/v1/auth/csrf",null,null,false,Map.of());assertEquals(200,response.statusCode());return JSON.readTree(response.body()).get("csrfToken").asString();}
         public void close(){http.close();}
     }
+    private static void delivered(JdbcTemplate jdbc,String account,CustomerSmtpTestInbox inbox,int expected)throws Exception{
+        // The real Admin host enables scheduled delivery. A manual run may correctly
+        // find no lease because that same production worker has already claimed it.
+        for(int attempt=0;attempt<100;attempt++){
+            if(jdbc.queryForObject("SELECT count(*) FROM identity.invitation_outbox WHERE account_id=? AND status='SENT'",Integer.class,UUID.fromString(account))==expected&&inbox.received().size()==expected)return;
+            Thread.sleep(50);
+        }
+        fail("WORKFORCE_COMMITTED_SMTP_DELIVERY_REQUIRED");
+    }
     static void run(DataSource source,AdminOnboardingPostgresFixture fixture,String rootPassword)throws Exception{
         Path parent=Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY"))).toRealPath(),dir=Files.createDirectory(parent.resolve("workforce-https-"+UUID.randomUUID()));
         String storePassword=PostgresTestcontainersSupport.password();var cert=AdminBrowserRuntime.certificate(dir,storePassword);var trust=KeyStore.getInstance(KeyStore.getDefaultType());trust.load(null,null);trust.setCertificateEntry("owned-test",cert);var tm=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());tm.init(trust);var tls=SSLContext.getInstance("TLS");tls.init(null,tm.getTrustManagers(),new SecureRandom());
@@ -67,7 +76,7 @@ final class WorkforceHttpsRuntime {
                 var changed=new HashMap<String,String>(invitation);changed.put("reason","Different payload");assertEquals(409,browser.call("POST","/api/v1/admin/workforce/invitations",changed,access,true,commandHeaders).statusCode());
                 assertEquals(200,browser.call("GET","/api/v1/admin/workforce-commands/"+key,null,access,false,Map.of()).statusCode());
                 var detail=browser.call("GET","/api/v1/admin/workforce/"+target,null,access,false,Map.of());assertEquals(200,detail.statusCode());assertFalse(detail.body().contains(email));
-                assertTrue(host.getBean(ProductionCourierComposition.Services.class).delivery().runOne());
+                host.getBean(ProductionCourierComposition.Services.class).delivery().runOne();delivered(jdbc,target,inbox,1);
                 var mail=new jakarta.mail.internet.MimeMessage(jakarta.mail.Session.getInstance(new Properties()),new java.io.ByteArrayInputStream(inbox.received().getLast()));var proof=java.util.regex.Pattern.compile("v1\\.[a-f0-9-]{36}\\.[A-Za-z0-9_-]{43}").matcher(CustomerSmtpTestInbox.plainText(mail));assertTrue(proof.find(),"WORKFORCE_GENUINE_SMTP_PROOF_REQUIRED");String courierPassword=PostgresTestcontainersSupport.password();
                 assertEquals(204,nativeClient.call("POST","/api/v1/courier-auth/activation",Map.of("token",proof.group(),"password",courierPassword),null,false,Map.of()).statusCode());
                 var courierLogin=nativeClient.call("POST","/api/v1/courier-auth/login",Map.of("email",email,"password",courierPassword),null,false,Map.of());assertEquals(200,courierLogin.statusCode());var nativeSession=JSON.readTree(courierLogin.body());assertEquals(target,nativeSession.get("accountId").asString());
@@ -84,12 +93,16 @@ final class WorkforceHttpsRuntime {
                 assertEquals(200,browser.call("PUT",statePath,Map.of("state","ACTIVE","reason","Owned verified Staff reactivation"),access,true,Map.of("If-Match","\"v3\"","Idempotency-Key",UUID.randomUUID().toString())).statusCode());
                 assertEquals(200,nativeClient.call("POST","/api/v1/courier-auth/login",Map.of("email",email,"password",courierPassword),null,false,Map.of()).statusCode());
                 // Recovery must still extend the original verified activation after a workforce state cycle.
-                assertEquals(202,nativeClient.call("POST","/api/v1/courier-auth/recovery",Map.of("email",email),null,false,Map.of()).statusCode());assertTrue(host.getBean(ProductionCourierComposition.Services.class).recoveryDelivery().runOne());
+                assertEquals(202,nativeClient.call("POST","/api/v1/courier-auth/recovery",Map.of("email",email),null,false,Map.of()).statusCode());host.getBean(ProductionCourierComposition.Services.class).recoveryDelivery().runOne();delivered(jdbc,target,inbox,2);
                 var resetMail=new jakarta.mail.internet.MimeMessage(jakarta.mail.Session.getInstance(new Properties()),new java.io.ByteArrayInputStream(inbox.received().getLast()));var resetProof=java.util.regex.Pattern.compile("v1\\.[a-f0-9-]{36}\\.[A-Za-z0-9_-]{43}").matcher(CustomerSmtpTestInbox.plainText(resetMail));assertTrue(resetProof.find(),"WORKFORCE_RECOVERY_SMTP_PROOF_REQUIRED");String recoveredPassword=PostgresTestcontainersSupport.password();
                 assertEquals(204,nativeClient.call("POST","/api/v1/courier-auth/recovery/confirm",Map.of("token",resetProof.group(),"password",recoveredPassword),null,false,Map.of()).statusCode());
                 assertEquals(200,nativeClient.call("POST","/api/v1/courier-auth/login",Map.of("email",email,"password",recoveredPassword),null,false,Map.of()).statusCode());
                 assertEquals(200,browser.call("PUT",statePath,disable,access,true,Map.of("If-Match","\"v5\"","Idempotency-Key",UUID.randomUUID().toString())).statusCode());
                 assertEquals(6,jdbc.queryForObject("SELECT auth_version FROM identity.user_account WHERE id=?",Integer.class,UUID.fromString(target)));assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM identity.auth_session WHERE account_id=? AND revoked_at IS NULL",Integer.class,UUID.fromString(target)));
+                var opsInvitation=Map.of("displayName","Synthetic HTTPS Operations","email","workforce-ops-https@example.invalid","purpose","OPERATIONS","reason","Owned pending invitation lifecycle");var opsCreated=browser.call("POST","/api/v1/admin/workforce/invitations",opsInvitation,access,true,Map.of("Idempotency-Key",UUID.randomUUID().toString()));assertEquals(201,opsCreated.statusCode());String opsTarget=JSON.readTree(opsCreated.body()).get("targetId").asString();var lifecycleHeaders=Map.of("If-Match","\"v1\"","Idempotency-Key",UUID.randomUUID().toString());String lifecycle="/api/v1/admin/workforce/"+opsTarget+"/invitation/";
+                assertEquals(200,browser.call("POST",lifecycle+"resend",Map.of("reason","Owned HTTPS resend"),access,true,lifecycleHeaders).statusCode());assertTrue(JSON.readTree(browser.call("POST",lifecycle+"resend",Map.of("reason","Owned HTTPS resend"),access,true,lifecycleHeaders).body()).get("replayed").asBoolean());
+                assertEquals(200,browser.call("POST",lifecycle+"cancel",Map.of("reason","Owned HTTPS cancellation"),access,true,Map.of("If-Match","\"v1\"","Idempotency-Key",UUID.randomUUID().toString())).statusCode());
+                assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM identity.invitation_outbox WHERE account_id=? AND status IN('PENDING','LEASED')",Integer.class,UUID.fromString(opsTarget)));assertEquals(2,jdbc.queryForObject("SELECT auth_version FROM identity.user_account WHERE id=? AND status='DISABLED' AND NOT email_verified",Integer.class,UUID.fromString(opsTarget)));
                 assertEquals(204,browser.call("POST","/api/v1/auth/logout",null,null,true,Map.of("X-CSRF-Token",browser.csrf())).statusCode());
                 assertEquals(401,browser.call("GET","/api/v1/admin/workforce-commands/"+key,null,access,false,Map.of()).statusCode());
             }

@@ -17,6 +17,7 @@ import static com.elogistic.backend.identity.api.StaffAdministration.Code.*;
 public final class JdbcWorkforceCommands implements WorkforceCommands {
     private static final JsonMapper JSON=JsonMapper.builder().build();
     private record Reservation(UUID account,UUID proof,UUID message,UUID legacy,Instant created,Instant expires,long version,boolean replayed) {}
+    private record DeliveryReservation(Reservation reservation,String destination) {}
     private final DataSource source;private final StaffAdministration administration;private final InvitationProtection protection;private final JdbcTemplate jdbc;
     public JdbcWorkforceCommands(DataSource source,StaffAdministration administration,InvitationProtection protection){
         this.source=Objects.requireNonNull(source);this.administration=Objects.requireNonNull(administration);this.protection=Objects.requireNonNull(protection);jdbc=new JdbcTemplate(source);jdbc.setQueryTimeout(3);
@@ -49,6 +50,16 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
         try{String result=jdbc.queryForObject("SELECT identity.change_workforce_state(?,?,?,?,?,?,?,?,?,?)::text",String.class,c.actorId(),c.sessionId(),c.securityVersion(),c.realmId(),c.environment(),key,command.accountId(),command.expectedVersion(),command.state(),command.reason());current(c);return JSON.readValue(result,Receipt.class);}
         catch(DataAccessException failure){throw translate(failure);}
     }
+    public Receipt disposition(UUID request,UUID key,InvitationDisposition command){return administration.execute(request,command==null?null:command.accountId(),context->disposition(context,key,command));}
+    public Receipt disposition(StaffAdministration.Context c,UUID key,InvitationDisposition command){
+        current(c);if(key==null||key.equals(new UUID(0,0))||command==null||command.accountId()==null||command.expectedVersion()<1||!Set.of("RESEND","CANCEL").contains(Objects.toString(command.action(),""))||!text(command.reason(),500))throw new StaffAdministration.Failure(VALIDATION_FAILED);
+        try{
+            var rows=jdbc.query("SELECT * FROM identity.reserve_workforce_disposition(?,?,?,?,?,?,?,?,?,?,?)",(r,n)->new DeliveryReservation(new Reservation(r.getObject("account_id",UUID.class),r.getObject("proof_id",UUID.class),r.getObject("message_id",UUID.class),r.getObject("legacy_request_id",UUID.class),r.getTimestamp("created_at").toInstant(),r.getTimestamp("expires_at")==null?null:r.getTimestamp("expires_at").toInstant(),r.getLong("version"),r.getBoolean("replayed")),r.getString("destination")),c.actorId(),c.sessionId(),c.securityVersion(),c.realmId(),c.environment(),key,command.accountId(),command.expectedVersion(),command.action(),command.reason(),c.requestId());
+            if(rows.size()!=1)throw new StaffAdministration.Failure(SERVICE_UNAVAILABLE);var r=rows.getFirst().reservation();
+            if(command.action().equals("RESEND")&&!r.replayed())seal(c,key,r,rows.getFirst().destination());current(c);
+            return new Receipt(key,r.account(),command.action(),r.version(),"COMMITTED",r.replayed());
+        }catch(DataAccessException failure){throw translate(failure);}
+    }
     private void current(StaffAdministration.Context context){administration.requireCurrent(context,TransactionSynchronizationManager.getResource(source));}
     private static void validate(UUID key,Invitation c){
         if(key==null||key.equals(new UUID(0,0))||c==null||c.purpose()==null||!text(c.displayName(),120)||!text(c.reason(),500))throw new StaffAdministration.Failure(VALIDATION_FAILED);
@@ -57,7 +68,7 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
     private static boolean text(String s,int max){return s!=null&&!s.isBlank()&&s.equals(s.strip())&&s.length()<=max&&s.codePoints().noneMatch(Character::isISOControl);}
     private static StaffAdministration.Failure translate(DataAccessException failure){
         String message=Objects.toString(failure.getMostSpecificCause().getMessage(),"");
-        var code=message.contains("IDEMPOTENCY_CONFLICT")?IDEMPOTENCY_CONFLICT:message.contains("IDENTITY_CONFLICT")?IDENTITY_CONFLICT:message.contains("AUTHORITY_REQUIRED")?AUTHORITY_REQUIRED:message.contains("VALIDATION_FAILED")?VALIDATION_FAILED:message.contains("RESOURCE_NOT_FOUND")?RESOURCE_NOT_FOUND:message.contains("PRECONDITION_STALE")?PRECONDITION_STALE:message.contains("INVALID_ACCOUNT_STATE")?INVALID_ACCOUNT_STATE:SERVICE_UNAVAILABLE;
+        var code=message.contains("IDEMPOTENCY_CONFLICT")?IDEMPOTENCY_CONFLICT:message.contains("IDENTITY_CONFLICT")?IDENTITY_CONFLICT:message.contains("AUTHORITY_REQUIRED")?AUTHORITY_REQUIRED:message.contains("VALIDATION_FAILED")?VALIDATION_FAILED:message.contains("RESOURCE_NOT_FOUND")?RESOURCE_NOT_FOUND:message.contains("PRECONDITION_STALE")?PRECONDITION_STALE:message.contains("INVALID_ACCOUNT_STATE")?INVALID_ACCOUNT_STATE:message.contains("RATE_LIMITED")?RATE_LIMITED:SERVICE_UNAVAILABLE;
         return new StaffAdministration.Failure(code);
     }
 }

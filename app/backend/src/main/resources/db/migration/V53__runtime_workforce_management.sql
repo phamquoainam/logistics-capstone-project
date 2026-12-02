@@ -412,3 +412,47 @@ ALTER TABLE identity.workforce_query_snapshot OWNER TO identity_staff_writer;
 ALTER TABLE identity.workforce_query_page OWNER TO identity_staff_writer;
 ALTER TABLE identity.workforce_account_change OWNER TO identity_staff_writer;
 REVOKE CREATE ON SCHEMA identity FROM identity_staff_writer;
+
+GRANT CREATE ON SCHEMA identity TO identity_staff_writer;
+CREATE FUNCTION identity.reserve_workforce_disposition(p_actor UUID,p_session UUID,p_auth BIGINT,p_realm UUID,p_environment TEXT,p_key UUID,p_target UUID,p_expected BIGINT,p_action TEXT,p_reason TEXT,p_request UUID)
+RETURNS TABLE(account_id UUID,proof_id UUID,message_id UUID,legacy_request_id UUID,created_at TIMESTAMPTZ,expires_at TIMESTAMPTZ,version BIGINT,replayed BOOLEAN,destination TEXT)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE receipt identity.workforce_command_receipt;sp identity.local_staff_principal;a identity.user_account;e identity.local_staff_environment;h BYTEA;stamp TIMESTAMPTZ;audit UUID;legacy_audit UUID;legacy UUID;proof UUID;message UUID;namespace TEXT;result_version BIGINT;
+BEGIN
+ PERFORM pg_advisory_xact_lock(5279420865908921433);
+ IF NOT identity.workforce_actor_bound(p_actor,p_session,p_auth,p_realm,p_environment) THEN RAISE EXCEPTION 'AUTHORITY_REQUIRED' USING ERRCODE='42501';END IF;
+ IF p_key IS NULL OR p_key='00000000-0000-0000-0000-000000000000' OR p_target IS NULL OR p_expected IS NULL OR p_expected<1 OR p_request IS NULL OR p_action IS NULL OR p_action NOT IN('RESEND','CANCEL')
+  OR p_reason IS NULL OR p_reason<>btrim(p_reason) OR length(p_reason) NOT BETWEEN 1 AND 500 OR p_reason ~ '[[:cntrl:]]' THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
+ IF p_target=p_actor THEN RAISE EXCEPTION 'RESOURCE_NOT_FOUND' USING ERRCODE='23514';END IF;
+ h:=sha256(convert_to(jsonb_build_array('WORKFORCE_V1',p_actor,p_realm,p_environment,p_action,p_target,p_expected,p_reason)::text,'UTF8'));
+ SELECT * INTO receipt FROM identity.workforce_command_receipt WHERE actor_id=p_actor AND realm_id=p_realm AND operation_key=p_key;
+ IF receipt.operation_key IS NOT NULL THEN
+  IF receipt.payload_digest<>h OR receipt.target_id<>p_target OR receipt.operation<>p_action THEN RAISE EXCEPTION 'IDEMPOTENCY_CONFLICT' USING ERRCODE='23514';END IF;
+  RETURN QUERY SELECT receipt.target_id,r.proof_id,r.message_id,r.request_id,r.created_at,CASE WHEN r.proof_id IS NOT NULL THEN r.created_at+INTERVAL '24 hours' END,receipt.result_version,TRUE,NULL::TEXT FROM identity.local_staff_operator_receipt r WHERE r.request_id=receipt.legacy_request_id;RETURN;
+ END IF;
+ SELECT * INTO a FROM identity.user_account WHERE id=p_target FOR UPDATE;
+ SELECT * INTO sp FROM identity.local_staff_principal principal WHERE principal.account_id=p_target;
+ IF sp.account_id IS NULL OR sp.purpose NOT IN('SUPPORT','OPERATIONS','COURIER') OR sp.environment<>p_environment THEN RAISE EXCEPTION 'RESOURCE_NOT_FOUND' USING ERRCODE='23514';END IF;
+ IF a.auth_version<>p_expected THEN RAISE EXCEPTION 'PRECONDITION_STALE' USING ERRCODE='23514';END IF;
+ IF sp.state<>'PENDING' OR a.status<>'PENDING_ACTIVATION' OR a.email_verified OR a.password_hash IS NOT NULL THEN RAISE EXCEPTION 'INVALID_ACCOUNT_STATE' USING ERRCODE='23514';END IF;
+ stamp:=clock_timestamp();
+ IF p_action='RESEND' AND ((SELECT count(*) FROM identity.local_staff_operator_receipt q WHERE q.account_id=p_target AND q.operation='RESEND' AND q.created_at>stamp-INTERVAL '1 hour')>=3 OR
+  (SELECT count(*) FROM identity.local_staff_operator_receipt q WHERE q.operator_principal=session_user AND q.operation='RESEND' AND q.created_at>stamp-INTERVAL '1 hour')>=20) THEN RAISE EXCEPTION 'RATE_LIMITED' USING ERRCODE='23514';END IF;
+ UPDATE identity.action_proof SET revoked_at=stamp WHERE identity.action_proof.account_id=p_target AND purpose='STAFF_INV' AND consumed_at IS NULL AND revoked_at IS NULL;
+ UPDATE identity.invitation_outbox SET status='EXPIRED',nonce=NULL,ciphertext=NULL,lease_id=NULL,lease_until=NULL,finished_at=stamp,last_outcome='NOT_ELIGIBLE' WHERE identity.invitation_outbox.account_id=p_target AND purpose='STAFF_INV' AND status IN('PENDING','LEASED');
+ IF p_action='CANCEL' THEN
+  UPDATE identity.user_account account SET status='DISABLED',disabled_at=stamp,updated_at=stamp,version=account.version+1,auth_version=account.auth_version+1 WHERE account.id=p_target;
+  UPDATE identity.local_staff_principal principal SET state='CANCELLED',version=principal.version+1,updated_at=stamp WHERE principal.account_id=p_target;
+ ELSE proof:=gen_random_uuid();message:=gen_random_uuid();END IF;
+ SELECT * INTO e FROM identity.local_staff_environment WHERE singleton;result_version:=a.auth_version+CASE p_action WHEN 'CANCEL' THEN 1 ELSE 0 END;
+ legacy:=gen_random_uuid();legacy_audit:=gen_random_uuid();audit:=gen_random_uuid();namespace:=CASE sp.purpose WHEN 'SUPPORT' THEN 'CSKH_IDENTITY_V1' WHEN 'OPERATIONS' THEN 'OPS_IDENTITY_V1' ELSE 'COURIER_IDENTITY_V1' END;
+ INSERT INTO identity.audit_entry(id,target_id,event_type,source,reason,request_id,occurred_at) VALUES(legacy_audit,p_target,CASE p_action WHEN 'CANCEL' THEN 'STAFF_INVITATION_CANCELLED' ELSE 'STAFF_INVITATION_RESENT' END,'IDENTITY_STAFF','Runtime workforce command; see scoped workforce audit',legacy::text,stamp);
+ INSERT INTO identity.local_staff_operator_receipt VALUES(legacy,namespace,session_user,e.environment,e.system_identifier,e.database_oid,e.database_name,p_action,h,p_target,proof,message,legacy_audit,CASE p_action WHEN 'CANCEL' THEN 'CANCELLED' ELSE 'RESENT' END,'Runtime workforce command; see scoped workforce audit',stamp);
+ INSERT INTO identity.workforce_command_receipt VALUES(p_actor,p_realm,p_key,p_session,p_auth,p_environment,p_action,h,p_target,p_target,a.auth_version,result_version,200,legacy,audit,stamp);
+ INSERT INTO identity.workforce_audit VALUES(audit,p_actor,p_session,p_auth,p_realm,p_environment,p_target,p_action,p_key,h,p_reason,stamp);
+ RETURN QUERY SELECT p_target,proof,message,legacy,stamp,CASE WHEN proof IS NOT NULL THEN stamp+INTERVAL '24 hours' END,result_version,FALSE,sp.exact_email;
+END $$;
+REVOKE ALL ON FUNCTION identity.reserve_workforce_disposition(UUID,UUID,BIGINT,UUID,TEXT,UUID,UUID,BIGINT,TEXT,TEXT,UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION identity.reserve_workforce_disposition(UUID,UUID,BIGINT,UUID,TEXT,UUID,UUID,BIGINT,TEXT,TEXT,UUID) TO "${runtimeRole}";
+ALTER FUNCTION identity.reserve_workforce_disposition(UUID,UUID,BIGINT,UUID,TEXT,UUID,UUID,BIGINT,TEXT,TEXT,UUID) OWNER TO identity_staff_writer;
+REVOKE CREATE ON SCHEMA identity FROM identity_staff_writer;
