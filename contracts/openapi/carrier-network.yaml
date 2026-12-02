@@ -7,8 +7,9 @@ info:
     projections stay unchanged; explicit NETWORK_WRITE is separate. Browser Bearer plus exact Origin for
     mutations; cookies never supply command authority. No implicit assignment, custody, POD, tariff or booking
     facts. Historical snapshots are immutable. Hours require ordered nonoverlapping same-day intervals;
-    coordinates are paired; timezone is IANA. Future versions use latest committed If-Match. Coverage/public
-    reader is a separate pending increment, not asserted implemented by this contract.
+    coordinates are paired; timezone is IANA. Future versions use latest committed If-Match. Merchant owns
+    DRAFT/PUBLISHED coverage with immutable audit/receipt and a shared command-key namespace. Public
+    coverage/site readers remain a pending increment, not asserted implemented by this contract.
 x-contract-id: M0-v1
 servers:
   - url: /
@@ -658,6 +659,165 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /api/v1/admin/network-coverage:
+    post:
+      operationId: createNetworkCoverage
+      summary: Create Merchant-owned coverage DRAFT
+      description: >-
+        Current dedicated SYSTEM ENTRY + NETWORK_READ + explicit NETWORK_WRITE. Server callback and SQL
+        recheck through commit. Own exact replay precedes stale-version validation. Facts, audit and receipt
+        commit atomically. No query/body authority fields.
+      tags:
+        - Network
+      parameters:
+        - name: Origin
+          in: header
+          description: Exact configured trusted HTTPS origin; mandatory with browser mutation.
+          required: true
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          description: Same actor/Realm command key. Exact retry only after an uncertain result.
+          required: true
+          schema:
+            type: string
+            format: uuid
+            pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+      requestBody:
+        required: true
+        description: Closed JSON, maximum32768 UTF-8 bytes; duplicate/trailing JSON rejected.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoverageInput'
+      responses:
+        '201':
+          description: Committed immutable version, including exact replay.
+          headers:
+            ETag:
+              description: Strong committed version.
+              schema:
+                type: string
+                pattern: ^"v[1-9][0-9]*"$
+            Location:
+              description: Canonical target resource URI.
+              schema:
+                type: string
+            Cache-Control:
+              description: Private response; no-store.
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/admin/network-coverage/{id}/publish:
+    post:
+      operationId: publishNetworkCoverage
+      summary: Publish coverage with current canonical references and no interval overlap
+      description: >-
+        Current dedicated SYSTEM ENTRY + NETWORK_READ + explicit NETWORK_WRITE. Server callback and SQL
+        recheck through commit. Own exact replay precedes stale-version validation. Facts, audit and receipt
+        commit atomically. No query/body authority fields.
+      tags:
+        - Network
+      parameters:
+        - name: Origin
+          in: header
+          description: Exact configured trusted HTTPS origin; mandatory with browser mutation.
+          required: true
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          description: Same actor/Realm command key. Exact retry only after an uncertain result.
+          required: true
+          schema:
+            type: string
+            format: uuid
+            pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        - name: id
+          in: path
+          description: Canonical nonzero resource ID.
+          required: true
+          schema:
+            type: string
+            format: uuid
+            pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        - name: If-Match
+          in: header
+          description: Strong version of latest committed resource; missing428, stale412.
+          required: true
+          schema:
+            type: string
+            pattern: ^"v[1-9][0-9]{0,18}"$
+      requestBody:
+        required: true
+        description: Closed JSON, maximum32768 UTF-8 bytes; duplicate/trailing JSON rejected.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoveragePublishInput'
+      responses:
+        '200':
+          description: Committed immutable version, including exact replay.
+          headers:
+            ETag:
+              description: Strong committed version.
+              schema:
+                type: string
+                pattern: ^"v[1-9][0-9]*"$
+            Location:
+              description: Canonical target resource URI.
+              schema:
+                type: string
+            Cache-Control:
+              description: Private response; no-store.
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
 components:
   securitySchemes:
     systemBearer:
@@ -1199,6 +1359,8 @@ components:
             - SITE_VERSION
             - LINK_CREATE
             - LINK_VERSION
+            - COVERAGE_CREATE
+            - COVERAGE_PUBLISH
         committedVersion:
           type: integer
           format: int64
@@ -1480,6 +1642,72 @@ components:
           type: integer
           minimum: 1
           maximum: 100
+    CoverageInput:
+      type: object
+      additionalProperties: false
+      properties:
+        datasetVersion:
+          type: string
+          minLength: 1
+          maxLength: 64
+        serviceCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        fromAreaCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        toAreaCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        originSiteId:
+          type: string
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        destinationSiteId:
+          type: string
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        linkId:
+          type: string
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        effectiveFrom:
+          type: string
+          format: date-time
+          pattern: Z$
+        effectiveTo:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          pattern: Z$
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+      required:
+        - datasetVersion
+        - serviceCode
+        - fromAreaCode
+        - toAreaCode
+        - originSiteId
+        - destinationSiteId
+        - linkId
+        - effectiveFrom
+        - reason
+    CoveragePublishInput:
+      type: object
+      additionalProperties: false
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
   responses:
     InvalidInput:
       description: Invalid closed input or pagination.

@@ -1,6 +1,7 @@
 package com.elogistic.backend.workflow.internal.web;
 
 import com.elogistic.backend.dispatch.api.CarrierNetworkCommands;
+import com.elogistic.backend.merchant.api.CoverageAdministration;
 import jakarta.servlet.http.HttpServletRequest;
 import java.math.BigDecimal;
 import java.time.*;
@@ -41,6 +42,8 @@ final class NetworkInput {
     }
     static CarrierNetworkCommands.LinkInput link(JsonNode value){return new CarrierNetworkCommands.LinkInput(id(string(value,"fromSiteId",36)),id(string(value,"toSiteId",36)),string(value,"serviceCode",32),string(value,"datasetVersion",64),string(value,"areaCode",32),string(value,"dropOffCode",32),time(value,"effectiveFrom",false),time(value,"effectiveTo",true));}
     static String reason(JsonNode body){return string(body,"reason",500);}
+    static JsonNode coverageBody(HttpServletRequest request){return body(request,Set.of("datasetVersion","serviceCode","fromAreaCode","toAreaCode","originSiteId","destinationSiteId","linkId","effectiveFrom","effectiveTo","reason"));}
+    static CoverageAdministration.Configuration coverage(JsonNode value){return new CoverageAdministration.Configuration(string(value,"datasetVersion",64),string(value,"serviceCode",32),string(value,"fromAreaCode",32),string(value,"toAreaCode",32),id(string(value,"originSiteId",36)),id(string(value,"destinationSiteId",36)),id(string(value,"linkId",36)),time(value,"effectiveFrom",false),time(value,"effectiveTo",true));}
     record HistoryPage(Long before,int limit){}
     static HistoryPage historyPage(HttpServletRequest request){
         noBody(request);for(var entry:request.getParameterMap().entrySet())if(!Set.of("before","limit").contains(entry.getKey())||entry.getValue().length!=1)throw invalid();

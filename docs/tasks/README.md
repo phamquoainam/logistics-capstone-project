@@ -351,6 +351,23 @@ Compose acceptance, full exact-head CI, normal merge/postmerge and remaining con
 ACKs are still required. [Pricing read handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7336273885)
 keeps missing/unavailable published tariff source unavailable; no fabricated Quote.
 
+
+Coverage command continuation (unmerged V56): `CoverageAdministration` and owning
+narrow SQL functions implement immutable DRAFT/PUBLISHED, shared registry/coverage
+key collision denial, fresh owner/ACL, canonical references, CAS, exact retry before
+stale, non-overlapping/adjacent intervals, race and deferred fault rollback.
+Initial migration27-case run had24 Architecture PASS/3 PG errors due a PL/pgSQL
+CASE expression; parenthesized without dropping its validation. The BEFORE guard
+also reads configuration fields before generated columns are populated. Corrected
+fresh/owner/core3/3 PASS (`b98610b19ae64bb1b326ad751032df04`, source unchanged).
+Actual HTTPS Coverage create/publish/receipt/Origin/READ denial/precondition/replay,
+plus existing genuine Network browser2/2 PASS
+(`078ed7ed99d04129999ece857063784e`, source unchanged). The previous HTTPS attempt
+had24 Architecture PASS/one READ503 before Coverage. A test-only observer now
+records only finite admission code/source lines in private evidence; reproduction
+passed without changing production admission/locks, so503 cause remains unproven.
+Coverage admin/public readers, UI and full task acceptance are still pending.
+
 <a id="m1"></a>
 ### M1 — Booking & Station Acceptance (P0)
 

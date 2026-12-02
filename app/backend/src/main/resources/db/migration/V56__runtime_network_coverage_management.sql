@@ -393,7 +393,7 @@ CREATE FUNCTION dispatch.read_network_command(p_actor UUID,p_session UUID,p_auth
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$ DECLARE result JSONB;BEGIN
  PERFORM dispatch.require_network_command(p_actor,p_session,p_auth,p_realm,p_environment);
  result:=dispatch.network_command_result(p_actor,p_realm,p_key,TRUE);
- IF result IS NULL THEN RAISE EXCEPTION 'RESOURCE_NOT_FOUND';END IF;RETURN result;
+ RETURN result;
 END $$;
 
 -- Custody remains behind its owning read/lock predicate; no raw SELECT/LOCK grant
@@ -421,6 +421,7 @@ BEGIN
  digest:=sha256(convert_to(jsonb_build_array(p_actor,p_realm,p_environment,op,p_site,p_expected,p_config,p_reason)::TEXT,'UTF8'));
  SELECT * INTO old FROM dispatch.network_command_receipt WHERE actor_id=p_actor AND realm_id=p_realm AND operation_key=p_key;
  IF FOUND THEN IF old.payload_digest<>digest THEN RAISE EXCEPTION 'IDEMPOTENCY_CONFLICT';END IF;RETURN dispatch.network_command_result(p_actor,p_realm,p_key,TRUE);END IF;
+ IF merchant.network_coverage_key_used(p_actor,p_session,p_auth,p_realm,p_environment,p_key) THEN RAISE EXCEPTION 'IDEMPOTENCY_CONFLICT';END IF;
  PERFORM pg_advisory_xact_lock(730021,1);stamp:=clock_timestamp();
  expected_keys:=ARRAY['areaCode','capabilities','effectiveFrom','effectiveTo','latitude','locationText','longitude','name','operatingHours','state','timezone'];
  IF p_site IS NULL THEN expected_keys:=expected_keys||ARRAY['code','type'];END IF;
@@ -468,6 +469,7 @@ BEGIN
  op:=CASE WHEN p_link IS NULL THEN 'LINK_CREATE' ELSE 'LINK_VERSION' END;digest:=sha256(convert_to(jsonb_build_array(p_actor,p_realm,p_environment,op,p_link,p_expected,p_config,p_reason)::TEXT,'UTF8'));
  SELECT * INTO old FROM dispatch.network_command_receipt WHERE actor_id=p_actor AND realm_id=p_realm AND operation_key=p_key;
  IF FOUND THEN IF old.payload_digest<>digest THEN RAISE EXCEPTION 'IDEMPOTENCY_CONFLICT';END IF;RETURN dispatch.network_command_result(p_actor,p_realm,p_key,TRUE);END IF;
+ IF merchant.network_coverage_key_used(p_actor,p_session,p_auth,p_realm,p_environment,p_key) THEN RAISE EXCEPTION 'IDEMPOTENCY_CONFLICT';END IF;
  PERFORM pg_advisory_xact_lock(730021,1);stamp:=clock_timestamp();
  IF(SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(p_config) k) IS DISTINCT FROM ARRAY['areaCode','datasetVersion','dropOffCode','effectiveFrom','effectiveTo','fromSiteId','serviceCode','toSiteId']::TEXT[] THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
  IF EXISTS(SELECT 1 FROM jsonb_each(p_config) item WHERE item.key<>'effectiveTo' AND jsonb_typeof(item.value)<>'string') OR jsonb_typeof(p_config->'effectiveTo') NOT IN('string','null') THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
@@ -567,3 +569,181 @@ BEGIN
 END $$;
 DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='dispatch')); END $$;
 REVOKE CREATE ON SCHEMA dispatch FROM dispatch_network_writer;
+
+
+-- Merchant-owned versioned coverage. The existing bounded catalog owner receives
+-- only the new coverage relations/functions, never writes to the immutable pilot catalog.
+DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='identity')); END $$;
+GRANT USAGE ON SCHEMA identity TO merchant_coverage_reader;
+SET LOCAL ROLE identity_admin_writer;
+GRANT EXECUTE ON FUNCTION identity.network_actor_bound(UUID,UUID,BIGINT,UUID,TEXT) TO merchant_coverage_reader;
+DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='dispatch')); END $$;
+GRANT USAGE ON SCHEMA dispatch TO merchant_coverage_reader;
+GRANT CREATE ON SCHEMA dispatch TO dispatch_network_writer;
+SET LOCAL ROLE dispatch_network_writer;
+CREATE FUNCTION dispatch.network_command_key_used(p_actor UUID,p_session UUID,p_auth BIGINT,p_realm UUID,p_environment TEXT,p_key UUID) RETURNS BOOLEAN
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$ BEGIN
+ PERFORM dispatch.require_network_command(p_actor,p_session,p_auth,p_realm,p_environment);
+ RETURN EXISTS(SELECT 1 FROM dispatch.network_command_receipt WHERE actor_id=p_actor AND realm_id=p_realm AND operation_key=p_key);
+END $$;
+-- Owning port: exact directed canonical link and active endpoint capabilities at
+-- the requested effective instant. No foreign relation privileges are granted.
+CREATE FUNCTION dispatch.coverage_link_reference(p_config JSONB,p_environment TEXT,p_at TIMESTAMPTZ) RETURNS UUID
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$ DECLARE fact UUID;BEGIN
+ IF p_environment NOT IN('LOCAL','TEST') OR p_at IS NULL THEN RETURN NULL;END IF;
+ SELECT l.id INTO fact FROM dispatch.carrier_site_link l
+ JOIN dispatch.carrier_site_version o ON o.site_id=l.from_site_id
+ JOIN dispatch.carrier_site_version d ON d.site_id=l.to_site_id
+ WHERE l.link_id=(p_config->>'linkId')::UUID AND l.from_site_id=(p_config->>'originSiteId')::UUID AND l.to_site_id=(p_config->>'destinationSiteId')::UUID
+ AND l.dataset_version=p_config->>'datasetVersion' AND l.service_code=p_config->>'serviceCode' AND l.area_code=p_config->>'fromAreaCode'
+ AND l.effective_from<=p_at AND(l.effective_to IS NULL OR l.effective_to>p_at)
+ AND l.version=(SELECT max(x.version) FROM dispatch.carrier_site_link x WHERE x.link_id=l.link_id AND x.effective_from<=p_at)
+ AND o.environment=p_environment AND d.environment=p_environment AND o.state='ACTIVE' AND d.state='ACTIVE'
+ AND o.area_code=p_config->>'fromAreaCode' AND d.area_code=p_config->>'toAreaCode' AND 'SITE_READ'=ANY(o.capabilities) AND 'SITE_READ'=ANY(d.capabilities)
+ AND o.effective_from<=p_at AND(o.effective_to IS NULL OR o.effective_to>p_at) AND d.effective_from<=p_at AND(d.effective_to IS NULL OR d.effective_to>p_at)
+ AND o.version=(SELECT max(x.version) FROM dispatch.carrier_site_version x WHERE x.site_id=o.site_id AND x.effective_from<=p_at)
+ AND d.version=(SELECT max(x.version) FROM dispatch.carrier_site_version x WHERE x.site_id=d.site_id AND x.effective_from<=p_at);
+ RETURN fact;
+END $$;
+REVOKE ALL ON FUNCTION dispatch.network_command_key_used(UUID,UUID,BIGINT,UUID,TEXT,UUID),dispatch.coverage_link_reference(JSONB,TEXT,TIMESTAMPTZ) FROM PUBLIC,"${runtimeRole}";
+GRANT EXECUTE ON FUNCTION dispatch.network_command_key_used(UUID,UUID,BIGINT,UUID,TEXT,UUID),dispatch.coverage_link_reference(JSONB,TEXT,TIMESTAMPTZ) TO merchant_coverage_reader;
+DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='dispatch')); END $$;
+REVOKE CREATE ON SCHEMA dispatch FROM dispatch_network_writer;
+
+DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='merchant')); END $$;
+GRANT CREATE ON SCHEMA merchant TO merchant_coverage_reader;
+CREATE TABLE merchant.network_coverage_version(
+ id UUID PRIMARY KEY,coverage_id UUID NOT NULL,version BIGINT NOT NULL,previous_version BIGINT,
+ state TEXT NOT NULL CHECK((version=1 AND state='DRAFT' AND previous_version IS NULL) OR(version=2 AND state='PUBLISHED' AND previous_version=1)),
+ configuration JSONB NOT NULL CHECK(jsonb_typeof(configuration)='object' AND octet_length(configuration::TEXT)<=32768),
+ dataset_version TEXT GENERATED ALWAYS AS(configuration->>'datasetVersion') STORED NOT NULL,
+ service_code TEXT GENERATED ALWAYS AS(configuration->>'serviceCode') STORED NOT NULL,
+ from_area_code TEXT GENERATED ALWAYS AS(configuration->>'fromAreaCode') STORED NOT NULL,
+ to_area_code TEXT GENERATED ALWAYS AS(configuration->>'toAreaCode') STORED NOT NULL,
+ origin_site_id UUID GENERATED ALWAYS AS((configuration->>'originSiteId')::UUID) STORED NOT NULL REFERENCES dispatch.carrier_site(id),
+ destination_site_id UUID GENERATED ALWAYS AS((configuration->>'destinationSiteId')::UUID) STORED NOT NULL REFERENCES dispatch.carrier_site(id),
+ link_id UUID GENERATED ALWAYS AS((configuration->>'linkId')::UUID) STORED NOT NULL,
+ link_fact_id UUID NOT NULL REFERENCES dispatch.carrier_site_link(id),effective_from TIMESTAMPTZ NOT NULL,effective_to TIMESTAMPTZ CHECK(effective_to>effective_from),
+ environment TEXT NOT NULL CHECK(environment IN('LOCAL','TEST')),recorded_at TIMESTAMPTZ NOT NULL,
+ UNIQUE(coverage_id,version),FOREIGN KEY(coverage_id,previous_version) REFERENCES merchant.network_coverage_version(coverage_id,version),
+ FOREIGN KEY(dataset_version,from_area_code,to_area_code,service_code) REFERENCES merchant.pilot_route(dataset_version,origin_code,destination_code,service_code),
+ CHECK(origin_site_id<>destination_site_id AND from_area_code<>to_area_code),
+ CHECK((configuration->>'effectiveFrom')::TIMESTAMPTZ=effective_from AND (configuration->>'effectiveTo')::TIMESTAMPTZ IS NOT DISTINCT FROM effective_to));
+CREATE INDEX network_coverage_route_effective ON merchant.network_coverage_version(service_code,from_area_code,to_area_code,effective_from) WHERE state='PUBLISHED';
+CREATE TABLE merchant.network_coverage_audit(
+ id UUID PRIMARY KEY,actor_id UUID NOT NULL REFERENCES identity.user_account(id),realm_id UUID NOT NULL REFERENCES identity.realm(id),
+ operation_key UUID NOT NULL,operation TEXT NOT NULL CHECK(operation IN('COVERAGE_CREATE','COVERAGE_PUBLISH')),target_id UUID NOT NULL,
+ result_version BIGINT NOT NULL CHECK(result_version IN(1,2)),reason TEXT NOT NULL CHECK(length(reason) BETWEEN 1 AND 500 AND reason=btrim(reason) AND reason!~'[[:cntrl:]]'),recorded_at TIMESTAMPTZ NOT NULL,
+ UNIQUE(id,actor_id,realm_id,operation_key));
+CREATE TABLE merchant.network_coverage_receipt(
+ actor_id UUID NOT NULL,realm_id UUID NOT NULL,operation_key UUID NOT NULL,session_id UUID NOT NULL,actor_auth_version BIGINT NOT NULL CHECK(actor_auth_version>0),
+ environment TEXT NOT NULL CHECK(environment IN('LOCAL','TEST')),operation TEXT NOT NULL CHECK(operation IN('COVERAGE_CREATE','COVERAGE_PUBLISH')),target_id UUID NOT NULL,
+ fact_id UUID NOT NULL REFERENCES merchant.network_coverage_version(id) DEFERRABLE INITIALLY DEFERRED,payload_digest BYTEA NOT NULL CHECK(octet_length(payload_digest)=32),result_version BIGINT NOT NULL CHECK(result_version IN(1,2)),
+ audit_id UUID NOT NULL UNIQUE,created_at TIMESTAMPTZ NOT NULL,PRIMARY KEY(actor_id,realm_id,operation_key),
+ FOREIGN KEY(audit_id,actor_id,realm_id,operation_key) REFERENCES merchant.network_coverage_audit(id,actor_id,realm_id,operation_key));
+REVOKE ALL ON merchant.network_coverage_version,merchant.network_coverage_audit,merchant.network_coverage_receipt FROM PUBLIC,"${runtimeRole}";
+ALTER TABLE merchant.network_coverage_version OWNER TO merchant_coverage_reader;
+ALTER TABLE merchant.network_coverage_audit OWNER TO merchant_coverage_reader;
+ALTER TABLE merchant.network_coverage_receipt OWNER TO merchant_coverage_reader;
+SET LOCAL ROLE merchant_coverage_reader;
+CREATE FUNCTION merchant.require_network_coverage_actor(p_actor UUID,p_session UUID,p_auth BIGINT,p_realm UUID,p_environment TEXT) RETURNS VOID
+LANGUAGE plpgsql SET search_path=pg_catalog AS $$ BEGIN
+ PERFORM pg_advisory_xact_lock(5279420865908921433);
+ IF current_user<>'merchant_coverage_reader' OR NOT coalesce(identity.network_actor_bound(p_actor,p_session,p_auth,p_realm,p_environment),FALSE) THEN RAISE EXCEPTION 'AUTHORITY_REQUIRED' USING ERRCODE='42501';END IF;
+END $$;
+CREATE FUNCTION merchant.network_coverage_key_used(p_actor UUID,p_session UUID,p_auth BIGINT,p_realm UUID,p_environment TEXT,p_key UUID) RETURNS BOOLEAN
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$ BEGIN
+ PERFORM merchant.require_network_coverage_actor(p_actor,p_session,p_auth,p_realm,p_environment);
+ RETURN EXISTS(SELECT 1 FROM merchant.network_coverage_receipt WHERE actor_id=p_actor AND realm_id=p_realm AND operation_key=p_key);
+END $$;
+CREATE FUNCTION merchant.network_coverage_result(p_actor UUID,p_realm UUID,p_key UUID,p_replayed BOOLEAN) RETURNS JSONB
+LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
+ SELECT jsonb_build_object('operationId',operation_key,'targetId',target_id,'operation',operation,'committedVersion',result_version,'outcome','COMMITTED','replayed',p_replayed)
+ FROM merchant.network_coverage_receipt WHERE actor_id=p_actor AND realm_id=p_realm AND operation_key=p_key
+$$;
+CREATE FUNCTION merchant.read_network_coverage_command(p_actor UUID,p_session UUID,p_auth BIGINT,p_realm UUID,p_environment TEXT,p_key UUID) RETURNS JSONB
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$ BEGIN
+ PERFORM merchant.require_network_coverage_actor(p_actor,p_session,p_auth,p_realm,p_environment);
+ RETURN merchant.network_coverage_result(p_actor,p_realm,p_key,TRUE);
+END $$;
+CREATE FUNCTION merchant.guard_network_coverage_immutable() RETURNS TRIGGER LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+DECLARE previous merchant.network_coverage_version;BEGIN
+ IF current_user<>'merchant_coverage_reader' OR TG_OP<>'INSERT' THEN RAISE EXCEPTION 'COVERAGE_EVIDENCE_IMMUTABLE' USING ERRCODE='42501';END IF;
+ IF TG_TABLE_NAME='network_coverage_version' THEN
+  PERFORM pg_advisory_xact_lock(730021,1);
+  SELECT * INTO previous FROM merchant.network_coverage_version WHERE coverage_id=NEW.coverage_id ORDER BY version DESC LIMIT 1;
+  IF NEW.version<>coalesce(previous.version,0)+1 OR NEW.effective_from<transaction_timestamp()
+    OR(previous.id IS NOT NULL AND(NEW.configuration<>previous.configuration OR NEW.environment<>previous.environment)) THEN RAISE EXCEPTION 'STATE_CONFLICT' USING ERRCODE='23514';END IF;
+  IF NEW.state='PUBLISHED' AND EXISTS(SELECT 1 FROM merchant.network_coverage_version v WHERE v.state='PUBLISHED'
+    AND(v.service_code,v.from_area_code,v.to_area_code)=(NEW.configuration->>'serviceCode',NEW.configuration->>'fromAreaCode',NEW.configuration->>'toAreaCode')
+    AND tstzrange(v.effective_from,v.effective_to,'[)')&&tstzrange(NEW.effective_from,NEW.effective_to,'[)')) THEN RAISE EXCEPTION 'STATE_CONFLICT';END IF;
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER network_coverage_version_immutable BEFORE INSERT OR UPDATE OR DELETE ON merchant.network_coverage_version FOR EACH ROW EXECUTE FUNCTION merchant.guard_network_coverage_immutable();
+CREATE TRIGGER network_coverage_audit_immutable BEFORE INSERT OR UPDATE OR DELETE ON merchant.network_coverage_audit FOR EACH ROW EXECUTE FUNCTION merchant.guard_network_coverage_immutable();
+CREATE TRIGGER network_coverage_receipt_immutable BEFORE INSERT OR UPDATE OR DELETE ON merchant.network_coverage_receipt FOR EACH ROW EXECUTE FUNCTION merchant.guard_network_coverage_immutable();
+CREATE FUNCTION merchant.check_network_coverage_evidence() RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE receipt merchant.network_coverage_receipt;audit merchant.network_coverage_audit;fact merchant.network_coverage_version;BEGIN
+ IF TG_TABLE_NAME='network_coverage_version' THEN SELECT * INTO receipt FROM merchant.network_coverage_receipt WHERE fact_id=NEW.id;
+ ELSIF TG_TABLE_NAME='network_coverage_audit' THEN SELECT * INTO receipt FROM merchant.network_coverage_receipt WHERE audit_id=NEW.id;
+ ELSE receipt:=NEW;END IF;
+ SELECT * INTO audit FROM merchant.network_coverage_audit WHERE id=receipt.audit_id;
+ SELECT * INTO fact FROM merchant.network_coverage_version WHERE id=receipt.fact_id;
+ IF receipt.operation_key IS NULL OR audit.id IS NULL OR fact.id IS NULL
+  OR ROW(audit.actor_id,audit.realm_id,audit.operation_key,audit.operation,audit.target_id,audit.result_version)
+    IS DISTINCT FROM ROW(receipt.actor_id,receipt.realm_id,receipt.operation_key,receipt.operation,receipt.target_id,receipt.result_version)
+  OR ROW(fact.coverage_id,fact.version,fact.environment) IS DISTINCT FROM ROW(receipt.target_id,receipt.result_version,receipt.environment)
+  OR receipt.operation<>(CASE WHEN fact.version=1 THEN 'COVERAGE_CREATE' ELSE 'COVERAGE_PUBLISH' END)
+  OR NOT EXISTS(SELECT 1 FROM merchant.network_coverage_version WHERE id=fact.id AND xmin::TEXT=pg_current_xact_id()::TEXT)
+  OR NOT EXISTS(SELECT 1 FROM merchant.network_coverage_audit WHERE id=audit.id AND xmin::TEXT=pg_current_xact_id()::TEXT)
+  OR NOT EXISTS(SELECT 1 FROM merchant.network_coverage_receipt WHERE actor_id=receipt.actor_id AND realm_id=receipt.realm_id AND operation_key=receipt.operation_key AND xmin::TEXT=pg_current_xact_id()::TEXT)
+  OR NOT coalesce(identity.network_actor_bound(receipt.actor_id,receipt.session_id,receipt.actor_auth_version,receipt.realm_id,receipt.environment),FALSE)
+  THEN RAISE EXCEPTION 'COVERAGE_COMPLETE_EVIDENCE_REQUIRED' USING ERRCODE='23514';END IF;
+ RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER network_coverage_version_complete AFTER INSERT ON merchant.network_coverage_version DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION merchant.check_network_coverage_evidence();
+CREATE CONSTRAINT TRIGGER network_coverage_audit_complete AFTER INSERT ON merchant.network_coverage_audit DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION merchant.check_network_coverage_evidence();
+CREATE CONSTRAINT TRIGGER network_coverage_receipt_complete AFTER INSERT ON merchant.network_coverage_receipt DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION merchant.check_network_coverage_evidence();
+CREATE FUNCTION merchant.manage_network_coverage(p_actor UUID,p_session UUID,p_auth BIGINT,p_realm UUID,p_environment TEXT,p_key UUID,p_coverage UUID,p_expected BIGINT,p_config JSONB,p_reason TEXT) RETURNS JSONB
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE old merchant.network_coverage_receipt;previous merchant.network_coverage_version;config JSONB;digest BYTEA;op TEXT;target UUID;revision BIGINT;fact UUID:=gen_random_uuid();audit UUID:=gen_random_uuid();link_fact UUID;starts TIMESTAMPTZ;finishes TIMESTAMPTZ;stamp TIMESTAMPTZ;BEGIN
+ PERFORM merchant.require_network_coverage_actor(p_actor,p_session,p_auth,p_realm,p_environment);
+ IF p_key IS NULL OR p_key='00000000-0000-0000-0000-000000000000' OR p_expected IS NULL OR(p_coverage IS NULL AND(p_expected<>0 OR p_config IS NULL))
+  OR(p_coverage IS NOT NULL AND(p_expected<1 OR p_config IS NOT NULL)) OR p_reason IS NULL OR length(p_reason) NOT BETWEEN 1 AND 500 OR p_reason<>btrim(p_reason) OR p_reason~'[[:cntrl:]]' THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
+ op:=CASE WHEN p_coverage IS NULL THEN 'COVERAGE_CREATE' ELSE 'COVERAGE_PUBLISH' END;
+ digest:=sha256(convert_to(jsonb_build_array(p_actor,p_realm,p_environment,op,p_coverage,p_expected,p_config,p_reason)::TEXT,'UTF8'));
+ SELECT * INTO old FROM merchant.network_coverage_receipt WHERE actor_id=p_actor AND realm_id=p_realm AND operation_key=p_key;
+ IF FOUND THEN IF old.payload_digest<>digest THEN RAISE EXCEPTION 'IDEMPOTENCY_CONFLICT';END IF;RETURN merchant.network_coverage_result(p_actor,p_realm,p_key,TRUE);END IF;
+ IF dispatch.network_command_key_used(p_actor,p_session,p_auth,p_realm,p_environment,p_key) THEN RAISE EXCEPTION 'IDEMPOTENCY_CONFLICT';END IF;
+ PERFORM pg_advisory_xact_lock(730021,1);stamp:=clock_timestamp();target:=p_coverage;
+ IF target IS NULL THEN target:=gen_random_uuid();revision:=1;config:=p_config;
+ ELSE
+  SELECT * INTO previous FROM merchant.network_coverage_version WHERE coverage_id=target ORDER BY version DESC LIMIT 1;
+  IF NOT FOUND THEN RAISE EXCEPTION 'RESOURCE_NOT_FOUND';END IF;
+  IF previous.version<>p_expected THEN RAISE EXCEPTION 'PRECONDITION_STALE';END IF;
+  IF previous.state<>'DRAFT' OR previous.environment<>p_environment THEN RAISE EXCEPTION 'STATE_CONFLICT';END IF;
+  revision:=2;config:=previous.configuration;
+ END IF;
+ IF jsonb_typeof(config)<>'object' OR octet_length(config::TEXT)>32768
+  OR(SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(config) k) IS DISTINCT FROM ARRAY['datasetVersion','destinationSiteId','effectiveFrom','effectiveTo','fromAreaCode','linkId','originSiteId','serviceCode','toAreaCode']::TEXT[]
+  OR EXISTS(SELECT 1 FROM jsonb_each(config) e WHERE e.key<>'effectiveTo' AND jsonb_typeof(e.value)<>'string')
+  OR jsonb_typeof(config->'effectiveTo') NOT IN('string','null') THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
+ starts:=(config->>'effectiveFrom')::TIMESTAMPTZ;finishes:=(config->>'effectiveTo')::TIMESTAMPTZ;
+ IF starts IS NULL OR starts<transaction_timestamp() OR(finishes IS NOT NULL AND finishes<=starts)
+  OR NOT EXISTS(SELECT 1 FROM merchant.pilot_route r JOIN merchant.pilot_coverage_dataset d ON d.version=r.dataset_version
+   WHERE r.dataset_version=config->>'datasetVersion' AND r.service_code=config->>'serviceCode' AND r.origin_code=config->>'fromAreaCode' AND r.destination_code=config->>'toAreaCode'
+    AND d.provenance='SIMULATION' AND d.effective_from<=starts AND(d.effective_to IS NULL OR d.effective_to>starts)) THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
+ link_fact:=dispatch.coverage_link_reference(config,p_environment,starts);
+ IF link_fact IS NULL THEN RAISE EXCEPTION 'STATE_CONFLICT';END IF;
+ INSERT INTO merchant.network_coverage_audit VALUES(audit,p_actor,p_realm,p_key,op,target,revision,p_reason,stamp);
+ INSERT INTO merchant.network_coverage_receipt VALUES(p_actor,p_realm,p_key,p_session,p_auth,p_environment,op,target,fact,digest,revision,audit,stamp);
+ INSERT INTO merchant.network_coverage_version(id,coverage_id,version,previous_version,state,configuration,link_fact_id,effective_from,effective_to,environment,recorded_at)
+ VALUES(fact,target,revision,CASE WHEN revision=2 THEN 1 ELSE NULL END,CASE WHEN revision=1 THEN 'DRAFT' ELSE 'PUBLISHED' END,config,link_fact,starts,finishes,p_environment,stamp);
+ RETURN merchant.network_coverage_result(p_actor,p_realm,p_key,FALSE);
+END $$;
+REVOKE ALL ON FUNCTION merchant.require_network_coverage_actor(UUID,UUID,BIGINT,UUID,TEXT),merchant.network_coverage_key_used(UUID,UUID,BIGINT,UUID,TEXT,UUID),merchant.network_coverage_result(UUID,UUID,UUID,BOOLEAN),merchant.read_network_coverage_command(UUID,UUID,BIGINT,UUID,TEXT,UUID),merchant.guard_network_coverage_immutable(),merchant.check_network_coverage_evidence(),merchant.manage_network_coverage(UUID,UUID,BIGINT,UUID,TEXT,UUID,UUID,BIGINT,JSONB,TEXT) FROM PUBLIC,"${runtimeRole}";
+GRANT EXECUTE ON FUNCTION merchant.network_coverage_key_used(UUID,UUID,BIGINT,UUID,TEXT,UUID) TO dispatch_network_writer;
+GRANT EXECUTE ON FUNCTION merchant.read_network_coverage_command(UUID,UUID,BIGINT,UUID,TEXT,UUID),merchant.manage_network_coverage(UUID,UUID,BIGINT,UUID,TEXT,UUID,UUID,BIGINT,JSONB,TEXT) TO "${runtimeRole}";
+DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='merchant')); END $$;
+REVOKE CREATE ON SCHEMA merchant FROM merchant_coverage_reader;

@@ -376,3 +376,20 @@ to V55 after integrated V53. Hoang releases unused V54 and renames its unmerged
 Network candidate to V56, allowing Pricing to integrate first with out-of-order=false.
 No integrated V1–V53 or Nam V55 bytes change; prior V54 candidate evidence remains
 historical. The new filename and fresh/upgrade inventory require affected checks.
+
+
+Coverage command binding (unmerged V56 continuation): Merchant's bounded existing
+`merchant_coverage_reader` owns only three new version/audit/receipt relations and
+fixed functions, retaining immutable pilot catalog SELECT only. No new role,
+private foreign SELECT/DML, runtime owner membership or production provider is
+introduced. Dispatch exposes fixed key-usage and compatible-link reference ports;
+shared Identity population then registry locks serialize cross-owner keys. A key
+cannot create both registry and coverage effects. Receipt lookup remains one
+current WRITE callback; a missing registry receipt is a Java404 without aborting
+the physical SQL transaction before the Merchant lookup. DRAFT1/PUBLISHED2 are
+append-only, canonical route/site/link FKs and effective intervals are enforced,
+publish rechecks references and rejects overlap. Same-key exact replay precedes
+stale checks. Deferred constraints require matching current-actor audit/receipt/
+fact in the same XID. Runtime gets EXECUTE only, not raw coverage table access.
+POST create201 and publish200 are in the Network OpenAPI; public/admin coverage
+read models and UI remain a separate pending part of the same accepted task.

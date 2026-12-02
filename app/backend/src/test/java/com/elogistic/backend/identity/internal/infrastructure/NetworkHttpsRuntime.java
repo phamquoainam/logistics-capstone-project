@@ -27,11 +27,23 @@ import static org.junit.jupiter.api.Assertions.*;
 final class NetworkHttpsRuntime {
     private static final JsonMapper JSON=JsonMapper.builder().build();
     @TestConfiguration(proxyBeanMethods=false) @EnableAutoConfiguration
-    @Import({WorkforceHttpsRuntime.Host.class,com.elogistic.backend.dispatch.internal.infrastructure.JdbcCarrierNetworkCommands.class,com.elogistic.backend.dispatch.internal.infrastructure.JdbcCarrierNetworkReads.class,com.elogistic.backend.workflow.internal.web.CarrierNetworkWriteHttp.class,com.elogistic.backend.workflow.internal.web.CarrierNetworkHttp.class,
+    @Import({WorkforceHttpsRuntime.Host.class,com.elogistic.backend.dispatch.internal.infrastructure.JdbcCarrierNetworkCommands.class,com.elogistic.backend.dispatch.internal.infrastructure.JdbcCarrierNetworkReads.class,com.elogistic.backend.workflow.internal.web.CarrierNetworkWriteHttp.class,com.elogistic.backend.workflow.internal.web.CarrierNetworkHttp.class,com.elogistic.backend.merchant.internal.infrastructure.JdbcCoverageAdministration.class,com.elogistic.backend.workflow.internal.web.NetworkCoverageWriteHttp.class,
         com.elogistic.backend.workflow.internal.web.AdminDashboardHttp.class,com.elogistic.backend.notifications.internal.AdminDashboardConfiguration.class,
         com.elogistic.backend.orders.internal.infrastructure.JdbcAdminShipmentFacts.class,com.elogistic.backend.orders.internal.infrastructure.JdbcAdminOversightReads.class,
         com.elogistic.backend.finance.internal.infrastructure.JdbcAdminObligationFacts.class,com.elogistic.backend.merchant.internal.infrastructure.AdminApplicationSource.class,
         com.elogistic.backend.dispatch.internal.infrastructure.AdminNetworkSource.class}) static class Host{
+        @Bean static org.springframework.beans.factory.config.BeanPostProcessor safeAdmissionDiagnostics(){return new org.springframework.beans.factory.config.BeanPostProcessor(){public Object postProcessAfterInitialization(Object bean,String name){
+            if(!(bean instanceof com.elogistic.backend.identity.api.admin.AdminAdmission))return bean;
+            return java.lang.reflect.Proxy.newProxyInstance(bean.getClass().getClassLoader(),new Class<?>[]{com.elogistic.backend.identity.api.admin.AdminAdmission.class},(proxy,method,args)->{
+                try{return method.invoke(bean,args);}catch(java.lang.reflect.InvocationTargetException wrapped){Throwable error=wrapped.getCause();
+                    if(error instanceof com.elogistic.backend.identity.api.admin.AdminFailure failure&&"SERVICE_UNAVAILABLE".equals(failure.code()))try{
+                        var frames=Arrays.stream(error.getStackTrace()).filter(frame->frame.getClassName().endsWith("JdbcAdminAdmission")).map(frame->frame.getClassName()+":"+frame.getLineNumber()).toList();
+                        Files.writeString(Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")).resolve("network-admission-safe.txt"),"SERVICE_UNAVAILABLE "+String.join(",",frames)+"\n",java.nio.charset.StandardCharsets.UTF_8,StandardOpenOption.CREATE,StandardOpenOption.APPEND);
+                    }catch(java.io.IOException diagnosticUnavailable){/* No alteration of the original failure. */}
+                    throw error;
+                }
+            });
+        }};}
         @Bean WebMvcConfigurer assets(){return new WebMvcConfigurer(){public void addViewControllers(ViewControllerRegistry routes){for(String path:List.of("/admin","/admin/login","/admin/network"))routes.addViewController(path).setViewName("forward:/index.html");}};}
     }
     static void run(DataSource source,AdminOnboardingPostgresFixture fixture,String password,UUID writerId,UUID readerId,UUID otherId)throws Exception{
@@ -48,7 +60,7 @@ final class NetworkHttpsRuntime {
         properties.put("customer.security.issuer","https://staff.example.invalid");properties.put("customer.security.audience","customer-browser");properties.put("customer.security.current-kid","staff-test");properties.put("customer.security.jwk-set",PricingHttpsRuntime.jwk(staff,"staff-test"));properties.put("customer.security.origin",origin);properties.put("customer.security.limiter-hmac",Base64.getEncoder().encodeToString(Base64.getUrlDecoder().decode(PostgresTestcontainersSupport.password())));properties.putAll(fixture.runtimeSettings());
         properties.put("identity.admin-dashboard.enabled",true);properties.put("identity.admin-dashboard.environment","TEST");properties.put("customer.rollout","SANDBOX");properties.put("identity.workforce-management.enabled",true);
         for(String purpose:List.of("staff","operations","courier-native")){properties.put("identity."+purpose+".enabled",true);properties.put("identity."+purpose+".environment","TEST");}
-        properties.put("identity.workforce-management.enabled",false);properties.put("dispatch.network-write.enabled",true);
+        properties.put("identity.workforce-management.enabled",false);properties.put("dispatch.network-write.enabled",true);properties.put("merchant.network-coverage-write.enabled",true);
         try(var inbox=new CustomerSmtpTestInbox(1,false,false,250,null,120000)){
             properties.put("customer.smtp.mode","TEST_LOOPBACK");properties.put("customer.smtp.host","127.0.0.1");properties.put("customer.smtp.port",inbox.port());properties.put("customer.smtp.sender","network-sender@example.invalid");properties.put("customer.smtp.approved-sender-domains","example.invalid");
             var env=new StandardServletEnvironment();env.getPropertySources().remove("systemEnvironment");env.getPropertySources().addFirst(new MapPropertySource("owned-network-https",properties));env.setActiveProfiles("identity","postgres","customer");
@@ -83,6 +95,15 @@ final class NetworkHttpsRuntime {
                 var detail=reader.call("GET","/api/v1/admin/carrier-links/"+linkId,null,readAccess,false,Map.of());assertEquals(200,detail.statusCode());assertEquals("\"v1\"",detail.headers().firstValue("ETag").orElse(""));assertEquals(id,JSON.readTree(detail.body()).get("configuration").get("fromSiteId").asString());
                 assertEquals(200,reader.call("GET","/api/v1/admin/carrier-links/"+linkId+"/versions",null,readAccess,false,Map.of()).statusCode());
                 assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.carrier_site_version WHERE site_id=?",Integer.class,UUID.fromString(id)));assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM dispatch.carrier_site_link WHERE link_id=?",Integer.class,UUID.fromString(linkId)));
+                var coverage=Map.of("datasetVersion","ARGO-SIM-COVERAGE-1","serviceCode","ROAD_STANDARD","fromAreaCode","SIM-A1","toAreaCode","SIM-B1","originSiteId",id,"destinationSiteId",hubId,"linkId",linkId,"effectiveFrom",starts.plusSeconds(90).toString(),"reason","Owned HTTPS coverage draft");String coverageKey=UUID.randomUUID().toString();
+                assertEquals(403,reader.call("POST","/api/v1/admin/network-coverage","{bad",readAccess,true,Map.of("Idempotency-Key",coverageKey)).statusCode());
+                assertEquals(401,writer.call("POST","/api/v1/admin/network-coverage",coverage,access,false,Map.of("Idempotency-Key",coverageKey)).statusCode());
+                var drafted=writer.call("POST","/api/v1/admin/network-coverage",coverage,access,true,Map.of("Idempotency-Key",coverageKey));assertEquals(201,drafted.statusCode());String coverageId=JSON.readTree(drafted.body()).get("targetId").asString();
+                var found=writer.call("GET","/api/v1/admin/carrier-commands/"+coverageKey,null,access,false,Map.of());assertEquals(200,found.statusCode());assertEquals("COVERAGE_CREATE",JSON.readTree(found.body()).get("operation").asString());
+                String publishKey=UUID.randomUUID().toString();assertEquals(428,writer.call("POST","/api/v1/admin/network-coverage/"+coverageId+"/publish","{bad",access,true,Map.of("Idempotency-Key",publishKey)).statusCode());
+                assertEquals(412,writer.call("POST","/api/v1/admin/network-coverage/"+coverageId+"/publish",Map.of("reason","Owned HTTPS publish"),access,true,Map.of("Idempotency-Key",publishKey,"If-Match","\"v9\"")).statusCode());
+                var published=writer.call("POST","/api/v1/admin/network-coverage/"+coverageId+"/publish",Map.of("reason","Owned HTTPS publish"),access,true,Map.of("Idempotency-Key",publishKey,"If-Match","\"v1\""));assertEquals(200,published.statusCode());assertEquals("\"v2\"",published.headers().firstValue("ETag").orElse(""));
+                assertEquals(200,writer.call("POST","/api/v1/admin/network-coverage/"+coverageId+"/publish",Map.of("reason","Owned HTTPS publish"),access,true,Map.of("Idempotency-Key",publishKey,"If-Match","\"v1\"")).statusCode());
                 assertEquals(204,writer.call("POST","/api/v1/auth/logout",null,null,true,Map.of("X-CSRF-Token",writer.csrf())).statusCode());assertEquals(401,writer.call("POST","/api/v1/admin/carrier-sites",input,access,true,headers).statusCode());
                 browser(web,dir,origin,cert,jdbc,password,writerId,readerId,id);
 
