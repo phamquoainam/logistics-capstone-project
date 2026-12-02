@@ -24,6 +24,28 @@ def docker_path():
     raise RuntimeError('DOCKER_CLI_REQUIRED')
 
 
+def verify_response_headers(run):
+    # Exercise the real TLS proxy on static, successful API and denied API replies.
+    # Strict private consumers reject combined duplicate security header values.
+    cases = [('/register', 200), ('/api/v1/public-media/hero-network.svg', 200),
+             ('/api/v1/customer-auth/me', 401)]
+    expected = {'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
+                'referrer-policy': 'no-referrer'}
+    for path, status in cases:
+        raw = run(['exec', '-T', 'web', 'curl', '--silent', '--show-error',
+                   '--cacert', '/run/web/ca.crt', '--dump-header', '-', '--output',
+                   '/dev/null', 'https://localhost:8443' + path])
+        lines = raw.splitlines()
+        if not lines or int(lines[0].split()[1]) != status:
+            return False
+        for name, value in expected.items():
+            values = [line.split(':', 1)[1].strip() for line in lines[1:]
+                      if ':' in line and line.split(':', 1)[0].lower() == name]
+            if values != [value]:
+                return False
+    return True
+
+
 def main(project):
     if not project or not all(c.islower() or c.isdigit() or c in '-_' for c in project):
         raise RuntimeError('EXACT_COMPOSE_PROJECT_REQUIRED')
@@ -79,8 +101,9 @@ COMMIT;
     facts['deploymentId'] = meta['deploymentId']
     facts['noAutomaticAccounts'] = facts['accounts'] == 0 and facts['applicationGrants'] == 0 and facts['realmState'] == 'INACTIVE'
     facts['healthPass'] = all(any(s['service'] == name and s['health'] == 'healthy' for s in facts['services']) for name in ['postgres', 'backend', 'web', 'mail', 'scanner'])
-    passed = (int(facts['postgresVersion']) >= 180000 and int(facts['postgresVersion']) < 190000
-              and facts['migrationCount'] == len(expected) == 52 and facts['migrationFailureCount'] == 0
+    facts['responseHeadersPass'] = verify_response_headers(run)
+    passed = (facts['responseHeadersPass'] and int(facts['postgresVersion']) >= 180000 and int(facts['postgresVersion']) < 190000
+              and facts['migrationCount'] == len(expected) == 53 and facts['migrationFailureCount'] == 0
               and facts['scriptsMatchSource'] and facts['loginOwnedDomainTables'] == 0 and facts['operatorBoundary']
               and not facts['runtimeControlSystem'] and not facts['operatorControlSystem'] and facts['operatorPrivateRelationAccess'] == 0
               and facts['adminEnvironmentBound'] and facts['staffEnvironmentBound']

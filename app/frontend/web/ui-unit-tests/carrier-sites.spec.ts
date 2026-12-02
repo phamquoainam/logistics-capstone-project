@@ -13,9 +13,9 @@ const site = {
   provenance: 'SIMULATION', outgoing: [],
 };
 
-async function fixture(context: BrowserContext, options: { denied?: boolean; unavailableDetail?: boolean; foreignDetail?: boolean; unavailableList?: boolean } = {}) {
+async function fixture(context: BrowserContext, options: { denied?: boolean; unavailableDetail?: boolean; foreignDetail?: boolean; unavailableList?: boolean; unavailableContext?: boolean } = {}) {
   const calls: { method: string; path: string; search: string }[] = [];
-  let detailReads = 0, filteredReads = 0;
+  let detailReads = 0, filteredReads = 0, contextReads = 0;
   await context.route(origin + '/**', async route => {
     const request = route.request(), url = new URL(request.url());
     if (!url.pathname.startsWith('/api/')) return route.fulfill({ response: await context.request.get('http://127.0.0.1:5181' + url.pathname) });
@@ -24,7 +24,7 @@ async function fixture(context: BrowserContext, options: { denied?: boolean; una
     if (url.pathname === '/api/v1/auth/csrf') return reply({ csrfToken: 'synthetic-carrier-sites-csrf' });
     if (url.pathname === '/api/v1/auth/refresh') return reply({ accessToken: 'a'.repeat(128), tokenType: 'Bearer', expiresIn: 900, sessionExpiresAt: new Date(Date.now() + 28800000).toISOString(), user: adminUser });
     if (url.pathname === '/api/v1/auth/me') return reply(adminUser);
-    if (url.pathname === '/api/v1/admin/dashboard/context') return reply(adminContext());
+    if (url.pathname === '/api/v1/admin/dashboard/context') { if (options.unavailableContext && ++contextReads === 1) return reply({ code: 'SERVICE_UNAVAILABLE' }, 503);return reply(adminContext()); }
     if (url.pathname === base) {
       if (url.searchParams.has('type') && options.unavailableList && ++filteredReads === 1) return reply({ code: 'SERVICE_UNAVAILABLE' }, 503);
       return reply({ items: [site], total: 1, page: Number(url.searchParams.get('page')), size: 20 });
@@ -108,4 +108,12 @@ test('a late Carrier detail cannot replace data after applying a different list 
   release();
   await expect(page.getByRole('table')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Chi tiết điểm Carrier' })).toHaveCount(0);
+});
+
+
+test('Network screen can explicitly recover a transient current-permission read failure', async ({ page, context }) => {
+  const calls = await fixture(context, { unavailableContext: true });await page.goto(origin + '/admin/network');
+  await expect(page.getByRole('heading', { name: 'Chưa tải được dữ liệu điều hành', exact: true })).toBeVisible();await expect(page.getByRole('table')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Thử lại quyền truy cập', exact: true }).click();await expect(page.getByRole('heading', { name: 'Danh mục Station & Hub', exact: true })).toBeVisible();
+  expect(calls.filter(call => call.path === '/api/v1/admin/dashboard/context')).toHaveLength(2);expect(calls.filter(call => call.path.startsWith(base)).every(call => call.method === 'GET')).toBe(true);
 });
