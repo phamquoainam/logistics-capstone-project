@@ -841,7 +841,7 @@ PRICING_PUBLICATION_PG_REQUIRED = ['r28RealHttpsInvitationSessionAndScopedCallba
 REQUIRED[IDENTITY_GRANTS][0:0] = PRICING_PUBLICATION_PG_REQUIRED
 
 REQUIRED[BASE + 'identity.internal.ProductionCourierConfigurationTests'] = ['nativeCourierDefaultsOffAndRequiresEveryLocalTestGate']
-COURIER_NATIVE_PG_REQUIRED = ['courierNativeFreshUpgradeAndPurposeAcl', 'courierNativeRealHttpsSessionLifecycle', 'courierNativeSmtpActivationJsonSessionsAndReplay', 'courierNativeContextLifetimeActivityRollbackAndExpiry', 'courierNativeRecoveryGenericPurposeAndRollback', 'courierNativeRecoveryExpiryAndProofIsolation']
+COURIER_NATIVE_PG_REQUIRED = ['courierNativeFreshUpgradeAndPurposeAcl', 'courierNativeRecoveryGenericPurposeAndRollback', 'courierNativeRecoveryExpiryAndProofIsolation', 'courierNativeRealHttpsSessionLifecycle', 'courierNativeSmtpActivationJsonSessionsAndReplay', 'courierNativeContextLifetimeActivityRollbackAndExpiry']
 REQUIRED[IDENTITY_GRANTS][0:0] = COURIER_NATIVE_PG_REQUIRED
 
 

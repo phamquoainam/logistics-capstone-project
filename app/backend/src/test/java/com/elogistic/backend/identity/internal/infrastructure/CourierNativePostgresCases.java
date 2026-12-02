@@ -89,6 +89,9 @@ final class CourierNativePostgresCases {
             assertEquals(204,post(mvc,"activation",activation).getStatus());assertEquals(204,post(mvc,"activation",activation).getStatus());
             assertEquals(0,f.jdbc.queryForObject("SELECT count(*) FROM identity.auth_session WHERE account_id=?",Integer.class,receipt.accountId()));
             assertEquals(400,post(mvc,"login",Map.of("email","native@example.invalid","password",f.password,"purpose","SYSTEM")).getStatus());
+            String validLogin=JSON.writeValueAsString(Map.of("email","native@example.invalid","password",f.password));
+            assertEquals(400,mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/courier-auth/login").secure(true).contentType("application/json").content(validLogin+"{}")).andReturn().getResponse().getStatus(),"ONE_JSON_ROOT_ONLY");
+            assertEquals(400,mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/courier-auth/login").secure(true).contentType("application/json").content("{\"email\":\"a@example.invalid\",\"email\":\"b@example.invalid\",\"password\":\"synthetic-password-123\"}")).andReturn().getResponse().getStatus(),"DUPLICATE_MEMBER_REJECTED");
             var login=post(mvc,"login",Map.of("email","native@example.invalid","password",f.password));assertEquals(200,login.getStatus(),"COURIER_JSON_LOGIN");assertTrue(login.getHeaders("Set-Cookie").isEmpty());
             var body=JSON.readTree(login.getContentAsString());assertEquals(Set.of("accountId","accessToken","refreshToken","expiresAt","absoluteExpiresAt"),body.propertyNames());assertEquals(receipt.accountId().toString(),body.get("accountId").asString());
             String token=body.get("accessToken").asString(),refresh=body.get("refreshToken").asString();assertEquals(200,me(mvc,token).getStatus());

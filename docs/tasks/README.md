@@ -143,6 +143,19 @@ V51 thuộc Pricing PR77; Courier chưa phát hành chuyểnV52. Goal M0→M1 ch
 tiếp tục phần Courier độc lập trong khi chờ CI; không suy ra producer READY.
 
 
+**R28 latest02/12 — integrated producer READY, scoped LOCAL/TEST:** Nam normal-merged
+PR76 thành `a63c59538a103b64ae8c654a2ff32f24ed5a0606`; tested949a488 và merge cùng
+tree `ef0e83ea44bc26a4ef3400feb117261b626ceea9`. Năm exact-head checks PASS;
+artifact15541646665 digest `76ece06264d62e4751f3af35a080c84d902bde1662e2c05a300347aca0373765`
+đã xác thực:1463 PASS,0 fail/error,5 allowed skips. Hai assertion stale của960
+đã được Nam sửa ở949: Spring Foundation list đếnV50 và V46→latest delta4;
+không đổi product/V50/authority. Postmerge trên đúng actual developa63c595:
+genuine HTTPS/SMTP/PG18 + grant/revoke/receipt rollback + expiry/activity rollback,
+3/3 PASS, source unchanged (`03c818b74a8447488762c694b5d524e4`). Public port
+`PricingPublicationAdmission` đã được giao; consumer ACK source được Nam ghi ở
+[comment7323949733](https://github.com/phamquoainam/logistics-capstone-project/pull/76#issuecomment-7323949733).
+PR77 vẫn chịu CI/merge/postmerge riêng. Full IAM-02/M0/M1 chưa DONE.
+
 <a id="m0-hoang-courier-20261202"></a>
 **Courier producer02/12 — LOCAL/TEST:** Owner đã chốt
 [M0-v1](../../contracts/m0-foundation/README.md)/ADR-0026, thay dependency chưa
@@ -158,6 +171,17 @@ default context:26/26 PASS, source unchanged (`4d5ca939d446429eb0b5b437b5735f0f`
 Recovery15m đang triển khai/kiểm thử; site read/grant, runtime Workforce/internal
 shell, full required CI/normal merge/postmerge và consumer ACK còn thiếu.
 Publication `SYNC_PENDING`; không tick IAM-01.a/IAM-02/M0 DONE từ scoped tests.
+Resume trên actual developa63c595, bảo toàn WIP ở7a4450b rồi normal mergeac49de1.
+V52 giữ V51 của Nam. Local full migration/foundation + native/Ops/Merchant/config:
+104 cases,103 PASS/1 ERROR, source unchanged (`c385ce0e993e419f8e1e9e2cc22bd39b`).
+ERROR ở worker fixture dùng moving clock với các bước virtual+6/+8s; giữ lease5s,
+đổi fixture sang fixed clock và xác nhận cancellation từ chối lease vẫn còn hạn.
+Final affected3/3 PASS, source unchanged (`2b9c7bd5d480466f809d4b023b6376dd`),
+gồm native HTTPS/recovery/sites và JSON duplicate/trailing-root rejection. Không
+đổi ERROR cũ thành full-suite PASS. Inventory11 tests PASS/1 POSIX-only skip;
+OpenAPI recommended-strict lint PASS. Required CI/normal merge/postmerge còn chờ.
+Runtime Staff invitation/state/site-grant UI và positive Courier site-grant matrix
+thuộc increment Workforce tiếp theo; chưa claim emulator/secure-storage hoặc full M0.
 
 <a id="m1"></a>
 ### M1 — Booking & Station Acceptance (P0)

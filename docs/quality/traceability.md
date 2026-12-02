@@ -3469,6 +3469,30 @@ remain unchanged. This permits collecting complete evidence; it is not CI_PASS
 until the exact new HEAD actually finishes. Nam's PR77 source-consumer ACK is
 bounded LOCAL/TEST evidence; producer normal merge/postmerge remains mandatory.
 
+### 2026-12-02 — IAM-01 native Courier producer, approved M0-v1
+
+ADR0026/M0-v1 maps to fixed COURIER session/audience, native closed JSON transport,
+existing Staff invitation/password/session/RS256 engines and public CourierAdmission.
+V52 is forward-only; V51 remains Nam's Pricing reservation. Recovery reuses15-minute
+RECOVERY proofs with Courier-only HMAC/AAD, sealed outbox format3 and typed atomic
+password/security-version/session-revocation/audit/receipt transitions. Existing
+invitation/Staff formats and historical migration bytes are retained. Dispatch's
+CourierSites owning projection uses a Workflow-mapped Access callback and exact
+physical-resource verification; no new dependency exception or site grant is inferred.
+
+Owned HTTPS/SMTP/PG18 verifies actual activation/login/me/refresh-replay/logout and
+recovery; an unassigned authenticated Courier gets current empty sites, and browser
+cookies/Origin, other audiences, query injection, unknown/duplicate/trailing JSON
+are denied. Positive site-grant and runtime Workforce UI remain separate work.
+The broad local run completed103 PASS/1 worker-fixture ERROR across104 cases;
+the error was at completion's current lease-row guard. The fixture mixed real moving
+time with virtual+6/+8s steps. Fixed logical clocks preserve the5s lease and add an
+explicit still-live cancellation assertion; final affected3/3 passed unchanged source.
+No production timeout/retry, required case or deadline was weakened. Historical
+failure/evidence paths and publication status are in the Task Directory checkpoint.
+OpenAPI courier-native-auth.yaml passes the existing recommended-strict configuration.
+Scoped producer evidence is not full IAM-01.a/IAM-02/M0 or mobile acceptance.
+
 ## M0 public estimate — PRC-02.a, Owner-approved 2026-12-01
 
 [Public OpenAPI](../../contracts/openapi/public-shipping-estimates.yaml) binds two exact anonymous HTTPS operations to the existing simulation tariff/coverage: GET catalog and POST non-consumable estimate. Current tariff parcel ceiling retained in backend and UI; no client money/owner/Org/contract/quote inputs, no private Merchant/Ops SQL, no new Quote/Shipment/obligation, migration or Identity issuer. Existing authenticated owner-bound Booking and Walk-in remain separate. Composition owns the enforced read-only PG transaction outside HTTP; original architecture rules/assertions/timeouts/retry0 preserved.

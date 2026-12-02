@@ -399,7 +399,12 @@ class IdentityMigrationTests {
         try(var fixture=new AdminOnboardingPostgresFixture(POSTGRES,realm)){
             var db=fixture.database();var source=new org.springframework.jdbc.datasource.DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());
             UUID account=fixture.admins().provision(new LocalAdminProvisioner.OfflineAdminProvision(UUID.randomUUID(),realm,"Synthetic recovery Admin","worker-recovery@example.invalid",Set.of("ADMIN_DASHBOARD_READ"),"Synthetic protected lease recovery")).accountId();
-            var policy=new JdbcInvitationOutbox.Policy(3,java.time.Duration.ofSeconds(5),java.time.Duration.ofSeconds(1));var base=java.time.Clock.systemUTC();
+            var policy=new JdbcInvitationOutbox.Policy(3,java.time.Duration.ofSeconds(5),java.time.Duration.ofSeconds(1));
+            // This scenario advances virtual time by6/8s. A moving base can consume
+            // the5s lease during unrelated JDBC work and test expiry instead of recovery.
+            var timestamps=new org.springframework.jdbc.core.JdbcTemplate(source);
+            var issued=timestamps.queryForObject("SELECT created_at FROM identity.invitation_outbox WHERE account_id=?",java.sql.Timestamp.class,account).toInstant();
+            var base=java.time.Clock.fixed(issued.plusMillis(1),java.time.ZoneOffset.UTC);
             var first=JdbcInvitationOutbox.admin(source,fixture.protection(),policy,base,"TEST",false);var abandoned=first.claim().orElseThrow();
             var recovered=JdbcInvitationOutbox.admin(source,fixture.protection(),policy,java.time.Clock.offset(base,java.time.Duration.ofSeconds(6)),"TEST",false);var lease=recovered.claim().orElseThrow();
             assertEquals(abandoned.messageId(),lease.messageId());assertNotEquals(abandoned.leaseId(),lease.leaseId());assertThrows(IllegalStateException.class,()->first.open(abandoned));
@@ -412,7 +417,10 @@ class IdentityMigrationTests {
                 var mail=new jakarta.mail.internet.MimeMessage(jakarta.mail.Session.getInstance(new Properties()),new java.io.ByteArrayInputStream(inbox.messages().getFirst()));assertEquals("<"+lease.messageId()+"@example.invalid>",mail.getMessageID());
             }
             UUID cancelled=fixture.admins().provision(new LocalAdminProvisioner.OfflineAdminProvision(UUID.randomUUID(),realm,"Synthetic cancelled Admin","worker-cancel@example.invalid",Set.of("ADMIN_DASHBOARD_READ"),"Synthetic cancellation after claim")).accountId();
-            var current=JdbcInvitationOutbox.admin(source,fixture.protection(),policy,java.time.Clock.systemUTC(),"TEST",false);var claim=current.claim().orElseThrow();
+            var cancelledIssued=timestamps.queryForObject("SELECT created_at FROM identity.invitation_outbox WHERE account_id=?",java.sql.Timestamp.class,cancelled).toInstant();
+            var currentClock=java.time.Clock.fixed(cancelledIssued.plusMillis(1),java.time.ZoneOffset.UTC);
+            var current=JdbcInvitationOutbox.admin(source,fixture.protection(),policy,currentClock,"TEST",false);var claim=current.claim().orElseThrow();
+            assertTrue(currentClock.instant().isBefore(claim.until()),"Cancellation must deny a still-live lease");
             fixture.admins().disposition(new LocalAdminProvisioner.OfflineAdminInvitationDisposition(UUID.randomUUID(),cancelled,1,"CANCEL","Synthetic cancel before worker open"));assertThrows(IllegalStateException.class,()->current.open(claim));
             try(var c=db.runtimeConnection();var s=c.createStatement();var r=s.executeQuery("SELECT count(*) FROM identity.invitation_outbox WHERE account_id IN('"+account+"','"+cancelled+"') AND(nonce IS NOT NULL OR ciphertext IS NOT NULL)")){assertTrue(r.next());assertEquals(0,r.getLong(1));}
         }
