@@ -3919,3 +3919,13 @@ proves populated V56→V57 byte-preservation of11 Identity fact sets, unchanged5
 historical checksums/cluster roles, old Staff replay/current reads, zero new grants,
 and narrow runtime/writer/PUBLIC privileges. These two new PG cases are mandatory;
 the published V57 migration remains unchanged.
+
+Full fd PostgreSQL artifact15649557201, SHA256
+`037000ee707cc754ecefd4b30bf86bda54c6b064fbd9d6dd5ed52349e11ff925`,
+retains FAIL1523/1526 executed with three current-stream inventory assertions.
+Exact local RED3/3 at source889c386 reproduces both missing57 version lists and
+the missing four Finance authorization table/owner entries. Additive fixture
+correction keeps every old expected version/table/owner and all checksum,
+unchanged-row and replay checks. GREEN3/3/sourceUnchanged on fresh owned PG18;
+both temporary fixture cleanups PASS. No migration, product source or required
+gate is changed; corrected-head full CI remains pending.
