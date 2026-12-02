@@ -1,0 +1,37 @@
+package com.elogistic.backend.dispatch.internal.infrastructure;
+
+import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments;
+import java.sql.*;
+import java.util.*;
+import javax.sql.DataSource;
+import org.springframework.context.annotation.Profile;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.*;
+import static com.elogistic.backend.dispatch.api.WorkforceSiteAssignments.Code.*;
+
+/** Dispatch canonical facts, narrow owner functions and the caller's exact physical transaction. */
+@Component @Profile("customer")
+public final class JdbcWorkforceSiteAssignments implements WorkforceSiteAssignments {
+    private final DataSource source;private final JdbcTemplate jdbc;
+    public JdbcWorkforceSiteAssignments(DataSource source){this.source=Objects.requireNonNull(source);jdbc=new JdbcTemplate(source);jdbc.setQueryTimeout(3);}
+    private Object current(Access access){Object resource=TransactionSynchronizationManager.getResource(source);if(resource==null||!TransactionSynchronizationManager.isActualTransactionActive())throw new Failure(SERVICE_UNAVAILABLE);access.requireCurrent(resource);return resource;}
+    public List<Grant> list(Access access){
+        Object resource=current(access);UUID target=access.accountId();jdbc.query("SELECT pg_advisory_xact_lock_shared(730021,1)",r->{});var rows=rows(target);current(access);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){public void beforeCommit(boolean readOnly){if(TransactionSynchronizationManager.getResource(source)!=resource||!rows.equals(rows(target)))throw new Failure(AUTHORITY_REQUIRED);}});return rows;
+    }
+    public Grant grant(Access access,GrantInput input){
+        current(access);if(input==null||input.siteId()==null||input.permission()==null||!Set.of("SITE_READ","STATION_INTAKE").contains(input.permission())||input.effectiveFrom()==null||input.effectiveTo()==null||!input.effectiveTo().isAfter(input.effectiveFrom()))throw new Failure(VALIDATION_FAILED);
+        try{jdbc.queryForObject("SELECT dispatch.grant_workforce_site(?,?,?,?,?,?,?,?,?)",Object.class,access.actorId(),access.realmId(),access.operationId(),access.accountId(),access.assignmentId(),input.siteId(),input.permission(),Timestamp.from(input.effectiveFrom()),Timestamp.from(input.effectiveTo()));current(access);return get(access);}
+        catch(DataAccessException failure){throw translate(failure);}
+    }
+    public Grant revoke(Access access,long expected){
+        current(access);if(expected<1)throw new Failure(VALIDATION_FAILED);
+        try{jdbc.queryForObject("SELECT dispatch.revoke_workforce_site(?,?,?,?,?,?)",Object.class,access.actorId(),access.realmId(),access.operationId(),access.accountId(),access.assignmentId(),expected);current(access);return get(access);}
+        catch(DataAccessException failure){throw translate(failure);}
+    }
+    private Grant get(Access access){return rows(access.accountId()).stream().filter(r->r.id().equals(access.assignmentId())).findFirst().orElseThrow(()->new Failure(SERVICE_UNAVAILABLE));}
+    private List<Grant> rows(UUID account){return List.copyOf(jdbc.query("SELECT id,account_id,site_id,permission,state,effective_from,effective_to,version FROM dispatch.operational_site_assignment WHERE account_id=? ORDER BY site_id,permission,id",(r,n)->new Grant(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getObject(3,UUID.class),r.getString(4),r.getString(5),r.getTimestamp(6).toInstant(),r.getTimestamp(7).toInstant(),r.getLong(8)),account));}
+    private static Failure translate(DataAccessException failure){String message=Objects.toString(failure.getMostSpecificCause().getMessage(),"");var code=message.contains("AUTHORITY_REQUIRED")?AUTHORITY_REQUIRED:message.contains("RESOURCE_NOT_FOUND")?RESOURCE_NOT_FOUND:message.contains("PRECONDITION_STALE")?PRECONDITION_STALE:message.contains("STATE_CONFLICT")||message.contains("SITE_ASSIGNMENT_INVALID")||message.contains("duplicate key")?STATE_CONFLICT:SERVICE_UNAVAILABLE;return new Failure(code);}
+}

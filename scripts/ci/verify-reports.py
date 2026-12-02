@@ -844,6 +844,13 @@ REQUIRED[BASE + 'identity.internal.ProductionCourierConfigurationTests'] = ['nat
 COURIER_NATIVE_PG_REQUIRED = ['courierNativeFreshUpgradeAndPurposeAcl', 'courierNativeRecoveryGenericPurposeAndRollback', 'courierNativeRecoveryExpiryAndProofIsolation', 'courierNativeRealHttpsSessionLifecycle', 'courierNativeSmtpActivationJsonSessionsAndReplay', 'courierNativeContextLifetimeActivityRollbackAndExpiry']
 REQUIRED[IDENTITY_GRANTS][0:0] = COURIER_NATIVE_PG_REQUIRED
 
+REQUIRED[BASE + 'identity.internal.ProductionWorkforceConfigurationTests'] = ['workforceIsDefaultOffAndRequiresEveryExistingPurposeInSameLocalTestBinding']
+WORKFORCE_PG_REQUIRED = ['workforceSystemIamContextIsCurrentAndCommitBound', 'workforceRuntimeInvitationAtomicReplayAndDelivery', 'workforceGenuineHttpsInvitationAndNativeConsumer', 'workforceSiteGrantRevokeAndNativeReadAreAtomic', 'workforceGenuineBrowserLifecycle', 'workforceV52UpgradePreservesCourierEvidenceAndNarrowAcl']
+REQUIRED[IDENTITY_GRANTS][0:0] = WORKFORCE_PG_REQUIRED
+REQUIRED[BASE + 'identity.internal.ProductionNetworkRequirementsTests'] = ['networkWritesAreDefaultOffAndRequireTheAcceptedLocalTestBindings']
+NETWORK_PG_REQUIRED = ['networkExplicitCurrentAuthorityIsPhysicalAndCommitBound', 'networkRegistryMutationsAreVersionedAtomicAndReplaySafe']
+REQUIRED[IDENTITY_GRANTS][len(WORKFORCE_PG_REQUIRED):len(WORKFORCE_PG_REQUIRED)] = NETWORK_PG_REQUIRED
+
 
 def expected_suites(mode):
     return {k: v for k, v in REQUIRED.items()

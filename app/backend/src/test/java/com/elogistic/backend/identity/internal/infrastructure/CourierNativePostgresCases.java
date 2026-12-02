@@ -34,9 +34,10 @@ final class CourierNativePostgresCases {
         final Clock clock;
         final ProductionAccessTokens tokens;
         Fixture()throws Exception{this(Clock.systemUTC());}
-        Fixture(Clock clock)throws Exception{
+        Fixture(Clock clock)throws Exception{this(clock,"latest");}
+        Fixture(Clock clock,String target)throws Exception{
             this.clock=clock;admin=new AdminOnboardingPostgresFixture(container,UUID.randomUUID());
-            admin.database().flyway("latest").migrate();admin.staffOperator();operator=admin.courierTestOperator();
+            admin.database().flyway(target).migrate();admin.staffOperator();operator=admin.courierTestOperator();
             source=new DriverManagerDataSource(admin.database().url(),admin.database().runtime(),admin.database().runtimePassword());jdbc=new JdbcTemplate(source);
             tokens=PricingPublicationPostgresCases.tokens("COURIER",clock);
         }
@@ -66,7 +67,7 @@ final class CourierNativePostgresCases {
             f.capabilities.grant(f.command(account,LocalPricingCapabilityProvisioner.Profile.R28,com.elogistic.backend.identity.api.pricing.PricingPublicationAdmission.Permission.TARIFF_DRAFT,PricingPublicationPostgresCases.OWN));
             try(var session=f.login("pre-native-pricing@example.invalid")){
                 String encoded=f.tokens.issue(session.access());long version=f.jdbc.queryForObject("SELECT auth_version FROM identity.user_account WHERE id=?",Long.class,account);
-                assertEquals(1,f.admin.database().flyway("latest").migrate().migrationsExecuted);f.admin.database().flyway("latest").validate();
+                assertEquals(3,f.admin.database().flyway("latest").migrate().migrationsExecuted);f.admin.database().flyway("latest").validate();
                 assertEquals(version,f.jdbc.queryForObject("SELECT auth_version FROM identity.user_account WHERE id=?",Long.class,account));
                 assertEquals(account,f.admission.execute(encoded,UUID.randomUUID(),context->{context.require(PricingPublicationPostgresCases.OWN,com.elogistic.backend.identity.api.pricing.PricingPublicationAdmission.Permission.TARIFF_DRAFT);return context.accountId();}));
                 assertEquals(1,f.count("pricing_capability"));
@@ -74,7 +75,7 @@ final class CourierNativePostgresCases {
         }
         var db=PostgresTestcontainersSupport.database(container);assertEquals(49,db.flyway("50").migrate().migrationsExecuted);
         var before=Arrays.stream(db.flyway("50").info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
-        assertEquals(1,db.flyway("latest").migrate().migrationsExecuted);db.flyway("latest").validate();
+        assertEquals(3,db.flyway("latest").migrate().migrationsExecuted);db.flyway("latest").validate();
         assertEquals(before,Arrays.stream(db.flyway("latest").info().applied()).limit(49).map(m->m.getVersion()+":"+m.getChecksum()).toList());assertEquals(0,db.flyway("latest").migrate().migrationsExecuted);
         try(var c=db.runtimeConnection();var q=c.createStatement();var r=q.executeQuery("SELECT pg_has_role(current_user,'elogistics_local_courier_operator','MEMBER'),has_function_privilege(current_user,'identity.provision_local_courier_staff(uuid,text,text,text)','EXECUTE'),has_function_privilege(current_user,'identity.accept_local_courier_staff_invitation(uuid,uuid,bytea,text,uuid)','EXECUTE')")){
             assertTrue(r.next());assertFalse(r.getBoolean(1));assertFalse(r.getBoolean(2));assertTrue(r.getBoolean(3));

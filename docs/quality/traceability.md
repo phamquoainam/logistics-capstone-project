@@ -3493,6 +3493,41 @@ failure/evidence paths and publication status are in the Task Directory checkpoi
 OpenAPI courier-native-auth.yaml passes the existing recommended-strict configuration.
 Scoped producer evidence is not full IAM-01.a/IAM-02/M0 or mobile acceptance.
 
+## M0 Workforce — accepted M0-v1 / ADR-0026, LOCAL/TEST
+
+`StaffAdministration` issues current exact SYSTEM IAM callbacks bound to the physical
+transaction. `WorkforceCommands`/`WorkforceQueries` and
+[Workforce OpenAPI](../../contracts/openapi/workforce-management.yaml) provide closed
+invitation, resend/cancel, verified state, masked list/detail and actor-scoped receipt
+operations. `/admin/security/staff?tab=workforce` reuses Internal Shell/session and
+displays actual backend states. No HR fields or Admin READ→IAM elevation.
+
+Workflow maps issued contexts to Dispatch `WorkforceSiteAssignments`; the existing
+assignment table remains canonical. Runtime cannot seal an Identity scope intent;
+only the fixed Dispatch writer can seal after writing its matching receipt/fact.
+Deferred checks reject either half alone. Security version/session revocation and
+both owner receipts/audits roll back together. Existing NWS offline paths and
+Staff/Courier/R28 purpose/proof rules remain in force, through forward V53 only.
+
+Evidence on `feature/iam-02-workforce`: component scope+Architecture12/12
+(`c80a06545bd544c48a8a9565bd351ef7`), genuine TLS/SMTP/PG18 invitation/state/recovery/
+site grant/native read/revoke plus architecture/config13/13
+(`665495f0e09e40d7900645429db057cc`), source unchanged. Genuine browser2/2 on owned
+HTTPS/SMTP/PG18 (`6d10aeff3640433bb25cde7e68381a4f`): Root UI command→native API
+consumer with the same Staff/site IDs, immediate old-session denial and persisted
+revoked assignment; dedicated Admin READ is denied in UI and API. Screenshots
+1440/1024 inspected locally. The earlier browser run failed in its fetch-response
+status accessor, retained as FAIL; no production assertion/timeout was weakened.
+Final visual adjustments were inspected at1440/1024 in consolidated run
+`9daff57c0cad4085b4bd0c718cf9f7ba`:110 PG cases,108 PASS and2 stale exact-inventory
+assertions FAIL. All6 Workforce cases passed, including genuine browser2/2 and
+V52→V53 preserving a live Courier session/refresh, checksums and narrow ACL.
+Only the exact V53 table/owner and migration-version lists were corrected;
+affected2/2 PASS (`ecea3877925345429ed7ee41d342222d`), source unchanged.
+Web unit325/325, lint/typecheck/build, strict OpenAPI lint and local CI guards221
+tests PASS (11 existing POSIX/symlink platform skips; Linux checks stay required).
+Full required CI, legal merge/postmerge and consumer ACK remain pending here.
+Task/Milestone status remains solely in [Task Directory](../tasks/README.md).
 ## M0 Network — accepted ADR0026 / M0-v1, LOCAL/TEST candidate
 
 `CarrierNetworkCommands` consumes genuine issued Admin command context and exact
