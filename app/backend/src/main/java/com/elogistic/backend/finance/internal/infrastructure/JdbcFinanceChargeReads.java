@@ -32,7 +32,7 @@ public final class JdbcFinanceChargeReads implements FinanceChargeReads {
         if (!enabled || access == null || !TransactionSynchronizationManager.isActualTransactionActive()
                 || !(TransactionSynchronizationManager.getResource(source) instanceof ConnectionHolder holder))
             throw new Failure(SERVICE_UNAVAILABLE);
-        Object resource = holder.getConnection();
+        Object resource = holder;
         access.requireCurrent(resource);
         return resource;
     }

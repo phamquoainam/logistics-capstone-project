@@ -140,6 +140,8 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 
 **Existing source / remaining gap:** Reuse Finance UNPAID obligations/readers; chưa chứng minh full ledger/collection/remittance/reconcile/settlement. Payment/COD/provider policy còn thiếu chỉ chặn increment liên quan; không giả PAID.
 
+FIN-01.b consumer implementation03/12: [actual GET contract and source binding](../../../specs/018-billing-ledger-fees-invoices/design.md#m1-finance-charges-consumer-api) on `feature/fin-01`, reusing Hoang's unchanged public portd766. Finance owns [scoped reads](../../../app/backend/src/main/java/com/elogistic/backend/finance/api/FinanceChargeReads.java); Orders owns [minimal Booking facts](../../../app/backend/src/main/java/com/elogistic/backend/orders/api/BookingChargeFacts.java); workflow joins their public ports under genuine admission. The prepared Workbench/parser do not yet replace the missing final Finance auth/session wire or prove runtime readiness. No new migration/DB privilege/payment mutation. Follow Task Directory for IN_PROGRESS and remaining producer/consumer acceptance; isolated reader/transport/UI tests are not full DoD.
+
 
 ## 8. Implementation plan & Docker Compose
 

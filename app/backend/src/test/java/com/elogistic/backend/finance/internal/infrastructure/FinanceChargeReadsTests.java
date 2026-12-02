@@ -1,7 +1,6 @@
 package com.elogistic.backend.finance.internal.infrastructure;
 
 import com.elogistic.backend.finance.api.FinanceChargeReads.*;
-import java.sql.Connection;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.Supplier;
@@ -10,6 +9,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.ConnectionHolder;
 import org.springframework.transaction.support.TransactionTemplate;
 import static org.junit.jupiter.api.Assertions.*;
 import static com.elogistic.backend.finance.api.FinanceChargeReads.Code.*;
@@ -34,7 +34,7 @@ class FinanceChargeReadsTests {
         Object physical;
         Actor(Scope... scopes) { allowed = Set.of(scopes); }
         public void requireCurrent(Object resource) {
-            assertInstanceOf(Connection.class, resource);
+            assertInstanceOf(ConnectionHolder.class, resource);
             if (physical == null) physical = resource;
             assertSame(physical, resource);
             if (++checks >= failAt) throw new Failure(AUTHORITY_REQUIRED);
