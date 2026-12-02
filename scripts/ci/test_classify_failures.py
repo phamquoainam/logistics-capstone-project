@@ -17,6 +17,30 @@ spec.loader.exec_module(module)
 
 
 class SafeFailureClassificationTests(unittest.TestCase):
+    def test_network_failure_exposes_only_case_bound_owning_source_line(self):
+        name = module.BIA_SUITE
+        method = 'networkGenuineHttpsRegistryLifecycle'
+        frame = ('at com.elogistic.backend.identity.internal.infrastructure.'
+                 'NetworkHttpsRuntime.browser(NetworkHttpsRuntime.java:170)')
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            suite = ET.Element('testsuite')
+            error = ET.SubElement(ET.SubElement(suite, 'testcase', classname=name, name=method),
+                                  'failure', type='AssertionError', message='private@example.invalid Bearer secret')
+            error.text = 'private response\n    ' + frame
+            ET.ElementTree(suite).write(source / 'TEST-network.xml')
+            result = module.classify(source, {name: [method]})
+            self.assertEqual({'source': 'NetworkHttpsRuntime.java', 'line': 170}, result['cases'][0]['location'])
+            self.assertEqual('ASSERTION', result['cases'][0]['kind'])
+            for value in ('private', 'example.invalid', 'Bearer', 'secret', 'response', 'at com.'):
+                self.assertNotIn(value, json.dumps(result))
+        for invalid in (frame.replace(':170', ':999'), frame.replace(':170', ':0'),
+                        frame.replace('.browser(', '.unknown('), frame.replace('(NetworkHttpsRuntime.', '(Other.'),
+                        frame + ' injected-private-value'):
+            self.assertIsNone(module.network_failure_location(name, method, invalid))
+        self.assertIsNone(module.network_failure_location('foreign.Suite', method, frame))
+        self.assertIsNone(module.network_failure_location(name, 'otherCase', frame))
+
     def test_known_error_kind_never_publishes_message_stack_or_identity(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory)

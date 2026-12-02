@@ -634,6 +634,21 @@ of shipping after compatible integration; full OPS-03/Business/M1 is not inferre
 
 
 
+**Current integration checkpoint (02/12):** PR87 head26fabb3 remains unmerged.
+Its PostgreSQL artifact15609380292, SHA256
+6eca7c94b77fb79fd0aea4007ceb020627d99ac10e16b535973a94780464de42,
+reports1503 executed:1502 PASS/one networkGenuineHttpsRegistryLifecycle assertion,
+0 errors/5 allowed skips. The exact unchanged genuine PostgreSQL/HTTPS case
+subsequently passed1/1 locally (private run6d079752019e4ccfb6491132eb5a369d,
+source snapshot4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945).
+That focused PASS does not replace the failed required check or establish its cause.
+The failure classifier now exposes only an allowlisted owning Java source line for
+this exact case;44 sanitizer tests PASS. Required head CI and legal merge remain
+pending. MER-01 is reopened to TESTING consistently with Nam's PR88 regression;
+the prepared993681 DONE contribution is retained as history and is not published
+unchanged. Existing Hoang M0 source-bound evidence below remains separate from
+these integration and genuine Business dependencies.
+
 <a id="m0-hoang-closure-20261202"></a>
 **Hoàng M0 integrated acceptance02/12 — actual develop0f99018:**
 [PR83](https://github.com/phamquoainam/logistics-capstone-project/pull/83) normal
@@ -992,7 +1007,7 @@ M1–M4 gần đúng S1–S4 cũ; M5 liên quan S5–S7; M6 hỗ trợ S8. [TASK
 | <a id="fin-05"></a> **FIN-05** | Settlement và Merchant COD Statement | M5 | P1 | Khó / 5 | FIN-04, MER-02.a | `[ ] TODO` | [FIN-05.md](03-nam/FIN-05.md) | Reuse/gap: Reuse Finance UNPAID obligations/readers; chưa chứng minh full ledger/collection/remittance/reconcile/settlement. Payment/COD/provider policy còn thiếu chỉ chặn increment liên quan; không giả PAID. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
 | <a id="fin-06"></a> **FIN-06** | Billing, công nợ và điều chỉnh phí | M5 | P1 | Khó / 5 | FIN-01.a, PRC-01.a, CUS-03 | `[ ] TODO` | [FIN-06.md](03-nam/FIN-06.md) | Reuse/gap: Reuse Finance UNPAID obligations/readers; chưa chứng minh full ledger/collection/remittance/reconcile/settlement. Payment/COD/provider policy còn thiếu chỉ chặn increment liên quan; không giả PAID. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
 | <a id="cus-01"></a> **CUS-01** | Public Website và Customer Authentication UX | M0 | P0 | TB / 3 | IAM-01.a | `[x] DONE` | [CUS-01.md](03-nam/CUS-01.md) | [PR73](https://github.com/phamquoainam/logistics-capstone-project/pull/73) MERGED `fafae52`, exact HEAD `f156310` required CI + Compose PASS; PG1444 PASS/5 allowed skips. Local real lifecycle11/11 + PG readback PASS. Postmerge exact developfafae52 real browser11/11 + scoped PG PASS; tested/merged tree identical `4ae8f144cb5a4014f3ca26d84e8384ccc50dbf39`. Status publication SYNCED via PR77/developb6adfa0; source compatible with current required CI. [Evidence](#m0-nam-20261201). |
-| <a id="mer-01"></a> **MER-01** | Merchant Application và hồ sơ đăng ký | M1 | P0 | TB / 3 | CUS-01 | `[x] DONE` | [MER-01.md](03-nam/MER-01.md) | Full MER-01 scope accepted on integrated develop5a744ac after [PR85](https://github.com/phamquoainam/logistics-capstone-project/pull/85): exact810bbf3 all5 CI SUCCESS, PG1498 PASS/0fail/errors/5 allowed skips; published policy/explicit consent, genuine contact+private screening/submit/information-request/resubmit, immutable2 revisions and owner/privacy/replay PASS. Postmerge exact-hash private download, PG and desktop/mobile checks PASS; [evidence](#m1-nam-20261202). Status publication SYNC_PENDING on feature/mer-01-acceptance for existing producer integration; MER-02/Business/Station/full M1 remain separate. |
+| <a id="mer-01"></a> **MER-01** | Merchant Application và hồ sơ đăng ký | M1 | P0 | TB / 3 | CUS-01 | `[ ] TESTING` | [MER-01.md](03-nam/MER-01.md) | Reopened after the genuine restart regression on develop0f99018; [PR88](https://github.com/phamquoainam/logistics-capstone-project/pull/88) correction needs required CI, legal merge and current postmerge restart evidence. Earlier acceptance is retained as history: full MER-01 scope accepted on integrated develop5a744ac after [PR85](https://github.com/phamquoainam/logistics-capstone-project/pull/85): exact810bbf3 all5 CI SUCCESS, PG1498 PASS/0fail/errors/5 allowed skips; published policy/explicit consent, genuine contact+private screening/submit/information-request/resubmit, immutable2 revisions and owner/privacy/replay PASS. Postmerge exact-hash private download, PG and desktop/mobile checks PASS; [evidence](#m1-nam-20261202). Status publication SYNC_PENDING on feature/mer-01-acceptance for existing producer integration; MER-02/Business/Station/full M1 remain separate. |
 | <a id="prc-01"></a> **PRC-01** | Service Catalog, Tariff và Contract Rates | M0 | P0 | Khó / 5 | OPS-01, IAM-02 | `[ ] IN_PROGRESS` | [PRC-01.md](03-nam/PRC-01.md) | M0 .a meets scoped DoD on integrated developb6adfa0: genuine R28 publisher/reader, forward V55 least-privilege persistence, exact-head CI and postmerge acceptance PASS. Full service/contract-rate scope and .b M1 remain separate. [postmerge acceptance](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7338074617); [history](#m0-nam-20261201). |
 | <a id="mer-02"></a> **MER-02** | Merchant Review, kích hoạt Organization và quyền gửi hàng | M1 | P0 | Khó / 5 | MER-01, IAM-02, PRC-01.a | `[ ] IN_PROGRESS` | [MER-02.md](03-nam/MER-02.md) | Genuine independent SYSTEM review/step-up approval, atomic one Org/Owner, Customer Business context and ACTIVE-without-grant denial PASS. Standard pilot shipping grant/contract need operator execution outside approved two-function V42 scope; no implicit entitlement/COD/credit. [Evidence](#m1-nam-20261202). SYNC_PENDING. |
 | <a id="prc-02"></a> **PRC-02** | Quote Engine và kiểm tra vùng phục vụ | M0 | P0 | Khó / 5 | PRC-01.a, OPS-01 | `[ ] TESTING` | [PRC-02.md](03-nam/PRC-02.md) | M0 increment PRC-02.a meets scoped DoD on merged developa448dd9: exact-head required CI/Compose PASS and postmerge browser12/12/schema5/5/read-only PG PASS. Parent remains TESTING: .b M1/full scope acceptance separate. [PR75](https://github.com/phamquoainam/logistics-capstone-project/pull/75); [evidence](#m0-nam-20261201), [mapping](TASK-MAPPING.md). Scoped .a status publication SYNCED via PR77/developb6adfa0; parent remains TESTING. |
@@ -1150,6 +1165,9 @@ Publisher implementation/acceptance02/12 (source `8db2640f622b07ada54d6dc62b4244
 
 <a id="m1-nam-20261202"></a>
 ### M1 Nam — integrated Personal Booking verification, 02/12/2026
+
+**Current Merchant restart regression (02/12):** actual develop0f99018 upgrades existing target52→53 migrations with all25 business-table fingerprints unchanged; Personal labels4/4 and Merchant context/privacy4/4 PASS. Private review-data returns409 STATE_CONFLICT because nested Map.of order changes the immutable submission digest across JVMs. Both preserved revisions matched the original byte-order enumeration in two offline JVM probes. Correction on feature/mer-01-snapshot-restart preserves historical hashes and all field/authority checks; focused serializer tests3/3 PASS. MER-01 remains TESTING until correction runtime/required CI/legal merge/postmerge restart pass. Prior prepared DONE contribution993/0f9a545 must not be applied unchanged. No Business/Finance entitlement or Network grant is inferred. Status synchronization pending with this correction PR.
+
 
 Source: actual develop `a448dd9aac355300d2c535c512cd8f2bd20917c3`, byte-identical tested PR75 HEAD3a4; required CI/Compose evidence in PR75 and M0 checkpoint. No product source rewritten. Personal/Business frontend and Orders/Finance main files match the integrated S1 implementations; the relevant newer Quote usability change is PR74's accepted historical snapshot correction, separately verified in PG/real consumer. Task scope CUS-03.a; metadata publication SYNC_PENDING via PR77 (feature/cus-03 ancestry retained).
 

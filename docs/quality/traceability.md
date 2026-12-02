@@ -3806,3 +3806,23 @@ Nam PR88's cross-JVM immutable-submission hash regression blocks publishing the 
 MER-01 DONE contribution unchanged; source review7346391629 preserves strict facts,
 48 historical byte orders and no data/ACL rewrite, pending exact new-head CI and
 actual restart evidence. Do not conflate this with Hoàng's completed M0 foundation.
+
+### 2026-12-02 — PR87 required PG failure and Merchant regression reconciliation
+
+PR87 exact26fabb3 PostgreSQL inventory1503 executed retains1502 PASS/one network
+HTTPS lifecycle assertion; digest-verified artifact15609380292 remains FAIL. The
+unchanged exact case then passed genuine PostgreSQL/HTTPS1/1 locally, which does
+not identify the original cause or replace required CI. Diagnostic-only classifier
+adds a case-bound allowlisted Java source line, without raw messages, response
+bodies, stacks, identity values or any change to test acceptance. All44 sanitizer
+tests PASS, including foreign/malformed/injected-frame denial. MER-01 current row
+reopened to TESTING after Nam's genuine cross-JVM immutable-snapshot regression;
+old acceptance history is preserved. PR88 current PG bootstrap separately failed
+with literal HTTP429 before test discovery; only that terminal job was rerun once.
+[Current integration evidence](../tasks/README.md#m0-hoang-closure-20261202) keeps
+Hoang M0 completion evidence distinct from pending PR87/88 integration and Business
+entitlement/Station acceptance. No product code or migration changes in this batch.
+
+### 2026-12-02 — Merchant submission snapshots across JVM restarts
+
+Postmerge develop0f99018 genuine reviewer read returned409 STATE_CONFLICT after Backend replacement while all25 canonical business-table fingerprints remained unchanged. Two independent offline JVMs each verified both stored revisions against exactly one of48 historical nested Map.of key orders; default-JVM serialization matched neither. MerchantSubmissionSnapshot now sorts both nested contact/evidence maps for new writes and verifies historical digests against the bounded original key orders without changing stored hashes, authenticated contact/submission facts, evidence order or privacy/authority checks. Command HMAC fingerprints and historical migrations are unchanged. MerchantSubmissionSnapshotTests:3 focused tests PASS covering all48 map orders, stable new hashes and changed input/name/policy/contact/evidence denial. Existing runtime/CI evidence remains historical; current full MER-01 acceptance stays TESTING pending corrected runtime, required CI, merge and postmerge restart verification.
