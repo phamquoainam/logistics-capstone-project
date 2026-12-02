@@ -70,7 +70,7 @@ moduleGraphHasNoCycles'''.split(),
 identityCannotCallMerchantEvenThroughPublicApi publicApiCannotLeakOrderDomain moduleCycleIsDetected
 domainCannotUseJdbc applicationCannotDependOnItsAdapter webCannotCallRepositoryAdapter
 infrastructureCannotDependOnHttpAdapter controllerCannotDeclareTransaction ordersCannotUseBroadAccountView
-ordersDomainCannotUseIdentityActor minimalTrustedActorIsAllowedAtApplicationBoundary'''.split(),
+ordersDomainCannotUseIdentityActor minimalTrustedActorIsAllowedAtApplicationBoundary dispatchNetworkExceptionAllowsOnlyIssuedCommandTypes'''.split(),
     BASE + 'BackendApplicationTests': ['contextLoads'],
     BASE + 'demo.DemoAuthenticationTests': '''loginMeAndHashedPassword wrongPasswordAndDisabledLogin
 anonymousUnauthorizedAndWrongRoleForbidden accountStatusAndRoleRecheckedAfterIssue

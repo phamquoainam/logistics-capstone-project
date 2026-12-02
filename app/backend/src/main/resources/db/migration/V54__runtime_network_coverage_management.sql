@@ -187,7 +187,7 @@ BEGIN
  INSERT INTO identity.user_account(id,username,display_name,email,status,created_at,updated_at) VALUES(target,'admin_'||replace(target::text,'-',''),p_display_name,p_email,'PENDING_ACTIVATION',stamp,stamp);
  INSERT INTO identity.local_admin_principal VALUES(target,e.realm_id,p_email,'PENDING',1,p_request,p_request,stamp,stamp);
  INSERT INTO identity.account_grant(account_id,role_code,scope_type,scope_id,granted_at) SELECT target,x,'IDENTITY',e.realm_id,stamp FROM unnest(selected) x;
- 
+
  INSERT INTO identity.audit_entry(id,target_id,event_type,source,reason,request_id,occurred_at) VALUES(a,target,event,'LOCAL_ADMIN_OPERATOR','Request-bound offline Admin operation',p_request::text,stamp);
  INSERT INTO identity.local_admin_operator_receipt(request_id,deployment_id,realm_id,operator_principal,operator_oid,database_name,operation,input_digest,account_id,proof_id,message_id,original_version,committed_version,committed_outcome,audit_id,created_at)
  VALUES(p_request,e.deployment_id,e.realm_id,session_user,(SELECT oid FROM pg_roles WHERE rolname=session_user),current_database(),op,h,target,proof,message,original,original+1,outcome,a,stamp);
@@ -239,7 +239,7 @@ original:=subject.version;
  UPDATE identity.user_account SET version=version+1,auth_version=auth_version+1,updated_at=stamp WHERE id=target;
  UPDATE identity.local_admin_principal SET version=version+1,last_request_id=p_request,updated_at=stamp WHERE local_admin_principal.account_id=target;
  event:='ADMIN_PERMISSIONS_UPDATED';outcome:='PERMISSIONS_UPDATED';
- 
+
  INSERT INTO identity.audit_entry(id,target_id,event_type,source,reason,request_id,occurred_at) VALUES(a,target,event,'LOCAL_ADMIN_OPERATOR','Request-bound offline Admin operation',p_request::text,stamp);
  INSERT INTO identity.local_admin_operator_receipt(request_id,deployment_id,realm_id,operator_principal,operator_oid,database_name,operation,input_digest,account_id,proof_id,message_id,original_version,committed_version,committed_outcome,audit_id,created_at)
  VALUES(p_request,e.deployment_id,e.realm_id,session_user,(SELECT oid FROM pg_roles WHERE rolname=session_user),current_database(),op,h,target,proof,message,original,original+1,outcome,a,stamp);
@@ -291,3 +291,279 @@ REVOKE ALL ON FUNCTION identity.network_actor_bound(UUID,UUID,BIGINT,UUID,TEXT) 
 GRANT EXECUTE ON FUNCTION identity.network_actor_bound(UUID,UUID,BIGINT,UUID,TEXT) TO "${runtimeRole}",dispatch_network_writer;
 DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='identity')); END $$;
 REVOKE CREATE ON SCHEMA identity FROM identity_admin_writer;
+
+-- Orders owns the open-booking predicate and its table lock. Dispatch receives
+-- only the result through this fixed owner port, never private relation access.
+SET LOCAL ROLE identity_admin_writer;
+DO $$ DECLARE owner_name NAME; BEGIN
+ FOR owner_name IN SELECT DISTINCT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname IN('orders','dispatch') LOOP
+  EXECUTE format('GRANT EXECUTE ON FUNCTION identity.network_actor_bound(UUID,UUID,BIGINT,UUID,TEXT) TO %I',owner_name);
+ END LOOP;
+END $$;
+DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='orders')); END $$;
+CREATE FUNCTION orders.network_site_has_open_booking(p_actor UUID,p_session UUID,p_auth BIGINT,p_realm UUID,p_environment TEXT,p_code TEXT)
+RETURNS BOOLEAN LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
+ IF NOT identity.network_actor_bound(p_actor,p_session,p_auth,p_realm,p_environment) THEN RAISE EXCEPTION 'AUTHORITY_REQUIRED' USING ERRCODE='42501';END IF;
+ -- Blocks a concurrent genuine booking INSERT until the registry transaction ends.
+ LOCK TABLE orders.pilot_shipment IN SHARE MODE;
+ RETURN EXISTS(SELECT 1 FROM orders.pilot_shipment WHERE booking_state='CONFIRMED' AND quote_snapshot#>>'{route,dropOffCode}'=p_code);
+END $$;
+REVOKE ALL ON FUNCTION orders.network_site_has_open_booking(UUID,UUID,BIGINT,UUID,TEXT,TEXT) FROM PUBLIC,"${runtimeRole}";
+GRANT USAGE ON SCHEMA orders TO dispatch_network_writer;
+GRANT EXECUTE ON FUNCTION orders.network_site_has_open_booking(UUID,UUID,BIGINT,UUID,TEXT,TEXT) TO dispatch_network_writer;
+
+-- Merchant retains the canonical catalog. Registry configuration cannot invent an area.
+DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='merchant')); END $$;
+GRANT CREATE ON SCHEMA merchant TO merchant_coverage_reader;
+SET LOCAL ROLE merchant_coverage_reader;
+CREATE FUNCTION merchant.network_area_bound(p_code TEXT) RETURNS BOOLEAN
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+ SELECT EXISTS(SELECT 1 FROM merchant.pilot_coverage_dataset d JOIN merchant.pilot_area a ON a.dataset_version=d.version
+  WHERE d.version='ARGO-SIM-COVERAGE-1' AND d.provenance='SIMULATION' AND a.code=p_code
+   AND d.effective_from<=clock_timestamp() AND(d.effective_to IS NULL OR d.effective_to>clock_timestamp()))
+$$;
+REVOKE ALL ON FUNCTION merchant.network_area_bound(TEXT) FROM PUBLIC,"${runtimeRole}";
+GRANT EXECUTE ON FUNCTION merchant.network_area_bound(TEXT) TO dispatch_network_writer;
+DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='merchant')); END $$;
+REVOKE CREATE ON SCHEMA merchant FROM merchant_coverage_reader;
+
+DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='dispatch')); END $$;
+GRANT CREATE ON SCHEMA dispatch TO dispatch_network_writer;
+CREATE TABLE dispatch.network_command_audit(
+ id UUID PRIMARY KEY,actor_id UUID NOT NULL REFERENCES identity.user_account(id),realm_id UUID NOT NULL REFERENCES identity.realm(id),
+ operation_key UUID NOT NULL,operation TEXT NOT NULL CHECK(operation IN('SITE_CREATE','SITE_VERSION','LINK_CREATE','LINK_VERSION')),
+ target_id UUID NOT NULL,previous_version BIGINT NOT NULL CHECK(previous_version>=0),result_version BIGINT NOT NULL CHECK(result_version=previous_version+1),
+ reason TEXT NOT NULL CHECK(length(reason) BETWEEN 1 AND 500 AND reason=btrim(reason) AND reason!~'[[:cntrl:]]'),recorded_at TIMESTAMPTZ NOT NULL,
+ UNIQUE(id,actor_id,realm_id,operation_key));
+CREATE TABLE dispatch.network_command_receipt(
+ actor_id UUID NOT NULL,realm_id UUID NOT NULL,operation_key UUID NOT NULL,session_id UUID NOT NULL,actor_auth_version BIGINT NOT NULL CHECK(actor_auth_version>0),
+ environment TEXT NOT NULL CHECK(environment IN('LOCAL','TEST')),operation TEXT NOT NULL CHECK(operation IN('SITE_CREATE','SITE_VERSION','LINK_CREATE','LINK_VERSION')),
+ target_id UUID NOT NULL,fact_id UUID NOT NULL,payload_digest BYTEA NOT NULL CHECK(octet_length(payload_digest)=32),result_version BIGINT NOT NULL CHECK(result_version>0),
+ audit_id UUID NOT NULL UNIQUE,created_at TIMESTAMPTZ NOT NULL,PRIMARY KEY(actor_id,realm_id,operation_key),
+ FOREIGN KEY(audit_id,actor_id,realm_id,operation_key) REFERENCES dispatch.network_command_audit(id,actor_id,realm_id,operation_key));
+REVOKE ALL ON dispatch.network_command_audit,dispatch.network_command_receipt FROM PUBLIC,"${runtimeRole}";
+ALTER TABLE dispatch.network_command_audit OWNER TO dispatch_network_writer;
+ALTER TABLE dispatch.network_command_receipt OWNER TO dispatch_network_writer;
+SET LOCAL ROLE dispatch_network_writer;
+
+CREATE FUNCTION dispatch.guard_network_command_evidence() RETURNS TRIGGER LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+BEGIN
+ IF current_user<>'dispatch_network_writer' OR TG_OP<>'INSERT' THEN RAISE EXCEPTION 'NETWORK_EVIDENCE_IMMUTABLE' USING ERRCODE='42501';END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER network_command_audit_immutable BEFORE INSERT OR UPDATE OR DELETE ON dispatch.network_command_audit FOR EACH ROW EXECUTE FUNCTION dispatch.guard_network_command_evidence();
+CREATE TRIGGER network_command_receipt_immutable BEFORE INSERT OR UPDATE OR DELETE ON dispatch.network_command_receipt FOR EACH ROW EXECUTE FUNCTION dispatch.guard_network_command_evidence();
+CREATE FUNCTION dispatch.check_network_command_evidence() RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE receipt dispatch.network_command_receipt; audit dispatch.network_command_audit;
+BEGIN
+ IF TG_TABLE_NAME='network_command_audit' THEN
+  SELECT * INTO audit FROM dispatch.network_command_audit WHERE id=NEW.id;
+ ELSE
+  SELECT * INTO audit FROM dispatch.network_command_audit WHERE id=NEW.audit_id;
+ END IF;
+ SELECT * INTO receipt FROM dispatch.network_command_receipt WHERE audit_id=audit.id;
+ IF receipt.operation_key IS NULL OR ROW(audit.actor_id,audit.realm_id,audit.operation_key,audit.operation,audit.target_id,audit.result_version)
+  IS DISTINCT FROM ROW(receipt.actor_id,receipt.realm_id,receipt.operation_key,receipt.operation,receipt.target_id,receipt.result_version)
+  OR NOT identity.network_actor_bound(receipt.actor_id,receipt.session_id,receipt.actor_auth_version,receipt.realm_id,receipt.environment)
+  THEN RAISE EXCEPTION 'NETWORK_EVIDENCE_REQUIRED' USING ERRCODE='23514';END IF;
+ IF receipt.operation IN('SITE_CREATE','SITE_VERSION') THEN
+  IF NOT EXISTS(SELECT 1 FROM dispatch.carrier_site_version WHERE id=receipt.fact_id AND site_id=receipt.target_id AND version=receipt.result_version AND xmin::TEXT=pg_current_xact_id()::TEXT)
+   THEN RAISE EXCEPTION 'NETWORK_SITE_FACT_REQUIRED' USING ERRCODE='23514';END IF;
+ ELSE
+  IF NOT EXISTS(SELECT 1 FROM dispatch.carrier_site_link WHERE id=receipt.fact_id AND link_id=receipt.target_id AND version=receipt.result_version AND xmin::TEXT=pg_current_xact_id()::TEXT)
+   THEN RAISE EXCEPTION 'NETWORK_LINK_FACT_REQUIRED' USING ERRCODE='23514';END IF;
+ END IF;
+ RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER network_command_audit_complete AFTER INSERT ON dispatch.network_command_audit DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION dispatch.check_network_command_evidence();
+CREATE CONSTRAINT TRIGGER network_command_receipt_complete AFTER INSERT ON dispatch.network_command_receipt DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION dispatch.check_network_command_evidence();
+
+CREATE FUNCTION dispatch.network_command_result(p_actor UUID,p_realm UUID,p_key UUID,p_replayed BOOLEAN) RETURNS JSONB
+LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
+ SELECT jsonb_build_object('operationId',operation_key,'targetId',target_id,'operation',operation,'committedVersion',result_version,'outcome','COMMITTED','replayed',p_replayed)
+ FROM dispatch.network_command_receipt WHERE actor_id=p_actor AND realm_id=p_realm AND operation_key=p_key
+$$;
+CREATE FUNCTION dispatch.require_network_command(p_actor UUID,p_session UUID,p_auth BIGINT,p_realm UUID,p_environment TEXT) RETURNS VOID
+LANGUAGE plpgsql SET search_path=pg_catalog AS $$ BEGIN
+ PERFORM pg_advisory_xact_lock(5279420865908921433);
+ IF current_user<>'dispatch_network_writer' OR NOT identity.network_actor_bound(p_actor,p_session,p_auth,p_realm,p_environment) THEN RAISE EXCEPTION 'AUTHORITY_REQUIRED' USING ERRCODE='42501';END IF;
+END $$;
+CREATE FUNCTION dispatch.read_network_command(p_actor UUID,p_session UUID,p_auth BIGINT,p_realm UUID,p_environment TEXT,p_key UUID) RETURNS JSONB
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$ DECLARE result JSONB;BEGIN
+ PERFORM dispatch.require_network_command(p_actor,p_session,p_auth,p_realm,p_environment);
+ result:=dispatch.network_command_result(p_actor,p_realm,p_key,TRUE);
+ IF result IS NULL THEN RAISE EXCEPTION 'RESOURCE_NOT_FOUND';END IF;RETURN result;
+END $$;
+
+-- Custody remains behind its owning read/lock predicate; no raw SELECT/LOCK grant
+-- on the custody facts is added to the registry writer or runtime.
+DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='dispatch')); END $$;
+CREATE FUNCTION dispatch.network_site_has_open_custody(p_actor UUID,p_session UUID,p_auth BIGINT,p_realm UUID,p_environment TEXT,p_code TEXT)
+RETURNS BOOLEAN LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$ BEGIN
+ IF NOT identity.network_actor_bound(p_actor,p_session,p_auth,p_realm,p_environment) THEN RAISE EXCEPTION 'AUTHORITY_REQUIRED' USING ERRCODE='42501';END IF;
+ LOCK TABLE dispatch.pilot_custody IN SHARE MODE;
+ RETURN EXISTS(SELECT 1 FROM dispatch.pilot_custody WHERE station_code=p_code);
+END $$;
+REVOKE ALL ON FUNCTION dispatch.network_site_has_open_custody(UUID,UUID,BIGINT,UUID,TEXT,TEXT) FROM PUBLIC,"${runtimeRole}";
+GRANT EXECUTE ON FUNCTION dispatch.network_site_has_open_custody(UUID,UUID,BIGINT,UUID,TEXT,TEXT) TO dispatch_network_writer;
+SET LOCAL ROLE dispatch_network_writer;
+CREATE FUNCTION dispatch.manage_network_site(p_actor UUID,p_session UUID,p_auth BIGINT,p_realm UUID,p_environment TEXT,p_key UUID,p_site UUID,p_expected BIGINT,p_config JSONB,p_reason TEXT) RETURNS JSONB
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE old dispatch.network_command_receipt;previous dispatch.carrier_site_version;identity_row dispatch.carrier_site;
+ op TEXT;digest BYTEA;target UUID;revision BIGINT;fact UUID:=gen_random_uuid();audit UUID:=gen_random_uuid();stamp TIMESTAMPTZ;keys TEXT[];expected_keys TEXT[];site_type TEXT;
+BEGIN
+ PERFORM dispatch.require_network_command(p_actor,p_session,p_auth,p_realm,p_environment);
+ IF p_key IS NULL OR p_key='00000000-0000-0000-0000-000000000000' OR p_expected IS NULL OR p_expected<0 OR(p_site IS NULL AND p_expected<>0) OR(p_site IS NOT NULL AND p_expected<1)
+  OR p_config IS NULL OR jsonb_typeof(p_config)<>'object' OR octet_length(p_config::TEXT)>32768 OR p_reason IS NULL OR length(p_reason) NOT BETWEEN 1 AND 500 OR p_reason<>btrim(p_reason) OR p_reason~'[[:cntrl:]]'
+  THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
+ op:=CASE WHEN p_site IS NULL THEN 'SITE_CREATE' ELSE 'SITE_VERSION' END;
+ digest:=sha256(convert_to(jsonb_build_array(p_actor,p_realm,p_environment,op,p_site,p_expected,p_config,p_reason)::TEXT,'UTF8'));
+ SELECT * INTO old FROM dispatch.network_command_receipt WHERE actor_id=p_actor AND realm_id=p_realm AND operation_key=p_key;
+ IF FOUND THEN IF old.payload_digest<>digest THEN RAISE EXCEPTION 'IDEMPOTENCY_CONFLICT';END IF;RETURN dispatch.network_command_result(p_actor,p_realm,p_key,TRUE);END IF;
+ PERFORM pg_advisory_xact_lock(730021,1);stamp:=clock_timestamp();
+ expected_keys:=ARRAY['areaCode','capabilities','effectiveFrom','effectiveTo','latitude','locationText','longitude','name','operatingHours','state','timezone'];
+ IF p_site IS NULL THEN expected_keys:=expected_keys||ARRAY['code','type'];END IF;
+ SELECT array_agg(k ORDER BY k) INTO keys FROM jsonb_object_keys(p_config) k;
+ IF keys IS DISTINCT FROM ARRAY(SELECT unnest(expected_keys) ORDER BY 1) THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
+ FOR site_type IN SELECT unnest(ARRAY['name','locationText','areaCode','timezone','state','effectiveFrom']) LOOP
+  IF jsonb_typeof(p_config->site_type)<>'string' OR p_config->>site_type IS NULL THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
+ END LOOP;
+ IF jsonb_typeof(p_config->'capabilities')<>'array' OR EXISTS(SELECT 1 FROM jsonb_array_elements(p_config->'capabilities') item WHERE jsonb_typeof(item)<>'string')
+  OR jsonb_typeof(p_config->'operatingHours')<>'object' OR(p_config->>'latitude' IS NULL)<>(p_config->>'longitude' IS NULL)
+  OR jsonb_typeof(p_config->'latitude') NOT IN('number','null') OR jsonb_typeof(p_config->'longitude') NOT IN('number','null')
+  OR NOT merchant.network_area_bound(p_config->>'areaCode') OR(p_config->>'effectiveFrom')::TIMESTAMPTZ<transaction_timestamp()
+  OR length(p_config->>'name') NOT BETWEEN 1 AND 120 OR length(p_config->>'locationText') NOT BETWEEN 1 AND 500
+  OR p_config->>'name'<>btrim(p_config->>'name') OR p_config->>'locationText'<>btrim(p_config->>'locationText')
+  OR p_config->>'name'~'[[:cntrl:]]' OR p_config->>'locationText'~'[[:cntrl:]]' THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
+ target:=p_site;
+ IF target IS NULL THEN
+  IF jsonb_typeof(p_config->'code')<>'string' OR jsonb_typeof(p_config->'type')<>'string' OR p_config->>'code'!~'^[A-Z0-9][A-Z0-9-]{0,31}$' OR p_config->>'type' NOT IN('STATION','HUB') THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
+  IF EXISTS(SELECT 1 FROM dispatch.carrier_site WHERE code=p_config->>'code') THEN RAISE EXCEPTION 'STATE_CONFLICT';END IF;
+  target:=gen_random_uuid();INSERT INTO dispatch.carrier_site VALUES(target,p_config->>'code',p_config->>'type',stamp);revision:=1;
+ ELSE
+  SELECT * INTO identity_row FROM dispatch.carrier_site WHERE id=target;
+  IF NOT FOUND THEN RAISE EXCEPTION 'RESOURCE_NOT_FOUND';END IF;
+  SELECT * INTO previous FROM dispatch.carrier_site_version WHERE site_id=target ORDER BY version DESC LIMIT 1;
+  IF previous.version IS DISTINCT FROM p_expected THEN RAISE EXCEPTION 'PRECONDITION_STALE';END IF;revision:=previous.version+1;
+  IF p_config->>'state'='INACTIVE' OR p_config->>'areaCode'<>previous.area_code OR NOT previous.capabilities<@ARRAY(SELECT jsonb_array_elements_text(p_config->'capabilities')) THEN
+   IF orders.network_site_has_open_booking(p_actor,p_session,p_auth,p_realm,p_environment,identity_row.code) THEN RAISE EXCEPTION 'RESOURCE_IN_USE';END IF;
+   IF dispatch.network_site_has_open_custody(p_actor,p_session,p_auth,p_realm,p_environment,identity_row.code) THEN RAISE EXCEPTION 'RESOURCE_IN_USE';END IF;
+  END IF;
+ END IF;
+ INSERT INTO dispatch.network_command_audit VALUES(audit,p_actor,p_realm,p_key,op,target,revision-1,revision,p_reason,stamp);
+ INSERT INTO dispatch.network_command_receipt VALUES(p_actor,p_realm,p_key,p_session,p_auth,p_environment,op,target,fact,digest,revision,audit,stamp);
+ INSERT INTO dispatch.carrier_site_version VALUES(fact,target,revision,p_config->>'name',p_config->>'locationText',p_config->>'areaCode',(p_config->>'latitude')::NUMERIC,(p_config->>'longitude')::NUMERIC,p_config->>'timezone',p_config->'operatingHours',p_config->>'state',ARRAY(SELECT jsonb_array_elements_text(p_config->'capabilities')),(p_config->>'effectiveFrom')::TIMESTAMPTZ,(p_config->>'effectiveTo')::TIMESTAMPTZ,p_environment,'SIMULATION');
+ RETURN dispatch.network_command_result(p_actor,p_realm,p_key,FALSE);
+END $$;
+
+CREATE FUNCTION dispatch.manage_network_link(p_actor UUID,p_session UUID,p_auth BIGINT,p_realm UUID,p_environment TEXT,p_key UUID,p_link UUID,p_expected BIGINT,p_config JSONB,p_reason TEXT) RETURNS JSONB
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE old dispatch.network_command_receipt;previous dispatch.carrier_site_link;origin dispatch.carrier_site;destination dispatch.carrier_site;
+ op TEXT;digest BYTEA;target UUID;revision BIGINT;fact UUID:=gen_random_uuid();audit UUID:=gen_random_uuid();stamp TIMESTAMPTZ;from_id UUID;to_id UUID;starts TIMESTAMPTZ;finishes TIMESTAMPTZ;
+BEGIN
+ PERFORM dispatch.require_network_command(p_actor,p_session,p_auth,p_realm,p_environment);
+ IF p_key IS NULL OR p_key='00000000-0000-0000-0000-000000000000' OR p_expected IS NULL OR p_expected<0 OR(p_link IS NULL AND p_expected<>0) OR(p_link IS NOT NULL AND p_expected<1)
+  OR p_config IS NULL OR jsonb_typeof(p_config)<>'object' OR octet_length(p_config::TEXT)>32768 OR p_reason IS NULL OR length(p_reason) NOT BETWEEN 1 AND 500 OR p_reason<>btrim(p_reason) OR p_reason~'[[:cntrl:]]' THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
+ op:=CASE WHEN p_link IS NULL THEN 'LINK_CREATE' ELSE 'LINK_VERSION' END;digest:=sha256(convert_to(jsonb_build_array(p_actor,p_realm,p_environment,op,p_link,p_expected,p_config,p_reason)::TEXT,'UTF8'));
+ SELECT * INTO old FROM dispatch.network_command_receipt WHERE actor_id=p_actor AND realm_id=p_realm AND operation_key=p_key;
+ IF FOUND THEN IF old.payload_digest<>digest THEN RAISE EXCEPTION 'IDEMPOTENCY_CONFLICT';END IF;RETURN dispatch.network_command_result(p_actor,p_realm,p_key,TRUE);END IF;
+ PERFORM pg_advisory_xact_lock(730021,1);stamp:=clock_timestamp();
+ IF(SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(p_config) k) IS DISTINCT FROM ARRAY['areaCode','datasetVersion','dropOffCode','effectiveFrom','effectiveTo','fromSiteId','serviceCode','toSiteId']::TEXT[] THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_each(p_config) item WHERE item.key<>'effectiveTo' AND jsonb_typeof(item.value)<>'string') OR jsonb_typeof(p_config->'effectiveTo') NOT IN('string','null') THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
+ from_id:=(p_config->>'fromSiteId')::UUID;to_id:=(p_config->>'toSiteId')::UUID;starts:=(p_config->>'effectiveFrom')::TIMESTAMPTZ;finishes:=(p_config->>'effectiveTo')::TIMESTAMPTZ;
+ IF from_id IS NULL OR to_id IS NULL OR from_id=to_id OR starts IS NULL OR starts<transaction_timestamp() OR(finishes IS NOT NULL AND finishes<=starts)
+  OR NOT merchant.pilot_drop_off_bound(p_config->>'datasetVersion',p_config->>'serviceCode',p_config->>'areaCode',p_config->>'dropOffCode') THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
+ SELECT * INTO origin FROM dispatch.carrier_site WHERE id=from_id;IF NOT FOUND THEN RAISE EXCEPTION 'RESOURCE_NOT_FOUND';END IF;
+ SELECT * INTO destination FROM dispatch.carrier_site WHERE id=to_id;IF NOT FOUND THEN RAISE EXCEPTION 'RESOURCE_NOT_FOUND';END IF;
+ IF(SELECT count(DISTINCT v.site_id) FROM dispatch.carrier_site_version v WHERE v.site_id IN(from_id,to_id) AND v.state='ACTIVE' AND v.environment=p_environment
+   AND 'SITE_READ'=ANY(v.capabilities) AND v.effective_from<=starts AND(v.effective_to IS NULL OR v.effective_to>starts)
+   AND v.version=(SELECT max(x.version) FROM dispatch.carrier_site_version x WHERE x.site_id=v.site_id AND x.effective_from<=starts))<>2 THEN RAISE EXCEPTION 'STATE_CONFLICT';END IF;
+ target:=p_link;
+ IF target IS NULL THEN target:=gen_random_uuid();revision:=1;
+ ELSE
+  SELECT * INTO previous FROM dispatch.carrier_site_link WHERE link_id=target ORDER BY version DESC LIMIT 1;
+  IF NOT FOUND THEN RAISE EXCEPTION 'RESOURCE_NOT_FOUND';END IF;
+  IF previous.version<>p_expected THEN RAISE EXCEPTION 'PRECONDITION_STALE';END IF;
+  IF ROW(previous.from_site_id,previous.to_site_id) IS DISTINCT FROM ROW(from_id,to_id) THEN RAISE EXCEPTION 'STATE_CONFLICT';END IF;
+  IF orders.network_site_has_open_booking(p_actor,p_session,p_auth,p_realm,p_environment,origin.code) OR orders.network_site_has_open_booking(p_actor,p_session,p_auth,p_realm,p_environment,destination.code) THEN RAISE EXCEPTION 'RESOURCE_IN_USE';END IF;
+  IF dispatch.network_site_has_open_custody(p_actor,p_session,p_auth,p_realm,p_environment,origin.code) OR dispatch.network_site_has_open_custody(p_actor,p_session,p_auth,p_realm,p_environment,destination.code) THEN RAISE EXCEPTION 'RESOURCE_IN_USE';END IF;revision:=previous.version+1;
+ END IF;
+ INSERT INTO dispatch.network_command_audit VALUES(audit,p_actor,p_realm,p_key,op,target,revision-1,revision,p_reason,stamp);
+ INSERT INTO dispatch.network_command_receipt VALUES(p_actor,p_realm,p_key,p_session,p_auth,p_environment,op,target,fact,digest,revision,audit,stamp);
+ INSERT INTO dispatch.carrier_site_link VALUES(fact,target,from_id,to_id,p_config->>'serviceCode',p_config->>'datasetVersion',p_config->>'areaCode',p_config->>'dropOffCode',revision,starts,finishes);
+ RETURN dispatch.network_command_result(p_actor,p_realm,p_key,FALSE);
+END $$;
+REVOKE ALL ON FUNCTION dispatch.guard_network_command_evidence(),dispatch.check_network_command_evidence(),dispatch.network_command_result(UUID,UUID,UUID,BOOLEAN),dispatch.require_network_command(UUID,UUID,BIGINT,UUID,TEXT),dispatch.read_network_command(UUID,UUID,BIGINT,UUID,TEXT,UUID),dispatch.manage_network_site(UUID,UUID,BIGINT,UUID,TEXT,UUID,UUID,BIGINT,JSONB,TEXT),dispatch.manage_network_link(UUID,UUID,BIGINT,UUID,TEXT,UUID,UUID,BIGINT,JSONB,TEXT) FROM PUBLIC,"${runtimeRole}";
+GRANT EXECUTE ON FUNCTION dispatch.read_network_command(UUID,UUID,BIGINT,UUID,TEXT,UUID),dispatch.manage_network_site(UUID,UUID,BIGINT,UUID,TEXT,UUID,UUID,BIGINT,JSONB,TEXT),dispatch.manage_network_link(UUID,UUID,BIGINT,UUID,TEXT,UUID,UUID,BIGINT,JSONB,TEXT) TO "${runtimeRole}";
+DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='dispatch')); END $$;
+REVOKE CREATE ON SCHEMA dispatch FROM dispatch_network_writer;
+
+-- Preserve V45 offline branch; a same-transaction runtime receipt permits an explicitly mapped Hub/site origin.
+GRANT CREATE ON SCHEMA dispatch TO dispatch_network_writer;
+SET LOCAL ROLE dispatch_network_writer;
+CREATE OR REPLACE FUNCTION dispatch.guard_carrier_site_link() RETURNS TRIGGER LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+DECLARE previous dispatch.carrier_site_link; BEGIN
+ IF current_user<>'dispatch_network_writer' OR TG_OP<>'INSERT' THEN RAISE EXCEPTION 'SITE_LINK_IMMUTABLE' USING ERRCODE='42501';END IF;
+ PERFORM pg_advisory_xact_lock(730021,1);
+ SELECT * INTO previous FROM dispatch.carrier_site_link WHERE link_id=NEW.link_id ORDER BY version DESC LIMIT 1;
+ IF NEW.version<>COALESCE(previous.version,0)+1 OR NEW.effective_from<transaction_timestamp()
+ OR (previous.id IS NOT NULL AND (NEW.effective_from<=previous.effective_from OR ROW(NEW.from_site_id,NEW.to_site_id) IS DISTINCT FROM ROW(previous.from_site_id,previous.to_site_id)))
+ OR NOT merchant.pilot_drop_off_bound(NEW.dataset_version,NEW.service_code,NEW.area_code,NEW.drop_off_code)
+ OR NOT EXISTS(SELECT 1 FROM dispatch.carrier_site s JOIN dispatch.carrier_site_version v ON v.site_id=s.id WHERE s.id=NEW.from_site_id AND (s.code=NEW.drop_off_code OR EXISTS(SELECT 1 FROM dispatch.network_command_receipt receipt
+  WHERE receipt.fact_id=NEW.id AND receipt.target_id=NEW.link_id AND receipt.result_version=NEW.version AND receipt.operation IN('LINK_CREATE','LINK_VERSION')
+   AND receipt.xmin::TEXT=pg_current_xact_id()::TEXT AND identity.network_actor_bound(receipt.actor_id,receipt.session_id,receipt.actor_auth_version,receipt.realm_id,receipt.environment))) AND v.area_code=NEW.area_code AND v.state='ACTIVE' AND v.version=(SELECT max(x.version) FROM dispatch.carrier_site_version x WHERE x.site_id=s.id AND x.effective_from<=NEW.effective_from))
+ OR NOT EXISTS(SELECT 1 FROM dispatch.carrier_site_version v WHERE v.site_id=NEW.to_site_id AND v.state='ACTIVE' AND v.version=(SELECT max(x.version) FROM dispatch.carrier_site_version x WHERE x.site_id=v.site_id AND x.effective_from<=NEW.effective_from)) THEN RAISE EXCEPTION 'SITE_LINK_INVALID' USING ERRCODE='23514';END IF;
+ RETURN NEW;
+END $$;
+DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='dispatch')); END $$;
+REVOKE CREATE ON SCHEMA dispatch FROM dispatch_network_writer;
+
+-- Extend the deferred V45 evidence guard only for exact same-transaction runtime
+-- receipts/audits. Keep its full offline checks and the separate V53 Workforce proof.
+GRANT CREATE ON SCHEMA dispatch TO dispatch_network_writer;
+SET LOCAL ROLE dispatch_network_writer;
+CREATE FUNCTION dispatch.network_fact_version_bound(p_target UUID,p_version BIGINT,p_fact UUID,p_kind TEXT) RETURNS BOOLEAN
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+ SELECT EXISTS(SELECT 1 FROM dispatch.network_command_receipt r JOIN dispatch.network_command_audit a ON a.id=r.audit_id
+  WHERE r.target_id=p_target AND r.result_version=p_version AND r.xmin::TEXT=pg_current_xact_id()::TEXT AND a.xmin::TEXT=pg_current_xact_id()::TEXT
+   AND ROW(a.actor_id,a.realm_id,a.operation_key,a.operation,a.target_id,a.result_version)=ROW(r.actor_id,r.realm_id,r.operation_key,r.operation,r.target_id,r.result_version)
+   AND((p_kind='SITE_IDENTITY' AND p_version=1 AND r.operation='SITE_CREATE') OR(p_kind='SITE' AND r.operation IN('SITE_CREATE','SITE_VERSION') AND r.fact_id=p_fact)
+    OR(p_kind='LINK' AND r.operation IN('LINK_CREATE','LINK_VERSION') AND r.fact_id=p_fact))
+   AND identity.network_actor_bound(r.actor_id,r.session_id,r.actor_auth_version,r.realm_id,r.environment))
+$$;
+REVOKE ALL ON FUNCTION dispatch.network_fact_version_bound(UUID,BIGINT,UUID,TEXT) FROM PUBLIC,"${runtimeRole}";
+CREATE OR REPLACE FUNCTION dispatch.guard_network_operator_evidence() RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE target UUID; revision BIGINT; r dispatch.network_operator_receipt; a dispatch.network_operator_audit;
+BEGIN
+ IF TG_OP='DELETE' THEN RAISE EXCEPTION 'NETWORK_EVIDENCE_IMMUTABLE' USING ERRCODE='42501';END IF;
+ -- Preserve the V53 Workforce branch when that separately integrated producer is present.
+ IF TG_TABLE_NAME='operational_site_assignment' THEN
+  IF to_regprocedure('dispatch.workforce_assignment_version_bound(uuid,bigint)') IS NOT NULL THEN
+   IF dispatch.workforce_assignment_version_bound(NEW.id,NEW.version) THEN RETURN NULL;END IF;
+  END IF;
+ END IF;
+ IF TG_TABLE_NAME='carrier_site' THEN
+  IF dispatch.network_fact_version_bound(NEW.id,1,NULL,'SITE_IDENTITY') THEN RETURN NULL;END IF;
+ ELSIF TG_TABLE_NAME='carrier_site_version' THEN
+  IF dispatch.network_fact_version_bound(NEW.site_id,NEW.version,NEW.id,'SITE') THEN RETURN NULL;END IF;
+ ELSIF TG_TABLE_NAME='carrier_site_link' THEN
+  IF dispatch.network_fact_version_bound(NEW.link_id,NEW.version,NEW.id,'LINK') THEN RETURN NULL;END IF;
+ END IF;
+ IF TG_TABLE_NAME='network_operator_receipt' THEN r:=NEW;
+ ELSIF TG_TABLE_NAME='network_operator_audit' THEN SELECT * INTO r FROM dispatch.network_operator_receipt WHERE request_id=NEW.request_id;
+ ELSE
+  IF TG_TABLE_NAME='carrier_site' THEN target:=NEW.id;revision:=1;
+  ELSIF TG_TABLE_NAME='carrier_site_version' THEN target:=NEW.site_id;revision:=NEW.version;
+  ELSIF TG_TABLE_NAME='carrier_site_link' THEN target:=NEW.link_id;revision:=NEW.version;
+  ELSE target:=NEW.id;revision:=NEW.version;END IF;
+  SELECT * INTO r FROM dispatch.network_operator_receipt WHERE target_id=target AND result_version=revision AND xmin::text=pg_current_xact_id()::text;
+ END IF;
+ SELECT * INTO a FROM dispatch.network_operator_audit WHERE id=r.audit_id;
+ IF r.request_id IS NULL OR r.operator_principal<>session_user OR NOT pg_has_role(session_user,'elogistics_local_operations_operator','MEMBER') OR a.id IS NULL OR a.request_id<>r.request_id OR a.operator_principal<>r.operator_principal OR a.operation<>r.operation OR a.target_id<>r.target_id OR a.after_version<>r.result_version OR r.database_name<>current_database()
+ OR r.database_oid<>(SELECT oid FROM pg_database WHERE datname=current_database()) OR r.system_identifier<>(SELECT system_identifier FROM pg_control_system())
+ OR NOT identity.local_staff_environment_matches(r.environment) THEN RAISE EXCEPTION 'NETWORK_RECEIPT_AUDIT_REQUIRED' USING ERRCODE='23514';END IF;
+ RETURN NULL;
+END $$;
+DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='dispatch')); END $$;
+REVOKE CREATE ON SCHEMA dispatch FROM dispatch_network_writer;

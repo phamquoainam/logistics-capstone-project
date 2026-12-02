@@ -1,0 +1,70 @@
+package com.elogistic.backend.identity.internal.infrastructure;
+
+import com.elogistic.backend.dispatch.api.CarrierNetworkCommands;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcCarrierNetworkCommands;
+import com.elogistic.backend.identity.api.*;
+import com.elogistic.backend.identity.api.admin.*;
+import com.elogistic.backend.identity.internal.application.IdentitySessions;
+import com.elogistic.backend.identity.internal.application.port.CurrentSessionAdmission;
+import com.elogistic.backend.testsupport.PostgresTestcontainersSupport;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Genuine protected Admin and canonical registry mutations, with no seed/fake business facts. */
+final class NetworkRegistryPostgresCases {
+    private final PostgreSQLContainer container;
+    NetworkRegistryPostgresCases(PostgreSQLContainer container){this.container=container;}
+    void mutationsAreVersionedAtomicAndReplaySafe()throws Exception{
+        UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
+        try(var f=new AdminOnboardingPostgresFixture(container,realm)){
+            var db=f.database();db.flyway("latest",realm).migrate();f.staffOperator();
+            var source=new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());var jdbc=new JdbcTemplate(source);
+            UUID actor=f.admin(Set.of(AdminReadContext.ENTRY,AdminReadContext.NETWORK,AdminReadContext.NETWORK_WRITE),password);
+            var policy=new AdminSessionPolicy(source,true,"TEST");var sessions=new IdentitySessions(new JdbcIdentitySessionStore(source,policy),new ProtectedSessionCredentials(),(op,request,session,present)->{},Clock.systemUTC());
+            String username=jdbc.queryForObject("SELECT username FROM identity.user_account WHERE id=?",String.class,actor);
+            try(var login=sessions.loginIdentity(new IdentitySessionCommands.Login(username,password,UUID.randomUUID()))){
+                var a=login.access();UUID request=UUID.randomUUID();var claim=new CurrentSessionAdmission.Context(a.sessionId(),a.accountId(),a.authVersion(),a.issuedAt(),a.expiresAt());
+                CurrentSessionAdmission requests=(operation,id)->{if(operation!=CurrentSessionAdmission.Operation.CURRENT_SESSION||!request.equals(id))throw new IdentityCommandFailure(IdentityCommandFailure.Code.SESSION_INVALID);return claim;};
+                var authority=new JdbcAdminCommandAdmission(source,requests,policy,Clock.systemUTC(),true);var registry=new JdbcCarrierNetworkCommands(source,authority,true);
+                Instant start=Instant.now().plusSeconds(60);UUID key=UUID.randomUUID();var station=new CarrierNetworkCommands.SiteInput("SIM-DROP-A1","STATION",site("Station A1","SIM-A1","ACTIVE",start,true));
+                var created=authority.executeNetwork(request,c->registry.createSite(c,key,station,"Owned runtime registry station"));assertEquals(1,created.committedVersion());assertFalse(created.replayed());
+                assertTrue(authority.executeNetwork(request,c->registry.createSite(c,key,station,"Owned runtime registry station")).replayed());
+                assertEquals(CarrierNetworkCommands.Code.IDEMPOTENCY_CONFLICT,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.createSite(c,key,station,"Different canonical payload"))).code());
+                assertEquals(CarrierNetworkCommands.Code.STATE_CONFLICT,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.createSite(c,UUID.randomUUID(),station,"Owned duplicate code denied"))).code());
+                var inactive=site("Station A1","SIM-A1","INACTIVE",start.plusSeconds(30),true);
+                assertEquals(CarrierNetworkCommands.Code.PRECONDITION_STALE,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.reviseSite(c,UUID.randomUUID(),created.targetId(),2,inactive,"Owned stale version denied"))).code());
+                assertEquals(2,authority.executeNetwork(request,c->registry.reviseSite(c,UUID.randomUUID(),created.targetId(),1,inactive,"Owned scheduled site inactive")).committedVersion());
+                var hub=authority.executeNetwork(request,c->registry.createSite(c,UUID.randomUUID(),new CarrierNetworkCommands.SiteInput("TEST-HUB-B1","HUB",site("Hub B1","SIM-B1","ACTIVE",start,false)),"Owned runtime registry Hub"));
+                var link=new CarrierNetworkCommands.LinkInput(created.targetId(),hub.targetId(),"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",start.plusSeconds(60),null);
+                assertEquals(CarrierNetworkCommands.Code.STATE_CONFLICT,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.createLink(c,UUID.randomUUID(),link,"Owned inactive endpoint denied"))).code());
+                assertEquals(3,authority.executeNetwork(request,c->registry.reviseSite(c,UUID.randomUUID(),created.targetId(),2,site("Station A1","SIM-A1","ACTIVE",start.plusSeconds(90),true),"Owned effective reactivation")).committedVersion());
+                UUID linkKey=UUID.randomUUID();var activeLink=new CarrierNetworkCommands.LinkInput(created.targetId(),hub.targetId(),"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",start.plusSeconds(120),null);
+                var linked=authority.executeNetwork(request,c->registry.createLink(c,linkKey,activeLink,"Owned directed Station to Hub"));assertFalse(linked.replayed());
+                assertTrue(authority.executeNetwork(request,c->registry.createLink(c,linkKey,activeLink,"Owned directed Station to Hub")).replayed());
+                var reverse=new CarrierNetworkCommands.LinkInput(hub.targetId(),created.targetId(),"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-B1","SIM-DROP-B1",start.plusSeconds(150),null);
+                assertEquals(1,authority.executeNetwork(request,c->registry.createLink(c,UUID.randomUUID(),reverse,"Owned mapped Hub origin")).committedVersion());
+                assertEquals(CarrierNetworkCommands.Code.STATE_CONFLICT,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.reviseLink(c,UUID.randomUUID(),linked.targetId(),1,reverse,"Cannot change link identity"))).code());
+                assertEquals(created.targetId(),authority.executeNetwork(request,c->registry.receipt(c,key)).targetId());
+                assertEquals(1,authority.executeNetwork(request,c->registry.createSite(c,key,station,"Owned runtime registry station")).committedVersion());
+                assertEquals(3,jdbc.queryForObject("SELECT count(*) FROM dispatch.carrier_site_version WHERE site_id=?",Integer.class,created.targetId()));
+                assertThrows(DataAccessException.class,()->jdbc.queryForObject("SELECT count(*) FROM dispatch.network_command_receipt",Integer.class));
+                UUID racedKey=UUID.randomUUID();var raced=new CarrierNetworkCommands.SiteInput("RACE-A2","STATION",site("Race A2","SIM-A2","ACTIVE",start,true));
+                try(var pool=Executors.newFixedThreadPool(2)){var ready=new CountDownLatch(2);var go=new CountDownLatch(1);var futures=new ArrayList<Future<CarrierNetworkCommands.Receipt>>();for(int i=0;i<2;i++)futures.add(pool.submit(()->{ready.countDown();assertTrue(go.await(5,TimeUnit.SECONDS));return authority.executeNetwork(request,c->registry.createSite(c,racedKey,raced,"Owned concurrent exact retry"));}));assertTrue(ready.await(5,TimeUnit.SECONDS));go.countDown();var first=futures.get(0).get(15,TimeUnit.SECONDS);var second=futures.get(1).get(15,TimeUnit.SECONDS);assertEquals(first.targetId(),second.targetId());assertNotEquals(first.replayed(),second.replayed());}
+                assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM dispatch.carrier_site WHERE code='RACE-A2'",Integer.class));
+                UUID failedKey=UUID.randomUUID();
+                db.ownerExecute("CREATE FUNCTION dispatch.reject_network_commit_test() RETURNS TRIGGER LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'SYNTHETIC_NETWORK_COMMIT_FAILURE';END $$;SET ROLE dispatch_network_writer;CREATE CONSTRAINT TRIGGER reject_network_commit_test AFTER INSERT ON dispatch.network_command_audit DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION dispatch.reject_network_commit_test()");
+                try{assertEquals("SERVICE_UNAVAILABLE",assertThrows(AdminFailure.class,()->authority.executeNetwork(request,c->registry.createSite(c,failedKey,new CarrierNetworkCommands.SiteInput("ROLLBACK-A2","STATION",site("Rollback A2","SIM-A2","ACTIVE",start,true)),"Owned deferred rollback probe"))).code());}
+                finally{db.ownerExecute("SET ROLE dispatch_network_writer;DROP TRIGGER reject_network_commit_test ON dispatch.network_command_audit;SET ROLE "+db.owner()+";DROP FUNCTION dispatch.reject_network_commit_test()");}
+                assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.carrier_site WHERE code='ROLLBACK-A2'",Integer.class));
+                assertEquals(CarrierNetworkCommands.Code.RESOURCE_NOT_FOUND,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.receipt(c,failedKey))).code());
+            }
+        }
+    }
+    private static CarrierNetworkCommands.SiteConfiguration site(String name,String area,String state,Instant starts,boolean intake){return new CarrierNetworkCommands.SiteConfiguration(name,"Owned synthetic location",area,null,null,"Asia/Ho_Chi_Minh",Map.of("MON",List.of("08:00-17:00")),intake?List.of("SITE_READ","STATION_INTAKE"):List.of("SITE_READ"),state,starts,null);}
+}

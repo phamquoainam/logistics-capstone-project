@@ -38,7 +38,7 @@ final class NetworkAdministrationPostgresCases {
                     var commands=new JdbcAdminCommandAdmission(source,requests,policy,clock,true);
                     if(actor.equals(reader)){assertEquals("ACCESS_DENIED",assertThrows(AdminFailure.class,()->commands.executeNetwork(request,c->{fail("READER_MUST_NOT_REACH_NETWORK_WORK");return null;})).code());continue;}
                     assertEquals("SERVICE_UNAVAILABLE",assertThrows(AdminFailure.class,()->new JdbcAdminCommandAdmission(source,requests,policy,clock).executeNetwork(request,c->null)).code());
-                    assertEquals("ACCESS_DENIED",assertThrows(AdminFailure.class,()->commands.executeNetwork(request,c->null)).code()); // Staff physical binding absent.
+                    assertEquals("SERVICE_UNAVAILABLE",assertThrows(AdminFailure.class,()->commands.executeNetwork(request,c->null)).code()); // Missing dependency follows M0-v1 §5.
                     f.staffOperator();
                     var escaped=new AtomicReference<AdminCommandContext>();
                     assertEquals(actor,commands.executeNetwork(request,c->{commands.requireNetworkCurrent(c,TransactionSynchronizationManager.getResource(source));escaped.set(c);assertThrows(AdminFailure.class,()->commands.requireNetworkCurrent(c,new Object()));return c.accountId();}));

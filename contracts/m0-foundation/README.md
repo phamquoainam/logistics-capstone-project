@@ -285,6 +285,20 @@ implementation theo contract này, không dùng tài liệu như endpoint đã t
 
 ## 7. Acceptance và điều kiện gỡ block
 
+Network implementation binding uses `CarrierNetworkCommands` with genuine
+`AdminCommandContext` and `AdminCommandAdmission.requireNetworkCurrent` checking
+the consumer's exact physical resource. Six READ codes stay unchanged; the explicit
+WRITE code is recognized separately. Registry owner functions preserve V45 offline
+evidence and accept runtime facts only with matching same-transaction receipts/
+audit, current actor/session/Realm and deferred complete-fact checks. Forward V54
+preserves the separately integrated V53 Workforce assignment proof branch.
+Orders owns `network_site_has_open_booking`; Dispatch custody owns its read/lock
+predicate. Registry calls these fixed owner ports under its lock, with no private
+Orders SELECT/DML or additional raw custody privileges for runtime/registry writer.
+Current confirmed Personal/Business bookings and initial custody are considered
+open until their genuine lifecycle supplies a closed/current-holder producer.
+This source binding does not claim HTTP/UI/full M0 acceptance.
+
 | Case | Bằng chứng bắt buộc trước DONE |
 |---|---|
 | M0-C01 | Admin invite Courier → actual sandbox proof → activation → native HTTPS login/refresh/me/logout; PG hash-only, family/session revoke, cookie/audience isolation |

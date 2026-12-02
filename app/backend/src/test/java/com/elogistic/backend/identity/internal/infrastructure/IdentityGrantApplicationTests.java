@@ -61,6 +61,7 @@ class IdentityGrantApplicationTests {
     }
     @AfterAll static void verifyPolicy() throws Exception { PostgresTestcontainersSupport.verifyRuntime(POSTGRES); }
     @Test void networkExplicitCurrentAuthorityIsPhysicalAndCommitBound()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).explicitCurrentNetworkAuthorityIsPhysicalAndCommitBound();}
+    @Test void networkRegistryMutationsAreVersionedAtomicAndReplaySafe()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).mutationsAreVersionedAtomicAndReplaySafe();}
     @Test void courierNativeFreshUpgradeAndPurposeAcl()throws Exception{new CourierNativePostgresCases(POSTGRES).freshUpgradeAndPurposeAcl();}
     @Test void courierNativeRecoveryGenericPurposeAndRollback()throws Exception{new CourierNativePostgresCases(POSTGRES).recoveryGenericPurposeAndRollback();}
     @Test void courierNativeRecoveryExpiryAndProofIsolation()throws Exception{new CourierNativePostgresCases(POSTGRES).recoveryExpiryAndProofIsolation();}

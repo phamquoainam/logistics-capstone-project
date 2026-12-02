@@ -12,6 +12,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.*;
 
 /** Existing Identity population protocol, then subjects and session; no nested/read-only mutation. */
@@ -73,7 +74,7 @@ public final class JdbcAdminCommandAdmission implements AdminCommandAdmission {
             // Each operation keeps its own explicit conjunction; READ sets are never unioned.
             if(!authority.permissions().containsAll(required))throw denied();
             if(jdbc.query("SELECT id FROM identity.auth_session WHERE id=? AND account_id=? FOR UPDATE",(r,n)->r.getObject(1,UUID.class),claim.sessionId(),claim.accountId()).size()!=1)throw invalid();
-            if(network)networkBound(claim,authority.realmId());
+            if(network){networkEnvironment();networkBound(claim,authority.realmId());}
             Map<UUID,CustomerAdmission.Subject> customers=new HashMap<>();
             for(UUID id:references.customers()){
                 if(!locked.contains(id))continue;
@@ -116,10 +117,13 @@ public final class JdbcAdminCommandAdmission implements AdminCommandAdmission {
                 }
             });
             ISSUED.set(new Issued(source,context));try{context.requireCurrent();T result=work.apply(context);context.requireCurrent();return result;}finally{ISSUED.remove();current.remove();}
-        });}catch(DataAccessException unavailable){throw new AdminFailure("SERVICE_UNAVAILABLE");}
+        });}catch(DataAccessException|TransactionException unavailable){throw new AdminFailure("SERVICE_UNAVAILABLE");}
     }
     private void networkBound(CurrentSessionAdmission.Context claim,UUID realm){
         if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT identity.network_actor_bound(?,?,?,?,?)",Boolean.class,claim.accountId(),claim.sessionId(),claim.authVersion(),realm,policy.environment())))throw denied();
+    }
+    private void networkEnvironment(){
+        if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT identity.local_admin_environment_matches(?) AND identity.local_staff_environment_matches(?)",Boolean.class,policy.environment(),policy.environment())))throw new AdminFailure("SERVICE_UNAVAILABLE");
     }
     private void validateSession(CurrentSessionAdmission.Context claim){
         Instant now=clock.instant();

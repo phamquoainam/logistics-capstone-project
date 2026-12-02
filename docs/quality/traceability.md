@@ -3493,6 +3493,23 @@ failure/evidence paths and publication status are in the Task Directory checkpoi
 OpenAPI courier-native-auth.yaml passes the existing recommended-strict configuration.
 Scoped producer evidence is not full IAM-01.a/IAM-02/M0 or mobile acceptance.
 
+## M0 Network — accepted ADR0026 / M0-v1, LOCAL/TEST candidate
+
+`CarrierNetworkCommands` consumes genuine issued Admin command context and exact
+physical-resource verification; six READ codes remain separate from explicit WRITE.
+Forward V54 preserves old offline evidence, the V53 Workforce proof branch and
+canonical registry IDs/history. Registry writes own receipts/audit and validate
+complete facts at deferred commit. Orders booking and Dispatch custody checks stay
+behind fixed owner read/lock predicates; no private foreign table access is added.
+
+Core Network PG/config/architecture27/27 PASS, source unchanged
+(`7553bfdbe135495ead14ba4b4fa90642`), including strict negative type-exception fixture,
+missing-binding503, actor revoke/expiry/resource lifetime, create/version, duplicate/
+stale/inactive denial, exact replay/race and commit-fault rollback. Earlier V54
+owner/deferred-proof/custody-permission/commit-wrapper failures remain in the Task
+Directory checkpoint. HTTP/UI, real booking-use denial, coverage/public consumers,
+full migration/regression CI and publication/integrated acceptance remain pending.
+
 ## M0 public estimate — PRC-02.a, Owner-approved 2026-12-01
 
 [Public OpenAPI](../../contracts/openapi/public-shipping-estimates.yaml) binds two exact anonymous HTTPS operations to the existing simulation tariff/coverage: GET catalog and POST non-consumable estimate. Current tariff parcel ceiling retained in backend and UI; no client money/owner/Org/contract/quote inputs, no private Merchant/Ops SQL, no new Quote/Shipment/obligation, migration or Identity issuer. Existing authenticated owner-bound Booking and Walk-in remain separate. Composition owns the enforced read-only PG transaction outside HTTP; original architecture rules/assertions/timeouts/retry0 preserved.

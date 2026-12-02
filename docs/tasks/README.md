@@ -206,8 +206,20 @@ unchanged (`c0a87f9a77d543448659298b6511e64c`): protected Admin provisioning/
 activation and SYSTEM login, six READ codes without implicit WRITE, absent physical
 Staff binding denial, issued lifetime/resource checks, expiry at beforeCommit with
 rollback, explicit WRITE revoke/session denial and narrow owner ACL. This is
-component evidence, not HTTPS/UI/registry-write acceptance. Dispatch registry and
-Merchant coverage writes, UI/API/PG acceptance, CI/merge/postmerge remain.
+component evidence, not HTTPS/UI acceptance. Registry public commands now create/
+version canonical Station/Hub/link facts with actor/Realm/key receipts, immutable
+audit, strong versions, exact replay and owner-checked open-booking/custody locks.
+Core Network + config + architecture27/27 PASS, source unchanged
+(`7553bfdbe135495ead14ba4b4fa90642`), including explicit missing-binding503 and
+a negative fixture limiting the Dispatch Identity exception to exactly two types.
+Registry covers duplicate/stale/inactive endpoint denial, mapped Hub origin,
+concurrent same-key one effect and deferred commit-fault rollback. Earlier failures
+are retained: V45 guard owner, legacy-only deferred receipt, custody read/lock owner,
+and untyped commit wrapper; fixed without weakening tests/guards. NWS/R28 regression
+9/9 PASS in `ba8d855352d544699d1e4ae8c644afd8` (that run's new registry case failed);
+affected core2/2 PASS in `1b08fd16a8d74100b454117242f507b2`, then consolidated27/27.
+Merchant coverage, HTTP/UI/genuine booking-use acceptance, fresh/upgrade/full CI,
+normal merge/postmerge and consumer ACK remain.
 
 <a id="m1"></a>
 ### M1 — Booking & Station Acceptance (P0)
