@@ -634,6 +634,30 @@ of shipping after compatible integration; full OPS-03/Business/M1 is not inferre
 
 
 
+<a id="m1-hoang-history-20261202"></a>
+**OPS-02.b initial-intake history02/12 — feature acceptance pending integration:**
+`feature/ops-02-history`, based on PR83/de07, reuses the existing exact-set Station
+engine and accepted M0-v1 authority. [Contract](../../contracts/m0-foundation/station-intake-history.md)
+and [OpenAPI](../../contracts/openapi/operations-intake-history.yaml) add a current
+own-actor/site/shipment receipt read; the existing Ops screen restores persisted
+receipt, actual actor/site/time and per-parcel Station custody after reload.
+Other actors get no foreign receipt, revoked/current scopes are rechecked, and
+reads create no business audit/receipt/custody/tracking rows. No migration,
+permission, purpose, second engine or direct holder action is added.
+
+Scoped PG authority/privacy/read-purity1/1 PASS (`dc4414c10fb544a39eba7902d696fb38`);
+Business canonical pipeline + genuine HTTPS browser/PG2/2 PASS
+(`d9d7594b46ea4c5390486dadb5f8f9dc`). Final browser wording/reload1/1 PASS
+(`ba642f65e1464339937515b63d2eec71`), Architecture24/24 PASS
+(`f3edb98bf4a44ca4a9f8fdf7813bddf5`); final frozen source fingerprint
+35acd179a080c30914f87e4ef3873d6a0b4e1ba1b67e23f0511702f7d19f9e31 stayed unchanged.
+Web344/344, presentation17/17, full lint/typecheck/customer build and strict OpenAPI
+PASS. Genuine browser uses two actually booked/scanned/accepted Personal parcels;
+scoped Business fixture PASS does not establish genuine Business entitlement.
+Owned Compose, exact-head required CI, legal merge/postmerge and full .b DoD remain
+pending. OPS-03 still requires genuine Business Drop-off. Parent OPS-02 keeps its
+Transfer/Hub/Courier/Return scope; this record cannot mark those transitions DONE.
+
 <a id="m1"></a>
 ### M1 — Booking & Station Acceptance (P0)
 
@@ -845,7 +869,7 @@ M1–M4 gần đúng S1–S4 cũ; M5 liên quan S5–S7; M6 hỗ trợ S8. [TASK
 | <a id="iam-01"></a> **IAM-01** | Identity, RBAC và resource scope dùng chung | M0 | P0 | Khó / 5 | DEV-01.a | `[ ] IN_PROGRESS` | [IAM-01.md](02-hoang/IAM-01.md) | Courier/native PR78/9d9c1f8 và Staff/site PR79/d09ed73 đã integrated với scoped genuine evidence, [checkpoint](#m0-hoang-workforce-20261202). Reuse Customer/SUPPORT/OPS + logout PR72; full resource matrix/native consumer, shared M0 và M1 context chưa đủ DoD. [Source/legacy mapping](TASK-MAPPING.md). |
 | <a id="iam-02"></a> **IAM-02** | Staff provisioning, Internal Shell và phân quyền địa điểm | M0 | P0 | Khó / 5 | IAM-01.a | `[ ] IN_PROGRESS` | [IAM-02.md](02-hoang/IAM-02.md) | R28 PR76/a63c595 và runtime Staff/site PR79/d09ed73 đã normal-merge. Backend producer READY với full CI PG1477/H2845/Architecture23 và exact-develop3/3 PASS; [checkpoint/handoff](#m0-hoang-workforce-20261202). Consumer ACK, full Staff/portal/runtime acceptance và shared M0 còn mở; không suy ra parent DONE. [Source/legacy mapping](TASK-MAPPING.md). |
 | <a id="ops-01"></a> **OPS-01** | Quản lý Station, Hub, vùng phục vụ và tuyến | M0 | P0 | TB / 3 | IAM-01.a | `[ ] TESTING` | [OPS-01.md](02-hoang/OPS-01.md) | Accepted M0-v1 LOCAL/TEST/ADR0026; Network V56 sau integrated Pricing V55 trên feature/ops-01-network-runtime, [checkpoint](#m0-hoang-network-20261202). Registry/Coverage HTTP/UI/public, real Pricing cutover và genuine Booking/Operations intake open-work denial đã có scoped PASS; runtime WRITE explicit, sáu READ giữ nguyên. Enabled owned Compose acceptance và exact-head CI/normal merge/postmerge đang hoàn tất; không suy ra full M0/consumer DONE. [mapping](TASK-MAPPING.md). |
-| <a id="ops-02"></a> **OPS-02** | Custody Engine và lịch sử bàn giao kiện | M0 | P0 | Khó / 5 | IAM-01.a, OPS-01 | `[ ] TODO` | [OPS-02.md](02-hoang/OPS-02.md) | Reuse/gap: Có Station custody/exact-set guards; custody Transfer/Hub/Courier/Return chưa được chứng minh đầy đủ. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="ops-02"></a> **OPS-02** | Custody Engine và lịch sử bàn giao kiện | M0 | P0 | Khó / 5 | IAM-01.a, OPS-01 | `[ ] TESTING` | [OPS-02.md](02-hoang/OPS-02.md) | Initial Station custody/exact-set engine reused; OPS-02.b current own receipt/history reload has scoped API/PG/browser PASS, [evidence](#m1-hoang-history-20261202). Feature integration/Compose pending; Transfer/Hub/Courier/Return parent scope remains unproved. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
 | <a id="ops-03"></a> **OPS-03** | Station Intake cho Personal và Business Drop-off | M1 | P0 | Khó / 5 | CUS-03, CUS-04.a, OPS-02.a | `[ ] TESTING` | [OPS-03.md](02-hoang/OPS-03.md) | Reuse/gap: Reuse S1 Personal/Business Drop-off đã có HTTPS/PG18 evidence; còn đối chiếu toàn bộ DoD mới và runtime Compose tương ứng. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
 | <a id="ops-04"></a> **OPS-04** | Station Inventory và current location | M2 | P0 | TB / 3 | OPS-03 | `[ ] TODO` | [OPS-04.md](02-hoang/OPS-04.md) | Reuse/gap: Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
 | <a id="ops-05"></a> **OPS-05** | Sorting và quyết định tuyến phân loại | M2 | P0 | Khó / 5 | OPS-04, OPS-01 | `[ ] TODO` | [OPS-05.md](02-hoang/OPS-05.md) | Reuse/gap: Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
@@ -896,7 +920,7 @@ Các mã dưới đây lấy từ CONTRACTS.md; mỗi dòng là một output đ�
 | IAM-01.a | Hoàng | M0 | Identity/session/RBAC/scope | `[ ] TESTING` | [Reuse source/test](TASK-MAPPING.md): pilot Personal/Business Drop-off/Station hoặc foundation hiện hữu; còn đối chiếu full increment và Compose runtime cases tương ứng. Không xây lại phần đã đạt. |
 | IAM-01.b | Hoàng | M1 | Staff/Merchant context switch thật | `[ ] TESTING` | [Reuse source/test](TASK-MAPPING.md): pilot Personal/Business Drop-off/Station hoặc foundation hiện hữu; còn đối chiếu full increment và Compose runtime cases tương ứng. Không xây lại phần đã đạt. |
 | OPS-02.a | Hoàng | M0 | Custody service/invariant/PG tests | `[ ] TESTING` | [Reuse source/test](TASK-MAPPING.md): pilot Personal/Business Drop-off/Station hoặc foundation hiện hữu; còn đối chiếu full increment và Compose runtime cases tương ứng. Không xây lại phần đã đạt. |
-| OPS-02.b | Hoàng | M1 | History/receipt consumer | `[ ] TESTING` | [Reuse source/test](TASK-MAPPING.md): pilot Personal/Business Drop-off/Station hoặc foundation hiện hữu; còn đối chiếu full increment và Compose runtime cases tương ứng. Không xây lại phần đã đạt. |
+| OPS-02.b | Hoàng | M1 | History/receipt consumer | `[ ] TESTING` | Initial own-actor Station receipt/history reload has scoped API/PG/genuine browser PASS; [contract/evidence](#m1-hoang-history-20261202). Owned Compose/CI/normal merge/postmerge and genuine Business acceptance remain. |
 | FIN-01.a | Nam | M0 | Obligation contract/service/PG tests | `[x] DONE` | [PR73](https://github.com/phamquoainam/logistics-capstone-project/pull/73) integrated develop `fafae52`, tested tree identical; relevant CI14/14 transaction/negative cases PASS. Postmerge real HTTPS Booking consumer6/6 + scoped PG SELECT PASS (one UNPAID59000VND obligation/two Parcels/replay/owner denial). Existing source reused, no new engine. Status publication SYNCED via PR77/developb6adfa0; FIN-01.b/Charges UI remains M1. [Evidence](#m0-nam-20261201). |
 | FIN-01.b | Nam | M1 | Charges UI/Booking read-back | `[ ] BLOCKED` | Customer Fee Summary genuine PASS reused. Finance Staff Charges list/detail current authority/transport contract is not established by Admin oversight aggregates or PRICING; [bounded producer inquiry](https://github.com/phamquoainam/logistics-capstone-project/pull/76#issuecomment-7324344903) to Hoang, not approval of a new security boundary. No payment/ledger mutation implied; [evidence](#m1-nam-20261202). SYNC_PENDING. |
 | CUR-02.a | Triết | M0 | Scanner/evidence service scoped | `[ ] TODO` | — |

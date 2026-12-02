@@ -445,3 +445,8 @@ following restart. Nginx emits each fixed no-store/nosniff/no-referrer header on
 Bootstrap/onboarding/delivery are disabled after activation. These remain LOCAL/TEST
 and feature-branch results pending exact-head CI, normal merge, postmerge and consumer
 handoff; no full M0 completion is inferred.
+
+
+OPS-02.b additive initial-intake read: [contract](station-intake-history.md) and
+[closed OpenAPI](../openapi/operations-intake-history.yaml). This is a scoped
+current-actor receipt consumer; full parent custody transitions remain separate.

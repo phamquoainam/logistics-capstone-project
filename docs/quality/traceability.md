@@ -3711,3 +3711,34 @@ operator gap; Business shipping authority/contract remains independently pending
 ### 2026-12-02 — MER-01/02 real Compose evidence download
 
 Genuine LOCAL/TEST Customer submit→information request→resubmit→independent SYSTEM approval/atomic Organization+Owner reuses V42/V43 and actual SMTP/private storage/ClamAV. TLS edge duplicated Backend security headers, so the strict Admin evidence consumer rejected HTTP200 `nosniff, nosniff`. The exact existing PR83 Nginx correction is reused to hide upstream duplicates and emits exactly one existing no-store/nosniff/no-referrer value; client validation, auth, evidence privacy and DB invariants remain unchanged. Existing Compose verifier now exercises real static200/publicAPI200/privateAPI401 header contracts (RED before, GREEN after correction). Reviewer UI downloads both original SHA256-matched files; exact current-scope/revocation/activation/race/rollback source coverage is reused from digest-verified PR82 PG artifact (104 Merchant-named cases PASS, no new Backend delta). [Single task/runtime record](../tasks/README.md#m1-nam-20261202) distinguishes current patch CI/integration from completed local checks and Business/Station/Finance dependencies. No full M1 or Production acceptance inferred.
+
+
+### 2026-12-02 — OPS-02.b own initial intake receipt reload
+
+OPS-02.b remaining-gap assessment on PR83/de07 found that the existing Ops view
+restored Handling events after reload but retained its command receipt only in
+React memory. Additive [contract](../../contracts/m0-foundation/station-intake-history.md)
+and [closed OpenAPI](../../contracts/openapi/operations-intake-history.yaml) bind
+one current OPERATIONS actor/site/shipment to the stored Dispatch acceptance,
+ACCEPT receipt and authoritative exact custody set. Existing physical transaction,
+SITE_READ/STATION_INTAKE, organization/route/UNPAID policies remain mandatory;
+no migration, grant, purpose, mutation, holder editor or second engine is added.
+The legacy Station consumer and closed station-cargo v2 DTO remain compatible.
+
+PG scoped current-authority/privacy/read-purity1/1 PASS (`dc4414c10fb544a39eba7902d696fb38`,
+source snapshot4004efa397c35edeec0dd5141d56969d3e607c58844bba8c472f12a7d93557a2).
+Business canonical pipeline + genuine HTTPS browser/PG2/2 PASS
+(`d9d7594b46ea4c5390486dadb5f8f9dc`, snapshotb6a9b74b403e72de6f39b62577885800c143e01cd9cc17792bb340b136966ad7),
+including receipt persistence for two genuinely booked/scanned/accepted Personal
+parcels after reload, own actor/site/time, unchanged UNPAID and exact PostgreSQL
+custody. Scoped Business fixture coverage is distinguished from pending genuine
+Business entitlement/booking acceptance. Both runner snapshots remained unchanged.
+Final wording/reload genuine browser1/1 PASS (`ba642f65e1464339937515b63d2eec71`);
+Architecture24/24 PASS (`f3edb98bf4a44ca4a9f8fdf7813bddf5`). Both final source
+snapshots35acd179a080c30914f87e4ef3873d6a0b4e1ba1b67e23f0511702f7d19f9e31
+remain unchanged. Mobile390 screenshot inspected. Web unit344/344, presentation17/17, full lint/typecheck/customer build and
+strict OpenAPI PASS. Initial OpenAPI metadata lint failures (missing server/summary,
+then localhost publishing rule) were corrected without rule exceptions. Required
+CI now includes this contract's strict lint. Owned Compose, exact-head required CI,
+normal merge, postmerge and full OPS-02.b DoD remain pending. Task status remains
+solely in the [Task Directory](../tasks/README.md#ops-02).
