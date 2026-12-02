@@ -248,6 +248,32 @@ Không tạo coverage engine mới hoặc lấy registry topology làm price/boo
 
 ## 5. Quy tắc mutation, lỗi và data ownership
 
+Network editor/history binding adds GET `/admin/carrier-sites/{id}/versions`,
+GET `/admin/carrier-links/{id}` and GET `/admin/carrier-links/{id}/versions` under
+the same current ENTRY+NETWORK_READ scope. Original two site GETs stay current-
+effective with unchanged body semantics. Histories return latest committed first,
+including scheduled configurations, so editors use the actual committed version
+for If-Match. Closed query `before?` (positive version), `limit?` (default20,max50);
+page `{items,nextBeforeVersion}`. Site item `{id,code,type,version,configuration,
+provenance}`; configuration is SiteRevisionInput without reason. Link item
+`{id,version,configuration}`; configuration is LinkInput without reason. Link GET
+returns the latest committed item plus strong ETag. No private Staff/proof data.
+
+Implemented registry wire schemas: [Carrier Network OpenAPI](../openapi/carrier-network.yaml).
+The existing Admin READ context projects only the six original READ codes; its
+permission-version binding still covers every current grant, including explicit
+WRITE. The private SYSTEM session recognizes WRITE separately and never infers
+it from those READ projections. Pending non-secret Network commands remain in
+session memory by actor across SPA navigation/relogin, with explicit receipt
+lookup or same-key retry. No browser storage, bearer exposure or automatic retry.
+
+Pricing read handoff is `pricing.api.NetworkTariffAvailability.current(Request)`:
+server-validated dataset/service/fromArea/toArea and server asOf; result state
+AVAILABLE (requires genuine published compatible tariffVersion), NOT_PUBLISHED or
+UNAVAILABLE (no tariffVersion). Missing/unavailable owner reader keeps quoteEligible
+false, never an inferred tariff, fabricated price/Quote or a substitute READ grant.
+This is a read contract; Pricing publication/mutations remain Nam's ownership.
+
 - Mọi Staff/Network write: strict JSON, `Idempotency-Key` canonical nonzero UUID,
   reason1..500, current authority trước lookup/validation/replay/disclosure và
   recheck đến physical commit. Update/revoke/publish có If-Match strong `"v<n>"`.
@@ -303,6 +329,20 @@ implementation theo contract này, không dùng tài liệu như endpoint đã t
 
 ## 7. Acceptance và điều kiện gỡ block
 
+Network implementation binding uses `CarrierNetworkCommands` with genuine
+`AdminCommandContext` and `AdminCommandAdmission.requireNetworkCurrent` checking
+the consumer's exact physical resource. Six READ codes stay unchanged; the explicit
+WRITE code is recognized separately. Registry owner functions preserve V45 offline
+evidence and accept runtime facts only with matching same-transaction receipts/
+audit, current actor/session/Realm and deferred complete-fact checks. Forward V56
+preserves the separately integrated V53 Workforce assignment proof branch.
+Orders owns `network_site_has_open_booking`; Dispatch custody owns its read/lock
+predicate. Registry calls these fixed owner ports under its lock, with no private
+Orders SELECT/DML or additional raw custody privileges for runtime/registry writer.
+Current confirmed Personal/Business bookings and initial custody are considered
+open until their genuine lifecycle supplies a closed/current-holder producer.
+This source binding does not claim HTTP/UI/full M0 acceptance.
+
 | Case | Bằng chứng bắt buộc trước DONE |
 |---|---|
 | M0-C01 | Admin invite Courier → actual sandbox proof → activation → native HTTPS login/refresh/me/logout; PG hash-only, family/session revoke, cookie/audience isolation |
@@ -330,3 +370,78 @@ Owner01/12/2026: **“Chốt M0-v1 LOCAL/TEST, triển khai tiếp”**. Bốn q
 đã được chấp nhận cho LOCAL/TEST source/test. Triển khai từng task/branch và ghi
 evidence thật tại README/PR; không yêu cầu chốt lại cùng quyết định.
 Không cần L1/L2/L3/G7 hoặc ba chữ ký hành chính đã được Lean loại bỏ.
+
+Migration ordering update02/12: Pricing PR77 candidate005cedd moved unpublished V51
+to V55 after integrated V53. Hoang releases unused V54 and renames its unmerged
+Network candidate to V56, allowing Pricing to integrate first with out-of-order=false.
+No integrated V1–V53 or Nam V55 bytes change; prior V54 candidate evidence remains
+historical. The new filename and fresh/upgrade inventory require affected checks.
+
+
+Coverage command binding (unmerged V56 continuation): Merchant's bounded existing
+`merchant_coverage_reader` owns only three new version/audit/receipt relations and
+fixed functions, retaining immutable pilot catalog SELECT only. No new role,
+private foreign SELECT/DML, runtime owner membership or production provider is
+introduced. Dispatch exposes fixed key-usage and compatible-link reference ports;
+shared Identity population then registry locks serialize cross-owner keys. A key
+cannot create both registry and coverage effects. Receipt lookup remains one
+current WRITE callback; a missing registry receipt is a Java404 without aborting
+the physical SQL transaction before the Merchant lookup. DRAFT1/PUBLISHED2 are
+append-only, canonical route/site/link FKs and effective intervals are enforced,
+publish rechecks references and rejects overlap. Same-key exact replay precedes
+stale checks. Deferred constraints require matching current-actor audit/receipt/
+fact in the same XID. Runtime gets EXECUTE only, not raw coverage table access.
+POST create201 and publish200 are in the Network OpenAPI; public/admin coverage
+read models and UI remain a separate pending part of the same accepted task.
+
+
+Coverage read binding: GET `/admin/network-coverage?after&limit` returns latest
+committed per configuration; GET `/admin/network-coverage/{id}` provides the strong
+current ETag. Both require current ENTRY+NETWORK_READ before input/disclosure.
+Public GET stations/coverage uses only current effective PUBLISHED configurations,
+active compatible topology and fixed Dispatch owner redaction. No Staff/grant,
+reason, audit or receipt fields leave public ports. One enforced read-only RR
+physical transaction supplies PostgreSQL `transaction_timestamp()` to the tariff
+reader, rather than accepting asOf from HTTP.
+
+The read shape has [Nam's bounded ACK](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7337089358).
+The separate unmerged Network candidate supplies `NetworkCoverageComposition`:
+exact `PilotCoverage.publicCatalog()` dataset/service/route matching, then the
+existing genuine `PublicPilotEstimates` owner reader via a fail-closed additive
+`rules(Instant capturedAt)` overload. The existing no-arg method/calculation and all
+Pricing mutations remain unchanged. The Pricing owner still reads effective
+published `pilot_tariff_version` facts; no fabricated parcels, Quote or zero price.
+New/unmapped dataset, absent/unavailable reader or unsupported timestamp remains
+UNAVAILABLE; public HTTP returns503 SOURCE_UNAVAILABLE without a normal decision.
+NOT_COVERED returns available=false/quoteEligible=false; a known published network
+with confirmed NOT_PUBLISHED tariff may retain available=true/quoteEligible=false.
+AVAILABLE requires genuine compatible tariff facts. Current candidate runtime
+proves the approved existing pilot master; Pricing V55 combined/current publication
+cutover checks remain required after PR77 integration. No broad/new-dataset or full
+M0 readiness is inferred from the interface-shape ACK or this scoped reader proof.
+
+Per [Nam's merge-order coordination](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7337014508),
+the hold applied while PR77 ran exact-head CI. Nam released it after normal merge
+`b6adfa0` ([receipt](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7338074617)).
+Network source is now merged with that develop revision on its feature branch only;
+its own full required checks and normal integration remain necessary. No PR77 source/HEAD
+or old data is changed.
+
+
+Combined V55/V56 read-adapter proof02/12: genuine R28 create/publish, actual effective
+time cutover, physical PG read-only snapshot and compatible canonical dataset/route
+return exact old/new published versions; unmapped dataset stays UNAVAILABLE, no
+Quote is created. Current HTTPS acceptance1/1 + genuine browser3/3 and owner read-only
+Coverage persistence PASS in private cohort13cd7fc8f0cd4ea0a87df49b163526ac. No broad
+new-dataset compatibility, production activation or full M0 acceptance is inferred.
+
+
+Final local producer check02/12: corrected HTTPS acceptance7129078990d04368a6d554372ae324e7
+PASS1/1 with genuine browser3/3 and real R28 publication cutover; core/open-work487c83ef
+PASS after exact coordinate validation at the public Java producer. Enabled owned
+portable Compose demonstrates actual invitation/activation, READ/WRITE/public flows,
+53 migrations and unchanged owner read-only checksum/receipt/audit/ACL comparison
+following restart. Nginx emits each fixed no-store/nosniff/no-referrer header once.
+Bootstrap/onboarding/delivery are disabled after activation. These remain LOCAL/TEST
+and feature-branch results pending exact-head CI, normal merge, postmerge and consumer
+handoff; no full M0 completion is inferred.

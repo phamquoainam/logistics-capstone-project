@@ -27,7 +27,7 @@ final class WorkforceHttpsRuntime {
     private static final JsonMapper JSON=JsonMapper.builder().build();
     @TestConfiguration(proxyBeanMethods=false) @EnableAutoConfiguration
     @Import({ProductionIdentityHttpConfiguration.class,ProductionIdentityReads.class,ProductionIdentityErrors.class,ProductionStaffConfiguration.class,ProductionCourierConfiguration.class,ProductionWorkforceConfiguration.class,com.elogistic.backend.dispatch.internal.infrastructure.JdbcWorkforceSiteAssignments.class,com.elogistic.backend.dispatch.internal.infrastructure.JdbcCourierSites.class,com.elogistic.backend.workflow.internal.web.WorkforceSitesHttp.class,com.elogistic.backend.workflow.internal.web.CourierSitesHttp.class}) static class Host{}
-    private static final class Client implements AutoCloseable {
+    static final class Client implements AutoCloseable {
         final String origin;final HttpClient http;final CookieManager cookies=new CookieManager(null,CookiePolicy.ACCEPT_ALL);
         Client(String origin,SSLContext tls,boolean browser){this.origin=origin;var builder=HttpClient.newBuilder().sslContext(tls).connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER);if(browser)builder.cookieHandler(cookies);http=builder.build();}
         HttpResponse<String> call(String method,String path,Object body,String token,boolean sameOrigin,Map<String,String> headers)throws Exception{

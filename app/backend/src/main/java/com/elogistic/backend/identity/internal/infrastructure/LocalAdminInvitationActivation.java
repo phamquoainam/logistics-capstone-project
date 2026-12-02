@@ -64,7 +64,7 @@ public final class LocalAdminInvitationActivation implements com.elogistic.backe
                           AND EXISTS(SELECT 1 FROM identity.account_grant g WHERE g.account_id=a.id AND g.scope_id=r.id AND g.scope_type='IDENTITY' AND g.role_code='ADMIN_DASHBOARD_READ')
                           AND NOT EXISTS(SELECT 1 FROM identity.account_grant g WHERE g.account_id=a.id AND
                            (g.scope_type<>'IDENTITY' OR g.scope_id<>r.id OR g.role_code NOT IN
-                            ('ADMIN_DASHBOARD_READ','ADMIN_MERCHANT_READ','ADMIN_NETWORK_READ','ADMIN_SHIPMENT_READ','ADMIN_FINANCE_READ','ADMIN_TECHNICAL_READ'))))
+                            ('ADMIN_DASHBOARD_READ','ADMIN_MERCHANT_READ','ADMIN_NETWORK_READ','ADMIN_SHIPMENT_READ','ADMIN_FINANCE_READ','ADMIN_TECHNICAL_READ','ADMIN_NETWORK_WRITE'))))
                         """,Boolean.class,environment,account,proof,account));
                 }
                 @Override public Optional<Receipt> receipt(UUID proof,UUID key){return delegate.receipt(proof,key);}

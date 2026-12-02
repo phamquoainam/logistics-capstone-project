@@ -75,6 +75,34 @@ final class TariffPublisherPostgresCases {
             assertThrows(IllegalStateException.class,s.store::requireJoinedWriteTransaction);
         }
     }
+    /** Combined V55/V56 compatibility: genuine R28 publication and anonymous owner reads at physical PG time. */
+    void networkReaderTracksGenuinePublicationCutover()throws Exception{
+        try(var s=new Setup();var context=new org.springframework.context.annotation.AnnotationConfigApplicationContext()){
+            s.grant(true);
+            context.getEnvironment().setActiveProfiles("customer","identity");
+            context.registerBean("identityHttpClock",Clock.class,()->s.clock);
+            context.registerBean(com.elogistic.backend.merchant.api.customer.PilotCoverage.class,()->new JdbcPilotCoverage(s.f.source,null,s.clock,null,"TEST"));
+            context.registerBean(PublicPilotEstimates.class,()->new PilotEstimateApplication(s.quoteStore,s.clock,true));
+            context.register(com.elogistic.backend.workflow.internal.NetworkCoverageComposition.class);context.refresh();
+            var reader=context.getBean(NetworkTariffAvailability.class);
+            var manager=new org.springframework.jdbc.datasource.DataSourceTransactionManager(s.f.source);manager.setEnforceReadOnly(true);
+            var read=new org.springframework.transaction.support.TransactionTemplate(manager);read.setReadOnly(true);read.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
+            java.util.function.Function<String,NetworkTariffAvailability.Result> available=dataset->read.execute(status->{
+                var asOf=s.f.jdbc.queryForObject("SELECT transaction_timestamp()",java.sql.Timestamp.class).toInstant();
+                return reader.current(new NetworkTariffAvailability.Request(dataset,"ROAD_STANDARD","SIM-A1","SIM-B1",asOf));
+            });
+            var before=available.apply("ARGO-SIM-COVERAGE-1");assertEquals(NetworkTariffAvailability.State.AVAILABLE,before.state());
+            var at=s.clock.instant().plusSeconds(12).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+            var draft=s.call(()->s.commands.create(s.change(at,31000),UUID.randomUUID()));
+            var publication=s.call(()->s.commands.publish(draft.id(),1,UUID.randomUUID()));
+            assertNotEquals(before.tariffVersion(),publication.publishedVersion());assertEquals(before,available.apply("ARGO-SIM-COVERAGE-1"));
+            var missing=available.apply("UNMAPPED-DATASET");assertEquals(NetworkTariffAvailability.State.UNAVAILABLE,missing.state());assertNull(missing.tariffVersion());
+            long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(20);
+            while(s.clock.instant().isBefore(at.plusMillis(100))){assertTrue(System.nanoTime()<deadline,"NETWORK_PRICING_CUTOVER_DEADLINE");Thread.sleep(50);}
+            var after=available.apply("ARGO-SIM-COVERAGE-1");assertEquals(NetworkTariffAvailability.State.AVAILABLE,after.state());assertEquals(publication.publishedVersion(),after.tariffVersion());
+            assertEquals(1,s.count("tariff_publication"));assertEquals(2,s.count("tariff_command_receipt"));assertEquals(0,s.count("pilot_quote"));
+        }
+    }
     void scopeDenialAndMandatoryAuditFailureRollbackMutation()throws Exception{
         try(var s=new Setup()){
             var route=s.routes().getFirst().scope();s.f.capabilities.grant(s.f.command(s.actor,LocalPricingCapabilityProvisioner.Profile.R28,

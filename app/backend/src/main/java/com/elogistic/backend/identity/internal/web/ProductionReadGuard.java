@@ -45,7 +45,7 @@ public final class ProductionReadGuard extends OncePerRequestFilter {
         try {
             if(!request.isSecure() || !(allowedMethod(request)||iamInvitations.administration(request)||(workforce!=null&&workforce.mutation(request)))){deny(response,401,"SESSION_INVALID");return;}
             var origins=Collections.list(request.getHeaders("Origin"));
-            if(origins.size()>1 || (!origins.isEmpty() && !origin.equals(origins.getFirst())) || ((governanceWrite(request)||(workforce!=null&&workforce.mutation(request)))&&origins.isEmpty())){deny(response,401,"SESSION_INVALID");return;}
+            if(origins.size()>1 || (!origins.isEmpty() && !origin.equals(origins.getFirst())) || ((governanceWrite(request)||networkWrite(request)||(workforce!=null&&workforce.mutation(request)))&&origins.isEmpty())){deny(response,401,"SESSION_INVALID");return;}
             var headers=Collections.list(request.getHeaders("Authorization"));
             if(headers.size()!=1 || !headers.getFirst().regionMatches(true,0,"Bearer ",0,7) || request.getParameter("access_token")!=null){deny(response,401,"SESSION_INVALID");return;}
             var verified=tokens.verify(headers.getFirst().substring(7));
@@ -69,7 +69,11 @@ public final class ProductionReadGuard extends OncePerRequestFilter {
         if("GET".equals(request.getMethod()))return true;
         String path=request.getRequestURI().substring(request.getContextPath().length());
         return ("PUT".equals(request.getMethod()) && path.matches("/api/v1/admin/users/[0-9a-fA-F-]{36}/grants"))
-            || ("POST".equals(request.getMethod()) && path.matches("/api/v1/admin/users/[0-9a-fA-F-]{36}/(disable|reactivate)")) || governanceWrite(request);
+            || ("POST".equals(request.getMethod()) && path.matches("/api/v1/admin/users/[0-9a-fA-F-]{36}/(disable|reactivate)")) || governanceWrite(request) || networkWrite(request);
+    }
+    private static boolean networkWrite(HttpServletRequest request){
+        String path=request.getRequestURI().substring(request.getContextPath().length());
+        return "POST".equals(request.getMethod())&&(path.equals("/api/v1/admin/carrier-sites")||path.equals("/api/v1/admin/carrier-links")||path.matches("/api/v1/admin/carrier-(sites|links)/[0-9a-f-]{36}/versions")||path.equals("/api/v1/admin/network-coverage")||path.matches("/api/v1/admin/network-coverage/[0-9a-f-]{36}/publish"));
     }
     private static boolean governanceWrite(HttpServletRequest request){
         String path=request.getRequestURI().substring(request.getContextPath().length());
