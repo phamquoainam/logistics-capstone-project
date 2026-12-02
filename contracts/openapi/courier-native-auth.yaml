@@ -1,0 +1,253 @@
+openapi: 3.1.0
+info:
+  title: ArgoPost Courier native foundation
+  version: 1.0.0
+  description: |
+    M0-v1 LOCAL/TEST only, default disabled. Reuses existing Identity engines.
+    HTTPS required. Every endpoint rejects Cookie and Origin headers. Auth POSTs
+    also reject Authorization. No Set-Cookie, URL token, client actor or purpose.
+    Auth JSON is closed, duplicate members rejected, maximum8192 UTF-8 bytes.
+    Bearer audience is exactly COURIER. Access stays in memory; refresh belongs
+    in OS secure storage. Refresh must be single-flight. Lost response/storage
+    failure clears local credentials and requires login; no blind refresh retry.
+    Scope and authority: ../m0-foundation/README.md. This contract does not grant
+    a site, assignment, custody, Dispatch mutation, POD or Production activation.
+x-contract-id: M0-v1
+servers:
+  - url: /
+    description: Configured LOCAL/TEST HTTPS origin; clients select the actual host and port.
+tags:
+  - name: Courier native
+    description: Purpose-separated authentication and current explicitly scoped sites.
+security:
+  - courierBearer: []
+paths:
+  /api/v1/courier-auth/activation:
+    post:
+      tags: [Courier native]
+      operationId: activateCourier
+      summary: Verify invited Courier email and set password
+      description: Proof subject/purpose comes from persistence. No automatic login. Proof UUID is the internal operation key; an exact live retry is204, changed password409.
+      security: []
+      requestBody: {$ref: '#/components/requestBodies/ProofPassword'}
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400': {$ref: '#/components/responses/Rejected'}
+        '403': {$ref: '#/components/responses/Rejected'}
+        '409': {$ref: '#/components/responses/Rejected'}
+        '429': {$ref: '#/components/responses/Rejected'}
+        '503': {$ref: '#/components/responses/Rejected'}
+  /api/v1/courier-auth/login:
+    post:
+      tags: [Courier native]
+      operationId: loginCourier
+      summary: Authenticate the exact existing Courier email
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: {type: string, format: email, maxLength: 254, description: Exact registered email; no normalization or purpose conversion.}
+                password: {type: string, minLength: 1, maxLength: 72, writeOnly: true, description: Maximum72 UTF-8 bytes; never trimmed.}
+      responses:
+        '200': {$ref: '#/components/responses/Session'}
+        '400': {$ref: '#/components/responses/Rejected'}
+        '401': {$ref: '#/components/responses/Rejected'}
+        '403': {$ref: '#/components/responses/Rejected'}
+        '429': {$ref: '#/components/responses/Rejected'}
+        '503': {$ref: '#/components/responses/Rejected'}
+  /api/v1/courier-auth/refresh:
+    post:
+      tags: [Courier native]
+      operationId: refreshCourier
+      summary: Rotate the native refresh token once
+      description: Replay revokes the family. No grace period or automatic retry. Neither refresh nor polling extends idle expiry.
+      security: []
+      requestBody: {$ref: '#/components/requestBodies/Refresh'}
+      responses:
+        '200': {$ref: '#/components/responses/Session'}
+        '400': {$ref: '#/components/responses/Rejected'}
+        '401': {$ref: '#/components/responses/Rejected'}
+        '403': {$ref: '#/components/responses/Rejected'}
+        '429': {$ref: '#/components/responses/Rejected'}
+        '503': {$ref: '#/components/responses/Rejected'}
+  /api/v1/courier-auth/logout:
+    post:
+      tags: [Courier native]
+      operationId: logoutCourier
+      summary: Revoke the resolved native session family
+      description: Only server204 confirms revocation. An unknown response clears local credentials and must not be presented as confirmed server logout.
+      security: []
+      requestBody: {$ref: '#/components/requestBodies/Refresh'}
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400': {$ref: '#/components/responses/Rejected'}
+        '401': {$ref: '#/components/responses/Rejected'}
+        '403': {$ref: '#/components/responses/Rejected'}
+        '503': {$ref: '#/components/responses/Rejected'}
+  /api/v1/courier-auth/me:
+    get:
+      tags: [Courier native]
+      operationId: currentCourier
+      summary: Read the current Courier identity
+      description: Exactly one bearer header. No Cookie, Origin, body or query. Current account/session/realm/security version is revalidated.
+      responses:
+        '200':
+          description: Current purpose-bound Courier identity.
+          headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}, X-Request-Id: {$ref: '#/components/headers/RequestId'}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/CourierSubject'}}}
+        '400': {$ref: '#/components/responses/Rejected'}
+        '401': {$ref: '#/components/responses/Rejected'}
+        '403': {$ref: '#/components/responses/Rejected'}
+        '503': {$ref: '#/components/responses/Rejected'}
+  /api/v1/courier-auth/recovery:
+    post:
+      tags: [Courier native]
+      operationId: requestCourierRecovery
+      summary: Request a15-minute Courier recovery proof
+      description: Generic empty202 for absent, ineligible or other-purpose email. No account-existence disclosure or automatic login.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties: {email: {type: string, format: email, maxLength: 254}}
+      responses:
+        '202': {$ref: '#/components/responses/NoContent'}
+        '400': {$ref: '#/components/responses/Rejected'}
+        '403': {$ref: '#/components/responses/Rejected'}
+        '429': {$ref: '#/components/responses/Rejected'}
+        '503': {$ref: '#/components/responses/Rejected'}
+  /api/v1/courier-auth/recovery/confirm:
+    post:
+      tags: [Courier native]
+      operationId: confirmCourierRecovery
+      summary: Reset the password and revoke all old Courier sessions
+      description: Live RECOVERY proof only. Proof UUID is the internal operation key. Password, proof consumption, session revocation, audit and receipt commit together.
+      security: []
+      requestBody: {$ref: '#/components/requestBodies/ProofPassword'}
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400': {$ref: '#/components/responses/Rejected'}
+        '403': {$ref: '#/components/responses/Rejected'}
+        '409': {$ref: '#/components/responses/Rejected'}
+        '429': {$ref: '#/components/responses/Rejected'}
+        '503': {$ref: '#/components/responses/Rejected'}
+  /api/v1/courier/sites:
+    get:
+      tags: [Courier native]
+      operationId: currentCourierSites
+      summary: List currently effective explicitly granted sites
+      description: No query or body. Empty items is valid for an authenticated Courier without SITE_READ grants. Returns only ACTIVE sites and current effective grants; no assignment or custody is inferred.
+      responses:
+        '200':
+          description: Current scoped site projection in the same physical callback transaction.
+          headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}, X-Request-Id: {$ref: '#/components/headers/RequestId'}}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, code, name, type, version]
+                      properties:
+                        id: {$ref: '#/components/schemas/Id'}
+                        code: {type: string}
+                        name: {type: string}
+                        type: {type: string, enum: [STATION, HUB]}
+                        version: {type: integer, format: int64, minimum: 1}
+        '400': {$ref: '#/components/responses/Rejected'}
+        '401': {$ref: '#/components/responses/Rejected'}
+        '403': {$ref: '#/components/responses/Rejected'}
+        '503': {$ref: '#/components/responses/Rejected'}
+components:
+  securitySchemes:
+    courierBearer: {type: http, scheme: bearer, bearerFormat: JWT, description: Current COURIER audience only; not Customer/SYSTEM/SUPPORT/OPERATIONS/PRICING.}
+  headers:
+    NoStore: {description: Never cache credential or scoped identity responses., schema: {type: string, const: no-store}}
+    RequestId: {description: Server-generated request correlation UUID., schema: {$ref: '#/components/schemas/Id'}}
+  schemas:
+    Id:
+      type: string
+      format: uuid
+      pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      not: {const: '00000000-0000-0000-0000-000000000000'}
+    RefreshToken:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$'
+      description: Canonical base64url32-byte opaque credential. Never log or put in a URL.
+    NativeSession:
+      type: object
+      additionalProperties: false
+      required: [accountId, accessToken, refreshToken, expiresAt, absoluteExpiresAt]
+      properties:
+        accountId: {$ref: '#/components/schemas/Id'}
+        accessToken: {type: string, description: 'RS256 COURIER JWT; memory only, maximum15-minute lease.'}
+        refreshToken: {$ref: '#/components/schemas/RefreshToken'}
+        expiresAt: {type: string, format: date-time, description: UTC access expiry.}
+        absoluteExpiresAt: {type: string, format: date-time, description: UTC session ceiling; maximum8 hours.}
+    CourierSubject:
+      type: object
+      additionalProperties: false
+      required: [accountId, displayName, securityVersion]
+      properties:
+        accountId: {$ref: '#/components/schemas/Id'}
+        displayName: {type: string}
+        securityVersion: {type: integer, format: int64, minimum: 1}
+    Error:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code: {type: string, enum: [VALIDATION_FAILED, NATIVE_TRANSPORT_REQUIRED, SESSION_INVALID, TOKEN_INVALID_OR_EXPIRED, IDEMPOTENCY_CONFLICT, RATE_LIMITED, SERVICE_UNAVAILABLE, RESOURCE_NOT_FOUND, AUTHORITY_REQUIRED]}
+  requestBodies:
+    ProofPassword:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [token, password]
+            properties:
+              token:
+                type: string
+                writeOnly: true
+                pattern: '^v1\.(?!00000000-0000-0000-0000-000000000000\.)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$'
+              password: {type: string, minLength: 15, maxLength: 72, writeOnly: true, description: At least15 Unicode code points and at most72 UTF-8 bytes; never trimmed.}
+    Refresh:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [refreshToken]
+            properties: {refreshToken: {$ref: '#/components/schemas/RefreshToken'}}
+  responses:
+    NoContent:
+      description: Operation acknowledged; no response body or Set-Cookie.
+      headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}, X-Request-Id: {$ref: '#/components/headers/RequestId'}}
+    Session:
+      description: Rotatable native session credential; persist securely before continuing.
+      headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}, X-Request-Id: {$ref: '#/components/headers/RequestId'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/NativeSession'}}}
+    Rejected:
+      description: Bounded rejection without identity-existence, proof or private data disclosure.
+      headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}, X-Request-Id: {$ref: '#/components/headers/RequestId'}, Retry-After: {description: Present for429 rate limit., schema: {type: integer, minimum: 1}}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}

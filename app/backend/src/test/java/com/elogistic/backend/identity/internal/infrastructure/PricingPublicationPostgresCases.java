@@ -54,9 +54,10 @@ final class PricingPublicationPostgresCases {
         final JdbcPricingPublicationAdmission admission;
         final String password=PostgresTestcontainersSupport.password();
         Fixture()throws Exception{this(Clock.systemUTC());}
-        Fixture(Clock clock)throws Exception{
+        Fixture(Clock clock)throws Exception{this(clock,"latest");}
+        Fixture(Clock clock,String migrationTarget)throws Exception{
             this.clock=clock;admin=new AdminOnboardingPostgresFixture(POSTGRES,UUID.randomUUID());
-            admin.database().flyway("latest").migrate();admin.staffOperator();operator=admin.pricingTestOperator();
+            admin.database().flyway(migrationTarget).migrate();admin.staffOperator();operator=admin.pricingTestOperator();
             source=new DriverManagerDataSource(admin.database().url(),admin.database().runtime(),admin.database().runtimePassword());
             jdbc=new JdbcTemplate(source);capabilities=new LocalPricingCapabilityProvisioner(operator);
             tokens=tokens("argopost-local-pricing-staff",clock);
@@ -103,9 +104,9 @@ final class PricingPublicationPostgresCases {
     void freshAndV49UpgradePreserveChecksumsAndExposeOnlyExplicitAcl()throws Exception{
         var db=PostgresTestcontainersSupport.database(POSTGRES);assertEquals(48,db.flyway("49").migrate().migrationsExecuted);
         var before=Arrays.stream(db.flyway("49").info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
-        assertEquals(1,db.flyway("latest").migrate().migrationsExecuted);db.flyway("latest").validate();
-        assertEquals(before,Arrays.stream(db.flyway("latest").info().applied()).limit(48).map(m->m.getVersion()+":"+m.getChecksum()).toList());assertEquals(0,db.flyway("latest").migrate().migrationsExecuted);
-        var fresh=PostgresTestcontainersSupport.database(POSTGRES);assertEquals(49,fresh.flyway("latest").migrate().migrationsExecuted);fresh.flyway("latest").validate();
+        assertEquals(1,db.flyway("50").migrate().migrationsExecuted);db.flyway("50").validate();
+        assertEquals(before,Arrays.stream(db.flyway("50").info().applied()).limit(48).map(m->m.getVersion()+":"+m.getChecksum()).toList());assertEquals(0,db.flyway("50").migrate().migrationsExecuted);
+        var fresh=PostgresTestcontainersSupport.database(POSTGRES);assertEquals(49,fresh.flyway("50").migrate().migrationsExecuted);fresh.flyway("50").validate();
         try(var c=db.runtimeConnection();var q=c.createStatement();var r=q.executeQuery("SELECT pg_has_role(current_user,'elogistics_local_pricing_operator','MEMBER'),has_table_privilege(current_user,'identity.pricing_capability','SELECT'),has_table_privilege(current_user,'identity.pricing_capability','INSERT'),has_function_privilege(current_user,'identity.issue_local_pricing_capability(uuid,uuid,text,text,text,text,text,text,timestamptz,timestamptz,text)','EXECUTE')")){
             assertTrue(r.next());assertFalse(r.getBoolean(1));assertTrue(r.getBoolean(2));assertFalse(r.getBoolean(3));assertFalse(r.getBoolean(4));
         }

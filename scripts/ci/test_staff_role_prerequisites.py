@@ -7,7 +7,7 @@ roles,database=_module.roles,_module.database
 
 
 class StaffRolePrerequisiteTests(unittest.TestCase):
-    def test_only_exact_owned_owner_and_twelve_approved_nologin_roles(self):
+    def test_only_exact_owned_owner_and_thirteen_approved_nologin_roles(self):
         owner='elogistics_test_owner_012345abcdef'
         sql=roles(owner)
         self.assertEqual(13,sql.count('CREATE ROLE '))

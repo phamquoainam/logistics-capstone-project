@@ -33,7 +33,7 @@ public class ProductionCourierConfiguration {
         var admission=new CourierAdmission(){
             public <T>T execute(String token,UUID request,Function<Context,T> work){throw unavailable();}
         };
-        return new ProductionCourierComposition.Services(admission,()->{throw unavailable();},ProductionCourierGuard.disabled(),null);
+        return new ProductionCourierComposition.Services(admission,()->{throw unavailable();},ProductionCourierGuard.disabled(),null,null);
     }
     @Bean @DependsOnDatabaseInitialization
     ProductionCourierComposition.Services courierServices(DataSource source,Environment environment){
@@ -63,7 +63,7 @@ public class ProductionCourierConfiguration {
         CourierDeliverySchedule(ProductionCourierComposition.Services services){this.services=services;}
         @org.springframework.scheduling.annotation.Scheduled(fixedDelay=1000) public void deliver(){
             if(services.delivery()==null)return;
-            try{for(int batch=0;batch<10&&services.delivery().runOne();batch++){}}
+            try{for(int batch=0;batch<10&&services.delivery().runOne();batch++){}for(int batch=0;batch<10&&services.recoveryDelivery().runOne();batch++){}}
             catch(RuntimeException unavailable){org.slf4j.LoggerFactory.getLogger(CourierDeliverySchedule.class).warn("COURIER_DELIVERY_WORKER_UNAVAILABLE");}
         }
     }

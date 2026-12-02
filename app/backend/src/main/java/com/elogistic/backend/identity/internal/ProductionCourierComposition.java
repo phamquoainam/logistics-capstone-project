@@ -13,15 +13,16 @@ import javax.sql.DataSource;
 /** Fixed native composition of the existing Identity engines. No browser credential store. */
 public final class ProductionCourierComposition {
     private ProductionCourierComposition(){}
-    public record Services(CourierAdmission admission,StaffRequestContext requests,ProductionCourierGuard guard,StaffInvitationDeliveryWorker delivery){}
+    public record Services(CourierAdmission admission,StaffRequestContext requests,ProductionCourierGuard guard,StaffInvitationDeliveryWorker delivery,StaffInvitationDeliveryWorker recoveryDelivery){}
     public static Services create(DataSource source,ProductionAccessTokens tokens,InvitationProtection protection,
             IdentityRateLimiter limiter,SmtpCustomerDelivery transport,Clock clock,BooleanSupplier available){
         var requests=new ProductionCourierRequestAdmission(limiter);
         var sessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.COURIER),new ProtectedSessionCredentials(),requests,clock);
         CustomerAccessVerifier verifier=encoded->{var claim=tokens.verify(encoded);return new CustomerAccessVerifier.Claim(claim.sessionId(),claim.accountId(),claim.authVersion(),claim.issuedAt(),claim.expiresAt());};
         var admission=new JdbcCourierAdmission(source,verifier,requests,clock);
-        var authentication=new ProductionCourierAuthenticationHttp(sessions,JdbcStaffInvitationActivation.courier(source,protection,clock),limiter,tokens,clock);
+        var authentication=new ProductionCourierAuthenticationHttp(sessions,JdbcStaffInvitationActivation.courier(source,protection,clock),new JdbcCourierRecovery(source,protection,clock),limiter,tokens,clock);
         var outbox=JdbcInvitationOutbox.courier(source,protection,new JdbcInvitationOutbox.Policy(3,Duration.ofSeconds(30),Duration.ofSeconds(30)),clock);
-        return new Services(admission,requests,new ProductionCourierGuard(tokens,requests,admission,authentication,available),StaffInvitationDeliveryWorker.courier(outbox,transport,available));
+        var recoveryOutbox=JdbcInvitationOutbox.courierRecovery(source,protection,new JdbcInvitationOutbox.Policy(3,Duration.ofSeconds(30),Duration.ofSeconds(30)),clock);
+        return new Services(admission,requests,new ProductionCourierGuard(tokens,requests,admission,authentication,available),StaffInvitationDeliveryWorker.courier(outbox,transport,available),StaffInvitationDeliveryWorker.courierRecovery(recoveryOutbox,transport,available));
     }
 }

@@ -80,6 +80,17 @@ token. Error flat `{ "code": "..." }`; `X-Request-Id` do server sinh và
 | GET `/courier/sites` | Một Courier bearer; không body; current Dispatch scope | 200 `{items:[{id,code,name,type,version}]}` |
 
 `NativeSession = {accountId, accessToken, refreshToken, expiresAt, absoluteExpiresAt}`.
+Native proof `token` có encoding `v1.<proofId>.<verifier>`: proofId canonical nonzero
+UUID và verifier canonical base64url của32 random bytes (43 ký tự). Locator không
+phải authority; backend xác minh purpose/subject/expiry/current principal + HMAC.
+Activation/recovery-confirm dùng proofId làm operation key nội bộ, fingerprint có
+key bind token + password + purpose. Exact retry còn hợp lệ trả204; payload khác
+trả409, không activate/reset lần nữa. Không cần client gửi actor/purpose/realm.
+Courier recovery reuse `RECOVERY`15m hiện hữu, HMAC/AAD label riêng cho Courier,
+sealed outbox format3/no Realm; không mở generic invitation verifier cho recovery.
+Invitation format1/Staff format2 và byte binding hiện hữu được giữ nguyên.
+Wire contract cho client: [Courier native OpenAPI](../openapi/courier-native-auth.yaml).
+
 `CourierSubject = {accountId, displayName, securityVersion}`. IDs canonical nonzero
 UUID, times RFC3339 UTC. DTO đóng, không roles do client chọn. Login sai/expired/
 revoked/replay trả401; malformed400; proof invalid/expired400
