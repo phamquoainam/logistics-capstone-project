@@ -61,6 +61,8 @@ final class NetworkAdministrationPostgresCases {
         }
     }
     void genuineHttpsRegistryLifecycle()throws Exception{
+        new TariffPublisherPostgresCases(container).networkReaderTracksGenuinePublicationCutover();
+        java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")).resolve("network-pricing-cutover-safe.txt"),"PASS genuine R28 publication; pre-effective old version; post-effective exact published version; unmapped dataset unavailable; no Quote issued\n");
         UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
         try(var fixture=new AdminOnboardingPostgresFixture(container,realm,false)){
             var db=fixture.database();db.flyway("latest",realm).migrate();fixture.staffOperator();var source=new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());
@@ -69,7 +71,6 @@ final class NetworkAdministrationPostgresCases {
             UUID writer=fixture.admin(Set.of(AdminReadContext.ENTRY,AdminReadContext.NETWORK,AdminReadContext.NETWORK_WRITE),password),reader=fixture.admin(AdminReadContext.CODES,password),other=fixture.admin(Set.of(AdminReadContext.ENTRY,AdminReadContext.FINANCE),password);
             NetworkHttpsRuntime.run(source,fixture,password,writer,reader,other);
         }
-        new TariffPublisherPostgresCases(container).networkReaderTracksGenuinePublicationCutover();
     }
     private static final class MovingClock extends Clock {
         final AtomicReference<Instant> now=new AtomicReference<>(Instant.now());

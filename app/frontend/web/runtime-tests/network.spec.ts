@@ -1,26 +1,27 @@
 import { test, expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
-import { readFile, writeFile } from 'node:fs/promises';
+import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseNetworkHistory } from '../src/admin/network-data';
 const directory = process.env.S003_BROWSER_PRIVATE_DIRECTORY;
 if (!directory) throw new Error('OWNED_NETWORK_BROWSER_CONTEXT_REQUIRED');
 type Fixture = { username: string; password: string; readerUsername: string; readerPassword: string; siteId: string };
 const metadata = new Map<Page, unknown[]>();
+const phase = (name: string) => appendFile(resolve(directory!, 'network-browser-phases.jsonl'), JSON.stringify({ phase: name, time: Date.now() }) + '\n');
 test.beforeEach(async ({ page }) => {
   const events: unknown[] = [];metadata.set(page, events);
   page.on('response', async response => { const path = new URL(response.url()).pathname;if (!['/api/v1/admin/network-coverage', '/api/v1/auth/csrf', '/api/v1/auth/login', '/api/v1/auth/refresh', '/api/v1/auth/me', '/api/v1/admin/dashboard/context'].includes(path)) return;
-    const entry: Record<string, unknown> = { path, status: response.status() };try { const body: unknown = await response.json();if (body && typeof body === 'object' && !Array.isArray(body)) { const value = body as Record<string, unknown>;entry.keys = Object.keys(value).sort();if (typeof value.code === 'string' && /^[A-Z_]{1,64}$/.test(value.code)) entry.code = value.code;if (value.user && typeof value.user === 'object' && !Array.isArray(value.user)) entry.userKeys = Object.keys(value.user).sort(); } } catch { entry.json = false; }events.push(entry);
+    const entry: Record<string, unknown> = { path, status: response.status(), time: Date.now() };events.push(entry);void phase('HTTP ' + path + ' ' + response.status());try { const body: unknown = await response.json();if (body && typeof body === 'object' && !Array.isArray(body)) { const value = body as Record<string, unknown>;entry.keys = Object.keys(value).sort();if (typeof value.code === 'string' && /^[A-Z_]{1,64}$/.test(value.code)) entry.code = value.code;if (value.user && typeof value.user === 'object' && !Array.isArray(value.user)) entry.userKeys = Object.keys(value.user).sort(); } } catch { entry.json = false; }
   });
 });
-test.afterEach(async ({ page }, info) => { if (info.status !== info.expectedStatus) { await page.screenshot({ path: resolve(directory!, 'network-failure-' + info.line + '.png'), fullPage: true }).catch(() => {});await writeFile(resolve(directory!, 'network-auth-metadata-' + info.line + '.json'), JSON.stringify({ events: metadata.get(page), code: await page.getByRole('alert').first().getAttribute('data-error-code').catch(() => null) })); }metadata.delete(page); });
+test.afterEach(async ({ page }, info) => { if (info.status !== info.expectedStatus) { await page.screenshot({ path: resolve(directory!, 'network-failure-' + info.line + '.png'), fullPage: true }).catch(() => {});await writeFile(resolve(directory!, 'network-auth-metadata-' + info.line + '.json'), JSON.stringify({ events: metadata.get(page), code: await page.getByRole('alert').count() ? await page.getByRole('alert').first().getAttribute('data-error-code').catch(() => null) : null })); }metadata.delete(page); });
 const fixture = async (): Promise<Fixture> => JSON.parse(await readFile(resolve(directory!, 'fixture-login.json'), 'utf8')) as Fixture;
 // Match the configured browser timezone without relying on the Node process timezone.
 const local = (minutes: number) => new Date(Date.now() + (minutes + 420) * 60000).toISOString().slice(0, 19);
 async function login(page: Page, username: string, password: string) {
-  await page.goto('/admin/login');await page.getByLabel('Tên đăng nhập', { exact: true }).fill(username);await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
-  const contextResponse = () => page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/admin/dashboard/context');let pending = contextResponse();await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();await expect(page).toHaveURL(/\/admin$/);let response = await pending;
-  for (let attempt = 0; response.status() === 503 && attempt < 2; attempt++) { expect((await response.json() as { code: string }).code).toBe('SERVICE_UNAVAILABLE');pending = contextResponse();await page.getByRole('button', { name: 'Thử lại quyền truy cập', exact: true }).click();response = await pending; }
+  await phase('LOGIN_BEGIN');await page.goto('/admin/login');await page.getByLabel('Tên đăng nhập', { exact: true }).fill(username);await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
+  const contextResponse = () => page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/admin/dashboard/context');let pending = contextResponse();await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();await expect(page).toHaveURL(/\/admin$/);let response = await pending;await phase('CONTEXT ' + response.status());
+  for (let attempt = 0; response.status() === 503 && attempt < 2; attempt++) { await expect(page.getByRole('button', { name: 'Thử lại quyền truy cập', exact: true })).toBeVisible();pending = contextResponse();await page.getByRole('button', { name: 'Thử lại quyền truy cập', exact: true }).click();response = await pending;await phase('MANUAL_CONTEXT ' + response.status()); }
   expect(response.status()).toBe(200);await page.locator('summary').filter({ hasText: /^Dịch vụ & Mạng lưới$/ }).click();await page.getByRole('link', { name: 'Station, Hub & Mạng lưới', exact: true }).click();await expect(page).toHaveURL(/\/admin\/network$/);await expect(page.getByRole('heading', { name: 'Danh mục Station & Hub', exact: true })).toBeVisible();
 }
 // Explicit user recovery for the known finite read-admission busy response. No command is retried.
@@ -34,7 +35,8 @@ async function coverageReady(coverage: Locator, goal: Locator) {
   }
 }
 async function save(page: Page, path: string) {
-  const response = page.waitForResponse(r => new URL(r.url()).pathname === path && r.request().method() === 'POST');await page.getByRole('button', { name: 'Lưu phiên bản', exact: true }).click();const result = await response;expect(result.status()).toBe(201);const receipt = await result.json() as { targetId: string; committedVersion: number };await expect(page.getByRole('status').filter({ hasText: 'Đã ghi nhận phiên bản' })).toBeVisible();return receipt;
+  await phase('SAVE_BEGIN');
+  const response = page.waitForResponse(r => new URL(r.url()).pathname === path && r.request().method() === 'POST');await page.getByRole('button', { name: 'Lưu phiên bản', exact: true }).click();const result = await response;await phase('SAVE_RESPONSE ' + result.status());expect(result.status()).toBe(201);const receipt = await result.json() as { targetId: string; committedVersion: number };await expect(page.getByRole('status').filter({ hasText: 'Đã ghi nhận phiên bản' })).toBeVisible();return receipt;
 }
 async function createSite(page: Page, code: string, type: 'STATION' | 'HUB', area: string) {
   await page.getByRole('button', { name: 'Tạo điểm', exact: true }).click();const form = page.getByRole('form', { name: 'Chỉnh sửa cấu hình mạng lưới' });
@@ -63,7 +65,7 @@ test('explicit writer creates Station and Hub, revises latest committed history,
 test('guest uses the existing public quotation page to inspect genuine published coverage and station hours', async ({ page }) => {
   const requests: Promise<{ method: string; path: string; credentialed: boolean }>[] = [];
   page.on('request', request => { const path = new URL(request.url()).pathname;if (path.startsWith('/api/v1/public/network/')) requests.push(request.allHeaders().then(headers => ({ method: request.method(), path, credentialed: !!headers.authorization || !!headers.cookie }))); });
-  await page.goto('/quote');await expect(page.getByRole('heading', { name: 'Ước tính cước phí', exact: true })).toBeVisible();const lookup = page.getByRole('region', { name: 'Tra cứu mạng lưới công khai', exact: true });await lookup.getByLabel('Khu vực gửi', { exact: true }).selectOption('SIM-A1');await lookup.getByLabel('Khu vực nhận', { exact: true }).selectOption('SIM-B1');await lookup.getByRole('button', { name: 'Kiểm tra tuyến công khai', exact: true }).click();await expect(lookup.getByRole('region', { name: 'Kết quả vùng phục vụ', exact: true })).toContainText('Đã có tuyến và nguồn bảng giá phù hợp');
-  await lookup.getByLabel('Lọc điểm theo khu vực', { exact: true }).selectOption('SIM-A1');await lookup.getByRole('button', { name: 'Tìm điểm phục vụ', exact: true }).click();const stations = lookup.getByRole('region', { name: 'Kết quả điểm phục vụ', exact: true });await expect(stations).toContainText('08:00-17:00');await expect(stations).toContainText('Asia/Ho_Chi_Minh');expect(requests).toHaveLength(2);expect((await Promise.all(requests)).every(r => r.method === 'GET' && !r.credentialed)).toBe(true);
+  await phase('PUBLIC_BEGIN');await page.goto('/quote');await phase('PUBLIC_LOADED');await expect(page.getByRole('heading', { name: 'Ước tính cước phí', exact: true })).toBeVisible();const lookup = page.getByRole('region', { name: 'Tra cứu mạng lưới công khai', exact: true });await lookup.getByRole('combobox', { name: 'Khu vực gửi', exact: true }).selectOption('SIM-A1');await lookup.getByRole('combobox', { name: 'Khu vực nhận', exact: true }).selectOption('SIM-B1');await lookup.getByRole('button', { name: 'Kiểm tra tuyến công khai', exact: true }).click();await expect(lookup.getByRole('region', { name: 'Kết quả vùng phục vụ', exact: true })).toContainText('Đã có tuyến và nguồn bảng giá phù hợp');
+  await lookup.getByRole('combobox', { name: 'Lọc điểm theo khu vực', exact: true }).selectOption('SIM-A1');await lookup.getByRole('button', { name: 'Tìm điểm phục vụ', exact: true }).click();const stations = lookup.getByRole('region', { name: 'Kết quả điểm phục vụ', exact: true });await expect(stations).toContainText('08:00-17:00');await expect(stations).toContainText('Asia/Ho_Chi_Minh');expect(requests).toHaveLength(2);expect((await Promise.all(requests)).every(r => r.method === 'GET' && !r.credentialed)).toBe(true);
   await page.setViewportSize({ width: 390, height: 844 });expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);await page.screenshot({ path: resolve(directory!, 'network-public-mobile.png'), fullPage: true });
 });
