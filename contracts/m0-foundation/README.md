@@ -421,5 +421,16 @@ cutover checks remain required after PR77 integration. No broad/new-dataset or f
 M0 readiness is inferred from the interface-shape ACK or this scoped reader proof.
 
 Per [Nam's merge-order coordination](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7337014508),
-keep this source/evidence on the Network branch and hold develop merges until PR77
-finishes current exact-head CI/normal merge. No PR77 source/HEAD or old data is changed.
+the hold applied while PR77 ran exact-head CI. Nam released it after normal merge
+`b6adfa0` ([receipt](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7338074617)).
+Network source is now merged with that develop revision on its feature branch only;
+its own full required checks and normal integration remain necessary. No PR77 source/HEAD
+or old data is changed.
+
+
+Combined V55/V56 read-adapter proof02/12: genuine R28 create/publish, actual effective
+time cutover, physical PG read-only snapshot and compatible canonical dataset/route
+return exact old/new published versions; unmapped dataset stays UNAVAILABLE, no
+Quote is created. Current HTTPS acceptance1/1 + genuine browser3/3 and owner read-only
+Coverage persistence PASS in private cohort13cd7fc8f0cd4ea0a87df49b163526ac. No broad
+new-dataset compatibility, production activation or full M0 acceptance is inferred.

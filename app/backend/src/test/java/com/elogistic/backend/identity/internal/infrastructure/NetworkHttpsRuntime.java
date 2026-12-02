@@ -148,7 +148,7 @@ final class NetworkHttpsRuntime {
                 finally{db.ownerExecute("GRANT SELECT ON pricing.pilot_tariff_version TO \""+db.runtime()+"\"");}
                 assertEquals(200,guest.call("GET",publicPath,null,null,false,Map.of()).statusCode());
                 assertEquals(204,writer.call("POST","/api/v1/auth/logout",null,null,true,Map.of("X-CSRF-Token",writer.csrf())).statusCode());assertEquals(401,writer.call("POST","/api/v1/admin/carrier-sites",input,access,true,headers).statusCode());
-                browser(web,dir,origin,cert,jdbc,password,writerId,readerId,id);
+                browser(web,dir,origin,cert,jdbc,password,writerId,readerId,id,fixture.database());
 
             }
         }
@@ -162,7 +162,7 @@ final class NetworkHttpsRuntime {
             Thread.sleep(50);
         }
     }
-    private static void browser(Path web,Path dir,String origin,java.security.cert.X509Certificate cert,JdbcTemplate jdbc,String password,UUID writer,UUID reader,String site)throws Exception{
+    private static void browser(Path web,Path dir,String origin,java.security.cert.X509Certificate cert,JdbcTemplate jdbc,String password,UUID writer,UUID reader,String site,PostgresTestcontainersSupport.Database database)throws Exception{
         String pin=Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(cert.getPublicKey().getEncoded()));
         Files.writeString(dir.resolve("fixture-login.json"),JSON.writeValueAsString(Map.of("username",jdbc.queryForObject("SELECT username FROM identity.user_account WHERE id=?",String.class,writer),"password",password,"readerUsername",jdbc.queryForObject("SELECT username FROM identity.user_account WHERE id=?",String.class,reader),"readerPassword",password,"siteId",site)),java.nio.charset.StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
         var command=new ProcessBuilder("node",web.resolve("node_modules/@playwright/test/cli.js").toString(),"test","--config",web.resolve("playwright-network-runtime.config.ts").toString()).directory(web.toFile()).redirectErrorStream(true).redirectOutput(dir.resolve("browser-private.log").toFile());
@@ -171,7 +171,16 @@ final class NetworkHttpsRuntime {
         var report=JSON.readTree(Files.readString(dir.resolve("safe-browser-results.json")));assertEquals("passed",report.get("status").asString());assertEquals(3,report.get("passed").asInt());assertEquals(0,report.get("failed").asInt());
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.carrier_site_version v JOIN dispatch.carrier_site s ON s.id=v.site_id WHERE s.code='BROWSER-STATION-A'",Integer.class));
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM dispatch.carrier_site_link l JOIN dispatch.carrier_site s ON s.id=l.from_site_id WHERE s.code='BROWSER-STATION-A'",Integer.class));
-        assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM merchant.network_coverage_version v JOIN dispatch.carrier_site s ON s.id=v.origin_site_id WHERE s.code='BROWSER-STATION-A'",Integer.class));
+        UUID browserSite=jdbc.queryForObject("SELECT id FROM dispatch.carrier_site WHERE code='BROWSER-STATION-A'",UUID.class);
+        // Coverage remains private to its existing owner; runtime never receives SELECT to make this assertion pass.
+        try(var connection=database.migrationConnection()){
+            connection.setReadOnly(true);connection.setAutoCommit(false);
+            try(var statement=connection.createStatement()){statement.execute("SET LOCAL ROLE merchant_coverage_reader");}
+            try(var query=connection.prepareStatement("SELECT count(*),count(*) FILTER(WHERE state='DRAFT'),count(*) FILTER(WHERE state='PUBLISHED') FROM merchant.network_coverage_version WHERE origin_site_id=?")){
+                query.setObject(1,browserSite);try(var rows=query.executeQuery()){assertTrue(rows.next());assertEquals(2,rows.getInt(1));assertEquals(1,rows.getInt(2));assertEquals(1,rows.getInt(3));}
+            }
+            connection.rollback();
+        }
     }
     private static String login(WorkforceHttpsRuntime.Client client,JdbcTemplate jdbc,UUID actor,String password)throws Exception{String username=jdbc.queryForObject("SELECT username FROM identity.user_account WHERE id=?",String.class,actor);var response=client.call("POST","/api/v1/auth/login",Map.of("username",username,"password",password),null,true,Map.of("X-CSRF-Token",client.csrf()));assertEquals(200,response.statusCode(),"NETWORK_GENUINE_SYSTEM_LOGIN");return JSON.readTree(response.body()).get("accessToken").asString();}
     private static Map<String,Object> site(String code,String type,String area,Instant starts){var value=new HashMap<String,Object>();value.put("code",code);value.put("type",type);value.put("name","Owned HTTPS "+code);value.put("locationText","Owned synthetic location");value.put("areaCode",area);value.put("timezone","Asia/Ho_Chi_Minh");value.put("operatingHours",Map.of("MON",List.of("08:00-17:00")));value.put("capabilities",type.equals("STATION")?List.of("SITE_READ","STATION_INTAKE"):List.of("SITE_READ"));value.put("state","ACTIVE");value.put("effectiveFrom",starts.toString());value.put("reason","Owned HTTPS registry configuration");return value;}

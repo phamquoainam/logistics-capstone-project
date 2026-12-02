@@ -392,6 +392,53 @@ feature branch. Pricing V55 combined publication/cutover, Coverage browser UI,
 genuine booking/custody-use rejection, enabled Compose and final publication/full
 acceptance still remain; no parent/M0 DONE is inferred.
 
+
+Combined Pricing55/Network56 continuation02/12: Nam normal-merged PR77 at
+`b6adfa0ab7a8014daab7f6476bf8813580c97337`; [hold released](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7338074617).
+Network feature merge `e3641ca` preserves V1–V53/V55 and includes53 actual scripts,
+all prior required cohorts plus3 Network cases (Identity526), Architecture24,
+H2862/17 and PG1503/5 expected inventory. Local merged report/privacy guards149/149
+PASS; combined Web342/342 unit tests, lint/typecheck/customer build PASS. These
+inventory expectations are not a full-suite execution claim.
+
+Combined PG18/TLS/fresh/owners/V53→V55+V56/publisher/Network/config/architecture
+cohort20 ran at `e3641ca`:19 PASS/1 FAIL, source unchanged, private evidence
+`1764720af9974272afb0d65815c2539c`. Only genuine browser aggregate failed after
+successful Coverage create/publish; the exact current-source browser had READ
+case PASS, writer FAIL and guest NOT_RUN before global timeout. Safe auth metadata
+proves both writer reloads refresh/me/context200. Static admission diagnostic
+confirms one finite SERVICE_UNAVAILABLE at JdbcAdminAdmission:47 (population-lock
+busy); no production lock/admission/timing relaxation. Coverage keeps empty/error
+and an explicit manual refresh. Test continuation `48d304c` exercises that same
+manual read recovery, never retries a mutation/framework case, and adds a genuine
+R28-published tariff cutover read through the anonymous Network composition. That
+current-source acceptance remains pending until the new run completes. Historical
+FAILs remain; no Coverage/browser/full OPS-01 or M0 DONE is inferred.
+
+Current corrected HTTPS acceptance1/1 PASS (`13cd7fc8f0cd4ea0a87df49b163526ac`,
+source snapshot`ab30a442abb5d25a61f2323961ab1df76dcadd501fe89358435050664903bab1`,
+source unchanged). Genuine browser3/3 PASS: READ history/no write CTA; explicit
+Station/Hub/link creation and revision, Coverage draft→publish→reload persistence;
+guest existing `/quote` checks published coverage and operating hours with anonymous
+GETs, no Authorization/Cookie,390px without horizontal overflow. PG owner read-only
+confirms one DRAFT plus one PUBLISHED version for the UI-created site; runtime's
+private-table SELECT denial remains intact. Real R28 publication before/after its
+actual effective time returns old/new exact tariff versions from server PG snapshot;
+unmapped dataset remains unavailable and no Quote is issued by this reader.
+
+Retained intervening failures: `5ec25155582d416a947b648744fac6cc` browser harness
+could not read a transient response body through CDP; bounded manual UI recovery
+replaces that unnecessary body assertion. `6a708adde62e4e7fbfb141f15a96ba41` proved
+real Pricing cutover and two Admin cases, but guest timed out at a selector; explicit
+public control accessible names and non-blocking failure diagnostics corrected the
+test/UI gap. `c24746c4667f4b7f805e2f85d39c8b9e` had browser3/3 and cutover PASS but
+after-browser assertion ERROR because runtime correctly lacked SELECT on the new
+private Merchant table. The corrected read-back uses existing owner role in an
+enforced read-only connection, without changing production grants. Full required CI,
+genuine open-work denial, enabled Compose, normal merge/postmerge and consumer ACK
+remain; no full OPS-01/M0 DONE. Current source/README synchronization is feature-only.
+
+
 <a id="m1"></a>
 ### M1 — Booking & Station Acceptance (P0)
 

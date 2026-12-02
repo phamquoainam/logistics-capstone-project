@@ -3617,5 +3617,23 @@ Fresh/owner/architecture/actual HTTPS/public27/27 PASS
 (`a54b6f2d88ea477980f9ec5aa13df068`, source unchanged), including controlled source
 failure503 with no fabricated zero/success and restored ACL. Nam's interface-shape
 ACK is scoped; V55 combined publication cutover, Coverage browser, genuine open-work
-guards, enabled Compose and full publication/integration remain required. Hold
-further develop merges during PR77's exact-head CI; task status only in README.
+guards, enabled Compose and full publication/integration remain required. The
+PR77 merge-order hold was released after normal merge b6adfa0. Combined source
+e3641ca ran20 PG18/TLS/config/architecture cases:19 PASS/one genuine browser FAIL;
+retained evidence confirms a finite read-lock busy response, while refresh/me/context
+all succeeded. Explicit manual read recovery and real publication cutover checks
+continue at48d304c; no production admission changes. Combined Web342 and local
+report/privacy149 checks PASS. Full current-source acceptance remains pending;
+task status only in README.
+
+
+Current Coverage HTTPS acceptance1/1 PASS (`13cd7fc8f0cd4ea0a87df49b163526ac`,
+source snapshot ab30a442abb5d25a61f2323961ab1df76dcadd501fe89358435050664903bab1,
+unchanged): genuine Admin/READ/guest browser3/3, Coverage draft/publication/reload,
+actual active public site/hours and390px layout; owner read-only DRAFT/PUBLISHED
+read-back, runtime private SELECT still denied. Genuine R28 publication cutover
+uses physical server snapshot and exact old/new published tariff version, no Quote
+mutation. Historical browser/selector/private-read assertion failures remain at
+[Task Directory](../tasks/README.md#m0-hoang-network-20261202). Full enabled Compose,
+open-work guard acceptance, required CI/normal merge/postmerge and consumer ACK
+still remain; this is scoped producer evidence, not parent/M0 completion.
