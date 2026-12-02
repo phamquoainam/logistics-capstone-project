@@ -210,6 +210,9 @@ reserved separately from Nam V51 and Courier V52. Reuse current exact SYSTEM IAM
 session/Realm, existing Staff proof protection, purpose-specific SMTP workers,
 activation and session engines. No runtime operator membership or raw evidence DML.
 New namespace `/admin/workforce` keeps the frozen Staff directory contract.
+Publication: [PR79](https://github.com/phamquoainam/logistics-capstone-project/pull/79),
+source commit `2478fc760c8316a98c3a4acb4b691ff9413cc3de`, based on actual
+develop `9d9c1f8`. Required checks/merge/postmerge are pending; `SYNC_PENDING`.
 Invitation creates pending identity without grants; masked list/detail, scoped
 receipt lookup and opaque actor/Realm/filter/current-snapshot cursors audit in the
 same physical transaction. Empty list has nullable target and a genuine Realm FK.
