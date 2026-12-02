@@ -1,7 +1,7 @@
 # OPS-04 Inventory-first v1 — proposed LOCAL/TEST amendment
 
 Status: PROPOSED, not accepted or enabled. Base: develop
-`380015af00daffc712bf0661d5e87dd22f886307`.
+`97ebb3fd8e4fb276f6cb175681957deafb57ab50` (product unchanged from380).
 Scope: [OPS-04](../../docs/tasks/02-hoang/OPS-04.md) only. This is not approval
 for Sorting, Manifest, Transfer, Hub receiving, Courier, money or Production.
 

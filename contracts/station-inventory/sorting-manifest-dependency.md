@@ -1,7 +1,7 @@
 # M2 Sorting and Manifest — proposed dependency contract
 
 PROPOSED, not accepted or enabled. Assessed on develop
-`380015af00daffc712bf0661d5e87dd22f886307`. This document prepares the next
+`97ebb3fd8e4fb276f6cb175681957deafb57ab50` (product unchanged from380). This document prepares the next
 dependencies of [Inventory-first](README.md); its pending Owner question covers
 Inventory only. It does not approve Sorting or Manifest permission expansion.
 

@@ -138,7 +138,8 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 
 **Existing source / remaining gap:** Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance.
 
-Focused assessment03/12 trên actual develop `fcc7c2baba4dec4026634df318c771f83b1ab0e7`:
+Focused assessment03/12 trên actual develop `97ebb3fd8e4fb276f6cb175681957deafb57ab50`
+(Dispatch/Orders custody source unchanged from380/fcc):
 M1 đã có genuine initial Station custody, nhưng chưa có Inventory list/detail UI/API
 hoặc generic current-holder projection. `OperationalStationIntake.ownHistory` chỉ
 trả initial receipt của chính actor; không tự mở thành quyền xem kiện của mọi Staff.
