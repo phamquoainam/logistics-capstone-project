@@ -101,7 +101,7 @@ public final class JdbcAdminCommandAdmission implements AdminCommandAdmission {
                         || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
                         || !Objects.equals(TransactionSynchronizationManager.getCurrentTransactionIsolationLevel(),Connection.TRANSACTION_READ_COMMITTED))throw denied();
                     validateSession(claim);
-                    networkBound(claim,authority.realmId());
+                    if(network)networkBound(claim,authority.realmId());
                     if(!policy.current(accountId()).map(a->a.version().equals(authority.version())).orElse(false))throw denied();
                 }
                 public CustomerAdmission.Subject customer(UUID id){requireCurrent();var value=customers.get(id);if(value==null)throw denied();return value;}

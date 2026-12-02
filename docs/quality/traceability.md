@@ -3660,3 +3660,38 @@ PASS; no new records from verification. Full exact-head CI and legal integration
 remain pending; authoritative state only in Task Directory. Existing SYSTEM
 Business Admin producer contract for Nam's PR82 is SOURCE_AVAILABLE, not a Merchant
 DB-principal grant or a claim of three already-provisioned actors on Nam's target.
+
+Portable Compose continuation at application sourcee99940be: real Workforce
+browser2/2 and SELECT-only8 invariants PASS; native Courier invitation/activation,
+site grant/revoke, auth-version/session invalidation and disable/reactivate use
+existing M0 producers. Real Personal Operations browser1/1 plus SELECT-only11
+invariants PASS through Customer OTP→Quote/Booking→Workforce invitation/site scope
+→two scans→atomic custody/receipt/tracking→Customer timeline. Eleven negative/replay
+cases include simultaneous original-key replay; immutable accepted/negative snapshot
+MD5ed519c15b6d53fc7707c4fc35f0b0d35 is identical, UNPAID53000 unchanged.
+Earlier zero-business Network cohort remains historical; new canonical link raises
+registry receipts9→10 before genuine business acceptance. No Business/Merchant or
+full M0/M1 completion is inferred. PR83 current Architecture24 and H2862/17 PASS;
+verified cold Compose53-script inventory exposes verifier's stale52 constant.
+Bounded inventory correction preserves all existing boundary checks; current PG
+CI terminal evidence and exact correction-head publication remain pending.
+Same-cohort Operations revoke/new-grant6 checks PASS: old-session401/current
+without-INTAKE403, replacement grant invalidates the intermediate session401,
+fresh original-history200. SELECT-only11 invariants and immutable business hash
+remain identical. Wrong-site403 and Customer-audience401 use genuine sessions.
+Native portable Courier refresh/replay/logout/genuine SMTP recovery4 stages PASS,
+41 checks in that run, with no mobile/OS-storage completion claim. Terminal PR83
+PG artifact15590834591 proves1503 executed/1447 PASS/56 failed/5 allowed skips.
+Shared Merchant callbacks had an unconditional Network binding check; scoped
+conditional fix preserves normal Merchant admission and explicit Network guards.
+Nineteen upgrade-count expectations gain only the unpublished V56 script, retaining
+all history/checksum/ACL checks. Frozen-source59-case regression is pending, followed
+by exact correction-head full CI. Current PG failure is not a PASS or infra retry.
+Frozen59-case continuation ends56 PASS/3 failed on snapshot11b40e07; two stale
+schema-wide FK expectations become the exact five accepted Coverage evidence/registry
+edges, with every other cross-module FK denied. Legacy-key case's single wrapped
+SERVICE_UNAVAILABLE is retained without guessing SQL cause; existing safe test SQL
+observer is reused, no product retry/timeout changes. Targeted3/3 then PASS on
+unchanged snapshotf67b85f6. Compatible prior56 cases remain evidence, not an earlier
+59/59 claim. Local guard225 PASS/13 Windows skips. Current Nam develop7296814 adds
+only accepted Merchant policy/docs, ready for source-compatible integration.

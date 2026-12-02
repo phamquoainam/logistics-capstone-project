@@ -80,7 +80,7 @@ COMMIT;
     facts['noAutomaticAccounts'] = facts['accounts'] == 0 and facts['applicationGrants'] == 0 and facts['realmState'] == 'INACTIVE'
     facts['healthPass'] = all(any(s['service'] == name and s['health'] == 'healthy' for s in facts['services']) for name in ['postgres', 'backend', 'web', 'mail', 'scanner'])
     passed = (int(facts['postgresVersion']) >= 180000 and int(facts['postgresVersion']) < 190000
-              and facts['migrationCount'] == len(expected) == 52 and facts['migrationFailureCount'] == 0
+              and facts['migrationCount'] == len(expected) == 53 and facts['migrationFailureCount'] == 0
               and facts['scriptsMatchSource'] and facts['loginOwnedDomainTables'] == 0 and facts['operatorBoundary']
               and not facts['runtimeControlSystem'] and not facts['operatorControlSystem'] and facts['operatorPrivateRelationAccess'] == 0
               and facts['adminEnvironmentBound'] and facts['staffEnvironmentBound']

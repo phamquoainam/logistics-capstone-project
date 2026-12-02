@@ -512,6 +512,88 @@ Three separate native Admin actors use explicit ENTRY+MERCHANT_READ, with Mercha
 V42 policy scopes/leases kept in their owning module. SOURCE_AVAILABLE does not
 claim on-target actor IDs or authorize a new Merchant operator DB principal.
 
+PR83 source `e99940bee37c71275b755d2bee0bc178fd9d311a`: verified sanitized
+Architecture24/24 and H2 862 PASS/17 allowed skips. Cold Compose CI is healthy
+with53 successful scripts matching source, exact operator boundary and zero
+automatic accounts/grants; its verifier FAIL is the stale inventory constant52.
+The bounded52→53 correction passes on the owned Compose target without changing
+any health, source, ACL or no-automatic-account assertion. PostgreSQL CI remains
+running; preserve this HEAD until its terminal result before publishing correction.
+
+Additional genuine portable Compose acceptance on the same application source:
+Staff/Courier browser2/2 PASS with SMTP invitation/native activation, SYSTEM site
+grant/revoke, old-session denial, disable/reactivate and READ-only Admin denial.
+SELECT-only read-back8 checks PASS: verified ACTIVE Courier auth version6,5
+workforce command receipts/mutation audits, revoked site grant version2; original
+Network registry receipts remain9. Only the owned LOCAL/TEST override enables
+existing Staff/Operations/Courier/Workforce flags; bootstrap/onboarding stay off.
+
+Personal Station Intake uses a new genuine Customer enrollment/SMTP OTP cohort,
+SYSTEM Workforce Operations invitation and both explicit site grants. The Writer
+creates a directed canonical Station link through Network HTTP, increasing genuine
+registry receipts9→10; prior configuration-only zero-business snapshot is retained
+as a distinct earlier stage. Existing Operations browser1/1 PASS with real Quote/
+Booking/two labels, scans/exact-set acceptance, receipt, reload/history, Customer
+timeline, audience isolation/logout and mobile390; mobile screenshot inspected.
+Private cohort directory: `.demo/network/compose-5abbd1d412b44e44b343e6e224182557/intake-compose`.
+SELECT-only11 checks PASS: two exact Parcel/scan/custody facts, one acceptance/
+tracking event, two parcel events, three intake receipts/audits and one UNPAID53000
+obligation. Eleven API negative/replay cases PASS including a simultaneous original-key
+pair; accepted/negative immutable snapshot MD5 both
+`ed519c15b6d53fc7707c4fc35f0b0d35`. No second custody/receipt/tracking fact is added.
+Initial negative harness attempts used Customer-style CSRF field and a pre-login
+challenge; corrected to native Ops csrfToken fetched after login, with security
+unchanged. These are Personal/foundation acceptance; Business still needs Nam's
+genuine Merchant producer cohort and does not become DONE from this evidence.
+Wrong-site Operations403 and Customer bearer→Operations401 are included. A genuine
+SYSTEM revoke/new-grant continuation also PASS6 checks: old session401, fresh
+session without INTAKE403, new explicit grant invalidates that session401 and fresh
+history200 retains the original event/UNPAID. SELECT-only11 checks after this
+continuation preserve the same business snapshot hash. Historical revoked grant
+is retained; the replacement has its own canonical ID rather than reviving it.
+
+Native Courier portable continuation also PASS4 stages (41 assertions in this
+run): mixed Origin/Cookie/Authorization403, JSON refresh rotation plus replay
+family revoke401, idempotent logout204, genuine SMTP recovery/confirm/original-key
+replay and prior-session denial. No browser cookies; OS secure storage/mobile
+acceptance is not claimed. Recovery is a later legitimate stage than the earlier
+auth-version6 Workforce snapshot and its private credential remains local.
+Recovery SELECT-only9 checks PASS: auth-version7, zero active Courier sessions/live
+refresh tokens after final logout, one consumed15-minute proof, one format3 outbox
+with sealed payload cleared, one reset receipt/audit and unchanged5 Workforce
+receipts/mutation audits for that target.
+
+PR83 PG run46850524837 is now terminal **FAIL**, not pending: all1508 cases
+discovered/1503 executed,1447 PASS,25 failures/31 errors,5 allowed skips. Verified
+artifact15590834591 SHA256fb3aefb5833ed225fabbaab3bc0295271834aa4dff4d5354ed63aaecc037c930
+and finite classifications are retained. Two concrete regressions are addressed:
+ordinary Merchant command callbacks incorrectly invoked Network-specific binding;
+that check is now conditional on the explicit Network operation. Nineteen stale
+upgrade-to-latest expected counts now include V56, preserving historical target
+versions, checksums, row snapshots and ACL assertions. No migration bytes changed.
+All56 failed canonical cases plus3 Network regressions are being checked together
+on frozen source snapshot11b40e07a7f4f213196f4484fb2172a7c1ae59f416c5d882b9bb0d2777074ad6;
+required new-head CI and normal merge remain mandatory after the fixes.
+Portable open-work guard follow-up4 cases PASS on the genuine Intake cohort:
+Station INACTIVE, INTAKE capability removal and canonical link revision409
+RESOURCE_IN_USE, each denied key receipt404; original link-create replay201 returns
+its original version/ID. SELECT-only8 checks preserve registry10 receipts/audits,
+5 sites/7 site versions/3 links and Coverage4 versions/receipts/audits. No configuration
+or business state was changed by these denied commands.
+Frozen regression `d878438305354fcfa4c1c3b7b6d150cd` ends56/59 PASS, source
+unchanged; three failures remain historical. Two old schema-wide zero-FK assertions
+now assert exactly the five accepted Coverage→registry/Identity edges, allowing no
+other cross-module relation. The remaining legacy-key case observed one finite
+SERVICE_UNAVAILABLE; no SQL cause is attributed from that wrapped error. Existing
+bounded SQL observer is reused for that test without changing product timeout,
+authority or retries. Follow-up `78ac1283d93a4e21bd2ec10f059dda62`3/3 PASS on
+unchanged snapshotf67b85f6c5ac8405bda5b6436fac9faa54c4495ad3e2f0b32cd848458b4522f0.
+Compatible56-case evidence is retained; no claim that the earlier59-case run passed.
+Local guard suite225 PASS/13 Windows skips; desktop/mobile Intake screenshots
+inspected. Nam docs-only [PR82](https://github.com/phamquoainam/logistics-capstone-project/pull/82)
+normal-merged develop7296814; correction publication integrates that current base.
+Full corrected-head CI/normal merge/postmerge remain pending before DONE.
+
 
 
 
