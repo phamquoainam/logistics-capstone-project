@@ -1311,6 +1311,17 @@ Personal label UI/download/print/new-tab/reprint/UNPAID4/4 PASS. Current Custome
 
 Full M1 remains incomplete: MER-02.a/b, Business Booking/labels/intake/Tracking and Business Quote snapshots still need the separately pending bounded Shipping/standard pilot contract decision, then genuine same-cohort acceptance. Only dashboard.read and zero Business contracts currently exist. FIN-01.b still needs an accepted Finance Staff Charges authority/transport producer; Customer fee summary, Admin oversight and PRICING do not substitute. Reviewer renewal grants neither Shipping nor Finance authority. No parent/full M1 DONE is inferred from these Personal/Merchant results.
 
+<a id="m1-hoang-finance-producer-20261203"></a>
+### M1 Hoàng — Finance Charges Identity producer, 03/12/2026
+
+Producer **IN_PROGRESS**, [draft PR93](https://github.com/phamquoainam/logistics-capstone-project/pull/93), published source `fd0913b694f4e3117c67e7440086742812977c34`; [contract](../../contracts/finance-charges-authority/README.md), [closed Identity wire](../../contracts/openapi/finance-charges-identity.yaml), [consumer handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/93#issuecomment-7357133290). Accepted Owner decision/clarification ee5f733/8772983 are integrated on developfcc7c2b. Immutable FINANCE purpose/session and current exact Charges scope reuse existing Staff/SYSTEM engines. No new DB role/login/membership, automatic grant or money mutation; published V57 remains frozen.
+
+Focused backend regression47 distinct cases PASS/0skip/source unchanged: architecture24, producer config/HTTP3, Finance PG3 (including real trusted HTTPS/SMTP/cookies/grant/revoke and populated V56→V57/ACL), old Workforce1 and Nam-owned Finance/Orders/workflow16. Full local CI evidence guards228 tests PASS/13 existing platform skips;7 affected inventory checks PASS. Targeted browser transport/UI, typecheck/lint/build and strict OpenAPI evidence is linked in PR93; scoped fixtures do not replace the original two-obligation consumer acceptance.
+
+Publishedfd CI independently digest-verified: H2 artifact15644663022 SHA256 `95e3c747918cd911a4e8103699a679046f7e0e56fd0e1726567c518e080521b0`,884 executed PASS/17 allowed skips; portable artifact15646181531 SHA256 `dc891f865611ab824d17fa7ec46aa958ca3d5aab9f921257a1df9b5424f3db04`, cold/restart54 migrations/source/health/headers/noAutomaticAccounts and genuine Customer HTTPS/SMTP/browser+PG PASS. Architecture failed before tests on Maven bootstrap HTTP429; full PG and final-head required checks remain pending, not PASS.
+
+Remaining: Nam's genuine native Finance list/detail/paging/reload/revoke and SELECT-only preservation on the same original Personal/Business obligations, final required CI, normal protected merge and actual develop verification. Initial acceptance grants only the two exact typed obligations, never wildcard/Organization/Carrier Station. FIN-01.b and M1-07/full M1 remain incomplete; progress synchronization is pending normal PR93 integration. No new Owner decision is needed for this already accepted Finance scope.
+
 <a id="m1-nam-business-20261203"></a>
 ### M1 Nam — approved Business continuation and genuine cross-portal acceptance, 03/12/2026
 
