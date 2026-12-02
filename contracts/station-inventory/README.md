@@ -1,9 +1,13 @@
 # OPS-04 Inventory-first v1 — proposed LOCAL/TEST amendment
 
 Status: PROPOSED, not accepted or enabled. Base: develop
-`fcc7c2baba4dec4026634df318c771f83b1ab0e7`.
+`380015af00daffc712bf0661d5e87dd22f886307`.
 Scope: [OPS-04](../../docs/tasks/02-hoang/OPS-04.md) only. This is not approval
 for Sorting, Manifest, Transfer, Hub receiving, Courier, money or Production.
+
+The separately [proposed Sorting/Manifest dependency contract](sorting-manifest-dependency.md)
+records the next owner ports, invariants and authority gap. The pending
+Inventory-only question does not approve that additional scope.
 
 ## Decision needed
 
