@@ -3526,7 +3526,16 @@ Only the exact V53 table/owner and migration-version lists were corrected;
 affected2/2 PASS (`ecea3877925345429ed7ee41d342222d`), source unchanged.
 Web unit325/325, lint/typecheck/build, strict OpenAPI lint and local CI guards221
 tests PASS (11 existing POSIX/symlink platform skips; Linux checks stay required).
-Full required CI, legal merge/postmerge and consumer ACK remain pending here.
+Publication update: PR79 normal-merged to actual develop`d09ed73`; same tree as
+tested head`b96c982`. All5 head checks PASS: PG1477/5 allowed skips, H2845/17 skips,
+Architecture23, Compose cold/restart healthy with51 exact scripts. Verified PG
+artifact15572172488 SHA256`350d1cd1d740793023f7b2f15002b6a07e77efbb23728d1228c405e57be08169`.
+Architecture attempt1 Maven-download HTTP failure is retained; isolated rerun
+attempt2 PASS without source/policy changes. Exact merged-develop PG18/TLS/SMTP
+integration3/3 PASS (`33e07badee1945499f7a07231fca1512`), source unchanged, genuine
+browser2/2 and canonical PG read-back. [READY contract/evidence](https://github.com/phamquoainam/logistics-capstone-project/pull/79#issuecomment-7335626621)
+requests consumer ACK. This scoped producer result does not prove full shared
+Compose/Mobile M0 or parent IAM-02 acceptance. Consumer/full-scope checks remain.
 Task/Milestone status remains solely in [Task Directory](../tasks/README.md).
 ## M0 Network — accepted ADR0026 / M0-v1, LOCAL/TEST candidate
 
