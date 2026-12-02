@@ -3842,3 +3842,25 @@ wrapper preserves the original failure and logs only enum/source locations.
 Fresh genuine Registry runs41fe8c6 and519344c PASS1/1, with source snapshots unchanged;
 these do not replace required current-head CI/integration or Business acceptance.
 [Single current record](../tasks/README.md#m1-hoang-ops03-controls-20261202).
+
+### 2026-12-02 — Combined PR87 verification and strict actual-base update
+
+Combinedba2343e keeps Nam f83c810 Merchant commits unchanged and MER-01 TESTING.
+All five latest checks PASS: PG1506/5 allowed skips, H2865/17, Architecture24,
+Compose53 cold/restart and real Customer11/PG; all artifact digests verified.
+Owned labelled backend/web plus genuine API/native/public28, receipt browser1/1
+and SELECT-only11 preserve the original immutable two-Parcel facts and UNPAID.
+Both screenshots inspected; native scoped lease renewal preserves old history and
+revokes the old session. Historical Network assertion failures remain explicit;
+three fresh JVMs and combined87/89 fullPG pass the same HTTPS case without a claim
+that its original cause is fixed. Separate OPS03 current Registry/browser503 issue
+remains under investigation with original Acceptance200, no mutation retry.
+
+Actual develop advanced925b967 through PR84; normal PR87 merge was rejected by the
+existing strict three-check rule, so47be5bb preserves that source via a normal
+merge. No rule/required status is changed or bypassed. Backend/Web/contract trees
+match testedba; mobile/Compose lifecycle delta is preserved and new exact-head
+CI remains mandatory. Diagnostic-only46 privacy guard tests pass; new labels carry
+only allowlisted source locations and bounded HTTP/enums, not raw messages or
+credentials. [Current evidence](../tasks/README.md#m0-hoang-closure-20261202) keeps
+feature publication and genuine Business dependencies distinct from proven M0.

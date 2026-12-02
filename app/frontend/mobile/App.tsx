@@ -1,11 +1,76 @@
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
-export default function App() {
+import {
+  CourierAuthSessionManager,
+  type CourierAuthSnapshot,
+} from './src/features/auth/courierAuthSession';
+import { LoginScreen } from './src/features/auth/LoginScreen';
+import { CourierShell } from './src/features/navigation/CourierShell';
+import {
+  createCourierNativeApiClient,
+  type CourierNativeApiClient,
+} from './src/platform/api/courierNativeApi';
+import {
+  ExpoSecureTokenStore,
+  type CourierRefreshTokenStore,
+} from './src/platform/secure-storage/courierTokenStorage';
+
+export interface AppProps {
+  api?: CourierNativeApiClient;
+  tokenStore?: CourierRefreshTokenStore;
+  baseUrl?: string;
+}
+
+const DEFAULT_BASE_URL =
+  process.env.EXPO_PUBLIC_API_BASE_URL ?? 'https://localhost:5443';
+
+export default function App({ api, tokenStore, baseUrl }: AppProps) {
+  const resolvedApi = useMemo(
+    () => api ?? createCourierNativeApiClient({ baseUrl: baseUrl ?? DEFAULT_BASE_URL }),
+    [api, baseUrl],
+  );
+  const resolvedTokenStore = useMemo(
+    () => tokenStore ?? new ExpoSecureTokenStore(),
+    [tokenStore],
+  );
+  const sessionManager = useMemo(
+    () =>
+      new CourierAuthSessionManager({
+        api: resolvedApi,
+        tokenStore: resolvedTokenStore,
+      }),
+    [resolvedApi, resolvedTokenStore],
+  );
+
+  const [snapshot, setSnapshot] = useState<CourierAuthSnapshot>(() =>
+    sessionManager.getSnapshot(),
+  );
+
+  useEffect(() => {
+    const unsubscribe = sessionManager.subscribe(setSnapshot);
+    void sessionManager.restoreSession();
+    return unsubscribe;
+  }, [sessionManager]);
+
   return (
     <View style={styles.container}>
-      <Text>Open up App.tsx to start working on your app!</Text>
       <StatusBar style="auto" />
+      {snapshot.status === 'RESTORING' ? (
+        <View style={styles.restoringContainer}>
+          <ActivityIndicator size="large" color="#0f52ba" />
+          <Text style={styles.restoringText}>Đang khôi phục phiên Courier...</Text>
+        </View>
+      ) : snapshot.status === 'AUTHENTICATED' ? (
+        <CourierShell sessionManager={sessionManager} snapshot={snapshot} />
+      ) : (
+        <LoginScreen
+          sessionManager={sessionManager}
+          api={resolvedApi}
+          notice={snapshot.notice}
+        />
+      )}
     </View>
   );
 }
@@ -13,8 +78,16 @@ export default function App() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: '#f4f6f8',
+  },
+  restoringContainer: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 12,
+  },
+  restoringText: {
+    fontSize: 14,
+    color: '#4a5d70',
   },
 });
