@@ -141,6 +141,18 @@ với API/permission/schema/version/audit/retry rõ ràng. Phần sửa consumer
 5 case `ui-unit-tests/carrier-sites.spec.ts`; kết quả, status và publication chỉ
 ghi tại [README checkpoint](../README.md#m0-hoang-20261201).
 
+Assessment resume02/12 trên actual develop`9d9c1f8`: read registry/versions/links
+và consumer nói trên vẫn là reuse; runtime write và public network coverage chưa có.
+[ADR0026](../../architecture/decisions/ADR-0026-m0-native-workforce-network.md) cùng
+[M0-v1](../../../contracts/m0-foundation/README.md) đã được Owner chấp nhận cho
+LOCAL/TEST, thay dependency thiếu quyết định bằng implementation. Dedicated Admin
+cần explicit `ADMIN_NETWORK_WRITE` + ENTRY/NETWORK_READ; sáu READ grants hiện hữu
+không đổi. Branch riêng `feature/ops-01-network-runtime`, worktree
+`hoang-network-20261202`, dự kiến forward V54; V53 Workforce ở PR79, V51 của Nam.
+Identity issued command admission là reuse point; Dispatch giữ registry/links,
+Merchant giữ coverage, Workflow chỉ public ports; open booking/custody checks thuộc
+owning ports. Chưa có runtime/CI/merge evidence cho write increment này.
+
 
 ## 8. Implementation plan & Docker Compose
 

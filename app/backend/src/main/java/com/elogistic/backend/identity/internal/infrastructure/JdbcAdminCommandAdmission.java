@@ -23,6 +23,8 @@ public final class JdbcAdminCommandAdmission implements AdminCommandAdmission {
     private final CurrentSessionAdmission admission;
     private final AdminSessionPolicy policy;
     private final Clock clock;
+    private final boolean networkEnabled;
+    private static final Set<String> NETWORK_PERMISSIONS=Set.of(AdminReadContext.ENTRY,AdminReadContext.NETWORK,AdminReadContext.NETWORK_WRITE);
     private final ThreadLocal<Object> current=new ThreadLocal<>();
     private record Issued(DataSource source,AdminCommandContext context){}
     private static final ThreadLocal<Issued> ISSUED=new ThreadLocal<>();
@@ -30,14 +32,30 @@ public final class JdbcAdminCommandAdmission implements AdminCommandAdmission {
     @Override public void requireCurrent(AdminCommandContext context){requireOwned(source,context);}
 
     public JdbcAdminCommandAdmission(DataSource source,CurrentSessionAdmission admission,AdminSessionPolicy policy,Clock clock){
+        this(source,admission,policy,clock,false);
+    }
+    public JdbcAdminCommandAdmission(DataSource source,CurrentSessionAdmission admission,AdminSessionPolicy policy,Clock clock,boolean networkEnabled){
         this.source=Objects.requireNonNull(source);jdbc=new JdbcTemplate(source);this.admission=Objects.requireNonNull(admission);
-        this.policy=Objects.requireNonNull(policy);this.clock=Objects.requireNonNull(clock);
+        this.policy=Objects.requireNonNull(policy);this.clock=Objects.requireNonNull(clock);this.networkEnabled=networkEnabled;
         var manager=new JdbcTransactionManager(source);manager.setValidateExistingTransaction(true);
         write=new TransactionTemplate(manager);write.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);write.setTimeout(15);
     }
     private static AdminFailure denied(){return new AdminFailure("ACCESS_DENIED");}
     private static AdminFailure invalid(){return new AdminFailure("SESSION_INVALID");}
     @Override public <T>T execute(UUID request,ReferencedSubjects references,Function<AdminCommandContext,T> work){
+        return execute(request,references,work,Set.of(AdminReadContext.ENTRY,AdminReadContext.MERCHANT),false);
+    }
+    @Override public <T>T executeNetwork(UUID request,Function<AdminCommandContext,T> work){
+        if(!networkEnabled)throw new AdminFailure("SERVICE_UNAVAILABLE");
+        return execute(request,new ReferencedSubjects(Set.of(),Set.of()),work,NETWORK_PERMISSIONS,true);
+    }
+    @Override public void requireNetworkCurrent(AdminCommandContext context,Object resource){
+        requireOwned(source,context);
+        if(!networkEnabled||resource==null||resource!=TransactionSynchronizationManager.getResource(source)
+            ||!policy.current(context.accountId()).map(a->a.permissions().containsAll(NETWORK_PERMISSIONS)).orElse(false))throw denied();
+        if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT identity.network_actor_bound(?,?,?,?,?)",Boolean.class,context.accountId(),context.sessionId(),context.authVersion(),context.realmId(),context.environment())))throw denied();
+    }
+    private <T>T execute(UUID request,ReferencedSubjects references,Function<AdminCommandContext,T> work,Set<String> required,boolean network){
         if(request==null || references==null || work==null || references.customers().size()+references.admins().size()>100
             || !Collections.disjoint(references.customers(),references.admins()))throw new AdminFailure("VALIDATION_FAILED");
         if(current.get()!=null || TransactionSynchronizationManager.isActualTransactionActive()
@@ -52,9 +70,10 @@ public final class JdbcAdminCommandAdmission implements AdminCommandAdmission {
             for(UUID id:ids)if(!jdbc.query("SELECT id FROM identity.user_account WHERE id=? FOR UPDATE",(r,n)->r.getObject(1,UUID.class),id).isEmpty())locked.add(id);
             if(!locked.contains(claim.accountId()))throw invalid();
             var authority=policy.current(claim.accountId()).orElseThrow(JdbcAdminCommandAdmission::denied);
-            // This command port is bounded to Merchant governance, unlike generic six-READ admission.
-            if(!authority.permissions().containsAll(Set.of(AdminReadContext.ENTRY,AdminReadContext.MERCHANT)))throw denied();
+            // Each operation keeps its own explicit conjunction; READ sets are never unioned.
+            if(!authority.permissions().containsAll(required))throw denied();
             if(jdbc.query("SELECT id FROM identity.auth_session WHERE id=? AND account_id=? FOR UPDATE",(r,n)->r.getObject(1,UUID.class),claim.sessionId(),claim.accountId()).size()!=1)throw invalid();
+            if(network)networkBound(claim,authority.realmId());
             Map<UUID,CustomerAdmission.Subject> customers=new HashMap<>();
             for(UUID id:references.customers()){
                 if(!locked.contains(id))continue;
@@ -81,14 +100,26 @@ public final class JdbcAdminCommandAdmission implements AdminCommandAdmission {
                         || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
                         || !Objects.equals(TransactionSynchronizationManager.getCurrentTransactionIsolationLevel(),Connection.TRANSACTION_READ_COMMITTED))throw denied();
                     validateSession(claim);
+                    networkBound(claim,authority.realmId());
                     if(!policy.current(accountId()).map(a->a.version().equals(authority.version())).orElse(false))throw denied();
                 }
                 public CustomerAdmission.Subject customer(UUID id){requireCurrent();var value=customers.get(id);if(value==null)throw denied();return value;}
                 public AdminEligibility admin(UUID id){requireCurrent();var value=admins.get(id);if(value==null)throw denied();return value;}
                 @Override public String toString(){return "AdminCommandContext[redacted]";}
             };
+            if(network)TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){
+                public void beforeCommit(boolean readOnly){
+                    if(readOnly||physicalTransaction==null||TransactionSynchronizationManager.getResource(source)!=physicalTransaction
+                        ||!claim.equals(admission.admit(CurrentSessionAdmission.Operation.CURRENT_SESSION,request)))throw denied();
+                    validateSession(claim);
+                    if(!policy.current(claim.accountId()).map(a->a.version().equals(authority.version())&&a.permissions().containsAll(NETWORK_PERMISSIONS)).orElse(false))throw denied();
+                }
+            });
             ISSUED.set(new Issued(source,context));try{context.requireCurrent();T result=work.apply(context);context.requireCurrent();return result;}finally{ISSUED.remove();current.remove();}
         });}catch(DataAccessException unavailable){throw new AdminFailure("SERVICE_UNAVAILABLE");}
+    }
+    private void networkBound(CurrentSessionAdmission.Context claim,UUID realm){
+        if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT identity.network_actor_bound(?,?,?,?,?)",Boolean.class,claim.accountId(),claim.sessionId(),claim.authVersion(),realm,policy.environment())))throw denied();
     }
     private void validateSession(CurrentSessionAdmission.Context claim){
         Instant now=clock.instant();
