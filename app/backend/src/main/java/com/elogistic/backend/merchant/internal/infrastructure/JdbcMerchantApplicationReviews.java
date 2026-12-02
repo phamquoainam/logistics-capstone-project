@@ -297,8 +297,7 @@ public final class JdbcMerchantApplicationReviews implements MerchantGovernance 
         }
         if(!purposes.containsAll(Set.of("REGISTRATION","REPRESENTATIVE_AUTHORIZATION")))throw fail(EVIDENCE_NOT_READY);
         try{
-            byte[] actual=MessageDigest.getInstance("SHA-256").digest(body(Map.of("input",input,"displayName",revision.get("activation_display_name"),"policy",a.policy(),"policyVersion",revision.get("policy_version"),"contactFact",expected,"evidence",evidence)).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            try{if(!MessageDigest.isEqual(actual,(byte[])revision.get("content_digest")))throw fail(STATE_CONFLICT);}finally{Arrays.fill(actual,(byte)0);}
+            if(!MerchantSubmissionSnapshot.matches(Map.of("input",input,"displayName",revision.get("activation_display_name"),"policy",a.policy(),"policyVersion",revision.get("policy_version"),"contactFact",expected,"evidence",evidence),(byte[])revision.get("content_digest")))throw fail(STATE_CONFLICT);
         }catch(java.security.NoSuchAlgorithmException unavailable){throw fail(SERVICE_UNAVAILABLE);}
         return fact;
     }
