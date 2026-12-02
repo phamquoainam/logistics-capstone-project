@@ -11,6 +11,28 @@ public final class JdbcPilotCoverage implements PilotCoverage {
     public JdbcPilotCoverage(DataSource source,CustomerAdmission admission,Clock clock,com.elogistic.backend.identity.api.staff.OperationalStaffAdmission operations){this(source,admission,clock,operations,"DISABLED");}
     public JdbcPilotCoverage(DataSource source,CustomerAdmission admission,Clock clock,com.elogistic.backend.identity.api.staff.OperationalStaffAdmission operations,String environment){this.operations=operations;this.source=source;this.admission=admission;this.clock=clock;this.environment=environment;jdbc=new JdbcTemplate(source);}
     private void current(CustomerAdmission.Context c){admission.requireCurrent(c);if(!TransactionSynchronizationManager.isActualTransactionActive()||!TransactionSynchronizationManager.hasResource(source))throw new IllegalStateException("PILOT_COVERAGE_ADMISSION_REQUIRED");}
+    private void publicationJoined(){
+        if(!("LOCAL".equals(environment)||"TEST".equals(environment))
+            ||!TransactionSynchronizationManager.isActualTransactionActive()
+            ||TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+            ||!TransactionSynchronizationManager.hasResource(source))throw new IllegalStateException("PUBLICATION_COVERAGE_UNAVAILABLE");
+    }
+    @Override public Catalog publicationCatalog(){
+        publicationJoined();
+        return catalogRead(()->{});
+    }
+    @Override public boolean publicationScopeExists(String service,String dataset,String origin,String destination){
+        publicationJoined();
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT merchant.pricing_publication_scope_bound(?,?,?,?)",Boolean.class,service,dataset,origin,destination));
+    }
+
+    @Override public Catalog publicCatalog(){
+        if(!java.util.Set.of("LOCAL","TEST").contains(environment)
+            ||!TransactionSynchronizationManager.isActualTransactionActive()
+            ||!TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+            ||!TransactionSynchronizationManager.hasResource(source))throw new IllegalStateException("PUBLIC_PILOT_COVERAGE_UNAVAILABLE");
+        return catalogRead(()->{});
+    }
     @Override public Catalog catalog(CustomerAdmission.Context c){current(c);return catalogRead(()->admission.requireCurrent(c));}
     @Override public Catalog catalog(com.elogistic.backend.identity.api.staff.OperationalStaffAdmission.Context c){if(operations==null)throw new IllegalStateException("OPS_CONTEXT_REQUIRED");operations.requireCurrent(c);if(!TransactionSynchronizationManager.isActualTransactionActive()||!TransactionSynchronizationManager.hasResource(source))throw new IllegalStateException("PILOT_COVERAGE_ADMISSION_REQUIRED");return catalogRead(()->operations.requireCurrent(c));}
     private void currentOps(com.elogistic.backend.identity.api.staff.OperationalStaffAdmission.Context c){

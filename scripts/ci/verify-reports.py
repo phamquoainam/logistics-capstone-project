@@ -6,8 +6,43 @@ import re
 import stat
 import subprocess
 import time
+from decimal import Decimal
 from pathlib import Path
 import xml.etree.ElementTree as ET
+
+
+def elapsed_ms(value):
+    # Finite Surefire seconds only; no properties/messages/paths or non-finite values.
+    if not isinstance(value, str) or not re.fullmatch(r'[0-9]{1,5}(?:\.[0-9]{1,9})?', value):
+        return None
+    seconds = Decimal(value)
+    return int(seconds * 1000) if seconds <= 86400 else None
+
+
+def suite_timing(suite, canonical_name, canonical_cases):
+    # Called only after the existing validator accepted names, outcomes and counts.
+    return {'class': canonical_name, 'elapsedMs': elapsed_ms(suite.get('time')),
+            'cases': [{'method': method, 'elapsedMs': elapsed_ms(case.get('time'))}
+                      for method, case in canonical_cases]}
+
+
+def performance_report(mode, suites, verification_passed):
+    expected = expected_suites(mode)
+    measured = sum(suite['elapsedMs'] is not None for suite in suites)
+    case_count = sum(len(suite['cases']) for suite in suites)
+    measured_cases = sum(case['elapsedMs'] is not None for suite in suites for case in suite['cases'])
+    inventory_complete = (set(expected) == {suite['class'] for suite in suites}
+                          and all(set(expected[suite['class']]) == {case['method'] for case in suite['cases']}
+                                  for suite in suites))
+    complete = bool(suites) and inventory_complete and measured == len(suites) and measured_cases == case_count
+    return {'schemaVersion': 1, 'mode': mode,
+            'verification': 'PASS' if verification_passed else 'FAIL',
+            'timingStatus': 'AVAILABLE' if complete else 'PARTIAL' if measured or measured_cases else 'UNAVAILABLE',
+            'inventoryComplete': inventory_complete,
+            'requiredSuites': len(expected), 'reportedSuites': len(suites),
+            'requiredCases': sum(len(methods) for methods in expected.values()), 'reportedCases': case_count,
+            # Suite time includes setup/teardown; never add it to case time or call it wall time.
+            'suites': sorted(suites, key=lambda suite: suite['class'])}
 
 BASE = 'com.elogistic.backend.'
 REQUIRED = {
@@ -449,6 +484,29 @@ CUSTOMER_ADMISSION_UNIT_REQUIRED['platform.internal.infrastructure.S3Development
 CUSTOMER_ADMISSION_UNIT_REQUIRED['identity.internal.infrastructure.SmtpCustomerDeliveryTests'] += ['verificationAndRecoveryUseDistinctVietnameseMessagesAndExactFrontendRoutes']
 CUSTOMER_ADMISSION_UNIT_REQUIRED['orders.internal.domain.ShippingPreparationTests'] = ['normalizesIndependentSnapshotsWithoutClaimingServiceEligibility', 'rejectsInvalidIntegersContactsAndParcelCount', 'preparationValidationDoesNotActivateCandidateCommercialLimits']
 CUSTOMER_ADMISSION_UNIT_REQUIRED['pricing.internal.domain.RoadTariffCalculationTests'] = ['calculatesApprovedPerParcelFeesFromVersionedRulesWithExactUnits', 'enforcesEveryApprovedBoundaryWithoutImplyingPayment']
+CUSTOMER_ADMISSION_UNIT_REQUIRED['pricing.internal.application.PilotQuoteSnapshotTests'] = [
+    'laterTariffAffectsNewQuotesWhileIssuedQuoteKeepsPriceUntilTtl',
+    'ttlRemainsExclusiveAndClockBeforeIssuanceIsDenied',
+    'historicalSnapshotDoesNotBypassOwnerRevocationOrDraftVersion',
+    'missingHistoricalVersionCannotBeSubstitutedWithCurrentVersion',
+    'tamperedMoneyLinesTaxTtlAndRouteClassificationFailHistoricalValidation',
+]
+CUSTOMER_ADMISSION_UNIT_REQUIRED['pricing.internal.application.TariffPublicationApplicationTests'] = [
+    'draftAndPreviewReuseServerPolicyWithoutIssuingQuoteOrPublication',
+    'globalTariffRequiresEveryAffectedScopeAndPublishCapability',
+    'currentAuthorityPrecedesMalformedInputAndResourceExistence',
+    'explicitActivationAndLocalTestEnvironmentAreMandatory',
+    'draftUpdateUsesOriginalVersionAndKeepsPolicyAndCreationHistory',
+    'publicationAppendsOnceAndReceiptBindsOperationTargetAndOriginalVersion',
+    'replayRequiresCurrentExactAuthorityAndActorBoundKey',
+    'invalidMoneyBackdatingAndSubMicrosecondDatesHaveNoEffects',
+    'utcEffectivityBoundaryAndDuplicatePublicationDateFailClosed',
+    'missingPhysicalTransactionAndCanonicalCatalogDriftDenyBeforeWrites',
+    'publishedDraftCannotBeChangedOrRepublishedWithAnotherKey',
+    'protectedPreviewRequiresAuditAndCannotExtendIdle',
+    'storageFailureAndFinalRevocationNeverReturnSuccessfulMutation',
+    'previewResolvesCanonicalClassificationAndRejectsForeignOrExcessParcels',
+]
 CUSTOMER_ADMISSION_UNIT_REQUIRED['orders.internal.infrastructure.PilotLabelTests'] = ['bookedMultiParcelLabelsRenderVietnameseAndDecodeStableUniqueCode128', 'labelBarcodeParserRejectsNonCanonicalAndCredentialOrPathPayloads']
 CUSTOMER_ADMISSION_UNIT_REQUIRED['pricing.internal.domain.RoadPilotCandidateTests'] = ['roundsEachParcelAtFiveHundredGramBoundary', 'dimensionalWeightUsesExactIntegerUnitsAndPerParcelSum', 'rejectsUnsupportedSizeGirthWeightAndParcelCount']
 CUSTOMER_ADMISSION_UNIT_REQUIRED['merchant.internal.domain.CustomerAddressTests'] = ['domesticContactNormalizesWithoutBecomingIdentityCredential', 'invalidPhonesControlCharactersAndUnknownCountryFailBeforePersistence', 'archivePreservesBindingAndHistoryVersionButRemovesDefault', 'snapshotsAndQueriesNeverPrintPrivateContact']
@@ -770,6 +828,51 @@ BASELINE_UNIT_REQUIRED = {
 }
 REQUIRED.update(BASELINE_UNIT_REQUIRED)
 
+# Owner-approved M0 snapshot amendment: extend, never replace, the released inventory.
+PRICING_SNAPSHOT_PG_INSERTIONS = [
+    ('pilotQuoteRejectsUnsupportedRoutesOversizeAndNonOrdinaryGoods', [
+        'pilotTariffSupersessionKeepsIssuedQuoteAndUnpaidBookingSnapshot']),
+    ('businessQuoteUsesSeparateContractExactTariffAndScopedReceipts', [
+        'businessContractTariffDoesNotFollowUnrelatedPublicSupersession']),
+]
+PRICING_SNAPSHOT_PG_REQUIRED = [method for _, methods in PRICING_SNAPSHOT_PG_INSERTIONS for method in methods]
+for _anchor, _methods in PRICING_SNAPSHOT_PG_INSERTIONS:
+    _at = REQUIRED[IDENTITY_GRANTS].index(_anchor)
+    REQUIRED[IDENTITY_GRANTS][_at:_at] = _methods
+
+PUBLICATION_COVERAGE_PG_REQUIRED = ['publicationResourcePredicateRequiresExactOwnedWriteTransactionAndPublicRoute']
+_at = REQUIRED[IDENTITY_GRANTS].index('biaOwnershipSchemaBindsCarrierEventsToCanonicalOwners')
+REQUIRED[IDENTITY_GRANTS][_at:_at] = PUBLICATION_COVERAGE_PG_REQUIRED
+PUBLIC_ESTIMATE_PG_REQUIRED = [
+    'publicEstimateUsesRealPublicTariffWithoutIssuingQuoteOrPrivateContract',
+    'publicEstimateRejectsPrivateFieldsInvalidRouteBoundsAndExcessParcels',
+    'publicEstimatePreservesHttpsOriginAndExactOperationBoundary',
+    'publicEstimateCannotActivateDisabledOrProductionPilot',
+]
+_at = REQUIRED[IDENTITY_GRANTS].index('pilotQuoteUsesApprovedRoutesExactFeesAndImmutableFifteenMinuteSnapshot')
+REQUIRED[IDENTITY_GRANTS][_at:_at] = PUBLIC_ESTIMATE_PG_REQUIRED
+
+
+# R28 producer: additive inventory, existing owned PG lifecycle remains unchanged.
+REQUIRED[BASE + 'identity.internal.ProductionPricingConfigurationTests'] = ['dedicatedPricingDefaultsOffAndCannotEnableInProductionOrCustomerRollout']
+PRICING_PUBLICATION_PG_REQUIRED = ['r28RealHttpsInvitationSessionAndScopedCallback', 'r28FreshAndV49UpgradePreserveChecksumsAndExposeOnlyExplicitAcl', 'r28GenuineSmtpActivationLoginAndExplicitScopeHaveSeparatePurpose', 'r28R29CannotPublishAndCanonicalReferencesCannotBeInvented', 'r28GrantRevokeReplayAndReceiptFailureAreAtomic', 'r28ContextLifetimeSuspensionExpiryAndMandatoryAuditFailClosed', 'r28ConcurrentRevokeSerializesAfterCurrentCallbackCommit']
+
+REQUIRED[IDENTITY_GRANTS][0:0] = PRICING_PUBLICATION_PG_REQUIRED
+
+REQUIRED[BASE + 'pricing.internal.TariffPublicationConfigurationTests'] = ['publicationDefaultsOffAndRequiresMatchingGenuineLocalTestProducer']
+TARIFF_PUBLISHER_PG_REQUIRED = ['tariffGenuinePublisherDraftPreviewPublishReplayAndImmutableReader', 'tariffPublisherScopeAndAuditRollbackAreAtomic', 'tariffConcurrentPublicationHasOneEffectiveVersion']
+REQUIRED[BASE + 'identity.internal.infrastructure.IdentityGrantApplicationTests'][0:0] = TARIFF_PUBLISHER_PG_REQUIRED
+
+TARIFF_PERSISTENCE_MIGRATION_REQUIRED = ['tariffV51FreshAndUpgradePreservePublishedQuotesAndChecksums', 'tariffV51RejectsMalformedSnapshotsAndRuntimeDirectWrites']
+REQUIRED[IDENTITY_MIGRATION][0:0] = TARIFF_PERSISTENCE_MIGRATION_REQUIRED
+REQUIRED[BASE + 'identity.internal.ProductionCourierConfigurationTests'] = ['nativeCourierDefaultsOffAndRequiresEveryLocalTestGate']
+COURIER_NATIVE_PG_REQUIRED = ['courierNativeFreshUpgradeAndPurposeAcl', 'courierNativeRecoveryGenericPurposeAndRollback', 'courierNativeRecoveryExpiryAndProofIsolation', 'courierNativeRealHttpsSessionLifecycle', 'courierNativeSmtpActivationJsonSessionsAndReplay', 'courierNativeContextLifetimeActivityRollbackAndExpiry']
+REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED)] = COURIER_NATIVE_PG_REQUIRED
+
+REQUIRED[BASE + 'identity.internal.ProductionWorkforceConfigurationTests'] = ['workforceIsDefaultOffAndRequiresEveryExistingPurposeInSameLocalTestBinding']
+WORKFORCE_PG_REQUIRED = ['workforceSystemIamContextIsCurrentAndCommitBound', 'workforceRuntimeInvitationAtomicReplayAndDelivery', 'workforceGenuineHttpsInvitationAndNativeConsumer', 'workforceSiteGrantRevokeAndNativeReadAreAtomic', 'workforceGenuineBrowserLifecycle', 'workforceV52UpgradePreservesCourierEvidenceAndNarrowAcl']
+REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED)] = WORKFORCE_PG_REQUIRED
+
 
 def expected_suites(mode):
     return {k: v for k, v in REQUIRED.items()
@@ -923,6 +1026,7 @@ def audit_task_c_cleanup(evidence, docker='docker', timeout=30):
 
 def verify(source, output, mode, maven_exit):
     problems, seen, rows = [], {}, []
+    timings = []
     expected = expected_suites(mode)
     for path in sorted(Path(source).glob('TEST-*.xml')):
         try:
@@ -932,6 +1036,7 @@ def verify(source, output, mode, maven_exit):
                 raise ValueError('Unexpected/duplicate suite')
             cases = suite.findall('testcase')
             names, counts = {}, dict(tests=len(cases), failures=0, errors=0, skipped=0)
+            canonical_cases = []
             for case in cases:
                 method = SUREFIRE_NAMES.get((name, case.attrib['name']), case.attrib['name'])
                 # Do not publish arbitrary report strings (including secrets in dynamic names).
@@ -947,9 +1052,11 @@ def verify(source, output, mode, maven_exit):
                         status = tag
                 names[method] = status
                 rows.append((name, method, status))
+                canonical_cases.append((method, case))
             if any(int(suite.attrib[k]) != value for k, value in counts.items()):
                 raise ValueError('Inconsistent counts')
             seen[name] = names
+            timings.append(suite_timing(suite, name, canonical_cases))
         except (ET.ParseError, KeyError, ValueError, OSError):
             problems.append('Malformed, unexpected or inconsistent Surefire report')
     for name, methods in expected.items():
@@ -969,6 +1076,8 @@ def verify(source, output, mode, maven_exit):
     destination = Path(output)
     destination.mkdir(parents=True, exist_ok=True)
     (destination / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')
+    (destination / 'performance.json').write_text(
+        json.dumps(performance_report(mode, timings, not problems), indent=2) + '\n', encoding='utf-8')
     safe = ET.Element('testsuite', name=f'CI-{mode}', tests=str(len(rows)),
                       failures=str(counts['failure']), errors=str(counts['error']), skipped=str(counts['skipped']))
     for name, method, status in rows:

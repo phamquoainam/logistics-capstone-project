@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 620" role="img" aria-labelledby="title"><title id="title">OPS-11 — Hoàn hàng &amp; ngoại lệ</title>
+<rect width="100%" height="100%" fill="#f6f7f9"/>
+<rect x="16" y="14" width="1088" height="592" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<rect x="16" y="14" width="190" height="592" rx="5" fill="#edf1f5" stroke="#d4dbe2"/>
+<text x="34" y="46" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="#14243a">ArgoPost</text>
+<text x="34" y="82" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#526176">Operations</text>
+<rect x="29" y="132" width="164" height="55" rx="5" fill="#dce8f7" stroke="#dce8f7"/>
+<text x="39" y="153" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#174b88">Hoàn hàng &amp; ngoại lệ</text>
+<text x="34" y="221" font-family="Arial, sans-serif" font-size="13" font-weight="400" fill="#526176">Điều hướng hiện hữu</text>
+<text x="34" y="239" font-family="Arial, sans-serif" font-size="13" font-weight="400" fill="#526176">theo quyền</text>
+<text x="228" y="43" font-family="Arial, sans-serif" font-size="13" font-weight="400" fill="#526176">OPS-11  /  Operations</text>
+<text x="228" y="83" font-family="Arial, sans-serif" font-size="25" font-weight="700" fill="#14243a">Hoàn hàng &amp; ngoại lệ</text>
+
+<rect x="228.0" y="112" width="277.3333333333333" height="40" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="237.0" y="136" font-family="Arial, sans-serif" font-size="13" font-weight="400" fill="#526176">Tìm Shipment</text>
+<rect x="515.3333333333333" y="112" width="277.3333333333333" height="40" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="524.3333333333333" y="136" font-family="Arial, sans-serif" font-size="13" font-weight="400" fill="#526176">Loại case</text>
+<rect x="802.6666666666666" y="112" width="277.3333333333333" height="40" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="811.6666666666666" y="136" font-family="Arial, sans-serif" font-size="13" font-weight="400" fill="#526176">Trạng thái</text>
+<rect x="228" y="174" width="852" height="300" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<rect x="228" y="174" width="852" height="48" rx="0" fill="#e9edf2" stroke="#d4dbe2"/>
+<text x="240.0" y="195" font-family="Arial, sans-serif" font-size="13" font-weight="400" fill="#263447">Case</text>
+<text x="410.4" y="195" font-family="Arial, sans-serif" font-size="13" font-weight="400" fill="#263447">Shipment gốc</text>
+<text x="580.8" y="195" font-family="Arial, sans-serif" font-size="13" font-weight="400" fill="#263447">Lý do</text>
+<text x="751.2" y="195" font-family="Arial, sans-serif" font-size="13" font-weight="400" fill="#263447">Holder</text>
+<text x="921.6" y="195" font-family="Arial, sans-serif" font-size="13" font-weight="400" fill="#263447">Trạng thái</text>
+<path d="M228 222 H1080" stroke="#e3e8ee"/>
+<text x="240.0" y="253" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#8190a1">—</text>
+<text x="410.4" y="253" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#8190a1">—</text>
+<text x="580.8" y="253" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#8190a1">—</text>
+<text x="751.2" y="253" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#8190a1">—</text>
+<text x="921.6" y="253" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#8190a1">—</text>
+<path d="M228 272 H1080" stroke="#e3e8ee"/>
+<text x="240.0" y="303" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#8190a1">—</text>
+<text x="410.4" y="303" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#8190a1">—</text>
+<text x="580.8" y="303" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#8190a1">—</text>
+<text x="751.2" y="303" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#8190a1">—</text>
+<text x="921.6" y="303" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#8190a1">—</text>
+<path d="M228 322 H1080" stroke="#e3e8ee"/>
+<text x="240.0" y="353" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#8190a1">—</text>
+<text x="410.4" y="353" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#8190a1">—</text>
+<text x="580.8" y="353" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#8190a1">—</text>
+<text x="751.2" y="353" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#8190a1">—</text>
+<text x="921.6" y="353" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#8190a1">—</text>
+<path d="M228 372 H1080" stroke="#e3e8ee"/>
+<text x="240.0" y="403" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#8190a1">—</text>
+<text x="410.4" y="403" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#8190a1">—</text>
+<text x="580.8" y="403" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#8190a1">—</text>
+<text x="751.2" y="403" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#8190a1">—</text>
+<text x="921.6" y="403" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#8190a1">—</text>
+<path d="M228 422 H1080" stroke="#e3e8ee"/>
+<text x="240.0" y="453" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#8190a1">—</text>
+<text x="410.4" y="453" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#8190a1">—</text>
+<text x="580.8" y="453" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#8190a1">—</text>
+<text x="751.2" y="453" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#8190a1">—</text>
+<text x="921.6" y="453" font-family="Arial, sans-serif" font-size="15" font-weight="400" fill="#8190a1">—</text>
+<text x="228" y="502" font-family="Arial, sans-serif" font-size="13" font-weight="400" fill="#526176">Số kết quả từ API · phân trang nếu cần</text>
+<text x="960" y="502" font-family="Arial, sans-serif" font-size="13" font-weight="400" fill="#526176">‹   Trang   ›</text>
+<text x="228" y="550" font-family="Arial, sans-serif" font-size="13" font-weight="400" fill="#526176">Chọn một dòng để mở chi tiết. Không đổi ngược shipment status để giả hoàn; không sửa tiền trực tiếp</text>
+</svg>

@@ -1,0 +1,13 @@
+.pricing-workbench { max-width: 1150px; }
+.pricing-workbench section, .pricing-workbench form { margin-block: 1.5rem; }
+.pricing-toolbar, .pricing-workbench nav { display: flex; gap: .75rem; align-items: center; margin-block: 1rem; }
+.pricing-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(210px,1fr)); gap: 1rem; }
+.pricing-fields label, .pricing-workbench section > label { display: flex; flex-direction: column; gap: .4rem; }
+.pricing-fields input, .pricing-workbench select { width: 100%; padding: .6rem; }
+.pricing-table { overflow-x: auto; }
+.pricing-table table { width: 100%; border-collapse: collapse; }
+.pricing-table td, .pricing-table th { padding: .65rem; text-align: left; border-bottom: 1px solid #cbd5e1; }
+.pricing-table caption { text-align: left; font-weight: 600; padding-block: .7rem; }
+.pricing-workbench fieldset { padding: 1rem; margin-bottom: 1rem; }
+.pricing-workbench button { margin: .25rem; }
+@media(max-width:600px) { .pricing-fields { grid-template-columns: 1fr; } .pricing-toolbar { flex-wrap: wrap; } }

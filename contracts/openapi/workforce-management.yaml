@@ -1,0 +1,911 @@
+openapi: 3.1.0
+info:
+  title: ArgoPost runtime workforce management
+  version: 1.0.0
+  description: >-
+    Accepted M0-v1 LOCAL/TEST only; default disabled. HTTPS and current exact SYSTEM IAM authority
+    in the physically bound Realm are required. Body objects are closed; duplicate/unknown/trailing
+    JSON is rejected, maximum16384 UTF-8 bytes. Browser writes require one exact trusted Origin plus
+    Bearer; cookies never provide command authority. No actor, Realm, role or security context is
+    accepted from a request body. Invitation only creates pending identity and protected delivery
+    intent, without business/site grants. Current authority is checked before lookup, validation,
+    receipt replay and physical commit. Staff and Dispatch scope changes commit or roll back
+    together, increase security version and revoke affected sessions. No new production issuer, HR
+    data, assignment/custody/POD facts or implicit network-write permission.
+x-contract-id: M0-v1
+servers:
+  - url: /
+    description: Configured LOCAL/TEST HTTPS origin.
+tags:
+  - name: Workforce
+    description: SYSTEM IAM management of SUPPORT, OPERATIONS and COURIER.
+security:
+  - systemBearer: []
+paths:
+  /api/v1/admin/workforce:
+    get:
+      operationId: listWorkforce
+      summary: List masked Staff
+      description: >-
+        Audited current snapshot; empty lists use a real Realm FK and nullable target. No data is
+        emitted if audit or commit fails.
+      tags:
+        - Workforce
+      parameters:
+        - name: purpose
+          in: query
+          required: false
+          description: Exact purpose filter.
+          schema:
+            $ref: '#/components/schemas/Purpose'
+        - name: state
+          in: query
+          required: false
+          description: Account state filter.
+          schema:
+            type: string
+            enum:
+              - PENDING_ACTIVATION
+              - ACTIVE
+              - DISABLED
+        - name: after
+          in: query
+          required: false
+          description: Opaque token returned by the preceding page.
+          schema:
+            type: string
+            maxLength: 512
+        - name: limit
+          in: query
+          required: false
+          description: Page size, fixed for the cursor snapshot.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: Authorized committed result.
+          headers:
+            Cache-Control:
+              description: Private response; always no-store.
+              schema:
+                type: string
+                const: no-store
+            X-Request-Id:
+              description: Server request correlation ID.
+              schema:
+                $ref: '#/components/schemas/Uuid'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkforcePage'
+        '400':
+          $ref: '#/components/responses/Rejected'
+        '401':
+          $ref: '#/components/responses/Rejected'
+        '403':
+          $ref: '#/components/responses/Rejected'
+        '404':
+          $ref: '#/components/responses/Rejected'
+        '409':
+          $ref: '#/components/responses/Rejected'
+        '412':
+          $ref: '#/components/responses/Rejected'
+        '428':
+          $ref: '#/components/responses/Rejected'
+        '429':
+          $ref: '#/components/responses/Rejected'
+        '503':
+          $ref: '#/components/responses/Rejected'
+  /api/v1/admin/workforce/{accountId}:
+    get:
+      operationId: getWorkforceStaff
+      summary: Read masked Staff detail
+      description: Current strong Staff ETag is returned. Out-of-scope or unmanaged targets return404.
+      tags:
+        - Workforce
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+      responses:
+        '200':
+          description: Authorized committed result.
+          headers:
+            Cache-Control:
+              description: Private response; always no-store.
+              schema:
+                type: string
+                const: no-store
+            X-Request-Id:
+              description: Server request correlation ID.
+              schema:
+                $ref: '#/components/schemas/Uuid'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffRecord'
+        '400':
+          $ref: '#/components/responses/Rejected'
+        '401':
+          $ref: '#/components/responses/Rejected'
+        '403':
+          $ref: '#/components/responses/Rejected'
+        '404':
+          $ref: '#/components/responses/Rejected'
+        '409':
+          $ref: '#/components/responses/Rejected'
+        '412':
+          $ref: '#/components/responses/Rejected'
+        '428':
+          $ref: '#/components/responses/Rejected'
+        '429':
+          $ref: '#/components/responses/Rejected'
+        '503':
+          $ref: '#/components/responses/Rejected'
+  /api/v1/admin/workforce/invitations:
+    post:
+      operationId: inviteWorkforceStaff
+      summary: Invite a new Staff identity
+      description: >-
+        Returns201 with Location and the Staff ETag. Exact retry returns the original receipt.
+        Duplicate identity returns generic409 without revealing its purpose.
+      tags:
+        - Workforce
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/OperationKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Invitation'
+      responses:
+        '201':
+          description: Committed creation receipt; no proof or contact disclosure.
+          headers:
+            Cache-Control:
+              description: Private response; always no-store.
+              schema:
+                type: string
+                const: no-store
+            X-Request-Id:
+              description: Server request correlation ID.
+              schema:
+                $ref: '#/components/schemas/Uuid'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandReceipt'
+        '400':
+          $ref: '#/components/responses/Rejected'
+        '401':
+          $ref: '#/components/responses/Rejected'
+        '403':
+          $ref: '#/components/responses/Rejected'
+        '404':
+          $ref: '#/components/responses/Rejected'
+        '409':
+          $ref: '#/components/responses/Rejected'
+        '412':
+          $ref: '#/components/responses/Rejected'
+        '428':
+          $ref: '#/components/responses/Rejected'
+        '429':
+          $ref: '#/components/responses/Rejected'
+        '503':
+          $ref: '#/components/responses/Rejected'
+  /api/v1/admin/workforce/{accountId}/invitation/resend:
+    post:
+      operationId: resendWorkforceInvitation
+      summary: Replace a pending invitation
+      description: >-
+        Revokes unused old proofs and delivery leases. Reuses existing3/account/hour
+        and20/IP/operator/hour invitation limits. Does not change a verified account or its contact.
+      tags:
+        - Workforce
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/OperationKey'
+        - $ref: '#/components/parameters/StaffVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+      responses:
+        '200':
+          description: Authorized committed result.
+          headers:
+            Cache-Control:
+              description: Private response; always no-store.
+              schema:
+                type: string
+                const: no-store
+            X-Request-Id:
+              description: Server request correlation ID.
+              schema:
+                $ref: '#/components/schemas/Uuid'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandReceipt'
+        '400':
+          $ref: '#/components/responses/Rejected'
+        '401':
+          $ref: '#/components/responses/Rejected'
+        '403':
+          $ref: '#/components/responses/Rejected'
+        '404':
+          $ref: '#/components/responses/Rejected'
+        '409':
+          $ref: '#/components/responses/Rejected'
+        '412':
+          $ref: '#/components/responses/Rejected'
+        '428':
+          $ref: '#/components/responses/Rejected'
+        '429':
+          $ref: '#/components/responses/Rejected'
+        '503':
+          $ref: '#/components/responses/Rejected'
+  /api/v1/admin/workforce/{accountId}/invitation/cancel:
+    post:
+      operationId: cancelWorkforceInvitation
+      summary: Cancel a pending invitation
+      description: >-
+        Disables the pending account without verifying it and revokes unused proofs. It cannot later
+        be reactivated through the verified-account state command.
+      tags:
+        - Workforce
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/OperationKey'
+        - $ref: '#/components/parameters/StaffVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+      responses:
+        '200':
+          description: Authorized committed result.
+          headers:
+            Cache-Control:
+              description: Private response; always no-store.
+              schema:
+                type: string
+                const: no-store
+            X-Request-Id:
+              description: Server request correlation ID.
+              schema:
+                $ref: '#/components/schemas/Uuid'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandReceipt'
+        '400':
+          $ref: '#/components/responses/Rejected'
+        '401':
+          $ref: '#/components/responses/Rejected'
+        '403':
+          $ref: '#/components/responses/Rejected'
+        '404':
+          $ref: '#/components/responses/Rejected'
+        '409':
+          $ref: '#/components/responses/Rejected'
+        '412':
+          $ref: '#/components/responses/Rejected'
+        '428':
+          $ref: '#/components/responses/Rejected'
+        '429':
+          $ref: '#/components/responses/Rejected'
+        '503':
+          $ref: '#/components/responses/Rejected'
+  /api/v1/admin/workforce/{accountId}/state:
+    put:
+      operationId: changeWorkforceState
+      summary: Disable or reactivate verified Staff
+      description: >-
+        Security version, account state, session/refresh revocation, immutable audit and receipt are
+        atomic. Reactivation never revives previous sessions.
+      tags:
+        - Workforce
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/OperationKey'
+        - $ref: '#/components/parameters/StaffVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StateChange'
+      responses:
+        '200':
+          description: Authorized committed result.
+          headers:
+            Cache-Control:
+              description: Private response; always no-store.
+              schema:
+                type: string
+                const: no-store
+            X-Request-Id:
+              description: Server request correlation ID.
+              schema:
+                $ref: '#/components/schemas/Uuid'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandReceipt'
+        '400':
+          $ref: '#/components/responses/Rejected'
+        '401':
+          $ref: '#/components/responses/Rejected'
+        '403':
+          $ref: '#/components/responses/Rejected'
+        '404':
+          $ref: '#/components/responses/Rejected'
+        '409':
+          $ref: '#/components/responses/Rejected'
+        '412':
+          $ref: '#/components/responses/Rejected'
+        '428':
+          $ref: '#/components/responses/Rejected'
+        '429':
+          $ref: '#/components/responses/Rejected'
+        '503':
+          $ref: '#/components/responses/Rejected'
+  /api/v1/admin/workforce/{accountId}/sites:
+    get:
+      operationId: listWorkforceSites
+      summary: Read Staff assignment history
+      description: Uses current SYSTEM IAM authority and a masked Staff read audit in the same transaction.
+      tags:
+        - Workforce
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+      responses:
+        '200':
+          description: Authorized committed result.
+          headers:
+            Cache-Control:
+              description: Private response; always no-store.
+              schema:
+                type: string
+                const: no-store
+            X-Request-Id:
+              description: Server request correlation ID.
+              schema:
+                $ref: '#/components/schemas/Uuid'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SiteGrants'
+        '400':
+          $ref: '#/components/responses/Rejected'
+        '401':
+          $ref: '#/components/responses/Rejected'
+        '403':
+          $ref: '#/components/responses/Rejected'
+        '404':
+          $ref: '#/components/responses/Rejected'
+        '409':
+          $ref: '#/components/responses/Rejected'
+        '412':
+          $ref: '#/components/responses/Rejected'
+        '428':
+          $ref: '#/components/responses/Rejected'
+        '429':
+          $ref: '#/components/responses/Rejected'
+        '503':
+          $ref: '#/components/responses/Rejected'
+    post:
+      operationId: grantWorkforceSite
+      summary: Grant explicit site permission
+      description: >-
+        Requires the current Staff ETag. Dispatch owns the canonical assignment and seals the
+        matching same-transaction Identity intent. Missing canonical fact/receipt/audit rolls back
+        all effects. No wildcard or implicit custody permission.
+      tags:
+        - Workforce
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/OperationKey'
+        - $ref: '#/components/parameters/StaffVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteInput'
+      responses:
+        '201':
+          description: Committed creation receipt; no proof or contact disclosure.
+          headers:
+            Cache-Control:
+              description: Private response; always no-store.
+              schema:
+                type: string
+                const: no-store
+            X-Request-Id:
+              description: Server request correlation ID.
+              schema:
+                $ref: '#/components/schemas/Uuid'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandReceipt'
+        '400':
+          $ref: '#/components/responses/Rejected'
+        '401':
+          $ref: '#/components/responses/Rejected'
+        '403':
+          $ref: '#/components/responses/Rejected'
+        '404':
+          $ref: '#/components/responses/Rejected'
+        '409':
+          $ref: '#/components/responses/Rejected'
+        '412':
+          $ref: '#/components/responses/Rejected'
+        '428':
+          $ref: '#/components/responses/Rejected'
+        '429':
+          $ref: '#/components/responses/Rejected'
+        '503':
+          $ref: '#/components/responses/Rejected'
+  /api/v1/admin/workforce/{accountId}/sites/{grantId}/revoke:
+    post:
+      operationId: revokeWorkforceSite
+      summary: Revoke a site grant
+      description: >-
+        If-Match is the SiteGrant version, not Staff version. Immutable assignment history remains.
+        The receipt reports the new Staff security version.
+      tags:
+        - Workforce
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/GrantId'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/OperationKey'
+        - $ref: '#/components/parameters/GrantVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+      responses:
+        '200':
+          description: Authorized committed result.
+          headers:
+            Cache-Control:
+              description: Private response; always no-store.
+              schema:
+                type: string
+                const: no-store
+            X-Request-Id:
+              description: Server request correlation ID.
+              schema:
+                $ref: '#/components/schemas/Uuid'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandReceipt'
+        '400':
+          $ref: '#/components/responses/Rejected'
+        '401':
+          $ref: '#/components/responses/Rejected'
+        '403':
+          $ref: '#/components/responses/Rejected'
+        '404':
+          $ref: '#/components/responses/Rejected'
+        '409':
+          $ref: '#/components/responses/Rejected'
+        '412':
+          $ref: '#/components/responses/Rejected'
+        '428':
+          $ref: '#/components/responses/Rejected'
+        '429':
+          $ref: '#/components/responses/Rejected'
+        '503':
+          $ref: '#/components/responses/Rejected'
+  /api/v1/admin/workforce-commands/{operationId}:
+    get:
+      operationId: getWorkforceReceipt
+      summary: Resolve a command outcome
+      description: >-
+        Current same-actor/same-Realm authority precedes receipt lookup. An unknown outcome may be
+        retried only with the same operation key and unchanged input/precondition. Receipt lookup
+        sets replayed=true.
+      tags:
+        - Workforce
+      parameters:
+        - $ref: '#/components/parameters/OperationId'
+      responses:
+        '200':
+          description: Authorized committed result.
+          headers:
+            Cache-Control:
+              description: Private response; always no-store.
+              schema:
+                type: string
+                const: no-store
+            X-Request-Id:
+              description: Server request correlation ID.
+              schema:
+                $ref: '#/components/schemas/Uuid'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandReceipt'
+        '400':
+          $ref: '#/components/responses/Rejected'
+        '401':
+          $ref: '#/components/responses/Rejected'
+        '403':
+          $ref: '#/components/responses/Rejected'
+        '404':
+          $ref: '#/components/responses/Rejected'
+        '409':
+          $ref: '#/components/responses/Rejected'
+        '412':
+          $ref: '#/components/responses/Rejected'
+        '428':
+          $ref: '#/components/responses/Rejected'
+        '429':
+          $ref: '#/components/responses/Rejected'
+        '503':
+          $ref: '#/components/responses/Rejected'
+components:
+  securitySchemes:
+    systemBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        Existing verified SYSTEM access; exact IDENTITY_MANAGEMENT/IDENTITY/Realm pair, not an Admin
+        READ or Staff session.
+  schemas:
+    Uuid:
+      type: string
+      format: uuid
+      pattern: ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+      not:
+        const: 00000000-0000-0000-0000-000000000000
+    Purpose:
+      type: string
+      enum:
+        - SUPPORT
+        - OPERATIONS
+        - COURIER
+    StaffRecord:
+      type: object
+      additionalProperties: false
+      required:
+        - accountId
+        - displayName
+        - maskedEmail
+        - purpose
+        - accountStatus
+        - version
+      properties:
+        accountId:
+          $ref: '#/components/schemas/Uuid'
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 160
+        maskedEmail:
+          type: string
+          minLength: 1
+          maxLength: 260
+          description: Masked security contact; never the full email.
+        purpose:
+          $ref: '#/components/schemas/Purpose'
+        accountStatus:
+          type: string
+          enum:
+            - PENDING_ACTIVATION
+            - ACTIVE
+            - DISABLED
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Current Staff security version; basis for the Staff strong ETag.
+    WorkforcePage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/StaffRecord'
+        nextCursor:
+          type:
+            - string
+            - 'null'
+          description: >-
+            Opaque actor/Realm/security-version/filter/limit/snapshot-bound token. Expires after15
+            minutes; data changes invalidate it. Restart from the first page after400.
+    Invitation:
+      type: object
+      additionalProperties: false
+      required:
+        - displayName
+        - email
+        - purpose
+        - reason
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 120
+        email:
+          type: string
+          minLength: 1
+          maxLength: 254
+          format: email
+          description: Exact existing CustomerEmail syntax. Never trim or case-normalize.
+        purpose:
+          $ref: '#/components/schemas/Purpose'
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Required trimmed reason without control characters.
+    Reason:
+      type: object
+      additionalProperties: false
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Required trimmed reason without control characters.
+    StateChange:
+      type: object
+      additionalProperties: false
+      required:
+        - state
+        - reason
+      properties:
+        state:
+          type: string
+          enum:
+            - ACTIVE
+            - DISABLED
+          description: >-
+            Reactivation requires a previously verified disabled account; never activates a pending
+            or cancelled invitation.
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Required trimmed reason without control characters.
+    SiteInput:
+      type: object
+      additionalProperties: false
+      required:
+        - siteId
+        - permission
+        - effectiveFrom
+        - effectiveTo
+        - reason
+      properties:
+        siteId:
+          $ref: '#/components/schemas/Uuid'
+        permission:
+          type: string
+          enum:
+            - SITE_READ
+            - STATION_INTAKE
+          description: >-
+            COURIER permits SITE_READ only. STATION_INTAKE requires OPERATIONS and a compatible
+            Station.
+        effectiveFrom:
+          type: string
+          format: date-time
+          description: RFC3339 UTC timestamp ending in Z.
+        effectiveTo:
+          type: string
+          format: date-time
+          description: Required exclusive end after effectiveFrom.
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Required trimmed reason without control characters.
+    SiteGrant:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - accountId
+        - siteId
+        - permission
+        - state
+        - effectiveFrom
+        - effectiveTo
+        - version
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        accountId:
+          $ref: '#/components/schemas/Uuid'
+        siteId:
+          $ref: '#/components/schemas/Uuid'
+        permission:
+          type: string
+          enum:
+            - SITE_READ
+            - STATION_INTAKE
+        state:
+          type: string
+          enum:
+            - ACTIVE
+            - REVOKED
+        effectiveFrom:
+          type: string
+          format: date-time
+          description: RFC3339 UTC timestamp ending in Z.
+        effectiveTo:
+          type: string
+          format: date-time
+          description: RFC3339 UTC timestamp ending in Z.
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Assignment version, separate from Staff security version. Basis for revocation If-Match.
+    SiteGrants:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SiteGrant'
+          description: Canonical assignment history, including revoked entries.
+    CommandReceipt:
+      type: object
+      additionalProperties: false
+      required:
+        - operationId
+        - targetId
+        - operation
+        - committedVersion
+        - outcome
+        - replayed
+      properties:
+        operationId:
+          $ref: '#/components/schemas/Uuid'
+        targetId:
+          $ref: '#/components/schemas/Uuid'
+          description: Managed Staff account ID; site assignment IDs are obtained from SiteGrant.
+        operation:
+          type: string
+          enum:
+            - INVITE
+            - RESEND
+            - CANCEL
+            - DISABLE
+            - REACTIVATE
+            - GRANT_SITE
+            - REVOKE_SITE
+        committedVersion:
+          type: integer
+          format: int64
+          minimum: 1
+          description: >-
+            Resulting Staff security version, including for scope changes. This is not the SiteGrant
+            version.
+        outcome:
+          type: string
+          const: COMMITTED
+        replayed:
+          type: boolean
+    Error:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        requestId:
+          type: string
+  parameters:
+    AccountId:
+      name: accountId
+      in: path
+      required: true
+      description: Managed Staff account.
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    GrantId:
+      name: grantId
+      in: path
+      required: true
+      description: Canonical assignment ID belonging to accountId.
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    OperationId:
+      name: operationId
+      in: path
+      required: true
+      description: Original operation key scoped to the current actor and Realm.
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    OperationKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Canonical nonzero UUID. Never generate a new key to guess an uncertain outcome.
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    Origin:
+      name: Origin
+      in: header
+      required: true
+      description: Exactly one configured trusted HTTPS browser origin.
+      schema:
+        type: string
+        format: uri
+    StaffVersion:
+      name: If-Match
+      in: header
+      required: true
+      description: >-
+        Strong Staff ETag from detail, for example "v2". Missing428, malformed400, stale412; an
+        exact bound receipt is checked before stale version.
+      schema:
+        type: string
+        pattern: ^"v[1-9][0-9]*"$
+    GrantVersion:
+      name: If-Match
+      in: header
+      required: true
+      description: Strong assignment ETag computed from SiteGrant.version, for example "v1".
+      schema:
+        type: string
+        pattern: ^"v[1-9][0-9]*"$
+  responses:
+    Rejected:
+      description: Bounded rejection; no private source diagnostics or target/purpose disclosure.
+      headers:
+        Cache-Control:
+          description: Private response; always no-store.
+          schema:
+            type: string
+            const: no-store
+        X-Request-Id:
+          description: Server request correlation ID.
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        Retry-After:
+          description: Present for429.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

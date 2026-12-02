@@ -11,6 +11,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /** Bearer-only production revision. No cookie/query/Demo principal authentication or forwarded-header trust. */
 public final class ProductionReadGuard extends OncePerRequestFilter {
+    private ProductionWorkforceHttp workforce;
+    public ProductionReadGuard workforce(ProductionWorkforceHttp value){workforce=Objects.requireNonNull(value);return this;}
     private ProductionIamOperationsHttp iamOperations;
     public ProductionReadGuard iamOperations(ProductionIamOperationsHttp value){iamOperations=Objects.requireNonNull(value);return this;}
     private final ProductionAccessTokens tokens;
@@ -41,14 +43,15 @@ public final class ProductionReadGuard extends OncePerRequestFilter {
         if(iamInvitations.activation(request)){iamInvitations.handleActivation(request,response,requestId);return;}
         if(authentication!=null && authentication.matches(request)){authentication.handle(request,response);return;}
         try {
-            if(!request.isSecure() || !(allowedMethod(request)||iamInvitations.administration(request))){deny(response,401,"SESSION_INVALID");return;}
+            if(!request.isSecure() || !(allowedMethod(request)||iamInvitations.administration(request)||(workforce!=null&&workforce.mutation(request)))){deny(response,401,"SESSION_INVALID");return;}
             var origins=Collections.list(request.getHeaders("Origin"));
-            if(origins.size()>1 || (!origins.isEmpty() && !origin.equals(origins.getFirst())) || (governanceWrite(request)&&origins.isEmpty())){deny(response,401,"SESSION_INVALID");return;}
+            if(origins.size()>1 || (!origins.isEmpty() && !origin.equals(origins.getFirst())) || ((governanceWrite(request)||(workforce!=null&&workforce.mutation(request)))&&origins.isEmpty())){deny(response,401,"SESSION_INVALID");return;}
             var headers=Collections.list(request.getHeaders("Authorization"));
             if(headers.size()!=1 || !headers.getFirst().regionMatches(true,0,"Bearer ",0,7) || request.getParameter("access_token")!=null){deny(response,401,"SESSION_INVALID");return;}
             var verified=tokens.verify(headers.getFirst().substring(7));
             try(var scope=admission.enter(requestId,verified)) {
                 sessions.getIdentityMe(requestId); // current persisted authority before Spring/controller admission
+                if(workforce!=null&&workforce.matches(request)){workforce.handle(request,response,requestId);return;}
                 if(iamOperations!=null&&iamOperations.matches(request)){iamOperations.handle(request,response,requestId);return;}
                 if(securityEvents!=null&&securityEvents.matches(request)){securityEvents.handle(request,response,requestId);return;}
                 if(staffDirectory!=null&&staffDirectory.matches(request)){staffDirectory.handle(request,response,requestId);return;}

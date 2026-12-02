@@ -1,4 +1,5 @@
 import type { IdentityProvisionInput } from './identity-data';
+import type { WorkforceWrite } from './workforce-data';
 import { maskIdentityEmail } from './identity-data';
 /** Accepted SYSTEM session and bounded IAM/Administration operations. Bearer stays private. */
 type Subject = Readonly<{ id: string; displayName: string; authorizationVersion: number }>;
@@ -6,7 +7,7 @@ type State = Readonly<{ status: 'loading' | 'guest' | 'authenticated'; subject: 
 type Ports = { fetch: typeof fetch; now: () => number; protocol: () => string; lock: <T>(work: () => Promise<T>) => Promise<T> };
 export type OwnAdminProfile = Readonly<{ id: string; username: string; displayName: string; emailMasked: string; grants: readonly Readonly<{ role: string; scopeType: 'IDENTITY'; scopeId: string }>[] }>;
 type Account = { id: string; displayName: string; signature: string; identityManagement: boolean; realm: string; profile: OwnAdminProfile };
-type IdentityCommand = { operation: 'disable' | 'reactivate' | 'resend'; id: string; version: number; key: string; reason: string } | { operation: 'provision'; input: IdentityProvisionInput; key: string };
+type IdentityCommand = { operation: 'disable' | 'reactivate' | 'resend'; id: string; version: number; key: string; reason: string } | { operation: 'provision'; input: IdentityProvisionInput; key: string } | { operation: 'workforce'; id?: string; version?: number; key: string; body: unknown; method: 'POST' | 'PUT'; expected: 200 | 201; tag: boolean; resultOperation: string };
 export class AdminSessionError extends Error {
   constructor(readonly code: string) { super(code); this.name = 'AdminSessionError'; }
 }
@@ -88,23 +89,28 @@ export function createAdminSession(ports: Ports = { fetch: (...args) => fetch(..
       if (command && command.operation !== 'provision' && command.id === state.subject?.id) throw new AdminSessionError('SELF_MANAGEMENT_FORBIDDEN');
       if (command?.operation === 'provision' && command.input.grants[0].scopeId !== identityRealm) throw new AdminSessionError('ACCESS_DENIED');
       const actor = state.subject?.id, generation = authorizationVersion;
+      const workforce = command?.operation === 'workforce' ? command : undefined;
+      const serialized = command ? JSON.stringify(command.operation === 'workforce' ? command.body : command.operation === 'provision' ? command.input : { reason: command.reason }) : undefined;
+      if (workforce && (serialized === undefined || new TextEncoder().encode(serialized).length > 16384)) throw new AdminSessionError('VALIDATION_FAILED');
       let response: Response;
-      try { response = await ports.fetch(path, { method: command ? 'POST' : 'GET', ...(command ? { body: JSON.stringify(command.operation === 'provision' ? command.input : { reason: command.reason }) } : {}), headers: { Authorization: 'Bearer ' + token, ...(command ? { 'Content-Type': 'application/json', ...(command.operation === 'provision' ? {} : { 'If-Match': '"v' + command.version + '"' }), 'Idempotency-Key': command.key } : {}) }, credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000) }); }
+      try { response = await ports.fetch(path, { method: workforce?.method ?? (command ? 'POST' : 'GET'), ...(command ? { body: serialized } : {}), headers: { Authorization: 'Bearer ' + token, ...(command ? { 'Content-Type': 'application/json', ...(command.operation === 'provision' || workforce && workforce.version === undefined ? {} : { 'If-Match': '"v' + command.version + '"' }), 'Idempotency-Key': command.key } : {}) }, credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000) }); }
       catch { throw new AdminSessionError(command ? 'OUTCOME_UNKNOWN' : 'NETWORK_UNAVAILABLE'); }
       if (state.status !== 'authenticated' || state.subject?.id !== actor || generation !== authorizationVersion) throw new AdminSessionError('SESSION_INVALID');
       if (!response.ok) {
         if (command && response.status >= 500) throw new AdminSessionError('OUTCOME_UNKNOWN');
-        const codes: Record<number, readonly string[]> = { 400: ['VALIDATION_FAILED', 'PRECONDITION_MALFORMED'], 403: ['SELF_MANAGEMENT_FORBIDDEN', 'AUTHORITY_REQUIRED'], 404: ['ACCOUNT_NOT_ACCESSIBLE'], 409: ['LAST_ADMIN_PROTECTED', 'IDEMPOTENCY_CONFLICT', 'INVALID_ACCOUNT_STATE', 'USERNAME_CONFLICT'], 412: ['PRECONDITION_STALE'], 428: ['PRECONDITION_REQUIRED'] };
+        const codes: Record<number, readonly string[]> = { 400: ['VALIDATION_FAILED', 'PRECONDITION_MALFORMED'], 403: ['SELF_MANAGEMENT_FORBIDDEN', 'AUTHORITY_REQUIRED'], 404: ['ACCOUNT_NOT_ACCESSIBLE', 'RESOURCE_NOT_FOUND'], 409: ['LAST_ADMIN_PROTECTED', 'IDEMPOTENCY_CONFLICT', 'INVALID_ACCOUNT_STATE', 'USERNAME_CONFLICT', 'IDENTITY_CONFLICT', 'STATE_CONFLICT'], 412: ['PRECONDITION_STALE'], 428: ['PRECONDITION_REQUIRED'] };
         let code = response.status === 401 ? 'SESSION_INVALID' : response.status === 403 ? 'ACCESS_DENIED' : response.status === 404 ? 'RESOURCE_NOT_FOUND' : response.status === 412 ? 'PRECONDITION_STALE' : response.status === 429 ? 'RATE_LIMITED' : 'SERVICE_UNAVAILABLE';
         try { const text = await response.text(); if (text.length < 8192) { const body: unknown = JSON.parse(text); if (record(body) && typeof body.code === 'string' && codes[response.status]?.includes(body.code)) code = body.code === 'AUTHORITY_REQUIRED' ? 'ACCESS_DENIED' : body.code === 'ACCOUNT_NOT_ACCESSIBLE' ? 'RESOURCE_NOT_FOUND' : body.code; } } catch { /* Never expose provider diagnostics. */ }
         throw new AdminSessionError(code);
       }
       try {
         const text = await response.text();
-        const expected = command?.operation === 'provision' ? 201 : command?.operation === 'resend' ? 202 : 200;
+        const expected = workforce?.expected ?? (command?.operation === 'provision' ? 201 : command?.operation === 'resend' ? 202 : 200);
         if (response.status !== expected || text.length > 1048576 || !response.headers.get('Content-Type')?.toLowerCase().startsWith('application/json') || response.headers.get('Cache-Control') !== 'no-store') throw invalid();
         const value: unknown = JSON.parse(text);
-        if (command?.operation !== 'resend' && (command || /^\/api\/v1\/admin\/users\/[a-f0-9-]{36}$/.test(path)) && (!record(value) || response.headers.get('ETag') !== '"v' + value.version + '"' || command && command.operation !== 'provision' && (!Number.isSafeInteger(value.version) || Number(value.version) <= command.version))) throw invalid();
+        if (command?.operation !== 'workforce' && command?.operation !== 'resend' && (command || /^\/api\/v1\/admin\/users\/[a-f0-9-]{36}$/.test(path)) && (!record(value) || response.headers.get('ETag') !== '"v' + value.version + '"' || command && command.operation !== 'provision' && (!Number.isSafeInteger(value.version) || Number(value.version) <= command.version))) throw invalid();
+        if (workforce && (!record(value) || value.operationId !== workforce.key || workforce.id !== undefined && value.targetId !== workforce.id || value.operation !== workforce.resultOperation || workforce.tag && response.headers.get('ETag') !== '"v' + value.committedVersion + '"' || workforce.resultOperation === 'INVITE' && response.headers.get('Location') !== '/api/v1/admin/workforce/' + value.targetId)) throw invalid();
+        if (!command && /^\/api\/v1\/admin\/workforce\/[a-f0-9-]{36}$/.test(path) && (!record(value) || response.headers.get('ETag') !== '"v' + value.version + '"')) throw invalid();
         if (command?.operation === 'provision' && (!record(value) || !uuid(value.id) || value.id === actor || response.headers.get('Location') !== '/api/v1/admin/users/' + value.id || value.username !== command.input.username || value.displayName !== command.input.displayName || value.email !== command.input.email)) throw invalid();
         const result = parse(value);
         if (state.status !== 'authenticated' || state.subject?.id !== actor || generation !== authorizationVersion || !identityManagement) throw new AdminSessionError('SESSION_INVALID');
@@ -140,6 +146,20 @@ export function createAdminSession(ports: Ports = { fetch: (...args) => fetch(..
     staffDirectoryRead: <T>(parse: (value: unknown) => T, target?: string, after?: string): Promise<T> => ports.lock(async () => {
       if (target !== undefined && !uuid(target) || after !== undefined && !uuid(after) || target !== undefined && after !== undefined) throw new AdminSessionError('VALIDATION_FAILED');
       return identityRequest('/api/v1/admin/staff' + (target ? '/' + target : '?' + new URLSearchParams({ limit: '25', ...(after ? { after } : {}) })), parse);
+    }),
+    workforceRead: <T>(operation: 'list' | 'detail' | 'sites' | 'receipt', parse: (value: unknown) => T, options: { target?: string; key?: string; purpose?: string; state?: string; after?: string } = {}): Promise<T> => ports.lock(async () => {
+      if (!['list', 'detail', 'sites', 'receipt'].includes(operation) || ['detail', 'sites'].includes(operation) && !uuid(options.target) || operation === 'receipt' && !uuid(options.key) || options.after !== undefined && !uuid(options.after) || options.purpose !== undefined && !['SUPPORT', 'OPERATIONS', 'COURIER'].includes(options.purpose) || options.state !== undefined && !['PENDING_ACTIVATION', 'ACTIVE', 'DISABLED'].includes(options.state)) throw new AdminSessionError('VALIDATION_FAILED');
+      const parameters = new URLSearchParams({ limit: '20', ...(options.purpose ? { purpose: options.purpose } : {}), ...(options.state ? { state: options.state } : {}), ...(options.after ? { after: options.after } : {}) });
+      const path = operation === 'receipt' ? '/api/v1/admin/workforce-commands/' + options.key : '/api/v1/admin/workforce' + (operation === 'list' ? '?' + parameters : '/' + options.target + (operation === 'sites' ? '/sites' : ''));
+      return identityRequest(path, parse);
+    }),
+    workforceWrite: <T>(input: WorkforceWrite, parse: (value: unknown) => T): Promise<T> => ports.lock(async () => {
+      if (!input || !uuid(input.key) || !['invite', 'resend', 'cancel', 'disable', 'reactivate', 'grant', 'revoke'].includes(input.kind) || input.kind !== 'invite' && (!uuid(input.target) || !Number.isSafeInteger(input.version) || input.version < 1) || input.kind === 'revoke' && !uuid(input.grantId)) throw new AdminSessionError('VALIDATION_FAILED');
+      const command = structuredClone(input), target = command.kind === 'invite' ? undefined : command.target;
+      const suffix = command.kind === 'invite' ? '/invitations' : '/' + target + (command.kind === 'grant' ? '/sites' : command.kind === 'revoke' ? '/sites/' + command.grantId + '/revoke' : ['resend', 'cancel'].includes(command.kind) ? '/invitation/' + command.kind : '/state');
+      const body = command.kind === 'invite' || command.kind === 'grant' ? command.body : command.kind === 'disable' || command.kind === 'reactivate' ? { state: command.kind === 'disable' ? 'DISABLED' : 'ACTIVE', reason: command.reason } : { reason: command.reason };
+      const operations = { invite: 'INVITE', resend: 'RESEND', cancel: 'CANCEL', disable: 'DISABLE', reactivate: 'REACTIVATE', grant: 'GRANT_SITE', revoke: 'REVOKE_SITE' };
+      return identityRequest('/api/v1/admin/workforce' + suffix, parse, { operation: 'workforce', id: target, version: command.kind === 'invite' ? undefined : command.version, key: command.key, body, method: command.kind === 'disable' || command.kind === 'reactivate' ? 'PUT' : 'POST', expected: command.kind === 'invite' || command.kind === 'grant' ? 201 : 200, tag: !['grant', 'revoke'].includes(command.kind), resultOperation: operations[command.kind] });
     }),
     identityProvision: <T>(input: IdentityProvisionInput, key: string, parse: (value: unknown) => T): Promise<T> => ports.lock(async () => {
       if (!input || Object.keys(input).length !== 4 || !uuid(key) || !Array.isArray(input.grants) || input.grants.length !== 1 || !record(input.grants[0]) || Object.keys(input.grants[0]).length !== 3 || input.grants[0].role !== 'IDENTITY_MANAGEMENT' || input.grants[0].scopeType !== 'IDENTITY' || !uuid(input.grants[0].scopeId) || ![input.username, input.displayName, input.email].every(value => typeof value === 'string' && !!value.trim() && !/[\uD800-\uDFFF]/u.test(value)) || [...input.username].length > 80 || [...input.displayName].length > 160 || input.email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(input.email)) throw new AdminSessionError('VALIDATION_FAILED');

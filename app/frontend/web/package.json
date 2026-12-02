@@ -14,12 +14,14 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "build:customer": "tsc --noEmit && vite build --mode customer",
+    "build:bundles": "vite build && vite build --mode customer",
     "preview": "vite preview --host 127.0.0.1",
     "test:e2e": "playwright test",
     "lint": "eslint . --max-warnings 0",
     "test": "playwright test --config playwright-unit.config.ts",
     "test:customer-ui": "playwright test --config playwright-customer-ui.config.ts",
-    "test:organization-dev-ui": "playwright test --config playwright-organization-dev.config.ts"
+    "test:organization-dev-ui": "playwright test --config playwright-organization-dev.config.ts",
+    "test:cus01:compose": "node runtime-tests/cus-01.mjs"
   },
   "dependencies": {
     "@elogistics/api-client": "file:../../../packages/api-client",

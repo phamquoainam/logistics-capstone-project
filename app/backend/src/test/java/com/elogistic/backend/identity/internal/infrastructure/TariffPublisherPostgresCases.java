@@ -1,0 +1,124 @@
+package com.elogistic.backend.identity.internal.infrastructure;
+
+import com.elogistic.backend.pricing.api.*;
+import com.elogistic.backend.pricing.api.TariffPublications.*;
+import com.elogistic.backend.pricing.internal.application.*;
+import com.elogistic.backend.pricing.internal.infrastructure.*;
+import com.elogistic.backend.merchant.internal.infrastructure.JdbcPilotCoverage;
+import com.elogistic.backend.identity.api.staff.StaffRequestContext;
+import com.elogistic.backend.workflow.internal.PricingPublicationExecution;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Real controlled IAM/SMTP/activation, physical PG transaction and owning Pricing adapter.
+ * Component evidence only; browser/HTTPS feature acceptance is separate. */
+final class TariffPublisherPostgresCases {
+    private final PricingPublicationPostgresCases producer;
+    TariffPublisherPostgresCases(PostgreSQLContainer pg)throws Exception{producer=new PricingPublicationPostgresCases(pg);}
+    private final class Setup implements AutoCloseable {
+        final PricingPublicationPostgresCases.MutableClock clock=new PricingPublicationPostgresCases.MutableClock();
+        final PricingPublicationPostgresCases.Fixture f=producer.new Fixture(clock);
+        final ThreadLocal<StaffRequestContext.Request> request=new ThreadLocal<>();
+        final PricingPublicationExecution execution=new PricingPublicationExecution(f.admission,request::get,new JdbcPilotCoverage(f.source,null,clock,null,"TEST"));
+        final JdbcPilotQuoteStore quoteStore;
+        final JdbcTariffPublicationStore store;
+        final TariffPublicationCommands commands;
+        final String email="publisher-"+UUID.randomUUID()+"@example.invalid";
+        final UUID actor;
+        Setup()throws Exception{
+            byte[] key=new byte[32];new java.security.SecureRandom().nextBytes(key);
+            quoteStore=new JdbcPilotQuoteStore(f.source,Map.of("v1",key),"v1");Arrays.fill(key,(byte)0);
+            store=new JdbcTariffPublicationStore(f.source,execution,quoteStore,clock);
+            commands=new TariffPublicationCommandApplication(new TariffPublicationApplication(store,clock,UUID::randomUUID,true),execution);
+            actor=f.principal(email);
+        }
+        <T>T call(java.util.function.Supplier<T> work){
+            try(var login=f.login(email)){
+                request.set(new StaffRequestContext.Request(UUID.randomUUID(),f.tokens.issue(login.access())));
+                try{return work.get();}finally{request.remove();}
+            }
+        }
+        List<Route> routes(){return call(()->execution.execute(Permission.TARIFF_DRAFT,a->store.catalog().routes()));}
+        void grant(boolean publish){
+            for(var r:routes())for(var p:publish?List.of(Permission.TARIFF_DRAFT,Permission.TARIFF_PUBLISH):List.of(Permission.TARIFF_DRAFT)){
+                var s=r.scope();f.capabilities.grant(f.command(actor,LocalPricingCapabilityProvisioner.Profile.R28,
+                    com.elogistic.backend.identity.api.pricing.PricingPublicationAdmission.Permission.valueOf(p.name()),
+                    new com.elogistic.backend.identity.api.pricing.PricingPublicationAdmission.Scope(s.serviceCode(),s.datasetVersion(),s.originCode(),s.destinationCode())));
+            }
+        }
+        Change change(Instant at,long first){return new Change(at,new Rates(first,3000,38000,5000));}
+        Instant future(){return clock.instant().plusSeconds(120).truncatedTo(java.time.temporal.ChronoUnit.MICROS);}
+        long count(String table){return f.jdbc.queryForObject("SELECT count(*) FROM pricing."+table,Long.class);}
+        public void close()throws Exception{f.close();}
+    }
+    void genuineDraftPreviewPublishReplayAndImmutableReader()throws Exception{
+        try(var s=new Setup()){
+            s.grant(true);var catalog=s.call(()->s.commands.list(0).catalog());var original=catalog.policy();var at=s.future();var key=UUID.randomUUID();
+            var draft=s.call(()->s.commands.create(s.change(at,27000),key));
+            assertEquals(draft,s.call(()->s.commands.create(s.change(at,27000),key)));assertEquals(1,s.count("tariff_draft_revision"));
+            var route=catalog.routes().getFirst().scope();var preview=s.call(()->s.commands.preview(draft.id(),route,List.of(new PilotQuotes.Parcel(700,100,100,100))));
+            assertTrue(preview.totalVnd()>0);assertEquals(0,s.count("pilot_quote"));assertEquals(1,s.count("pilot_tariff_version"));
+            var updated=s.call(()->s.commands.update(draft.id(),1,s.change(at,29000),UUID.randomUUID()));assertEquals(2,updated.version());
+            var publishKey=UUID.randomUUID();var published=s.call(()->s.commands.publish(draft.id(),2,publishKey));assertEquals(3,published.version());assertNotNull(published.publishedVersion());
+            assertEquals(published,s.call(()->s.commands.publish(draft.id(),2,publishKey)));
+            assertEquals(published,s.call(()->s.commands.receipt(publishKey,Operation.PUBLISH).result()));
+            assertEquals(1,s.count("tariff_publication"));assertEquals(3,s.count("tariff_command_receipt"));assertEquals(3,s.count("tariff_draft_revision"));
+            assertEquals(TariffPublicationFailure.Code.ALREADY_PUBLISHED,assertThrows(TariffPublicationFailure.class,()->s.call(()->s.commands.update(draft.id(),3,s.change(s.future(),1),UUID.randomUUID()))).code());
+            assertEquals(original,s.call(()->s.execution.execute(Permission.TARIFF_DRAFT,a->s.quoteStore.rules(at.minusSeconds(1)))));
+            var current=s.call(()->s.execution.execute(Permission.TARIFF_DRAFT,a->s.quoteStore.rules(at.plusSeconds(1))));assertEquals(published.publishedVersion(),current.version());assertEquals(29000,current.intraFirstVnd());
+            assertEquals(original,s.call(()->s.execution.execute(Permission.TARIFF_DRAFT,a->s.quoteStore.issuedRules(original.version(),at.minusSeconds(1)).orElseThrow())));
+            assertThrows(IllegalStateException.class,s.store::requireJoinedWriteTransaction);
+        }
+    }
+    void scopeDenialAndMandatoryAuditFailureRollbackMutation()throws Exception{
+        try(var s=new Setup()){
+            var route=s.routes().getFirst().scope();s.f.capabilities.grant(s.f.command(s.actor,LocalPricingCapabilityProvisioner.Profile.R28,
+                com.elogistic.backend.identity.api.pricing.PricingPublicationAdmission.Permission.TARIFF_DRAFT,
+                new com.elogistic.backend.identity.api.pricing.PricingPublicationAdmission.Scope(route.serviceCode(),route.datasetVersion(),route.originCode(),route.destinationCode())));
+            assertThrows(com.elogistic.backend.identity.api.pricing.PricingPublicationAdmission.Failure.class,()->s.call(()->s.commands.create(s.change(s.future(),27000),UUID.randomUUID())));assertEquals(0,s.count("tariff_draft"));
+            // Remaining scopes are genuinely provisioned, never a role label or a mock Access.
+            for(var r:s.routes().stream().skip(1).toList()){
+                var v=r.scope();s.f.capabilities.grant(s.f.command(s.actor,LocalPricingCapabilityProvisioner.Profile.R28,com.elogistic.backend.identity.api.pricing.PricingPublicationAdmission.Permission.TARIFF_DRAFT,new com.elogistic.backend.identity.api.pricing.PricingPublicationAdmission.Scope(v.serviceCode(),v.datasetVersion(),v.originCode(),v.destinationCode())));
+            }
+            s.f.admin.database().ownerExecute("ALTER TABLE pricing.tariff_audit ADD CONSTRAINT synthetic_audit_failure CHECK(false) NOT VALID");
+            try{assertThrows(RuntimeException.class,()->s.call(()->s.commands.create(s.change(s.future(),27000),UUID.randomUUID())));}finally{s.f.admin.database().ownerExecute("ALTER TABLE pricing.tariff_audit DROP CONSTRAINT synthetic_audit_failure");}
+            for(var table:List.of("tariff_draft","tariff_draft_revision","tariff_command_receipt","tariff_audit"))assertEquals(0,s.count(table));
+            var draft=s.call(()->s.commands.create(s.change(s.future(),27000),UUID.randomUUID()));
+            assertThrows(com.elogistic.backend.identity.api.pricing.PricingPublicationAdmission.Failure.class,()->s.call(()->s.commands.publish(draft.id(),1,UUID.randomUUID())));
+            assertEquals(1,s.count("pilot_tariff_version"));assertEquals(0,s.count("tariff_publication"));
+            // Genuine admission beforeCommit expiry must roll back already-executed Pricing SQL.
+            long rows=s.count("tariff_draft");
+            assertThrows(RuntimeException.class,()->s.call(()->s.execution.execute(Permission.TARIFF_DRAFT,a->{
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){public int getOrder(){return Integer.MIN_VALUE;}public void beforeCommit(boolean readOnly){s.clock.advance(Duration.ofHours(2));}});
+                return new TariffPublicationApplication(s.store,s.clock,UUID::randomUUID,true).create(a,s.change(s.future(),28000),UUID.randomUUID());
+            })));
+            assertEquals(rows,s.count("tariff_draft"));assertEquals(1,s.count("tariff_command_receipt"));
+        }
+    }
+    void concurrentPublicationHasOneEffectiveVersion()throws Exception{
+        try(var s=new Setup()){
+            s.grant(true);var at=s.future();
+            var first=s.call(()->s.commands.create(s.change(at,27000),UUID.randomUUID()));
+            var second=s.call(()->s.commands.create(s.change(at,28000),UUID.randomUUID()));
+            var start=new CountDownLatch(1);
+            try(var workers=Executors.newFixedThreadPool(2)){
+                var futures=new ArrayList<Future<Object>>();
+                for(var draft:List.of(first,second))futures.add(workers.submit(()->{
+                    assertTrue(start.await(10,TimeUnit.SECONDS));
+                    try{return s.call(()->s.commands.publish(draft.id(),1,UUID.randomUUID()));}
+                    catch(TariffPublicationFailure failure){return failure.code();}
+                }));
+                start.countDown();var results=new ArrayList<Object>();for(var future:futures)results.add(future.get(30,TimeUnit.SECONDS));
+                assertEquals(1,results.stream().filter(Draft.class::isInstance).count());
+                assertEquals(1,results.stream().filter(TariffPublicationFailure.Code.EFFECTIVE_DATE_CONFLICT::equals).count());
+            }
+            assertEquals(2,s.count("pilot_tariff_version"));assertEquals(1,s.count("tariff_publication"));
+            assertEquals(3,s.count("tariff_draft_revision"));assertEquals(3,s.count("tariff_command_receipt"));
+        }
+    }
+}

@@ -1,0 +1,66 @@
+"""Guard deduplication must not let required verification checks skip to success."""
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import textwrap
+import unittest
+
+
+WORKFLOW = Path(__file__).resolve().parents[2] / '.github/workflows/backend-verification.yml'
+COMMAND = "python3 -B -m unittest discover -s scripts/ci -p 'test_*.py' -v"
+
+
+class ReportGuardPrerequisiteTests(unittest.TestCase):
+    def setUp(self):
+        self.workflow = WORKFLOW.read_text(encoding='utf-8')
+        self.verify = self.workflow.split('\n  verify:\n', 1)[1]
+
+    def test_all_required_modes_depend_on_one_identical_guard_execution(self):
+        self.assertIn('\n  report_guards:\n', self.workflow)
+        guard = self.workflow.split('\n  report_guards:\n', 1)[1].split('\n  verify:\n', 1)[0]
+        self.assertEqual(1, self.workflow.count(COMMAND))
+        self.assertIn(COMMAND, guard)
+        self.assertNotIn(COMMAND, self.verify)
+        self.assertRegex(self.verify, r'(?m)^    needs: report_guards$')
+        self.assertRegex(self.verify, r'(?m)^    if: \$\{\{ always\(\) \}\}$')
+        self.assertNotIn('continue-on-error:', guard + self.verify)
+
+    def test_required_names_and_explicit_finite_job_limits_are_preserved(self):
+        modes = re.findall(r'- mode: (\w+)\n\s+name: ([^\n]+)\n(?:\s+#[^\n]*\n)*\s+timeout_minutes: (\d+)', self.verify)
+        self.assertEqual([('architecture', 'Architecture gate', '30'),
+                          ('h2', 'Backend default / H2', '30'),
+                          ('postgres', 'Backend PostgreSQL 18', '60')], modes)
+        self.assertIn('bash scripts/ci/run-backend.sh "$VERIFICATION_MODE"', self.verify)
+        self.assertIn('cancel-in-progress: true', self.workflow)
+        self.assertIn('contents: read', self.workflow)
+
+    def test_prerequisite_uses_same_pinned_source_and_no_uploaded_private_artifacts(self):
+        self.assertIn('\n  report_guards:\n', self.workflow)
+        guard = self.workflow.split('\n  report_guards:\n', 1)[1].split('\n  verify:\n', 1)[0]
+        self.assertIn('runs-on: ubuntu-24.04', guard)
+        self.assertIn('actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1', guard)
+        self.assertIn('persist-credentials: false', guard)
+        self.assertNotIn('secrets.', guard)
+        self.assertNotIn('upload-artifact', guard)
+
+    @unittest.skipUnless(os.name == 'posix' and shutil.which('bash'), 'Requires the POSIX CI shell')
+    def test_failed_cancelled_skipped_missing_and_unknown_results_fail_closed(self):
+        first = self.verify.split('    steps:\n', 1)[1].split('      - name: Checkout source', 1)[0]
+        self.assertIn('REPORT_GUARDS_RESULT: ${{ needs.report_guards.result }}', first)
+        self.assertNotIn('        if:', first)
+        self.assertIn('        run: |\n', first)
+        script = textwrap.dedent(first.split('        run: |\n', 1)[1])
+        for result in ('success', 'failure', 'cancelled', 'skipped', '', 'unknown', 'success\ninjected'):
+            with self.subTest(result=result):
+                env = os.environ.copy()
+                env['REPORT_GUARDS_RESULT'] = result
+                process = subprocess.run(['bash', '-e', '-c', script], env=env,
+                                         capture_output=True, text=True, timeout=5)
+                self.assertEqual(result == 'success', process.returncode == 0)
+                self.assertNotIn('injected', process.stdout + process.stderr)
+
+
+if __name__ == '__main__':
+    unittest.main()
