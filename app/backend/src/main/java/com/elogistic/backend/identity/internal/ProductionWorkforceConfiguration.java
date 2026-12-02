@@ -1,0 +1,48 @@
+package com.elogistic.backend.identity.internal;
+
+import com.elogistic.backend.identity.api.*;
+import com.elogistic.backend.identity.internal.application.port.IdentityRateLimiter;
+import com.elogistic.backend.identity.internal.infrastructure.*;
+import com.elogistic.backend.identity.internal.web.*;
+import java.time.Clock;
+import java.util.*;
+import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
+import org.springframework.context.annotation.*;
+import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/** Explicit accepted M0 opt-in; reuses the configured proof keys and existing purpose-specific delivery workers. */
+@Configuration @Profile("customer & identity")
+public class ProductionWorkforceConfiguration {
+    static boolean enabled(Environment environment){
+        String raw=environment.getProperty("identity.workforce-management.enabled","false");
+        if(!Set.of("true","false").contains(raw))throw new IllegalStateException("WORKFORCE_CONFIGURATION_INVALID");
+        if(raw.equals("false"))return false;
+        var profiles=Set.of(environment.getActiveProfiles());String current=environment.getProperty("identity.admin-dashboard.environment","DISABLED");
+        if(!profiles.containsAll(Set.of("customer","identity","postgres"))||profiles.stream().anyMatch(p->Set.of("production","prod","demo","migration").contains(p.toLowerCase(Locale.ROOT)))
+            ||!"SANDBOX".equals(environment.getProperty("customer.rollout"))||!Set.of("LOCAL","TEST").contains(current)
+            ||!"true".equals(environment.getProperty("identity.admin-dashboard.enabled"))||!"true".equals(environment.getProperty("server.ssl.enabled"))
+            ||!"NONE".equalsIgnoreCase(environment.getProperty("server.forward-headers-strategy","NONE"))
+            ||!ProductionStaffConfiguration.enabled(environment)||!ProductionOperationsConfiguration.enabled(environment)||!ProductionCourierConfiguration.enabled(environment)
+            ||!current.equals(environment.getProperty("identity.staff.environment"))||!current.equals(environment.getProperty("identity.operations.environment"))||!current.equals(environment.getProperty("identity.courier-native.environment")))throw new IllegalStateException("WORKFORCE_LOCAL_TEST_ISOLATION_REQUIRED");
+        return true;
+    }
+    record Services(StaffAdministration authority,WorkforceCommands commands,WorkforceQueries queries,ProductionWorkforceHttp http){}
+    @Bean @DependsOnDatabaseInitialization
+    Services workforceServices(DataSource source,Environment environment,ProductionAccessAdmission requests,@Qualifier("identityHttpClock")Clock clock,IdentityRateLimiter limiter){
+        if(!enabled(environment))return new Services(null,null,null,ProductionWorkforceHttp.disabled());
+        Map<String,byte[]> verifiers=Map.of(),encryptors=Map.of();
+        try{
+            CustomerRuntimeRequirements.verify(source);String current=environment.getRequiredProperty("identity.admin-dashboard.environment");var jdbc=new JdbcTemplate(source);jdbc.setQueryTimeout(3);
+            if(jdbc.queryForObject("SELECT identity.workforce_realm(?)",UUID.class,current)==null)throw new IllegalStateException();
+            verifiers=ProductionCustomerConfiguration.ring(environment.getRequiredProperty("customer.security.proof-verifier-keys"));encryptors=ProductionCustomerConfiguration.ring(environment.getRequiredProperty("customer.security.delivery-encryption-keys"));
+            var protection=new InvitationProtection(verifiers,environment.getRequiredProperty("customer.security.current-proof-key"),encryptors,environment.getRequiredProperty("customer.security.current-encryption-key"));
+            var authority=new JdbcStaffAdministration(source,requests,clock,current);var commands=new JdbcWorkforceCommands(source,authority,protection);var queries=new JdbcWorkforceQueries(source,authority);
+            return new Services(authority,commands,queries,new ProductionWorkforceHttp(authority,commands,queries,limiter));
+        }catch(RuntimeException invalid){throw new IllegalStateException("WORKFORCE_RUNTIME_CONFIGURATION_INVALID");}
+        finally{verifiers.values().forEach(k->Arrays.fill(k,(byte)0));encryptors.values().forEach(k->Arrays.fill(k,(byte)0));}
+    }
+    @Bean ProductionWorkforceHttp workforceHttp(Services services){return services.http();}
+}
