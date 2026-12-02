@@ -248,6 +248,24 @@ Không tạo coverage engine mới hoặc lấy registry topology làm price/boo
 
 ## 5. Quy tắc mutation, lỗi và data ownership
 
+Network editor/history binding adds GET `/admin/carrier-sites/{id}/versions`,
+GET `/admin/carrier-links/{id}` and GET `/admin/carrier-links/{id}/versions` under
+the same current ENTRY+NETWORK_READ scope. Original two site GETs stay current-
+effective with unchanged body semantics. Histories return latest committed first,
+including scheduled configurations, so editors use the actual committed version
+for If-Match. Closed query `before?` (positive version), `limit?` (default20,max50);
+page `{items,nextBeforeVersion}`. Site item `{id,code,type,version,configuration,
+provenance}`; configuration is SiteRevisionInput without reason. Link item
+`{id,version,configuration}`; configuration is LinkInput without reason. Link GET
+returns the latest committed item plus strong ETag. No private Staff/proof data.
+
+Pricing read handoff is `pricing.api.NetworkTariffAvailability.current(Request)`:
+server-validated dataset/service/fromArea/toArea and server asOf; result state
+AVAILABLE (requires genuine published compatible tariffVersion), NOT_PUBLISHED or
+UNAVAILABLE (no tariffVersion). Missing/unavailable owner reader keeps quoteEligible
+false, never an inferred tariff, fabricated price/Quote or a substitute READ grant.
+This is a read contract; Pricing publication/mutations remain Nam's ownership.
+
 - Mọi Staff/Network write: strict JSON, `Idempotency-Key` canonical nonzero UUID,
   reason1..500, current authority trước lookup/validation/replay/disclosure và
   recheck đến physical commit. Update/revoke/publish có If-Match strong `"v<n>"`.

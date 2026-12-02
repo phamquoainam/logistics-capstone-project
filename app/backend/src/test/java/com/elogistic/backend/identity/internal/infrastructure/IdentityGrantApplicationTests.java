@@ -68,6 +68,7 @@ class IdentityGrantApplicationTests {
     @Test void workforceV52UpgradePreservesCourierEvidenceAndNarrowAcl()throws Exception{new WorkforceSiteScopePostgresCases(POSTGRES).v52UpgradePreservesCourierEvidenceAndNarrowAcl();}
     @Test void networkExplicitCurrentAuthorityIsPhysicalAndCommitBound()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).explicitCurrentNetworkAuthorityIsPhysicalAndCommitBound();}
     @Test void networkRegistryMutationsAreVersionedAtomicAndReplaySafe()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).mutationsAreVersionedAtomicAndReplaySafe();}
+    @Test void networkGenuineHttpsRegistryLifecycle()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).genuineHttpsRegistryLifecycle();}
     @Test void courierNativeFreshUpgradeAndPurposeAcl()throws Exception{new CourierNativePostgresCases(POSTGRES).freshUpgradeAndPurposeAcl();}
     @Test void courierNativeRecoveryGenericPurposeAndRollback()throws Exception{new CourierNativePostgresCases(POSTGRES).recoveryGenericPurposeAndRollback();}
     @Test void courierNativeRecoveryExpiryAndProofIsolation()throws Exception{new CourierNativePostgresCases(POSTGRES).recoveryExpiryAndProofIsolation();}

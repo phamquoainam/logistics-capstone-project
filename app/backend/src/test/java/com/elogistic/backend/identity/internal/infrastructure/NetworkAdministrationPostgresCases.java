@@ -60,6 +60,16 @@ final class NetworkAdministrationPostgresCases {
             assertFalse(jdbc.queryForObject("SELECT has_schema_privilege('identity_admin_writer','identity','CREATE')",Boolean.class));
         }
     }
+    void genuineHttpsRegistryLifecycle()throws Exception{
+        UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
+        try(var fixture=new AdminOnboardingPostgresFixture(container,realm,false)){
+            var db=fixture.database();db.flyway("latest",realm).migrate();fixture.staffOperator();var source=new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());
+            try(var pending=fixture.pendingToken(fixture.rootAccount())){byte[] raw=pending.token();try{new LocalAdminInvitationActivation(source,fixture.protection(),Clock.systemUTC(),"TEST",true).accept(pending.proof(),raw,password,UUID.randomUUID(),UUID.randomUUID());}finally{Arrays.fill(raw,(byte)0);}}
+            fixture.roots().activate(new LocalRealmBootstrapProvisioner.OfflineRealmCommand(UUID.randomUUID(),realm,"Owned Network HTTPS Root activation"));
+            UUID writer=fixture.admin(Set.of(AdminReadContext.ENTRY,AdminReadContext.NETWORK,AdminReadContext.NETWORK_WRITE),password),reader=fixture.admin(AdminReadContext.CODES,password),other=fixture.admin(Set.of(AdminReadContext.ENTRY,AdminReadContext.FINANCE),password);
+            NetworkHttpsRuntime.run(source,fixture,password,writer,reader,other);
+        }
+    }
     private static final class MovingClock extends Clock {
         final AtomicReference<Instant> now=new AtomicReference<>(Instant.now());
         public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){if(!ZoneOffset.UTC.equals(zone))throw new IllegalArgumentException();return this;}public Instant instant(){return now.get();}
