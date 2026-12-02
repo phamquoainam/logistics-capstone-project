@@ -188,6 +188,74 @@ Hai source-inventory regressions PASS; required full CI source mới còn chờ.
 Runtime Staff invitation/state/site-grant UI và positive Courier site-grant matrix
 thuộc increment Workforce tiếp theo; chưa claim emulator/secure-storage hoặc full M0.
 
+**Courier integrated02/12:** PR78 normal-merged to actual develop
+`9d9c1f8cc87fe5b341f63f98a4880461f327be86`; tested c36e985 and merge have the same
+tree `04dd4dd6af52adb9676716fb68f894dff3a12f8f`. Five exact-head checks PASS;
+verified artifact15565791111 SHA256
+`809ff5a8fe2219e91bafbd4f093184a369fe2f7990aaeca50d2a337cd68157f7`:
+PostgreSQL1470 PASS/5 allowed skips, H2844 PASS/17 allowed skips, Architecture23 PASS,
+Compose HTTPS PASS. Genuine TLS/SMTP/PG18 smoke on the exact merged revision3/3
+PASS, source unchanged (`4e5e962239a44033b0abfba049f0644f`): native lifecycle,
+current-context/activity rollback/expiry and recovery/proof isolation. This supersedes
+the recovery/site-reader implementation gaps in the earlier Courier checkpoint.
+Scoped backend producer handoff is [READY](https://github.com/phamquoainam/logistics-capstone-project/pull/78#issuecomment-7333465423);
+CUR-01 integration ACK requested on PR68; V51/V52 convergence handed to Nam PR77.
+Positive runtime site grants, emulator/OS-store and the full M0 resource matrix are
+still incomplete. Parent IAM-01/IAM-01.a/IAM-02/M0 are not DONE.
+
+<a id="m0-hoang-workforce-20261202"></a>
+**Runtime Workforce02/12 — LOCAL/TEST, publication SYNC_PENDING:** branch
+`feature/iam-02-workforce`, isolated worktree `hoang-workforce-20261202`, V53
+reserved separately from Nam V51 and Courier V52. Reuse current exact SYSTEM IAM
+session/Realm, existing Staff proof protection, purpose-specific SMTP workers,
+activation and session engines. No runtime operator membership or raw evidence DML.
+New namespace `/admin/workforce` keeps the frozen Staff directory contract.
+Publication: [PR79](https://github.com/phamquoainam/logistics-capstone-project/pull/79),
+source commit `2478fc760c8316a98c3a4acb4b691ff9413cc3de`, based on actual
+develop `9d9c1f8`. Required checks/merge/postmerge are pending; `SYNC_PENDING`.
+Invitation creates pending identity without grants; masked list/detail, scoped
+receipt lookup and opaque actor/Realm/filter/current-snapshot cursors audit in the
+same physical transaction. Empty list has nullable target and a genuine Realm FK.
+Baseline invitation/query component2/2 PASS, source unchanged
+(`6be5531a43bf4efd8b87624332807839`); genuine SYSTEM HTTPS login → runtime invitation
+→ sandbox SMTP → Courier activation/native login plus Architecture/default-off
+checks13/13 PASS, source unchanged (`c86a2a98390646dcb824ec4bd622d83d`).
+Verified Staff disable/reactivate, commit-failure rollback and affected native/R28
+regressions4/4 PASS (`fba137b7d7b842918ad9ac88644a7c04`); genuine HTTPS state cycle
+plus post-cycle recovery1/1 PASS (`29cab279de534a26907e20cff3cc52d0`). Runtime resend/
+cancel component1/1 PASS (`360b1e15a99240448be56eb3a8df522b`); that run's HTTPS case
+exposed a test race against the real scheduler, retained as FAIL. The fixture now
+requires committed SENT read-back plus actual SMTP mail instead of requiring that
+its manual invocation wins the lease; affected HTTPS1/1 PASS, source unchanged
+(`544c1ee4663347e9a785e657837e2303`). Local checkpoints6d9f028/faf693a; merged native
+parent preserved on3defbe8. These are scoped results, not full DoD.
+Site grant/revoke is implemented on canonical Dispatch assignments, with private
+Identity intent and Dispatch completion checked in the same physical transaction.
+An unsealed intent cannot commit; runtime cannot call the completion seal directly.
+Grant/revoke bumps the Staff security version and revokes old sessions atomically.
+Component scope/architecture12/12 PASS (`c80a06545bd544c48a8a9565bd351ef7`);
+genuine HTTPS/SMTP/PG/native scope/state/recovery plus architecture/config13/13 PASS
+(`665495f0e09e40d7900645429db057cc`), source unchanged.
+The Staff & Site tab reuses the existing Internal Shell and private SYSTEM session.
+Genuine browser2/2 PASS (`6d10aeff3640433bb25cde7e68381a4f`): Root invitation,
+native activation/login, site grant/revoke with immediate old-session denial,
+disable/reactivate, reload and PostgreSQL read-back; dedicated Admin READ is denied
+by UI and API. An earlier browser fixture response-status accessor failure is
+retained; no production timeout/assertion was weakened. Final layout inspected at
+1440/1024 in consolidated run `9daff57c0cad4085b4bd0c718cf9f7ba`.
+Web unit325/325, ESLint, typecheck and customer build PASS. Local CI guards221 tests
+PASS with11 existing POSIX/symlink platform skips; Linux required checks remain.
+Closed [Workforce OpenAPI](../../contracts/openapi/workforce-management.yaml)
+passes the existing strict lint configuration. Consolidated PG18 regression110
+cases (`9daff57c0cad4085b4bd0c718cf9f7ba`):108 PASS,2 FAIL from the stale exact
+table/owner and migration-version inventories. All6 Workforce cases, genuine
+browser2/2, V52 upgrade/checksums/ACL, native upgrade, R28 and NWS cases PASS.
+Both inventory assertions were extended with only the exact V53 tables/owners and
+version53; affected2/2 PASS (`ecea3877925345429ed7ee41d342222d`), source unchanged.
+Existing historical targets/checksums, guard members, residual33 and skip rules
+are retained; the finite required cohort adds6 Workforce PG cases and1 config case.
+Required CI, normal merge/postmerge and consumer ACK remain pending.
+
 <a id="m1"></a>
 ### M1 — Booking & Station Acceptance (P0)
 
@@ -397,7 +465,7 @@ M1–M4 gần đúng S1–S4 cũ; M5 liên quan S5–S7; M6 hỗ trợ S8. [TASK
 |---|---|---|---|---|---|---|---|---|
 | <a id="dev-01"></a> **DEV-01** | Môi trường chạy chung, dữ liệu demo và CI nền tảng | M0 | P0 | TB / 3 | — | `[ ] TESTING` | [DEV-01.md](02-hoang/DEV-01.md) | [Actual post-merge FAIL + follow-up](#m0-hoang-dev01-20261201): 0d98278 PG18 có 1 Customer/Station logout failure; [PR72](https://github.com/phamquoainam/logistics-capstone-project/pull/72) sửa pending/logout race và tăng HTTP/revocation verification, lưu kết quả CI/runtime/merge/integrated theo revision tại PR. Không hạ tests hoặc sửa source quyền. Chưa đủ ba máy/consumer/Mobile; parent không DONE. |
 | <a id="iam-01"></a> **IAM-01** | Identity, RBAC và resource scope dùng chung | M0 | P0 | Khó / 5 | DEV-01.a | `[ ] IN_PROGRESS` | [IAM-01.md](02-hoang/IAM-01.md) | Owner đã chốt M0-v1 LOCAL/TEST; [Courier checkpoint](#m0-hoang-courier-20261202) có scoped PG/SMTP/HTTPS PASS, đang hoàn thiện recovery/site và required publication. Reuse Customer/SUPPORT/OPS + genuine logout PR72; full resource matrix/native consumer và M1 context chưa đủ DoD. |
-| <a id="iam-02"></a> **IAM-02** | Staff provisioning, Internal Shell và phân quyền địa điểm | M0 | P0 | Khó / 5 | IAM-01.a | `[ ] IN_PROGRESS` | [IAM-02.md](02-hoang/IAM-02.md) | Owner đã chốt R28 LOCAL/TEST; producer đang triển khai ở [PR76](https://github.com/phamquoainam/logistics-capstone-project/pull/76), [checkpoint](#m0-hoang-r28-20261201). Full Staff/Courier/site matrix chưa đạt DoD; không suy ra parent/M0 DONE. Native/network WIP bảo toàn ở feature/iam-01. |
+| <a id="iam-02"></a> **IAM-02** | Staff provisioning, Internal Shell và phân quyền địa điểm | M0 | P0 | Khó / 5 | IAM-01.a | `[ ] IN_PROGRESS` | [IAM-02.md](02-hoang/IAM-02.md) | R28 producer đã normal-merge ở PR76/a63c595 và có integrated evidence. M0-v1 runtime Staff đang triển khai riêng trên feature/iam-02-workforce, [checkpoint](#m0-hoang-workforce-20261202). Full Staff/site/UI matrix, required publication và M0 chưa đạt DoD; Native PR78 được kiểm riêng. |
 | <a id="ops-01"></a> **OPS-01** | Quản lý Station, Hub, vùng phục vụ và tuyến | M0 | P0 | TB / 3 | IAM-01.a | `[ ] TODO` | [OPS-01.md](02-hoang/OPS-01.md) | Contract blocker đã gỡ trong M0-v1 LOCAL/TEST/ADR-0026: explicit ADMIN_NETWORK_WRITE + audited/versioned network/coverage writes được duyệt, default-off. Full write implementation/acceptance chờ sau hai Identity producer hiện hành. Reuse PR71/0d98278 READ +5 Carrier UI PASS; không suy ra full task DONE. |
 | <a id="ops-02"></a> **OPS-02** | Custody Engine và lịch sử bàn giao kiện | M0 | P0 | Khó / 5 | IAM-01.a, OPS-01 | `[ ] TODO` | [OPS-02.md](02-hoang/OPS-02.md) | Reuse/gap: Có Station custody/exact-set guards; custody Transfer/Hub/Courier/Return chưa được chứng minh đầy đủ. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
 | <a id="ops-03"></a> **OPS-03** | Station Intake cho Personal và Business Drop-off | M1 | P0 | Khó / 5 | CUS-03, CUS-04.a, OPS-02.a | `[ ] TESTING` | [OPS-03.md](02-hoang/OPS-03.md) | Reuse/gap: Reuse S1 Personal/Business Drop-off đã có HTTPS/PG18 evidence; còn đối chiếu toàn bộ DoD mới và runtime Compose tương ứng. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |

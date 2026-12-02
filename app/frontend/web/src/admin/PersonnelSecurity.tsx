@@ -9,9 +9,11 @@ import ProvisionIdentity from './ProvisionIdentity';
 import StaffDirectory from './StaffDirectory';
 import SecurityEvents from './SecurityEvents';
 import IamOperationLinks from './IamOperationLinks';
+import Workforce from './Workforce';
 
 const entries = [
   { id: 'directory', label: 'Danh bạ IAM', path: '/admin/security/staff' },
+  { id: 'workforce', label: 'Staff & Địa điểm', path: '/admin/security/staff?tab=workforce' },
   { id: 'staff-directory', label: 'Staff CSKH', path: '/admin/security/staff?tab=staff-directory' },
   { id: 'provisioning', label: 'Cấp tài khoản', path: '/admin/security/staff?tab=provisioning' },
   { id: 'roles', label: 'Vai trò & Phạm vi', path: '/admin/security/staff?tab=roles' },
@@ -81,7 +83,7 @@ export default function PersonnelSecurity({ subject, logout, logoutBusy }: { sub
   return <InternalShell portal="admin" name={subject.displayName} path={location.pathname} identityManagement={permitted} authenticated logout={logout} busy={logoutBusy}>
     <div className="ps-workspace"><header className="ps-heading"><div><span className="ap-eyebrow">ADM-12 · ADM-15 · ADM-23</span><h1>Nhân sự & Bảo mật</h1><p>Quản lý truy cập Identity trong phạm vi được cấp.</p></div><span className="ps-context">SYSTEM · {permitted ? 'IDENTITY_MANAGEMENT' : 'Chưa có quyền IAM'}</span></header>
     <nav className="ps-tabs" aria-label="Chức năng Nhân sự và Bảo mật">{entries.map(entry => blocked ? <button key={entry.id} disabled aria-current={tab === entry.id ? 'page' : undefined}>{entry.label}</button> : <Link key={entry.id} to={entry.path} aria-current={tab === entry.id ? 'page' : undefined}>{entry.label}</Link>)}</nav>
-    {!permitted ? <SourceState state="FORBIDDEN" title="Cần quyền quản lý Identity"><>Quyền đọc Dashboard không cấp quyền quản lý tài khoản. Đăng nhập bằng tài khoản IAM được cấp riêng hoặc liên hệ người phụ trách. <Link to="/admin">Về Tổng quan</Link></></SourceState> : !valid ? <SourceState state="FORBIDDEN" title="Đường dẫn không hợp lệ">Chọn chức năng từ thanh điều hướng.</SourceState> : tab === 'events' ? <SecurityEvents /> : tab === 'staff-directory' ? <StaffDirectory /> : dependencies[tab] ? <section className="ps-dependency"><SourceState state="UNAVAILABLE" title={dependencies[tab].title}>{dependencies[tab].reason}</SourceState><p>Phụ thuộc: {dependencies[tab].owner}</p></section> : <>
+    {!permitted ? <SourceState state="FORBIDDEN" title="Cần quyền quản lý Identity"><>Quyền đọc Dashboard không cấp quyền quản lý tài khoản. Đăng nhập bằng tài khoản IAM được cấp riêng hoặc liên hệ người phụ trách. <Link to="/admin">Về Tổng quan</Link></></SourceState> : !valid ? <SourceState state="FORBIDDEN" title="Đường dẫn không hợp lệ">Chọn chức năng từ thanh điều hướng.</SourceState> : tab === 'events' ? <SecurityEvents /> : tab === 'staff-directory' ? <StaffDirectory /> : tab === 'workforce' ? <Workforce block={setProvisionBlocked} /> : dependencies[tab] ? <section className="ps-dependency"><SourceState state="UNAVAILABLE" title={dependencies[tab].title}>{dependencies[tab].reason}</SourceState><p>Phụ thuộc: {dependencies[tab].owner}</p></section> : <>
       <div className="ps-scope"><strong>Phạm vi IAM hiện hành</strong><p>Chỉ các tài khoản máy chủ cho phép quản lý trong SYSTEM realm. Chưa phải danh bạ toàn bộ nhân viên hãng; không bao gồm quyền Customer, CSKH, Station hoặc Finance.</p></div>
       {loading && <p role="status" className="ap-loading">Đang tải dữ liệu Identity…</p>}
       {error && <p role="alert" className="ap-error">{identityProblem(error)}</p>}{notice && <p role="status" className="ps-success">{notice}</p>}
