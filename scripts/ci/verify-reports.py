@@ -70,7 +70,7 @@ moduleGraphHasNoCycles'''.split(),
 identityCannotCallMerchantEvenThroughPublicApi publicApiCannotLeakOrderDomain moduleCycleIsDetected
 domainCannotUseJdbc applicationCannotDependOnItsAdapter webCannotCallRepositoryAdapter
 infrastructureCannotDependOnHttpAdapter controllerCannotDeclareTransaction ordersCannotUseBroadAccountView
-ordersDomainCannotUseIdentityActor minimalTrustedActorIsAllowedAtApplicationBoundary'''.split(),
+ordersDomainCannotUseIdentityActor minimalTrustedActorIsAllowedAtApplicationBoundary dispatchNetworkExceptionAllowsOnlyIssuedCommandTypes'''.split(),
     BASE + 'BackendApplicationTests': ['contextLoads'],
     BASE + 'demo.DemoAuthenticationTests': '''loginMeAndHashedPassword wrongPasswordAndDisabledLogin
 anonymousUnauthorizedAndWrongRoleForbidden accountStatusAndRoleRecheckedAfterIssue
@@ -872,6 +872,9 @@ REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER
 REQUIRED[BASE + 'identity.internal.ProductionWorkforceConfigurationTests'] = ['workforceIsDefaultOffAndRequiresEveryExistingPurposeInSameLocalTestBinding']
 WORKFORCE_PG_REQUIRED = ['workforceSystemIamContextIsCurrentAndCommitBound', 'workforceRuntimeInvitationAtomicReplayAndDelivery', 'workforceGenuineHttpsInvitationAndNativeConsumer', 'workforceSiteGrantRevokeAndNativeReadAreAtomic', 'workforceGenuineBrowserLifecycle', 'workforceV52UpgradePreservesCourierEvidenceAndNarrowAcl']
 REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED)] = WORKFORCE_PG_REQUIRED
+REQUIRED[BASE + 'identity.internal.ProductionNetworkRequirementsTests'] = ['networkWritesAreDefaultOffAndRequireTheAcceptedLocalTestBindings']
+NETWORK_PG_REQUIRED = ['networkExplicitCurrentAuthorityIsPhysicalAndCommitBound', 'networkRegistryMutationsAreVersionedAtomicAndReplaySafe', 'networkGenuineHttpsRegistryLifecycle']
+REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED) + len(WORKFORCE_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED) + len(WORKFORCE_PG_REQUIRED)] = NETWORK_PG_REQUIRED
 
 
 def expected_suites(mode):

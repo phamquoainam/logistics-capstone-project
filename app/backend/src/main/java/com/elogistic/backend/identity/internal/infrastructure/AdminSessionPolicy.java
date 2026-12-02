@@ -29,11 +29,11 @@ public final class AdminSessionPolicy {
             WHERE a.id=? AND a.status='ACTIVE' AND a.email_verified AND a.password_hash IS NOT NULL
             ORDER BY g.role_code,g.scope_id
             """,account);
-        if(rows.isEmpty()||rows.size()>6)return Optional.empty();
+        if(rows.isEmpty()||rows.size()>AdminReadContext.CODES.size()+1)return Optional.empty();
         UUID realm=null;Set<String> permissions=new TreeSet<>();StringBuilder version=new StringBuilder(account.toString());
         for(var row:rows){
             String permission=Objects.toString(row.get("role_code"),"");
-            if(!AdminReadContext.CODES.contains(permission)||!"IDENTITY".equals(row.get("scope_type"))||!"SYSTEM".equals(row.get("code"))||!"ACTIVE".equals(row.get("status"))||!Boolean.TRUE.equals(row.get("dedicated"))||Boolean.TRUE.equals(row.get("customer"))||Boolean.TRUE.equals(row.get("staff"))||account.equals(row.get("bootstrap_account_id")))return Optional.empty();
+            if((!AdminReadContext.CODES.contains(permission)&&!AdminReadContext.NETWORK_WRITE.equals(permission))||!"IDENTITY".equals(row.get("scope_type"))||!"SYSTEM".equals(row.get("code"))||!"ACTIVE".equals(row.get("status"))||!Boolean.TRUE.equals(row.get("dedicated"))||Boolean.TRUE.equals(row.get("customer"))||Boolean.TRUE.equals(row.get("staff"))||account.equals(row.get("bootstrap_account_id")))return Optional.empty();
             UUID scope=(UUID)row.get("scope_id");if(realm!=null&&!realm.equals(scope))return Optional.empty();realm=scope;
             if(!permissions.add(permission))return Optional.empty();
             version.append('|').append(row.get("auth_version")).append('|').append(scope).append('|').append(permission).append('|').append(row.get("granted_at"));

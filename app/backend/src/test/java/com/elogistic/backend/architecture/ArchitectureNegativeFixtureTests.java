@@ -17,6 +17,12 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ArchitectureNegativeFixtureTests {
+    @Test void dispatchNetworkExceptionAllowsOnlyIssuedCommandTypes(){
+        var allowed=new ClassFileImporter().importClasses(com.elogistic.backend.dispatch.internal.infrastructure.AllowedNetworkIdentityFixture.class);
+        ArchitectureRules.MODULE_DIRECTION.check(allowed);ArchitectureRules.MODULE_BOUNDARIES.check(allowed);
+        detects(ArchitectureRules.MODULE_DIRECTION,"identity.api.admin.AdminReadContext",com.elogistic.backend.dispatch.internal.infrastructure.NegativeNetworkIdentityFixture.class);
+        detects(ArchitectureRules.MODULE_BOUNDARIES,"identity.internal.domain.IdentityAccount",com.elogistic.backend.dispatch.internal.infrastructure.NegativeNetworkIdentityFixture.class);
+    }
     private void detects(ArchRule rule, String expected, Class<?>... fixtureTypes) {
         var classes = new ClassFileImporter().importClasses(fixtureTypes);
         var result = rule.evaluate(classes);

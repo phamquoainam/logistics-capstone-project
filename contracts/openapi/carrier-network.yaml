@@ -1,0 +1,2336 @@
+openapi: 3.1.0
+info:
+  title: ArgoPost LOCAL/TEST runtime Carrier Network
+  version: 1.0.0
+  description: >-
+    Accepted M0-v1/ADR-0026; default disabled, physically bound LOCAL/TEST + SANDBOX + HTTPS only. Six READ
+    projections stay unchanged; explicit NETWORK_WRITE is separate. Browser Bearer plus exact Origin for
+    mutations; cookies never supply command authority. No implicit assignment, custody, POD, tariff or booking
+    facts. Historical snapshots are immutable. Hours require ordered nonoverlapping same-day intervals;
+    coordinates are paired; timezone is IANA. Future versions use latest committed If-Match. Merchant owns
+    DRAFT/PUBLISHED coverage with immutable audit/receipt and a shared command-key namespace. Admin reads
+    include committed future configurations; public reads expose only current effective published coverage and
+    owner-redacted sites. Tariff facts reuse the existing published Pricing reader at the same server-owned
+    PostgreSQL snapshot; no Pricing mutation. Full task acceptance and publication require separate evidence.
+x-contract-id: M0-v1
+servers:
+  - url: /
+    description: Configured LOCAL/TEST HTTPS origin.
+tags:
+  - name: Network
+    description: Versioned Station, Hub and directed configuration links.
+security:
+  - systemBearer: []
+paths:
+  /api/v1/admin/carrier-sites:
+    get:
+      operationId: listCarrierSites
+      summary: List current-effective Carrier sites
+      description: Current ENTRY plus NETWORK_READ, before input validation and disclosure.
+      tags:
+        - Network
+      parameters:
+        - name: state
+          in: query
+          description: Current state filter.
+          required: false
+          schema:
+            type: string
+            enum:
+              - ACTIVE
+              - INACTIVE
+        - name: type
+          in: query
+          description: Site type filter.
+          required: false
+          schema:
+            type: string
+            enum:
+              - STATION
+              - HUB
+        - name: areaCode
+          in: query
+          description: Exact canonical area.
+          required: false
+          schema:
+            type: string
+            pattern: ^[A-Z0-9-]{1,32}$
+        - name: page
+          in: query
+          description: Zero based page.
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100000
+            default: 0
+        - name: size
+          in: query
+          description: Page size.
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Current scoped projection.
+          headers:
+            Cache-Control:
+              description: Private response; no-store.
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SitePage'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    post:
+      operationId: createCarrierSite
+      summary: Create Station or Hub configuration
+      description: >-
+        Current dedicated SYSTEM ENTRY + NETWORK_READ + explicit NETWORK_WRITE. Server callback and SQL
+        recheck through commit. Own exact replay precedes stale-version validation. Facts, audit and receipt
+        commit atomically. No query/body authority fields.
+      tags:
+        - Network
+      parameters:
+        - name: Origin
+          in: header
+          description: Exact configured trusted HTTPS origin; mandatory with browser mutation.
+          required: true
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          description: Same actor/Realm command key. Exact retry only after an uncertain result.
+          required: true
+          schema:
+            type: string
+            format: uuid
+            pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+      requestBody:
+        required: true
+        description: Closed JSON, maximum32768 UTF-8 bytes; duplicate/trailing JSON rejected.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteInput'
+      responses:
+        '201':
+          description: Committed immutable version, including exact replay.
+          headers:
+            ETag:
+              description: Strong committed version.
+              schema:
+                type: string
+                pattern: ^"v[1-9][0-9]*"$
+            Location:
+              description: Canonical target resource URI.
+              schema:
+                type: string
+            Cache-Control:
+              description: Private response; no-store.
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/admin/carrier-sites/{id}:
+    get:
+      operationId: getCarrierSite
+      summary: Read current-effective Carrier site
+      description: Current ENTRY plus NETWORK_READ, before input validation and disclosure.
+      tags:
+        - Network
+      parameters:
+        - name: id
+          in: path
+          description: Canonical nonzero resource ID.
+          required: true
+          schema:
+            type: string
+            format: uuid
+            pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+      responses:
+        '200':
+          description: Current scoped projection.
+          headers:
+            Cache-Control:
+              description: Private response; no-store.
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SiteDetail'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/admin/carrier-sites/{id}/versions:
+    get:
+      operationId: listCarrierSiteVersions
+      summary: Read committed site history including scheduled versions
+      description: >-
+        Current ENTRY plus NETWORK_READ; closed before/limit query and no request body. Latest committed
+        first, including future configurations; original site GET remains current-effective.
+      tags:
+        - Network
+      parameters:
+        - name: id
+          in: path
+          description: Canonical nonzero resource ID.
+          required: true
+          schema:
+            type: string
+            format: uuid
+            pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        - name: before
+          in: query
+          description: Exclusive committed version from nextBeforeVersion.
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: limit
+          in: query
+          description: Bounded history page size.
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: Current scoped projection.
+          headers:
+            Cache-Control:
+              description: Private response; no-store.
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SiteVersions'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    post:
+      operationId: reviseCarrierSite
+      summary: Append full site configuration
+      description: >-
+        Current dedicated SYSTEM ENTRY + NETWORK_READ + explicit NETWORK_WRITE. Server callback and SQL
+        recheck through commit. Own exact replay precedes stale-version validation. Facts, audit and receipt
+        commit atomically. No query/body authority fields.
+      tags:
+        - Network
+      parameters:
+        - name: Origin
+          in: header
+          description: Exact configured trusted HTTPS origin; mandatory with browser mutation.
+          required: true
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          description: Same actor/Realm command key. Exact retry only after an uncertain result.
+          required: true
+          schema:
+            type: string
+            format: uuid
+            pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        - name: id
+          in: path
+          description: Canonical nonzero resource ID.
+          required: true
+          schema:
+            type: string
+            format: uuid
+            pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        - name: If-Match
+          in: header
+          description: Strong version of latest committed resource; missing428, stale412.
+          required: true
+          schema:
+            type: string
+            pattern: ^"v[1-9][0-9]{0,18}"$
+      requestBody:
+        required: true
+        description: Closed JSON, maximum32768 UTF-8 bytes; duplicate/trailing JSON rejected.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteRevisionInput'
+      responses:
+        '201':
+          description: Committed immutable version, including exact replay.
+          headers:
+            ETag:
+              description: Strong committed version.
+              schema:
+                type: string
+                pattern: ^"v[1-9][0-9]*"$
+            Location:
+              description: Canonical target resource URI.
+              schema:
+                type: string
+            Cache-Control:
+              description: Private response; no-store.
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/admin/carrier-links:
+    post:
+      operationId: createCarrierLink
+      summary: Create directed versioned configuration link
+      description: >-
+        Current dedicated SYSTEM ENTRY + NETWORK_READ + explicit NETWORK_WRITE. Server callback and SQL
+        recheck through commit. Own exact replay precedes stale-version validation. Facts, audit and receipt
+        commit atomically. No query/body authority fields.
+      tags:
+        - Network
+      parameters:
+        - name: Origin
+          in: header
+          description: Exact configured trusted HTTPS origin; mandatory with browser mutation.
+          required: true
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          description: Same actor/Realm command key. Exact retry only after an uncertain result.
+          required: true
+          schema:
+            type: string
+            format: uuid
+            pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+      requestBody:
+        required: true
+        description: Closed JSON, maximum32768 UTF-8 bytes; duplicate/trailing JSON rejected.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkInput'
+      responses:
+        '201':
+          description: Committed immutable version, including exact replay.
+          headers:
+            ETag:
+              description: Strong committed version.
+              schema:
+                type: string
+                pattern: ^"v[1-9][0-9]*"$
+            Location:
+              description: Canonical target resource URI.
+              schema:
+                type: string
+            Cache-Control:
+              description: Private response; no-store.
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/admin/carrier-links/{id}:
+    get:
+      operationId: getCarrierLink
+      summary: Read latest committed link configuration
+      description: Current ENTRY plus NETWORK_READ, before input validation and disclosure.
+      tags:
+        - Network
+      parameters:
+        - name: id
+          in: path
+          description: Canonical nonzero resource ID.
+          required: true
+          schema:
+            type: string
+            format: uuid
+            pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+      responses:
+        '200':
+          description: Current scoped projection.
+          headers:
+            Cache-Control:
+              description: Private response; no-store.
+              schema:
+                type: string
+                const: no-store
+            ETag:
+              description: Strong committed version.
+              schema:
+                type: string
+                pattern: ^"v[1-9][0-9]*"$
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LinkVersion'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/admin/carrier-links/{id}/versions:
+    get:
+      operationId: listCarrierLinkVersions
+      summary: Read committed link history
+      description: Current ENTRY plus NETWORK_READ; closed before/limit query and no body. Latest committed first.
+      tags:
+        - Network
+      parameters:
+        - name: id
+          in: path
+          description: Canonical nonzero resource ID.
+          required: true
+          schema:
+            type: string
+            format: uuid
+            pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        - name: before
+          in: query
+          description: Exclusive committed version from nextBeforeVersion.
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: limit
+          in: query
+          description: Bounded history page size.
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: Current scoped projection.
+          headers:
+            Cache-Control:
+              description: Private response; no-store.
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LinkVersions'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    post:
+      operationId: reviseCarrierLink
+      summary: Append link configuration with unchanged endpoints
+      description: >-
+        Current dedicated SYSTEM ENTRY + NETWORK_READ + explicit NETWORK_WRITE. Server callback and SQL
+        recheck through commit. Own exact replay precedes stale-version validation. Facts, audit and receipt
+        commit atomically. No query/body authority fields.
+      tags:
+        - Network
+      parameters:
+        - name: Origin
+          in: header
+          description: Exact configured trusted HTTPS origin; mandatory with browser mutation.
+          required: true
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          description: Same actor/Realm command key. Exact retry only after an uncertain result.
+          required: true
+          schema:
+            type: string
+            format: uuid
+            pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        - name: id
+          in: path
+          description: Canonical nonzero resource ID.
+          required: true
+          schema:
+            type: string
+            format: uuid
+            pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        - name: If-Match
+          in: header
+          description: Strong version of latest committed resource; missing428, stale412.
+          required: true
+          schema:
+            type: string
+            pattern: ^"v[1-9][0-9]{0,18}"$
+      requestBody:
+        required: true
+        description: Closed JSON, maximum32768 UTF-8 bytes; duplicate/trailing JSON rejected.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkInput'
+      responses:
+        '201':
+          description: Committed immutable version, including exact replay.
+          headers:
+            ETag:
+              description: Strong committed version.
+              schema:
+                type: string
+                pattern: ^"v[1-9][0-9]*"$
+            Location:
+              description: Canonical target resource URI.
+              schema:
+                type: string
+            Cache-Control:
+              description: Private response; no-store.
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/admin/carrier-commands/{key}:
+    get:
+      operationId: getCarrierCommandReceipt
+      summary: Resolve own Network command outcome
+      description: >-
+        Requires current explicit NETWORK_WRITE conjunction before key lookup. No query or body. Same
+        actor/Realm only; receipt replay does not establish current resource state.
+      tags:
+        - Network
+      parameters:
+        - name: key
+          in: path
+          description: Own original actor/Realm operation ID.
+          required: true
+          schema:
+            type: string
+            format: uuid
+            pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+      responses:
+        '200':
+          description: Current scoped projection.
+          headers:
+            Cache-Control:
+              description: Private response; no-store.
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/admin/network-coverage:
+    post:
+      operationId: createNetworkCoverage
+      summary: Create Merchant-owned coverage DRAFT
+      description: >-
+        Current dedicated SYSTEM ENTRY + NETWORK_READ + explicit NETWORK_WRITE. Server callback and SQL
+        recheck through commit. Own exact replay precedes stale-version validation. Facts, audit and receipt
+        commit atomically. No query/body authority fields.
+      tags:
+        - Network
+      parameters:
+        - name: Origin
+          in: header
+          description: Exact configured trusted HTTPS origin; mandatory with browser mutation.
+          required: true
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          description: Same actor/Realm command key. Exact retry only after an uncertain result.
+          required: true
+          schema:
+            type: string
+            format: uuid
+            pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+      requestBody:
+        required: true
+        description: Closed JSON, maximum32768 UTF-8 bytes; duplicate/trailing JSON rejected.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoverageInput'
+      responses:
+        '201':
+          description: Committed immutable version, including exact replay.
+          headers:
+            ETag:
+              description: Strong committed version.
+              schema:
+                type: string
+                pattern: ^"v[1-9][0-9]*"$
+            Location:
+              description: Canonical target resource URI.
+              schema:
+                type: string
+            Cache-Control:
+              description: Private response; no-store.
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    get:
+      operationId: listNetworkCoverage
+      summary: List latest committed coverage including DRAFT and scheduled versions
+      description: >-
+        Current ENTRY + NETWORK_READ before closed after/limit query and disclosure. No request body. Latest
+        committed revision per coverage ID.
+      tags:
+        - Network
+      parameters:
+        - name: after
+          in: query
+          required: false
+          description: Exclusive public/configuration UUID from nextCursor; not a Staff snapshot token.
+          schema:
+            type: string
+            format: uuid
+            pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        - name: limit
+          in: query
+          required: false
+          description: Bounded page size.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: Current scoped projection; missing Pricing source is503, never fabricated zero data.
+          headers:
+            Cache-Control:
+              description: No stored response.
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoveragePage'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/admin/network-coverage/{id}/publish:
+    post:
+      operationId: publishNetworkCoverage
+      summary: Publish coverage with current canonical references and no interval overlap
+      description: >-
+        Current dedicated SYSTEM ENTRY + NETWORK_READ + explicit NETWORK_WRITE. Server callback and SQL
+        recheck through commit. Own exact replay precedes stale-version validation. Facts, audit and receipt
+        commit atomically. No query/body authority fields.
+      tags:
+        - Network
+      parameters:
+        - name: Origin
+          in: header
+          description: Exact configured trusted HTTPS origin; mandatory with browser mutation.
+          required: true
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          description: Same actor/Realm command key. Exact retry only after an uncertain result.
+          required: true
+          schema:
+            type: string
+            format: uuid
+            pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        - name: id
+          in: path
+          description: Canonical nonzero resource ID.
+          required: true
+          schema:
+            type: string
+            format: uuid
+            pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        - name: If-Match
+          in: header
+          description: Strong version of latest committed resource; missing428, stale412.
+          required: true
+          schema:
+            type: string
+            pattern: ^"v[1-9][0-9]{0,18}"$
+      requestBody:
+        required: true
+        description: Closed JSON, maximum32768 UTF-8 bytes; duplicate/trailing JSON rejected.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoveragePublishInput'
+      responses:
+        '200':
+          description: Committed immutable version, including exact replay.
+          headers:
+            ETag:
+              description: Strong committed version.
+              schema:
+                type: string
+                pattern: ^"v[1-9][0-9]*"$
+            Location:
+              description: Canonical target resource URI.
+              schema:
+                type: string
+            Cache-Control:
+              description: Private response; no-store.
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/StaleVersion'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/admin/network-coverage/{id}:
+    get:
+      operationId: getNetworkCoverage
+      summary: Read latest committed coverage configuration
+      description: >-
+        Current ENTRY + NETWORK_READ. No query/body. Current strong version for publication; receipt replay
+        does not replace resource read.
+      tags:
+        - Network
+      parameters:
+        - name: id
+          in: path
+          description: Canonical nonzero resource ID.
+          required: true
+          schema:
+            type: string
+            format: uuid
+            pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+      responses:
+        '200':
+          description: Current scoped projection; missing Pricing source is503, never fabricated zero data.
+          headers:
+            Cache-Control:
+              description: No stored response.
+              schema:
+                type: string
+                const: no-store
+            ETag:
+              description: Strong committed version.
+              schema:
+                type: string
+                pattern: ^"v[1-9][0-9]*"$
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoverageRevision'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/public/network/stations:
+    get:
+      operationId: listPublicNetworkStations
+      summary: Find active Station and Hub from effective published coverage
+      description: >-
+        Anonymous HTTPS redacted facts only. DRAFT, scheduled/not-effective, inactive or incompatible topology
+        is excluded. No Staff identities, grants, reasons or receipts. Closed query, no body.
+      tags:
+        - Network
+      security: []
+      parameters:
+        - name: Origin
+          in: header
+          required: false
+          description: If present, one exact trusted HTTPS origin.
+          schema:
+            type: string
+        - name: areaCode
+          in: query
+          required: false
+          description: Optional exact canonical area.
+          schema:
+            type: string
+            pattern: ^[A-Z0-9][A-Z0-9-]{0,31}$
+        - name: serviceCode
+          in: query
+          required: false
+          description: Optional exact service.
+          schema:
+            type: string
+            pattern: ^[A-Z0-9][A-Z0-9_-]{0,31}$
+        - name: after
+          in: query
+          required: false
+          description: Exclusive public/configuration UUID from nextCursor; not a Staff snapshot token.
+          schema:
+            type: string
+            format: uuid
+            pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        - name: limit
+          in: query
+          required: false
+          description: Bounded page size.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: Current scoped projection; missing Pricing source is503, never fabricated zero data.
+          headers:
+            Cache-Control:
+              description: No stored response.
+              schema:
+                type: string
+                const: no-store
+            X-Request-Id:
+              description: New server-generated identifier; no caller authority.
+              schema:
+                type: string
+                format: uuid
+                pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+            Referrer-Policy:
+              description: No referrer.
+              schema:
+                type: string
+                const: no-referrer
+            X-Content-Type-Options:
+              description: No MIME guessing.
+              schema:
+                type: string
+                const: nosniff
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicStations'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/public/network/coverage:
+    get:
+      operationId: getPublicNetworkCoverage
+      summary: Check effective published network and compatible tariff
+      description: >-
+        One enforced read-only RR PostgreSQL transaction; source transaction_timestamp is passed to the
+        existing owner published tariff reader and exact canonical dataset/route is verified. No caller asOf,
+        money, role, actor, Quote or Booking. Missing/unmapped/unavailable owner reader returns503
+        SOURCE_UNAVAILABLE, not a fabricated price/false success. Confirmed NOT_PUBLISHED gives
+        quoteEligible=false. Unknown/uncovered route returns available=false, quoteEligible=false with
+        nullable refs. Closed query, no body.
+      tags:
+        - Network
+      security: []
+      parameters:
+        - name: Origin
+          in: header
+          required: false
+          description: If present, one exact trusted HTTPS origin.
+          schema:
+            type: string
+        - name: fromAreaCode
+          in: query
+          required: true
+          description: Directed origin area.
+          schema:
+            type: string
+            pattern: ^[A-Z0-9][A-Z0-9-]{0,31}$
+        - name: toAreaCode
+          in: query
+          required: true
+          description: Directed destination area.
+          schema:
+            type: string
+            pattern: ^[A-Z0-9][A-Z0-9-]{0,31}$
+        - name: serviceCode
+          in: query
+          required: true
+          description: Canonical service.
+          schema:
+            type: string
+            pattern: ^[A-Z0-9][A-Z0-9_-]{0,31}$
+      responses:
+        '200':
+          description: Current scoped projection; missing Pricing source is503, never fabricated zero data.
+          headers:
+            Cache-Control:
+              description: No stored response.
+              schema:
+                type: string
+                const: no-store
+            X-Request-Id:
+              description: New server-generated identifier; no caller authority.
+              schema:
+                type: string
+                format: uuid
+                pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+            Referrer-Policy:
+              description: No referrer.
+              schema:
+                type: string
+                const: no-referrer
+            X-Content-Type-Options:
+              description: No MIME guessing.
+              schema:
+                type: string
+                const: nosniff
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoverageDecision'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+components:
+  securitySchemes:
+    systemBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Current SYSTEM session. Role labels or a token signature alone do not establish permission.
+  schemas:
+    SiteInput:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - type
+        - name
+        - locationText
+        - areaCode
+        - timezone
+        - operatingHours
+        - capabilities
+        - state
+        - effectiveFrom
+        - reason
+      properties:
+        code:
+          type: string
+          pattern: ^[A-Z0-9][A-Z0-9-]{0,31}$
+        type:
+          type: string
+          enum:
+            - STATION
+            - HUB
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        locationText:
+          type: string
+          minLength: 1
+          maxLength: 500
+        areaCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        latitude:
+          type:
+            - number
+            - 'null'
+          minimum: -90
+          maximum: 90
+        longitude:
+          type:
+            - number
+            - 'null'
+          minimum: -180
+          maximum: 180
+        timezone:
+          type: string
+          minLength: 1
+          maxLength: 64
+        operatingHours:
+          type: object
+          additionalProperties: false
+          required: []
+          properties:
+            MON:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            TUE:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            WED:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            THU:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            FRI:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            SAT:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            SUN:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+        capabilities:
+          type: array
+          maxItems: 2
+          uniqueItems: true
+          items:
+            type: string
+            enum:
+              - SITE_READ
+              - STATION_INTAKE
+        state:
+          type: string
+          enum:
+            - ACTIVE
+            - INACTIVE
+        effectiveFrom:
+          type: string
+          format: date-time
+          pattern: Z$
+        effectiveTo:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          pattern: Z$
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+    SiteRevisionInput:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - locationText
+        - areaCode
+        - timezone
+        - operatingHours
+        - capabilities
+        - state
+        - effectiveFrom
+        - reason
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        locationText:
+          type: string
+          minLength: 1
+          maxLength: 500
+        areaCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        latitude:
+          type:
+            - number
+            - 'null'
+          minimum: -90
+          maximum: 90
+        longitude:
+          type:
+            - number
+            - 'null'
+          minimum: -180
+          maximum: 180
+        timezone:
+          type: string
+          minLength: 1
+          maxLength: 64
+        operatingHours:
+          type: object
+          additionalProperties: false
+          required: []
+          properties:
+            MON:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            TUE:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            WED:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            THU:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            FRI:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            SAT:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            SUN:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+        capabilities:
+          type: array
+          maxItems: 2
+          uniqueItems: true
+          items:
+            type: string
+            enum:
+              - SITE_READ
+              - STATION_INTAKE
+        state:
+          type: string
+          enum:
+            - ACTIVE
+            - INACTIVE
+        effectiveFrom:
+          type: string
+          format: date-time
+          pattern: Z$
+        effectiveTo:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          pattern: Z$
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+    LinkInput:
+      type: object
+      additionalProperties: false
+      required:
+        - fromSiteId
+        - toSiteId
+        - serviceCode
+        - datasetVersion
+        - areaCode
+        - dropOffCode
+        - effectiveFrom
+        - reason
+      properties:
+        fromSiteId:
+          type: string
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        toSiteId:
+          type: string
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        serviceCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        datasetVersion:
+          type: string
+          minLength: 1
+          maxLength: 64
+        areaCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        dropOffCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        effectiveFrom:
+          type: string
+          format: date-time
+          pattern: Z$
+        effectiveTo:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          pattern: Z$
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+    SiteConfiguration:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - locationText
+        - areaCode
+        - latitude
+        - longitude
+        - timezone
+        - operatingHours
+        - capabilities
+        - state
+        - effectiveFrom
+        - effectiveTo
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        locationText:
+          type: string
+          minLength: 1
+          maxLength: 500
+        areaCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        latitude:
+          type:
+            - number
+            - 'null'
+          minimum: -90
+          maximum: 90
+        longitude:
+          type:
+            - number
+            - 'null'
+          minimum: -180
+          maximum: 180
+        timezone:
+          type: string
+          minLength: 1
+          maxLength: 64
+        operatingHours:
+          type: object
+          additionalProperties: false
+          required: []
+          properties:
+            MON:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            TUE:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            WED:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            THU:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            FRI:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            SAT:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            SUN:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+        capabilities:
+          type: array
+          maxItems: 2
+          uniqueItems: true
+          items:
+            type: string
+            enum:
+              - SITE_READ
+              - STATION_INTAKE
+        state:
+          type: string
+          enum:
+            - ACTIVE
+            - INACTIVE
+        effectiveFrom:
+          type: string
+          format: date-time
+          pattern: Z$
+        effectiveTo:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          pattern: Z$
+    LinkConfiguration:
+      type: object
+      additionalProperties: false
+      required:
+        - fromSiteId
+        - toSiteId
+        - serviceCode
+        - datasetVersion
+        - areaCode
+        - dropOffCode
+        - effectiveFrom
+        - effectiveTo
+      properties:
+        fromSiteId:
+          type: string
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        toSiteId:
+          type: string
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        serviceCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        datasetVersion:
+          type: string
+          minLength: 1
+          maxLength: 64
+        areaCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        dropOffCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        effectiveFrom:
+          type: string
+          format: date-time
+          pattern: Z$
+        effectiveTo:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          pattern: Z$
+    SiteVersion:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - code
+        - type
+        - version
+        - configuration
+        - provenance
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        code:
+          type: string
+          pattern: ^[A-Z0-9][A-Z0-9-]{0,31}$
+        type:
+          type: string
+          enum:
+            - STATION
+            - HUB
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        configuration:
+          $ref: '#/components/schemas/SiteConfiguration'
+        provenance:
+          type: string
+          const: SIMULATION
+    LinkVersion:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - version
+        - configuration
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        configuration:
+          $ref: '#/components/schemas/LinkConfiguration'
+    Receipt:
+      type: object
+      additionalProperties: false
+      required:
+        - operationId
+        - targetId
+        - operation
+        - committedVersion
+        - outcome
+        - replayed
+      properties:
+        operationId:
+          type: string
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        targetId:
+          type: string
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        operation:
+          type: string
+          enum:
+            - SITE_CREATE
+            - SITE_VERSION
+            - LINK_CREATE
+            - LINK_VERSION
+            - COVERAGE_CREATE
+            - COVERAGE_PUBLISH
+        committedVersion:
+          type: integer
+          format: int64
+          minimum: 1
+        outcome:
+          type: string
+          const: COMMITTED
+        replayed:
+          type: boolean
+    Error:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          pattern: ^[A-Z_]+$
+        message:
+          type: string
+        requestId:
+          type: string
+    SiteVersions:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - nextBeforeVersion
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/SiteVersion'
+        nextBeforeVersion:
+          type:
+            - integer
+            - 'null'
+          format: int64
+          minimum: 1
+    LinkVersions:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - nextBeforeVersion
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/LinkVersion'
+        nextBeforeVersion:
+          type:
+            - integer
+            - 'null'
+          format: int64
+          minimum: 1
+    SiteLink:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - toSiteId
+        - serviceCode
+        - datasetVersion
+        - areaCode
+        - dropOffCode
+        - effectiveFrom
+        - effectiveTo
+        - version
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        toSiteId:
+          type: string
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        serviceCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        datasetVersion:
+          type: string
+          minLength: 1
+          maxLength: 64
+        areaCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        dropOffCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        effectiveFrom:
+          type: string
+          format: date-time
+          pattern: Z$
+        effectiveTo:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          pattern: Z$
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+    SiteDetail:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - code
+        - type
+        - version
+        - name
+        - locationText
+        - areaCode
+        - latitude
+        - longitude
+        - timezone
+        - operatingHours
+        - capabilities
+        - state
+        - effectiveFrom
+        - effectiveTo
+        - provenance
+        - outgoing
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        code:
+          type: string
+          pattern: ^[A-Z0-9][A-Z0-9-]{0,31}$
+        type:
+          type: string
+          enum:
+            - STATION
+            - HUB
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        locationText:
+          type: string
+          minLength: 1
+          maxLength: 500
+        areaCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        latitude:
+          type:
+            - number
+            - 'null'
+          minimum: -90
+          maximum: 90
+        longitude:
+          type:
+            - number
+            - 'null'
+          minimum: -180
+          maximum: 180
+        timezone:
+          type: string
+          minLength: 1
+          maxLength: 64
+        operatingHours:
+          type: object
+          additionalProperties: false
+          required: []
+          properties:
+            MON:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            TUE:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            WED:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            THU:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            FRI:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            SAT:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            SUN:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+        capabilities:
+          type: array
+          maxItems: 2
+          uniqueItems: true
+          items:
+            type: string
+            enum:
+              - SITE_READ
+              - STATION_INTAKE
+        state:
+          type: string
+          enum:
+            - ACTIVE
+            - INACTIVE
+        effectiveFrom:
+          type: string
+          format: date-time
+          pattern: Z$
+        effectiveTo:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          pattern: Z$
+        provenance:
+          type: string
+          const: SIMULATION
+        outgoing:
+          type: array
+          items:
+            $ref: '#/components/schemas/SiteLink'
+    SitePage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - total
+        - page
+        - size
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/SiteDetail'
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+        page:
+          type: integer
+          minimum: 0
+          maximum: 100000
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+    CoverageInput:
+      type: object
+      additionalProperties: false
+      properties:
+        datasetVersion:
+          type: string
+          minLength: 1
+          maxLength: 64
+        serviceCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        fromAreaCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        toAreaCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        originSiteId:
+          type: string
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        destinationSiteId:
+          type: string
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        linkId:
+          type: string
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        effectiveFrom:
+          type: string
+          format: date-time
+          pattern: Z$
+        effectiveTo:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          pattern: Z$
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+      required:
+        - datasetVersion
+        - serviceCode
+        - fromAreaCode
+        - toAreaCode
+        - originSiteId
+        - destinationSiteId
+        - linkId
+        - effectiveFrom
+        - reason
+    CoveragePublishInput:
+      type: object
+      additionalProperties: false
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+    CoverageConfiguration:
+      type: object
+      additionalProperties: false
+      required:
+        - datasetVersion
+        - serviceCode
+        - fromAreaCode
+        - toAreaCode
+        - originSiteId
+        - destinationSiteId
+        - linkId
+        - effectiveFrom
+        - effectiveTo
+      properties:
+        datasetVersion:
+          type: string
+          minLength: 1
+          maxLength: 64
+        serviceCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        fromAreaCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        toAreaCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        originSiteId:
+          type: string
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        destinationSiteId:
+          type: string
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        linkId:
+          type: string
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        effectiveFrom:
+          type: string
+          format: date-time
+          pattern: Z$
+        effectiveTo:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          pattern: Z$
+    CoverageRevision:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - version
+        - state
+        - configuration
+        - provenance
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 2
+        state:
+          type: string
+          enum:
+            - DRAFT
+            - PUBLISHED
+        configuration:
+          $ref: '#/components/schemas/CoverageConfiguration'
+        provenance:
+          type: string
+          const: LOCAL_TEST
+    CoveragePage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/CoverageRevision'
+        nextCursor:
+          type:
+            - string
+            - 'null'
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+    PublicStation:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - code
+        - name
+        - type
+        - locationText
+        - areaCode
+        - latitude
+        - longitude
+        - timezone
+        - operatingHours
+        - effectiveFrom
+        - effectiveTo
+        - provenance
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        code:
+          type: string
+          pattern: ^[A-Z0-9][A-Z0-9-]{0,31}$
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        type:
+          type: string
+          enum:
+            - STATION
+            - HUB
+        locationText:
+          type: string
+          minLength: 1
+          maxLength: 500
+        areaCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        latitude:
+          type:
+            - number
+            - 'null'
+          minimum: -90
+          maximum: 90
+        longitude:
+          type:
+            - number
+            - 'null'
+          minimum: -180
+          maximum: 180
+        timezone:
+          type: string
+          minLength: 1
+          maxLength: 64
+        operatingHours:
+          type: object
+          additionalProperties: false
+          required: []
+          properties:
+            MON:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            TUE:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            WED:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            THU:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            FRI:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            SAT:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+            SUN:
+              type: array
+              maxItems: 2
+              items:
+                type: string
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
+        effectiveFrom:
+          type: string
+          format: date-time
+          pattern: Z$
+        effectiveTo:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          pattern: Z$
+        provenance:
+          type: string
+          const: LOCAL_TEST
+    PublicStations:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/PublicStation'
+        nextCursor:
+          type:
+            - string
+            - 'null'
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+    CoverageDecision:
+      type: object
+      additionalProperties: false
+      required:
+        - available
+        - quoteEligible
+        - reasonCode
+        - datasetVersion
+        - serviceCode
+        - originSiteId
+        - destinationSiteId
+        - linkId
+        - linkVersion
+      properties:
+        available:
+          type: boolean
+          description: Current published network configuration is available.
+        quoteEligible:
+          type: boolean
+          description: >-
+            Compatible genuine published tariff at the server-owned physical snapshot; not a Quote or Booking
+            authority.
+        reasonCode:
+          type: string
+          enum:
+            - AVAILABLE
+            - NOT_COVERED
+            - NETWORK_CONFIGURATION_UNAVAILABLE
+            - TARIFF_NOT_PUBLISHED
+        datasetVersion:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 64
+        serviceCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        originSiteId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        destinationSiteId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        linkId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+          pattern: ^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+        linkVersion:
+          type:
+            - integer
+            - 'null'
+          format: int64
+          minimum: 1
+  responses:
+    InvalidInput:
+      description: Invalid closed input or pagination.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InvalidSession:
+      description: Expired, revoked or invalid SYSTEM session/transport.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    AccessDenied:
+      description: Missing current authority.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Resource not accessible or receipt absent.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    RateLimited:
+      description: Existing rate limit reached.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unavailable:
+      description: Dependency, physical binding or audit unavailable; a mutation outcome may be unknown.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Conflict, different-payload key reuse or open work.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    StaleVersion:
+      description: Stale precondition.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    PreconditionRequired:
+      description: Required strong If-Match is absent.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
