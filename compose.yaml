@@ -28,7 +28,7 @@ services:
       retries: 40
     networks: [local]
   migrate:
-    image: ${COMPOSE_PROJECT_NAME:-argopost-baseline}-backend
+    image: ${COMPOSE_PROJECT_NAME:-argopost-baseline}-migrate
     build: {context: ., dockerfile: infra/local/Dockerfile.backend}
     depends_on: {postgres: {condition: service_healthy}}
     command: ["--spring.profiles.active=migration", "--spring.config.additional-location=file:/run/database/migration.properties"]
@@ -45,6 +45,7 @@ services:
   backend:
     image: ${COMPOSE_PROJECT_NAME:-argopost-baseline}-backend
     build: {context: ., dockerfile: infra/local/Dockerfile.backend}
+    init: true
     depends_on: {bind-admin: {condition: service_completed_successfully}}
     command: ["--spring.profiles.active=identity,customer,postgres", "--spring.config.additional-location=file:/run/runtime/application.properties"]
     volumes: [runtime_secrets:/run/runtime:ro, private_evidence:/app/private-evidence]
