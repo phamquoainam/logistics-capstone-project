@@ -3693,5 +3693,21 @@ edges, with every other cross-module FK denied. Legacy-key case's single wrapped
 SERVICE_UNAVAILABLE is retained without guessing SQL cause; existing safe test SQL
 observer is reused, no product retry/timeout changes. Targeted3/3 then PASS on
 unchanged snapshotf67b85f6. Compatible prior56 cases remain evidence, not an earlier
-59/59 claim. Local guard225 PASS/13 Windows skips. Current Nam develop7296814 adds
+59/59 claim. Local guard225 total:212 executed PASS/13 Windows skips. Current Nam develop7296814 adds
 only accepted Merchant policy/docs, ready for source-compatible integration.
+
+Corrected PR83 published59d9b44 all5 CI SUCCESS: PG1503 executed PASS/5 allowed
+skips (verified artifact15598450441), H2862/17, Architecture24 and cold/restart
+Compose53/current scripts/ACL/no automatic accounts. Owned source-labelled59d
+rebuild: five-stage28-check smoke, READ browser1/1 and PG11+8+9 read-back PASS;
+immutable business snapshot retained through restart and genuine scope lease renewal.
+Source-compatible Nam PR85 normal-merged5a744ac after verified exact-head PG1498/5
+and Compose/header/browser PASS. Shared Nginx bytes match; new TLS-header assertion
+and inventory53 are both retained in the merge, as are both evidence histories.
+No application/migration delta versus tested59d; final strict merged-head CI remains
+required. Native on-target SYSTEM/Org-context receipts from Nam release the old V42
+operator gap; Business shipping authority/contract remains independently pending.
+
+### 2026-12-02 — MER-01/02 real Compose evidence download
+
+Genuine LOCAL/TEST Customer submit→information request→resubmit→independent SYSTEM approval/atomic Organization+Owner reuses V42/V43 and actual SMTP/private storage/ClamAV. TLS edge duplicated Backend security headers, so the strict Admin evidence consumer rejected HTTP200 `nosniff, nosniff`. The exact existing PR83 Nginx correction is reused to hide upstream duplicates and emits exactly one existing no-store/nosniff/no-referrer value; client validation, auth, evidence privacy and DB invariants remain unchanged. Existing Compose verifier now exercises real static200/publicAPI200/privateAPI401 header contracts (RED before, GREEN after correction). Reviewer UI downloads both original SHA256-matched files; exact current-scope/revocation/activation/race/rollback source coverage is reused from digest-verified PR82 PG artifact (104 Merchant-named cases PASS, no new Backend delta). [Single task/runtime record](../tasks/README.md#m1-nam-20261202) distinguishes current patch CI/integration from completed local checks and Business/Station/Finance dependencies. No full M1 or Production acceptance inferred.
