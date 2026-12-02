@@ -491,6 +491,22 @@ CUSTOMER_ADMISSION_UNIT_REQUIRED['pricing.internal.application.PilotQuoteSnapsho
     'missingHistoricalVersionCannotBeSubstitutedWithCurrentVersion',
     'tamperedMoneyLinesTaxTtlAndRouteClassificationFailHistoricalValidation',
 ]
+CUSTOMER_ADMISSION_UNIT_REQUIRED['pricing.internal.application.TariffPublicationApplicationTests'] = [
+    'draftAndPreviewReuseServerPolicyWithoutIssuingQuoteOrPublication',
+    'globalTariffRequiresEveryAffectedScopeAndPublishCapability',
+    'currentAuthorityPrecedesMalformedInputAndResourceExistence',
+    'explicitActivationAndLocalTestEnvironmentAreMandatory',
+    'draftUpdateUsesOriginalVersionAndKeepsPolicyAndCreationHistory',
+    'publicationAppendsOnceAndReceiptBindsOperationTargetAndOriginalVersion',
+    'replayRequiresCurrentExactAuthorityAndActorBoundKey',
+    'invalidMoneyBackdatingAndSubMicrosecondDatesHaveNoEffects',
+    'utcEffectivityBoundaryAndDuplicatePublicationDateFailClosed',
+    'missingPhysicalTransactionAndCanonicalCatalogDriftDenyBeforeWrites',
+    'publishedDraftCannotBeChangedOrRepublishedWithAnotherKey',
+    'protectedPreviewRequiresAuditAndCannotExtendIdle',
+    'storageFailureAndFinalRevocationNeverReturnSuccessfulMutation',
+    'previewResolvesCanonicalClassificationAndRejectsForeignOrExcessParcels',
+]
 CUSTOMER_ADMISSION_UNIT_REQUIRED['orders.internal.infrastructure.PilotLabelTests'] = ['bookedMultiParcelLabelsRenderVietnameseAndDecodeStableUniqueCode128', 'labelBarcodeParserRejectsNonCanonicalAndCredentialOrPathPayloads']
 CUSTOMER_ADMISSION_UNIT_REQUIRED['pricing.internal.domain.RoadPilotCandidateTests'] = ['roundsEachParcelAtFiveHundredGramBoundary', 'dimensionalWeightUsesExactIntegerUnitsAndPerParcelSum', 'rejectsUnsupportedSizeGirthWeightAndParcelCount']
 CUSTOMER_ADMISSION_UNIT_REQUIRED['merchant.internal.domain.CustomerAddressTests'] = ['domesticContactNormalizesWithoutBecomingIdentityCredential', 'invalidPhonesControlCharactersAndUnknownCountryFailBeforePersistence', 'archivePreservesBindingAndHistoryVersionButRemovesDefault', 'snapshotsAndQueriesNeverPrintPrivateContact']
@@ -824,6 +840,9 @@ for _anchor, _methods in PRICING_SNAPSHOT_PG_INSERTIONS:
     _at = REQUIRED[IDENTITY_GRANTS].index(_anchor)
     REQUIRED[IDENTITY_GRANTS][_at:_at] = _methods
 
+PUBLICATION_COVERAGE_PG_REQUIRED = ['publicationResourcePredicateRequiresExactOwnedWriteTransactionAndPublicRoute']
+_at = REQUIRED[IDENTITY_GRANTS].index('biaOwnershipSchemaBindsCarrierEventsToCanonicalOwners')
+REQUIRED[IDENTITY_GRANTS][_at:_at] = PUBLICATION_COVERAGE_PG_REQUIRED
 PUBLIC_ESTIMATE_PG_REQUIRED = [
     'publicEstimateUsesRealPublicTariffWithoutIssuingQuoteOrPrivateContract',
     'publicEstimateRejectsPrivateFieldsInvalidRouteBoundsAndExcessParcels',
@@ -840,16 +859,22 @@ PRICING_PUBLICATION_PG_REQUIRED = ['r28RealHttpsInvitationSessionAndScopedCallba
 
 REQUIRED[IDENTITY_GRANTS][0:0] = PRICING_PUBLICATION_PG_REQUIRED
 
+REQUIRED[BASE + 'pricing.internal.TariffPublicationConfigurationTests'] = ['publicationDefaultsOffAndRequiresMatchingGenuineLocalTestProducer']
+TARIFF_PUBLISHER_PG_REQUIRED = ['tariffGenuinePublisherDraftPreviewPublishReplayAndImmutableReader', 'tariffPublisherScopeAndAuditRollbackAreAtomic', 'tariffConcurrentPublicationHasOneEffectiveVersion']
+REQUIRED[BASE + 'identity.internal.infrastructure.IdentityGrantApplicationTests'][0:0] = TARIFF_PUBLISHER_PG_REQUIRED
+
+TARIFF_PERSISTENCE_MIGRATION_REQUIRED = ['tariffV51FreshAndUpgradePreservePublishedQuotesAndChecksums', 'tariffV51RejectsMalformedSnapshotsAndRuntimeDirectWrites']
+REQUIRED[IDENTITY_MIGRATION][0:0] = TARIFF_PERSISTENCE_MIGRATION_REQUIRED
 REQUIRED[BASE + 'identity.internal.ProductionCourierConfigurationTests'] = ['nativeCourierDefaultsOffAndRequiresEveryLocalTestGate']
 COURIER_NATIVE_PG_REQUIRED = ['courierNativeFreshUpgradeAndPurposeAcl', 'courierNativeRecoveryGenericPurposeAndRollback', 'courierNativeRecoveryExpiryAndProofIsolation', 'courierNativeRealHttpsSessionLifecycle', 'courierNativeSmtpActivationJsonSessionsAndReplay', 'courierNativeContextLifetimeActivityRollbackAndExpiry']
-REQUIRED[IDENTITY_GRANTS][0:0] = COURIER_NATIVE_PG_REQUIRED
+REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED)] = COURIER_NATIVE_PG_REQUIRED
 
 REQUIRED[BASE + 'identity.internal.ProductionWorkforceConfigurationTests'] = ['workforceIsDefaultOffAndRequiresEveryExistingPurposeInSameLocalTestBinding']
 WORKFORCE_PG_REQUIRED = ['workforceSystemIamContextIsCurrentAndCommitBound', 'workforceRuntimeInvitationAtomicReplayAndDelivery', 'workforceGenuineHttpsInvitationAndNativeConsumer', 'workforceSiteGrantRevokeAndNativeReadAreAtomic', 'workforceGenuineBrowserLifecycle', 'workforceV52UpgradePreservesCourierEvidenceAndNarrowAcl']
-REQUIRED[IDENTITY_GRANTS][0:0] = WORKFORCE_PG_REQUIRED
+REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED)] = WORKFORCE_PG_REQUIRED
 REQUIRED[BASE + 'identity.internal.ProductionNetworkRequirementsTests'] = ['networkWritesAreDefaultOffAndRequireTheAcceptedLocalTestBindings']
 NETWORK_PG_REQUIRED = ['networkExplicitCurrentAuthorityIsPhysicalAndCommitBound', 'networkRegistryMutationsAreVersionedAtomicAndReplaySafe', 'networkGenuineHttpsRegistryLifecycle']
-REQUIRED[IDENTITY_GRANTS][len(WORKFORCE_PG_REQUIRED):len(WORKFORCE_PG_REQUIRED)] = NETWORK_PG_REQUIRED
+REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED) + len(WORKFORCE_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED) + len(WORKFORCE_PG_REQUIRED)] = NETWORK_PG_REQUIRED
 
 
 def expected_suites(mode):

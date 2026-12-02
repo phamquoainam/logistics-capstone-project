@@ -38,6 +38,50 @@ class IdentityMigrationTests {
     private String intakeGuardAcl(Database db)throws Exception{
         try(var c=db.runtimeConnection();var q=c.createStatement();var r=q.executeQuery("SELECT string_agg(p.oid::text||':'||p.proowner::text||':'||p.prosecdef::text||':'||COALESCE(p.proacl::text,''),'|' ORDER BY p.oid) FROM pg_proc p WHERE p.oid IN ('dispatch.require_complete_pilot_custody()'::regprocedure,'orders.require_complete_pilot_tracking()'::regprocedure)")){assertTrue(r.next());return r.getString(1);}
     }
+    // Keep the required test identity; prove actual integrated V53 -> forward Pricing V55.
+    @Test void tariffV51FreshAndUpgradePreservePublishedQuotesAndChecksums()throws Exception {
+        Database fresh=PostgresTestcontainersSupport.database(POSTGRES);
+        assertEquals(53,fresh.flyway("latest").migrate().migrationsExecuted);
+        fresh.flyway("latest").validate();assertEquals(0,fresh.flyway("latest").migrate().migrationsExecuted);
+        // Populated storage fixture proves upgrade preservation, not genuine R28 publication.
+        Database db=populatedV26Booking();assertEquals(25,db.flyway("53").migrate().migrationsExecuted);
+        var checksums=Arrays.stream(db.flyway("53").info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
+        Map<String,List<String>> before=new LinkedHashMap<>();
+        for(String table:List.of("pricing.pilot_quote","orders.pilot_shipment","orders.pilot_parcel","(SELECT operation_key AS id,* FROM orders.pilot_booking_receipt)","finance.pilot_shipping_obligation"))before.put(table,snapshot(db,table));
+        assertFalse(before.get("pricing.pilot_quote").isEmpty());
+        var tariff=snapshot(db,"(SELECT version AS id,* FROM pricing.pilot_tariff_version)");
+        assertEquals(2,db.flyway("latest").migrate().migrationsExecuted);db.flyway("latest").validate();
+        assertEquals(checksums,Arrays.stream(db.flyway("latest").info().applied()).limit(51).map(m->m.getVersion()+":"+m.getChecksum()).toList());
+        for(var entry:before.entrySet())assertEquals(entry.getValue(),snapshot(db,entry.getKey()));
+        assertEquals(tariff,snapshot(db,"(SELECT version AS id,* FROM pricing.pilot_tariff_version)"));
+        assertEquals(0,db.flyway("latest").migrate().migrationsExecuted);
+    }
+    @Test void tariffV51RejectsMalformedSnapshotsAndRuntimeDirectWrites()throws Exception {
+        Database db=PostgresTestcontainersSupport.database(POSTGRES);assertEquals(53,db.flyway("latest").migrate().migrationsExecuted);
+        try(var c=db.runtimeConnection();var q=c.createStatement()){
+            for(String table:List.of("pricing.tariff_draft","pricing.tariff_draft_revision","pricing.tariff_publication","pricing.tariff_command_receipt","pricing.tariff_audit")){
+                try(var r=q.executeQuery("SELECT c.relowner=n.nspowner FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.oid='"+table+"'::regclass")){assertTrue(r.next());assertTrue(r.getBoolean(1));}
+                try(var r=q.executeQuery("SELECT has_table_privilege(current_user,'"+table+"','SELECT'),has_table_privilege(current_user,'"+table+"','INSERT'),has_table_privilege(current_user,'"+table+"','UPDATE'),has_table_privilege(current_user,'"+table+"','DELETE')")){
+                    assertTrue(r.next());assertTrue(r.getBoolean(1));assertFalse(r.getBoolean(2));assertFalse(r.getBoolean(3));assertFalse(r.getBoolean(4));
+                }
+            }
+            try(var r=q.executeQuery("SELECT rolcanlogin,rolsuper,rolcreaterole,rolcreatedb,rolreplication,rolbypassrls,pg_has_role(current_user,oid,'MEMBER'),has_function_privilege(oid,'pg_catalog.pg_control_system()','EXECUTE') FROM pg_roles WHERE rolname='pricing_tariff_writer'")){
+                assertTrue(r.next());for(int i=1;i<=8;i++)assertFalse(r.getBoolean(i));
+            }
+            try(var r=q.executeQuery("SELECT count(*) FROM pg_proc p JOIN pg_roles o ON o.oid=p.proowner WHERE p.oid IN ('pricing.commit_tariff_mutation(jsonb,jsonb,jsonb,jsonb,uuid,uuid,uuid,text)'::regprocedure,'pricing.audit_tariff_read(uuid,uuid,uuid,text,uuid,boolean)'::regprocedure) AND p.prosecdef AND o.rolname='pricing_tariff_writer' AND 'search_path=pg_catalog'=ANY(p.proconfig) AND NOT EXISTS(SELECT 1 FROM aclexplode(p.proacl) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE')")){
+                assertTrue(r.next());assertEquals(2,r.getInt(1));
+            }
+            for(String input:List.of("null","{}","[]","{\"id\":null}","{\"version\":1.5}","{\"catalog\":null}")){
+                try(var statement=c.prepareStatement("SELECT pricing.valid_tariff_draft_snapshot(CAST(? AS jsonb))")){statement.setString(1,input);try(var r=statement.executeQuery()){assertTrue(r.next());assertFalse(r.getBoolean(1));}}
+            }
+        }
+        rejects(db,"42501","SET ROLE pricing_tariff_writer");
+        rejects(db,"42501","INSERT INTO pricing.tariff_draft(id) VALUES(gen_random_uuid())");
+        rejects(db,"42501","UPDATE pricing.tariff_draft SET version=version+1");
+        rejects(db,"42501","DELETE FROM pricing.tariff_draft_revision");
+        rejects(db,"42501","INSERT INTO pricing.pilot_tariff_version(version) VALUES('FORGED-PUBLICATION')");
+        assertEquals(0,snapshot(db,"pricing.tariff_draft").size());
+    }
     @Test void nwsForwardUpgradePreservesV43RowsChecksumsAndPrivateGuardBoundary()throws Exception {
         Database db=PostgresTestcontainersSupport.database(POSTGRES);assertEquals(42,db.flyway("43").migrate().migrationsExecuted);account(db);profileFixture(db);addressFixture(db);
         var sums=Arrays.stream(db.flyway("43").info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();var accounts=snapshot(db,"identity.user_account");var profiles=snapshot(db,"merchant.customer_profile");var addresses=snapshot(db,"merchant.customer_address");String guardsBefore=intakeGuardAcl(db);
@@ -486,7 +530,7 @@ class IdentityMigrationTests {
 
     private Database migrated() throws Exception {
         Database db = PostgresTestcontainersSupport.database(POSTGRES);
-        assertEquals(52,db.flyway("latest").migrate().migrationsExecuted);
+        assertEquals(53,db.flyway("latest").migrate().migrationsExecuted);
         return db;
     }
 
@@ -757,7 +801,7 @@ class IdentityMigrationTests {
         Database db = migrated(); account(db);
         var flyway = db.flyway("latest"); flyway.validate();
         var before = Arrays.stream(flyway.info().applied()).map(m -> m.getVersion() + ":" + m.getChecksum()).toList();
-        assertEquals(List.of("1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32","34","35","36","37","38","39","40","41","42","43","44","45","46","47","48","49","50","52","53","56"), Arrays.stream(flyway.info().applied()).map(m -> m.getVersion().toString()).toList());
+        assertEquals(List.of("1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32","34","35","36","37","38","39","40","41","42","43","44","45","46","47","48","49","50","52","53","55","56"), Arrays.stream(flyway.info().applied()).map(m -> m.getVersion().toString()).toList());
         var rows = snapshot(db, "identity.user_account");
         assertEquals(0, flyway.migrate().migrationsExecuted);
         assertEquals(before, Arrays.stream(flyway.info().applied()).map(m -> m.getVersion() + ":" + m.getChecksum()).toList());

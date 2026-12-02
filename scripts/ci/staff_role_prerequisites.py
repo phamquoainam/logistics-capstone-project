@@ -28,7 +28,8 @@ CREATE ROLE elogistics_local_courier_operator NOLOGIN NOSUPERUSER NOCREATEDB NOC
 CREATE ROLE elogistics_local_operations_operator NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 CREATE ROLE dispatch_network_writer NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 CREATE ROLE merchant_coverage_reader NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
-GRANT dispatch_network_writer,merchant_coverage_reader TO {owner} WITH INHERIT FALSE, SET TRUE;
+CREATE ROLE pricing_tariff_writer NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+GRANT dispatch_network_writer,merchant_coverage_reader,pricing_tariff_writer TO {owner} WITH INHERIT FALSE, SET TRUE;
 GRANT identity_staff_writer,support_grant_writer TO {owner} WITH INHERIT FALSE, SET TRUE;
 """ + _admin.roles(owner) + _admin.merchant_governance_roles(owner)
 

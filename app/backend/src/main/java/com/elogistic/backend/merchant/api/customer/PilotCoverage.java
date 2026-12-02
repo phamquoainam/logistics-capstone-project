@@ -7,6 +7,10 @@ public interface PilotCoverage {
     record Route(String datasetVersion,String originCode,String destinationCode,String classification,String dropOffCode){}
     record Catalog(String datasetVersion,String namespace,String provenance,Instant effectiveFrom,List<Area> areas,List<Route> routes){public Catalog{areas=List.copyOf(areas);routes=List.copyOf(routes);}}
     Catalog catalog(CustomerAdmission.Context context);
+    /** Public simulation resource predicate for a joined publication transaction.
+     * Existence is never authority: the caller still needs genuine current scoped IAM admission. */
+    default Catalog publicationCatalog(){throw new IllegalStateException("PUBLICATION_COVERAGE_UNAVAILABLE");}
+    default boolean publicationScopeExists(String serviceCode,String datasetVersion,String originCode,String destinationCode){throw new IllegalStateException("PUBLICATION_COVERAGE_UNAVAILABLE");}
     /** Owner-approved redacted LOCAL/TEST simulation data only; no private Operations reads. */
     default Catalog publicCatalog(){throw new IllegalStateException("PUBLIC_PILOT_COVERAGE_UNAVAILABLE");}
     default Catalog catalog(com.elogistic.backend.identity.api.staff.OperationalStaffAdmission.Context context){throw new IllegalStateException("OPS_CONTEXT_REQUIRED");}

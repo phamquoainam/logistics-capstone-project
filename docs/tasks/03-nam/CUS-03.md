@@ -196,3 +196,6 @@ Ghi revision, URL/menu/role (không credential), Compose readiness, screenshot/r
 Chỉ dùng dữ liệu/credential/test key được phép; không tự đặt chính sách nghiệp vụ chưa thống nhất. Nếu thiếu policy chỉ block phần bị ảnh hưởng; giữ các task độc lập tiếp tục.
 
 [← Task Directory](../README.md)
+
+
+CUS-03.a verification02/12: actual developa448dd9 (PR75 tested3a4 tree identical), owned Compose nam-m0-cus01 HTTPS15443/SMTP18025, source reused. Actual Personal `/personal/create` UI two700g/1100g Parcels at10cm → Quote59000 → Booking; canonical API accountId and PG ownerTypePERSONAL/one receipt/UNPAID/two exact Parcels/zero custody, original-key replay, reload/Fee Summary and wrong-owner404 PASS. Existing exact-source required PG expiry/race/mandatory Finance rollback cases were digest-verified, not rerun needlessly. Initial runner expected the wrong personal DTO field; continued only the missing checks on the already committed Booking. Status/evidence and remaining parent/Business/Station scope only at [M1 checkpoint](../README.md#m1-nam-20261202); metadata SYNC_PENDING, not full parent acceptance.

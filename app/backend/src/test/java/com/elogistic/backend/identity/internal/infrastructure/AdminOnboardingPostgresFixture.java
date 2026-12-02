@@ -98,7 +98,10 @@ public final class AdminOnboardingPostgresFixture implements AutoCloseable {
             q.setObject(1,account);try(var r=q.executeQuery()){
                 if(!r.next())throw new IllegalStateException("AON_FIXTURE_INVITATION_MISSING");proof=r.getObject("proof_id",UUID.class);
                 var context=new InvitationProtection.Context(r.getObject("id",UUID.class),proof,account,realm,r.getString("destination"),r.getTimestamp("created_at").toInstant(),r.getTimestamp("expires_at").toInstant(),r.getString("verifier_key_id"),r.getString("encryption_key_id"));
-                token=protection.open(context,r.getBytes("nonce"),r.getBytes("ciphertext"),java.time.Instant.now());
+                var now=java.time.Instant.now();var nonce=r.getBytes("nonce");var cipher=r.getBytes("ciphertext");
+                try{token=protection.open(context,nonce,cipher,now);}catch(IllegalStateException rejected){
+                    throw new IllegalStateException("AON_FIXTURE_PROTECTION_CONTEXT beforeCreated="+now.isBefore(context.createdAt())+" expired="+!now.isBefore(context.expiresAt())+" nonceBytes="+(nonce==null?-1:nonce.length)+" cipherBytes="+(cipher==null?-1:cipher.length),rejected);
+                }
             }
         }
         try{return new PendingInvitation(account,proof,token);}finally{Arrays.fill(token,(byte)0);}
