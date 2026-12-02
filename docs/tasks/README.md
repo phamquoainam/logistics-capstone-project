@@ -634,20 +634,40 @@ of shipping after compatible integration; full OPS-03/Business/M1 is not inferre
 
 
 
-**Current integration checkpoint (02/12):** PR87 head26fabb3 remains unmerged.
-Its PostgreSQL artifact15609380292, SHA256
-6eca7c94b77fb79fd0aea4007ceb020627d99ac10e16b535973a94780464de42,
-reports1503 executed:1502 PASS/one networkGenuineHttpsRegistryLifecycle assertion,
-0 errors/5 allowed skips. The exact unchanged genuine PostgreSQL/HTTPS case
-subsequently passed1/1 locally (private run6d079752019e4ccfb6491132eb5a369d,
-source snapshot4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945).
-That focused PASS does not replace the failed required check or establish its cause.
-The failure classifier now exposes only an allowlisted owning Java source line for
-this exact case;44 sanitizer tests PASS. Required head CI and legal merge remain
-pending. MER-01 is reopened to TESTING consistently with Nam's PR88 regression;
-the prepared993681 DONE contribution is retained as history and is not published
-unchanged. Existing Hoang M0 source-bound evidence below remains separate from
-these integration and genuine Business dependencies.
+**Current integration checkpoint (02/12):** combined PR87 headba2343e
+normal-merges Nam PR88/f83c810 unchanged and retains MER-01 TESTING. All five
+latest checks PASS: PG1506/0fail/errors/5 allowed skips (artifact15614668982,
+SHA2569b7e2911c11f18cba6eff7b7bf4192e36a01fe77acf03e08a20d4ff429266e6a),
+H2865/17 allowed skips after one terminal Maven HTTP429 retry
+(15617210093,57d127d4f769ae529388faa6090d50ee2a99d68082eb22decdedacf885472019),
+Architecture24 (15609772312,57852646550aa9fcf64d9d96cd386cdd260d275bacdfa14d69874bdde1b9502a),
+Compose53 cold/restart/source/ACL/health/headers/zero automatic accounts and genuine
+Customer11+PG (15610967232,0448a806ccd1b36d6cc064f2078686e9a30f2e0e0e9f778b5ed358efd04b8ad0).
+Owned backend/web images labelledba2343e are healthy; genuine API/native/public28
+checks/5 stages, receipt reload browser1/1(retries0) with desktop/mobile inspected,
+and SELECT-only11 preserve original snapshoted519c15b6d53fc7707c4fc35f0b0d35/UNPAID.
+Expired original site grants were renewed only through native SYSTEM IAM; old
+session401/new history200 and original grant/receipt history retained.
+
+Historical26f fullPG retained1502/1503 PASS/one Network HTTPS assertion; Nam f83
+PG retained1505/1506/one same assertion. Three fresh focused JVMs atba and combined
+87/89 fullPG execute that exact case PASS; no claim that the original cause is
+fixed. Separate OPS03/e0fb fullPG fails the Network fixture that reuses its new
+two-Booking runtime; the original strict Acceptance200 remains required while
+its count/503 investigation proceeds on PR89. No failed artifact becomes PASS.
+Local full CI guards213 PASS/13 POSIX skips; diagnostic46/46 PASS, raw output stays
+private and only fixed enums/HTTP codes/allowlisted source lines can leave the
+classifier.
+
+Normal merge ofba was rejected by existing strict develop rules after actual
+develop advanced to925b967 via PR84. PR87 now normal-merges that actual revision
+(47be5bb); Backend/Web/contract trees remain identical toba, while Triet's mobile
+and two Compose lifecycle changes are preserved. Current-head required CI and
+legal merge/postmerge verification remain pending; prior green checks do not
+replace them. [Nam native consumer ACK](https://github.com/phamquoainam/logistics-capstone-project/pull/83#issuecomment-7346605502)
+proves its own Network and Personal Station cohort; genuine Business operator
+execution remains a separate external dependency. Existing Hoang M0 closure below
+is evidence reuse, not a claim that PR87/89 is already merged.
 
 <a id="m0-hoang-closure-20261202"></a>
 **Hoàng M0 integrated acceptance02/12 — actual develop0f99018:**

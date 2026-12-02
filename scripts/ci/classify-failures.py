@@ -69,13 +69,16 @@ def network_failure_location(suite, method, text):
     This locates a failed observation, without claiming its cause or changing
     the required test result. Network HTTPS includes a separate browser child.
     """
-    if suite != BIA_SUITE or method != 'networkGenuineHttpsRegistryLifecycle':
+    if suite != BIA_SUITE or method not in (
+            'networkGenuineHttpsRegistryLifecycle', 'networkRegistryMutationsAreVersionedAtomicAndReplaySafe'):
         return None
     allowed = {
         ('TariffPublisherPostgresCases', 'networkReaderTracksGenuinePublicationCutover'): 250,
         ('NetworkHttpsRuntime', 'run'): 250,
         ('NetworkHttpsRuntime', 'browser'): 250,
         ('NetworkHttpsRuntime', 'login'): 250,
+        ('NetworkRegistryPostgresCases', 'mutationsAreVersionedAtomicAndReplaySafe'): 300,
+        ('NetworkRegistryPostgresCases', 'genuineOpenBookingAndCustodyRejectNetworkChanges'): 300,
     }
     pattern = (r'at com\.elogistic\.backend\.identity\.internal\.infrastructure\.'
                r'([A-Za-z]+)\.([A-Za-z]+)\(([A-Za-z]+)\.java:([0-9]{1,3})\)')
@@ -98,6 +101,47 @@ _CUSTOMER_STATION_SOURCES = {
     'station staff scans all parcel labels and atomically accepts custody with visible Personal tracking':
         ('CUSTOMER_STATION', 'customer-entry.spec.ts'),
 }
+
+_OPERATIONS_SOURCES = {
+    'verified Operations Staff accepts both real Customer parcels at its assigned Station without changing UNPAID':
+        ('OPERATIONS', 'operations-entry.spec.ts'),
+}
+_NETWORK_SOURCES = {
+    'READ-only Admin can inspect scheduled history and has no Network write actions': ('NETWORK', 'network.spec.ts'),
+    'explicit writer creates Station and Hub, revises latest committed history, and creates directed link through genuine UI': ('NETWORK', 'network.spec.ts'),
+    'guest uses the existing public quotation page to inspect genuine published coverage and station hours': ('NETWORK', 'network.spec.ts'),
+}
+
+
+def operations_failure_locations(directory):
+    """Read only fixed failure enums and allowlisted owning source locations."""
+    result = {'cases': [], 'unavailable': 0}
+    allowed = frozenset(('JdbcOperationalStaffAdmission', 'JdbcIdentityGrantStore', 'JdbcIdentitySessionStore',
+                         'JdbcStationIntake', 'JdbcPilotHandling', 'OperationalStationHttp', 'JdbcPilotCoverage'))
+    try:
+        path = directory / 'operations-admission-safe.txt'
+        if not path.exists():
+            return result
+        if directory.is_symlink() or path.is_symlink() or not path.is_file():
+            raise ValueError('UNAVAILABLE')
+        with path.open('rb') as stream:
+            data = stream.read(65537)
+        if len(data) > 65536:
+            raise ValueError('UNAVAILABLE')
+        for line in data.decode('ascii').splitlines()[-32:]:
+            code, separator, frames = line.partition(' ')
+            if separator != ' ' or code not in ('SERVICE_UNAVAILABLE', 'OTHER'):
+                continue
+            locations = []
+            for frame in frames.split(',')[:16]:
+                match = re.fullmatch(r'com\.elogistic\.backend\.(?:identity|orders|dispatch|merchant|workflow)\.internal\.(?:infrastructure|application|web)\.([A-Za-z]+)(?:\$[0-9]+)?:([0-9]{1,4})', frame)
+                if match and match[1] in allowed and 0 < int(match[2]) <= 4096:
+                    locations.append({'source': match[1] + '.java', 'line': int(match[2])})
+            if locations:
+                result['cases'].append({'code': code, 'locations': locations})
+    except (OSError, ValueError, UnicodeError):
+        result['unavailable'] = 1
+    return result
 
 
 def _customer_station_line(errors):
@@ -176,7 +220,8 @@ def browser_failures(directory):
         result['unavailable'] = 1
         return result
     directories = sorted(set(directory.glob('admin-browser-*')) | set(directory.glob('admin-core-browser-*'))
-                         | set(directory.glob('customer-browser-*')))
+                         | set(directory.glob('customer-browser-*')) | set(directory.glob('operations-browser-*'))
+                         | set(directory.glob('network-https-*')))
     budget = 16 * 1024 * 1024
     def read(path, limit=512 * 1024):
         nonlocal budget
@@ -196,7 +241,8 @@ def browser_failures(directory):
             if not isinstance(report, dict) or not isinstance(report.get('cases'), list) or len(report['cases']) > 100:
                 raise ValueError('UNAVAILABLE')
             customer = child.name.startswith('customer-browser-')
-            sources = _CUSTOMER_STATION_SOURCES if customer else _BROWSER_SOURCES
+            sources = (_CUSTOMER_STATION_SOURCES if customer else _OPERATIONS_SOURCES if child.name.startswith('operations-browser-')
+                       else _NETWORK_SOURCES if child.name.startswith('network-https-') else _BROWSER_SOURCES)
             failed = [c for c in report['cases'] if isinstance(c, dict) and isinstance(c.get('name'), str) and c['name'] in sources and c.get('status') in ('failed', 'timedOut', 'interrupted')]
             if not failed:
                 continue
@@ -448,4 +494,5 @@ if __name__ == '__main__':
     print('SAFE_FAILURE_KINDS ' + json.dumps(classify(args.source, reports.REQUIRED), sort_keys=True))
     if args.browser_private is not None:
         print('SAFE_BROWSER_FAILURES ' + json.dumps(browser_failures(args.browser_private), sort_keys=True))
+        print('SAFE_OPERATIONS_FAILURES ' + json.dumps(operations_failure_locations(args.browser_private), sort_keys=True))
         print('SAFE_MAVEN_PROGRESS ' + json.dumps(maven_progress(args.browser_private, reports.REQUIRED), sort_keys=True))
