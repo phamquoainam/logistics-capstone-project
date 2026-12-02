@@ -18,8 +18,11 @@ and nested types. Its adapter must verify owner-issued authority and its actual
 bound physical transaction; current grants/session/version/lease are rechecked
 through completion. Cross-domain collaboration uses owning public ports/fixed
 owner predicates, with no private foreign SQL or internal-package import.
-Canonical carrier-site binding must come from its owning source; it is not a
-Merchant facility, role, route label or fabricated custody relationship.
+Canonical scope clarification `877298392e9df0b2c789f76bca93227ae6a3ba3e` binds
+FACILITY to the Merchant facility plus its owning Organization; null/unavailable
+facility cannot authorize a row. No Carrier Station scope is activated.
+Exact Personal/Business obligation namespaces stay distinct. Initial genuine
+UAT grants only the two exact accepted obligations, without wildcard/Org-wide scope.
 
 Identity owns authorization/provisioning and its security evidence. Nam owns
 read-only Charges list/detail/paging/reload and genuine Personal/Business
