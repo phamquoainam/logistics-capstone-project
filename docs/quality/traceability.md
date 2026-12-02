@@ -3637,3 +3637,26 @@ mutation. Historical browser/selector/private-read assertion failures remain at
 [Task Directory](../tasks/README.md#m0-hoang-network-20261202). Full enabled Compose,
 open-work guard acceptance, required CI/normal merge/postmerge and consumer ACK
 still remain; this is scoped producer evidence, not parent/M0 completion.
+
+
+Network open-work continuation: real Customer signup/OTP, Quote/Booking and scoped
+Operations SMTP/intake browser precede guard assertions; cohort69fa7da1 PASS1/1,
+genuine Ops browser1/1. Registry deactivation/capability/link changes deny while
+preserving actual immutable snapshots and UNPAID. Owned enabled portable Compose
+has READ/WRITE2 scoped PASS and corrected guest1 PASS after exact proxy security
+header deduplication; no weaker browser validation. SELECT-only PG confirms53
+migrations,9 registry receipts/audits and4 Coverage versions/receipts/audits, with
+runtime private privileges still denied. Bootstrap flags off after genuine invitation
+activation. Historical prerequisite/compiler/read-back/header/orchestration failures
+and remaining exact-source publication work stay at the single Task Directory.
+
+
+Corrected current HTTPS/Pricing/browser acceptance7129078990d04368a6d554372ae324e7
+PASS1/1, genuine browser3/3, source unchanged. Core/open-work487c83ef PASS includes
+exact-coordinate public producer denial before DB rounding. Manual read recovery
+remains bounded user actions with framework/mutation retries0. Owned current Compose
+restart SELECT-only checksum/count/ACL comparison and existing READ browser smoke
+PASS; no new records from verification. Full exact-head CI and legal integration
+remain pending; authoritative state only in Task Directory. Existing SYSTEM
+Business Admin producer contract for Nam's PR82 is SOURCE_AVAILABLE, not a Merchant
+DB-principal grant or a claim of three already-provisioned actors on Nam's target.

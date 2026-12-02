@@ -70,7 +70,7 @@ class IdentityGrantApplicationTests {
     @Test void workforceGenuineBrowserLifecycle()throws Exception{new WorkforceAdministrationPostgresCases(POSTGRES).genuineBrowserLifecycle();}
     @Test void workforceV52UpgradePreservesCourierEvidenceAndNarrowAcl()throws Exception{new WorkforceSiteScopePostgresCases(POSTGRES).v52UpgradePreservesCourierEvidenceAndNarrowAcl();}
     @Test void networkExplicitCurrentAuthorityIsPhysicalAndCommitBound()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).explicitCurrentNetworkAuthorityIsPhysicalAndCommitBound();}
-    @Test void networkRegistryMutationsAreVersionedAtomicAndReplaySafe()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).mutationsAreVersionedAtomicAndReplaySafe();}
+    @Test void networkRegistryMutationsAreVersionedAtomicAndReplaySafe()throws Exception{var cases=new NetworkRegistryPostgresCases(POSTGRES);cases.mutationsAreVersionedAtomicAndReplaySafe();cases.genuineOpenBookingAndCustodyRejectNetworkChanges();}
     @Test void networkGenuineHttpsRegistryLifecycle()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).genuineHttpsRegistryLifecycle();}
     @Test void courierNativeFreshUpgradeAndPurposeAcl()throws Exception{new CourierNativePostgresCases(POSTGRES).freshUpgradeAndPurposeAcl();}
     @Test void courierNativeRecoveryGenericPurposeAndRollback()throws Exception{new CourierNativePostgresCases(POSTGRES).recoveryGenericPurposeAndRollback();}

@@ -19,6 +19,8 @@ import java.security.interfaces.RSAPrivateKey;
 import java.util.*;
 import java.util.concurrent.*;
 import javax.sql.DataSource;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManagerFactory;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -186,6 +188,29 @@ final class S003CustomerBrowserRuntime {
             throw new AssertionError("STAFF_BROWSER_RUNTIME_FAILED_PHASE_"+phase);
         }finally{settings.clear();Files.deleteIfExists(directory.resolve("server.p12"));}
     }
+    /** Explicit prerequisite for Network acceptance; existing fixture-based Ops cohorts are unchanged. */
+    static void registerVerifiedOperationsCustomer(DataSource source)throws Exception{
+        Path root=Path.of("").toAbsolutePath().normalize().getParent().getParent(),web=root.resolve("app/frontend/web");
+        Path directory=Files.createTempDirectory(Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY"))),"network-customer-enrollment-");
+        Map<String,Object> settings=new HashMap<>();String password=randomKey();
+        try{
+            var cert=certificate(directory,password);int port=freeLoopbackPort();String origin="https://127.0.0.1:"+port;
+            var trust=KeyStore.getInstance(KeyStore.getDefaultType());trust.load(null,null);trust.setCertificateEntry("owned-network-customer",cert);
+            var manager=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());manager.init(trust);var tls=SSLContext.getInstance("TLS");tls.init(null,manager.getTrustManagers(),new SecureRandom());
+            try(var inbox=new CustomerSmtpTestInbox(1,false,false,250,null,120000)){
+                settings=properties(web,directory,password,origin,port,inbox.port());
+                try(var context=host(source,settings);var browser=new WorkforceHttpsRuntime.Client(origin,tls,true)){
+                    var csrf=browser.call("GET","/api/v1/customer-auth/csrf",null,null,false,Map.of());assertEquals(200,csrf.statusCode());String challenge=JSON.readTree(csrf.body()).get("challenge").asString();
+                    var registration=browser.call("POST","/api/v1/customer-auth/enrollments",Map.of("email","customer@example.invalid","password","synthetic-session-password","displayName","Owned Network Customer","consentVersion","S003-2026-10-27"),null,true,Map.of("X-CSRF-Token",challenge,"Idempotency-Key",UUID.randomUUID().toString()));assertEquals(202,registration.statusCode());String proofId=JSON.readTree(registration.body()).get("requestId").asString();
+                    long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(20);while(inbox.received().isEmpty()){assertTrue(System.nanoTime()<deadline,"NETWORK_CUSTOMER_GENUINE_SMTP_REQUIRED");Thread.sleep(50);}
+                    byte[] bytes=inbox.received().getFirst().clone();String proof;
+                    try{var mime=new jakarta.mail.internet.MimeMessage(jakarta.mail.Session.getInstance(new Properties()),new ByteArrayInputStream(bytes));assertEquals(1,mime.getAllRecipients().length);assertEquals("customer@example.invalid",mime.getAllRecipients()[0].toString());String content=CustomerSmtpTestInbox.plainText(mime);var otp=java.util.regex.Pattern.compile("(?m)^([0-9]{6})\\r?$").matcher(content);assertTrue(otp.find(),"NETWORK_CUSTOMER_OTP_REQUIRED");proof=otp.group(1);}finally{Arrays.fill(bytes,(byte)0);}
+                    var verified=browser.call("POST","/api/v1/customer-auth/verifications",Map.of("proofId",proofId,"proof",proof),null,true,Map.of("X-CSRF-Token",challenge,"Idempotency-Key",UUID.randomUUID().toString()));assertEquals(204,verified.statusCode());
+                }
+            }
+        }finally{settings.clear();Files.deleteIfExists(directory.resolve("server.p12"));}
+    }
+
     /** One real Ops invitation + Customer booking + site-bound intake; all targets owned by this fixture. */
     static void runOperations(DataSource source,DataSource operator,UUID site)throws Exception{
         Path root=Path.of("").toAbsolutePath().normalize().getParent().getParent(),web=root.resolve("app/frontend/web");

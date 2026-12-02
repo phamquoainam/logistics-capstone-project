@@ -434,3 +434,14 @@ return exact old/new published versions; unmapped dataset stays UNAVAILABLE, no
 Quote is created. Current HTTPS acceptance1/1 + genuine browser3/3 and owner read-only
 Coverage persistence PASS in private cohort13cd7fc8f0cd4ea0a87df49b163526ac. No broad
 new-dataset compatibility, production activation or full M0 acceptance is inferred.
+
+
+Final local producer check02/12: corrected HTTPS acceptance7129078990d04368a6d554372ae324e7
+PASS1/1 with genuine browser3/3 and real R28 publication cutover; core/open-work487c83ef
+PASS after exact coordinate validation at the public Java producer. Enabled owned
+portable Compose demonstrates actual invitation/activation, READ/WRITE/public flows,
+53 migrations and unchanged owner read-only checksum/receipt/audit/ACL comparison
+following restart. Nginx emits each fixed no-store/nosniff/no-referrer header once.
+Bootstrap/onboarding/delivery are disabled after activation. These remain LOCAL/TEST
+and feature-branch results pending exact-head CI, normal merge, postmerge and consumer
+handoff; no full M0 completion is inferred.

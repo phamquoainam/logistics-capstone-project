@@ -37,6 +37,13 @@ final class NetworkRegistryPostgresCases {
                 Instant start=Instant.now().plusSeconds(60);UUID key=UUID.randomUUID();var station=new CarrierNetworkCommands.SiteInput("SIM-DROP-A1","STATION",site("Station A1","SIM-A1","ACTIVE",start,true));
                 var created=authority.executeNetwork(request,c->registry.createSite(c,key,station,"Owned runtime registry station"));assertEquals(1,created.committedVersion());assertFalse(created.replayed());
                 assertTrue(authority.executeNetwork(request,c->registry.createSite(c,key,station,"Owned runtime registry station")).replayed());
+                // Reject out-of-range values before the DB numeric scale can round them onto a valid boundary.
+                for(var coordinates:List.of(new String[]{"90.0000001","0"},new String[]{"0","180.0000001"},new String[]{"-90.0000001","0"})){
+                    var base=station.configuration();var invalid=new CarrierNetworkCommands.SiteConfiguration(base.name(),base.locationText(),base.areaCode(),new java.math.BigDecimal(coordinates[0]),new java.math.BigDecimal(coordinates[1]),base.timezone(),base.operatingHours(),base.capabilities(),base.state(),base.effectiveFrom(),base.effectiveTo());
+                    assertEquals(CarrierNetworkCommands.Code.VALIDATION_FAILED,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.createSite(c,UUID.randomUUID(),new CarrierNetworkCommands.SiteInput("OUT-OF-RANGE","STATION",invalid),"Owned exact coordinate boundary denial"))).code());
+                }
+                assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.carrier_site WHERE code='OUT-OF-RANGE'",Integer.class));
+
                 assertEquals(CarrierNetworkCommands.Code.IDEMPOTENCY_CONFLICT,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.createSite(c,key,station,"Different canonical payload"))).code());
                 assertEquals(CarrierNetworkCommands.Code.STATE_CONFLICT,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.createSite(c,UUID.randomUUID(),station,"Owned duplicate code denied"))).code());
                 var inactive=site("Station A1","SIM-A1","INACTIVE",start.plusSeconds(30),true);
@@ -92,6 +99,47 @@ final class NetworkRegistryPostgresCases {
                 finally{db.ownerExecute("SET ROLE dispatch_network_writer;DROP TRIGGER reject_network_commit_test ON dispatch.network_command_audit;SET ROLE "+db.owner()+";DROP FUNCTION dispatch.reject_network_commit_test()");}
                 assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.carrier_site WHERE code='ROLLBACK-A2'",Integer.class));
                 assertEquals(CarrierNetworkCommands.Code.RESOURCE_NOT_FOUND,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.receipt(c,failedKey))).code());
+            }
+        }
+    }
+    /** Actual Customer Booking + SMTP-activated Operations intake, then guarded registry changes. */
+    void genuineOpenBookingAndCustodyRejectNetworkChanges()throws Exception{
+        UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
+        try(var fixture=new AdminOnboardingPostgresFixture(container,realm)){
+            var database=fixture.database();database.flyway("latest",realm).migrate();fixture.staffOperator();
+            var source=new DriverManagerDataSource(database.url(),database.runtime(),database.runtimePassword());var jdbc=new JdbcTemplate(source);
+            UUID actor=fixture.admin(Set.of(AdminReadContext.ENTRY,AdminReadContext.NETWORK,AdminReadContext.NETWORK_WRITE),password);
+            var policy=new AdminSessionPolicy(source,true,"TEST");var sessions=new IdentitySessions(new JdbcIdentitySessionStore(source,policy),new ProtectedSessionCredentials(),(operation,request,session,present)->{},Clock.systemUTC());
+            String username=jdbc.queryForObject("SELECT username FROM identity.user_account WHERE id=?",String.class,actor);
+            try(var login=sessions.loginIdentity(new IdentitySessionCommands.Login(username,password,UUID.randomUUID()))){
+                var access=login.access();UUID request=UUID.randomUUID();var claim=new CurrentSessionAdmission.Context(access.sessionId(),access.accountId(),access.authVersion(),access.issuedAt(),access.expiresAt());
+                CurrentSessionAdmission requests=(operation,id)->{if(operation!=CurrentSessionAdmission.Operation.CURRENT_SESSION||!request.equals(id))throw new IdentityCommandFailure(IdentityCommandFailure.Code.SESSION_INVALID);return claim;};
+                var authority=new JdbcAdminCommandAdmission(source,requests,policy,Clock.systemUTC(),true);var registry=new JdbcCarrierNetworkCommands(source,authority,true);
+                Instant starts=Instant.now().plusSeconds(4);UUID createKey=UUID.randomUUID();var config=new CarrierNetworkCommands.SiteInput("SIM-DROP-A1","STATION",site("Genuine intake Station","SIM-A1","ACTIVE",starts,true));
+                var station=authority.executeNetwork(request,c->registry.createSite(c,createKey,config,"Owned genuine intake prerequisite"));
+                var hub=authority.executeNetwork(request,c->registry.createSite(c,UUID.randomUUID(),new CarrierNetworkCommands.SiteInput("OPEN-WORK-HUB-B1","HUB",site("Genuine intake Hub","SIM-B1","ACTIVE",starts,false)),"Owned genuine intake Hub prerequisite"));
+                var input=new CarrierNetworkCommands.LinkInput(station.targetId(),hub.targetId(),"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",starts.plusSeconds(2),null);
+                var link=authority.executeNetwork(request,c->registry.createLink(c,UUID.randomUUID(),input,"Owned genuine intake link prerequisite"));
+                long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(15);while(Instant.now().isBefore(starts.plusSeconds(3))){assertTrue(System.nanoTime()<deadline,"OPEN_WORK_SITE_EFFECTIVE_DEADLINE");Thread.sleep(50);}
+                // Reuse the real existing Customer/Operations browser producer; no SQL-created Shipment, grant, scan or custody.
+                S003CustomerBrowserRuntime.registerVerifiedOperationsCustomer(source);
+                S003CustomerBrowserRuntime.runOperations(source,fixture.operationsTestOperator(),station.targetId());
+                assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_shipment WHERE booking_state='CONFIRMED'",Integer.class));
+                assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE station_code='SIM-DROP-A1'",Integer.class));
+                assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'",Integer.class));
+                var before=new LinkedHashMap<String,String>();
+                for(String table:List.of("pricing.pilot_quote","orders.pilot_shipment","orders.pilot_parcel","dispatch.pilot_custody","finance.pilot_shipping_obligation"))before.put(table,jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM "+table+" t",String.class));
+                UUID deniedKey=UUID.randomUUID();Instant revisionAt=Instant.now().plusSeconds(60);
+                assertEquals(CarrierNetworkCommands.Code.RESOURCE_IN_USE,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.reviseSite(c,deniedKey,station.targetId(),1,site("Genuine intake Station","SIM-A1","INACTIVE",revisionAt,true),"Owned open-work deactivation denied"))).code());
+                assertEquals(CarrierNetworkCommands.Code.RESOURCE_IN_USE,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.reviseSite(c,UUID.randomUUID(),station.targetId(),1,site("Genuine intake Station","SIM-A1","ACTIVE",revisionAt,false),"Owned open-work capability removal denied"))).code());
+                var nextLink=new CarrierNetworkCommands.LinkInput(station.targetId(),hub.targetId(),"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",revisionAt,null);
+                assertEquals(CarrierNetworkCommands.Code.RESOURCE_IN_USE,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.reviseLink(c,UUID.randomUUID(),link.targetId(),1,nextLink,"Owned open-work link revision denied"))).code());
+                assertEquals(CarrierNetworkCommands.Code.RESOURCE_NOT_FOUND,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.receipt(c,deniedKey))).code());
+                assertTrue(authority.executeNetwork(request,c->registry.createSite(c,createKey,config,"Owned genuine intake prerequisite")).replayed());
+                assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM dispatch.carrier_site_version WHERE site_id=?",Integer.class,station.targetId()));
+                assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM dispatch.carrier_site_link WHERE link_id=?",Integer.class,link.targetId()));
+                for(var entry:before.entrySet())assertEquals(entry.getValue(),jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM "+entry.getKey()+" t",String.class));
+                java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")).resolve("network-open-work-safe.txt"),"PASS genuine Customer Booking/Operations SMTP/intake; two custody Parcels; site/capability/link changes denied; original receipts and immutable snapshots preserved; UNPAID unchanged\n");
             }
         }
     }

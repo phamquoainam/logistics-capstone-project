@@ -438,6 +438,83 @@ enforced read-only connection, without changing production grants. Full required
 genuine open-work denial, enabled Compose, normal merge/postmerge and consumer ACK
 remain; no full OPS-01/M0 DONE. Current source/README synchronization is feature-only.
 
+Genuine open-work cohort1/1 PASS (`69fa7da180094705a510bc58dada6049`, source
+snapshot08452d6958244ebe1f92e321576918848ce7cc226ba6144d1f7e9f07d7284fd1,
+unchanged), with real Customer enrollment/SMTP OTP verification, Customer Quote/
+Booking and SMTP-activated site-assigned Operations browser1/1. Two genuine Parcel
+custody facts exist before attempted Station deactivation, capability removal and
+link revision; all RESOURCE_IN_USE, no committed denied receipt, original-key replay
+still works and Quote/Shipment/Parcel/Custody/UNPAID snapshots stay identical.
+Earlier attempts are retained:6c21e961fc344b80be046f4d4ef9a01d failed because the
+reused Ops harness assumed a pre-existing Customer fixture. The new explicit HTTPS
+registration/OTP prerequisite supplies a genuine account without changing old
+fixture cohorts.361a3f070686467a835d97635a43f69c failed test compilation0 cases due
+missing SSL imports; a3859f9b13264becadb3f1833d91b1aa had genuine Ops browser1/1
+PASS then read-back ERROR at test-only state column; corrected to actual booking_state.
+
+Owned portable Compose `argopost-hoang-network-5abbd1d412b4` builds actual artifact,
+starts PG18.6/backend/web/mail/scanner healthy and applies53 scripts without failed
+migration. Default source flags remain off; isolated override enables Network and
+Coverage. Existing canonical offline Realm/Admin producers, actual loopback SMTP
+and HTTPS forms verify Root, READ Admin and explicit WRITE Admin; activation creates
+no session. Root bootstrap/onboarding/delivery flags are disabled again before
+business acceptance. API creates/version registry and publishes coverage. Actual
+existing browser READ and WRITE cases2 PASS; guest initially FAIL because Nginx
+added duplicate nosniff/no-referrer headers to the backend's exact public contract.
+Proxy now hides the upstream duplicates and emits the same fixed protective values;
+guest-only genuine retry1/1 PASS, including credential-free public GET and mobile.
+An intermediate anchored grep selected0 tests; this is not runtime evidence.
+
+SELECT-only owner read-back PASS:53 successful migrations,9 registry receipts/
+audits,5 sites/7 site versions/2 links,4 Coverage versions/2 publications/4 receipts/
+audits. Runtime private-table DML/SELECT and private-role membership remain denied;
+no Quote, Booking, Custody or obligation is fabricated in this configuration-only
+Compose cohort. Repeat migrate validates53 and reports no migration necessary.
+An attempted parallel Docker restart hit a dependent namespace ordering error;
+backend became healthy, then starting Mail/Scanner in dependency order recovered
+all five healthy services without data/volume reset or application policy changes.
+Restart/read-back and exact-source producer boundary follow-up remain pending until
+current checks complete. Full CI, normal merge/postmerge and consumer handoff are
+still required; local evidence does not close full OPS-01/M0.
+
+Post-restart SELECT-only comparison PASS: every recorded checksum/count/ACL field
+is identical before and after migration rerun/restart. Current rebuilt backend/web
+are healthy with bootstrap/onboarding/delivery off; existing READ browser smoke1/1
+PASS without new registry/coverage writes. Exact coordinate producer follow-up
+rejects values just outside90/180 before fixed-scale DB rounding; no migration
+or runtime privilege changed. Core/open-work case PASS in consolidated487c83ef;
+its separate HTTPS case failed a transient history read503, retaining trace at
+JdbcAdminAdmission:47. Explicit existing user read recovery is now exercised at
+history and restored context as well as Coverage, with bounded manual clicks and
+zero mutation/framework retries.
+
+Retained writer harness follow-ups:33d932da had READ+guest2 PASS and a malformed
+native datetime-local value when seconds were00. A separate Edge probe reproduced
+that T17:07:00 normalizes to T17:07 and Playwright rejects the former; canonical
+format helper corrected without changing product time/validation.035fead7 had
+READ+guest2 PASS but context503 after a genuine refresh/me200 on reload; the test
+now uses the already-present manual current-permission recovery while still
+requiring both real reload/persistence assertions. Current full HTTPS result is
+pending the ongoing unchanged-source check. No failure history is removed.
+
+Corrected current HTTPS/Pricing acceptance1/1 PASS (`7129078990d04368a6d554372ae324e7`,
+source snapshoteab114f969cc33d9f2d52117722f6df902781a90f4f6b0bbc1dbc9d5c7ddb5cb,
+unchanged), genuine browser3/3. Combined prior487c83ef core/open-work PASS remains
+compatible with current backend coordinate guard; only the later test UI recovery
+steps changed. Both actual reloads, immutable site/link/Coverage read-back and exact
+R28 effective-time cutover are retained. Web release typecheck/lint,405 changed-doc
+local-link targets and diff checks PASS. OPS-01 moves TESTING on feature branch;
+full exact-head CI/normal merge/postmerge/consumer handoff remain SYNC_PENDING.
+
+New Nam M1 Merchant dependency is answered with the existing integrated SYSTEM
+producer at [PR82 handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/82#issuecomment-7340703330).
+Three separate native Admin actors use explicit ENTRY+MERCHANT_READ, with Merchant
+V42 policy scopes/leases kept in their owning module. SOURCE_AVAILABLE does not
+claim on-target actor IDs or authorize a new Merchant operator DB principal.
+
+
+
+
 
 <a id="m1"></a>
 ### M1 — Booking & Station Acceptance (P0)
@@ -649,7 +726,7 @@ M1–M4 gần đúng S1–S4 cũ; M5 liên quan S5–S7; M6 hỗ trợ S8. [TASK
 | <a id="dev-01"></a> **DEV-01** | Môi trường chạy chung, dữ liệu demo và CI nền tảng | M0 | P0 | TB / 3 | — | `[ ] TESTING` | [DEV-01.md](02-hoang/DEV-01.md) | Historical 0d98278 logout FAIL và PR72 follow-up giữ tại [checkpoint](#m0-hoang-dev01-20261201). Current d09ed73 có full CI PG1477/H2845/Architecture23 và Compose cold/restart healthy, [evidence](#m0-hoang-workforce-20261202); DEV-01.a giữ DONE theo increment hiện có. Full ba máy/consumer/Mobile của parent chưa đủ DoD. [Source/legacy mapping](TASK-MAPPING.md). |
 | <a id="iam-01"></a> **IAM-01** | Identity, RBAC và resource scope dùng chung | M0 | P0 | Khó / 5 | DEV-01.a | `[ ] IN_PROGRESS` | [IAM-01.md](02-hoang/IAM-01.md) | Courier/native PR78/9d9c1f8 và Staff/site PR79/d09ed73 đã integrated với scoped genuine evidence, [checkpoint](#m0-hoang-workforce-20261202). Reuse Customer/SUPPORT/OPS + logout PR72; full resource matrix/native consumer, shared M0 và M1 context chưa đủ DoD. [Source/legacy mapping](TASK-MAPPING.md). |
 | <a id="iam-02"></a> **IAM-02** | Staff provisioning, Internal Shell và phân quyền địa điểm | M0 | P0 | Khó / 5 | IAM-01.a | `[ ] IN_PROGRESS` | [IAM-02.md](02-hoang/IAM-02.md) | R28 PR76/a63c595 và runtime Staff/site PR79/d09ed73 đã normal-merge. Backend producer READY với full CI PG1477/H2845/Architecture23 và exact-develop3/3 PASS; [checkpoint/handoff](#m0-hoang-workforce-20261202). Consumer ACK, full Staff/portal/runtime acceptance và shared M0 còn mở; không suy ra parent DONE. [Source/legacy mapping](TASK-MAPPING.md). |
-| <a id="ops-01"></a> **OPS-01** | Quản lý Station, Hub, vùng phục vụ và tuyến | M0 | P0 | TB / 3 | IAM-01.a | `[ ] IN_PROGRESS` | [OPS-01.md](02-hoang/OPS-01.md) | Accepted M0-v1 LOCAL/TEST/ADR0026; Unmerged V56 trên feature/ops-01-network-runtime, [checkpoint](#m0-hoang-network-20261202). Reuse PR71 READ+5 UI PASS; core27/27 và V53+V54 integration34/34 PASS. HTTP/UI/coverage, full required publication và M0 acceptance còn thiếu; explicit WRITE không suy từ READ. [Source/legacy mapping](TASK-MAPPING.md). Latest [migration coordination](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7336737577) releases unpublished54 and moves Network to56 after Pricing55; earlier54 evidence stays historical. |
+| <a id="ops-01"></a> **OPS-01** | Quản lý Station, Hub, vùng phục vụ và tuyến | M0 | P0 | TB / 3 | IAM-01.a | `[ ] TESTING` | [OPS-01.md](02-hoang/OPS-01.md) | Accepted M0-v1 LOCAL/TEST/ADR0026; Network V56 sau integrated Pricing V55 trên feature/ops-01-network-runtime, [checkpoint](#m0-hoang-network-20261202). Registry/Coverage HTTP/UI/public, real Pricing cutover và genuine Booking/Operations intake open-work denial đã có scoped PASS; runtime WRITE explicit, sáu READ giữ nguyên. Enabled owned Compose acceptance và exact-head CI/normal merge/postmerge đang hoàn tất; không suy ra full M0/consumer DONE. [mapping](TASK-MAPPING.md). |
 | <a id="ops-02"></a> **OPS-02** | Custody Engine và lịch sử bàn giao kiện | M0 | P0 | Khó / 5 | IAM-01.a, OPS-01 | `[ ] TODO` | [OPS-02.md](02-hoang/OPS-02.md) | Reuse/gap: Có Station custody/exact-set guards; custody Transfer/Hub/Courier/Return chưa được chứng minh đầy đủ. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
 | <a id="ops-03"></a> **OPS-03** | Station Intake cho Personal và Business Drop-off | M1 | P0 | Khó / 5 | CUS-03, CUS-04.a, OPS-02.a | `[ ] TESTING` | [OPS-03.md](02-hoang/OPS-03.md) | Reuse/gap: Reuse S1 Personal/Business Drop-off đã có HTTPS/PG18 evidence; còn đối chiếu toàn bộ DoD mới và runtime Compose tương ứng. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
 | <a id="ops-04"></a> **OPS-04** | Station Inventory và current location | M2 | P0 | TB / 3 | OPS-03 | `[ ] TODO` | [OPS-04.md](02-hoang/OPS-04.md) | Reuse/gap: Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
