@@ -178,8 +178,13 @@ ERROR ở worker fixture dùng moving clock với các bước virtual+6/+8s; gi
 đổi fixture sang fixed clock và xác nhận cancellation từ chối lease vẫn còn hạn.
 Final affected3/3 PASS, source unchanged (`2b9c7bd5d480466f809d4b023b6376dd`),
 gồm native HTTPS/recovery/sites và JSON duplicate/trailing-root rejection. Không
-đổi ERROR cũ thành full-suite PASS. Inventory11 tests PASS/1 POSIX-only skip;
+đổi ERROR cũ thành full-suite PASS. Inventory10 PASS/1 POSIX-only skip;
 OpenAPI recommended-strict lint PASS. Required CI/normal merge/postmerge còn chờ.
+Source đã publish [PR78](https://github.com/phamquoainam/logistics-capstone-project/pull/78),
+handoff cho Triết ở [comment7332395702](https://github.com/phamquoainam/logistics-capstone-project/pull/68#issuecomment-7332395702).
+CI đầu fe73492 phát hiện subtotal fixture33 chưa trừ cohort6 Courier mới;
+giữ nguyên subtotal33 và mọi case cũ, bổ sung kiểm6 case distinct và phép trừ cohort.
+Hai source-inventory regressions PASS; required full CI source mới còn chờ.
 Runtime Staff invitation/state/site-grant UI và positive Courier site-grant matrix
 thuộc increment Workforce tiếp theo; chưa claim emulator/secure-storage hoặc full M0.
 
