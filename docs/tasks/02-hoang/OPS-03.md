@@ -172,16 +172,16 @@ Các dòng N là điểm kiểm tra hành vi, cần triển khai test riêng the
 
 Áp dụng checklist chung [WORKFLOW](../WORKFLOW.md#definition-of-done), cộng điều kiện riêng:
 
-- [ ] Cả Personal/Business được nhận đúng scope.
-- [ ] Thiếu/sai kiện không accept.
-- [ ] Duplicate/replay không sinh receipt/event trùng.
-- [ ] Receipt và holder Station đúng cho 2 kiện, event theo contract; nghĩa vụ phí không tự PAID, timeline có mốc tiếp nhận.
-- [ ] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
-- [ ] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#ops-03).
+- [x] Cả Personal/Business được nhận đúng scope.
+- [x] Thiếu/sai kiện không accept.
+- [x] Duplicate/replay không sinh receipt/event trùng.
+- [x] Receipt và holder Station đúng cho 2 kiện, event theo contract; nghĩa vụ phí không tự PAID, timeline có mốc tiếp nhận.
+- [x] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
+- [x] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#ops-03).
 
 ## 11. Evidence — một record trong PR
 
-Ghi revision, URL/menu/role (không credential), Compose readiness, screenshot/recording nếu có UI, case ID + actual result, API status/request ID, PostgreSQL SELECT/result đã che PII, automated test/CI link và integrated smoke. Mặc định **chưa thực hiện**. Không thêm status register riêng.
+Record hiện hành: [Personal/Business Station intake và own-history closure03/12](../README.md#m1-hoang-business-intake-20261203), kế thừa source/CI/normal merge/owned postmerge374 và genuine Nam Business continuation trên cùng source. Không suy thành full M1 hoặc các transition Custody ở milestone sau.
 
 ## 12. Common gotchas
 

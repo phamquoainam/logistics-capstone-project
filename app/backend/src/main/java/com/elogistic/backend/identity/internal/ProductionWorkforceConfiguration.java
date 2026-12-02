@@ -39,8 +39,11 @@ public class ProductionWorkforceConfiguration {
             if(jdbc.queryForObject("SELECT identity.workforce_realm(?)",UUID.class,current)==null)throw new IllegalStateException();
             verifiers=ProductionCustomerConfiguration.ring(environment.getRequiredProperty("customer.security.proof-verifier-keys"));encryptors=ProductionCustomerConfiguration.ring(environment.getRequiredProperty("customer.security.delivery-encryption-keys"));
             var protection=new InvitationProtection(verifiers,environment.getRequiredProperty("customer.security.current-proof-key"),encryptors,environment.getRequiredProperty("customer.security.current-encryption-key"));
-            var authority=new JdbcStaffAdministration(source,requests,clock,current,requests::currentRequestId);var commands=new JdbcWorkforceCommands(source,authority,protection);var queries=new JdbcWorkforceQueries(source,authority);
-            return new Services(authority,commands,queries,new ProductionWorkforceHttp(authority,commands,queries,limiter));
+            var authority=new JdbcStaffAdministration(source,requests,clock,current,requests::currentRequestId);
+            java.util.function.BooleanSupplier financeEnabled=()->ProductionFinanceChargesConfiguration.enabled(environment);
+            var commands=new JdbcWorkforceCommands(source,authority,protection,financeEnabled);var queries=new JdbcWorkforceQueries(source,authority);
+            var finance=new ProductionFinanceCapabilitiesHttp(authority,new JdbcFinanceChargeCapabilities(source,authority),financeEnabled);
+            return new Services(authority,commands,queries,new ProductionWorkforceHttp(authority,commands,queries,limiter,finance));
         }catch(RuntimeException invalid){throw new IllegalStateException("WORKFORCE_RUNTIME_CONFIGURATION_INVALID");}
         finally{verifiers.values().forEach(k->Arrays.fill(k,(byte)0));encryptors.values().forEach(k->Arrays.fill(k,(byte)0));}
     }
