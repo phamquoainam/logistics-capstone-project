@@ -259,6 +259,14 @@ provenance}`; configuration is SiteRevisionInput without reason. Link item
 `{id,version,configuration}`; configuration is LinkInput without reason. Link GET
 returns the latest committed item plus strong ETag. No private Staff/proof data.
 
+Implemented registry wire schemas: [Carrier Network OpenAPI](../openapi/carrier-network.yaml).
+The existing Admin READ context projects only the six original READ codes; its
+permission-version binding still covers every current grant, including explicit
+WRITE. The private SYSTEM session recognizes WRITE separately and never infers
+it from those READ projections. Pending non-secret Network commands remain in
+session memory by actor across SPA navigation/relogin, with explicit receipt
+lookup or same-key retry. No browser storage, bearer exposure or automatic retry.
+
 Pricing read handoff is `pricing.api.NetworkTariffAvailability.current(Request)`:
 server-validated dataset/service/fromArea/toArea and server asOf; result state
 AVAILABLE (requires genuine published compatible tariffVersion), NOT_PUBLISHED or
@@ -326,7 +334,7 @@ Network implementation binding uses `CarrierNetworkCommands` with genuine
 the consumer's exact physical resource. Six READ codes stay unchanged; the explicit
 WRITE code is recognized separately. Registry owner functions preserve V45 offline
 evidence and accept runtime facts only with matching same-transaction receipts/
-audit, current actor/session/Realm and deferred complete-fact checks. Forward V54
+audit, current actor/session/Realm and deferred complete-fact checks. Forward V56
 preserves the separately integrated V53 Workforce assignment proof branch.
 Orders owns `network_site_has_open_booking`; Dispatch custody owns its read/lock
 predicate. Registry calls these fixed owner ports under its lock, with no private
@@ -362,3 +370,9 @@ Owner01/12/2026: **“Chốt M0-v1 LOCAL/TEST, triển khai tiếp”**. Bốn q
 đã được chấp nhận cho LOCAL/TEST source/test. Triển khai từng task/branch và ghi
 evidence thật tại README/PR; không yêu cầu chốt lại cùng quyết định.
 Không cần L1/L2/L3/G7 hoặc ba chữ ký hành chính đã được Lean loại bỏ.
+
+Migration ordering update02/12: Pricing PR77 candidate005cedd moved unpublished V51
+to V55 after integrated V53. Hoang releases unused V54 and renames its unmerged
+Network candidate to V56, allowing Pricing to integrate first with out-of-order=false.
+No integrated V1–V53 or Nam V55 bytes change; prior V54 candidate evidence remains
+historical. The new filename and fresh/upgrade inventory require affected checks.

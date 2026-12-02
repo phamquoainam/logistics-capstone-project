@@ -3559,3 +3559,27 @@ full migration/regression CI and publication/integrated acceptance remain pendin
 [Public OpenAPI](../../contracts/openapi/public-shipping-estimates.yaml) binds two exact anonymous HTTPS operations to the existing simulation tariff/coverage: GET catalog and POST non-consumable estimate. Current tariff parcel ceiling retained in backend and UI; no client money/owner/Org/contract/quote inputs, no private Merchant/Ops SQL, no new Quote/Shipment/obligation, migration or Identity issuer. Existing authenticated owner-bound Booking and Walk-in remain separate. Composition owns the enforced read-only PG transaction outside HTTP; original architecture rules/assertions/timeouts/retry0 preserved.
 
 Evidence: Architecture23/23, fresh PG18 public4/4 (`2b780e0661a290404548c0cc14099b5217fd6665de93979cc4344ff23bcd9aac`, source unchanged), UI fixtures4/4 (not full-stack), strict Redocly0/0/0 + Ajv actual wire5 checks, real Compose browser12/12 desktop/mobile and PG counts unchanged. Local screenshots reviewed after checkbox/timer corrections; no CI browser artifact upload. Existing browser smoke keeps every prior Customer/Business-contact/CUS-01/security assertion and adds public coverage. Finite report inventory now requires5 snapshot unit tests and6 new PG cases across the two Pricing change-sets; every pre-existing identity/negative/skip identity remains. Local149 report+72 other guard checks PASS; required CI/legal merge/postmerge acceptance pending. Task status only [Task Directory](../tasks/README.md#m0-nam-20261201); R28 publication remains a genuine producer/integration dependency, not a reviewer approval loop.
+
+
+## M0 Network HTTP/UI — registry checkpoint02/12
+
+[Network wire contract](../../contracts/openapi/carrier-network.yaml) maps current
+SYSTEM ENTRY+NETWORK_READ+explicit NETWORK_WRITE to immutable registry commands,
+strong versions and own actor/Realm receipts. READ history exposes committed future
+configurations while original current-effective site semantics stay unchanged.
+The private existing SYSTEM transport retains unknown commands by actor in memory,
+never bearer/browser storage or automatic retries. Six READ projections stay intact.
+
+HTTP/history28/28 + trailing JSON1/1 PASS; genuine browser2/2 within owned PG18/TLS
+case PASS (`09d1d9f3b5ac4eaeabd9896dad5529f4`, source unchanged), persisted site/link
+read-back,1440/1024 visual review. Web331 unit +6 presentation cases PASS, strict
+OpenAPI/lint/typecheck/build PASS; historical failures and their bounded corrections
+remain at the Task Directory. V54 candidate is renamed byte-for-byte to V56 after
+Nam's V55 reservation; only stale V54 build output was removed after duplicate
+function failure. Corrected V56 cohort36/36 PASS
+(`d3116b1c0c3a4eea88cc0831cd1d6b34`, source unchanged), including current-source
+browser2/2, fresh/upgrade/checksums/owners and Staff/native/architecture regression.
+Local CI guards221 tests PASS/11 existing Windows skips. No integrated migration,
+Nam Pricing implementation, lock guard or old checksum was changed. Merchant
+coverage/public, actual open-work guards, full CI/enabled Compose/normal merge and
+postmerge remain required; no full OPS-01/M0 result is inferred.
