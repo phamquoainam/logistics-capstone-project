@@ -1,12 +1,52 @@
-import { render } from '@testing-library/react-native';
-import App from '../App';
+import { render, waitFor } from '@testing-library/react-native';
+import React from 'react';
 
-test('native starter renders its instruction after mount and remount', async () => {
-  const instruction = 'Open up App.tsx to start working on your app!';
-  const first = await render(<App />);
-  expect(first.getByText(instruction)).toBeOnTheScreen();
+import App from '../App';
+import type { CourierNativeApiClient } from '../src/platform/api/courierNativeApi';
+import type { CourierRefreshTokenStore } from '../src/platform/secure-storage/courierTokenStorage';
+
+function createEmptyStore(): CourierRefreshTokenStore {
+  return {
+    getRefreshToken: async () => null,
+    setRefreshToken: async () => {},
+    clearRefreshToken: async () => {},
+  };
+}
+
+function createNoopApi(): CourierNativeApiClient {
+  return {
+    activate: async () => {},
+    login: async () => {
+      throw new Error('not called');
+    },
+    refresh: async () => {
+      throw new Error('not called');
+    },
+    logout: async () => {},
+    getMe: async () => {
+      throw new Error('not called');
+    },
+    requestRecovery: async () => {},
+    confirmRecovery: async () => {},
+    getSites: async () => ({ items: [] }),
+  };
+}
+
+test('courier app renders Login screen after mount and remount when unauthenticated', async () => {
+  const first = await render(
+    <App api={createNoopApi()} tokenStore={createEmptyStore()} />,
+  );
+  await waitFor(() => {
+    expect(first.getByText('ArgoPost Courier')).toBeOnTheScreen();
+    expect(first.getByTestId('courier-primary-submit')).toBeOnTheScreen();
+  });
   expect(first.queryByText(/uncaught|fatal|exception/i)).toBeNull();
   await first.unmount();
-  const restarted = await render(<App />);
-  expect(restarted.getAllByText(instruction)).toHaveLength(1);
+
+  const restarted = await render(
+    <App api={createNoopApi()} tokenStore={createEmptyStore()} />,
+  );
+  await waitFor(() => {
+    expect(restarted.getAllByText('ArgoPost Courier')).toHaveLength(1);
+  });
 });
