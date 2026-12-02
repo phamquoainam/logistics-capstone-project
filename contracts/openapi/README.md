@@ -60,3 +60,15 @@ See [C-01 evidence](../../docs/implementation/d1-07-c01-contract-evidence.md),
 [slice design](../../specs/001-platform-foundation/slices/demo-contract-client/design.md)
 and [tooling](../../packages/api-client/README.md). C-01 final technical review
 accepted this bounded demo schema source; SDK output is derived from it.
+
+## Finance Charges — bounded LOCAL/TEST consumer
+
+[finance-charges.yaml](finance-charges.yaml) records the two actual GET-only
+Finance owner operations in FIN-01.b, separately from the Demo-001 SDK contract.
+It documents current native FINANCE admission, scope before paging, actual stored
+Resource/physical transaction checks, immutable Booking fee read-back and minimal
+no-store responses. [Accepted scope and source binding](../../specs/018-billing-ledger-fees-invoices/design.md#m1-finance-charges-consumer-api).
+Identity owns auth, invitation, session and provisioning contracts; this file
+does not define another issuer or enable the unfinished producer. No payment,
+ledger, COD or Production behavior is implied. Strict Redocly validation and
+source/schema field checks are component evidence, not genuine runtime acceptance.
