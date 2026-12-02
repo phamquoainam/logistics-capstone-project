@@ -162,17 +162,20 @@ Các dòng N là điểm kiểm tra hành vi, cần triển khai test riêng the
 
 Áp dụng checklist chung [WORKFLOW](../WORKFLOW.md#definition-of-done), cộng điều kiện riêng:
 
-- [ ] Self-approval bị chặn.
-- [ ] Lỗi tạo membership rollback activation.
-- [ ] Pending/rejected/inactive không book.
-- [ ] ACTIVE chưa có shipping grant vẫn bị chặn.
-- [ ] Một Organization và Owner đúng applicant, quyết định có lịch sử; grant/price riêng, lỗi rollback không active dở.
-- [ ] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
-- [ ] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#mer-02).
+- [x] Self-approval bị chặn.
+- [x] Lỗi tạo membership rollback activation.
+- [x] Pending/rejected/inactive không book.
+- [x] ACTIVE chưa có shipping grant vẫn bị chặn.
+- [x] Một Organization và Owner đúng applicant, quyết định có lịch sử; grant/price riêng, lỗi rollback không active dở.
+- [x] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
+- [x] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#mer-02).
 
 ## 11. Evidence — một record trong PR
 
 Ghi revision, URL/menu/role (không credential), Compose readiness, screenshot/recording nếu có UI, case ID + actual result, API status/request ID, PostgreSQL SELECT/result đã che PII, automated test/CI link và integrated smoke. Mặc định **chưa thực hiện**. Không thêm status register riêng.
+
+
+Actual M1 acceptance03/12: existing product source `374c0c66f22094f646958e6027481da340780fd9` (tested8f tree-identical, all required CI PASS) now has genuine Personal and Business same-cohort UI/API/PG proof. Approved Business operator decision `NAM-M1-LOCAL-BUSINESS-FINANCE-20261203`, exact7 OWNER grants/one standard contract, manual two-Parcel Draft/Quote/Booking/replay/PDF/Code128/Station physical acceptance/receipt/custody/AT_STATION/reload/privacy PASS; UNPAID preserved. Booking initially had no custody; later authorized intake is retained as a separate genuine lifecycle event. Named expiry/revocation/race/rollback PG cases reused on identical product source. [Evidence and preserved partial-helper history](https://github.com/phamquoainam/logistics-capstone-project/pull/76#issuecomment-7353407914). Only metadata publication/CI remains pending on this task branch; no full Spec/Finance/M1 acceptance is inferred.
 
 ## 12. Common gotchas
 

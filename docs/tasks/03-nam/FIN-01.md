@@ -39,6 +39,9 @@ Postmerge FIN-01.a closure01/12 on actual develop `fafae52`: rebuilt healthy Com
 
 FIN-01.a is Backend/consumer-only: new Charges UI is N/A here and remains FIN-01.b/M1; this does not waive API/DB/runtime/security or CI. No payment receipt, collection, PAID revenue, full ledger/Finance parent or M0 completion is claimed. Source required CI/normal merge/postmerge verification for .a is complete and tracked at the single [Task Directory](../README.md#fin-01); do not rebuild already functioning obligations.
 
+03/12 Owner explicitly approved the bounded LOCAL/TEST FINANCE Staff purpose and FINANCE_CHARGES_READ, exact organization/site/resource/current-version/lease/revocation and same-transaction public owner callback. [Canonical scope](../../../specs/018-billing-ledger-fees-invoices/design.md#m1-finance-charges-admission-20261203), decision `NAM-M1-LOCAL-BUSINESS-FINANCE-20261203`; [Identity implementation handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/76#issuecomment-7353407914). The previous approval blocker is resolved. Hoang supplies the genuine Identity public port/provisioning/negative evidence; Nam owns Charges consumer/runtime integration. Producer implementation is still pending, so FIN-01.b/full M1 is not DONE. No approval repeat or administrative reviewer gate is required inside the accepted bounds.
+
+
 Đầu ra phải đúng business rules và được consumer tích hợp tại mốc phù hợp; nếu task là consumer, nguồn upstream thật là prerequisite nghiệm thu.
 
 Chỉ chặn công việc cần dependency thật. Xem [bảng handoff theo increment](../CONTRACTS.md). Không biến increment thành thủ tục approval mới.
