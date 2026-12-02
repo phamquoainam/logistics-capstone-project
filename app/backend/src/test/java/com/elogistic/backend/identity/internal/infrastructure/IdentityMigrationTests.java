@@ -38,19 +38,20 @@ class IdentityMigrationTests {
     private String intakeGuardAcl(Database db)throws Exception{
         try(var c=db.runtimeConnection();var q=c.createStatement();var r=q.executeQuery("SELECT string_agg(p.oid::text||':'||p.proowner::text||':'||p.prosecdef::text||':'||COALESCE(p.proacl::text,''),'|' ORDER BY p.oid) FROM pg_proc p WHERE p.oid IN ('dispatch.require_complete_pilot_custody()'::regprocedure,'orders.require_complete_pilot_tracking()'::regprocedure)")){assertTrue(r.next());return r.getString(1);}
     }
+    // Keep the required test identity; prove actual integrated V52 -> forward Pricing V55.
     @Test void tariffV51FreshAndUpgradePreservePublishedQuotesAndChecksums()throws Exception {
         Database fresh=PostgresTestcontainersSupport.database(POSTGRES);
         assertEquals(51,fresh.flyway("latest").migrate().migrationsExecuted);
         fresh.flyway("latest").validate();assertEquals(0,fresh.flyway("latest").migrate().migrationsExecuted);
         // Populated storage fixture proves upgrade preservation, not genuine R28 publication.
-        Database db=populatedV26Booking();assertEquals(23,db.flyway("50").migrate().migrationsExecuted);
-        var checksums=Arrays.stream(db.flyway("50").info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
+        Database db=populatedV26Booking();assertEquals(24,db.flyway("52").migrate().migrationsExecuted);
+        var checksums=Arrays.stream(db.flyway("52").info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
         Map<String,List<String>> before=new LinkedHashMap<>();
         for(String table:List.of("pricing.pilot_quote","orders.pilot_shipment","orders.pilot_parcel","(SELECT operation_key AS id,* FROM orders.pilot_booking_receipt)","finance.pilot_shipping_obligation"))before.put(table,snapshot(db,table));
         assertFalse(before.get("pricing.pilot_quote").isEmpty());
         var tariff=snapshot(db,"(SELECT version AS id,* FROM pricing.pilot_tariff_version)");
-        assertEquals(2,db.flyway("latest").migrate().migrationsExecuted);db.flyway("latest").validate();
-        assertEquals(checksums,Arrays.stream(db.flyway("latest").info().applied()).limit(49).map(m->m.getVersion()+":"+m.getChecksum()).toList());
+        assertEquals(1,db.flyway("latest").migrate().migrationsExecuted);db.flyway("latest").validate();
+        assertEquals(checksums,Arrays.stream(db.flyway("latest").info().applied()).limit(50).map(m->m.getVersion()+":"+m.getChecksum()).toList());
         for(var entry:before.entrySet())assertEquals(entry.getValue(),snapshot(db,entry.getKey()));
         assertEquals(tariff,snapshot(db,"(SELECT version AS id,* FROM pricing.pilot_tariff_version)"));
         assertEquals(0,db.flyway("latest").migrate().migrationsExecuted);
@@ -800,7 +801,7 @@ class IdentityMigrationTests {
         Database db = migrated(); account(db);
         var flyway = db.flyway("latest"); flyway.validate();
         var before = Arrays.stream(flyway.info().applied()).map(m -> m.getVersion() + ":" + m.getChecksum()).toList();
-        assertEquals(List.of("1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32","34","35","36","37","38","39","40","41","42","43","44","45","46","47","48","49","50","51","52"), Arrays.stream(flyway.info().applied()).map(m -> m.getVersion().toString()).toList());
+        assertEquals(List.of("1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32","34","35","36","37","38","39","40","41","42","43","44","45","46","47","48","49","50","52","55"), Arrays.stream(flyway.info().applied()).map(m -> m.getVersion().toString()).toList());
         var rows = snapshot(db, "identity.user_account");
         assertEquals(0, flyway.migrate().migrationsExecuted);
         assertEquals(before, Arrays.stream(flyway.info().applied()).map(m -> m.getVersion() + ":" + m.getChecksum()).toList());

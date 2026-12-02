@@ -208,7 +208,9 @@ Trace REQ-AB-QUOTE-FORMULA. Quote/service/promotion/price ETA summary; BE/applic
 
 Status: Owner Nam APPROVED the exact bounded persistence/verification scope in this section on02/12/2026 (explicit response in the M0 execution session). Implementation now exists at8db2640 and V51 was applied only to owned disposable PG/Compose test targets (50 successful migrations); no shared/Production installation or full DoD acceptance is claimed. The initial V51 write was rejected by automatic approval review for missing specific schema/privilege authorization; the explicit Owner approval now supplies that scope. The reviewed implementation must use the dedicated least-privilege NOLOGIN writer, not the initial schema-owner definer approach, and pass migration/security tests before activation. This is an execution-tool authorization boundary, not a restored L1/L2/L3/G7 process or reapproval of Pricing business rules. Existing business and PR76 purpose/grant decisions remain accepted.
 
-Scope for one forward-only `V51__scoped_tariff_drafts_and_publications.sql` and its controlled role prerequisites:
+Scope for one forward-only `V55__scoped_tariff_drafts_and_publications.sql` and its controlled role prerequisites:
+
+Forward-order correction02/12: integrated develop9d9c1f8 already applies Courier V52 with out-of-order=false; unpublished Pricing V51 is moved to V55 after reserved WorkforceV53/NetworkV54 ([coordination](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7335350817)). The canonical SQL bytes and approved object/ACL scope are unchanged. Required upgrade baseline is actual V52, retaining all historical checksums and populated Quote/Booking/obligation rows. Existing owned pre-release V51 data stays intact under a local legacy application image; it is not repaired, reset or silently adopted as V55. Canonical forward acceptance uses a separate isolated target. No Production/shared migration history or out-of-order setting changes.
 
 | Object | Purpose / required invariant |
 |---|---|
