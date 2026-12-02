@@ -721,8 +721,9 @@ Station intake → receipt/history/Customer tracking can run. Existing V42 revie
 operator authority does not authorize those additional functions. Nam's existing
 bounded Owner decision is pending; Finance purpose remains separate. Reuse current
 producer/source/evidence once those outputs exist; do not create mock authority,
-fake custody/payment or mark full M1 DONE. Nam's actual target restart/private-file
-hash/PG proof for MER-01 is also still pending; its reopened row is retained.
+fake custody/payment or mark full M1 DONE. Nam subsequently completed actual374
+fresh-JVM/private-file hash/privacy/PG verification; [consumer evidence](#m1-nam-postmerge-20261202)
+supports Nam's restored MER-01 DONE row in this same progress batch.
 The earlier integration-pending records below are historical and superseded only
 for the conditions proven above. This documentation batch is SYNC_PENDING until
 its own normal merge; feature source and the existing M0 ticks are already on develop.
