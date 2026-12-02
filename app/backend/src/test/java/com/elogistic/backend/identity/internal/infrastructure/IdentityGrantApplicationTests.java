@@ -44,10 +44,10 @@ class IdentityGrantApplicationTests {
     @BeforeEach void fixture() throws Exception {
         db = PostgresTestcontainersSupport.database(POSTGRES);
         // Build each fresh application fixture atomically; migration/upgrade suites still
-        // exercise the normal per-version transactions. Keep validation and all 51 scripts.
+        // exercise the normal per-version transactions. Keep validation and all 52 scripts.
         var schema = org.flywaydb.core.Flyway.configure()
             .configuration(db.flyway("latest", SCOPE).getConfiguration()).group(true).load();
-        assertEquals(51, schema.migrate().migrationsExecuted);
+        assertEquals(53, schema.migrate().migrationsExecuted);
         account(A, "ACTIVE", List.of(ADMIN)); account(B, "ACTIVE", List.of(ADMIN)); account(T, "ACTIVE", List.of(GX));
         session(S, A); session(AS, B); session(TS, T);
         execute("INSERT INTO identity.refresh_token(id,session_id,token_hash,issued_at,expires_at) VALUES ('" + id(20) + "','" + TS + "',decode(repeat('01',32),'hex'),TIMESTAMPTZ '2026-10-21 00:00:00Z',TIMESTAMPTZ '2026-10-21 08:00:00Z')");
@@ -60,12 +60,18 @@ class IdentityGrantApplicationTests {
         service = useCase(authority);
     }
     @AfterAll static void verifyPolicy() throws Exception { PostgresTestcontainersSupport.verifyRuntime(POSTGRES); }
+    @Test void tariffGenuinePublisherDraftPreviewPublishReplayAndImmutableReader()throws Exception{new TariffPublisherPostgresCases(POSTGRES).genuineDraftPreviewPublishReplayAndImmutableReader();}
+    @Test void tariffPublisherScopeAndAuditRollbackAreAtomic()throws Exception{new TariffPublisherPostgresCases(POSTGRES).scopeDenialAndMandatoryAuditFailureRollbackMutation();}
+    @Test void tariffConcurrentPublicationHasOneEffectiveVersion()throws Exception{new TariffPublisherPostgresCases(POSTGRES).concurrentPublicationHasOneEffectiveVersion();}
     @Test void workforceSystemIamContextIsCurrentAndCommitBound()throws Exception{new WorkforceAdministrationPostgresCases(POSTGRES).currentSystemContext();}
     @Test void workforceRuntimeInvitationAtomicReplayAndDelivery()throws Exception{new WorkforceAdministrationPostgresCases(POSTGRES).runtimeInvitationAtomicReplayAndDelivery();}
     @Test void workforceGenuineHttpsInvitationAndNativeConsumer()throws Exception{new WorkforceAdministrationPostgresCases(POSTGRES).genuineHttpsInvitationAndNativeConsumer();}
     @Test void workforceSiteGrantRevokeAndNativeReadAreAtomic()throws Exception{new WorkforceSiteScopePostgresCases(POSTGRES).grantRevokeAndNativeReadAreAtomic();}
     @Test void workforceGenuineBrowserLifecycle()throws Exception{new WorkforceAdministrationPostgresCases(POSTGRES).genuineBrowserLifecycle();}
     @Test void workforceV52UpgradePreservesCourierEvidenceAndNarrowAcl()throws Exception{new WorkforceSiteScopePostgresCases(POSTGRES).v52UpgradePreservesCourierEvidenceAndNarrowAcl();}
+    @Test void networkExplicitCurrentAuthorityIsPhysicalAndCommitBound()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).explicitCurrentNetworkAuthorityIsPhysicalAndCommitBound();}
+    @Test void networkRegistryMutationsAreVersionedAtomicAndReplaySafe()throws Exception{var cases=new NetworkRegistryPostgresCases(POSTGRES);cases.mutationsAreVersionedAtomicAndReplaySafe();cases.genuineOpenBookingAndCustodyRejectNetworkChanges();}
+    @Test void networkGenuineHttpsRegistryLifecycle()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).genuineHttpsRegistryLifecycle();}
     @Test void courierNativeFreshUpgradeAndPurposeAcl()throws Exception{new CourierNativePostgresCases(POSTGRES).freshUpgradeAndPurposeAcl();}
     @Test void courierNativeRecoveryGenericPurposeAndRollback()throws Exception{new CourierNativePostgresCases(POSTGRES).recoveryGenericPurposeAndRollback();}
     @Test void courierNativeRecoveryExpiryAndProofIsolation()throws Exception{new CourierNativePostgresCases(POSTGRES).recoveryExpiryAndProofIsolation();}
@@ -97,6 +103,37 @@ class IdentityGrantApplicationTests {
     @Test void iamOperationsScopeTransportAuditAndRollback()throws Exception{try(var cases=new com.elogistic.backend.identity.internal.web.IamOnboardingPostgresCases(POSTGRES,SCOPE)){cases.iamOperationsScopeTransportAuditAndRollback();}}
     @Test void iamOperationsReadTimeoutFailsClosedAndRecovers()throws Exception{try(var cases=new com.elogistic.backend.identity.internal.web.IamOnboardingPostgresCases(POSTGRES,SCOPE)){cases.iamOperationsReadTimeoutFailsClosedAndRecovers();}}
     @Test void iamOperationsConcurrentReaderRevocationIsSerialized()throws Exception{try(var cases=new com.elogistic.backend.identity.internal.web.IamOnboardingPostgresCases(POSTGRES,SCOPE)){cases.iamOperationsConcurrentReaderRevocationIsSerialized();}}
+    @Test void publicationResourcePredicateRequiresExactOwnedWriteTransactionAndPublicRoute() throws Exception {
+        var source=new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());
+        var coverage=new com.elogistic.backend.merchant.internal.infrastructure.JdbcPilotCoverage(source,null,Clock.systemUTC(),null,"TEST");
+        assertThrows(IllegalStateException.class,()->coverage.publicationScopeExists("ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-A2"));
+        var transaction=new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(source));
+        transaction.execute(status->{
+            assertEquals("ARGO-SIM-COVERAGE-1",coverage.publicationCatalog().datasetVersion());
+            assertEquals(4,coverage.publicationCatalog().routes().size());
+            assertTrue(coverage.publicationScopeExists("ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-A2"));
+            assertTrue(coverage.publicationScopeExists("ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A2","SIM-A1"));
+            assertTrue(coverage.publicationScopeExists("ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-B1"));
+            assertTrue(coverage.publicationScopeExists("ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-B1","SIM-A1"));
+            assertFalse(coverage.publicationScopeExists("OTHER","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-A2"));
+            assertFalse(coverage.publicationScopeExists("ROAD_STANDARD","OTHER","SIM-A1","SIM-A2"));
+            assertFalse(coverage.publicationScopeExists("ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A2","SIM-B1"));
+            assertFalse(coverage.publicationScopeExists("ROAD_STANDARD",null,"SIM-A1","SIM-A2"));
+            var foreign=new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());
+            var unbound=new com.elogistic.backend.merchant.internal.infrastructure.JdbcPilotCoverage(foreign,null,Clock.systemUTC(),null,"TEST");
+            assertThrows(IllegalStateException.class,()->unbound.publicationScopeExists("ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-A2"));
+            for(String environment:List.of("PRODUCTION","DISABLED")){
+                var disabled=new com.elogistic.backend.merchant.internal.infrastructure.JdbcPilotCoverage(source,null,Clock.systemUTC(),null,environment);
+                assertThrows(IllegalStateException.class,()->disabled.publicationScopeExists("ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-A2"));
+            }
+            return null;
+        });
+        transaction.setReadOnly(true);
+        assertThrows(IllegalStateException.class,()->transaction.execute(status->coverage.publicationScopeExists("ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-A2")));
+        assertEquals(0,scalar("SELECT count(*) FROM pricing.pilot_quote"));
+        assertEquals(0,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation"));
+        assertEquals(1,scalar("SELECT count(*) FROM pricing.pilot_tariff_version"));
+    }
     @Test void biaOwnershipSchemaBindsCarrierEventsToCanonicalOwners() throws Exception {
         assertEquals(3,scalar("SELECT count(*) FROM information_schema.columns WHERE table_schema='orders' AND table_name='pilot_tracking_event' AND column_name IN ('owner_type','organization_id','facility_id')"));
         assertEquals(1,scalar("SELECT count(*) FROM information_schema.columns WHERE table_schema='dispatch' AND table_name='pilot_intake_acceptance' AND column_name='owner_type'"));

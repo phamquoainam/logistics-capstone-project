@@ -68,7 +68,7 @@ function Login() {
               <button type="button" aria-label={visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} aria-pressed={visible} onClick={() => setVisible(!visible)}>{visible ? 'Ẩn' : 'Hiện'}</button>
             </div>
           </fieldset>
-          {message && <p className="ap-error" role="alert">{errorText(message)}</p>}
+          {message && <p className="ap-error" role="alert" data-error-code={message}>{errorText(message)}</p>}
           <button className="ap-primary" type="submit" disabled={busy || blocked}>{busy ? 'Đang xác thực…' : 'Đăng nhập'}</button>
           {session.error === 'LOGOUT_UNCONFIRMED' && <button className="ap-secondary" type="button" disabled={busy} onClick={() => { if (running.current) return; running.current = true; setBusy(true); void adminSession.logout().catch(() => {}).finally(() => { setBusy(false); running.current = false; }); }}>Thử đăng xuất lại</button>}
         </form>}

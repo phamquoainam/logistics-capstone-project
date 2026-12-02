@@ -19,6 +19,10 @@ public final class PilotEstimateApplication implements PublicPilotEstimates {
         if (!enabled) throw new PilotQuoteFailure(PilotQuoteFailure.Code.PILOT_DISABLED);
         return store.rules(clock.instant());
     }
+    @Override public PilotQuotes.Rules rules(java.time.Instant capturedAt) {
+        if(!enabled||capturedAt==null||capturedAt.isAfter(clock.instant()))throw new PilotQuoteFailure(PilotQuoteFailure.Code.PILOT_DISABLED);
+        return store.rules(capturedAt);
+    }
     @Override public Estimate estimate(String classification, List<PilotQuotes.Parcel> parcels) {
         var issued = rules();
         try {

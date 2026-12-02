@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import PublicNetworkLookup from './PublicNetworkLookup';
 
 type Parcel = { weightGrams: string; lengthMm: string; widthMm: string; heightMm: string };
 type Area = { code: string; label: string };
@@ -100,5 +101,6 @@ export default function PublicEstimate() {
     {estimate && <section className="pe-result" aria-label="Kết quả ước tính" aria-live="polite"><h2>{remaining > 0 ? money(estimate.totalVnd) : 'Ước tính đã hết hiệu lực'}</h2>
       {remaining > 0 ? <><p>Cước mô phỏng; không phải hóa đơn thuế, biên nhận thanh toán hoặc Báo giá dùng tạo đơn.</p><ul>{estimate.feeLines.map(line => <li key={line.parcelNumber}>Kiện {line.parcelNumber}: khối lượng tính cước {line.chargeableGrams.toLocaleString('vi-VN')}g · {money(line.feeVnd)}</li>)}</ul><p>Còn {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')} · Phiên bản {estimate.tariffVersion}</p><Link className="ps-text-link" to="/login">Đăng nhập để tạo đơn bằng Báo giá của tài khoản</Link></> : <p>Chọn “Tính cước mô phỏng” để lấy kết quả mới. Giá cũ không được dùng tạo đơn.</p>}
     </section>}
+    <PublicNetworkLookup areas={catalog?.coverage.areas} />
   </section>;
 }

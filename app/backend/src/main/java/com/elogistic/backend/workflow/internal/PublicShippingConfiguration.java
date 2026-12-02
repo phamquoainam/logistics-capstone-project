@@ -24,15 +24,17 @@ public class PublicShippingConfiguration {
         read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         return new PublicShippingReads() {
             @Override public <T> T read(Supplier<T> operation) { return read.execute(status -> operation.get()); }
+            @Override public <T>T readSnapshot(java.util.function.Function<java.time.Instant,T> operation){return read.execute(status->operation.apply(new org.springframework.jdbc.core.JdbcTemplate(source).queryForObject("SELECT transaction_timestamp()",java.sql.Timestamp.class).toInstant()));}
         };
     }
     @Bean @Order(-29) SecurityFilterChain publicShippingChain(HttpSecurity http) throws Exception {
-        http.securityMatcher("/api/v1/public/shipping/**")
+        http.securityMatcher("/api/v1/public/shipping/**","/api/v1/public/network/**")
             .csrf(c -> c.disable()).httpBasic(c -> c.disable()).formLogin(c -> c.disable())
             .requestCache(c -> c.disable())
             .sessionManagement(c -> c.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(c -> c
                 .requestMatchers(HttpMethod.GET, "/api/v1/public/shipping/catalog").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/v1/public/network/stations","/api/v1/public/network/coverage").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/public/shipping/estimates").permitAll()
                 .anyRequest().denyAll());
         return http.build();

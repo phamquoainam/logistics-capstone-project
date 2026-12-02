@@ -102,7 +102,9 @@ final class ArchitectureRules {
                     && (inLayer(source, "internal.web") || inLayer(source, "internal.application"));
                 boolean operationalAdmission = origin.equals("dispatch") && (target.getName().equals(ROOT + ".identity.api.staff.OperationalStaffAdmission")
                     || target.getName().startsWith(ROOT + ".identity.api.staff.OperationalStaffAdmission$"));
-                if (!technicalApi && !trustedActor && !operationalAdmission && !COLLABORATORS.getOrDefault(origin, Set.of()).contains(destination)) {
+                // ADR-0026: only issued Network command context and issuer/resource verification.
+                boolean networkAdmission = origin.equals("dispatch") && Set.of(ROOT + ".identity.api.admin.AdminCommandContext",ROOT + ".identity.api.admin.AdminCommandAdmission").contains(target.getName());
+                if (!technicalApi && !trustedActor && !operationalAdmission && !networkAdmission && !COLLABORATORS.getOrDefault(origin, Set.of()).contains(destination)) {
                     reject(source, target, "Unapproved module direction", dependency.getDescription(), events);
                 }
             });

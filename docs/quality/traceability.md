@@ -3426,6 +3426,12 @@ Owner Nam approved [four bounded business decisions](../decisions/shipping-polic
 
 Local verification: Architecture23/23 + Pricing7/7 PASS; focused PG18 suites6/6 and5/5 PASS for snapshot, ownership, expiry, negative Business, positive Business, races and mandatory Finance rollback. Compose `nam-m0-cus01`, HTTPS localhost15443, real SMTP localhost18025: genuine self registration/verification/login → draft two Parcels → server quote59000VND → no-client-money/wrong-owner denial → Booking/replay/scoped readback, six consumer cases PASS. Read-only PG18 confirms one immutable UNPAID obligation, one Shipment, two Parcels, one receipt, consumed quote and booking audit; no foreign or PAID obligation. This is scoped FIN-01.a consumer evidence; no Charges UI, collection, full Finance task or M0 completion implied. Required CI/normal merge/postmerge verification remain mandatory.
 
+## M0 public estimate — PRC-02.a, Owner-approved 2026-12-01
+
+[Public OpenAPI](../../contracts/openapi/public-shipping-estimates.yaml) binds two exact anonymous HTTPS operations to the existing simulation tariff/coverage: GET catalog and POST non-consumable estimate. Current tariff parcel ceiling retained in backend and UI; no client money/owner/Org/contract/quote inputs, no private Merchant/Ops SQL, no new Quote/Shipment/obligation, migration or Identity issuer. Existing authenticated owner-bound Booking and Walk-in remain separate. Composition owns the enforced read-only PG transaction outside HTTP; original architecture rules/assertions/timeouts/retry0 preserved.
+
+Evidence: Architecture23/23, fresh PG18 public4/4 (`2b780e0661a290404548c0cc14099b5217fd6665de93979cc4344ff23bcd9aac`, source unchanged), UI fixtures4/4 (not full-stack), strict Redocly0/0/0 + Ajv actual wire5 checks, real Compose browser12/12 desktop/mobile and PG counts unchanged. Local screenshots reviewed after checkbox/timer corrections; no CI browser artifact upload. Existing browser smoke keeps every prior Customer/Business-contact/CUS-01/security assertion and adds public coverage. Finite report inventory now requires5 snapshot unit tests and6 new PG cases across the two Pricing change-sets; every pre-existing identity/negative/skip identity remains. Local149 report+72 other guard checks PASS; required CI/legal merge/postmerge acceptance pending. Task status only [Task Directory](../tasks/README.md#m0-nam-20261201); R28 publication remains a genuine producer/integration dependency, not a reviewer approval loop.
+
 ### 2026-12-02 — R28 integration regressions caught by unchanged CI
 
 Architecture `webDoesNotUsePersistenceAdapters` and default `contextLoads` both
@@ -3537,9 +3543,171 @@ browser2/2 and canonical PG read-back. [READY contract/evidence](https://github.
 requests consumer ACK. This scoped producer result does not prove full shared
 Compose/Mobile M0 or parent IAM-02 acceptance. Consumer/full-scope checks remain.
 Task/Milestone status remains solely in [Task Directory](../tasks/README.md).
+## M0 Network — accepted ADR0026 / M0-v1, LOCAL/TEST candidate
 
-## M0 public estimate — PRC-02.a, Owner-approved 2026-12-01
+`CarrierNetworkCommands` consumes genuine issued Admin command context and exact
+physical-resource verification; six READ codes remain separate from explicit WRITE.
+Forward V54 preserves old offline evidence, the V53 Workforce proof branch and
+canonical registry IDs/history. Registry writes own receipts/audit and validate
+complete facts at deferred commit. Orders booking and Dispatch custody checks stay
+behind fixed owner read/lock predicates; no private foreign table access is added.
 
-[Public OpenAPI](../../contracts/openapi/public-shipping-estimates.yaml) binds two exact anonymous HTTPS operations to the existing simulation tariff/coverage: GET catalog and POST non-consumable estimate. Current tariff parcel ceiling retained in backend and UI; no client money/owner/Org/contract/quote inputs, no private Merchant/Ops SQL, no new Quote/Shipment/obligation, migration or Identity issuer. Existing authenticated owner-bound Booking and Walk-in remain separate. Composition owns the enforced read-only PG transaction outside HTTP; original architecture rules/assertions/timeouts/retry0 preserved.
+Core Network PG/config/architecture27/27 PASS, source unchanged
+(`7553bfdbe135495ead14ba4b4fa90642`), including strict negative type-exception fixture,
+missing-binding503, actor revoke/expiry/resource lifetime, create/version, duplicate/
+stale/inactive denial, exact replay/race and commit-fault rollback. Earlier V54
+owner/deferred-proof/custody-permission/commit-wrapper failures remain in the Task
+Directory checkpoint. HTTP/UI, real booking-use denial, coverage/public consumers,
+full migration/regression CI and publication/integrated acceptance remain pending.
+
+
+### 2026-12-02 — M0 Pricing publisher consumer, PRC-01.a
+
+BC-319–328/R28 bound to default-off TariffPublicationCommands → genuine Workflow/Identity physical callback → Pricing JDBC/V51 writer; strict [HTTP contract](../../contracts/openapi/pricing-tariff-publication.yaml), Finance `/finance/pricing` reuses Staff/Internal shell. All current affected route scopes, immutable history/Quote snapshots, original-key receipts, audit/rollback/lease/same-instant races and R29 deny are preserved. No private cross-domain SQL, new issuer, direct runtime DML, Production activation or browser artifact upload. Source8db2640; integrationb09f2f9. Local genuine Compose UI/SMTP/grants/publication/new Quote/historical Quote Booking/read-back/revoke12 scoped cases and SELECT-only PG invariants PASS;5 focused PG cases/configuration1,14 core unit/Architecture23 and Web client10/UI3/OPS1 PASS. Historical setup/adapter/owner/test-assertion failures retained; exact required CI, legal merge and postmerge remain necessary. Single status/evidence [checkpoint](../tasks/README.md#m0-nam-20261201); .a TESTING, parent/M0 not DONE.
+
+Separate Spring Foundation inventory follow-up: PR76 exact960 PG artifact15535822363 (digest verified in checkpoint) exposes a stale version list through49 in `PostgresFoundationTests.validateAndRerunPreserveDataAndChecksums`, plus `merchantR01SearchCommentsAndScope` with insufficient sanitized causal detail. Combined V51 correction appends50/51 without removing old versions, keeps validate/checksum/rerun/data assertions and accounts for exactly five additional canonical-owner Pricing tables (176); V50's four Identity tables remain owned by identity_staff_writer. Static migration/table binding and offline test-compile PASS, targeted Spring PostgreSQL execution BLOCKED by Docker Engine API timeout. Prior TC foundation10/10 does not prove this separate Spring class. Producer R01 owner diagnosis, exact-head CI, legal merge and postmerge acceptance remain mandatory; no new production/schema/ACL mutation or relaxed assertion/timeout/retry.
+
+R01 causal source follow-up: its guarded V46→latest upgrade still expected3 scripts through V49. Consumer V51 requires exactly5 (47–51); producer V50 requires4. Correct only the consumer migration delta and preserve protected-comment bytes/checksums, exact owner/ACL, illegal-write denials, atomic rollback, replay/current authority, cursor expiry and race deadlines. Static actual-script binding and final offline test-compile PASS; TEST_FIXTURE_DEFECT with high static confidence, not a flaky/runtime-defect classification. Fresh corrected-head required PostgreSQL CI and legal producer integration still prove final closure; local targeted PG unavailable while Docker Engine API is unresponsive. Source handoff is linked at the existing Task Directory checkpoint.
+
+Corrected producer949 fixture support is published without runtime/API/migration changes. Consumer4c H2/PG bootstrap failures executed0 tests: WRAPPER_VERSION/DOWNLOAD_FAILED, CURL22/WGET8; they are not evidence of a product regression. Add finite HTTP400–599 diagnostics only when cURL returns22, with strict private-log parsing and ambiguity/injection rejection. No headers/body/URLs/credentials, trust/version/TLS/checksum/retry changes, workflow/protection edits or disabled required test. Offline real-wrapper/privacy17 and full CI guards225 PASS. Instrumented exact-head CI must supply the server status and full required inventory before acceptance; bounded recovery history and actual run timestamps are retained in the single checkpoint.
 
 Evidence: Architecture23/23, fresh PG18 public4/4 (`2b780e0661a290404548c0cc14099b5217fd6665de93979cc4344ff23bcd9aac`, source unchanged), UI fixtures4/4 (not full-stack), strict Redocly0/0/0 + Ajv actual wire5 checks, real Compose browser12/12 desktop/mobile and PG counts unchanged. Local screenshots reviewed after checkbox/timer corrections; no CI browser artifact upload. Existing browser smoke keeps every prior Customer/Business-contact/CUS-01/security assertion and adds public coverage. Finite report inventory now requires5 snapshot unit tests and6 new PG cases across the two Pricing change-sets; every pre-existing identity/negative/skip identity remains. Local149 report+72 other guard checks PASS; required CI/legal merge/postmerge acceptance pending. Task status only [Task Directory](../tasks/README.md#m0-nam-20261201); R28 publication remains a genuine producer/integration dependency, not a reviewer approval loop.
+
+
+## M0 Network HTTP/UI — registry checkpoint02/12
+
+[Network wire contract](../../contracts/openapi/carrier-network.yaml) maps current
+SYSTEM ENTRY+NETWORK_READ+explicit NETWORK_WRITE to immutable registry commands,
+strong versions and own actor/Realm receipts. READ history exposes committed future
+configurations while original current-effective site semantics stay unchanged.
+The private existing SYSTEM transport retains unknown commands by actor in memory,
+never bearer/browser storage or automatic retries. Six READ projections stay intact.
+
+HTTP/history28/28 + trailing JSON1/1 PASS; genuine browser2/2 within owned PG18/TLS
+case PASS (`09d1d9f3b5ac4eaeabd9896dad5529f4`, source unchanged), persisted site/link
+read-back,1440/1024 visual review. Web331 unit +6 presentation cases PASS, strict
+OpenAPI/lint/typecheck/build PASS; historical failures and their bounded corrections
+remain at the Task Directory. V54 candidate is renamed byte-for-byte to V56 after
+Nam's V55 reservation; only stale V54 build output was removed after duplicate
+function failure. Corrected V56 cohort36/36 PASS
+(`d3116b1c0c3a4eea88cc0831cd1d6b34`, source unchanged), including current-source
+browser2/2, fresh/upgrade/checksums/owners and Staff/native/architecture regression.
+Local CI guards221 tests PASS/11 existing Windows skips. No integrated migration,
+Nam Pricing implementation, lock guard or old checksum was changed. Merchant
+coverage/public, actual open-work guards, full CI/enabled Compose/normal merge and
+postmerge remain required; no full OPS-01/M0 result is inferred.
+
+
+## M0 Coverage producer/read — unmerged continuation02/12
+
+Merchant owns immutable coverage DRAFT1/PUBLISHED2, three bounded private tables,
+receipts/audit and interval CAS. Dispatch supplies fixed key/reference/redaction
+ports, without private foreign relation privileges. Shared current Network issuer
+and physical transaction checks serialize cross-owner command keys; exact replay
+precedes stale preconditions. Fresh/owner/core3/3 PASS after a retained PL/pgSQL
+CASE syntax failure. HTTPS create/publish/receipt/current denial proof PASS with
+existing genuine registry browser2/2; no production admission/lock guard changes.
+
+Admin latest committed list/detail and public current published stations/coverage
+are bound in [Network OpenAPI](../../contracts/openapi/carrier-network.yaml).
+One physical read-only RR snapshot provides server asOf to existing published
+Pricing owner facts; exact canonical dataset/service/route is checked first.
+The additive public tariff read overload performs no mutation or calculation.
+Fresh/owner/architecture/actual HTTPS/public27/27 PASS
+(`a54b6f2d88ea477980f9ec5aa13df068`, source unchanged), including controlled source
+failure503 with no fabricated zero/success and restored ACL. Nam's interface-shape
+ACK is scoped; V55 combined publication cutover, Coverage browser, genuine open-work
+guards, enabled Compose and full publication/integration remain required. The
+PR77 merge-order hold was released after normal merge b6adfa0. Combined source
+e3641ca ran20 PG18/TLS/config/architecture cases:19 PASS/one genuine browser FAIL;
+retained evidence confirms a finite read-lock busy response, while refresh/me/context
+all succeeded. Explicit manual read recovery and real publication cutover checks
+continue at48d304c; no production admission changes. Combined Web342 and local
+report/privacy149 checks PASS. Full current-source acceptance remains pending;
+task status only in README.
+
+
+Current Coverage HTTPS acceptance1/1 PASS (`13cd7fc8f0cd4ea0a87df49b163526ac`,
+source snapshot ab30a442abb5d25a61f2323961ab1df76dcadd501fe89358435050664903bab1,
+unchanged): genuine Admin/READ/guest browser3/3, Coverage draft/publication/reload,
+actual active public site/hours and390px layout; owner read-only DRAFT/PUBLISHED
+read-back, runtime private SELECT still denied. Genuine R28 publication cutover
+uses physical server snapshot and exact old/new published tariff version, no Quote
+mutation. Historical browser/selector/private-read assertion failures remain at
+[Task Directory](../tasks/README.md#m0-hoang-network-20261202). Full enabled Compose,
+open-work guard acceptance, required CI/normal merge/postmerge and consumer ACK
+still remain; this is scoped producer evidence, not parent/M0 completion.
+
+
+Network open-work continuation: real Customer signup/OTP, Quote/Booking and scoped
+Operations SMTP/intake browser precede guard assertions; cohort69fa7da1 PASS1/1,
+genuine Ops browser1/1. Registry deactivation/capability/link changes deny while
+preserving actual immutable snapshots and UNPAID. Owned enabled portable Compose
+has READ/WRITE2 scoped PASS and corrected guest1 PASS after exact proxy security
+header deduplication; no weaker browser validation. SELECT-only PG confirms53
+migrations,9 registry receipts/audits and4 Coverage versions/receipts/audits, with
+runtime private privileges still denied. Bootstrap flags off after genuine invitation
+activation. Historical prerequisite/compiler/read-back/header/orchestration failures
+and remaining exact-source publication work stay at the single Task Directory.
+
+
+Corrected current HTTPS/Pricing/browser acceptance7129078990d04368a6d554372ae324e7
+PASS1/1, genuine browser3/3, source unchanged. Core/open-work487c83ef PASS includes
+exact-coordinate public producer denial before DB rounding. Manual read recovery
+remains bounded user actions with framework/mutation retries0. Owned current Compose
+restart SELECT-only checksum/count/ACL comparison and existing READ browser smoke
+PASS; no new records from verification. Full exact-head CI and legal integration
+remain pending; authoritative state only in Task Directory. Existing SYSTEM
+Business Admin producer contract for Nam's PR82 is SOURCE_AVAILABLE, not a Merchant
+DB-principal grant or a claim of three already-provisioned actors on Nam's target.
+
+Portable Compose continuation at application sourcee99940be: real Workforce
+browser2/2 and SELECT-only8 invariants PASS; native Courier invitation/activation,
+site grant/revoke, auth-version/session invalidation and disable/reactivate use
+existing M0 producers. Real Personal Operations browser1/1 plus SELECT-only11
+invariants PASS through Customer OTP→Quote/Booking→Workforce invitation/site scope
+→two scans→atomic custody/receipt/tracking→Customer timeline. Eleven negative/replay
+cases include simultaneous original-key replay; immutable accepted/negative snapshot
+MD5ed519c15b6d53fc7707c4fc35f0b0d35 is identical, UNPAID53000 unchanged.
+Earlier zero-business Network cohort remains historical; new canonical link raises
+registry receipts9→10 before genuine business acceptance. No Business/Merchant or
+full M0/M1 completion is inferred. PR83 current Architecture24 and H2862/17 PASS;
+verified cold Compose53-script inventory exposes verifier's stale52 constant.
+Bounded inventory correction preserves all existing boundary checks; current PG
+CI terminal evidence and exact correction-head publication remain pending.
+Same-cohort Operations revoke/new-grant6 checks PASS: old-session401/current
+without-INTAKE403, replacement grant invalidates the intermediate session401,
+fresh original-history200. SELECT-only11 invariants and immutable business hash
+remain identical. Wrong-site403 and Customer-audience401 use genuine sessions.
+Native portable Courier refresh/replay/logout/genuine SMTP recovery4 stages PASS,
+41 checks in that run, with no mobile/OS-storage completion claim. Terminal PR83
+PG artifact15590834591 proves1503 executed/1447 PASS/56 failed/5 allowed skips.
+Shared Merchant callbacks had an unconditional Network binding check; scoped
+conditional fix preserves normal Merchant admission and explicit Network guards.
+Nineteen upgrade-count expectations gain only the unpublished V56 script, retaining
+all history/checksum/ACL checks. Frozen-source59-case regression is pending, followed
+by exact correction-head full CI. Current PG failure is not a PASS or infra retry.
+Frozen59-case continuation ends56 PASS/3 failed on snapshot11b40e07; two stale
+schema-wide FK expectations become the exact five accepted Coverage evidence/registry
+edges, with every other cross-module FK denied. Legacy-key case's single wrapped
+SERVICE_UNAVAILABLE is retained without guessing SQL cause; existing safe test SQL
+observer is reused, no product retry/timeout changes. Targeted3/3 then PASS on
+unchanged snapshotf67b85f6. Compatible prior56 cases remain evidence, not an earlier
+59/59 claim. Local guard225 total:212 executed PASS/13 Windows skips. Current Nam develop7296814 adds
+only accepted Merchant policy/docs, ready for source-compatible integration.
+
+Corrected PR83 published59d9b44 all5 CI SUCCESS: PG1503 executed PASS/5 allowed
+skips (verified artifact15598450441), H2862/17, Architecture24 and cold/restart
+Compose53/current scripts/ACL/no automatic accounts. Owned source-labelled59d
+rebuild: five-stage28-check smoke, READ browser1/1 and PG11+8+9 read-back PASS;
+immutable business snapshot retained through restart and genuine scope lease renewal.
+Source-compatible Nam PR85 normal-merged5a744ac after verified exact-head PG1498/5
+and Compose/header/browser PASS. Shared Nginx bytes match; new TLS-header assertion
+and inventory53 are both retained in the merge, as are both evidence histories.
+No application/migration delta versus tested59d; final strict merged-head CI remains
+required. Native on-target SYSTEM/Org-context receipts from Nam release the old V42
+operator gap; Business shipping authority/contract remains independently pending.
+
+### 2026-12-02 — MER-01/02 real Compose evidence download
+
+Genuine LOCAL/TEST Customer submit→information request→resubmit→independent SYSTEM approval/atomic Organization+Owner reuses V42/V43 and actual SMTP/private storage/ClamAV. TLS edge duplicated Backend security headers, so the strict Admin evidence consumer rejected HTTP200 `nosniff, nosniff`. The exact existing PR83 Nginx correction is reused to hide upstream duplicates and emits exactly one existing no-store/nosniff/no-referrer value; client validation, auth, evidence privacy and DB invariants remain unchanged. Existing Compose verifier now exercises real static200/publicAPI200/privateAPI401 header contracts (RED before, GREEN after correction). Reviewer UI downloads both original SHA256-matched files; exact current-scope/revocation/activation/race/rollback source coverage is reused from digest-verified PR82 PG artifact (104 Merchant-named cases PASS, no new Backend delta). [Single task/runtime record](../tasks/README.md#m1-nam-20261202) distinguishes current patch CI/integration from completed local checks and Business/Station/Finance dependencies. No full M1 or Production acceptance inferred.

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { adminSession, AdminSessionError } from './session';
+import NetworkEditor from './NetworkEditor';
 
 type Site = { id: string; code: string; name: string; type: 'STATION' | 'HUB'; state: 'ACTIVE' | 'INACTIVE'; version: number; locationText: string; areaCode: string; timezone: string; capabilities: string[]; provenance: 'SIMULATION'; outgoing: { id: string; toSiteId: string; serviceCode: string; datasetVersion: string; dropOffCode: string }[] };
 type Page = { items: Site[]; total: number; page: number; size: number };
@@ -35,5 +36,6 @@ export default function CarrierSites() {
     {error && <div role="alert"><p>{denied(error) ? 'Quyền đọc mạng lưới không còn hiệu lực.' : 'Chưa tải được dữ liệu địa điểm. Vui lòng thử lại.'}</p><button className="ap-secondary" onClick={() => reload(new URLSearchParams(query))}>Thử lại</button></div>}{!data && !error && <p role="status">Đang tải địa điểm…</p>}{busy && <p role="status">Đang tải chi tiết địa điểm…</p>}
     {data && <><p>{data.total} địa điểm trong phạm vi hiện tại</p><div className="ap-table-scroll"><table><thead><tr><th>Mã điểm</th><th>Tên</th><th>Loại</th><th>Vùng</th><th>Trạng thái</th><th>Phiên bản</th><th>Chi tiết</th></tr></thead><tbody>{data.items.map(s => <tr key={s.id}><td>{s.code}</td><td>{s.name}</td><td>{s.type}</td><td>{s.areaCode}</td><td>{s.state}</td><td>{s.version}</td><td><button className="ap-secondary" disabled={busy} onClick={() => { void detail(s.id); }}>Xem {s.code}</button></td></tr>)}</tbody></table></div>{data.items.length === 0 && <p>Chưa có địa điểm phù hợp. Không tự tạo điểm hoặc khả năng vận hành.</p>}<nav aria-label="Phân trang địa điểm"><button disabled={data.page === 0} onClick={() => load(data.page - 1)}>Trang trước</button><span> Trang {data.page + 1} </span><button disabled={(data.page + 1) * data.size >= data.total} onClick={() => load(data.page + 1)}>Trang sau</button></nav></>}
     {selected && <section aria-label="Chi tiết điểm Carrier"><h3>{selected.name} · {selected.code}</h3><p>{selected.locationText} · {selected.areaCode} · {selected.timezone}</p><p>Capability: {selected.capabilities.join(', ') || 'Chưa mở xử lý kiện'}</p><p>Nguồn: Local/Test Simulation · không phải mạng lưới thương mại.</p><h4>Liên kết cấu hình</h4>{selected.outgoing.length ? <ul>{selected.outgoing.map(l => <li key={l.id}>{l.serviceCode} · {l.datasetVersion} · {l.dropOffCode} → {l.toSiteId}</li>)}</ul> : <p>Chưa có liên kết.</p>}<p>Liên kết không phải bằng chứng đã bàn giao hoặc vận chuyển.</p></section>}
+    {!denied(error) && <NetworkEditor selectedId={selected?.id} changed={() => reload(new URLSearchParams(query))} />}
   </section>;
 }

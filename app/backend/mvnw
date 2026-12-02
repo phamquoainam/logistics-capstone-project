@@ -193,11 +193,17 @@ esac
 
 # Project-local download resilience; keep the pinned URL, TLS and install checks.
 download_with_curl() {
-  if curl ${__MVNW_QUIET_CURL:+"$__MVNW_QUIET_CURL"} -f -L --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 1 --retry-max-time 90 --retry-connrefused -o "$TMP_DOWNLOAD_DIR/$distributionUrlName" "$distributionUrl"; then
+  if mvnw_curl_http_status=$(curl ${__MVNW_QUIET_CURL:+"$__MVNW_QUIET_CURL"} -f -L --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 1 --retry-max-time 90 --retry-connrefused --write-out '%{http_code}' -o "$TMP_DOWNLOAD_DIR/$distributionUrlName" "$distributionUrl"); then
     return 0
   else
     download_exit=$?
     printf '%s\n' "MVNW_DOWNLOAD_FAILURE client=CURL exit_code=$download_exit" >&2
+    # Emit only an exact HTTP error code, never headers, response bodies or URLs.
+    if [ "$download_exit" -eq 22 ]; then
+      case "$mvnw_curl_http_status" in
+      [45][0-9][0-9]) printf '%s\n' "MVNW_DOWNLOAD_HTTP_STATUS client=CURL status=$mvnw_curl_http_status" >&2 ;;
+      esac
+    fi
     return "$download_exit"
   fi
 }
