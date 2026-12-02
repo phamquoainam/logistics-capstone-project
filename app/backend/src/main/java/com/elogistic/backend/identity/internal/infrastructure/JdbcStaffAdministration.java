@@ -16,6 +16,7 @@ import static com.elogistic.backend.identity.api.StaffAdministration.Code.*;
 public final class JdbcStaffAdministration implements StaffAdministration {
     private final DataSource source;private final JdbcIdentityGrantStore transactions;private final JdbcTemplate jdbc;
     private final CurrentSessionAdmission requests;private final Clock clock;private final String environment;
+    private final java.util.function.Supplier<UUID> requestIds;
     private final ThreadLocal<State> current=new ThreadLocal<>();
     private final class State implements Context {
         final UUID request,target,realm;final CurrentSessionAdmission.Context claim;
@@ -28,10 +29,15 @@ public final class JdbcStaffAdministration implements StaffAdministration {
         public void requireCurrent(){JdbcStaffAdministration.this.requireCurrent(this,resource);}
     }
     public JdbcStaffAdministration(DataSource source,CurrentSessionAdmission requests,Clock clock,String environment){
+        this(source,requests,clock,environment,()->{throw failure(SESSION_INVALID);});
+    }
+    public JdbcStaffAdministration(DataSource source,CurrentSessionAdmission requests,Clock clock,String environment,java.util.function.Supplier<UUID> requestIds){
         this.source=Objects.requireNonNull(source);this.requests=Objects.requireNonNull(requests);this.clock=Objects.requireNonNull(clock);
+        this.requestIds=Objects.requireNonNull(requestIds);
         if(!Set.of("LOCAL","TEST").contains(environment))throw new IllegalArgumentException("WORKFORCE_LOCAL_TEST_REQUIRED");this.environment=environment;
         transactions=new JdbcIdentityGrantStore(source);jdbc=new JdbcTemplate(source);jdbc.setQueryTimeout(3);
     }
+    public <T>T execute(UUID target,Function<Context,T> work){return execute(requestIds.get(),target,work);}
     public <T>T execute(UUID request,UUID target,Function<Context,T> work){
         if(request==null||work==null||current.get()!=null)throw failure(SESSION_INVALID);
         if(TransactionSynchronizationManager.isActualTransactionActive()||TransactionSynchronizationManager.isSynchronizationActive()||!TransactionSynchronizationManager.getResourceMap().isEmpty())throw failure(SERVICE_UNAVAILABLE);

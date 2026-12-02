@@ -63,6 +63,7 @@ class IdentityGrantApplicationTests {
     @Test void workforceSystemIamContextIsCurrentAndCommitBound()throws Exception{new WorkforceAdministrationPostgresCases(POSTGRES).currentSystemContext();}
     @Test void workforceRuntimeInvitationAtomicReplayAndDelivery()throws Exception{new WorkforceAdministrationPostgresCases(POSTGRES).runtimeInvitationAtomicReplayAndDelivery();}
     @Test void workforceGenuineHttpsInvitationAndNativeConsumer()throws Exception{new WorkforceAdministrationPostgresCases(POSTGRES).genuineHttpsInvitationAndNativeConsumer();}
+    @Test void workforceSiteGrantRevokeAndNativeReadAreAtomic()throws Exception{new WorkforceSiteScopePostgresCases(POSTGRES).grantRevokeAndNativeReadAreAtomic();}
     @Test void courierNativeFreshUpgradeAndPurposeAcl()throws Exception{new CourierNativePostgresCases(POSTGRES).freshUpgradeAndPurposeAcl();}
     @Test void courierNativeRecoveryGenericPurposeAndRollback()throws Exception{new CourierNativePostgresCases(POSTGRES).recoveryGenericPurposeAndRollback();}
     @Test void courierNativeRecoveryExpiryAndProofIsolation()throws Exception{new CourierNativePostgresCases(POSTGRES).recoveryExpiryAndProofIsolation();}

@@ -19,8 +19,8 @@ public final class ProductionWorkforceHttp {
     public static ProductionWorkforceHttp disabled(){return new ProductionWorkforceHttp();}
     public ProductionWorkforceHttp(StaffAdministration authority,WorkforceCommands commands,WorkforceQueries queries,IdentityRateLimiter limiter){this.authority=Objects.requireNonNull(authority);this.commands=Objects.requireNonNull(commands);this.queries=Objects.requireNonNull(queries);this.limiter=Objects.requireNonNull(limiter);}
     private static String path(HttpServletRequest request){return request.getRequestURI().substring(request.getContextPath().length());}
-    public boolean matches(HttpServletRequest request){String p=path(request);return p.equals(BASE)||p.startsWith(BASE+"/")||p.startsWith(RECEIPTS);}
-    public boolean mutation(HttpServletRequest request){String p=path(request);return "POST".equals(request.getMethod())&&(p.equals(BASE+"/invitations")||p.matches(BASE+"/[a-f0-9-]{36}/invitation/(resend|cancel)"))||"PUT".equals(request.getMethod())&&p.matches(BASE+"/[a-f0-9-]{36}/state");}
+    public boolean matches(HttpServletRequest request){String p=path(request);return !p.matches(BASE+"/[^/]+/sites(?:/.*)?")&&(p.equals(BASE)||p.startsWith(BASE+"/")||p.startsWith(RECEIPTS));}
+    public boolean mutation(HttpServletRequest request){String p=path(request);return "POST".equals(request.getMethod())&&(p.equals(BASE+"/invitations")||p.matches(BASE+"/[a-f0-9-]{36}/invitation/(resend|cancel)")||p.matches(BASE+"/[a-f0-9-]{36}/sites(?:/[a-f0-9-]{36}/revoke)?"))||"PUT".equals(request.getMethod())&&p.matches(BASE+"/[a-f0-9-]{36}/state");}
     private record Response(int status,Object body,Long version,String location){}
     public void handle(HttpServletRequest request,HttpServletResponse response,UUID requestId)throws IOException{
         try{

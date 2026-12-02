@@ -18,6 +18,7 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
     private static final JsonMapper JSON=JsonMapper.builder().build();
     private record Reservation(UUID account,UUID proof,UUID message,UUID legacy,Instant created,Instant expires,long version,boolean replayed) {}
     private record DeliveryReservation(Reservation reservation,String destination) {}
+    private record PreparedScope(Receipt receipt,UUID assignmentId,Purpose purpose) {}
     private final DataSource source;private final StaffAdministration administration;private final InvitationProtection protection;private final JdbcTemplate jdbc;
     public JdbcWorkforceCommands(DataSource source,StaffAdministration administration,InvitationProtection protection){
         this.source=Objects.requireNonNull(source);this.administration=Objects.requireNonNull(administration);this.protection=Objects.requireNonNull(protection);jdbc=new JdbcTemplate(source);jdbc.setQueryTimeout(3);
@@ -58,6 +59,21 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
             if(rows.size()!=1)throw new StaffAdministration.Failure(SERVICE_UNAVAILABLE);var r=rows.getFirst().reservation();
             if(command.action().equals("RESEND")&&!r.replayed())seal(c,key,r,rows.getFirst().destination());current(c);
             return new Receipt(key,r.account(),command.action(),r.version(),"COMMITTED",r.replayed());
+        }catch(DataAccessException failure){throw translate(failure);}
+    }
+    public ScopePlan prepareScope(StaffAdministration.Context c,UUID key,ScopeMutation input){
+        current(c);boolean grant=input!=null&&"GRANT_SITE".equals(input.operation());
+        if(key==null||key.equals(new UUID(0,0))||input==null||input.accountId()==null||input.expectedVersion()<1||!text(input.reason(),500)
+            ||!Set.of("GRANT_SITE","REVOKE_SITE").contains(Objects.toString(input.operation(),""))
+            ||grant&&(input.siteId()==null||input.grantId()!=null||!Set.of("SITE_READ","STATION_INTAKE").contains(Objects.toString(input.permission(),""))||input.effectiveFrom()==null||input.effectiveTo()==null||!input.effectiveTo().isAfter(input.effectiveFrom()))
+            ||!grant&&(input.grantId()==null||input.siteId()!=null||input.permission()!=null||input.effectiveFrom()!=null||input.effectiveTo()!=null))throw new StaffAdministration.Failure(VALIDATION_FAILED);
+        try{
+            String result=jdbc.queryForObject("SELECT identity.prepare_workforce_site_change(?,?,?,?,?,?,?::jsonb)::text",String.class,c.actorId(),c.sessionId(),c.securityVersion(),c.realmId(),c.environment(),key,JSON.writeValueAsString(input));
+            PreparedScope plan=JSON.readValue(result,PreparedScope.class);current(c);
+            return new ScopePlan(){
+                public Receipt receipt(){current(c);return plan.receipt();}public UUID assignmentId(){current(c);return plan.assignmentId();}public Purpose purpose(){current(c);return plan.purpose();}
+                public void requireCurrent(Object resource){administration.requireCurrent(c,resource);}
+            };
         }catch(DataAccessException failure){throw translate(failure);}
     }
     private void current(StaffAdministration.Context context){administration.requireCurrent(context,TransactionSynchronizationManager.getResource(source));}

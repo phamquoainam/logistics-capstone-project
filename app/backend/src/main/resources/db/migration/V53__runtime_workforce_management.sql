@@ -219,6 +219,11 @@ END $$;
 CREATE TRIGGER workforce_account_change_immutable BEFORE INSERT OR UPDATE OR DELETE ON identity.workforce_account_change FOR EACH ROW EXECUTE FUNCTION identity.guard_workforce_account_change();
 
 CREATE FUNCTION identity.check_workforce_security_change() RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$ BEGIN
+ IF NEW.operation IN('GRANT_SITE','REVOKE_SITE') THEN
+  IF NOT EXISTS(SELECT 1 FROM identity.workforce_scope_completion completed JOIN identity.workforce_command_receipt receipt USING(actor_id,realm_id,operation_key)
+   WHERE completed.actor_id=NEW.actor_id AND completed.realm_id=NEW.realm_id AND completed.operation_key=NEW.operation_key AND completed.target_id=NEW.target_id AND completed.assignment_id=receipt.resource_id
+    AND completed.xmin::text=pg_current_xact_id()::text) THEN RAISE EXCEPTION 'WORKFORCE_SCOPE_FACT_REQUIRED' USING ERRCODE='23514';END IF;
+ END IF;
  IF NOT identity.workforce_credential_version_bound(NEW.target_id) OR EXISTS(SELECT 1 FROM identity.auth_session WHERE account_id=NEW.target_id AND auth_version<=NEW.result_auth_version AND revoked_at IS NULL)
   OR EXISTS(SELECT 1 FROM identity.refresh_token token JOIN identity.auth_session session ON session.id=token.session_id WHERE session.account_id=NEW.target_id AND session.auth_version<=NEW.result_auth_version AND token.revoked_at IS NULL) THEN RAISE EXCEPTION 'WORKFORCE_SECURITY_CHANGE_INCOMPLETE' USING ERRCODE='23514';END IF;
  RETURN NULL;
@@ -456,3 +461,221 @@ REVOKE ALL ON FUNCTION identity.reserve_workforce_disposition(UUID,UUID,BIGINT,U
 GRANT EXECUTE ON FUNCTION identity.reserve_workforce_disposition(UUID,UUID,BIGINT,UUID,TEXT,UUID,UUID,BIGINT,TEXT,TEXT,UUID) TO "${runtimeRole}";
 ALTER FUNCTION identity.reserve_workforce_disposition(UUID,UUID,BIGINT,UUID,TEXT,UUID,UUID,BIGINT,TEXT,TEXT,UUID) OWNER TO identity_staff_writer;
 REVOKE CREATE ON SCHEMA identity FROM identity_staff_writer;
+
+-- Workflow joins two owning public ports. Dispatch alone can seal a matching
+-- Identity intent after writing its canonical assignment; runtime cannot seal it.
+GRANT CREATE ON SCHEMA identity TO identity_staff_writer;
+SET LOCAL ROLE identity_staff_writer;
+CREATE TABLE identity.workforce_scope_intent(
+ actor_id UUID NOT NULL,realm_id UUID NOT NULL,operation_key UUID NOT NULL,target_id UUID NOT NULL,assignment_id UUID NOT NULL,
+ purpose TEXT NOT NULL CHECK(purpose IN('OPERATIONS','COURIER')),payload JSONB NOT NULL CHECK(jsonb_typeof(payload)='object'),
+ PRIMARY KEY(actor_id,realm_id,operation_key),FOREIGN KEY(actor_id,realm_id,operation_key) REFERENCES identity.workforce_command_receipt(actor_id,realm_id,operation_key));
+CREATE TABLE identity.workforce_scope_completion(
+ actor_id UUID NOT NULL,realm_id UUID NOT NULL,operation_key UUID NOT NULL,target_id UUID NOT NULL,assignment_id UUID NOT NULL,assignment_version BIGINT NOT NULL CHECK(assignment_version>0),
+ PRIMARY KEY(actor_id,realm_id,operation_key),FOREIGN KEY(actor_id,realm_id,operation_key) REFERENCES identity.workforce_scope_intent(actor_id,realm_id,operation_key));
+REVOKE ALL ON identity.workforce_scope_intent,identity.workforce_scope_completion FROM PUBLIC,"${runtimeRole}";
+DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='identity')); END $$;
+REVOKE CREATE ON SCHEMA identity FROM identity_staff_writer;
+
+CREATE FUNCTION identity.guard_workforce_scope_evidence() RETURNS TRIGGER LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+DECLARE receipt identity.workforce_command_receipt;
+BEGIN
+ IF TG_OP<>'INSERT' OR current_user<>'identity_staff_writer' THEN RAISE EXCEPTION 'WORKFORCE_SCOPE_EVIDENCE_IMMUTABLE' USING ERRCODE='42501';END IF;
+ SELECT * INTO receipt FROM identity.workforce_command_receipt WHERE actor_id=NEW.actor_id AND realm_id=NEW.realm_id AND operation_key=NEW.operation_key;
+ IF receipt.operation_key IS NULL OR receipt.operation NOT IN('GRANT_SITE','REVOKE_SITE') OR receipt.target_id<>NEW.target_id OR receipt.resource_id<>NEW.assignment_id
+  OR NOT identity.workforce_actor_bound(receipt.actor_id,receipt.session_id,receipt.actor_auth_version,receipt.realm_id,receipt.environment) THEN RAISE EXCEPTION 'WORKFORCE_SCOPE_EVIDENCE_DENIED' USING ERRCODE='42501';END IF;
+ RETURN NEW;
+END $$;
+SET LOCAL ROLE identity_staff_writer;
+CREATE TRIGGER workforce_scope_intent_immutable BEFORE INSERT OR UPDATE OR DELETE ON identity.workforce_scope_intent FOR EACH ROW EXECUTE FUNCTION identity.guard_workforce_scope_evidence();
+CREATE TRIGGER workforce_scope_completion_immutable BEFORE INSERT OR UPDATE OR DELETE ON identity.workforce_scope_completion FOR EACH ROW EXECUTE FUNCTION identity.guard_workforce_scope_evidence();
+DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='identity')); END $$;
+
+CREATE FUNCTION identity.prepare_workforce_site_change(p_actor UUID,p_session UUID,p_auth BIGINT,p_realm UUID,p_environment TEXT,p_key UUID,p_input JSONB)
+RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE a identity.user_account;sp identity.local_staff_principal;receipt identity.workforce_command_receipt;intent identity.workforce_scope_intent;
+ target UUID;resource UUID;expected BIGINT;action TEXT;reason TEXT;h BYTEA;audit UUID;stamp TIMESTAMPTZ;
+BEGIN
+ PERFORM pg_advisory_xact_lock(5279420865908921433);
+ IF NOT identity.workforce_actor_bound(p_actor,p_session,p_auth,p_realm,p_environment) THEN RAISE EXCEPTION 'AUTHORITY_REQUIRED' USING ERRCODE='42501';END IF;
+ IF p_key IS NULL OR p_key='00000000-0000-0000-0000-000000000000' OR p_input IS NULL OR jsonb_typeof(p_input)<>'object'
+  OR (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(p_input) k) IS DISTINCT FROM ARRAY['accountId','effectiveFrom','effectiveTo','expectedVersion','grantId','operation','permission','reason','siteId']::TEXT[] THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
+ BEGIN target:=(p_input->>'accountId')::UUID;expected:=(p_input->>'expectedVersion')::BIGINT;action:=p_input->>'operation';reason:=p_input->>'reason';
+  IF target IS NULL OR target='00000000-0000-0000-0000-000000000000' OR expected IS NULL OR expected<1 OR action IS NULL OR action NOT IN('GRANT_SITE','REVOKE_SITE') OR reason IS NULL OR reason<>btrim(reason) OR length(reason) NOT BETWEEN 1 AND 500 OR reason ~ '[[:cntrl:]]' THEN RAISE EXCEPTION 'INVALID_SCOPE_INPUT';END IF;
+  IF action='GRANT_SITE' THEN
+   IF (p_input->>'siteId')::UUID IS NULL OR p_input->>'grantId' IS NOT NULL OR p_input->>'permission' IS NULL OR p_input->>'permission' NOT IN('SITE_READ','STATION_INTAKE')
+    OR (p_input->>'effectiveFrom')::TIMESTAMPTZ IS NULL OR (p_input->>'effectiveTo')::TIMESTAMPTZ IS NULL OR (p_input->>'effectiveTo')::TIMESTAMPTZ<=(p_input->>'effectiveFrom')::TIMESTAMPTZ THEN RAISE EXCEPTION 'INVALID_SCOPE_INPUT';END IF;
+  ELSE
+   IF (p_input->>'grantId')::UUID IS NULL OR p_input->>'siteId' IS NOT NULL OR p_input->>'permission' IS NOT NULL OR p_input->>'effectiveFrom' IS NOT NULL OR p_input->>'effectiveTo' IS NOT NULL THEN RAISE EXCEPTION 'INVALID_SCOPE_INPUT';END IF;
+  END IF;
+ EXCEPTION WHEN OTHERS THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END;
+ IF target=p_actor THEN RAISE EXCEPTION 'RESOURCE_NOT_FOUND' USING ERRCODE='23514';END IF;
+ h:=sha256(convert_to(jsonb_build_array('WORKFORCE_SITE_V1',p_actor,p_realm,p_environment,p_input)::text,'UTF8'));
+ SELECT * INTO receipt FROM identity.workforce_command_receipt WHERE actor_id=p_actor AND realm_id=p_realm AND operation_key=p_key;
+ IF receipt.operation_key IS NOT NULL THEN
+  IF receipt.operation<>action OR receipt.target_id<>target OR receipt.payload_digest<>h THEN RAISE EXCEPTION 'IDEMPOTENCY_CONFLICT' USING ERRCODE='23514';END IF;
+  SELECT * INTO intent FROM identity.workforce_scope_intent WHERE actor_id=p_actor AND realm_id=p_realm AND operation_key=p_key;
+  RETURN jsonb_build_object('receipt',jsonb_build_object('operationId',p_key,'targetId',target,'operation',action,'committedVersion',receipt.result_version,'outcome','COMMITTED','replayed',TRUE),'assignmentId',receipt.resource_id,'purpose',intent.purpose);
+ END IF;
+ SELECT * INTO a FROM identity.user_account WHERE id=target FOR UPDATE;SELECT * INTO sp FROM identity.local_staff_principal WHERE account_id=target;
+ IF sp.account_id IS NULL OR sp.purpose NOT IN('OPERATIONS','COURIER') OR sp.environment<>p_environment THEN RAISE EXCEPTION 'RESOURCE_NOT_FOUND' USING ERRCODE='23514';END IF;
+ IF action='GRANT_SITE' AND a.auth_version<>expected THEN RAISE EXCEPTION 'PRECONDITION_STALE' USING ERRCODE='23514';END IF;
+ IF sp.state<>'ACTIVE' OR a.status NOT IN('ACTIVE','DISABLED') OR (action='GRANT_SITE' AND a.status<>'ACTIVE') OR NOT identity.workforce_credential_version_bound(target)
+  OR (action='GRANT_SITE' AND sp.purpose='COURIER' AND p_input->>'permission'<>'SITE_READ') THEN RAISE EXCEPTION 'INVALID_ACCOUNT_STATE' USING ERRCODE='23514';END IF;
+ resource:=CASE action WHEN 'GRANT_SITE' THEN gen_random_uuid() ELSE (p_input->>'grantId')::UUID END;stamp:=clock_timestamp();audit:=gen_random_uuid();
+ INSERT INTO identity.workforce_command_receipt VALUES(p_actor,p_realm,p_key,p_session,p_auth,p_environment,action,h,target,resource,a.auth_version,a.auth_version+1,CASE action WHEN 'GRANT_SITE' THEN 201 ELSE 200 END,NULL,audit,stamp);
+ INSERT INTO identity.workforce_audit VALUES(audit,p_actor,p_session,p_auth,p_realm,p_environment,target,action,p_key,h,reason,stamp);
+ INSERT INTO identity.workforce_account_change VALUES(target,a.version,a.version+1,a.auth_version,a.auth_version+1,p_actor,p_realm,p_key,action,a.status,a.status,stamp);
+ INSERT INTO identity.workforce_scope_intent VALUES(p_actor,p_realm,p_key,target,resource,sp.purpose,p_input);
+ UPDATE identity.user_account SET version=version+1,auth_version=auth_version+1,updated_at=stamp WHERE id=target;
+ UPDATE identity.auth_session SET revoked_at=stamp WHERE account_id=target AND revoked_at IS NULL;
+ UPDATE identity.refresh_token SET revoked_at=stamp WHERE session_id IN(SELECT id FROM identity.auth_session WHERE account_id=target) AND revoked_at IS NULL;
+ RETURN jsonb_build_object('receipt',jsonb_build_object('operationId',p_key,'targetId',target,'operation',action,'committedVersion',a.auth_version+1,'outcome','COMMITTED','replayed',FALSE),'assignmentId',resource,'purpose',sp.purpose);
+END $$;
+
+CREATE FUNCTION identity.workforce_scope_intent_bound(p_actor UUID,p_realm UUID,p_key UUID,p_target UUID,p_assignment UUID,p_site UUID,p_permission TEXT,p_from TIMESTAMPTZ,p_to TIMESTAMPTZ,p_grant_version BIGINT)
+RETURNS BOOLEAN LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $$
+ SELECT EXISTS(SELECT 1 FROM identity.workforce_scope_intent intent JOIN identity.workforce_command_receipt receipt USING(actor_id,realm_id,operation_key)
+  JOIN identity.user_account target ON target.id=intent.target_id AND target.auth_version=receipt.result_version
+  JOIN identity.local_staff_principal principal ON principal.account_id=target.id AND principal.purpose=intent.purpose AND principal.state='ACTIVE' AND principal.environment=receipt.environment
+  WHERE intent.actor_id=p_actor AND intent.realm_id=p_realm AND intent.operation_key=p_key AND intent.target_id=p_target AND intent.assignment_id=p_assignment
+   AND intent.xmin::text=pg_current_xact_id()::text AND receipt.xmin::text=pg_current_xact_id()::text
+   AND identity.workforce_actor_bound(receipt.actor_id,receipt.session_id,receipt.actor_auth_version,receipt.realm_id,receipt.environment)
+   AND ((receipt.operation='GRANT_SITE' AND target.status='ACTIVE' AND (intent.payload->>'siteId')::UUID=p_site AND intent.payload->>'permission'=p_permission
+      AND (intent.payload->>'effectiveFrom')::TIMESTAMPTZ=p_from AND (intent.payload->>'effectiveTo')::TIMESTAMPTZ=p_to AND p_grant_version=0)
+    OR (receipt.operation='REVOKE_SITE' AND target.status IN('ACTIVE','DISABLED') AND (intent.payload->>'grantId')::UUID=p_assignment AND (intent.payload->>'expectedVersion')::BIGINT=p_grant_version)))
+$$;
+CREATE FUNCTION identity.seal_workforce_site_change(p_actor UUID,p_realm UUID,p_key UUID,p_target UUID,p_assignment UUID,p_version BIGINT) RETURNS VOID
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$ BEGIN
+ IF p_version IS NULL OR p_version<1 OR NOT EXISTS(SELECT 1 FROM identity.workforce_scope_intent intent JOIN identity.workforce_command_receipt receipt USING(actor_id,realm_id,operation_key)
+  WHERE intent.actor_id=p_actor AND intent.realm_id=p_realm AND intent.operation_key=p_key AND intent.target_id=p_target AND intent.assignment_id=p_assignment AND intent.xmin::text=pg_current_xact_id()::text
+   AND ((receipt.operation='GRANT_SITE' AND p_version=1) OR (receipt.operation='REVOKE_SITE' AND p_version=(intent.payload->>'expectedVersion')::BIGINT+1))
+   AND identity.workforce_actor_bound(receipt.actor_id,receipt.session_id,receipt.actor_auth_version,receipt.realm_id,receipt.environment)) THEN RAISE EXCEPTION 'WORKFORCE_SCOPE_SEAL_DENIED' USING ERRCODE='42501';END IF;
+ INSERT INTO identity.workforce_scope_completion VALUES(p_actor,p_realm,p_key,p_target,p_assignment,p_version);
+END $$;
+REVOKE ALL ON FUNCTION identity.guard_workforce_scope_evidence(),identity.prepare_workforce_site_change(UUID,UUID,BIGINT,UUID,TEXT,UUID,JSONB),identity.workforce_scope_intent_bound(UUID,UUID,UUID,UUID,UUID,UUID,TEXT,TIMESTAMPTZ,TIMESTAMPTZ,BIGINT),identity.seal_workforce_site_change(UUID,UUID,UUID,UUID,UUID,BIGINT) FROM PUBLIC,"${runtimeRole}";
+GRANT EXECUTE ON FUNCTION identity.prepare_workforce_site_change(UUID,UUID,BIGINT,UUID,TEXT,UUID,JSONB) TO "${runtimeRole}";
+GRANT CREATE ON SCHEMA identity TO identity_staff_writer;
+ALTER FUNCTION identity.guard_workforce_scope_evidence() OWNER TO identity_staff_writer;
+ALTER FUNCTION identity.prepare_workforce_site_change(UUID,UUID,BIGINT,UUID,TEXT,UUID,JSONB) OWNER TO identity_staff_writer;
+ALTER FUNCTION identity.workforce_scope_intent_bound(UUID,UUID,UUID,UUID,UUID,UUID,TEXT,TIMESTAMPTZ,TIMESTAMPTZ,BIGINT) OWNER TO identity_staff_writer;
+ALTER FUNCTION identity.seal_workforce_site_change(UUID,UUID,UUID,UUID,UUID,BIGINT) OWNER TO identity_staff_writer;
+SET LOCAL ROLE identity_staff_writer;
+GRANT EXECUTE ON FUNCTION identity.workforce_scope_intent_bound(UUID,UUID,UUID,UUID,UUID,UUID,TEXT,TIMESTAMPTZ,TIMESTAMPTZ,BIGINT),identity.seal_workforce_site_change(UUID,UUID,UUID,UUID,UUID,BIGINT) TO dispatch_network_writer;
+DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='identity')); END $$;
+REVOKE CREATE ON SCHEMA identity FROM identity_staff_writer;
+
+-- Dispatch keeps canonical assignment IDs and its own immutable runtime receipts.
+DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='dispatch')); END $$;
+CREATE TABLE dispatch.workforce_assignment_receipt(
+ actor_id UUID NOT NULL,realm_id UUID NOT NULL,operation_key UUID NOT NULL,target_id UUID NOT NULL,assignment_id UUID NOT NULL,
+ site_id UUID NOT NULL,permission TEXT NOT NULL CHECK(permission IN('SITE_READ','STATION_INTAKE')),effective_from TIMESTAMPTZ NOT NULL,effective_to TIMESTAMPTZ NOT NULL CHECK(effective_to>effective_from),
+ operation TEXT NOT NULL CHECK(operation IN('GRANT_SITE','REVOKE_SITE')),original_version BIGINT NOT NULL CHECK(original_version>=0),result_version BIGINT NOT NULL CHECK(result_version=original_version+1),
+ occurred_at TIMESTAMPTZ NOT NULL,PRIMARY KEY(actor_id,realm_id,operation_key),UNIQUE(assignment_id,result_version),
+ FOREIGN KEY(assignment_id,target_id,site_id) REFERENCES dispatch.operational_site_assignment(id,account_id,site_id) DEFERRABLE INITIALLY DEFERRED,
+ CHECK((operation='GRANT_SITE' AND original_version=0) OR (operation='REVOKE_SITE' AND original_version>0)));
+REVOKE ALL ON dispatch.workforce_assignment_receipt FROM PUBLIC,"${runtimeRole}";
+GRANT CREATE ON SCHEMA dispatch TO dispatch_network_writer;
+CREATE FUNCTION dispatch.guard_workforce_assignment_receipt() RETURNS TRIGGER LANGUAGE plpgsql SET search_path=pg_catalog AS $$ BEGIN
+ IF TG_OP<>'INSERT' OR current_user<>'dispatch_network_writer' THEN RAISE EXCEPTION 'WORKFORCE_ASSIGNMENT_RECEIPT_IMMUTABLE' USING ERRCODE='42501';END IF;
+ IF NOT identity.workforce_scope_intent_bound(NEW.actor_id,NEW.realm_id,NEW.operation_key,NEW.target_id,NEW.assignment_id,NEW.site_id,NEW.permission,NEW.effective_from,NEW.effective_to,NEW.original_version) THEN RAISE EXCEPTION 'WORKFORCE_ASSIGNMENT_AUTHORITY_REQUIRED' USING ERRCODE='42501';END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER workforce_assignment_receipt_immutable BEFORE INSERT OR UPDATE OR DELETE ON dispatch.workforce_assignment_receipt FOR EACH ROW EXECUTE FUNCTION dispatch.guard_workforce_assignment_receipt();
+
+CREATE FUNCTION dispatch.workforce_assignment_version_bound(p_id UUID,p_version BIGINT) RETURNS BOOLEAN
+LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $$
+ SELECT EXISTS(SELECT 1 FROM dispatch.workforce_assignment_receipt receipt JOIN dispatch.operational_site_assignment assignment ON assignment.id=receipt.assignment_id
+  WHERE receipt.assignment_id=p_id AND receipt.result_version=p_version AND receipt.xmin::text=pg_current_xact_id()::text
+   AND assignment.version=receipt.result_version AND assignment.account_id=receipt.target_id AND assignment.site_id=receipt.site_id AND assignment.permission=receipt.permission
+   AND assignment.effective_from=receipt.effective_from AND assignment.effective_to=receipt.effective_to
+   AND assignment.state=CASE receipt.operation WHEN 'GRANT_SITE' THEN 'ACTIVE' ELSE 'REVOKED' END
+   AND identity.workforce_scope_intent_bound(receipt.actor_id,receipt.realm_id,receipt.operation_key,receipt.target_id,receipt.assignment_id,receipt.site_id,receipt.permission,receipt.effective_from,receipt.effective_to,receipt.original_version))
+$$;
+CREATE FUNCTION dispatch.check_workforce_assignment_receipt() RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$ BEGIN
+ IF NOT dispatch.workforce_assignment_version_bound(NEW.assignment_id,NEW.result_version) THEN RAISE EXCEPTION 'WORKFORCE_ASSIGNMENT_FACT_REQUIRED' USING ERRCODE='23514';END IF;RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER workforce_assignment_receipt_complete AFTER INSERT ON dispatch.workforce_assignment_receipt DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION dispatch.check_workforce_assignment_receipt();
+
+CREATE FUNCTION dispatch.grant_workforce_site(p_actor UUID,p_realm UUID,p_key UUID,p_target UUID,p_assignment UUID,p_site UUID,p_permission TEXT,p_from TIMESTAMPTZ,p_to TIMESTAMPTZ) RETURNS VOID
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE stamp TIMESTAMPTZ;env TEXT;
+BEGIN
+ IF NOT identity.workforce_scope_intent_bound(p_actor,p_realm,p_key,p_target,p_assignment,p_site,p_permission,p_from,p_to,0) THEN RAISE EXCEPTION 'AUTHORITY_REQUIRED' USING ERRCODE='42501';END IF;
+ PERFORM pg_advisory_xact_lock(730021,1);stamp:=clock_timestamp();env:=CASE WHEN identity.local_staff_environment_matches('LOCAL') THEN 'LOCAL' WHEN identity.local_staff_environment_matches('TEST') THEN 'TEST' END;
+ IF NOT EXISTS(SELECT 1 FROM dispatch.carrier_site WHERE id=p_site) THEN RAISE EXCEPTION 'RESOURCE_NOT_FOUND' USING ERRCODE='23514';END IF;
+ IF env IS NULL OR EXISTS(SELECT 1 FROM dispatch.operational_site_assignment WHERE account_id=p_target AND site_id=p_site AND permission=p_permission AND state='ACTIVE')
+  OR NOT EXISTS(SELECT 1 FROM dispatch.carrier_site_version version WHERE version.site_id=p_site AND version.environment=env AND version.state='ACTIVE' AND p_permission=ANY(version.capabilities)
+   AND version.effective_from<=stamp AND (version.effective_to IS NULL OR version.effective_to>stamp)
+   AND version.version=(SELECT max(v.version) FROM dispatch.carrier_site_version v WHERE v.site_id=p_site AND v.effective_from<=stamp)) THEN RAISE EXCEPTION 'STATE_CONFLICT' USING ERRCODE='23514';END IF;
+ INSERT INTO dispatch.workforce_assignment_receipt VALUES(p_actor,p_realm,p_key,p_target,p_assignment,p_site,p_permission,p_from,p_to,'GRANT_SITE',0,1,stamp);
+ INSERT INTO dispatch.operational_site_assignment VALUES(p_assignment,p_target,p_site,p_permission,'ACTIVE',p_from,p_to,1);
+ PERFORM identity.seal_workforce_site_change(p_actor,p_realm,p_key,p_target,p_assignment,1);
+END $$;
+CREATE FUNCTION dispatch.revoke_workforce_site(p_actor UUID,p_realm UUID,p_key UUID,p_target UUID,p_assignment UUID,p_expected BIGINT) RETURNS VOID
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$ DECLARE assignment dispatch.operational_site_assignment;stamp TIMESTAMPTZ;
+BEGIN
+ IF NOT identity.workforce_scope_intent_bound(p_actor,p_realm,p_key,p_target,p_assignment,NULL,NULL,NULL,NULL,p_expected) THEN RAISE EXCEPTION 'AUTHORITY_REQUIRED' USING ERRCODE='42501';END IF;
+ PERFORM pg_advisory_xact_lock(730021,1);SELECT * INTO assignment FROM dispatch.operational_site_assignment WHERE id=p_assignment AND account_id=p_target FOR UPDATE;
+ IF assignment.id IS NULL THEN RAISE EXCEPTION 'RESOURCE_NOT_FOUND' USING ERRCODE='23514';END IF;
+ IF assignment.version<>p_expected THEN RAISE EXCEPTION 'PRECONDITION_STALE' USING ERRCODE='23514';END IF;
+ IF assignment.state<>'ACTIVE' THEN RAISE EXCEPTION 'STATE_CONFLICT' USING ERRCODE='23514';END IF;
+ stamp:=clock_timestamp();INSERT INTO dispatch.workforce_assignment_receipt VALUES(p_actor,p_realm,p_key,p_target,p_assignment,assignment.site_id,assignment.permission,assignment.effective_from,assignment.effective_to,'REVOKE_SITE',assignment.version,assignment.version+1,stamp);
+ UPDATE dispatch.operational_site_assignment SET state='REVOKED',version=version+1 WHERE id=p_assignment;
+ PERFORM identity.seal_workforce_site_change(p_actor,p_realm,p_key,p_target,p_assignment,assignment.version+1);
+END $$;
+REVOKE ALL ON FUNCTION dispatch.guard_workforce_assignment_receipt(),dispatch.workforce_assignment_version_bound(UUID,BIGINT),dispatch.check_workforce_assignment_receipt(),dispatch.grant_workforce_site(UUID,UUID,UUID,UUID,UUID,UUID,TEXT,TIMESTAMPTZ,TIMESTAMPTZ),dispatch.revoke_workforce_site(UUID,UUID,UUID,UUID,UUID,BIGINT) FROM PUBLIC,"${runtimeRole}";
+GRANT EXECUTE ON FUNCTION dispatch.grant_workforce_site(UUID,UUID,UUID,UUID,UUID,UUID,TEXT,TIMESTAMPTZ,TIMESTAMPTZ),dispatch.revoke_workforce_site(UUID,UUID,UUID,UUID,UUID,BIGINT) TO "${runtimeRole}";
+ALTER FUNCTION dispatch.guard_workforce_assignment_receipt() OWNER TO dispatch_network_writer;
+ALTER FUNCTION dispatch.workforce_assignment_version_bound(UUID,BIGINT) OWNER TO dispatch_network_writer;
+ALTER FUNCTION dispatch.check_workforce_assignment_receipt() OWNER TO dispatch_network_writer;
+ALTER FUNCTION dispatch.grant_workforce_site(UUID,UUID,UUID,UUID,UUID,UUID,TEXT,TIMESTAMPTZ,TIMESTAMPTZ) OWNER TO dispatch_network_writer;
+ALTER FUNCTION dispatch.revoke_workforce_site(UUID,UUID,UUID,UUID,UUID,BIGINT) OWNER TO dispatch_network_writer;
+ALTER TABLE dispatch.workforce_assignment_receipt OWNER TO dispatch_network_writer;
+REVOKE CREATE ON SCHEMA dispatch FROM dispatch_network_writer;
+
+-- Preserve offline NWS semantics. Only a same-transaction, current SYSTEM
+-- workforce intent admits the runtime branch on the existing assignment table.
+GRANT CREATE ON SCHEMA dispatch TO dispatch_network_writer;
+SET LOCAL ROLE dispatch_network_writer;
+CREATE OR REPLACE FUNCTION dispatch.guard_operational_site_assignment() RETURNS TRIGGER LANGUAGE plpgsql SET search_path=pg_catalog AS $$ BEGIN
+ IF current_user<>'dispatch_network_writer' OR TG_OP='DELETE' THEN RAISE EXCEPTION 'SITE_ASSIGNMENT_WRITE_DENIED' USING ERRCODE='42501';END IF;
+ IF NOT EXISTS(SELECT 1 FROM dispatch.workforce_assignment_receipt r WHERE r.assignment_id=NEW.id AND r.target_id=NEW.account_id AND r.site_id=NEW.site_id AND r.permission=NEW.permission
+  AND r.effective_from=NEW.effective_from AND r.effective_to=NEW.effective_to AND r.result_version=NEW.version AND r.xmin::text=pg_current_xact_id()::text
+  AND NEW.state=CASE r.operation WHEN 'GRANT_SITE' THEN 'ACTIVE' ELSE 'REVOKED' END
+  AND identity.workforce_scope_intent_bound(r.actor_id,r.realm_id,r.operation_key,r.target_id,r.assignment_id,r.site_id,r.permission,r.effective_from,r.effective_to,r.original_version)) THEN
+  PERFORM identity.lock_local_operations_staff_subject(NEW.account_id,TG_OP='INSERT');
+ END IF;PERFORM pg_advisory_xact_lock(730021,1);
+ IF TG_OP='INSERT' THEN
+  IF NEW.state<>'ACTIVE' OR NEW.version<>1 OR NOT EXISTS(SELECT 1 FROM dispatch.carrier_site_version v WHERE v.site_id=NEW.site_id AND v.state='ACTIVE' AND NEW.permission=ANY(v.capabilities)
+   AND v.version=(SELECT max(x.version) FROM dispatch.carrier_site_version x WHERE x.site_id=v.site_id AND x.effective_from<=NEW.effective_from) AND (v.effective_to IS NULL OR v.effective_to>NEW.effective_from)) THEN RAISE EXCEPTION 'SITE_ASSIGNMENT_INVALID' USING ERRCODE='23514';END IF;
+ ELSE
+  IF OLD.state<>'ACTIVE' OR NEW.state<>'REVOKED' OR NEW.version<>OLD.version+1
+  OR ROW(NEW.id,NEW.account_id,NEW.site_id,NEW.permission,NEW.effective_from,NEW.effective_to) IS DISTINCT FROM ROW(OLD.id,OLD.account_id,OLD.site_id,OLD.permission,OLD.effective_from,OLD.effective_to) THEN RAISE EXCEPTION 'SITE_ASSIGNMENT_IMMUTABLE' USING ERRCODE='23514';END IF;
+ END IF;RETURN NEW;
+END $$;
+CREATE OR REPLACE FUNCTION dispatch.guard_network_operator_evidence() RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE target UUID; revision BIGINT; r dispatch.network_operator_receipt; a dispatch.network_operator_audit;
+BEGIN
+ IF TG_OP='DELETE' THEN RAISE EXCEPTION 'NETWORK_EVIDENCE_IMMUTABLE' USING ERRCODE='42501';END IF;
+ IF TG_TABLE_NAME='operational_site_assignment' THEN
+  IF dispatch.workforce_assignment_version_bound(NEW.id,NEW.version) THEN RETURN NULL;END IF;
+ END IF;
+ IF TG_TABLE_NAME='network_operator_receipt' THEN r:=NEW;
+ ELSIF TG_TABLE_NAME='network_operator_audit' THEN SELECT * INTO r FROM dispatch.network_operator_receipt WHERE request_id=NEW.request_id;
+ ELSE
+  IF TG_TABLE_NAME='carrier_site' THEN target:=NEW.id;revision:=1;
+  ELSIF TG_TABLE_NAME='carrier_site_version' THEN target:=NEW.site_id;revision:=NEW.version;
+  ELSIF TG_TABLE_NAME='carrier_site_link' THEN target:=NEW.link_id;revision:=NEW.version;
+  ELSE target:=NEW.id;revision:=NEW.version;END IF;
+  SELECT * INTO r FROM dispatch.network_operator_receipt WHERE target_id=target AND result_version=revision AND xmin::text=pg_current_xact_id()::text;
+ END IF;
+ SELECT * INTO a FROM dispatch.network_operator_audit WHERE id=r.audit_id;
+ IF r.request_id IS NULL OR r.operator_principal<>session_user OR NOT pg_has_role(session_user,'elogistics_local_operations_operator','MEMBER') OR a.id IS NULL OR a.request_id<>r.request_id OR a.operator_principal<>r.operator_principal OR a.operation<>r.operation OR a.target_id<>r.target_id OR a.after_version<>r.result_version OR r.database_name<>current_database()
+ OR r.database_oid<>(SELECT oid FROM pg_database WHERE datname=current_database()) OR r.system_identifier<>(SELECT system_identifier FROM pg_control_system())
+ OR NOT identity.local_staff_environment_matches(r.environment) THEN RAISE EXCEPTION 'NETWORK_RECEIPT_AUDIT_REQUIRED' USING ERRCODE='23514';END IF;
+ RETURN NULL;
+END $$;
+
+DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='dispatch')); END $$;
+REVOKE CREATE ON SCHEMA dispatch FROM dispatch_network_writer;

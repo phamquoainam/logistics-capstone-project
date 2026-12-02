@@ -188,8 +188,22 @@ Hai source-inventory regressions PASS; required full CI source mới còn chờ.
 Runtime Staff invitation/state/site-grant UI và positive Courier site-grant matrix
 thuộc increment Workforce tiếp theo; chưa claim emulator/secure-storage hoặc full M0.
 
-<a id="m1"></a>
-#<a id="m0-hoang-workforce-20261202"></a>
+**Courier integrated02/12:** PR78 normal-merged to actual develop
+`9d9c1f8cc87fe5b341f63f98a4880461f327be86`; tested c36e985 and merge have the same
+tree `04dd4dd6af52adb9676716fb68f894dff3a12f8f`. Five exact-head checks PASS;
+verified artifact15565791111 SHA256
+`809ff5a8fe2219e91bafbd4f093184a369fe2f7990aaeca50d2a337cd68157f7`:
+PostgreSQL1470 PASS/5 allowed skips, H2844 PASS/17 allowed skips, Architecture23 PASS,
+Compose HTTPS PASS. Genuine TLS/SMTP/PG18 smoke on the exact merged revision3/3
+PASS, source unchanged (`4e5e962239a44033b0abfba049f0644f`): native lifecycle,
+current-context/activity rollback/expiry and recovery/proof isolation. This supersedes
+the recovery/site-reader implementation gaps in the earlier Courier checkpoint.
+Scoped backend producer handoff is [READY](https://github.com/phamquoainam/logistics-capstone-project/pull/78#issuecomment-7333465423);
+CUR-01 integration ACK requested on PR68; V51/V52 convergence handed to Nam PR77.
+Positive runtime site grants, emulator/OS-store and the full M0 resource matrix are
+still incomplete. Parent IAM-01/IAM-01.a/IAM-02/M0 are not DONE.
+
+<a id="m0-hoang-workforce-20261202"></a>
 **Runtime Workforce02/12 — LOCAL/TEST, publication SYNC_PENDING:** branch
 `feature/iam-02-workforce`, isolated worktree `hoang-workforce-20261202`, V53
 reserved separately from Nam V51 and Courier V52. Reuse current exact SYSTEM IAM
@@ -203,13 +217,20 @@ Baseline invitation/query component2/2 PASS, source unchanged
 (`6be5531a43bf4efd8b87624332807839`); genuine SYSTEM HTTPS login → runtime invitation
 → sandbox SMTP → Courier activation/native login plus Architecture/default-off
 checks13/13 PASS, source unchanged (`c86a2a98390646dcb824ec4bd622d83d`).
-These are scoped baselines, not full IAM-02/M0 acceptance. The subsequent verified
-Staff disable/reactivate and atomic security-version/session-revocation extension
-is undergoing affected regression tests; do not reuse baseline PASS for that delta.
-Resend/cancel, real site grants/revocation, UI/runtime acceptance, finite inventories,
+Verified Staff disable/reactivate, commit-failure rollback and affected native/R28
+regressions4/4 PASS (`fba137b7d7b842918ad9ac88644a7c04`); genuine HTTPS state cycle
+plus post-cycle recovery1/1 PASS (`29cab279de534a26907e20cff3cc52d0`). Runtime resend/
+cancel component1/1 PASS (`360b1e15a99240448be56eb3a8df522b`); that run's HTTPS case
+exposed a test race against the real scheduler, retained as FAIL. The fixture now
+requires committed SENT read-back plus actual SMTP mail instead of requiring that
+its manual invocation wins the lease; affected HTTPS1/1 PASS, source unchanged
+(`544c1ee4663347e9a785e657837e2303`). Local checkpoints6d9f028/faf693a; merged native
+parent preserved on3defbe8. These are scoped results, not full DoD.
+Real site grants/revocation, UI/runtime acceptance, finite inventories,
 full required CI, normal merge/postmerge and consumer ACK remain to be completed.
 
-## M1 — Booking & Station Acceptance (P0)
+<a id="m1"></a>
+### M1 — Booking & Station Acceptance (P0)
 
 **Mục tiêu:** Personal và Business Drop-off thực tế: account/merchant hợp lệ → quote → booking → nhãn → quầy Station scan đủ kiện → receipt và tracking AT_STATION.
 
