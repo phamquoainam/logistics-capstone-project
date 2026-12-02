@@ -204,7 +204,7 @@ Positive runtime site grants, emulator/OS-store and the full M0 resource matrix 
 still incomplete. Parent IAM-01/IAM-01.a/IAM-02/M0 are not DONE.
 
 <a id="m0-hoang-workforce-20261202"></a>
-**Runtime Workforce02/12 — LOCAL/TEST, publication SYNC_PENDING:** branch
+**Runtime Workforce02/12 — historical LOCAL/TEST implementation checkpoints:** branch
 `feature/iam-02-workforce`, isolated worktree `hoang-workforce-20261202`, V53
 reserved separately from Nam V51 and Courier V52. Reuse current exact SYSTEM IAM
 session/Realm, existing Staff proof protection, purpose-specific SMTP workers,
@@ -254,7 +254,49 @@ Both inventory assertions were extended with only the exact V53 tables/owners an
 version53; affected2/2 PASS (`ecea3877925345429ed7ee41d342222d`), source unchanged.
 Existing historical targets/checksums, guard members, residual33 and skip rules
 are retained; the finite required cohort adds6 Workforce PG cases and1 config case.
-Required CI, normal merge/postmerge and consumer ACK remain pending.
+The checkpoints above predate publication; the integrated record below supersedes
+their pending CI/merge/postmerge status. Consumer ACK/full parent DoD remain open.
+
+**Workforce integrated02/12 — scoped backend producer READY:**
+[PR79](https://github.com/phamquoainam/logistics-capstone-project/pull/79) normal
+merge to actual develop`d09ed73cfd5b4036555d8143475a4a69482a002a`; tested
+head`b96c982` has identical tree`f6a8a3c1ea9c6ea99825c9d76719fb613b00c524`.
+All5 exact-head checks PASS: [Backend46808258510](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46808258510)
+and [Compose46808258419](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46808258419).
+Independently verified PG artifact15572172488 SHA256
+`350d1cd1d740793023f7b2f15002b6a07e77efbb23728d1228c405e57be08169`:
+1477 PASS/5 allowed skips; H2845 PASS/17 skips; Architecture23 PASS. Compose
+cold/restart healthy,51 scripts match source. Architecture attempt1 failed before
+compile on Maven download HTTP errors; its FAIL artifact is retained, isolated
+job rerun attempt2 PASS with unchanged source and no policy/test weakening.
+Exact merged-develop owned PG18/TLS/SMTP checks3/3 PASS, source unchanged
+(`33e07badee1945499f7a07231fca1512`), including genuine browser2/2: Root UI invite,
+mail/native activation/login, site grant/revoke with immediate old-session denial,
+fresh scoped sites, disable/reactivate, persistence and PG read-back; READ Admin
+denied. This proves the scoped producer, not full shared Compose/Mobile M0 acceptance.
+Publication is `SYNCED`; this README update remains synchronization pending until
+its docs-only PR merges. [READY handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/79#issuecomment-7335626621),
+[Triết consumer](https://github.com/phamquoainam/logistics-capstone-project/pull/68#issuecomment-7335635296),
+[Nam consumer](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7335635757).
+V53 is integrated; all flags remain default-off LOCAL/TEST. Consumer ACK, full
+IAM-01.a/IAM-02 acceptance and shared M0 remain open; no parent DONE is inferred.
+
+<a id="m0-hoang-network-20261202"></a>
+**Network/Coverage02/12 — unmerged source checkpoint:**
+[feature/ops-01-network-runtime](https://github.com/phamquoainam/logistics-capstone-project/tree/feature/ops-01-network-runtime),
+candidate`9ff121f`, based on integrated Staff develop`d09ed73`; V54 reserved, not
+merged. Six READ codes stay separate from explicit ENTRY+NETWORK_READ+NETWORK_WRITE.
+Default-off/same physical LOCAL/TEST/HTTPS/SANDBOX gates and issued-context checks
+are implemented with canonical registry version/audit/receipt commands. Component
+core/config/architecture27/27 PASS; combined Network+Workforce/native/fresh+exact
+owner/architecture/config34/34 PASS, source unchanged
+(`55e1dc684470444bb004e3b24302cc80`). These are component/genuine HTTPS regression
+results, not Network HTTP/UI/coverage acceptance. Current candidate stream52 scripts;
+historical targets/checksums and prior cases/skips are preserved. Nam V51 ordering
+after V52/V53 with out-of-order=false is coordinated in
+[PR77](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7334794337);
+do not repair or weaken migration policy. HTTP/UI, Merchant coverage/public producer,
+genuine open-work rejection, full CI/normal merge/postmerge and consumer ACK remain.
 
 <a id="m1"></a>
 ### M1 — Booking & Station Acceptance (P0)
@@ -463,10 +505,10 @@ M1–M4 gần đúng S1–S4 cũ; M5 liên quan S5–S7; M6 hỗ trợ S8. [TASK
 
 | Mã Task | Tên công việc | Mốc chính | Ưu tiên | Mức độ / điểm | Dependency | Trạng thái | File đặc tả | Evidence |
 |---|---|---|---|---|---|---|---|---|
-| <a id="dev-01"></a> **DEV-01** | Môi trường chạy chung, dữ liệu demo và CI nền tảng | M0 | P0 | TB / 3 | — | `[ ] TESTING` | [DEV-01.md](02-hoang/DEV-01.md) | [Actual post-merge FAIL + follow-up](#m0-hoang-dev01-20261201): 0d98278 PG18 có 1 Customer/Station logout failure; [PR72](https://github.com/phamquoainam/logistics-capstone-project/pull/72) sửa pending/logout race và tăng HTTP/revocation verification, lưu kết quả CI/runtime/merge/integrated theo revision tại PR. Không hạ tests hoặc sửa source quyền. Chưa đủ ba máy/consumer/Mobile; parent không DONE. |
-| <a id="iam-01"></a> **IAM-01** | Identity, RBAC và resource scope dùng chung | M0 | P0 | Khó / 5 | DEV-01.a | `[ ] IN_PROGRESS` | [IAM-01.md](02-hoang/IAM-01.md) | Owner đã chốt M0-v1 LOCAL/TEST; [Courier checkpoint](#m0-hoang-courier-20261202) có scoped PG/SMTP/HTTPS PASS, đang hoàn thiện recovery/site và required publication. Reuse Customer/SUPPORT/OPS + genuine logout PR72; full resource matrix/native consumer và M1 context chưa đủ DoD. [Source/legacy mapping](TASK-MAPPING.md). |
-| <a id="iam-02"></a> **IAM-02** | Staff provisioning, Internal Shell và phân quyền địa điểm | M0 | P0 | Khó / 5 | IAM-01.a | `[ ] IN_PROGRESS` | [IAM-02.md](02-hoang/IAM-02.md) | R28 producer đã normal-merge ở PR76/a63c595 và có integrated evidence. M0-v1 runtime Staff đang triển khai riêng trên feature/iam-02-workforce, [checkpoint](#m0-hoang-workforce-20261202). Full Staff/site/UI matrix, required publication và M0 chưa đạt DoD; Native PR78 được kiểm riêng. [Source/legacy mapping](TASK-MAPPING.md). |
-| <a id="ops-01"></a> **OPS-01** | Quản lý Station, Hub, vùng phục vụ và tuyến | M0 | P0 | TB / 3 | IAM-01.a | `[ ] TODO` | [OPS-01.md](02-hoang/OPS-01.md) | Contract blocker đã gỡ trong M0-v1 LOCAL/TEST/ADR-0026: explicit ADMIN_NETWORK_WRITE + audited/versioned network/coverage writes được duyệt, default-off. Full write implementation/acceptance chờ sau hai Identity producer hiện hành. Reuse PR71/0d98278 READ +5 Carrier UI PASS; không suy ra full task DONE. [Source/legacy mapping](TASK-MAPPING.md). |
+| <a id="dev-01"></a> **DEV-01** | Môi trường chạy chung, dữ liệu demo và CI nền tảng | M0 | P0 | TB / 3 | — | `[ ] TESTING` | [DEV-01.md](02-hoang/DEV-01.md) | Historical 0d98278 logout FAIL và PR72 follow-up giữ tại [checkpoint](#m0-hoang-dev01-20261201). Current d09ed73 có full CI PG1477/H2845/Architecture23 và Compose cold/restart healthy, [evidence](#m0-hoang-workforce-20261202); DEV-01.a giữ DONE theo increment hiện có. Full ba máy/consumer/Mobile của parent chưa đủ DoD. [Source/legacy mapping](TASK-MAPPING.md). |
+| <a id="iam-01"></a> **IAM-01** | Identity, RBAC và resource scope dùng chung | M0 | P0 | Khó / 5 | DEV-01.a | `[ ] IN_PROGRESS` | [IAM-01.md](02-hoang/IAM-01.md) | Courier/native PR78/9d9c1f8 và Staff/site PR79/d09ed73 đã integrated với scoped genuine evidence, [checkpoint](#m0-hoang-workforce-20261202). Reuse Customer/SUPPORT/OPS + logout PR72; full resource matrix/native consumer, shared M0 và M1 context chưa đủ DoD. [Source/legacy mapping](TASK-MAPPING.md). |
+| <a id="iam-02"></a> **IAM-02** | Staff provisioning, Internal Shell và phân quyền địa điểm | M0 | P0 | Khó / 5 | IAM-01.a | `[ ] IN_PROGRESS` | [IAM-02.md](02-hoang/IAM-02.md) | R28 PR76/a63c595 và runtime Staff/site PR79/d09ed73 đã normal-merge. Backend producer READY với full CI PG1477/H2845/Architecture23 và exact-develop3/3 PASS; [checkpoint/handoff](#m0-hoang-workforce-20261202). Consumer ACK, full Staff/portal/runtime acceptance và shared M0 còn mở; không suy ra parent DONE. [Source/legacy mapping](TASK-MAPPING.md). |
+| <a id="ops-01"></a> **OPS-01** | Quản lý Station, Hub, vùng phục vụ và tuyến | M0 | P0 | TB / 3 | IAM-01.a | `[ ] IN_PROGRESS` | [OPS-01.md](02-hoang/OPS-01.md) | Accepted M0-v1 LOCAL/TEST/ADR0026; V54 trên feature/ops-01-network-runtime, [checkpoint](#m0-hoang-network-20261202). Reuse PR71 READ+5 UI PASS; core27/27 và V53+V54 integration34/34 PASS. HTTP/UI/coverage, full required publication và M0 acceptance còn thiếu; explicit WRITE không suy từ READ. [Source/legacy mapping](TASK-MAPPING.md). Latest [migration coordination](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7336737577) releases unpublished54 and moves Network to56 after Pricing55; earlier54 evidence stays historical. |
 | <a id="ops-02"></a> **OPS-02** | Custody Engine và lịch sử bàn giao kiện | M0 | P0 | Khó / 5 | IAM-01.a, OPS-01 | `[ ] TODO` | [OPS-02.md](02-hoang/OPS-02.md) | Reuse/gap: Có Station custody/exact-set guards; custody Transfer/Hub/Courier/Return chưa được chứng minh đầy đủ. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
 | <a id="ops-03"></a> **OPS-03** | Station Intake cho Personal và Business Drop-off | M1 | P0 | Khó / 5 | CUS-03, CUS-04.a, OPS-02.a | `[ ] TESTING` | [OPS-03.md](02-hoang/OPS-03.md) | Reuse/gap: Reuse S1 Personal/Business Drop-off đã có HTTPS/PG18 evidence; còn đối chiếu toàn bộ DoD mới và runtime Compose tương ứng. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
 | <a id="ops-04"></a> **OPS-04** | Station Inventory và current location | M2 | P0 | TB / 3 | OPS-03 | `[ ] TODO` | [OPS-04.md](02-hoang/OPS-04.md) | Reuse/gap: Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
@@ -626,6 +668,8 @@ Task/increment statuses remain solely in the rows above. Business authority:
 - Final baseline reconciliation02/12: PR79/V53 merged as actual developd09ed73 during the V52/V55 runtime verification. Normal merge retains all Workforce main source and contracts plus Pricing. Active stream has52 scripts (1–50 except33,52/53/55); required inventory523 Identity application cases and all three producer/consumer cohorts remain. Upgrade proof now starts from actualV53 and applies only55; old52→55 evidence stays historical. Full Linux CI guards225/225 PASS in76.862s. First combined targeted run had13 PASS/eight Root-fixture errors `INVITATION_PROTECTION_REJECTED` before business work. Bounded diagnostic preserves the original crypto check/cause and reports only before-created/expired booleans and nonce/cipher lengths, no proof/key/PII. One focused case then PASS and exact21-case batch PASS, source unchanged (referencesd725e58879f44fde9b918a67bca07f4e and90253364019146f2b7c05a54eb1aa8a9). Original crypto error is NOT_REPRODUCED / ROOT_CAUSE_UNPROVEN; no flaky or production-fix claim. No expiry/security validation was relaxed; initial failure evidence retained. The already-created V51 and V52/V55 test cohorts are retained separately; a new owned current-baseline target is required for fresh current runtime rather than inserting missing53 beneath applied55. Merge-order coordination published at [7335552415](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7335552415), no ACK fabricated. Current-HEAD CI/normal merge/postmerge and .a DONE remain pending.
 
 - Publication-ready integrated candidate5854e18 after actual developd09/V53: current isolated Compose nam-m0-pricing-current (HTTPS19443/SMTP22025) has52 successful migrations, exact scripts/source match, healthy services and fresh no-auto-account proof. Genuine Root SMTP/UI + canonical realm activation; Root onboarding/delivery/bootstrap flags disabled afterward. Existing Pricing issuer/provisioning/grants supplies R28/R29; no Workforce substitute or Finance authority. Full genuine publisher→new owner Quote63000/historical Quote Booking59000 UNPAID→persisted reload/current revoke12/12 PASS, SELECT-only PG confirms one draft/three revisions/one publication/three receipts+mutation audits/two tariffs/two Quotes/one Shipment/two Parcels/one UNPAID obligation and least privilege. Source/image/production-tree binding recorded privately. Combined Web typecheck/lint PASS; client/portal features retained. Older owned V51 and pre-V53 V55 test stacks were gracefully stopped only to reduce resource contention; all volumes/data and pinned legacy application remain, no down/prune/reset/history change. New required CI must apply to the published integrated HEAD, followed by normal merge and postmerge on actualdevelop; no DONE from premerge evidence.
+
+- Exact005 CI closure: all five checks SUCCESS, verified PG artifact15575109278 SHA256 `b0b266dc5602942983ebf1a75e2bd511d2ffc64950638395d7f96016cb144666` reports1503 discovered/1498 executed/PASS1498/0 failures/errors/5 allowed skips. Architecture23 PASS, H2860/17 allowed skips, guards and Compose attempt2 SUCCESS; Compose attempt1 HTTP429 before compile retained historically. Before merge, actualdevelop advanced tocb14b61 through docs-only PR80 (README/traceability), producing a documentation conflict. Normal synchronization preserves current Hoang status/evidence plus Nam checkpoint; production code/scripts/contracts/workflows/infra/Compose trees remain identical to tested005 and verified runtime5854e18. No local runtime/full-suite rerun is needed for this documentation-only delta, but strict required CI must apply to the new exact HEAD. Hoang explicitly acknowledged Pricing55 and moved unpublished Network54 to56 before its next publication (comment7336737577); no new source/schema/approval or data change. PR77/.a still pending legal merge and actualdevelop postmerge.
 
 Publication/integration is pending where stated. M0 acceptance remains incomplete;
 no S1/S8/48-task or production acceptance is inferred. Owner02/12 authorizes Nam M0 → M1 delivery: after scoped DoD, continue ready M1 increments using existing outputs; group M0 dependencies owned by Hoang/Triet remain separate. FIN-01.b/PRC-01.b/PRC-02.b retain their declared M1 scope.
