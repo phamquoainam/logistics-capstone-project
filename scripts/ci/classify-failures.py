@@ -63,6 +63,32 @@ def kind(text):
     return next((code for code, markers in KINDS if any(marker in lowered for marker in markers)), 'UNCLASSIFIED')
 
 
+def network_failure_location(suite, method, text):
+    """One bounded owning Java frame; never the assertion message or stack.
+
+    This locates a failed observation, without claiming its cause or changing
+    the required test result. Network HTTPS includes a separate browser child.
+    """
+    if suite != BIA_SUITE or method != 'networkGenuineHttpsRegistryLifecycle':
+        return None
+    allowed = {
+        ('TariffPublisherPostgresCases', 'networkReaderTracksGenuinePublicationCutover'): 250,
+        ('NetworkHttpsRuntime', 'run'): 250,
+        ('NetworkHttpsRuntime', 'browser'): 250,
+        ('NetworkHttpsRuntime', 'login'): 250,
+    }
+    pattern = (r'at com\.elogistic\.backend\.identity\.internal\.infrastructure\.'
+               r'([A-Za-z]+)\.([A-Za-z]+)\(([A-Za-z]+)\.java:([0-9]{1,3})\)')
+    for line in text.splitlines():
+        match = re.fullmatch(pattern, line.strip())
+        if match is None:
+            continue
+        owner, operation, filename, number = match.groups()
+        if owner == filename and 0 < int(number) <= allowed.get((owner, operation), 0):
+            return {'source': owner + '.java', 'line': int(number)}
+    return None
+
+
 _BROWSER_SOURCES = {
     'genuine HTTPS SYSTEM reviewer uses scoped queue, immutable facts and current PG18 checklist': ('GOVERNANCE', 'admin-governance.spec.ts'),
     'Customer submission through independent review activates real Organization and reconciles Dashboard Work and Audit': ('CORE', 'admin-core.spec.ts'),
@@ -258,8 +284,12 @@ def classify(source, inventory, max_file_bytes=32 * 1024 * 1024):
                     continue
                 # Message/stack are examined in memory only; never serialized.
                 text = ' '.join((error.get('type', ''), error.get('message', ''), error.text or ''))
-                result['cases'].append({'suite': name, 'test': method,
-                    'kind': bounded_browser_kind(name, method, text, kind(text))})
+                entry = {'suite': name, 'test': method,
+                    'kind': bounded_browser_kind(name, method, text, kind(text))}
+                location = network_failure_location(name, method, error.text or '')
+                if location is not None:
+                    entry['location'] = location
+                result['cases'].append(entry)
         except (OSError, ValueError, ET.ParseError):
             result['unavailable_reports'] += 1
     result['unavailable_reports'] += max(0, len(files) - 128)

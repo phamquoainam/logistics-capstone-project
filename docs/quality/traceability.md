@@ -3767,3 +3767,20 @@ denials and desktop/mobile390 screenshots inspected. SELECT-only11 checks before
 after preserve original snapshoted519c15b6d53fc7707c4fc35f0b0d35. Required exact-head
 CI, normal merge, postmerge and full OPS-02.b DoD remain pending. Task status remains
 solely in the [Task Directory](../tasks/README.md#ops-02).
+
+
+### 2026-12-02 — PR87 required PG failure and Merchant regression reconciliation
+
+PR87 exact26fabb3 PostgreSQL inventory1503 executed retains1502 PASS/one network
+HTTPS lifecycle assertion; digest-verified artifact15609380292 remains FAIL. The
+unchanged exact case then passed genuine PostgreSQL/HTTPS1/1 locally, which does
+not identify the original cause or replace required CI. Diagnostic-only classifier
+adds a case-bound allowlisted Java source line, without raw messages, response
+bodies, stacks, identity values or any change to test acceptance. All44 sanitizer
+tests PASS, including foreign/malformed/injected-frame denial. MER-01 current row
+reopened to TESTING after Nam's genuine cross-JVM immutable-snapshot regression;
+old acceptance history is preserved. PR88 current PG bootstrap separately failed
+with literal HTTP429 before test discovery; only that terminal job was rerun once.
+[Current integration evidence](../tasks/README.md#m0-hoang-closure-20261202) keeps
+Hoang M0 completion evidence distinct from pending PR87/88 integration and Business
+entitlement/Station acceptance. No product code or migration changes in this batch.
