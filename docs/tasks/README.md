@@ -226,8 +226,32 @@ requires committed SENT read-back plus actual SMTP mail instead of requiring tha
 its manual invocation wins the lease; affected HTTPS1/1 PASS, source unchanged
 (`544c1ee4663347e9a785e657837e2303`). Local checkpoints6d9f028/faf693a; merged native
 parent preserved on3defbe8. These are scoped results, not full DoD.
-Real site grants/revocation, UI/runtime acceptance, finite inventories,
-full required CI, normal merge/postmerge and consumer ACK remain to be completed.
+Site grant/revoke is implemented on canonical Dispatch assignments, with private
+Identity intent and Dispatch completion checked in the same physical transaction.
+An unsealed intent cannot commit; runtime cannot call the completion seal directly.
+Grant/revoke bumps the Staff security version and revokes old sessions atomically.
+Component scope/architecture12/12 PASS (`c80a06545bd544c48a8a9565bd351ef7`);
+genuine HTTPS/SMTP/PG/native scope/state/recovery plus architecture/config13/13 PASS
+(`665495f0e09e40d7900645429db057cc`), source unchanged.
+The Staff & Site tab reuses the existing Internal Shell and private SYSTEM session.
+Genuine browser2/2 PASS (`6d10aeff3640433bb25cde7e68381a4f`): Root invitation,
+native activation/login, site grant/revoke with immediate old-session denial,
+disable/reactivate, reload and PostgreSQL read-back; dedicated Admin READ is denied
+by UI and API. An earlier browser fixture response-status accessor failure is
+retained; no production timeout/assertion was weakened. Final layout inspected at
+1440/1024 in consolidated run `9daff57c0cad4085b4bd0c718cf9f7ba`.
+Web unit325/325, ESLint, typecheck and customer build PASS. Local CI guards221 tests
+PASS with11 existing POSIX/symlink platform skips; Linux required checks remain.
+Closed [Workforce OpenAPI](../../contracts/openapi/workforce-management.yaml)
+passes the existing strict lint configuration. Consolidated PG18 regression110
+cases (`9daff57c0cad4085b4bd0c718cf9f7ba`):108 PASS,2 FAIL from the stale exact
+table/owner and migration-version inventories. All6 Workforce cases, genuine
+browser2/2, V52 upgrade/checksums/ACL, native upgrade, R28 and NWS cases PASS.
+Both inventory assertions were extended with only the exact V53 tables/owners and
+version53; affected2/2 PASS (`ecea3877925345429ed7ee41d342222d`), source unchanged.
+Existing historical targets/checksums, guard members, residual33 and skip rules
+are retained; the finite required cohort adds6 Workforce PG cases and1 config case.
+Required CI, normal merge/postmerge and consumer ACK remain pending.
 
 <a id="m1"></a>
 ### M1 — Booking & Station Acceptance (P0)

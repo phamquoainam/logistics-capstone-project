@@ -17,6 +17,14 @@ import static org.junit.jupiter.api.Assertions.*;
 final class WorkforceAdministrationPostgresCases {
     private final PostgreSQLContainer container;
     WorkforceAdministrationPostgresCases(PostgreSQLContainer container){this.container=container;}
+    void genuineBrowserLifecycle()throws Exception{
+        UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
+        try(var fixture=new AdminOnboardingPostgresFixture(container,realm,false)){
+            var db=fixture.database();db.flyway("latest",realm).migrate();fixture.staffOperator();DataSource source=new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());
+            try(var pending=fixture.pendingToken(fixture.rootAccount())){byte[] raw=pending.token();try{new LocalAdminInvitationActivation(source,fixture.protection(),Clock.systemUTC(),"TEST",true).accept(pending.proof(),raw,password,UUID.randomUUID(),UUID.randomUUID());}finally{Arrays.fill(raw,(byte)0);}}
+            fixture.roots().activate(new LocalRealmBootstrapProvisioner.OfflineRealmCommand(UUID.randomUUID(),realm,"Owned Workforce browser acceptance"));WorkforceBrowserRuntime.run(source,fixture,password);
+        }
+    }
     void genuineHttpsInvitationAndNativeConsumer()throws Exception{
         UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
         try(var fixture=new AdminOnboardingPostgresFixture(container,realm,false)){

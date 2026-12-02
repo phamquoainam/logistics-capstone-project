@@ -64,6 +64,8 @@ class IdentityGrantApplicationTests {
     @Test void workforceRuntimeInvitationAtomicReplayAndDelivery()throws Exception{new WorkforceAdministrationPostgresCases(POSTGRES).runtimeInvitationAtomicReplayAndDelivery();}
     @Test void workforceGenuineHttpsInvitationAndNativeConsumer()throws Exception{new WorkforceAdministrationPostgresCases(POSTGRES).genuineHttpsInvitationAndNativeConsumer();}
     @Test void workforceSiteGrantRevokeAndNativeReadAreAtomic()throws Exception{new WorkforceSiteScopePostgresCases(POSTGRES).grantRevokeAndNativeReadAreAtomic();}
+    @Test void workforceGenuineBrowserLifecycle()throws Exception{new WorkforceAdministrationPostgresCases(POSTGRES).genuineBrowserLifecycle();}
+    @Test void workforceV52UpgradePreservesCourierEvidenceAndNarrowAcl()throws Exception{new WorkforceSiteScopePostgresCases(POSTGRES).v52UpgradePreservesCourierEvidenceAndNarrowAcl();}
     @Test void courierNativeFreshUpgradeAndPurposeAcl()throws Exception{new CourierNativePostgresCases(POSTGRES).freshUpgradeAndPurposeAcl();}
     @Test void courierNativeRecoveryGenericPurposeAndRollback()throws Exception{new CourierNativePostgresCases(POSTGRES).recoveryGenericPurposeAndRollback();}
     @Test void courierNativeRecoveryExpiryAndProofIsolation()throws Exception{new CourierNativePostgresCases(POSTGRES).recoveryExpiryAndProofIsolation();}

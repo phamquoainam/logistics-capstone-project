@@ -20,6 +20,21 @@ import static org.junit.jupiter.api.Assertions.*;
 final class WorkforceSiteScopePostgresCases {
     private final PostgreSQLContainer container;
     WorkforceSiteScopePostgresCases(PostgreSQLContainer container){this.container=container;}
+    void v52UpgradePreservesCourierEvidenceAndNarrowAcl()throws Exception{
+        var nativeCases=new CourierNativePostgresCases(container);
+        try(var f=nativeCases.new Fixture(Clock.systemUTC(),"52")){
+            UUID account=f.active("before-workforce@example.invalid");var courier=f.sessions(IdentitySessionStorage.COURIER);
+            try(var login=courier.loginIdentity(new IdentitySessionCommands.Login("before-workforce@example.invalid",f.password,UUID.randomUUID()))){
+                var old=f.admin.database().flyway("52");var sums=Arrays.stream(old.info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
+                assertEquals(1,f.admin.database().flyway("latest").migrate().migrationsExecuted);assertTrue(f.admin.database().flyway("latest").validateWithResult().validationSuccessful);
+                assertEquals(sums,Arrays.stream(f.admin.database().flyway("latest").info().applied()).limit(sums.size()).map(m->m.getVersion()+":"+m.getChecksum()).toList());assertEquals(2,f.jdbc.queryForObject("SELECT auth_version FROM identity.user_account WHERE id=?",Integer.class,account));
+                byte[] raw=login.refreshToken();try(var command=new IdentitySessionCommands.Token(raw,UUID.randomUUID());var refreshed=courier.refreshIdentity(command)){assertEquals(account,refreshed.access().accountId());assertEquals(2,refreshed.access().authVersion());}finally{Arrays.fill(raw,(byte)0);}
+                assertFalse(f.jdbc.queryForObject("SELECT has_function_privilege(current_user,'identity.seal_workforce_site_change(uuid,uuid,uuid,uuid,uuid,bigint)','EXECUTE')",Boolean.class));
+                assertFalse(f.jdbc.queryForObject("SELECT pg_has_role(current_user,'identity_staff_writer','MEMBER') OR pg_has_role(current_user,'dispatch_network_writer','MEMBER')",Boolean.class));
+                assertThrows(org.springframework.dao.DataAccessException.class,()->f.jdbc.queryForObject("SELECT dispatch.revoke_workforce_site(?,?,?,?,?,1)",Object.class,UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),account,UUID.randomUUID()));
+            }
+        }
+    }
     private static WorkforceSiteAssignments.Access access(StaffAdministration.Context c,WorkforceCommands.ScopePlan plan){return new WorkforceSiteAssignments.Access(){
         public UUID actorId(){return c.actorId();}public UUID realmId(){return c.realmId();}public UUID operationId(){return plan.receipt().operationId();}
         public UUID accountId(){return plan.receipt().targetId();}public UUID assignmentId(){return plan.assignmentId();}public String purpose(){return plan.purpose().name();}public String environment(){return c.environment();}
