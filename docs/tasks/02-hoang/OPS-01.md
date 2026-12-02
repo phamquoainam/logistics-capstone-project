@@ -189,12 +189,14 @@ Các dòng N là điểm kiểm tra hành vi, cần triển khai test riêng the
 
 Áp dụng checklist chung [WORKFLOW](../WORKFLOW.md#definition-of-done), cộng điều kiện riêng:
 
-- [ ] Station inactive không được chọn.
-- [ ] Tuyến không hỗ trợ bị chặn.
-- [ ] Thay đổi cấu hình không sửa snapshot Booking cũ.
-- [ ] Facility/route có version hợp lệ, coverage trả đúng, history không mất.
-- [ ] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
-- [ ] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#ops-01).
+- [x] Station inactive không được chọn.
+- [x] Tuyến không hỗ trợ bị chặn.
+- [x] Thay đổi cấu hình không sửa snapshot Booking cũ.
+- [x] Facility/route có version hợp lệ, coverage trả đúng, history không mất.
+- [x] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
+- [x] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#ops-01).
+
+Nghiệm thu trong accepted M0-v1 LOCAL/TEST: [current integrated evidence](../README.md#m0-hoang-closure-20261202), actual develop0f99018, full required CI và source-bound Compose/API/PG/browser sau merge. Shared Mobile/ba máy hoặc security purpose tương lai không được suy ra từ checklist này. Trạng thái chỉ ở Task Directory.
 
 ## 11. Evidence — một record trong PR
 
