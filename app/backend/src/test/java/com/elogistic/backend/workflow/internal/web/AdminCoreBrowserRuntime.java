@@ -95,7 +95,7 @@ final class AdminCoreBrowserRuntime {
             Files.writeString(directory.resolve("safe-worker-isolation.json"),"{\"worker\":\"CUSTOMER_DELIVERY\",\"heldRead\":false,\"releasedRead\":true,\"scheduler\":\"OWNED_MANUAL\"}",StandardCharsets.UTF_8);
         }
     }
-    private static <T>T observe(T target,Class<T> contract,List<String> faults){
+    static <T>T observe(T target,Class<T> contract,List<String> faults){
         return observe(target,contract,faults,PopulationProbe.NONE,new ConcurrentHashMap<>(),null,Map.of());
     }
     private static <T>T observe(T target,Class<T> contract,List<String> faults,PopulationProbe probe,Map<Object,PopulationHolder> holders,Object connection,Map<Object,PopulationHolder> before){

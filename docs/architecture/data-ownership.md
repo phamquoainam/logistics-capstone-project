@@ -37,6 +37,14 @@
 PostgreSQL dev 18.6, Docker volume mới, port 5433 và role separation đã được duyệt trong DEC-26 / [ADR-0002](decisions/ADR-0002-database-ownership.md). Local/test Flyway dùng migrator, SET ROLE owner; runtime chỉ DML. Shared deploy chạy migration job trước rồi tắt migration trong runtime. Mapping P0 tables/UUID/extensions và tests nghiệp vụ chưa triển khai không tự trở thành ACCEPTED/PASS. Xem [runbook](../runbooks/postgresql-foundation.md).
 
 ## Các bất biến xuyên bảng
+
+ADR0026 Network registry commands use fixed owner SQL predicates for open-work
+checks: `orders.network_site_has_open_booking` locks/reads only Orders confirmed
+bookings; the Dispatch custody predicate locks/reads its own current foundation
+custody. Both require current Network authority, have fixed search paths and grant
+EXECUTE only to the registry writer. Runtime gets neither direct predicate access
+nor private table privileges. Canonical facts and receipts/audit commit together;
+new predicates do not create shipment, custody, tracking or financial evidence.
 - Ledger transaction: ít nhất hai posting, cùng currency, tổng Nợ = tổng Có; cập nhật balance và postings cùng transaction; refund/adjustment thêm bút toán tham chiếu.
 - Stock balance + movement + reservation cùng transaction; inventory available = đủ điều kiện − remaining reservation, không âm.
 - Shipment confirm: quote hợp lệ + fee charge + reservation (nếu WMS) + shipment state cùng ACID transaction; idempotency cùng phạm vi.
