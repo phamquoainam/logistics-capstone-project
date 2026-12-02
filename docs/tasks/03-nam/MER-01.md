@@ -156,12 +156,12 @@ Các dòng N là điểm kiểm tra hành vi, cần triển khai test riêng the
 
 Áp dụng checklist chung [WORKFLOW](../WORKFLOW.md#definition-of-done), cộng điều kiện riêng:
 
-- [ ] Hồ sơ draft chưa cấp quyền Merchant.
-- [ ] Upload trái phép bị từ chối.
-- [ ] Nộp lại không tạo hồ sơ trùng.
-- [ ] Một application/version hợp lệ, private metadata đúng; chưa có Organization/Owner trước approve.
-- [ ] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
-- [ ] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#mer-01).
+- [x] Hồ sơ draft chưa cấp quyền Merchant.
+- [x] Upload trái phép bị từ chối.
+- [x] Nộp lại không tạo hồ sơ trùng.
+- [x] Một application/version hợp lệ, private metadata đúng; chưa có Organization/Owner trước approve.
+- [x] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
+- [x] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#mer-01).
 
 ## 11. Evidence — một record trong PR
 
@@ -175,3 +175,5 @@ Ghi revision, URL/menu/role (không credential), Compose readiness, screenshot/r
 Chỉ dùng dữ liệu/credential/test key được phép; không tự đặt chính sách nghiệp vụ chưa thống nhất. Nếu thiếu policy chỉ block phần bị ảnh hưởng; giữ các task độc lập tiếp tục.
 
 [← Task Directory](../README.md)
+
+02/12 actual integrated acceptance: [PR85](https://github.com/phamquoainam/logistics-capstone-project/pull/85) exact810bbf3 required CI PASS, normal merge develop5a744ac with identical tree and targeted postmerge UI/private-download/PG PASS. Genuine policy/contact/screening/explicit consent/submit/information request/resubmit, immutable2 revisions/no preapproval Org/Owner, replay and owner/privacy negatives verified. Reuse the [single Task Directory record](../README.md#m1-nam-20261202); historical evidence retained. This checklist concerns MER-01 only, not Business shipping or M1 completion. Current status remains solely in README.
