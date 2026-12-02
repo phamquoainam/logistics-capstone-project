@@ -3791,3 +3791,18 @@ obligations. Foreign Shipment0 scans/acceptance/tracking and2 actual Parcels are
 asserted against PostgreSQL. Desktop/mobile390 inspected. Accessible help text
 association adds no business behavior. [Single current record](../tasks/README.md#m1-hoang-ops03-controls-20261202)
 keeps Compose/current-head CI/normal integration and genuine Business still pending.
+
+
+OPS-03 owned portable Compose continuation at source-labelled d36aac4 backend/web:
+genuine browser1/1 PASS, retries0, actual two new two-Parcel Bookings via existing
+Customer/Operations actors; no invitation/proof replay or new grant. Current-site
+lookup/duplicate/foreign barcode leave exactly two chosen scan POSTs; one acceptance,
+exact custody/receipt/reload/Customer event. SELECT-only17 checks PASS, other Shipment
+has0 scan/acceptance/tracking and2 real Parcels, both UNPAID53000. Scoped snapshot
+91f518d887b4eeb15efb80e08aa9ffe9; original cohort11 checks still match unchanged
+ed519c15b6d53fc7707c4fc35f0b0d35. Compose desktop/mobile390 screenshots inspected.
+Current-head CI/legal integration/postmerge and genuine Business stay pending.
+Nam PR88's cross-JVM immutable-submission hash regression blocks publishing the old
+MER-01 DONE contribution unchanged; source review7346391629 preserves strict facts,
+48 historical byte orders and no data/ACL rewrite, pending exact new-head CI and
+actual restart evidence. Do not conflate this with Hoàng's completed M0 foundation.

@@ -736,8 +736,20 @@ duplicate/foreign Parcel leave progress1/2 with only1 POST, second Parcel comple
 read-back. Second Booking has0 scans/acceptance/tracking,2 Parcels; both obligations
 remain UNPAID. Desktop/mobile390 screenshots inspected. An accessible description
 binds the code-format instructions to the existing field; source behavior is the
-same as this browser proof. Owned Compose/current-head CI/normal merge/postmerge
-remain required; no Business or full OPS-03/M1 completion is inferred.
+same as this browser proof. Owned Compose d36aac4 backend/web images now healthy;
+genuine browser1/1(retries0) PASS on two newly created two-Parcel Bookings using the
+existing native actors. SELECT-only17 checks PASS: chosen Shipment has exactly2
+scans/custody,1 acceptance/tracking,3 receipts/audits; other Shipment has0 scans/
+acceptance/tracking and2 real Parcels; both UNPAID53000. New scoped snapshotMD5
+91f518d887b4eeb15efb80e08aa9ffe9; original cohort's11 checks preserve snapshotMD5
+ed519c15b6d53fc7707c4fc35f0b0d35. Both Compose screenshots inspected. Required
+current-head CI/normal merge/postmerge remain; Business/full OPS-03/M1 not inferred.
+
+Nam PR88 supersedes the prepared MER-01 DONE contribution after a genuine immutable
+submission digest restart regression on0f99018. PR87 publication is held to reconcile
+that source/status and actual postmerge evidence; [source review/hold](https://github.com/phamquoainam/logistics-capstone-project/pull/88#issuecomment-7346391629).
+Own M0 foundation and successful Business-context evidence remain separately scoped;
+no regression is hidden by a green unrelated check or old DONE row.
 
 Business standard non-COD policy already exists; Nam's exact operator execution
 proposal is [7345276998](https://github.com/phamquoainam/logistics-capstone-project/pull/83#issuecomment-7345276998)
