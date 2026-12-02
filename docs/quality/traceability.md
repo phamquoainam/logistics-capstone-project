@@ -3711,3 +3711,25 @@ operator gap; Business shipping authority/contract remains independently pending
 ### 2026-12-02 — MER-01/02 real Compose evidence download
 
 Genuine LOCAL/TEST Customer submit→information request→resubmit→independent SYSTEM approval/atomic Organization+Owner reuses V42/V43 and actual SMTP/private storage/ClamAV. TLS edge duplicated Backend security headers, so the strict Admin evidence consumer rejected HTTP200 `nosniff, nosniff`. The exact existing PR83 Nginx correction is reused to hide upstream duplicates and emits exactly one existing no-store/nosniff/no-referrer value; client validation, auth, evidence privacy and DB invariants remain unchanged. Existing Compose verifier now exercises real static200/publicAPI200/privateAPI401 header contracts (RED before, GREEN after correction). Reviewer UI downloads both original SHA256-matched files; exact current-scope/revocation/activation/race/rollback source coverage is reused from digest-verified PR82 PG artifact (104 Merchant-named cases PASS, no new Backend delta). [Single task/runtime record](../tasks/README.md#m1-nam-20261202) distinguishes current patch CI/integration from completed local checks and Business/Station/Finance dependencies. No full M1 or Production acceptance inferred.
+
+
+### 2026-12-02 — Hoàng M0 integrated foundation closure
+
+PR83 normal protected merge0f9901895f8d6277390a6605f3ff8b2b45d573f3 preserves tested
+de07 product trees and all5 exact-head CI PASS. Digest-verified PG15599814957:
+1503 executed PASS/5 allowed skips; Architecture24, H2=862/17 allowed skips;
+Compose15599940522 cold/restart53/source/ACL/headers/noAutomaticAccounts PASS.
+Both owned backend/web images rebuilt at actual0f99018; postmerge API/native/public
+28 checks/5 stages + READ browser1/1(retries0), verifier and SELECT-only Intake11/
+Network8/native9 PASS. Original two-parcel business snapshot remainsed519c15b6d53fc7707c4fc35f0b0d35,
+UNPAID preserved, bootstrap/onboarding off. Actual populated-target accounts/grants
+are distinguished from clean CI zero-account checks. Native current-scope expiry,
+explicit regrant/old-session revocation and recovery/logout preserve original facts.
+Task-level accepted IAM01/02/OPS01 DoD and M0 scoped increments are documented at
+[the single current Task Directory record](../tasks/README.md#m0-hoang-closure-20261202).
+Nam993681 genuine Merchant/Business-context acceptance contribution is preserved;
+IAM-01.b does not imply shipping authority. Shared M0 Courier emulator/PR86, parent
+DEV01/OPS02 future scope and genuine Business/Finance M1 dependencies remain explicit.
+Status publication remains pending the normal acceptance-change merge. No new
+purpose/provider/permission, private cross-domain SQL, historical migration edit,
+production activation, fabricated receipt/assignment or financial state is implied.
