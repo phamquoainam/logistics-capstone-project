@@ -7,10 +7,12 @@ import java.util.UUID;
 
 /** Read-only Finance facts. Workflow supplies the genuine, callback-scoped Identity authority. */
 public interface FinanceChargeReads {
-    enum Kind { ORGANIZATION, CARRIER_SITE, PERSONAL_OBLIGATION, BUSINESS_OBLIGATION }
-    record Scope(Kind kind, UUID id) {
+    enum Kind { ORGANIZATION, FACILITY, PERSONAL_OBLIGATION, BUSINESS_OBLIGATION }
+    record Scope(Kind kind, UUID id, UUID organizationId) {
+        public Scope(Kind kind, UUID id) { this(kind,id,null); }
         public Scope {
-            if (kind == null || id == null || id.equals(new UUID(0, 0))) throw invalid();
+            if (kind == null || id == null || id.equals(new UUID(0, 0))
+                    || (kind == Kind.FACILITY ? organizationId == null || organizationId.equals(new UUID(0,0)) : organizationId != null)) throw invalid();
         }
     }
     interface Access {
@@ -19,7 +21,8 @@ public interface FinanceChargeReads {
         Set<Scope> scopes();
         /** Current actor/session/Realm/environment/permission-version binding; never client input. */
         String cursorBinding();
-        void require(Scope scope);
+        /** Actual stored row references, never an HTTP selector or a cached permit. */
+        void require(Charge charge);
     }
     record Filter(UUID shipmentId, String ownerType, String state, Instant from, Instant until, int size) {
         public Filter {

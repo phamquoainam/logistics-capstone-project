@@ -31,16 +31,17 @@ class FinanceChargeQueriesTests {
         when(context.accountId()).thenReturn(actor);when(context.sessionId()).thenReturn(session);when(context.realmId()).thenReturn(realm);
         when(context.environment()).thenReturn("TEST");when(context.permissionVersion()).thenReturn("current-version");
         Object physical=new Object();
+        var actualCharge=new FinanceChargeReads.Charge(id,"BUSINESS",org,null,shipment,quote,59000,"VND","UNPAID","SENDER","CASH_ON_HANDOVER","BR13-BUSINESS-LOCAL-01",Instant.now());
         var filter=new FinanceChargeReads.Filter(null,null,null,null,null,20);
         when(charges.list(any(),eq(filter),isNull())).thenAnswer(call->{
             FinanceChargeReads.Access access=call.getArgument(0);
             assertEquals(Set.of(new FinanceChargeReads.Scope(FinanceChargeReads.Kind.BUSINESS_OBLIGATION,id)),access.scopes());
             assertEquals(actor+":"+session+":"+realm+":TEST:current-version",access.cursorBinding());
-            access.requireCurrent(physical);access.require(new FinanceChargeReads.Scope(FinanceChargeReads.Kind.BUSINESS_OBLIGATION,id));
+            access.requireCurrent(physical);access.require(actualCharge);
             return new FinanceChargeReads.Page(List.of(),null);
         });
         assertTrue(service().list(filter,null).items().isEmpty());
-        verify(admission).requireCurrent(context,physical);verify(context).require(scope,FinanceChargesAdmission.Permission.FINANCE_CHARGES_READ);
+        verify(admission).requireCurrent(context,physical);verify(context).require(new FinanceChargesAdmission.Resource(FinanceChargesAdmission.OwnerType.BUSINESS,id,shipment,org,null),FinanceChargesAdmission.Permission.FINANCE_CHARGES_READ);
         verifyNoInteractions(bookings);
     }
     @Test void detailUsesStoredFinanceBindingAndReadmitsAfterOrdersCollaboration() {

@@ -42,13 +42,15 @@ public final class JdbcFinanceChargeReads implements FinanceChargeReads {
         if (scopes.size() > 128) throw new Failure(AUTHORITY_REQUIRED);
         List<String> clauses = new ArrayList<>();
         List<Object> args = new ArrayList<>();
-        for (Scope scope : scopes.stream().sorted(Comparator.comparing(s -> s.kind() + ":" + s.id())).toList()) {
+        for (Scope scope : scopes.stream().sorted(Comparator.comparing(s -> s.kind() + ":" + s.id() + ":" + s.organizationId())).toList()) {
             switch (scope.kind()) {
                 case ORGANIZATION -> { clauses.add("(owner_type='BUSINESS' AND organization_id=?)"); args.add(scope.id()); }
                 case PERSONAL_OBLIGATION -> { clauses.add("(owner_type='PERSONAL' AND id=?)"); args.add(scope.id()); }
                 case BUSINESS_OBLIGATION -> { clauses.add("(owner_type='BUSINESS' AND id=?)"); args.add(scope.id()); }
-                // Finance has no authoritative Carrier Site binding. It cannot authorize even a matching UUID.
-                case CARRIER_SITE -> { }
+                case FACILITY -> {
+                    clauses.add("(owner_type='BUSINESS' AND organization_id=? AND facility_id=?)");
+                    args.add(scope.organizationId()); args.add(scope.id());
+                }
             }
         }
         if (clauses.isEmpty()) throw new Failure(AUTHORITY_REQUIRED);
@@ -56,10 +58,13 @@ public final class JdbcFinanceChargeReads implements FinanceChargeReads {
     }
     private void require(Access access, Set<Scope> scopes, Charge charge) {
         Scope exact = new Scope("PERSONAL".equals(charge.ownerType()) ? Kind.PERSONAL_OBLIGATION : Kind.BUSINESS_OBLIGATION, charge.id());
-        if (scopes.contains(exact)) { access.require(exact); return; }
+        if (scopes.contains(exact)) { access.require(charge); return; }
         if ("BUSINESS".equals(charge.ownerType()) && charge.organizationId() != null) {
             Scope org = new Scope(Kind.ORGANIZATION, charge.organizationId());
-            if (scopes.contains(org)) { access.require(org); return; }
+            if (scopes.contains(org)) { access.require(charge); return; }
+            if (charge.facilityId() != null && scopes.contains(new Scope(Kind.FACILITY,charge.facilityId(),charge.organizationId()))) {
+                access.require(charge); return;
+            }
         }
         throw new Failure(RESOURCE_NOT_FOUND);
     }
@@ -139,7 +144,7 @@ public final class JdbcFinanceChargeReads implements FinanceChargeReads {
     private static String binding(Access access, Filter filter, Set<Scope> scopes) {
         String owner = access.cursorBinding();
         if (owner == null || owner.isBlank() || owner.length() > 1024) throw new Failure(AUTHORITY_REQUIRED);
-        String value = owner + "|" + filter + "|" + scopes.stream().map(s -> s.kind() + ":" + s.id()).sorted().toList();
+        String value = owner + "|" + filter + "|" + scopes.stream().map(s -> s.kind() + ":" + s.id() + ":" + s.organizationId()).sorted().toList();
         try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8))); }
         catch (java.security.NoSuchAlgorithmException unavailable) { throw new IllegalStateException(unavailable); }
     }

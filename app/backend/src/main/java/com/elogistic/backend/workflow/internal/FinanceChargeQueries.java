@@ -38,7 +38,7 @@ public final class FinanceChargeQueries {
                 admission.requireCurrent(context);
                 Set<FinanceChargeReads.Scope> result = new HashSet<>();
                 for (var permission : context.permissions()) if (permission.permission() == FinanceChargesAdmission.Permission.FINANCE_CHARGES_READ)
-                    result.add(new FinanceChargeReads.Scope(FinanceChargeReads.Kind.valueOf(permission.scope().kind().name()), permission.scope().id()));
+                    result.add(new FinanceChargeReads.Scope(FinanceChargeReads.Kind.valueOf(permission.scope().kind().name()), permission.scope().id(), permission.scope().organizationId()));
                 return Set.copyOf(result);
             }
             public String cursorBinding() {
@@ -46,9 +46,10 @@ public final class FinanceChargeQueries {
                 return context.accountId() + ":" + context.sessionId() + ":" + context.realmId()
                     + ":" + context.environment() + ":" + context.permissionVersion();
             }
-            public void require(FinanceChargeReads.Scope scope) {
+            public void require(FinanceChargeReads.Charge charge) {
                 admission.requireCurrent(context);
-                context.require(new FinanceChargesAdmission.Scope(FinanceChargesAdmission.Kind.valueOf(scope.kind().name()), scope.id()),
+                context.require(new FinanceChargesAdmission.Resource(FinanceChargesAdmission.OwnerType.valueOf(charge.ownerType()),
+                    charge.id(),charge.shipmentId(),charge.organizationId(),charge.facilityId()),
                     FinanceChargesAdmission.Permission.FINANCE_CHARGES_READ);
             }
         };

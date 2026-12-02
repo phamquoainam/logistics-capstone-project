@@ -41,7 +41,13 @@ class FinanceChargeReadsTests {
         }
         public Set<Scope> scopes() { return allowed; }
         public String cursorBinding() { return version; }
-        public void require(Scope scope) { if (!allowed.contains(scope)) throw new Failure(AUTHORITY_REQUIRED); }
+        public void require(Charge charge) {
+            Scope exact=new Scope("PERSONAL".equals(charge.ownerType())?Kind.PERSONAL_OBLIGATION:Kind.BUSINESS_OBLIGATION,charge.id());
+            if(allowed.contains(exact))return;
+            if("BUSINESS".equals(charge.ownerType())&&(allowed.contains(new Scope(Kind.ORGANIZATION,charge.organizationId()))
+                || charge.facilityId()!=null&&allowed.contains(new Scope(Kind.FACILITY,charge.facilityId(),charge.organizationId()))))return;
+            throw new Failure(AUTHORITY_REQUIRED);
+        }
     }
     @BeforeEach void setup() {
         source = new JdbcDataSource(); source.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1");
@@ -86,15 +92,21 @@ class FinanceChargeReadsTests {
             actor.physical = null; code(RESOURCE_NOT_FOUND, () -> tx(() -> reads.get(actor, denied)));
         }
     }
-    @Test void siteAndWrongObligationNamespaceNeverAuthorizeRows() {
-        for (UUID id : List.of(personal, business, facility, org)) {
-            Actor actor = new Actor(new Scope(Kind.CARRIER_SITE, id));
-            code(AUTHORITY_REQUIRED, () -> tx(() -> reads.list(actor, first, null)));
-        }
+    @Test void wrongObligationNamespaceNeverAuthorizesRows() {
         Actor personalAsBusiness = new Actor(new Scope(Kind.BUSINESS_OBLIGATION, personal));
         code(RESOURCE_NOT_FOUND, () -> tx(() -> reads.get(personalAsBusiness, personal)));
         Actor businessAsPersonal = new Actor(new Scope(Kind.PERSONAL_OBLIGATION, business));
         code(RESOURCE_NOT_FOUND, () -> tx(() -> reads.get(businessAsPersonal, business)));
+    }
+    @Test void facilityRequiresBothActualOwningOrganizationAndNonNullMerchantFacility() {
+        Actor actor=new Actor(new Scope(Kind.FACILITY,facility,org));
+        assertEquals(List.of(business),tx(()->reads.list(actor,first,null)).items().stream().map(Charge::id).toList());
+        Actor wrongOrg=new Actor(new Scope(Kind.FACILITY,facility,otherOrg));
+        assertTrue(tx(()->reads.list(wrongOrg,first,null)).items().isEmpty());
+        Actor siteAlias=new Actor(new Scope(Kind.FACILITY,org,org));
+        assertTrue(tx(()->reads.list(siteAlias,first,null)).items().isEmpty());
+        code(VALIDATION_FAILED,()->new Scope(Kind.FACILITY,facility));
+        code(VALIDATION_FAILED,()->new Scope(Kind.ORGANIZATION,org,org));
     }
     @Test void currentAuthorityIsRecheckedBeforeDisclosureAndRejectsEscapedTransaction() {
         Actor actor = new Actor(new Scope(Kind.PERSONAL_OBLIGATION, personal)); actor.failAt = 2;
