@@ -3784,3 +3784,7 @@ with literal HTTP429 before test discovery; only that terminal job was rerun onc
 [Current integration evidence](../tasks/README.md#m0-hoang-closure-20261202) keeps
 Hoang M0 completion evidence distinct from pending PR87/88 integration and Business
 entitlement/Station acceptance. No product code or migration changes in this batch.
+
+### 2026-12-02 — Merchant submission snapshots across JVM restarts
+
+Postmerge develop0f99018 genuine reviewer read returned409 STATE_CONFLICT after Backend replacement while all25 canonical business-table fingerprints remained unchanged. Two independent offline JVMs each verified both stored revisions against exactly one of48 historical nested Map.of key orders; default-JVM serialization matched neither. MerchantSubmissionSnapshot now sorts both nested contact/evidence maps for new writes and verifies historical digests against the bounded original key orders without changing stored hashes, authenticated contact/submission facts, evidence order or privacy/authority checks. Command HMAC fingerprints and historical migrations are unchanged. MerchantSubmissionSnapshotTests:3 focused tests PASS covering all48 map orders, stable new hashes and changed input/name/policy/contact/evidence denial. Existing runtime/CI evidence remains historical; current full MER-01 acceptance stays TESTING pending corrected runtime, required CI, merge and postmerge restart verification.
