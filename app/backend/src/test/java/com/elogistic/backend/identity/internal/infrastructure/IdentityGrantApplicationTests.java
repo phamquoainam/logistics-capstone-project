@@ -47,7 +47,7 @@ class IdentityGrantApplicationTests {
         // exercise the normal per-version transactions. Keep validation and all 52 scripts.
         var schema = org.flywaydb.core.Flyway.configure()
             .configuration(db.flyway("latest", SCOPE).getConfiguration()).group(true).load();
-        assertEquals(53, schema.migrate().migrationsExecuted);
+        assertEquals(54, schema.migrate().migrationsExecuted);
         account(A, "ACTIVE", List.of(ADMIN)); account(B, "ACTIVE", List.of(ADMIN)); account(T, "ACTIVE", List.of(GX));
         session(S, A); session(AS, B); session(TS, T);
         execute("INSERT INTO identity.refresh_token(id,session_id,token_hash,issued_at,expires_at) VALUES ('" + id(20) + "','" + TS + "',decode(repeat('01',32),'hex'),TIMESTAMPTZ '2026-10-21 00:00:00Z',TIMESTAMPTZ '2026-10-21 08:00:00Z')");
@@ -60,6 +60,9 @@ class IdentityGrantApplicationTests {
         service = useCase(authority);
     }
     @AfterAll static void verifyPolicy() throws Exception { PostgresTestcontainersSupport.verifyRuntime(POSTGRES); }
+    @Test void financeWorkforceSmtpActivationAndPurposeIsolation()throws Exception{new FinanceChargesPostgresCases(POSTGRES).workforceSmtpActivationAndPurposeIsolation();}
+    @Test void financeGenuineHttpsSessionAndSystemScopes()throws Exception{new FinanceChargesPostgresCases(POSTGRES).genuineHttpsSessionAndSystemScopes();}
+    @Test void financeV56UpgradePreservesExistingStaffAndNarrowAcl()throws Exception{new FinanceUpgradePostgresCases(POSTGRES).v56UpgradePreservesExistingStaffAndNarrowAcl();}
     @Test void tariffGenuinePublisherDraftPreviewPublishReplayAndImmutableReader()throws Exception{new TariffPublisherPostgresCases(POSTGRES).genuineDraftPreviewPublishReplayAndImmutableReader();}
     @Test void tariffPublisherScopeAndAuditRollbackAreAtomic()throws Exception{new TariffPublisherPostgresCases(POSTGRES).scopeDenialAndMandatoryAuditFailureRollbackMutation();}
     @Test void tariffConcurrentPublicationHasOneEffectiveVersion()throws Exception{new TariffPublisherPostgresCases(POSTGRES).concurrentPublicationHasOneEffectiveVersion();}

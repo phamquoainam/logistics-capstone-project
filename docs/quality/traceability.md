@@ -3864,3 +3864,68 @@ CI remains mandatory. Diagnostic-only46 privacy guard tests pass; new labels car
 only allowlisted source locations and bounded HTTP/enums, not raw messages or
 credentials. [Current evidence](../tasks/README.md#m0-hoang-closure-20261202) keeps
 feature publication and genuine Business dependencies distinct from proven M0.
+
+### 2026-12-03 — FIN-01.b read-only Charges consumer
+
+Nam `feature/fin-01` reuses the public Identity contract3cf and existing Finance
+obligations. Finance filters current exact scope before keyset paging; workflow
+checks the actual Resource and physical transaction with Identity, then uses the
+Orders-owned minimal immutable Booking snapshot port. `/finance/charges` retains
+the Internal shell and Staff session engine with isolated FINANCE audience/me,
+Realm, scoped grants, fragment-scrubbed invitation and GET-only data requests.
+UNPAID remains distinct from payment/revenue; no money mutation, Nam migration,
+runtime privilege, private cross-domain SQL or Production behavior is added.
+
+Focused reader/snapshot/bridge/HTTP/architecture27 and shared Staff/Pricing/Station
+frontend21 tests PASS; five isolated Finance browser cases PASS across3 initial
+cases, one corrected synchronization rerun and one invitation retry case. An
+additional invitation-scrub unit also PASS; no source assertion was weakened. These synthetic units do not prove
+native Identity producer or full runtime acceptance. Genuine provisioning, HTTPS,
+PG18 read-back, revoke/race evidence, required CI and normal merge/postmerge remain
+required. [Canonical API and binding](../../specs/018-billing-ledger-fees-invoices/design.md#m1-finance-charges-consumer-api)
+and [single Task status](../tasks/README.md#fin-01) preserve IN_PROGRESS.
+
+
+## Identity Finance Charges producer — ADR0028
+
+IAM-01/IAM-02 supply the bounded FIN-01.b authority dependency under the accepted
+[Owner decision](../../specs/018-billing-ledger-fees-invoices/design.md#m1-finance-charges-admission-20261203)
+and [ADR0028](../architecture/decisions/ADR-0028-local-finance-charges-identity.md).
+[Producer contract](../../contracts/finance-charges-authority/README.md) and
+[closed Identity OpenAPI](../../contracts/openapi/finance-charges-identity.yaml)
+bind isolated FINANCE Staff invitation/SMTP/activation/authentication, current
+SYSTEM Workforce capability grants/revokes/receipts, finite exact scopes and
+current same-ConnectionHolder callback admission. V57 is forward-only, reusing
+existing NOLOGIN owners; default-off LOCAL/TEST, with no money or provider mutation.
+
+Source checks: FinanceChargesPostgresCases exercises genuine controlled SYSTEM
+invitation/SMTP/activation/login, purpose isolation, canonical scoped grant/replay,
+receipt/admission failure rollback, future/expired lease, no idle extension,
+stale/revoked session, forged/escaped/thread/physical contexts and concurrent revoke.
+ProductionFinanceCapabilitiesHttpTests binds strict DTO/precondition/sibling receipt
+routing to the application port. Nam's Finance/Orders/workflow tests preserve
+scope-before-paging, immutable Booking references and current Resource admission.
+Admin Finance transport/browser units cover exact scopes, separate target/capability
+versions, original-key outcome recovery and READ-role denial. Scoped fixtures do
+not replace genuine acceptance on the two existing obligations; that integrated
+HTTPS/browser/PG evidence, full required CI and normal feature merge/postmerge remain.
+
+FinanceHttpsRuntime now exercises the actual trusted TLS server, SYSTEM invitation,
+SMTP fragment/activation, isolated secure cookies/CSRF/login/refresh, current `me`,
+grant/replay/revoke/receipt and real Finance-owner query in the bound transaction.
+Its scoped Organization fixture contains no Finance obligations and does not replace
+the genuine two-obligation Business/Personal acceptance. FinanceUpgradePostgresCases
+proves populated V56→V57 byte-preservation of11 Identity fact sets, unchanged53
+historical checksums/cluster roles, old Staff replay/current reads, zero new grants,
+and narrow runtime/writer/PUBLIC privileges. These two new PG cases are mandatory;
+the published V57 migration remains unchanged.
+
+Full fd PostgreSQL artifact15649557201, SHA256
+`037000ee707cc754ecefd4b30bf86bda54c6b064fbd9d6dd5ed52349e11ff925`,
+retains FAIL1523/1526 executed with three current-stream inventory assertions.
+Exact local RED3/3 at source889c386 reproduces both missing57 version lists and
+the missing four Finance authorization table/owner entries. Additive fixture
+correction keeps every old expected version/table/owner and all checksum,
+unchanged-row and replay checks. GREEN3/3/sourceUnchanged on fresh owned PG18;
+both temporary fixture cleanups PASS. No migration, product source or required
+gate is changed; corrected-head full CI remains pending.

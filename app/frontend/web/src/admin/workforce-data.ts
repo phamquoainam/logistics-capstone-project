@@ -1,6 +1,6 @@
 import { identityUuid } from './identity-data';
 
-export const workforcePurposes = { SUPPORT: 'CSKH', OPERATIONS: 'Vận hành', COURIER: 'Courier' } as const;
+export const workforcePurposes = { SUPPORT: 'CSKH', OPERATIONS: 'Vận hành', COURIER: 'Courier', FINANCE: 'Finance — đọc cước' } as const;
 export type WorkforcePurpose = keyof typeof workforcePurposes;
 export type WorkforceStaff = { accountId: string; displayName: string; maskedEmail: string; purpose: WorkforcePurpose; accountStatus: 'PENDING_ACTIVATION' | 'ACTIVE' | 'DISABLED'; version: number };
 export type WorkforcePage = { items: WorkforceStaff[]; nextCursor: string | null };

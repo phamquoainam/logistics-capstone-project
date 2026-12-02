@@ -1,5 +1,6 @@
 import type { IdentityProvisionInput } from './identity-data';
 import type { WorkforceWrite } from './workforce-data';
+import type { FinanceCapabilityWrite } from './finance-capabilities-data';
 import { networkOperation } from './network-data';
 import type { NetworkWrite } from './network-data';
 import { maskIdentityEmail } from './identity-data';
@@ -120,6 +121,8 @@ export function createAdminSession(ports: Ports = { fetch: (...args) => fetch(..
         if (workforce && (!record(value) || value.operationId !== workforce.key || workforce.id !== undefined && value.targetId !== workforce.id || value.operation !== workforce.resultOperation || workforce.tag && response.headers.get('ETag') !== '"v' + value.committedVersion + '"' || workforce.resultOperation === 'INVITE' && response.headers.get('Location') !== '/api/v1/admin/workforce/' + value.targetId)) throw invalid();
         if (command?.operation === 'network' && (!record(value) || response.headers.get('Location') !== '/api/v1/admin/' + (command.resultOperation.startsWith('COVERAGE_') ? 'network-coverage/' : command.resultOperation.startsWith('SITE_') ? 'carrier-sites/' : 'carrier-links/') + value.targetId)) throw invalid();
         if (!command && /^\/api\/v1\/admin\/(workforce|network-coverage)\/[a-f0-9-]{36}$/.test(path) && (!record(value) || response.headers.get('ETag') !== '"v' + value.version + '"')) throw invalid();
+        if (!command && /^\/api\/v1\/admin\/workforce\/[a-f0-9-]{36}\/finance-capabilities$/.test(path) && (!record(value) || response.headers.get('ETag') !== '"v' + value.targetVersion + '"')) throw invalid();
+        if (!command && /^\/api\/v1\/admin\/workforce\/[a-f0-9-]{36}\/finance-capability-commands\/[a-f0-9-]{36}$/.test(path) && (!record(value) || response.headers.get('ETag') !== '"v' + value.committedVersion + '"')) throw invalid();
         if (command?.operation === 'provision' && (!record(value) || !uuid(value.id) || value.id === actor || response.headers.get('Location') !== '/api/v1/admin/users/' + value.id || value.username !== command.input.username || value.displayName !== command.input.displayName || value.email !== command.input.email)) throw invalid();
         const result = parse(value);
         if (state.status !== 'authenticated' || state.subject?.id !== actor || generation !== authorizationVersion || !authorized()) throw new AdminSessionError('SESSION_INVALID');
@@ -182,7 +185,7 @@ export function createAdminSession(ports: Ports = { fetch: (...args) => fetch(..
       return identityRequest('/api/v1/admin/staff' + (target ? '/' + target : '?' + new URLSearchParams({ limit: '25', ...(after ? { after } : {}) })), parse);
     }),
     workforceRead: <T>(operation: 'list' | 'detail' | 'sites' | 'receipt', parse: (value: unknown) => T, options: { target?: string; key?: string; purpose?: string; state?: string; after?: string } = {}): Promise<T> => ports.lock(async () => {
-      if (!['list', 'detail', 'sites', 'receipt'].includes(operation) || ['detail', 'sites'].includes(operation) && !uuid(options.target) || operation === 'receipt' && !uuid(options.key) || options.after !== undefined && !uuid(options.after) || options.purpose !== undefined && !['SUPPORT', 'OPERATIONS', 'COURIER'].includes(options.purpose) || options.state !== undefined && !['PENDING_ACTIVATION', 'ACTIVE', 'DISABLED'].includes(options.state)) throw new AdminSessionError('VALIDATION_FAILED');
+      if (!['list', 'detail', 'sites', 'receipt'].includes(operation) || ['detail', 'sites'].includes(operation) && !uuid(options.target) || operation === 'receipt' && !uuid(options.key) || options.after !== undefined && !uuid(options.after) || options.purpose !== undefined && !['SUPPORT', 'OPERATIONS', 'COURIER', 'FINANCE'].includes(options.purpose) || options.state !== undefined && !['PENDING_ACTIVATION', 'ACTIVE', 'DISABLED'].includes(options.state)) throw new AdminSessionError('VALIDATION_FAILED');
       const parameters = new URLSearchParams({ limit: '20', ...(options.purpose ? { purpose: options.purpose } : {}), ...(options.state ? { state: options.state } : {}), ...(options.after ? { after: options.after } : {}) });
       const path = operation === 'receipt' ? '/api/v1/admin/workforce-commands/' + options.key : '/api/v1/admin/workforce' + (operation === 'list' ? '?' + parameters : '/' + options.target + (operation === 'sites' ? '/sites' : ''));
       return identityRequest(path, parse);
@@ -194,6 +197,15 @@ export function createAdminSession(ports: Ports = { fetch: (...args) => fetch(..
       const body = command.kind === 'invite' || command.kind === 'grant' ? command.body : command.kind === 'disable' || command.kind === 'reactivate' ? { state: command.kind === 'disable' ? 'DISABLED' : 'ACTIVE', reason: command.reason } : { reason: command.reason };
       const operations = { invite: 'INVITE', resend: 'RESEND', cancel: 'CANCEL', disable: 'DISABLE', reactivate: 'REACTIVATE', grant: 'GRANT_SITE', revoke: 'REVOKE_SITE' };
       return identityRequest('/api/v1/admin/workforce' + suffix, parse, { operation: 'workforce', id: target, version: command.kind === 'invite' ? undefined : command.version, key: command.key, body, method: command.kind === 'disable' || command.kind === 'reactivate' ? 'PUT' : 'POST', expected: command.kind === 'invite' || command.kind === 'grant' ? 201 : 200, tag: !['grant', 'revoke'].includes(command.kind), resultOperation: operations[command.kind] });
+    }),
+    financeCapabilitiesRead: <T>(target: string, parse: (value: unknown) => T, key?: string): Promise<T> => ports.lock(async () => {
+      if (!uuid(target) || key !== undefined && !uuid(key)) throw new AdminSessionError('VALIDATION_FAILED');
+      return identityRequest('/api/v1/admin/workforce/' + target + (key ? '/finance-capability-commands/' + key : '/finance-capabilities'), parse);
+    }),
+    financeCapabilitiesWrite: <T>(input: FinanceCapabilityWrite, parse: (value: unknown) => T): Promise<T> => ports.lock(async () => {
+      if (!input || !['grant', 'revoke'].includes(input.kind) || !uuid(input.key) || !uuid(input.target) || !Number.isSafeInteger(input.version) || input.version < 1 || input.kind === 'revoke' && (!uuid(input.capabilityId) || !Number.isSafeInteger(input.capabilityVersion) || input.capabilityVersion < 1)) throw new AdminSessionError('VALIDATION_FAILED');
+      const command = structuredClone(input);
+      return identityRequest('/api/v1/admin/workforce/' + command.target + '/finance-capabilities' + (command.kind === 'revoke' ? '/' + command.capabilityId + '/revoke' : ''), parse, { operation: 'workforce', id: command.target, version: command.version, key: command.key, body: command.kind === 'grant' ? command.body : { expectedVersion: command.capabilityVersion, reason: command.reason }, method: 'POST', expected: command.kind === 'grant' ? 201 : 200, tag: true, resultOperation: command.kind === 'grant' ? 'GRANT' : 'REVOKE' });
     }),
     identityProvision: <T>(input: IdentityProvisionInput, key: string, parse: (value: unknown) => T): Promise<T> => ports.lock(async () => {
       if (!input || Object.keys(input).length !== 4 || !uuid(key) || !Array.isArray(input.grants) || input.grants.length !== 1 || !record(input.grants[0]) || Object.keys(input.grants[0]).length !== 3 || input.grants[0].role !== 'IDENTITY_MANAGEMENT' || input.grants[0].scopeType !== 'IDENTITY' || !uuid(input.grants[0].scopeId) || ![input.username, input.displayName, input.email].every(value => typeof value === 'string' && !!value.trim() && !/[\uD800-\uDFFF]/u.test(value)) || [...input.username].length > 80 || [...input.displayName].length > 160 || input.email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(input.email)) throw new AdminSessionError('VALIDATION_FAILED');

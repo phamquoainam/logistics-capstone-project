@@ -7,7 +7,8 @@ public enum IdentitySessionStorage {
     STAFF("auth_session", "refresh_token", "csrf_binding"),
     OPS("auth_session", "refresh_token", "csrf_binding"),
     COURIER("auth_session", "refresh_token", "csrf_binding"),
-    PRICING("auth_session", "refresh_token", "csrf_binding");
+    PRICING("auth_session", "refresh_token", "csrf_binding"),
+    FINANCE("auth_session", "refresh_token", "csrf_binding");
 
     final String session, refresh, csrf;
     IdentitySessionStorage(String session, String refresh, String csrf) {
