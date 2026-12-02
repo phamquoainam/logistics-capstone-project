@@ -170,6 +170,8 @@ Excluded: payment/ledger/collection/refund/balance/COD/credit/settlement/provide
 <a id="m1-finance-charges-consumer-api"></a>
 ### FIN-01.b consumer binding — read-only Charges
 
+Closed machine-readable owner contract: [finance-charges.yaml](../../contracts/openapi/finance-charges.yaml), matching the actual two GET mappings and minimal Java DTOs. Identity authentication/provisioning remains its separate producer contract; this schema does not activate runtime authority.
+
 Nam's branch `feature/fin-01` reuses the unchanged Identity port at `3cf4bcf82ed4d051b6079f6292f74cb72cde869e`; [exact producer wire/Resource handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/76#issuecomment-7354555890). It does not supply or simulate the missing Identity implementation. The consumer remains default-off behind `identity.finance-charges.enabled`, LOCAL/TEST matching Staff/shipping environment, SANDBOX and non-Production. Identity owns the native filter/request context and transaction through commit. The confirmed `financeRequests` public `StaffRequestContext` supplies requestId/encodedAccess. The existing Staff client now uses isolated FINANCE auth endpoints, strict seven-field me/Realm/typed-scope validation and GET-only Charges access; no independent auth engine. Actual native producer/runtime evidence remains pending.
 
 | Method/path | Input/output and errors |

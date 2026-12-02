@@ -1,0 +1,932 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ArgoPost scoped LOCAL/TEST Finance Charges",
+    "version": "1.0.0",
+    "description": "FIN-01.b read-only consumer under accepted NAM-M1-LOCAL-BUSINESS-FINANCE-20261203 and public Identity contract3cf. Existing Staff authentication/session/issuer/CSRF is reused with isolated FINANCE purpose; auth/provisioning is owned by Identity. Finance reads genuine obligations; Orders supplies its minimal immutable Booking price snapshot through a public port. No private cross-domain SQL, payment receipt, collection, ledger, COD, credit, settlement, provider or Production activation is added. This schema is not runtime readiness evidence."
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Finance Charges",
+      "description": "Current explicitly granted obligation/Organization/Merchant facility reads."
+    }
+  ],
+  "security": [
+    {
+      "FinanceStaffAccess": []
+    }
+  ],
+  "paths": {
+    "/finance-operations/charges": {
+      "get": {
+        "operationId": "listFinanceCharges",
+        "summary": "List current scoped financial obligations",
+        "description": "LOCAL/TEST SANDBOX only, default-off. Native FINANCE admission is required on the same physical transaction through completion. Scope is applied before paging; actual stored Resource is rechecked before disclosure. Request bodies, unknown/repeated query parameters and untrusted origins are rejected. No money mutation or idle extension.",
+        "tags": [
+          "Finance Charges"
+        ],
+        "parameters": [
+          {
+            "name": "shipmentId",
+            "in": "query",
+            "required": false,
+            "description": "Exact stored Shipment locator, never authority.",
+            "schema": {
+              "$ref": "#/components/schemas/Identifier"
+            }
+          },
+          {
+            "name": "ownerType",
+            "in": "query",
+            "required": false,
+            "description": "Owner type within current grants.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PERSONAL",
+                "BUSINESS"
+              ]
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "description": "Only the currently supported UNPAID obligation state.",
+            "schema": {
+              "type": "string",
+              "const": "UNPAID"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "createdAt inclusive UTC bound.",
+            "schema": {
+              "$ref": "#/components/schemas/UtcInstant"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "description": "createdAt exclusive UTC bound; must be after from.",
+            "schema": {
+              "$ref": "#/components/schemas/UtcInstant"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "description": "Bounded page size, canonical decimal without leading zeros.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Untrusted keyset locator bound to current subject/session/Realm/environment/permission version/scopes/filter/page size; never a credential.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,512}$"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "description": "If supplied, exactly one trusted same-origin value. Direct trusted HTTPS remains required.",
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current scoped read; UNPAID is not payment or revenue.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Private result is never cached.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Content-Type-Options": {
+                "description": "No content sniffing.",
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "Referrer-Policy": {
+                "description": "No referrer disclosure.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict query/path/body validation rejected.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Private result is never cached.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Content-Type-Options": {
+                "description": "No content sniffing.",
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "Referrer-Policy": {
+                "description": "No referrer disclosure.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Current native Finance session is invalid.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Private result is never cached.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Content-Type-Options": {
+                "description": "No content sniffing.",
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "Referrer-Policy": {
+                "description": "No referrer disclosure.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current Finance authority or trusted origin is required.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Private result is never cached.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Content-Type-Options": {
+                "description": "No content sniffing.",
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "Referrer-Policy": {
+                "description": "No referrer disclosure.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing and out-of-scope resources are indistinguishable.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Private result is never cached.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Content-Type-Options": {
+                "description": "No content sniffing.",
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "Referrer-Policy": {
+                "description": "No referrer disclosure.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Cursor is stale for the current subject/session/Realm/permissions/filter.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Private result is never cached.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Content-Type-Options": {
+                "description": "No content sniffing.",
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "Referrer-Policy": {
+                "description": "No referrer disclosure.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The owning dependency or current resource binding is unavailable.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Private result is never cached.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Content-Type-Options": {
+                "description": "No content sniffing.",
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "Referrer-Policy": {
+                "description": "No referrer disclosure.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Framework, proxy or unexpected failure; no successful result or flat JSON envelope is promised."
+          }
+        }
+      }
+    },
+    "/finance-operations/charges/{id}": {
+      "get": {
+        "operationId": "readFinanceCharge",
+        "summary": "Read a genuine obligation and immutable Booking fees",
+        "description": "LOCAL/TEST SANDBOX only, default-off. Native FINANCE admission is required on the same physical transaction through completion. Scope is applied before paging; actual stored Resource is rechecked before disclosure. Request bodies, unknown/repeated query parameters and untrusted origins are rejected. No money mutation or idle extension.",
+        "tags": [
+          "Finance Charges"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Exact canonical obligation UUID; missing/out-of-scope returns the same404.",
+            "schema": {
+              "$ref": "#/components/schemas/Identifier"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "description": "If supplied, exactly one trusted same-origin value. Direct trusted HTTPS remains required.",
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current scoped read; UNPAID is not payment or revenue.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Private result is never cached.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Content-Type-Options": {
+                "description": "No content sniffing.",
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "Referrer-Policy": {
+                "description": "No referrer disclosure.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Strict query/path/body validation rejected.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Private result is never cached.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Content-Type-Options": {
+                "description": "No content sniffing.",
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "Referrer-Policy": {
+                "description": "No referrer disclosure.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Current native Finance session is invalid.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Private result is never cached.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Content-Type-Options": {
+                "description": "No content sniffing.",
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "Referrer-Policy": {
+                "description": "No referrer disclosure.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current Finance authority or trusted origin is required.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Private result is never cached.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Content-Type-Options": {
+                "description": "No content sniffing.",
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "Referrer-Policy": {
+                "description": "No referrer disclosure.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing and out-of-scope resources are indistinguishable.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Private result is never cached.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Content-Type-Options": {
+                "description": "No content sniffing.",
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "Referrer-Policy": {
+                "description": "No referrer disclosure.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Cursor is stale for the current subject/session/Realm/permissions/filter.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Private result is never cached.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Content-Type-Options": {
+                "description": "No content sniffing.",
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "Referrer-Policy": {
+                "description": "No referrer disclosure.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The owning dependency or current resource binding is unavailable.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Private result is never cached.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Content-Type-Options": {
+                "description": "No content sniffing.",
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "Referrer-Policy": {
+                "description": "No referrer disclosure.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-referrer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Framework, proxy or unexpected failure; no successful result or flat JSON envelope is promised."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "FinanceStaffAccess": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Existing native FINANCE Staff audience/session only. Current exact FINANCE_CHARGES_READ grants, Realm, expiry/version/revocation and physical transaction binding are mandatory. Customer/SYSTEM/SUPPORT/OPERATIONS/PRICING authority is never unioned."
+      }
+    },
+    "schemas": {
+      "Identifier": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$",
+        "not": {
+          "const": "00000000-0000-0000-0000-000000000000"
+        }
+      },
+      "NullableIdentifier": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "UtcInstant": {
+        "type": "string",
+        "format": "date-time",
+        "pattern": "Z$",
+        "maxLength": 40
+      },
+      "Charge": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "ownerType",
+          "organizationId",
+          "facilityId",
+          "shipmentId",
+          "quoteId",
+          "amountVnd",
+          "currency",
+          "state",
+          "payer",
+          "method",
+          "policyVersion",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "ownerType": {
+            "type": "string",
+            "enum": [
+              "PERSONAL",
+              "BUSINESS"
+            ]
+          },
+          "organizationId": {
+            "$ref": "#/components/schemas/NullableIdentifier"
+          },
+          "facilityId": {
+            "$ref": "#/components/schemas/NullableIdentifier"
+          },
+          "shipmentId": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "quoteId": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "amountVnd": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "currency": {
+            "type": "string",
+            "const": "VND"
+          },
+          "state": {
+            "type": "string",
+            "const": "UNPAID"
+          },
+          "payer": {
+            "type": "string",
+            "const": "SENDER"
+          },
+          "method": {
+            "type": "string",
+            "const": "CASH_ON_HANDOVER"
+          },
+          "policyVersion": {
+            "type": "string",
+            "enum": [
+              "BR13-LOCAL-PILOT-01",
+              "BR13-BUSINESS-LOCAL-01"
+            ]
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/UtcInstant"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "ownerType": {
+                  "const": "PERSONAL"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "organizationId": {
+                  "type": "null"
+                },
+                "facilityId": {
+                  "type": "null"
+                },
+                "policyVersion": {
+                  "const": "BR13-LOCAL-PILOT-01"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "organizationId": {
+                  "$ref": "#/components/schemas/Identifier"
+                },
+                "policyVersion": {
+                  "const": "BR13-BUSINESS-LOCAL-01"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "FeeLine": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "parcelNumber",
+          "actualGrams",
+          "chargeableGrams",
+          "feeVnd"
+        ],
+        "properties": {
+          "parcelNumber": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "actualGrams": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "chargeableGrams": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "feeVnd": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          }
+        },
+        "description": "Ordered contiguous Parcel numbers; chargeableGrams >= actualGrams, exact integer VND fee. Sum must equal immutable Booking total."
+      },
+      "BookingPriceSnapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "shipmentCode",
+          "quoteId",
+          "tariffVersion",
+          "contractId",
+          "contractVersion",
+          "feeLines",
+          "totalVnd",
+          "taxTreatment"
+        ],
+        "properties": {
+          "shipmentCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "quoteId": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "tariffVersion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "contractId": {
+            "$ref": "#/components/schemas/NullableIdentifier"
+          },
+          "contractVersion": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "feeLines": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/FeeLine"
+            }
+          },
+          "totalVnd": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "taxTreatment": {
+            "type": "string",
+            "const": "SIMULATION_NOT_TAX_INVOICE"
+          }
+        }
+      },
+      "Page": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/Charge"
+            }
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,512}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "description": "Unique obligation IDs only, no unscoped total count. A non-null next cursor requires a full requested page."
+      },
+      "Detail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "charge",
+          "booking"
+        ],
+        "properties": {
+          "charge": {
+            "$ref": "#/components/schemas/Charge"
+          },
+          "booking": {
+            "$ref": "#/components/schemas/BookingPriceSnapshot"
+          }
+        },
+        "description": "Quote ID, amount and exact ordered fee-line sum match the stored obligation. Personal contract fields are null; Business contract id/version are actual immutable facts. No customer contacts or actor authority are returned."
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "VALIDATION_FAILED",
+              "SESSION_INVALID",
+              "AUTHORITY_REQUIRED",
+              "RESOURCE_NOT_FOUND",
+              "CURSOR_STALE",
+              "SERVICE_UNAVAILABLE",
+              "ORIGIN_REJECTED"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "const": "Request rejected."
+          }
+        }
+      }
+    }
+  }
+}
