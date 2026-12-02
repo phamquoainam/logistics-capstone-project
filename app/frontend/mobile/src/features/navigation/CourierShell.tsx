@@ -3,23 +3,34 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/courierAuthSession';
 import { ProfileScreen } from '../auth/ProfileScreen';
+import type { CourierScanEvidenceService } from '../scanning/courierScanEvidenceService';
+import { ScannerEvidenceScreen } from '../scanning/ScannerEvidenceScreen';
 import { HomeScreen } from '../tasks/HomeScreen';
 
-type CourierTab = 'HOME' | 'PROFILE';
+type CourierTab = 'HOME' | 'SCAN' | 'PROFILE';
 
 interface CourierShellProps {
   sessionManager: CourierAuthSessionManager;
   snapshot: CourierAuthSnapshot;
+  scanEvidenceService?: CourierScanEvidenceService;
 }
 
-export function CourierShell({ sessionManager, snapshot }: CourierShellProps) {
+export function CourierShell({
+  sessionManager,
+  snapshot,
+  scanEvidenceService,
+}: CourierShellProps) {
   const [activeTab, setActiveTab] = useState<CourierTab>('HOME');
 
   return (
     <View style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>
-          {activeTab === 'HOME' ? 'Trang chủ Courier' : 'Tài khoản'}
+          {activeTab === 'HOME'
+            ? 'Trang chủ Courier'
+            : activeTab === 'SCAN'
+              ? 'Quét mã & Bằng chứng'
+              : 'Tài khoản'}
         </Text>
       </View>
 
@@ -29,6 +40,11 @@ export function CourierShell({ sessionManager, snapshot }: CourierShellProps) {
             sessionManager={sessionManager}
             subject={snapshot.subject}
             sites={snapshot.sites}
+          />
+        ) : activeTab === 'SCAN' ? (
+          <ScannerEvidenceScreen
+            actorId={snapshot.accountId ?? 'courier-unknown'}
+            service={scanEvidenceService}
           />
         ) : (
           <ProfileScreen
@@ -53,6 +69,22 @@ export function CourierShell({ sessionManager, snapshot }: CourierShellProps) {
             ]}
           >
             Trang chủ
+          </Text>
+        </Pressable>
+        <Pressable
+          testID="tab-scan"
+          style={[styles.tabItem, activeTab === 'SCAN' && styles.tabItemActive]}
+          onPress={() => setActiveTab('SCAN')}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'SCAN' }}
+        >
+          <Text
+            style={[
+              styles.tabLabel,
+              activeTab === 'SCAN' && styles.tabLabelActive,
+            ]}
+          >
+            Quét mã
           </Text>
         </Pressable>
         <Pressable

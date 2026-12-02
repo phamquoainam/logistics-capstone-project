@@ -8,6 +8,7 @@ import {
 } from './src/features/auth/courierAuthSession';
 import { LoginScreen } from './src/features/auth/LoginScreen';
 import { CourierShell } from './src/features/navigation/CourierShell';
+import type { CourierScanEvidenceService } from './src/features/scanning/courierScanEvidenceService';
 import {
   createCourierNativeApiClient,
   type CourierNativeApiClient,
@@ -20,13 +21,19 @@ import {
 export interface AppProps {
   api?: CourierNativeApiClient;
   tokenStore?: CourierRefreshTokenStore;
+  scanEvidenceService?: CourierScanEvidenceService;
   baseUrl?: string;
 }
 
 const DEFAULT_BASE_URL =
   process.env.EXPO_PUBLIC_API_BASE_URL ?? 'https://localhost:5443';
 
-export default function App({ api, tokenStore, baseUrl }: AppProps) {
+export default function App({
+  api,
+  tokenStore,
+  scanEvidenceService,
+  baseUrl,
+}: AppProps) {
   const resolvedApi = useMemo(
     () => api ?? createCourierNativeApiClient({ baseUrl: baseUrl ?? DEFAULT_BASE_URL }),
     [api, baseUrl],
@@ -63,7 +70,11 @@ export default function App({ api, tokenStore, baseUrl }: AppProps) {
           <Text style={styles.restoringText}>Đang khôi phục phiên Courier...</Text>
         </View>
       ) : snapshot.status === 'AUTHENTICATED' ? (
-        <CourierShell sessionManager={sessionManager} snapshot={snapshot} />
+        <CourierShell
+          sessionManager={sessionManager}
+          snapshot={snapshot}
+          scanEvidenceService={scanEvidenceService}
+        />
       ) : (
         <LoginScreen
           sessionManager={sessionManager}
