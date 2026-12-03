@@ -283,9 +283,9 @@ class ReportGuardTests(unittest.TestCase):
         self.assertEqual([20, 38, 17, 34], [len(v) for v in reports.S2_REQUIRED.values()])
         for name, methods in reports.S2_REQUIRED.items():
             self.assertEqual(len(methods), len(set(methods)), name)
-        # Retain both the released baseline and the approved Admin 6-9 inventory.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 902, 17),
-                                      ('postgres', 1548, 5), ('foundation', 5, 0)]:
+        # Retain the released inventory and add exactly eight Operations coverage cases.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 910, 17),
+                                      ('postgres', 1556, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
