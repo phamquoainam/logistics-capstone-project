@@ -4206,3 +4206,16 @@ unchanged cargo/price/Tracking/UNPAID snapshots. HTTP/config10 + architecture24
 and frontend Trip/parser5 PASS are scoped checks; required CI/runtime/Mobile,
 Orders native Courier label-boundary coordination, merge and postmerge remain.
 PR106 contains the source-bound evidence and remaining acceptance; no M3 DONE.
+
+03/12 Nam CUS-05.d/f preparation on actual develop3968431: TEST-V3-BC-143,
+TEST-V3-BC-027 and REQ-005-03/05 preparation use strict proposed NER-V1 decoder
+and preserved live PilotHandling boundaries, 20 explicit fixture cases PASS.
+Foreign Shipment/Parcel, private fields, unsupported type/source, duplicate,
+missing predecessor, skewed timestamp, invalid calendar date and S1 identity
+reuse reject; no lifecycle/financial state is inferred. Typecheck/lint and both
+Vite bundles PASS; candidate decoder has no active importer and zero built-bundle
+matches. This is contract preparation, not M3/M4 runtime acceptance. Owner decision
+OWNER-CUS05F-LOCAL-20261203 is recorded in canonical009/028 and D-V3-06/DEC-20;
+genuine Transfer/Receiving/Delivery producers, independent safe public reference,
+notification persistence/ACL, CI/legal merge and integrated runtime remain pending.
+CUS-05.a–c/M2 accepted history is preserved; no new permission or DB mutation.
