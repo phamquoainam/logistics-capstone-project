@@ -1,0 +1,243 @@
+# OPS-04 Inventory-first v1 — accepted LOCAL/TEST amendment
+
+Status: ACCEPTED bounded policy; implemented with scoped LOCAL/TEST runtime PASS.
+Required feature CI, normal integration and postmerge verification are pending.
+Decision: [NAM-M2-STATION-OPS-LOCAL-20261203](https://github.com/phamquoainam/logistics-capstone-project/pull/95#issuecomment-7364956843),
+recorded by repository Owner Nam on03/12 against develop
+`208a4596270ec97274d9e468ab942af0465d1be7`.
+Scope: [OPS-04](../../docs/tasks/02-hoang/OPS-04.md) only. This document is not approval
+for Sorting, Manifest, Transfer, Hub receiving, Courier, money or Production.
+
+The separately [accepted Sorting/Manifest dependency contract](sorting-manifest-dependency.md)
+records its distinct permissions and invariants under the same bounded decision.
+
+## Accepted disclosure boundary
+
+Allow an explicitly granted OPERATIONS Staff principal to read the current
+inventory of one exact Station, including parcels accepted by other Staff at
+that Station. Introduce `STATION_INVENTORY_READ`; it is not implied by the job
+title, `SITE_READ`, `STATION_INTAKE` or the existing own-actor intake receipt.
+Both current `SITE_READ` and `STATION_INVENTORY_READ` assignments are required.
+No grant is created automatically or inherited from a region/Organization.
+
+This deliberately amends the disclosure boundary: the earlier
+[own-history contract](../m0-foundation/station-intake-history.md) deliberately
+returns only the current actor's initial intake. The accepted
+[M0-v1 allowlist](../m0-foundation/README.md) contains only SITE_READ and
+STATION_INTAKE for OPERATIONS. The bounded decision above explicitly authorizes
+this new permission, its exact-site disclosure and necessary forward migration;
+it does not extend the old own-history endpoint or unrelated Spec012 operations.
+
+## Existing authority and lifecycle
+
+Reuse the existing immutable OPERATIONS purpose, invitation, activation,
+audience, issuer, keys, secure cookies, CSRF and session engine. Current exact
+SYSTEM IAM in the physically bound LOCAL/TEST Realm issues/revokes this permission
+through the existing Workforce site command, target If-Match, original key,
+receipt and audit. Only an existing active effective STATION with intake
+capability in that Realm is eligible. No new DB login, role, membership or
+operator privilege is proposed.
+
+Assignments are exact site UUIDs with finite effective leases. For the initial
+owned acceptance, use only the existing actor/site pair and a lease at most1h;
+do not renew unrelated expired grants. Changes retain history, bump the target
+security version and revoke affected sessions atomically as existing commands do.
+Read requests never extend meaningful-activity idle or create business audit,
+receipt, custody, sorting, tracking or financial facts.
+
+## Accepted minimal wire
+
+| Method and path | Closed input | Closed output |
+|---|---|---|
+| GET `/api/v1/ops/sites/{siteId}/inventory` | Optional exact `barcode` (1–64 characters), `limit` (1–100, default25), `after` (parcel UUID); no body | `{siteId,items,total,nextAfter}` |
+| GET `/api/v1/ops/sites/{siteId}/inventory/{parcelId}` | No body/query | One inventory item |
+
+An item is exactly `{parcelId,shipmentId,barcode,holder,lastCustody}`.
+`holder` is `{siteId,stationCode}`; `lastCustody` is
+`{acceptanceId,scanId,occurredAt,provenance}` from the stored custody evidence.
+No Customer/Staff identity, contact, address, price, owner/Organization identity,
+preparation/sort/manifest field or command key is disclosed. The UI calls this
+the latest custody evidence, not the last global Tracking event.
+
+Fixed ascending parcel UUID order, filtering before pagination and exact filtered
+`total` in the same read transaction. `after` is only an ordering boundary, never
+authority or proof of a parcel's existence. Every request re-applies current
+account/session/version, both exact grants and site checks before disclosure and
+through transaction completion. Reload/page navigation cannot preserve revoked
+authority. No list cache or durable browser storage of private rows.
+
+Status: 200 authorized read, including genuinely empty inventory; 400 malformed,
+duplicate or unsupported input (including preparationState); 401 invalid or wrong
+purpose session; 403 missing current site authority; 404 unknown/out-of-scope
+parcel with indistinguishable response; 503 unavailable/inconsistent canonical
+source. Existing no-store/nosniff/no-referrer headers apply. Missing prerequisites
+fail closed. A new opt-in `shipping.pilot.station-inventory-enabled` defaults false
+and is usable only with the existing LOCAL/TEST Operations/SANDBOX bindings.
+
+## Ownership and current-holder proof
+
+Dispatch owns custody and the inventory read. Use existing genuine
+`dispatch.pilot_custody`, acceptance and scan bindings; do not build another
+inventory truth or infer a holder from an arbitrary barcode scan. The Parcel PK,
+acceptance/scan/shipment/site references and actual recorded timestamp must agree.
+Orders supplies minimal parcel/barcode/handling references through a public port;
+workflow composes ports in the issued current Operations transaction. No private
+cross-domain SQL/import or use of the PII-bearing intake DTO for Inventory.
+
+At this base, custody has only genuine initial Station acceptance, with no
+implemented outbound release/receiving owner. Prove the current Station binding
+from that canonical custody and current Orders handling; an unavailable or
+contradictory binding is 503, not empty or a guessed holder. M3 release/receiving
+must extend this same owning custody boundary and remove departed parcels from
+current inventory atomically. This proposal does not claim a generic history or
+invent Transfer/Hub/Return facts.
+
+Any necessary permission constraint/index/function changes use a coordinated next
+forward migration after published V57. No migration number is reserved here;
+do not edit V21/V44/V53/V57 or seed grants/business rows in migrations.
+
+## Orders projection preparation — Nam
+
+Responding to [Hoang's exact request7360896285](https://github.com/phamquoainam/logistics-capstone-project/pull/95#issuecomment-7360896285),
+[StationParcelReads](../../app/backend/src/main/java/com/elogistic/backend/orders/api/StationParcelReads.java)
+defines the minimal Orders-owned boundary. `get(access, bindings)` accepts at most100
+distinct exact `(parcelId,shipmentId)` pairs already verified as held by Dispatch;
+it returns exactly `parcelId,shipmentId,barcode,parcelState,handlingState,handlingVersion`
+in input order. `resolve(access, barcode)` decodes only the existing canonical
+label and returns an optional exact pair after Dispatch verifies current holding.
+These internal facts are not the Inventory wire DTO or a source of permissions.
+
+The prepared [JDBC adapter](../../app/backend/src/main/java/com/elogistic/backend/orders/internal/infrastructure/JdbcStationParcelReads.java)
+reads only existing Orders tables. The caller verifies current Operations authority
+on the actual transaction ConnectionHolder and current exact-site custody for every
+pair before and after projection. Missing or inconsistent data fails the whole
+read; a genuine empty input or unknown barcode does not invent an inventory result.
+Current handling is supported only by the existing complete initial Station event
+and exact parcel-event set/version. It never infers custody from a scan or creates
+Sorting, Manifest, transit, Customer milestones or financial facts.
+
+The original Nam preparation commit67d95d (final CI-inventory commitc6a1082 in
+[PR96](https://github.com/phamquoainam/logistics-capstone-project/pull/96)) was
+**unwired source/test preparation**: it introduced no runtime authority or mutation.
+The accepted Hoàng implementation now supplies the Operations/Dispatch caller;
+the isolated adapter tests alone still do not prove genuine M2 runtime acceptance.
+Focused adapter6/6 and Architecture11/11 PASS on the preparation branch; required
+feature CI and normal integration remain separate publication gates.
+
+## Inventory implementation binding and scoped runtime evidence
+
+`StationInventory.read` issues a synchronous Dispatch-owned `View` only after the
+current OPS principal proves the same actual ConnectionHolder and both exact-site
+grants. The View reads existing custody/acceptance/scan bindings without accepting
+actor filtering; it rejects escaped, foreign-thread or substituted resources.
+`StationInventoryQueries` composes that View and Nam's minimal Orders port. The
+new physical-resource overload of `OperationalStaffAdmission.requireCurrent`
+remains fail-closed by default and production verifies issued object identity.
+
+Forward V58 extends only the accepted explicit Workforce permission codes and
+adds owning lookup indexes. M2 permissions require an ACTIVE STATION with the
+existing physical STATION_INTAKE capability; that capability never grants Staff
+authority. Existing SYSTEM intent/version/session revocation/receipt/audit are
+retained. No automatic grant, data rewrite, login/membership or persistent ACL
+change. Nam confirmed the V58 reservation in
+[comment7365282672](https://github.com/phamquoainam/logistics-capstone-project/pull/95#issuecomment-7365282672).
+
+UI route `/ops/inventory` reuses the Operations shell/session, in-memory private
+state only, strict minimal response parsers, server search/paging and read detail.
+Canonical labels are `AP-P-` plus32 lowercase hexadecimal digits; the optional
+barcode must have that shape (400 otherwise). Feature flag
+`shipping.pilot.station-inventory-enabled` defaults false and requires existing
+LOCAL/TEST OPS/SANDBOX prerequisites. Required CI/legal merge/postmerge remain
+outstanding; this is not full M2, Business-cohort or Production acceptance.
+
+Scoped runtime revision `ada01356860c439c0792925233499550f644f89c`, owned Compose
+HTTPS5743/PG18.6, real `BackendApplication` and production Web: canonical list has
+six genuinely held Personal parcels, including the original two-parcel M1 cohort.
+No Booking, scan, acceptance, custody, Tracking or payment was replayed/created.
+The original actor's read checks passed; a separate temporary Staff was then
+invited through SYSTEM IAM, delivered by protected scheduled SMTP and activated
+in the real browser without an automatic session or grant. Its exact-Station
+read included parcels accepted by the other Staff. Future and expired leases
+returned403 on the genuine current session; original-key replay and changed-body
+conflict retained one grant effect. A before/after snapshot of all196 application
+tables remained byte-identical during the Inventory GET block.
+
+Full cross-actor browser acceptance passed desktop, search/detail/back, reload,
+390px mobile, automatic drawer closing, real offline/error/recovery, current
+revoke401/private-row clearing and fresh-login403. No browser storage or Inventory
+UI business writes. Earlier test-driver failures are retained separately; the
+final cross-actor browser run passed in full. Screenshots were masked and visually
+inspected locally; raw credentials/proofs/records are not published.
+
+After cleanup, PG confirmed all three temporary read grants REVOKED/v2 (including
+the short future/expiry lease), six assignment receipts, eight Workforce command
+receipts/eight mandatory audits, zero current scope/session/refresh/other-role
+grants and the temporary viewer DISABLED. The original Staff remains ACTIVE.
+All145 cargo/business tables outside Identity and the two explicitly changed
+Dispatch authority tables retain their original hashes; holder/Tracking/UNPAID
+are unchanged. V58 upgrade separately preserved all196 table hashes, all54 prior
+checksums, role/membership/function ACLs and eight original volumes;55 scripts,
+last58. V58 is now applied and frozen: any later SQL fix must be forward-only.
+
+Focused Orders6, HTTP5, Architecture11, PG scope/upgrade/resource cases3 and
+Finance/Courier/Workforce/cold-start regressions4 passed; frontend typecheck/lint
+and parser/history tests passed. Full153 report-guard methods passed on c046,
+whose Backend/CI trees are identical to ada. Exact feature-head required CI is
+still mandatory. A strengthened PG scope recheck1 additionally passed foreign-
+thread denial, expiry at beforeCommit and overlapping read/revoke with observed
+pg_locks serialization and stale-session denial. The owned target has no Business cohort: the genuine original
+Nam target19443 must consume the producer for that M2 integration; no Business
+or full M2 PASS is inferred from these Personal-cohort proofs.
+
+## Additive booked routing facts for OPS-05/06
+
+Nam supplies [StationParcelRoutingReads](../../app/backend/src/main/java/com/elogistic/backend/orders/api/StationParcelRoutingReads.java)
+for Hoang's concrete request [comment7365685422](https://github.com/phamquoainam/logistics-capstone-project/pull/96#issuecomment-7365685422).
+`get(StationParcelReads.Access, StationParcelReads.Binding)` accepts one exact
+already-held pair. Its result has exactly parcelId, shipmentId, serviceCode,
+datasetVersion, originCode, destinationCode, classification, dropOffCode and
+handlingVersion. The existing six-field Inventory DTO and access contract remain
+unchanged; this additive reader does not grant any Sorting/Manifest permission.
+
+The [Orders adapter](../../app/backend/src/main/java/com/elogistic/backend/orders/internal/infrastructure/JdbcStationParcelRoutingReads.java)
+reuses `StationParcelReads` before/after disclosure, including the original complete
+Parcel/event binding, current held pair and actual physical transaction checks.
+It reads the immutable confirmed Booking Quote snapshot, verifies quote identity
+and closed route shape, and rejects contradictory/missing facts or handling changes.
+Quote JSON contains no service code: Orders calls the Pricing-owned public
+[HistoricalTariffServices](../../app/backend/src/main/java/com/elogistic/backend/pricing/api/HistoricalTariffServices.java)
+using only the stored tariff version and the same current-resource callback.
+Pricing reads its own immutable `pilot_tariff_version` row, never a current tariff,
+contract price, inferred ROAD_STANDARD constant or expired-Quote eligibility check.
+No private foreign SQL, customer/contact/address/price/payment field is returned.
+
+Composition remains unwired: no bean, endpoint, migration, grant or runtime opt-in.
+Hoang supplies the genuinely issued OPS authority and exact held-pair verifier in
+one physical transaction; use the same DataSource for both owner adapters. Current
+Network route/site/link/coverage validation, Sorting, allocation and Seal remain
+Hoang's decisions. Booked route facts do not prove a currently available route,
+multi-hop plan, transit, custody transfer, Tracking event or payment transition.
+
+Focused source preparation: Orders Inventory6 + routing4 + Pricing historical3 +
+Architecture11 =24 PASS; both database CI inventories require all seven additive
+cases without missing/renamed/failed/errored/skipped substitution. These isolated
+tests do not prove genuine OPS-05/06 or M2 runtime acceptance; combined required
+CI, normal integration and Hoang's real original-cohort acceptance remain required.
+The bounded Owner decision is NAM-M2-STATION-OPS-LOCAL-20261203 /
+[comment7364956843](https://github.com/phamquoainam/logistics-capstone-project/pull/95#issuecomment-7364956843),
+ACKed by Hoang in comment7365203877. V58 remains reserved to Hoang; Nam adds no DDL.
+
+## Required verification after acceptance
+
+- Real SYSTEM grant, native OPERATIONS session, list/search/detail/page/reload on
+  the existing accepted two-Parcel Station cohort; distinct accepting Staff must
+  not be required for site inventory authority.
+- Missing new permission despite SITE_READ/STATION_INTAKE, wrong purpose/site,
+  unknown/foreign parcel, future/expired lease, disable/revoke/current version,
+  malformed or unsupported query all fail without private disclosure.
+- Current authority through completion, concurrent revoke/read, no duplicate
+  rows/counts, corruption/dependency failure closed; no mutation from any GET.
+- Owned Compose, actual browser desktop/mobile, source binding and SELECT-only
+  before/after preserve original bookings/custody/events/UNPAID/cohort hashes.
+- Required CI, normal protected merge, actual develop verification and README
+  synchronization. Until those pass, OPS-04 and M2 are not DONE.

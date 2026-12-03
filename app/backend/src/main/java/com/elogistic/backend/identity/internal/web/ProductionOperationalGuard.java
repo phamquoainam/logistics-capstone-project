@@ -71,7 +71,7 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
         }catch(Exception unavailable){deny(response,503,"STAFF_UNAVAILABLE");}
     }
     private static boolean operationsOperation(String method,String path){
-        if(method.equals("GET"))return path.equals("/api/v1/ops/sites")||path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/parcels/AP-P-[0-9a-f]{32}")||path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/shipments/[0-9a-f-]{36}(?:/labels\\.pdf)?")||path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/receipts/[0-9a-f-]{36}");
+        if(method.equals("GET"))return path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/inventory(?:/[0-9a-f-]{36})?")||path.equals("/api/v1/ops/sites")||path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/parcels/AP-P-[0-9a-f]{32}")||path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/shipments/[0-9a-f-]{36}(?:/labels\\.pdf|/intake-receipt)?")||path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/receipts/[0-9a-f-]{36}");
         return method.equals("POST")&&(path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/scans")||path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/shipments/[0-9a-f-]{36}/acceptance"));
     }
     private void accept(HttpServletRequest request,HttpServletResponse response,UUID requestId)throws IOException {

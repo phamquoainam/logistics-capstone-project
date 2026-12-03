@@ -44,10 +44,10 @@ class IdentityGrantApplicationTests {
     @BeforeEach void fixture() throws Exception {
         db = PostgresTestcontainersSupport.database(POSTGRES);
         // Build each fresh application fixture atomically; migration/upgrade suites still
-        // exercise the normal per-version transactions. Keep validation and all 52 scripts.
+        // exercise the normal per-version transactions. Keep validation and all 55 scripts.
         var schema = org.flywaydb.core.Flyway.configure()
             .configuration(db.flyway("latest", SCOPE).getConfiguration()).group(true).load();
-        assertEquals(53, schema.migrate().migrationsExecuted);
+        assertEquals(55, schema.migrate().migrationsExecuted);
         account(A, "ACTIVE", List.of(ADMIN)); account(B, "ACTIVE", List.of(ADMIN)); account(T, "ACTIVE", List.of(GX));
         session(S, A); session(AS, B); session(TS, T);
         execute("INSERT INTO identity.refresh_token(id,session_id,token_hash,issued_at,expires_at) VALUES ('" + id(20) + "','" + TS + "',decode(repeat('01',32),'hex'),TIMESTAMPTZ '2026-10-21 00:00:00Z',TIMESTAMPTZ '2026-10-21 08:00:00Z')");
@@ -60,6 +60,11 @@ class IdentityGrantApplicationTests {
         service = useCase(authority);
     }
     @AfterAll static void verifyPolicy() throws Exception { PostgresTestcontainersSupport.verifyRuntime(POSTGRES); }
+    @Test void stationInventoryExplicitFiniteScopePhysicalLifetimeAndRevoke()throws Exception{new StationInventoryScopePostgresCases(POSTGRES).explicitFiniteStationPermissionsPhysicalLifetimeAndRevoke();}
+    @Test void stationInventoryV57UpgradePreservesAclAndHistory()throws Exception{new StationInventoryScopePostgresCases(POSTGRES).v57UpgradePreservesChecksumsFunctionAclAndNoAutomaticGrants();}
+    @Test void financeWorkforceSmtpActivationAndPurposeIsolation()throws Exception{new FinanceChargesPostgresCases(POSTGRES).workforceSmtpActivationAndPurposeIsolation();}
+    @Test void financeGenuineHttpsSessionAndSystemScopes()throws Exception{new FinanceChargesPostgresCases(POSTGRES).genuineHttpsSessionAndSystemScopes();}
+    @Test void financeV56UpgradePreservesExistingStaffAndNarrowAcl()throws Exception{new FinanceUpgradePostgresCases(POSTGRES).v56UpgradePreservesExistingStaffAndNarrowAcl();}
     @Test void tariffGenuinePublisherDraftPreviewPublishReplayAndImmutableReader()throws Exception{new TariffPublisherPostgresCases(POSTGRES).genuineDraftPreviewPublishReplayAndImmutableReader();}
     @Test void tariffPublisherScopeAndAuditRollbackAreAtomic()throws Exception{new TariffPublisherPostgresCases(POSTGRES).scopeDenialAndMandatoryAuditFailureRollbackMutation();}
     @Test void tariffConcurrentPublicationHasOneEffectiveVersion()throws Exception{new TariffPublisherPostgresCases(POSTGRES).concurrentPublicationHasOneEffectiveVersion();}
@@ -177,6 +182,11 @@ class IdentityGrantApplicationTests {
             var access=login.access();var admission=new JdbcOperationalStaffAdmission(source,t->new com.elogistic.backend.identity.internal.application.port.CustomerAccessVerifier.Claim(access.sessionId(),access.accountId(),access.authVersion(),access.issuedAt(),access.expiresAt()),(request,session)->{},Clock.systemUTC());
             var escaped=admission.execute("synthetic-verified-ops-claim",UUID.randomUUID(),c->{
                 admission.requireCurrent(c);
+                Object physical=org.springframework.transaction.support.TransactionSynchronizationManager.getResource(source);
+                admission.requireCurrent(c,physical);
+                assertThrows(IdentityCommandFailure.class,()->admission.requireCurrent(c,new Object()));
+                assertThrows(IdentityCommandFailure.class,()->admission.requireCurrent(c,null));
+                assertThrows(IdentityCommandFailure.class,()->admission.requireCurrent(new com.elogistic.backend.identity.api.staff.OperationalStaffAdmission.Context(c.requestId(),c.sessionId(),c.actor()),physical));
                 new com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationIntake(source,Clock.systemUTC(),true,"TEST",admission).require(c,site);
                 assertThrows(com.elogistic.backend.orders.api.PilotHandlingFailure.class,()->new com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationIntake(source,Clock.offset(Clock.systemUTC(),Duration.ofHours(2)),true,"TEST",admission).require(c,site));
                 assertThrows(IdentityCommandFailure.class,()->admission.requireCurrent(new com.elogistic.backend.identity.api.staff.OperationalStaffAdmission.Context(c.requestId(),c.sessionId(),c.actor())));
@@ -186,6 +196,7 @@ class IdentityGrantApplicationTests {
                 var wrongSource=new com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationIntake(foreign,Clock.systemUTC(),true,"TEST",admission);
                 assertThrows(com.elogistic.backend.orders.api.PilotHandlingFailure.class,()->wrongSource.require(c,UUID.randomUUID()));return c;});
             assertThrows(IdentityCommandFailure.class,()->admission.requireCurrent(escaped));
+            assertThrows(IdentityCommandFailure.class,()->admission.requireCurrent(escaped,new Object()));
             assertEquals(0,scalar("SELECT count(*) FROM identity.account_grant WHERE account_id='"+receipt.accountId()+"'"));
             var expired=new JdbcOperationalStaffAdmission(source,t->new com.elogistic.backend.identity.internal.application.port.CustomerAccessVerifier.Claim(access.sessionId(),access.accountId(),access.authVersion(),access.issuedAt(),access.expiresAt()),(request,session)->{},Clock.offset(Clock.systemUTC(),Duration.ofMinutes(16)));
             assertThrows(IdentityCommandFailure.class,()->expired.execute("synthetic-verified-ops-claim",UUID.randomUUID(),c->c.actor()));
@@ -203,8 +214,9 @@ class IdentityGrantApplicationTests {
     }
     private boolean nwsHttpEnabled;
     private boolean biaHttpEnabled;
-    private UUID nwsStaff(org.springframework.jdbc.datasource.DriverManagerDataSource operator) throws Exception {
-        var receipt=LocalSupportStaffProvisioner.operations(operator,staffProtection()).provision(new LocalSupportStaffProvisioner.OfflineStaffProvision(UUID.randomUUID(),"Synthetic Station Operator","operations@example.invalid","NWS isolated intake"));
+    private UUID nwsStaff(org.springframework.jdbc.datasource.DriverManagerDataSource operator) throws Exception {return nwsStaff(operator,"operations@example.invalid");}
+    private UUID nwsStaff(org.springframework.jdbc.datasource.DriverManagerDataSource operator,String email) throws Exception {
+        var receipt=LocalSupportStaffProvisioner.operations(operator,staffProtection()).provision(new LocalSupportStaffProvisioner.OfflineStaffProvision(UUID.randomUUID(),"Synthetic Station Operator",email,"NWS isolated intake"));
         var source=outboxDataSource();var worker=JdbcInvitationOutbox.operations(source,staffProtection(),outboxPolicy(),Clock.systemUTC());var lease=worker.claim().orElseThrow();byte[] token;
         try(var d=worker.open(lease)){token=d.token().clone();}worker.complete(lease,JdbcInvitationOutbox.Outcome.SENT);
         try{new JdbcStaffInvitationActivation(source,staffProtection(),Clock.systemUTC(),true).accept(receipt.proofId(),token,SESSION_PASSWORD,UUID.randomUUID(),UUID.randomUUID());}finally{Arrays.fill(token,(byte)0);}return receipt.accountId();
@@ -232,10 +244,11 @@ class IdentityGrantApplicationTests {
         if(revoke)try(var c=db.runtimeConnection();var q=c.prepareStatement("SELECT effective_from,effective_to,version FROM dispatch.operational_site_assignment WHERE account_id=? AND site_id=? AND permission=? AND state='ACTIVE'")){q.setObject(1,actor);q.setObject(2,site);q.setString(3,permission);try(var r=q.executeQuery()){assertTrue(r.next());from=r.getTimestamp(1).toInstant();to=r.getTimestamp(2).toInstant();version=r.getLong(3);}}
         try(var c=operator.getConnection();var q=c.prepareStatement("SELECT * FROM dispatch.configure_local_operational_assignment(?,?,?,?,?,?,?,?,?)")){q.setObject(1,UUID.randomUUID());q.setObject(2,actor);q.setObject(3,site);q.setString(4,permission);q.setString(5,revoke?"REVOKE":"GRANT");q.setTimestamp(6,Timestamp.from(from));q.setTimestamp(7,Timestamp.from(to));q.setLong(8,version);q.setString(9,"NWS synthetic assignment");try(var r=q.executeQuery()){assertTrue(r.next());}}
     }
-    private ProfileBrowser nwsBrowser(org.springframework.test.web.servlet.MockMvc mvc)throws Exception {
+    private ProfileBrowser nwsBrowser(org.springframework.test.web.servlet.MockMvc mvc)throws Exception {return nwsBrowser(mvc,"operations@example.invalid");}
+    private ProfileBrowser nwsBrowser(org.springframework.test.web.servlet.MockMvc mvc,String email)throws Exception {
         var csrf=mvc.perform(MockMvcRequestBuilders.get("/api/v1/ops-auth/csrf").secure(true).header("Origin","https://portal.example.invalid")).andReturn().getResponse();assertEquals(200,csrf.getStatus());
         var json=new tools.jackson.databind.ObjectMapper();String challenge=json.readTree(csrf.getContentAsString()).get("csrfToken").asString();
-        var login=mvc.perform(MockMvcRequestBuilders.post("/api/v1/ops-auth/login").secure(true).header("Origin","https://portal.example.invalid").header("X-CSRF-Token",challenge).cookie(responseCookie(csrf,"__Host-argopost.ops.csrf")).contentType("application/json").content(json.writeValueAsString(Map.of("email","operations@example.invalid","password",SESSION_PASSWORD)))).andReturn().getResponse();assertEquals(200,login.getStatus(),this::safeOnboardingFailure);
+        var login=mvc.perform(MockMvcRequestBuilders.post("/api/v1/ops-auth/login").secure(true).header("Origin","https://portal.example.invalid").header("X-CSRF-Token",challenge).cookie(responseCookie(csrf,"__Host-argopost.ops.csrf")).contentType("application/json").content(json.writeValueAsString(Map.of("email",email,"password",SESSION_PASSWORD)))).andReturn().getResponse();assertEquals(200,login.getStatus(),this::safeOnboardingFailure);
         var cookie=responseCookie(login,"__Host-argopost.ops.csrf");var refresh=responseCookie(login,"__Host-argopost.ops.refresh");
         var rebound=mvc.perform(MockMvcRequestBuilders.get("/api/v1/ops-auth/csrf").secure(true).header("Origin","https://portal.example.invalid").cookie(cookie,refresh)).andReturn().getResponse();assertEquals(200,rebound.getStatus());return new ProfileBrowser(json.readTree(login.getContentAsString()).get("accessToken").asString(),new BrowserFlow(responseCookie(rebound,"__Host-argopost.ops.csrf"),refresh,json.readTree(rebound.getContentAsString()).get("csrfToken").asString()));
     }
@@ -271,13 +284,22 @@ class IdentityGrantApplicationTests {
     }
     @Test void nwsScopedIntakeReusesAtomicCustodyAndCurrentAuthority()throws Exception {
         customerFixture(true);ensureStaffOperator();var op=nwsOperator();UUID actor=nwsStaff(op),site=nwsSite(op,"SIM-DROP-A1","STATION","SIM-A1",UUID.randomUUID()),hub=nwsSite(op,"SIM-HUB-A","HUB","SIM-A1",UUID.randomUUID());nwsLink(op,site,hub);nwsAssignment(op,actor,site,"SITE_READ",false);nwsAssignment(op,actor,site,"STATION_INTAKE",false);
+        UUID otherActor=nwsStaff(op,"other-operations@example.invalid");nwsAssignment(op,otherActor,site,"SITE_READ",false);nwsAssignment(op,otherActor,site,"STATION_INTAKE",false);
         nwsHttpEnabled=true;liveStaffClock=true;Instant current=Instant.now();
         try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var c=customerHttpContext(current,smtp(inbox,current),true)) {
             var mvc=httpMvc(c);var owner=profileBrowser(mvc);var staff=nwsBrowser(mvc);String shipment=intakeBooked(mvc,owner);var codes=intakeBarcodes(mvc,owner,shipment);String base="/api/v1/ops/sites/"+site;
             assertEquals(401,httpRead(mvc,base+"/shipments/"+shipment,owner.access()).getStatus());assertEquals(401,httpRead(mvc,"/api/v1/staff-auth/me",staff.access()).getStatus());assertEquals(403,httpRead(mvc,"/api/v1/ops/sites/"+hub+"/shipments/"+shipment,staff.access()).getStatus());
+            String history=base+"/shipments/"+shipment+"/intake-receipt";
+            var empty=httpRead(mvc,history,staff.access());assertEquals(200,empty.getStatus(),this::safeOnboardingFailure);assertTrue(intakeJson(empty).get("acceptance").isNull());
+            assertEquals(401,httpRead(mvc,history,owner.access()).getStatus());assertEquals(403,httpRead(mvc,"/api/v1/ops/sites/"+hub+"/shipments/"+shipment+"/intake-receipt",staff.access()).getStatus());assertEquals(400,httpRead(mvc,history+"?actorId="+actor,staff.access()).getStatus());
             List<String> scans=new ArrayList<>();for(String code:codes){var r=onboardingWrite(mvc,staff,"POST",base+"/scans",UUID.randomUUID(),null,Map.of("barcode",code));assertEquals(200,r.getStatus(),this::safeOnboardingFailure);scans.add(responseId(r,"id"));}
             UUID key=UUID.randomUUID();Map<String,Object> input=Map.of("scanIds",scans,"inspection","MATCHED");var accepted=onboardingWrite(mvc,staff,"POST",base+"/shipments/"+shipment+"/acceptance",key,"\"i0\"",input);assertEquals(200,accepted.getStatus(),this::safeOnboardingFailure);assertEquals(200,onboardingWrite(mvc,staff,"POST",base+"/shipments/"+shipment+"/acceptance",key,"\"i0\"",input).getStatus());
             assertEquals(1,scalar("SELECT count(*) FROM dispatch.pilot_intake_acceptance WHERE assignment_id IS NULL AND operational_assignment_id IS NOT NULL AND site_version_id IS NOT NULL"));assertEquals(2,scalar("SELECT count(*) FROM dispatch.pilot_custody"));assertEquals(2,scalar("SELECT count(*) FROM orders.pilot_parcel_event"));assertEquals(1,scalar("SELECT count(*) FROM orders.pilot_tracking_event"));assertEquals(1,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'"));
+            long receipts=scalar("SELECT count(*) FROM dispatch.pilot_intake_receipt"),audits=scalar("SELECT count(*) FROM dispatch.pilot_intake_audit");
+            var restored=httpRead(mvc,history,nwsBrowser(mvc).access());assertEquals(200,restored.getStatus(),this::safeOnboardingFailure);var saved=intakeJson(restored);assertEquals(Set.of("shipmentId","stationCode","acceptance"),saved.propertyNames());assertEquals(shipment,saved.get("shipmentId").asString());var detail=saved.get("acceptance");assertEquals(actor.toString(),detail.get("actorId").asString());assertEquals(2,detail.get("parcels").size());assertEquals("COMMITTED",detail.get("receipt").get("outcome").asString());assertEquals("ACCEPT",detail.get("receipt").get("operation").asString());assertEquals(intakeJson(httpRead(mvc,base+"/receipts/"+key,staff.access())).get("targetId"),detail.get("receipt").get("targetId"));assertNotNull(Instant.parse(detail.get("occurredAt").asString()));
+            Set<String> persistedScans=new HashSet<>();for(var parcel:detail.get("parcels")){persistedScans.add(parcel.get("scanId").asString());assertEquals("SIM-DROP-A1",parcel.get("stationCode").asString());}assertEquals(new HashSet<>(scans),persistedScans);
+            var other=nwsBrowser(mvc,"other-operations@example.invalid");var privateRead=httpRead(mvc,history,other.access());assertEquals(200,privateRead.getStatus());assertTrue(intakeJson(privateRead).get("acceptance").isNull());assertFalse(privateRead.getContentAsString().contains(actor.toString()));assertEquals(404,httpRead(mvc,base+"/receipts/"+key,other.access()).getStatus());
+            assertEquals(receipts,scalar("SELECT count(*) FROM dispatch.pilot_intake_receipt"));assertEquals(audits,scalar("SELECT count(*) FROM dispatch.pilot_intake_audit"));assertEquals(2,scalar("SELECT count(*) FROM dispatch.pilot_custody"));
             assertEquals(200,httpRead(mvc,"/api/v1/customer/shipments/"+shipment+"/handling",owner.access()).getStatus());
             nwsSiteState(op,site,1,"INACTIVE");assertEquals(403,httpRead(mvc,base+"/shipments/"+shipment,staff.access()).getStatus());nwsSiteState(op,site,2,"ACTIVE");assertEquals(200,httpRead(mvc,base+"/shipments/"+shipment,staff.access()).getStatus());
             String second=intakeBooked(mvc,owner);List<String> secondScans=new ArrayList<>();for(String code:intakeBarcodes(mvc,owner,second)){var r=onboardingWrite(mvc,staff,"POST",base+"/scans",UUID.randomUUID(),null,Map.of("barcode",code));assertEquals(200,r.getStatus());secondScans.add(responseId(r,"id"));}
@@ -287,7 +309,7 @@ class IdentityGrantApplicationTests {
             UUID concurrent=UUID.randomUUID();assertEquals(List.of(200,200),adminRace(()->onboardingWrite(mvc,staff,"POST",base+"/shipments/"+second+"/acceptance",concurrent,"\"i0\"",secondInput).getStatus(),()->onboardingWrite(mvc,staff,"POST",base+"/shipments/"+second+"/acceptance",concurrent,"\"i0\"",secondInput).getStatus()));assertEquals(2,scalar("SELECT count(*) FROM dispatch.pilot_intake_acceptance"));assertEquals(4,scalar("SELECT count(*) FROM dispatch.pilot_custody"));
             String third=intakeBooked(mvc,owner);List<String> thirdScans=new ArrayList<>();for(String code:intakeBarcodes(mvc,owner,third)){var r=onboardingWrite(mvc,staff,"POST",base+"/scans",UUID.randomUUID(),null,Map.of("barcode",code));assertEquals(200,r.getStatus());thirdScans.add(responseId(r,"id"));}
             var race=adminRace(()->onboardingWrite(mvc,staff,"POST",base+"/shipments/"+third+"/acceptance",UUID.randomUUID(),"\"i0\"",Map.of("scanIds",thirdScans,"inspection","MATCHED")).getStatus(),()->{nwsAssignment(op,actor,site,"STATION_INTAKE",true);return 204;});assertTrue(Set.of(200,403).contains(race.getFirst()));assertEquals(204,race.get(1));long count=Integer.valueOf(200).equals(race.getFirst())?3:2;assertEquals(count,scalar("SELECT count(*) FROM dispatch.pilot_intake_acceptance"));assertEquals(count*2,scalar("SELECT count(*) FROM dispatch.pilot_custody"));
-            assertEquals(403,httpRead(mvc,base+"/shipments/"+shipment,staff.access()).getStatus());assertEquals(403,httpRead(mvc,base+"/receipts/"+key,staff.access()).getStatus());assertEquals(200,httpRead(mvc,"/api/v1/ops-auth/me",staff.access()).getStatus());
+            assertEquals(403,httpRead(mvc,history,staff.access()).getStatus());assertEquals(403,httpRead(mvc,base+"/shipments/"+shipment,staff.access()).getStatus());assertEquals(403,httpRead(mvc,base+"/receipts/"+key,staff.access()).getStatus());assertEquals(200,httpRead(mvc,"/api/v1/ops-auth/me",staff.access()).getStatus());
         }
     }
     @Test void nwsRealHttpsBrowserAndPostgres()throws Exception {
@@ -3435,6 +3457,7 @@ class IdentityGrantApplicationTests {
             var probeMvc=MockMvcBuilders.webAppContextSetup(c).addFilters(c.getBean("springSecurityFilterChain",jakarta.servlet.Filter.class),probe).build();
             assertEquals(200,biaRead(probeMvc,staff,base+"/shipments/"+id).getStatus(),this::safeOnboardingFailure);
             UUID key=UUID.randomUUID();var input=Map.of("scanIds",ids,"inspection","MATCHED");var acceptance=biaWrite(mvc,staff,base+"/shipments/"+id+"/acceptance",key,"\"i0\"",input);assertEquals(200,acceptance.getStatus(),this::safeOnboardingFailure);assertEquals("AT_STATION",intakeJson(acceptance).get("cargo").get("handling").get("state").asString());assertEquals(200,biaWrite(mvc,staff,base+"/shipments/"+id+"/acceptance",key,"\"i0\"",input).getStatus());
+            String historyPath=base+"/shipments/"+id+"/intake-receipt";var historyRead=biaRead(mvc,staff,historyPath);assertEquals(200,historyRead.getStatus(),this::safeOnboardingFailure);var historyDetail=intakeJson(historyRead).get("acceptance");assertEquals(actor.toString(),historyDetail.get("actorId").asString());assertEquals(2,historyDetail.get("parcels").size());assertEquals(id,historyDetail.get("receipt").get("shipmentId").asString());assertEquals(intakeJson(biaRead(mvc,staff,base+"/receipts/"+key)).get("targetId"),historyDetail.get("receipt").get("targetId"));
             assertEquals(1,scalar("SELECT count(*) FROM dispatch.pilot_intake_acceptance WHERE owner_type='BUSINESS' AND policy_version='BR13-BUSINESS-INTAKE-01'"));assertEquals(2,scalar("SELECT count(*) FROM dispatch.pilot_custody"));assertEquals(1,scalar("SELECT count(*) FROM orders.pilot_tracking_event WHERE owner_type='BUSINESS' AND owner_id IS NULL AND organization_id='"+org+"'"));assertEquals(2,scalar("SELECT count(*) FROM orders.pilot_parcel_event"));assertEquals(1,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'"));assertEquals(snapshot,businessSnapshot("orders.pilot_shipment"));assertEquals("AT_STATION",intakeJson(httpRead(mvc,businessShippingBase(org)+"/shipments/"+id+"/handling",owner.access())).get("state").asString());
             String d2=businessTestDraft(mvc,owner,org);var q2=businessTestQuote(mvc,owner,org,d2,UUID.randomUUID());var b2=businessTestBook(mvc,owner,org,d2,intakeJson(q2).get("quote").get("id").asString(),UUID.randomUUID());assertEquals(201,b2.getStatus());String second=intakeJson(b2).get("shipment").get("id").asString();List<String> secondScans=new ArrayList<>();
             for(var p:intakeJson(b2).get("shipment").get("parcels")){var r=biaWrite(mvc,staff,base+"/scans",UUID.randomUUID(),null,Map.of("barcode","AP-P-"+p.get("id").asString().replace("-","")));assertEquals(200,r.getStatus());secondScans.add(responseId(r,"id"));}
@@ -3447,7 +3470,7 @@ class IdentityGrantApplicationTests {
             String d3=businessTestDraft(mvc,owner,org);var q3=businessTestQuote(mvc,owner,org,d3,UUID.randomUUID());var b3=businessTestBook(mvc,owner,org,d3,intakeJson(q3).get("quote").get("id").asString(),UUID.randomUUID());assertEquals(201,b3.getStatus());String third=intakeJson(b3).get("shipment").get("id").asString();List<String> thirdScans=new ArrayList<>();
             for(var p:intakeJson(b3).get("shipment").get("parcels")){var r=biaWrite(mvc,staff,base+"/scans",UUID.randomUUID(),null,Map.of("barcode","AP-P-"+p.get("id").asString().replace("-","")));assertEquals(200,r.getStatus());thirdScans.add(responseId(r,"id"));}
             var race=adminRace(()->biaWrite(mvc,staff,base+"/shipments/"+third+"/acceptance",UUID.randomUUID(),"\"i0\"",Map.of("scanIds",thirdScans,"inspection","MATCHED")).getStatus(),()->{businessCommand(UUID.randomUUID(),"SUSPEND",org,A,"OWNER","'dashboard.read'");return 204;});assertTrue(Set.of(200,404).contains(race.getFirst()));assertEquals(204,race.get(1));long acceptedCount=Integer.valueOf(200).equals(race.getFirst())?3:2;assertEquals(acceptedCount,scalar("SELECT count(*) FROM dispatch.pilot_intake_acceptance"));assertEquals(acceptedCount*2,scalar("SELECT count(*) FROM dispatch.pilot_custody"));
-            assertEquals(404,biaRead(mvc,staff,base+"/receipts/"+key).getStatus());assertEquals(404,biaWrite(mvc,staff,base+"/shipments/"+id+"/acceptance",key,"\"i0\"",input).getStatus());
+            assertEquals(404,biaRead(mvc,staff,historyPath).getStatus());assertEquals(404,biaRead(mvc,staff,base+"/receipts/"+key).getStatus());assertEquals(404,biaWrite(mvc,staff,base+"/shipments/"+id+"/acceptance",key,"\"i0\"",input).getStatus());
             nwsAssignment(op,actor,site,"STATION_INTAKE",true);assertEquals(403,biaWrite(mvc,staff,base+"/shipments/"+id+"/acceptance",key,"\"i0\"",input).getStatus());
         }
     }

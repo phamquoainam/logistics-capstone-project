@@ -17,6 +17,30 @@ spec.loader.exec_module(module)
 
 
 class SafeFailureClassificationTests(unittest.TestCase):
+    def test_network_failure_exposes_only_case_bound_owning_source_line(self):
+        name = module.BIA_SUITE
+        method = 'networkGenuineHttpsRegistryLifecycle'
+        frame = ('at com.elogistic.backend.identity.internal.infrastructure.'
+                 'NetworkHttpsRuntime.browser(NetworkHttpsRuntime.java:170)')
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            suite = ET.Element('testsuite')
+            error = ET.SubElement(ET.SubElement(suite, 'testcase', classname=name, name=method),
+                                  'failure', type='AssertionError', message='private@example.invalid Bearer secret')
+            error.text = 'private response\n    ' + frame
+            ET.ElementTree(suite).write(source / 'TEST-network.xml')
+            result = module.classify(source, {name: [method]})
+            self.assertEqual({'source': 'NetworkHttpsRuntime.java', 'line': 170}, result['cases'][0]['location'])
+            self.assertEqual('ASSERTION', result['cases'][0]['kind'])
+            for value in ('private', 'example.invalid', 'Bearer', 'secret', 'response', 'at com.'):
+                self.assertNotIn(value, json.dumps(result))
+        for invalid in (frame.replace(':170', ':999'), frame.replace(':170', ':0'),
+                        frame.replace('.browser(', '.unknown('), frame.replace('(NetworkHttpsRuntime.', '(Other.'),
+                        frame + ' injected-private-value'):
+            self.assertIsNone(module.network_failure_location(name, method, invalid))
+        self.assertIsNone(module.network_failure_location('foreign.Suite', method, frame))
+        self.assertIsNone(module.network_failure_location(name, 'otherCase', frame))
+
     def test_known_error_kind_never_publishes_message_stack_or_identity(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory)
@@ -89,6 +113,35 @@ class SafeFailureClassificationTests(unittest.TestCase):
 
 
 class PrivateBrowserDiagnosticTests(unittest.TestCase):
+    def test_operations_admission_exports_only_fixed_enum_and_known_source_frame(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / 'operations-admission-safe.txt').write_text(
+                'SERVICE_UNAVAILABLE com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationIntake:123,private-token@example.invalid\n'
+                'private-secret com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationIntake:123\n'
+                'OTHER com.elogistic.backend.orders.internal.infrastructure.UnknownPrivateClass:22\n', encoding='ascii')
+            result = module.operations_failure_locations(root)
+            self.assertEqual({'cases': [{'code': 'SERVICE_UNAVAILABLE', 'locations': [{'source': 'JdbcStationIntake.java', 'line': 123}]}], 'unavailable': 0}, result)
+            for value in ('private', 'token', 'example.invalid', 'UnknownPrivateClass', 'com.elogistic'):
+                self.assertNotIn(value, json.dumps(result))
+            (root / 'operations-admission-safe.txt').write_bytes(b'x' * 65537)
+            self.assertEqual(1, module.operations_failure_locations(root)['unavailable'])
+
+    def test_operations_and_network_browser_failures_keep_http_numbers_without_private_text(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for prefix, sources in [('operations-browser-', module._OPERATIONS_SOURCES), ('network-https-', module._NETWORK_SOURCES)]:
+                name = next(iter(sources)); source, filename = sources[name]
+                directory = root / (prefix + 'owned');directory.mkdir()
+                (directory / 'safe-browser-results.json').write_text(json.dumps({'cases': [{'name': name, 'status': 'failed'}]}))
+                (directory / 'browser-private-diagnostics.json').write_text(json.dumps([{'name': name, 'errors': [{'message': 'Expected: 200\nReceived: 503\nBearer private-token', 'stack': 'at /private/' + filename + ':98:2'}]}]))
+            result = module.browser_failures(root)
+            self.assertEqual({'NETWORK', 'OPERATIONS'}, {case['source'] for case in result['cases']})
+            for case in result['cases']:
+                self.assertEqual(98, case['line']);self.assertEqual({'expected': 200, 'received': 503}, case['httpComparison'])
+            for value in ('Bearer', 'private', 'token', '/private'):
+                self.assertNotIn(value, json.dumps(result))
+
     def test_cli_emits_each_safe_record_once_without_private_fields(self):
         import subprocess
         import sys
@@ -282,7 +335,8 @@ class CustomerStationDiagnosticTests(unittest.TestCase):
                                   '--browser-private', str(root)], capture_output=True, text=True, check=False)
             self.assertEqual(0, run.returncode);self.assertEqual('', run.stderr)
             records = [line.split(' ', 1) for line in run.stdout.splitlines()]
-            self.assertEqual(['SAFE_FAILURE_KINDS', 'SAFE_BROWSER_FAILURES', 'SAFE_MAVEN_PROGRESS'], [key for key, _ in records])
+            self.assertEqual(['SAFE_FAILURE_KINDS', 'SAFE_BROWSER_FAILURES', 'SAFE_OPERATIONS_FAILURES', 'SAFE_MAVEN_PROGRESS'], [key for key, _ in records])
+            self.assertEqual({'cases': [], 'unavailable': 0}, json.loads(dict(records)['SAFE_OPERATIONS_FAILURES']))
             self.assertEqual('CUSTOMER_STATION', json.loads(records[1][1])['cases'][0]['source'])
             for secret in ('private-token', 'example.invalid', 'proof-url', 'secret-cookie', str(root)):
                 self.assertNotIn(secret, run.stdout)
@@ -609,8 +663,9 @@ class MavenProgressDiagnosticTests(unittest.TestCase):
             run = subprocess.run([sys.executable, '-B', module.__file__, '--source', str(root), '--browser-private', str(root)], capture_output=True, text=True, check=False)
             self.assertEqual(0, run.returncode, run.stderr)
             records = dict(line.split(' ', 1) for line in run.stdout.splitlines())
-            self.assertEqual({'SAFE_FAILURE_KINDS', 'SAFE_BROWSER_FAILURES', 'SAFE_MAVEN_PROGRESS'}, set(records))
-            self.assertEqual(3, len(run.stdout.splitlines()))
+            self.assertEqual({'SAFE_FAILURE_KINDS', 'SAFE_BROWSER_FAILURES', 'SAFE_OPERATIONS_FAILURES', 'SAFE_MAVEN_PROGRESS'}, set(records))
+            self.assertEqual({'cases': [], 'unavailable': 0}, json.loads(records['SAFE_OPERATIONS_FAILURES']))
+            self.assertEqual(4, len(run.stdout.splitlines()))
             self.assertEqual(module.classify(root, reports.REQUIRED), json.loads(records['SAFE_FAILURE_KINDS']))
             self.assertEqual(module.browser_failures(root), json.loads(records['SAFE_BROWSER_FAILURES']))
             self.assertEqual(suite, json.loads(records['SAFE_MAVEN_PROGRESS'])['lastStartedSuite'])

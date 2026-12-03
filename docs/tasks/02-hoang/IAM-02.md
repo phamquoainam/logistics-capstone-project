@@ -175,12 +175,14 @@ Các dòng N là điểm kiểm tra hành vi, cần triển khai test riêng the
 
 Áp dụng checklist chung [WORKFLOW](../WORKFLOW.md#definition-of-done), cộng điều kiện riêng:
 
-- [ ] Staff không tự đăng ký quyền từ Public.
-- [ ] Thu hồi grant làm mất quyền.
-- [ ] Staff chỉ thấy workspace/site được cấp.
-- [ ] Grant và audit đúng actor/scope; revoke hiệu lực, nghiệp vụ lịch sử còn nguyên.
-- [ ] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
-- [ ] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#iam-02).
+- [x] Staff không tự đăng ký quyền từ Public.
+- [x] Thu hồi grant làm mất quyền.
+- [x] Staff chỉ thấy workspace/site được cấp.
+- [x] Grant và audit đúng actor/scope; revoke hiệu lực, nghiệp vụ lịch sử còn nguyên.
+- [x] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
+- [x] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#iam-02).
+
+Nghiệm thu trong accepted M0-v1 LOCAL/TEST: [current integrated evidence](../README.md#m0-hoang-closure-20261202), actual develop0f99018, full required CI và source-bound Compose/API/PG/browser sau merge. Shared Mobile/ba máy hoặc security purpose tương lai không được suy ra từ checklist này. Trạng thái chỉ ở Task Directory.
 
 ## 11. Evidence — một record trong PR
 

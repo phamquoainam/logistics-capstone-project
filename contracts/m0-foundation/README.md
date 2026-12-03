@@ -119,6 +119,15 @@ hoặc claim Courier đã nhận custody từ việc login/được cấp site.
 - OPERATIONS: `SITE_READ`, `STATION_INTAKE` theo NWS hiện tại; INTAKE chỉ STATION
   có capability tương ứng. COURIER: `SITE_READ` cho foundation. SUPPORT: không
   nhận Dispatch site permission qua contract này. Ticket/Finance/POD grants tách biệt.
+- Bounded Station M2 amendment03/12, accepted
+  [NAM-M2-STATION-OPS-LOCAL-20261203](https://github.com/phamquoainam/logistics-capstone-project/pull/95#issuecomment-7364956843):
+  OPERATIONS thêm explicit `STATION_INVENTORY_READ`, `STATION_SORT_WRITE`,
+  `STATION_MANIFEST_READ`, `STATION_MANIFEST_WRITE`, `STATION_MANIFEST_SEAL` tại
+  exact active STATION có physical STATION_INTAKE capability. Mỗi quyền độc lập;
+  Inventory cần cả SITE_READ, không tự có từ Intake hoặc chức danh. Giữ finite
+  Workforce grants/receipt/audit/version/session revoke; không cấp tự động hoặc
+  mở rộng COURIER/SUPPORT/Hub/Production. Xem
+  [accepted contract](../station-inventory/README.md); policy không là runtime PASS.
 - Grant/revoke và account-state change bump security version/revoke affected
   sessions trong cùng transaction. Revoke giữ lịch sử; grant mới có ID mới.
   Mở lại chỉ verified account đã DISABLED; không kích hoạt pending hoặc hồi sinh session.
@@ -445,3 +454,8 @@ following restart. Nginx emits each fixed no-store/nosniff/no-referrer header on
 Bootstrap/onboarding/delivery are disabled after activation. These remain LOCAL/TEST
 and feature-branch results pending exact-head CI, normal merge, postmerge and consumer
 handoff; no full M0 completion is inferred.
+
+
+OPS-02.b additive initial-intake read: [contract](station-intake-history.md) and
+[closed OpenAPI](../openapi/operations-intake-history.yaml). This is a scoped
+current-actor receipt consumer; full parent custody transitions remain separate.

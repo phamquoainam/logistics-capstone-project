@@ -38,6 +38,7 @@ public final class JdbcIdentitySessionStore implements IdentitySessionStore {
         return store.transaction(a->work.apply(new Transaction() {
             public IdentityGrantStore.Transaction accounts() {return a;}
             public Optional<UUID> findUsername(String username) {
+                if(storage==IdentitySessionStorage.FINANCE)return jdbc.query("SELECT s.account_id FROM identity.local_staff_principal s WHERE s.exact_email=? AND identity.finance_staff_eligible(s.account_id)",(r,n)->r.getObject(1,UUID.class),username).stream().findFirst();
                 if(storage==IdentitySessionStorage.COURIER)return jdbc.query("SELECT s.account_id FROM identity.local_staff_principal s WHERE s.exact_email=? AND identity.courier_staff_eligible(s.account_id)",(r,n)->r.getObject(1,UUID.class),username).stream().findFirst();
                 if(storage==IdentitySessionStorage.PRICING)return jdbc.query("SELECT s.account_id FROM identity.local_staff_principal s WHERE s.exact_email=? AND identity.pricing_staff_eligible(s.account_id)",(r,n)->r.getObject(1,UUID.class),username).stream().findFirst();
                 if(storage==IdentitySessionStorage.OPS)return jdbc.query("SELECT s.account_id FROM identity.local_staff_principal s WHERE s.exact_email=? AND identity.operations_staff_eligible(s.account_id)",(r,n)->r.getObject(1,UUID.class),username).stream().findFirst();
@@ -46,6 +47,7 @@ public final class JdbcIdentitySessionStore implements IdentitySessionStore {
                 return jdbc.query("SELECT id FROM identity.user_account WHERE username=?",(r,n)->r.getObject(1,UUID.class),username).stream().findFirst();}
             public String passwordVerifier(UUID account) {return jdbc.queryForObject("SELECT password_hash FROM identity.user_account WHERE id=?",String.class,account);}
             public boolean eligibleRealm(UUID account) {
+                if(storage==IdentitySessionStorage.FINANCE)return Boolean.TRUE.equals(jdbc.queryForObject("SELECT identity.finance_staff_eligible(?)",Boolean.class,account));
                 if(storage==IdentitySessionStorage.COURIER)return Boolean.TRUE.equals(jdbc.queryForObject("SELECT identity.courier_staff_eligible(?)",Boolean.class,account));
                 if(storage==IdentitySessionStorage.PRICING)return Boolean.TRUE.equals(jdbc.queryForObject("SELECT identity.pricing_staff_eligible(?)",Boolean.class,account));
                 if(storage==IdentitySessionStorage.OPS)return Boolean.TRUE.equals(jdbc.queryForObject("SELECT identity.operations_staff_eligible(?)",Boolean.class,account));
@@ -88,7 +90,7 @@ public final class JdbcIdentitySessionStore implements IdentitySessionStore {
             public void audit(UUID account,UUID request,String event,Instant now) {
                 if(!Set.of("IDENTITY_LOGIN","IDENTITY_REFRESH","IDENTITY_REFRESH_REPLAY","IDENTITY_LOGOUT").contains(event))throw new IllegalArgumentException("SESSION_EVENT_INVALID");
                 boolean customer=storage==IdentitySessionStorage.CUSTOMER;
-                boolean staff=storage==IdentitySessionStorage.STAFF||storage==IdentitySessionStorage.OPS||storage==IdentitySessionStorage.PRICING||storage==IdentitySessionStorage.COURIER;
+                boolean staff=storage==IdentitySessionStorage.STAFF||storage==IdentitySessionStorage.OPS||storage==IdentitySessionStorage.PRICING||storage==IdentitySessionStorage.COURIER||storage==IdentitySessionStorage.FINANCE;
                 String recorded=staff?"STAFF_"+event.substring("IDENTITY_".length()):customer?"CUSTOMER_"+event.substring("IDENTITY_".length()):event;
                 one(jdbc.update("INSERT INTO identity.audit_entry(id,actor_id,target_id,event_type,source,reason,request_id,occurred_at) VALUES (?,?,?,?,?,?,?,?)",UUID.randomUUID(),account,account,recorded,staff?"IDENTITY_STAFF":customer?"IDENTITY_CUSTOMER":"IDENTITY_APPLICATION",staff?"Staff session transition":customer?"Customer session transition":"Identity session transition",request.toString(),stamp(now)));
             }

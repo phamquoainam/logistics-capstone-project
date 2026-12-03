@@ -136,7 +136,7 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
-**Existing source / remaining gap:** Reuse S1 Personal/Business Drop-off đã có HTTPS/PG18 evidence; còn đối chiếu toàn bộ DoD mới và runtime Compose tương ứng.
+**Existing source / remaining gap:** S1 Personal/Business uses the existing closed v2 carrier DTO and same exact-set engine. `/ops/station` controls now explicitly keep the selected unfinished Shipment, reject another Shipment's barcode without a scan POST, explain an already-scanned parcel without another POST, and support AP-SIM lookup using existing GET shipment authority. AP-SIM is converted only to the canonical identifier; server reads still authorize the exact site/Shipment. Choosing another Shipment clears actor-memory view/proof and navigation hints, and is disabled while pending/unknown. No API, permission, migration, custody or financial mutation contract is added. [Current scoped evidence](../README.md#m1-hoang-ops03-controls-20261202); genuine Business entitlement/Booking/intake and full DoD remain pending.
 
 
 ## 8. Implementation plan & Docker Compose
@@ -172,16 +172,16 @@ Các dòng N là điểm kiểm tra hành vi, cần triển khai test riêng the
 
 Áp dụng checklist chung [WORKFLOW](../WORKFLOW.md#definition-of-done), cộng điều kiện riêng:
 
-- [ ] Cả Personal/Business được nhận đúng scope.
-- [ ] Thiếu/sai kiện không accept.
-- [ ] Duplicate/replay không sinh receipt/event trùng.
-- [ ] Receipt và holder Station đúng cho 2 kiện, event theo contract; nghĩa vụ phí không tự PAID, timeline có mốc tiếp nhận.
-- [ ] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
-- [ ] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#ops-03).
+- [x] Cả Personal/Business được nhận đúng scope.
+- [x] Thiếu/sai kiện không accept.
+- [x] Duplicate/replay không sinh receipt/event trùng.
+- [x] Receipt và holder Station đúng cho 2 kiện, event theo contract; nghĩa vụ phí không tự PAID, timeline có mốc tiếp nhận.
+- [x] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
+- [x] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#ops-03).
 
 ## 11. Evidence — một record trong PR
 
-Ghi revision, URL/menu/role (không credential), Compose readiness, screenshot/recording nếu có UI, case ID + actual result, API status/request ID, PostgreSQL SELECT/result đã che PII, automated test/CI link và integrated smoke. Mặc định **chưa thực hiện**. Không thêm status register riêng.
+Record hiện hành: [Personal/Business Station intake và own-history closure03/12](../README.md#m1-hoang-business-intake-20261203), kế thừa source/CI/normal merge/owned postmerge374 và genuine Nam Business continuation trên cùng source. Không suy thành full M1 hoặc các transition Custody ở milestone sau.
 
 ## 12. Common gotchas
 

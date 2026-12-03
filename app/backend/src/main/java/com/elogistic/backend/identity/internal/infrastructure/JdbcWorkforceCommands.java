@@ -20,8 +20,13 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
     private record DeliveryReservation(Reservation reservation,String destination) {}
     private record PreparedScope(Receipt receipt,UUID assignmentId,Purpose purpose) {}
     private final DataSource source;private final StaffAdministration administration;private final InvitationProtection protection;private final JdbcTemplate jdbc;
+    private final java.util.function.BooleanSupplier financeEnabled;
     public JdbcWorkforceCommands(DataSource source,StaffAdministration administration,InvitationProtection protection){
+        this(source,administration,protection,()->false);
+    }
+    public JdbcWorkforceCommands(DataSource source,StaffAdministration administration,InvitationProtection protection,java.util.function.BooleanSupplier financeEnabled){
         this.source=Objects.requireNonNull(source);this.administration=Objects.requireNonNull(administration);this.protection=Objects.requireNonNull(protection);jdbc=new JdbcTemplate(source);jdbc.setQueryTimeout(3);
+        this.financeEnabled=Objects.requireNonNull(financeEnabled);
     }
     public Receipt invite(UUID request,UUID key,Invitation command){
         return administration.execute(request,null,context->invite(context,key,command));
@@ -30,6 +35,7 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
         try{
             // Admission deliberately precedes input validation, duplicate lookup and receipt replay.
             current(context);validate(key,command);
+            if(command.purpose()==Purpose.FINANCE&&!financeEnabled.getAsBoolean())throw new StaffAdministration.Failure(SERVICE_UNAVAILABLE);
             var rows=jdbc.query("SELECT * FROM identity.reserve_workforce_invitation(?,?,?,?,?,?,?,?,?,?,?)",(r,n)->new Reservation(r.getObject("account_id",UUID.class),r.getObject("proof_id",UUID.class),r.getObject("message_id",UUID.class),r.getObject("legacy_request_id",UUID.class),r.getTimestamp("created_at").toInstant(),r.getTimestamp("expires_at").toInstant(),r.getLong("version"),r.getBoolean("replayed")),context.actorId(),context.sessionId(),context.securityVersion(),context.realmId(),context.environment(),key,command.displayName(),command.email(),command.purpose().name(),command.reason(),context.requestId());
             if(rows.size()!=1)throw new StaffAdministration.Failure(SERVICE_UNAVAILABLE);var reservation=rows.getFirst();
             if(!reservation.replayed())seal(context,key,reservation,command.email());
@@ -65,7 +71,7 @@ public final class JdbcWorkforceCommands implements WorkforceCommands {
         current(c);boolean grant=input!=null&&"GRANT_SITE".equals(input.operation());
         if(key==null||key.equals(new UUID(0,0))||input==null||input.accountId()==null||input.expectedVersion()<1||!text(input.reason(),500)
             ||!Set.of("GRANT_SITE","REVOKE_SITE").contains(Objects.toString(input.operation(),""))
-            ||grant&&(input.siteId()==null||input.grantId()!=null||!Set.of("SITE_READ","STATION_INTAKE").contains(Objects.toString(input.permission(),""))||input.effectiveFrom()==null||input.effectiveTo()==null||!input.effectiveTo().isAfter(input.effectiveFrom()))
+            ||grant&&(input.siteId()==null||input.grantId()!=null||!Set.of("SITE_READ","STATION_INTAKE","STATION_INVENTORY_READ","STATION_SORT_WRITE","STATION_MANIFEST_READ","STATION_MANIFEST_WRITE","STATION_MANIFEST_SEAL").contains(Objects.toString(input.permission(),""))||input.effectiveFrom()==null||input.effectiveTo()==null||!input.effectiveTo().isAfter(input.effectiveFrom()))
             ||!grant&&(input.grantId()==null||input.siteId()!=null||input.permission()!=null||input.effectiveFrom()!=null||input.effectiveTo()!=null))throw new StaffAdministration.Failure(VALIDATION_FAILED);
         try{
             String result=jdbc.queryForObject("SELECT identity.prepare_workforce_site_change(?,?,?,?,?,?,?::jsonb)::text",String.class,c.actorId(),c.sessionId(),c.securityVersion(),c.realmId(),c.environment(),key,JSON.writeValueAsString(input));

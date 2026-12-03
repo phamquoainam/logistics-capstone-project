@@ -9,7 +9,8 @@ import { supportDetail, supportPage, supportSummary } from './support-ticket-dat
 
 export type StaffSubject = { accountId: string; displayName: string; principalType: 'STAFF'; purpose: 'SUPPORT'; environment: 'LOCAL' | 'TEST' };
 export type PricingSubject = { accountId: string; principalType: 'STAFF'; purpose: 'PRICING'; environment: 'LOCAL' | 'TEST'; permissionVersion: string; permissions: { scope: { serviceCode: string; datasetVersion: string; originCode: string; destinationCode: string }; permission: 'TARIFF_PROPOSE' | 'TARIFF_DRAFT' | 'TARIFF_PUBLISH'; version: number }[] };
-type PurposeSubject<P> = P extends 'PRICING' ? PricingSubject : Omit<StaffSubject, 'purpose'> & { purpose: P };
+export type FinanceSubject = { accountId: string; realmId: string; principalType: 'STAFF'; purpose: 'FINANCE'; environment: 'LOCAL' | 'TEST'; permissionVersion: string; permissions: { scope: { kind: 'ORGANIZATION' | 'FACILITY' | 'PERSONAL_OBLIGATION' | 'BUSINESS_OBLIGATION'; id: string; organizationId: string | null }; permission: 'FINANCE_CHARGES_READ'; version: number }[] };
+type PurposeSubject<P> = P extends 'PRICING' ? PricingSubject : P extends 'FINANCE' ? FinanceSubject : Omit<StaffSubject, 'purpose'> & { purpose: P };
 type State<P = 'SUPPORT'> = Readonly<{ status: 'loading' | 'guest' | 'authenticated'; subject: PurposeSubject<P> | null; error: string | null }>;
 type Ports = { fetch: typeof fetch; lock: <T>(work: () => Promise<T>) => Promise<T>; now: () => number };
 const id = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v) && v !== '00000000-0000-0000-0000-000000000000';
@@ -18,8 +19,8 @@ const invalid = () => new CustomerApiError('RESPONSE_INVALID');
 const requireId = (v: string) => { if (!id(v)) throw new CustomerApiError('VALIDATION_FAILED'); return v; };
 const browserLock: Ports['lock'] = work => typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request('argopost.staff.session', work) : Promise.reject(new CustomerApiError('UNSUPPORTED_BROWSER'));
 /** Fixed Staff purpose. No Customer session, localStorage, public enrollment, or blind command retry. */
-export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING' = 'SUPPORT'>(ports: Ports = { fetch: (...args) => fetch(...args), lock: browserLock, now: () => Date.now() }, purpose: P = 'SUPPORT' as P) {
-  const prefix = purpose === 'PRICING' ? 'pricing-auth' : purpose === 'OPERATIONS' ? 'ops-auth' : 'staff-auth';
+export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING' | 'FINANCE' = 'SUPPORT'>(ports: Ports = { fetch: (...args) => fetch(...args), lock: browserLock, now: () => Date.now() }, purpose: P = 'SUPPORT' as P) {
+  const prefix = purpose === 'FINANCE' ? 'finance-auth' : purpose === 'PRICING' ? 'pricing-auth' : purpose === 'OPERATIONS' ? 'ops-auth' : 'staff-auth';
   let access: { token: string; accountId: string; expires: number } | undefined;
   let state: State<P> = Object.freeze({ status: 'loading', subject: null, error: null });
   const listeners = new Set<() => void>(); let initialization: Promise<void> | undefined;
@@ -53,12 +54,22 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
         const key = [p.permission, p.scope.serviceCode, p.scope.datasetVersion, p.scope.originCode, p.scope.destinationCode].join(':');
         if (seen.has(key)) { forget('RESPONSE_INVALID'); throw invalid(); } seen.add(key);
       }
+    } else if (purpose === 'FINANCE') {
+      if (Object.keys(v).length !== 7 || !id(v.realmId) || typeof v.permissionVersion !== 'string' || !/^[a-f0-9]{64}$/.test(v.permissionVersion) || !Array.isArray(v.permissions) || !v.permissions.length || v.permissions.length > 128) { forget('RESPONSE_INVALID'); throw invalid(); }
+      const seen = new Set<string>();
+      for (const p of v.permissions) {
+        if (!object(p) || Object.keys(p).length !== 3 || p.permission !== 'FINANCE_CHARGES_READ' || !Number.isSafeInteger(p.version) || Number(p.version) < 1 || !object(p.scope) || Object.keys(p.scope).length !== 3 || !Object.hasOwn(p.scope, 'organizationId') || !id(p.scope.id)
+          || !['ORGANIZATION', 'FACILITY', 'PERSONAL_OBLIGATION', 'BUSINESS_OBLIGATION'].includes(String(p.scope.kind)) || (p.scope.kind === 'FACILITY' ? !id(p.scope.organizationId) : p.scope.organizationId !== null)) { forget('RESPONSE_INVALID'); throw invalid(); }
+        const key = [p.scope.kind, p.scope.id, p.scope.organizationId].join(':');
+        if (seen.has(key)) { forget('RESPONSE_INVALID'); throw invalid(); } seen.add(key);
+      }
     } else if (Object.keys(v).length !== 5 || typeof v.displayName !== 'string' || !v.displayName.trim() || [...v.displayName].length > 160) { forget('RESPONSE_INVALID'); throw invalid(); }
     publish({ status: 'authenticated', subject: v as PurposeSubject<P>, error: null });
   }
   async function refresh() { session(await request(prefix + '/refresh', 'POST', undefined, { 'X-CSRF-Token': await csrf() })); await me(); }
   async function authorized<T>(path: string, parse: (v: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number, intake = false) {
     if (purpose === 'PRICING' && !path.startsWith('pricing-operations/')) throw new CustomerApiError('AUTHORITY_REQUIRED');
+    if (purpose === 'FINANCE' && (!path.startsWith('finance-operations/charges') || method !== 'GET')) throw new CustomerApiError('AUTHORITY_REQUIRED');
     if (!access || access.expires <= ports.now() + 30000) await refresh();
     if (!access) throw new CustomerApiError('SESSION_INVALID');
     const headers: Record<string, string> = { Authorization: 'Bearer ' + access.token };
@@ -71,7 +82,11 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     initialize: () => initialization ??= ports.lock(async () => { try { await refresh(); } catch (e) { forget(e instanceof CustomerApiError ? e.code : 'STAFF_UNAVAILABLE'); } }),
     login: (email: string, password: string) => ports.lock(async () => { forget(); session(await request(prefix + '/login', 'POST', { email, password }, { 'X-CSRF-Token': await csrf() })); await me(); }),
     logout: () => ports.lock(async () => { try { await request(prefix + '/logout', 'POST', undefined, { 'X-CSRF-Token': await csrf() }); } finally { forget(); } }),
-    accept: (password: string, key: string, pricingProof?: { proofId: string; token: string }) => ports.lock(async () => { const challenge = await csrf(); if (purpose === 'PRICING') { if (!pricingProof || !id(pricingProof.proofId) || !/^[A-Za-z0-9_-]{43}$/.test(pricingProof.token)) throw new CustomerApiError('VALIDATION_FAILED'); await request(prefix + '/invitations/accept', 'POST', { ...pricingProof, password }, { 'Idempotency-Key': requireId(key), 'X-CSRF-Token': challenge }); return; } await (purpose === 'OPERATIONS' ? withOperationsInvitation : withStaffInvitation)((proofId, token) => request(prefix + '/invitations/accept', 'POST', { proofId, token, password }, { 'Idempotency-Key': requireId(key), 'X-CSRF-Token': challenge })); if (purpose === 'OPERATIONS') clearOperationsInvitation(); else clearStaffInvitation(); }),
+    accept: (password: string, key: string, invitationProof?: { proofId: string; token: string }) => ports.lock(async () => { const challenge = await csrf(); if (purpose === 'PRICING' || purpose === 'FINANCE') { if (!invitationProof || !id(invitationProof.proofId) || !/^[A-Za-z0-9_-]{43}$/.test(invitationProof.token)) throw new CustomerApiError('VALIDATION_FAILED'); await request(prefix + '/invitations/accept', 'POST', { ...invitationProof, password }, { 'Idempotency-Key': requireId(key), 'X-CSRF-Token': challenge }); return; } await (purpose === 'OPERATIONS' ? withOperationsInvitation : withStaffInvitation)((proofId, token) => request(prefix + '/invitations/accept', 'POST', { proofId, token, password }, { 'Idempotency-Key': requireId(key), 'X-CSRF-Token': challenge })); if (purpose === 'OPERATIONS') clearOperationsInvitation(); else clearStaffInvitation(); }),
+    financeRequest: <T>(path: string, parse: (v: unknown) => T) => ports.lock(() => {
+      if (purpose !== 'FINANCE' || !/^finance-operations\/charges(?:\/[a-f0-9-]{36})?(?:\?[A-Za-z0-9_.:%=&-]+)?$/.test(path)) throw new CustomerApiError('AUTHORITY_REQUIRED');
+      return authorized(path, parse);
+    }),
     pricingRequest: <T>(path: string, parse: (v: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number) => ports.lock(() => {
       if (purpose !== 'PRICING' || !/^pricing-operations\/(?:tariffs(?:\/[a-f0-9-]{36}(?:\/(?:publication|preview))?)?(?:\?page=\d+)?|tariff-receipts\/[a-f0-9-]{36}\?operation=(?:CREATE|UPDATE|PUBLISH))$/.test(path)) throw new CustomerApiError('AUTHORITY_REQUIRED');
       return authorized(path, parse, method, body, key, version);
@@ -88,7 +103,7 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
       const bytes = new Uint8Array(await response.arrayBuffer());if (bytes.length < 5 || bytes.length > 16777216 || new TextDecoder().decode(bytes.slice(0,5)) !== '%PDF-') throw invalid();return new Blob([bytes], { type: 'application/pdf' });
     }),
     claimEvidence: (org: string, intake: string) => ports.lock(() => { requireId(org); return authorized('support-operations/organization-claim-intakes/' + requireId(intake) + '/evidence', v => claimEvidenceList(v, intake)); }),
-    downloadClaimEvidence: (org: string, metadata: ClaimEvidence) => ports.lock(async () => { if (purpose === 'PRICING') throw new CustomerApiError('AUTHORITY_REQUIRED'); requireId(org); if (!access || access.expires <= ports.now() + 30000) await refresh(); if (!access) throw new CustomerApiError('SESSION_INVALID'); try { const result = await evidenceTransfer(ports.fetch, '/api/v1/support-operations/organization-claim-intakes/' + requireId(metadata.intakeId) + '/evidence/' + requireId(metadata.id), access.token, metadata); if (!(result instanceof Blob)) throw invalid(); return result; } catch (e) { if (e instanceof CustomerApiError && e.status === 401) forget('SESSION_INVALID'); throw e; } }),
+    downloadClaimEvidence: (org: string, metadata: ClaimEvidence) => ports.lock(async () => { if (purpose === 'PRICING' || purpose === 'FINANCE') throw new CustomerApiError('AUTHORITY_REQUIRED'); requireId(org); if (!access || access.expires <= ports.now() + 30000) await refresh(); if (!access) throw new CustomerApiError('SESSION_INVALID'); try { const result = await evidenceTransfer(ports.fetch, '/api/v1/support-operations/organization-claim-intakes/' + requireId(metadata.intakeId) + '/evidence/' + requireId(metadata.id), access.token, metadata); if (!(result instanceof Blob)) throw invalid(); return result; } catch (e) { if (e instanceof CustomerApiError && e.status === 401) forget('SESSION_INVALID'); throw e; } }),
     claimIntakes: (org: string, ticket: string, page = 0) => ports.lock(() => { requireId(org); requireId(ticket); if (!Number.isSafeInteger(page) || page < 0 || page > 100000) throw new CustomerApiError('VALIDATION_FAILED'); return authorized('support-operations/organization-cases/' + ticket + '/claim-intakes?page=' + page, v => claimPage(v, org, ticket, page)); }),
     claimIntake: (org: string, id: string) => ports.lock(() => authorized('support-operations/organization-claim-intakes/' + requireId(id), v => claimDetail(v, requireId(org), id))),
     commandClaim: (org: string, id: string, action: string, message: string, version: number, key: string) => ports.lock(() => { if (!['BEGIN_REVIEW', 'REQUEST_INFORMATION', 'CLOSE_WITHOUT_DECISION'].includes(action)) throw new CustomerApiError('VALIDATION_FAILED'); return authorized('support-operations/organization-claim-intakes/' + requireId(id) + '/commands', v => claimDetail(v, requireId(org), id), 'POST', { action, message }, key, version); }),

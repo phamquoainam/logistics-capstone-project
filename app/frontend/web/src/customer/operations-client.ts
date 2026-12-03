@@ -2,6 +2,8 @@ import { createStaffClient } from './staff-client';
 import { customerClient, CustomerApiError } from './client';
 import type { StationScan, CarrierStationView } from './client';
 import type { StationOperationsClient } from './StationOperations';
+import { parseIntakeHistory } from './station-history';
+import { parseInventoryItem, parseInventoryPage } from './station-inventory';
 
 const session = createStaffClient({ fetch: (...args) => fetch(...args), now: () => Date.now(), lock: work => navigator.locks ? navigator.locks.request('argopost.ops.session', work) : Promise.reject(new CustomerApiError('UNSUPPORTED_BROWSER')) }, 'OPERATIONS');
 const sites = new Map<string, string>();
@@ -22,6 +24,7 @@ const station: StationOperationsClient = {
   }),
   lookupStationParcel: (code, barcode) => { if (!/^AP-P-[a-f0-9]{32}$/.test(barcode)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED')); return session.operationsRequest(path(code, '/parcels/' + barcode), v => view(v, code)); },
   readStationShipment: (code, id) => { if (!uuid(id)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED')); return session.operationsRequest(path(code, '/shipments/' + id), v => view(v, code, id)); },
+  readStationHistory: (code, id) => { if (!uuid(id)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED')); return session.operationsRequest(path(code, '/shipments/' + id + '/intake-receipt'), v => parseIntakeHistory(v, code, id, session.getSnapshot().subject?.accountId)); },
   scanStationParcel: (code, barcode, key) => session.operationsRequest(path(code, '/scans'), value => {
     if (!object(value) || Object.keys(value).length !== 6 || !uuid(value.id) || !uuid(value.shipmentId) || !uuid(value.parcelId) || value.stationCode !== code || value.barcode !== barcode || typeof value.scannedAt !== 'string' || !Number.isFinite(Date.parse(value.scannedAt))) throw invalid(); return value as StationScan;
   }, 'POST', { barcode }, key),
@@ -36,4 +39,14 @@ const station: StationOperationsClient = {
   logout: async () => { try { await session.logout(); } finally { sites.clear(); } },
 };
 session.subscribe(() => { if (session.getSnapshot().status !== 'authenticated') sites.clear(); });
-export const operationsClient = { ...station, initialize: session.initialize, subscribe: session.subscribe, getSnapshot: session.getSnapshot, login: session.login, accept: session.accept };
+export const operationsClient = {
+  listInventory: (code: string, barcode?: string, after?: string, limit = 25) => {
+    const siteId = sites.get(code);
+    if (!siteId || barcode !== undefined && !/^AP-P-[a-f0-9]{32}$/.test(barcode) || after !== undefined && !uuid(after) || !Number.isInteger(limit) || limit < 1 || limit > 100) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const query = new URLSearchParams({ limit: String(limit) }); if (barcode) query.set('barcode', barcode); if (after) query.set('after', after);
+    return session.operationsRequest(path(code, '/inventory?' + query.toString()), value => parseInventoryPage(value, siteId, code, limit, after, barcode));
+  },
+  readInventory: (code: string, parcelId: string) => {
+    const siteId = sites.get(code); if (!siteId || !uuid(parcelId)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.operationsRequest(path(code, '/inventory/' + parcelId), value => parseInventoryItem(value, siteId, code, parcelId));
+  }, ...station, initialize: session.initialize, subscribe: session.subscribe, getSnapshot: session.getSnapshot, login: session.login, accept: session.accept };

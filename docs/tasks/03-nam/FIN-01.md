@@ -39,6 +39,9 @@ Postmerge FIN-01.a closure01/12 on actual develop `fafae52`: rebuilt healthy Com
 
 FIN-01.a is Backend/consumer-only: new Charges UI is N/A here and remains FIN-01.b/M1; this does not waive API/DB/runtime/security or CI. No payment receipt, collection, PAID revenue, full ledger/Finance parent or M0 completion is claimed. Source required CI/normal merge/postmerge verification for .a is complete and tracked at the single [Task Directory](../README.md#fin-01); do not rebuild already functioning obligations.
 
+03/12 Owner explicitly approved the bounded LOCAL/TEST FINANCE Staff purpose and FINANCE_CHARGES_READ, exact organization/site/resource/current-version/lease/revocation and same-transaction public owner callback. [Canonical scope](../../../specs/018-billing-ledger-fees-invoices/design.md#m1-finance-charges-admission-20261203), decision `NAM-M1-LOCAL-BUSINESS-FINANCE-20261203`; [Identity implementation handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/76#issuecomment-7353407914). The previous approval blocker is resolved. Hoang supplies the genuine Identity public port/provisioning/negative evidence; Nam owns Charges consumer/runtime integration. Producer implementation is still pending, so FIN-01.b/full M1 is not DONE. No approval repeat or administrative reviewer gate is required inside the accepted bounds.
+
+
 Đầu ra phải đúng business rules và được consumer tích hợp tại mốc phù hợp; nếu task là consumer, nguồn upstream thật là prerequisite nghiệm thu.
 
 Chỉ chặn công việc cần dependency thật. Xem [bảng handoff theo increment](../CONTRACTS.md). Không biến increment thành thủ tục approval mới.
@@ -137,6 +140,8 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 
 **Existing source / remaining gap:** Reuse Finance UNPAID obligations/readers; chưa chứng minh full ledger/collection/remittance/reconcile/settlement. Payment/COD/provider policy còn thiếu chỉ chặn increment liên quan; không giả PAID.
 
+FIN-01.b consumer implementation03/12: [actual GET contract and source binding](../../../specs/018-billing-ledger-fees-invoices/design.md#m1-finance-charges-consumer-api), [closed owner OpenAPI](../../../contracts/openapi/finance-charges.yaml) on `feature/fin-01`, reusing Hoang's unchanged public port3cf. Finance owns [scoped reads](../../../app/backend/src/main/java/com/elogistic/backend/finance/api/FinanceChargeReads.java); Orders owns [minimal Booking facts](../../../app/backend/src/main/java/com/elogistic/backend/orders/api/BookingChargeFacts.java); workflow joins public ports and verifies actual Resource under genuine admission. Finance `/finance/charges` reuses existing Internal shell/Staff client with isolated FINANCE session, strict me/Realm/scopes, list/detail/filter/keyset paging/reload and private-data clearing after denial. This source does not replace the unfinished genuine Identity implementation or prove runtime readiness. No Nam migration/DB privilege/payment mutation. Follow Task Directory for IN_PROGRESS and remaining producer/consumer acceptance; isolated reader/transport/UI tests are not full DoD.
+
 
 ## 8. Implementation plan & Docker Compose
 
@@ -180,6 +185,15 @@ Các dòng N là điểm kiểm tra hành vi, cần triển khai test riêng the
 ## 11. Evidence — một record trong PR
 
 Ghi revision, URL/menu/role (không credential), Compose readiness, screenshot/recording nếu có UI, case ID + actual result, API status/request ID, PostgreSQL SELECT/result đã che PII, automated test/CI link và integrated smoke. Mặc định **chưa thực hiện**. Không thêm status register riêng.
+
+03/12 genuine integrated continuation: [Task Directory evidence](../README.md#m1-nam-finance-genuine-20261203)
+and [producer PR93 consumer receipt](https://github.com/phamquoainam/logistics-capstone-project/pull/93#issuecomment-7364797814)
+bind actual develop208/native Finance activation, exact two original obligation grants,
+Charges UI/API/current-scope/revoke and PostgreSQL preservation. Both original
+Personal/Business snapshots remain UNPAID; actor/grants/sessions were cleaned up.
+Earlier pending-producer statements above are historical and superseded by merged
+PR93/94. All5 exact208 checks and independently verified PG1528PASS/5allowedskips now close the assigned .b gate; final metadata publication remains at the single Task Directory. Parent full scope is not inferred DONE;
+this does not enable payment, full ledger, COD, credit, settlement or Production.
 
 ## 12. Common gotchas
 

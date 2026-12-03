@@ -133,3 +133,18 @@ Trace REQ-AB-BOOKING-FORM. Single create/draft/confirm/reset/view; BE/applicatio
 ## DES-AB-SHIPMENT-MANAGEMENT
 
 Trace REQ-AB-SHIPMENT-MANAGEMENT. My/Merchant shipments list/detail; BE/application: Scoped identifier/date/status/service/facility/payment/COD filters where permitted, sort/paging/search, pending queue/cancel/change approvals; timeline via009, labels008, export028/import023. Data DML giữ domain owner theo từng BC và cross-module contract, không duplicate master/projection authority. Contract result/errors/paging/version/key/permission reviewed before implement; wire/DB names not invented. Tests assert Filter-before-paging isolation including counts; locked fields immutable, stale updates conflict; unsupported actions unavailable, history preserved; current guard và failure/replay/recovery, no mock-only success.
+
+### M2 support — immutable booked routing projection
+
+The additive `orders.api.StationParcelRoutingReads` serves one exact Dispatch-held
+Parcel/Shipment pair through the existing `StationParcelReads.Access` contract.
+It preserves the Inventory DTO, reuses complete original acceptance/event binding
+and current handling checks before/after the read, and returns only booked route,
+canonical service and handling version. Orders verifies the stored Quote identity;
+Pricing supplies service metadata through its public `HistoricalTariffServices`
+port using the exact immutable stored tariff version and physical transaction.
+No current repricing/Quote-TTL gate, hardcoded service, foreign private SQL, contact,
+organization, price or payment disclosure is introduced. Missing/contradictory facts
+fail closed. Current route eligibility and Sorting/Manifest authority remain with
+the owning Operations composition; this unwired projection changes no custody,
+Tracking, payment or grant. See the [existing integration contract](../../contracts/station-inventory/README.md#additive-booked-routing-facts-for-ops-0506).

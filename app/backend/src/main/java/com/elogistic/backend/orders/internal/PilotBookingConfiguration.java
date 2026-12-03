@@ -11,6 +11,14 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 @Configuration @Profile("customer")
 public class PilotBookingConfiguration {
+    @Bean com.elogistic.backend.orders.api.StationParcelReads stationParcelReads(DataSource source,Environment env){
+        boolean enabled=Set.of("LOCAL","TEST").contains(env.getProperty("shipping.pilot.environment","DISABLED"))
+            &&"SANDBOX".equals(env.getProperty("customer.rollout"))
+            &&env.getProperty("shipping.pilot.station-inventory-enabled",Boolean.class,false)
+            &&env.getProperty("identity.operations.enabled",Boolean.class,false)
+            &&!env.acceptsProfiles(Profiles.of("production","prod"));
+        return new JdbcStationParcelReads(source,enabled);
+    }
     @Bean com.elogistic.backend.orders.api.PersonalShipmentManagement personalShipmentManagement(DataSource source,Environment env,@Qualifier("identityHttpClock")Clock clock){boolean enabled=Set.of("LOCAL","TEST").contains(env.getProperty("shipping.pilot.environment","DISABLED"))&&"SANDBOX".equals(env.getProperty("customer.rollout"))&&!env.acceptsProfiles(Profiles.of("production","prod"));return new JdbcPersonalShipmentManagement(source,new JdbcPilotShipmentStore(source),clock,enabled);}
     @Bean com.elogistic.backend.orders.api.PilotHandling pilotHandling(DataSource source,Environment env){String mode=env.getProperty("shipping.pilot.environment","DISABLED");boolean enabled=Set.of("LOCAL","TEST").contains(mode)&&"SANDBOX".equals(env.getProperty("customer.rollout"))&&!env.acceptsProfiles(Profiles.of("production","prod"));return new JdbcPilotHandling(source,enabled,mode,enabled&&env.getProperty("shipping.pilot.business-intake-enabled",Boolean.class,false));}
     @Bean PilotShipments pilotShipments(DataSource source,Environment env,@Qualifier("identityHttpClock")Clock clock){boolean enabled=Set.of("LOCAL","TEST").contains(env.getProperty("shipping.pilot.environment","DISABLED"))&&"SANDBOX".equals(env.getProperty("customer.rollout"))&&!env.acceptsProfiles(Profiles.of("production","prod"));return new PilotBookingApplication(new JdbcShippingDraftStore(source),new JdbcPilotShipmentStore(source),clock,enabled);}

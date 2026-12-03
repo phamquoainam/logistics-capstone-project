@@ -79,6 +79,7 @@ jobs:
           node packages/api-client/node_modules/@redocly/cli/bin/cli.js lint contracts/openapi/personal-shipping-drafts.yaml --config contracts/identity-access/redocly.yaml
           node packages/api-client/node_modules/@redocly/cli/bin/cli.js lint contracts/openapi/personal-pilot-booking.yaml --config contracts/identity-access/redocly.yaml
           node packages/api-client/node_modules/@redocly/cli/bin/cli.js lint contracts/openapi/personal-station-intake.yaml --config contracts/identity-access/redocly.yaml
+          node packages/api-client/node_modules/@redocly/cli/bin/cli.js lint contracts/openapi/operations-intake-history.yaml --config contracts/identity-access/redocly.yaml
           node packages/api-client/node_modules/@redocly/cli/bin/cli.js lint contracts/openapi/personal-analytics.yaml --config contracts/identity-access/redocly.yaml
           node packages/api-client/node_modules/@redocly/cli/bin/cli.js lint contracts/openapi/courier-native-auth.yaml --config contracts/identity-access/redocly.yaml
           node packages/api-client/node_modules/@redocly/cli/bin/cli.js lint contracts/openapi/workforce-management.yaml --config contracts/identity-access/redocly.yaml

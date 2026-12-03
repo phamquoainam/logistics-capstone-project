@@ -128,15 +128,35 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 
 | Mục | Actual repository binding |
 |---|---|
-| Base revision / canonical spec / actual files | `bbfce11a41056a80d144f6b9915bb037b7fb8f1f`; canonical: [spec.md](../../../specs/012-sorting-hub-manifests/spec.md); reuse: [OperationalStationIntake.java](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/OperationalStationIntake.java) · [PilotHandling.java](../../../app/backend/src/main/java/com/elogistic/backend/orders/api/PilotHandling.java). |
-| Portal route / UI components / design tokens | Router/shell: [CustomerApp.tsx](../../../app/frontend/web/src/customer/CustomerApp.tsx), [InternalApp.tsx](../../../app/frontend/web/src/internal/InternalApp.tsx); Mobile: [App.tsx](../../../app/frontend/mobile/App.tsx) khi áp dụng. Route đích chưa có thì thiết kế trong scope, không coi wireframe là route đã chạy. |
-| API method/path + request/response + errors | Public port/model: [OperationalStationIntake.java](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/OperationalStationIntake.java) · [PilotHandling.java](../../../app/backend/src/main/java/com/elogistic/backend/orders/api/PilotHandling.java); OpenAPI đã có tại [openapi](../../../contracts/openapi). Bind đúng annotation/DTO/version hiện có khi bắt đầu; logical use case ở mục5 không tự trở thành endpoint được chấp nhận. |
-| Permission / scope / state enums | [api](../../../app/backend/src/main/java/com/elogistic/backend/identity/api) và guards/model trong reuse points; giữ Customer/Staff/Ops/Courier audience, owner/Org/site hiện hành. Trust/scope chưa có là dependency thật. |
-| Physical table/column / migration / indexes | [migration](../../../app/backend/src/main/resources/db/migration); đối chiếu migration và adapter đã link, không sửa lịch sử hoặc invent bảng theo wireframe. Phần DB chưa implemented của target ghi rõ ở gap bên dưới. |
+| Base revision / canonical spec / actual files | develop208, scoped runtime ada0135; canonical [spec](../../../specs/012-sorting-hub-manifests/spec.md), accepted [contract](../../../contracts/station-inventory/README.md). Public owning [StationInventory](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/StationInventory.java), [StationParcelReads](../../../app/backend/src/main/java/com/elogistic/backend/orders/api/StationParcelReads.java); composition [StationInventoryQueries](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/StationInventoryQueries.java). |
+| Portal route / UI components / design tokens | `/ops/inventory`, [StationInventory.tsx](../../../app/frontend/web/src/customer/StationInventory.tsx), [operations-client.ts](../../../app/frontend/web/src/customer/operations-client.ts), existing Operations session/InternalShell and design tokens. Actual desktop/mobile/cross-actor runtime evidence linked below; no native Mobile implementation is required by this web task. |
+| API method/path + request/response + errors | GET `/api/v1/ops/sites/{siteId}/inventory[/{parcelId}]`, closed barcode/limit/after input and minimal holder/custody DTO; [StationInventoryHttp](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/StationInventoryHttp.java) and [wire/errors](../../../contracts/station-inventory/README.md#accepted-minimal-wire). No mutation or private Customer/Staff/price fields. |
+| Permission / scope / state enums | Issued current OPERATIONS context and actual physical transaction; both explicit current SITE_READ + STATION_INVENTORY_READ at exact ACTIVE STATION. V58 enables only bounded separate M2 permission codes; no role-derived/inherited permission or implicit Intake/Sorting/Manifest authority. |
+| Physical table/column / migration / indexes | Existing Dispatch pilot_custody + pilot_intake_acceptance + pilot_intake_scan/site/version/assignment facts, Orders public projection only. Forward [V58](../../../app/backend/src/main/resources/db/migration/V58__station_m2_explicit_permissions.sql) adds grant binding/indexes, no shadow inventory or seeded data. V58 is applied/frozen on owned target. |
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
 **Existing source / remaining gap:** Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance.
+
+Focused assessment03/12 trên actual develop `97ebb3fd8e4fb276f6cb175681957deafb57ab50`
+(Dispatch/Orders custody source unchanged from380/fcc):
+M1 đã có genuine initial Station custody, nhưng chưa có Inventory list/detail UI/API
+hoặc generic current-holder projection. `OperationalStationIntake.ownHistory` chỉ
+trả initial receipt của chính actor; không tự mở thành quyền xem kiện của mọi Staff.
+[Inventory-first v1](../../../contracts/station-inventory/README.md) đã được chốt
+bounded LOCAL/TEST bởi Owner Nam qua
+[NAM-M2-STATION-OPS-LOCAL-20261203](https://github.com/phamquoainam/logistics-capstone-project/pull/95#issuecomment-7364956843), baseline actual208:
+explicit `STATION_INVENTORY_READ` + SITE_READ tại exact Station, minimal closed DTO,
+Orders public references, read-only current custody/search/paging. Original Orders
+port commit67d95d/final CI inventoryc6a1082 đã được giữ nguyên trong feature/ops-04.
+Implementation/runtime `ada0135` đã nối public
+StationInventory/StationParcelReads qua StationInventoryQueries, GET list/detail
+`/api/v1/ops/sites/{siteId}/inventory`, forward V58 và UI `/ops/inventory`.
+Genuine scoped grant/runtime đã PASS trên hai kiện M1 gốc trong sáu kiện Personal
+đang giữ, có Staff xem khác Staff nhận, grant tương lai/hết hạn/revoke, mobile/
+offline/reload và cleanup PostgreSQL. [Evidence và giới hạn](../../../contracts/station-inventory/README.md#inventory-implementation-binding-and-scoped-runtime-evidence).
+Required CI, legal merge/postmerge và tích hợp Business còn phải kiểm chứng;
+không suy DONE hoặc full M2 từ scoped acceptance.
 
 
 ## 8. Implementation plan & Docker Compose

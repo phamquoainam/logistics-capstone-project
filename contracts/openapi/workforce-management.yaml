@@ -18,7 +18,7 @@ servers:
     description: Configured LOCAL/TEST HTTPS origin.
 tags:
   - name: Workforce
-    description: SYSTEM IAM management of SUPPORT, OPERATIONS and COURIER.
+    description: SYSTEM IAM management of SUPPORT, OPERATIONS, COURIER and approved LOCAL/TEST FINANCE.
 security:
   - systemBearer: []
 paths:
@@ -585,6 +585,7 @@ components:
         - SUPPORT
         - OPERATIONS
         - COURIER
+          - FINANCE
     StaffRecord:
       type: object
       additionalProperties: false

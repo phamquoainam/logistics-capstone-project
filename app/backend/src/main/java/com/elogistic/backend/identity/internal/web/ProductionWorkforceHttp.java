@@ -15,16 +15,19 @@ public final class ProductionWorkforceHttp {
     private static final String BASE="/api/v1/admin/workforce",RECEIPTS=BASE+"-commands/";
     private static final JsonMapper JSON=JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
     private final StaffAdministration authority;private final WorkforceCommands commands;private final WorkforceQueries queries;private final IdentityRateLimiter limiter;
-    private ProductionWorkforceHttp(){authority=null;commands=null;queries=null;limiter=null;}
+    private final ProductionFinanceCapabilitiesHttp finance;
+    private ProductionWorkforceHttp(){authority=null;commands=null;queries=null;limiter=null;finance=null;}
     public static ProductionWorkforceHttp disabled(){return new ProductionWorkforceHttp();}
-    public ProductionWorkforceHttp(StaffAdministration authority,WorkforceCommands commands,WorkforceQueries queries,IdentityRateLimiter limiter){this.authority=Objects.requireNonNull(authority);this.commands=Objects.requireNonNull(commands);this.queries=Objects.requireNonNull(queries);this.limiter=Objects.requireNonNull(limiter);}
+    public ProductionWorkforceHttp(StaffAdministration authority,WorkforceCommands commands,WorkforceQueries queries,IdentityRateLimiter limiter){this(authority,commands,queries,limiter,null);}
+    public ProductionWorkforceHttp(StaffAdministration authority,WorkforceCommands commands,WorkforceQueries queries,IdentityRateLimiter limiter,ProductionFinanceCapabilitiesHttp finance){this.authority=Objects.requireNonNull(authority);this.commands=Objects.requireNonNull(commands);this.queries=Objects.requireNonNull(queries);this.limiter=Objects.requireNonNull(limiter);this.finance=finance;}
     private static String path(HttpServletRequest request){return request.getRequestURI().substring(request.getContextPath().length());}
     public boolean matches(HttpServletRequest request){String p=path(request);return !p.matches(BASE+"/[^/]+/sites(?:/.*)?")&&(p.equals(BASE)||p.startsWith(BASE+"/")||p.startsWith(RECEIPTS));}
-    public boolean mutation(HttpServletRequest request){String p=path(request);return "POST".equals(request.getMethod())&&(p.equals(BASE+"/invitations")||p.matches(BASE+"/[a-f0-9-]{36}/invitation/(resend|cancel)")||p.matches(BASE+"/[a-f0-9-]{36}/sites(?:/[a-f0-9-]{36}/revoke)?"))||"PUT".equals(request.getMethod())&&p.matches(BASE+"/[a-f0-9-]{36}/state");}
+    public boolean mutation(HttpServletRequest request){String p=path(request);return finance!=null&&finance.mutation(request)||"POST".equals(request.getMethod())&&(p.equals(BASE+"/invitations")||p.matches(BASE+"/[a-f0-9-]{36}/invitation/(resend|cancel)")||p.matches(BASE+"/[a-f0-9-]{36}/sites(?:/[a-f0-9-]{36}/revoke)?"))||"PUT".equals(request.getMethod())&&p.matches(BASE+"/[a-f0-9-]{36}/state");}
     private record Response(int status,Object body,Long version,String location){}
     public void handle(HttpServletRequest request,HttpServletResponse response,UUID requestId)throws IOException{
         try{
             if(authority==null)throw new StaffAdministration.Failure(SERVICE_UNAVAILABLE);
+            if(finance!=null&&finance.matches(request)){finance.handle(request,response,requestId);return;}
             Response result=authority.execute(requestId,targetHint(request),context->{
                 String p=path(request);boolean read="GET".equals(request.getMethod());
                 if(read){

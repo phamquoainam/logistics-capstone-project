@@ -124,6 +124,8 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
+OPS-02.b initial-intake read binding: [contract](../../../contracts/m0-foundation/station-intake-history.md), [OpenAPI](../../../contracts/openapi/operations-intake-history.yaml); `GET /api/v1/ops/sites/{siteId}/shipments/{id}/intake-receipt`, current own actor + SITE_READ/STATION_INTAKE, no query/body or business writes. Existing `/ops/station` restores persisted receipt, actor/site/time and exact custody set on reload. Broader parent transitions and full integrated DoD stay pending.
+
 **Existing source / remaining gap:** Có Station custody/exact-set guards; custody Transfer/Hub/Courier/Return chưa được chứng minh đầy đủ.
 
 

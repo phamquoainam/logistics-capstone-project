@@ -516,6 +516,12 @@ CUSTOMER_ADMISSION_UNIT_REQUIRED['orders.internal.infrastructure.BusinessManagem
 CUSTOMER_ADMISSION_UNIT_REQUIRED['notifications.internal.application.BusinessReportingTests'] = ['wholeCohortKeepsShipmentParcelWeightFeesAndInternalGrainsDistinct', 'financialPermissionAbsenceIsNullAndCannotBecomeAZeroOrFinanceReport', 'emptySupportedCohortHasZeroBucketsButUnsupportedMetricsHaveNoNumbers', 'vietnamMidnightAndMondayWeekBoundariesRemainDistinct', 'quarterYearAndClippedTodayUseRealCalendarBoundaries', 'moneyRemainsExactBeyondLongAndJavascriptAggregationRanges', 'financePaginationNeverRedefinesSummaryOrDimensionCohort', 'malformedUnknownSelectorAndOversizedPeriodAreRejected', 'sourceChannelSentinelCannotCollideWithLiteralUnboundCode', 'reportExportsHaveNoContactsAndForbiddenMoneyCellsAreEmpty', 'dimensionOverflowDeniesWholeReportInsteadOfTruncatingGroups']
 CUSTOMER_ADMISSION_UNIT_REQUIRED['merchant.internal.domain.FacilityInputTests'] = ['normalizedContactCodeAndUnknownHoursNeverImplyCarrierService', 'sevenDaysTwoOrderedIntervalsClosingMidnightAndClosedDays', 'malformedOverlappingDuplicateAndUnsupportedHoursAreRejected', 'strictBoundariesUnicodeAndControlCharacters']
 CUSTOMER_ADMISSION_UNIT_REQUIRED['orders.internal.infrastructure.MerchantHandoverRendererTests'] = ['printablePreparationListPreservesEveryActualIdentifierAcrossBoundedPages', 'everyPageRetainsSimulationAndNotCarrierAcceptanceDesignation']
+# Merchant restart regression: additive exact inventory, included in existing missing/skip guard cases.
+CUSTOMER_ADMISSION_UNIT_REQUIRED['merchant.internal.infrastructure.MerchantSubmissionSnapshotTests'] = [
+    'newSnapshotsAreIndependentOfNestedMapInsertionOrder',
+    'historicalDigestsRemainVerifiableAcrossEveryOldJvmMapOrder',
+    'verificationPreservesEverySnapshotBindingAndEvidenceOrder',
+]
 REQUIRED.update({BASE+name:methods for name,methods in CUSTOMER_ADMISSION_UNIT_REQUIRED.items()})
 CUSTOMER_ADMISSION_PG_REQUIRED = ['personalManagementFiltersPageAndKpisUseOwnedCommittedSource', 'personalManagementRejectsSelectorsInvalidQueriesAndProduction', 'personalAnalyticsUsesRealPostgresOwnerCohortWithoutCollectedRevenue', 'personalAnalyticsReadsCommittedTrackingAndReconcilesStatusDrill', 'personalAnalyticsRejectsOwnerBusinessSelectorsDuplicatesAndRevokedSession', 'personalAnalyticsDisabledEnvironmentCannotExposePilotAggregates', 'customerLoginUsesIndependentVerifiedBindingWithoutSystemGrant', 'customerExactEmailAndCurrentSecurityMasterPreventStaleIndexAdmission', 'dualPurposeAccountRefreshCannotCrossCustomerAndSystemTables', 'customerRefreshReplayCommitsOnlyCustomerFamilyRevocation', 'identityVersionAndDisableInvalidateCustomerAdmissionImmediately', 'customerCsrfHashesAndFamilyBindingCannotCrossSystemStore', 'customerFinalDeadlineRollsBackStagedWritesInOwnedTransaction', 'customerMeaningfulActivityCommitsAfterBusinessAndContextCannotEscape']
 CUSTOMER_ADMISSION_PG_REQUIRED += ['enrollmentQueuesOnlyProtectedMaterialWithoutAccountOrGrant', 'enrollmentUniformReceiptAndChangedBindingPreventEnumerationAndDuplicates', 'verificationAtomicallyCreatesVerifiedPersonalAccountWithoutSystemAuthority', 'resendRevokesOldProofAndCiphertextBeforeCreatingFreshIntent', 'wrongFutureAndExpiredEnrollmentProofsCannotCreateAccount', 'verificationAuditFailureRollsBackAccountIndexProofAndReceipt', 'concurrentVerificationHasOneAccountAndOneSingleUseOutcome', 'enrollmentStoreRejectsCallerOwnedTransactionAndResourceBindings']
@@ -875,6 +881,78 @@ REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER
 REQUIRED[BASE + 'identity.internal.ProductionNetworkRequirementsTests'] = ['networkWritesAreDefaultOffAndRequireTheAcceptedLocalTestBindings']
 NETWORK_PG_REQUIRED = ['networkExplicitCurrentAuthorityIsPhysicalAndCommitBound', 'networkRegistryMutationsAreVersionedAtomicAndReplaySafe', 'networkGenuineHttpsRegistryLifecycle']
 REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED) + len(WORKFORCE_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED) + len(WORKFORCE_PG_REQUIRED)] = NETWORK_PG_REQUIRED
+REQUIRED[BASE + 'identity.internal.ProductionFinanceChargesConfigurationTests'] = ['financeRequiresExplicitIsolatedWorkforceAndSandboxHttps']
+FINANCE_CHARGES_PG_REQUIRED = [
+    'financeWorkforceSmtpActivationAndPurposeIsolation',
+    'financeGenuineHttpsSessionAndSystemScopes',
+    'financeV56UpgradePreservesExistingStaffAndNarrowAcl',
+]
+REQUIRED[IDENTITY_GRANTS][0:0] = FINANCE_CHARGES_PG_REQUIRED
+REQUIRED[BASE + 'identity.internal.web.ProductionFinanceCapabilitiesHttpTests'] = [
+    'receiptUsesUnambiguousSiblingRouteAndImmutableTargetVersion',
+    'revokeSeparatesTargetAndCapabilityVersionsAndRejectsMalformedCommandsBeforePort',
+]
+REQUIRED[BASE + 'finance.internal.infrastructure.FinanceChargeReadsTests'] = [
+    'wrongObligationNamespaceNeverAuthorizesRows',
+    'organizationCannotReadPersonalOrForeignOrganizationAndMissingIsIndistinguishable',
+    'cursorRejectsChangedActorPermissionFiltersAndScopeWithoutDisclosingRows',
+    'currentAuthorityIsRecheckedBeforeDisclosureAndRejectsEscapedTransaction',
+    'supportedFiltersAreAppliedBeforeLimitAndMalformedCursorAndFilterFailClosed',
+    'filtersExactScopesBeforePagingAndPreservesUnpaidFacts',
+    'facilityRequiresBothActualOwningOrganizationAndNonNullMerchantFacility',
+]
+REQUIRED[BASE + 'orders.internal.infrastructure.BookingChargeFactsTests'] = [
+    'personalAndBusinessReturnOnlyStoredPriceFactsWithoutRepricingOrContactData',
+    'missingOrMismatchedStoredBindingFailsClosedIncludingNullFacility',
+    'escapedDisabledRevokedAndCorruptSnapshotCannotReturnDetail',
+]
+REQUIRED[BASE + 'workflow.internal.FinanceChargeQueriesTests'] = [
+    'mapsOnlyGenuineCallbackScopesAndExactPhysicalResource',
+    'detailUsesStoredFinanceBindingAndReadmitsAfterOrdersCollaboration',
+    'deniedFinanceOrMissingRequestCannotReachOrdersSnapshot',
+]
+REQUIRED[BASE + 'workflow.internal.web.FinanceChargesHttpTests'] = [
+    'authorityAndDependencyErrorsNeverReturnPrivateDetail',
+    'validatesOriginDuplicateSelectorsAndGetBodyBeforeAnyRead',
+    'minimalNoStoreResponseUsesOnlyValidatedOwnerQuery',
+]
+REQUIRED[BASE + 'orders.internal.infrastructure.StationParcelReadsTests'] = [
+    'exactPersonalAndBusinessBindingsReturnSixFieldsInInputOrderWithoutWrites',
+    'requireActualJoinedPhysicalResourceAndCurrentAuthorityBeforeAndAfterDisclosure',
+    'currentHolderMustMatchEveryInputAndBeRecheckedAfterProjection',
+    'boundedDistinctExactBindingsAndMissingSourceFailWholeRead',
+    'incompleteOrContradictoryShipmentAcceptanceCannotInventAtStation',
+    'exactBarcodeResolverNeverReturnsForeignHeldReferenceAndUnknownIsEmpty',
+]
+STATION_ROUTING_UNIT_REQUIRED = {
+    BASE + 'orders.internal.infrastructure.StationParcelRoutingReadsTests': [
+        'personalAndBusinessKeepHistoricalServiceAndBookedRouteWithoutPrivateData',
+        'missingMismatchedEventQuoteOrServiceBindingCannotReturnRouting',
+        'currentAuthorityHoldingAndHandlingAreRecheckedAcrossBothOwnerReads',
+        'malformedSnapshotFailsClosedWithoutInventingCurrentRouteEligibility',
+    ],
+    BASE + 'pricing.internal.infrastructure.HistoricalTariffServicesTests': [
+        'exactHistoricalServiceSurvivesExpiryAndNewPublicationWithoutRepricing',
+        'unknownInvalidOrCorruptMetadataNeverUsesCurrentOrHardcodedService',
+        'escapedDisabledAndRevokedReadersCannotReturnService',
+    ],
+}
+REQUIRED.update(STATION_ROUTING_UNIT_REQUIRED)
+
+
+STATION_INVENTORY_HTTP = BASE + 'workflow.internal.web.StationInventoryHttpTests'
+REQUIRED[STATION_INVENTORY_HTTP] = [
+    'unknownDuplicateAndUnsupportedQueriesNeverReachOwner',
+    'closedPaginationAndBarcodeValidation',
+    'bodyAndDetailQueryRejected',
+    'ownerReceivesExactValidatedQueryAndDefault',
+    'unavailableOwnerIsNeverEmptySuccessAndForeignDetailIsNotDisclosed',
+]
+STATION_INVENTORY_PG_REQUIRED = [
+    'stationInventoryExplicitFiniteScopePhysicalLifetimeAndRevoke',
+    'stationInventoryV57UpgradePreservesAclAndHistory',
+]
+REQUIRED[IDENTITY_GRANTS] = STATION_INVENTORY_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
 
 
 def expected_suites(mode):
