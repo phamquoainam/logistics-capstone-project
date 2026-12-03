@@ -1300,7 +1300,7 @@ Các mã dưới đây lấy từ CONTRACTS.md; mỗi dòng là một output đ�
 | CUS-05.c | Nam | M2 | Sorting/manifest visibility theo contract | `[x] DONE` | Approved no-public-Sorting/Seal-milestone contract verified on normal-integrated actual develop `e0fc8fb` ([PR102/103](https://github.com/phamquoainam/logistics-capstone-project/pull/103)); Nam Orders/Pricing/Coverage ancestry retained. [Original Personal/Business native consumer](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7380545463):15 UI/API/PG groups, original2+2 Parcels through Sorting/Draft/add/remove/reload/Seal; Customer AT_STATION/original events/UNPAID/amount/PDF and owner/Org privacy unchanged. [Actual-e0fc postmerge](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7381451178):6 genuine Customer groups after fresh compatible Backend/Web processes, all151 business-table fingerprints unchanged,0 new grants/business mutations, all6 prior temporary grants REVOKED/0 current OPS scope/session/refresh;2 Customer logouts204. All5 exact805 required checks PASS, including qualified PG1586PASS+5existing skips/1591catalog. No unauthorized public IN_TRANSIT/Hub/payment fact or full CUS-05/M3 claim. Canonical synchronization takes effect with normal integration of this closure; earlier [Inventory evidence](https://github.com/phamquoainam/logistics-capstone-project/pull/99#issuecomment-7371668151) and source support are retained. |
 | CUS-05.d | Nam | M3 | Transfer/hub tracking | `[-] IN_PROGRESS` | [Preparation](#m3-m4-nam-20261203): pure proposed NER-V1 decoder + live-reader negative boundaries, no API/UI activation; genuine OPS-07/CUR-06/OPS-08 source contract/runtime pending. |
 | CUS-05.e | Nam | M4 | Delivery/POD tracking | `[ ] TODO` | — |
-| CUS-05.f | Nam | M4 | Public/privacy/notifications | `[-] IN_PROGRESS` | [04/12 source/tests and remaining runtime dependencies](#cus05f-local-20261204): independent reference/public lookup/sharing source and approved notice storage/core implemented; scoped PG/ACL/edge tests PASS. Full producer, Notification Center/admission/replay wiring, same-target runtime, required CI/merge/postmerge remain incomplete. Publication SYNC_PENDING on `feature/cus-05f-public-tracking`; no full DoD claim. |
+| CUS-05.f | Nam | M4 | Public/privacy/notifications | `[-] IN_PROGRESS` | [04/12 source/tests and remaining runtime dependencies](#cus05f-local-20261204), [Draft PR108](https://github.com/phamquoainam/logistics-capstone-project/pull/108): independent reference/public lookup/sharing source and approved notice storage/core implemented; scoped PG/ACL/edge tests PASS. Full producer, Notification Center/admission/replay wiring, same-target runtime, required CI/merge/postmerge remain incomplete. Publication SYNC_PENDING on `feature/cus-05f-public-tracking`; no full DoD claim. |
 | OPS-07.a | Hoàng | M3 | Trip planning/assignment | `[ ] TODO` | — |
 | OPS-07.b | Hoàng | M3 | Genuine outbound handover | `[ ] TODO` | — |
 | OPS-09.a | Hoàng | M3 | Dispatch eligibility | `[ ] TODO` | — |
@@ -1605,3 +1605,12 @@ identity (no fabricated per-Shipment event ID), durable reconciliation, live inb
 HTTP/UX, genuine same-target Personal/Business runtime/negative/read-back/restart,
 exact-HEAD required CI/legal merge/postmerge. Source-specific unavailable is not
 an empty successful timeline/inbox. CUS-05.f/parent/M3/M4 are not DONE.
+
+PR108 initial exact `dc60e21` CI: evidence guard PASS; Architecture bootstrap
+failed before any tests with sanitized CURL HTTP429/RATE_LIMITED (environment,
+not demonstrated product regression). Portable cold artifact15759944459 had
+59/59 correct migrations,0 failed,5 healthy services, header/security/operator/
+source checks PASS, but its fixed reviewed cardinality still required57.
+Correction adds the two approved V62/V63 scripts to that explicit59 expectation;
+all equality/source/security checks remain. Recorded cold evidence predicate is
+rechecked; restart/browser/full new-head CI are not inferred PASS from that replay.
