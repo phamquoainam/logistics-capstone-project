@@ -195,3 +195,15 @@ Hoang owns this producer. Triet keeps Mobile/driver actions; Nam keeps Customer
 event consumption. After source + contract + scoped tests are genuinely available,
 publish exact SHA/PR/wire and limitations to PR101 and the relevant Nam handoff.
 No proof/departure/arrival/receipt is fabricated to advertise producer readiness.
+
+Current integration limitation: owning `StationParcelReads.Access` documents an
+issued Operations context. Hoang has requested the bounded native Courier `get()`
+compatibility from Nam on PR101: exact current assigned TripView, both finite end
+site grants, original held Manifest set and the same physical transaction; no
+`resolve()`/arbitrary barcode lookup, customer data or new Orders DB privilege.
+Until that compatibility is source-bound, `shipping.pilot.linehaul-courier-labels-enabled`
+stays false and Courier detail returns `TRANSFER_UNAVAILABLE` before invoking
+Orders. The main planning flag may independently enable Ops planning and native
+Courier summary lists on an authorized LOCAL/TEST target. Both flags default false.
+This is an implementation boundary for the pending owner integration, not another
+Owner approval round or a substitute for completing Courier detail acceptance.

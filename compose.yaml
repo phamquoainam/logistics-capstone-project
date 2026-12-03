@@ -44,6 +44,9 @@ services:
     restart: "no"
   backend:
     image: ${COMPOSE_PROJECT_NAME:-argopost-baseline}-backend
+    environment:
+      ARGOPOST_LINEHAUL_PLANNING_ENABLED: ${ARGOPOST_LINEHAUL_PLANNING_ENABLED:-false}
+      ARGOPOST_LINEHAUL_COURIER_LABELS_ENABLED: ${ARGOPOST_LINEHAUL_COURIER_LABELS_ENABLED:-false}
     build: {context: ., dockerfile: infra/local/Dockerfile.backend}
     init: true
     depends_on: {bind-admin: {condition: service_completed_successfully}}

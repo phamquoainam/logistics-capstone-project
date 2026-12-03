@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1",
-  "$comment": "M3-OPS07A-LOCAL-20261203 PROPOSED, not runtime authority; select a named $defs schema. Cross-field/source/authorization checks remain mandatory.",
+  "$comment": "M3-OPS07A-LOCAL-20261203 ACCEPTED LOCAL/TEST, not runtime authority; select a named $defs schema. Cross-field/source/authorization checks remain mandatory.",
   "$defs": {
     "Uuid": {
       "type": "string",

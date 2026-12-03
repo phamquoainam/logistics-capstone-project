@@ -33,6 +33,8 @@ Dependency V2 tham chiếu (áp dụng theo output ở mục 2): [OPS-06](../02-
 
 OPS-07.a — tạo trip/assign từ genuine Seal; CUR-06 có thể tiêu thụ .a. OPS-07.b — outbound handover phối hợp CUR-06, dùng proof thật từ test flow; không tạo proof giả. OPS-08 cần handover/arrival thật.
 
+Checkpoint OPS-07.a tại [PR106](https://github.com/phamquoainam/logistics-capstone-project/pull/106): bounded contract `M3-OPS07A-LOCAL-20261203` đã được Owner Hoàng chốt; source V61/Trip/assignment/native scoped reads và `/ops/transfers` đã triển khai, mặc định tắt. Fresh/forward schema + ACL PASS; native PG continuation từ genuine browser Booking → Intake → Sort → Seal PASS, gồm cùng-key concurrency, chống phân bổ trùng, đổi Driver/mất quyền Driver cũ, audit rollback, finite Driver expiry ở commit và bảo toàn cargo/Tracking/UNPAID. Đây là scoped component evidence, chưa thay thế Compose/UI/Mobile/integrated acceptance. Orders `StationParcelReads` hiện ghi contract Operations-only: extension dùng native Courier + live Dispatch TripView đang phối hợp Nam tại PR101; chưa công bố Courier-detail producer-ready hoặc bật runtime. Required CI, legal merge, actual-target runtime và postmerge còn thiếu; checklist bên dưới giữ nguyên.
+
 Đầu ra phải đúng business rules và được consumer tích hợp tại mốc phù hợp; nếu task là consumer, nguồn upstream thật là prerequisite nghiệm thu.
 
 Chỉ chặn công việc cần dependency thật. Xem [bảng handoff theo increment](../CONTRACTS.md). Không biến increment thành thủ tục approval mới.

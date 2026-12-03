@@ -4193,3 +4193,16 @@ seven old cargo/Tracking snapshots remain preserved. No fake clock/private seed
 or original-cohort replay. Expected H2938+17/PG1586+5 are source expectations only.
 Original Personal/Business native HTTP/UI/PG, required full CI/legal merge/postmerge
 and final README synchronization still remain; no task/M2 DONE.
+
+OPS-07.a / FR transfer planning / accepted M3-OPS07A-LOCAL-20261203 →
+`LinehaulPlanning`, `JdbcLinehaulPlanning`, `LinehaulPlanningWorkflow`,
+`LinehaulPlanningHttp`, forward V61 and `/ops/transfers`. Source uses genuine M2
+Seal/current custody, versioned assignment, minimal native assigned-Driver reads,
+existing command receipt/audit, default-off LOCAL/TEST activation. V60→V61
+schema/ACL/role preservation PASS; genuine Booking/Intake/Sort/Seal continuation
+PASS for create/replay/concurrent same key, duplicate allocation denial, reassignment,
+old-Driver denial, audit rollback and real finite Driver expiry at commit with
+unchanged cargo/price/Tracking/UNPAID snapshots. HTTP/config10 + architecture24
+and frontend Trip/parser5 PASS are scoped checks; required CI/runtime/Mobile,
+Orders native Courier label-boundary coordination, merge and postmerge remain.
+PR106 contains the source-bound evidence and remaining acceptance; no M3 DONE.

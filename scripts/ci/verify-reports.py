@@ -986,6 +986,22 @@ STATION_SORTING_PG_REQUIRED = ['stationSortingV58UpgradePreservesAllOldAclAndNar
 REQUIRED[IDENTITY_GRANTS] = STATION_SORTING_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
 STATION_MANIFEST_PG_REQUIRED = ['stationManifestV59UpgradePreservesAllOldAclAndNarrowExecute']
 REQUIRED[IDENTITY_GRANTS] = STATION_MANIFEST_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
+REQUIRED[IDENTITY_GRANTS] = ['linehaulV60UpgradePreservesAllOldAclAndExactlyThreeRuntimeExecutes'] + REQUIRED[IDENTITY_GRANTS]
+REQUIRED[BASE + 'workflow.internal.LinehaulPlanningWorkflowTests'] = ['missingCourierLabelWiringCannotInvokeOperationsOnlyOrdersPort']
+REQUIRED[BASE + 'workflow.internal.web.LinehaulPlanningHttpTests'] = [
+    'unknownDuplicatePaginationAndBodyQueriesNeverReachOwner',
+    'originalKeyAndConditionalHeaderAreMandatory',
+    'createRejectsClientFactsDuplicatesAndUnsafeVersions',
+    'exactCreateUsesOpsContextOriginalKeyAndReplayStatus',
+    'reassignmentBindsPathAndExpectedVersion',
+    'courierUsesNativeContextAndRejectsCallerDriverSelection',
+    'recoveryKeepsOriginalKeyAndUnavailableNeverBecomesEmpty',
+    'finiteOwnerErrorsAndDeferredSqlFailuresRemainSafe',
+]
+REQUIRED[BASE + 'dispatch.internal.LinehaulPlanningConfigurationTests'] = [
+    'defaultOffAndEachExistingNativeM2GateRemainMandatory',
+    'mismatchedEnvironmentProductionLiveOrMissingPostgresNeverEnable',
+]
 REQUIRED[BASE + 'workflow.internal.web.StationManifestHttpTests'] = [
     'closedFiltersPaginationAndReadBodiesRejectBeforeOwner',
     'exactNativeScopeAndClosedRouteQueryReachReadWorkflow',
