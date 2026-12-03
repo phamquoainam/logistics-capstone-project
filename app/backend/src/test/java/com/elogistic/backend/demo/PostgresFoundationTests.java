@@ -46,7 +46,8 @@ class PostgresFoundationTests extends DemoTestSupport {
   assertEquals(10,jdbc.queryForObject("SELECT count(*) FROM pg_namespace n JOIN pg_roles r ON r.oid=n.nspowner WHERE r.rolname=? AND n.nspname IN ('platform','identity','merchant','orders','pricing','warehouse','dispatch','finance','routing','notification')",Integer.class,requiredEnv("PG_TEST_OWNER_ROLE")));
   // V50 Identity authority tables retain identity_staff_writer ownership; V51 adds
   // five Pricing tables under the canonical schema owner. V33 remains absent.
-  assertEquals(176,jdbc.queryForObject("SELECT count(*) FROM pg_tables WHERE tableowner=? AND schemaname IN ('platform','identity','merchant','orders','pricing','finance','dispatch','notification')",Integer.class,requiredEnv("PG_TEST_OWNER_ROLE")));
+  // V59 adds five canonical-owner Sorting tables (V60 is outside this branch).
+  assertEquals(181,jdbc.queryForObject("SELECT count(*) FROM pg_tables WHERE tableowner=? AND schemaname IN ('platform','identity','merchant','orders','pricing','finance','dispatch','notification')",Integer.class,requiredEnv("PG_TEST_OWNER_ROLE")));
  }
 
  @Test void runtimeCannotDdlAssumeOwnerOrReadHistory() throws Exception {
