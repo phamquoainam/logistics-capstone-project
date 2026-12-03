@@ -222,3 +222,66 @@ cases, required exact-head CI, normal merge and postmerge are mandatory.
 Permission policy is accepted; Sorting/Manifest implementation and acceptance are
 still outstanding. This document alone proves no endpoint/runtime PASS,
 OPS-05/OPS-06 DONE or full Spec012 acceptance.
+
+## OPS-05 concrete persistence contract — V59
+
+Technical publication under Owner7371471168; source/SQL is under implementation,
+not activated or accepted. Base develop9f17185 includes OPS-04 DONE and PR100.
+V58 is frozen. Hoang reserves forward V59 for Sorting and V60 for Manifest;
+coordinate collisions before applying either. No old migration is edited.
+
+The existing canonical NOLOGIN schema owner creates five private Dispatch tables:
+`station_sort_decision` (append-only history, unique parcel/version),
+`station_sort_current` (one FK-backed current pointer per Parcel),
+`station_command_receipt` + `station_command_audit` (atomic original-key result,
+current actor/session/version/site/operation/request, payload digest and mandatory
+matching audit), and `station_parcel_allocation` (one active allocation per Parcel,
+initially empty; V60 supplies the Manifest FK and sole allocation writer).
+The tables reference genuine existing custody. Runtime/PUBLIC receive no new
+relation privilege, ownership, membership, login or privileged flag.
+
+Exact new runtime EXECUTE allowlist, both SECURITY DEFINER with search_path
+`pg_catalog` and fixed schema-qualified SQL:
+
+- `dispatch.station_sort_read(UUID,UUID,BIGINT,TEXT,UUID,TEXT,JSONB)` returns JSONB.
+  Arguments: current actor/session/security version/environment/exact site,
+  closed operation and closed input. CURRENT takes parcelId; HISTORY takes
+  parcelId/beforeVersion/limit1..50; COMMAND takes original key; internal REPLAY
+  takes key/canonical command and requires SORT_WRITE. Other reads require both
+  SITE_READ + STATION_INVENTORY_READ. No read creates a business fact.
+- `dispatch.station_sort_confirm(UUID,UUID,BIGINT,TEXT,UUID,UUID,UUID,JSONB,JSONB)`
+  returns JSONB. Arguments add original key/requestId/canonical command and
+  workflow-resolved facts. Command fields: parcelId, handlingVersion, route
+  reference (destinationSiteId/destinationSiteVersion/originSiteVersion/linkId/
+  linkVersion), expectedDecisionVersion and reason (required for re-sort).
+  Facts contain only parcelId/shipmentId/handlingVersion/bookingDatasetVersion/
+  dropOffCode and the current typed Network Route. They are internal owner-port
+  values resolved through live issued Inventory -> Orders -> Operations Coverage
+  -> Network; HTTP never accepts these facts or caller actor/session/state.
+
+All new helper functions are owner-only, with PUBLIC/runtime EXECUTE revoked.
+`identity.station_operations_session_bound(UUID,UUID,BIGINT,TEXT)` is an
+Identity-owned private predicate, not a new runtime Identity permission or
+authority issuer. It uses the existing shared canonical owner (migration checks
+Identity/Dispatch owner equality); there is no new cross-role grant. It checks
+the actual active OPS session, security version, finite deadlines, registered
+Operations principal and matching LOCAL/TEST binding. Dispatch's private guard
+uses existing Identity5279420865908921433 -> Network730021/1 locks and all current
+finite exact-site grants. No Customer/Admin surrogate or transaction flags.
+
+Confirm appends one immutable decision and matching receipt/audit, advances the
+current pointer under custody/decision locks, and rejects any active allocation.
+Same key/body/version recovers the original result; changed binding conflicts.
+Deferred completion rechecks session/grants/site/current route/held binding and
+the exact decision/audit receipt at commit, rolling back all effects on failure.
+The original Booking/service/destination/price, custody and Tracking are untouched.
+Current Coverage is read through Nam's existing public port in the same issued
+physical transaction; it is never repricing or a caller-supplied authority.
+
+Required acceptance before activation/completion: Java/source/closed HTTP tests,
+PG18 fresh + V58 upgrade/old checksum and ACL preservation, owner/PUBLIC/direct
+relation denials, forged/expired/revoked/cross-site authority, route stale,
+initial/re-sort history, original-key conflict/recovery, allocation denial,
+concurrency and forced late audit/authority/route rollback; real original
+Personal/Business UI/HTTPS/PG, required CI, legal merge and postmerge. These are
+planned criteria, not test receipts. Sorting defaults disabled; no grants seed.
