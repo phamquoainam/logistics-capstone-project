@@ -5,9 +5,10 @@ import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/cou
 import { ProfileScreen } from '../auth/ProfileScreen';
 import type { CourierScanEvidenceService } from '../scanning/courierScanEvidenceService';
 import { ScannerEvidenceScreen } from '../scanning/ScannerEvidenceScreen';
+import { LinehaulTripScreen } from '../linehaul/LinehaulTripScreen';
 import { HomeScreen } from '../tasks/HomeScreen';
 
-type CourierTab = 'HOME' | 'SCAN' | 'PROFILE';
+type CourierTab = 'HOME' | 'SCAN' | 'TRIPS' | 'PROFILE';
 
 interface CourierShellProps {
   sessionManager: CourierAuthSessionManager;
@@ -30,6 +31,8 @@ export function CourierShell({
             ? 'Trang chủ Courier'
             : activeTab === 'SCAN'
               ? 'Quét mã & Bằng chứng'
+              : activeTab === 'TRIPS'
+                ? 'Chuyến trung chuyển'
               : 'Tài khoản'}
         </Text>
       </View>
@@ -45,6 +48,10 @@ export function CourierShell({
           <ScannerEvidenceScreen
             actorId={snapshot.accountId ?? 'courier-unknown'}
             service={scanEvidenceService}
+          />
+        ) : activeTab === 'TRIPS' ? (
+          <LinehaulTripScreen
+            actorId={snapshot.accountId ?? 'courier-unknown'}
           />
         ) : (
           <ProfileScreen
@@ -101,6 +108,22 @@ export function CourierShell({
             ]}
           >
             Tài khoản
+          </Text>
+        </Pressable>
+        <Pressable
+          testID="tab-trips"
+          style={[styles.tabItem, activeTab === 'TRIPS' && styles.tabItemActive]}
+          onPress={() => setActiveTab('TRIPS')}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'TRIPS' }}
+        >
+          <Text
+            style={[
+              styles.tabLabel,
+              activeTab === 'TRIPS' && styles.tabLabelActive,
+            ]}
+          >
+            Chuyến
           </Text>
         </Pressable>
       </View>
