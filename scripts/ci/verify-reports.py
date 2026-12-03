@@ -938,7 +938,7 @@ STATION_INVENTORY_PG_REQUIRED = [
     'stationInventoryExplicitFiniteScopePhysicalLifetimeAndRevoke',
     'stationInventoryV57UpgradePreservesAclAndHistory',
 ]
-REQUIRED[IDENTITY_GRANTS] += STATION_INVENTORY_PG_REQUIRED
+REQUIRED[IDENTITY_GRANTS] = STATION_INVENTORY_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
 
 
 def expected_suites(mode):
