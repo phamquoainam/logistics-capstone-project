@@ -4256,3 +4256,20 @@ source/component preparation only. No future Driver/current-holder authority,
 post-transfer lifecycle, runtime wiring or M3/M4 acceptance is implied; genuine
 native physical producer/issued-view integration remains required. Existing
 barcode, scopes, permissions, SQL ACL and persisted business data are unchanged.
+
+
+04/12 PR108 PG18 TEST_FIXTURE_DEFECT correction: actual approved V62/V63 bring
+reviewed migration count57 to59 and add exactly notification.shipment_notice.
+Isolated RED confirms shared fixture57/59, V53-to-latest upgrade6/8 and one-table
+inventory delta. All original object-owner/ACL/history/checksum assertions and17
+upgrade paths remain; populated historical Booking comparisons preserve every
+pre-existing value, validating the new public reference separately. No production
+behavior, migration, permission or historical evidence is changed by this test
+correction. PR109 labels source normally integrated at developeb035f4, exact5e
+CI5/5 (PG1588PASS+5allowed skips); no physical-holder authority/E2E implied.
+
+Focused correction verification:21/21 PG18 cases PASS (17 previously failing
+upgrades + shared fixture + schema/public-reference/notice3), and3 inventory/
+negative checks PASS. All-three-suite selected lifecycle/resource-absence and
+generated credential-log audits PASS; full required CI on the new revision is
+still mandatory. No original stack migration or business mutation performed.
