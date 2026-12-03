@@ -71,6 +71,9 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
         }catch(Exception unavailable){deny(response,503,"STAFF_UNAVAILABLE");}
     }
     private static boolean operationsOperation(String method,String path){
+        if(method.equals("GET")&&(path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/transfers(?:/(?:eligible-manifests|drivers|[0-9a-f-]{36}))?")
+            ||path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/transfer-commands/[0-9a-f-]{36}")))return true;
+        if(method.equals("POST")&&path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/transfers(?:/[0-9a-f-]{36}/assignment)?"))return true;
         if(method.equals("GET")&&path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/manifests(?:/(?:routes|eligible|[0-9a-f-]{36}|commands/[0-9a-f-]{36}))?"))return true;
         if(method.equals("POST")&&path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/manifests(?:/[0-9a-f-]{36}/(?:items|seal))?"))return true;
         if(method.equals("GET")&&(path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/sorting(?:/[0-9a-f-]{36}(?:/history)?)?")

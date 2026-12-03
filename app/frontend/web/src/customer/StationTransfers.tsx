@@ -1,0 +1,103 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { operationsClient } from './operations-client';
+import { CustomerApiError } from './client';
+import type { Trip, TripCommand, TripDrivers, TripEligiblePage, TripFilters, TripOperation, TripPage, TripResult } from './linehaul-planning';
+import './station-inventory.css';
+import './station-manifest.css';
+import './station-transfers.css';
+
+type Pending = { site: string; key: string; operation: TripOperation; command: TripCommand };
+const time = (value: string) => new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(value));
+function message(e: unknown) {
+  if (e instanceof CustomerApiError) {
+    if (e.status === 401) return 'Phiên Operations hết hiệu lực. Đăng nhập lại để tiếp tục.';
+    if (e.status === 403) return 'Quyền tại Station này không còn hiệu lực. Dữ liệu đã được xóa khỏi màn hình.';
+    if (e.status === 404) return 'Không tìm thấy nguồn hoặc tài xế đủ quyền trong phạm vi hiện hành.';
+    if (e.status === 412) return 'Trip đã thay đổi. Tải lại phiên bản hiện hành trước khi phân công.';
+    if (e.status === 409) return 'Manifest, tuyến hoặc phân công đã thay đổi. Tải lại và đối chiếu nguồn hiện hành.';
+    if (e.status === 400) return 'Kiểm tra Manifest và tài xế trước khi gửi yêu cầu.';
+    if (e.status === 429) return 'Có nhiều yêu cầu. Chờ rồi thử lại.';
+  }return 'Nguồn Trip hiện chưa khả dụng. Tải lại để kiểm tra.';
+}
+export default function StationTransfers() {
+  const [sites, setSites] = useState<{ code: string }[]>([]), [site, setSite] = useState('');
+  const [page, setPage] = useState<TripPage>(), [eligible, setEligible] = useState<TripEligiblePage>(), [drivers, setDrivers] = useState<TripDrivers>(), [detail, setDetail] = useState<Trip>();
+  const [creating, setCreating] = useState(false), [manifest, setManifest] = useState(''), [driver, setDriver] = useState('');
+  const [codeFilter, setCodeFilter] = useState(''), [driverFilter, setDriverFilter] = useState(''), [filters, setFilters] = useState<TripFilters>({});
+  const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]), [position, setPosition] = useState(0);
+  const [reading, setReading] = useState(true), [writing, setWriting] = useState(false), [uncertain, setUncertain] = useState(false), [error, setError] = useState(''), [receipt, setReceipt] = useState<TripResult>();
+  const lifetime = useRef({ active: true }), generation = useRef(0), running = useRef(false), pending = useRef<Pending | undefined>(undefined);
+  const clear = useCallback(() => {++generation.current;pending.current = undefined;running.current = false;setPage(undefined);setEligible(undefined);setDrivers(undefined);setDetail(undefined);setCreating(false);setManifest('');setDriver('');setReceipt(undefined);setCodeFilter('');setDriverFilter('');setFilters({});setCursors([undefined]);setPosition(0);setUncertain(false);setReading(false);setWriting(false);}, []);
+  const report = useCallback((e: unknown) => {if (e instanceof CustomerApiError && [401, 403].includes(e.status)) clear();setError(message(e));}, [clear]);
+  const load = useCallback(async (code: string, applied: TripFilters, pages: (string | undefined)[], index: number) => {
+    const turn = ++generation.current, owner = lifetime.current;setReading(true);setError('');setPage(undefined);setEligible(undefined);setDrivers(undefined);setDetail(undefined);setCreating(false);setReceipt(undefined);
+    try {const result = await operationsClient.listTransfers(code, applied, pages[index]);if (owner.active && turn === generation.current) {setPage(result);setFilters(applied);setCursors(pages);setPosition(index);}}
+    catch (e) {if (owner.active && turn === generation.current) report(e);}finally {if (owner.active && turn === generation.current) setReading(false);}
+  }, [report]);
+  useEffect(() => {const owner = { active: true };lifetime.current = owner;
+    void operationsClient.listStations().then(items => {if (owner.active) {setSites(items);const code = items[0]?.code ?? '';setSite(code);if (code) void load(code, {}, [undefined], 0);else setReading(false);}}).catch(e => {if (owner.active) {report(e);setReading(false);}});
+    return () => {owner.active = false;pending.current = undefined;running.current = false;};
+  }, [load, report]);
+  const locked = reading || writing || uncertain;
+  async function prepare() {
+    const turn = ++generation.current, owner = lifetime.current;setReading(true);setError('');setDetail(undefined);setDrivers(undefined);setEligible(undefined);setReceipt(undefined);setManifest('');setDriver('');setCreating(true);
+    try {const result = await operationsClient.transferEligible(site);if (owner.active && turn === generation.current) setEligible(result);}catch (e) {if (owner.active && turn === generation.current) report(e);}finally {if (owner.active && turn === generation.current) setReading(false);}
+  }
+  async function driverOptions(id: string, after?: string) {
+    const turn = ++generation.current, owner = lifetime.current;setReading(true);setError('');if (!after) {setDriver('');setDrivers(undefined);}
+    try {const result = await operationsClient.transferDrivers(site, id, after);if (owner.active && turn === generation.current) setDrivers(previous => after && previous ? { ...result, items: [...previous.items, ...result.items] } : result);}
+    catch (e) {if (owner.active && turn === generation.current) report(e);}finally {if (owner.active && turn === generation.current) setReading(false);}
+  }
+  async function moreManifests() {
+    if (!eligible?.nextAfter) return;const after = eligible.nextAfter, turn = ++generation.current, owner = lifetime.current;setReading(true);setError('');
+    try {const result = await operationsClient.transferEligible(site, after);if (owner.active && turn === generation.current) setEligible(previous => ({ ...result, items: [...(previous?.items ?? []), ...result.items] }));}
+    catch (e) {if (owner.active && turn === generation.current) report(e);}finally {if (owner.active && turn === generation.current) setReading(false);}
+  }
+  async function open(id: string) {
+    const turn = ++generation.current, owner = lifetime.current;setReading(true);setError('');setDetail(undefined);setDrivers(undefined);setEligible(undefined);setReceipt(undefined);setCreating(false);setDriver('');
+    try {const result = await operationsClient.readTransfer(site, id);const options = page?.canPrepare ? await operationsClient.transferDrivers(site, result.manifestId) : undefined;
+      if (owner.active && turn === generation.current) {setDetail(result);setDrivers(options);}}
+    catch (e) {if (owner.active && turn === generation.current) report(e);}finally {if (owner.active && turn === generation.current) setReading(false);}
+  }
+  async function finish(result: TripResult, original: Pending, turn: number, owner: { active: boolean }) {
+    if (!owner.active || turn !== generation.current) return;pending.current = undefined;setUncertain(false);setReceipt(result);setCreating(false);setEligible(undefined);setDrivers(undefined);setDriver('');setDetail(undefined);
+    const [current, list] = await Promise.all([operationsClient.readTransfer(original.site, result.trip.id), operationsClient.listTransfers(original.site, {}, undefined)]);
+    const options = list.canPrepare ? await operationsClient.transferDrivers(original.site, current.manifestId) : undefined;
+    if (owner.active && turn === generation.current) {setDetail(current);setPage(list);setDrivers(options);setFilters({});setCursors([undefined]);setPosition(0);}
+  }
+  async function submit(retry = false) {
+    if (running.current) return;
+    if (!retry) {
+      const source = eligible?.items.find(i => i.id === manifest);if (!driver || !drivers?.items.some(i => i.accountId === driver) || creating && !source || !creating && !detail || detail?.assignment.driverId === driver) return;
+      pending.current = { site, key: crypto.randomUUID(), operation: creating ? 'CREATE' : 'REASSIGN', command: creating && source ? { tripId: null, expectedVersion: 0, manifestId: source.id, manifestVersion: source.version, sealId: source.seal.id, driverId: driver } : { tripId: detail!.id, expectedVersion: detail!.version, manifestId: null, manifestVersion: 0, sealId: null, driverId: driver } };
+    }
+    const original = pending.current;if (!original) return;const turn = ++generation.current, owner = lifetime.current;running.current = true;setWriting(true);setError('');
+    try {await finish(await operationsClient.writeTransfer(original.site, original.operation, original.command, original.key), original, turn, owner);}
+    catch (e) {if (owner.active && turn === generation.current) {if (pending.current && (!(e instanceof CustomerApiError) || e.code === 'OUTCOME_UNKNOWN' || e.code === 'RESPONSE_INVALID' || e.status === 0 || e.status >= 500)) {setUncertain(true);setError('Chưa xác định kết quả. Giữ nguyên yêu cầu để tra cứu hoặc thử lại cùng mã.');}else {pending.current = undefined;setUncertain(false);report(e);}}}
+    finally {if (owner.active && turn === generation.current) setWriting(false);running.current = false;}
+  }
+  async function recover() {
+    const original = pending.current;if (!original || running.current) return;const turn = ++generation.current, owner = lifetime.current;running.current = true;setWriting(true);setError('');
+    try {await finish(await operationsClient.transferCommand(original.site, original.key, original.operation, original.command), original, turn, owner);}
+    catch (e) {if (owner.active && turn === generation.current) {if (e instanceof CustomerApiError && e.status === 404) setError('Chưa thấy biên nhận. Thử lại đúng yêu cầu để xác định kết quả.');else report(e);}}
+    finally {if (owner.active && turn === generation.current) setWriting(false);running.current = false;}
+  }
+  const source = eligible?.items.find(i => i.id === manifest), activeRoute = detail?.route ?? source?.route;
+  return <section className="si-page sm-page st-page" aria-labelledby="transfers-title">
+    <header><h1 id="transfers-title">Chuyến trung chuyển</h1><p>Lập chuyến từ Manifest đã niêm phong và phân công tài xế đủ quyền tại hai đầu tuyến.</p></header>
+    <div className="si-filters"><label>Station<select value={site} disabled={locked} onChange={e => {setSite(e.target.value);setCodeFilter('');setDriverFilter('');void load(e.target.value, {}, [undefined], 0);}}><option value="" disabled>Chọn Station</option>{sites.map(s => <option key={s.code} value={s.code}>{s.code}</option>)}</select></label><button disabled={locked || !site} onClick={() => void load(site, filters, cursors, position)}>Tải lại</button>{page?.canPrepare && <button className="cp-primary" disabled={locked} onClick={() => void prepare()}>Lập chuyến</button>}</div>
+    {error && <p role="alert">{error}</p>}{reading && <p role="status">Đang tải dữ liệu hiện hành…</p>}{!reading && !sites.length && !error && <p>Chưa có Station trong phạm vi được cấp.</p>}
+    {uncertain && <div role="status"><p>Yêu cầu đang chờ xác định kết quả.</p><button disabled={writing} onClick={() => void recover()}>Tra cứu yêu cầu gốc</button><button disabled={writing} onClick={() => void submit(true)}>Thử lại đúng yêu cầu</button></div>}
+    {receipt && <p role="status">Đã lưu {receipt.receipt.operation === 'TRIP_CREATE' ? 'chuyến' : 'phân công'}, phiên bản {receipt.receipt.committedVersion}{receipt.receipt.replayed ? ' · Biên nhận yêu cầu trước' : ''}.</p>}
+    {page && <><form className="si-filters" onSubmit={e => {e.preventDefault();void load(site, { ...(codeFilter.trim() ? { code: codeFilter.trim() } : {}), ...(driverFilter.trim() ? { driverId: driverFilter.trim() } : {}) }, [undefined], 0);}}><label>Mã chuyến<input value={codeFilter} disabled={locked} maxLength={80} onChange={e => setCodeFilter(e.target.value)} /></label><label>ID tài xế<input value={driverFilter} disabled={locked} onChange={e => setDriverFilter(e.target.value)} /></label><button disabled={locked}>Lọc</button></form>
+      <p>{page.total} chuyến trong phạm vi hiện hành.</p><div className="si-table"><table><caption>Danh sách chuyến</caption><thead><tr><th>Mã chuyến</th><th>Điểm đến</th><th>Tài xế</th><th>Số kiện</th><th>Trạng thái</th><th>Chi tiết</th></tr></thead><tbody>{page.items.map(t => <tr key={t.id}><td>{t.code}</td><td>{t.route.destinationCode}</td><td>{t.assignment.driverDisplayName}</td><td>{t.itemCount}</td><td>Đã phân công</td><td><button disabled={locked} onClick={() => void open(t.id)}>Mở {t.code}</button></td></tr>)}</tbody></table></div>{!page.items.length && <p>Không có chuyến phù hợp.</p>}
+      <nav aria-label="Trang chuyến"><button disabled={locked || position === 0} onClick={() => void load(site, filters, cursors, position - 1)}>Trang trước</button><button disabled={locked || !page.nextAfter} onClick={() => {if (page.nextAfter) void load(site, filters, [...cursors.slice(0, position + 1), page.nextAfter], position + 1);}}>Trang sau</button></nav></>}
+    {(creating || detail) && <section aria-labelledby="transfer-detail"><h2 id="transfer-detail">{creating ? 'Lập chuyến mới' : detail?.code}</h2>
+      {creating && <><label>Manifest đã niêm phong<select disabled={locked} value={manifest} onChange={e => {setManifest(e.target.value);void driverOptions(e.target.value);}}><option value="">Chọn Manifest</option>{eligible?.items.map(m => <option key={m.id} value={m.id}>{m.code} · {m.route.destinationCode} · {m.itemCount} kiện</option>)}</select></label>{eligible?.nextAfter && <button disabled={locked} onClick={() => void moreManifests()}>Tải thêm Manifest</button>}{eligible && !eligible.items.length && <p>Không có Manifest đã niêm phong còn đủ điều kiện và chưa được phân bổ.</p>}</>}
+      {activeRoute && <p>{site} → {activeRoute.destinationCode} · {activeRoute.serviceCode}</p>}
+      {detail && <><p>Đã phân công · Phiên bản {detail.version} · Tài xế {detail.assignment.driverDisplayName}</p><p>Mã niêm phong: {detail.seal.id} · Manifest phiên bản {detail.manifestVersion} · {time(detail.seal.sealedAt)}</p><p>Cập nhật: {time(detail.updatedAt)}</p><div className="si-table"><table><caption>{detail.items.length} kiện dự kiến</caption><thead><tr><th>Mã kiện</th><th>ID vận đơn</th></tr></thead><tbody>{detail.items.map(i => <tr key={i.parcelId}><td>{i.barcode}</td><td>{i.shipmentId}</td></tr>)}</tbody></table></div></>}
+      {page?.canPrepare && (source || detail) && <form onSubmit={e => {e.preventDefault();void submit();}}><label>{creating ? 'Tài xế' : 'Đổi tài xế'}<select required disabled={locked} value={driver} onChange={e => setDriver(e.target.value)}><option value="">Chọn tài xế đủ quyền</option>{drivers?.items.filter(d => d.accountId !== detail?.assignment.driverId).map(d => <option key={d.accountId} value={d.accountId}>{d.displayName} · {d.accountId}</option>)}</select></label>{drivers?.nextAfter && <button type="button" disabled={locked} onClick={() => void driverOptions(detail?.manifestId ?? manifest, drivers.nextAfter ?? undefined)}>Tải thêm tài xế</button>}{drivers && !drivers.items.some(d => d.accountId !== detail?.assignment.driverId) && <p>Chưa có tài xế khác đủ quyền tại cả hai đầu tuyến.</p>}<button className="cp-primary" disabled={locked || !driver}>{writing ? 'Đang lưu…' : creating ? 'Tạo và phân công chuyến' : 'Lưu phân công mới'}</button></form>}
+      <p>Kiện vẫn được giữ tại Station. Bàn giao thực tế cần tài xế xác nhận qua quy trình bàn giao.</p>
+    </section>}
+  </section>;
+}

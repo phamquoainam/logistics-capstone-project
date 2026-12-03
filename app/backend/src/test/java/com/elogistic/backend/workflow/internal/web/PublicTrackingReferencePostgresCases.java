@@ -33,7 +33,8 @@ public final class PublicTrackingReferencePostgresCases {
         }finally{OwnedTestDatabase.release(fresh);}
         var handle=PostgresTestcontainersSupport.database(pg);
         try(var f=new AdminDashboardPostgresCases(handle,UUID.randomUUID())){
-            f.db.flyway("60",f.REALM).migrate();var owner=f.customer();
+            // Own reference upgrade begins after the coordinated approved V61.
+            f.db.flyway("61",f.REALM).migrate();var owner=f.customer();
             var original=f.book(owner,2,Clock.systemUTC());String before=businessHash(f);
             String acl=f.jdbc.queryForObject("SELECT coalesce(relacl::text,'') FROM pg_class WHERE oid='orders.pilot_shipment'::regclass",String.class);
             assertEquals(2,f.db.flyway("latest",f.REALM).migrate().migrationsExecuted);
