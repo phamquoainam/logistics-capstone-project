@@ -3929,3 +3929,14 @@ correction keeps every old expected version/table/owner and all checksum,
 unchanged-row and replay checks. GREEN3/3/sourceUnchanged on fresh owned PG18;
 both temporary fixture cleanups PASS. No migration, product source or required
 gate is changed; corrected-head full CI remains pending.
+
+Orders support for OPS-04 request7360896285: public `StationParcelReads` and the
+unwired `JdbcStationParcelReads` prepare an exact six-field projection for at most100
+Dispatch-held parcel/shipment pairs and a canonical barcode resolver. Current
+authority is checked against the actual physical transaction before/after reads;
+Dispatch supplies current held-binding verification. Orders validates the complete
+existing Station handling event/parcel set without returning contact/owner/price
+data. No new runtime wiring, route, permission, migration or business mutation;
+the separate Inventory/Sorting/Manifest proposals remain PROPOSED. Adapter security,
+missing/inconsistent facts, bounded exact refs and revocation tests are scoped
+preparation, not genuine M2 acceptance. [Contract binding](../../contracts/station-inventory/README.md#orders-projection-preparation--nam).

@@ -1,0 +1,84 @@
+package com.elogistic.backend.orders.internal.infrastructure;
+
+import com.elogistic.backend.orders.api.StationParcelReads.*;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.*;
+import java.util.function.Supplier;
+import org.h2.jdbcx.JdbcDataSource;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.ConnectionHolder;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
+import static org.junit.jupiter.api.Assertions.*;
+
+class StationParcelReadsTests {
+    private JdbcDataSource source;private JdbcTemplate jdbc;private TransactionTemplate tx;private JdbcStationParcelReads reads;
+    private final UUID personal=UUID.randomUUID(),business=UUID.randomUUID(),p1=UUID.randomUUID(),p2=UUID.randomUUID(),b1=UUID.randomUUID();
+    private final Instant at=Instant.parse("2026-12-03T01:00:00Z");
+    @BeforeEach void setup(){
+        source=new JdbcDataSource();source.setURL("jdbc:h2:mem:"+UUID.randomUUID()+";MODE=PostgreSQL;DB_CLOSE_DELAY=-1");jdbc=new JdbcTemplate(source);
+        jdbc.execute("CREATE SCHEMA orders");jdbc.execute("CREATE TABLE orders.pilot_shipment(id UUID PRIMARY KEY,owner_type VARCHAR,booking_state VARCHAR,private_contact VARCHAR)");
+        jdbc.execute("CREATE TABLE orders.pilot_parcel(id UUID PRIMARY KEY,shipment_id UUID)");
+        jdbc.execute("CREATE TABLE orders.pilot_tracking_event(id UUID PRIMARY KEY,shipment_id UUID,version BIGINT,event_type VARCHAR,occurred_at TIMESTAMP WITH TIME ZONE)");
+        jdbc.execute("CREATE TABLE orders.pilot_parcel_event(parcel_id UUID PRIMARY KEY,shipment_id UUID,event_id UUID,event_type VARCHAR,occurred_at TIMESTAMP WITH TIME ZONE)");
+        tx=new TransactionTemplate(new DataSourceTransactionManager(source));reads=new JdbcStationParcelReads(source,true);
+        shipment(personal,"PERSONAL",List.of(p1,p2));shipment(business,"BUSINESS",List.of(b1));
+    }
+    private void shipment(UUID id,String kind,List<UUID> parcels){
+        UUID event=UUID.randomUUID();jdbc.update("INSERT INTO orders.pilot_shipment VALUES(?,?,'CONFIRMED','PRIVATE-CONTACT-MUST-NOT-LEAVE-ORDERS')",id,kind);
+        jdbc.update("INSERT INTO orders.pilot_tracking_event VALUES(?,?,1,'CARRIER_ACCEPTED_AT_STATION',?)",event,id,Timestamp.from(at));
+        for(UUID parcel:parcels){jdbc.update("INSERT INTO orders.pilot_parcel VALUES(?,?)",parcel,id);jdbc.update("INSERT INTO orders.pilot_parcel_event VALUES(?,?,?,'CARRIER_ACCEPTED_AT_STATION',?)",parcel,id,event,Timestamp.from(at));}
+    }
+    private <T>T inTx(Supplier<T> work){return tx.execute(status->work.get());}
+    private Access access(Set<Binding> allowed){return new Access(){
+        public void requireCurrent(Object physical){assertInstanceOf(ConnectionHolder.class,physical);assertSame(TransactionSynchronizationManager.getResource(source),physical);}
+        public void requireHeld(Binding binding){if(!allowed.contains(binding))throw new SecurityException("NOT_HELD_AT_CURRENT_SITE");}
+    };}
+    private List<Binding> refs(){return List.of(new Binding(b1,business),new Binding(p2,personal),new Binding(p1,personal));}
+    @Test void exactPersonalAndBusinessBindingsReturnSixFieldsInInputOrderWithoutWrites(){
+        var refs=refs();var rows=inTx(()->reads.get(access(Set.copyOf(refs)),refs));assertEquals(refs.stream().map(Binding::parcelId).toList(),rows.stream().map(Parcel::parcelId).toList());
+        for(var row:rows){assertEquals("AT_STATION",row.parcelState());assertEquals("AT_STATION",row.handlingState());assertEquals(1,row.handlingVersion());assertEquals(PilotLabelRenderer.barcode(row.parcelId()),row.barcode());}
+        var json=JsonMapper.builder().build();var tree=json.readTree(json.writeValueAsString(rows.getFirst()));assertEquals(Set.of("parcelId","shipmentId","barcode","parcelState","handlingState","handlingVersion"),tree.propertyNames());
+        assertEquals(3,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_parcel",Integer.class));assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_tracking_event",Integer.class));
+    }
+    @Test void requireActualJoinedPhysicalResourceAndCurrentAuthorityBeforeAndAfterDisclosure(){
+        var refs=refs();assertThrows(IllegalStateException.class,()->reads.get(access(Set.copyOf(refs)),refs));
+        assertThrows(IllegalStateException.class,()->inTx(()->new JdbcStationParcelReads(source,false).get(access(Set.copyOf(refs)),refs)));
+        int[] calls={0};var current=access(Set.copyOf(refs));Access revoked=new Access(){public void requireCurrent(Object resource){current.requireCurrent(resource);if(++calls[0]>1)throw new SecurityException("REVOKED");}public void requireHeld(Binding b){current.requireHeld(b);}};
+        assertThrows(SecurityException.class,()->inTx(()->reads.get(revoked,refs)));assertEquals(2,calls[0]);
+    }
+    @Test void currentHolderMustMatchEveryInputAndBeRecheckedAfterProjection(){
+        var refs=refs();assertThrows(SecurityException.class,()->inTx(()->reads.get(access(Set.of(refs.getFirst())),refs)));
+        int[] checks={0};Access released=new Access(){public void requireCurrent(Object r){assertInstanceOf(ConnectionHolder.class,r);}public void requireHeld(Binding b){if(++checks[0]>refs.size())throw new SecurityException("CUSTODY_CHANGED");}};
+        assertThrows(SecurityException.class,()->inTx(()->reads.get(released,refs)));
+    }
+    @Test void boundedDistinctExactBindingsAndMissingSourceFailWholeRead(){
+        var refs=refs();var allowed=access(Set.copyOf(refs));
+        assertThrows(IllegalArgumentException.class,()->inTx(()->reads.get(allowed,List.of(refs.getFirst(),refs.getFirst()))));
+        var over=new ArrayList<Binding>();for(int i=0;i<101;i++)over.add(new Binding(UUID.randomUUID(),personal));
+        assertThrows(IllegalArgumentException.class,()->inTx(()->reads.get(allowed,over)));
+        assertThrows(IllegalArgumentException.class,()->inTx(()->reads.get(allowed,List.of(new Binding(null,personal)))));
+        var mismatch=new Binding(p1,business);assertThrows(IllegalStateException.class,()->inTx(()->reads.get(access(Set.of(mismatch)),List.of(mismatch))));
+        var missing=new Binding(UUID.randomUUID(),personal);assertThrows(IllegalStateException.class,()->inTx(()->reads.get(access(Set.of(missing)),List.of(missing))));
+        assertTrue(inTx(()->reads.get(allowed,List.of())).isEmpty());
+    }
+    @Test void incompleteOrContradictoryShipmentAcceptanceCannotInventAtStation(){
+        var ref=new Binding(p1,personal);var allowed=access(Set.of(ref));
+        jdbc.update("DELETE FROM orders.pilot_parcel_event WHERE parcel_id=?",p2);
+        assertThrows(IllegalStateException.class,()->inTx(()->reads.get(allowed,List.of(ref))));
+        jdbc.update("UPDATE orders.pilot_tracking_event SET version=2 WHERE shipment_id=?",personal);
+        assertThrows(IllegalStateException.class,()->inTx(()->reads.get(allowed,List.of(ref))));
+    }
+    @Test void exactBarcodeResolverNeverReturnsForeignHeldReferenceAndUnknownIsEmpty(){
+        var ref=new Binding(p1,personal);var allowed=access(Set.of(ref));
+        assertEquals(Optional.of(ref),inTx(()->reads.resolve(allowed,PilotLabelRenderer.barcode(p1))));
+        assertEquals(Optional.empty(),inTx(()->reads.resolve(allowed,PilotLabelRenderer.barcode(UUID.randomUUID()))));
+        assertThrows(SecurityException.class,()->inTx(()->reads.resolve(allowed,PilotLabelRenderer.barcode(b1))));
+        assertThrows(RuntimeException.class,()->inTx(()->reads.resolve(allowed,"arbitrary-barcode")));
+    }
+}

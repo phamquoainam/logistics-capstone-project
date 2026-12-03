@@ -94,6 +94,34 @@ Any necessary permission constraint/index/function changes use a coordinated nex
 forward migration after published V57. No migration number is reserved here;
 do not edit V21/V44/V53/V57 or seed grants/business rows in migrations.
 
+## Orders projection preparation — Nam
+
+Responding to [Hoang's exact request7360896285](https://github.com/phamquoainam/logistics-capstone-project/pull/95#issuecomment-7360896285),
+[StationParcelReads](../../app/backend/src/main/java/com/elogistic/backend/orders/api/StationParcelReads.java)
+defines the minimal Orders-owned boundary. `get(access, bindings)` accepts at most100
+distinct exact `(parcelId,shipmentId)` pairs already verified as held by Dispatch;
+it returns exactly `parcelId,shipmentId,barcode,parcelState,handlingState,handlingVersion`
+in input order. `resolve(access, barcode)` decodes only the existing canonical
+label and returns an optional exact pair after Dispatch verifies current holding.
+These internal facts are not the Inventory wire DTO or a source of permissions.
+
+The prepared [JDBC adapter](../../app/backend/src/main/java/com/elogistic/backend/orders/internal/infrastructure/JdbcStationParcelReads.java)
+reads only existing Orders tables. The caller verifies current Operations authority
+on the actual transaction ConnectionHolder and current exact-site custody for every
+pair before and after projection. Missing or inconsistent data fails the whole
+read; a genuine empty input or unknown barcode does not invent an inventory result.
+Current handling is supported only by the existing complete initial Station event
+and exact parcel-event set/version. It never infers custody from a scan or creates
+Sorting, Manifest, transit, Customer milestones or financial facts.
+
+This is **unwired source/test preparation**: no Spring bean, HTTP route, permission,
+grant, migration, runtime opt-in or positive M2 endpoint is added. A future approved
+Operations/Dispatch caller must supply the issued authority and real current-holder
+checks in one physical transaction. The isolated adapter tests do not prove genuine
+M2 runtime acceptance or approve the Inventory/Sorting/Manifest disclosure proposals.
+Focused adapter6/6 and Architecture11/11 PASS on the preparation branch; required
+feature CI and normal integration remain separate publication gates.
+
 ## Required verification after acceptance
 
 - Real SYSTEM grant, native OPERATIONS session, list/search/detail/page/reload on
