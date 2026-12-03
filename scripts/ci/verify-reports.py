@@ -924,6 +924,20 @@ REQUIRED[BASE + 'orders.internal.infrastructure.StationParcelReadsTests'] = [
     'incompleteOrContradictoryShipmentAcceptanceCannotInventAtStation',
     'exactBarcodeResolverNeverReturnsForeignHeldReferenceAndUnknownIsEmpty',
 ]
+STATION_ROUTING_UNIT_REQUIRED = {
+    BASE + 'orders.internal.infrastructure.StationParcelRoutingReadsTests': [
+        'personalAndBusinessKeepHistoricalServiceAndBookedRouteWithoutPrivateData',
+        'missingMismatchedEventQuoteOrServiceBindingCannotReturnRouting',
+        'currentAuthorityHoldingAndHandlingAreRecheckedAcrossBothOwnerReads',
+        'malformedSnapshotFailsClosedWithoutInventingCurrentRouteEligibility',
+    ],
+    BASE + 'pricing.internal.infrastructure.HistoricalTariffServicesTests': [
+        'exactHistoricalServiceSurvivesExpiryAndNewPublicationWithoutRepricing',
+        'unknownInvalidOrCorruptMetadataNeverUsesCurrentOrHardcodedService',
+        'escapedDisabledAndRevokedReadersCannotReturnService',
+    ],
+}
+REQUIRED.update(STATION_ROUTING_UNIT_REQUIRED)
 
 
 def expected_suites(mode):

@@ -233,3 +233,17 @@ Required tests: fresh + populated V50 upgrade/checksum preservation; malformed/N
 
 
 Implementation02/12: Pricing-owned TariffPublicationCommands/Execution ports, Workflow genuine callback mapping, JdbcTariffPublicationStore, default-disabled LOCAL/TEST configuration, strict pricing-operations HTTP/OpenAPI and Finance/Pricing UI. Canonical table owner is explicitly restored after role switches; runtime never obtains UPDATE for SELECT FOR UPDATE. Service advisory serialization and narrow writer row lock/CAS preserve concurrency instead. Full mutation/read disclosure requires current all-route capabilities and the exact producer physical resource; the SQL metadata arguments are not permits. Runtime/current grants and all source/test evidence are recorded at docs/tasks/README.md#m0-nam-20261201. PRC-01.a awaits required CI/normal integration/postmerge; no full parent, Production or contract-rate CRUD acceptance inferred.
+
+### Historical service metadata for already-booked Station parcels
+
+`pricing.api.HistoricalTariffServices` is a minimal unwired owner port for the M2
+Orders routing projection. The caller derives tariffVersion from an admitted,
+confirmed immutable Booking; the reader requires the actual joined transaction
+resource and current issued authority before/after its Pricing-owned SELECT.
+It returns only that exact version and serviceCode from `pilot_tariff_version`,
+without rates, merchant contracts, current-effective selection or repricing.
+Historical expiry/supersession does not invalidate booked service facts; missing,
+invalid or corrupt metadata fails closed instead of using a default/current tariff.
+No grant, API exposure, bean, migration or runtime activation is added. The
+[existing Station integration contract](../../contracts/station-inventory/README.md#additive-booked-routing-facts-for-ops-0506)
+defines genuine caller composition and the separate required M2 acceptance.

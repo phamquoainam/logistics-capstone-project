@@ -3940,3 +3940,19 @@ data. No new runtime wiring, route, permission, migration or business mutation;
 the separate Inventory/Sorting/Manifest proposals remain PROPOSED. Adapter security,
 missing/inconsistent facts, bounded exact refs and revocation tests are scoped
 preparation, not genuine M2 acceptance. [Contract binding](../../contracts/station-inventory/README.md#orders-projection-preparation--nam).
+
+Subsequent Owner decision NAM-M2-STATION-OPS-LOCAL-20261203 (PR95 comment7364956843,
+Hoang ACK7365203877) authorizes the bounded site Inventory and separate
+Sorting/Manifest policy. For Hoang request7365685422, additive
+`StationParcelRoutingReads` reuses the existing six-field Inventory reader and
+original complete Parcel/event binding, reads immutable confirmed Booking route
+facts and resolves the exact historical service through Pricing's public
+`HistoricalTariffServices`. It returns nine non-sensitive facts, no current price,
+customer/organization data, foreign private SQL or inferred service. Actual joined
+resource/current held-pair checks surround disclosure; changed handling or missing
+facts fail closed. Orders routing4 + Pricing historical3 + existing Inventory6 +
+Architecture11 targeted PASS; seven additive cases are mandatory in both full H2
+and PG inventories with missing/renamed/failure/error/skip rejection. Source remains
+unwired with no endpoint, grant, migration, custody/Tracking/payment side effect.
+Required integrated CI, genuine Hoang OPS UI/API/PG acceptance and postmerge gates
+remain outstanding; preparation is not OPS-05/06 or M2 DONE. [Contract](../../contracts/station-inventory/README.md#additive-booked-routing-facts-for-ops-0506).
