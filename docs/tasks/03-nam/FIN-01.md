@@ -192,7 +192,7 @@ bind actual develop208/native Finance activation, exact two original obligation 
 Charges UI/API/current-scope/revoke and PostgreSQL preservation. Both original
 Personal/Business snapshots remain UNPAID; actor/grants/sessions were cleaned up.
 Earlier pending-producer statements above are historical and superseded by merged
-PR93/94. Final current CI/publication gates remain at the single Task Directory;
+PR93/94. All5 exact208 checks and independently verified PG1528PASS/5allowedskips now close the assigned .b gate; final metadata publication remains at the single Task Directory. Parent full scope is not inferred DONE;
 this does not enable payment, full ledger, COD, credit, settlement or Production.
 
 ## 12. Common gotchas
