@@ -4100,3 +4100,29 @@ in mandatory H2/PG catalogs. [Contract and scoped evidence](../../contracts/stat
 This is source support for PR102, not a claim of genuine Sorting/Manifest runtime,
 CUS-05.c DONE or M2 acceptance; final combined CI/integration/consumer evidence is
 still required. Existing M0/M1 acceptance and all original cohorts remain intact.
+
+03/12 OPS-05 checkpoint26b344b / PR102: owner Sorting persistence/adapter,
+public-port Workflow, native Operations closed HTTP allowlist and scoped Sorting
+web route are implemented. Java21 focused verification on that exact committed
+source PASS10: seven closed HTTP cases; one existing Registry case extended with
+real browser Booking/Intake to two held Parcels, native SYSTEM Workforce invitation/
+finite grants and issued OPS admission through the actual owning ports; two
+populated migration regression cases. The component verifier uses real issued
+session claims but is explicitly scoped, not a substitute for Sorting HTTP/UI UAT.
+It proves initial/re-sort/history/key replay/recovery/conflict, same-key and
+distinct-key/version races, read-only/revoked denial, deferred audit rollback and
+a real eight-second write grant expiring after a decision was staged but before
+commit. Pointer/history/receipt/audit roll back, original Booking/custody/UNPAID
+snapshots remain identical, and no active allocation exists. The seven HTTP
+methods are required in both catalogs; expected totals are H2925PASS+17allowed
+and PG1572PASS+5allowed, not full-CI execution claims. Catalog guards5PASS.
+Separate disposable PG18 fresh/V58-upgrade/old checksum+ACL/role/membership/
+private relation denial/exact runtime EXECUTE proof PASS1 is retained.
+
+Original runtime remains V58/55 migrations; neither its cohort nor Nam's19443
+cohort was replayed or changed. [Coverage commit-validity producer gap7376046611](https://github.com/phamquoainam/logistics-capstone-project/pull/102#issuecomment-7376046611)
+remains open. The published [V60 Manifest contract](../../contracts/station-inventory/sorting-manifest-dependency.md#ops-06-concrete-persistence-contract--v60)
+prepares the second explicitly requested task; source is stacked on feature/ops-06.
+Genuine original Personal/Business Sorting/Draft/Seal UI/API/PG, allocation/sealed
+re-sort denial, full required CI, legal merge and postmerge remain outstanding.
+No OPS-05/OPS-06/M2 DONE. README synchronization remains pending normal integration.
