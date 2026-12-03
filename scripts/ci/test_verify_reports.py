@@ -283,9 +283,10 @@ class ReportGuardTests(unittest.TestCase):
         self.assertEqual([20, 38, 17, 34], [len(v) for v in reports.S2_REQUIRED.values()])
         for name, methods in reports.S2_REQUIRED.items():
             self.assertEqual(len(methods), len(set(methods)), name)
-        # Retain all cases and Nam's four validity additions in the combined two-task source.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 938, 17),
-                                      ('postgres', 1586, 5), ('foundation', 5, 0)]:
+        # Retain all original cases/validity additions, plus ten Public Tracking
+        # H2/HTTP methods and two named PG migration/domain wrappers. No new skips.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 948, 17),
+                                      ('postgres', 1598, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))

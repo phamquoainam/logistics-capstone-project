@@ -41,7 +41,7 @@ class IdentityMigrationTests {
     // Keep the required test identity; prove actual integrated V53 -> forward Pricing V55.
     @Test void tariffV51FreshAndUpgradePreservePublishedQuotesAndChecksums()throws Exception {
         Database fresh=PostgresTestcontainersSupport.database(POSTGRES);
-        assertEquals(57,fresh.flyway("latest").migrate().migrationsExecuted);
+        assertEquals(59,fresh.flyway("latest").migrate().migrationsExecuted);
         fresh.flyway("latest").validate();assertEquals(0,fresh.flyway("latest").migrate().migrationsExecuted);
         // Populated storage fixture proves upgrade preservation, not genuine R28 publication.
         Database db=populatedV26Booking();assertEquals(25,db.flyway("53").migrate().migrationsExecuted);
@@ -57,7 +57,7 @@ class IdentityMigrationTests {
         assertEquals(0,db.flyway("latest").migrate().migrationsExecuted);
     }
     @Test void tariffV51RejectsMalformedSnapshotsAndRuntimeDirectWrites()throws Exception {
-        Database db=PostgresTestcontainersSupport.database(POSTGRES);assertEquals(57,db.flyway("latest").migrate().migrationsExecuted);
+        Database db=PostgresTestcontainersSupport.database(POSTGRES);assertEquals(59,db.flyway("latest").migrate().migrationsExecuted);
         try(var c=db.runtimeConnection();var q=c.createStatement()){
             for(String table:List.of("pricing.tariff_draft","pricing.tariff_draft_revision","pricing.tariff_publication","pricing.tariff_command_receipt","pricing.tariff_audit")){
                 try(var r=q.executeQuery("SELECT c.relowner=n.nspowner FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.oid='"+table+"'::regclass")){assertTrue(r.next());assertTrue(r.getBoolean(1));}
@@ -551,7 +551,7 @@ class IdentityMigrationTests {
 
     private Database migrated() throws Exception {
         Database db = PostgresTestcontainersSupport.database(POSTGRES);
-        assertEquals(57,db.flyway("latest").migrate().migrationsExecuted);
+        assertEquals(59,db.flyway("latest").migrate().migrationsExecuted);
         return db;
     }
 
@@ -822,7 +822,7 @@ class IdentityMigrationTests {
         Database db = migrated(); account(db);
         var flyway = db.flyway("latest"); flyway.validate();
         var before = Arrays.stream(flyway.info().applied()).map(m -> m.getVersion() + ":" + m.getChecksum()).toList();
-        assertEquals(List.of("1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32","34","35","36","37","38","39","40","41","42","43","44","45","46","47","48","49","50","52","53","55","56","57","58","59","60"), Arrays.stream(flyway.info().applied()).map(m -> m.getVersion().toString()).toList());
+        assertEquals(List.of("1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32","34","35","36","37","38","39","40","41","42","43","44","45","46","47","48","49","50","52","53","55","56","57","58","59","60","62","63"), Arrays.stream(flyway.info().applied()).map(m -> m.getVersion().toString()).toList());
         var rows = snapshot(db, "identity.user_account");
         assertEquals(0, flyway.migrate().migrationsExecuted);
         assertEquals(before, Arrays.stream(flyway.info().applied()).map(m -> m.getVersion() + ":" + m.getChecksum()).toList());

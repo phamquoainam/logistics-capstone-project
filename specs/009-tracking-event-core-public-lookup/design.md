@@ -243,8 +243,8 @@ event, obligation, receipt and table grant. Existing runtime table-level SELECT/
 INSERT covers the new column: no UPDATE, new role/membership/ACL or function grant.
 Return it only through current Personal owner/Business scoped read admission;
 do not replace the existing internal Shipment/label codes or change scan behavior.
-Keep it out of logs, URLs to third parties and analytics. Public GET uses the exact
-opaque reference, returns the approved minimal projection only, no-store with the
+Keep it out of logs, URLs to third parties and analytics. Public POST uses the exact
+opaque reference in its bounded JSON body (not a query/path credential), returns the approved minimal projection only, no-store with the
 existing anonymous limiter/security controls. Invalid/unknown reference has a safe
 uniform outcome; unavailable source is an error, never a synthetic empty journey.
 
@@ -258,9 +258,12 @@ out-of-order migration. Implementation, effective privilege verification and
 genuine acceptance remain separate; this policy is not runtime PASS.
 Fresh/upgrade migration and privilege/immutable-data tests, enumeration/privacy
 negative tests, genuine browser/API/PG read-back, CI and postmerge verification
-remain required. Notification storage is a separate unresolved technical gap:
-existing notification tables bind Merchant applications/tasks and must not be
-repurposed for Shipment notices or silently granted new runtime privileges.
+remain required. Notification storage now has its own exact Owner-approved
+exception `OWNER-CUS05F-NOTICE-LOCAL-20261204`, recorded in
+[Spec028](../028-notifications-analytics-sla/design.md#shipment-in-app-persistence).
+It does not repurpose the source-bound Merchant application/task tables or
+authorize any wider source/Identity/DB bridge. Source/current-recipient admission,
+durable replay, inbox runtime and integrated acceptance remain separate gaps.
 
 ### M3 Orders minimal labels — bounded assigned-Driver compatibility
 

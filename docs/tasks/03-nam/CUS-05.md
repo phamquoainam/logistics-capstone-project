@@ -124,6 +124,39 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
+**CUS-05.f current binding (04/12/2026, implementation/acceptance pending):**
+[Exact API](../../../contracts/openapi/public-tracking.yaml): anonymous POST
+`/api/v1/public/tracking/lookup` accepts only `{reference}`; private current owner
+or Business Org/facility reader GETs `.../shipments/{id}/tracking-reference`.
+Reuse Orders/PilotHandling and public read-only snapshot; new
+`JdbcPublicShipmentTracking`/`PublicShipmentTrackingHttp` return an explicit minimal
+allowlist. `/tracking` and authorized Shipment Detail share links use independent
+APT references, no AP-SIM/internal-UUID fallback. Existing label/barcode/menu and
+proof sanitization stay intact; only exact public APT fragment is retained for
+share/reload, never an Identity proof. Current source exposes Booking/Station only,
+not future transit/delivery. Edge quota60/min burst10 applies only lookup; test
+real edge behavior before acceptance. Default-off
+`SHIPPING_PILOT_PUBLIC_TRACKING_ENABLED`; migration NamV62 follows coordinated
+OPS07V61. No shared-target migration or genuine E2E PASS yet. Public reference
+adds no privilege; separate Owner-approved V63 adds only the notice ACL below.
+Source: Orders `PublicShipmentTracking` port/adapter, Workflow controllers,
+`PublicTracking.tsx`/`PublicTrackingShare.tsx`; existing `client.ts` accepts canonical
+Station grammar instead of three synthetic code literals. Scoped tests do not
+replace genuine producer/privacy/runtime/PG/read-back/CI/merge DoD.
+
+Notification binding: Owner-approved `OWNER-CUS05F-NOTICE-LOCAL-20261204`,
+[Spec028 exact scope](../../../specs/028-notifications-analytics-sla/design.md#shipment-in-app-persistence).
+V63 adds one metadata table; existing runtime SELECT/INSERT and exactly six mutable
+columns, no DELETE/table-wide UPDATE/SDEF/role/member. `ShipmentNotices` and owning
+`JdbcShipmentNotices` implement dedup/retry/state/inbox/read persistence under
+current owning admission and the same physical transaction. They are not Spring
+beans/workers/live endpoints until the real source/recipient ports are verified.
+PG fixtures test storage, state, authorization callbacks and rollback; they never
+constitute genuine source or current initial-Owner proof. Read/write/unread UX/HTTP,
+durable source replay and genuine cross-portal acceptance remain mandatory.
+Actual tests/branch/publication status are recorded only in the Task Directory
+[04/12 evidence](../README.md#cus05f-local-20261204).
+
 **Existing source / remaining gap:** Có Booking/AT_STATION reads; Sorting/Transfer/Hub/POD/public/notification chỉ mở khi có genuine producer và contract tương ứng.
 
 

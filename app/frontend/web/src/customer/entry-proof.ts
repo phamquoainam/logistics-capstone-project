@@ -12,6 +12,10 @@ export function captureEntryProof(location: Pick<Location, 'href'>, history: Pic
   verificationLocator = undefined;
   otpChallenge = undefined;
   const url = new URL(location.href), fragment = url.hash;
+  // An approved public lookup identifier is not an Identity proof. Retain only
+  // this exact query-free public fragment for share/reload; all private/unknown
+  // fragments and proof parameters keep the existing synchronous scrub below.
+  if (url.pathname === '/tracking' && !url.search && /^#APT-[0-9a-f]{64}$/.test(fragment)) return;
   if (fragment || url.searchParams.has('proof') || url.searchParams.has('proofId')) history.replaceState(null, '', url.pathname);
   const purpose = url.pathname === '/verify-email' ? 'verification' : url.pathname === '/recover/confirm' ? 'recovery' : undefined;
   if (!purpose || url.searchParams.has('proof') || url.searchParams.has('proofId') || fragment.length > 160) return;

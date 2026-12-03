@@ -1,0 +1,171 @@
+package com.elogistic.backend.workflow.internal.web;
+
+import com.elogistic.backend.testsupport.*;
+import com.elogistic.backend.notifications.api.ShipmentNotices;
+import com.elogistic.backend.notifications.api.ShipmentNotices.*;
+import com.elogistic.backend.notifications.internal.infrastructure.JdbcShipmentNotices;
+import java.sql.*;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Owned storage/ACL fixtures only: random source IDs are NOT authoritative events.
+ * No worker, recipient authorization, genuine notification or E2E claim. */
+public final class ShipmentNoticePersistencePostgresCases {
+    private final PostgreSQLContainer pg;
+    public ShipmentNoticePersistencePostgresCases(PostgreSQLContainer pg){this.pg=pg;}
+    private static String snapshot(AdminDashboardPostgresCases f){
+        return f.jdbc.queryForObject("""
+            SELECT jsonb_build_object('tables',(SELECT jsonb_object_agg(c.oid::text,jsonb_build_array(c.relowner,c.relacl))
+              FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN
+              ('identity','merchant','orders','pricing','warehouse','dispatch','finance','routing','notification') AND c.relkind IN ('r','p')),
+              'functions',(SELECT jsonb_object_agg(p.oid::text,jsonb_build_array(p.proowner,p.proacl,p.prosecdef,p.proconfig))
+              FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN
+              ('identity','merchant','orders','pricing','warehouse','dispatch','finance','routing','notification')))::text
+            """,String.class);
+    }
+    private static String facts(AdminDashboardPostgresCases f){
+        StringBuilder result=new StringBuilder();
+        for(String table:List.of("orders.pilot_shipment","orders.pilot_parcel","orders.pilot_tracking_event","pricing.pilot_quote","finance.pilot_shipping_obligation"))
+            result.append(f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text,'[]') FROM "+table+" t",String.class));
+        return result.toString();
+    }
+    private static void sqlState(String state,org.junit.jupiter.api.function.Executable work){
+        var failure=assertThrows(SQLException.class,work);assertEquals(state,failure.getSQLState());
+    }
+    private static void execute(PostgresTestcontainersSupport.Database db,String sql)throws Exception{
+        try(var c=db.runtimeConnection();var q=c.createStatement()){q.execute(sql);}
+    }
+    private static int insert(PostgresTestcontainersSupport.Database db,UUID id,UUID event,UUID shipment,UUID recipient,String suffix)throws Exception{
+        try(var c=db.runtimeConnection();var q=c.prepareStatement("""
+            INSERT INTO notification.shipment_notice
+             (id,source_event_id,source_kind,shipment_id,owner_kind,personal_owner_id,recipient_account_id,notice_type,channel,state,attempts,next_attempt_at,created_at)
+             VALUES(?,?,'TRANSFER',?,'PERSONAL',?,?,'HANDOVER','IN_APP','QUEUED',0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+            """+suffix)){
+            q.setObject(1,id);q.setObject(2,event);q.setObject(3,shipment);q.setObject(4,recipient);q.setObject(5,recipient);return q.executeUpdate();
+        }
+    }
+    public void freshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency()throws Exception{
+        var fresh=PostgresTestcontainersSupport.database(pg);
+        try{
+            fresh.flyway("latest").migrate();assertTrue(fresh.flyway("latest").validateWithResult().validationSuccessful);
+            try(var c=fresh.runtimeConnection();var q=c.createStatement();var r=q.executeQuery("SELECT to_regclass('notification.shipment_notice') IS NOT NULL")){assertTrue(r.next());assertTrue(r.getBoolean(1));}
+        }finally{OwnedTestDatabase.release(fresh);}
+        var handle=PostgresTestcontainersSupport.database(pg);
+        try(var f=new AdminDashboardPostgresCases(handle,UUID.randomUUID())){
+            f.db.flyway("62",f.REALM).migrate();
+            // Reuse existing genuine domain Booking fixture, not new business row DML.
+            // Its provisioned admission is a component fixture, not runtime acceptance.
+            f.businessAndPersonalBookingsShareFactsWithoutMerchantMembershipSubstitution();
+            String old=snapshot(f),before=facts(f);
+            String roles=f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.oid)::text,'[]') FROM pg_roles r",String.class);
+            String memberships=f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.roleid,r.member)::text,'[]') FROM pg_auth_members r",String.class);
+            assertEquals(1,f.db.flyway("latest",f.REALM).migrate().migrationsExecuted);
+            assertEquals(before,facts(f));
+            // Every pre-existing object keeps its exact owner/ACL/security config.
+            assertTrue(f.jdbc.queryForObject("SELECT (?::jsonb->'tables') <@ (?::jsonb->'tables') AND (?::jsonb->'functions') <@ (?::jsonb->'functions')",Boolean.class,old,snapshot(f),old,snapshot(f)));
+            assertEquals(roles,f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.oid)::text,'[]') FROM pg_roles r",String.class));
+            assertEquals(memberships,f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.roleid,r.member)::text,'[]') FROM pg_auth_members r",String.class));
+            for(String permission:List.of("SELECT","INSERT"))assertTrue(f.jdbc.queryForObject("SELECT has_table_privilege(current_user,'notification.shipment_notice',?)",Boolean.class,permission));
+            for(String permission:List.of("UPDATE","DELETE","TRUNCATE","REFERENCES","TRIGGER"))assertFalse(f.jdbc.queryForObject("SELECT has_table_privilege(current_user,'notification.shipment_notice',?)",Boolean.class,permission));
+            var mutable=Set.of("state","attempts","next_attempt_at","failure_class","published_at","read_at");
+            for(var column:f.jdbc.queryForList("SELECT attname FROM pg_attribute WHERE attrelid='notification.shipment_notice'::regclass AND attnum>0 AND NOT attisdropped",String.class))
+                assertEquals(mutable.contains(column),f.jdbc.queryForObject("SELECT has_column_privilege(current_user,'notification.shipment_notice',?,'UPDATE')",Boolean.class,column),column);
+            assertFalse(f.jdbc.queryForObject("SELECT has_function_privilege(current_user,'notification.guard_shipment_notice()','EXECUTE')",Boolean.class));
+            assertFalse(f.jdbc.queryForObject("SELECT pg_has_role(current_user,?,'USAGE')",Boolean.class,f.db.owner()));
+            assertEquals(0,f.jdbc.queryForObject("SELECT count(*) FROM pg_class c CROSS JOIN LATERAL aclexplode(c.relacl) a WHERE c.oid='notification.shipment_notice'::regclass AND (a.grantee=0 OR a.is_grantable)",Integer.class));
+            var personal=f.jdbc.queryForMap("SELECT id,owner_id FROM orders.pilot_shipment WHERE owner_type='PERSONAL'");
+            UUID shipment=(UUID)personal.get("id"),owner=(UUID)personal.get("owner_id"),event=UUID.randomUUID(),id=UUID.randomUUID();
+            assertEquals(1,insert(f.db,id,event,shipment,owner,""));
+            sqlState("23505",()->insert(f.db,UUID.randomUUID(),event,shipment,owner,""));
+            sqlState("23502",()->insert(f.db,UUID.randomUUID(),null,shipment,owner,""));
+            UUID wrong=f.customer();sqlState("23503",()->insert(f.db,UUID.randomUUID(),UUID.randomUUID(),shipment,wrong,""));
+            for(String column:List.of("source_event_id","recipient_account_id","shipment_id"))sqlState("42501",()->execute(f.db,"UPDATE notification.shipment_notice SET "+column+"=gen_random_uuid() WHERE id='"+id+"'"));
+            for(String command:List.of("DELETE FROM notification.shipment_notice","TRUNCATE notification.shipment_notice","SET ROLE "+f.db.owner()))sqlState("42501",()->execute(f.db,command));
+            sqlState("23514",()->f.db.ownerExecute("UPDATE notification.shipment_notice SET source_event_id=gen_random_uuid() WHERE id='"+id+"'"));
+            sqlState("23514",()->execute(f.db,"UPDATE notification.shipment_notice SET state='FAILED',attempts=1,next_attempt_at=NULL,failure_class=NULL WHERE id='"+id+"'"));
+            execute(f.db,"UPDATE notification.shipment_notice SET state='PUBLISHED',attempts=1,next_attempt_at=NULL,published_at=clock_timestamp() WHERE id='"+id+"'");
+            execute(f.db,"UPDATE notification.shipment_notice SET read_at=clock_timestamp() WHERE id='"+id+"' AND read_at IS NULL");
+            Instant read=f.jdbc.queryForObject("SELECT read_at FROM notification.shipment_notice WHERE id=?",Timestamp.class,id).toInstant();
+            execute(f.db,"UPDATE notification.shipment_notice SET read_at=clock_timestamp() WHERE id='"+id+"' AND read_at IS NULL");
+            assertEquals(read,f.jdbc.queryForObject("SELECT read_at FROM notification.shipment_notice WHERE id=?",Timestamp.class,id).toInstant());
+            for(String change:List.of("read_at=NULL","attempts=2","state='QUEUED',next_attempt_at=clock_timestamp()"))sqlState("23514",()->execute(f.db,"UPDATE notification.shipment_notice SET "+change+" WHERE id='"+id+"'"));
+            UUID concurrent=UUID.randomUUID();
+            try(var pool=Executors.newFixedThreadPool(2)){
+                var one=pool.submit(()->insert(f.db,UUID.randomUUID(),concurrent,shipment,owner," ON CONFLICT(source_event_id,recipient_account_id,notice_type,channel) DO NOTHING"));
+                var two=pool.submit(()->insert(f.db,UUID.randomUUID(),concurrent,shipment,owner," ON CONFLICT(source_event_id,recipient_account_id,notice_type,channel) DO NOTHING"));
+                assertEquals(1,one.get(15,TimeUnit.SECONDS)+two.get(15,TimeUnit.SECONDS));
+            }
+            for(int attempt=1;attempt<=5;attempt++){
+                String change=attempt==5?"state='FAILED',next_attempt_at=NULL,failure_class='RETRY_EXHAUSTED'":"next_attempt_at=next_attempt_at+interval '1 second',failure_class='SOURCE_UNAVAILABLE'";
+                assertEquals(1,f.jdbc.update("UPDATE notification.shipment_notice SET attempts=?,"+change+" WHERE source_event_id=? AND attempts=?",attempt,concurrent,attempt-1));
+                assertEquals(0,f.jdbc.update("UPDATE notification.shipment_notice SET attempts=? WHERE source_event_id=? AND attempts=?",attempt,concurrent,attempt-1));
+            }
+            sqlState("23514",()->execute(f.db,"UPDATE notification.shipment_notice SET state='PUBLISHED',published_at=clock_timestamp(),failure_class=NULL WHERE source_event_id='"+concurrent+"'"));
+            var business=f.jdbc.queryForMap("SELECT id,organization_id,facility_id,creator_account_id FROM orders.pilot_shipment WHERE owner_type='BUSINESS'");
+            f.jdbc.update("""
+                INSERT INTO notification.shipment_notice(id,source_event_id,source_kind,shipment_id,owner_kind,organization_id,facility_id,recipient_account_id,notice_type,channel,state,attempts,next_attempt_at,created_at)
+                 VALUES(?,?,'DELIVERY',?,'BUSINESS',?,?,?,'DELIVERY_COMPLETED','IN_APP','QUEUED',0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+                """,UUID.randomUUID(),UUID.randomUUID(),business.get("id"),business.get("organization_id"),business.get("facility_id"),business.get("creator_account_id"));
+            UUID rollback=UUID.randomUUID();
+            try(var c=f.db.runtimeConnection();var q=c.prepareStatement("INSERT INTO notification.shipment_notice SELECT ?,gen_random_uuid(),source_kind,shipment_id,owner_kind,personal_owner_id,organization_id,facility_id,recipient_account_id,notice_type,channel,'QUEUED',0,clock_timestamp(),NULL,clock_timestamp(),NULL,NULL FROM notification.shipment_notice WHERE id=?")){
+                c.setAutoCommit(false);q.setObject(1,rollback);q.setObject(2,id);assertEquals(1,q.executeUpdate());c.rollback();
+            }
+            assertEquals(0,f.jdbc.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE id=?",Integer.class,rollback));
+            scopedCommands(f,shipment,owner,wrong);
+            assertEquals(before,facts(f));
+            assertEquals(0,f.db.flyway("latest",f.REALM).migrate().migrationsExecuted);
+            assertTrue(f.db.flyway("latest",f.REALM).validateWithResult().validationSuccessful);
+        }finally{OwnedTestDatabase.release(handle);}
+    }
+
+    private static void scopedCommands(AdminDashboardPostgresCases f,UUID shipment,UUID owner,UUID foreign){
+        // Explicit component admission fixtures. There is no production binding,
+        // issuer, worker or real Transfer/Delivery producer behind these objects.
+        var tx=new TransactionTemplate(new DataSourceTransactionManager(f.source));
+        class Gate implements SourceAdmission {
+            Verification source=Verification.CURRENT,recipient=Verification.CURRENT;int calls;boolean denyAfterWrite;
+            public void requireCurrent(){if(denyAfterWrite&&++calls==2)throw new ShipmentNotices.Failure("NOTICE_NOT_AUTHORIZED");}
+            public Verification source(Source value){return source;}
+            public Verification recipient(Source value){return recipient;}
+        }
+        class Inbox implements InboxAccess {
+            final UUID account;boolean revoked;Inbox(UUID account){this.account=account;}
+            public void requireCurrent(){if(revoked)throw new ShipmentNotices.Failure("NOTICE_NOT_AUTHORIZED");}
+            public UUID accountId(){return account;}public OwnerKind ownerKind(){return OwnerKind.PERSONAL;}
+            public UUID organizationId(){return null;}public boolean organizationWide(){return false;}public Set<UUID> readableFacilities(){return Set.of();}
+            public void requireShipment(Source event){requireCurrent();assertEquals(account,event.recipientId());assertEquals(shipment,event.shipmentId());}
+        }
+        var store=new JdbcShipmentNotices(f.source,Clock.systemUTC());var gate=new Gate();var inbox=new Inbox(owner);
+        var event=new Source(UUID.randomUUID(),SourceKind.TRANSFER,shipment,OwnerKind.PERSONAL,owner,null,null,owner,Type.RECEIVING);
+        assertEquals("NOTICE_TRANSACTION_REQUIRED",assertThrows(ShipmentNotices.Failure.class,()->store.enqueue(gate,event)).getMessage());
+        UUID id=tx.execute(s->store.enqueue(gate,event));assertEquals(id,tx.execute(s->store.enqueue(gate,event)));
+        long before=tx.execute(s->store.unread(inbox));
+        assertEquals(Outcome.PUBLISHED,tx.execute(s->store.publish(gate,event)));assertEquals(Outcome.NO_WORK,tx.execute(s->store.publish(gate,event)));
+        assertEquals(before+1,tx.execute(s->store.unread(inbox)).longValue());
+        var read=tx.execute(s->store.markRead(inbox,id));assertNotNull(read.readAt());assertNotNull(read.publishedAt());
+        assertEquals(read,tx.execute(s->store.markRead(inbox,id)));assertEquals(before,tx.execute(s->store.unread(inbox)).longValue());
+        var other=new Inbox(foreign);assertEquals(0L,tx.execute(s->store.unread(other)).longValue());assertTrue(tx.execute(s->store.list(other,0)).items().isEmpty());
+        assertEquals("NOTICE_NOT_FOUND",assertThrows(ShipmentNotices.Failure.class,()->tx.execute(s->store.markRead(other,id))).getMessage());
+        inbox.revoked=true;assertThrows(ShipmentNotices.Failure.class,()->tx.execute(s->store.list(inbox,0)));assertThrows(ShipmentNotices.Failure.class,()->tx.execute(s->store.unread(inbox)));assertThrows(ShipmentNotices.Failure.class,()->tx.execute(s->store.markRead(inbox,id)));inbox.revoked=false;
+        var revoked=new Source(UUID.randomUUID(),SourceKind.TRANSFER,shipment,OwnerKind.PERSONAL,owner,null,null,owner,Type.HANDOVER);
+        tx.execute(s->store.enqueue(gate,revoked));gate.recipient=Verification.INVALID;
+        assertEquals(Outcome.BLOCKED,tx.execute(s->store.publish(gate,revoked)));gate.recipient=Verification.CURRENT;
+        gate.source=Verification.INVALID;
+        assertEquals("NOTICE_NOT_AUTHORIZED",assertThrows(ShipmentNotices.Failure.class,()->tx.execute(s->store.enqueue(gate,new Source(UUID.randomUUID(),SourceKind.TRANSFER,shipment,OwnerKind.PERSONAL,owner,null,null,owner,Type.HANDOVER)))).getMessage());
+        gate.source=Verification.CURRENT;
+        var retry=new Source(UUID.randomUUID(),SourceKind.TRANSFER,shipment,OwnerKind.PERSONAL,owner,null,null,owner,Type.HANDOVER);tx.execute(s->store.enqueue(gate,retry));gate.source=Verification.UNAVAILABLE;
+        for(int attempt=1;attempt<=5;attempt++){
+            var later=new JdbcShipmentNotices(f.source,Clock.offset(Clock.systemUTC(),Duration.ofHours(attempt)));
+            assertEquals(attempt==5?Outcome.FAILED:Outcome.RETRY_WAIT,tx.execute(s->later.publish(gate,retry)));
+        }
+        gate.source=Verification.CURRENT;gate.calls=0;gate.denyAfterWrite=true;
+        long rows=f.jdbc.queryForObject("SELECT count(*) FROM notification.shipment_notice",Long.class);
+        assertThrows(ShipmentNotices.Failure.class,()->tx.execute(s->store.enqueue(gate,new Source(UUID.randomUUID(),SourceKind.TRANSFER,shipment,OwnerKind.PERSONAL,owner,null,null,owner,Type.HANDOVER))));
+        assertEquals(rows,f.jdbc.queryForObject("SELECT count(*) FROM notification.shipment_notice",Long.class));
+    }
+}
