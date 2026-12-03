@@ -124,6 +124,17 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
+**M3 owning support (04/12):** Additive [StationParcelReads.labels](../../../app/backend/src/main/java/com/elogistic/backend/orders/api/StationParcelReads.java)
+and [JdbcStationParcelReads](../../../app/backend/src/main/java/com/elogistic/backend/orders/internal/infrastructure/JdbcStationParcelReads.java)
+prepare immutable Parcel/Shipment/barcode only, exact <=100 distinct bindings,
+actual physical/current held rechecks and whole-read denial. Existing get/resolve
+remain unchanged; no runtime caller/authority is added. See [bounded contract](../../../specs/009-tracking-event-core-public-lookup/design.md#immutable-labels-follow-up--04122026).
+Targeted `StationParcelReadsTests,StationParcelRoutingReadsTests` 13/13 and
+`ArchitectureTests,ArchitectureNegativeFixtureTests` 24/24 PASS; report inventory
+adds both cases without removing old assertions/skips. Genuine post-handover
+Driver/destination integration still requires the effective native physical
+contract/issued current-holder proof and same-target acceptance.
+
 **Existing source / remaining gap:** Có Booking/AT_STATION reads; Sorting/Transfer/Hub/POD/public/notification chỉ mở khi có genuine producer và contract tương ứng.
 
 
