@@ -6,6 +6,15 @@
 
 Mỗi member có môi trường Compose dev/test cô lập, DB/volume/port/project name không xung đột. Kiểm config không trỏ production; dùng account/secret test được cấp, không ghi secret vào tài liệu. Bảo toàn WIP và dữ liệu dùng chung.
 
+Tuân thủ [AGENTS mục 8 — environment isolation và production-oriented delivery](../../AGENTS.md#production-oriented-delivery).
+Shared core dùng genuine business logic; synthetic bootstrap/fixtures, sandbox
+policies/datasets, temporary actors/grants và credentials phải cô lập theo target.
+Không bỏ approved LOCAL/TEST gates, auth hoặc invariants để test môi trường khác.
+Ba máy cần compatible source/schema/reference policy và reproducible readiness,
+không cần sao chép cùng toàn bộ dữ liệu; integrated E2E phải dùng một compatible
+target/database và cùng genuine IDs xuyên portal. Không hợp nhất ba kết quả từ
+ba DB thành một E2E hoặc coi LOCAL/TEST PASS là STAGING/Production-ready.
+
 ```bash
 git rev-parse HEAD
 docker compose config --quiet
