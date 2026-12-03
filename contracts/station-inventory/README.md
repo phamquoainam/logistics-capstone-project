@@ -1,15 +1,16 @@
-# OPS-04 Inventory-first v1 — proposed LOCAL/TEST amendment
+# OPS-04 Inventory-first v1 — accepted LOCAL/TEST amendment
 
-Status: PROPOSED, not accepted or enabled. Base: develop
-`97ebb3fd8e4fb276f6cb175681957deafb57ab50` (product unchanged from380).
-Scope: [OPS-04](../../docs/tasks/02-hoang/OPS-04.md) only. This is not approval
+Status: ACCEPTED bounded policy; implementation IN_PROGRESS, runtime not verified.
+Decision: [NAM-M2-STATION-OPS-LOCAL-20261203](https://github.com/phamquoainam/logistics-capstone-project/pull/95#issuecomment-7364956843),
+recorded by repository Owner Nam on03/12 against develop
+`208a4596270ec97274d9e468ab942af0465d1be7`.
+Scope: [OPS-04](../../docs/tasks/02-hoang/OPS-04.md) only. This document is not approval
 for Sorting, Manifest, Transfer, Hub receiving, Courier, money or Production.
 
-The separately [proposed Sorting/Manifest dependency contract](sorting-manifest-dependency.md)
-records the next owner ports, invariants and authority gap. The pending
-Inventory-only question does not approve that additional scope.
+The separately [accepted Sorting/Manifest dependency contract](sorting-manifest-dependency.md)
+records its distinct permissions and invariants under the same bounded decision.
 
-## Decision needed
+## Accepted disclosure boundary
 
 Allow an explicitly granted OPERATIONS Staff principal to read the current
 inventory of one exact Station, including parcels accepted by other Staff at
@@ -18,13 +19,13 @@ title, `SITE_READ`, `STATION_INTAKE` or the existing own-actor intake receipt.
 Both current `SITE_READ` and `STATION_INVENTORY_READ` assignments are required.
 No grant is created automatically or inherited from a region/Organization.
 
-This changes a real disclosure boundary: the accepted
+This deliberately amends the disclosure boundary: the earlier
 [own-history contract](../m0-foundation/station-intake-history.md) deliberately
 returns only the current actor's initial intake. The accepted
 [M0-v1 allowlist](../m0-foundation/README.md) contains only SITE_READ and
-STATION_INTAKE for OPERATIONS. Spec012 still marks new permissions
-DECISION_REQUIRED. Technical implementation delegation does not silently
-authorize this additional permission or disclosure.
+STATION_INTAKE for OPERATIONS. The bounded decision above explicitly authorizes
+this new permission, its exact-site disclosure and necessary forward migration;
+it does not extend the old own-history endpoint or unrelated Spec012 operations.
 
 ## Existing authority and lifecycle
 
@@ -43,7 +44,7 @@ security version and revoke affected sessions atomically as existing commands do
 Read requests never extend meaningful-activity idle or create business audit,
 receipt, custody, sorting, tracking or financial facts.
 
-## Minimal proposed wire
+## Accepted minimal wire
 
 | Method and path | Closed input | Closed output |
 |---|---|---|
@@ -114,13 +115,39 @@ Current handling is supported only by the existing complete initial Station even
 and exact parcel-event set/version. It never infers custody from a scan or creates
 Sorting, Manifest, transit, Customer milestones or financial facts.
 
-This is **unwired source/test preparation**: no Spring bean, HTTP route, permission,
-grant, migration, runtime opt-in or positive M2 endpoint is added. A future approved
-Operations/Dispatch caller must supply the issued authority and real current-holder
-checks in one physical transaction. The isolated adapter tests do not prove genuine
-M2 runtime acceptance or approve the Inventory/Sorting/Manifest disclosure proposals.
+The original Nam preparation commit67d95d (final CI-inventory commitc6a1082 in
+[PR96](https://github.com/phamquoainam/logistics-capstone-project/pull/96)) was
+**unwired source/test preparation**: it introduced no runtime authority or mutation.
+The accepted Hoàng implementation now supplies the Operations/Dispatch caller;
+the isolated adapter tests alone still do not prove genuine M2 runtime acceptance.
 Focused adapter6/6 and Architecture11/11 PASS on the preparation branch; required
 feature CI and normal integration remain separate publication gates.
+
+## Inventory implementation binding — not runtime acceptance
+
+`StationInventory.read` issues a synchronous Dispatch-owned `View` only after the
+current OPS principal proves the same actual ConnectionHolder and both exact-site
+grants. The View reads existing custody/acceptance/scan bindings without accepting
+actor filtering; it rejects escaped, foreign-thread or substituted resources.
+`StationInventoryQueries` composes that View and Nam's minimal Orders port. The
+new physical-resource overload of `OperationalStaffAdmission.requireCurrent`
+remains fail-closed by default and production verifies issued object identity.
+
+Forward V58 extends only the accepted explicit Workforce permission codes and
+adds owning lookup indexes. M2 permissions require an ACTIVE STATION with the
+existing physical STATION_INTAKE capability; that capability never grants Staff
+authority. Existing SYSTEM intent/version/session revocation/receipt/audit are
+retained. No automatic grant, data rewrite, login/membership or persistent ACL
+change. Nam confirmed the V58 reservation in
+[comment7365282672](https://github.com/phamquoainam/logistics-capstone-project/pull/95#issuecomment-7365282672).
+
+UI route `/ops/inventory` reuses the Operations shell/session, in-memory private
+state only, strict minimal response parsers, server search/paging and read detail.
+Canonical labels are `AP-P-` plus32 lowercase hexadecimal digits; the optional
+barcode must have that shape (400 otherwise). Feature flag
+`shipping.pilot.station-inventory-enabled` defaults false and requires existing
+LOCAL/TEST OPS/SANDBOX prerequisites. Genuine cohort/browser/PG negatives and
+required CI/legal merge/postmerge remain outstanding; policy/source is not READY.
 
 ## Required verification after acceptance
 

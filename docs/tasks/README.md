@@ -921,25 +921,25 @@ chain. No V42 operator reuse, new privilege or shipping entitlement is inferred.
 **Điểm kết thúc:** sealed manifest thật từ M1, DB kiểm exact parcel set và holder, consumer có output hợp lệ; không yêu cầu transfer thực trước M3.
 
 <a id="m2-hoang-authority-20261203"></a>
-**Focused assessment03/12, actual develop97:** M1 genuine intake/custody is available;
-Inventory, Sorting and Manifest implementations are not. The accepted M0 allowlist
-contains SITE_READ/STATION_INTAKE and own-actor intake history, not cross-actor
-Station inventory. Accepted ADR-0019 excludes Sorting/Manifest/Transfer; Spec012
-still states `DECISION_REQUIRED (no runtime allowlist expansion)`. These are actual
-authority gaps, not a requirement to wait for a full parent or obtain extra
-administrative reviews.
+**Bounded decision03/12, baseline actual develop208:** Owner Nam explicitly
+accepted [NAM-M2-STATION-OPS-LOCAL-20261203](https://github.com/phamquoainam/logistics-capstone-project/pull/95#issuecomment-7364956843).
+The former Inventory and separate Sorting/Manifest policy blockers are resolved.
+[Inventory-first](../../contracts/station-inventory/README.md) requires both
+SITE_READ and STATION_INVENTORY_READ at one current exact Station, across accepting
+Staff. [Sorting/Manifest](../../contracts/station-inventory/sorting-manifest-dependency.md)
+uses distinct explicit sort/read/write/seal permissions, exact eligible sets and
+immutable Seal without custody, Tracking or payment changes. ADR0019/Spec012 are
+amended only within these LOCAL/TEST bounds; no unrelated Hub/Transfer/Production
+scope or new DB login/membership/runtime privilege is authorized.
 
-[Inventory-first contract](../../contracts/station-inventory/README.md) proposes
-explicit STATION_INVENTORY_READ plus current SITE_READ at an exact Station.
-[Separate Sorting/Manifest dependency contract](../../contracts/station-inventory/sorting-manifest-dependency.md)
-proposes distinct Sorting, Draft/read and Seal permissions, minimal public Orders
-and route projections, exact-set allocation and immutable Seal without custody
-change. Both remain **PROPOSED**, with separate Owner questions pending; accepting
-Inventory alone does not approve Sorting/Manifest. No runtime allowlist, grant,
-DDL, endpoint or M2 PASS is created by these documents. After actual decisions,
-implement the smallest approved producer output first, then the genuine M2-01–06
-acceptance and normal CI/integration. M2 evidence remains NOT RUN. This blocker
-metadata is SYNC_PENDING until normal integration of this documentation batch.
+Implementation branch `feature/ops-04` preserves original Nam Orders port
+`67d95d05b7ec3fbf3b0b188150bffbe213969e6c` / [PR96](https://github.com/phamquoainam/logistics-capstone-project/pull/96).
+Current Inventory work joins Dispatch custody, the actual issued OPS transaction,
+minimal Orders projection, explicit Workforce grants/forward V58 and Operations
+UI. Typecheck and isolated Orders adapter6 PASS; full PG/security/UI/Compose and
+required CI/legal merge/postmerge remain outstanding. No M2 READY/DONE claim.
+OPS-05/06 wait on genuine preceding feature outputs, not another policy approval.
+This implementation/status synchronization is pending normal feature integration.
 
 <a id="m3"></a>
 ### M3 — Transfer & Destination Receiving (P0)
@@ -1107,9 +1107,9 @@ M1–M4 gần đúng S1–S4 cũ; M5 liên quan S5–S7; M6 hỗ trợ S8. [TASK
 | <a id="ops-01"></a> **OPS-01** | Quản lý Station, Hub, vùng phục vụ và tuyến | M0 | P0 | TB / 3 | IAM-01.a | `[x] DONE` | [OPS-01.md](02-hoang/OPS-01.md) | Explicit Writer canonical Station/Hub/link + versioned Coverage and public redaction/real Pricing cutoff meet accepted M0-v1 DoD; PR83 normal merge0f99018/all5 CI + source-bound Compose/browser/API/PG postmerge PASS. [Evidence/handoff](#m0-hoang-closure-20261202). SYNCED qua PR87/89, normal merge develop374c0c6; [postmerge evidence](#hoang-postmerge-374c0c6). |
 | <a id="ops-02"></a> **OPS-02** | Custody Engine và lịch sử bàn giao kiện | M0 | P0 | Khó / 5 | IAM-01.a, OPS-01 | `[ ] TESTING` | [OPS-02.md](02-hoang/OPS-02.md) | Initial Station custody/exact-set engine and OPS-02.b own-actor history now have genuine Personal/Business API/PG/browser, required CI, normal merge and compatible postmerge evidence. [Business/history closure](#m1-hoang-business-intake-20261203). Full parent retains Transfer/Hub/Courier/Return; these later transitions are not inferred from initial Station intake. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
 | <a id="ops-03"></a> **OPS-03** | Station Intake cho Personal và Business Drop-off | M1 | P0 | Khó / 5 | CUS-03, CUS-04.a, OPS-02.a | `[x] DONE` | [OPS-03.md](02-hoang/OPS-03.md) | Genuine Personal/Business two-Parcel Booking/labels → native scoped scans/physical acceptance → own receipt/history → Customer AT_STATION/UNPAID verified. Missing/wrong/duplicate/stale/cross-site/revoke and transaction rollback/race remain covered; source/all5 CI/normal merge/postmerge on develop374c0c6, compatible with docs-only bd54. [Closure and consumer evidence](#m1-hoang-business-intake-20261203). Full M1 remains separate, including Finance Charges. |
-| <a id="ops-04"></a> **OPS-04** | Station Inventory và current location | M2 | P0 | TB / 3 | OPS-03 | `[ ] BLOCKED` | [OPS-04.md](02-hoang/OPS-04.md) | Genuine M1 custody is available, but cross-actor Station Inventory disclosure/new explicit permission is not accepted. Owner Inventory-first question pending; current own-history/SITE_READ do not imply this scope. Hoàng implements after the bounded decision; [proposal and actual97 assessment](#m2-hoang-authority-20261203). No runtime/grant/DDL; SYNC_PENDING. |
-| <a id="ops-05"></a> **OPS-05** | Sorting và quyết định tuyến phân loại | M2 | P0 | Khó / 5 | OPS-04, OPS-01 | `[ ] BLOCKED` | [OPS-05.md](02-hoang/OPS-05.md) | Missing Inventory output and accepted Sorting authority; ADR-0019 excludes this operation and Spec012 forbids runtime allowlist expansion without the decision. Owner's separate Sorting/Manifest question pending; versioned site/link/coverage are reuse points, not a sort decision. [Binding/proposal](#m2-hoang-authority-20261203); no custody transition or M2 PASS. SYNC_PENDING. |
-| <a id="ops-06"></a> **OPS-06** | Manifest Draft và Seal | M2 | P0 | Khó / 5 | OPS-05 | `[ ] BLOCKED` | [OPS-06.md](02-hoang/OPS-06.md) | Missing genuine Sorting eligible set and accepted Manifest read/Draft/Seal authority. Owner's separate decision pending; Hoàng owns implementation and exact-set/immutable Seal after prerequisites. No completed Trip/Transfer prerequisite is added. [Binding/proposal](#m2-hoang-authority-20261203); no runtime/grant/DDL or M2 PASS. SYNC_PENDING. |
+| <a id="ops-04"></a> **OPS-04** | Station Inventory và current location | M2 | P0 | TB / 3 | OPS-03 | `[ ] IN_PROGRESS` | [OPS-04.md](02-hoang/OPS-04.md) | Bounded Owner decision7364956843 accepted; feature/ops-04 integrates original Orders67d95d. Inventory UI/API/current custody, physical OPS transaction and explicit grant/V58 implementation underway. PG/security/runtime/CI/legal merge/postmerge outstanding. [Current decision/binding](#m2-hoang-authority-20261203); SYNC_PENDING. |
+| <a id="ops-05"></a> **OPS-05** | Sorting và quyết định tuyến phân loại | M2 | P0 | Khó / 5 | OPS-04, OPS-01 | `[ ] BLOCKED` | [OPS-05.md](02-hoang/OPS-05.md) | Sorting authority accepted by Owner decision7364956843; remaining dependency is genuine OPS-04 Inventory output and minimal current route/eligibility integration. Hoàng implements versioned decisions after that output; no further policy approval required. [Current binding](#m2-hoang-authority-20261203); no M2 PASS. SYNC_PENDING. |
+| <a id="ops-06"></a> **OPS-06** | Manifest Draft và Seal | M2 | P0 | Khó / 5 | OPS-05 | `[ ] BLOCKED` | [OPS-06.md](02-hoang/OPS-06.md) | Manifest read/Draft/Seal authority accepted by Owner decision7364956843; remaining dependency is genuine OPS-05 eligible decision set. Exact allocation/immutable Seal/UI/API/PG/runtime still required; no completed Trip prerequisite or further policy approval. [Current binding](#m2-hoang-authority-20261203); no M2 PASS. SYNC_PENDING. |
 | <a id="ops-07"></a> **OPS-07** | Transfer planning và bàn giao điểm đi | M3 | P0 | Khó / 5 | OPS-06, OPS-02.a, IAM-02 | `[ ] TODO` | [OPS-07.md](02-hoang/OPS-07.md) | Reuse/gap: Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
 | <a id="ops-08"></a> **OPS-08** | Hub/Station đích nhận hàng và đối chiếu sai lệch | M3 | P0 | Khó / 5 | OPS-07.a, CUR-06 | `[ ] TODO` | [OPS-08.md](02-hoang/OPS-08.md) | Reuse/gap: Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
 | <a id="ops-09"></a> **OPS-09** | Destination Dispatch Eligibility và xuất kiện cho Courier | M3 | P0 | Khó / 5 | OPS-08 | `[ ] TODO` | [OPS-09.md](02-hoang/OPS-09.md) | Reuse/gap: Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |

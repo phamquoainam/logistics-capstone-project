@@ -3940,3 +3940,19 @@ data. No new runtime wiring, route, permission, migration or business mutation;
 the separate Inventory/Sorting/Manifest proposals remain PROPOSED. Adapter security,
 missing/inconsistent facts, bounded exact refs and revocation tests are scoped
 preparation, not genuine M2 acceptance. [Contract binding](../../contracts/station-inventory/README.md#orders-projection-preparation--nam).
+
+03/12 bounded Station M2 amendment: actual Owner decision
+[NAM-M2-STATION-OPS-LOCAL-20261203](https://github.com/phamquoainam/logistics-capstone-project/pull/95#issuecomment-7364956843)
+supersedes the preceding PROPOSED status only for the accepted exact-Station
+Inventory/Sorting/Manifest scope. OPS-04 current implementation binds
+`StationInventory`/`JdbcStationInventory` → issued current OPS physical resource →
+`StationInventoryQueries` → original `StationParcelReads`/canonical labels;
+GET list/detail `/api/v1/ops/sites/{siteId}/inventory` and UI `/ops/inventory`.
+V58 preserves prior migrations, data and function ACLs; explicit Workforce M2
+permissions use existing active Station capability with no implicit Staff grant.
+HTTP closed query/body/projection failures, current grant/resource lifetime,
+revoke/expiry and V57 upgrade/ACL cases are bound in `StationInventoryHttpTests`,
+`StationInventoryScopePostgresCases` and the owning `IdentityGrantApplicationTests`.
+Frontend typecheck/lint and initial Orders6/HTTP5/Architecture11 PASS; PG/V58
+verification is in progress. Full genuine original cohort/UI/API/PG acceptance,
+required CI/legal merge/postmerge remain outstanding; no OPS-04 or M2 DONE.

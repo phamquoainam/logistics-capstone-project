@@ -1,9 +1,9 @@
-# M2 Sorting and Manifest — proposed dependency contract
+# M2 Sorting and Manifest — accepted LOCAL/TEST dependency contract
 
-PROPOSED, not accepted or enabled. Assessed on develop
-`97ebb3fd8e4fb276f6cb175681957deafb57ab50` (product unchanged from380). This document prepares the next
-dependencies of [Inventory-first](README.md); its pending Owner question covers
-Inventory only. It does not approve Sorting or Manifest permission expansion.
+ACCEPTED bounded policy, implementation not yet verified. Authority:
+[NAM-M2-STATION-OPS-LOCAL-20261203](https://github.com/phamquoainam/logistics-capstone-project/pull/95#issuecomment-7364956843),
+repository Owner Nam,03/12, baseline develop208. The decision explicitly approves
+both this scope and [Inventory-first](README.md); it does not imply runtime PASS.
 
 ## Source binding and authority gap
 
@@ -11,11 +11,11 @@ Inventory only. It does not approve Sorting or Manifest permission expansion.
 route decisions; [OPS-06](../../docs/tasks/02-hoang/OPS-06.md) needs that exact
 eligible set, durable Draft allocation and immutable Seal. Their outputs do not
 depend on a completed trip. The current source has no Sorting/Manifest owner
-implementation. Accepted ADR-0019 excludes both; Spec012 still states
-`DECISION_REQUIRED (no runtime allowlist expansion)`. SITE_READ/STATION_INTAKE
+implementation. The bounded amendment to ADR-0019/Spec012 now permits the
+following exact Station operations. SITE_READ/STATION_INTAKE
 and an accepting actor's own receipt cannot authorize these operations.
 
-Proposed LOCAL/TEST authority, subject to a separate bounded Owner decision:
+Accepted LOCAL/TEST authority:
 immutable OPERATIONS Staff, current SITE_READ and STATION_INVENTORY_READ at one
 exact Station, plus explicit `STATION_SORT_WRITE`, `STATION_MANIFEST_READ`,
 `STATION_MANIFEST_WRITE` or `STATION_MANIFEST_SEAL` for the corresponding action.
@@ -23,8 +23,9 @@ Draft write does not grant Seal; Seal does not grant Draft write. Read and recei
 recovery require current read scope. No automatic role-derived grant, Station
 wildcard, region inheritance, SYSTEM business operation or new login/membership.
 Existing SYSTEM Workforce finite grants, version bump, revocation, receipt and
-audit remain the only management path. No runtime allowlist/DDL/grant change is
-authorized by this proposal.
+audit remain the only management path. The decision authorizes the directly
+affected catalog, implementation and necessary forward migrations; no automatic
+grant, DB login, membership, runtime privilege or production expansion is allowed.
 
 ## Reuse and missing producer outputs
 
@@ -90,13 +91,14 @@ its own accepted visibility contract before emission.
 
 ## Acceptance boundary
 
-After actual authority acceptance, implement owner ports and a coordinated next
-forward migration after V57, preserving applied history and all original volumes.
+Under the accepted bounded authority, implement owner ports and coordinated
+forward migrations after V57, preserving applied history and all original volumes.
 Required proof: current/revoked/cross-site scope, valid/re-sort/stale routes,
 two-parcel genuine intake to Sorting to Draft/reload/Seal, concurrent allocation
 and Seal, original-key recovery, forced late rollback, immutable Sealed set and
 unchanged holder/UNPAID/Booking snapshot. Real UI/API/PG read-back, scoped negative
 cases, required exact-head CI, normal merge and postmerge are mandatory.
 
-This is dependency preparation only. No endpoint, permission, migration, runtime
-PASS, OPS-05/OPS-06 DONE or full Spec012 acceptance follows from this document.
+Permission policy is accepted; Sorting/Manifest implementation and acceptance are
+still outstanding. This document alone proves no endpoint/runtime PASS,
+OPS-05/OPS-06 DONE or full Spec012 acceptance.

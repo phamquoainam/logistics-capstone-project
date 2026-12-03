@@ -143,10 +143,16 @@ Focused assessment03/12 trên actual develop `97ebb3fd8e4fb276f6cb175681957deafb
 M1 đã có genuine initial Station custody, nhưng chưa có Inventory list/detail UI/API
 hoặc generic current-holder projection. `OperationalStationIntake.ownHistory` chỉ
 trả initial receipt của chính actor; không tự mở thành quyền xem kiện của mọi Staff.
-[Inventory-first v1](../../../contracts/station-inventory/README.md) là **PROPOSED**:
+[Inventory-first v1](../../../contracts/station-inventory/README.md) đã được chốt
+bounded LOCAL/TEST bởi Owner Nam qua
+[NAM-M2-STATION-OPS-LOCAL-20261203](https://github.com/phamquoainam/logistics-capstone-project/pull/95#issuecomment-7364956843), baseline actual208:
 explicit `STATION_INVENTORY_READ` + SITE_READ tại exact Station, minimal closed DTO,
-Orders public references, read-only current custody/search/paging. Chưa có approval,
-grant, migration hoặc Inventory runtime PASS; không suy DONE từ intake evidence.
+Orders public references, read-only current custody/search/paging. Original Orders
+port commit67d95d đã được tích hợp vào feature/ops-04. Hoàng đang nối public
+StationInventory/StationParcelReads qua StationInventoryQueries, GET list/detail
+`/api/v1/ops/sites/{siteId}/inventory`, forward V58 và UI `/ops/inventory`.
+Implementation, genuine grant/runtime, CI và legal merge/postmerge còn phải kiểm
+chứng; không suy DONE từ policy hoặc intake evidence.
 
 
 ## 8. Implementation plan & Docker Compose
