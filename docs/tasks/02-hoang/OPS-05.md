@@ -124,13 +124,13 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
-**Current implementation binding (PR102, synchronization pending):** Operations `/ops/sorting` uses `StationSorting.tsx`, `station-sorting.ts` and the existing native `operations-client.ts`/shell. `StationSortingHttp` exposes GET `/api/v1/ops/sites/{siteId}/sorting`, GET detail/history, POST `/sorting-decisions` and GET `/commands/{key}`. POST requires the original UUID `Idempotency-Key` and `If-Match: "iN"` (`i0` for the initial decision), with a closed body containing parcelId, handlingVersion, five route references and nullable reason; re-sort requires a reason. Errors follow400/401/403/404/409/412/428/503. Actor/session/security version/current physical transaction and immutable source facts are server-owned.
+**Published implementation binding (PR102/PR103, actual develop e0fc8fb):** Operations `/ops/sorting` uses `StationSorting.tsx`, `station-sorting.ts` and the existing native `operations-client.ts`/shell. `StationSortingHttp` exposes GET `/api/v1/ops/sites/{siteId}/sorting`, GET detail/history, POST `/sorting-decisions` and GET `/commands/{key}`. POST requires the original UUID `Idempotency-Key` and `If-Match: "iN"` (`i0` for the initial decision), with a closed body containing parcelId, handlingVersion, five route references and nullable reason; re-sort requires a reason. Errors follow400/401/403/404/409/412/428/503. Actor/session/security version/current physical transaction and immutable source facts are server-owned.
 
 `StationSortingWorkflow` coordinates only public `StationInventory`, `StationParcelReads`, `StationParcelRoutingReads`, `OperationsCoverageReads`, `StationNetworkRoutes` and `StationSorting` ports inside the issued OPS transaction. Owner-local Orders/Pricing bean wiring is Nam's original21cce53, normal-merged into PR102. `JdbcStationSorting` invokes only the two narrow owner functions published in the [V59 contract](../../../contracts/station-inventory/sorting-manifest-dependency.md#ops-05-concrete-persistence-contract--v59); five new Dispatch tables stay private and Sorting never changes custody/Booking/Tracking/payment. Default activation remains off.
 
-**Existing evidence / remaining gap:** Java21 compile and frontend typecheck/lint PASS. Disposable PostgreSQL18 fresh/V58 upgrade, old checksum/ACL/role/membership preservation, private-table denials and exact two-function runtime EXECUTE case PASS; this is not genuine cohort/browser acceptance. Exact26b344b scoped10PASS covers seven closed HTTP cases, genuine upstream browser Booking/Intake with native IAM/issued OPS owner-port command/re-sort/history/replay/concurrency/audit rollback/revoked and real late-expiring write grants, plus two populated migration regressions. This scoped claim-verifier test does not replace actual original Personal/Business Sorting UI/HTTPS/PG; those, full required CI, legal merge and postmerge remain mandatory. Re-sort of an allocated/sealed parcel must also be proved with the real OPS-06 producer; no task DONE or M2 PASS is claimed.
+**Historical focused evidence / pre-native gap:** Java21 compile and frontend typecheck/lint PASS. Disposable PostgreSQL18 fresh/V58 upgrade, old checksum/ACL/role/membership preservation, private-table denials and exact two-function runtime EXECUTE case PASS; this is not genuine cohort/browser acceptance. Exact26b344b scoped10PASS covers seven closed HTTP cases, genuine upstream browser Booking/Intake with native IAM/issued OPS owner-port command/re-sort/history/replay/concurrency/audit rollback/revoked and real late-expiring write grants, plus two populated migration regressions. This scoped claim-verifier test does not replace actual original Personal/Business Sorting UI/HTTPS/PG; those, full required CI, legal merge and postmerge remain mandatory. Re-sort of an allocated/sealed parcel must also be proved with the real OPS-06 producer; no task DONE or M2 PASS is claimed.
 
-Assessment03/12: actual developc84; `feature/ops-05` consumes Inventory97ea843 and
+Historical assessment03/12: actual developc84; `feature/ops-05` consumes Inventory97ea843 and
 Nam's original routing/Pricing commits through a normal merge. The approved
 Station subset now has the minimal current
 [Network route port](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/StationNetworkRoutes.java),
@@ -140,6 +140,19 @@ records the missing current coverage bridge, new-object runtime-ACL conflict
 sent to Nam, and remaining persistence/history/permissions/replay/race/UI/PG/
 Compose/CI/legal merge/postmerge criteria. No upstream recreation is needed.
 
+
+**Actual-develop verification —03/12:** normal PR103 merge `e0fc8fb` also
+merges PR102, with original producer/Nam ancestry retained. Qualified805 full CI
+PASS: Architecture24, H2 938+17declared skips, PG1586+5declared skips,
+guard/Portable57; every1581 producer case remains. Original5743 native96,
+presentation69 and genuine Draft-removal116 checks, [Nam original Personal and
+Business15-group acceptance](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7380545463), and [actual-e0fc postmerge75 checks](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7381530328)
+prove the real workflow and privacy/permission boundaries. READ ONLY PG preserves
+all145 old business plus9 M2 tables after postmerge smoke, all205 across refresh;
+same8volumes/57migrations/no rerun, all temporary scopes revoked/0OPS sessions
+or refresh, original Staff ACTIVE. V59/V60 are applied and immutable. This
+supersedes the historical gaps above; canonical progress remains only in
+[Task Directory](../README.md#ops-05). Full Spec012/M3/Production is not inferred.
 
 ## 8. Implementation plan & Docker Compose
 
@@ -173,16 +186,16 @@ Các dòng N là điểm kiểm tra hành vi, cần triển khai test riêng the
 
 Áp dụng checklist chung [WORKFLOW](../WORKFLOW.md#definition-of-done), cộng điều kiện riêng:
 
-- [ ] Kiện sai site hoặc route bị từ chối.
-- [ ] Re-sort lưu lịch sử.
-- [ ] Không tự chuyển custody chỉ vì sort.
-- [ ] Decision đúng parcel/route version, holder giữ nguyên, chỉ eligible decision dùng cho Manifest.
-- [ ] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
-- [ ] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#ops-05).
+- [x] Kiện sai site hoặc route bị từ chối.
+- [x] Re-sort lưu lịch sử.
+- [x] Không tự chuyển custody chỉ vì sort.
+- [x] Decision đúng parcel/route version, holder giữ nguyên, chỉ eligible decision dùng cho Manifest.
+- [x] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
+- [x] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#ops-05).
 
 ## 11. Evidence — một record trong PR
 
-Ghi revision, URL/menu/role (không credential), Compose readiness, screenshot/recording nếu có UI, case ID + actual result, API status/request ID, PostgreSQL SELECT/result đã che PII, automated test/CI link và integrated smoke. Mặc định **chưa thực hiện**. Không thêm status register riêng.
+Ghi revision, URL/menu/role (không credential), Compose readiness, screenshot/recording nếu có UI, case ID + actual result, API status/request ID, PostgreSQL SELECT/result đã che PII, automated test/CI link và integrated smoke. Actual record: [postmerge e0fc](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7381530328). Không thêm status register riêng.
 
 ## 12. Common gotchas
 

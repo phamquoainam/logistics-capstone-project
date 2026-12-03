@@ -1,9 +1,42 @@
 # M2 Sorting and Manifest — accepted LOCAL/TEST dependency contract
 
-ACCEPTED bounded policy, implementation not yet verified. Authority:
+ACCEPTED bounded policy and published LOCAL/TEST implementation. Original authority:
 [NAM-M2-STATION-OPS-LOCAL-20261203](https://github.com/phamquoainam/logistics-capstone-project/pull/95#issuecomment-7364956843),
 repository Owner Nam,03/12, baseline develop208. The decision explicitly approves
 both this scope and [Inventory-first](README.md); it does not imply runtime PASS.
+
+<a id="ops-05-06-actual-develop-e0fc8fb"></a>
+## Published runtime binding —03/12/2026
+
+Normal [PR103](https://github.com/phamquoainam/logistics-capstone-project/pull/103)
+integration `e0fc8fb4080c88f1bd256b097fb7a15d79888597` also actually merges PR102,
+preserving original Nam21/dd24/2c and producer8b ancestry. Both original retained
+LOCAL/TEST targets now have57 successful migrations through V60; all55 prior
+checksums remain unchanged. **V59 and V60 are applied/frozen; every correction
+must be a new forward migration, never an edit/repair/reset of this history.**
+
+- V59 SHA256: `1d471b2e6e84d9065080ac8814026749a5efbbe3a94da735604495e28e1a9244`.
+- V60 SHA256: `3faec78c8e556c5e493f5c42a51e00b2bc13b944b31265ab6854682547fe3ef3`.
+
+The concrete V59/V60 signatures/closed schemas below are published and exercised.
+Runtime ACL delta is exactly the four specified Dispatch EXECUTEs, with no new
+private-table privilege/login/membership/privileged flag; existing NOLOGIN owners,
+old function security metadata and PUBLIC denials are preserved. All activation
+defaults and matching LOCAL/TEST/SANDBOX gates remain unchanged.
+
+[Final805 full CI](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/47115314384) is qualified at Architecture24/H2 938+17declared skips/
+PG1586+5declared skips/guard/Portable57; all1581 producer cases retained.
+[Actual-e0fc native UI/API/PG](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7381530328) PASS75, preserving all154 old+M2 business
+table hashes after readonly/denied-write smoke and all205 tables across refresh.
+Three finite read grants are revoked/6IAM receipts+audits/0live OPS sessions or
+refresh; same8volumes and no migration rerun. [Original19443 Personal/Business
+consumer](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7380545463) independently PASS15 groups and final PG on the original four
+Parcels; no actor/Booking/Intake recreation or invented custody/Tracking/payment.
+These are source/runtime receipts, not permission expansion or full Spec012/M3
+acceptance. Canonical Task/E2E progress is only in [Task Directory](../../docs/tasks/README.md#m2).
+
+The dated pre-implementation/scoped assessments below are retained for traceability;
+their missing/unreleased/pending observations are superseded by this publication.
 
 ## Source binding and authority gap
 
@@ -82,8 +115,8 @@ Unavailable/contradictory source fails closed, without creating a decision.
 
 ## Proposed operation semantics
 
-All paths are under `/api/v1/ops/sites/{siteId}`; these are proposed wires, not
-existing endpoints. Closed inputs, trusted browser Origin/CSRF and current scope
+Historical logical wires are under `/api/v1/ops/sites/{siteId}`; the concrete
+published V59/V60 bindings below govern the implemented endpoints. Closed inputs, trusted browser Origin/CSRF and current scope
 apply. Commands use an original Idempotency-Key; updates use current If-Match.
 
 | Operation | Proposed wire and result |
@@ -269,10 +302,10 @@ OPS-05/OPS-06 DONE or full Spec012 acceptance.
 
 ## OPS-05 concrete persistence contract — V59
 
-Technical publication under Owner7371471168; source/SQL is under implementation,
-not activated or accepted. Base develop9f17185 includes OPS-04 DONE and PR100.
-V58 is frozen. Hoang reserves forward V59 for Sorting and V60 for Manifest;
-coordinate collisions before applying either. No old migration is edited.
+Technical publication under Owner7371471168, normal-integrated at e0fc8fb and
+applied to the original LOCAL/TEST targets. V58/V59/V60 are frozen; V59 owns
+Sorting and V60 owns Manifest. Future corrections are forward-only; no applied
+migration or unrelated ACL is edited.
 
 The existing canonical NOLOGIN schema owner creates five private Dispatch tables:
 `station_sort_decision` (append-only history, unique parcel/version),
@@ -355,9 +388,9 @@ original-cohort native Sorting/Manifest UI/HTTPS acceptance or a deployment.
 
 ## OPS-06 concrete persistence contract — V60
 
-Technical publication under Owner7371471168; this section is a source design,
-not an applied migration, runtime receipt or completed Manifest feature. V60 is
-reserved after V59. Keep the same canonical NOLOGIN Dispatch owner, existing
+Technical publication under Owner7371471168, applied as frozen V60 and
+normal-integrated at e0fc8fb; the runtime receipts above qualify its execution.
+Keep the same canonical NOLOGIN Dispatch owner, existing
 runtime identity, trusted `pg_catalog` search path and schema-qualified SQL.
 No new runtime relation privilege, role, login, membership or old-function ACL.
 
