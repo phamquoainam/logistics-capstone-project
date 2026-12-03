@@ -3968,3 +3968,35 @@ and PG inventories with missing/renamed/failure/error/skip rejection. Source rem
 unwired with no endpoint, grant, migration, custody/Tracking/payment side effect.
 Required integrated CI, genuine Hoang OPS UI/API/PG acceptance and postmerge gates
 remain outstanding; preparation is not OPS-05/06 or M2 DONE. [Contract](../../contracts/station-inventory/README.md#additive-booked-routing-facts-for-ops-0506).
+
+
+03/12 bounded Station M2 amendment: actual Owner decision
+[NAM-M2-STATION-OPS-LOCAL-20261203](https://github.com/phamquoainam/logistics-capstone-project/pull/95#issuecomment-7364956843)
+supersedes the preceding PROPOSED status only for the accepted exact-Station
+Inventory/Sorting/Manifest scope. OPS-04 current implementation binds
+`StationInventory`/`JdbcStationInventory` → issued current OPS physical resource →
+`StationInventoryQueries` → original `StationParcelReads`/canonical labels;
+GET list/detail `/api/v1/ops/sites/{siteId}/inventory` and UI `/ops/inventory`.
+V58 preserves prior migrations, data and function ACLs; explicit Workforce M2
+permissions use existing active Station capability with no implicit Staff grant.
+HTTP closed query/body/projection failures, current grant/resource lifetime,
+revoke/expiry and V57 upgrade/ACL cases are bound in `StationInventoryHttpTests`,
+`StationInventoryScopePostgresCases` and the owning `IdentityGrantApplicationTests`.
+Frontend typecheck/lint, Orders6/HTTP5/Architecture11, PG scope/V57-upgrade/resource3
+and Finance/Courier/Workforce/cold-start4 PASS. Runtime ada0135/HTTPS5743/PG18.6:
+original M1 two-parcel Personal cohort inside six current held parcels, genuine
+SYSTEM invitation/SMTP/browser activation for a distinct viewer, future403/
+current200/expired403 on the same session, exact barcode/detail/keyset,196-table
+unchanged GET snapshot, full desktop/mobile/reload/offline/revoke/private clearing
+and mobile navigation PASS. Temporary viewer DISABLED; PG3 grants REVOKED/v2,
+6 assignment receipts/8 commands+8 audits/0 scope/session/refresh. Original Staff
+ACTIVE,145 cargo/business tables unchanged, V58/54 prior checksums/ACLs/8 volumes
+preserved. Masked screenshots visually inspected. Earlier driver failures retained;
+final cross-actor browser run passed fully. Full153 report guards PASS on c046;
+Backend/CI trees unchanged at ada. Inventory-specific PG recheck1 PASS after
+adding a foreign-thread denial, lease expiry at physical beforeCommit and a real
+overlapping revoke/read: pg_locks confirms the revoke waits on the existing
+Identity lock until the issued Inventory read commits; the old session then fails.
+Required feature CI/legal merge/
+postmerge and Nam's original Business cohort integration remain outstanding;
+no OPS-04 or full M2 DONE. [Detailed binding](../../contracts/station-inventory/README.md#inventory-implementation-binding-and-scoped-runtime-evidence).

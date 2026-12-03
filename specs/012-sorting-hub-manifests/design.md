@@ -2,6 +2,16 @@
 
 DESIGN_CANDIDATE / runtime NOT_IMPLEMENTED. [Spec](spec.md), [tasks](tasks.md).
 
+Bounded03/12 amendment: the [Station M2 decision](spec.md#bounded-station-m2-decision-03122026)
+supersedes the permission decision gap only for exact Station Inventory, Sorting,
+Manifest read/Draft/Seal in LOCAL/TEST. Use the accepted public contracts and
+current issued OPS physical transaction. New Staff permissions bind to an active
+STATION's existing physical STATION_INTAKE capability; that capability grants no
+Staff permission. Existing SYSTEM Workforce command, finite scope, version bump,
+session revocation, receipt/audit and database ownership remain unchanged.
+No Hub/bag/variance/Transfer permission is introduced; runtime acceptance is still
+outstanding and the rest of this full-spec candidate is not promoted.
+
 ## Construction
 
 BE: Scan provenance/bag relation/manifest version/variance approval.

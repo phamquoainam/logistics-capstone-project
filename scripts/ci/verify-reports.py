@@ -940,6 +940,21 @@ STATION_ROUTING_UNIT_REQUIRED = {
 REQUIRED.update(STATION_ROUTING_UNIT_REQUIRED)
 
 
+STATION_INVENTORY_HTTP = BASE + 'workflow.internal.web.StationInventoryHttpTests'
+REQUIRED[STATION_INVENTORY_HTTP] = [
+    'unknownDuplicateAndUnsupportedQueriesNeverReachOwner',
+    'closedPaginationAndBarcodeValidation',
+    'bodyAndDetailQueryRejected',
+    'ownerReceivesExactValidatedQueryAndDefault',
+    'unavailableOwnerIsNeverEmptySuccessAndForeignDetailIsNotDisclosed',
+]
+STATION_INVENTORY_PG_REQUIRED = [
+    'stationInventoryExplicitFiniteScopePhysicalLifetimeAndRevoke',
+    'stationInventoryV57UpgradePreservesAclAndHistory',
+]
+REQUIRED[IDENTITY_GRANTS] = STATION_INVENTORY_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
+
+
 def expected_suites(mode):
     return {k: v for k, v in REQUIRED.items()
             if (k in FOUNDATION_ONLY if mode == 'foundation' else mode != 'architecture' or '.architecture.' in k)

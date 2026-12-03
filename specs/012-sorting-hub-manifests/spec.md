@@ -2,6 +2,29 @@
 
 Alias lịch sử logical `L012`. CANONICAL_TARGET / NOT_STARTED / BLOCKED_FOR_IMPLEMENTATION. Owner accountable: `dispatch`; từng BC giữ DML owner riêng.
 
+## Bounded Station M2 decision —03/12/2026
+
+[NAM-M2-STATION-OPS-LOCAL-20261203](https://github.com/phamquoainam/logistics-capstone-project/pull/95#issuecomment-7364956843)
+accepts only LOCAL/TEST exact-Station Inventory/Sorting/Manifest under
+[ADR0019 amendment](../../docs/architecture/decisions/ADR-0019-dedicated-operations-staff-foundation.md#bounded-localtest-m2-amendment-03122026).
+SITE_READ plus STATION_INVENTORY_READ is required for Inventory across accepting
+Staff. STATION_SORT_WRITE, STATION_MANIFEST_READ, STATION_MANIFEST_WRITE and
+STATION_MANIFEST_SEAL remain separate explicit current finite grants; no implicit
+inclusion. Multiple functions on one Staff are permitted subject to canonical SoD.
+This supersedes DECISION_REQUIRED only for those bounded Station actions; Hub,
+bag/capacity/variance, Transfer and all unrelated capabilities below retain their
+existing requirements and unresolved decisions. Full Spec012 is not accepted by
+this amendment and implementation/runtime are not DONE.
+
+The accepted [Inventory wire](../../contracts/station-inventory/README.md) and
+[Sorting/Manifest semantics](../../contracts/station-inventory/sorting-manifest-dependency.md)
+bind current custody, valid versioned routes, exact-set allocation and immutable
+Seal. They never move custody or emit transit/tracking/payment facts. Reuse the
+existing owners and grant/session engines; forward migrations only, no new DB
+login/membership/runtime privileges or Production authority. Genuine original
+M1 Personal/Business → Inventory → Sorting → Draft → Seal, negatives/races/audit,
+PG/browser/CI/legal merge/postmerge remain mandatory acceptance.
+
 ## Outcome và boundary
 
 Sorting và Hub manifests. Scan provenance/bag relation/manifest version/variance approval.

@@ -9,5 +9,9 @@ public interface OperationalStaffAdmission {
     record Context(UUID requestId, UUID sessionId, Subject actor) {}
     <T> T execute(String encodedAccess, UUID requestId, Function<Context,T> work);
     default void requireCurrent(Context context) { throw new IllegalStateException("OPS_CONTEXT_REQUIRED"); }
+    /** Verify the issued context against the caller's actual Spring transaction resource. */
+    default void requireCurrent(Context context, Object physicalTransactionResource) {
+        throw new IllegalStateException("OPS_PHYSICAL_TRANSACTION_REQUIRED");
+    }
     default void meaningfulAction(Context context) { requireCurrent(context); }
 }

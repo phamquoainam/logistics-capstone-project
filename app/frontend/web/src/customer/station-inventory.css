@@ -1,0 +1,12 @@
+.si-page { max-width: 100%; }
+.si-page fieldset { display: grid; grid-template-columns: minmax(0, 1fr); gap: .65rem; border: 0; padding: 0; }
+.si-results, .si-pager { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 1rem 0; }
+.si-table { overflow-x: auto; }
+.si-table table { width: 100%; border-collapse: collapse; text-align: left; }
+.si-table th, .si-table td { padding: .85rem .65rem; border-bottom: 1px solid var(--cp-border, #dce2e9); vertical-align: top; }
+.si-page code { overflow-wrap: anywhere; }
+.si-detail { border-top: 1px solid var(--cp-border, #dce2e9); margin-top: 1rem; padding-top: 1rem; }
+.si-detail dt { font-weight: 600; margin-top: .75rem; }
+.si-detail dd { margin: .25rem 0; }
+@media (min-width: 50rem) { .si-page form { max-width: 40rem; } }
+@media (max-width: 35rem) { .si-pager { flex-wrap: wrap; } .si-table th, .si-table td { min-width: 8rem; } }

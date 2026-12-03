@@ -3,6 +3,7 @@ import { customerClient, CustomerApiError } from './client';
 import type { StationScan, CarrierStationView } from './client';
 import type { StationOperationsClient } from './StationOperations';
 import { parseIntakeHistory } from './station-history';
+import { parseInventoryItem, parseInventoryPage } from './station-inventory';
 
 const session = createStaffClient({ fetch: (...args) => fetch(...args), now: () => Date.now(), lock: work => navigator.locks ? navigator.locks.request('argopost.ops.session', work) : Promise.reject(new CustomerApiError('UNSUPPORTED_BROWSER')) }, 'OPERATIONS');
 const sites = new Map<string, string>();
@@ -38,4 +39,14 @@ const station: StationOperationsClient = {
   logout: async () => { try { await session.logout(); } finally { sites.clear(); } },
 };
 session.subscribe(() => { if (session.getSnapshot().status !== 'authenticated') sites.clear(); });
-export const operationsClient = { ...station, initialize: session.initialize, subscribe: session.subscribe, getSnapshot: session.getSnapshot, login: session.login, accept: session.accept };
+export const operationsClient = {
+  listInventory: (code: string, barcode?: string, after?: string, limit = 25) => {
+    const siteId = sites.get(code);
+    if (!siteId || barcode !== undefined && !/^AP-P-[a-f0-9]{32}$/.test(barcode) || after !== undefined && !uuid(after) || !Number.isInteger(limit) || limit < 1 || limit > 100) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const query = new URLSearchParams({ limit: String(limit) }); if (barcode) query.set('barcode', barcode); if (after) query.set('after', after);
+    return session.operationsRequest(path(code, '/inventory?' + query.toString()), value => parseInventoryPage(value, siteId, code, limit, after, barcode));
+  },
+  readInventory: (code: string, parcelId: string) => {
+    const siteId = sites.get(code); if (!siteId || !uuid(parcelId)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.operationsRequest(path(code, '/inventory/' + parcelId), value => parseInventoryItem(value, siteId, code, parcelId));
+  }, ...station, initialize: session.initialize, subscribe: session.subscribe, getSnapshot: session.getSnapshot, login: session.login, accept: session.accept };
