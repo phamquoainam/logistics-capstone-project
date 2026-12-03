@@ -939,6 +939,19 @@ STATION_ROUTING_UNIT_REQUIRED = {
 }
 REQUIRED.update(STATION_ROUTING_UNIT_REQUIRED)
 
+OPERATIONS_COVERAGE_TEST = BASE + 'merchant.internal.infrastructure.OperationsCoverageReadsTests'
+OPERATIONS_COVERAGE_REQUIRED = [
+    'currentPhysicalReadCommittedReturnsEightMinimalFieldsWithoutWrites',
+    'notCoveredAndUnavailableConfigurationRemainDifferentCurrentOutcomes',
+    'noTransactionDisabledAndProductionCannotRead',
+    'readOnlyRepeatableReadAndForgedIsolationMetadataAreRejected',
+    'authorityFailureBeforeOrAfterOwnerQueryNeverReturnsProjection',
+    'malformedPrivateContradictoryAndDuplicateSourceFailsClosed',
+    'invalidInputAndMissingOwnerFunctionFailWithoutInventingAvailability',
+    'existingPublicReaderStillRequiresReadOnlyRepeatableRead',
+]
+REQUIRED[OPERATIONS_COVERAGE_TEST] = OPERATIONS_COVERAGE_REQUIRED
+
 
 STATION_INVENTORY_HTTP = BASE + 'workflow.internal.web.StationInventoryHttpTests'
 REQUIRED[STATION_INVENTORY_HTTP] = [
