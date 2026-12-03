@@ -126,6 +126,16 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 
 **Existing source / remaining gap:** Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance.
 
+Assessment03/12: actual developc84; `feature/ops-05` consumes Inventory97ea843 and
+Nam's original routing/Pricing commits through a normal merge. The approved
+Station subset now has the minimal current
+[Network route port](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/StationNetworkRoutes.java),
+an owning read-only adapter and6 scoped SQL tests. It is not wired to API/UI and
+does not create Sorting decisions. [Exact source/authority/dependency binding](../../../contracts/station-inventory/sorting-manifest-dependency.md#ops-05-implementation-assessment-03122026)
+records the missing current coverage bridge, new-object runtime-ACL conflict
+sent to Nam, and remaining persistence/history/permissions/replay/race/UI/PG/
+Compose/CI/legal merge/postmerge criteria. No upstream recreation is needed.
+
 
 ## 8. Implementation plan & Docker Compose
 

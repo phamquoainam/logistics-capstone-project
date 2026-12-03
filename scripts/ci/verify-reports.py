@@ -938,6 +938,15 @@ STATION_ROUTING_UNIT_REQUIRED = {
     ],
 }
 REQUIRED.update(STATION_ROUTING_UNIT_REQUIRED)
+STATION_NETWORK_ROUTES = BASE + 'dispatch.internal.infrastructure.StationNetworkRoutesTests'
+REQUIRED[STATION_NETWORK_ROUTES] = [
+    'currentExactDirectRouteReturnsOnlyVersionedNetworkFactsWithoutWrites',
+    'newerFutureVersionDoesNotShadowCurrentButEffectiveOrExpiredSuccessorDoes',
+    'foreignRouteServiceDatasetDestinationAndDropOffFailClosed',
+    'currentEnvironmentCapabilitiesAndExactExpiryAreRequiredOnBothSites',
+    'realPhysicalResourceAndCurrentHeldAccessAreRecheckedAroundRead',
+    'candidateCannotReadAnotherHeldOriginOrAcceptMalformedVersion',
+]
 
 
 STATION_INVENTORY_HTTP = BASE + 'workflow.internal.web.StationInventoryHttpTests'

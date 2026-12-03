@@ -56,6 +56,7 @@ final class NetworkRegistryPostgresCases {
                 UUID linkKey=UUID.randomUUID();var activeLink=new CarrierNetworkCommands.LinkInput(created.targetId(),hub.targetId(),"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",start.plusSeconds(120),null);
                 var linked=authority.executeNetwork(request,c->registry.createLink(c,linkKey,activeLink,"Owned directed Station to Hub"));assertFalse(linked.replayed());
                 assertTrue(authority.executeNetwork(request,c->registry.createLink(c,linkKey,activeLink,"Owned directed Station to Hub")).replayed());
+                stationNetworkProjection(source,created.targetId(),hub.targetId(),linked.targetId(),start.plusSeconds(180));
                 var reverse=new CarrierNetworkCommands.LinkInput(hub.targetId(),created.targetId(),"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-B1","SIM-DROP-B1",start.plusSeconds(150),null);
                 assertEquals(1,authority.executeNetwork(request,c->registry.createLink(c,UUID.randomUUID(),reverse,"Owned mapped Hub origin")).committedVersion());
                 assertEquals(CarrierNetworkCommands.Code.STATE_CONFLICT,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.reviseLink(c,UUID.randomUUID(),linked.targetId(),1,reverse,"Cannot change link identity"))).code());
@@ -144,6 +145,26 @@ final class NetworkRegistryPostgresCases {
                 java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")).resolve("network-open-work-safe.txt"),"PASS genuine Customer Booking/Operations SMTP/intake; two custody Parcels; site/capability/link changes denied; original receipts and immutable snapshots preserved; UNPAID unchanged\n");
             }
         }
+    }
+    /** SQL/ACL component test on genuine registry outputs. The held pair/clock are scoped
+     * fixtures here; this does not claim issued OPS/Inventory or Sorting runtime acceptance. */
+    private static void stationNetworkProjection(javax.sql.DataSource source,UUID origin,UUID destination,UUID link,Instant at){
+        var jdbc=new JdbcTemplate(source);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(source));
+        UUID parcel=UUID.randomUUID(),shipment=UUID.randomUUID();
+        var routes=new com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationNetworkRoutes(source,Clock.fixed(at,ZoneOffset.UTC),true,"TEST");
+        var candidate=new com.elogistic.backend.dispatch.api.StationNetworkRoutes.Candidate(parcel,shipment,origin,destination,link,1,"ARGO-SIM-COVERAGE-1","ROAD_STANDARD","SIM-A1","SIM-B1","SIM-DROP-A1");
+        var access=new com.elogistic.backend.dispatch.api.StationNetworkRoutes.Access(){
+            public void requireCurrent(Object resource){assertInstanceOf(org.springframework.jdbc.datasource.ConnectionHolder.class,resource);assertSame(org.springframework.transaction.support.TransactionSynchronizationManager.getResource(source),resource);}
+            public void requireHeld(UUID p,UUID s,UUID site){assertEquals(parcel,p);assertEquals(shipment,s);assertEquals(origin,site);}
+        };
+        String before=jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM dispatch.carrier_site_link t",String.class);
+        var result=tx.execute(status->{jdbc.execute("SELECT pg_advisory_xact_lock(730021,1)");return routes.validate(access,candidate);});
+        assertNotNull(result);assertEquals(3,result.originSiteVersion());assertEquals(1,result.destinationSiteVersion());assertEquals(1,result.linkVersion());
+        var stale=new com.elogistic.backend.dispatch.api.StationNetworkRoutes.Candidate(parcel,shipment,origin,destination,link,2,"ARGO-SIM-COVERAGE-1","ROAD_STANDARD","SIM-A1","SIM-B1","SIM-DROP-A1");
+        assertEquals(com.elogistic.backend.dispatch.api.StationNetworkRoutes.Code.ROUTE_STALE,
+            assertThrows(com.elogistic.backend.dispatch.api.StationNetworkRoutes.Failure.class,()->tx.execute(status->{jdbc.execute("SELECT pg_advisory_xact_lock(730021,1)");return routes.validate(access,stale);})).code());
+        assertEquals(before,jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM dispatch.carrier_site_link t",String.class));
     }
     private static CarrierNetworkCommands.SiteConfiguration site(String name,String area,String state,Instant starts,boolean intake){return new CarrierNetworkCommands.SiteConfiguration(name,"Owned synthetic location",area,null,null,"Asia/Ho_Chi_Minh",Map.of("MON",List.of("08:00-17:00")),intake?List.of("SITE_READ","STATION_INTAKE"):List.of("SITE_READ"),state,starts,null);}
 }

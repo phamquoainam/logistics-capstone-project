@@ -3999,3 +3999,24 @@ and PG inventories with missing/renamed/failure/error/skip rejection. Source rem
 unwired with no endpoint, grant, migration, custody/Tracking/payment side effect.
 Required integrated CI, genuine Hoang OPS UI/API/PG acceptance and postmerge gates
 remain outstanding; preparation is not OPS-05/06 or M2 DONE. [Contract](../../contracts/station-inventory/README.md#additive-booked-routing-facts-for-ops-0506).
+
+OPS-05 bounded Station current-route preparation03/12: Dispatch's new
+StationNetworkRoutes port/adapter uses existing registry SELECT only and the
+genuine held OPS callback contract; exact direct link, current-effective
+site/link versions, environment, capability, service/dataset/areas/drop-off and
+expiry are checked without mutation or PII. Scoped SQL6 + original Orders4 +
+Pricing3 + Architecture11 =24 PASS with unchanged source fingerprint. No runtime
+Bean/API/UI or Sorting persistence is claimed. The explicit new-object ACL
+conflict and current coverage transaction bridge remain documented in the
+[implementation assessment](../../contracts/station-inventory/sorting-manifest-dependency.md#ops-05-implementation-assessment-03122026);
+Nam clarification7368187164 pending, V58 immutable. Required full catalogs retain
+all previous methods/skips and add the six cases; no OPS-05/M2 DONE.
+The existing mandatory PG18 NetworkRegistry method additionally PASS with the
+new projection on actual producer-created site/link rows under existing runtime
+SELECT ACLs, current-version/stale denial and unchanged link fingerprint. Its
+scoped held-pair/clock fixture is not issued OPS acceptance. Existing genuine
+HTTPS Booking/SMTP Ops intake/open-work regression also PASS in that same case;
+initial missing-bundle failure retained, matching-source artifacts restored, no
+source workaround. Five affected report guard methods PASS. Metadata48parents/
+39increments/73anchors/530local targets validated, no broken local target, no
+Nam/Triet status change or new Sorting migration/ACL.

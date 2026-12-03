@@ -91,6 +91,66 @@ its own accepted visibility contract before emission.
 
 ## Acceptance boundary
 
+### OPS-05 implementation assessment —03/12/2026
+
+`feature/ops-05` starts from actual developc84 and normal-merges Inventory97ea843,
+including Nam's original52f2332/2b1c035 routing producer commits. Existing custody,
+issued OPS admission, finite IAM and immutable booked service/route are reused.
+Only the missing current Network projection is implemented so far:
+[`StationNetworkRoutes`](../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/StationNetworkRoutes.java)
+and its owning
+[`JdbcStationNetworkRoutes`](../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcStationNetworkRoutes.java).
+The Candidate combines the held parcel/shipment/origin binding, immutable booked
+service/destination/drop-off, and the current Merchant coverage's exact
+origin/destination/link/version/dataset reference. The caller must derive those
+facts through genuine public owner ports, never from client claims. The Access
+bridge must recheck the synchronous Inventory view, same physical resource and
+exact held origin before/after the read; that view retains the existing Network
+writer lock. No Admin context is synthesized.
+
+The adapter checks only Dispatch registry facts: both current-effective active
+same-environment sites with SITE_READ capability, current exact direct link,
+service/dataset/areas/drop-off and version. It returns minimal site/link versions
+and effective dates. Latest expired/inactive revisions do not resurrect older
+rows; future revisions do not shadow the current version. Wrong/stale/unsupported
+references fail closed. It neither supplies coverage availability nor grants
+Sorting permission, produces a decision or interprets a registry link as a
+multi-hop plan. It is not yet wired to a Bean, HTTP operation or UI.
+
+Scoped SQL/producer/architecture batch24/24 PASS (new routes6, original Orders4,
+Pricing3, Architecture11), source fingerprint unchanged. This is fixture-based
+component evidence, not genuine PG/OPS/UI acceptance. Six new cases are included
+in both required H2 and PG catalogs; original methods/skips stay intact.
+Subsequent targeted PG18 NetworkRegistry case PASS with unchanged source:
+the route query runs as the existing runtime role over genuine Registry producer
+outputs, checks current origin3/destination1/link1, rejects stale link2 and leaves
+the link fingerprint unchanged. Its held-pair/access and effective-time inputs
+are explicit scoped fixtures; genuine issued OPS route composition is still
+missing. The same existing case also retains and passes real HTTPS Customer
+Booking/SMTP Ops activation/intake and Network open-work protection. Its first
+local run failed because the new worktree lacked the required frontend bundle;
+matching frontend tree20a575818a35593372934d5371914c81f0c6cb35 bundle/dependencies
+and the existing pinned browser cache were reused, without source changes, then
+the whole case passed. The failure is retained. Five affected report guard
+methods PASS; no required full CI is claimed for this component branch.
+
+Concrete DB dependency discovered: existing migrations define only explicit ACLs
+on named objects, with no default grants, and no Sorting/Manifest persistence.
+The accepted decision forbids new runtime privileges, so new private persistence
+cannot be activated under that literal restriction. [Clarification7368187164 to
+Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/96#issuecomment-7368187164)
+proposes only narrow existing-runtime EXECUTE on new owner-protected Station M2
+functions, without direct new-table runtime DML, new roles/login/membership,
+old-ACL changes or Production. No such ACL/migration has been implemented or
+approved by this note. V58 is frozen; V59 has been requested for coordination,
+not allocated/applied. Do not repurpose existing IAM/network/intake functions or
+evidence tables to bypass the boundary. Current coverage inside the issued
+READ_COMMITTED OPS transaction also needs an owner-port binding: the existing
+public availability reader deliberately requires a read-only REPEATABLE_READ
+transaction. Do not call it under a fake transaction marker or change isolation
+after admission. Decisions, receipts/history, UI and genuine integrated
+acceptance remain outstanding; continue independent read-side work meanwhile.
+
 Under the accepted bounded authority, implement owner ports and coordinated
 forward migrations after V57, preserving applied history and all original volumes.
 Required proof: current/revoked/cross-site scope, valid/re-sort/stale routes,

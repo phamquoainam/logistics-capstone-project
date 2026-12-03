@@ -284,8 +284,8 @@ class ReportGuardTests(unittest.TestCase):
         for name, methods in reports.S2_REQUIRED.items():
             self.assertEqual(len(methods), len(set(methods)), name)
         # Retain both the released baseline and the approved Admin 6-9 inventory.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 902, 17),
-                                      ('postgres', 1548, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 908, 17),
+                                      ('postgres', 1554, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2253,7 +2253,10 @@ class StationRoutingInventoryTests(unittest.TestCase):
     def test_routing_sources_and_both_database_inventories_match_exact_cases(self):
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
         self.assertEqual(7, sum(map(len, reports.STATION_ROUTING_UNIT_REQUIRED.values())))
-        for name, methods in reports.STATION_ROUTING_UNIT_REQUIRED.items():
+        self.assertEqual(6, len(reports.REQUIRED[reports.STATION_NETWORK_ROUTES]))
+        suites = {**reports.STATION_ROUTING_UNIT_REQUIRED,
+                  reports.STATION_NETWORK_ROUTES: reports.REQUIRED[reports.STATION_NETWORK_ROUTES]}
+        for name, methods in suites.items():
             source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
             self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
             self.assertNotIn('@Disabled', source)
@@ -2263,7 +2266,9 @@ class StationRoutingInventoryTests(unittest.TestCase):
                 self.assertNotIn(name, reports.expected_suites(mode))
 
     def test_routing_cases_cannot_be_missing_renamed_failed_errored_or_skipped(self):
-        for name, methods in reports.STATION_ROUTING_UNIT_REQUIRED.items():
+        suites = {**reports.STATION_ROUTING_UNIT_REQUIRED,
+                  reports.STATION_NETWORK_ROUTES: reports.REQUIRED[reports.STATION_NETWORK_ROUTES]}
+        for name, methods in suites.items():
             for mode in ('h2', 'postgres'):
                 for method in methods:
                     for state in ('passed', 'missing', 'renamed', 'failure', 'error', 'skipped'):
