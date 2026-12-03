@@ -3953,6 +3953,21 @@ permissions use existing active Station capability with no implicit Staff grant.
 HTTP closed query/body/projection failures, current grant/resource lifetime,
 revoke/expiry and V57 upgrade/ACL cases are bound in `StationInventoryHttpTests`,
 `StationInventoryScopePostgresCases` and the owning `IdentityGrantApplicationTests`.
-Frontend typecheck/lint and initial Orders6/HTTP5/Architecture11 PASS; PG/V58
-verification is in progress. Full genuine original cohort/UI/API/PG acceptance,
-required CI/legal merge/postmerge remain outstanding; no OPS-04 or M2 DONE.
+Frontend typecheck/lint, Orders6/HTTP5/Architecture11, PG scope/V57-upgrade/resource3
+and Finance/Courier/Workforce/cold-start4 PASS. Runtime ada0135/HTTPS5743/PG18.6:
+original M1 two-parcel Personal cohort inside six current held parcels, genuine
+SYSTEM invitation/SMTP/browser activation for a distinct viewer, future403/
+current200/expired403 on the same session, exact barcode/detail/keyset,196-table
+unchanged GET snapshot, full desktop/mobile/reload/offline/revoke/private clearing
+and mobile navigation PASS. Temporary viewer DISABLED; PG3 grants REVOKED/v2,
+6 assignment receipts/8 commands+8 audits/0 scope/session/refresh. Original Staff
+ACTIVE,145 cargo/business tables unchanged, V58/54 prior checksums/ACLs/8 volumes
+preserved. Masked screenshots visually inspected. Earlier driver failures retained;
+final cross-actor browser run passed fully. Full153 report guards PASS on c046;
+Backend/CI trees unchanged at ada. Inventory-specific PG recheck1 PASS after
+adding a foreign-thread denial, lease expiry at physical beforeCommit and a real
+overlapping revoke/read: pg_locks confirms the revoke waits on the existing
+Identity lock until the issued Inventory read commits; the old session then fails.
+Required feature CI/legal merge/
+postmerge and Nam's original Business cohort integration remain outstanding;
+no OPS-04 or full M2 DONE. [Detailed binding](../../contracts/station-inventory/README.md#inventory-implementation-binding-and-scoped-runtime-evidence).

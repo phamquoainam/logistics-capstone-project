@@ -1,6 +1,7 @@
 # OPS-04 Inventory-first v1 — accepted LOCAL/TEST amendment
 
-Status: ACCEPTED bounded policy; implementation IN_PROGRESS, runtime not verified.
+Status: ACCEPTED bounded policy; implemented with scoped LOCAL/TEST runtime PASS.
+Required feature CI, normal integration and postmerge verification are pending.
 Decision: [NAM-M2-STATION-OPS-LOCAL-20261203](https://github.com/phamquoainam/logistics-capstone-project/pull/95#issuecomment-7364956843),
 recorded by repository Owner Nam on03/12 against develop
 `208a4596270ec97274d9e468ab942af0465d1be7`.
@@ -123,7 +124,7 @@ the isolated adapter tests alone still do not prove genuine M2 runtime acceptanc
 Focused adapter6/6 and Architecture11/11 PASS on the preparation branch; required
 feature CI and normal integration remain separate publication gates.
 
-## Inventory implementation binding — not runtime acceptance
+## Inventory implementation binding and scoped runtime evidence
 
 `StationInventory.read` issues a synchronous Dispatch-owned `View` only after the
 current OPS principal proves the same actual ConnectionHolder and both exact-site
@@ -146,8 +147,47 @@ state only, strict minimal response parsers, server search/paging and read detai
 Canonical labels are `AP-P-` plus32 lowercase hexadecimal digits; the optional
 barcode must have that shape (400 otherwise). Feature flag
 `shipping.pilot.station-inventory-enabled` defaults false and requires existing
-LOCAL/TEST OPS/SANDBOX prerequisites. Genuine cohort/browser/PG negatives and
-required CI/legal merge/postmerge remain outstanding; policy/source is not READY.
+LOCAL/TEST OPS/SANDBOX prerequisites. Required CI/legal merge/postmerge remain
+outstanding; this is not full M2, Business-cohort or Production acceptance.
+
+Scoped runtime revision `ada01356860c439c0792925233499550f644f89c`, owned Compose
+HTTPS5743/PG18.6, real `BackendApplication` and production Web: canonical list has
+six genuinely held Personal parcels, including the original two-parcel M1 cohort.
+No Booking, scan, acceptance, custody, Tracking or payment was replayed/created.
+The original actor's read checks passed; a separate temporary Staff was then
+invited through SYSTEM IAM, delivered by protected scheduled SMTP and activated
+in the real browser without an automatic session or grant. Its exact-Station
+read included parcels accepted by the other Staff. Future and expired leases
+returned403 on the genuine current session; original-key replay and changed-body
+conflict retained one grant effect. A before/after snapshot of all196 application
+tables remained byte-identical during the Inventory GET block.
+
+Full cross-actor browser acceptance passed desktop, search/detail/back, reload,
+390px mobile, automatic drawer closing, real offline/error/recovery, current
+revoke401/private-row clearing and fresh-login403. No browser storage or Inventory
+UI business writes. Earlier test-driver failures are retained separately; the
+final cross-actor browser run passed in full. Screenshots were masked and visually
+inspected locally; raw credentials/proofs/records are not published.
+
+After cleanup, PG confirmed all three temporary read grants REVOKED/v2 (including
+the short future/expiry lease), six assignment receipts, eight Workforce command
+receipts/eight mandatory audits, zero current scope/session/refresh/other-role
+grants and the temporary viewer DISABLED. The original Staff remains ACTIVE.
+All145 cargo/business tables outside Identity and the two explicitly changed
+Dispatch authority tables retain their original hashes; holder/Tracking/UNPAID
+are unchanged. V58 upgrade separately preserved all196 table hashes, all54 prior
+checksums, role/membership/function ACLs and eight original volumes;55 scripts,
+last58. V58 is now applied and frozen: any later SQL fix must be forward-only.
+
+Focused Orders6, HTTP5, Architecture11, PG scope/upgrade/resource cases3 and
+Finance/Courier/Workforce/cold-start regressions4 passed; frontend typecheck/lint
+and parser/history tests passed. Full153 report-guard methods passed on c046,
+whose Backend/CI trees are identical to ada. Exact feature-head required CI is
+still mandatory. A strengthened PG scope recheck1 additionally passed foreign-
+thread denial, expiry at beforeCommit and overlapping read/revoke with observed
+pg_locks serialization and stale-session denial. The owned target has no Business cohort: the genuine original
+Nam target19443 must consume the producer for that M2 integration; no Business
+or full M2 PASS is inferred from these Personal-cohort proofs.
 
 ## Required verification after acceptance
 

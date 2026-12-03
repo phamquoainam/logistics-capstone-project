@@ -10,6 +10,7 @@ import com.elogistic.backend.testsupport.PostgresTestcontainersSupport;
 import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -68,6 +69,10 @@ final class StationInventoryScopePostgresCases {
                     var result=admission.execute("verified-test-ops",UUID.randomUUID(),c->inventory.read(access(admission,c),site,v->{
                         escaped.set(v);Object resource=TransactionSynchronizationManager.getResource(source);v.requireCurrent(resource);
                         assertThrows(StationInventory.Failure.class,()->v.requireCurrent(new Object()));
+                        var foreignFailure=new AtomicReference<Throwable>();
+                        var foreign=new Thread(()->{try{v.find(UUID.randomUUID());}catch(Throwable failure){foreignFailure.set(failure);}},"inventory-foreign-thread");
+                        foreign.start();try{foreign.join(5000);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new AssertionError(interrupted);}
+                        assertFalse(foreign.isAlive());assertInstanceOf(StationInventory.Failure.class,foreignFailure.get());
                         assertTrue(v.find(UUID.randomUUID()).isEmpty());assertThrows(StationInventory.Failure.class,()->v.list(null,null,101));
                         return v.list(null,null,25);
                     }));
@@ -77,8 +82,34 @@ final class StationInventoryScopePostgresCases {
                     var instant=new AtomicReference<>(Instant.now());Clock advancing=new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId z){return this;}public Instant instant(){return instant.get();}};
                     var expires=new JdbcStationInventory(source,advancing,true,"TEST");
                     assertThrows(StationInventory.Failure.class,()->admission.execute("verified-test-ops",UUID.randomUUID(),c->expires.read(access(admission,c),site,v->{var page=v.list(null,null,25);instant.set(Instant.now().plusSeconds(3601));return page;})));
+                    instant.set(Instant.now());
+                    assertEquals(StationInventory.Code.AUTHORITY_REQUIRED,assertThrows(StationInventory.Failure.class,()->admission.execute("verified-test-ops",UUID.randomUUID(),c->{
+                        var page=expires.read(access(admission,c),site,v->v.list(null,null,25));
+                        TransactionSynchronizationManager.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization(){
+                            @Override public int getOrder(){return Integer.MIN_VALUE;}
+                            @Override public void beforeCommit(boolean readOnly){instant.set(Instant.now().plusSeconds(3601));}
+                        });
+                        return page;
+                    })).code());
                     UUID grant=inventoryGrant;var revoke=new WorkforceCommands.ScopeMutation(invitation.targetId(),1,"REVOKE_SITE",null,grant,null,null,null,"Owned Inventory revocation");
-                    administration.execute(request,invitation.targetId(),c->{var plan=commands.prepareScope(c,UUID.randomUUID(),revoke);return assignments.revoke(grantAccess(c,plan),1);});
+                    var entered=new CountDownLatch(1);var release=new CountDownLatch(1);var revokeStarted=new CountDownLatch(1);
+                    try(var workers=Executors.newFixedThreadPool(2)){
+                        var reading=workers.submit(()->admission.execute("verified-test-ops",UUID.randomUUID(),c->inventory.read(access(admission,c),site,v->{
+                            entered.countDown();try{assertTrue(release.await(10,TimeUnit.SECONDS));}catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new AssertionError(interrupted);}return v.list(null,null,25);
+                        })));
+                        try{
+                            assertTrue(entered.await(10,TimeUnit.SECONDS));
+                            var revoking=workers.submit(()->{revokeStarted.countDown();return administration.execute(request,invitation.targetId(),c->{var plan=commands.prepareScope(c,UUID.randomUUID(),revoke);return assignments.revoke(grantAccess(c,plan),1);});});
+                            assertTrue(revokeStarted.await(10,TimeUnit.SECONDS));
+                            long lock=0x4944454e54495459L,deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);boolean blocked=false;
+                            while(System.nanoTime()<deadline){
+                                blocked=Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted AND database=(SELECT oid FROM pg_database WHERE datname=current_database()) AND classid::bigint=? AND objid::bigint=?)",Boolean.class,lock>>>32,lock&0xffffffffL));
+                                if(blocked)break;Thread.sleep(10);
+                            }
+                            assertTrue(blocked,"Genuine revoke must wait on the issued read's existing Identity lock");assertFalse(revoking.isDone());
+                            release.countDown();assertEquals(0,reading.get(10,TimeUnit.SECONDS).total());assertEquals("REVOKED",revoking.get(10,TimeUnit.SECONDS).state());
+                        }finally{release.countDown();}
+                    }
                     assertThrows(IdentityCommandFailure.class,()->admission.execute("verified-test-ops",UUID.randomUUID(),c->c.actor()));
                 }
                 assertFalse(jdbc.queryForObject("SELECT pg_has_role(current_user,'identity_staff_writer','MEMBER') OR pg_has_role(current_user,'dispatch_network_writer','MEMBER')",Boolean.class));

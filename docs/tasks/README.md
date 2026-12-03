@@ -934,10 +934,17 @@ scope or new DB login/membership/runtime privilege is authorized.
 
 Implementation branch `feature/ops-04` preserves original Nam Orders port
 `67d95d05b7ec3fbf3b0b188150bffbe213969e6c` / [PR96](https://github.com/phamquoainam/logistics-capstone-project/pull/96).
-Current Inventory work joins Dispatch custody, the actual issued OPS transaction,
-minimal Orders projection, explicit Workforce grants/forward V58 and Operations
-UI. Typecheck and isolated Orders adapter6 PASS; full PG/security/UI/Compose and
-required CI/legal merge/postmerge remain outstanding. No M2 READY/DONE claim.
+Inventory revision `ada01356860c439c0792925233499550f644f89c` joins Dispatch custody,
+the actual issued OPS transaction, minimal Orders projection, explicit Workforce
+grants/applied V58 and Operations UI. Genuine original two M1 parcels are included
+in six held Personal parcels; separate accepting/viewing Staff, future/expired
+grants, search/detail/keyset/reload, desktop/mobile/offline/revoke/private clearing
+and cleanup passed. All196 table hashes remain identical during GET;145 cargo/
+business tables remain unchanged after the explicit IAM lifecycle. Temporary
+viewer DISABLED, all test grants revoked, no session/refresh left. Masked UI was
+visually inspected. [Detailed scoped evidence](../../contracts/station-inventory/README.md#inventory-implementation-binding-and-scoped-runtime-evidence).
+Required exact-head feature CI, legal merge/postmerge and the original Business
+cohort integration are outstanding. No M2 READY/DONE claim.
 OPS-05/06 wait on genuine preceding feature outputs, not another policy approval.
 This implementation/status synchronization is pending normal feature integration.
 
@@ -1107,7 +1114,7 @@ M1–M4 gần đúng S1–S4 cũ; M5 liên quan S5–S7; M6 hỗ trợ S8. [TASK
 | <a id="ops-01"></a> **OPS-01** | Quản lý Station, Hub, vùng phục vụ và tuyến | M0 | P0 | TB / 3 | IAM-01.a | `[x] DONE` | [OPS-01.md](02-hoang/OPS-01.md) | Explicit Writer canonical Station/Hub/link + versioned Coverage and public redaction/real Pricing cutoff meet accepted M0-v1 DoD; PR83 normal merge0f99018/all5 CI + source-bound Compose/browser/API/PG postmerge PASS. [Evidence/handoff](#m0-hoang-closure-20261202). SYNCED qua PR87/89, normal merge develop374c0c6; [postmerge evidence](#hoang-postmerge-374c0c6). |
 | <a id="ops-02"></a> **OPS-02** | Custody Engine và lịch sử bàn giao kiện | M0 | P0 | Khó / 5 | IAM-01.a, OPS-01 | `[ ] TESTING` | [OPS-02.md](02-hoang/OPS-02.md) | Initial Station custody/exact-set engine and OPS-02.b own-actor history now have genuine Personal/Business API/PG/browser, required CI, normal merge and compatible postmerge evidence. [Business/history closure](#m1-hoang-business-intake-20261203). Full parent retains Transfer/Hub/Courier/Return; these later transitions are not inferred from initial Station intake. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
 | <a id="ops-03"></a> **OPS-03** | Station Intake cho Personal và Business Drop-off | M1 | P0 | Khó / 5 | CUS-03, CUS-04.a, OPS-02.a | `[x] DONE` | [OPS-03.md](02-hoang/OPS-03.md) | Genuine Personal/Business two-Parcel Booking/labels → native scoped scans/physical acceptance → own receipt/history → Customer AT_STATION/UNPAID verified. Missing/wrong/duplicate/stale/cross-site/revoke and transaction rollback/race remain covered; source/all5 CI/normal merge/postmerge on develop374c0c6, compatible with docs-only bd54. [Closure and consumer evidence](#m1-hoang-business-intake-20261203). Full M1 remains separate, including Finance Charges. |
-| <a id="ops-04"></a> **OPS-04** | Station Inventory và current location | M2 | P0 | TB / 3 | OPS-03 | `[ ] IN_PROGRESS` | [OPS-04.md](02-hoang/OPS-04.md) | Bounded Owner decision7364956843 accepted; feature/ops-04 integrates original Orders67d95d. Inventory UI/API/current custody, physical OPS transaction and explicit grant/V58 implementation underway. PG/security/runtime/CI/legal merge/postmerge outstanding. [Current decision/binding](#m2-hoang-authority-20261203); SYNC_PENDING. |
+| <a id="ops-04"></a> **OPS-04** | Station Inventory và current location | M2 | P0 | TB / 3 | OPS-03 | `[ ] TESTING` | [OPS-04.md](02-hoang/OPS-04.md) | feature/ops-04 / runtime ada0135: genuine original M1 Personal cohort, cross-accepting-Staff Inventory UI/API/PG, finite future/expired/revoked grants,196-table read-only proof,145-table business preservation and complete temporary-viewer cleanup PASS. V58 applied/frozen; original Orders commits preserved. Required exact-head CI, legal merge/postmerge and Business integration remain. [Scoped evidence/next output](#m2-hoang-authority-20261203); SYNC_PENDING. |
 | <a id="ops-05"></a> **OPS-05** | Sorting và quyết định tuyến phân loại | M2 | P0 | Khó / 5 | OPS-04, OPS-01 | `[ ] BLOCKED` | [OPS-05.md](02-hoang/OPS-05.md) | Sorting authority accepted by Owner decision7364956843; remaining dependency is genuine OPS-04 Inventory output and minimal current route/eligibility integration. Hoàng implements versioned decisions after that output; no further policy approval required. [Current binding](#m2-hoang-authority-20261203); no M2 PASS. SYNC_PENDING. |
 | <a id="ops-06"></a> **OPS-06** | Manifest Draft và Seal | M2 | P0 | Khó / 5 | OPS-05 | `[ ] BLOCKED` | [OPS-06.md](02-hoang/OPS-06.md) | Manifest read/Draft/Seal authority accepted by Owner decision7364956843; remaining dependency is genuine OPS-05 eligible decision set. Exact allocation/immutable Seal/UI/API/PG/runtime still required; no completed Trip prerequisite or further policy approval. [Current binding](#m2-hoang-authority-20261203); no M2 PASS. SYNC_PENDING. |
 | <a id="ops-07"></a> **OPS-07** | Transfer planning và bàn giao điểm đi | M3 | P0 | Khó / 5 | OPS-06, OPS-02.a, IAM-02 | `[ ] TODO` | [OPS-07.md](02-hoang/OPS-07.md) | Reuse/gap: Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
