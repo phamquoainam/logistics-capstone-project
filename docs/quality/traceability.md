@@ -4060,3 +4060,17 @@ actual develop46a923b/PR100, preserving both members' traceability and CUS-05.c
 TODO evidence. Delta against46a is four docs; existing Inventory/dependencies/
 UI/schema/ACLs are unchanged and genuine f301 proof remains compatible. Current
 head CI and normal merge remain required. [Binding](../../contracts/station-inventory/README.md#actual-develop-postmerge-f301a28).
+
+03/12 Operations Coverage completion-gap support:
+[request7376046611](https://github.com/phamquoainam/logistics-capstone-project/pull/102#issuecomment-7376046611)
+and [coordinated consumer7376739462](https://github.com/phamquoainam/logistics-capstone-project/pull/102#issuecomment-7376739462).
+Merchant adds public `resolve`/typed validity while keeping the eight-field legacy
+Availability and existing public/Admin reader policies. The owner adapter derives
+the exact published route/window using existing runtime-granted SQL projections
+and original physical database time/precision; no DDL/ACL/history/authority,
+transaction or business-state change. Four additive finite component cases join
+the unchanged eight Coverage cases. Native deferred Sorting/Manifest expiry
+checks and genuine late-expiry rollback belong to the coordinated consumer and
+must pass before activation/acceptance. [Contract](../../contracts/station-inventory/sorting-manifest-dependency.md#source-bound-coverage-validity-through-native-completion).
+This producer change does not establish CUS-05.c/M2 DONE or resolve the separate
+historical develop9f Network test failure (single reproduction NOT_REPRODUCED).

@@ -151,6 +151,50 @@ separate from the scoped adapter tests.
 
 ## Acceptance boundary
 
+### Source-bound Coverage validity through native completion
+
+For [request7376046611](https://github.com/phamquoainam/logistics-capstone-project/pull/102#issuecomment-7376046611)
+and [the coordinated shape7376739462](https://github.com/phamquoainam/logistics-capstone-project/pull/102#issuecomment-7376739462),
+the additive public `OperationsCoverageReads.resolve(access, fromAreaCode,
+toAreaCode, serviceCode)` returns `Resolution(availability, validity)`.
+Availability retains its original eight fields. `Validity` contains only
+`coverageId`, `publishedVersion`, `effectiveFrom`, and nullable `effectiveTo`;
+unavailable coverage has no validity. The old `availability(...)` method remains
+compatible, but cannot by itself authorize a time-sensitive mutation. Legacy
+implementations of `resolve` fail closed rather than invent an infinite window.
+
+Merchant's existing adapter internally reuses only already-runtime-granted V56
+`merchant.public_network_coverage` and `merchant.read_network_coverage` SQL
+projections. It matches the same actual immutable PUBLISHED2 route, dataset,
+service, origin/destination/link and original transaction snapshot, and binds its
+real window to database TIMESTAMPTZ precision on that same physical connection.
+It checks database clock time before disclosure, strict closed metadata and
+keyset pages, and the live issued View/resource before/after. Draft/config pages
+remain owner-internal; only the typed validity projection leaves Merchant.
+This does not fabricate AdminReadContext, call the Admin Java reader, retain a
+View, create a transaction or widen any SQL/table/runtime privilege. Existing
+public/Admin REPEATABLE_READ behavior, V56/history, old ACLs and owner-wiring21
+are unchanged. No new function, migration, issuer or authorization engine is used.
+
+Workflow must obtain the window from this genuine public producer and map its
+four fields to Dispatch's `StationSorting.CoverageWindow`, as server-only
+`coverage` Facts. No HTTP accepts a window. Dispatch owns the original physical
+transaction's deferred completion check: `clock_timestamp()` must be within the
+half-open source window, with non-null effectiveFrom and effectiveTo greater than
+effectiveFrom when finite. Recheck current Identity/Network and exact facts as
+well. Sorting and each Manifest command, including an empty Draft's parent route,
+must roll back decision/state/receipt/audit when expiry occurs after resolution
+but before native completion. A Java-only beforeCommit check is insufficient.
+V59/V60 and any forward-only correction if already applied remain Hoang-owned;
+Nam does not change those migrations or rewrite historical facts.
+
+Four additional scoped H2 cases cover actual-resource/closed validity metadata,
+stale/contradictory/expired windows, revoked context/default legacy rejection,
+pagination and unavailable-without-validity. All eight original cases remain
+mandatory in both H2/PG catalogs. This is producer source/component evidence,
+not genuine PG late-expiry rollback or full consumer acceptance: final combined
+CI, original-cohort native/UI/API/PG proof, legal merge and postmerge remain required.
+
 Under the accepted bounded authority, implement owner ports and coordinated
 forward migrations after V57, preserving applied history and all original volumes.
 Required proof: current/revoked/cross-site scope, valid/re-sort/stale routes,
