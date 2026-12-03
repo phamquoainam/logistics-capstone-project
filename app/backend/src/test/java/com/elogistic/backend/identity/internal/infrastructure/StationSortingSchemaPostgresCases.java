@@ -45,7 +45,7 @@ final class StationSortingSchemaPostgresCases {
                     statement.setString(1,signature);try(var r=statement.executeQuery()){assertTrue(r.next());for(int i=1;i<=5;i++)assertTrue(r.getBoolean(i));}
                 }
             }
-            for(String signature:List.of("identity.station_operations_session_bound(uuid,uuid,bigint,text)","dispatch.station_require_authority(uuid,uuid,bigint,text,uuid,text)","dispatch.station_require_sort_facts(uuid,text,jsonb)","dispatch.station_sort_json(uuid)")){
+            for(String signature:List.of("identity.station_operations_session_bound(uuid,uuid,bigint,text)","dispatch.station_require_authority(uuid,uuid,bigint,text,uuid,text)","dispatch.station_require_coverage_window(jsonb)","dispatch.station_require_sort_facts(uuid,text,jsonb)","dispatch.station_sort_json(uuid)")){
                 try(var statement=c.prepareStatement("SELECT has_function_privilege(current_user,?::regprocedure,'EXECUTE')")){
                     statement.setString(1,signature);try(var r=statement.executeQuery()){assertTrue(r.next());assertFalse(r.getBoolean(1));}
                 }
@@ -60,6 +60,12 @@ final class StationSortingSchemaPostgresCases {
             q.execute("SET ROLE "+db.owner());
             for(String table:List.of("station_sort_decision","station_sort_current","station_parcel_allocation","station_command_receipt","station_command_audit")){
                 try(var r=q.executeQuery("SELECT count(*) FROM dispatch."+table)){assertTrue(r.next());assertEquals(0,r.getInt(1));}
+            }
+            // Owner-only validation fixtures, not a substitute for the genuine published-window case.
+            String window="{\"coverageId\":\"10000000-0000-4000-8000-000000000001\",\"publishedVersion\":2,\"effectiveFrom\":\""+java.time.Instant.now().minusSeconds(60)+"\",\"effectiveTo\":null}";
+            q.execute("SELECT dispatch.station_require_coverage_window('"+window+"'::jsonb)");
+            for(String invalid:List.of(window.replace("\"effectiveTo\":null","\"effectiveTo\":\"infinity\""),window.replace("\"publishedVersion\":2","\"publishedVersion\":1"),window.replace("\"effectiveTo\":null","\"effectiveTo\":null,\"actorId\":null"))){
+                var denied=assertThrows(SQLException.class,()->q.execute("SELECT dispatch.station_require_coverage_window('"+invalid+"'::jsonb)"));assertEquals("23514",denied.getSQLState());assertTrue(denied.getMessage().startsWith("ERROR: VALIDATION_FAILED"));
             }
         }
         var fresh=PostgresTestcontainersSupport.database(postgres);

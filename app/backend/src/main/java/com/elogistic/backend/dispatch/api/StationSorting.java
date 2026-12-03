@@ -19,9 +19,11 @@ public interface StationSorting {
                           long originSiteVersion, long destinationSiteVersion) {}
     record Command(UUID parcelId, long handlingVersion, RouteReference route,
                    long expectedDecisionVersion, String reason) {}
+    /** Immutable source metadata from the owning Coverage port, never submitted by HTTP. */
+    record CoverageWindow(UUID coverageId,long publishedVersion,Instant effectiveFrom,Instant effectiveTo) {}
     /** Immutable Orders facts plus current Coverage/Network validation, resolved by workflow. */
     record Facts(UUID parcelId, UUID shipmentId, long handlingVersion, String bookingDatasetVersion,
-                 String dropOffCode, StationNetworkRoutes.Route route) {}
+                 String dropOffCode, StationNetworkRoutes.Route route,CoverageWindow coverage) {}
     record Decision(UUID id, UUID parcelId, UUID shipmentId, UUID siteId, long version,
                     long handlingVersion, String bookingDatasetVersion, String dropOffCode,
                     StationNetworkRoutes.Route route, UUID actorId, Instant decidedAt,

@@ -103,13 +103,29 @@ DECLARE stamp TIMESTAMPTZ;BEGIN
   RAISE EXCEPTION 'AUTHORITY_REQUIRED' USING ERRCODE='42501';END IF;
 END $$;
 
+CREATE FUNCTION dispatch.station_require_coverage_window(p_window JSONB) RETURNS VOID
+LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+DECLARE begins TIMESTAMPTZ;ends TIMESTAMPTZ;stamp TIMESTAMPTZ:=clock_timestamp();BEGIN
+ IF p_window IS NULL OR jsonb_typeof(p_window)<>'object' OR(SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(p_window) k)
+  IS DISTINCT FROM ARRAY['coverageId','effectiveFrom','effectiveTo','publishedVersion']::TEXT[]
+  OR jsonb_typeof(p_window->'coverageId')<>'string' OR jsonb_typeof(p_window->'publishedVersion')<>'number'
+  OR jsonb_typeof(p_window->'effectiveFrom')<>'string' OR jsonb_typeof(p_window->'effectiveTo') NOT IN('string','null') THEN
+  RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
+ IF(p_window->>'coverageId')::UUID='00000000-0000-0000-0000-000000000000' OR(p_window->>'publishedVersion')::BIGINT<>2 THEN
+  RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
+ begins:=(p_window->>'effectiveFrom')::TIMESTAMPTZ;ends:=(p_window->>'effectiveTo')::TIMESTAMPTZ;
+ IF begins IS NULL OR NOT isfinite(begins) OR(ends IS NOT NULL AND(NOT isfinite(ends) OR ends<=begins)) THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
+ IF begins>stamp OR(ends IS NOT NULL AND ends<=stamp) THEN RAISE EXCEPTION 'ROUTE_STALE' USING ERRCODE='23514';END IF;
+END $$;
+
 CREATE FUNCTION dispatch.station_require_sort_facts(p_site UUID,p_environment TEXT,p_facts JSONB)
 RETURNS VOID LANGUAGE plpgsql SET search_path=pg_catalog AS $$
 DECLARE route JSONB;stamp TIMESTAMPTZ:=clock_timestamp();BEGIN
  IF p_facts IS NULL OR jsonb_typeof(p_facts)<>'object'
   OR(SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(p_facts) k) IS DISTINCT FROM
-    ARRAY['bookingDatasetVersion','dropOffCode','handlingVersion','parcelId','route','shipmentId']::TEXT[] THEN
+    ARRAY['bookingDatasetVersion','coverage','dropOffCode','handlingVersion','parcelId','route','shipmentId']::TEXT[] THEN
   RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
+ PERFORM dispatch.station_require_coverage_window(p_facts->'coverage');
  route:=p_facts->'route';
  IF jsonb_typeof(route) IS DISTINCT FROM 'object' OR
   (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(route) k) IS DISTINCT FROM ARRAY[
@@ -265,7 +281,7 @@ END $$;
 CREATE CONSTRAINT TRIGGER station_command_completion AFTER INSERT ON dispatch.station_command_receipt
  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION dispatch.check_station_command_completion();
 REVOKE ALL ON FUNCTION dispatch.station_require_authority(UUID,UUID,BIGINT,TEXT,UUID,TEXT),
- dispatch.station_require_sort_facts(UUID,TEXT,JSONB),dispatch.station_sort_json(UUID),dispatch.guard_station_immutable(),
+ dispatch.station_require_coverage_window(JSONB),dispatch.station_require_sort_facts(UUID,TEXT,JSONB),dispatch.station_sort_json(UUID),dispatch.guard_station_immutable(),
  dispatch.check_station_command_completion(),dispatch.station_sort_read(UUID,UUID,BIGINT,TEXT,UUID,TEXT,JSONB),
  dispatch.station_sort_confirm(UUID,UUID,BIGINT,TEXT,UUID,UUID,UUID,JSONB,JSONB) FROM PUBLIC,"${runtimeRole}";
 GRANT EXECUTE ON FUNCTION dispatch.station_sort_read(UUID,UUID,BIGINT,TEXT,UUID,TEXT,JSONB),

@@ -211,6 +211,50 @@ transaction. Do not call it under a fake transaction marker or change isolation
 after admission. Decisions, receipts/history, UI and genuine integrated
 acceptance remain outstanding; continue independent read-side work meanwhile.
 
+### Source-bound Coverage validity through native completion
+
+For [request7376046611](https://github.com/phamquoainam/logistics-capstone-project/pull/102#issuecomment-7376046611)
+and [the coordinated shape7376739462](https://github.com/phamquoainam/logistics-capstone-project/pull/102#issuecomment-7376739462),
+the additive public `OperationsCoverageReads.resolve(access, fromAreaCode,
+toAreaCode, serviceCode)` returns `Resolution(availability, validity)`.
+Availability retains its original eight fields. `Validity` contains only
+`coverageId`, `publishedVersion`, `effectiveFrom`, and nullable `effectiveTo`;
+unavailable coverage has no validity. The old `availability(...)` method remains
+compatible, but cannot by itself authorize a time-sensitive mutation. Legacy
+implementations of `resolve` fail closed rather than invent an infinite window.
+
+Merchant's existing adapter internally reuses only already-runtime-granted V56
+`merchant.public_network_coverage` and `merchant.read_network_coverage` SQL
+projections. It matches the same actual immutable PUBLISHED2 route, dataset,
+service, origin/destination/link and original transaction snapshot, and binds its
+real window to database TIMESTAMPTZ precision on that same physical connection.
+It checks database clock time before disclosure, strict closed metadata and
+keyset pages, and the live issued View/resource before/after. Draft/config pages
+remain owner-internal; only the typed validity projection leaves Merchant.
+This does not fabricate AdminReadContext, call the Admin Java reader, retain a
+View, create a transaction or widen any SQL/table/runtime privilege. Existing
+public/Admin REPEATABLE_READ behavior, V56/history, old ACLs and owner-wiring21
+are unchanged. No new function, migration, issuer or authorization engine is used.
+
+Workflow must obtain the window from this genuine public producer and map its
+four fields to Dispatch's `StationSorting.CoverageWindow`, as server-only
+`coverage` Facts. No HTTP accepts a window. Dispatch owns the original physical
+transaction's deferred completion check: `clock_timestamp()` must be within the
+half-open source window, with non-null effectiveFrom and effectiveTo greater than
+effectiveFrom when finite. Recheck current Identity/Network and exact facts as
+well. Sorting and each Manifest command, including an empty Draft's parent route,
+must roll back decision/state/receipt/audit when expiry occurs after resolution
+but before native completion. A Java-only beforeCommit check is insufficient.
+V59/V60 and any forward-only correction if already applied remain Hoang-owned;
+Nam does not change those migrations or rewrite historical facts.
+
+Four additional scoped H2 cases cover actual-resource/closed validity metadata,
+stale/contradictory/expired windows, revoked context/default legacy rejection,
+pagination and unavailable-without-validity. All eight original cases remain
+mandatory in both H2/PG catalogs. This is producer source/component evidence,
+not genuine PG late-expiry rollback or full consumer acceptance: final combined
+CI, original-cohort native/UI/API/PG proof, legal merge and postmerge remain required.
+
 Under the accepted bounded authority, implement owner ports and coordinated
 forward migrations after V57, preserving applied history and all original volumes.
 Required proof: current/revoked/cross-site scope, valid/re-sort/stale routes,
@@ -255,7 +299,12 @@ Exact new runtime EXECUTE allowlist, both SECURITY DEFINER with search_path
   reference (destinationSiteId/destinationSiteVersion/originSiteVersion/linkId/
   linkVersion), expectedDecisionVersion and reason (required for re-sort).
   Facts contain only parcelId/shipmentId/handlingVersion/bookingDatasetVersion/
-  dropOffCode and the current typed Network Route. They are internal owner-port
+  dropOffCode, the current typed Network Route and server-resolved `coverage`:
+  coverageId/publishedVersion/effectiveFrom/nullable effectiveTo. The last four
+  fields map the owning public `OperationsCoverageReads.resolve` Validity exactly;
+  the private native guard verifies the closed PUBLISHED2 half-open window against
+  clock_timestamp both before writing and at deferred completion. No fallback to
+  availability-only or invented infinite bounds. They are internal owner-port
   values resolved through live issued Inventory -> Orders -> Operations Coverage
   -> Network; HTTP never accepts these facts or caller actor/session/state.
 
@@ -289,6 +338,20 @@ initial/re-sort history, original-key conflict/recovery, allocation denial,
 concurrency and forced late audit/authority/route rollback; real original
 Personal/Business UI/HTTPS/PG, required CI, legal merge and postmerge. These are
 planned criteria, not test receipts. Sorting defaults disabled; no grants seed.
+
+Coverage correction03/12: original Nam producer2c5c1f9 is normal-integrated with
+21 owner wiring and dd24's guard correction preserved. V59/V60 remain unreleased
+drafts on retained targets (still V58); only released disposable tests/CI have
+applied the drafts. Updating their closed internal facts before original-target
+activation uses no repair/reset or edit to retained applied history. Native
+late-expiry verification publishes real adjacent Coverage windows through the
+existing protected administration path, stages under the first window, crosses
+its expiry at commit, asserts full rollback, then retries the original command
+under the next window. Actual focused Java21/PG18 proof PASS45 (12Coverage,7HTTP,24Architecture,
+2PG including the genuine staged-window-expiry/rollback/original-key retry case),
+source unchanged. Follow-up owner-only finite/closed metadata validation and
+fresh/V58-upgrade/old-ACL proof PASS1. These scoped receipts do not establish
+original-cohort native Sorting/Manifest UI/HTTPS acceptance or a deployment.
 
 ## OPS-06 concrete persistence contract — V60
 

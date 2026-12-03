@@ -38,10 +38,8 @@ final class StationManifestCommandPostgresCases {
         administration.execute(request,staff,c->{var input=new WorkforceCommands.ScopeMutation(staff,1,"REVOKE_SITE",null,grant,null,null,null,"Owned Manifest permission revocation");var plan=workforce.prepareScope(c,UUID.randomUUID(),input);return assignments.revoke(StationSortingCommandPostgresCases.grantAccess(c,plan),1);});
     }
     void exercise(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID site,UUID staff,String username,UUID request,
-        JdbcStaffAdministration administration,JdbcWorkforceCommands workforce,JdbcWorkforceSiteAssignments assignments,UUID expiredSortGrant)throws Exception{
-        revoke(request,staff,expiredSortGrant,administration,workforce,assignments);
+        JdbcStaffAdministration administration,JdbcWorkforceCommands workforce,JdbcWorkforceSiteAssignments assignments)throws Exception{
         Instant from=Instant.now().truncatedTo(ChronoUnit.MICROS),until=from.plusSeconds(3600);
-        grant(source,request,staff,site,"STATION_SORT_WRITE",from,until,administration,workforce,assignments);
         var sessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         try(var login=sessions.loginIdentity(new IdentitySessionCommands.Login(username,password,UUID.randomUUID()))){
             var admission=StationSortingCommandPostgresCases.admission(source,login.access());var flow=workflow(source,admission);
