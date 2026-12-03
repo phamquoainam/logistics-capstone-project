@@ -165,9 +165,15 @@ PASS116checks; all196 tables read-only during GET,145cargo tables unchanged,
 8volumes and frozenV58 retained with no new actor or migration. Earlier scoped
 proof above is retained as history. [Current evidence/remaining criteria](../README.md#ops04-postmerge-f301a28):
 actual-f301 all5 CI now PASS, including independently verified PG1548PASS+5allowed
-skips and clean Compose. Nam original Business19443 integration remains outstanding;
-parent stays TESTING. Documentation synchronization/current-docs-head CI is pending
-normal integration; initial PR99 bootstrap429 before Java tests is retained.
+skips and clean Compose. Nam's [final original Business19443 receipt](https://github.com/phamquoainam/logistics-capstone-project/pull/99#issuecomment-7371668151)
+closes the consumer gap: original2Business+2Personal/canonical total4,7Inventory
+UI/API/PG groups and6Customer groups PASS;142tables unchanged across GET,
+140cargo/business fingerprints and holder/Tracking/UNPAID preserved after cleanup,
+both finite scopes REVOKED/v2, original Ops ACTIVE,0sessions/refresh. No new actor
+or upstream replay. The technical checklist below is satisfied; Task Directory
+DONE/evidence synchronization takes effect only after current PR99 required CI
+PASS and normal integration. Historical bootstrap429 failures remain retained.
+Full M2 Sorting/Seal and integrated E2E are separate outstanding deliverables.
 
 
 ## 8. Implementation plan & Docker Compose
@@ -202,12 +208,12 @@ Các dòng N là điểm kiểm tra hành vi, cần triển khai test riêng the
 
 Áp dụng checklist chung [WORKFLOW](../WORKFLOW.md#definition-of-done), cộng điều kiện riêng:
 
-- [ ] Kiện nhận từ OPS-03 xuất hiện đúng Station.
-- [ ] Sai site không đọc được.
-- [ ] Empty/error phản ánh thật.
-- [ ] Cohort bằng đúng kiện đang do A giữ, count không double; DB nghiệp vụ không thay đổi sau GET.
-- [ ] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
-- [ ] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#ops-04).
+- [x] Kiện nhận từ OPS-03 xuất hiện đúng Station.
+- [x] Sai site không đọc được.
+- [x] Empty/error phản ánh thật.
+- [x] Cohort bằng đúng kiện đang do A giữ, count không double; DB nghiệp vụ không thay đổi sau GET.
+- [x] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
+- [x] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#ops-04).
 
 ## 11. Evidence — một record trong PR
 

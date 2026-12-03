@@ -239,10 +239,12 @@ Final read-only PG verification: both new read scopes REVOKED/v2,4Dispatch
 assignment receipts,4Workforce commands+4mandatory audits,0current site scope,
 0nonrevoked Ops sessions/refresh, original Staff ACTIVE.
 
-This is genuine original Personal postmerge acceptance. The owned5743 target has
-no Business cohort; Nam's original19443 cohort must still consume the integrated
-producer. Nam received actual-develop handoff
+This is genuine original Personal postmerge acceptance on owned5743, which has
+no Business cohort. Nam's separate original19443 target consumed the same
+integrated producer after actual-develop handoff
 [7369566168](https://github.com/phamquoainam/logistics-capstone-project/pull/96#issuecomment-7369566168).
+The final attributed receipt below closes that consumer gap without recreating
+Business upstream on Hoang's target.
 Automatic actual-f301 CI now has all5 checks PASS. Its independent PG artifact
 15693438798 has1553discovered/1548PASS+5allowed skips/0failure/error and an exact
 qualified catalog; SHA256
@@ -251,9 +253,38 @@ Portable15691718679 verifies cold/restart55, security/browser/PG; SHA256
 `5614684ee759c7c87e745e664e114cd4137c8be5d9f3d79398d0583e5fceac5c`.
 PR99 initial9aa PG job144057992359 failed before Java tests: exact CURL429/
 RATE_LIMITED bootstrap marker and zero test-run markers. That failure is retained,
-not a product-test failure or a reason to weaken the gate. Original Business
-integration remains pending; OPS-04 stays TESTING, full M2 is not DONE and the
-updated documentation evidence remains SYNC_PENDING.
+not a product-test failure or a reason to weaken the gate. PR99 head2d similarly
+failed before Java at CURL429; a single PG-only retry followed the20-minute
+backoff before the final Business receipt was read. This subsequent closure head
+requires its own full mandatory CI; superseded results do not replace it.
+
+[Nam final original Business19443 receipt](https://github.com/phamquoainam/logistics-capstone-project/pull/99#issuecomment-7371668151), source actualf301:
+fresh production JAR SHA256
+`30d13b2409db18a4cad2f5bfc5a90bed0de158c681051ff4f32f2f50c6ce7e36`,
+55exact SQL resources/no test hosts; forwardV58 preserves54old checksums,
+table/function ACLs and memberships. Only accepted Inventory opt-in, all5services
+healthy,8original volumes/cohorts retained. Seven genuine Inventory UI/API/PG
+groups PASS on exact original2Business+2Personal parcels in canonical total4:
+native10-minute two-scope grants and old-session401; minimal closed DTO,
+search/detail/keyset/count; unknown empty, wrong site/purpose and unsupported
+query denial; desktop/reload/mobile390; no durable private cache; revoke401/
+private clearing and fresh-login403 with SITE_READ alone. No new actor, Booking,
+intake or artificial custody/financial facts.
+
+Nam's independent PG read-back reports142tables unchanged across GET. Across
+refresh/test/cleanup only native IAM assignment/receipt tables changed;
+all140cargo/business fingerprints, original holder/acceptance/Tracking/UNPAID,
+historical checksums/ACLs and8volumes remain unchanged. Both new scopes are
+REVOKED/v2, original Ops ACTIVE,0OPS sessions/refresh. Separate6-group actual
+Customer verification PASS covers original Personal/Business two-Parcel
+AT_STATION/events, owner/Org denial, reload, immutable amount/UNPAID and genuine
+PDF reprint. Evidence/sanitized screenshots/PDFs stay private on Nam's target;
+Hoang verifies this attributed producer/consumer receipt, not independent access
+to those private files. These results complement Hoang's own postmerge PG proof.
+
+OPS-04 technical/runtime/consumer criteria are satisfied on integratedf301;
+closure/DONE publication remains SYNC_PENDING until normal PR99 merge after
+all current required CI PASS. Full M2 is not DONE; Sorting/Seal/E2E remain.
 
 ## Additive booked routing facts for OPS-05/06
 
