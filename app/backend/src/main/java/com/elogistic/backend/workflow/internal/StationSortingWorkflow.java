@@ -3,6 +3,7 @@ package com.elogistic.backend.workflow.internal;
 import com.elogistic.backend.dispatch.api.StationInventory;
 import com.elogistic.backend.dispatch.api.StationNetworkRoutes;
 import com.elogistic.backend.dispatch.api.StationSorting;
+import com.elogistic.backend.dispatch.api.StationManifest;
 import com.elogistic.backend.identity.api.staff.OperationalStaffAdmission;
 import com.elogistic.backend.merchant.api.OperationsCoverageReads;
 import com.elogistic.backend.orders.api.StationParcelReads;
@@ -118,5 +119,15 @@ public final class StationSortingWorkflow {
     }
     public StationSorting.Result recover(OperationalStaffAdmission.Context context,UUID site,UUID key) {
         return within(context,site,view->sorting.recover(access(context,view),site,key));
+    }
+    record ManifestFact(StationSorting.Facts facts,String barcode) {}
+    /** Reuse the same owner resolution inside the consumer's genuine issued Inventory View. */
+    ManifestFact manifestFact(OperationalStaffAdmission.Context context,StationInventory.View view,UUID site,
+        StationManifest.Selection expected,StationNetworkRoutes.Route route) {
+        var resolved=resolve(view,site,expected.parcelId());var state=sorting.current(access(context,view),site,expected.parcelId());var decision=state.decision();
+        if(decision==null||!expected.decisionId().equals(decision.id())||expected.decisionVersion()!=decision.version()
+            ||expected.handlingVersion()!=resolved.facts().handlingVersion())throw fail(PRECONDITION_STALE);
+        if(!route.equals(resolved.facts().route())||!route.equals(decision.route()))throw fail(ROUTE_STALE);
+        return new ManifestFact(resolved.facts(),resolved.parcel().barcode());
     }
 }

@@ -23,7 +23,7 @@ import static com.elogistic.backend.dispatch.api.StationSorting.Code.*;
 /** Real native session/IAM and owning ports on the existing browser-produced custody.
  * The verifier boundary is scoped to this PG test; this does not replace HTTP/browser UAT. */
 final class StationSortingCommandPostgresCases {
-    private static WorkforceSiteAssignments.Access grantAccess(StaffAdministration.Context context,WorkforceCommands.ScopePlan plan){
+    static WorkforceSiteAssignments.Access grantAccess(StaffAdministration.Context context,WorkforceCommands.ScopePlan plan){
         return new WorkforceSiteAssignments.Access(){
             public UUID actorId(){return context.actorId();}public UUID realmId(){return context.realmId();}
             public UUID operationId(){return plan.receipt().operationId();}public UUID accountId(){return plan.receipt().targetId();}
@@ -35,7 +35,7 @@ final class StationSortingCommandPostgresCases {
         var r=item.proposedRoute();return new StationSorting.Command(item.parcelId(),item.handlingVersion(),
             new StationSorting.RouteReference(r.destinationSiteId(),r.linkId(),r.linkVersion(),r.originSiteVersion(),r.destinationSiteVersion()),version,reason);
     }
-    private static StationSortingWorkflow workflow(DataSource source,JdbcOperationalStaffAdmission admission){
+    static StationSortingWorkflow workflow(DataSource source,JdbcOperationalStaffAdmission admission){
         var parcels=new JdbcStationParcelReads(source,true);
         var beans=new StaticListableBeanFactory();beans.addBean("routing",new JdbcStationParcelRoutingReads(source,parcels,new JdbcHistoricalTariffServices(source,true),true));
         return new StationSortingWorkflow(admission,new JdbcStationInventory(source,Clock.systemUTC(),true,"TEST"),parcels,
@@ -57,7 +57,7 @@ final class StationSortingCommandPostgresCases {
             try{new JdbcStaffInvitationActivation(source,fixture.protection(),Clock.systemUTC(),true).accept(jdbc.queryForObject("SELECT proof_id FROM identity.invitation_outbox WHERE account_id=?",UUID.class,invited.targetId()),token,password,UUID.randomUUID(),UUID.randomUUID());}finally{Arrays.fill(token,(byte)0);}
             var sessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
             long version=2;UUID sortGrant=null;
-            for(String permission:List.of("SITE_READ","STATION_INVENTORY_READ","STATION_SORT_WRITE")){
+            for(String permission:List.of("SITE_READ","STATION_INVENTORY_READ","STATION_SORT_WRITE","STATION_MANIFEST_READ")){
                 if(permission.equals("STATION_SORT_WRITE")){
                     try(var login=sessions.loginIdentity(new IdentitySessionCommands.Login(username,password,UUID.randomUUID()))){
                         var a=login.access();var admission=admission(source,a);var flow=workflow(source,admission);
@@ -76,6 +76,8 @@ final class StationSortingCommandPostgresCases {
                 var page=admission.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.list(c,site,null,null,25));
                 assertEquals(2,page.total());assertTrue(page.items().stream().allMatch(i->i.canWrite()&&i.readiness().equals("UNSORTED")));
                 var first=page.items().getFirst();UUID key=UUID.randomUUID();var initial=command(first,0,null);
+                var manifestFlow=StationManifestCommandPostgresCases.workflow(source,admission);
+                assertEquals(0,admission.execute("scoped-issued-ops",UUID.randomUUID(),c->manifestFlow.eligible(c,site,initial.route(),null,null,null,25)).total(),"Genuinely held but unsorted Parcels must not be offered for Manifest allocation");
                 var committed=admission.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.confirm(c,site,key,initial));
                 assertFalse(committed.receipt().replayed());assertEquals(1,committed.decision().version());assertEquals(first.parcelId(),committed.decision().parcelId());
                 assertEquals("ARGO-SIM-COVERAGE-1",committed.decision().bookingDatasetVersion());
@@ -129,8 +131,8 @@ final class StationSortingCommandPostgresCases {
             }
             // Genuine finite grant expires after the decision was staged, immediately before commit.
             Instant from=Instant.now().truncatedTo(ChronoUnit.MICROS),until=from.plusSeconds(8);
-            var shortGrant=new WorkforceCommands.ScopeMutation(invited.targetId(),6,"GRANT_SITE",site,null,"STATION_SORT_WRITE",from,until,"Owned Sorting real late expiry");
-            administration.execute(request,invited.targetId(),c->{var plan=workforce.prepareScope(c,UUID.randomUUID(),shortGrant);return assignments.grant(grantAccess(c,plan),new WorkforceSiteAssignments.GrantInput(site,"STATION_SORT_WRITE",from,until));});
+            var shortGrant=new WorkforceCommands.ScopeMutation(invited.targetId(),version+1,"GRANT_SITE",site,null,"STATION_SORT_WRITE",from,until,"Owned Sorting real late expiry");
+            var shortAssignment=administration.execute(request,invited.targetId(),c->{var plan=workforce.prepareScope(c,UUID.randomUUID(),shortGrant);return assignments.grant(grantAccess(c,plan),new WorkforceSiteAssignments.GrantInput(site,"STATION_SORT_WRITE",from,until));});
             try(var login=sessions.loginIdentity(new IdentitySessionCommands.Login(username,password,UUID.randomUUID()))){
                 var admission=admission(source,login.access());var flow=workflow(source,admission);
                 var item=admission.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.list(c,site,null,null,25)).items().getFirst();assertTrue(item.canWrite());UUID lateKey=UUID.randomUUID();
@@ -150,9 +152,10 @@ final class StationSortingCommandPostgresCases {
                     q.execute("SET ROLE "+fixture.database().owner());for(String table:List.of("station_sort_decision","station_command_receipt","station_command_audit"))try(var rows=q.executeQuery("SELECT count(*) FROM dispatch."+table)){assertTrue(rows.next());assertEquals(3,rows.getInt(1));}
                 }
             }
+            new StationManifestCommandPostgresCases().exercise(fixture,source,password,site,invited.targetId(),username,request,administration,workforce,assignments,shortAssignment.id());
         }
     }
-    private static JdbcOperationalStaffAdmission admission(DataSource source,IdentitySessionCommands.AccessGrant access){
+    static JdbcOperationalStaffAdmission admission(DataSource source,IdentitySessionCommands.AccessGrant access){
         return new JdbcOperationalStaffAdmission(source,token->{if(!"scoped-issued-ops".equals(token))throw new IdentityCommandFailure(IdentityCommandFailure.Code.SESSION_INVALID);return new CustomerAccessVerifier.Claim(access.sessionId(),access.accountId(),access.authVersion(),access.issuedAt(),access.expiresAt());},(request,session)->assertEquals(access.sessionId(),session),Clock.systemUTC());
     }
 }

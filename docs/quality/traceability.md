@@ -4100,3 +4100,25 @@ in mandatory H2/PG catalogs. [Contract and scoped evidence](../../contracts/stat
 This is source support for PR102, not a claim of genuine Sorting/Manifest runtime,
 CUS-05.c DONE or M2 acceptance; final combined CI/integration/consumer evidence is
 still required. Existing M0/M1 acceptance and all original cohorts remain intact.
+
+03/12 OPS-06 source preparation on feature/ops-06 stacked26b344b: added public
+StationManifest, owner-only V60 current/revision/item/Seal persistence, native
+scoped JDBC/Workflow/closed HTTP and the `/ops/manifests` web surface. No new
+runtime table privilege, membership, role or private cross-domain SQL. Two exact
+runtime EXECUTEs only; V59 Sorting completion/old ACLs remain preserved.
+Disposable fresh/V59 upgrade/role/membership/old-ACL schema proof PASS with V59
+regression; later compile/schema/Sorting HTTP PASS8. Actual component continuation
+on the same genuine browser-produced two-held-Parcel cohort PASS1 covers native
+finite IAM/issued OPS Draft/create/add/remove/version/key conflicts, re-sort after
+Draft removal, competing Draft allocation, failed deferred Seal audit rollback,
+concurrent original-key Seal/one event, immutable sealed exact set and sealed
+re-sort denial. Original seven cargo/Tracking snapshots are identical. Native
+claim verification is scoped and is not Sorting/Manifest HTTPS/browser UAT.
+Retained failed SQL diagnostics identified local-variable qualification and
+ambiguous facts; corrected in the unapplied V60 draft without any privilege change.
+Java21 HTTP/gating/Sorting regression PASS16; frontend typecheck/lint/customer build
+and seven strict parser cases PASS. Added negative/eligibility/keyset assertions
+still need their next run. Current expected catalogs H2934+17/PG1582+5 are source
+expectations, not full CI receipts. Producer Coverage validity-through-commit,
+original Personal/Business UI/API/PG, required CI, normal integration/postmerge
+and final README synchronization remain outstanding; no OPS-05/06/M2 DONE.

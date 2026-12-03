@@ -980,6 +980,21 @@ REQUIRED[IDENTITY_GRANTS] = STATION_INVENTORY_PG_REQUIRED + REQUIRED[IDENTITY_GR
 
 STATION_SORTING_PG_REQUIRED = ['stationSortingV58UpgradePreservesAllOldAclAndNarrowExecute']
 REQUIRED[IDENTITY_GRANTS] = STATION_SORTING_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
+STATION_MANIFEST_PG_REQUIRED = ['stationManifestV59UpgradePreservesAllOldAclAndNarrowExecute']
+REQUIRED[IDENTITY_GRANTS] = STATION_MANIFEST_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
+REQUIRED[BASE + 'workflow.internal.web.StationManifestHttpTests'] = [
+    'closedFiltersPaginationAndReadBodiesRejectBeforeOwner',
+    'exactNativeScopeAndClosedRouteQueryReachReadWorkflow',
+    'originalKeyAndExactConditionalHeaderAreMandatory',
+    'exactSetJsonRejectsClientFactsDuplicateItemsAndOversizedBodies',
+    'createCanonicallyOrdersReferencesAndReplaysSameKeyWith200',
+    'sealBindsPathVersionExactSetAndKeepsOwnerRejections',
+    'recoveryScopeAndDeferredFailureCodesNeverBecomeEmptySuccess',
+]
+REQUIRED[BASE + 'dispatch.internal.StationManifestConfigurationTests'] = [
+    'ownerBeanRequiresExplicitManifestAndAllExistingSortingGates',
+    'productionMismatchedEnvironmentAndNonSandboxNeverEnableManifest',
+]
 STATION_SORTING_HTTP = BASE + 'workflow.internal.web.StationSortingHttpTests'
 REQUIRED[STATION_SORTING_HTTP] = [
     'closedQueriesRejectUnsupportedDuplicateAndInvalidPagination',

@@ -55,3 +55,5 @@ export function parseSortingResult(value: unknown, site: string, station: string
   if (!actor || decision.actorId !== actor || receipt.operationId !== key || receipt.targetId !== decision.id || receipt.committedVersion !== decision.version || expected !== undefined && decision.version !== expected + 1 || receipt.outcome !== 'COMMITTED' || typeof receipt.replayed !== 'boolean') return invalid();
   return { decision, receipt } as SortingResult;
 }
+
+export { route as parseSortingRoute };

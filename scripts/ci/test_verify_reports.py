@@ -284,8 +284,8 @@ class ReportGuardTests(unittest.TestCase):
         for name, methods in reports.S2_REQUIRED.items():
             self.assertEqual(len(methods), len(set(methods)), name)
         # Preserve previous cases; add seven closed Sorting HTTP cases and the PG schema case.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 925, 17),
-                                      ('postgres', 1572, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 934, 17),
+                                      ('postgres', 1582, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))

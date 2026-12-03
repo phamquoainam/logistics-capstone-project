@@ -27,10 +27,10 @@ final class StationSortingSchemaPostgresCases {
         var checksums=Arrays.stream(db.flyway("58").info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
         Map<String,String> before;String roles,members;
         try(var c=db.runtimeConnection()){before=functions(c);roles=roles(c);members=memberships(c);}
-        assertEquals(1,db.flyway("latest").migrate().migrationsExecuted);
-        assertTrue(db.flyway("latest").validateWithResult().validationSuccessful);
-        assertEquals(0,db.flyway("latest").migrate().migrationsExecuted);
-        assertEquals(checksums,Arrays.stream(db.flyway("latest").info().applied()).limit(55).map(m->m.getVersion()+":"+m.getChecksum()).toList());
+        assertEquals(1,db.flyway("59").migrate().migrationsExecuted);
+        assertTrue(db.flyway("59").validateWithResult().validationSuccessful);
+        assertEquals(0,db.flyway("59").migrate().migrationsExecuted);
+        assertEquals(checksums,Arrays.stream(db.flyway("59").info().applied()).limit(55).map(m->m.getVersion()+":"+m.getChecksum()).toList());
         try(var c=db.runtimeConnection();var q=c.createStatement()){
             assertTrue(functions(c).entrySet().containsAll(before.entrySet()),"Every previous function owner/ACL/config must stay unchanged");
             assertEquals(roles,roles(c));assertEquals(members,memberships(c));
@@ -63,7 +63,7 @@ final class StationSortingSchemaPostgresCases {
             }
         }
         var fresh=PostgresTestcontainersSupport.database(postgres);
-        assertEquals(56,fresh.flyway("latest").migrate().migrationsExecuted);
-        assertTrue(fresh.flyway("latest").validateWithResult().validationSuccessful);
+        assertEquals(56,fresh.flyway("59").migrate().migrationsExecuted);
+        assertTrue(fresh.flyway("59").validateWithResult().validationSuccessful);
     }
 }

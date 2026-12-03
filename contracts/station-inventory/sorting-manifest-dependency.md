@@ -311,10 +311,16 @@ Exact new runtime EXECUTE allowlist:
   SITE_READ/INVENTORY_READ base; internal replay checks its original write/seal
   permission before returning anything. Returned results are site-scoped and
   contain no Customer PII.
+  ROUTE is the closed internal current-route lookup with route/operation:
+  READ requires MANIFEST_READ; CREATE/REPLACE/SEAL metadata requires the same
+  explicit permission as that command, preserving write/seal-only API authority
+  without implicitly granting Manifest reads. It returns only the typed directed
+  Network route needed for owning Coverage resolution, not a Manifest or Parcel.
 - `dispatch.station_manifest_command(UUID,UUID,BIGINT,TEXT,UUID,UUID,UUID,TEXT,JSONB,JSONB)`
   returns JSONB. Arguments add original key/requestId/CREATE, REPLACE or SEAL,
   the closed command and Workflow-resolved current facts. CREATE fixes a current
-  directed route and an exact set (possibly empty). REPLACE takes manifestId,
+  directed route and an exact set (possibly empty, at most200 distinct items).
+  REPLACE takes manifestId,
   expectedVersion and a distinct exact set of parcelId/decisionId/decisionVersion/
   handlingVersion references. SEAL takes manifestId/expectedVersion and the
   current exact set; it requires a nonempty set. HTTP accepts references only,
@@ -353,6 +359,15 @@ The separate Manifest command-recovery path preserves the existing Sorting
 `/commands/{key}` mapping. Mutations retain UUID Idempotency-Key and `If-Match:
 "iN"` (initial CREATE `i0`), closed bounded JSON and the existing native
 Origin/CSRF/session guard. Errors remain400/401/403/404/409/412/428/503.
+Every mutation body contains exactly route and items; manifest identity is taken
+from the path and expected version from the conditional header. The route has
+exactly destinationSiteId/destinationSiteVersion/originSiteVersion/linkId/linkVersion;
+each item has exactly parcelId/decisionId/decisionVersion/handlingVersion.
+Bodies are bounded at64KiB, duplicate fields/items are rejected, and selection
+references are canonically sorted by Parcel UUID before hashing the command.
+GET routes filters actual current Network choices through owning Coverage; a
+bounded keyset page may contain fewer available options than its underlying
+Network page, while retaining the real continuation cursor.
 The web route `/ops/manifests` reuses the Operations shell and assigned Station;
 it provides scoped list/search/filters, route and eligible selectors, exact Draft
 editing, reload, explicit Seal confirmation and immutable detail/receipt. Unknown
