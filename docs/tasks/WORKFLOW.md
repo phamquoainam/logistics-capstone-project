@@ -8,6 +8,23 @@ Một Task ID, một Owner chính, một feature branch chính khi có work; chi
 
 Tôn trọng scope prompt: Task ID cụ thể chỉ thực hiện task đó; chọn task khác khi prompt giao chuỗi/next-task cho phép. Khi blocked vẫn làm increment độc lập hợp lệ trong scope. Thống nhất shared API/model/event/migration version trực tiếp với member liên quan. Không tự đặt business policy chưa có; giữ business approvals trong sản phẩm (Merchant, finance, claims) và runtime authorization.
 
+## Production-oriented delivery và retrospective compliance
+
+Áp dụng [mandatory standing instructions tại AGENTS mục 8](../../AGENTS.md#production-oriented-delivery)
+cho toàn bộ M0–M6, kể cả source đã DONE. LOCAL/TEST là giới hạn authority/activation,
+không phải lý do giảm chuẩn core business implementation. Accepted policy/ADR gates
+và Lean Workflow vẫn giữ; chỉ thị không tự cấp Production hoặc DB/IAM authority.
+
+Khi tích hợp quy định hoặc resume task liên quan, assessment có trọng tâm phải
+phân biệt scope đã kiểm/chưa kiểm, intentional environment policy với accidental
+core coupling, và critical/functional/portability/future-hardening gap. Ghi exact
+source/evidence, affected Task/owner, smallest remediation và acceptance trong PR/
+evidence hiện có; dùng classification mục 8, không thêm board/status/audit package.
+Giữ acceptance tương thích; chỉ mở lại phần có material gap làm mất DoD. Rà soát
+và remediation domain khác do owner tương ứng, phối hợp qua collaboration PR.
+Ưu tiên gap chặn integration và tiếp tục work độc lập được giao, không audit lại
+toàn repo hoặc dừng M3–M4 chỉ để kiểm tất cả M0–M2.
+
 <a id="brownfield-assessment"></a>
 ## Existing Implementation Assessment
 
