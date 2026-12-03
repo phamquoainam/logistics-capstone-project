@@ -21,7 +21,13 @@ The accepted [Inventory wire](../../contracts/station-inventory/README.md) and
 bind current custody, valid versioned routes, exact-set allocation and immutable
 Seal. They never move custody or emit transit/tracking/payment facts. Reuse the
 existing owners and grant/session engines; forward migrations only, no new DB
-login/membership/runtime privileges or Production authority. Genuine original
+login/membership or Production authority. The subsequent
+[bounded Dispatch EXECUTE decision](https://github.com/phamquoainam/logistics-capstone-project/pull/96#issuecomment-7371471168)
+permits only the existing runtime's exact narrow Sorting/Manifest functions under
+an existing NOLOGIN owner; no new private table SELECT/DML or other privilege
+expansion. Its function/security/transaction and publication requirements are
+defined in the [canonical contract](../../contracts/station-inventory/sorting-manifest-dependency.md#bounded-dispatch-function-acl-amendment-03122026).
+Authority is accepted; implementation/acceptance remains unproven. Genuine original
 M1 Personal/Business → Inventory → Sorting → Draft → Seal, negatives/races/audit,
 PG/browser/CI/legal merge/postmerge remain mandatory acceptance.
 

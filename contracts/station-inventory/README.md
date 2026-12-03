@@ -286,6 +286,23 @@ OPS-04 technical/runtime/consumer criteria are satisfied on integratedf301;
 closure/DONE publication remains SYNC_PENDING until normal PR99 merge after
 all current required CI PASS. Full M2 is not DONE; Sorting/Seal/E2E remain.
 
+
+PR99 integration update03/12: closure heade1d passed all5 current checks;
+independently verified PG15702476300/SHA256
+`99fe0e51ccde88713c3f10b87dd070ce7c269680e286cb3dbd1983076befc66c`
+contains1553discovered/1548PASS+5allowed skips/0failure/error and the exact
+qualified catalog. H2/Architecture and Portable artifacts are also independently
+verified. Before closure merge, PR100 normal-merged as develop46a923b;
+PR99 now incorporates that actual base and preserves both members' traceability
+and Nam's CUS-05.c TODO evidence. Current-head mandatory CI is required again.
+The PR99 delta against46a remains four documentation files only. PR100 adds an
+unused Operations Coverage interface/adapter/owner-local bean and8tests; it
+changes no existing Inventory, Identity, Orders, Pricing, Network, frontend,
+migration, role or ACL source. Existing public/Admin coverage readers are
+unchanged. Inventory still has no caller of the new port: original-f301 genuine
+Personal/Business evidence remains compatible, without a new scope/cohort cycle.
+Full M2 Sorting/Seal remains separate; normal closure synchronization is pending.
+
 ## Additive booked routing facts for OPS-05/06
 
 Nam supplies [StationParcelRoutingReads](../../app/backend/src/main/java/com/elogistic/backend/orders/api/StationParcelRoutingReads.java)

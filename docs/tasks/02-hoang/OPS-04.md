@@ -176,6 +176,13 @@ PASS and normal integration. Historical bootstrap429 failures remain retained.
 Full M2 Sorting/Seal and integrated E2E are separate outstanding deliverables.
 
 
+
+PR99 integration update03/12: e1d all5 CI PASS, exact PG1548PASS+5allowed skips.
+Closure now incorporates actual develop46a923b/PR100 and preserves Nam's source/
+evidence. Existing Inventory/dependencies/UI/schema/ACL source is unchanged;
+original-f301 genuine proof remains compatible. Four-doc delta/current-head CI
+and normal synchronization are still required; [binding](../../../contracts/station-inventory/README.md#actual-develop-postmerge-f301a28).
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

@@ -45,6 +45,19 @@ and physical transaction engines. Full behavior and verification are bound in
 [Sorting/Manifest](../../../contracts/station-inventory/sorting-manifest-dependency.md).
 Sorting, Draft and Seal never move custody or create transfer/tracking/payment
 facts. Directly affected code, catalog and forward migrations are authorized;
-historical migrations, DB logins/membership/runtime privileges, Hub/Transfer,
+historical migrations, DB logins/membership, Hub/Transfer,
 unrelated policy and Production remain outside this amendment. Policy acceptance
 is not implementation, runtime, CI or full Spec012 acceptance.
+
+The subsequent Owner decision
+[NAM-M2-DISPATCH-EXECUTE-LOCAL-20261203](https://github.com/phamquoainam/logistics-capstone-project/pull/96#issuecomment-7371471168)
+amends only the no-new-runtime-privileges clause for OPS-05/06. Existing runtime
+may EXECUTE exact narrow Sorting/Manifest functions under an existing NOLOGIN
+domain owner, with no private table SELECT/DML, new login/role/membership,
+GRANT OPTION/SET ROLE/high flags or unrelated ACL/Production expansion. Publish
+signatures/DDL/effective privileges/ACL allowlist before activation, REVOKE PUBLIC
+and grant exact EXECUTE atomically; trusted search_path, genuine current OPS,
+exact-site/finite/action authority and existing transaction/lock/revocation,
+audit/replay/race/rollback invariants remain mandatory. See the
+[canonical bounded contract](../../../contracts/station-inventory/sorting-manifest-dependency.md#bounded-dispatch-function-acl-amendment-03122026).
+No further administrative approval is needed for implementation inside that scope.

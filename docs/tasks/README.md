@@ -1009,6 +1009,14 @@ Java; its one bounded PG-only retry was requested after20minutes, before the
 final receipt was read. This closure update supersedes that head; no old result
 substitutes current-head CI. Full M2 still needs genuine Sorting/Seal and E2E.
 
+
+PR99 integration update03/12: heade1d passed all5 checks with digest-verified
+PG15702476300/1548PASS+5allowed skips and exact catalog. PR100 then normal-merged
+as develop46a923b; closure preserves its source and Nam's CUS-05.c TODO evidence,
+and remains four docs only against46a. Current-head CI is required again.
+Inventory and its existing dependencies/frontend/migrations/ACLs are unchanged;
+its genuine original-f301 evidence remains compatible. [Detailed binding](../../contracts/station-inventory/README.md#actual-develop-postmerge-f301a28).
+
 <a id="m3"></a>
 ### M3 — Transfer & Destination Receiving (P0)
 
@@ -1241,7 +1249,7 @@ Các mã dưới đây lấy từ CONTRACTS.md; mỗi dòng là một output đ�
 | CUS-04.b | Nam | M1 | Station scan integration | `[x] DONE` | Both original Personal and new Business exact2-label native scans/physical MATCHED acceptance/custody/receipt/Tracking verified. Business native8 positive/negative/replay cases plus Customer continuation/SELECT-only observer PASS; all temporary exact-site grants revoked, no reacceptance. [Business acceptance](#m1-nam-business-20261203); metadata SYNC_PENDING on feature/mer-02. |
 | CUS-05.a | Nam | M1 | Booking tracking foundation | `[x] DONE` | Both Personal and Business genuine Booking handling and immutable snapshot/UNPAID foundations verified on actual374. Business initial WAITING/version0/events[] saved before genuine intake; current persisted read-back/reload/privacy PASS. [Business acceptance](#m1-nam-business-20261203); metadata SYNC_PENDING on feature/mer-02. |
 | CUS-05.b | Nam | M1 | Station tracking | `[x] DONE` | Personal+Business genuine native one-acceptance/two-custody/one Tracking-event/two Parcel-event read-back on actual374. Business API/UI/reload current one-event timeline and separate Booking history PASS; no Hub/transit/Delivered or financial transition inferred. [Business acceptance](#m1-nam-business-20261203); metadata SYNC_PENDING on feature/mer-02. |
-| CUS-05.c | Nam | M2 | Sorting/manifest visibility theo contract | `[ ] TODO` | — |
+| CUS-05.c | Nam | M2 | Sorting/manifest visibility theo contract | `[ ] TODO` | Original Personal/Business Inventory consumer + unchanged Tracking/UNPAID/PDF:13 scoped runtime groups PASS on integrated f301; [handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/99#issuecomment-7371668151). Additive [Operations coverage preparation](../../contracts/station-inventory/sorting-manifest-dependency.md#operations-coverage-preparation), [PR100](https://github.com/phamquoainam/logistics-capstone-project/pull/100), supports OPS-05; no new public milestone/activation. Genuine Sorting/Seal visibility verification still requires Hoang producer; not full increment DONE. SYNC_PENDING. |
 | CUS-05.d | Nam | M3 | Transfer/hub tracking | `[ ] TODO` | — |
 | CUS-05.e | Nam | M4 | Delivery/POD tracking | `[ ] TODO` | — |
 | CUS-05.f | Nam | M4 | Public/privacy/notifications | `[ ] TODO` | — |
