@@ -986,8 +986,14 @@ STATION_SORTING_PG_REQUIRED = ['stationSortingV58UpgradePreservesAllOldAclAndNar
 REQUIRED[IDENTITY_GRANTS] = STATION_SORTING_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
 STATION_MANIFEST_PG_REQUIRED = ['stationManifestV59UpgradePreservesAllOldAclAndNarrowExecute']
 REQUIRED[IDENTITY_GRANTS] = STATION_MANIFEST_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
-REQUIRED[IDENTITY_GRANTS] = ['linehaulV60UpgradePreservesAllOldAclAndExactlyThreeRuntimeExecutes'] + REQUIRED[IDENTITY_GRANTS]
+LINEHAUL_PLANNING_PG_REQUIRED = ['linehaulV60UpgradePreservesAllOldAclAndExactlyThreeRuntimeExecutes']
+REQUIRED[IDENTITY_GRANTS] = LINEHAUL_PLANNING_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
 REQUIRED[BASE + 'workflow.internal.LinehaulPlanningWorkflowTests'] = ['missingCourierLabelWiringCannotInvokeOperationsOnlyOrdersPort']
+REQUIRED[BASE + 'identity.internal.web.ProductionOperationalGuardTests'] = [
+    'acceptedPlanningRoutesUseNativeAdmissionAndClearRequestAndSecurityContext',
+    'unapprovedTransportOtherPortalAndUnsupportedVerbsCannotReachController',
+    'disabledMissingBearerAndRevokedNativeSessionRemainDenied',
+]
 REQUIRED[BASE + 'workflow.internal.web.LinehaulPlanningHttpTests'] = [
     'unknownDuplicatePaginationAndBodyQueriesNeverReachOwner',
     'originalKeyAndConditionalHeaderAreMandatory',

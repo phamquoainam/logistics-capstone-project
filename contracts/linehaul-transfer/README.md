@@ -201,9 +201,13 @@ issued Operations context. Hoang has requested the bounded native Courier `get()
 compatibility from Nam on PR101: exact current assigned TripView, both finite end
 site grants, original held Manifest set and the same physical transaction; no
 `resolve()`/arbitrary barcode lookup, customer data or new Orders DB privilege.
-Until that compatibility is source-bound, `shipping.pilot.linehaul-courier-labels-enabled`
-stays false and Courier detail returns `TRANSFER_UNAVAILABLE` before invoking
-Orders. The main planning flag may independently enable Ops planning and native
+Nam's [bounded compatibility disposition](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7387005471)
+confirms existing `get()` is technically compatible under those exact caller
+conditions; no new issuer, ACL or authority is approved or needed. Native
+Courier→TripView→Orders.get positive/negative integration verification remains
+required before target activation. `shipping.pilot.linehaul-courier-labels-enabled`
+stays false by default; disabled Courier detail returns `TRANSFER_UNAVAILABLE`
+before invoking Orders. The main planning flag may independently enable Ops planning and native
 Courier summary lists on an authorized LOCAL/TEST target. Both flags default false.
 This is an implementation boundary for the pending owner integration, not another
 Owner approval round or a substitute for completing Courier detail acceptance.

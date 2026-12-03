@@ -46,9 +46,9 @@ final class LinehaulPlanningCommandPostgresCases {
             }finally{Arrays.fill(raw,(byte)0);}}
         }return account;
     }
-    private static LinehaulPlanningWorkflow workflow(DataSource source,JdbcOperationalStaffAdmission ops,JdbcCourierAdmission courier){
+    private static LinehaulPlanningWorkflow workflow(DataSource source,JdbcOperationalStaffAdmission ops,JdbcCourierAdmission courier,boolean courierLabels){
         return new LinehaulPlanningWorkflow(ops,courier,new JdbcStationInventory(source,Clock.systemUTC(),true,"TEST"),
-            new JdbcLinehaulPlanning(source,true,"TEST"),new JdbcStationParcelReads(source,true),new JdbcOperationsCoverageReads(source,true,"TEST"));
+            new JdbcLinehaulPlanning(source,true,"TEST"),new JdbcStationParcelReads(source,true),new JdbcOperationsCoverageReads(source,true,"TEST"),courierLabels);
     }
     private static JdbcCourierAdmission courier(DataSource source,IdentitySessionCommands.AccessGrant access){
         return new JdbcCourierAdmission(source,token->{if(!"scoped-issued-courier".equals(token))throw new IdentityCommandFailure(IdentityCommandFailure.Code.SESSION_INVALID);
@@ -72,7 +72,7 @@ final class LinehaulPlanningCommandPostgresCases {
         grant(source,request,staff,site,"TRANSFER_READ",until,administration,workforce,assignments);
         var opsSessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         try(var login=opsSessions.loginIdentity(new IdentitySessionCommands.Login(username,password,UUID.randomUUID()))){
-            var ops=StationSortingCommandPostgresCases.admission(source,login.access());var flow=workflow(source,ops,null);
+            var ops=StationSortingCommandPostgresCases.admission(source,login.access());var flow=workflow(source,ops,null,false);
             assertFalse(run(ops,c->flow.list(c,site,null,null,null,25)).canPrepare());
             assertEquals(1,run(ops,c->flow.eligible(c,site,null,25)).total());
             assertEquals(AUTHORITY_REQUIRED,assertThrows(LinehaulPlanning.Failure.class,()->run(ops,c->flow.drivers(c,site,UUID.randomUUID(),null,25))).code());
@@ -81,7 +81,7 @@ final class LinehaulPlanningCommandPostgresCases {
         String firstName="linehaul-first-"+UUID.randomUUID()+"@example.invalid",secondName="linehaul-second-"+UUID.randomUUID()+"@example.invalid";
         UUID first=invite(fixture,source,password,firstName,request,workforce),second=invite(fixture,source,password,secondName,request,workforce);
         try(var login=opsSessions.loginIdentity(new IdentitySessionCommands.Login(username,password,UUID.randomUUID()))){
-            var ops=StationSortingCommandPostgresCases.admission(source,login.access());var flow=workflow(source,ops,null);
+            var ops=StationSortingCommandPostgresCases.admission(source,login.access());var flow=workflow(source,ops,null,false);
             var eligible=run(ops,c->flow.eligible(c,site,null,25));assertEquals(1,eligible.total());var manifest=eligible.items().getFirst();assertEquals(2,manifest.itemCount());UUID destination=manifest.route().destinationSiteId();
             WorkforceSiteAssignments.Grant firstDestination=null;
             for(UUID driver:List.of(first,second))for(UUID end:List.of(site,destination))for(String permission:List.of("SITE_READ","LINEHAUL_TRIP_READ")){
@@ -115,8 +115,12 @@ final class LinehaulPlanningCommandPostgresCases {
             var nativeSessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.COURIER),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
             try(var firstLogin=nativeSessions.loginIdentity(new IdentitySessionCommands.Login(firstName,password,UUID.randomUUID()));var secondLogin=nativeSessions.loginIdentity(new IdentitySessionCommands.Login(secondName,password,UUID.randomUUID()))){
                 var d1=courier(source,firstLogin.access());var d2=courier(source,secondLogin.access());var reads=new JdbcLinehaulPlanning(source,true,"TEST");
+                // Nam7387005471: first-leg, pre-handover get() only on the issued native Trip view.
+                var firstFlow=workflow(source,ops,d1,true);var secondFlow=workflow(source,ops,d2,true);
                 assertEquals(1,d1.execute("scoped-issued-courier",UUID.randomUUID(),c->reads.courierList(access(d1,c),null,25)).total());
                 assertEquals(0,d2.execute("scoped-issued-courier",UUID.randomUUID(),c->reads.courierList(access(d2,c),null,25)).total());
+                assertEquals(trip,d1.execute("scoped-issued-courier",UUID.randomUUID(),c->firstFlow.courierDetail(c,trip.id())),"Owning Orders.get must enrich exactly the assigned Manifest set on the original native connection");
+                assertEquals(RESOURCE_NOT_FOUND,assertThrows(LinehaulPlanning.Failure.class,()->d2.execute("scoped-issued-courier",UUID.randomUUID(),c->secondFlow.courierDetail(c,trip.id()))).code());
                 assertEquals(RESOURCE_NOT_FOUND,assertThrows(LinehaulPlanning.Failure.class,()->d2.execute("scoped-issued-courier",UUID.randomUUID(),c->reads.courierDetail(access(d2,c),trip.id(),LinehaulPlanning.TripView::trip))).code());
                 var escaped=new AtomicReference<LinehaulPlanning.TripView>();
                 d1.execute("scoped-issued-courier",UUID.randomUUID(),c->reads.courierDetail(access(d1,c),trip.id(),view->{escaped.set(view);assertEquals(trip.id(),view.trip().id());
@@ -137,6 +141,8 @@ final class LinehaulPlanningCommandPostgresCases {
                 assertEquals(PRECONDITION_STALE,assertThrows(LinehaulPlanning.Failure.class,()->run(ops,c->flow.command(c,site,UUID.randomUUID(),"REASSIGN",change))).code());
                 assertEquals(RESOURCE_NOT_FOUND,assertThrows(LinehaulPlanning.Failure.class,()->d1.execute("scoped-issued-courier",UUID.randomUUID(),c->reads.courierDetail(access(d1,c),trip.id(),LinehaulPlanning.TripView::trip))).code());
                 assertEquals(second,d2.execute("scoped-issued-courier",UUID.randomUUID(),c->reads.courierDetail(access(d2,c),trip.id(),LinehaulPlanning.TripView::trip)).assignment().driverId());
+                assertEquals(RESOURCE_NOT_FOUND,assertThrows(LinehaulPlanning.Failure.class,()->d1.execute("scoped-issued-courier",UUID.randomUUID(),c->firstFlow.courierDetail(c,trip.id()))).code());
+                assertEquals(changed.trip(),d2.execute("scoped-issued-courier",UUID.randomUUID(),c->secondFlow.courierDetail(c,trip.id())));
                 assertEquals(trip,run(ops,c->flow.command(c,site,key,"CREATE",input)).trip(),"Original receipt remains immutable after reassignment");
             }
             UUID oldGrant=Objects.requireNonNull(firstDestination).id();administration.execute(request,first,c->{var plan=workforce.prepareScope(c,UUID.randomUUID(),new WorkforceCommands.ScopeMutation(first,1,"REVOKE_SITE",null,oldGrant,null,null,null,"Owned short Driver grant verification"));return assignments.revoke(StationSortingCommandPostgresCases.grantAccess(c,plan),1);});
