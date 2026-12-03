@@ -947,6 +947,10 @@ viewer DISABLED, all test grants revoked, no session/refresh left. Masked UI was
 visually inspected. [Detailed scoped evidence](../../contracts/station-inventory/README.md#inventory-implementation-binding-and-scoped-runtime-evidence).
 Required exact-head feature CI, legal merge/postmerge and the original Business
 cohort integration are outstanding. No M2 READY/DONE claim.
+PR98 first Compose run reached healthy services and all catalog/security checks,
+but its cold verification retained the pre-V58 count54; the digest-verified
+cold artifact records55 successful source-matching migrations. The verifier now
+expects55 without changing any other gate; a new exact-head run is still required.
 OPS-05/06 wait on genuine preceding feature outputs, not another policy approval.
 This implementation/status synchronization is pending normal feature integration.
 
