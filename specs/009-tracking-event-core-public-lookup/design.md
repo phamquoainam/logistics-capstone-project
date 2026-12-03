@@ -280,6 +280,30 @@ remain producer requirements; interface compatibility is not producer/runtime AC
 [Exact owner response and migration coordination](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7387005471).
 
 
+#### Immutable labels follow-up — 04/12/2026
+
+[Hoàng's concrete post-handover request](https://github.com/phamquoainam/logistics-capstone-project/pull/101#issuecomment-7387165410)
+identifies why the S1 six-field `get` cannot be used as current lifecycle evidence:
+its source requires exactly the historical Station acceptance event. Keep that
+reader and all existing callers unchanged. The smallest additive owning port is
+`StationParcelReads.labels(Access, List<Binding>)`, returning only immutable
+`Label(parcelId, shipmentId, barcode)` from confirmed Orders records, <=100
+distinct exact bindings, original input order, whole-read denial on any mismatch.
+It queries no Dispatch/private tables and neither derives nor returns holder,
+site, state, handling version, contact, price, PDF or lifecycle events.
+
+The same genuine issued current authority and exact held-set checks remain
+mandatory before/after the owning read on the actual joined physical resource.
+This is source preparation, with no bean, endpoint, IAM, ACL or caller expansion.
+An eventual Driver/destination integration must use the separately approved
+physical contract and live issued current-holder/assignment proof at that point;
+a caller-created Access, historical S1 event or labels output supplies none of
+that authority. No barcode resolve/enumeration permission is added. Original
+S1 label/barcode bytes and existing `get`/`resolve` semantics remain unchanged.
+The source tests deliberately remove S1 events only in an isolated H2 fixture to
+prove labels/state separation; this is not genuine handover/custody acceptance.
+
+
 ## DES-AB-TRACKING-PRIVACY
 
 Trace REQ-AB-TRACKING-PRIVACY. Public limited lookup; private detail/timeline; BE/application: Shipment status != tracking event != delivery attempt != custody event != financial event; current owners get permitted detail, public code alone redacts identities/full contact/address/COD. Data DML giữ domain owner theo từng BC và cross-module contract, không duplicate master/projection authority. Contract result/errors/paging/version/key/permission reviewed before implement; wire/DB names not invented. Tests assert Direct code/UUID enumeration, token misuse, delayed/reordered duplicate events and revoked scope tests; trace sources; no event retroactively fakes POD; current guard và failure/replay/recovery, no mock-only success.
