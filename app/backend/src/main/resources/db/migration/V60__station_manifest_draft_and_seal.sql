@@ -113,7 +113,7 @@ DECLARE item JSONB;v_facts JSONB;BEGIN
   IF NOT EXISTS(SELECT 1 FROM dispatch.station_sort_current c JOIN dispatch.station_sort_decision d ON d.id=c.decision_id
     WHERE c.parcel_id=(item->>'parcelId')::UUID AND c.decision_id=(item->>'decisionId')::UUID
      AND c.version=(item->>'decisionVersion')::BIGINT AND d.handling_version=(item->>'handlingVersion')::BIGINT
-     AND d.site_id=p_site AND d.facts=v_facts) THEN RAISE EXCEPTION 'PRECONDITION_STALE' USING ERRCODE='23514';END IF;
+     AND d.site_id=p_site AND d.facts-'coverage'=v_facts-'coverage') THEN RAISE EXCEPTION 'PRECONDITION_STALE' USING ERRCODE='23514';END IF;
  END LOOP;
 END $$;
 
@@ -214,7 +214,9 @@ DECLARE m dispatch.station_manifest;old dispatch.station_command_receipt;route J
  h:=sha256(convert_to(jsonb_build_array('STATION_MANIFEST_V1',p_actor,p_site,p_operation,p_command)::TEXT,'UTF8'));
  SELECT * INTO old FROM dispatch.station_command_receipt WHERE actor_id=p_actor AND site_id=p_site AND operation_key=p_key;
  IF FOUND THEN IF old.operation<>'MANIFEST_'||p_operation OR old.input_digest<>h THEN RAISE EXCEPTION 'IDEMPOTENCY_CONFLICT' USING ERRCODE='23514';END IF;RETURN jsonb_set(old.result,'{receipt,replayed}','true'::JSONB);END IF;
- IF p_facts IS NULL OR jsonb_typeof(p_facts)<>'object' OR(SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(p_facts) k) IS DISTINCT FROM ARRAY['items','route']::TEXT[] THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
+ IF p_facts IS NULL OR jsonb_typeof(p_facts)<>'object' OR(SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(p_facts) k) IS DISTINCT FROM ARRAY['coverage','items','route']::TEXT[] THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
+ PERFORM dispatch.station_require_coverage_window(p_facts->'coverage');
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_facts->'items') i WHERE i->'coverage' IS DISTINCT FROM p_facts->'coverage') THEN RAISE EXCEPTION 'ROUTE_STALE' USING ERRCODE='23514';END IF;
  route:=dispatch.station_manifest_route(p_site,p_environment,p_command->'route');
  IF NOT dispatch.station_manifest_same_route(p_facts->'route',route) THEN RAISE EXCEPTION 'ROUTE_STALE' USING ERRCODE='23514';END IF;
  route:=p_facts->'route';
@@ -278,6 +280,7 @@ DECLARE m dispatch.station_manifest;r dispatch.station_manifest_revision;items J
   PERFORM dispatch.station_require_sort_facts(NEW.site_id,NEW.environment,NEW.facts);
   IF NOT EXISTS(SELECT 1 FROM dispatch.station_sort_decision d WHERE d.id=NEW.target_id AND d.site_id=NEW.site_id AND d.actor_id=NEW.actor_id AND d.operation_key=NEW.operation_key AND d.version=NEW.result_version AND d.facts=NEW.facts AND d.decided_at=NEW.created_at) THEN RAISE EXCEPTION 'SORT_DECISION_RECEIPT_REQUIRED' USING ERRCODE='23514';END IF;
  ELSE
+  PERFORM dispatch.station_require_coverage_window(NEW.facts->'coverage');
   SELECT * INTO m FROM dispatch.station_manifest WHERE id=NEW.target_id AND site_id=NEW.site_id;
   SELECT * INTO r FROM dispatch.station_manifest_revision WHERE manifest_id=NEW.target_id AND version=NEW.result_version;
   IF m.id IS NULL OR r.id IS NULL OR r.actor_id<>NEW.actor_id OR r.operation_key<>NEW.operation_key OR r.recorded_at<>NEW.created_at OR m.revision_id<>r.id OR m.version<>r.version OR m.state<>r.state OR m.route<>r.route THEN RAISE EXCEPTION 'MANIFEST_REVISION_REQUIRED' USING ERRCODE='23514';END IF;

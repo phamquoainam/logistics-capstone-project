@@ -4179,3 +4179,17 @@ still need their next run. Current expected catalogs H2934+17/PG1582+5 are sourc
 expectations, not full CI receipts. Producer Coverage validity-through-commit,
 original Personal/Business UI/API/PG, required CI, normal integration/postmerge
 and final README synchronization remain outstanding; no OPS-05/06/M2 DONE.
+
+03/12 PR103 current-window completion: after normal-integrating6ab/Nam2c, Manifest
+Facts require parent current Coverage including empty Draft; fresh selected facts
+share it while matching immutable decision fields apart from historical birth
+window metadata (OwnerACK7377598148). Combined31Java/PG PASS, followed by two
+genuine native component runs PASS: four adjacent real protected publications
+exercise independent empty Draft/Seal expiry at commit, complete seven-table
+rollback, original-key retry/replay under the next publication; the final run also
+expires a real finite Manifest-write grant after staging and verifies identical
+rollback/no receipt. Existing route/scope/version/allocation/Seal immutability and
+seven old cargo/Tracking snapshots remain preserved. No fake clock/private seed
+or original-cohort replay. Expected H2938+17/PG1586+5 are source expectations only.
+Original Personal/Business native HTTP/UI/PG, required full CI/legal merge/postmerge
+and final README synchronization still remain; no task/M2 DONE.

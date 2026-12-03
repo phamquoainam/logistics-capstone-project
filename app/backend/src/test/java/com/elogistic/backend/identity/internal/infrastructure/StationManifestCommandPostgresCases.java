@@ -38,7 +38,7 @@ final class StationManifestCommandPostgresCases {
         administration.execute(request,staff,c->{var input=new WorkforceCommands.ScopeMutation(staff,1,"REVOKE_SITE",null,grant,null,null,null,"Owned Manifest permission revocation");var plan=workforce.prepareScope(c,UUID.randomUUID(),input);return assignments.revoke(StationSortingCommandPostgresCases.grantAccess(c,plan),1);});
     }
     void exercise(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID site,UUID staff,String username,UUID request,
-        JdbcStaffAdministration administration,JdbcWorkforceCommands workforce,JdbcWorkforceSiteAssignments assignments)throws Exception{
+        JdbcStaffAdministration administration,JdbcWorkforceCommands workforce,JdbcWorkforceSiteAssignments assignments,Instant draftCoverageEnds,Instant sealCoverageEnds)throws Exception{
         Instant from=Instant.now().truncatedTo(ChronoUnit.MICROS),until=from.plusSeconds(3600);
         var sessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         try(var login=sessions.loginIdentity(new IdentitySessionCommands.Login(username,password,UUID.randomUUID()))){
@@ -95,13 +95,14 @@ final class StationManifestCommandPostgresCases {
             var finalDraft=run(admission,c->flow.command(c,site,UUID.randomUUID(),"REPLACE",command(removed.manifest(),fresh)));
             assertEquals(2,run(admission,c->flow.detail(c,site,finalDraft.manifest().id())).parcels().size());
             assertEquals(0,run(admission,c->flow.eligible(c,site,route,left.manifest().id(),null,null,25)).total());
+            UUID emptyLateKey=UUID.randomUUID();lateCoverageRollback(fixture,source,admission,flow,site,"CREATE",empty,emptyLateKey,draftCoverageEnds);
             // A late failed Seal audit must undo its event, new revision, allocations and receipt.
             UUID fault=UUID.randomUUID();fixture.database().ownerExecute("CREATE FUNCTION dispatch.reject_manifest_commit_test() RETURNS TRIGGER LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'SYNTHETIC_MANIFEST_COMMIT_FAILURE';END $$;CREATE CONSTRAINT TRIGGER reject_manifest_commit_test AFTER INSERT ON dispatch.station_command_audit DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION dispatch.reject_manifest_commit_test()");
             try{assertThrows(RuntimeException.class,()->run(admission,c->flow.command(c,site,fault,"SEAL",command(finalDraft.manifest(),fresh))));}
             finally{fixture.database().ownerExecute("DROP TRIGGER reject_manifest_commit_test ON dispatch.station_command_audit;DROP FUNCTION dispatch.reject_manifest_commit_test()");}
             assertEquals(finalDraft.manifest(),run(admission,c->flow.detail(c,site,finalDraft.manifest().id())).manifest());
             assertEquals(RESOURCE_NOT_FOUND,assertThrows(StationManifest.Failure.class,()->run(admission,c->flow.recover(c,site,fault))).code());assertSeals(fixture,0);
-            UUID sealKey=UUID.randomUUID();StationManifest.Result sealed;
+            UUID sealKey=UUID.randomUUID();lateCoverageRollback(fixture,source,admission,flow,site,"SEAL",command(finalDraft.manifest(),fresh),sealKey,sealCoverageEnds);StationManifest.Result sealed;
             try(var pool=Executors.newFixedThreadPool(2)){
                 var ready=new CountDownLatch(2);var go=new CountDownLatch(1);var futures=new ArrayList<Future<StationManifest.Result>>();
                 for(int i=0;i<2;i++)futures.add(pool.submit(()->{ready.countDown();assertTrue(go.await(5,TimeUnit.SECONDS));return run(admission,c->flow.command(c,site,sealKey,"SEAL",command(finalDraft.manifest(),fresh)));}));
@@ -119,6 +120,8 @@ final class StationManifestCommandPostgresCases {
             var all=run(admission,c->flow.list(c,site,null,null,null,null,null,1));assertEquals(3,all.total());assertNotNull(all.nextAfter());
             var next=run(admission,c->flow.list(c,site,null,null,null,null,all.nextAfter(),1));assertEquals(3,next.total());assertNotEquals(all.items().getFirst().id(),next.items().getFirst().id());
             assertEquals(1,run(admission,c->flow.list(c,site,sealed.manifest().code(),null,null,null,null,25)).total());
+            var emptyRetry=run(admission,c->flow.command(c,site,emptyLateKey,"CREATE",empty));assertFalse(emptyRetry.receipt().replayed());assertTrue(emptyRetry.manifest().items().isEmpty());
+            assertTrue(run(admission,c->flow.command(c,site,emptyLateKey,"CREATE",empty)).receipt().replayed());
             try(var owner=fixture.database().migrationConnection();var q=owner.createStatement()){
                 q.execute("SET ROLE "+fixture.database().owner());
                 try(var rows=q.executeQuery("SELECT count(*) FILTER(WHERE state='SEALED'),count(*) FILTER(WHERE state='DRAFT') FROM dispatch.station_parcel_allocation")){assertTrue(rows.next());assertEquals(2,rows.getInt(1));assertEquals(0,rows.getInt(2));}
@@ -131,8 +134,51 @@ final class StationManifestCommandPostgresCases {
             var admission=StationSortingCommandPostgresCases.admission(source,login.access());var flow=workflow(source,admission);var route=run(admission,c->flow.routes(c,site,null,25)).items().getFirst();
             assertEquals(AUTHORITY_REQUIRED,assertThrows(StationManifest.Failure.class,()->run(admission,c->flow.command(c,site,UUID.randomUUID(),"CREATE",new StationManifest.Command(null,0,reference(route),List.of())))).code());
         }
+        Instant finiteFrom=Instant.now().truncatedTo(ChronoUnit.MICROS),finiteUntil=finiteFrom.plusSeconds(8);
+        grant(source,request,staff,site,"STATION_MANIFEST_WRITE",finiteFrom,finiteUntil,administration,workforce,assignments);
+        try(var login=sessions.loginIdentity(new IdentitySessionCommands.Login(username,password,UUID.randomUUID()))){
+            var admission=StationSortingCommandPostgresCases.admission(source,login.access());var flow=workflow(source,admission);var route=run(admission,c->flow.routes(c,site,null,25)).items().getFirst();
+            UUID lateKey=UUID.randomUUID();var command=new StationManifest.Command(null,0,reference(route),List.of());var before=domainSnapshot(fixture);var staged=new java.util.concurrent.atomic.AtomicBoolean();
+            RuntimeException denied=assertThrows(RuntimeException.class,()->run(admission,c->{
+                var result=flow.command(c,site,lateKey,"CREATE",command);staged.set(true);assertTrue(result.manifest().updatedAt().isBefore(finiteUntil));
+                org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization(){
+                    @Override public int getOrder(){return Integer.MIN_VALUE;}
+                    @Override public void beforeCommit(boolean readOnly){long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(12);while(Instant.now().isBefore(finiteUntil.plusMillis(500))){assertTrue(System.nanoTime()<deadline,"MANIFEST_REAL_AUTHORITY_EXPIRY_DEADLINE");try{Thread.sleep(20);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new AssertionError(interrupted);}}}
+                });return result;
+            }));assertTrue(staged.get());boolean classified=false;
+            for(Throwable cause=denied;cause!=null;cause=cause.getCause())if(cause instanceof java.sql.SQLException sql&&sql.getMessage().lines().findFirst().orElse("").equals("ERROR: AUTHORITY_REQUIRED"))classified=true;
+            assertTrue(classified,"Deferred native Manifest authority must reject the expired finite write grant");assertEquals(before,domainSnapshot(fixture));
+            assertEquals(RESOURCE_NOT_FOUND,assertThrows(StationManifest.Failure.class,()->run(admission,c->flow.recover(c,site,lateKey))).code());
+        }
     }
     private static void assertSeals(AdminOnboardingPostgresFixture fixture,int expected)throws Exception{
         try(var owner=fixture.database().migrationConnection();var q=owner.createStatement()){q.execute("SET ROLE "+fixture.database().owner());try(var rows=q.executeQuery("SELECT count(*) FROM dispatch.station_manifest_seal")){assertTrue(rows.next());assertEquals(expected,rows.getInt(1));}}
+    }
+    private static Map<String,String> domainSnapshot(AdminOnboardingPostgresFixture fixture)throws Exception{
+        var result=new TreeMap<String,String>();try(var owner=fixture.database().migrationConnection();var q=owner.createStatement()){
+            q.execute("SET ROLE "+fixture.database().owner());
+            for(String table:List.of("station_manifest","station_manifest_revision","station_manifest_item","station_manifest_seal","station_parcel_allocation","station_command_receipt","station_command_audit")){
+                try(var rows=q.executeQuery("SELECT coalesce(md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text),'EMPTY') FROM dispatch."+table+" t")){assertTrue(rows.next());result.put(table,rows.getString(1));}
+            }
+        }return result;
+    }
+    private static void lateCoverageRollback(AdminOnboardingPostgresFixture fixture,DataSource source,JdbcOperationalStaffAdmission admission,
+        StationManifestWorkflow flow,UUID site,String operation,StationManifest.Command command,UUID key,Instant ends)throws Exception{
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(90);while(Instant.now().isBefore(ends.minusSeconds(5))){assertTrue(System.nanoTime()<deadline,"MANIFEST_COVERAGE_WINDOW_DEADLINE");Thread.sleep(25);}
+        assertTrue(Instant.now().isBefore(ends.minusSeconds(2)),"The real Coverage must be active before the Manifest command stages");var before=domainSnapshot(fixture);var staged=new java.util.concurrent.atomic.AtomicBoolean();
+        RuntimeException denied=assertThrows(RuntimeException.class,()->run(admission,c->{
+            var result=flow.command(c,site,key,operation,command);staged.set(true);assertTrue(result.manifest().updatedAt().isBefore(ends));
+            var route=result.manifest().route();var resolution=new JdbcStationInventory(source,Clock.systemUTC(),true,"TEST").read(new StationInventory.Access(){
+                public UUID accountId(){admission.requireCurrent(c);return c.actor().accountId();}public void requireCurrent(Object resource){admission.requireCurrent(c,resource);}
+            },site,view->new JdbcOperationsCoverageReads(source,true,"TEST").resolve(view::requireCurrent,route.originAreaCode(),route.destinationAreaCode(),route.serviceCode()));
+            assertEquals(ends,resolution.validity().effectiveTo());
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization(){
+                @Override public int getOrder(){return Integer.MIN_VALUE;}
+                @Override public void beforeCommit(boolean readOnly){long guardDeadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);while(Instant.now().isBefore(ends.plusMillis(500))){assertTrue(System.nanoTime()<guardDeadline,"MANIFEST_REAL_COVERAGE_EXPIRY_DEADLINE");try{Thread.sleep(20);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new AssertionError(interrupted);}}}
+            });return result;
+        }));assertTrue(staged.get(),"The actual "+operation+" command must stage before its parent window expires");boolean classified=false;
+        for(Throwable cause=denied;cause!=null;cause=cause.getCause())if(cause instanceof java.sql.SQLException sql&&sql.getMessage().lines().findFirst().orElse("").equals("ERROR: ROUTE_STALE"))classified=true;
+        assertTrue(classified,"Native Manifest deferred completion must reject the real expired Coverage");assertEquals(before,domainSnapshot(fixture));
+        assertEquals(RESOURCE_NOT_FOUND,assertThrows(StationManifest.Failure.class,()->run(admission,c->flow.recover(c,site,key))).code());
     }
 }

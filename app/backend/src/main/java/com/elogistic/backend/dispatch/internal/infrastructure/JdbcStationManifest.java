@@ -126,9 +126,9 @@ public final class JdbcStationManifest implements StationManifest {
         command(operation,command);if(!id(key)||resolver==null)throw fail(VALIDATION_FAILED);Object resource=physical(access,site);
         String replay=read(access,site,"REPLAY",new ReplayInput(key,operation,command));if(replay!=null)return result(replay,access,site,key);
         Facts facts=resolver.get();access.requireCurrent(resource);
-        if(facts==null||facts.route()==null||!command.route().equals(reference(facts.route()))||facts.items()==null||facts.items().size()!=command.items().size())throw fail(ROUTE_STALE);
+        if(facts==null||facts.route()==null||facts.coverage()==null||!command.route().equals(reference(facts.route()))||facts.items()==null||facts.items().size()!=command.items().size())throw fail(ROUTE_STALE);
         var ids=new HashSet<UUID>();for(var fact:facts.items()){
-            if(fact==null||!ids.add(fact.parcelId())||!command.items().stream().anyMatch(item->item.parcelId().equals(fact.parcelId())&&item.handlingVersion()==fact.handlingVersion())||!facts.route().equals(fact.route()))throw fail(ROUTE_STALE);
+            if(fact==null||!ids.add(fact.parcelId())||!command.items().stream().anyMatch(item->item.parcelId().equals(fact.parcelId())&&item.handlingVersion()==fact.handlingVersion())||!facts.route().equals(fact.route())||!facts.coverage().equals(fact.coverage()))throw fail(ROUTE_STALE);
             access.requireHeld(fact.parcelId(),fact.shipmentId());
         }
         try{

@@ -42,7 +42,7 @@ final class StationSortingCommandPostgresCases {
             beans.getBeanProvider(StationParcelRoutingReads.class),new JdbcOperationsCoverageReads(source,true,"TEST"),
             new JdbcStationNetworkRoutes(source,Clock.systemUTC(),true,"TEST"),new JdbcStationSorting(source,true,"TEST"));
     }
-    void exercise(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID site,Instant coverageEnds)throws Exception {
+    void exercise(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID site,Instant coverageEnds,Instant draftCoverageEnds,Instant sealCoverageEnds)throws Exception {
         var jdbc=new JdbcTemplate(source);var system=new IdentitySessions(new JdbcIdentitySessionStore(source),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         String rootName=jdbc.queryForObject("SELECT username FROM identity.user_account WHERE id=?",String.class,fixture.rootAccount());
         try(var root=system.loginIdentity(new IdentitySessionCommands.Login(rootName,password,UUID.randomUUID()))){
@@ -187,7 +187,7 @@ final class StationSortingCommandPostgresCases {
                 assertFalse(recovered.receipt().replayed());assertEquals(item.currentDecision().version()+1,recovered.decision().version());
                 assertTrue(admission.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.confirm(c,site,lateKey,original)).receipt().replayed());
             }
-            new StationManifestCommandPostgresCases().exercise(fixture,source,password,site,invited.targetId(),username,request,administration,workforce,assignments);
+            new StationManifestCommandPostgresCases().exercise(fixture,source,password,site,invited.targetId(),username,request,administration,workforce,assignments,draftCoverageEnds,sealCoverageEnds);
         }
     }
     static JdbcOperationalStaffAdmission admission(DataSource source,IdentitySessionCommands.AccessGrant access){

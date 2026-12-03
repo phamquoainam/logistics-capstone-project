@@ -148,11 +148,18 @@ final class NetworkRegistryPostgresCases {
                 var coverageInput=new CoverageAdministration.Configuration("ARGO-SIM-COVERAGE-1","ROAD_STANDARD","SIM-A1","SIM-A2",station.targetId(),hub.targetId(),link.targetId(),coverageStarts,coverageEnds);
                 var coverageDraft=authority.executeNetwork(request,c->coverage.create(c,UUID.randomUUID(),coverageInput,"Owned Sorting current route prerequisite"));
                 authority.executeNetwork(request,c->coverage.publish(c,UUID.randomUUID(),coverageDraft.targetId(),1,"Owned Sorting current route publication"));
-                var adjacentInput=new CoverageAdministration.Configuration("ARGO-SIM-COVERAGE-1","ROAD_STANDARD","SIM-A1","SIM-A2",station.targetId(),hub.targetId(),link.targetId(),coverageEnds,null);
+                Instant draftCoverageEnds=coverageEnds.plusSeconds(45),sealCoverageEnds=draftCoverageEnds.plusSeconds(30);
+                var adjacentInput=new CoverageAdministration.Configuration("ARGO-SIM-COVERAGE-1","ROAD_STANDARD","SIM-A1","SIM-A2",station.targetId(),hub.targetId(),link.targetId(),coverageEnds,draftCoverageEnds);
                 var adjacent=authority.executeNetwork(request,c->coverage.create(c,UUID.randomUUID(),adjacentInput,"Owned adjacent current Coverage prerequisite"));
                 authority.executeNetwork(request,c->coverage.publish(c,UUID.randomUUID(),adjacent.targetId(),1,"Owned adjacent current Coverage publication"));
+                var sealWindow=new CoverageAdministration.Configuration("ARGO-SIM-COVERAGE-1","ROAD_STANDARD","SIM-A1","SIM-A2",station.targetId(),hub.targetId(),link.targetId(),draftCoverageEnds,sealCoverageEnds);
+                var sealCoverage=authority.executeNetwork(request,c->coverage.create(c,UUID.randomUUID(),sealWindow,"Owned finite Seal Coverage prerequisite"));
+                authority.executeNetwork(request,c->coverage.publish(c,UUID.randomUUID(),sealCoverage.targetId(),1,"Owned finite Seal Coverage publication"));
+                var continuingWindow=new CoverageAdministration.Configuration("ARGO-SIM-COVERAGE-1","ROAD_STANDARD","SIM-A1","SIM-A2",station.targetId(),hub.targetId(),link.targetId(),sealCoverageEnds,null);
+                var continuingCoverage=authority.executeNetwork(request,c->coverage.create(c,UUID.randomUUID(),continuingWindow,"Owned post-expiry Coverage prerequisite"));
+                authority.executeNetwork(request,c->coverage.publish(c,UUID.randomUUID(),continuingCoverage.targetId(),1,"Owned post-expiry Coverage publication"));
                 long coverageDeadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);while(Instant.now().isBefore(coverageStarts)){assertTrue(System.nanoTime()<coverageDeadline,"SORTING_COVERAGE_EFFECTIVE_DEADLINE");Thread.sleep(50);}
-                new StationSortingCommandPostgresCases().exercise(fixture,source,password,station.targetId(),coverageEnds);
+                new StationSortingCommandPostgresCases().exercise(fixture,source,password,station.targetId(),coverageEnds,draftCoverageEnds,sealCoverageEnds);
                 for(var entry:before.entrySet())assertEquals(entry.getValue(),jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM "+entry.getKey()+" t",String.class));
                 java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")).resolve("network-open-work-safe.txt"),"PASS genuine Customer Booking/Operations SMTP/intake; two custody Parcels; site/capability/link changes denied; original receipts and immutable snapshots preserved; UNPAID unchanged\n");
             }

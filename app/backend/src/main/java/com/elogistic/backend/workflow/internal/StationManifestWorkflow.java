@@ -42,12 +42,16 @@ public final class StationManifestWorkflow {
             public void requireHeld(UUID parcel,UUID shipment){view.requireHeld(parcel,shipment);}
         };
     }
-    private boolean covered(StationInventory.View view,StationNetworkRoutes.Route route){
-        var current=coverage.availability(view::requireCurrent,route.originAreaCode(),route.destinationAreaCode(),route.serviceCode());
-        if(current==null)throw fail(MANIFEST_UNAVAILABLE);
-        return current.available()&&route.originSiteId().equals(current.originSiteId())&&route.destinationSiteId().equals(current.destinationSiteId())
+    private StationSorting.CoverageWindow coverageWindow(StationInventory.View view,StationNetworkRoutes.Route route){
+        var resolution=coverage.resolve(view::requireCurrent,route.originAreaCode(),route.destinationAreaCode(),route.serviceCode());
+        if(resolution==null||resolution.availability()==null)throw fail(MANIFEST_UNAVAILABLE);var current=resolution.availability();
+        boolean matches=current.available()&&route.originSiteId().equals(current.originSiteId())&&route.destinationSiteId().equals(current.destinationSiteId())
             &&route.linkId().equals(current.linkId())&&Objects.equals(route.linkVersion(),current.linkVersion())
             &&route.datasetVersion().equals(current.datasetVersion())&&route.serviceCode().equals(current.serviceCode());
+        if(!matches)return null;var validity=resolution.validity();
+        if(validity==null||validity.coverageId()==null||validity.coverageId().equals(new UUID(0,0))||validity.publishedVersion()!=2
+            ||validity.effectiveFrom()==null||validity.effectiveTo()!=null&&!validity.effectiveTo().isAfter(validity.effectiveFrom()))throw fail(MANIFEST_UNAVAILABLE);
+        return new StationSorting.CoverageWindow(validity.coverageId(),validity.publishedVersion(),validity.effectiveFrom(),validity.effectiveTo());
     }
     public StationManifest.Page list(OperationalStaffAdmission.Context context,UUID site,String code,String state,UUID link,UUID destination,UUID after,int limit){
         return within(context,site,view->manifests.list(access(context,view),site,code,state,link,destination,after,limit));
@@ -69,11 +73,11 @@ public final class StationManifestWorkflow {
     }
     public StationManifest.Routes routes(OperationalStaffAdmission.Context context,UUID site,UUID after,int limit){
         return within(context,site,view->{var page=manifests.routes(access(context,view),site,after,limit);
-            return new StationManifest.Routes(page.items().stream().filter(route->covered(view,route)).toList(),page.nextAfter());});
+            return new StationManifest.Routes(page.items().stream().filter(route->coverageWindow(view,route)!=null).toList(),page.nextAfter());});
     }
     public Eligible eligible(OperationalStaffAdmission.Context context,UUID site,StationSorting.RouteReference reference,UUID editable,String barcode,UUID after,int limit){
         return within(context,site,view->{
-            var access=access(context,view);var route=manifests.route(access,site,reference,"READ");if(!covered(view,route))throw fail(ROUTE_STALE);
+            var access=access(context,view);var route=manifests.route(access,site,reference,"READ");if(coverageWindow(view,route)==null)throw fail(ROUTE_STALE);
             UUID exact=null;if(barcode!=null){
                 var found=parcels.resolve(new StationParcelReads.Access(){public void requireCurrent(Object resource){view.requireCurrent(resource);}public void requireHeld(StationParcelReads.Binding binding){view.requireHeld(binding.parcelId(),binding.shipmentId());}},barcode);
                 if(found.isEmpty())return new Eligible(List.of(),0,null);exact=found.get().parcelId();
@@ -89,9 +93,9 @@ public final class StationManifestWorkflow {
     public StationManifest.Result command(OperationalStaffAdmission.Context context,UUID site,UUID key,String operation,StationManifest.Command command){
         return within(context,site,view->{
             var access=access(context,view);var result=manifests.command(access,site,key,operation,command,()->{
-                var route=manifests.route(access,site,command.route(),operation);if(!covered(view,route))throw fail(ROUTE_STALE);
+                var route=manifests.route(access,site,command.route(),operation);var window=coverageWindow(view,route);if(window==null)throw fail(ROUTE_STALE);
                 var facts=command.items().stream().map(item->sorting.manifestFact(context,view,site,item,route).facts()).toList();
-                return new StationManifest.Facts(route,facts);
+                return new StationManifest.Facts(route,window,facts);
             });admission.meaningfulAction(context);return result;
         });
     }

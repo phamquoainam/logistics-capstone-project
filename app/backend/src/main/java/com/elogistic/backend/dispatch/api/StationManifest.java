@@ -26,7 +26,7 @@ public interface StationManifest {
         public Command {items=List.copyOf(items);}
     }
     /** Resolved using only live owning public ports within the original physical transaction. */
-    record Facts(StationNetworkRoutes.Route route,List<StationSorting.Facts> items) {public Facts {items=List.copyOf(items);}}
+    record Facts(StationNetworkRoutes.Route route,StationSorting.CoverageWindow coverage,List<StationSorting.Facts> items) {public Facts {items=List.copyOf(items);}}
     record Receipt(UUID operationId,UUID targetId,String operation,long committedVersion,String outcome,boolean replayed) {}
     record Result(Snapshot manifest,Receipt receipt) {}
     Page list(Access access,UUID siteId,String code,String state,UUID linkId,UUID destinationSiteId,UUID after,int limit);

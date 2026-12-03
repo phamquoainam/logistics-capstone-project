@@ -391,6 +391,15 @@ Exact new runtime EXECUTE allowlist:
   require explicit MANIFEST_WRITE; SEAL requires explicit MANIFEST_SEAL, each with
   the same current finite site/base grants and OPS authority through commit.
 
+Server-only Manifest Facts contain exactly route, coverage and items. The parent
+coverage maps the current producer's four fields and is mandatory even for an
+empty Draft. All selected fresh facts carry that same current window; native
+completion checks its half-open real database-time validity before checking the
+exact revision/set. Sorting's immutable birth window remains historical metadata:
+selected parcel/Booking/handling/route fields must still match the current decision,
+while a real adjacent current Coverage publication supplies authority for this
+new command. It neither rewrites the old decision nor reprices the Booking.
+
 Private persistence comprises a current Manifest identity/state/version pointer,
 append-only revisions, normalized immutable revision items and a unique immutable
 Seal event bound to its original command receipt. Current Manifest route identity
@@ -446,3 +455,15 @@ already use real current time. This gap does not authorize a hidden ACL expansio
 or an edit to V56. Manifest implementation, genuine original Personal/Business
 Draft/reload/Seal, concurrency/late rollback and sealed re-sort denial, exact-head
 CI, legal merge and postmerge remain required; none are claimed by this section.
+
+03/12 combined consumer proof: source after normal integration of6ab into PR103
+passes focused31Java/PG cases (Coverage12, HTTP/gating16, PG3), source unchanged.
+Two subsequent genuine native runs prove independent real Coverage expiry at
+empty Draft and Seal completion, seven-table exact rollback, same-key retry/replay
+under actual adjacent publications, and real finite Manifest-write-grant expiry
+after staging with the same complete rollback. Four windows are published through
+the existing protected administration API, using the original disposable browser
+Booking/Intake/Sorting cohort; no fake clock/private Merchant seed or original
+cohort replay. All seven old cargo/Tracking snapshots remain equal. These are
+scoped component receipts, not original Personal/Business native HTTP/UI, required
+full CI, legal merge or postmerge acceptance. Retained original targets remainV58.
