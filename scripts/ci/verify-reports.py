@@ -916,6 +916,43 @@ REQUIRED[BASE + 'workflow.internal.web.FinanceChargesHttpTests'] = [
     'validatesOriginDuplicateSelectorsAndGetBodyBeforeAnyRead',
     'minimalNoStoreResponseUsesOnlyValidatedOwnerQuery',
 ]
+REQUIRED[BASE + 'orders.internal.infrastructure.StationParcelReadsTests'] = [
+    'exactPersonalAndBusinessBindingsReturnSixFieldsInInputOrderWithoutWrites',
+    'requireActualJoinedPhysicalResourceAndCurrentAuthorityBeforeAndAfterDisclosure',
+    'currentHolderMustMatchEveryInputAndBeRecheckedAfterProjection',
+    'boundedDistinctExactBindingsAndMissingSourceFailWholeRead',
+    'incompleteOrContradictoryShipmentAcceptanceCannotInventAtStation',
+    'exactBarcodeResolverNeverReturnsForeignHeldReferenceAndUnknownIsEmpty',
+]
+STATION_ROUTING_UNIT_REQUIRED = {
+    BASE + 'orders.internal.infrastructure.StationParcelRoutingReadsTests': [
+        'personalAndBusinessKeepHistoricalServiceAndBookedRouteWithoutPrivateData',
+        'missingMismatchedEventQuoteOrServiceBindingCannotReturnRouting',
+        'currentAuthorityHoldingAndHandlingAreRecheckedAcrossBothOwnerReads',
+        'malformedSnapshotFailsClosedWithoutInventingCurrentRouteEligibility',
+    ],
+    BASE + 'pricing.internal.infrastructure.HistoricalTariffServicesTests': [
+        'exactHistoricalServiceSurvivesExpiryAndNewPublicationWithoutRepricing',
+        'unknownInvalidOrCorruptMetadataNeverUsesCurrentOrHardcodedService',
+        'escapedDisabledAndRevokedReadersCannotReturnService',
+    ],
+}
+REQUIRED.update(STATION_ROUTING_UNIT_REQUIRED)
+
+
+STATION_INVENTORY_HTTP = BASE + 'workflow.internal.web.StationInventoryHttpTests'
+REQUIRED[STATION_INVENTORY_HTTP] = [
+    'unknownDuplicateAndUnsupportedQueriesNeverReachOwner',
+    'closedPaginationAndBarcodeValidation',
+    'bodyAndDetailQueryRejected',
+    'ownerReceivesExactValidatedQueryAndDefault',
+    'unavailableOwnerIsNeverEmptySuccessAndForeignDetailIsNotDisclosed',
+]
+STATION_INVENTORY_PG_REQUIRED = [
+    'stationInventoryExplicitFiniteScopePhysicalLifetimeAndRevoke',
+    'stationInventoryV57UpgradePreservesAclAndHistory',
+]
+REQUIRED[IDENTITY_GRANTS] = STATION_INVENTORY_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
 
 
 def expected_suites(mode):
