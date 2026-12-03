@@ -2,8 +2,9 @@
 
 Status: ACCEPTED bounded policy; implemented with scoped LOCAL/TEST runtime PASS.
 Feature source is integrated via PR98/developf301 after all5 premerge checks PASS.
-Original Personal postmerge verification PASS; actual-develop CI, original Business
-integration and final Task Directory evidence synchronization remain pending.
+Original Personal postmerge verification and all5 actual-develop checks PASS;
+original Business integration and final Task Directory evidence synchronization
+remain pending.
 Decision: [NAM-M2-STATION-OPS-LOCAL-20261203](https://github.com/phamquoainam/logistics-capstone-project/pull/95#issuecomment-7364956843),
 recorded by repository Owner Nam on03/12 against develop
 `208a4596270ec97274d9e468ab942af0465d1be7`.
@@ -242,8 +243,17 @@ This is genuine original Personal postmerge acceptance. The owned5743 target has
 no Business cohort; Nam's original19443 cohort must still consume the integrated
 producer. Nam received actual-develop handoff
 [7369566168](https://github.com/phamquoainam/logistics-capstone-project/pull/96#issuecomment-7369566168).
-Automatic actual-f301 CI and Business integration remain pending; OPS-04 stays
-TESTING and full M2 is not DONE. New documentation evidence is SYNC_PENDING.
+Automatic actual-f301 CI now has all5 checks PASS. Its independent PG artifact
+15693438798 has1553discovered/1548PASS+5allowed skips/0failure/error and an exact
+qualified catalog; SHA256
+`0138a7e67a246453769bf02b49b5dc50ba5cc899afebb0950313032e3c460be2`.
+Portable15691718679 verifies cold/restart55, security/browser/PG; SHA256
+`5614684ee759c7c87e745e664e114cd4137c8be5d9f3d79398d0583e5fceac5c`.
+PR99 initial9aa PG job144057992359 failed before Java tests: exact CURL429/
+RATE_LIMITED bootstrap marker and zero test-run markers. That failure is retained,
+not a product-test failure or a reason to weaken the gate. Original Business
+integration remains pending; OPS-04 stays TESTING, full M2 is not DONE and the
+updated documentation evidence remains SYNC_PENDING.
 
 ## Additive booked routing facts for OPS-05/06
 

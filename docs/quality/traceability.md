@@ -4010,5 +4010,9 @@ holder/Tracking/UNPAID,55checksums/frozenV58, ACLs/roles/membership and8volumes
 preserved. Final PG2read scopes REVOKED/v2,4assignment receipts/4commands/4audits,
 0current scope/session/refresh, original Staff ACTIVE. Original cross-Staff/
 future/expiry/offline/visual/race proofs remain source-compatible. Business19443
-consumer and automatic actual-develop CI remain outstanding; OPS-04 stays TESTING,
-no M2 DONE, evidence SYNC_PENDING. [Current binding](../../contracts/station-inventory/README.md#actual-develop-postmerge-f301a28).
+consumer remains outstanding; actual-f301 all5 CI PASS, including independently
+verified PG15693438798/1548PASS+5allowed skips/exact catalog and clean Compose
+artifact15691718679. PR99 initial9aa PG job144057992359 failed at CURL429 bootstrap
+before Java tests; failure retained, current docs-head CI still required.
+OPS-04 stays TESTING, no M2 DONE, evidence SYNC_PENDING.
+[Current binding](../../contracts/station-inventory/README.md#actual-develop-postmerge-f301a28).

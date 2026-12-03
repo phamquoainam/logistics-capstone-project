@@ -164,8 +164,10 @@ PASS116checks; all196 tables read-only during GET,145cargo tables unchanged,
 2read scopes revoked/4receipts/4audits/0session-refresh, original Staff ACTIVE,
 8volumes and frozenV58 retained with no new actor or migration. Earlier scoped
 proof above is retained as history. [Current evidence/remaining criteria](../README.md#ops04-postmerge-f301a28):
-actual-develop CI and Nam original Business19443 integration remain outstanding;
-parent stays TESTING. Documentation synchronization is pending normal integration.
+actual-f301 all5 CI now PASS, including independently verified PG1548PASS+5allowed
+skips and clean Compose. Nam original Business19443 integration remains outstanding;
+parent stays TESTING. Documentation synchronization/current-docs-head CI is pending
+normal integration; initial PR99 bootstrap429 before Java tests is retained.
 
 
 ## 8. Implementation plan & Docker Compose
