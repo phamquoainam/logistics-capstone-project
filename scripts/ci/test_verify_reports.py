@@ -2178,5 +2178,40 @@ class PricingSnapshotInventoryTests(unittest.TestCase):
         self.assertNotIn(reports.IDENTITY_GRANTS, reports.expected_suites('h2'))
 
 
+class StationParcelProjectionInventoryTests(unittest.TestCase):
+    def test_projection_cases_are_mandatory_and_match_actual_source(self):
+        name = reports.BASE + 'orders.internal.infrastructure.StationParcelReadsTests'
+        path = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java' / (name.replace('.', '/') + '.java')
+        source = path.read_text(encoding='utf-8')
+        methods = re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)
+        self.assertEqual(6, len(methods)); self.assertNotIn('@Disabled', source)
+        self.assertEqual(methods, reports.REQUIRED[name])
+        for mode in ('h2', 'postgres'):
+            self.assertEqual(methods, reports.expected_suites(mode)[name])
+        for mode in ('architecture', 'foundation'):
+            self.assertNotIn(name, reports.expected_suites(mode))
+
+    def test_projection_missing_nonpassing_and_renamed_cases_fail_closed(self):
+        name = reports.BASE + 'orders.internal.infrastructure.StationParcelReadsTests'
+        methods = reports.REQUIRED[name]
+        for mode in ('h2', 'postgres'):
+            for method in methods:
+                for state in ('passed', 'missing', 'renamed', 'failure', 'error', 'skipped'):
+                    with tempfile.TemporaryDirectory() as directory:
+                        source = Path(directory) / 'source'; source.mkdir(); output = Path(directory) / 'output'
+                        suite = ET.Element('testsuite', name=name, tests=str(len(methods)), failures='0', errors='0', skipped='0')
+                        for value in methods:
+                            case = ET.SubElement(suite, 'testcase', name=value, classname=name)
+                            if value != method: continue
+                            if state == 'missing': suite.remove(case); suite.set('tests', str(len(methods)-1))
+                            elif state == 'renamed': case.set('name', 'unapprovedProjectionCase')
+                            elif state != 'passed':
+                                ET.SubElement(case, state); suite.set({'failure':'failures','error':'errors','skipped':'skipped'}[state], '1')
+                        ET.ElementTree(suite).write(source / ('TEST-' + name + '.xml'), encoding='utf-8')
+                        with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
+                            ok = reports.verify(source, output, mode, 0)
+                        self.assertEqual(state == 'passed', ok, (mode, method, state))
+
+
 if __name__ == '__main__':
     unittest.main()

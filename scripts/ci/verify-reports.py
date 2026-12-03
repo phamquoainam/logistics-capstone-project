@@ -916,6 +916,14 @@ REQUIRED[BASE + 'workflow.internal.web.FinanceChargesHttpTests'] = [
     'validatesOriginDuplicateSelectorsAndGetBodyBeforeAnyRead',
     'minimalNoStoreResponseUsesOnlyValidatedOwnerQuery',
 ]
+REQUIRED[BASE + 'orders.internal.infrastructure.StationParcelReadsTests'] = [
+    'exactPersonalAndBusinessBindingsReturnSixFieldsInInputOrderWithoutWrites',
+    'requireActualJoinedPhysicalResourceAndCurrentAuthorityBeforeAndAfterDisclosure',
+    'currentHolderMustMatchEveryInputAndBeRecheckedAfterProjection',
+    'boundedDistinctExactBindingsAndMissingSourceFailWholeRead',
+    'incompleteOrContradictoryShipmentAcceptanceCannotInventAtStation',
+    'exactBarcodeResolverNeverReturnsForeignHeldReferenceAndUnknownIsEmpty',
+]
 
 
 def expected_suites(mode):
