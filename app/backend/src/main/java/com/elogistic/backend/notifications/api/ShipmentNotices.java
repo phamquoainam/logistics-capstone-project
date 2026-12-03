@@ -47,6 +47,11 @@ public interface ShipmentNotices {
         @Override public String toString(){return "ShipmentNotice[redacted]";}
     }
     record Page(List<Notice> items,int page,int size,boolean hasNext){public Page{items=List.copyOf(items);}}
+    /** A real configured retained-source integration is mandatory even for an
+     * empty inbox. Storage readiness or an enable flag alone does not qualify. */
+    default void requireSourcesAvailable(){throw new Failure("NOTICE_SOURCE_UNAVAILABLE");}
+    /** Read-side owning source verification; no body metadata or synthetic key. */
+    default void requireSourceCurrent(Source event){throw new Failure("NOTICE_SOURCE_UNAVAILABLE");}
     UUID enqueue(SourceAdmission admission,Source event);
     Outcome publish(SourceAdmission admission,Source event);
     Page list(InboxAccess access,int page);

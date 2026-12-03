@@ -4231,3 +4231,16 @@ location error_page inheritance; temporary container removed, no original target
 migration or business mutation. No notification worker/live inbox/Producer/E2E,
 M3/M4 or full parent DoD inferred; same-target genuine source, exact-HEAD required
 CI, legal merge/postmerge and complete inbox UX remain mandatory.
+
+04/12 same-PR108 continuation implements the inbox consumer (no source/worker
+activation): ShipmentNoticesHttp + exact shipment-notices OpenAPI reuse current
+CustomerAdmission, Merchant initial-Owner binding and owning Shipment reads;
+source availability/current-event defaults deny. Scope DTOs prevent foreign actor/
+Organization responses entering UI. Personal/Business Center/header/count/read/
+paging/reload/unknown-outcome behavior uses current client/CSRF, no blind POST retry
+or localStorage. Source unavailable is explicit readiness, never empty/count0.
+Added6 HTTP cases PASS; architecture24, frontend57, selected UI15 and PG notice
+wrapper1 PASS including actual initial Owner/Manager/closed-scope query. Fixtures
+do not prove genuine source/current background recipient or runtime acceptance.
+No new ACL/migration/issuer; V61 ordering, real source/recovery, genuine same-target
+API/UI/PG and exact-head required CI/legal merge/postmerge still required.

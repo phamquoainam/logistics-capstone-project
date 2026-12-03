@@ -1300,7 +1300,7 @@ Các mã dưới đây lấy từ CONTRACTS.md; mỗi dòng là một output đ�
 | CUS-05.c | Nam | M2 | Sorting/manifest visibility theo contract | `[x] DONE` | Approved no-public-Sorting/Seal-milestone contract verified on normal-integrated actual develop `e0fc8fb` ([PR102/103](https://github.com/phamquoainam/logistics-capstone-project/pull/103)); Nam Orders/Pricing/Coverage ancestry retained. [Original Personal/Business native consumer](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7380545463):15 UI/API/PG groups, original2+2 Parcels through Sorting/Draft/add/remove/reload/Seal; Customer AT_STATION/original events/UNPAID/amount/PDF and owner/Org privacy unchanged. [Actual-e0fc postmerge](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7381451178):6 genuine Customer groups after fresh compatible Backend/Web processes, all151 business-table fingerprints unchanged,0 new grants/business mutations, all6 prior temporary grants REVOKED/0 current OPS scope/session/refresh;2 Customer logouts204. All5 exact805 required checks PASS, including qualified PG1586PASS+5existing skips/1591catalog. No unauthorized public IN_TRANSIT/Hub/payment fact or full CUS-05/M3 claim. Canonical synchronization takes effect with normal integration of this closure; earlier [Inventory evidence](https://github.com/phamquoainam/logistics-capstone-project/pull/99#issuecomment-7371668151) and source support are retained. |
 | CUS-05.d | Nam | M3 | Transfer/hub tracking | `[-] IN_PROGRESS` | [Preparation](#m3-m4-nam-20261203): pure proposed NER-V1 decoder + live-reader negative boundaries, no API/UI activation; genuine OPS-07/CUR-06/OPS-08 source contract/runtime pending. |
 | CUS-05.e | Nam | M4 | Delivery/POD tracking | `[ ] TODO` | — |
-| CUS-05.f | Nam | M4 | Public/privacy/notifications | `[-] IN_PROGRESS` | [04/12 source/tests and remaining runtime dependencies](#cus05f-local-20261204), [Draft PR108](https://github.com/phamquoainam/logistics-capstone-project/pull/108): independent reference/public lookup/sharing source and approved notice storage/core implemented; scoped PG/ACL/edge tests PASS. Full producer, Notification Center/admission/replay wiring, same-target runtime, required CI/merge/postmerge remain incomplete. Publication SYNC_PENDING on `feature/cus-05f-public-tracking`; no full DoD claim. |
+| CUS-05.f | Nam | M4 | Public/privacy/notifications | `[-] IN_PROGRESS` | [04/12 source/tests and remaining runtime dependencies](#cus05f-local-20261204), [Draft PR108](https://github.com/phamquoainam/logistics-capstone-project/pull/108): independent reference/public lookup/sharing, approved notice storage/core and current-admission HTTP/Notification Center source implemented; scoped tests PASS. Genuine producer/background recipient/replay wiring, same-target runtime, required CI/merge/postmerge remain incomplete. Publication SYNC_PENDING on `feature/cus-05f-public-tracking`; no full DoD claim. |
 | OPS-07.a | Hoàng | M3 | Trip planning/assignment | `[ ] TODO` | — |
 | OPS-07.b | Hoàng | M3 | Genuine outbound handover | `[ ] TODO` | — |
 | OPS-09.a | Hoàng | M3 | Dispatch eligibility | `[ ] TODO` | — |
@@ -1614,3 +1614,31 @@ source checks PASS, but its fixed reviewed cardinality still required57.
 Correction adds the two approved V62/V63 scripts to that explicit59 expectation;
 all equality/source/security checks remain. Recorded cold evidence predicate is
 rechecked; restart/browser/full new-head CI are not inferred PASS from that replay.
+
+04/12 further execution, same CUS05.f branch/PR: Notification Center consumer
+source now includes current Customer/Merchant admission adapters, exact initial-
+Owner public query, eight same-origin HTTP operations, scope-bound DTO/client,
+header indicator and Personal/Business routes. No source/worker bean is activated:
+readiness reports SOURCE_NOT_READY and list/count/read stay503 until real ports
+exist, instead of empty-success/count0. Mark-read uses existing natural-idempotent
+notice semantics, current CSRF/Origin and preserved read_at; errors clear stale
+private data and unknown outcomes recover through GET only. No new grant,
+migration, source SQL/issuer or additional approval gate.
+
+Actual added evidence:6/6 HTTP boundary tests (including storage-error sanitization),
+24/24 architecture,57/57 frontend parser/current-client boundaries,15/15 browser
+presentation cases (9 notice cases plus6 retained Personal/Business sharing/Intake),
+typecheck/lint PASS. PG18 selected notice wrapper1/1 PASS with actual Merchant
+initial Owner vs Manager and escaped-scope denial added; fresh/upgrade/ACL/state/
+retry/read/rollback checks retained. Selected credential/lifecycle absence audit
+PASS. Boundary/UI admission/source fixtures are explicitly not genuine production
+identity/source evidence; original19443 data/volumes remain untouched. New exact
+Java source catalog H2954+17/PG1604+5 adds6 methods, no original case/skip weakened.
+
+CI on published862884a: guard/Architecture/H2/Portable SUCCESS; PG18 failed at
+WRAPPER_VERSION with sanitized CURL429/RATE_LIMITED and no tests discovered.
+This is environment/bootstrap evidence, not a proved product regression; a later
+head's required PG18 must actually execute and PASS. Hoàng updated PR106 to36f9b98
+with developc360 integrated, removing the earlier merge conflict; its latest PG18
+and genuine target readiness still require verification. V61→V62→V63 ordering and
+all M3/M4 source/runtime/merge/postmerge requirements remain; no task DONE.

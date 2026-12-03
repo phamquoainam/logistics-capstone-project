@@ -1246,6 +1246,14 @@ REQUIRED[BASE + 'workflow.internal.web.PublicShipmentTrackingHttpTests'] = [
 ]
 REQUIRED[BASE + 'demo.PostgresTestcontainersTests'] += ['publicTrackingReferenceFreshUpgradeBackfillImmutablePrivilegesCollisionAndReplay']
 REQUIRED[BASE + 'demo.PostgresTestcontainersTests'] += ['shipmentNoticeFreshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency']
+REQUIRED[BASE + 'workflow.internal.web.ShipmentNoticesHttpTests'] = [
+    'missingOrUnverifiedSourceNeverReturnsAnEmptyInboxOrZeroBadge',
+    'personalInboxRechecksIdentityShipmentAndSourceBeforeReadAndMutation',
+    'businessRequiresInitialOwnerAndExactFacilityReadNotRoleLabel',
+    'foreignRecipientOrganizationAndScopeAreDeniedWithoutStaleData',
+    'strictQueriesBodyOriginAndIdentifiersRejectBeforeStore',
+    'scopeBoundMetadataAndIdempotentReadDoNotExposeSourceOrPrivateFacts',
+]
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)

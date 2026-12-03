@@ -11,6 +11,7 @@ import java.util.concurrent.*;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Owned storage/ACL fixtures only: random source IDs are NOT authoritative events.
@@ -117,10 +118,34 @@ public final class ShipmentNoticePersistencePostgresCases {
             }
             assertEquals(0,f.jdbc.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE id=?",Integer.class,rollback));
             scopedCommands(f,shipment,owner,wrong);
+            initialOwnerReadScope(f,(UUID)business.get("organization_id"),(UUID)business.get("creator_account_id"));
             assertEquals(before,facts(f));
             assertEquals(0,f.db.flyway("latest",f.REALM).migrate().migrationsExecuted);
             assertTrue(f.db.flyway("latest",f.REALM).validateWithResult().validationSuccessful);
         }finally{OwnedTestDatabase.release(handle);}
+    }
+
+    private static void initialOwnerReadScope(AdminDashboardPostgresCases f,UUID org,UUID owner)throws Exception{
+        // Genuine owning Merchant query/operator in an isolated component fixture;
+        // callback admission is still not live Identity/runtime acceptance.
+        UUID manager=f.customer();
+        f.db.ownerExecute("SET argopost.operator_environment='TEST';SELECT merchant.configure_local_workspace('"+UUID.randomUUID()+"','GRANT','"+org+"','Synthetic organization','"+manager+"','MANAGER',ARRAY['dashboard.read','shipment.draft.read'],'Synthetic initial Owner read-scope test')");
+        var workspaces=new com.elogistic.backend.merchant.internal.infrastructure.JdbcBusinessWorkspaces(f.source,true,"TEST");
+        var tx=new TransactionTemplate(new DataSourceTransactionManager(f.source));
+        var escaped=new java.util.concurrent.atomic.AtomicReference<com.elogistic.backend.merchant.api.customer.BusinessWorkspaces.Scope>();
+        for(UUID account:List.of(owner,manager)){
+            var access=new com.elogistic.backend.merchant.api.customer.BusinessWorkspaces.Access(){
+                public UUID accountId(){requireCurrent();return account;}
+                public void requireCurrent(){assertTrue(TransactionSynchronizationManager.isActualTransactionActive());}
+                public boolean eligibleAccount(UUID subject){return subject.equals(owner)||subject.equals(manager);}
+            };
+            tx.executeWithoutResult(status->workspaces.inOrganization(access,org,scope->{
+                if(account.equals(owner)){scope.requireInitialOwner();escaped.set(scope);}
+                else assertEquals("BUSINESS_CONTEXT_UNAVAILABLE",assertThrows(com.elogistic.backend.merchant.api.customer.BusinessWorkspaces.Failure.class,scope::requireInitialOwner).getMessage());
+                return null;
+            }));
+        }
+        tx.executeWithoutResult(status->assertThrows(com.elogistic.backend.merchant.api.customer.BusinessWorkspaces.Failure.class,escaped.get()::requireInitialOwner));
     }
 
     private static void scopedCommands(AdminDashboardPostgresCases f,UUID shipment,UUID owner,UUID foreign){

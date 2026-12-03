@@ -1,3 +1,5 @@
+import { noticeId, decodeNoticePage, decodeNoticeUnread, decodeNoticeRead, decodeNoticeCapability } from './shipment-notices';
+import type { NoticeScope, ShipmentNotice } from './shipment-notices';
 import { claimEvidence, claimEvidenceList, evidenceTransfer } from './claim-evidence';
 import { applicationId, parseApplicationRequirements, parseApplicationEvidence } from './application-workflow-data';
 import type { EvidencePurpose } from './application-workflow-data';
@@ -322,6 +324,17 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
     const result = await request('customer/' + path, 'POST', JSON.stringify(body), { Authorization: 'Bearer ' + access!.accessToken, 'X-CSRF-Token': challenge, 'If-Match': etag, 'Idempotency-Key': key }); if (current !== generation) throw new CustomerApiError('SESSION_CHANGED'); return result;
   }
   async function pilotRead(path: string, maximum = 65536) { await ensureAccess(); const current = generation; const r = await request('customer/' + path, 'GET', undefined, { Authorization: 'Bearer ' + access!.accessToken }, maximum); if (current !== generation) throw new CustomerApiError('SESSION_CHANGED'); return r; }
+  function noticeScope(context?: BusinessContext): NoticeScope {
+    if (!state.subject) throw new CustomerApiError('SESSION_CHANGED');
+    return { ownerKind: context ? 'BUSINESS' : 'PERSONAL', accountId: state.subject.accountId, organizationId: context?.organizationId ?? null };
+  }
+  async function shipmentNoticeRequest(context: BusinessContext | undefined, suffix: string, method = 'GET') {
+    if (context) return businessPreparationRequest(context, 'shipment-notices' + suffix, method);
+    await ensureAccess(); const identity = generation, challenge = method === 'GET' ? undefined : await csrf();
+    const result = await request('customer/shipment-notices' + suffix, method, undefined, { Authorization: 'Bearer ' + access!.accessToken, ...(challenge ? { 'X-CSRF-Token': challenge } : {}) });
+    if (identity !== generation) throw new CustomerApiError('SESSION_CHANGED');
+    if (result.response.headers.get('Cache-Control') !== 'no-store') malformed(); return result;
+  }
   function addressResponse(value: unknown, response: Response, id?: string): VersionedAddress {
     const address = personalAddress(value), etag = response.headers.get('ETag');
     if (etag !== '"v' + address.version + '"' || id !== undefined && address.id !== id) malformed();
@@ -747,6 +760,10 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
     confirmPilotBooking: (draft: string, version: number, quoteId: string, key: string) => ports.lock(async () => { if (!uuid.test(draft) || !uuid.test(quoteId) || !Number.isSafeInteger(version) || version < 1) throw new CustomerApiError('VALIDATION_FAILED'); const r = await pilotWrite('shipment-drafts/' + draft + '/bookings', { quoteId }, '"v' + version + '"', key); try { const v = shipmentView(r.value); if (v.shipment.draftId !== draft || v.shipment.draftVersion !== version || v.shipment.quote.id !== quoteId) malformed(); return v; } catch { throw unknown(); } }),
     pilotBookingReceipt: (key: string) => ports.lock(async () => { if (!uuid.test(key)) throw new CustomerApiError('VALIDATION_FAILED'); const r = await pilotRead('booking-receipts/' + key); if (!record(r.value) || !exact(r.value, ['targetId', 'outcome']) || typeof r.value.targetId !== 'string' || !uuid.test(r.value.targetId) || r.value.outcome !== 'COMMITTED') malformed(); return { targetId: r.value.targetId }; }),
     readPilotHandling: (id: string) => ports.lock(async () => { if (!uuid.test(id)) throw new CustomerApiError('VALIDATION_FAILED');const r = await pilotRead('shipments/' + id + '/handling');return handlingValue(r.value, id); }),
+    shipmentNoticeCapability: (c?: BusinessContext) => ports.lock(async () => { const r = await shipmentNoticeRequest(c, '/capability'); try { return decodeNoticeCapability(r.value, noticeScope(c)); } catch { return malformed(); } }),
+    shipmentNotices: (c?: BusinessContext, page = 0) => ports.lock(async () => { if (!Number.isSafeInteger(page) || page < 0 || page > 100000) throw new CustomerApiError('VALIDATION_FAILED'); const r = await shipmentNoticeRequest(c, '?page=' + page + '&size=20'); try { return decodeNoticePage(r.value, noticeScope(c), page); } catch { return malformed(); } }),
+    shipmentNoticeUnread: (c?: BusinessContext) => ports.lock(async () => { const r = await shipmentNoticeRequest(c, '/unread-count'); try { return decodeNoticeUnread(r.value, noticeScope(c)); } catch { return malformed(); } }),
+    markShipmentNoticeRead: (before: ShipmentNotice, c?: BusinessContext) => ports.lock(async () => { noticeId(before.id); const r = await shipmentNoticeRequest(c, '/' + before.id + '/read', 'POST'); try { return decodeNoticeRead(r.value, noticeScope(c), before); } catch { return malformed(); } }),
     readPilotTrackingReference: (id: string) => ports.lock(async () => { if (!uuid.test(id)) throw new CustomerApiError('VALIDATION_FAILED'); const r = await pilotRead('shipments/' + id + '/tracking-reference'); return trackingReference(r.value); }),
     downloadPilotLabel: (id: string, station?: string) => ports.lock(() => privateLabel(id, station)),
     parseStationView: (value: unknown, station: string, shipment?: string) => stationView(value, station, shipment),

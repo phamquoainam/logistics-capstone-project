@@ -149,13 +149,27 @@ Notification binding: Owner-approved `OWNER-CUS05F-NOTICE-LOCAL-20261204`,
 V63 adds one metadata table; existing runtime SELECT/INSERT and exactly six mutable
 columns, no DELETE/table-wide UPDATE/SDEF/role/member. `ShipmentNotices` and owning
 `JdbcShipmentNotices` implement dedup/retry/state/inbox/read persistence under
-current owning admission and the same physical transaction. They are not Spring
-beans/workers/live endpoints until the real source/recipient ports are verified.
+current owning admission and the same physical transaction. The storage is not
+registered as a source/worker bean until real source/recipient ports are verified.
+The HTTP/UX consumer boundary below fails closed while that provider is absent.
 PG fixtures test storage, state, authorization callbacks and rollback; they never
-constitute genuine source or current initial-Owner proof. Read/write/unread UX/HTTP,
-durable source replay and genuine cross-portal acceptance remain mandatory.
+constitute genuine source or live Identity proof. Read/write/unread UX/HTTP source
+is implemented below; durable source replay and genuine cross-portal acceptance
+remain mandatory.
 Actual tests/branch/publication status are recorded only in the Task Directory
 [04/12 evidence](../README.md#cus05f-local-20261204).
+
+Notification HTTP/UX continuation: [exact consumer API](../../../contracts/openapi/shipment-notices.yaml)
+uses existing Customer admission at `customer/shipment-notices` and current
+Business initial Owner at `merchant-organizations/{org}/shipment-notices`:
+GET list/page20, unread-count and capability; body-free POST `{noticeId}/read`
+follows the existing natural-idempotent action-notice pattern with current CSRF.
+No client actor/role/resource-scope fields. Capability SOURCE_NOT_READY is an
+explicit readiness result, not inbox success/count0; list/count/read stay503 until
+genuine source integration is configured. Shared core alone cannot enable it.
+Scope-bound DTOs, source/read rechecks, approved recipient and existing Portal
+routes/menus remain mandatory. These are consumer implementation details under
+the existing approval, not a new source/Identity bridge or activation authority.
 
 **Existing source / remaining gap:** Có Booking/AT_STATION reads; Sorting/Transfer/Hub/POD/public/notification chỉ mở khi có genuine producer và contract tương ứng.
 

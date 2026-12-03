@@ -67,8 +67,10 @@ with atomic notice deduplication, before acknowledging source processing.
 
 Implementation checkpoint, 2026-12-04: V63 and the owning ShipmentNotices/JDBC
 component implement the approved storage, atomic dedup, bounded attempt/retry,
-publication/mark-read and scoped list/unread persistence. They are deliberately
-not a configured bean/worker/HTTP endpoint. SourceAdmission must hold actual
+publication/mark-read and scoped list/unread persistence. The storage component
+is deliberately not a configured producer/worker bean. The HTTP/UX consumer
+boundary described below is fail-closed until genuine source integration exists.
+SourceAdmission must hold actual
 owning source/Identity/Merchant locks before the notice row lock, and verify the
 stable source event's exact Shipment/scope plus current approved recipient.
 No caller-constructed Source, metadata FK, fixture callback or transaction alone
@@ -79,9 +81,46 @@ InboxAccess must be backed by current Customer/Merchant admission (including
 initial-Owner verification); SQL scope filters precede paging, source/read checks
 run again before returning data and current admission after mutation can roll
 back the entire transaction. Source outage cannot become a successful empty inbox.
-Selected PG18 source/storage/core tests PASS; genuine producer/current-recipient
-composition, durable retained-source reconciliation, live Center/HTTP and full
+Selected PG18 source/storage/core tests PASS; genuine producer/background-recipient
+composition, durable retained-source reconciliation and full live
 runtime/CI/merge/postmerge DoD remain incomplete. This is not full Spec acceptance.
+
+### Customer/Merchant inbox consumer boundary
+
+[Exact same-origin API](../../contracts/openapi/shipment-notices.yaml), implemented
+by Workflow ShipmentNoticesHttp, reuses CustomerAdmission and BusinessPreparationHttp.
+BusinessWorkspaces.Scope.requireInitialOwner compares the genuinely admitted account
+with the existing database initial-Owner binding under the same locked scope; the
+OWNER label is not sufficient. Every row reuses owning PilotShipments/BusinessShipments
+read authorization plus requireSourceCurrent; row scope is checked before return
+or read mutation, and current admission after it. No direct Ops/source SQL, new
+issuer, actor, IAM permission, DB grant or authority-bearing caller field.
+
+Personal `/api/v1/customer/shipment-notices` and Business
+`/api/v1/merchant-organizations/{organizationId}/shipment-notices` offer GET
+capability/list/unread-count and body-free POST `/{noticeId}/read`. The latter
+follows the already-used action-notice natural-idempotent read pattern: current
+actor+notice, first persisted read_at retained; current CSRF and Origin still
+required, no blind retry. Pagination is exactly20 with current SQL scope before
+OFFSET, and DTOs echo only current actor/Organization scope for strict client
+binding. Notice payload is id/Shipment/type/publication/read times, no source
+event ID, PII, private evidence, operational details or financial snapshot.
+
+Storage presence/enable flag alone cannot assert source readiness. Both owning
+API source checks default to NOTICE_SOURCE_UNAVAILABLE. No bean is registered
+without the genuine source implementation. A current admitted capability probe
+returns SOURCE_NOT_READY (not empty inbox/count0); list/unread/read remain503.
+Storage failures are sanitized503. This keeps the existing Portal header usable
+without activating a fake source or repeatedly polling unavailable data.
+
+`/personal/notifications` and `/merchant/{org}/notifications`, existing Workspace
+header indicator, scope-bound parsers/current client, read/unread, reload, explicit
+retry, authorized Tracking links and pagination are implemented. Source errors or
+denial clear the previous private list/count. Unknown read outcome recovers through
+GET only. No localStorage, external channel or event synthesis. UI/source fixtures
+prove presentation/transport only. The real retained-source/current-recipient
+provider and durable publication/replay path remain mandatory before runtime
+activation/positive notification acceptance.
 
 DESIGN_CANDIDATE / runtime NOT_IMPLEMENTED. [Spec](spec.md), [tasks](tasks.md).
 
