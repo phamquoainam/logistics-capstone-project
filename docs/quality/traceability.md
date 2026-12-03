@@ -4060,3 +4060,16 @@ actual develop46a923b/PR100, preserving both members' traceability and CUS-05.c
 TODO evidence. Delta against46a is four docs; existing Inventory/dependencies/
 UI/schema/ACLs are unchanged and genuine f301 proof remains compatible. Current
 head CI and normal merge remain required. [Binding](../../contracts/station-inventory/README.md#actual-develop-postmerge-f301a28).
+
+03/12 OPS-05 Nam producer-wiring follow-up to
+[Hoang request7374887844](https://github.com/phamquoainam/logistics-capstone-project/pull/102#issuecomment-7374887844):
+Orders and Pricing now compose their existing booked-routing/historical-service
+adapters in owner-local beans. Workflow injects public APIs; matching LOCAL/TEST,
+SANDBOX, Operations/Inventory and the default-off Sorting opt-in are required,
+with production/prod denied. No SQL/ACL/schema, authority, transaction or
+Quote/price/lifecycle behavior changes.33 focused Java21 tests (including24
+architecture) and5affected guard methods PASS; both new wiring cases are additive
+in mandatory H2/PG catalogs. [Contract and scoped evidence](../../contracts/station-inventory/README.md#additive-booked-routing-facts-for-ops-0506).
+This is source support for PR102, not a claim of genuine Sorting/Manifest runtime,
+CUS-05.c DONE or M2 acceptance; final combined CI/integration/consumer evidence is
+still required. Existing M0/M1 acceptance and all original cohorts remain intact.

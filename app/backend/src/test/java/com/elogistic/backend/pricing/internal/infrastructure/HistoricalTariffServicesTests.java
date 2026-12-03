@@ -1,11 +1,18 @@
 package com.elogistic.backend.pricing.internal.infrastructure;
 
+import com.elogistic.backend.pricing.api.HistoricalTariffServices;
+import com.elogistic.backend.pricing.internal.HistoricalTariffServicesConfiguration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.jdbc.datasource.ConnectionHolder;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -37,5 +44,42 @@ class HistoricalTariffServicesTests {
         assertThrows(IllegalStateException.class,()->reader.get(this::current,"HISTORICAL-2026"));
         assertThrows(IllegalStateException.class,()->inTx(()->new JdbcHistoricalTariffServices(source,false).get(this::current,"HISTORICAL-2026")));
         int[] checks={0};assertThrows(SecurityException.class,()->inTx(()->reader.get(resource->{current(resource);if(++checks[0]>1)throw new SecurityException("REVOKED");},"HISTORICAL-2026")));assertEquals(2,checks[0]);
+    }
+    @Test void ownerLocalBeanPreservesHistoricalServiceAndRequiresSortingOptIn(){
+        for(String mode:List.of("LOCAL","TEST")){
+            var env=sortingEnvironment().withProperty("shipping.pilot.environment",mode)
+                .withProperty("identity.admin-dashboard.environment",mode)
+                .withProperty("shipping.pilot.station-sorting-enabled","true");
+            try(var context=new AnnotationConfigApplicationContext()){
+                context.setEnvironment(env);context.registerBean(javax.sql.DataSource.class,()->source);
+                context.register(HistoricalTariffServicesConfiguration.class);context.refresh();
+                var bean=context.getBean(HistoricalTariffServices.class);
+                var result=inTx(()->bean.get(this::current,"HISTORICAL-2026"));
+                assertEquals(new HistoricalTariffServices.Service("HISTORICAL-2026","LEGACY_SERVICE"),result);
+            }
+        }
+        var denied=new ArrayList<MockEnvironment>();
+        denied.add(new MockEnvironment());denied.add(sortingEnvironment());
+        for(var entry:Map.of("shipping.pilot.environment","PRODUCTION",
+                "identity.admin-dashboard.environment","TEST","customer.rollout","PRODUCTION",
+                "identity.operations.enabled","false","shipping.pilot.station-inventory-enabled","false").entrySet())
+            denied.add(sortingEnvironment().withProperty("shipping.pilot.station-sorting-enabled","true")
+                .withProperty(entry.getKey(),entry.getValue()));
+        for(String profile:List.of("production","prod")){
+            var env=sortingEnvironment().withProperty("shipping.pilot.station-sorting-enabled","true");
+            env.setActiveProfiles("customer","identity",profile);denied.add(env);
+        }
+        for(var env:denied){
+            var bean=new HistoricalTariffServicesConfiguration().historicalTariffServices(source,env);
+            assertEquals("HISTORICAL_TARIFF_SERVICE_UNAVAILABLE",assertThrows(IllegalStateException.class,
+                ()->inTx(()->bean.get(this::current,"HISTORICAL-2026"))).getMessage());
+        }
+        assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM pricing.pilot_tariff_version",Integer.class));
+    }
+    private MockEnvironment sortingEnvironment(){
+        var env=new MockEnvironment().withProperty("shipping.pilot.environment","LOCAL")
+            .withProperty("identity.admin-dashboard.environment","LOCAL").withProperty("customer.rollout","SANDBOX")
+            .withProperty("identity.operations.enabled","true").withProperty("shipping.pilot.station-inventory-enabled","true");
+        env.setActiveProfiles("customer","identity");return env;
     }
 }

@@ -283,9 +283,9 @@ class ReportGuardTests(unittest.TestCase):
         self.assertEqual([20, 38, 17, 34], [len(v) for v in reports.S2_REQUIRED.values()])
         for name, methods in reports.S2_REQUIRED.items():
             self.assertEqual(len(methods), len(set(methods)), name)
-        # Retain the released inventory and add exactly eight Operations coverage cases.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 910, 17),
-                                      ('postgres', 1556, 5), ('foundation', 5, 0)]:
+        # Retain released cases and add the two owner-local Sorting wiring cases.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 912, 17),
+                                      ('postgres', 1558, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2252,7 +2252,7 @@ class StationInventoryGateTests(unittest.TestCase):
 class StationRoutingInventoryTests(unittest.TestCase):
     def test_routing_sources_and_both_database_inventories_match_exact_cases(self):
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
-        self.assertEqual(7, sum(map(len, reports.STATION_ROUTING_UNIT_REQUIRED.values())))
+        self.assertEqual(9, sum(map(len, reports.STATION_ROUTING_UNIT_REQUIRED.values())))
         for name, methods in reports.STATION_ROUTING_UNIT_REQUIRED.items():
             source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
             self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))

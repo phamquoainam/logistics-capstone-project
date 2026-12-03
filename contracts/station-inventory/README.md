@@ -325,7 +325,16 @@ Pricing reads its own immutable `pilot_tariff_version` row, never a current tari
 contract price, inferred ROAD_STANDARD constant or expired-Quote eligibility check.
 No private foreign SQL, customer/contact/address/price/payment field is returned.
 
-Composition remains unwired: no bean, endpoint, migration, grant or runtime opt-in.
+Owner-local composition for the existing adapters is supplied by
+[StationParcelRoutingConfiguration](../../app/backend/src/main/java/com/elogistic/backend/orders/internal/StationParcelRoutingConfiguration.java)
+and [HistoricalTariffServicesConfiguration](../../app/backend/src/main/java/com/elogistic/backend/pricing/internal/HistoricalTariffServicesConfiguration.java),
+following [Hoang's PR102 request7374887844](https://github.com/phamquoainam/logistics-capstone-project/pull/102#issuecomment-7374887844).
+Both expose only their public APIs under customer+identity profiles, using the
+same injected DataSource and the existing constructors. Defaults, missing Sorting
+opt-in, mismatched LOCAL/TEST bindings, non-SANDBOX and production/prod fail closed.
+Existing Operations/Inventory opt-ins and explicit
+`shipping.pilot.station-sorting-enabled=true` are all required. No HTTP endpoint,
+migration, grant, new SQL or price/Quote behavior is introduced by this wiring.
 Hoang supplies the genuinely issued OPS authority and exact held-pair verifier in
 one physical transaction; use the same DataSource for both owner adapters. Current
 Network route/site/link/coverage validation, Sorting, allocation and Seal remain
@@ -340,6 +349,15 @@ CI, normal integration and Hoang's real original-cohort acceptance remain requir
 The bounded Owner decision is NAM-M2-STATION-OPS-LOCAL-20261203 /
 [comment7364956843](https://github.com/phamquoainam/logistics-capstone-project/pull/95#issuecomment-7364956843),
 ACKed by Hoang in comment7365203877. V58 remains reserved to Hoang; Nam adds no DDL.
+
+03/12 owner-wiring verification:33 Java21 tests PASS (Orders5/Pricing4 and
+Architecture24), including real Spring bean registration with unchanged scoped
+historical reads and fail-closed configuration cases; five affected report-guard
+methods PASS. The two additional cases are mandatory in H2/PG catalogs; all old
+methods/skips are retained. These H2 fixtures do not prove genuine OPS admission
+or Sorting runtime. Source publication/integration through the existing PR102,
+its final exact-head required CI and real original-cohort acceptance remain pending.
+V59 Sorting/V60 Manifest belong to Hoang; this change consumes no migration.
 
 ## Required verification after acceptance
 

@@ -930,11 +930,13 @@ STATION_ROUTING_UNIT_REQUIRED = {
         'missingMismatchedEventQuoteOrServiceBindingCannotReturnRouting',
         'currentAuthorityHoldingAndHandlingAreRecheckedAcrossBothOwnerReads',
         'malformedSnapshotFailsClosedWithoutInventingCurrentRouteEligibility',
+        'ownerLocalBeanExposesRoutingOnlyWithinMatchingSortingSandbox',
     ],
     BASE + 'pricing.internal.infrastructure.HistoricalTariffServicesTests': [
         'exactHistoricalServiceSurvivesExpiryAndNewPublicationWithoutRepricing',
         'unknownInvalidOrCorruptMetadataNeverUsesCurrentOrHardcodedService',
         'escapedDisabledAndRevokedReadersCannotReturnService',
+        'ownerLocalBeanPreservesHistoricalServiceAndRequiresSortingOptIn',
     ],
 }
 REQUIRED.update(STATION_ROUTING_UNIT_REQUIRED)
