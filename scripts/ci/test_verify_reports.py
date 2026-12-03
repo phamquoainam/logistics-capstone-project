@@ -284,8 +284,8 @@ class ReportGuardTests(unittest.TestCase):
         for name, methods in reports.S2_REQUIRED.items():
             self.assertEqual(len(methods), len(set(methods)), name)
         # Retain both the released baseline and the approved Admin 6-9 inventory.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 895, 17),
-                                      ('postgres', 1541, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 902, 17),
+                                      ('postgres', 1548, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2248,6 +2248,39 @@ class StationInventoryGateTests(unittest.TestCase):
                         with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
                             ok = reports.verify(source, output, 'postgres', 0)
                         self.assertEqual(state == 'passed', ok, (name, method, state))
+
+class StationRoutingInventoryTests(unittest.TestCase):
+    def test_routing_sources_and_both_database_inventories_match_exact_cases(self):
+        root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
+        self.assertEqual(7, sum(map(len, reports.STATION_ROUTING_UNIT_REQUIRED.values())))
+        for name, methods in reports.STATION_ROUTING_UNIT_REQUIRED.items():
+            source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
+            self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
+            self.assertNotIn('@Disabled', source)
+            for mode in ('h2', 'postgres'):
+                self.assertEqual(methods, reports.expected_suites(mode)[name])
+            for mode in ('architecture', 'foundation'):
+                self.assertNotIn(name, reports.expected_suites(mode))
+
+    def test_routing_cases_cannot_be_missing_renamed_failed_errored_or_skipped(self):
+        for name, methods in reports.STATION_ROUTING_UNIT_REQUIRED.items():
+            for mode in ('h2', 'postgres'):
+                for method in methods:
+                    for state in ('passed', 'missing', 'renamed', 'failure', 'error', 'skipped'):
+                        with tempfile.TemporaryDirectory() as directory:
+                            source = Path(directory) / 'source'; source.mkdir(); output = Path(directory) / 'output'
+                            suite = ET.Element('testsuite', name=name, tests=str(len(methods)), failures='0', errors='0', skipped='0')
+                            for value in methods:
+                                case = ET.SubElement(suite, 'testcase', name=value, classname=name)
+                                if value != method: continue
+                                if state == 'missing': suite.remove(case); suite.set('tests', str(len(methods)-1))
+                                elif state == 'renamed': case.set('name', 'unapprovedRoutingCase')
+                                elif state != 'passed':
+                                    ET.SubElement(case, state); suite.set({'failure':'failures','error':'errors','skipped':'skipped'}[state], '1')
+                            ET.ElementTree(suite).write(source / ('TEST-' + name + '.xml'), encoding='utf-8')
+                            with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
+                                ok = reports.verify(source, output, mode, 0)
+                            self.assertEqual(state == 'passed', ok, (name, mode, method, state))
 
 
 if __name__ == '__main__':

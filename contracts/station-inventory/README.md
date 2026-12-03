@@ -189,6 +189,44 @@ pg_locks serialization and stale-session denial. The owned target has no Busines
 Nam target19443 must consume the producer for that M2 integration; no Business
 or full M2 PASS is inferred from these Personal-cohort proofs.
 
+## Additive booked routing facts for OPS-05/06
+
+Nam supplies [StationParcelRoutingReads](../../app/backend/src/main/java/com/elogistic/backend/orders/api/StationParcelRoutingReads.java)
+for Hoang's concrete request [comment7365685422](https://github.com/phamquoainam/logistics-capstone-project/pull/96#issuecomment-7365685422).
+`get(StationParcelReads.Access, StationParcelReads.Binding)` accepts one exact
+already-held pair. Its result has exactly parcelId, shipmentId, serviceCode,
+datasetVersion, originCode, destinationCode, classification, dropOffCode and
+handlingVersion. The existing six-field Inventory DTO and access contract remain
+unchanged; this additive reader does not grant any Sorting/Manifest permission.
+
+The [Orders adapter](../../app/backend/src/main/java/com/elogistic/backend/orders/internal/infrastructure/JdbcStationParcelRoutingReads.java)
+reuses `StationParcelReads` before/after disclosure, including the original complete
+Parcel/event binding, current held pair and actual physical transaction checks.
+It reads the immutable confirmed Booking Quote snapshot, verifies quote identity
+and closed route shape, and rejects contradictory/missing facts or handling changes.
+Quote JSON contains no service code: Orders calls the Pricing-owned public
+[HistoricalTariffServices](../../app/backend/src/main/java/com/elogistic/backend/pricing/api/HistoricalTariffServices.java)
+using only the stored tariff version and the same current-resource callback.
+Pricing reads its own immutable `pilot_tariff_version` row, never a current tariff,
+contract price, inferred ROAD_STANDARD constant or expired-Quote eligibility check.
+No private foreign SQL, customer/contact/address/price/payment field is returned.
+
+Composition remains unwired: no bean, endpoint, migration, grant or runtime opt-in.
+Hoang supplies the genuinely issued OPS authority and exact held-pair verifier in
+one physical transaction; use the same DataSource for both owner adapters. Current
+Network route/site/link/coverage validation, Sorting, allocation and Seal remain
+Hoang's decisions. Booked route facts do not prove a currently available route,
+multi-hop plan, transit, custody transfer, Tracking event or payment transition.
+
+Focused source preparation: Orders Inventory6 + routing4 + Pricing historical3 +
+Architecture11 =24 PASS; both database CI inventories require all seven additive
+cases without missing/renamed/failed/errored/skipped substitution. These isolated
+tests do not prove genuine OPS-05/06 or M2 runtime acceptance; combined required
+CI, normal integration and Hoang's real original-cohort acceptance remain required.
+The bounded Owner decision is NAM-M2-STATION-OPS-LOCAL-20261203 /
+[comment7364956843](https://github.com/phamquoainam/logistics-capstone-project/pull/95#issuecomment-7364956843),
+ACKed by Hoang in comment7365203877. V58 remains reserved to Hoang; Nam adds no DDL.
+
 ## Required verification after acceptance
 
 - Real SYSTEM grant, native OPERATIONS session, list/search/detail/page/reload on

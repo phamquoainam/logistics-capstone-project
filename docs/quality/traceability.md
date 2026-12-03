@@ -3920,6 +3920,18 @@ historical checksums/cluster roles, old Staff replay/current reads, zero new gra
 and narrow runtime/writer/PUBLIC privileges. These two new PG cases are mandatory;
 the published V57 migration remains unchanged.
 
+FIN-01.b original-cohort continuation03/12 on actual develop208: clean-source owned
+Compose V56→V57/54scripts/ACL/readiness PASS, prior53 checksums/eight volumes retained.
+Native SYSTEM invitation/SMTP/Finance activation/login, exact Personal/Business
+obligation grants, scoped list/detail/keyset/filter/reload/mobile/immutable snapshots
+and current denial/revoke PASS. SELECT-only27-table fingerprints unchanged; both
+charges59000VND/UNPAID. Two grants revoked, actor disabled, zero active sessions/refresh,
+four receipts/four audit links verified. Original Customer Personal/Business Tracking
+and UNPAID read-back also PASS, with helper failures preserved separately. No new
+Booking/intake/financial mutation, credentials or CI browser artifact publication.
+[Actual cases and independently verified terminal CI](../tasks/README.md#m1-nam-finance-genuine-20261203),
+[consumer handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/93#issuecomment-7364797814).
+
 Full fd PostgreSQL artifact15649557201, SHA256
 `037000ee707cc754ecefd4b30bf86bda54c6b064fbd9d6dd5ed52349e11ff925`,
 retains FAIL1523/1526 executed with three current-stream inventory assertions.
@@ -3971,3 +3983,19 @@ Identity lock until the issued Inventory read commits; the old session then fail
 Required feature CI/legal merge/
 postmerge and Nam's original Business cohort integration remain outstanding;
 no OPS-04 or full M2 DONE. [Detailed binding](../../contracts/station-inventory/README.md#inventory-implementation-binding-and-scoped-runtime-evidence).
+
+Subsequent Owner decision NAM-M2-STATION-OPS-LOCAL-20261203 (PR95 comment7364956843,
+Hoang ACK7365203877) authorizes the bounded site Inventory and separate
+Sorting/Manifest policy. For Hoang request7365685422, additive
+`StationParcelRoutingReads` reuses the existing six-field Inventory reader and
+original complete Parcel/event binding, reads immutable confirmed Booking route
+facts and resolves the exact historical service through Pricing's public
+`HistoricalTariffServices`. It returns nine non-sensitive facts, no current price,
+customer/organization data, foreign private SQL or inferred service. Actual joined
+resource/current held-pair checks surround disclosure; changed handling or missing
+facts fail closed. Orders routing4 + Pricing historical3 + existing Inventory6 +
+Architecture11 targeted PASS; seven additive cases are mandatory in both full H2
+and PG inventories with missing/renamed/failure/error/skip rejection. Source remains
+unwired with no endpoint, grant, migration, custody/Tracking/payment side effect.
+Required integrated CI, genuine Hoang OPS UI/API/PG acceptance and postmerge gates
+remain outstanding; preparation is not OPS-05/06 or M2 DONE. [Contract](../../contracts/station-inventory/README.md#additive-booked-routing-facts-for-ops-0506).
