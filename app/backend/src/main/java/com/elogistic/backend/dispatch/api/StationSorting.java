@@ -26,7 +26,7 @@ public interface StationSorting {
                     long handlingVersion, String bookingDatasetVersion, String dropOffCode,
                     StationNetworkRoutes.Route route, UUID actorId, Instant decidedAt,
                     String reason, String provenance) {}
-    record State(Decision decision, boolean allocated) {}
+    record State(Decision decision, boolean allocated, boolean canWrite) {}
     record History(List<Decision> items, Long nextBeforeVersion) {
         public History { items=List.copyOf(items); }
     }
@@ -41,7 +41,7 @@ public interface StationSorting {
     enum Code {
         VALIDATION_FAILED, AUTHORITY_REQUIRED, RESOURCE_NOT_FOUND, SESSION_INVALID,
         PRECONDITION_STALE, IDEMPOTENCY_CONFLICT, STATE_CONFLICT, ROUTE_STALE,
-        SORTING_UNAVAILABLE
+        ROUTE_UNAVAILABLE, SORTING_UNAVAILABLE
     }
     final class Failure extends RuntimeException {
         private final Code code;

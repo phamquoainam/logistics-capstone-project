@@ -262,8 +262,12 @@ Exact new runtime EXECUTE allowlist, both SECURITY DEFINER with search_path
 All new helper functions are owner-only, with PUBLIC/runtime EXECUTE revoked.
 `identity.station_operations_session_bound(UUID,UUID,BIGINT,TEXT)` is an
 Identity-owned private predicate, not a new runtime Identity permission or
-authority issuer. It uses the existing shared canonical owner (migration checks
-Identity/Dispatch owner equality); there is no new cross-role grant. It checks
+authority issuer. It is owned by existing identity_staff_writer and grants
+EXECUTE only to the existing canonical Dispatch NOLOGIN owner; PUBLIC/runtime
+are revoked. No existing function/table ACL or role membership changes. The
+initial shared-owner predicate could not call the old private Identity helpers;
+the unpublished-runtime draft was corrected to the owning Identity writer,
+retaining the failed scoped receipt rather than widening any old ACL. It checks
 the actual active OPS session, security version, finite deadlines, registered
 Operations principal and matching LOCAL/TEST binding. Dispatch's private guard
 uses existing Identity5279420865908921433 -> Network730021/1 locks and all current

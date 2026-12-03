@@ -20,8 +20,16 @@ RETURNS BOOLEAN LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $$
     AND s.created_at<=clock_timestamp() AND s.absolute_expires_at>clock_timestamp()
     AND s.idle_expires_at>clock_timestamp()),FALSE)
 $$;
+-- Reuse the existing Identity private writer; do not grant access to old private helpers/tables.
+GRANT CREATE ON SCHEMA identity TO identity_staff_writer;
+ALTER FUNCTION identity.station_operations_session_bound(UUID,UUID,BIGINT,TEXT) OWNER TO identity_staff_writer;
+SET LOCAL ROLE identity_staff_writer;
 REVOKE ALL ON FUNCTION identity.station_operations_session_bound(UUID,UUID,BIGINT,TEXT) FROM PUBLIC,"${runtimeRole}";
--- The existing canonical owner owns all nine schemas. Do not introduce membership.
+DO $$ BEGIN EXECUTE format('GRANT EXECUTE ON FUNCTION identity.station_operations_session_bound(UUID,UUID,BIGINT,TEXT) TO %I',
+ (SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='dispatch'));END $$;
+DO $$ BEGIN EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='identity'));END $$;
+REVOKE CREATE ON SCHEMA identity FROM identity_staff_writer;
+-- Reuse the canonical Dispatch owner. No role membership or old ACL is changed.
 DO $$ BEGIN
  IF (SELECT nspowner FROM pg_namespace WHERE nspname='identity')<>
     (SELECT nspowner FROM pg_namespace WHERE nspname='dispatch') THEN
@@ -155,7 +163,7 @@ DECLARE parcel UUID;before_version BIGINT;page_size INTEGER;items JSONB;last_ver
   p_operation NOT IN('CURRENT','HISTORY','COMMAND','REPLAY') THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
  IF p_operation IN('COMMAND','REPLAY') THEN
   IF(SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(p_input) k) IS DISTINCT FROM
-    CASE WHEN p_operation='REPLAY' THEN ARRAY['command','key'] ELSE ARRAY['key'] END::TEXT[] THEN
+    (CASE WHEN p_operation='REPLAY' THEN ARRAY['command','key'] ELSE ARRAY['key'] END)::TEXT[] THEN
    RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
   SELECT * INTO receipt FROM dispatch.station_command_receipt WHERE actor_id=p_actor AND site_id=p_site AND operation_key=(p_input->>'key')::UUID;
   IF NOT FOUND THEN IF p_operation='REPLAY' THEN RETURN NULL;END IF;RAISE EXCEPTION 'RESOURCE_NOT_FOUND' USING ERRCODE='23514';END IF;
@@ -167,7 +175,7 @@ DECLARE parcel UUID;before_version BIGINT;page_size INTEGER;items JSONB;last_ver
   RETURN jsonb_set(receipt.result,'{receipt,replayed}','true'::JSONB);
  END IF;
  IF(SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(p_input) k) IS DISTINCT FROM
-   CASE WHEN p_operation='CURRENT' THEN ARRAY['parcelId'] ELSE ARRAY['beforeVersion','limit','parcelId'] END::TEXT[] THEN
+   (CASE WHEN p_operation='CURRENT' THEN ARRAY['parcelId'] ELSE ARRAY['beforeVersion','limit','parcelId'] END)::TEXT[] THEN
   RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
  parcel:=(p_input->>'parcelId')::UUID;
  IF NOT EXISTS(SELECT 1 FROM dispatch.pilot_custody c JOIN dispatch.pilot_intake_acceptance a ON a.id=c.acceptance_id
@@ -175,7 +183,9 @@ DECLARE parcel UUID;before_version BIGINT;page_size INTEGER;items JSONB;last_ver
   RAISE EXCEPTION 'RESOURCE_NOT_FOUND' USING ERRCODE='23514';END IF;
  IF p_operation='CURRENT' THEN
   RETURN jsonb_build_object('decision',(SELECT dispatch.station_sort_json(d.decision_id) FROM dispatch.station_sort_current d WHERE d.parcel_id=parcel),
-   'allocated',EXISTS(SELECT 1 FROM dispatch.station_parcel_allocation WHERE parcel_id=parcel));
+   'allocated',EXISTS(SELECT 1 FROM dispatch.station_parcel_allocation WHERE parcel_id=parcel),
+   'canWrite',EXISTS(SELECT 1 FROM dispatch.operational_site_assignment a WHERE a.account_id=p_actor AND a.site_id=p_site
+     AND a.permission='STATION_SORT_WRITE' AND a.state='ACTIVE' AND a.effective_from<=clock_timestamp() AND a.effective_to>clock_timestamp()));
  END IF;
  before_version:=(p_input->>'beforeVersion')::BIGINT;page_size:=(p_input->>'limit')::INTEGER;
  IF page_size IS NULL OR page_size NOT BETWEEN 1 AND 50 OR before_version<1 THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;

@@ -4,6 +4,8 @@ import type { StationScan, CarrierStationView } from './client';
 import type { StationOperationsClient } from './StationOperations';
 import { parseIntakeHistory } from './station-history';
 import { parseInventoryItem, parseInventoryPage } from './station-inventory';
+import { parseSortingItem, parseSortingPage, parseSortingHistory, parseSortingResult } from './station-sorting';
+import type { SortingItem } from './station-sorting';
 
 const session = createStaffClient({ fetch: (...args) => fetch(...args), now: () => Date.now(), lock: work => navigator.locks ? navigator.locks.request('argopost.ops.session', work) : Promise.reject(new CustomerApiError('UNSUPPORTED_BROWSER')) }, 'OPERATIONS');
 const sites = new Map<string, string>();
@@ -40,6 +42,30 @@ const station: StationOperationsClient = {
 };
 session.subscribe(() => { if (session.getSnapshot().status !== 'authenticated') sites.clear(); });
 export const operationsClient = {
+  listSorting: (code: string, barcode?: string, after?: string, limit = 25) => {
+    const site = sites.get(code); if (!site || barcode !== undefined && !/^AP-P-[a-f0-9]{32}$/.test(barcode) || after !== undefined && !uuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const query = new URLSearchParams({ limit: String(limit) }); if (barcode) query.set('barcode', barcode); if (after) query.set('after', after);
+    return session.operationsRequest(path(code, '/sorting?' + query), v => parseSortingPage(v, site, code, limit, after, barcode));
+  },
+  readSorting: (code: string, parcel: string) => {
+    const site = sites.get(code); if (!site || !uuid(parcel)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.operationsRequest(path(code, '/sorting/' + parcel), v => parseSortingItem(v, site, code, parcel));
+  },
+  sortingHistory: (code: string, parcel: string, before?: number, limit = 25) => {
+    const site = sites.get(code); if (!site || !uuid(parcel) || before !== undefined && (!Number.isSafeInteger(before) || before < 1) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const query = new URLSearchParams({ limit: String(limit) }); if (before !== undefined) query.set('beforeVersion', String(before));
+    return session.operationsRequest(path(code, '/sorting/' + parcel + '/history?' + query), v => parseSortingHistory(v, site, code, parcel, limit, before));
+  },
+  confirmSorting: (code: string, item: SortingItem, reason: string | null, key: string) => {
+    const site = sites.get(code), version = item.currentDecision?.version ?? 0;
+    if (!site || item.siteId !== site || item.stationCode !== code || !uuid(key)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const r = item.proposedRoute, body = { parcelId: item.parcelId, handlingVersion: item.handlingVersion, route: { destinationSiteId: r.destinationSiteId, destinationSiteVersion: r.destinationSiteVersion, originSiteVersion: r.originSiteVersion, linkId: r.linkId, linkVersion: r.linkVersion }, reason };
+    return session.operationsRequest(path(code, '/sorting-decisions'), v => parseSortingResult(v, site, code, key, session.getSnapshot().subject?.accountId, item.parcelId, version), 'POST', body, key, version);
+  },
+  sortingCommand: (code: string, key: string, parcel?: string, expected?: number) => {
+    const site = sites.get(code); if (!site || !uuid(key) || parcel !== undefined && !uuid(parcel)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.operationsRequest(path(code, '/commands/' + key), v => parseSortingResult(v, site, code, key, session.getSnapshot().subject?.accountId, parcel, expected));
+  },
   listInventory: (code: string, barcode?: string, after?: string, limit = 25) => {
     const siteId = sites.get(code);
     if (!siteId || barcode !== undefined && !/^AP-P-[a-f0-9]{32}$/.test(barcode) || after !== undefined && !uuid(after) || !Number.isInteger(limit) || limit < 1 || limit > 100) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));

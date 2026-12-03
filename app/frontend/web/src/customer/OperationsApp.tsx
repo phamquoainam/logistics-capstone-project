@@ -5,6 +5,7 @@ import { operationsClient } from './operations-client';
 import { clearOperationsInvitation, hasOperationsInvitation } from './operations-invitation-proof';
 import StationOperations from './StationOperations';
 import StationInventory from './StationInventory';
+import StationSorting from './StationSorting';
 import { CustomerApiError } from './client';
 import InternalShell from '../internal/InternalShell';
 import './customer.css';
@@ -44,14 +45,14 @@ function StaffActivate() {
   }
   return <Frame title="Kích hoạt tài khoản Operations">{!available ? <p role="alert">Mở liên kết lời mời còn hiệu lực trong email để tiếp tục.</p> : <><p>Xác minh email và đặt mật khẩu cho tài khoản nhân viên. Lời mời có hiệu lực 24 giờ và chỉ dùng một lần.</p><form onSubmit={e => { e.preventDefault(); void submit(); }}><fieldset disabled={busy || uncertain}><label htmlFor="staff-new-password">Mật khẩu mới</label><input id="staff-new-password" type="password" autoComplete="new-password" required maxLength={72} value={password} onChange={e => setPassword(e.target.value)} /><label htmlFor="staff-confirm-password">Nhập lại mật khẩu</label><input id="staff-confirm-password" type="password" autoComplete="new-password" required maxLength={72} value={confirmation} onChange={e => setConfirmation(e.target.value)} /></fieldset>{error && <p role="alert">{error}</p>}<button className="cp-primary" disabled={busy} type="submit">{busy ? 'Đang xác minh…' : uncertain ? 'Thử lại đúng yêu cầu' : 'Kích hoạt tài khoản'}</button></form></>}<Link to="/ops/login" onClick={clearOperationsInvitation}>Về đăng nhập Operations</Link></Frame>;
 }
-function OperationsStation({ inventory = false }: { inventory?: boolean }) {
+function OperationsStation({ screen = 'station' }: { screen?: 'station' | 'inventory' | 'sorting' }) {
   const state = useSyncExternalStore(operationsClient.subscribe, operationsClient.getSnapshot, operationsClient.getSnapshot);
   const [error, setError] = useState('');
   if (state.status === 'loading') return <Frame title="Checking Operations session"><p role="status">Loading...</p></Frame>;
   if (state.status !== 'authenticated' || !state.subject) return <Navigate to="/ops/login" replace />;
-  return <InternalShell portal="ops" path={inventory ? "/ops/inventory" : "/ops/station"} name={state.subject.displayName} environment={state.subject.environment} logout={() => { void operationsClient.logout().catch(e => setError(errorText(e))); }}>{error && <p role="alert">{error}</p>}<div key={state.subject.accountId}>{inventory ? <StationInventory /> : <StationOperations subject={state.subject} client={operationsClient} embedded />}</div></InternalShell>;
+  return <InternalShell portal="ops" path={'/ops/' + screen} name={state.subject.displayName} environment={state.subject.environment} logout={() => { void operationsClient.logout().catch(e => setError(errorText(e))); }}>{error && <p role="alert">{error}</p>}<div key={state.subject.accountId}>{screen === 'inventory' ? <StationInventory /> : screen === 'sorting' ? <StationSorting /> : <StationOperations subject={state.subject} client={operationsClient} embedded />}</div></InternalShell>;
 }
 export default function OperationsApp() {
   useEffect(() => { void operationsClient.initialize(); }, []);
-  return <Routes><Route path="/ops/login" element={<StaffLogin />} /><Route path="/ops/activate" element={<StaffActivate />} /><Route path="/ops/station" element={<OperationsStation />} /><Route path="/ops/inventory" element={<OperationsStation inventory />} /><Route path="*" element={<Navigate to="/ops/station" replace />} /></Routes>;
+  return <Routes><Route path="/ops/login" element={<StaffLogin />} /><Route path="/ops/activate" element={<StaffActivate />} /><Route path="/ops/station" element={<OperationsStation />} /><Route path="/ops/inventory" element={<OperationsStation screen="inventory" />} /><Route path="/ops/sorting" element={<OperationsStation screen="sorting" />} /><Route path="*" element={<Navigate to="/ops/station" replace />} /></Routes>;
 }
