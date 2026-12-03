@@ -128,7 +128,7 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 
 | Mục | Actual repository binding |
 |---|---|
-| Base revision / canonical spec / actual files | develop208, scoped runtime ada0135; canonical [spec](../../../specs/012-sorting-hub-manifests/spec.md), accepted [contract](../../../contracts/station-inventory/README.md). Public owning [StationInventory](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/StationInventory.java), [StationParcelReads](../../../app/backend/src/main/java/com/elogistic/backend/orders/api/StationParcelReads.java); composition [StationInventoryQueries](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/StationInventoryQueries.java). |
+| Base revision / canonical spec / actual files | PR98 normal merge and actual production runtime f301a28; original scoped cross-Staff runtime ada0135 remains compatible. Canonical [spec](../../../specs/012-sorting-hub-manifests/spec.md), accepted [contract](../../../contracts/station-inventory/README.md). Public owning [StationInventory](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/StationInventory.java), [StationParcelReads](../../../app/backend/src/main/java/com/elogistic/backend/orders/api/StationParcelReads.java); composition [StationInventoryQueries](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/StationInventoryQueries.java). |
 | Portal route / UI components / design tokens | `/ops/inventory`, [StationInventory.tsx](../../../app/frontend/web/src/customer/StationInventory.tsx), [operations-client.ts](../../../app/frontend/web/src/customer/operations-client.ts), existing Operations session/InternalShell and design tokens. Actual desktop/mobile/cross-actor runtime evidence linked below; no native Mobile implementation is required by this web task. |
 | API method/path + request/response + errors | GET `/api/v1/ops/sites/{siteId}/inventory[/{parcelId}]`, closed barcode/limit/after input and minimal holder/custody DTO; [StationInventoryHttp](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/StationInventoryHttp.java) and [wire/errors](../../../contracts/station-inventory/README.md#accepted-minimal-wire). No mutation or private Customer/Staff/price fields. |
 | Permission / scope / state enums | Issued current OPERATIONS context and actual physical transaction; both explicit current SITE_READ + STATION_INVENTORY_READ at exact ACTIVE STATION. V58 enables only bounded separate M2 permission codes; no role-derived/inherited permission or implicit Intake/Sorting/Manifest authority. |
@@ -157,6 +157,15 @@ Genuine scoped grant/runtime đã PASS trên hai kiện M1 gốc trong sáu ki�
 offline/reload và cleanup PostgreSQL. [Evidence và giới hạn](../../../contracts/station-inventory/README.md#inventory-implementation-binding-and-scoped-runtime-evidence).
 Required CI, legal merge/postmerge và tích hợp Business còn phải kiểm chứng;
 không suy DONE hoặc full M2 từ scoped acceptance.
+
+Update03/12: source97ea843 passed all5 checks and normal-merged as developf301a28.
+Actual-f301 production Compose original-Personal native/browser/PG postmerge
+PASS116checks; all196 tables read-only during GET,145cargo tables unchanged,
+2read scopes revoked/4receipts/4audits/0session-refresh, original Staff ACTIVE,
+8volumes and frozenV58 retained with no new actor or migration. Earlier scoped
+proof above is retained as history. [Current evidence/remaining criteria](../README.md#ops04-postmerge-f301a28):
+actual-develop CI and Nam original Business19443 integration remain outstanding;
+parent stays TESTING. Documentation synchronization is pending normal integration.
 
 
 ## 8. Implementation plan & Docker Compose

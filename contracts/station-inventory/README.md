@@ -1,7 +1,9 @@
 # OPS-04 Inventory-first v1 — accepted LOCAL/TEST amendment
 
 Status: ACCEPTED bounded policy; implemented with scoped LOCAL/TEST runtime PASS.
-Required feature CI, normal integration and postmerge verification are pending.
+Feature source is integrated via PR98/developf301 after all5 premerge checks PASS.
+Original Personal postmerge verification PASS; actual-develop CI, original Business
+integration and final Task Directory evidence synchronization remain pending.
 Decision: [NAM-M2-STATION-OPS-LOCAL-20261203](https://github.com/phamquoainam/logistics-capstone-project/pull/95#issuecomment-7364956843),
 recorded by repository Owner Nam on03/12 against develop
 `208a4596270ec97274d9e468ab942af0465d1be7`.
@@ -188,6 +190,60 @@ thread denial, expiry at beforeCommit and overlapping read/revoke with observed
 pg_locks serialization and stale-session denial. The owned target has no Business cohort: the genuine original
 Nam target19443 must consume the producer for that M2 integration; no Business
 or full M2 PASS is inferred from these Personal-cohort proofs.
+
+## Actual develop postmerge f301a28
+
+PR98 normal merge `f301a28c0771388f390c11a741303e5f401e5623` includes original Nam
+PR96 history. Its production/CI/verifier trees equal the verified97ea843 source.
+All5 current premerge checks PASS. Independently digest-verified artifacts:
+Architecture15689421173/24PASS, H215688911920/902PASS+17allowed skips,
+PG15690539802/1553discovered/1548PASS+5allowed skips/0failure/error, with exact
+qualified catalogs and all Inventory/routing/Network mandatory cases passing.
+PG SHA256 `154bb4f9843e3572b046fa32f05f3a3c4b7c8328a3dccc1e6f2e5593a16c8fa8`.
+Portable15687821584 independently verifies55 source-matching migrations, cold/
+same-volume restart, health/security/no automatic accounts, Customer11 and public
+estimate12 browser cases plus PG read-back. The previous count54 failure and Nam's
+old2b browser-stage failure remain retained; their outcomes are not relabeled.
+
+Owned Compose HTTPS5743/PG18.6 runs actual-f301 fresh production packages:
+Backend image `sha256:3098eb83192ece9a8b7b5e9fbc4cb823a06b1ee96bb16a245bb4225e77406d9b`,
+Web image `sha256:d294ea0aa6f5ef58dff6aa1e2376e6ba48b1c4c2095cd654a0823b643aafce6f`.
+JAR SHA256 `6109dd40b1b0e4d9abb40341916a210611f42ec47d678c9521f8d801eda4be74`,
+main tree `8e7f98d0783e74ff64125fc8278b1509e7d3ea6f`, frontend tree
+`20a575818a35593372934d5371914c81f0c6cb35`.
+Package inspection verifies the production BackendApplication entrypoint, all55
+SQL resources byte-for-byte against source, required owning classes and no test
+hosts. Existing runtime layers/secret volumes/flags remain bound; required clean
+Dockerfile builds are separately covered by CI. Bootstrap remains off.
+
+Actual postmerge Native/API/browser116 checks in4 groups PASS using the original
+Staff/site and original two M1 Personal Parcels inside the canonical six-held set.
+Only two10-minute read scopes were issued via real SYSTEM Workforce commands;
+no new actor, Booking, scan, acceptance, custody or money fact was created.
+Proof includes no-scope403, fresh OPS login after version bumps, minimal closed
+list/detail/barcode/keyset/exact counts, unknown empty, wrong site/purpose and
+unsupported input, desktop/detail/back/search, reload,390px mobile, revoke401/
+private clearing and fresh-login403 while SITE_READ alone remains insufficient.
+Inventory UI business writes and durable private browser cache both remain zero.
+Original cross-Staff/future/expiry/real-offline/visual and PG race proofs are
+source-compatible and retained; no extra invitation/permission renewal was needed.
+
+The refresh preserved all196 exact table fingerprints. Another196-table snapshot
+before/after the actual GET block proves no write. After the necessary IAM cycle,
+all145 cargo/business table fingerprints match the original baseline, aggregate
+SHA256 `6078bb2d8fb56e557278cb3c6fc930eaca69f42b3229bae22ebf64b1b18b80ea`;
+holder/Tracking/UNPAID, all55 migration checksums through frozenV58, existing
+function ACLs, roles/membership and8 volumes are unchanged. No migration rerun.
+Final read-only PG verification: both new read scopes REVOKED/v2,4Dispatch
+assignment receipts,4Workforce commands+4mandatory audits,0current site scope,
+0nonrevoked Ops sessions/refresh, original Staff ACTIVE.
+
+This is genuine original Personal postmerge acceptance. The owned5743 target has
+no Business cohort; Nam's original19443 cohort must still consume the integrated
+producer. Nam received actual-develop handoff
+[7369566168](https://github.com/phamquoainam/logistics-capstone-project/pull/96#issuecomment-7369566168).
+Automatic actual-f301 CI and Business integration remain pending; OPS-04 stays
+TESTING and full M2 is not DONE. New documentation evidence is SYNC_PENDING.
 
 ## Additive booked routing facts for OPS-05/06
 

@@ -3999,3 +3999,16 @@ and PG inventories with missing/renamed/failure/error/skip rejection. Source rem
 unwired with no endpoint, grant, migration, custody/Tracking/payment side effect.
 Required integrated CI, genuine Hoang OPS UI/API/PG acceptance and postmerge gates
 remain outstanding; preparation is not OPS-05/06 or M2 DONE. [Contract](../../contracts/station-inventory/README.md#additive-booked-routing-facts-for-ops-0506).
+
+OPS-04 update03/12: PR98 normal merge developf301a28 preserves original Nam PR96
+history. Premerge97 all5 checks PASS; digest-verified exact catalogs Architecture24,
+H2902PASS+17allowed skips, PG1548PASS+5allowed skips/0failure/error, guard and
+clean Compose. Actual-f301 production Compose original-Personal native/browser/
+PG postmerge PASS116checks;2original M1 Parcels inside6held; same Staff, no new
+actor/upstream replay. All196 table hashes equal during GET,145cargo fingerprints,
+holder/Tracking/UNPAID,55checksums/frozenV58, ACLs/roles/membership and8volumes
+preserved. Final PG2read scopes REVOKED/v2,4assignment receipts/4commands/4audits,
+0current scope/session/refresh, original Staff ACTIVE. Original cross-Staff/
+future/expiry/offline/visual/race proofs remain source-compatible. Business19443
+consumer and automatic actual-develop CI remain outstanding; OPS-04 stays TESTING,
+no M2 DONE, evidence SYNC_PENDING. [Current binding](../../contracts/station-inventory/README.md#actual-develop-postmerge-f301a28).
