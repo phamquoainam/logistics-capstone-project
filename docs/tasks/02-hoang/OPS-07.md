@@ -130,6 +130,19 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 **Existing source / remaining gap:** Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance.
 
 
+**Current assessment —03/12/2026:** base actual develop `3968431` already has
+M2 immutable SEALED source and original current Station custody; reuse the public
+`StationManifest`, `StationInventory`, `StationNetworkRoutes`, native OPS/COURIER
+admission and SYSTEM Workforce producers. `feature/ops-07` implements only .a first.
+[M3-OPS07A-LOCAL-20261203](../../../contracts/linehaul-transfer/README.md) is explicitly
+accepted by Owner Hoang for the bounded LOCAL/TEST permission/DDL/EXECUTE delta.
+Closed structural wire validation36 checks PASS; this is not actual Trip/API/PG
+acceptance. V61 is the candidate forward slot, recheck before publication/application;
+V59/V60 stay frozen. Actual create/reassign/Driver reads, UI, native finite-authority
+negatives, race/rollback/recovery, CI/normal merge/postmerge remain to implement.
+No .b handover, proof or custody movement is implied. Canonical progress remains
+only in [Task Directory](../README.md#ops-07).
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

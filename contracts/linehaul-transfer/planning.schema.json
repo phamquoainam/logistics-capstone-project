@@ -1,0 +1,609 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1",
+  "$comment": "M3-OPS07A-LOCAL-20261203 PROPOSED, not runtime authority; select a named $defs schema. Cross-field/source/authorization checks remain mandatory.",
+  "$defs": {
+    "Uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "not": {
+        "const": "00000000-0000-0000-0000-000000000000"
+      }
+    },
+    "Version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "Instant": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "Route": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "originSiteId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "originSiteVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "destinationSiteId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "destinationCode": {
+          "type": "string",
+          "pattern": "^[A-Z0-9][A-Z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "destinationSiteVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "linkId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "linkVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "datasetVersion": {
+          "type": "string",
+          "pattern": "^[A-Z0-9][A-Z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "serviceCode": {
+          "type": "string",
+          "pattern": "^[A-Z0-9][A-Z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "originAreaCode": {
+          "type": "string",
+          "pattern": "^[A-Z0-9][A-Z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "destinationAreaCode": {
+          "type": "string",
+          "pattern": "^[A-Z0-9][A-Z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "effectiveFrom": {
+          "$ref": "#/$defs/Instant"
+        },
+        "effectiveTo": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Instant"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "originSiteId",
+        "originSiteVersion",
+        "destinationSiteId",
+        "destinationCode",
+        "destinationSiteVersion",
+        "linkId",
+        "linkVersion",
+        "datasetVersion",
+        "serviceCode",
+        "originAreaCode",
+        "destinationAreaCode",
+        "effectiveFrom",
+        "effectiveTo"
+      ]
+    },
+    "Seal": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "manifestVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "sealedAt": {
+          "$ref": "#/$defs/Instant"
+        }
+      },
+      "required": [
+        "id",
+        "manifestVersion",
+        "sealedAt"
+      ]
+    },
+    "Assignment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "version": {
+          "$ref": "#/$defs/Version"
+        },
+        "driverId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "driverDisplayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "driverId",
+        "driverDisplayName"
+      ]
+    },
+    "Item": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "parcelId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "shipmentId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "barcode": {
+          "type": "string",
+          "pattern": "^AP-P-[0-9a-f]{32}$"
+        }
+      },
+      "required": [
+        "parcelId",
+        "shipmentId",
+        "barcode"
+      ]
+    },
+    "Trip": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^AP-T-[0-9a-f]{32}$"
+        },
+        "version": {
+          "$ref": "#/$defs/Version"
+        },
+        "state": {
+          "const": "ASSIGNED"
+        },
+        "manifestId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "manifestVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "seal": {
+          "$ref": "#/$defs/Seal"
+        },
+        "route": {
+          "$ref": "#/$defs/Route"
+        },
+        "assignment": {
+          "$ref": "#/$defs/Assignment"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Item"
+          },
+          "minItems": 1,
+          "maxItems": 200
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "provenance": {
+          "const": "LOCAL_TEST"
+        }
+      },
+      "required": [
+        "id",
+        "code",
+        "version",
+        "state",
+        "manifestId",
+        "manifestVersion",
+        "seal",
+        "route",
+        "assignment",
+        "items",
+        "createdAt",
+        "updatedAt",
+        "provenance"
+      ]
+    },
+    "TripSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^AP-T-[0-9a-f]{32}$"
+        },
+        "version": {
+          "$ref": "#/$defs/Version"
+        },
+        "state": {
+          "const": "ASSIGNED"
+        },
+        "manifestId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "manifestVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "route": {
+          "$ref": "#/$defs/Route"
+        },
+        "assignment": {
+          "$ref": "#/$defs/Assignment"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "sealId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "itemCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "required": [
+        "id",
+        "code",
+        "version",
+        "state",
+        "manifestId",
+        "manifestVersion",
+        "route",
+        "assignment",
+        "createdAt",
+        "updatedAt",
+        "sealId",
+        "itemCount"
+      ]
+    },
+    "CourierTripPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TripSummary"
+          },
+          "minItems": 0,
+          "maxItems": 50
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "nextAfter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "items",
+        "total",
+        "nextAfter"
+      ]
+    },
+    "OpsTripPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "siteId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TripSummary"
+          },
+          "minItems": 0,
+          "maxItems": 50
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "nextAfter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "canPrepare": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "siteId",
+        "items",
+        "total",
+        "nextAfter",
+        "canPrepare"
+      ]
+    },
+    "CreateInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "manifestId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "manifestVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "sealId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "driverId": {
+          "$ref": "#/$defs/Uuid"
+        }
+      },
+      "required": [
+        "manifestId",
+        "manifestVersion",
+        "sealId",
+        "driverId"
+      ]
+    },
+    "ReassignInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "driverId": {
+          "$ref": "#/$defs/Uuid"
+        }
+      },
+      "required": [
+        "driverId"
+      ]
+    },
+    "Driver": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "accountId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "eligibilityRevision": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "accountId",
+        "displayName",
+        "eligibilityRevision"
+      ]
+    },
+    "DriverPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Driver"
+          },
+          "minItems": 0,
+          "maxItems": 50
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "nextAfter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "items",
+        "total",
+        "nextAfter"
+      ]
+    },
+    "EligibleManifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^AP-M-[0-9a-f]{32}$"
+        },
+        "version": {
+          "$ref": "#/$defs/Version"
+        },
+        "seal": {
+          "$ref": "#/$defs/Seal"
+        },
+        "route": {
+          "$ref": "#/$defs/Route"
+        },
+        "itemCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "required": [
+        "id",
+        "code",
+        "version",
+        "seal",
+        "route",
+        "itemCount"
+      ]
+    },
+    "EligibleManifestPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "siteId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EligibleManifest"
+          },
+          "minItems": 0,
+          "maxItems": 50
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "nextAfter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "siteId",
+        "items",
+        "total",
+        "nextAfter"
+      ]
+    },
+    "Receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "operationId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "targetId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "operation": {
+          "enum": [
+            "TRIP_CREATE",
+            "TRIP_REASSIGN"
+          ]
+        },
+        "committedVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "outcome": {
+          "const": "COMMITTED"
+        },
+        "replayed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "operationId",
+        "targetId",
+        "operation",
+        "committedVersion",
+        "outcome",
+        "replayed"
+      ]
+    },
+    "CommandResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "trip": {
+          "$ref": "#/$defs/Trip"
+        },
+        "receipt": {
+          "$ref": "#/$defs/Receipt"
+        }
+      },
+      "required": [
+        "trip",
+        "receipt"
+      ]
+    },
+    "Error": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "VALIDATION_FAILED",
+            "SESSION_INVALID",
+            "AUTHORITY_REQUIRED",
+            "RESOURCE_NOT_FOUND",
+            "STATE_CONFLICT",
+            "IDEMPOTENCY_CONFLICT",
+            "ROUTE_STALE",
+            "PRECONDITION_STALE",
+            "PRECONDITION_REQUIRED",
+            "TRANSFER_UNAVAILABLE"
+          ]
+        }
+      },
+      "required": [
+        "code"
+      ]
+    }
+  }
+}
