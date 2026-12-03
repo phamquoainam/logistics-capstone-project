@@ -91,3 +91,109 @@ Báo cáo tiếng Việt ngắn: Task/branch/commit, phần đã làm và file c
 - Admin giữ chín menu cha và ADM-01…ADM-23; Task Directory ADM-01 không đổi taxonomy này.
 - Không thêm JWT secrets/payment credentials/PII thật; `.env.example` chỉ placeholders. Không tự chọn map/payment/storage providers ngoài decision log; không tự thiết lập trust/issuer/key lifecycle chưa xác định. Không deploy production, dùng real credentials hoặc thao tác phá hủy dữ liệu thật nếu chưa được phép.
 - Ưu tiên cross-portal Quote → Booking → Pickup → Station/Hub → Delivery/Return → Finance → Support E2E theo scope. Không fake test/benchmark/business evidence, không hạ tiêu chuẩn để tick DONE. Chỉ xin quyết định khi business/contract/authority/risk thực sự yêu cầu; không tái tạo thủ tục hành chính đã hết hiệu lực.
+
+<a id="production-oriented-delivery"></a>
+## 8. Production-oriented implementation, environment isolation và retrospective compliance
+
+**Mandatory standing instruction — Owner Nam, 03/12/2026.** Áp dụng cho Nam, Hoàng,
+Triết, mọi Portal/Domain/Task/Increment và M0–M6, bao gồm source đã nghiệm thu.
+Đây là nguồn quy định chung duy nhất cho nội dung này; Workflow/Runtime Testing
+chỉ dẫn chiếu và hướng dẫn áp dụng. Giữ North Star, canonical specs, accepted ADR,
+business decisions, ownership, Lean Workflow, security và required CI hiện hành.
+Không dùng chỉ thị này để tự thay policy/contract hoặc mở scope Task Directory.
+
+### 8.1. Chất lượng implementation và quyền kích hoạt môi trường
+
+ArgoPost là nền tảng logistics E2E, không chỉ CRUD/prototype hoặc ứng dụng chỉ chạy
+demo. Core business capabilities phải hướng đến tái sử dụng cho STAGING/PRODUCTION
+qua cấu hình, provisioning và release phù hợp; không yêu cầu viết lại domain chỉ
+vì đổi môi trường. Giữ modular monolith, existing engines/public contracts và mô
+hình nghiệp vụ độc lập môi trường; chọn giải pháp đơn giản đáp ứng workload mục
+tiêu, không mặc định thêm microservices, streaming hay hạ tầng phức tạp.
+
+LOCAL/TEST trong approval giới hạn deployment/activation, policy, dữ liệu synthetic,
+actor/grant, DB authority, operator và verification được phép; không hạ tiêu chuẩn
+nghiệp vụ, kiến trúc, UX/UI, security hoặc integrity. Phân biệt implementation hướng
+Production, acceptance LOCAL/TEST, STAGING readiness và commercial Production
+readiness. Accepted ADR/policy bắt buộc gate LOCAL/TEST vẫn giữ nguyên đến khi có
+amendment hợp lệ; không xóa safeguard hoặc bật môi trường khác để chứng minh tính
+portable. Thiếu policy/config/authority phải fail closed.
+
+Chỉ thị này không cấp Production deployment/access/permissions, dữ liệu khách thật,
+commercial Merchant/tariff policies, giao dịch tiền thật hay legal/compliance scope.
+Không tự mở rộng data disclosure, financial authority, IAM, DB ACL, role membership
+hoặc runtime privileges. Tái sử dụng approval còn hiệu lực đúng target/scope/lease/
+cleanup; không hỏi lại quyết định đã duyệt hoặc tạo reviewer/approval chain mới.
+
+### 8.2. Shared core và cấu hình cô lập
+
+- Giữ genuine business logic/API/PostgreSQL, canonical state machines, configurable
+  policies, current resource-scoped authorization, least privilege/deny-by-default,
+  transaction/idempotency/replay/concurrency/constraints/audit/privacy và query/index
+  phù hợp. Không nhân bản engine hoặc canonical facts theo môi trường.
+- Không gắn cứng synthetic actor/account/Station/Hub/Merchant IDs, simulated routes,
+  tariff values, credentials/secrets, fake permissions/events hoặc fixture-specific
+  behavior vào shared core. Phân biệt dữ liệu/policy pilot đã duyệt với giới hạn
+  sản phẩm vĩnh viễn; giữ immutable history và không đổi policy qua refactor.
+- Tách bootstrap, fixture/test-data loaders, test-only operators, temporary grants,
+  sandbox integrations/policies/datasets, endpoints/secrets và activation settings
+  khỏi shared implementation. Environment flag không thay auth hoặc business
+  invariants; công cụ/quyền thử nghiệm không tự bật trên Production.
+- User-facing deliverable cần toàn workflow với genuine data, Design System hiện
+  hữu, responsive/accessibility, navigation, validation, role/resource-aware loading/
+  empty/error/forbidden/retry, reload/persistence và cross-portal consistency. Không
+  thay UI thật bằng API PASS, mock/placeholder actions hay metrics/results bịa.
+
+### 8.3. Retrospective có trọng tâm và remediation theo gap
+
+Rà soát nhẹ M0–M2 theo actual develop/branch/worktree, canonical contract và evidence;
+mỗi member phụ trách ownership của mình. M0: bootstrap/Compose, Identity/IAM/Staff,
+Network/Coverage, catalog/tariff/Quote, obligations/custody, DB ACL/migration. M1:
+Personal/Business, Merchant policy/consent/review/activation/entitlement, multi-Parcel
+Booking/Label, Intake/Receipt/Custody/Tracking, snapshots và obligations. M2:
+Inventory/Sorting/Draft/Seal, exact-site/action permissions, DB functions/ACL,
+current custody, concurrency/audit/replay và producer output cho M3. Không suy ra
+toàn M0–M2 đã COMPLIANT chỉ từ một số source/tests hoặc một member.
+
+Trong evidence/PR hiện có, phân loại đúng phạm vi đã kiểm:
+`COMPLIANT`, `REMEDIATION_REQUIRED`, `POLICY_DEPENDENT`, `DEFERRED_HARDENING`,
+`BLOCKED`, `NOT_APPLICABLE`. Đây là classification compliance, **không** thêm Task
+Status ngoài năm trạng thái tại README. Mỗi finding ghi Task/Increment + owner,
+exact file/function/config/contract/evidence, root cause/impact, smallest safe
+remediation, authority/dependency, verification cần thiết và ảnh hưởng DoD.
+
+Phân biệt critical gap (security/privacy/integrity/business correctness/current
+acceptance), functional gap, portability gap và future hardening. Ưu tiên critical
+gap đang ảnh hưởng integration; chỉ sửa đúng ownership/authority, phối hợp cross-
+domain qua PR hiện có. Không mặc định implementation cũ sai, reset DONE về TODO,
+hủy evidence hoặc refactor/rerun toàn Milestone. Chỉ mở lại Task/Increment/E2E bị
+ảnh hưởng khi material gap làm mất điều kiện DoD; giữ historical evidence. Ghi
+functional/portability remediation vào task/PR phù hợp; hardening tương lai chưa
+thuộc accepted DoD không tự thành blocker mọi task hiện tại.
+
+Áp dụng trực tiếp cho M3–M4 đang làm và từ design/contract đến acceptance của M5–M6.
+Giữ checkpoint/WIP, cohort/volumes và producer facts; không chặn mọi công việc mới
+để audit hết source cũ. Không suy Seal thành handover/IN_TRANSIT, assignment thành
+custody/release, arrival thành receiving, hoặc operational event thành tiền/POD.
+
+### 8.4. Reproducibility, acceptance và readiness
+
+Tái sử dụng scripts/operators hiện hữu để giữ cùng canonical schema, compatible
+source, migration ordering, approved reference data/policies, bootstrap/readiness
+và cleanup tái lập được cho ba thành viên. Không yêu cầu ba DB có dữ liệu nghiệp
+vụ giống hệt; cross-portal E2E phải dùng cùng compatible integration target và
+genuine shared records. Không ghép acceptance từ ba DB thành một integrated E2E.
+
+Synthetic data chỉ là input LOCAL/TEST; các thao tác, producer events, custody,
+tracking, financial facts, POD và notification outcomes phải genuine. Giữ full
+DoD tại mục 5–6: UI/Mobile khi áp dụng, API/PG read-back, security/negative,
+concurrency/replay/rollback, required CI, legal merge và postmerge verification.
+Reuse evidence tương thích, chỉ chạy verification còn thiếu/bị ảnh hưởng; không
+claim DONE từ source/contract-ready, fixture/API hoặc CI PASS riêng lẻ.
+
+Khi hoàn thành M0–M6, đánh giá functional completeness và stable integration/
+STAGING candidate: genuine scope/E2E, UX/UI, security/privacy, integrity,
+reproducible deployment, representative performance, backup/restore, monitoring
+và user/deployment docs theo canonical scope/DoD. Tách điều kiện release/hardening
+còn thiếu; không tự gọi Production-ready hoặc mở rộng commercial authorization.
+Không tạo audit package, bootstrap framework, board hoặc nguồn trạng thái trùng.
