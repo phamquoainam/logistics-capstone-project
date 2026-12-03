@@ -289,3 +289,82 @@ initial/re-sort history, original-key conflict/recovery, allocation denial,
 concurrency and forced late audit/authority/route rollback; real original
 Personal/Business UI/HTTPS/PG, required CI, legal merge and postmerge. These are
 planned criteria, not test receipts. Sorting defaults disabled; no grants seed.
+
+## OPS-06 concrete persistence contract — V60
+
+Technical publication under Owner7371471168; this section is a source design,
+not an applied migration, runtime receipt or completed Manifest feature. V60 is
+reserved after V59. Keep the same canonical NOLOGIN Dispatch owner, existing
+runtime identity, trusted `pg_catalog` search path and schema-qualified SQL.
+No new runtime relation privilege, role, login, membership or old-function ACL.
+
+Exact new runtime EXECUTE allowlist:
+
+- `dispatch.station_manifest_read(UUID,UUID,BIGINT,TEXT,UUID,TEXT,JSONB)`
+  returns JSONB. Arguments are actor/session/security version/environment/exact
+  site, closed operation and input. LIST supports exact generated manifest code,
+  DRAFT/SEALED, linkId, destinationSiteId and bounded UUID keyset pagination;
+  DETAIL takes manifestId. ROUTES returns current directed Network references;
+  ELIGIBLE returns current sorted decisions for a selected exact route, excluding
+  another active allocation. COMMAND takes the original key; REPLAY takes the
+  original operation/key/command. Reads require MANIFEST_READ plus the existing
+  SITE_READ/INVENTORY_READ base; internal replay checks its original write/seal
+  permission before returning anything. Returned results are site-scoped and
+  contain no Customer PII.
+- `dispatch.station_manifest_command(UUID,UUID,BIGINT,TEXT,UUID,UUID,UUID,TEXT,JSONB,JSONB)`
+  returns JSONB. Arguments add original key/requestId/CREATE, REPLACE or SEAL,
+  the closed command and Workflow-resolved current facts. CREATE fixes a current
+  directed route and an exact set (possibly empty). REPLACE takes manifestId,
+  expectedVersion and a distinct exact set of parcelId/decisionId/decisionVersion/
+  handlingVersion references. SEAL takes manifestId/expectedVersion and the
+  current exact set; it requires a nonempty set. HTTP accepts references only,
+  never actor/session/environment/state/custody or source facts. CREATE/REPLACE
+  require explicit MANIFEST_WRITE; SEAL requires explicit MANIFEST_SEAL, each with
+  the same current finite site/base grants and OPS authority through commit.
+
+Private persistence comprises a current Manifest identity/state/version pointer,
+append-only revisions, normalized immutable revision items and a unique immutable
+Seal event bound to its original command receipt. Current Manifest route identity
+is fixed at creation; changing destination uses a new Draft after releasing any
+old Draft items. Revisions store the exact typed route/version and selected
+Sorting decision/version/handling facts. The V59 active-allocation table gains
+the Manifest FK; it remains the single active-allocation index for each Parcel.
+No allocation is created by a read. REPLACE atomically releases only removed
+items of its own editable Draft and allocates its exact selected set. Another
+Draft/Sealed allocation, unsorted/stale/wrong-site/wrong-route/current-custody
+mismatch or duplicate reference rejects the whole command. Removing an item
+allows a later explicit re-sort; a Sealed allocation cannot be released here.
+
+V60 extends the V59 command receipt's finite operation/permission constraints and
+its private deferred completion guard, retaining the existing Sorting branch and
+all old function ACLs. Every new command has one immutable receipt and matching
+mandatory audit; same original key/body returns its original result, a changed
+binding conflicts. Seal creates exactly one immutable event and exact sealed
+revision, advances the version and converts its existing allocations to SEALED
+atomically. The event/receipt exposes manifest identity/version, origin/destination,
+route version, exact parcel/decision set, actor/time and LOCAL_TEST provenance for
+OPS-07. It creates no Transfer, departure, IN_TRANSIT, Tracking or payment fact.
+
+HTTP binding will use the existing Operations site namespace: GET `/manifests`,
+`/manifests/routes`, `/manifests/eligible`, `/manifests/{manifestId}` and
+`/manifests/commands/{key}`; POST `/manifests`,
+`/manifests/{manifestId}/items` and `/manifests/{manifestId}/seal`.
+The separate Manifest command-recovery path preserves the existing Sorting
+`/commands/{key}` mapping. Mutations retain UUID Idempotency-Key and `If-Match:
+"iN"` (initial CREATE `i0`), closed bounded JSON and the existing native
+Origin/CSRF/session guard. Errors remain400/401/403/404/409/412/428/503.
+The web route `/ops/manifests` reuses the Operations shell and assigned Station;
+it provides scoped list/search/filters, route and eligible selectors, exact Draft
+editing, reload, explicit Seal confirmation and immutable detail/receipt. Unknown
+outcomes retain the original request/key in memory and recover/retry that command.
+`shipping.pilot.station-manifest-enabled` defaults false and additionally requires
+all Sorting LOCAL/TEST gates. No grants are seeded.
+
+Current Coverage must be resolved through its owning public port, not private
+Merchant SQL. [Concrete producer gap7376046611](https://github.com/phamquoainam/logistics-capstone-project/pull/102#issuecomment-7376046611)
+requests an owner-local validity-through-commit correction: the current V56
+public query uses transaction start time. Current Network/IAM deferred guards
+already use real current time. This gap does not authorize a hidden ACL expansion
+or an edit to V56. Manifest implementation, genuine original Personal/Business
+Draft/reload/Seal, concurrency/late rollback and sealed re-sort denial, exact-head
+CI, legal merge and postmerge remain required; none are claimed by this section.

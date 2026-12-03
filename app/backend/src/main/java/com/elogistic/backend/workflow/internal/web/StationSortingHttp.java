@@ -34,11 +34,7 @@ public final class StationSortingHttp {
     private <T>T execute(Function<OperationalStaffAdmission.Context,T> action) {
         var request=requests.current();
         try{return admission.execute(request.encodedAccess(),request.requestId(),action);}
-        catch(StationSorting.Failure failure){throw problem(switch(failure.code()){
-            case VALIDATION_FAILED->400;case SESSION_INVALID->401;case AUTHORITY_REQUIRED->403;case RESOURCE_NOT_FOUND->404;
-            case PRECONDITION_STALE,ROUTE_STALE->412;case IDEMPOTENCY_CONFLICT,STATE_CONFLICT->409;
-            case ROUTE_UNAVAILABLE,SORTING_UNAVAILABLE->503;
-        },failure.code().name());}
+        catch(StationSorting.Failure failure){throw sortingProblem(failure.code());}
         catch(StationInventory.Failure failure){throw problem(switch(failure.code()){
             case VALIDATION_FAILED->400;case AUTHORITY_REQUIRED->403;case RESOURCE_NOT_FOUND->404;case INVENTORY_UNAVAILABLE->503;
         },failure.code().name());}
@@ -46,9 +42,24 @@ public final class StationSortingHttp {
             case VALIDATION_FAILED->400;case ROUTE_STALE->412;case ROUTE_UNAVAILABLE->503;
         },failure.code().name());}
         catch(CoverageAdministration.Failure unavailable){throw problem(503,"ROUTE_UNAVAILABLE");}
-        catch(org.springframework.dao.DataAccessException unavailable){throw problem(503,"SORTING_UNAVAILABLE");}
+        catch(org.springframework.dao.DataAccessException unavailable){
+            // A deferred owner guard can fail after the port returned, at physical commit.
+            // Accept only the finite owner code on the first SQL error line; never expose SQL.
+            for(Throwable cause=unavailable;cause!=null;cause=cause.getCause())if(cause instanceof java.sql.SQLException sql){
+                String first=Objects.toString(sql.getMessage(),"").lines().findFirst().orElse("");
+                for(var code:StationSorting.Code.values())if(first.equals("ERROR: "+code.name()))throw sortingProblem(code);
+            }
+            throw problem(503,"SORTING_UNAVAILABLE");
+        }
         catch(IllegalStateException unavailable){throw problem(503,"SORTING_UNAVAILABLE");}
         catch(IllegalArgumentException invalid){throw problem(400,"VALIDATION_FAILED");}
+    }
+    private static CustomerProfileHttp.HttpProblem sortingProblem(StationSorting.Code code){
+        return problem(switch(code){
+            case VALIDATION_FAILED->400;case SESSION_INVALID->401;case AUTHORITY_REQUIRED->403;case RESOURCE_NOT_FOUND->404;
+            case PRECONDITION_STALE,ROUTE_STALE->412;case IDEMPOTENCY_CONFLICT,STATE_CONFLICT->409;
+            case ROUTE_UNAVAILABLE,SORTING_UNAVAILABLE->503;
+        },code.name());
     }
     @GetMapping("/api/v1/ops/sites/{siteId}/sorting")
     public StationSortingWorkflow.Page list(@PathVariable String siteId,HttpServletRequest request) {

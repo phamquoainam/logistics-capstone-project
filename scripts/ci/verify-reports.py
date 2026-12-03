@@ -980,6 +980,16 @@ REQUIRED[IDENTITY_GRANTS] = STATION_INVENTORY_PG_REQUIRED + REQUIRED[IDENTITY_GR
 
 STATION_SORTING_PG_REQUIRED = ['stationSortingV58UpgradePreservesAllOldAclAndNarrowExecute']
 REQUIRED[IDENTITY_GRANTS] = STATION_SORTING_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
+STATION_SORTING_HTTP = BASE + 'workflow.internal.web.StationSortingHttpTests'
+REQUIRED[STATION_SORTING_HTTP] = [
+    'closedQueriesRejectUnsupportedDuplicateAndInvalidPagination',
+    'getBodiesAndForeignDetailQueriesAreRejected',
+    'originalKeyAndConditionalVersionAreRequiredAndCanonical',
+    'closedBoundedJsonRejectsFactsTamperingAndDuplicateFields',
+    'exactNativeContextKeyAndExpectedVersionReachWorkflowAndReplayReturns200',
+    'recoveryAndHistoryKeepExactScopeAndClosedCursor',
+    'ownerFailuresKeepConflictScopeAndUnavailableDistinct',
+]
 
 
 def expected_suites(mode):
