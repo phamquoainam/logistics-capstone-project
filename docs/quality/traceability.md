@@ -4219,3 +4219,20 @@ OWNER-CUS05F-LOCAL-20261203 is recorded in canonical009/028 and D-V3-06/DEC-20;
 genuine Transfer/Receiving/Delivery producers, independent safe public reference,
 notification persistence/ACL, CI/legal merge and integrated runtime remain pending.
 CUS-05.a–c/M2 accepted history is preserved; no new permission or DB mutation.
+
+04/12 OPS-07.a checkpoint4e666bd required CI5/5 SUCCESS. Independently verified
+PostgreSQL artifact15761709560 SHA256
+`4a3a018cf2ae268a8322786640cc473544943e824555646d1900aad4485720a1`:
+1606discovered/1601executed/1601PASS/5allowed skips/0problems.
+Normal merge02957a8 integrates actual developc360da8 (Nam PR105) without changing
+Orders query/DTO/ACL or activating the proposed NER consumer. Combined frontend
+typecheck/lint,25 Trip/live-tracking/proposed-contract parser cases and36 structural
+wire checks PASS; combined-head required CI remains separate. V61 is applied/frozen
+on original5743; source4e666bd healthy images and seven unauthenticated HTTP401
+probes preserve205 old-table fingerprints/eight volumes. Positive authorized
+browser/native API acceptance remains blocked by the exact pending two-Courier/
+finite actor-grant disposition after automatic approval review rejected setup
+before execution; no actor setup ran. Native Courier label component verification
+is now complete under the owning compatibility contract, not Mobile/runtime ACK.
+Keep [PR106](https://github.com/phamquoainam/logistics-capstone-project/pull/106)
+draft; no producer-ready, full OPS-07/M3/M4 or Production claim.

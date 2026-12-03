@@ -1,6 +1,8 @@
 # OPS-07.a — M3 line-haul planning, LOCAL/TEST proposal
 
-Decision ID: **M3-OPS07A-LOCAL-20261203**. **ACCEPTED LOCAL/TEST — NOT ACTIVATED**.
+Decision ID: **M3-OPS07A-LOCAL-20261203**. **ACCEPTED LOCAL/TEST**.
+Bounded schema/runtime activation on owned5743 is recorded below; positive actor
+acceptance and full DoD remain pending. This does not activate another target.
 This is the concrete first increment for `feature/ops-07`, based on actual
 develop `396843179083ce9d34c1e6d93f4d523aa629dd2a`. Owner Hoang explicitly accepted
 this exact bounded proposal in the current chat: “Chốt phạm vi LOCAL/TEST này,
@@ -127,8 +129,11 @@ IDEMPOTENCY_CONFLICT or ROUTE_STALE;412 PRECONDITION_STALE;428 precondition miss
 
 ## Exact protected persistence/ACL delta for decision
 
-Candidate next forward slot is **V61**, recheck remote collision before source or
-application. No V1–V60 edit, repair, reset or drop of historical business data.
+Published forward version is **V61**, now applied and frozen on owned5743:
+SHA256 `3fbd614523bb494904c93f51e908036ca0eabc1db65a41d854e1505eeabce8e8`.
+Nam coordinates V62/V63 and target19443 independently; neither an unverified
+second-target activation nor an out-of-order migration is authorized here.
+No V1–V61 edit, repair, reset or drop of historical business data.
 
 1. Four private Dispatch relations: `linehaul_trip`, immutable
    `linehaul_trip_revision`, immutable `linehaul_trip_assignment`,
@@ -196,18 +201,32 @@ event consumption. After source + contract + scoped tests are genuinely availabl
 publish exact SHA/PR/wire and limitations to PR101 and the relevant Nam handoff.
 No proof/departure/arrival/receipt is fabricated to advertise producer readiness.
 
-Current integration limitation: owning `StationParcelReads.Access` documents an
-issued Operations context. Hoang has requested the bounded native Courier `get()`
-compatibility from Nam on PR101: exact current assigned TripView, both finite end
-site grants, original held Manifest set and the same physical transaction; no
+The owning `StationParcelReads.Access/get()` contract on developc360da8 now
+documents bounded assigned native Courier compatibility: exact current assigned
+TripView, both finite end-site grants, original held Manifest set and the same
+physical transaction; no
 `resolve()`/arbitrary barcode lookup, customer data or new Orders DB privilege.
 Nam's [bounded compatibility disposition](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7387005471)
 confirms existing `get()` is technically compatible under those exact caller
 conditions; no new issuer, ACL or authority is approved or needed. Native
-Courier→TripView→Orders.get positive/negative integration verification remains
-required before target activation. `shipping.pilot.linehaul-courier-labels-enabled`
+Courier→TripView→Orders.get positive/foreign/old-Driver checks passed in the
+genuine M2-cohort PostgreSQL continuation at source4e666bd. This is scoped component
+evidence, not positive native HTTP/Mobile acceptance. `shipping.pilot.linehaul-courier-labels-enabled`
 stays false by default; disabled Courier detail returns `TRANSFER_UNAVAILABLE`
 before invoking Orders. The main planning flag may independently enable Ops planning and native
 Courier summary lists on an authorized LOCAL/TEST target. Both flags default false.
-This is an implementation boundary for the pending owner integration, not another
-Owner approval round or a substitute for completing Courier detail acceptance.
+This boundary is not another Owner approval round or a substitute for completing
+Courier detail acceptance.
+
+Current [PR106 runtime evidence](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7388020025):
+source4e666bd backend/web images are healthy on original5743; seven actual
+TLS-validated unauthenticated Ops planning GETs deny401. All205 pre-existing
+table fingerprints, old function/role/membership authority,57 prior migrations
+and eight volumes were preserved; four new Dispatch tables remain empty.
+Required exact-head CI5/5 SUCCESS includes PostgreSQL1601PASS/5allowed skips,
+1606discovered/0problems, independently downloaded sanitized artifact15761709560.
+Automatic approval review rejected the prepared two-Courier activation/finite
+actor-grant lease setup before execution; the precise Owner question is pending.
+No actor setup ran. Genuine authorized browser/native HTTP, Mobile/integrated
+acceptance, compatible integrated-head CI, legal merge and postmerge remain.
+Neither the .a increment nor parent OPS-07 is DONE/producer-ready.
