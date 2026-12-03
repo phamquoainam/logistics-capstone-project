@@ -283,9 +283,9 @@ class ReportGuardTests(unittest.TestCase):
         self.assertEqual([20, 38, 17, 34], [len(v) for v in reports.S2_REQUIRED.values()])
         for name, methods in reports.S2_REQUIRED.items():
             self.assertEqual(len(methods), len(set(methods)), name)
-        # Preserve previous cases; add seven closed Sorting HTTP cases and the PG schema case.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 925, 17),
-                                      ('postgres', 1572, 5), ('foundation', 5, 0)]:
+        # Preserve Routing/HTTP/schema cases; add Nam's four source-bound validity cases.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 929, 17),
+                                      ('postgres', 1576, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2293,7 +2293,7 @@ class OperationsCoverageInventoryTests(unittest.TestCase):
         name, methods = reports.OPERATIONS_COVERAGE_TEST, reports.OPERATIONS_COVERAGE_REQUIRED
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
         source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
-        self.assertEqual(8, len(methods))
+        self.assertEqual(12, len(methods))
         self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
         self.assertNotIn('@Disabled', source)
         for mode in ('h2', 'postgres'):

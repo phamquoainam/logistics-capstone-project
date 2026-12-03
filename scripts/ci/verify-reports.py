@@ -960,6 +960,10 @@ OPERATIONS_COVERAGE_REQUIRED = [
     'malformedPrivateContradictoryAndDuplicateSourceFailsClosed',
     'invalidInputAndMissingOwnerFunctionFailWithoutInventingAvailability',
     'existingPublicReaderStillRequiresReadOnlyRepeatableRead',
+    'currentResolutionCarriesOnlyCanonicalWindowOnTheOriginalResource',
+    'missingExpiredOrContradictoryOwnerValidityFailsClosed',
+    'currentResolutionRetainsAuthorityChecksAndLegacyProvidersCannotInventBounds',
+    'validityPaginationIsClosedAndUnavailableCoverageHasNoInventedWindow',
 ]
 REQUIRED[OPERATIONS_COVERAGE_TEST] = OPERATIONS_COVERAGE_REQUIRED
 

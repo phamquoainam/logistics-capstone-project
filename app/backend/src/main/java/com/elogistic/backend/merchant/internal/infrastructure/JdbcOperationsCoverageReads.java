@@ -5,6 +5,7 @@ import com.elogistic.backend.merchant.api.NetworkCoverageReads.Availability;
 import com.elogistic.backend.merchant.api.OperationsCoverageReads;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -70,6 +71,112 @@ public final class JdbcOperationsCoverageReads implements OperationsCoverageRead
         return result;
     }
 
+    @Override public Resolution resolve(Access access, String from, String to, String service) {
+        if (access == null) throw fail(AUTHORITY_REQUIRED);
+        Object resource = physical();
+        access.requireCurrent(resource);
+        Availability available = availability(access, from, to, service);
+        if (!available.available()) return new Resolution(available, null);
+        DatabaseTime start = databaseTime();
+        UUID after = null;
+        Resolution found = null;
+        do {
+            if (physical() != resource) throw fail(SERVICE_UNAVAILABLE);
+            access.requireCurrent(resource);
+            JsonNode page = validityPage(after);
+            closed(page, Set.of("items", "nextCursor"));
+            JsonNode items = page.get("items");
+            if (!items.isArray() || items.size() > 50) throw fail(SERVICE_UNAVAILABLE);
+            String previous = after == null ? "" : after.toString();
+            UUID last = null;
+            for (JsonNode item : items) {
+                closed(item, Set.of("id", "version", "state", "configuration", "provenance"));
+                UUID identity = id(item.get("id"));
+                if (identity == null || identity.toString().compareTo(previous) <= 0)
+                    throw fail(SERVICE_UNAVAILABLE);
+                previous = identity.toString(); last = identity;
+                JsonNode version = item.get("version");
+                String state = text(item.get("state"), 16);
+                if (!version.isIntegralNumber() || !version.canConvertToLong()
+                        || !(version.asLong() == 1 && state.equals("DRAFT")
+                             || version.asLong() == 2 && state.equals("PUBLISHED"))
+                        || !"LOCAL_TEST".equals(text(item.get("provenance"), 10)))
+                    throw fail(SERVICE_UNAVAILABLE);
+                JsonNode config = item.get("configuration");
+                closed(config, Set.of("datasetVersion", "serviceCode", "fromAreaCode", "toAreaCode",
+                    "originSiteId", "destinationSiteId", "linkId", "effectiveFrom", "effectiveTo"));
+                Instant begins = instant(config.get("effectiveFrom"), false);
+                Instant ends = instant(config.get("effectiveTo"), true);
+                if (state.equals("PUBLISHED")
+                        && available.datasetVersion().equals(text(config.get("datasetVersion"), 64))
+                        && service.equals(text(config.get("serviceCode"), 32))
+                        && from.equals(text(config.get("fromAreaCode"), 32))
+                        && to.equals(text(config.get("toAreaCode"), 32))
+                        && available.originSiteId().equals(id(config.get("originSiteId")))
+                        && available.destinationSiteId().equals(id(config.get("destinationSiteId")))
+                        && available.linkId().equals(id(config.get("linkId")))) {
+                    // V56 binds configuration dates by PostgreSQL TIMESTAMPTZ casts.
+                    // Preserve that precision/rounding instead of inventing a Java bound.
+                    Window window = databaseWindow(begins, ends);
+                    begins = window.begins(); ends = window.ends();
+                    if (ends != null && !ends.isAfter(begins)) throw fail(SERVICE_UNAVAILABLE);
+                    if (start.snapshot().isBefore(begins) || ends != null && !start.snapshot().isBefore(ends))
+                        continue;
+                    if (found != null) throw fail(SERVICE_UNAVAILABLE);
+                    found = new Resolution(available, new Validity(identity, version.asLong(), begins, ends));
+                }
+            }
+            UUID next = id(page.get("nextCursor"));
+            if (next != null && (items.size() != 50 || !next.equals(last)))
+                throw fail(SERVICE_UNAVAILABLE);
+            after = next;
+        } while (after != null);
+        DatabaseTime end = databaseTime();
+        if (found == null || !start.snapshot().equals(end.snapshot())
+                || end.now().isBefore(found.validity().effectiveFrom())
+                || found.validity().effectiveTo() != null && !end.now().isBefore(found.validity().effectiveTo())
+                || physical() != resource) throw fail(SERVICE_UNAVAILABLE);
+        access.requireCurrent(resource);
+        return found;
+    }
+
+    private record DatabaseTime(Instant snapshot, Instant now) {}
+    private record Window(Instant begins, Instant ends) {}
+    private Window databaseWindow(Instant begins, Instant ends) {
+        try {
+            return jdbc.queryForObject("SELECT CAST(? AS TIMESTAMP WITH TIME ZONE),CAST(? AS TIMESTAMP WITH TIME ZONE)",
+                (row, number) -> new Window(row.getTimestamp(1).toInstant(),
+                    row.getTimestamp(2) == null ? null : row.getTimestamp(2).toInstant()),
+                begins.toString(), ends == null ? null : ends.toString());
+        } catch (DataAccessException unavailable) { throw JdbcCoverageAdministration.classify(unavailable); }
+        catch (RuntimeException invalid) { throw fail(SERVICE_UNAVAILABLE); }
+    }
+    private DatabaseTime databaseTime() {
+        try {
+            return jdbc.queryForObject("SELECT pg_catalog.transaction_timestamp(), pg_catalog.clock_timestamp()",
+                (row, number) -> new DatabaseTime(row.getTimestamp(1).toInstant(), row.getTimestamp(2).toInstant()));
+        } catch (DataAccessException unavailable) { throw JdbcCoverageAdministration.classify(unavailable); }
+        catch (RuntimeException invalid) { throw fail(SERVICE_UNAVAILABLE); }
+    }
+    private JsonNode validityPage(UUID after) {
+        try {
+            String raw = jdbc.queryForObject("SELECT merchant.read_network_coverage(?,CAST(? AS UUID),50,NULL)",
+                String.class, environment, after);
+            if (raw == null || raw.length() > 1048576) throw fail(SERVICE_UNAVAILABLE);
+            return JSON.readTree(raw);
+        } catch (DataAccessException unavailable) { throw JdbcCoverageAdministration.classify(unavailable); }
+        catch (RuntimeException invalid) { throw fail(SERVICE_UNAVAILABLE); }
+    }
+    private static void closed(JsonNode value, Set<String> fields) {
+        if (value == null || !value.isObject() || !value.propertyNames().equals(fields))
+            throw fail(SERVICE_UNAVAILABLE);
+    }
+    private static Instant instant(JsonNode value, boolean nullable) {
+        if (nullable && value != null && value.isNull()) return null;
+        try { return Instant.parse(text(value, 64)); }
+        catch (RuntimeException invalid) { throw fail(SERVICE_UNAVAILABLE); }
+    }
+
     private static Availability decode(String raw, String service) {
         try {
             if (raw == null || raw.length() > 4096) throw fail(SERVICE_UNAVAILABLE);
@@ -103,11 +210,14 @@ public final class JdbcOperationsCoverageReads implements OperationsCoverageRead
     }
 
     private static UUID id(JsonNode value) {
+        if (value == null) throw fail(SERVICE_UNAVAILABLE);
         if (value.isNull()) return null;
         String raw = text(value, 36);
-        UUID id = UUID.fromString(raw);
-        if (!id.toString().equals(raw) || id.equals(new UUID(0, 0))) throw fail(SERVICE_UNAVAILABLE);
-        return id;
+        try {
+            UUID id = UUID.fromString(raw);
+            if (!id.toString().equals(raw) || id.equals(new UUID(0, 0))) throw fail(SERVICE_UNAVAILABLE);
+            return id;
+        } catch (IllegalArgumentException invalid) { throw fail(SERVICE_UNAVAILABLE); }
     }
     private static String text(JsonNode value, int max) {
         if (!value.isString() || value.asString().isEmpty()
