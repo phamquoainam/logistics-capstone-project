@@ -4000,6 +4000,32 @@ unwired with no endpoint, grant, migration, custody/Tracking/payment side effect
 Required integrated CI, genuine Hoang OPS UI/API/PG acceptance and postmerge gates
 remain outstanding; preparation is not OPS-05/06 or M2 DONE. [Contract](../../contracts/station-inventory/README.md#additive-booked-routing-facts-for-ops-0506).
 
+OPS-04 update03/12: PR98 normal merge developf301a28 preserves original Nam PR96
+history. Premerge97 all5 checks PASS; digest-verified exact catalogs Architecture24,
+H2902PASS+17allowed skips, PG1548PASS+5allowed skips/0failure/error, guard and
+clean Compose. Actual-f301 production Compose original-Personal native/browser/
+PG postmerge PASS116checks;2original M1 Parcels inside6held; same Staff, no new
+actor/upstream replay. All196 table hashes equal during GET,145cargo fingerprints,
+holder/Tracking/UNPAID,55checksums/frozenV58, ACLs/roles/membership and8volumes
+preserved. Final PG2read scopes REVOKED/v2,4assignment receipts/4commands/4audits,
+0current scope/session/refresh, original Staff ACTIVE. Original cross-Staff/
+future/expiry/offline/visual/race proofs remain source-compatible. Actual-f301
+all5 CI PASS, including independently
+verified PG15693438798/1548PASS+5allowed skips/exact catalog and clean Compose
+artifact15691718679. PR99 initial9aa PG job144057992359 failed at CURL429 bootstrap
+before Java tests; failure retained, current docs-head CI still required.
+Nam's [final original Business19443 receipt](https://github.com/phamquoainam/logistics-capstone-project/pull/99#issuecomment-7371668151) closes the consumer gap
+on the same actualf301:7Inventory UI/API/PG groups for exact2Business+2Personal
+inside total4 and6Customer groups PASS;142tables unchanged during GET,
+140cargo/business fingerprints/holder/acceptance/Tracking/UNPAID preserved after
+cleanup, both finite scopes REVOKED/v2, original Ops ACTIVE,0sessions/refresh.
+No new actor/upstream replay. This is attributed Nam-target evidence; Hoang's
+separate5743 postmerge verification remains above. PR99 oldhead2d CURL429 and
+its single20-minute-backoff PG retry remain historical; closure head must pass
+its own mandatory CI. OPS-04 DONE/evidence publication is SYNC_PENDING until
+normal PR99 integration; no M2 DONE inference.
+[Current binding](../../contracts/station-inventory/README.md#actual-develop-postmerge-f301a28).
+
 ### M2 original Business consumer and additive Operations coverage —03/12/2026
 
 On actual developf301, original target19443 upgraded only V58 through the canonical
@@ -4025,3 +4051,12 @@ cases PASS; eight new cases are mandatory in H2/PG catalogs with fail-closed
 missing/rename/failure/error/skip guards. These are scoped source tests, not a
 genuine Sorting/Manifest consumer or full M2/Task DONE. Required exact-head CI,
 normal integration and Hoang's consumer wiring/acceptance remain outstanding.
+
+
+PR99 integration update03/12: e1d all5 CI PASS, independently verified
+PG15702476300/SHA99fe0e51ccde88713c3f10b87dd070ce7c269680e286cb3dbd1983076befc66c,
+1553discovered/1548PASS+5allowed skips/exact catalog. Closure now incorporates
+actual develop46a923b/PR100, preserving both members' traceability and CUS-05.c
+TODO evidence. Delta against46a is four docs; existing Inventory/dependencies/
+UI/schema/ACLs are unchanged and genuine f301 proof remains compatible. Current
+head CI and normal merge remain required. [Binding](../../contracts/station-inventory/README.md#actual-develop-postmerge-f301a28).
