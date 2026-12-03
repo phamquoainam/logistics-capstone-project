@@ -930,11 +930,13 @@ STATION_ROUTING_UNIT_REQUIRED = {
         'missingMismatchedEventQuoteOrServiceBindingCannotReturnRouting',
         'currentAuthorityHoldingAndHandlingAreRecheckedAcrossBothOwnerReads',
         'malformedSnapshotFailsClosedWithoutInventingCurrentRouteEligibility',
+        'ownerLocalBeanExposesRoutingOnlyWithinMatchingSortingSandbox',
     ],
     BASE + 'pricing.internal.infrastructure.HistoricalTariffServicesTests': [
         'exactHistoricalServiceSurvivesExpiryAndNewPublicationWithoutRepricing',
         'unknownInvalidOrCorruptMetadataNeverUsesCurrentOrHardcodedService',
         'escapedDisabledAndRevokedReadersCannotReturnService',
+        'ownerLocalBeanPreservesHistoricalServiceAndRequiresSortingOptIn',
     ],
 }
 REQUIRED.update(STATION_ROUTING_UNIT_REQUIRED)
@@ -975,6 +977,9 @@ STATION_INVENTORY_PG_REQUIRED = [
     'stationInventoryV57UpgradePreservesAclAndHistory',
 ]
 REQUIRED[IDENTITY_GRANTS] = STATION_INVENTORY_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
+
+STATION_SORTING_PG_REQUIRED = ['stationSortingV58UpgradePreservesAllOldAclAndNarrowExecute']
+REQUIRED[IDENTITY_GRANTS] = STATION_SORTING_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
 
 
 def expected_suites(mode):

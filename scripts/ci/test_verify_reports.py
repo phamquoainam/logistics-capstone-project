@@ -283,9 +283,9 @@ class ReportGuardTests(unittest.TestCase):
         self.assertEqual([20, 38, 17, 34], [len(v) for v in reports.S2_REQUIRED.values()])
         for name, methods in reports.S2_REQUIRED.items():
             self.assertEqual(len(methods), len(set(methods)), name)
-        # Retain all released cases plus six route and eight Operations coverage cases.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 916, 17),
-                                      ('postgres', 1562, 5), ('foundation', 5, 0)]:
+        # Preserve six route, eight coverage, two owner-wiring cases and one new PG schema case.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 918, 17),
+                                      ('postgres', 1565, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2252,7 +2252,7 @@ class StationInventoryGateTests(unittest.TestCase):
 class StationRoutingInventoryTests(unittest.TestCase):
     def test_routing_sources_and_both_database_inventories_match_exact_cases(self):
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
-        self.assertEqual(7, sum(map(len, reports.STATION_ROUTING_UNIT_REQUIRED.values())))
+        self.assertEqual(9, sum(map(len, reports.STATION_ROUTING_UNIT_REQUIRED.values())))
         self.assertEqual(6, len(reports.REQUIRED[reports.STATION_NETWORK_ROUTES]))
         suites = {**reports.STATION_ROUTING_UNIT_REQUIRED,
                   reports.STATION_NETWORK_ROUTES: reports.REQUIRED[reports.STATION_NETWORK_ROUTES]}
