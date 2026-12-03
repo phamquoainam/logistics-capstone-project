@@ -226,6 +226,19 @@ Owner target: L028; source BC-080;BC-143;BC-194; latest Owner portal scope, no n
 
 Required behavior: Post-commit source events, dedup per subject/purpose; safe content and authorized deep links; recipients scoped external channel not IAM. Exact routes/DTO/permission/schema CONFIG/DECISION_REQUIRED before code.
 
+`OWNER-CUS05F-LOCAL-20261203` accepts a bounded Shipment P0 LOCAL/TEST catalog:
+in-app handover, destination receiving and completed-delivery milestones from
+genuine committed sources only. Recipient is the current Personal owner or
+Business current active initial Owner with current Shipment resource read scope;
+membership alone is insufficient, no fallback/all-staff fan-out. Recheck before
+creation and every read/deep link. One logical notice per source event, recipient,
+purpose/channel; bounded retry retains failures. Notification Center and persisted
+read/unread are required, without fabricated delivery/read. No email/SMS/push,
+webhook, private POD/body, new engine, DB/IAM/runtime privilege or Production is
+approved. [Exact policy](../009-tracking-event-core-public-lookup/design.md#cus-05f-disclosurerecipient-decision--owner-approved-2026-12-03).
+Remaining source/persistence/ACL/runtime gaps prevent DONE; other notification
+and dashboard catalogs remain unchanged.
+
 **AC-NOTIFICATIONS:** Given valid current actor/resource/state; When thực hiện workflow nguồn; Then Duplicate/reorder/revoked recipient no leak/double effect; mark-read only owned; failure retained with bounded retry. Negative: wrong owner/revoked/expired/illegal state → no unauthorized effect/private disclosure. Evidence: real source-owner HTTP/PG + browser/channel; TEST-AB-NOTIFICATIONS PLANNED_NOT_EXECUTED. Dependencies: L009;L015;L020.
 
 

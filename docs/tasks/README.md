@@ -1259,7 +1259,7 @@ M1–M4 gần đúng S1–S4 cũ; M5 liên quan S5–S7; M6 hỗ trợ S8. [TASK
 | <a id="prc-02"></a> **PRC-02** | Quote Engine và kiểm tra vùng phục vụ | M0 | P0 | Khó / 5 | PRC-01.a, OPS-01 | `[ ] TESTING` | [PRC-02.md](03-nam/PRC-02.md) | M0 increment PRC-02.a meets scoped DoD on merged developa448dd9: exact-head required CI/Compose PASS and postmerge browser12/12/schema5/5/read-only PG PASS. Parent remains TESTING: .b M1/full scope acceptance separate. [PR75](https://github.com/phamquoainam/logistics-capstone-project/pull/75); [evidence](#m0-nam-20261201), [mapping](TASK-MAPPING.md). Scoped .a status publication SYNCED via PR77/developb6adfa0; parent remains TESTING. |
 | <a id="cus-03"></a> **CUS-03** | Personal và Business Booking, Shipment/Parcel | M1 | P0 | Khó / 5 | Personal: CUS-01, PRC-02.a, FIN-01.a; Business thêm MER-02.a | `[x] DONE` | [CUS-03.md](03-nam/CUS-03.md) | Personal existing DONE + actual374 genuine Business manual UI Draft/reload/standard Quote/one Booking/exact2 Parcels/UNPAID/current owner and Org isolation/original-key replay PASS. Initial WAITING/no custody captured before later authorized physical intake; immutable quote fields unchanged except expected consumedBy=Shipment. Compatible expiry/revocation/race/mandatory rollback PG cases PASS. [Business acceptance](#m1-nam-business-20261203); metadata SYNC_PENDING on feature/mer-02. |
 | <a id="cus-04"></a> **CUS-04** | Nhãn vận chuyển, barcode và in danh sách kiện | M1 | P0 | TB / 3 | CUS-03 | `[x] DONE` | [CUS-04.md](03-nam/CUS-04.md) | Personal and Business genuine authorized label download/reprint/privacy PASS on compatible actual374. Each has2 unique Code128/exact Parcel mapping/100x150mm two-page PDF at300dpi; real native Ops scans match labels and one acceptance per cohort, no duplicate Parcel/custody. Business wrong-owner/missing/anonymous label denial and mobile PASS. [Business acceptance](#m1-nam-business-20261203); metadata SYNC_PENDING on feature/mer-02. |
-| <a id="cus-05"></a> **CUS-05** | Tracking công khai, Personal/Merchant Timeline và thông báo | M4 | P0 | Khó / 5 | .a CUS-03; .b OPS-03; .c OPS-05/06; .d OPS-07/08 + CUR-06; .e CUR-04 | `[ ] TODO` | [CUS-05.md](03-nam/CUS-05.md) | Brownfield correction từ TESTING trên bbcccf2: parent còn implementation .c–.f, chưa có full timeline/notifications từ genuine producer. Giữ Booking/AT_STATION source và .a/.b TESTING; không xây lại. [mapping/evidence](TASK-MAPPING.md); missing criteria/contract ở mục7 và DoD của task; branch/commit, publication status và checkpoint tại [PR70](https://github.com/phamquoainam/logistics-capstone-project/pull/70). |
+| <a id="cus-05"></a> **CUS-05** | Tracking công khai, Personal/Merchant Timeline và thông báo | M4 | P0 | Khó / 5 | .a CUS-03; .b OPS-03; .c OPS-05/06; .d OPS-07/08 + CUR-06; .e CUR-04 | `[-] IN_PROGRESS` | [CUS-05.md](03-nam/CUS-05.md) | Brownfield correction từ TESTING trên bbcccf2: parent còn implementation .c–.f, chưa có full timeline/notifications từ genuine producer. Giữ Booking/AT_STATION source và .a/.b TESTING; không xây lại. [mapping/evidence](TASK-MAPPING.md); missing criteria/contract ở mục7 và DoD của task; branch/commit, publication status và checkpoint tại [PR70](https://github.com/phamquoainam/logistics-capstone-project/pull/70). | M3/M4 resume on develop3968431: [current preparation and dependencies](#m3-m4-nam-20261203); .a–c DONE retained, .d/e/f and full parent not accepted.
 | <a id="cus-06"></a> **CUS-06** | Pickup Request và Merchant Warehouse Preparation | M5 | P1 | TB / 3 | CUS-03, CUS-04.a | `[ ] TODO` | [CUS-06.md](03-nam/CUS-06.md) | Reuse/gap: Có Business preparation; chưa có genuine Personal/Business Pickup Request → Courier → Station hoàn chỉnh. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
 | <a id="cus-02"></a> **CUS-02** | Hồ sơ cá nhân và sổ địa chỉ | M5 | P1 | TB / 3 | CUS-01 | `[ ] TODO` | [CUS-02.md](03-nam/CUS-02.md) | Reuse/gap: Có profile/address source và negative tests; cần nối evidence với toàn bộ DoD task này. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
 | <a id="mer-03"></a> **MER-03** | Merchant Staff Invitation và Facility Membership | M5 | P1 | Khó / 5 | MER-02.a | `[ ] TODO` | [MER-03.md](03-nam/MER-03.md) | Reuse/gap: Có team/facility primitives; full invitation/membership task cần xác minh scope và consumer evidence. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
@@ -1298,9 +1298,9 @@ Các mã dưới đây lấy từ CONTRACTS.md; mỗi dòng là một output đ�
 | CUS-05.a | Nam | M1 | Booking tracking foundation | `[x] DONE` | Both Personal and Business genuine Booking handling and immutable snapshot/UNPAID foundations verified on actual374. Business initial WAITING/version0/events[] saved before genuine intake; current persisted read-back/reload/privacy PASS. [Business acceptance](#m1-nam-business-20261203); metadata SYNC_PENDING on feature/mer-02. |
 | CUS-05.b | Nam | M1 | Station tracking | `[x] DONE` | Personal+Business genuine native one-acceptance/two-custody/one Tracking-event/two Parcel-event read-back on actual374. Business API/UI/reload current one-event timeline and separate Booking history PASS; no Hub/transit/Delivered or financial transition inferred. [Business acceptance](#m1-nam-business-20261203); metadata SYNC_PENDING on feature/mer-02. |
 | CUS-05.c | Nam | M2 | Sorting/manifest visibility theo contract | `[x] DONE` | Approved no-public-Sorting/Seal-milestone contract verified on normal-integrated actual develop `e0fc8fb` ([PR102/103](https://github.com/phamquoainam/logistics-capstone-project/pull/103)); Nam Orders/Pricing/Coverage ancestry retained. [Original Personal/Business native consumer](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7380545463):15 UI/API/PG groups, original2+2 Parcels through Sorting/Draft/add/remove/reload/Seal; Customer AT_STATION/original events/UNPAID/amount/PDF and owner/Org privacy unchanged. [Actual-e0fc postmerge](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7381451178):6 genuine Customer groups after fresh compatible Backend/Web processes, all151 business-table fingerprints unchanged,0 new grants/business mutations, all6 prior temporary grants REVOKED/0 current OPS scope/session/refresh;2 Customer logouts204. All5 exact805 required checks PASS, including qualified PG1586PASS+5existing skips/1591catalog. No unauthorized public IN_TRANSIT/Hub/payment fact or full CUS-05/M3 claim. Canonical synchronization takes effect with normal integration of this closure; earlier [Inventory evidence](https://github.com/phamquoainam/logistics-capstone-project/pull/99#issuecomment-7371668151) and source support are retained. |
-| CUS-05.d | Nam | M3 | Transfer/hub tracking | `[ ] TODO` | — |
+| CUS-05.d | Nam | M3 | Transfer/hub tracking | `[-] IN_PROGRESS` | [Preparation](#m3-m4-nam-20261203): pure proposed NER-V1 decoder + live-reader negative boundaries, no API/UI activation; genuine OPS-07/CUR-06/OPS-08 source contract/runtime pending. |
 | CUS-05.e | Nam | M4 | Delivery/POD tracking | `[ ] TODO` | — |
-| CUS-05.f | Nam | M4 | Public/privacy/notifications | `[ ] TODO` | — |
+| CUS-05.f | Nam | M4 | Public/privacy/notifications | `[-] IN_PROGRESS` | [Owner-approved LOCAL/TEST disclosure/recipient policy](../../specs/009-tracking-event-core-public-lookup/design.md#cus-05f-disclosurerecipient-decision--owner-approved-2026-12-03), D-V3-06/DEC-20 recorded; safe independent public reference, notification persistence/ACL and genuine producer/runtime remain incomplete. |
 | OPS-07.a | Hoàng | M3 | Trip planning/assignment | `[ ] TODO` | — |
 | OPS-07.b | Hoàng | M3 | Genuine outbound handover | `[ ] TODO` | — |
 | OPS-09.a | Hoàng | M3 | Dispatch eligibility | `[ ] TODO` | — |
@@ -1517,3 +1517,48 @@ Gap cuối OPS-02.b được Nam kiểm chứng bằng một continuation chỉ 
 Required feature CI và normal merges PR87/88/89 đã được tích hợp374. Current PR90 event Backend run46932967356 có PG artifact15637560052, SHA256 `97f59a9f9ccd3641e44fc1e7823591f54299f20085b520749ff73bd251995ef6`, được Hoàng tải và xác minh độc lập:1511 discovered/1506 executed PASS/5 allowed skips/0 problems. Named current evidence bao gồm `nwsScopedIntakeReusesAtomicCustodyAndCurrentAuthority` (own-actor history/exact actor-time-Parcels/cross-actor/revoke), `stationCustodyAuditReceiptAndTrackingFaultsRollBackAcceptanceEntirely`, `stationSameKeyConcurrentAcceptanceReplaysAndDifferentBindingConflicts`, `stationTwoStaffRaceHasOneAcceptanceAndEveryParcelEventExactlyOnce`, `biaBusinessIntakeUsesCanonicalTimestampOwnershipAndAtomicPipeline` và `biaRealHttpsCustomerApplicationToBusinessStation`. Các4 checks khác cùng event và actual374 push CI đã PASS; giữ original test/skips, không thay bằng scoped fixture.
 
 Synchronization: batch closure này được chuẩn bị trên nguyên commit PR91 `8db5d7775e02edf3ddc64edc21228055f9f4462d`; không sửa head PR91 đang chạy CI. Required CI và normal integration của batch tiến độ được theo dõi tại PR tương ứng; chỉ actual merged develop là nguồn tiến độ nhóm. OPS-02 parent giữ TESTING cho Transfer/Hub/Courier/Return. Full M1/M1-07 vẫn PARTIAL: Finance Charges producer/consumer đang triển khai, chưa có genuine Finance HTTPS/PG acceptance; không tick Finance hoặc Milestone từ bằng chứng Operations.
+
+<a id="m3-m4-nam-20261203"></a>
+### Nam M3/M4 resume — 03/12/2026
+
+Baseline actual integrated develop `396843179083ce9d34c1e6d93f4d523aa629dd2a`;
+M2 and CUS-05.a–c accepted evidence retained. Work on
+`feature/cus-05d-tracking-consumer` is **SYNC_PENDING**, not integrated completion.
+Pure `network-event-contract.proposed.ts` validates the PR60/5de7 NER-V1 candidate
+without fetch/storage/UI integration, permission/issuer/cursor key, state or money
+aggregation. Synthetic source/type/Parcel/predecessor/privacy/clock-skew/immutable
+copy checks and reused Personal/Business live-reader boundaries pass 20/20;
+`npm --prefix app/frontend/web run typecheck` and `run lint` PASS. The extra calendar
+normalization negative was RED before correction and is included in final 20.
+These are contract tests, not genuine Transfer/Hub/POD runtime or M3/M4 E2E.
+
+`OWNER-CUS05F-LOCAL-20261203` accepts current-authority private milestones, minimal
+Public progress/timestamps and scoped in-app recipient/read-unread policy; canonical
+009/028 and D-V3-06/DEC-20 record the exact bounds. Existing AP-SIM is derived from
+internal Shipment UUID: the independent public lookup reference adjustment is Owner-approved
+(OWNER-CUS05F-REFERENCE-LOCAL-20261203), implementation on feature/cus-05f-public-tracking
+is pending migration ordering/acceptance; public reads inactive. Existing notification tables cannot be repurposed;
+new persistence/ACL scope and genuine source wiring are not implicitly authorized.
+No production source/endpoint/permission/migration/Compose behavior is activated
+by decoder preparation. New runtime/UI/PG acceptance is N/A for this inactive
+preparation only; full CUS-05.d/e/f DoD still requires genuine runtime.
+
+Producer coordination:
+[Hoàng M3 contract/source request](https://github.com/phamquoainam/logistics-capstone-project/pull/60#issuecomment-7384915104)
+and [Triết Mobile/handover/POD request](https://github.com/phamquoainam/logistics-capstone-project/pull/101#issuecomment-7384916093).
+Existing M2 Personal/Business sealed cohorts and volumes are preserved. M3/M4
+integrated acceptance is PENDING; fresh M4-06 two-cohort same-target Mobile E2E
+must not be replaced with fixtures or historic Booking/Station evidence.
+
+04/12 continuation: PR107 normally merged on actual develop
+`fd77e4fa122bcd8639ff2852445a852cdae682e1`, all five exact-bf265c5 checks SUCCESS;
+new AGENTS section8 applies without extra governance. PR105 normal-integrates that
+baseline and clarifies existing StationParcelReads.get compatibility for genuinely
+assigned first-leg COURIER through verified same-physical Dispatch Trip scope;
+no runtime query/DTO/ACL/permission change or new Courier resolve authority.
+[Bounded owner response](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7387005471).
+Existing six StationParcelReads component regressions PASS with unchanged owning
+implementation; genuine OPS07 source is still IN_PROGRESS, not producer-ready.
+Native Driver consumer ACK and M3/M4 acceptance remain PENDING. Owner-approved
+independent public reference is reserved as Nam V62 after OPS07 V61; neither has
+been applied by Nam to shared targets, no out-of-order/repair is permitted.
