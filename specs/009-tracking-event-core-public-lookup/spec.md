@@ -12,6 +12,17 @@ Hard minimum contracts: L006. Consumer/soft: L028. Hard là dependency chức n�
 
 Blockers trước first use: D-V3-06; DEC-20. [Decision register](../../docs/reconciliation/v3/decisions.md).
 
+Bounded exception `OWNER-CUS05F-LOCAL-20261203`: Owner approved LOCAL/TEST
+Customer/Business current-authority milestone/site-code/owned-Parcel projection,
+public coarse progress + genuine timestamps only (no PII, UUID, site, Parcel,
+POD, operational/financial metadata), and scoped in-app recipient policy.
+[Exact effective policy and unresolved technical dependencies](design.md#cus-05f-disclosurerecipient-decision--owner-approved-2026-12-03).
+Preserve append-only provenance, causal ordering, canonical multi-Parcel progress,
+current access and separate public/private Backend allowlists. Current AP-SIM code
+encodes the internal UUID and cannot serve as public credential. This decision
+does not approve NER issuer/key/ACL, missing producer facts or Production; no
+runtime/full-Spec acceptance is claimed.
+
 ## Requirements và acceptance từng BC
 
 ### REQ-V3-BC-003 — Tra cứu tracking giới hạn

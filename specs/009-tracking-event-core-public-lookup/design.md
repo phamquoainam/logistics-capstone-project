@@ -156,6 +156,106 @@ UI/channel: Internal scoped channel — Đọc tracking events để kiểm toá
 
 Các obligation ở spec phải có contract tests/DB assertions tương ứng; bảng ánh xạ lịch sử không tự tạo API/DDL. [Retirement](../../docs/reconciliation/v3/legacy-retirement.md).
 
+## M3/M4 consumer preparation — Nam, 2026-12-03
+
+Baseline develop `396843179083ce9d34c1e6d93f4d523aa629dd2a`: CUS-05.a–c
+DONE scoped; current `PilotHandling` and Customer/Business client accept only
+Booking/`CARRIER_ACCEPTED_AT_STATION`. M2 Sorting/Seal does not publish a Customer
+milestone. Preserve those readers, permissions, label/PDF, financial snapshot and
+all Personal/Business routes. Do not use private Dispatch SQL or a second engine.
+
+CUS-05.d preparation reuses the exact **proposed**, not effective, NER-V1 envelope
+at [PR60 source](https://github.com/phamquoainam/logistics-capstone-project/blob/5de7dca22bd680678d429bf348d6531f90227d4e/docs/implementation/network-customer-event-contract.proposed.md).
+A pure decoder may be tested without a network adapter or UI activation. It must
+reject unknown/private fields, foreign Shipment/Parcel references, conflicting or
+duplicate events, unsupported source/type pairs and successors before their
+authorized predecessor. Keep the server causal order despite clock skew; do not
+sort by display timestamp or derive Shipment state/payment from events. Proposed
+network types must still be rejected by the existing live handling reader.
+
+No new endpoint, authorization issuer, cursor key, permission, database object,
+ACL, notification delivery or public disclosure is activated by preparation.
+Hoàng's genuine Transfer/Receiving port and Triết's handover/Delivery/POD facts
+must supply exact effective contracts, source SHA, authorization and runtime
+evidence before connection. Old NER reviewer/writer chains are superseded by
+Lean; the actual missing source/trust/disclosure boundaries remain dependencies.
+
+### CUS-05.f disclosure/recipient decision — Owner approved 2026-12-03
+
+Owner accepted this bounded policy in the authenticated response titled
+“BUSINESS DECISION — CUS-05.f TRACKING DISCLOSURE & NOTIFICATION POLICY”.
+Reference: `OWNER-CUS05F-LOCAL-20261203`, D-V3-06 Tracking scope and DEC-20 P0
+Shipment recipient/event catalog. The older Spec003 PRIVACY-01 Merchant evidence
+policy is preserved; this does not approve every other D-V3-06/DEC-20 scope.
+
+Effective bounded LOCAL/TEST business policy:
+
+- Personal timeline: current authenticated Shipment owner. Business timeline:
+  current Organization/facility `shipment.draft.read` authority, matching the
+  immutable Shipment facility; never historical creator as Organization owner.
+  Genuine handover/receiving/delivery events may expose only their event type,
+  occurredAt, owned Parcel subset and operational site **code**, no private proof,
+  driver/receiver identity, contact/address, price, full Manifest set or audit keys.
+- Public: possession of the existing high-entropy Shipment code permits **only**
+  coarse current progress and genuine milestone timestamps. No internal UUIDs,
+  Parcel codes/counts, site codes, route, addresses, contacts, Organization,
+  financial facts, POD/media or exception detail. Unknown code and unavailable
+  source remain distinct safe outcomes; apply the existing public rate-limiter,
+  no-store and HTTPS controls. Exact route is a technical choice, not permission
+  to weaken authentication on any existing private endpoint. No new secret or
+  verification channel/provider is introduced by this decision. Current `AP-SIM-`
+  Shipment code is a reversible internal Shipment UUID, so it is **not** an approved
+  public credential. A concrete independent opaque lookup identifier adjustment
+  must be resolved before enabling public reads; never expose the internal UUID.
+- P0 notification scope: in-app metadata only for genuinely committed handover,
+  receiving and completed delivery events. Personal recipient is the current
+  owner; Business recipient is the current active initial Owner with present
+  Shipment read scope, not all members or a stale creator. One logical notice per
+  `(sourceEventId, recipientId, purpose)`, recheck current access before delivery,
+  list/deep-link/read. No external email/SMS/push, private body, artificial success
+  or lifecycle mutation. Bounded retry retains failures. The existing notification
+  engine is reused; any necessary DB ACL delta needs its own exact authorized
+  scope, not implied by this business decision. Persisted read/unread behavior and
+  the Notification Center are in scope; never record delivery/read without proof.
+- No Production rollout, new IAM grant, trust/key lifecycle, database privilege
+  or change to price/custody authority is authorized by this decision. Exact
+  producer/read-back/negative/runtime/CI/merge evidence remains mandatory.
+
+Disclosure/recipient policy is accepted; technical issuer/source, safe public
+identifier and notification persistence/ACL readiness are separate. Keep new live
+readers inactive until their concrete dependencies are verified. M3/M4 and parent
+CUS-05 stay incomplete; preparation or targeted tests are not runtime acceptance.
+
+### Safe public lookup reference adjustment — proposed, not activated
+
+The existing `AP-SIM-` code strips the dashes from `orders.pilot_shipment.id`.
+Using it as an anonymous lookup credential would violate the accepted policy.
+Recommended exact adjustment: add one independent immutable, unique
+`public_tracking_reference` to the existing Orders Shipment row, with format
+`APT-` plus 64 lowercase hex characters from two independently generated UUIDv4
+values (244 random bits, no Shipment/Parcel/actor input). This is a public lookup
+identifier, not a new identity/token issuer, encryption key or account authority.
+
+Use an available forward migration after actual V60 (coordinate version collision
+with Hoàng), a volatile random default for existing/new rows, NOT NULL, unique and
+format checks. Preserve every existing ID, business column, immutable snapshot,
+event, obligation, receipt and table grant. Existing runtime table-level SELECT/
+INSERT covers the new column: no UPDATE, new role/membership/ACL or function grant.
+Return it only through current Personal owner/Business scoped read admission;
+do not replace the existing internal Shipment/label codes or change scan behavior.
+Keep it out of logs, URLs to third parties and analytics. Public GET uses the exact
+opaque reference, returns the approved minimal projection only, no-store with the
+existing anonymous limiter/security controls. Invalid/unknown reference has a safe
+uniform outcome; unavailable source is an error, never a synthetic empty journey.
+
+This identifier adjustment needs the bounded Owner decision required by the
+accepted disclosure policy; until resolved, no public runtime read is activated.
+Fresh/upgrade migration and privilege/immutable-data tests, enumeration/privacy
+negative tests, genuine browser/API/PG read-back, CI and postmerge verification
+remain required. Notification storage is a separate unresolved technical gap:
+existing notification tables bind Merchant applications/tasks and must not be
+repurposed for Shipment notices or silently granted new runtime privileges.
+
 
 ## DES-AB-TRACKING-PRIVACY
 
