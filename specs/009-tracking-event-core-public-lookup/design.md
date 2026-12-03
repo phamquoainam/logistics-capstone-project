@@ -226,7 +226,7 @@ identifier and notification persistence/ACL readiness are separate. Keep new liv
 readers inactive until their concrete dependencies are verified. M3/M4 and parent
 CUS-05 stay incomplete; preparation or targeted tests are not runtime acceptance.
 
-### Safe public lookup reference adjustment — proposed, not activated
+### Safe public lookup reference adjustment — Owner approved 2026-12-03
 
 The existing `AP-SIM-` code strips the dashes from `orders.pilot_shipment.id`.
 Using it as an anonymous lookup credential would violate the accepted policy.
@@ -248,13 +248,36 @@ opaque reference, returns the approved minimal projection only, no-store with th
 existing anonymous limiter/security controls. Invalid/unknown reference has a safe
 uniform outcome; unavailable source is an error, never a synthetic empty journey.
 
-This identifier adjustment needs the bounded Owner decision required by the
-accepted disclosure policy; until resolved, no public runtime read is activated.
+Owner explicitly accepted this exact adjustment in “APPROVED — SAFE PUBLIC
+TRACKING REFERENCE ADJUSTMENT”, reference `OWNER-CUS05F-REFERENCE-LOCAL-20261203`.
+It authorizes bounded LOCAL/TEST column/backfill/default/immutability implementation,
+not extra ACL/runtime/IAM privilege or Production. Nam reserves V62 because OPS07
+contract74db106 reserves V61; no V62 shared-target activation before compatible
+ordering is resolved. Existing database history/volumes are retained; no repair or
+out-of-order migration. Implementation, effective privilege verification and
+genuine acceptance remain separate; this policy is not runtime PASS.
 Fresh/upgrade migration and privilege/immutable-data tests, enumeration/privacy
 negative tests, genuine browser/API/PG read-back, CI and postmerge verification
 remain required. Notification storage is a separate unresolved technical gap:
 existing notification tables bind Merchant applications/tasks and must not be
 repurposed for Shipment notices or silently granted new runtime privileges.
+
+### M3 Orders minimal labels — bounded assigned-Driver compatibility
+
+At developfd77e4f, `StationParcelReads.get` already validates the actual physical
+resource/current owning callback, exact Dispatch-held bindings before/after each
+read, <=100 distinct Parcel inputs and complete source consistency/input order.
+For accepted OPS07.a first-leg pre-handover reads, Nam permits compatible use
+through genuine native COURIER admission plus Dispatch's live issued Trip view:
+current assignment, both endpoint finite LINEHAUL_TRIP_READ/SITE_READ grants,
+exact sealed Manifest set and current original-site custody on that same physical
+transaction. Return only existing six-field minimal projection; no CarrierCargo,
+PDF/contact/price/Organization data, new Orders privilege or parallel reader.
+`resolve`/arbitrary barcode enumeration and post-handover/multi-hop authority are
+not included. S1 metadata is not current Dispatch custody. Source issuance,
+constructed/escaped/revoked callback denial and genuine Courier/Trip integration
+remain producer requirements; interface compatibility is not producer/runtime ACK.
+[Exact owner response and migration coordination](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7387005471).
 
 
 ## DES-AB-TRACKING-PRIVACY

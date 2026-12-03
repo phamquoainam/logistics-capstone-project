@@ -1535,8 +1535,9 @@ These are contract tests, not genuine Transfer/Hub/POD runtime or M3/M4 E2E.
 `OWNER-CUS05F-LOCAL-20261203` accepts current-authority private milestones, minimal
 Public progress/timestamps and scoped in-app recipient/read-unread policy; canonical
 009/028 and D-V3-06/DEC-20 record the exact bounds. Existing AP-SIM is derived from
-internal Shipment UUID: the independent public lookup reference adjustment remains
-PROPOSED, public reads inactive. Existing notification tables cannot be repurposed;
+internal Shipment UUID: the independent public lookup reference adjustment is Owner-approved
+(OWNER-CUS05F-REFERENCE-LOCAL-20261203), implementation on feature/cus-05f-public-tracking
+is pending migration ordering/acceptance; public reads inactive. Existing notification tables cannot be repurposed;
 new persistence/ACL scope and genuine source wiring are not implicitly authorized.
 No production source/endpoint/permission/migration/Compose behavior is activated
 by decoder preparation. New runtime/UI/PG acceptance is N/A for this inactive
@@ -1548,3 +1549,16 @@ and [Triết Mobile/handover/POD request](https://github.com/phamquoainam/logist
 Existing M2 Personal/Business sealed cohorts and volumes are preserved. M3/M4
 integrated acceptance is PENDING; fresh M4-06 two-cohort same-target Mobile E2E
 must not be replaced with fixtures or historic Booking/Station evidence.
+
+04/12 continuation: PR107 normally merged on actual develop
+`fd77e4fa122bcd8639ff2852445a852cdae682e1`, all five exact-bf265c5 checks SUCCESS;
+new AGENTS section8 applies without extra governance. PR105 normal-integrates that
+baseline and clarifies existing StationParcelReads.get compatibility for genuinely
+assigned first-leg COURIER through verified same-physical Dispatch Trip scope;
+no runtime query/DTO/ACL/permission change or new Courier resolve authority.
+[Bounded owner response](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7387005471).
+Existing six StationParcelReads component regressions PASS with unchanged owning
+implementation; genuine OPS07 source is still IN_PROGRESS, not producer-ready.
+Native Driver consumer ACK and M3/M4 acceptance remain PENDING. Owner-approved
+independent public reference is reserved as Nam V62 after OPS07 V61; neither has
+been applied by Nam to shared targets, no out-of-order/repair is permitted.
