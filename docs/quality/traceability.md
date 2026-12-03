@@ -4020,3 +4020,70 @@ initial missing-bundle failure retained, matching-source artifacts restored, no
 source workaround. Five affected report guard methods PASS. Metadata48parents/
 39increments/73anchors/530local targets validated, no broken local target, no
 Nam/Triet status change or new Sorting migration/ACL.
+
+OPS-04 update03/12: PR98 normal merge developf301a28 preserves original Nam PR96
+history. Premerge97 all5 checks PASS; digest-verified exact catalogs Architecture24,
+H2902PASS+17allowed skips, PG1548PASS+5allowed skips/0failure/error, guard and
+clean Compose. Actual-f301 production Compose original-Personal native/browser/
+PG postmerge PASS116checks;2original M1 Parcels inside6held; same Staff, no new
+actor/upstream replay. All196 table hashes equal during GET,145cargo fingerprints,
+holder/Tracking/UNPAID,55checksums/frozenV58, ACLs/roles/membership and8volumes
+preserved. Final PG2read scopes REVOKED/v2,4assignment receipts/4commands/4audits,
+0current scope/session/refresh, original Staff ACTIVE. Original cross-Staff/
+future/expiry/offline/visual/race proofs remain source-compatible. Actual-f301
+all5 CI PASS, including independently
+verified PG15693438798/1548PASS+5allowed skips/exact catalog and clean Compose
+artifact15691718679. PR99 initial9aa PG job144057992359 failed at CURL429 bootstrap
+before Java tests; failure retained, current docs-head CI still required.
+Nam's [final original Business19443 receipt](https://github.com/phamquoainam/logistics-capstone-project/pull/99#issuecomment-7371668151) closes the consumer gap
+on the same actualf301:7Inventory UI/API/PG groups for exact2Business+2Personal
+inside total4 and6Customer groups PASS;142tables unchanged during GET,
+140cargo/business fingerprints/holder/acceptance/Tracking/UNPAID preserved after
+cleanup, both finite scopes REVOKED/v2, original Ops ACTIVE,0sessions/refresh.
+No new actor/upstream replay. This is attributed Nam-target evidence; Hoang's
+separate5743 postmerge verification remains above. PR99 oldhead2d CURL429 and
+its single20-minute-backoff PG retry remain historical; closure head must pass
+its own mandatory CI. OPS-04 DONE/evidence publication is SYNC_PENDING until
+normal PR99 integration; no M2 DONE inference.
+[Current binding](../../contracts/station-inventory/README.md#actual-develop-postmerge-f301a28).
+
+### M2 original Business consumer and additive Operations coverage —03/12/2026
+
+On actual developf301, original target19443 upgraded only V58 through the canonical
+migrator;55 successful resources,54 old checksums, existing ACL/memberships and
+8volumes preserved. Genuine Inventory7groups PASS for the original2Business plus
+2Personal Parcels in canonical total4: native finite site grants/current login,
+minimal list/search/detail/keyset, privacy/denial, desktop/reload/mobile,142-table
+GET read-only and revoke/private clearing. Final2scopes REVOKED/v2, original Ops
+ACTIVE with0OPS sessions/refresh; only native assignment/receipt tables changed,
+140cargo/business fingerprints unchanged. Customer6groups verify both original
+AT_STATION timelines/owner denial, amount/UNPAID/reload and genuine PDF reprint.
+[Producer handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/99#issuecomment-7371668151).
+
+The [additive Operations coverage port](../../contracts/station-inventory/sorting-manifest-dependency.md#operations-coverage-preparation)
+uses only existing public coverage SQL/ACL inside the issued live Inventory View's
+physical READ_COMMITTED transaction, with before/after current-resource checks.
+Its owner-local fail-closed bean exposes the public API without cross-module
+internal imports; it activates no Sorting/Manifest caller or HTTP endpoint.
+It creates no transaction, route decision, DDL/ACL or business
+event and leaves existing public/Admin REPEATABLE_READ readers unchanged. Eight
+adapter tests plus ten existing Orders projection/routing tests and24architecture
+cases PASS; eight new cases are mandatory in H2/PG catalogs with fail-closed
+missing/rename/failure/error/skip guards. These are scoped source tests, not a
+genuine Sorting/Manifest consumer or full M2/Task DONE. Required exact-head CI,
+normal integration and Hoang's consumer wiring/acceptance remain outstanding.
+
+
+PR99 integration update03/12: e1d all5 CI PASS, independently verified
+PG15702476300/SHA99fe0e51ccde88713c3f10b87dd070ce7c269680e286cb3dbd1983076befc66c,
+1553discovered/1548PASS+5allowed skips/exact catalog. Closure now incorporates
+actual develop46a923b/PR100, preserving both members' traceability and CUS-05.c
+TODO evidence. Delta against46a is four docs; existing Inventory/dependencies/
+UI/schema/ACLs are unchanged and genuine f301 proof remains compatible. Current
+head CI and normal merge remain required. [Binding](../../contracts/station-inventory/README.md#actual-develop-postmerge-f301a28).
+
+OPS-05 resume03/12 after OPS-04 closure PR99/develop9f17185: earlier new-object
+ACL blocker is superseded by accepted Owner7371471168, and Operations Coverage
+is integrated through PR100. Existing route preparation is retained; current
+Sorting/Manifest implementation and runtime remain outstanding. No historical
+PASS is relabeled as genuine Sorting acceptance.

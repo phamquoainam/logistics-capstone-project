@@ -25,7 +25,36 @@ wildcard, region inheritance, SYSTEM business operation or new login/membership.
 Existing SYSTEM Workforce finite grants, version bump, revocation, receipt and
 audit remain the only management path. The decision authorizes the directly
 affected catalog, implementation and necessary forward migrations; no automatic
-grant, DB login, membership, runtime privilege or production expansion is allowed.
+grant, DB login, membership or production expansion is allowed. Runtime privileges
+remain unchanged except for the exact Dispatch function exception below.
+
+## Bounded Dispatch function ACL amendment —03/12/2026
+
+Owner Nam approved
+[NAM-M2-DISPATCH-EXECUTE-LOCAL-20261203](https://github.com/phamquoainam/logistics-capstone-project/pull/96#issuecomment-7371471168)
+in response to [the concrete ACL gap](https://github.com/phamquoainam/logistics-capstone-project/pull/96#issuecomment-7368187164).
+Only the earlier prohibition on new runtime privileges is amended: the existing
+LOCAL/TEST runtime may EXECUTE the exact narrow Dispatch Sorting and Manifest
+read/Draft/write/Seal functions, owned by an existing NOLOGIN domain owner.
+No new login, role, membership, authorization engine, direct runtime SELECT/DML
+on new private tables, GRANT OPTION, SET ROLE, privileged flags or Production.
+
+Hoang publishes exact signatures, closed input/output, DDL, owner/effective
+privileges, function ACL delta and acceptance criteria in the existing PR before
+activation; this is technical disclosure, not another approval chain. Each
+SECURITY DEFINER uses trusted search_path, schema-qualified references, narrow
+validation, no arbitrary SQL, REVOKE EXECUTE FROM PUBLIC and only the exact runtime
+EXECUTE allowlist in the same forward migration transaction. Check the next free
+version after frozen V58; never edit applied migrations or expand unrelated ACLs.
+
+Each operation verifies genuine current OPS/session/security version, LOCAL/TEST,
+finite exact-site and operation-specific grants, physical transaction and
+Identity→Network lock order through completion. Retain original-key recovery,
+mandatory audit, exact immutable facts, races/revocation and atomic rollback.
+Fresh/upgrade, PUBLIC/unauthorized/direct-table denials, owner privileges,
+expired/revoked/forged scope, stale/concurrent allocation/Seal and genuine original
+Personal/Business UI/HTTPS/PG plus CI/merge/postmerge remain required. This changes
+authority only; it proves no Sorting/Manifest implementation or acceptance.
 
 ## Reuse and missing producer outputs
 
@@ -88,6 +117,37 @@ generate a payment or rewrite Tracking history. A genuine immutable Seal public
 port supplies M3 identity/version/origin/destination/route/exact set/receipt;
 departure remains the later owner operation. Any public Customer milestone needs
 its own accepted visibility contract before emission.
+
+## Operations coverage preparation
+
+[OperationsCoverageReads](../../app/backend/src/main/java/com/elogistic/backend/merchant/api/OperationsCoverageReads.java)
+adds `availability(access, fromAreaCode, toAreaCode, serviceCode)` for the existing
+issued OPS READ_COMMITTED transaction. Workflow supplies immutable booked facts
+from Orders and `view::requireCurrent` from the live Dispatch Inventory View;
+that owner retains both site grants and Network lock730021 in Identity→Network
+order. An Access callback is an internal owner boundary, never caller JSON or a
+replacement for genuine OPS admission. Do not retain the View after its callback.
+
+The additive
+[JDBC adapter](../../app/backend/src/main/java/com/elogistic/backend/merchant/internal/infrastructure/JdbcOperationsCoverageReads.java)
+calls only existing `merchant.public_network_coverage` with existing ACLs and
+checks the actual ConnectionHolder before/after. It verifies logical and physical
+READ_COMMITTED with autocommit off, propagates current-authority rejection and
+returns only the existing eight-field Availability projection. Closed strict JSON
+rejects private/extra/duplicate/trailing or contradictory data. NOT_COVERED and
+NETWORK_CONFIGURATION_UNAVAILABLE remain distinct; neither invents a route.
+
+The [owner-local configuration](../../app/backend/src/main/java/com/elogistic/backend/merchant/internal/OperationsCoverageConfiguration.java)
+exposes only the public port for cross-module injection. Eligibility requires
+matching LOCAL/TEST bindings, SANDBOX and the existing Operations/Inventory/Network
+opt-ins; defaults and production/prod fail closed. Hoang never imports Merchant
+internals. This bean alone activates no Sorting/Manifest caller or HTTP endpoint.
+No new transaction, fake context/transaction flags,
+DDL/ACL, current tariff lookup, custody/Tracking/money write or routing decision
+is introduced. Existing public/Admin read-only REPEATABLE_READ policies and source
+remain unchanged. Hoang composes this additive port with Orders booked routing
+and current Network validation; wiring and genuine consumer acceptance remain
+separate from the scoped adapter tests.
 
 ## Acceptance boundary
 
