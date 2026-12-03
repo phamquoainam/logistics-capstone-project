@@ -40,6 +40,37 @@ class StationParcelReadsTests {
         public void requireHeld(Binding binding){if(!allowed.contains(binding))throw new SecurityException("NOT_HELD_AT_CURRENT_SITE");}
     };}
     private List<Binding> refs(){return List.of(new Binding(b1,business),new Binding(p2,personal),new Binding(p1,personal));}
+    @Test void immutableLabelsExcludeHistoricalStateAndDoNotTreatS1AsCurrentCustody(){
+        var refs=refs();var allowed=access(Set.copyOf(refs));
+        // Presentation/source fixture only: authoritative holder proof is the
+        // caller's live port, never inferred from these historical S1 rows.
+        jdbc.update("DELETE FROM orders.pilot_parcel_event");jdbc.update("DELETE FROM orders.pilot_tracking_event");
+        var rows=inTx(()->reads.labels(allowed,refs));assertEquals(refs.stream().map(Binding::parcelId).toList(),rows.stream().map(Label::parcelId).toList());
+        for(var row:rows){assertEquals(PilotLabelRenderer.barcode(row.parcelId()),row.barcode());var tree=JsonMapper.builder().build().readTree(JsonMapper.builder().build().writeValueAsString(row));assertEquals(Set.of("parcelId","shipmentId","barcode"),tree.propertyNames());}
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_tracking_event",Integer.class));assertEquals(3,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_parcel",Integer.class));
+        assertThrows(IllegalStateException.class,()->inTx(()->reads.get(allowed,refs)));
+    }
+    @Test void labelReaderPreservesPhysicalCurrentHeldBoundedAndWholeReadDenial(){
+        var refs=refs();var allowed=access(Set.copyOf(refs));
+        assertThrows(IllegalStateException.class,()->reads.labels(allowed,refs));
+        assertThrows(IllegalStateException.class,()->inTx(()->new JdbcStationParcelReads(source,false).labels(allowed,refs)));
+        assertThrows(SecurityException.class,()->inTx(()->reads.labels(access(Set.of(refs.getFirst())),refs)));
+        assertThrows(IllegalArgumentException.class,()->inTx(()->reads.labels(allowed,List.of(refs.getFirst(),refs.getFirst()))));
+        var over=new ArrayList<Binding>();for(int i=0;i<101;i++)over.add(new Binding(UUID.randomUUID(),personal));assertThrows(IllegalArgumentException.class,()->inTx(()->reads.labels(allowed,over)));
+        var mismatched=new Binding(p1,business);assertThrows(IllegalStateException.class,()->inTx(()->reads.labels(access(Set.of(mismatched)),List.of(mismatched))));
+        assertThrows(IllegalArgumentException.class,()->inTx(()->reads.labels(allowed,null)));
+        assertThrows(IllegalArgumentException.class,()->inTx(()->reads.labels(allowed,List.of(new Binding(null,personal)))));
+        assertThrows(IllegalArgumentException.class,()->inTx(()->reads.labels(allowed,List.of(new Binding(new UUID(0,0),personal)))));
+        assertTrue(inTx(()->reads.labels(allowed,List.of())).isEmpty());
+        var missing=new Binding(UUID.randomUUID(),personal);assertThrows(IllegalStateException.class,()->inTx(()->reads.labels(access(Set.of(refs.getFirst(),missing)),List.of(refs.getFirst(),missing))));
+        jdbc.update("UPDATE orders.pilot_shipment SET booking_state='DRAFT' WHERE id=?",personal);
+        assertThrows(IllegalStateException.class,()->inTx(()->reads.labels(allowed,refs)));
+        jdbc.update("UPDATE orders.pilot_shipment SET booking_state='CONFIRMED' WHERE id=?",personal);
+        int[] checks={0};Access expired=new Access(){public void requireCurrent(Object resource){allowed.requireCurrent(resource);if(++checks[0]>1)throw new SecurityException("EXPIRED");}public void requireHeld(Binding b){allowed.requireHeld(b);}};
+        assertThrows(SecurityException.class,()->inTx(()->reads.labels(expired,refs)));
+        int[] held={0};Access moved=new Access(){public void requireCurrent(Object resource){allowed.requireCurrent(resource);}public void requireHeld(Binding b){allowed.requireHeld(b);if(++held[0]>refs.size())throw new SecurityException("HOLDER_CHANGED");}};
+        assertThrows(SecurityException.class,()->inTx(()->reads.labels(moved,refs)));
+    }
     @Test void exactPersonalAndBusinessBindingsReturnSixFieldsInInputOrderWithoutWrites(){
         var refs=refs();var rows=inTx(()->reads.get(access(Set.copyOf(refs)),refs));assertEquals(refs.stream().map(Binding::parcelId).toList(),rows.stream().map(Parcel::parcelId).toList());
         for(var row:rows){assertEquals("AT_STATION",row.parcelState());assertEquals("AT_STATION",row.handlingState());assertEquals(1,row.handlingVersion());assertEquals(PilotLabelRenderer.barcode(row.parcelId()),row.barcode());}

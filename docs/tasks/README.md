@@ -1298,7 +1298,7 @@ Các mã dưới đây lấy từ CONTRACTS.md; mỗi dòng là một output đ�
 | CUS-05.a | Nam | M1 | Booking tracking foundation | `[x] DONE` | Both Personal and Business genuine Booking handling and immutable snapshot/UNPAID foundations verified on actual374. Business initial WAITING/version0/events[] saved before genuine intake; current persisted read-back/reload/privacy PASS. [Business acceptance](#m1-nam-business-20261203); metadata SYNC_PENDING on feature/mer-02. |
 | CUS-05.b | Nam | M1 | Station tracking | `[x] DONE` | Personal+Business genuine native one-acceptance/two-custody/one Tracking-event/two Parcel-event read-back on actual374. Business API/UI/reload current one-event timeline and separate Booking history PASS; no Hub/transit/Delivered or financial transition inferred. [Business acceptance](#m1-nam-business-20261203); metadata SYNC_PENDING on feature/mer-02. |
 | CUS-05.c | Nam | M2 | Sorting/manifest visibility theo contract | `[x] DONE` | Approved no-public-Sorting/Seal-milestone contract verified on normal-integrated actual develop `e0fc8fb` ([PR102/103](https://github.com/phamquoainam/logistics-capstone-project/pull/103)); Nam Orders/Pricing/Coverage ancestry retained. [Original Personal/Business native consumer](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7380545463):15 UI/API/PG groups, original2+2 Parcels through Sorting/Draft/add/remove/reload/Seal; Customer AT_STATION/original events/UNPAID/amount/PDF and owner/Org privacy unchanged. [Actual-e0fc postmerge](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7381451178):6 genuine Customer groups after fresh compatible Backend/Web processes, all151 business-table fingerprints unchanged,0 new grants/business mutations, all6 prior temporary grants REVOKED/0 current OPS scope/session/refresh;2 Customer logouts204. All5 exact805 required checks PASS, including qualified PG1586PASS+5existing skips/1591catalog. No unauthorized public IN_TRANSIT/Hub/payment fact or full CUS-05/M3 claim. Canonical synchronization takes effect with normal integration of this closure; earlier [Inventory evidence](https://github.com/phamquoainam/logistics-capstone-project/pull/99#issuecomment-7371668151) and source support are retained. |
-| CUS-05.d | Nam | M3 | Transfer/hub tracking | `[-] IN_PROGRESS` | [Preparation](#m3-m4-nam-20261203): pure proposed NER-V1 decoder + live-reader negative boundaries, no API/UI activation; genuine OPS-07/CUR-06/OPS-08 source contract/runtime pending. |
+| CUS-05.d | Nam | M3 | Transfer/hub tracking | `[-] IN_PROGRESS` | [Preparation](#m3-m4-nam-20261203): merged PR105 proposed NER-V1 preparation; additive immutable labels reader on `feature/cus-05d-tracking-consumer` SYNC_PENDING, no API/UI activation; genuine OPS-07/CUR-06/OPS-08 source contract/runtime pending. |
 | CUS-05.e | Nam | M4 | Delivery/POD tracking | `[ ] TODO` | — |
 | CUS-05.f | Nam | M4 | Public/privacy/notifications | `[-] IN_PROGRESS` | [04/12 source/tests and remaining runtime dependencies](#cus05f-local-20261204), [Draft PR108](https://github.com/phamquoainam/logistics-capstone-project/pull/108): independent reference/public lookup/sharing, approved notice storage/core and current-admission HTTP/Notification Center source implemented; scoped tests PASS. Genuine producer/background recipient/replay wiring, same-target runtime, required CI/merge/postmerge remain incomplete. Publication SYNC_PENDING on `feature/cus-05f-public-tracking`; no full DoD claim. |
 | OPS-07.a | Hoàng | M3 | Trip planning/assignment | `[ ] TODO` | — |
@@ -1642,3 +1642,21 @@ head's required PG18 must actually execute and PASS. Hoàng updated PR106 to36f9
 with developc360 integrated, removing the earlier merge conflict; its latest PG18
 and genuine target readiness still require verification. V61→V62→V63 ordering and
 all M3/M4 source/runtime/merge/postmerge requirements remain; no task DONE.
+
+
+04/12 labels follow-up on actual develop `c360da8d58ead8ebd0396b182071d50cc647fa3c`
+(PR105 merged; its old source evidence is retained): bounded additive
+`StationParcelReads.labels` returns only confirmed immutable Parcel/Shipment/barcode
+for exact currently held bindings. Existing six-field `get` and `resolve` are
+unchanged. The eight StationParcelReads component cases cover source separation,
+current physical/held proof, partial/missing/unconfirmed source and invalid inputs;
+13/13 parcel+routing and 24/24 architecture cases PASS, plus the three focused
+report-inventory checks PASS (including negative mutations). This is source/contract
+preparation, not a genuine M3 handover or holder proof.
+See [owning contract](../../specs/009-tracking-event-core-public-lookup/design.md#immutable-labels-follow-up--04122026)
+and [Hoàng's request](https://github.com/phamquoainam/logistics-capstone-project/pull/101#issuecomment-7387165410).
+Publication from `feature/cus-05d-tracking-consumer` is SYNC_PENDING until normal
+merge; required CI, future approved native physical producer integration and
+same-target genuine acceptance remain. No new caller/resolve authority, HTTP,
+DB migration, role, privilege, custody or Tracking event is activated. CUS-05.d
+and M3/M4 remain incomplete; preserve existing Personal/Business cohorts/volumes.

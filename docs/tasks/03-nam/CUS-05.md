@@ -171,6 +171,17 @@ Scope-bound DTOs, source/read rechecks, approved recipient and existing Portal
 routes/menus remain mandatory. These are consumer implementation details under
 the existing approval, not a new source/Identity bridge or activation authority.
 
+**M3 owning support (04/12):** Additive [StationParcelReads.labels](../../../app/backend/src/main/java/com/elogistic/backend/orders/api/StationParcelReads.java)
+and [JdbcStationParcelReads](../../../app/backend/src/main/java/com/elogistic/backend/orders/internal/infrastructure/JdbcStationParcelReads.java)
+prepare immutable Parcel/Shipment/barcode only, exact <=100 distinct bindings,
+actual physical/current held rechecks and whole-read denial. Existing get/resolve
+remain unchanged; no runtime caller/authority is added. See [bounded contract](../../../specs/009-tracking-event-core-public-lookup/design.md#immutable-labels-follow-up--04122026).
+Targeted `StationParcelReadsTests,StationParcelRoutingReadsTests` 13/13 and
+`ArchitectureTests,ArchitectureNegativeFixtureTests` 24/24 PASS; report inventory
+adds both cases without removing old assertions/skips. Genuine post-handover
+Driver/destination integration still requires the effective native physical
+contract/issued current-holder proof and same-target acceptance.
+
 **Existing source / remaining gap:** Có Booking/AT_STATION reads; Sorting/Transfer/Hub/POD/public/notification chỉ mở khi có genuine producer và contract tương ứng.
 
 

@@ -4244,3 +4244,15 @@ wrapper1 PASS including actual initial Owner/Manager/closed-scope query. Fixture
 do not prove genuine source/current background recipient or runtime acceptance.
 No new ACL/migration/issuer; V61 ordering, real source/recovery, genuine same-target
 API/UI/PG and exact-head required CI/legal merge/postmerge still required.
+
+
+04/12 Nam CUS-05.d owning support for Hoàng PR101/7387165410: additive
+`StationParcelReads.labels` separates immutable booked identity from historical
+S1 handling. TEST-V3-BC-143/REQ-005-03/05 retain original get/resolve regressions;
+two additional mandatory cases enforce exact three-field disclosure, source
+independence, actual physical transaction/current held binding rechecks, bounded
+inputs, complete confirmed source and all-or-nothing denial. This is isolated
+source/component preparation only. No future Driver/current-holder authority,
+post-transfer lifecycle, runtime wiring or M3/M4 acceptance is implied; genuine
+native physical producer/issued-view integration remains required. Existing
+barcode, scopes, permissions, SQL ACL and persisted business data are unchanged.
