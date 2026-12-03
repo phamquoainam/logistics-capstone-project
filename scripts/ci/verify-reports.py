@@ -930,14 +930,25 @@ STATION_ROUTING_UNIT_REQUIRED = {
         'missingMismatchedEventQuoteOrServiceBindingCannotReturnRouting',
         'currentAuthorityHoldingAndHandlingAreRecheckedAcrossBothOwnerReads',
         'malformedSnapshotFailsClosedWithoutInventingCurrentRouteEligibility',
+        'ownerLocalBeanExposesRoutingOnlyWithinMatchingSortingSandbox',
     ],
     BASE + 'pricing.internal.infrastructure.HistoricalTariffServicesTests': [
         'exactHistoricalServiceSurvivesExpiryAndNewPublicationWithoutRepricing',
         'unknownInvalidOrCorruptMetadataNeverUsesCurrentOrHardcodedService',
         'escapedDisabledAndRevokedReadersCannotReturnService',
+        'ownerLocalBeanPreservesHistoricalServiceAndRequiresSortingOptIn',
     ],
 }
 REQUIRED.update(STATION_ROUTING_UNIT_REQUIRED)
+STATION_NETWORK_ROUTES = BASE + 'dispatch.internal.infrastructure.StationNetworkRoutesTests'
+REQUIRED[STATION_NETWORK_ROUTES] = [
+    'currentExactDirectRouteReturnsOnlyVersionedNetworkFactsWithoutWrites',
+    'newerFutureVersionDoesNotShadowCurrentButEffectiveOrExpiredSuccessorDoes',
+    'foreignRouteServiceDatasetDestinationAndDropOffFailClosed',
+    'currentEnvironmentCapabilitiesAndExactExpiryAreRequiredOnBothSites',
+    'realPhysicalResourceAndCurrentHeldAccessAreRecheckedAroundRead',
+    'candidateCannotReadAnotherHeldOriginOrAcceptMalformedVersion',
+]
 
 OPERATIONS_COVERAGE_TEST = BASE + 'merchant.internal.infrastructure.OperationsCoverageReadsTests'
 OPERATIONS_COVERAGE_REQUIRED = [
@@ -949,6 +960,10 @@ OPERATIONS_COVERAGE_REQUIRED = [
     'malformedPrivateContradictoryAndDuplicateSourceFailsClosed',
     'invalidInputAndMissingOwnerFunctionFailWithoutInventingAvailability',
     'existingPublicReaderStillRequiresReadOnlyRepeatableRead',
+    'currentResolutionCarriesOnlyCanonicalWindowOnTheOriginalResource',
+    'missingExpiredOrContradictoryOwnerValidityFailsClosed',
+    'currentResolutionRetainsAuthorityChecksAndLegacyProvidersCannotInventBounds',
+    'validityPaginationIsClosedAndUnavailableCoverageHasNoInventedWindow',
 ]
 REQUIRED[OPERATIONS_COVERAGE_TEST] = OPERATIONS_COVERAGE_REQUIRED
 
@@ -966,6 +981,34 @@ STATION_INVENTORY_PG_REQUIRED = [
     'stationInventoryV57UpgradePreservesAclAndHistory',
 ]
 REQUIRED[IDENTITY_GRANTS] = STATION_INVENTORY_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
+
+STATION_SORTING_PG_REQUIRED = ['stationSortingV58UpgradePreservesAllOldAclAndNarrowExecute']
+REQUIRED[IDENTITY_GRANTS] = STATION_SORTING_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
+STATION_MANIFEST_PG_REQUIRED = ['stationManifestV59UpgradePreservesAllOldAclAndNarrowExecute']
+REQUIRED[IDENTITY_GRANTS] = STATION_MANIFEST_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
+REQUIRED[BASE + 'workflow.internal.web.StationManifestHttpTests'] = [
+    'closedFiltersPaginationAndReadBodiesRejectBeforeOwner',
+    'exactNativeScopeAndClosedRouteQueryReachReadWorkflow',
+    'originalKeyAndExactConditionalHeaderAreMandatory',
+    'exactSetJsonRejectsClientFactsDuplicateItemsAndOversizedBodies',
+    'createCanonicallyOrdersReferencesAndReplaysSameKeyWith200',
+    'sealBindsPathVersionExactSetAndKeepsOwnerRejections',
+    'recoveryScopeAndDeferredFailureCodesNeverBecomeEmptySuccess',
+]
+REQUIRED[BASE + 'dispatch.internal.StationManifestConfigurationTests'] = [
+    'ownerBeanRequiresExplicitManifestAndAllExistingSortingGates',
+    'productionMismatchedEnvironmentAndNonSandboxNeverEnableManifest',
+]
+STATION_SORTING_HTTP = BASE + 'workflow.internal.web.StationSortingHttpTests'
+REQUIRED[STATION_SORTING_HTTP] = [
+    'closedQueriesRejectUnsupportedDuplicateAndInvalidPagination',
+    'getBodiesAndForeignDetailQueriesAreRejected',
+    'originalKeyAndConditionalVersionAreRequiredAndCanonical',
+    'closedBoundedJsonRejectsFactsTamperingAndDuplicateFields',
+    'exactNativeContextKeyAndExpectedVersionReachWorkflowAndReplayReturns200',
+    'recoveryAndHistoryKeepExactScopeAndClosedCursor',
+    'ownerFailuresKeepConflictScopeAndUnavailableDistinct',
+]
 
 
 def expected_suites(mode):

@@ -129,6 +129,17 @@ API cần: Phê duyệt điều chỉnh tồn theo thẩm quyền; input validat
 
 UI/channel: Internal scoped channel — Phê duyệt điều chỉnh tồn theo thẩm quyền; action «Phê duyệt điều chỉnh tồn theo thẩm quyền» có success/deny/recovery states. Authorization: Reason/evidence/separation of duties, không xóa custody; permission code DECISION_REQUIRED (no runtime allowlist expansion); ASSIGNMENT_STATION_HUB_REGION_CASE. Test fixtures riêng: valid R26, wrong personal/tenant, revoked scope, invalid state, duplicate/conflict/race nếu mutation, unavailable dependency; assert AC-BC-269-SUCCESS/DENY/RECOVERY và no PII leak. Consumer responsibilities giữ source owner; state change chỉ khi operation đã duyệt.
 
+## M2 source-bound Coverage completion
+
+LOCAL/TEST Sorting/Manifest uses Merchant's additive public
+`OperationsCoverageReads.resolve` and its immutable published-version window;
+Workflow alone maps the four validity fields into server-owned Dispatch Facts.
+The original physical deferred completion checks database time and current
+Identity/Network, including genuine late-expiry rollback. Existing public/Admin
+read semantics, ACLs, historical migrations and custody/Tracking/money invariants
+remain unchanged. [Exact producer/consumer contract](../../contracts/station-inventory/sorting-manifest-dependency.md#source-bound-coverage-validity-through-native-completion).
+This is a scoped contract binding, not native acceptance or M2 DONE evidence.
+
 ## Legacy integration
 
 Các obligation ở spec phải có contract tests/DB assertions tương ứng; bảng ánh xạ lịch sử không tự tạo API/DDL. [Retirement](../../docs/reconciliation/v3/legacy-retirement.md).

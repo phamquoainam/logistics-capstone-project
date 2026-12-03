@@ -4,6 +4,11 @@ import type { StationScan, CarrierStationView } from './client';
 import type { StationOperationsClient } from './StationOperations';
 import { parseIntakeHistory } from './station-history';
 import { parseInventoryItem, parseInventoryPage } from './station-inventory';
+import { parseSortingItem, parseSortingPage, parseSortingHistory, parseSortingResult } from './station-sorting';
+import type { SortingItem } from './station-sorting';
+import type { SortingRoute } from './station-sorting';
+import { manifestReference, manifestSelection, parseManifestPage, parseManifestDetail, parseManifestRoutes, parseManifestEligible, parseManifestResult } from './station-manifest';
+import type { ManifestFilters, ManifestCommand, ManifestOperation } from './station-manifest';
 
 const session = createStaffClient({ fetch: (...args) => fetch(...args), now: () => Date.now(), lock: work => navigator.locks ? navigator.locks.request('argopost.ops.session', work) : Promise.reject(new CustomerApiError('UNSUPPORTED_BROWSER')) }, 'OPERATIONS');
 const sites = new Map<string, string>();
@@ -40,6 +45,64 @@ const station: StationOperationsClient = {
 };
 session.subscribe(() => { if (session.getSnapshot().status !== 'authenticated') sites.clear(); });
 export const operationsClient = {
+  listManifests: (code: string, filters: ManifestFilters = {}, after?: string, limit = 25) => {
+    const site = sites.get(code);
+    if (!site || after !== undefined && !uuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50 || filters.code !== undefined && !/^AP-M-[0-9a-f]{32}$/.test(filters.code) || filters.state !== undefined && !['DRAFT', 'SEALED'].includes(filters.state) || filters.linkId !== undefined && !uuid(filters.linkId) || filters.destinationSiteId !== undefined && !uuid(filters.destinationSiteId)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const query = new URLSearchParams({ limit: String(limit) }); if (after) query.set('after', after);
+    for (const [key, value] of Object.entries(filters)) if (value !== undefined) query.set(key, value);
+    return session.operationsRequest(path(code, '/manifests?' + query), value => parseManifestPage(value, site, filters, limit, after));
+  },
+  readManifest: (code: string, id: string) => {
+    const site = sites.get(code); if (!site || !uuid(id)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.operationsRequest(path(code, '/manifests/' + id), value => parseManifestDetail(value, site, id));
+  },
+  manifestRoutes: (code: string, after?: string, limit = 25) => {
+    const site = sites.get(code); if (!site || after !== undefined && !uuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const query = new URLSearchParams({ limit: String(limit) }); if (after) query.set('after', after);
+    return session.operationsRequest(path(code, '/manifests/routes?' + query), value => parseManifestRoutes(value, site, limit, after));
+  },
+  manifestEligible: (code: string, route: SortingRoute, manifestId?: string, barcode?: string, after?: string, limit = 25) => {
+    const site = sites.get(code);
+    if (!site || route.originSiteId !== site || !uuid(route.destinationSiteId) || !uuid(route.linkId) || ![route.linkVersion, route.originSiteVersion, route.destinationSiteVersion].every(value => Number.isSafeInteger(value) && value > 0) || manifestId !== undefined && !uuid(manifestId) || barcode !== undefined && !/^AP-P-[0-9a-f]{32}$/.test(barcode) || after !== undefined && !uuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const query = new URLSearchParams({ limit: String(limit) }); for (const [key, value] of Object.entries(manifestReference(route))) query.set(key, String(value));
+    if (manifestId) query.set('manifestId', manifestId); if (barcode) query.set('barcode', barcode); if (after) query.set('after', after);
+    return session.operationsRequest(path(code, '/manifests/eligible?' + query), value => parseManifestEligible(value, limit, after, barcode));
+  },
+  writeManifest: (code: string, operation: ManifestOperation, command: ManifestCommand, key: string) => {
+    const site = sites.get(code);
+    if (!site || !uuid(key) || command.route.originSiteId !== site || !['CREATE', 'REPLACE', 'SEAL'].includes(operation) || !Number.isSafeInteger(command.expectedVersion) || (operation === 'CREATE' ? command.manifestId !== null || command.expectedVersion !== 0 : !uuid(command.manifestId) || command.expectedVersion < 1) || command.items.length > 200 || new Set(command.items.map(row => row.parcelId)).size !== command.items.length) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const suffix = operation === 'CREATE' ? '/manifests' : '/manifests/' + command.manifestId + (operation === 'SEAL' ? '/seal' : '/items');
+    const body = { route: manifestReference(command.route), items: command.items.map(manifestSelection).sort((left, right) => left.parcelId.localeCompare(right.parcelId)) };
+    return session.operationsRequest(path(code, suffix), value => parseManifestResult(value, site, key, session.getSnapshot().subject?.accountId, operation, command), 'POST', body, key, command.expectedVersion);
+  },
+  manifestCommand: (code: string, key: string, operation: ManifestOperation, command: ManifestCommand) => {
+    const site = sites.get(code); if (!site || !uuid(key)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.operationsRequest(path(code, '/manifests/commands/' + key), value => parseManifestResult(value, site, key, session.getSnapshot().subject?.accountId, operation, command));
+  },
+  listSorting: (code: string, barcode?: string, after?: string, limit = 25) => {
+    const site = sites.get(code); if (!site || barcode !== undefined && !/^AP-P-[a-f0-9]{32}$/.test(barcode) || after !== undefined && !uuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const query = new URLSearchParams({ limit: String(limit) }); if (barcode) query.set('barcode', barcode); if (after) query.set('after', after);
+    return session.operationsRequest(path(code, '/sorting?' + query), v => parseSortingPage(v, site, code, limit, after, barcode));
+  },
+  readSorting: (code: string, parcel: string) => {
+    const site = sites.get(code); if (!site || !uuid(parcel)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.operationsRequest(path(code, '/sorting/' + parcel), v => parseSortingItem(v, site, code, parcel));
+  },
+  sortingHistory: (code: string, parcel: string, before?: number, limit = 25) => {
+    const site = sites.get(code); if (!site || !uuid(parcel) || before !== undefined && (!Number.isSafeInteger(before) || before < 1) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const query = new URLSearchParams({ limit: String(limit) }); if (before !== undefined) query.set('beforeVersion', String(before));
+    return session.operationsRequest(path(code, '/sorting/' + parcel + '/history?' + query), v => parseSortingHistory(v, site, code, parcel, limit, before));
+  },
+  confirmSorting: (code: string, item: SortingItem, reason: string | null, key: string) => {
+    const site = sites.get(code), version = item.currentDecision?.version ?? 0;
+    if (!site || item.siteId !== site || item.stationCode !== code || !uuid(key)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const r = item.proposedRoute, body = { parcelId: item.parcelId, handlingVersion: item.handlingVersion, route: { destinationSiteId: r.destinationSiteId, destinationSiteVersion: r.destinationSiteVersion, originSiteVersion: r.originSiteVersion, linkId: r.linkId, linkVersion: r.linkVersion }, reason };
+    return session.operationsRequest(path(code, '/sorting-decisions'), v => parseSortingResult(v, site, code, key, session.getSnapshot().subject?.accountId, item.parcelId, version), 'POST', body, key, version);
+  },
+  sortingCommand: (code: string, key: string, parcel?: string, expected?: number) => {
+    const site = sites.get(code); if (!site || !uuid(key) || parcel !== undefined && !uuid(parcel)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.operationsRequest(path(code, '/commands/' + key), v => parseSortingResult(v, site, code, key, session.getSnapshot().subject?.accountId, parcel, expected));
+  },
   listInventory: (code: string, barcode?: string, after?: string, limit = 25) => {
     const siteId = sites.get(code);
     if (!siteId || barcode !== undefined && !/^AP-P-[a-f0-9]{32}$/.test(barcode) || after !== undefined && !uuid(after) || !Number.isInteger(limit) || limit < 1 || limit > 100) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));

@@ -2,10 +2,14 @@ package com.elogistic.backend.merchant.internal.infrastructure;
 
 import com.elogistic.backend.merchant.api.CoverageAdministration;
 import com.elogistic.backend.merchant.api.NetworkCoverageReads;
+import com.elogistic.backend.merchant.api.OperationsCoverageReads;
 import com.elogistic.backend.merchant.api.OperationsCoverageReads.Access;
 import com.elogistic.backend.merchant.internal.OperationsCoverageConfiguration;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -173,5 +177,107 @@ public class OperationsCoverageReadsTests {
         var result = tx.execute(status -> original.availability("SIM-A1", "SIM-A2", "ROAD_STANDARD"));
         assertTrue(result.available()); assertEquals(link, result.linkId());
         assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+    }
+
+    private static final Instant SNAPSHOT = Instant.parse("2026-12-03T00:00:00Z");
+    private static final Instant BEGINS = Instant.parse("2026-12-02T00:00:00Z");
+    private static final Instant ENDS = Instant.parse("2026-12-04T00:00:00Z");
+    private void validityFixture() {
+        jdbc.execute("CREATE TABLE merchant.validity_pages(cursor_key VARCHAR PRIMARY KEY,payload VARCHAR NOT NULL)");
+        jdbc.execute("CREATE TABLE merchant.validity_time(snapshot_at TIMESTAMP NOT NULL,now_at TIMESTAMP NOT NULL)");
+        jdbc.update("INSERT INTO merchant.validity_time VALUES(?,?)", Timestamp.from(SNAPSHOT), Timestamp.from(SNAPSHOT));
+        jdbc.execute("CREATE ALIAS merchant.read_network_coverage FOR '" + getClass().getName() + ".revisions'");
+        jdbc.execute("CREATE ALIAS pg_catalog.transaction_timestamp FOR '" + getClass().getName() + ".transactionTime'");
+        jdbc.execute("CREATE ALIAS pg_catalog.clock_timestamp FOR '" + getClass().getName() + ".physicalTime'");
+        jdbc.update("INSERT INTO merchant.validity_pages VALUES('START',?)", page(List.of(revision(1, true)), null));
+    }
+    public static Timestamp transactionTime(Connection connection) throws SQLException { return time(connection, "snapshot_at"); }
+    public static Timestamp physicalTime(Connection connection) throws SQLException { return time(connection, "now_at"); }
+    private static Timestamp time(Connection connection, String column) throws SQLException {
+        try (var statement = connection.prepareStatement("SELECT " + column + " FROM merchant.validity_time");
+             var result = statement.executeQuery()) { result.next(); return result.getTimestamp(1); }
+    }
+    public static String revisions(Connection connection, String environment, UUID after,
+                                   Integer limit, UUID identity) throws SQLException {
+        if (!"LOCAL".equals(environment) || limit != 50 || identity != null) throw new SQLException("INVALID_METADATA_ARGUMENTS");
+        try (var statement = connection.prepareStatement("SELECT payload FROM merchant.validity_pages WHERE cursor_key=?")) {
+            statement.setString(1, after == null ? "START" : after.toString());
+            try (var result = statement.executeQuery()) {
+                if (!result.next()) throw new SQLException("MISSING_FIXTURE_PAGE");
+                return result.getString(1);
+            }
+        }
+    }
+    private String revision(int number, boolean published) {
+        String identity = new UUID(0, number).toString();
+        return "{\"id\":\"" + identity + "\",\"version\":" + (published ? 2 : 1)
+            + ",\"state\":\"" + (published ? "PUBLISHED" : "DRAFT") + "\",\"provenance\":\"LOCAL_TEST\",\"configuration\":{"
+            + "\"datasetVersion\":\"SIM-V1\",\"serviceCode\":\"ROAD_STANDARD\",\"fromAreaCode\":\"SIM-A1\",\"toAreaCode\":\"SIM-A2\","
+            + "\"originSiteId\":\"" + origin + "\",\"destinationSiteId\":\"" + destination + "\",\"linkId\":\"" + link
+            + "\",\"effectiveFrom\":\"" + BEGINS + "\",\"effectiveTo\":\"" + ENDS + "\"}}";
+    }
+    private String page(List<String> rows, UUID next) {
+        return "{\"items\":[" + String.join(",", rows) + "],\"nextCursor\":" + (next == null ? "null" : "\"" + next + "\"") + "}";
+    }
+    private void validityPayload(String value) { jdbc.update("UPDATE merchant.validity_pages SET payload=? WHERE cursor_key='START'", value); }
+
+    @Test void currentResolutionCarriesOnlyCanonicalWindowOnTheOriginalResource() {
+        validityFixture();
+        String original = jdbc.queryForObject("SELECT payload FROM merchant.validity_pages WHERE cursor_key='START'", String.class);
+        var calls = new AtomicInteger();
+        var value = tx.execute(status -> reads.resolve(current(calls), "SIM-A1", "SIM-A2", "ROAD_STANDARD"));
+        assertEquals(new UUID(0, 1), value.validity().coverageId()); assertEquals(2L, value.validity().publishedVersion());
+        assertEquals(BEGINS, value.validity().effectiveFrom()); assertEquals(ENDS, value.validity().effectiveTo());
+        assertEquals(link, value.availability().linkId());
+        assertEquals(2, value.getClass().getRecordComponents().length);
+        assertEquals(4, value.validity().getClass().getRecordComponents().length);
+        assertEquals(8, value.availability().getClass().getRecordComponents().length);
+        assertTrue(calls.get() >= 5);
+        assertEquals(original, jdbc.queryForObject("SELECT payload FROM merchant.validity_pages WHERE cursor_key='START'", String.class));
+        validityPayload(page(List.of(revision(1, true).replace("\"" + ENDS + "\"", "null")), null));
+        assertNull(tx.execute(status -> reads.resolve(current(new AtomicInteger()), "SIM-A1", "SIM-A2", "ROAD_STANDARD")).validity().effectiveTo());
+    }
+    @Test void missingExpiredOrContradictoryOwnerValidityFailsClosed() {
+        validityFixture();
+        String valid = revision(1, true);
+        for (String invalid : List.of(page(List.of(), null), page(List.of(revision(1, false)), null),
+                page(List.of(valid.replace("SIM-V1", "FOREIGN-DATASET")), null),
+                page(List.of(valid.replace("\"" + ENDS + "\"", "\"" + SNAPSHOT + "\"")), null),
+                page(List.of(valid, revision(2, true)), null),
+                page(List.of(valid.replace("\"effectiveTo\":", "\"privateDetail\":\"REJECT\",\"effectiveTo\":")), null),
+                page(List.of(valid), null) + " {}")) {
+            validityPayload(invalid);
+            unavailableFailure(() -> tx.execute(status -> reads.resolve(current(new AtomicInteger()), "SIM-A1", "SIM-A2", "ROAD_STANDARD")));
+        }
+        validityPayload(page(List.of(valid), null));
+        jdbc.update("UPDATE merchant.validity_time SET now_at=?", Timestamp.from(ENDS));
+        unavailableFailure(() -> tx.execute(status -> reads.resolve(current(new AtomicInteger()), "SIM-A1", "SIM-A2", "ROAD_STANDARD")));
+    }
+    @Test void currentResolutionRetainsAuthorityChecksAndLegacyProvidersCannotInventBounds() {
+        validityFixture();
+        unavailableFailure(() -> reads.resolve(current(new AtomicInteger()), "SIM-A1", "SIM-A2", "ROAD_STANDARD"));
+        var calls = new AtomicInteger();
+        assertThrows(SecurityException.class, () -> tx.execute(status -> reads.resolve(resource -> {
+            current(new AtomicInteger()).requireCurrent(resource);
+            if (calls.incrementAndGet() == 5) throw new SecurityException("CURRENT_VIEW_REVOKED");
+        }, "SIM-A1", "SIM-A2", "ROAD_STANDARD")));
+        OperationsCoverageReads legacy = (access, from, to, service) -> reads.availability(access, from, to, service);
+        unavailableFailure(() -> tx.execute(status -> legacy.resolve(current(new AtomicInteger()), "SIM-A1", "SIM-A2", "ROAD_STANDARD")));
+        tx.setReadOnly(true);
+        unavailableFailure(() -> tx.execute(status -> reads.resolve(current(new AtomicInteger()), "SIM-A1", "SIM-A2", "ROAD_STANDARD")));
+    }
+    @Test void validityPaginationIsClosedAndUnavailableCoverageHasNoInventedWindow() {
+        validityFixture();
+        var first = new ArrayList<String>();
+        for (int number = 1; number <= 50; number++) first.add(revision(number, false));
+        UUID cursor = new UUID(0, 50);
+        validityPayload(page(first, cursor));
+        jdbc.update("INSERT INTO merchant.validity_pages VALUES(?,?)", cursor.toString(), page(List.of(revision(51, true)), null));
+        assertEquals(ENDS, tx.execute(status -> reads.resolve(current(new AtomicInteger()), "SIM-A1", "SIM-A2", "ROAD_STANDARD")).validity().effectiveTo());
+        validityPayload(page(first, new UUID(0, 49)));
+        unavailableFailure(() -> tx.execute(status -> reads.resolve(current(new AtomicInteger()), "SIM-A1", "SIM-A2", "ROAD_STANDARD")));
+        payload(unavailable("NOT_COVERED", "null")); jdbc.execute("DROP ALIAS merchant.read_network_coverage");
+        var absent = tx.execute(status -> reads.resolve(current(new AtomicInteger()), "SIM-A1", "SIM-A2", "ROAD_STANDARD"));
+        assertFalse(absent.availability().available()); assertNull(absent.validity());
     }
 }

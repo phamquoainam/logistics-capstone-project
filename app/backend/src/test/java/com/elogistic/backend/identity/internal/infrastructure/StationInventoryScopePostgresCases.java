@@ -125,8 +125,8 @@ final class StationInventoryScopePostgresCases {
             var before=Arrays.stream(db.flyway("57").info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
             var jdbc=new JdbcTemplate(new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword()));
             String acl=jdbc.queryForObject("SELECT md5(string_agg(p.oid::text||':'||p.proowner::text||':'||coalesce(p.proacl::text,''),'|' ORDER BY p.oid)) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN('identity','dispatch')",String.class);
-            assertEquals(1,db.flyway("latest").migrate().migrationsExecuted);assertTrue(db.flyway("latest").validateWithResult().validationSuccessful);
-            assertEquals(before,Arrays.stream(db.flyway("latest").info().applied()).limit(before.size()).map(m->m.getVersion()+":"+m.getChecksum()).toList());
+            assertEquals(1,db.flyway("58").migrate().migrationsExecuted);assertTrue(db.flyway("58").validateWithResult().validationSuccessful);
+            assertEquals(before,Arrays.stream(db.flyway("58").info().applied()).limit(before.size()).map(m->m.getVersion()+":"+m.getChecksum()).toList());
             assertEquals(acl,jdbc.queryForObject("SELECT md5(string_agg(p.oid::text||':'||p.proowner::text||':'||coalesce(p.proacl::text,''),'|' ORDER BY p.oid)) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN('identity','dispatch')",String.class));
             assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.operational_site_assignment",Integer.class));
         }

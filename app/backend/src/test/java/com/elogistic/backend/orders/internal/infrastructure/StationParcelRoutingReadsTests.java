@@ -1,6 +1,8 @@
 package com.elogistic.backend.orders.internal.infrastructure;
 
 import com.elogistic.backend.orders.api.StationParcelReads;
+import com.elogistic.backend.orders.api.StationParcelRoutingReads;
+import com.elogistic.backend.orders.internal.StationParcelRoutingConfiguration;
 import com.elogistic.backend.pricing.api.HistoricalTariffServices;
 import java.util.*;
 import java.util.function.Supplier;
@@ -8,6 +10,8 @@ import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.jdbc.datasource.ConnectionHolder;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -82,5 +86,49 @@ class StationParcelRoutingReadsTests {
         // Preserve immutable facts; current route eligibility belongs to Dispatch/Network.
         jdbc.update("UPDATE orders.pilot_shipment SET quote_snapshot=?",valid.replace("\"AREA-B\"","\"AREA-A\"").replace("\"INTER\"","\"INTRA\""));
         assertEquals("INTRA",inTx(()->facts.get(access(),binding())).classification());
+    }
+    @Test void ownerLocalBeanExposesRoutingOnlyWithinMatchingSortingSandbox(){
+        insert("BUSINESS");
+        for(String mode:List.of("LOCAL","TEST")){
+            var env=sortingEnvironment().withProperty("shipping.pilot.environment",mode)
+                .withProperty("identity.admin-dashboard.environment",mode)
+                .withProperty("shipping.pilot.station-sorting-enabled","true");
+            try(var context=new AnnotationConfigApplicationContext()){
+                context.setEnvironment(env);
+                context.registerBean(javax.sql.DataSource.class,()->source);
+                context.registerBean(StationParcelReads.class,()->parcels);
+                context.registerBean(HistoricalTariffServices.class,()->tariffs);
+                context.register(StationParcelRoutingConfiguration.class);context.refresh();
+                var bean=context.getBean(StationParcelRoutingReads.class);
+                var result=inTx(()->bean.get(access(),binding()));
+                assertEquals("LEGACY_SERVICE",result.serviceCode());
+                assertEquals("BOOKED-DATASET-1",result.datasetVersion());
+                assertEquals("AREA-B",result.destinationCode());
+            }
+        }
+        var denied=new ArrayList<MockEnvironment>();
+        denied.add(new MockEnvironment());
+        denied.add(sortingEnvironment()); // Sorting opt-in is absent, not implicitly enabled by Inventory.
+        for(var entry:Map.of("shipping.pilot.environment","PRODUCTION",
+                "identity.admin-dashboard.environment","TEST","customer.rollout","PRODUCTION",
+                "identity.operations.enabled","false","shipping.pilot.station-inventory-enabled","false").entrySet())
+            denied.add(sortingEnvironment().withProperty("shipping.pilot.station-sorting-enabled","true")
+                .withProperty(entry.getKey(),entry.getValue()));
+        for(String profile:List.of("production","prod")){
+            var env=sortingEnvironment().withProperty("shipping.pilot.station-sorting-enabled","true");
+            env.setActiveProfiles("customer","identity",profile);denied.add(env);
+        }
+        for(var env:denied){
+            var bean=new StationParcelRoutingConfiguration().stationParcelRoutingReads(source,parcels,tariffs,env);
+            assertEquals("STATION_PARCEL_ROUTING_UNAVAILABLE",assertThrows(IllegalStateException.class,
+                ()->inTx(()->bean.get(access(),binding()))).getMessage());
+        }
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_tracking_event",Integer.class));
+    }
+    private MockEnvironment sortingEnvironment(){
+        var env=new MockEnvironment().withProperty("shipping.pilot.environment","LOCAL")
+            .withProperty("identity.admin-dashboard.environment","LOCAL").withProperty("customer.rollout","SANDBOX")
+            .withProperty("identity.operations.enabled","true").withProperty("shipping.pilot.station-inventory-enabled","true");
+        env.setActiveProfiles("customer","identity");return env;
     }
 }

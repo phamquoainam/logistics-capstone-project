@@ -151,6 +151,110 @@ separate from the scoped adapter tests.
 
 ## Acceptance boundary
 
+### OPS-05 implementation assessment —03/12/2026
+
+`feature/ops-05` starts from actual developc84 and normal-merges Inventory97ea843,
+including Nam's original52f2332/2b1c035 routing producer commits. Existing custody,
+issued OPS admission, finite IAM and immutable booked service/route are reused.
+Only the missing current Network projection is implemented so far:
+[`StationNetworkRoutes`](../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/StationNetworkRoutes.java)
+and its owning
+[`JdbcStationNetworkRoutes`](../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcStationNetworkRoutes.java).
+The Candidate combines the held parcel/shipment/origin binding, immutable booked
+service/destination/drop-off, and the current Merchant coverage's exact
+origin/destination/link/version/dataset reference. The caller must derive those
+facts through genuine public owner ports, never from client claims. The Access
+bridge must recheck the synchronous Inventory view, same physical resource and
+exact held origin before/after the read; that view retains the existing Network
+writer lock. No Admin context is synthesized.
+
+The adapter checks only Dispatch registry facts: both current-effective active
+same-environment sites with SITE_READ capability, current exact direct link,
+service/dataset/areas/drop-off and version. It returns minimal site/link versions
+and effective dates. Latest expired/inactive revisions do not resurrect older
+rows; future revisions do not shadow the current version. Wrong/stale/unsupported
+references fail closed. It neither supplies coverage availability nor grants
+Sorting permission, produces a decision or interprets a registry link as a
+multi-hop plan. It is not yet wired to a Bean, HTTP operation or UI.
+
+Scoped SQL/producer/architecture batch24/24 PASS (new routes6, original Orders4,
+Pricing3, Architecture11), source fingerprint unchanged. This is fixture-based
+component evidence, not genuine PG/OPS/UI acceptance. Six new cases are included
+in both required H2 and PG catalogs; original methods/skips stay intact.
+Subsequent targeted PG18 NetworkRegistry case PASS with unchanged source:
+the route query runs as the existing runtime role over genuine Registry producer
+outputs, checks current origin3/destination1/link1, rejects stale link2 and leaves
+the link fingerprint unchanged. Its held-pair/access and effective-time inputs
+are explicit scoped fixtures; genuine issued OPS route composition is still
+missing. The same existing case also retains and passes real HTTPS Customer
+Booking/SMTP Ops activation/intake and Network open-work protection. Its first
+local run failed because the new worktree lacked the required frontend bundle;
+matching frontend tree20a575818a35593372934d5371914c81f0c6cb35 bundle/dependencies
+and the existing pinned browser cache were reused, without source changes, then
+the whole case passed. The failure is retained. Five affected report guard
+methods PASS; no required full CI is claimed for this component branch.
+
+Concrete DB dependency discovered: existing migrations define only explicit ACLs
+on named objects, with no default grants, and no Sorting/Manifest persistence.
+The accepted decision forbids new runtime privileges, so new private persistence
+cannot be activated under that literal restriction. [Clarification7368187164 to
+Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/96#issuecomment-7368187164)
+proposes only narrow existing-runtime EXECUTE on new owner-protected Station M2
+functions, without direct new-table runtime DML, new roles/login/membership,
+old-ACL changes or Production. No such ACL/migration has been implemented or
+approved by this note. V58 is frozen; V59 has been requested for coordination,
+not allocated/applied. Do not repurpose existing IAM/network/intake functions or
+evidence tables to bypass the boundary. Current coverage inside the issued
+READ_COMMITTED OPS transaction also needs an owner-port binding: the existing
+public availability reader deliberately requires a read-only REPEATABLE_READ
+transaction. Do not call it under a fake transaction marker or change isolation
+after admission. Decisions, receipts/history, UI and genuine integrated
+acceptance remain outstanding; continue independent read-side work meanwhile.
+
+### Source-bound Coverage validity through native completion
+
+For [request7376046611](https://github.com/phamquoainam/logistics-capstone-project/pull/102#issuecomment-7376046611)
+and [the coordinated shape7376739462](https://github.com/phamquoainam/logistics-capstone-project/pull/102#issuecomment-7376739462),
+the additive public `OperationsCoverageReads.resolve(access, fromAreaCode,
+toAreaCode, serviceCode)` returns `Resolution(availability, validity)`.
+Availability retains its original eight fields. `Validity` contains only
+`coverageId`, `publishedVersion`, `effectiveFrom`, and nullable `effectiveTo`;
+unavailable coverage has no validity. The old `availability(...)` method remains
+compatible, but cannot by itself authorize a time-sensitive mutation. Legacy
+implementations of `resolve` fail closed rather than invent an infinite window.
+
+Merchant's existing adapter internally reuses only already-runtime-granted V56
+`merchant.public_network_coverage` and `merchant.read_network_coverage` SQL
+projections. It matches the same actual immutable PUBLISHED2 route, dataset,
+service, origin/destination/link and original transaction snapshot, and binds its
+real window to database TIMESTAMPTZ precision on that same physical connection.
+It checks database clock time before disclosure, strict closed metadata and
+keyset pages, and the live issued View/resource before/after. Draft/config pages
+remain owner-internal; only the typed validity projection leaves Merchant.
+This does not fabricate AdminReadContext, call the Admin Java reader, retain a
+View, create a transaction or widen any SQL/table/runtime privilege. Existing
+public/Admin REPEATABLE_READ behavior, V56/history, old ACLs and owner-wiring21
+are unchanged. No new function, migration, issuer or authorization engine is used.
+
+Workflow must obtain the window from this genuine public producer and map its
+four fields to Dispatch's `StationSorting.CoverageWindow`, as server-only
+`coverage` Facts. No HTTP accepts a window. Dispatch owns the original physical
+transaction's deferred completion check: `clock_timestamp()` must be within the
+half-open source window, with non-null effectiveFrom and effectiveTo greater than
+effectiveFrom when finite. Recheck current Identity/Network and exact facts as
+well. Sorting and each Manifest command, including an empty Draft's parent route,
+must roll back decision/state/receipt/audit when expiry occurs after resolution
+but before native completion. A Java-only beforeCommit check is insufficient.
+V59/V60 and any forward-only correction if already applied remain Hoang-owned;
+Nam does not change those migrations or rewrite historical facts.
+
+Four additional scoped H2 cases cover actual-resource/closed validity metadata,
+stale/contradictory/expired windows, revoked context/default legacy rejection,
+pagination and unavailable-without-validity. All eight original cases remain
+mandatory in both H2/PG catalogs. This is producer source/component evidence,
+not genuine PG late-expiry rollback or full consumer acceptance: final combined
+CI, original-cohort native/UI/API/PG proof, legal merge and postmerge remain required.
+
 Under the accepted bounded authority, implement owner ports and coordinated
 forward migrations after V57, preserving applied history and all original volumes.
 Required proof: current/revoked/cross-site scope, valid/re-sort/stale routes,
@@ -162,3 +266,204 @@ cases, required exact-head CI, normal merge and postmerge are mandatory.
 Permission policy is accepted; Sorting/Manifest implementation and acceptance are
 still outstanding. This document alone proves no endpoint/runtime PASS,
 OPS-05/OPS-06 DONE or full Spec012 acceptance.
+
+## OPS-05 concrete persistence contract — V59
+
+Technical publication under Owner7371471168; source/SQL is under implementation,
+not activated or accepted. Base develop9f17185 includes OPS-04 DONE and PR100.
+V58 is frozen. Hoang reserves forward V59 for Sorting and V60 for Manifest;
+coordinate collisions before applying either. No old migration is edited.
+
+The existing canonical NOLOGIN schema owner creates five private Dispatch tables:
+`station_sort_decision` (append-only history, unique parcel/version),
+`station_sort_current` (one FK-backed current pointer per Parcel),
+`station_command_receipt` + `station_command_audit` (atomic original-key result,
+current actor/session/version/site/operation/request, payload digest and mandatory
+matching audit), and `station_parcel_allocation` (one active allocation per Parcel,
+initially empty; V60 supplies the Manifest FK and sole allocation writer).
+The tables reference genuine existing custody. Runtime/PUBLIC receive no new
+relation privilege, ownership, membership, login or privileged flag.
+
+Exact new runtime EXECUTE allowlist, both SECURITY DEFINER with search_path
+`pg_catalog` and fixed schema-qualified SQL:
+
+- `dispatch.station_sort_read(UUID,UUID,BIGINT,TEXT,UUID,TEXT,JSONB)` returns JSONB.
+  Arguments: current actor/session/security version/environment/exact site,
+  closed operation and closed input. CURRENT takes parcelId; HISTORY takes
+  parcelId/beforeVersion/limit1..50; COMMAND takes original key; internal REPLAY
+  takes key/canonical command and requires SORT_WRITE. Other reads require both
+  SITE_READ + STATION_INVENTORY_READ. No read creates a business fact.
+- `dispatch.station_sort_confirm(UUID,UUID,BIGINT,TEXT,UUID,UUID,UUID,JSONB,JSONB)`
+  returns JSONB. Arguments add original key/requestId/canonical command and
+  workflow-resolved facts. Command fields: parcelId, handlingVersion, route
+  reference (destinationSiteId/destinationSiteVersion/originSiteVersion/linkId/
+  linkVersion), expectedDecisionVersion and reason (required for re-sort).
+  Facts contain only parcelId/shipmentId/handlingVersion/bookingDatasetVersion/
+  dropOffCode, the current typed Network Route and server-resolved `coverage`:
+  coverageId/publishedVersion/effectiveFrom/nullable effectiveTo. The last four
+  fields map the owning public `OperationsCoverageReads.resolve` Validity exactly;
+  the private native guard verifies the closed PUBLISHED2 half-open window against
+  clock_timestamp both before writing and at deferred completion. No fallback to
+  availability-only or invented infinite bounds. They are internal owner-port
+  values resolved through live issued Inventory -> Orders -> Operations Coverage
+  -> Network; HTTP never accepts these facts or caller actor/session/state.
+
+All new helper functions are owner-only, with PUBLIC/runtime EXECUTE revoked.
+`identity.station_operations_session_bound(UUID,UUID,BIGINT,TEXT)` is an
+Identity-owned private predicate, not a new runtime Identity permission or
+authority issuer. It is owned by existing identity_staff_writer and grants
+EXECUTE only to the existing canonical Dispatch NOLOGIN owner; PUBLIC/runtime
+are revoked. No existing function/table ACL or role membership changes. The
+initial shared-owner predicate could not call the old private Identity helpers;
+the unpublished-runtime draft was corrected to the owning Identity writer,
+retaining the failed scoped receipt rather than widening any old ACL. It checks
+the actual active OPS session, security version, finite deadlines, registered
+Operations principal and matching LOCAL/TEST binding. Dispatch's private guard
+uses existing Identity5279420865908921433 -> Network730021/1 locks and all current
+finite exact-site grants. No Customer/Admin surrogate or transaction flags.
+
+Confirm appends one immutable decision and matching receipt/audit, advances the
+current pointer under custody/decision locks, and rejects any active allocation.
+Same key/body/version recovers the original result; changed binding conflicts.
+Deferred completion rechecks session/grants/site/current route/held binding and
+the exact decision/audit receipt at commit, rolling back all effects on failure.
+The original Booking/service/destination/price, custody and Tracking are untouched.
+Current Coverage is read through Nam's existing public port in the same issued
+physical transaction; it is never repricing or a caller-supplied authority.
+
+Required acceptance before activation/completion: Java/source/closed HTTP tests,
+PG18 fresh + V58 upgrade/old checksum and ACL preservation, owner/PUBLIC/direct
+relation denials, forged/expired/revoked/cross-site authority, route stale,
+initial/re-sort history, original-key conflict/recovery, allocation denial,
+concurrency and forced late audit/authority/route rollback; real original
+Personal/Business UI/HTTPS/PG, required CI, legal merge and postmerge. These are
+planned criteria, not test receipts. Sorting defaults disabled; no grants seed.
+
+Coverage correction03/12: original Nam producer2c5c1f9 is normal-integrated with
+21 owner wiring and dd24's guard correction preserved. V59/V60 remain unreleased
+drafts on retained targets (still V58); only released disposable tests/CI have
+applied the drafts. Updating their closed internal facts before original-target
+activation uses no repair/reset or edit to retained applied history. Native
+late-expiry verification publishes real adjacent Coverage windows through the
+existing protected administration path, stages under the first window, crosses
+its expiry at commit, asserts full rollback, then retries the original command
+under the next window. Actual focused Java21/PG18 proof PASS45 (12Coverage,7HTTP,24Architecture,
+2PG including the genuine staged-window-expiry/rollback/original-key retry case),
+source unchanged. Follow-up owner-only finite/closed metadata validation and
+fresh/V58-upgrade/old-ACL proof PASS1. These scoped receipts do not establish
+original-cohort native Sorting/Manifest UI/HTTPS acceptance or a deployment.
+
+## OPS-06 concrete persistence contract — V60
+
+Technical publication under Owner7371471168; this section is a source design,
+not an applied migration, runtime receipt or completed Manifest feature. V60 is
+reserved after V59. Keep the same canonical NOLOGIN Dispatch owner, existing
+runtime identity, trusted `pg_catalog` search path and schema-qualified SQL.
+No new runtime relation privilege, role, login, membership or old-function ACL.
+
+Exact new runtime EXECUTE allowlist:
+
+- `dispatch.station_manifest_read(UUID,UUID,BIGINT,TEXT,UUID,TEXT,JSONB)`
+  returns JSONB. Arguments are actor/session/security version/environment/exact
+  site, closed operation and input. LIST supports exact generated manifest code,
+  DRAFT/SEALED, linkId, destinationSiteId and bounded UUID keyset pagination;
+  DETAIL takes manifestId. ROUTES returns current directed Network references;
+  ELIGIBLE returns current sorted decisions for a selected exact route, excluding
+  another active allocation. COMMAND takes the original key; REPLAY takes the
+  original operation/key/command. Reads require MANIFEST_READ plus the existing
+  SITE_READ/INVENTORY_READ base; internal replay checks its original write/seal
+  permission before returning anything. Returned results are site-scoped and
+  contain no Customer PII.
+  ROUTE is the closed internal current-route lookup with route/operation:
+  READ requires MANIFEST_READ; CREATE/REPLACE/SEAL metadata requires the same
+  explicit permission as that command, preserving write/seal-only API authority
+  without implicitly granting Manifest reads. It returns only the typed directed
+  Network route needed for owning Coverage resolution, not a Manifest or Parcel.
+- `dispatch.station_manifest_command(UUID,UUID,BIGINT,TEXT,UUID,UUID,UUID,TEXT,JSONB,JSONB)`
+  returns JSONB. Arguments add original key/requestId/CREATE, REPLACE or SEAL,
+  the closed command and Workflow-resolved current facts. CREATE fixes a current
+  directed route and an exact set (possibly empty, at most200 distinct items).
+  REPLACE takes manifestId,
+  expectedVersion and a distinct exact set of parcelId/decisionId/decisionVersion/
+  handlingVersion references. SEAL takes manifestId/expectedVersion and the
+  current exact set; it requires a nonempty set. HTTP accepts references only,
+  never actor/session/environment/state/custody or source facts. CREATE/REPLACE
+  require explicit MANIFEST_WRITE; SEAL requires explicit MANIFEST_SEAL, each with
+  the same current finite site/base grants and OPS authority through commit.
+
+Server-only Manifest Facts contain exactly route, coverage and items. The parent
+coverage maps the current producer's four fields and is mandatory even for an
+empty Draft. All selected fresh facts carry that same current window; native
+completion checks its half-open real database-time validity before checking the
+exact revision/set. Sorting's immutable birth window remains historical metadata:
+selected parcel/Booking/handling/route fields must still match the current decision,
+while a real adjacent current Coverage publication supplies authority for this
+new command. It neither rewrites the old decision nor reprices the Booking.
+
+Private persistence comprises a current Manifest identity/state/version pointer,
+append-only revisions, normalized immutable revision items and a unique immutable
+Seal event bound to its original command receipt. Current Manifest route identity
+is fixed at creation; changing destination uses a new Draft after releasing any
+old Draft items. Revisions store the exact typed route/version and selected
+Sorting decision/version/handling facts. The V59 active-allocation table gains
+the Manifest FK; it remains the single active-allocation index for each Parcel.
+No allocation is created by a read. REPLACE atomically releases only removed
+items of its own editable Draft and allocates its exact selected set. Another
+Draft/Sealed allocation, unsorted/stale/wrong-site/wrong-route/current-custody
+mismatch or duplicate reference rejects the whole command. Removing an item
+allows a later explicit re-sort; a Sealed allocation cannot be released here.
+
+V60 extends the V59 command receipt's finite operation/permission constraints and
+its private deferred completion guard, retaining the existing Sorting branch and
+all old function ACLs. Every new command has one immutable receipt and matching
+mandatory audit; same original key/body returns its original result, a changed
+binding conflicts. Seal creates exactly one immutable event and exact sealed
+revision, advances the version and converts its existing allocations to SEALED
+atomically. The event/receipt exposes manifest identity/version, origin/destination,
+route version, exact parcel/decision set, actor/time and LOCAL_TEST provenance for
+OPS-07. It creates no Transfer, departure, IN_TRANSIT, Tracking or payment fact.
+
+HTTP binding will use the existing Operations site namespace: GET `/manifests`,
+`/manifests/routes`, `/manifests/eligible`, `/manifests/{manifestId}` and
+`/manifests/commands/{key}`; POST `/manifests`,
+`/manifests/{manifestId}/items` and `/manifests/{manifestId}/seal`.
+The separate Manifest command-recovery path preserves the existing Sorting
+`/commands/{key}` mapping. Mutations retain UUID Idempotency-Key and `If-Match:
+"iN"` (initial CREATE `i0`), closed bounded JSON and the existing native
+Origin/CSRF/session guard. Errors remain400/401/403/404/409/412/428/503.
+Every mutation body contains exactly route and items; manifest identity is taken
+from the path and expected version from the conditional header. The route has
+exactly destinationSiteId/destinationSiteVersion/originSiteVersion/linkId/linkVersion;
+each item has exactly parcelId/decisionId/decisionVersion/handlingVersion.
+Bodies are bounded at64KiB, duplicate fields/items are rejected, and selection
+references are canonically sorted by Parcel UUID before hashing the command.
+GET routes filters actual current Network choices through owning Coverage; a
+bounded keyset page may contain fewer available options than its underlying
+Network page, while retaining the real continuation cursor.
+The web route `/ops/manifests` reuses the Operations shell and assigned Station;
+it provides scoped list/search/filters, route and eligible selectors, exact Draft
+editing, reload, explicit Seal confirmation and immutable detail/receipt. Unknown
+outcomes retain the original request/key in memory and recover/retry that command.
+`shipping.pilot.station-manifest-enabled` defaults false and additionally requires
+all Sorting LOCAL/TEST gates. No grants are seeded.
+
+Current Coverage must be resolved through its owning public port, not private
+Merchant SQL. [Concrete producer gap7376046611](https://github.com/phamquoainam/logistics-capstone-project/pull/102#issuecomment-7376046611)
+requests an owner-local validity-through-commit correction: the current V56
+public query uses transaction start time. Current Network/IAM deferred guards
+already use real current time. This gap does not authorize a hidden ACL expansion
+or an edit to V56. Manifest implementation, genuine original Personal/Business
+Draft/reload/Seal, concurrency/late rollback and sealed re-sort denial, exact-head
+CI, legal merge and postmerge remain required; none are claimed by this section.
+
+03/12 combined consumer proof: source after normal integration of6ab into PR103
+passes focused31Java/PG cases (Coverage12, HTTP/gating16, PG3), source unchanged.
+Two subsequent genuine native runs prove independent real Coverage expiry at
+empty Draft and Seal completion, seven-table exact rollback, same-key retry/replay
+under actual adjacent publications, and real finite Manifest-write-grant expiry
+after staging with the same complete rollback. Four windows are published through
+the existing protected administration API, using the original disposable browser
+Booking/Intake/Sorting cohort; no fake clock/private Merchant seed or original
+cohort replay. All seven old cargo/Tracking snapshots remain equal. These are
+scoped component receipts, not original Personal/Business native HTTP/UI, required
+full CI, legal merge or postmerge acceptance. Retained original targets remainV58.

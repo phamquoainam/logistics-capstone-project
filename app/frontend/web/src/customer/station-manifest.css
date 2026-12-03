@@ -1,0 +1,25 @@
+.sm-header { display:flex; align-items:center; justify-content:space-between; gap:1rem; }
+.sm-page fieldset { display:grid; grid-template-columns:minmax(0,1fr); gap:.6rem; border:0; padding:0; margin:.8rem 0; }
+.sm-page > form { max-width:none; }
+.sm-page .sm-filter-fields { display:grid; grid-template-columns:minmax(8rem,1fr) minmax(14rem,2fr) minmax(9rem,1fr) minmax(12rem,1.5fr) auto; align-items:end; gap:1rem; }
+.sm-filter-field { display:grid; gap:.4rem; min-width:0; }
+.sm-page input,.sm-page select { min-height:2.5rem; max-width:100%; }
+.sm-page button { min-height:2.5rem; padding:.5rem .8rem; border:1px solid #c9d5e3; border-radius:.5rem; background:#fff; color:#194b78; font:inherit; font-size:.875rem; cursor:pointer; }
+.sm-page button:hover:not(:disabled) { background:#edf3f9; border-color:#194b78; }
+.sm-page button:focus-visible { outline:3px solid #397ab4; outline-offset:2px; }
+.sm-page button.cp-primary { background:#194b78; color:#fff; border-color:#194b78; }
+.sm-page button.cp-primary:hover:not(:disabled) { background:#123957; }
+.sm-page button:disabled { opacity:.5; cursor:default; }
+.sm-page .si-table td { color:#263b55; font-size:.875rem; line-height:1.5; }
+.sm-page .si-table th { color:#52647a; font-size:.8rem; }
+.sm-page code { overflow-wrap:anywhere; }
+.sm-receipt,.sm-unknown { border-inline-start:3px solid var(--ap-primary,#1958a6); padding:.75rem 1rem; background:#f5f8fc; }
+.sm-unknown button,.sm-detail>button { margin:.3rem .5rem .3rem 0; }
+.sm-eligible { list-style:none; padding:0; }
+.sm-eligible li { display:flex; align-items:center; flex-wrap:wrap; gap:.8rem; padding:.6rem 0; border-bottom:1px solid #dde3ea; }
+.sm-eligible li button { margin-inline-start:auto; }
+.sm-seal-dialog { width:min(40rem,calc(100vw - 2rem)); max-height:85dvh; overflow:auto; border:1px solid #ccd5e0; border-radius:.5rem; padding:1.25rem; color:#182539; }
+.sm-seal-dialog::backdrop { background:#14213280; }
+.sm-seal-dialog div { display:flex; justify-content:flex-end; gap:.7rem; flex-wrap:wrap; }
+@media(max-width:1100px) { .sm-page .sm-filter-fields { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:640px) { .sm-header { align-items:start; flex-direction:column; } .sm-page .sm-filter-fields { grid-template-columns:minmax(0,1fr); } .sm-eligible li { align-items:start; flex-direction:column; } .sm-eligible li button { margin-inline-start:0; } }

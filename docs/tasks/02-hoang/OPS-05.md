@@ -124,7 +124,21 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
-**Existing source / remaining gap:** Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance.
+**Current implementation binding (PR102, synchronization pending):** Operations `/ops/sorting` uses `StationSorting.tsx`, `station-sorting.ts` and the existing native `operations-client.ts`/shell. `StationSortingHttp` exposes GET `/api/v1/ops/sites/{siteId}/sorting`, GET detail/history, POST `/sorting-decisions` and GET `/commands/{key}`. POST requires the original UUID `Idempotency-Key` and `If-Match: "iN"` (`i0` for the initial decision), with a closed body containing parcelId, handlingVersion, five route references and nullable reason; re-sort requires a reason. Errors follow400/401/403/404/409/412/428/503. Actor/session/security version/current physical transaction and immutable source facts are server-owned.
+
+`StationSortingWorkflow` coordinates only public `StationInventory`, `StationParcelReads`, `StationParcelRoutingReads`, `OperationsCoverageReads`, `StationNetworkRoutes` and `StationSorting` ports inside the issued OPS transaction. Owner-local Orders/Pricing bean wiring is Nam's original21cce53, normal-merged into PR102. `JdbcStationSorting` invokes only the two narrow owner functions published in the [V59 contract](../../../contracts/station-inventory/sorting-manifest-dependency.md#ops-05-concrete-persistence-contract--v59); five new Dispatch tables stay private and Sorting never changes custody/Booking/Tracking/payment. Default activation remains off.
+
+**Existing evidence / remaining gap:** Java21 compile and frontend typecheck/lint PASS. Disposable PostgreSQL18 fresh/V58 upgrade, old checksum/ACL/role/membership preservation, private-table denials and exact two-function runtime EXECUTE case PASS; this is not genuine cohort/browser acceptance. Exact26b344b scoped10PASS covers seven closed HTTP cases, genuine upstream browser Booking/Intake with native IAM/issued OPS owner-port command/re-sort/history/replay/concurrency/audit rollback/revoked and real late-expiring write grants, plus two populated migration regressions. This scoped claim-verifier test does not replace actual original Personal/Business Sorting UI/HTTPS/PG; those, full required CI, legal merge and postmerge remain mandatory. Re-sort of an allocated/sealed parcel must also be proved with the real OPS-06 producer; no task DONE or M2 PASS is claimed.
+
+Assessment03/12: actual developc84; `feature/ops-05` consumes Inventory97ea843 and
+Nam's original routing/Pricing commits through a normal merge. The approved
+Station subset now has the minimal current
+[Network route port](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/StationNetworkRoutes.java),
+an owning read-only adapter and6 scoped SQL tests. It is not wired to API/UI and
+does not create Sorting decisions. [Exact source/authority/dependency binding](../../../contracts/station-inventory/sorting-manifest-dependency.md#ops-05-implementation-assessment-03122026)
+records the missing current coverage bridge, new-object runtime-ACL conflict
+sent to Nam, and remaining persistence/history/permissions/replay/race/UI/PG/
+Compose/CI/legal merge/postmerge criteria. No upstream recreation is needed.
 
 
 ## 8. Implementation plan & Docker Compose

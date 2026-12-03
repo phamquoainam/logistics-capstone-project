@@ -4000,6 +4000,27 @@ unwired with no endpoint, grant, migration, custody/Tracking/payment side effect
 Required integrated CI, genuine Hoang OPS UI/API/PG acceptance and postmerge gates
 remain outstanding; preparation is not OPS-05/06 or M2 DONE. [Contract](../../contracts/station-inventory/README.md#additive-booked-routing-facts-for-ops-0506).
 
+OPS-05 bounded Station current-route preparation03/12: Dispatch's new
+StationNetworkRoutes port/adapter uses existing registry SELECT only and the
+genuine held OPS callback contract; exact direct link, current-effective
+site/link versions, environment, capability, service/dataset/areas/drop-off and
+expiry are checked without mutation or PII. Scoped SQL6 + original Orders4 +
+Pricing3 + Architecture11 =24 PASS with unchanged source fingerprint. No runtime
+Bean/API/UI or Sorting persistence is claimed. The explicit new-object ACL
+conflict and current coverage transaction bridge remain documented in the
+[implementation assessment](../../contracts/station-inventory/sorting-manifest-dependency.md#ops-05-implementation-assessment-03122026);
+Nam clarification7368187164 pending, V58 immutable. Required full catalogs retain
+all previous methods/skips and add the six cases; no OPS-05/M2 DONE.
+The existing mandatory PG18 NetworkRegistry method additionally PASS with the
+new projection on actual producer-created site/link rows under existing runtime
+SELECT ACLs, current-version/stale denial and unchanged link fingerprint. Its
+scoped held-pair/clock fixture is not issued OPS acceptance. Existing genuine
+HTTPS Booking/SMTP Ops intake/open-work regression also PASS in that same case;
+initial missing-bundle failure retained, matching-source artifacts restored, no
+source workaround. Five affected report guard methods PASS. Metadata48parents/
+39increments/73anchors/530local targets validated, no broken local target, no
+Nam/Triet status change or new Sorting migration/ACL.
+
 OPS-04 update03/12: PR98 normal merge developf301a28 preserves original Nam PR96
 history. Premerge97 all5 checks PASS; digest-verified exact catalogs Architecture24,
 H2902PASS+17allowed skips, PG1548PASS+5allowed skips/0failure/error, guard and
@@ -4060,3 +4081,115 @@ actual develop46a923b/PR100, preserving both members' traceability and CUS-05.c
 TODO evidence. Delta against46a is four docs; existing Inventory/dependencies/
 UI/schema/ACLs are unchanged and genuine f301 proof remains compatible. Current
 head CI and normal merge remain required. [Binding](../../contracts/station-inventory/README.md#actual-develop-postmerge-f301a28).
+
+OPS-05 resume03/12 after OPS-04 closure PR99/develop9f17185: earlier new-object
+ACL blocker is superseded by accepted Owner7371471168, and Operations Coverage
+is integrated through PR100. Existing route preparation is retained; current
+Sorting/Manifest implementation and runtime remain outstanding. No historical
+PASS is relabeled as genuine Sorting acceptance.
+
+03/12 OPS-05 Nam producer-wiring follow-up to
+[Hoang request7374887844](https://github.com/phamquoainam/logistics-capstone-project/pull/102#issuecomment-7374887844):
+Orders and Pricing now compose their existing booked-routing/historical-service
+adapters in owner-local beans. Workflow injects public APIs; matching LOCAL/TEST,
+SANDBOX, Operations/Inventory and the default-off Sorting opt-in are required,
+with production/prod denied. No SQL/ACL/schema, authority, transaction or
+Quote/price/lifecycle behavior changes.33 focused Java21 tests (including24
+architecture) and5affected guard methods PASS; both new wiring cases are additive
+in mandatory H2/PG catalogs. [Contract and scoped evidence](../../contracts/station-inventory/README.md#additive-booked-routing-facts-for-ops-0506).
+This is source support for PR102, not a claim of genuine Sorting/Manifest runtime,
+CUS-05.c DONE or M2 acceptance; final combined CI/integration/consumer evidence is
+still required. Existing M0/M1 acceptance and all original cohorts remain intact.
+
+03/12 OPS-05 checkpoint26b344b / PR102: owner Sorting persistence/adapter,
+public-port Workflow, native Operations closed HTTP allowlist and scoped Sorting
+web route are implemented. Java21 focused verification on that exact committed
+source PASS10: seven closed HTTP cases; one existing Registry case extended with
+real browser Booking/Intake to two held Parcels, native SYSTEM Workforce invitation/
+finite grants and issued OPS admission through the actual owning ports; two
+populated migration regression cases. The component verifier uses real issued
+session claims but is explicitly scoped, not a substitute for Sorting HTTP/UI UAT.
+It proves initial/re-sort/history/key replay/recovery/conflict, same-key and
+distinct-key/version races, read-only/revoked denial, deferred audit rollback and
+a real eight-second write grant expiring after a decision was staged but before
+commit. Pointer/history/receipt/audit roll back, original Booking/custody/UNPAID
+snapshots remain identical, and no active allocation exists. The seven HTTP
+methods are required in both catalogs; expected totals are H2925PASS+17allowed
+and PG1572PASS+5allowed, not full-CI execution claims. Catalog guards5PASS.
+Separate disposable PG18 fresh/V58-upgrade/old checksum+ACL/role/membership/
+private relation denial/exact runtime EXECUTE proof PASS1 is retained.
+
+Original runtime remains V58/55 migrations; neither its cohort nor Nam's19443
+cohort was replayed or changed. [Coverage commit-validity producer gap7376046611](https://github.com/phamquoainam/logistics-capstone-project/pull/102#issuecomment-7376046611)
+remains open. The published [V60 Manifest contract](../../contracts/station-inventory/sorting-manifest-dependency.md#ops-06-concrete-persistence-contract--v60)
+prepares the second explicitly requested task; source is stacked on feature/ops-06.
+Genuine original Personal/Business Sorting/Draft/Seal UI/API/PG, allocation/sealed
+re-sort denial, full required CI, legal merge and postmerge remain outstanding.
+No OPS-05/OPS-06/M2 DONE. README synchronization remains pending normal integration.
+
+03/12 Operations Coverage completion-gap support:
+[request7376046611](https://github.com/phamquoainam/logistics-capstone-project/pull/102#issuecomment-7376046611)
+and [coordinated consumer7376739462](https://github.com/phamquoainam/logistics-capstone-project/pull/102#issuecomment-7376739462).
+Merchant adds public `resolve`/typed validity while keeping the eight-field legacy
+Availability and existing public/Admin reader policies. The owner adapter derives
+the exact published route/window using existing runtime-granted SQL projections
+and original physical database time/precision; no DDL/ACL/history/authority,
+transaction or business-state change. Four additive finite component cases join
+the unchanged eight Coverage cases. Native deferred Sorting/Manifest expiry
+checks and genuine late-expiry rollback belong to the coordinated consumer and
+must pass before activation/acceptance. [Contract](../../contracts/station-inventory/sorting-manifest-dependency.md#source-bound-coverage-validity-through-native-completion).
+This producer change does not establish CUS-05.c/M2 DONE or resolve the separate
+historical develop9f Network test failure (single reproduction NOT_REPRODUCED).
+
+03/12 Coverage completion cutover in PR102: original Nam2c5 is normal-integrated
+with21 wiring and dd24 preserved. Public resolve maps its actual four-field
+Validity to private Dispatch CoverageWindow; V59 facts require the closed finite
+PUBLISHED2 window and recheck clock_timestamp at native deferred completion.
+Focused Java21/PG18 PASS45, source unchanged: Coverage12/HTTP7/Architecture24/PG2.
+The real browser-produced two-held cohort receives two actual adjacent published
+windows through protected existing Network commands; a decision is staged under
+the first, its real expiry occurs before commit, all four write effects roll back,
+and the original command/key commits once under the second window then replays.
+No fake clock/metadata/private Merchant seed or original-cohort replay. Existing
+permission-expiry, audit rollback, races/history and old cargo preservation remain.
+Follow-up owner-only invalid/infinite/unknown-field window validation plus fresh/
+V58-upgrade/old-ACL schema PASS1. Current expected H2929+17/PG1576+5 are source
+expectations, not full CI receipts. V59/V60 retained originals remain unapplied;
+original Personal/Business UI/HTTPS/PG, exact required CI, normal merge/postmerge
+and final README synchronization remain pending. No task/M2 DONE.
+
+03/12 OPS-06 source preparation on feature/ops-06 stacked26b344b: added public
+StationManifest, owner-only V60 current/revision/item/Seal persistence, native
+scoped JDBC/Workflow/closed HTTP and the `/ops/manifests` web surface. No new
+runtime table privilege, membership, role or private cross-domain SQL. Two exact
+runtime EXECUTEs only; V59 Sorting completion/old ACLs remain preserved.
+Disposable fresh/V59 upgrade/role/membership/old-ACL schema proof PASS with V59
+regression; later compile/schema/Sorting HTTP PASS8. Actual component continuation
+on the same genuine browser-produced two-held-Parcel cohort PASS1 covers native
+finite IAM/issued OPS Draft/create/add/remove/version/key conflicts, re-sort after
+Draft removal, competing Draft allocation, failed deferred Seal audit rollback,
+concurrent original-key Seal/one event, immutable sealed exact set and sealed
+re-sort denial. Original seven cargo/Tracking snapshots are identical. Native
+claim verification is scoped and is not Sorting/Manifest HTTPS/browser UAT.
+Retained failed SQL diagnostics identified local-variable qualification and
+ambiguous facts; corrected in the unapplied V60 draft without any privilege change.
+Java21 HTTP/gating/Sorting regression PASS16; frontend typecheck/lint/customer build
+and seven strict parser cases PASS. Added negative/eligibility/keyset assertions
+still need their next run. Current expected catalogs H2934+17/PG1582+5 are source
+expectations, not full CI receipts. Producer Coverage validity-through-commit,
+original Personal/Business UI/API/PG, required CI, normal integration/postmerge
+and final README synchronization remain outstanding; no OPS-05/06/M2 DONE.
+
+03/12 PR103 current-window completion: after normal-integrating6ab/Nam2c, Manifest
+Facts require parent current Coverage including empty Draft; fresh selected facts
+share it while matching immutable decision fields apart from historical birth
+window metadata (OwnerACK7377598148). Combined31Java/PG PASS, followed by two
+genuine native component runs PASS: four adjacent real protected publications
+exercise independent empty Draft/Seal expiry at commit, complete seven-table
+rollback, original-key retry/replay under the next publication; the final run also
+expires a real finite Manifest-write grant after staging and verifies identical
+rollback/no receipt. Existing route/scope/version/allocation/Seal immutability and
+seven old cargo/Tracking snapshots remain preserved. No fake clock/private seed
+or original-cohort replay. Expected H2938+17/PG1586+5 are source expectations only.
+Original Personal/Business native HTTP/UI/PG, required full CI/legal merge/postmerge
+and final README synchronization still remain; no task/M2 DONE.
