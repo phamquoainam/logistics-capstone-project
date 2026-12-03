@@ -3920,6 +3920,18 @@ historical checksums/cluster roles, old Staff replay/current reads, zero new gra
 and narrow runtime/writer/PUBLIC privileges. These two new PG cases are mandatory;
 the published V57 migration remains unchanged.
 
+FIN-01.b original-cohort continuation03/12 on actual develop208: clean-source owned
+Compose V56→V57/54scripts/ACL/readiness PASS, prior53 checksums/eight volumes retained.
+Native SYSTEM invitation/SMTP/Finance activation/login, exact Personal/Business
+obligation grants, scoped list/detail/keyset/filter/reload/mobile/immutable snapshots
+and current denial/revoke PASS. SELECT-only27-table fingerprints unchanged; both
+charges59000VND/UNPAID. Two grants revoked, actor disabled, zero active sessions/refresh,
+four receipts/four audit links verified. Original Customer Personal/Business Tracking
+and UNPAID read-back also PASS, with helper failures preserved separately. No new
+Booking/intake/financial mutation, credentials or CI browser artifact publication.
+[Actual cases and independently verified terminal CI](../tasks/README.md#m1-nam-finance-genuine-20261203),
+[consumer handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/93#issuecomment-7364797814).
+
 Full fd PostgreSQL artifact15649557201, SHA256
 `037000ee707cc754ecefd4b30bf86bda54c6b064fbd9d6dd5ed52349e11ff925`,
 retains FAIL1523/1526 executed with three current-stream inventory assertions.

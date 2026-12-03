@@ -186,6 +186,15 @@ Các dòng N là điểm kiểm tra hành vi, cần triển khai test riêng the
 
 Ghi revision, URL/menu/role (không credential), Compose readiness, screenshot/recording nếu có UI, case ID + actual result, API status/request ID, PostgreSQL SELECT/result đã che PII, automated test/CI link và integrated smoke. Mặc định **chưa thực hiện**. Không thêm status register riêng.
 
+03/12 genuine integrated continuation: [Task Directory evidence](../README.md#m1-nam-finance-genuine-20261203)
+and [producer PR93 consumer receipt](https://github.com/phamquoainam/logistics-capstone-project/pull/93#issuecomment-7364797814)
+bind actual develop208/native Finance activation, exact two original obligation grants,
+Charges UI/API/current-scope/revoke and PostgreSQL preservation. Both original
+Personal/Business snapshots remain UNPAID; actor/grants/sessions were cleaned up.
+Earlier pending-producer statements above are historical and superseded by merged
+PR93/94. All5 exact208 checks and independently verified PG1528PASS/5allowedskips now close the assigned .b gate; final metadata publication remains at the single Task Directory. Parent full scope is not inferred DONE;
+this does not enable payment, full ledger, COD, credit, settlement or Production.
+
 ## 12. Common gotchas
 
 > [!TIP]
