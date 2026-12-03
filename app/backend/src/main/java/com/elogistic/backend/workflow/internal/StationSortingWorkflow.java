@@ -71,7 +71,9 @@ public final class StationSortingWorkflow {
         var booked=producer.get(projection(view),binding);
         if(booked==null||!parcelId.equals(booked.parcelId())||!held.shipmentId().equals(booked.shipmentId())
             ||booked.handlingVersion()!=parcel.handlingVersion()||!held.stationCode().equals(booked.dropOffCode()))throw fail(SORTING_UNAVAILABLE);
-        var current=coverage.availability(view::requireCurrent,booked.originCode(),booked.destinationCode(),booked.serviceCode());
+        var resolution=coverage.resolve(view::requireCurrent,booked.originCode(),booked.destinationCode(),booked.serviceCode());
+        if(resolution==null||resolution.availability()==null)throw fail(SORTING_UNAVAILABLE);
+        var current=resolution.availability();
         if(current==null||!current.available())throw fail(ROUTE_UNAVAILABLE);
         if(!site.equals(current.originSiteId())||!booked.serviceCode().equals(current.serviceCode()))throw fail(ROUTE_STALE);
         var candidate=new StationNetworkRoutes.Candidate(parcelId,held.shipmentId(),site,current.destinationSiteId(),
@@ -80,7 +82,11 @@ public final class StationSortingWorkflow {
             public void requireCurrent(Object resource){view.requireCurrent(resource);}
             public void requireHeld(UUID parcel,UUID shipment,UUID origin){if(!site.equals(origin))throw fail(ROUTE_STALE);view.requireHeld(parcel,shipment);}
         },candidate);
-        return new Resolved(held,parcel,new StationSorting.Facts(parcelId,held.shipmentId(),booked.handlingVersion(),booked.datasetVersion(),booked.dropOffCode(),route));
+        var validity=resolution.validity();
+        if(validity==null||validity.coverageId()==null||validity.coverageId().equals(new UUID(0,0))||validity.publishedVersion()!=2
+            ||validity.effectiveFrom()==null||validity.effectiveTo()!=null&&!validity.effectiveTo().isAfter(validity.effectiveFrom()))throw fail(SORTING_UNAVAILABLE);
+        var window=new StationSorting.CoverageWindow(validity.coverageId(),validity.publishedVersion(),validity.effectiveFrom(),validity.effectiveTo());
+        return new Resolved(held,parcel,new StationSorting.Facts(parcelId,held.shipmentId(),booked.handlingVersion(),booked.datasetVersion(),booked.dropOffCode(),route,window));
     }
     private Item item(OperationalStaffAdmission.Context context,StationInventory.View view,UUID site,UUID parcel) {
         Resolved source=resolve(view,site,parcel);StationSorting.State state=sorting.current(access(context,view),site,parcel);

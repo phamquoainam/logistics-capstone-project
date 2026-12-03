@@ -42,7 +42,7 @@ final class StationSortingCommandPostgresCases {
             beans.getBeanProvider(StationParcelRoutingReads.class),new JdbcOperationsCoverageReads(source,true,"TEST"),
             new JdbcStationNetworkRoutes(source,Clock.systemUTC(),true,"TEST"),new JdbcStationSorting(source,true,"TEST"));
     }
-    void exercise(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID site)throws Exception {
+    void exercise(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID site,Instant coverageEnds)throws Exception {
         var jdbc=new JdbcTemplate(source);var system=new IdentitySessions(new JdbcIdentitySessionStore(source),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         String rootName=jdbc.queryForObject("SELECT username FROM identity.user_account WHERE id=?",String.class,fixture.rootAccount());
         try(var root=system.loginIdentity(new IdentitySessionCommands.Login(rootName,password,UUID.randomUUID()))){
@@ -129,8 +129,8 @@ final class StationSortingCommandPostgresCases {
             }
             // Genuine finite grant expires after the decision was staged, immediately before commit.
             Instant from=Instant.now().truncatedTo(ChronoUnit.MICROS),until=from.plusSeconds(8);
-            var shortGrant=new WorkforceCommands.ScopeMutation(invited.targetId(),6,"GRANT_SITE",site,null,"STATION_SORT_WRITE",from,until,"Owned Sorting real late expiry");
-            administration.execute(request,invited.targetId(),c->{var plan=workforce.prepareScope(c,UUID.randomUUID(),shortGrant);return assignments.grant(grantAccess(c,plan),new WorkforceSiteAssignments.GrantInput(site,"STATION_SORT_WRITE",from,until));});
+            var shortGrant=new WorkforceCommands.ScopeMutation(invited.targetId(),version+1,"GRANT_SITE",site,null,"STATION_SORT_WRITE",from,until,"Owned Sorting real late expiry");
+            var shortAssignment=administration.execute(request,invited.targetId(),c->{var plan=workforce.prepareScope(c,UUID.randomUUID(),shortGrant);return assignments.grant(grantAccess(c,plan),new WorkforceSiteAssignments.GrantInput(site,"STATION_SORT_WRITE",from,until));});
             try(var login=sessions.loginIdentity(new IdentitySessionCommands.Login(username,password,UUID.randomUUID()))){
                 var admission=admission(source,login.access());var flow=workflow(source,admission);
                 var item=admission.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.list(c,site,null,null,25)).items().getFirst();assertTrue(item.canWrite());UUID lateKey=UUID.randomUUID();
@@ -149,6 +149,41 @@ final class StationSortingCommandPostgresCases {
                 try(var owner=fixture.database().migrationConnection();var q=owner.createStatement()){
                     q.execute("SET ROLE "+fixture.database().owner());for(String table:List.of("station_sort_decision","station_command_receipt","station_command_audit"))try(var rows=q.executeQuery("SELECT count(*) FROM dispatch."+table)){assertTrue(rows.next());assertEquals(3,rows.getInt(1));}
                 }
+            }
+            var revokeShort=new WorkforceCommands.ScopeMutation(invited.targetId(),1,"REVOKE_SITE",null,shortAssignment.id(),null,null,null,"Owned completed finite-grant cleanup");
+            administration.execute(request,invited.targetId(),c->{var plan=workforce.prepareScope(c,UUID.randomUUID(),revokeShort);return assignments.revoke(grantAccess(c,plan),1);});
+            Instant nextFrom=Instant.now().truncatedTo(ChronoUnit.MICROS),nextUntil=nextFrom.plusSeconds(3600);
+            var continuing=new WorkforceCommands.ScopeMutation(invited.targetId(),version+3,"GRANT_SITE",site,null,"STATION_SORT_WRITE",nextFrom,nextUntil,"Owned Sorting Coverage expiry verification");
+            administration.execute(request,invited.targetId(),c->{var plan=workforce.prepareScope(c,UUID.randomUUID(),continuing);return assignments.grant(grantAccess(c,plan),new WorkforceSiteAssignments.GrantInput(site,"STATION_SORT_WRITE",nextFrom,nextUntil));});
+            // Wait outside the business transaction, then cross a real published Coverage boundary.
+            long windowDeadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(90);
+            while(Instant.now().isBefore(coverageEnds.minusSeconds(5))){assertTrue(System.nanoTime()<windowDeadline,"SORTING_COVERAGE_WINDOW_DEADLINE");Thread.sleep(25);}
+            assertTrue(Instant.now().isBefore(coverageEnds.minusSeconds(2)),"The initial finite Coverage must still be active before staging");
+            try(var login=sessions.loginIdentity(new IdentitySessionCommands.Login(username,password,UUID.randomUUID()))){
+                var admission=admission(source,login.access());var flow=workflow(source,admission);
+                var item=admission.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.list(c,site,null,null,25)).items().getFirst();UUID lateKey=UUID.randomUUID();
+                var original=command(item,item.currentDecision().version(),"Owned real Coverage expiry rollback");var staged=new java.util.concurrent.atomic.AtomicBoolean();
+                RuntimeException denied=assertThrows(RuntimeException.class,()->admission.execute("scoped-issued-ops",UUID.randomUUID(),c->{
+                    var result=flow.confirm(c,site,lateKey,original);staged.set(true);assertTrue(result.decision().decidedAt().isBefore(coverageEnds));
+                    var live=new JdbcStationInventory(source,Clock.systemUTC(),true,"TEST").read(new StationInventory.Access(){
+                        public UUID accountId(){admission.requireCurrent(c);return c.actor().accountId();}public void requireCurrent(Object resource){admission.requireCurrent(c,resource);}
+                    },site,view->new JdbcOperationsCoverageReads(source,true,"TEST").resolve(view::requireCurrent,item.proposedRoute().originAreaCode(),item.proposedRoute().destinationAreaCode(),item.proposedRoute().serviceCode()));
+                    assertEquals(coverageEnds,live.validity().effectiveTo(),"The staged command uses the real first published window");
+                    org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization(){
+                        @Override public int getOrder(){return Integer.MIN_VALUE;}
+                        @Override public void beforeCommit(boolean readOnly){long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);while(Instant.now().isBefore(coverageEnds.plusMillis(500))){assertTrue(System.nanoTime()<deadline,"SORTING_REAL_COVERAGE_EXPIRY_DEADLINE");try{Thread.sleep(20);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new AssertionError(interrupted);}}}
+                    });return result;
+                }));assertTrue(staged.get());boolean classified=false;
+                for(Throwable cause=denied;cause!=null;cause=cause.getCause())if(cause instanceof java.sql.SQLException sql&&sql.getMessage().lines().findFirst().orElse("").equals("ERROR: ROUTE_STALE"))classified=true;
+                assertTrue(classified,"Deferred native completion must reject the expired producer Coverage window");
+                assertEquals(item.currentDecision().version(),admission.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.detail(c,site,item.parcelId())).currentDecision().version());
+                assertEquals(RESOURCE_NOT_FOUND,assertThrows(StationSorting.Failure.class,()->admission.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.recover(c,site,lateKey))).code());
+                try(var owner=fixture.database().migrationConnection();var q=owner.createStatement()){
+                    q.execute("SET ROLE "+fixture.database().owner());for(String table:List.of("station_sort_decision","station_command_receipt","station_command_audit"))try(var rows=q.executeQuery("SELECT count(*) FROM dispatch."+table)){assertTrue(rows.next());assertEquals(3,rows.getInt(1));}
+                }
+                var recovered=admission.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.confirm(c,site,lateKey,original));
+                assertFalse(recovered.receipt().replayed());assertEquals(item.currentDecision().version()+1,recovered.decision().version());
+                assertTrue(admission.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.confirm(c,site,lateKey,original)).receipt().replayed());
             }
         }
     }

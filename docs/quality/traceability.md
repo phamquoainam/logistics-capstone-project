@@ -4140,3 +4140,20 @@ checks and genuine late-expiry rollback belong to the coordinated consumer and
 must pass before activation/acceptance. [Contract](../../contracts/station-inventory/sorting-manifest-dependency.md#source-bound-coverage-validity-through-native-completion).
 This producer change does not establish CUS-05.c/M2 DONE or resolve the separate
 historical develop9f Network test failure (single reproduction NOT_REPRODUCED).
+
+03/12 Coverage completion cutover in PR102: original Nam2c5 is normal-integrated
+with21 wiring and dd24 preserved. Public resolve maps its actual four-field
+Validity to private Dispatch CoverageWindow; V59 facts require the closed finite
+PUBLISHED2 window and recheck clock_timestamp at native deferred completion.
+Focused Java21/PG18 PASS45, source unchanged: Coverage12/HTTP7/Architecture24/PG2.
+The real browser-produced two-held cohort receives two actual adjacent published
+windows through protected existing Network commands; a decision is staged under
+the first, its real expiry occurs before commit, all four write effects roll back,
+and the original command/key commits once under the second window then replays.
+No fake clock/metadata/private Merchant seed or original-cohort replay. Existing
+permission-expiry, audit rollback, races/history and old cargo preservation remain.
+Follow-up owner-only invalid/infinite/unknown-field window validation plus fresh/
+V58-upgrade/old-ACL schema PASS1. Current expected H2929+17/PG1576+5 are source
+expectations, not full CI receipts. V59/V60 retained originals remain unapplied;
+original Personal/Business UI/HTTPS/PG, exact required CI, normal merge/postmerge
+and final README synchronization remain pending. No task/M2 DONE.

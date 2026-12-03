@@ -299,7 +299,12 @@ Exact new runtime EXECUTE allowlist, both SECURITY DEFINER with search_path
   reference (destinationSiteId/destinationSiteVersion/originSiteVersion/linkId/
   linkVersion), expectedDecisionVersion and reason (required for re-sort).
   Facts contain only parcelId/shipmentId/handlingVersion/bookingDatasetVersion/
-  dropOffCode and the current typed Network Route. They are internal owner-port
+  dropOffCode, the current typed Network Route and server-resolved `coverage`:
+  coverageId/publishedVersion/effectiveFrom/nullable effectiveTo. The last four
+  fields map the owning public `OperationsCoverageReads.resolve` Validity exactly;
+  the private native guard verifies the closed PUBLISHED2 half-open window against
+  clock_timestamp both before writing and at deferred completion. No fallback to
+  availability-only or invented infinite bounds. They are internal owner-port
   values resolved through live issued Inventory -> Orders -> Operations Coverage
   -> Network; HTTP never accepts these facts or caller actor/session/state.
 
@@ -333,6 +338,20 @@ initial/re-sort history, original-key conflict/recovery, allocation denial,
 concurrency and forced late audit/authority/route rollback; real original
 Personal/Business UI/HTTPS/PG, required CI, legal merge and postmerge. These are
 planned criteria, not test receipts. Sorting defaults disabled; no grants seed.
+
+Coverage correction03/12: original Nam producer2c5c1f9 is normal-integrated with
+21 owner wiring and dd24's guard correction preserved. V59/V60 remain unreleased
+drafts on retained targets (still V58); only released disposable tests/CI have
+applied the drafts. Updating their closed internal facts before original-target
+activation uses no repair/reset or edit to retained applied history. Native
+late-expiry verification publishes real adjacent Coverage windows through the
+existing protected administration path, stages under the first window, crosses
+its expiry at commit, asserts full rollback, then retries the original command
+under the next window. Actual focused Java21/PG18 proof PASS45 (12Coverage,7HTTP,24Architecture,
+2PG including the genuine staged-window-expiry/rollback/original-key retry case),
+source unchanged. Follow-up owner-only finite/closed metadata validation and
+fresh/V58-upgrade/old-ACL proof PASS1. These scoped receipts do not establish
+original-cohort native Sorting/Manifest UI/HTTPS acceptance or a deployment.
 
 ## OPS-06 concrete persistence contract — V60
 
