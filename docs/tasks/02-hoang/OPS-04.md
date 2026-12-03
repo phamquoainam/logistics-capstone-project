@@ -138,6 +138,16 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 
 **Existing source / remaining gap:** Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance.
 
+Focused assessment03/12 trên actual develop `97ebb3fd8e4fb276f6cb175681957deafb57ab50`
+(Dispatch/Orders custody source unchanged from380/fcc):
+M1 đã có genuine initial Station custody, nhưng chưa có Inventory list/detail UI/API
+hoặc generic current-holder projection. `OperationalStationIntake.ownHistory` chỉ
+trả initial receipt của chính actor; không tự mở thành quyền xem kiện của mọi Staff.
+[Inventory-first v1](../../../contracts/station-inventory/README.md) là **PROPOSED**:
+explicit `STATION_INVENTORY_READ` + SITE_READ tại exact Station, minimal closed DTO,
+Orders public references, read-only current custody/search/paging. Chưa có approval,
+grant, migration hoặc Inventory runtime PASS; không suy DONE từ intake evidence.
+
 
 ## 8. Implementation plan & Docker Compose
 
