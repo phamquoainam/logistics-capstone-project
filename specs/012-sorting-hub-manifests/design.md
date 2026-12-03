@@ -12,6 +12,13 @@ session revocation, receipt/audit and database ownership remain unchanged.
 No Hub/bag/variance/Transfer permission is introduced; runtime acceptance is still
 outstanding and the rest of this full-spec candidate is not promoted.
 
+The later [Owner-approved function ACL exception](../../contracts/station-inventory/sorting-manifest-dependency.md#bounded-dispatch-function-acl-amendment-03122026)
+allows exact runtime EXECUTE on narrow Dispatch Sorting/Manifest functions only,
+under an existing NOLOGIN owner. It adds no private table SELECT/DML, role/login
+or membership. Hoang publishes exact function/DDL/ACL contracts before activation.
+Nam's additive Operations Coverage port reuses the existing public coverage
+function inside the genuine OPS transaction without changing public/Admin reads.
+
 ## Construction
 
 BE: Scan provenance/bag relation/manifest version/variance approval.
