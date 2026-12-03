@@ -3929,3 +3929,15 @@ correction keeps every old expected version/table/owner and all checksum,
 unchanged-row and replay checks. GREEN3/3/sourceUnchanged on fresh owned PG18;
 both temporary fixture cleanups PASS. No migration, product source or required
 gate is changed; corrected-head full CI remains pending.
+
+FIN-01.b original-cohort continuation03/12 on actual develop208: clean-source owned
+Compose V56→V57/54scripts/ACL/readiness PASS, prior53 checksums/eight volumes retained.
+Native SYSTEM invitation/SMTP/Finance activation/login, exact Personal/Business
+obligation grants, scoped list/detail/keyset/filter/reload/mobile/immutable snapshots
+and current denial/revoke PASS. SELECT-only27-table fingerprints unchanged; both
+charges59000VND/UNPAID. Two grants revoked, actor disabled, zero active sessions/refresh,
+four receipts/four audit links verified. Original Customer Personal/Business Tracking
+and UNPAID read-back also PASS, with helper failures preserved separately. No new
+Booking/intake/financial mutation, credentials or CI browser artifact publication.
+[Actual cases and remaining current CI](../tasks/README.md#m1-nam-finance-genuine-20261203),
+[consumer handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/93#issuecomment-7364797814).
