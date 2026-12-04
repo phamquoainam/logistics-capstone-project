@@ -110,8 +110,17 @@ class DestinationDeliveryFactsTests {
     @Test void sourceChangedBeforeCommitCannotValidateTheOldRead()throws Exception{
         var c=resource();var first=page(true);var raw=new AtomicReference<>(raw(first));owner(c,raw::get);
         port().detail(access,site,parcel,DestinationDeliveryFacts.View::page);
+        // A genuine issuer closes public Access before its transaction commits.
+        // The private native query still proves current session/scope/source;
+        // reusing that expired callback would reject every successful read.
+        doThrow(new DestinationDeliveryFacts.Failure(SESSION_INVALID)).when(access).requireCurrent(any());
+        var commit=TransactionSynchronizationManager.getSynchronizations().getLast();
+        assertDoesNotThrow(()->commit.beforeCommit(false));
+        rejects(AUTHORITY_REQUIRED,()->commit.beforeCommit(true));
         raw.set(raw(first).replace("\"version\":1","\"version\":2"));
-        rejects(AUTHORITY_REQUIRED,()->TransactionSynchronizationManager.getSynchronizations().getLast().beforeCommit(false));
+        rejects(AUTHORITY_REQUIRED,()->commit.beforeCommit(false));
+        owner(c,()->{throw new DestinationDeliveryFacts.Failure(SESSION_INVALID);});
+        rejects(SESSION_INVALID,()->commit.beforeCommit(false));
     }
     @Test void connectionHolderCannotBeReplacedInsideProjection()throws Exception{
         var c=resource();var page=page(true);owner(c,()->raw(page));

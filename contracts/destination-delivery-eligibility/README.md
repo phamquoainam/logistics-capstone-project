@@ -33,7 +33,7 @@ blocker list retains every applicable blocking reason. Explicit N/A is accepted
 only from the complete owning source under the current applicable policy; the
 consumer does not infer N/A from dormant M5 features or missing records.
 
-The initial10b component has no registered restriction provider, physical query,
+The initial10b component had no registered restriction provider, physical query,
 HTTP endpoint, permission provisioning, migration or runtime activation. In
 particular it does not supply an always-CLEAR fallback, initialize historical
 Booking restrictions, infer final Receiving from ARRIVE, or treat all historical
@@ -83,8 +83,11 @@ Report-guard evidence: full165 tests completed; one aggregate-counter test had
 two stale expected-total assertions (H2/Postgres) after the17-case addition.
 Only those totals were corrected by+17, preserving every inherited/new case and
 skip policy. All3 affected catalog/counter checks then PASS; the164 other full-run
-tests passed unchanged. Source-catalog expectations are H21082+17allowed and
-PG1742+5allowed, not results of a new full Backend CI/runtime run.
+tests passed unchanged. Those initial source-catalog expectations were
+H21082+17allowed and PG1742+5allowed, not new full Backend CI/runtime results.
+After normal integration of Nam PR120 and the V70 cases, the combined catalog is
+H21103+17allowed and PG1766+5allowed, with546 Identity cases and67 migration
+resources. These remain source expectations until qualified required CI.
 
 ## V70 physical read — implementation checkpoint
 
@@ -133,5 +136,42 @@ The first53 Java/architecture cases had3 Mockito restub fixture failures, sharin
 the same assertion-running-during-restub cause. The helper was corrected without
 changing SQL assertions; all10 affected native boundary cases then PASS/0skip/
 source unchanged. The43 other cases passed in the first run. Native PostgreSQL
-fresh/upgrade/ACL/history verification is pending at this checkpoint.
+fresh/upgrade/ACL/history verification then PASS1/0skip/source unchanged
+(`transfer-focused-26a3c552aed34835916cd9680fcdcbc1`), with selected five-stage
+lifecycle/credential/resource-absence audit PASS. It preserves old data, roles,
+memberships, function OIDs/owners/ACL, schema ACL and migration checksums, while
+proving exactly one new Runtime EXECUTE and no new table.
 HTTP/final eligibility/UI/full producer acceptance remain unfinished.
+
+## Integrated Orders source and callback lifetime
+
+Nam PR120 producer `eb41867b8d4e6fd7844f4efd53d1fc913506c03d` is normally
+integrated at local merge7a8ea31; its V69 bytes are unchanged
+(SHA256 `850bbd8c5a8cf1dc360e8ea493bf8e223b3c21e3664759a47530a378d70fded4`).
+V70 SHA256 is `5e056ee2a4ea104ca047b3520cea39cf14e7d683cc0264b3532c346c8c389b7e`.
+No69/70 named-target activation is implied by source integration.
+
+The physical View composes the real V69 restriction provider on the same native
+current-held transaction. Historical pre69 Bookings must remain SOURCE_INCOMPLETE;
+neither Receiving nor a read can initialize a restriction source or imply CLEAR.
+The callback is synchronous and expires before the issuer transaction commits.
+Public Access is rechecked throughout that callback; beforeCommit instead checks
+the same thread, writable READ_COMMITTED resource and the captured native actor
+through the approved owner function, including current session/grants and exact
+source equality. Identity independently revalidates its retained private admission
+state. No expired public callback or synthetic admission is reused for commit.
+
+The first combined64-case run retained63PASS/one error at the expired Access
+beforeCommit boundary (`transfer-focused-fc840d210bcb4113a3dd1c56f886cbf0`). The
+correction follows the existing Receiving transaction pattern and retains source
+change, authority-loss, read-only and callback-expiry negatives. The affected
+native two-leg verification then PASS11/11/0skip/source unchanged
+(`transfer-focused-6cd1034a14d94b0894f46fc5b40b436a`):10 boundary cases plus the
+existing genuine two-leg cohort with actual V69 historical consumer. The selected
+five-stage lifecycle, container/volume/reaper absence and credential audit also
+PASS. Actual final Station custody5/two completed legs/receipts, retired Hub
+holdings, paging/detail/foreign denial, finite scope expiry and old physical
+history preservation are checked. The other53 cases in the combined run passed
+unchanged; this is evidence across two runs, not a claim of one64-case GREEN run.
+Driver scan/checklist inputs remain explicit native-component fixtures; no real
+Mobile, named-target activation or full producer claim follows from these proofs.

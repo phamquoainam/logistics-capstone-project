@@ -5116,3 +5116,29 @@ explicit LOCAL/TEST SANDBOX approved policy. No19443 mutation, actor/grant/lease
 old-table ACL or Production activation. Required CI/legal merge, genuine native
 consumer, Personal/Business Browser/HTTPS/PG and postmerge still required. Existing
 PR111 handoff is updated on publication; SOURCE_READY is not PRODUCER_READY.
+
+OPS09.a owning physical source continuation (Hoàng PR119): accepted V1 read
+authority binds `DestinationDeliveryFacts` to the single native
+`dispatch.destination_delivery_read(UUID,UUID,BIGINT,TEXT,UUID,TEXT,JSONB)` in
+V70. Closed LIST/DETAIL proves current exact-site Operations grants, current
+SITE custody and consecutive actual outbound/Receiving/arrival/receipt chain;
+initial intake/Hub facts remain distinct from final eligibility. Applicable
+OPEN cases use exact persisted affected Parcel IDs, not all historical cases.
+No Dispatch table, role/member, private Runtime DML, assignment, custody or POD
+fact is added by this read. Frozen V1–V68 and Nam V69 bytes remain unchanged.
+
+Nam PR120/eb41867 is normally integrated in7a8ea31; the physical View composes
+its actual restriction provider under issued current-held proof. Historical
+pre69 Bookings remain SOURCE_INCOMPLETE, never backfilled/CLEAR. The native
+schema/ACL/history case PASS1/0skip with selected five-stage/cleanup/credential
+audit (`transfer-focused-26a3c552aed34835916cd9680fcdcbc1`). Initial combined
+64 cases had63PASS/one expired-public-Access error beforeCommit; correction
+uses the existing private native admission/source recheck pattern and keeps
+the negative assertions. Affected verification then PASS11/11/0skip/source
+unchanged (`transfer-focused-6cd1034a14d94b0894f46fc5b40b436a`), including10
+boundary cases and actual two-leg/current-held V69 historical consumer; selected
+five-stage/cleanup/credential audit PASS. The other53 combined-run cases passed
+unchanged; these are two runs, not a single64-case GREEN run. Required CI remains
+pending in PR119. Final eligibility HTTP/UI, Triết assignment/terminal source,
+Native privacy/race/transport and Delivery/POD, named same-target integration,
+legal merge/postmerge and full M3/M4 acceptance are still required.

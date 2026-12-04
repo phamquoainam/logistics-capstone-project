@@ -106,10 +106,20 @@ public final class JdbcDestinationDeliveryFacts implements DestinationDeliveryFa
         if(!id(site)||exact!=null&&!id(exact)||after!=null&&!id(after)||limit<1||limit>50||projection==null||detail&&exact==null)throw fail(VALIDATION_FAILED);
         String mode=detail?"DETAIL":"LIST";Object input=detail?new Detail(exact):new Query(exact,after,limit);
         String raw=read(access,actor,resource,site,mode,input);Page page=parse(raw);validate(page,site,exact,after,limit,detail);
+        var thread=Thread.currentThread();
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){
-            @Override public void beforeCommit(boolean readOnly){if(!Objects.equals(raw,read(access,actor,resource,site,mode,input)))throw fail(AUTHORITY_REQUIRED);}
+            @Override public void beforeCommit(boolean readOnly){
+                if(readOnly||Thread.currentThread()!=thread)throw fail(AUTHORITY_REQUIRED);
+                same(resource);
+                // The issued public Access ends with its admission callback.
+                // Revalidate captured native identity/scope and physical facts
+                // through the approved owner function, within the same transaction.
+                // Identity separately rechecks its retained private admission state.
+                if(!Objects.equals(raw,owner(actor,site,mode,input)))throw fail(AUTHORITY_REQUIRED);
+                same(resource);
+            }
         });
-        var thread=Thread.currentThread();boolean[] live={true};
+        boolean[] live={true};
         var view=new View(){
             public void requireCurrent(Object actual){
                 if(!live[0]||Thread.currentThread()!=thread||actual!=resource.holder())throw fail(AUTHORITY_REQUIRED);
