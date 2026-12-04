@@ -3,21 +3,25 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/courierAuthSession';
 import { ProfileScreen } from '../auth/ProfileScreen';
+import { CourierLinehaulHandoverScreen } from '../handover/CourierLinehaulHandoverScreen';
+import type { CourierLinehaulHandoverService } from '../handover/courierLinehaulHandoverService';
 import type { CourierScanEvidenceService } from '../scanning/courierScanEvidenceService';
 import { ScannerEvidenceScreen } from '../scanning/ScannerEvidenceScreen';
 import { HomeScreen } from '../tasks/HomeScreen';
 
-type CourierTab = 'HOME' | 'SCAN' | 'PROFILE';
+type CourierTab = 'HOME' | 'SCAN' | 'HANDOVER' | 'PROFILE';
 
 interface CourierShellProps {
   sessionManager: CourierAuthSessionManager;
   snapshot: CourierAuthSnapshot;
+  linehaulHandoverService: CourierLinehaulHandoverService;
   scanEvidenceService?: CourierScanEvidenceService;
 }
 
 export function CourierShell({
   sessionManager,
   snapshot,
+  linehaulHandoverService,
   scanEvidenceService,
 }: CourierShellProps) {
   const [activeTab, setActiveTab] = useState<CourierTab>('HOME');
@@ -30,7 +34,9 @@ export function CourierShell({
             ? 'Trang chủ Courier'
             : activeTab === 'SCAN'
               ? 'Quét mã & Bằng chứng'
-              : 'Tài khoản'}
+              : activeTab === 'HANDOVER'
+                ? 'Bàn giao đường dài'
+                : 'Tài khoản'}
         </Text>
       </View>
 
@@ -46,6 +52,19 @@ export function CourierShell({
             actorId={snapshot.accountId ?? 'courier-unknown'}
             service={scanEvidenceService}
           />
+        ) : activeTab === 'HANDOVER' ? (
+          snapshot.accountId ? (
+            <CourierLinehaulHandoverScreen
+              accountId={snapshot.accountId}
+              service={linehaulHandoverService}
+            />
+          ) : (
+            <View style={styles.missingAccount}>
+              <Text style={styles.missingAccountText}>
+                Không có định danh phiên Courier để đọc chuyển giao.
+              </Text>
+            </View>
+          )
         ) : (
           <ProfileScreen
             sessionManager={sessionManager}
@@ -85,6 +104,22 @@ export function CourierShell({
             ]}
           >
             Quét mã
+          </Text>
+        </Pressable>
+        <Pressable
+          testID="tab-handover"
+          style={[styles.tabItem, activeTab === 'HANDOVER' && styles.tabItemActive]}
+          onPress={() => setActiveTab('HANDOVER')}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'HANDOVER' }}
+        >
+          <Text
+            style={[
+              styles.tabLabel,
+              activeTab === 'HANDOVER' && styles.tabLabelActive,
+            ]}
+          >
+            Bàn giao
           </Text>
         </Pressable>
         <Pressable
@@ -149,5 +184,14 @@ const styles = StyleSheet.create({
   },
   tabLabelActive: {
     color: '#0f52ba',
+  },
+  missingAccount: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: 20,
+  },
+  missingAccountText: {
+    color: '#8a1c17',
+    textAlign: 'center',
   },
 });

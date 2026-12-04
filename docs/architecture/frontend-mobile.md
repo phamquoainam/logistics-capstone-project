@@ -13,6 +13,13 @@
 - Credentials lưu kho bảo mật thiết bị, không vào SQLite queue/log; dữ liệu POD cục bộ có retention và chính sách bảo vệ.
 - Provider bản đồ hiển thị ≠ routing matrix; license, coverage VN và API quota cần xác nhận qua `open-questions.md`.
 
+## Native verification và TLS
+
+- Native Courier build được kiểm tra bởi [mobile-native-verification.yml](../../.github/workflows/mobile-native-verification.yml): lint, typecheck, Jest và Android export.
+- Android không cho phép cleartext traffic; iOS chỉ cho phép local networking, không cho phép arbitrary HTTP loads.
+- `EXPO_PUBLIC_API_BASE_URL` phải dùng HTTPS với certificate/device trust đã xác nhận. Localhost trên thiết bị chỉ hợp lệ trong môi trường thử nghiệm và certificate phải được trust trên thiết bị.
+- Native workflow này không chứng minh Delivery/POD: task, assignment, attempt, evidence và `DELIVERED` chưa có producer/authority/runtime được chấp thuận.
+
 ## UI accessibility / vận hành
 - Trạng thái nghiệp vụ có text nhãn rõ, không chỉ dùng màu.
 - Bảng dữ liệu có loading, empty, retry, pagination, ownership-aware actions.
