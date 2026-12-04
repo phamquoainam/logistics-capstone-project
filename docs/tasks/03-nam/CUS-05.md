@@ -259,3 +259,12 @@ including clock skew; partial handover is not whole-Shipment transit/Delivery.
 No bean/HTTP/UI/worker activation is present in this component preparation.
 The current [Spec009 composition contract](../../../specs/009-tracking-event-core-public-lookup/design.md#indexed-retained-source-composition--04122026)
 records exact scope. Actual status/evidence remains only in Task Directory.
+
+
+**OPS08 owning support:** `StationParcelReads.ExpectedTransferAccess` /
+`expectedTransferLabels` use a distinct genuine current expected-Trip proof;
+three immutable fields, exact bounded membership/order and whole-read denial,
+never historical intake as current destination possession. No active caller or
+new privilege. Tracking `personalAfter`/`businessAfter` use retained event UUIDs
+only after current owning read, leaving source positions internal. Producer,
+HTTP/UI, current recipient and genuine runtime/CI/integration remain mandatory.

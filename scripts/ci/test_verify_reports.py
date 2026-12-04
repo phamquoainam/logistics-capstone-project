@@ -285,8 +285,8 @@ class ReportGuardTests(unittest.TestCase):
             self.assertEqual(len(methods), len(set(methods)), name)
         # Preserve all Nam Public/Notice/labels and Hoang planning cases;
         # add fourteen handover/source/configuration cases and three recorded-label cases.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1001, 17),
-                                      ('postgres', 1654, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1004, 17),
+                                      ('postgres', 1657, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2185,7 +2185,7 @@ class StationParcelProjectionInventoryTests(unittest.TestCase):
         path = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java' / (name.replace('.', '/') + '.java')
         source = path.read_text(encoding='utf-8')
         methods = re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)
-        self.assertEqual(13, len(methods)); self.assertNotIn('@Disabled', source)
+        self.assertEqual(15, len(methods)); self.assertNotIn('@Disabled', source)
         self.assertEqual(methods, reports.REQUIRED[name])
         for mode in ('h2', 'postgres'):
             self.assertEqual(methods, reports.expected_suites(mode)[name])

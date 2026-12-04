@@ -394,6 +394,34 @@ or runtime activation. Qualified producer CI/merge/current source, genuine nativ
 workflow, receiving/delivery and full CUS-05.d acceptance remain mandatory. Unit
 source/admission callbacks are fixtures and never prove genuine authority.
 
+External pagination preparation uses `personalAfter` / `businessAfter` with the
+last already-disclosed retained event UUID. The source position remains internal;
+no new cursor key/issuer is created. Current owning Shipment read precedes the
+single indexed event lookup. Unknown and foreign event references produce the same
+invalid-cursor result; they never authorize another Shipment. Revalidate current
+scope and the actual physical transaction after lookup and page projection.
+
+### OPS-08 expected Trip labels — Owner approved 04/12/2026
+
+Nam explicitly accepted `M3-OPS08-LOCAL-20261204` (PR111comment7402008502) for both
+named LOCAL/TEST5743 and19443. Exact producer business/DDL/permissions/lifecycle-v2
+remain in the existing linehaul proposal/contract, with the shared43scope45minute
+cap, at most3genuine path sites, existing actors/current Networkwriter only and
+mandatory cleanup. This approval adds no Finance/Delivery/POD/OPS09/Production
+authority and does not activate a target or qualify runtime readiness.
+
+Owning `StationParcelReads.ExpectedTransferAccess` and
+`expectedTransferLabels(access,bindings)` supply at most100 exact booked labels
+in input order. They require a genuinely issued Dispatch same-physical-
+READ_COMMITTED current expected-Trip/assignment/lifecycle/Seal/exact-set/causal-
+holder view, bound to current native destination SITE_READ/RECEIVING_READ or the
+assigned Courier/both endpoint read grants. Only Parcel ID, Shipment ID and the
+unchanged canonical barcode are returned. This is distinct from present Site
+possession, committed origin detail and OWN original-key receipt; none is cast or
+silently broadened to another purpose. No arbitrary resolve, foreign receipt,
+PII/PDF, DB privilege/migration, issuer or runtime caller is added. Genuine
+receiving and live issued proof remain required before consumer activation.
+
 ## DES-AB-TRACKING-PRIVACY
 
 Trace REQ-AB-TRACKING-PRIVACY. Public limited lookup; private detail/timeline; BE/application: Shipment status != tracking event != delivery attempt != custody event != financial event; current owners get permitted detail, public code alone redacts identities/full contact/address/COD. Data DML giữ domain owner theo từng BC và cross-module contract, không duplicate master/projection authority. Contract result/errors/paging/version/key/permission reviewed before implement; wire/DB names not invented. Tests assert Direct code/UUID enumeration, token misuse, delayed/reordered duplicate events and revoked scope tests; trace sources; no event retroactively fakes POD; current guard và failure/replay/recovery, no mock-only success.

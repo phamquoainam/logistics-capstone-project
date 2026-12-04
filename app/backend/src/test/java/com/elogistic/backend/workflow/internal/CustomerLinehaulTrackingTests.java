@@ -22,10 +22,10 @@ class CustomerLinehaulTrackingTests {
     private ShippingDrafts.Access personal; private BusinessPreparations.Access business;
 
     private final class Feed implements LinehaulOccurrences {
-        Page page; int calls; Runnable onRead=()->{};
+        Page page; int calls; int finds; Long expectedAfter; Optional<Occurrence> cursor; Runnable onRead=()->{};
         public Page read(long after,int limit){throw new AssertionError("NO_GLOBAL_SCAN");}
-        public Optional<Occurrence> find(UUID id){throw new AssertionError("NO_N_PLUS_ONE_LOOKUP");}
-        public Page forShipment(UUID id,long after,int limit){assertEquals(shipment,id);calls++;onRead.run();return page;}
+        public Optional<Occurrence> find(UUID id){if(cursor==null)throw new AssertionError("NO_N_PLUS_ONE_LOOKUP");finds++;onRead.run();return cursor;}
+        public Page forShipment(UUID id,long after,int limit){assertEquals(shipment,id);if(expectedAfter!=null)assertEquals(expectedAfter,after);calls++;onRead.run();return page;}
     }
     @BeforeEach void setup(){
         source=new JdbcDataSource();source.setURL("jdbc:h2:mem:"+UUID.randomUUID());
@@ -90,5 +90,19 @@ class CustomerLinehaulTrackingTests {
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         tx.execute(s->{Object bound=TransactionSynchronizationManager.unbindResource(source);TransactionSynchronizationManager.bindResource(source,new Object());
             try{assertThrows(CustomerLinehaulTracking.Unavailable.class,this::read);}finally{TransactionSynchronizationManager.unbindResource(source);TransactionSynchronizationManager.bindResource(source,bound);}return null;});
+    }
+    @Test void eventCursorReusesRetainedIdentityWithoutPositionDisclosureOrForeignScopeLookup(){
+        var first=feed.page.items().getFirst();var second=feed.page.items().getLast();
+        feed.cursor=Optional.of(first);feed.expectedAfter=first.position();feed.page=new LinehaulOccurrences.Page(List.of(second),null);
+        var result=tx.execute(s->tracking.personalAfter(personal,shipment,first.id(),20));assertEquals(List.of(second.id()),result.events().stream().map(CustomerLinehaulTracking.Milestone::id).toList());assertEquals(1,feed.finds);
+        assertEquals(result,tx.execute(s->tracking.businessAfter(business,shipment,first.id(),20)));
+        feed.cursor=Optional.empty();assertThrows(CustomerLinehaulTracking.InvalidCursor.class,()->tx.execute(s->tracking.personalAfter(personal,shipment,first.id(),20)));
+        feed.cursor=Optional.of(new LinehaulOccurrences.Occurrence(first.id(),10,UUID.randomUUID(),List.of(p1),first.type(),first.occurredAt(),first.siteCode(),first.tripId(),first.movementId()));
+        assertThrows(CustomerLinehaulTracking.InvalidCursor.class,()->tx.execute(s->tracking.personalAfter(personal,shipment,first.id(),20)));
+        int before=feed.finds;doThrow(new SecurityException("FOREIGN_OWNER")).when(handling).self(personal,shipment);
+        assertThrows(SecurityException.class,()->tx.execute(s->tracking.personalAfter(personal,shipment,first.id(),20)));assertEquals(before,feed.finds);
+        reset(handling);when(handling.self(personal,shipment)).thenAnswer(i->{personal.requireCurrent();return base();});
+        feed.cursor=Optional.of(first);feed.onRead=()->current=false;
+        assertThrows(SecurityException.class,()->tx.execute(s->tracking.personalAfter(personal,shipment,first.id(),20)));
     }
 }

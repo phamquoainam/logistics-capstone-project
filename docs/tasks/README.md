@@ -1750,3 +1750,27 @@ leak, worker/endpoint/DB authority or runtime activation. Exact4mandatory cases
 are included in the source catalog; full source expectations H2 1001+17/PG1654+5
 are not new-head CI results. Native/source/recipient and complete d/e/f UI/E2E,
 required CI/normal integration/postmerge still remain.
+
+04/12 approved OPS08 continuation: Owner Nam accepted the exact current proposal
+on5743+19443, including partialReceiving/OPENdiscrepancy/five private tables/four
+closedEXECs/lifecycleV2; max43scopes is shared, not multiplied bytarget/actor/window,
+existing actors/currentNetworkwriter only, no automatic renewal, no newaccount or
+Finance/Delivery/POD/OPS09/Production authority. No activation is implied.
+Owning expectedTransferLabels now separates expected incoming Trip membership
+from current-held/origin-detail/OWNreceipt authority;15label cases retain all old
+assertions plus2new RED→GREEN cases. CustomerLinehaulTracking5cases also verify
+last-disclosed-event cursor lookup only after current owned Shipment proof, with
+no global position disclosure/newkey or foreign-scope lookup.57focused Java cases
+PASS. Source catalogs H2 1004+17/PG1657+5 are expectations, not fullCI results.
+Published component source requires genuine issued producer proof, requiredCI,
+legal integration/postmerge and complete private/Public UI/recipient/native E2E.
+
+Native readiness on Nam host: exact published Trietf7cbe67 source, exact lock and
+owning API-client build, typecheck/lint/managedprebuild/debugAPK PASS (304tasks).
+Distinct owned Android37AVD shows genuine ArgoPost Courier Login UI after native
+723module bundle; APK SHA25600e1cec66853dbcbfd719d4ae8b4c48e2cd265474fc8581fe62e6d2f157e47eb.
+No credentials, backend trust bypass, actor/grant or physical command executed.
+Android HTTPS trust/native authentication and newer genuine CUR06 physical source
+remain unverified. SourceLinehaul5unitsPASS; combinedApp2FAIL(first5000ms mount/
+remount timeout, nextseesLogin); latterPASSalone. Failures retained/handedtoTriet,
+no flaky/runtime-defect inference or assertion/timeout weakening.

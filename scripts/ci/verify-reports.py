@@ -917,6 +917,8 @@ REQUIRED[BASE + 'workflow.internal.web.FinanceChargesHttpTests'] = [
     'minimalNoStoreResponseUsesOnlyValidatedOwnerQuery',
 ]
 REQUIRED[BASE + 'orders.internal.infrastructure.StationParcelReadsTests'] = [
+    'expectedIncomingTripLabelsPreserveExactIdentityWithoutInventingDestinationPossession',
+    'expectedTripRequiresPhysicalCurrentExactMembershipAndWholeReadDenial',
     'originTransferDetailLabelsDoNotClaimCurrentHoldOrOwnOperationReceipt',
     'originTransferDetailRequiresCurrentExactOriginCommittedSetAndPhysicalProof',
     'recordedLabelsPreserveOriginalReceiptIdentityWithoutCurrentCustodyClaim',
@@ -936,6 +938,7 @@ REQUIRED[BASE + 'orders.internal.infrastructure.ShipmentNoticeBindingsTests'] = 
     'currentPhysicalSourceProofAndWholeBindingValidationFailClosed',
 ]
 REQUIRED[BASE + 'workflow.internal.CustomerLinehaulTrackingTests'] = [
+    'eventCursorReusesRetainedIdentityWithoutPositionDisclosureOrForeignScopeLookup',
     'personalBusinessUseOnlyIndexedSourceAndPreserveExactSubsetCausalOrderAndPrivacy',
     'ownerOrganizationAndCurrentRevocationDenyBeforeAnyReturnedProjection',
     'invalidForeignDuplicateAndUnavailablePagesFailClosedWithoutInventingWholeShipmentState',

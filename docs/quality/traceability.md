@@ -4484,3 +4484,15 @@ no synthetic whole-Shipment transit/receiving/Delivered.4new cases RED→GREEN a
 private SQL, endpoint/worker/DB authority or activation. Catalog adds exactly4
 mandatory cases; integrated source expectations H2 1001+17/PG1654+5, not CI.
 Full producer/native/current-recipient/HTTP/UI/fresh M3/M4 acceptance remains.
+
+
+04/12 OPS08 owning expected labels contribution, approved exact proposal:
+separate ExpectedTransferAccess/expectedTransferLabels, no current-Site-held or
+OWNreceipt claim, exact three immutable fields and physical/current expected-set
+proof before/after.2additional cases RED→GREEN; all15old/new label cases retained.
+Event-ID cursor preparation checks current owned resource before one indexed
+source lookup and hides global source position;5tracking component cases PASS.
+Combined57Java PASS, catalogs H2 1004+17/PG1657+5, no fullCI or genuine physical
+proof inferred. Existing roles/ACL/migrations/active callers are untouched by the
+owning contribution. OPS08 activation still requires effective producer/CI/merge/
+readiness/current scopes; exact43cap is shared, no newactors/automaticrenewal.

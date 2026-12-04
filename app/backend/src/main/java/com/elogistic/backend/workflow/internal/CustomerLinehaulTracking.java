@@ -27,6 +27,9 @@ public final class CustomerLinehaulTracking {
     public static final class Unavailable extends RuntimeException {
         public Unavailable() { super("TRACKING_SOURCE_UNAVAILABLE"); }
     }
+    public static final class InvalidCursor extends RuntimeException {
+        public InvalidCursor() { super("TRACKING_CURSOR_INVALID"); }
+    }
     private static final long MAX_POSITION = 9_007_199_254_740_991L;
     private final DataSource source;
     private final PilotHandling handling;
@@ -42,6 +45,32 @@ public final class CustomerLinehaulTracking {
     }
     public Page business(BusinessPreparations.Access access, UUID shipmentId, long after, int limit) {
         return read(access::requireCurrent,()->handling.businessSelf(access,shipmentId),shipmentId,after,limit);
+    }
+    /** External pagination uses the last disclosed event ID, never a global
+     * source position, a new cursor key, or an authorization credential. */
+    public Page personalAfter(ShippingDrafts.Access access, UUID shipmentId, UUID afterEvent, int limit) {
+        return personal(access,shipmentId,cursor(access::requireCurrent,()->handling.self(access,shipmentId),shipmentId,afterEvent),limit);
+    }
+    public Page businessAfter(BusinessPreparations.Access access, UUID shipmentId, UUID afterEvent, int limit) {
+        return business(access,shipmentId,cursor(access::requireCurrent,()->handling.businessSelf(access,shipmentId),shipmentId,afterEvent),limit);
+    }
+    private long cursor(Runnable current,Supplier<PilotHandling.Handling> owned,UUID shipment,UUID eventId){
+        current.run();Object resource=physical();
+        if(!id(shipment)||eventId!=null&&!id(eventId))throw new InvalidCursor();
+        Scope scope=scope(owned.get(),shipment);current.run();
+        if(physical()!=resource)throw new Unavailable();
+        if(eventId==null)return 0;
+        Optional<LinehaulOccurrences.Occurrence> found;
+        try{found=occurrences.find(eventId);}catch(LinehaulOccurrences.Unavailable unavailable){throw new Unavailable();}
+        current.run();if(physical()!=resource)throw new Unavailable();
+        if(found==null)throw new Unavailable();
+        if(found.isEmpty()||!eventId.equals(found.get().id())||!shipment.equals(found.get().shipmentId()))throw new InvalidCursor();
+        var event=found.get();
+        if(event.type()!=LinehaulOccurrences.Type.HANDOVER_CONFIRMED||event.position()<1||event.position()>MAX_POSITION
+            ||event.parcelIds().isEmpty()||!scope.parcels().containsAll(event.parcelIds()))throw new Unavailable();
+        if(!scope.equals(scope(owned.get(),shipment)))throw new Unavailable();current.run();
+        if(physical()!=resource)throw new Unavailable();
+        return event.position();
     }
     private static boolean id(UUID id){return id!=null&&!id.equals(new UUID(0,0));}
     private Object physical(){
