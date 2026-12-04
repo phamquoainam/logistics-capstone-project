@@ -4663,3 +4663,27 @@ PASS. All old checksum/data/ACL/role/history/rerun assertions preserved, no
 production/SQL/skip/catalog/authority change. Required new-head CI remains
 mandatory;7fPortable47338050339 SUCCESS belongs exact7f, not the correction HEAD.
 No named-target migration/grant/flag/data action or full DoD claim.
+
+OPS08 transport-list/remaining physical-component coverage: additive selector
+`GET /api/v1/courier/trips?view=TRANSPORT_1` reuses V65 transport.list and the
+existing native admission. It returns the already-defined six-state CourierTripPage,
+while omission keeps assigned-only v1. No extra HTTP route/DDL/EXECUTE/permission/
+role, unavailable503 and invalid/duplicate view400 remain finite. Native PG
+composition proves IN_TRANSIT/ARRIVED/RECEIVED discoverable; actual Mobile screen
+integration remains Triet-owned. Current old B read/history continuity after
+transport is a separate follow-up, never weaken current-held proof to obtain it.
+
+Two mandatory wrappers extend the existing IdentityGrant owner/lifecycle: genuine
+browser upstream + persisted native-component V64 handover before65 with unchanged
+physical/financial/receipt/S1/checksum/source identities, then receiving; and actual
+damaged exclusion/different-key race/revoke/fresh-login denial/finite lease expiry.
+Initial2/2PGPASS/source unchanged/0skip (`transfer-focused-d28bd74827aa4b6cb499cdaebbb5722a`).
+Final40/40HTTP/architecture/native-PG cases PASS/source unchanged/0skip
+(`transfer-focused-864591bb09b6448faff24cc2b24c68a1`),7source/count guardsPASS.
+Expected new-source H21032+17allowed/PG1690+5allowed/541IdentityGrant/62scripts;
+no old test/assertion/skip removed, no fourth suite. Observations/native claims
+remain explicit component fixtures, not real Mobile/target acceptance. Exactb5
+CI has guard/Architecture/H2/Portable SUCCESS and PG running at checkpoint; these
+results cannot qualify a later head by SHA. Actualdevelop9fcf0a5 merges Native117;
+118e2c845c source201/scheme fix reviewed, generated native CA trust still separate.
+V1–V65 and original5743/19443/cohorts/volumes/authority remain untouched.

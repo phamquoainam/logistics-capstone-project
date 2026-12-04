@@ -183,6 +183,21 @@ services; accepted old.a/D80/V61 pointer/cohorts/volumes are preserved, no new
 migration/grant/flag/physical action. Nam19443 remains Nam-owned candidate. No
 runtime U01, parent task or milestone DONE is asserted.
 
+Additional source verification: explicit `GET /api/v1/courier/trips?view=TRANSPORT_1`
+reuses the V65 transport list (six states) and native admission; omitted selector
+keeps assigned-only v1. Native restart can recover the actual in-transit Trip ID.
+Historical V64 persisted handover→V65 then Receiving, damaged subset,
+different-key race, genuine Workforce revoke/fresh-login denial/actual finite
+expiry are now covered. Final40/40HTTP/architecture/native-PG cases PASS/source
+unchanged/0skip (`transfer-focused-864591bb09b6448faff24cc2b24c68a1`), no fourth
+suite, new skip, SQL/ACL or target mutation. Native observations are component
+fixtures, not Mobile U01. Current source inventory1032+17H2/1690+5PG/541IG/62scripts;
+full new-head CI remains mandatory. Existing b5 fullCI is4green/PGpending and
+cannot qualify this later source by SHA. Old B current/history read continuity
+after transport is a concrete remaining gap; preserve genuine held vs committed
+membership rather than weakening its proof. Current develop9fcf0a5 merged117;
+118e2c845c has source201/scheme fixes, native CA trust/physical acceptance remains.
+
 
 ## 8. Implementation plan & Docker Compose
 

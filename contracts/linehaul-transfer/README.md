@@ -655,6 +655,18 @@ required audit/proof/source or expired/revoked authority rolls everything back.
 Trip `If-Match: "iN"`; closed JSON, no actor/state/holder/time/route/set authority.
 Courier GET `/api/v1/courier/trips/{tripId}/transport`, POST its `/departures` and
 `/arrivals` with `{}`, GET own `/api/v1/courier/transport-commands/{originalKey}`.
+The existing GET `/api/v1/courier/trips` also accepts the additive exact selector
+`view=TRANSPORT_1` with optional `after`/`limit`1..50. It delegates to the same
+V65 `LinehaulTransport.list`/closed transport-read LIST and returns
+`transport.schema.json#/$defs/CourierTripPage` (ASSIGNED, HANDOVER_CONFIRMED,
+IN_TRANSIT, ARRIVED, RECEIVING, RECEIVED). Current assignment and both exact
+endpoint SITE_READ/LINEHAUL_TRIP_READ/LINEHAUL_TRANSPORT remain mandatory.
+Omitting the selector retains the original first-leg assigned list. Unknown/duplicate view
+is400; disabled/unavailable transport is503, never a successful empty substitute.
+This uses the existing HTTP route and native admission, no new EXECUTE/DDL/role/
+permission. A fresh Mobile transport screen must use this selector to find its
+actual in-transit Trip after restart, then the separate transport workspace;
+do not feed six-state transport facts into the frozen two-state handover decoder.
 OPS GET `/api/v1/ops/sites/{siteId}/incoming-trips`, GET
 `/api/v1/ops/sites/{siteId}/transfers/{tripId}/receiving`, POST its `/scans`,
 `/reconciliations` and `/confirmations`, GET own
@@ -1047,3 +1059,51 @@ PASS. All production Java/HTTP/UI/config and V1–V65 bytes remain unchanged by
 this test-only correction. Current7f Portable47338050339 SUCCESS is a separate
 exact-source result; required full checks must qualify the new correction HEAD.
 No repeat of a558 or original5743/19443 mutation follows from this correction.
+
+### Historical cohort, authority negatives and transport list verification
+
+Two new mandatory cases reuse the existing IdentityGrant container/ownership/
+lifecycle; no fourth container suite, new skip or assertion removal. The V64
+cohort is produced by the existing real browser Booking/SMTP/intake/sort/seal
+flow and persisted native-component handover before installing65. Exact old
+physical/receipt/financial/intake/history hashes, V1 event ID/position/set and
+checksum history survive;65 invents no transport/receiving/case rows. Typed v2
+retains the same handover ID/cause and genuine subsequent native-component
+transport/partial/final receiving succeeds. Physical observations/native verifier
+inputs remain component fixtures, not actual Mobile acceptance.
+
+The negative cohort scans both real expected Parcels and marks one DAMAGED.
+It remains Driver-held/OPEN; concurrent different keys at the same version yield
+exactly one partial receipt and one PRECONDITION_STALE, only the valid Parcel
+moves. Original key consumption/receipt/source counts remain exact. Genuine
+SYSTEM Workforce revoke invalidates the old native OPS session; a fresh session
+cannot write through the revoked action. A separately regranted8-second lease
+permits a scan while active then rejects after actual expiry, with no new scan,
+custody or lifecycle event on the denied command. Existing SITE_READ/RECEIVING_READ
+still permits the appropriate current read. No case is closed or financial/S1
+fact changed to pass these tests.
+
+Both new PG cases initially2/2PASS/source unchanged/0skip in
+`transfer-focused-d28bd74827aa4b6cb499cdaebbb5722a`. The final wire/architecture/
+native-PG verification is40/40PASS/source unchanged/0skip,
+`transfer-focused-864591bb09b6448faff24cc2b24c68a1`: includes8Planning HTTP,
+6Receiving HTTP,24architecture and these2PG cases. It also proves transport-list
+IN_TRANSIT/ARRIVED/RECEIVED remains discoverable through the actual native
+composition. The existing assigned-only HTTP list stays unchanged without the
+selector; duplicate/unknown view is400 and unavailable transport503. Seven
+source/catalog/count guards PASS; local expected H2=1032+17allowed,
+PG=1690+5allowed,541IdentityGrant methods,62scripts. These are new-source
+expectations, not results of an older full-CI HEAD. V1–V65 bytes and named targets
+are unchanged; full new-head CI/integration/actual same-target acceptance remains.
+
+Current follow-up gap: old B DETAIL/current-held validation is limited to the
+pre-transport two-state workflow. Preserve its actual-held checks and frozen
+v1 decoder. A compatible explicit current/history view must use the already
+approved original-site committed-set proof, never claim a received Parcel is
+still Driver-held. Its private renderer must select OUTBOUND_HANDOVER rather
+than an arbitrary later receiving movement. No such forward read fix or new
+migration is claimed here; V66 was found free in actual develop9fcf0a5 and all11
+open PR file inventories, but must be rechecked/coordinated before publication.
+Current Hub next-leg/physical registry gap remains as bound above. PR117 is now
+normal-merged at9fcf0a5; PR118e2c845c supplies source HTTP201/HTTPS-scheme fixes,
+not generated Android localhost CA trust or genuine physical runtime acceptance.

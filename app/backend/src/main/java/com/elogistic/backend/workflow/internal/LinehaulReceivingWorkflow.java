@@ -63,6 +63,7 @@ public final class LinehaulReceivingWorkflow {
     }
     private LinehaulTransport.Result transportResult(LinehaulTransport.View v){return new LinehaulTransport.Result(labelled(v),v.receipt());}
     private LinehaulReceiving.Result receivingResult(LinehaulReceiving.View v){return new LinehaulReceiving.Result(labelled(v),v.receipt());}
+    public LinehaulPlanning.CourierPage transportList(CourierAdmission.Context c,UUID after,int limit){return transport.list(access(c),after,limit);}
     public LinehaulTransport.Workspace transportDetail(CourierAdmission.Context c,UUID trip){return transport.detail(access(c),trip,this::labelled);}
     public LinehaulTransport.Result transportRecover(CourierAdmission.Context c,UUID key){return transport.recover(access(c),key,this::transportResult);}
     public LinehaulTransport.Result transportCommand(CourierAdmission.Context c,UUID key,LinehaulTransport.Operation operation,LinehaulTransport.Command command){

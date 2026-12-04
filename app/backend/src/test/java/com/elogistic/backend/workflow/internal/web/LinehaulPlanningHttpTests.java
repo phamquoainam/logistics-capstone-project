@@ -3,6 +3,7 @@ package com.elogistic.backend.workflow.internal.web;
 import com.elogistic.backend.dispatch.api.*;
 import com.elogistic.backend.identity.api.staff.*;
 import com.elogistic.backend.workflow.internal.LinehaulPlanningWorkflow;
+import com.elogistic.backend.workflow.internal.LinehaulReceivingWorkflow;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.*;
@@ -16,11 +17,12 @@ import static org.mockito.Mockito.*;
 class LinehaulPlanningHttpTests {
     private final UUID site=UUID.randomUUID(),trip=UUID.randomUUID(),manifest=UUID.randomUUID(),seal=UUID.randomUUID(),driver=UUID.randomUUID(),key=UUID.randomUUID();
     private final LinehaulPlanningWorkflow flow=mock(LinehaulPlanningWorkflow.class);
+    private final LinehaulReceivingWorkflow transport=mock(LinehaulReceivingWorkflow.class);
     private final OperationalStaffAdmission.Context opsContext=new OperationalStaffAdmission.Context(UUID.randomUUID(),UUID.randomUUID(),new OperationalStaffAdmission.Subject(UUID.randomUUID(),"Synthetic OPS",3));
     private final CourierAdmission.Context driverContext=new CourierAdmission.Context(UUID.randomUUID(),UUID.randomUUID(),new CourierAdmission.Subject(driver,"Synthetic Driver",4));
     private final OperationalStaffAdmission ops=new OperationalStaffAdmission(){public <T>T execute(String token,UUID request,Function<Context,T> work){assertEquals("ops-http-test",token);assertEquals(opsContext.requestId(),request);return work.apply(opsContext);}};
     private final CourierAdmission courier=new CourierAdmission(){public <T>T execute(String token,UUID request,Function<Context,T> work){assertEquals("courier-http-test",token);assertEquals(driverContext.requestId(),request);return work.apply(driverContext);}};
-    private LinehaulPlanningHttp http(){return new LinehaulPlanningHttp(ops,()->new StaffRequestContext.Request(opsContext.requestId(),"ops-http-test"),courier,()->new StaffRequestContext.Request(driverContext.requestId(),"courier-http-test"),flow);}
+    private LinehaulPlanningHttp http(){return new LinehaulPlanningHttp(ops,()->new StaffRequestContext.Request(opsContext.requestId(),"ops-http-test"),courier,()->new StaffRequestContext.Request(driverContext.requestId(),"courier-http-test"),flow,transport);}
     private String body(){return "{\"manifestId\":\""+manifest+"\",\"manifestVersion\":3,\"sealId\":\""+seal+"\",\"driverId\":\""+driver+"\"}";}
     private MockHttpServletRequest request(String json,long version){var r=new MockHttpServletRequest();r.setMethod("POST");r.setContentType("application/json");r.setContent(json.getBytes(StandardCharsets.UTF_8));r.addHeader("Idempotency-Key",key.toString());r.addHeader("If-Match","\"i"+version+"\"");return r;}
     private LinehaulPlanning.Result result(boolean replayed){var stamp=Instant.now();var route=new StationNetworkRoutes.Route(site,1,UUID.randomUUID(),"HUB-A2",1,UUID.randomUUID(),1,"D1","ROAD_STANDARD","A1","A2",stamp.minusSeconds(60),null);
@@ -31,6 +33,8 @@ class LinehaulPlanningHttpTests {
         for(String value:List.of("0","51","01","-1","99999999999999999999")){var r=new MockHttpServletRequest();r.addParameter("limit",value);status(400,()->http().assigned(r));}
         var duplicate=new MockHttpServletRequest();duplicate.addParameter("limit","1","2");status(400,()->http().list(site.toString(),duplicate));
         var body=new MockHttpServletRequest();body.setContent("{}".getBytes(StandardCharsets.UTF_8));status(400,()->http().assigned(body));verifyNoInteractions(flow);
+        for(String value:List.of("","transport_1","HANDOVER","CURRENT")){var view=new MockHttpServletRequest();view.addParameter("view",value);status(400,()->http().assigned(view));}
+        var views=new MockHttpServletRequest();views.addParameter("view","TRANSPORT_1","TRANSPORT_1");status(400,()->http().assigned(views));verifyNoInteractions(transport);
     }
     @Test void originalKeyAndConditionalHeaderAreMandatory(){var absent=request(body(),0);absent.removeHeader("Idempotency-Key");status(400,()->http().create(site.toString(),absent));
         var missing=request(body(),0);missing.removeHeader("If-Match");status(428,()->http().create(site.toString(),missing));
@@ -51,9 +55,14 @@ class LinehaulPlanningHttpTests {
     }
     @Test void courierUsesNativeContextAndRejectsCallerDriverSelection(){var r=new MockHttpServletRequest();r.addParameter("driverId",UUID.randomUUID().toString());status(400,()->http().assigned(r));
         when(flow.courierList(driverContext,null,25)).thenReturn(new LinehaulPlanning.CourierPage(List.of(),0,null));assertEquals(0,http().assigned(new MockHttpServletRequest()).total());verify(flow).courierList(driverContext,null,25);verify(flow,never()).list(any(),any(),any(),any(),any(),anyInt());
+        verifyNoInteractions(transport);var view=new MockHttpServletRequest();view.addParameter("view","TRANSPORT_1");view.addParameter("after",trip.toString());view.addParameter("limit","10");
+        var expected=new LinehaulPlanning.CourierPage(List.of(),0,null);when(transport.transportList(driverContext,trip,10)).thenReturn(expected);
+        assertSame(expected,http().assigned(view));verify(transport).transportList(driverContext,trip,10);
     }
     @Test void recoveryKeepsOriginalKeyAndUnavailableNeverBecomesEmpty(){when(flow.recover(opsContext,site,key)).thenThrow(new LinehaulPlanning.Failure(LinehaulPlanning.Code.RESOURCE_NOT_FOUND));status(404,()->http().recover(site.toString(),key.toString(),new MockHttpServletRequest()));verify(flow).recover(opsContext,site,key);
-        when(flow.courierList(driverContext,null,25)).thenThrow(new LinehaulPlanning.Failure(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE));status(503,()->http().assigned(new MockHttpServletRequest()));}
+        when(flow.courierList(driverContext,null,25)).thenThrow(new LinehaulPlanning.Failure(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE));status(503,()->http().assigned(new MockHttpServletRequest()));
+        var view=new MockHttpServletRequest();view.addParameter("view","TRANSPORT_1");when(transport.transportList(driverContext,null,25)).thenThrow(new LinehaulPlanning.Failure(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE));status(503,()->http().assigned(view));
+        var legacy=new LinehaulPlanningHttp(ops,()->new StaffRequestContext.Request(opsContext.requestId(),"ops-http-test"),courier,()->new StaffRequestContext.Request(driverContext.requestId(),"courier-http-test"),flow);status(503,()->legacy.assigned(view));}
     @Test void finiteOwnerErrorsAndDeferredSqlFailuresRemainSafe(){for(var code:LinehaulPlanning.Code.values()){
         doThrow(new LinehaulPlanning.Failure(code)).when(flow).detail(opsContext,site,trip);int expected=switch(code){case VALIDATION_FAILED->400;case SESSION_INVALID->401;case AUTHORITY_REQUIRED->403;case RESOURCE_NOT_FOUND->404;case PRECONDITION_STALE->412;case TRANSFER_UNAVAILABLE->503;default->409;};status(expected,()->http().detail(site.toString(),trip.toString(),new MockHttpServletRequest()));}
         doThrow(new org.springframework.dao.DataIntegrityViolationException("scoped",new java.sql.SQLException("ERROR: AUTHORITY_REQUIRED\nprivate detail","42501"))).when(flow).detail(opsContext,site,trip);status(403,()->http().detail(site.toString(),trip.toString(),new MockHttpServletRequest()));

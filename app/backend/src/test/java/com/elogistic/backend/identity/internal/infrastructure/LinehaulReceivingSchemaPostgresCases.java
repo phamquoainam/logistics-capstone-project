@@ -24,6 +24,47 @@ final class LinehaulReceivingSchemaPostgresCases {
     static void install(PostgresTestcontainersSupport.Database db,UUID realm)throws Exception{
         var migration=db.flyway("65",realm);assertEquals(1,migration.migrate().migrationsExecuted);migration.validate();
     }
+    /** Real V64 handover cohort, not empty tables or SQL-created physical facts. */
+    static void installAfterPhysicalHandover(PostgresTestcontainersSupport.Database db,UUID realm,javax.sql.DataSource source)throws Exception{
+        var tx=new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(source));
+        tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+        var reader=new com.elogistic.backend.dispatch.internal.infrastructure.JdbcLinehaulOccurrences(source,true,"TEST");
+        var beforeFeed=tx.execute(s->reader.read(0,50));assertEquals(1,beforeFeed.items().size());
+        var history=Arrays.stream(db.flyway("64",realm).info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();assertEquals(61,history.size());
+        var before=physicalFacts(db);
+        try(var c=db.migrationConnection();var role=c.createStatement()){
+            role.execute("SET ROLE "+db.owner());
+            assertEquals("1",value(c,"SELECT count(*) FROM dispatch.linehaul_trip WHERE state='HANDOVER_CONFIRMED'"));
+            assertEquals("2",value(c,"SELECT count(*) FROM dispatch.pilot_custody WHERE current_holder_kind='COURIER' AND current_site_code IS NULL AND current_movement_id IS NOT NULL AND custody_version=2"));
+            assertEquals("1",value(c,"SELECT count(*) FROM dispatch.custody_movement"));
+        }
+        install(db,realm);assertEquals(before,physicalFacts(db),"Forward migration preserves every original physical/financial/intake/history value");
+        assertEquals(history,Arrays.stream(db.flyway("65",realm).info().applied()).limit(61).map(m->m.getVersion()+":"+m.getChecksum()).toList());
+        assertEquals(0,db.flyway("65",realm).migrate().migrationsExecuted);
+        assertEquals(beforeFeed,tx.execute(s->reader.read(0,50)),"V1 stable identity/position/cursor and original exact set survive upgrade");
+        var lifecycle=new com.elogistic.backend.dispatch.internal.infrastructure.JdbcLinehaulOccurrences(source,true,"TEST",true);
+        var after=tx.execute(s->lifecycle.readLifecycle(0,50));assertEquals(1,after.items().size());
+        var old=beforeFeed.items().getFirst();var retained=after.items().getFirst();
+        assertEquals(old.id(),retained.id());assertEquals(old.position(),retained.position());assertEquals(old.parcelIds(),retained.parcelIds());
+        assertEquals(com.elogistic.backend.dispatch.api.LinehaulOccurrences.CauseKind.OUTBOUND_HANDOVER,retained.causeKind());assertEquals(old.movementId(),retained.causeId());
+        try(var c=db.migrationConnection();var role=c.createStatement()){
+            role.execute("SET ROLE "+db.owner());
+            for(String table:List.of("linehaul_transport_event","linehaul_receiving_scan","linehaul_receiving_receipt","linehaul_receiving_item","linehaul_receiving_discrepancy"))
+                assertEquals("0",value(c,"SELECT count(*) FROM dispatch."+table),"Migration must not invent transport/receiving/discrepancy facts");
+        }
+    }
+    private static Map<String,String> physicalFacts(PostgresTestcontainersSupport.Database db)throws Exception{
+        var result=new TreeMap<String,String>();
+        try(var c=db.migrationConnection();var role=c.createStatement()){
+            role.execute("SET ROLE "+db.owner());
+            for(String table:List.of("pricing.pilot_quote","orders.pilot_shipment","orders.pilot_parcel","orders.pilot_tracking_event","orders.pilot_parcel_event","finance.pilot_shipping_obligation",
+                "dispatch.pilot_intake_scan","dispatch.pilot_intake_acceptance","dispatch.pilot_custody","dispatch.station_manifest","dispatch.station_manifest_revision","dispatch.station_manifest_item","dispatch.station_manifest_seal",
+                "dispatch.linehaul_trip","dispatch.linehaul_trip_assignment","dispatch.linehaul_trip_revision","dispatch.linehaul_manifest_allocation","dispatch.linehaul_handover_scan","dispatch.linehaul_handover_confirmation","dispatch.custody_movement_item","dispatch.station_command_receipt","dispatch.station_command_audit"))
+                result.put(table,value(c,"SELECT coalesce(md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text),'EMPTY') FROM "+table+" t"));
+            result.put("dispatch.custody_movement",value(c,"SELECT md5(jsonb_agg(to_jsonb(t)-ARRAY['movement_kind','receiving_receipt_id'] ORDER BY t.id)::text) FROM dispatch.custody_movement t"));
+            result.put("dispatch.linehaul_shipment_occurrence",value(c,"SELECT md5(jsonb_agg(to_jsonb(t)-ARRAY['transport_event_id','receiving_receipt_id'] ORDER BY t.position)::text) FROM dispatch.linehaul_shipment_occurrence t"));
+        }return result;
+    }
     private static int ownedTables(PostgresTestcontainersSupport.Database db)throws Exception{
         try(var c=db.runtimeConnection();var q=c.prepareStatement("SELECT count(*) FROM pg_tables WHERE tableowner=? AND schemaname IN('platform','identity','merchant','orders','pricing','finance','dispatch','notification')")){
             q.setString(1,db.owner());try(var r=q.executeQuery()){assertTrue(r.next());return r.getInt(1);}
