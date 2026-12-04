@@ -428,9 +428,31 @@ retries and changed eligibility. Source/readiness failure backs off30seconds wit
 constant sanitized warning; V63 retains its separate bounded publication attempt/
 retry/state machine. Do not claim exactly-once transport or delivered/read outcomes.
 
-This source checkpoint supports only genuine HANDOVER_CONFIRMED. Receiving and
-Delivery require their effective typed producer contracts; no milestone is inferred
-from assignment, Seal, arrival or a successful command. Runtime positive inbox,
-real Dispatch/native source, actual same-target retry/restart and fresh M4-06
-remain mandatory before full CUS-05.f/M4 acceptance. Metadata/transaction fixtures
-are scoped tests, not genuine runtime evidence.
+Lifecycle source v2 extends this same composition when the existing
+`shipping.pilot.linehaul-lifecycle-source-enabled` flag is explicitly enabled.
+`readLifecycle` and `findLifecycle` use a separate feed position space; each worker
+starts from zero in its selected source version. Preserve the V1 constructor and
+handover-only behavior. Validate persisted event ID, Shipment/Parcel binding and
+closed lifecycle/cause pairing before processing. Several genuine lifecycle facts
+may share one movement; deduplicate by the stable source event, never movement.
+
+The existing V63 catalog already supports HANDOVER and RECEIVING. Only genuine
+HANDOVER_CONFIRMED and RECEIVING_CONFIRMED enqueue those respective notice types;
+DEPARTED and ARRIVED remain Tracking-only and are acknowledged by the local
+optimization cursor only after source validation/transaction commit, without
+creating a notice. Delivery still requires its effective typed producer. No new
+schema, ACL, recipient, notice type or activation flag is introduced. Existing
+source reread, worker Identity eligibility, initial Owner/current Merchant access,
+precommit authorization, bounded retry and durable dedup remain mandatory.
+
+Verification:20 focused Java/architecture cases PASS; the original malformed-feed
+no-effect assertion first caught constructor interaction, then passed after the
+constructor selected its explicit mode without calling the effect. One existing
+PG18 case also consumed actual SQL handover/depart/arrive/two partial Receiving
+facts: three published notices, no transport notices, replay without duplicates,
+unchanged Booking/Pricing/UNPAID/history. All five selected Identity resource stages,
+cleanup and credential-log checks PASS. This is genuine upstream component/PG
+integration, not named-target Web/Mobile or full Business runtime acceptance.
+Positive named-target inbox, actual same-target retry/restart, required current-HEAD
+CI/legal merge/postmerge and fresh M4-06 remain mandatory. No milestone is inferred
+from assignment, Seal, arrival or a successful command.

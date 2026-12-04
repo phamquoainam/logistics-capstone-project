@@ -26,7 +26,8 @@ public class ShipmentNoticeConsumerConfiguration {
     @Bean RetainedShipmentNotices retainedShipmentNotices(DataSource source,LinehaulOccurrences occurrences,
         ShipmentNoticeBindings shipments,ShipmentNoticeRecipients recipients,CustomerRecipientEligibility identity,
         @Qualifier("shipmentNoticeStorage")ShipmentNotices storage,Environment environment){
-        policy(environment);return new RetainedShipmentNotices(source,occurrences,shipments,recipients,identity,storage);
+        policy(environment);return new RetainedShipmentNotices(source,occurrences,shipments,recipients,identity,storage,
+            environment.getProperty("shipping.pilot.linehaul-lifecycle-source-enabled",Boolean.class,false));
     }
     @Bean @Primary ShipmentNotices sourceBoundShipmentNotices(RetainedShipmentNotices composition,
         @Qualifier("shipmentNoticeStorage")ShipmentNotices storage){
@@ -41,5 +42,5 @@ public class ShipmentNoticeConsumerConfiguration {
         };
     }
     @Bean ShipmentNoticeReconciliation shipmentNoticeReconciliation(PlatformTransactionManager manager,
-        LinehaulOccurrences occurrences,RetainedShipmentNotices composition){return new ShipmentNoticeReconciliation(manager,occurrences,composition,Clock.systemUTC());}
+        LinehaulOccurrences occurrences,RetainedShipmentNotices composition){return new ShipmentNoticeReconciliation(manager,occurrences,composition,Clock.systemUTC(),composition.usesLifecycleSource());}
 }

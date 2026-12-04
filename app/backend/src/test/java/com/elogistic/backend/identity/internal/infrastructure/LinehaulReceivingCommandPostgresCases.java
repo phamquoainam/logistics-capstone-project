@@ -216,6 +216,28 @@ final class LinehaulReceivingCommandPostgresCases {
                 assertEquals(lifecyclePage.items().subList(2,5),tx.execute(status->lifecycle.readLifecycle(bounded.nextPosition(),50)).items());
                 assertEquals("RECEIVED",scalar(fixture,"SELECT dispatch.linehaul_trip_json('"+trip+"'::uuid,"+completed.workspace().trip().version()+")->>'state'"));
                 assertEquals("HANDOVER_CONFIRMED",scalar(fixture,"SELECT dispatch.linehaul_trip_json('"+trip+"'::uuid,"+initialVersion+")->>'state'"));
+                // Consume the actual retained SQL facts produced above, never
+                // Java-invented source events or a constructed human identity.
+                var bindings=new com.elogistic.backend.orders.internal.infrastructure.JdbcShipmentNoticeBindings(source,true);
+                var recipients=new com.elogistic.backend.merchant.internal.infrastructure.JdbcShipmentNoticeRecipients(source,
+                    new com.elogistic.backend.merchant.internal.infrastructure.JdbcBusinessWorkspaces(source,true,"TEST"),true,"TEST");
+                var notices=new com.elogistic.backend.notifications.internal.infrastructure.JdbcShipmentNotices(source,Clock.systemUTC());
+                var composition=new com.elogistic.backend.workflow.internal.RetainedShipmentNotices(source,lifecycle,bindings,recipients,
+                    new JdbcCustomerRecipientEligibility(source),notices,true);
+                var worker=new com.elogistic.backend.workflow.internal.ShipmentNoticeReconciliation(
+                    new DataSourceTransactionManager(source),lifecycle,composition,Clock.systemUTC(),true);
+                worker.reconcile();
+                var inbox=new JdbcTemplate(source);
+                for(var event:lifecyclePage.items()){
+                    boolean notifiable=event.type()==LinehaulOccurrences.LifecycleType.HANDOVER_CONFIRMED
+                        ||event.type()==LinehaulOccurrences.LifecycleType.RECEIVING_CONFIRMED;
+                    assertEquals(notifiable?1:0,inbox.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE source_event_id=?",Integer.class,event.id()));
+                    if(notifiable)assertEquals(1,inbox.queryForObject("SELECT count(*) FROM notification.shipment_notice n JOIN orders.pilot_shipment s ON s.id=n.shipment_id WHERE n.source_event_id=? AND n.recipient_account_id=s.owner_id AND n.owner_kind='PERSONAL' AND n.source_kind='TRANSFER' AND n.notice_type=? AND n.state='PUBLISHED' AND n.attempts=1",Integer.class,event.id(),event.type()==LinehaulOccurrences.LifecycleType.HANDOVER_CONFIRMED?"HANDOVER":"RECEIVING"));
+                }
+                // Poll-to-end and retained replay keep the original notice IDs,
+                // one committed publication attempt and immutable source facts.
+                worker.reconcile();worker.reconcile();
+                assertEquals(3,inbox.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE state='PUBLISHED' AND attempts=1",Integer.class));
                 assertEquals(original,immutable(fixture));
             }
         }

@@ -20,12 +20,19 @@ public final class RetainedShipmentNotices {
     private final ShipmentNoticeRecipients recipients;
     private final CustomerRecipientEligibility identity;
     private final ShipmentNotices notices;
+    private final boolean lifecycle;
     public RetainedShipmentNotices(DataSource source,LinehaulOccurrences occurrences,ShipmentNoticeBindings shipments,
         ShipmentNoticeRecipients recipients,CustomerRecipientEligibility identity,ShipmentNotices notices) {
+        this(source,occurrences,shipments,recipients,identity,notices,false);
+    }
+    public RetainedShipmentNotices(DataSource source,LinehaulOccurrences occurrences,ShipmentNoticeBindings shipments,
+        ShipmentNoticeRecipients recipients,CustomerRecipientEligibility identity,ShipmentNotices notices,boolean lifecycle) {
         this.source=Objects.requireNonNull(source);this.occurrences=Objects.requireNonNull(occurrences);
         this.shipments=Objects.requireNonNull(shipments);this.recipients=Objects.requireNonNull(recipients);
         this.identity=Objects.requireNonNull(identity);this.notices=Objects.requireNonNull(notices);
+        this.lifecycle=lifecycle;
     }
+    boolean usesLifecycleSource(){return lifecycle;}
     private static boolean id(UUID value){return value!=null&&!value.equals(new UUID(0,0));}
     private static ShipmentNotices.Failure unavailable(){return new ShipmentNotices.Failure("NOTICE_SOURCE_UNAVAILABLE");}
     private record Physical(Object resource,Connection connection) {}
@@ -40,29 +47,49 @@ public final class RetainedShipmentNotices {
             return new Physical(resource,connection);
         }catch(SQLException failed){throw unavailable();}
     }
-    private LinehaulOccurrences.Occurrence find(UUID event){
+    private record Event(UUID id,long position,UUID shipmentId,List<UUID> parcelIds,
+                         LinehaulOccurrences.LifecycleType type,java.time.Instant occurredAt,String siteCode,UUID tripId,UUID movementId,
+                         LinehaulOccurrences.CauseKind causeKind,UUID causeId){}
+    private Event find(UUID event){
         if(!id(event))throw unavailable();
-        try{return occurrences.find(event).filter(e->e.id().equals(event)).orElseThrow(RetainedShipmentNotices::unavailable);}
+        try{
+            if(lifecycle){var found=occurrences.findLifecycle(event);if(found==null)throw unavailable();
+                var e=found.filter(value->event.equals(value.id())).orElseThrow(RetainedShipmentNotices::unavailable);
+                return new Event(e.id(),e.position(),e.shipmentId(),e.parcelIds(),e.type(),e.occurredAt(),e.siteCode(),e.tripId(),e.movementId(),e.causeKind(),e.causeId());}
+            var found=occurrences.find(event);if(found==null)throw unavailable();
+            var e=found.filter(value->event.equals(value.id())).orElseThrow(RetainedShipmentNotices::unavailable);
+            return new Event(e.id(),e.position(),e.shipmentId(),e.parcelIds(),e.type()==LinehaulOccurrences.Type.HANDOVER_CONFIRMED?LinehaulOccurrences.LifecycleType.HANDOVER_CONFIRMED:null,
+                e.occurredAt(),e.siteCode(),e.tripId(),e.movementId(),LinehaulOccurrences.CauseKind.OUTBOUND_HANDOVER,e.movementId());
+        }
         catch(LinehaulOccurrences.Unavailable failed){throw unavailable();}
     }
     /** A live retained-source probe, never storage/flag-only inbox readiness. */
     public void requireSourcesAvailable(){
         Physical before=physical();
         try{
-            var page=occurrences.read(0,1);Physical after=physical();
-            if(page==null||page.items().size()>1||before.resource()!=after.resource()||before.connection()!=after.connection())throw unavailable();
+            int size;
+            if(lifecycle){var page=occurrences.readLifecycle(0,1);if(page==null)throw unavailable();size=page.items().size();}
+            else{var page=occurrences.read(0,1);if(page==null)throw unavailable();size=page.items().size();}
+            Physical after=physical();
+            if(size>1||before.resource()!=after.resource()||before.connection()!=after.connection())throw unavailable();
         }catch(LinehaulOccurrences.Unavailable failed){throw unavailable();}
     }
     private final class Frame {
         final Physical physical=physical();final Thread thread=Thread.currentThread();
-        final LinehaulOccurrences.Occurrence event;final Set<UUID> parcels;final ShipmentNoticeBindings.Scope scope;
+        final Event event;final Set<UUID> parcels;final ShipmentNoticeBindings.Scope scope;
         boolean live=true;
         Frame(UUID eventId){
             event=find(eventId);
-            if(event.type()!=LinehaulOccurrences.Type.HANDOVER_CONFIRMED||!id(event.shipmentId())||!id(event.tripId())||!id(event.movementId())
+            if(event.type()==null||!id(event.shipmentId())||!id(event.tripId())||!id(event.movementId())||!id(event.causeId())
                 ||event.position()<1||event.position()>9_007_199_254_740_991L||event.occurredAt()==null
+                ||event.siteCode()==null||!event.siteCode().matches("[A-Z0-9][A-Z0-9_-]{0,63}")
                 ||event.parcelIds().isEmpty()||event.parcelIds().size()>200||event.parcelIds().stream().anyMatch(p->!id(p))
                 ||new HashSet<>(event.parcelIds()).size()!=event.parcelIds().size())throw unavailable();
+            if(event.causeKind()!=switch(event.type()){
+                case HANDOVER_CONFIRMED->LinehaulOccurrences.CauseKind.OUTBOUND_HANDOVER;
+                case DEPARTED,ARRIVED->LinehaulOccurrences.CauseKind.TRANSPORT_EVENT;
+                case RECEIVING_CONFIRMED->LinehaulOccurrences.CauseKind.RECEIVING_RECEIPT;
+            })throw unavailable();
             parcels=Set.copyOf(event.parcelIds());scope=readScope();
             if(scope.ownerKind()==null||!event.shipmentId().equals(scope.shipmentId())
                 ||scope.ownerKind()==ShipmentNoticeBindings.OwnerKind.PERSONAL&&(!id(scope.personalOwnerId())||scope.organizationId()!=null||scope.facilityId()!=null)
@@ -95,15 +122,25 @@ public final class RetainedShipmentNotices {
             var recipient=scope.ownerKind()==ShipmentNoticeBindings.OwnerKind.PERSONAL?Optional.of(scope.personalOwnerId()):recipients.initialOwnerReference(merchant(null),scope.organizationId());
             current();if(recipient==null||recipient.stream().anyMatch(v->!id(v)))throw unavailable();return recipient;
         }
-        ShipmentNotices.Source notice(UUID recipient){return new ShipmentNotices.Source(event.id(),ShipmentNotices.SourceKind.TRANSFER,event.shipmentId(),
+        ShipmentNotices.Type noticeType(){return switch(event.type()){
+            case HANDOVER_CONFIRMED->ShipmentNotices.Type.HANDOVER;
+            case RECEIVING_CONFIRMED->ShipmentNotices.Type.RECEIVING;
+            case DEPARTED,ARRIVED->null;
+        };}
+        ShipmentNotices.Source notice(UUID recipient){
+            if(noticeType()==null)throw new ShipmentNotices.Failure("NOTICE_NOT_FOUND");
+            return new ShipmentNotices.Source(event.id(),ShipmentNotices.SourceKind.TRANSFER,event.shipmentId(),
             scope.ownerKind()==ShipmentNoticeBindings.OwnerKind.PERSONAL?ShipmentNotices.OwnerKind.PERSONAL:ShipmentNotices.OwnerKind.BUSINESS,
-            scope.personalOwnerId(),scope.organizationId(),scope.facilityId(),recipient,ShipmentNotices.Type.HANDOVER);}
+            scope.personalOwnerId(),scope.organizationId(),scope.facilityId(),recipient,noticeType());}
     }
     /** Caller must commit this one event's transaction before advancing its
      * source cursor. Restart replays retained facts; inbox dedup is durable. */
     public ShipmentNotices.Outcome process(UUID eventId){
         var frame=new Frame(eventId);
         try{
+            // Transport progress remains Tracking-only under the approved inbox
+            // catalog. No mislabeled handover or new notice type is persisted.
+            if(frame.noticeType()==null){frame.current();return ShipmentNotices.Outcome.NO_WORK;}
             var recipient=frame.recipient();if(recipient.isEmpty())return ShipmentNotices.Outcome.NO_WORK;
             UUID account=recipient.get();
             var references=new CustomerRecipientEligibility.References(){

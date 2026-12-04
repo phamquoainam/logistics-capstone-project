@@ -25,6 +25,7 @@ class RetainedShipmentNoticesTests {
     LinehaulOccurrences.Occurrence event;ShipmentNoticeBindings.Scope scope;boolean eligible=true,member=true,live,identityUnavailable;
     final List<String> order=new ArrayList<>();final AtomicReference<ShipmentNotices.Source> last=new AtomicReference<>();
     final AtomicReference<ShipmentNotices.SourceAdmission> escaped=new AtomicReference<>();
+    CustomerRecipientEligibility identity;LinehaulOccurrences.LifecycleOccurrence lifecycleEvent;
     Object resource(){return TransactionSynchronizationManager.getResource(source);}
     @BeforeEach void setup(){
         source=new JdbcDataSource();source.setURL("jdbc:h2:mem:"+UUID.randomUUID());
@@ -42,7 +43,7 @@ class RetainedShipmentNoticesTests {
         when(recipients.current(any(),eq(org),eq(owner),eq(facility))).thenAnswer(i->{
             var access=(ShipmentNoticeRecipients.Access)i.getArgument(0);assertTrue(live);order.add("MERCHANT_CURRENT");access.requireCurrent(resource(),org);return access.eligibleAccount(owner)&&member;
         });
-        CustomerRecipientEligibility identity=new CustomerRecipientEligibility(){
+        identity=new CustomerRecipientEligibility(){
             public <T>T read(References references,List<UUID> ids,Function<View,T> operation){
                 if(identityUnavailable)throw new Unavailable();
                 assertEquals(List.of(owner),ids);references.requireCurrent(resource());references.requireReferenced(owner);order.add("IDENTITY_LOCKED");live=true;
@@ -65,17 +66,36 @@ class RetainedShipmentNoticesTests {
     }
     ShipmentNotices.Outcome process(){return tx.execute(s->composition.process(eventId));}
     void business(){scope=new ShipmentNoticeBindings.Scope(shipment,ShipmentNoticeBindings.OwnerKind.BUSINESS,null,org,facility);}
+    void lifecycle(LinehaulOccurrences.LifecycleType type,LinehaulOccurrences.CauseKind kind){
+        lifecycleEvent=new LinehaulOccurrences.LifecycleOccurrence(eventId,70,shipment,List.of(parcel),type,event.occurredAt(),event.siteCode(),event.tripId(),event.movementId(),kind,UUID.randomUUID());
+        when(occurrences.findLifecycle(eventId)).thenAnswer(i->Optional.of(lifecycleEvent));
+        composition=new RetainedShipmentNotices(source,occurrences,shipments,recipients,identity,notices,true);
+    }
     @Test void personalAndBusinessUseOwningSourceReferencesAndLiveIdentityBeforeAnyNoticeEffect(){
         assertEquals(ShipmentNotices.Outcome.PUBLISHED,process());assertEquals(owner,last.get().recipientId());assertEquals(ShipmentNotices.OwnerKind.PERSONAL,last.get().ownerKind());
         assertEquals(List.of("IDENTITY_LOCKED","NOTICE_ENQUEUE","NOTICE_PUBLISH"),order);
         order.clear();business();assertEquals(ShipmentNotices.Outcome.PUBLISHED,process());assertEquals(ShipmentNotices.OwnerKind.BUSINESS,last.get().ownerKind());assertEquals(org,last.get().organizationId());assertEquals(facility,last.get().facilityId());
         assertTrue(order.indexOf("IDENTITY_LOCKED")<order.indexOf("MERCHANT_CURRENT"));assertTrue(order.indexOf("MERCHANT_CURRENT")<order.indexOf("NOTICE_ENQUEUE"));
         verify(occurrences,never()).read(anyLong(),anyInt());
+        lifecycle(LinehaulOccurrences.LifecycleType.RECEIVING_CONFIRMED,LinehaulOccurrences.CauseKind.RECEIVING_RECEIPT);
+        order.clear();assertEquals(ShipmentNotices.Outcome.PUBLISHED,process());
+        assertEquals(ShipmentNotices.Type.RECEIVING,last.get().type());assertEquals(ShipmentNotices.SourceKind.TRANSFER,last.get().kind());
+        assertEquals(owner,last.get().recipientId());assertEquals(org,last.get().organizationId());
+        assertTrue(order.indexOf("IDENTITY_LOCKED")<order.indexOf("MERCHANT_CURRENT"));
+        tx.executeWithoutResult(s->composition.requireSourceCurrent(last.get()));
+        for(var type:List.of(LinehaulOccurrences.LifecycleType.DEPARTED,LinehaulOccurrences.LifecycleType.ARRIVED)){
+            lifecycle(type,LinehaulOccurrences.CauseKind.TRANSPORT_EVENT);clearInvocations(notices);
+            assertEquals(ShipmentNotices.Outcome.NO_WORK,process());verifyNoInteractions(notices);
+        }
     }
     @Test void revokedIdentityOrBusinessReadNeverCreatesANewNoticeOrFallsBackToAnotherRecipient(){
         eligible=false;assertEquals(ShipmentNotices.Outcome.BLOCKED,process());verify(notices,never()).enqueue(any(),any());assertEquals(owner,last.get().recipientId());
         eligible=true;member=false;business();assertEquals(ShipmentNotices.Outcome.BLOCKED,process());verify(notices,never()).enqueue(any(),any());assertEquals(owner,last.get().recipientId());
         when(recipients.initialOwnerReference(any(),eq(org))).thenReturn(Optional.empty());clearInvocations(notices);assertEquals(ShipmentNotices.Outcome.NO_WORK,process());verifyNoInteractions(notices);
+        when(recipients.initialOwnerReference(any(),eq(org))).thenReturn(Optional.of(owner));
+        lifecycle(LinehaulOccurrences.LifecycleType.RECEIVING_CONFIRMED,LinehaulOccurrences.CauseKind.RECEIVING_RECEIPT);
+        assertEquals(ShipmentNotices.Outcome.BLOCKED,process());verify(notices,never()).enqueue(any(),any());
+        assertEquals(owner,last.get().recipientId());
     }
     @Test void changedSourceScopeForeignEventAndUnavailableIdentityCannotBecomeNotificationAuthority(){
         when(occurrences.find(eventId)).thenReturn(Optional.empty());assertThrows(ShipmentNotices.Failure.class,this::process);verifyNoInteractions(notices);
@@ -85,6 +105,8 @@ class RetainedShipmentNoticesTests {
         doAnswer(i->{event=new LinehaulOccurrences.Occurrence(eventId,8,shipment,List.of(parcel),event.type(),event.occurredAt(),event.siteCode(),event.tripId(),event.movementId());
             ((ShipmentNotices.SourceAdmission)i.getArgument(0)).requireCurrent();return UUID.randomUUID();}).when(notices).enqueue(any(),any());
         assertThrows(ShipmentNotices.Failure.class,this::process);verify(notices,never()).publish(any(),any());
+        lifecycle(LinehaulOccurrences.LifecycleType.RECEIVING_CONFIRMED,LinehaulOccurrences.CauseKind.TRANSPORT_EVENT);
+        clearInvocations(notices);assertThrows(ShipmentNotices.Failure.class,this::process);verifyNoInteractions(notices);
     }
     @Test void escapedOrWrongPhysicalProofAndForgedStoredSourceAreDeniedWithoutHumanImpersonation(){
         assertThrows(ShipmentNotices.Failure.class,()->composition.process(eventId));assertEquals(ShipmentNotices.Outcome.PUBLISHED,process());

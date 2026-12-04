@@ -4875,3 +4875,21 @@ validates V2 allowlists/negative fixtures. These are component/presentation test
 not genuine named-target/native/full M3/M4 acceptance. No activation/DB grant/
 migration/new IAM permission or target change; required current-head CI and legal
 integration/postmerge remain separate.
+
+
+04/12 Nam CUS-05.f lifecycle-v2 notification composition: normal merge retains
+actual develop9fc/PR113a34/OPS08b5/Identity114bf ancestry and every mandatory case.
+Explicit existing lifecycle flag selects separate readLifecycle/findLifecycle
+position space; legacy constructors/read behavior remain. Validate typed causes,
+actual source identity/site/Shipment/authorized Parcel scope; reuse genuine worker
+Identity eligibility and current Personal owner/Business initial Owner admission.
+Only existing V63 HANDOVER/RECEIVING catalog is used; DEPART/ARRIVE produce no notice.
+No schema/ACL/recipient/activation expansion.20 focused Java/architecture PASS;
+original no-effect malformed-feed assertion caught a constructor interaction and
+remains intact after correction. Native source PG18 existing case1/1PASS/0skip,
+246.461s: actual handover/depart/arrive/two Receiving retained SQL facts feed the
+production worker, exactly3published/attempt1, no transport notices or replay
+duplicates, unchanged Booking/Pricing/UNPAID/history. Selected Identity lifecycle
+five-stage/owned-resource-absence/credential-log audit PASS. Source component PG
+is not named19443 Web/Mobile/full Business/M3/M4 acceptance. Required current-head
+CI/legal integration, genuine inbox/privacy/restart and two fresh M4-06 remain.

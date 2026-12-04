@@ -44,6 +44,13 @@ class ShipmentNoticeReconciliationTests {
         doAnswer(i->{reads.add(10L);return new LinehaulOccurrences.Page(List.of(),null);}).when(feed).read(10,10);
         doReturn(ShipmentNotices.Outcome.NO_WORK).when(effect).process(any());
         var full=new ShipmentNoticeReconciliation(manager,feed,effect,Clock.systemUTC());full.runBatch();full.runBatch();assertEquals(10L,reads.getLast());
+        var lifecycleReads=new ArrayList<Long>();
+        var received=new LinehaulOccurrences.LifecycleOccurrence(id,70,event.shipmentId(),event.parcelIds(),LinehaulOccurrences.LifecycleType.RECEIVING_CONFIRMED,
+            event.occurredAt(),event.siteCode(),event.tripId(),event.movementId(),LinehaulOccurrences.CauseKind.RECEIVING_RECEIPT,UUID.randomUUID());
+        when(feed.readLifecycle(anyLong(),eq(10))).thenAnswer(i->{long after=i.getArgument(0);lifecycleReads.add(after);return new LinehaulOccurrences.LifecyclePage(after==0?List.of(received):List.of(),null);});
+        var lifecycle=new ShipmentNoticeReconciliation(manager,feed,effect,Clock.systemUTC(),true);lifecycle.runBatch();lifecycle.runBatch();
+        assertEquals(List.of(0L,70L),lifecycleReads);
+        new ShipmentNoticeReconciliation(manager,feed,effect,Clock.systemUTC(),true).runBatch();assertEquals(0L,lifecycleReads.getLast());
     }
     @Test void malformedFeedAndCallerOwnedTransactionCannotAcknowledgeOrPublishAnything(){
         when(feed.read(anyLong(),eq(10))).thenReturn(new LinehaulOccurrences.Page(List.of(event,event),null));
