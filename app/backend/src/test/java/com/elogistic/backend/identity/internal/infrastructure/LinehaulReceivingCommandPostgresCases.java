@@ -371,6 +371,36 @@ final class LinehaulReceivingCommandPostgresCases {
                         var unchangedCommercial=immutable(fixture);for(var old:original.entrySet())if(old.getKey().startsWith("orders.")||old.getKey().startsWith("pricing.")||old.getKey().startsWith("finance.")||old.getKey().equals("originalIntake"))assertEquals(old.getValue(),unchangedCommercial.get(old.getKey()),old.getKey());
                         var advanced=tx.execute(status->lifecycle.readLifecycle(0,50));assertEquals(lifecyclePage.items().size()+4,advanced.items().size());
                         assertEquals(lifecyclePage.items(),advanced.items().subList(0,lifecyclePage.items().size()));
+                        // Nam consumer verification spans both genuine physical legs.
+                        // Reuse current Identity-backed recipient admission and retained
+                        // typed causes; transport itself never creates a notice.
+                        worker.reconcile();worker.reconcile();worker.reconcile();
+                        long expectedNotices=advanced.items().stream().filter(e->e.type()==LinehaulOccurrences.LifecycleType.HANDOVER_CONFIRMED
+                            ||e.type()==LinehaulOccurrences.LifecycleType.RECEIVING_CONFIRMED).count();
+                        assertEquals(5,expectedNotices);
+                        assertEquals(expectedNotices,inbox.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE state='PUBLISHED' AND attempts=1",Long.class));
+                        for(var event:advanced.items()){
+                            boolean notifiable=event.type()==LinehaulOccurrences.LifecycleType.HANDOVER_CONFIRMED
+                                ||event.type()==LinehaulOccurrences.LifecycleType.RECEIVING_CONFIRMED;
+                            assertEquals(notifiable?1:0,inbox.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE source_event_id=?",Integer.class,event.id()));
+                            if(notifiable)assertEquals(1,inbox.queryForObject("SELECT count(*) FROM notification.shipment_notice n JOIN orders.pilot_shipment s ON s.id=n.shipment_id WHERE n.source_event_id=? AND n.recipient_account_id=s.owner_id AND n.owner_kind='PERSONAL' AND n.source_kind='TRANSFER' AND n.notice_type=? AND n.state='PUBLISHED' AND n.attempts=1",Integer.class,event.id(),event.type()==LinehaulOccurrences.LifecycleType.HANDOVER_CONFIRMED?"HANDOVER":"RECEIVING"));
+                            assertEquals(event,tx.execute(status->lifecycle.findLifecycle(event.id()).orElseThrow()));
+                        }
+                        var finalPublic=publicRead.execute(status->publicTracking.lookupLifecycle(publicReference,new com.elogistic.backend.workflow.internal.PublicLinehaulMilestones(source,lifecycle,true)));
+                        assertEquals("PUBLIC_TRACKING_3",finalPublic.schemaVersion());
+                        assertEquals(com.elogistic.backend.orders.api.PublicShipmentTracking.Progress.MOVEMENT_RECORDED,finalPublic.progress());
+                        assertEquals(6,finalPublic.milestones().size());
+                        assertEquals(advanced.items().getLast().occurredAt(),finalPublic.milestones().getLast().occurredAt());
+                        String finalPublicJson=JsonMapper.builder().build().writeValueAsString(finalPublic);
+                        for(var event:advanced.items()){
+                            for(String secret:List.of(event.id().toString(),event.shipmentId().toString(),event.tripId().toString(),event.movementId().toString(),event.causeId().toString(),event.siteCode()))assertFalse(finalPublicJson.contains(secret));
+                            for(UUID parcel:event.parcelIds())assertFalse(finalPublicJson.contains(parcel.toString()));
+                        }
+                        for(String forbidden:List.of("parcelIds","siteCode","position","causeId","tripId","IN_TRANSIT","DELIVERED","POD","amountVnd"))assertFalse(finalPublicJson.contains(forbidden));
+                        assertEquals("PUBLIC_TRACKING_2",publicRead.execute(status->publicTracking.lookup(publicReference,new com.elogistic.backend.workflow.internal.PublicLinehaulMilestones(source,lifecycle))).schemaVersion());
+                        var afterConsumer=immutable(fixture);
+                        for(var fact:unchangedCommercial.entrySet())assertEquals(fact.getValue(),afterConsumer.get(fact.getKey()),fact.getKey());
+
                     }
                 }
             }
