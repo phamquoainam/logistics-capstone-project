@@ -4700,3 +4700,18 @@ RED→PG1PASS; consolidated16/16HTTP+PG fresh/upgrade/ACL/physical PASS,
 source unchanged/0skip;7source/count guards+176structural checksPASS;
 17parser+10intercepted presentation cases,
 typecheck/lint/both bundles PASS. [Binding, schema, evidence and remaining DoD](../../contracts/linehaul-transfer/README.md#ops08-original-site-lifecycle-read-compatibility).
+
+
+
+04/12 Nam current-leg source continuation: normal9fc native history and published
+OPS08b5 producer are retained, with all required JUnit/guard methods from both
+parents and unchanged old migration/V65 bytes. Existing OperationsCoverageReads
+adds a minimal original booked-service publication projection: genuine whole
+coverage identity/version/half-open window under the same current OPS physical
+transaction; no physical Site/link identity, new query privilege or target action.
+Existing12Coverage cases now also verify the new projection, stale dataset/window,
+legacy fail-closed and final authority recheck; with11architecture cases23PASS.
+Two existing native PG cases include fresh/upgrade V65 plus actual same-view
+booked-service assertions, still running at this source checkpoint. Old exact
+PR11305ae32 PG1663+5 and PR1157851 PG1688+5 qualify only those historical heads,
+not this integrated revision. Full M3/M4/native acceptance remains incomplete.

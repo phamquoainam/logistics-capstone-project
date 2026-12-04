@@ -1040,6 +1040,28 @@ from this assessment. Preserve V1–V65 bytes; any needed forward change require
 actual develop/open-PR collision coordination and the existing accepted authority
 boundaries. Independent Receiving/v2/Hub Inventory work continues.
 
+#### Nam owning booked-service projection
+
+`OperationsCoverageReads.resolveBookedService(access, BookedService)` reuses the
+existing owner queries and publication window. `BookedService` contains the
+original Orders-derived dataset, service, customer origin area and final area.
+It returns `PublishedService(booked, validity)`, where validity is the genuine
+coverage ID/publication version/database-rounded half-open window. The current
+issued OPS physical READ_COMMITTED view is checked before and after these reads;
+missing, expired, contradictory or different-dataset publication fails closed.
+Legacy providers have a fail-closed default. No SQL object, grant, HTTP endpoint,
+new actor or target activation accompanies this additive Java projection.
+
+For a current-held Hub parcel, derive input from owning immutable booked facts,
+keeping the original customer areas even when the physical Hub and next Station
+share an area. The result carries no physical Site/link IDs. Dispatch/Network
+must independently prove current holdings, permitted next-hop/link/site versions,
+destination eligibility and transaction-time publication validity. It must not
+compare the whole-service first-leg link identity to the actual Hub leg or invent
+a same-area coverage/public drop-off. The registry/Sorting/Manifest native
+validators described above still require their owning forward correction; this
+projection neither changes those predicates nor claims multi-hop runtime PASS.
+
 ### Exact a558 full PG fixture correction
 
 Backend47328438969/job145027116588 is terminal FAIL, not a timeout/retry.
