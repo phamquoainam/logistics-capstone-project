@@ -4664,3 +4664,33 @@ Required exact-new-head CI/legal integration and genuine native/OPS08/Delivery/P
 remain mandatory. PR115/2b1 had separate WRAPPER_VERSION/DOWNLOAD_FAILED/HTTP429
 before tests (0discovery); carry this causal fix normally instead of rerunning
 known-stale source. Same PR113/115 progress path; synchronization pending merge.
+
+
+### OPS-07.b complete PG inventory correction after exact812 CI
+
+Exact812 Backend run47292276738 is terminal FAIL, not timed out. Digest-verified
+artifact15825231362 (8cfc2a45eef0798bfbf730c3bc24bdd0140ad66c2bbcfff5406614fba6266122)
+contains all1656required cases:1646PASS/5FAIL/5allowed skips. The failures are
+PostgresTestcontainersTests.coldStartAppliesV1AndV2, the Foundation exact owner
+count/history checks, and the Workforce/Courier historical upgrade counts.
+The isolated RED run transfer-focused-245500fa5d4e466a9a5ecde8a2ce90e9 reproduced
+three: exact list omitted64, Workforce expected10/actual11, Courier expected11/
+actual12. Correct only the V64 expectations; Foundation retains its exact-list,
+checksum/data/rerun assertions and now expects195 canonical-owner tables (old190
+plus exactly five V64 tables). The existing handover schema case additionally
+proves190 atV63,195 afterV64 and195 on freshV64, with original5EXECUTE/oldACL/
+roles/membership/history checks unchanged. No new test/case/skip or authority.
+Four focused actual PostgreSQL cases PASS/source unchanged/0skip, evidence
+transfer-focused-f778c6848ef341efa87353b1865cd076. The Foundation Spring/CI cases
+still require new-head full CI; no full-green/Mobile/runtime/merge claim.
+Published schemas, all migration bytes, production sources, required gates and
+90-minute finite ceiling remain unchanged. Original5743/19443 are untouched.
+
+04/12 normal upstream aded595 integration keeps the four5556097 fixture statements
+and all production/wire/migration/ACL bytes unchanged. Incoming existing handover
+schema case now additionally proves owner-table190 at V63 and195 at upgraded/fresh
+V64, retaining old functions/roles/history/exact five EXECUTEs. Only that affected
+PG case rerun:1PASS/0skip in pg-50862d8a-471e-4a9a-b9ba-674ebf5e1f56; selected
+IdentityGrant owner five-stage/resource/secret audit PASS, not full three-suite CI.
+The five earlier RED->GREEN cases remain byte-compatible and are reused. No new
+JUnit method or expected-inventory change; exact-head required CI remains separate.

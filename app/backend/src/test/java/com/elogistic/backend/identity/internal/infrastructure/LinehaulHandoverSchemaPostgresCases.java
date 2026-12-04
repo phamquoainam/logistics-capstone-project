@@ -14,13 +14,18 @@ final class LinehaulHandoverSchemaPostgresCases {
             while(r.next())values.put(r.getString(1),r.getString(2));}return values;
     }
     private static String hash(Connection connection,String sql)throws Exception{try(var s=connection.createStatement();var r=s.executeQuery(sql)){assertTrue(r.next());return r.getString(1);}}
+    private static int ownedTables(PostgresTestcontainersSupport.Database db)throws Exception{
+        try(var c=db.runtimeConnection();var q=c.prepareStatement("SELECT count(*) FROM pg_tables WHERE tableowner=? AND schemaname IN('platform','identity','merchant','orders','pricing','finance','dispatch','notification')")){
+            q.setString(1,db.owner());try(var r=q.executeQuery()){assertTrue(r.next());return r.getInt(1);}
+        }
+    }
     void upgrade()throws Exception{
-        var db=PostgresTestcontainersSupport.database(postgres);assertEquals(60,db.flyway("63").migrate().migrationsExecuted);
+        var db=PostgresTestcontainersSupport.database(postgres);assertEquals(60,db.flyway("63").migrate().migrationsExecuted);assertEquals(190,ownedTables(db));
         var history=Arrays.stream(db.flyway("63").info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
         String rolesSql="SELECT md5(jsonb_agg(to_jsonb(x) ORDER BY x.rolname)::text) FROM(SELECT rolname,rolsuper,rolinherit,rolcreaterole,rolcreatedb,rolcanlogin,rolreplication,rolbypassrls FROM pg_roles)x";
         String membersSql="SELECT coalesce(md5(jsonb_agg(to_jsonb(x) ORDER BY to_jsonb(x)::text)::text),'EMPTY') FROM pg_auth_members x";
         Map<String,String> before;String roles,members;try(var c=db.runtimeConnection()){before=functions(c);roles=hash(c,rolesSql);members=hash(c,membersSql);}
-        assertEquals(1,db.flyway("64").migrate().migrationsExecuted);
+        assertEquals(1,db.flyway("64").migrate().migrationsExecuted);assertEquals(195,ownedTables(db));
         assertTrue(db.flyway("64").validateWithResult().validationSuccessful);assertEquals(0,db.flyway("64").migrate().migrationsExecuted);
         assertEquals(history,Arrays.stream(db.flyway("64").info().applied()).limit(60).map(m->m.getVersion()+":"+m.getChecksum()).toList());
         try(var c=db.runtimeConnection();var statement=c.createStatement()){
@@ -41,6 +46,6 @@ final class LinehaulHandoverSchemaPostgresCases {
             assertEquals("42501",assertThrows(SQLException.class,()->statement.executeQuery("SELECT identity.linehaul_source_environment_bound('TEST')")).getSQLState());
             assertEquals("42501",assertThrows(SQLException.class,()->statement.executeQuery("SELECT dispatch.linehaul_handover_ops_read(gen_random_uuid(),gen_random_uuid(),1,'TEST',gen_random_uuid(),'LIST','{}')")).getSQLState());
         }
-        var fresh=PostgresTestcontainersSupport.database(postgres);assertEquals(61,fresh.flyway("64").migrate().migrationsExecuted);assertTrue(fresh.flyway("64").validateWithResult().validationSuccessful);
+        var fresh=PostgresTestcontainersSupport.database(postgres);assertEquals(61,fresh.flyway("64").migrate().migrationsExecuted);assertEquals(195,ownedTables(fresh));assertTrue(fresh.flyway("64").validateWithResult().validationSuccessful);
     }
 }
