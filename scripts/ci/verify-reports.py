@@ -1155,7 +1155,7 @@ REQUIRED[DESTINATION_RESTRICTION_CHECKS] = [
     'explicitNotApplicableRequiresTheSameCompletePolicySource',
     'authorityLostDuringProjectionPreventsReturningTheResult',
     'holderLostEvenOnUnavailableBranchPreventsReturningTheResult',
-    'wrongPhysicalResourceNeverInvokesSource',
+    'unboundOrForeignPhysicalResourceCannotReachProjection',
 ]
 
 

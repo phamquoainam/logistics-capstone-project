@@ -26,26 +26,45 @@ public final class DestinationRestrictionChecks {
         this.source=source;this.policy=policy;
     }
 
-    /** All projections run inside the owning source callback on the supplied
-     * actual issued resource. No snapshot is authority for a later write.
+    /** All projections run inside the owning source callback. The actual resource
+     * is observed only after the provider proves it to the issued public Access;
+     * workflow never obtains a ConnectionHolder/DataSource. No snapshot is later write authority.
      * The provider retains its own transaction-time source/writer protocol. */
     public <T>T read(StationParcelReads.Access access, StationParcelReads.Binding binding,
-                    Object physicalResource, Function<Result,T> projection) {
-        Objects.requireNonNull(access);Objects.requireNonNull(binding);Objects.requireNonNull(physicalResource);Objects.requireNonNull(projection);
-        access.requireCurrent(physicalResource);access.requireHeld(binding);
+                    Function<Result,T> projection) {
+        Objects.requireNonNull(access);Objects.requireNonNull(binding);Objects.requireNonNull(projection);
+        // The genuine issued held check itself revalidates its owning resource.
+        access.requireHeld(binding);
         if(source==null||policy==null){
             T result=projection.apply(new Unavailable(source==null
                 ?DeliveryRestrictionReads.UnavailableReason.SOURCE_UNAVAILABLE
                 :DeliveryRestrictionReads.UnavailableReason.POLICY_UNAVAILABLE));
-            access.requireCurrent(physicalResource);access.requireHeld(binding);return result;
+            access.requireHeld(binding);return result;
         }
-        return source.read(access,binding,view->{
-            if(view==null)throw new IllegalStateException("DELIVERY_RESTRICTION_SOURCE_UNAVAILABLE");
-            view.requireCurrent(physicalResource);
+        Object[] physicalResource={null};var thread=Thread.currentThread();
+        var issued=new StationParcelReads.Access(){
+            public void requireCurrent(Object actual){
+                if(actual==null||Thread.currentThread()!=thread
+                    ||physicalResource[0]!=null&&physicalResource[0]!=actual)
+                    throw new IllegalStateException("DELIVERY_RESTRICTION_RESOURCE_INVALID");
+                access.requireCurrent(actual);
+                physicalResource[0]=actual;
+            }
+            public void requireHeld(StationParcelReads.Binding supplied){
+                if(Thread.currentThread()!=thread||!binding.equals(supplied))
+                    throw new IllegalStateException("DELIVERY_RESTRICTION_BINDING_INVALID");
+                access.requireHeld(supplied);
+            }
+        };
+        return source.read(issued,binding,view->{
+            if(view==null||physicalResource[0]==null)
+                throw new IllegalStateException("DELIVERY_RESTRICTION_SOURCE_UNAVAILABLE");
+            Object resource=physicalResource[0];
+            view.requireCurrent(resource);issued.requireCurrent(resource);issued.requireHeld(binding);
             Result assessment=assess(binding,view.result());
             T result=projection.apply(assessment);
-            view.requireCurrent(physicalResource);
-            access.requireCurrent(physicalResource);access.requireHeld(binding);
+            view.requireCurrent(resource);
+            issued.requireCurrent(resource);issued.requireHeld(binding);
             return result;
         });
     }

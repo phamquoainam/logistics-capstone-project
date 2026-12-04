@@ -23,6 +23,10 @@ Current issued authority and current holdings are checked before and after the
 projection, including the unavailable path. The same actual physical resource is
 passed to the owning view. Source locking/currentness through commit remains the
 owning provider's responsibility; a copied revision is never later write authority.
+The resource is captured only after the provider presents it to the genuinely
+issued public Access; a callback before that binding or on a foreign resource is
+rejected. Workflow needs no DataSource, ConnectionHolder or private SQL to compose
+the public owning ports. Its held proof also guards the unavailable branch.
 
 A verified Orders result is **one predicate**, not an eligible pool row. Its
 blocker list retains every applicable blocking reason. Explicit N/A is accepted
@@ -63,7 +67,10 @@ its storage authority is separate from the Dispatch read approval.
 
 Focused Java verification PASS:17 restriction cases plus24 architecture/negative
 fixtures,41total/0skip/source unchanged. Evidence: local
-`.demo/transfer-focused-024476116aec46e98411795593ede568`.
+`.demo/transfer-focused-024476116aec46e98411795593ede568` (initial) and
+`.demo/transfer-focused-467b069db6ea4bdf9fce917428b45b68` (public-Access resource
+binding correction, same41PASS/0skip/source unchanged). The3 affected source/
+counter guards also PASS after the correction.
 Scoped `DestinationRestrictionChecksTests` cover complete/blocking/unavailable
 outcomes, exact binding/policy, malformed source, current authority/holder loss
 and resource mismatch. Stub source evidence is not genuine producer acceptance.

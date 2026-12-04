@@ -22,7 +22,7 @@ class DestinationRestrictionChecksTests {
     private boolean current=true,held=true,inside=false;
     private final StationParcelReads.Access access=new StationParcelReads.Access(){
         public void requireCurrent(Object actual){if(actual!=resource||!current)throw new IllegalStateException("CURRENT_AUTHORITY_LOST");}
-        public void requireHeld(StationParcelReads.Binding binding){if(!BINDING.equals(binding)||!held)throw new IllegalStateException("CURRENT_HOLDER_LOST");}
+        public void requireHeld(StationParcelReads.Binding binding){if(!current||!BINDING.equals(binding)||!held)throw new IllegalStateException("CURRENT_HOLDER_LOST");}
     };
     private static Snapshot snapshot(StationParcelReads.Binding binding,Policy policy,Check restriction,Check hold,Check cancellation,Check returns){
         return new Snapshot(binding,UUID.randomUUID(),7,policy,restriction,hold,cancellation,returns);
@@ -31,16 +31,16 @@ class DestinationRestrictionChecksTests {
     private DeliveryRestrictionReads source(DeliveryRestrictionReads.Result result){
         return new DeliveryRestrictionReads(){
             public <T>T read(StationParcelReads.Access supplied,StationParcelReads.Binding binding,Function<View,T> projection){
-                assertSame(access,supplied);assertEquals(BINDING,binding);assertFalse(inside);inside=true;
+                assertEquals(BINDING,binding);assertFalse(inside);supplied.requireCurrent(resource);supplied.requireHeld(binding);inside=true;
                 try{return projection.apply(new View(){
                     public DeliveryRestrictionReads.Result result(){assertTrue(inside);return result;}
-                    public void requireCurrent(Object actual){assertTrue(inside);access.requireCurrent(actual);access.requireHeld(binding);}
+                    public void requireCurrent(Object actual){assertTrue(inside);supplied.requireCurrent(actual);supplied.requireHeld(binding);}
                 });}finally{inside=false;}
             }
         };
     }
     private DestinationRestrictionChecks.Result read(DeliveryRestrictionReads.Result result){
-        return new DestinationRestrictionChecks(source(result),POLICY).read(access,BINDING,resource,a->{assertTrue(inside);return a;});
+        return new DestinationRestrictionChecks(source(result),POLICY).read(access,BINDING,a->{assertTrue(inside);return a;});
     }
     @Test void completeExactSourceIsOnlyOneVerifiedPredicateInsideLiveCallback(){
         var original=clear();var result=assertInstanceOf(DestinationRestrictionChecks.Verified.class,read(new Available(original)));
@@ -52,12 +52,12 @@ class DestinationRestrictionChecksTests {
     }
     @Test void missingProviderAndPolicyNeverCreateACompleteSource(){
         assertEquals(new DestinationRestrictionChecks.Unavailable(UnavailableReason.SOURCE_UNAVAILABLE),
-            new DestinationRestrictionChecks(null,POLICY).read(access,BINDING,resource,Function.identity()));
+            new DestinationRestrictionChecks(null,POLICY).read(access,BINDING,Function.identity()));
         var invoked=new AtomicBoolean();var provider=new DeliveryRestrictionReads(){
             public <T>T read(StationParcelReads.Access a,StationParcelReads.Binding b,Function<View,T> p){invoked.set(true);throw new AssertionError();}
         };
         assertEquals(new DestinationRestrictionChecks.Unavailable(UnavailableReason.POLICY_UNAVAILABLE),
-            new DestinationRestrictionChecks(provider,null).read(access,BINDING,resource,Function.identity()));
+            new DestinationRestrictionChecks(provider,null).read(access,BINDING,Function.identity()));
         assertFalse(invoked.get());
     }
     @Test void allFourIndependentBlockersAreRetained(){
@@ -79,7 +79,7 @@ class DestinationRestrictionChecksTests {
     @Test void foreignBindingDeniesWholeReadBeforeProjection(){
         var invoked=new AtomicBoolean();var foreign=snapshot(new StationParcelReads.Binding(UUID.randomUUID(),UUID.randomUUID()),POLICY,CLEAR,CLEAR,CLEAR,CLEAR);
         assertThrows(IllegalStateException.class,()->new DestinationRestrictionChecks(source(new Available(foreign)),POLICY)
-            .read(access,BINDING,resource,a->{invoked.set(true);return a;}));assertFalse(invoked.get());
+            .read(access,BINDING,a->{invoked.set(true);return a;}));assertFalse(invoked.get());
     }
     @Test void otherPolicyOrRevisionCannotClearTheCurrentPolicy(){
         for(var policy:List.of(new Policy("UNSUPPORTED","1"),new Policy(POLICY.reference(),"2"))){
@@ -94,15 +94,26 @@ class DestinationRestrictionChecksTests {
     }
     @Test void authorityLostDuringProjectionPreventsReturningTheResult(){
         assertThrows(IllegalStateException.class,()->new DestinationRestrictionChecks(source(new Available(clear())),POLICY)
-            .read(access,BINDING,resource,a->{current=false;return a;}));
+            .read(access,BINDING,a->{current=false;return a;}));
     }
     @Test void holderLostEvenOnUnavailableBranchPreventsReturningTheResult(){
         assertThrows(IllegalStateException.class,()->new DestinationRestrictionChecks(null,POLICY)
-            .read(access,BINDING,resource,a->{held=false;return a;}));
+            .read(access,BINDING,a->{held=false;return a;}));
     }
-    @Test void wrongPhysicalResourceNeverInvokesSource(){
+    @Test void unboundOrForeignPhysicalResourceCannotReachProjection(){
         var invoked=new AtomicBoolean();
-        assertThrows(IllegalStateException.class,()->new DestinationRestrictionChecks(source(new Available(clear())),POLICY)
-            .read(access,BINDING,new Object(),a->{invoked.set(true);return a;}));assertFalse(invoked.get());
+        for(boolean bind:List.of(false,true)){
+            var provider=new DeliveryRestrictionReads(){
+                public <T>T read(StationParcelReads.Access a,StationParcelReads.Binding b,Function<View,T> p){
+                    if(bind)a.requireCurrent(new Object());
+                    return p.apply(new View(){
+                        public DeliveryRestrictionReads.Result result(){return new Available(clear());}
+                        public void requireCurrent(Object actual){a.requireCurrent(actual);}
+                    });
+                }
+            };
+            assertThrows(IllegalStateException.class,()->new DestinationRestrictionChecks(provider,POLICY)
+                .read(access,BINDING,a->{invoked.set(true);return a;}));assertFalse(invoked.get());
+        }
     }
 }
