@@ -4303,3 +4303,25 @@ before execution; no actor setup ran. Native Courier label component verificatio
 is now complete under the owning compatibility contract, not Mobile/runtime ACK.
 Keep [PR106](https://github.com/phamquoainam/logistics-capstone-project/pull/106)
 draft; no producer-ready, full OPS-07/M3/M4 or Production claim.
+
+04/12 Hoang OPS-07.a genuine acceptance on exact source36f9b98: Owner explicitly
+approved two synthetic application Couriers and the exact13 finite45-minute scopes
+on original5743. Real SYSTEM IAM/SMTP/native activation and12 distinct genuine
+browser/native API groups PASS: sealed two-Parcel source, create, response loss
+after real commit/original-key browser recovery, replay/binding/duplicate denial,
+current assignment reads/foreign and old-Driver denial, actual reassign/reload,
+scope/namespace/stale-version negatives, filters, mobile390 and revoked UI clearing.
+SELECT-only read-back verifies one Trip/two revisions/two assignments/one allocation,
+two complete receipt/audit pairs and exact original two Parcels. All13 scopes
+REVOKED, both Couriers DISABLED, original Ops ACTIVE,0 raw/current sessions and0
+current refresh.152 old business tables unchanged and2 shared receipt/audit tables
+append-only; old function authority/roles/membership/history preserved,58scripts/
+last61. Exact36f9b98 CI5/5 SUCCESS; verified PG artifact15768531405 SHA256
+`1becaad09b09e8e1a3a5802c3f65e0250ecfb9785383d00afd18d375185be7da`:
+1601PASS/5allowed skips/0problems. Source-bound evidence/sanitized checkpoint at
+[PR106 runtime record](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7388020025).
+Owner actor approval blocker is resolved. Additive Nam PR109/developeb035f4 labels
+integration retains original get/resolve/Driver authorization and adds both owner
+cases; combined source expectations are H2954+17/PG1603+5, not CI results.
+Current compatible-head required CI, legal merge/postmerge and consumer Mobile/
+same-target M3/M4 acceptance remain; .b/08/09 physical authority is separate.

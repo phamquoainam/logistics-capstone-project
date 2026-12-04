@@ -33,7 +33,7 @@ Dependency V2 tham chiếu (áp dụng theo output ở mục 2): [OPS-06](../02-
 
 OPS-07.a — tạo trip/assign từ genuine Seal; CUR-06 có thể tiêu thụ .a. OPS-07.b — outbound handover phối hợp CUR-06, dùng proof thật từ test flow; không tạo proof giả. OPS-08 cần handover/arrival thật.
 
-Checkpoint OPS-07.a tại [PR106](https://github.com/phamquoainam/logistics-capstone-project/pull/106): bounded contract `M3-OPS07A-LOCAL-20261203` đã được Owner Hoàng chốt; source V61/Trip/assignment/native scoped reads và `/ops/transfers` đã triển khai, mặc định tắt. Fresh/forward schema + ACL PASS; native PG continuation từ genuine browser Booking → Intake → Sort → Seal PASS, gồm cùng-key concurrency, chống phân bổ trùng, đổi Driver/mất quyền Driver cũ, audit rollback, finite Driver expiry ở commit và bảo toàn cargo/Tracking/UNPAID. Đây là scoped component evidence, chưa thay thế genuine UI/Mobile/integrated acceptance. Nam [7387005471](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7387005471) xác nhận bounded first-leg native Courier + live Dispatch TripView compatibility, nay ghi trong owning Orders.get contract trên developc360da8; native PG integration PASS (exact labels, foreign/old Driver denial). HTTP namespace gap đã sửa đúng7Ops planning routes, transport verbs vẫn bị chặn. Checkpoint4e666bd đạt required CI5/5; V61 applied/frozen và backend/web healthy trên owned5743, seven actual unauthenticated GET401,205 old table fingerprints/eight volumes preserved. [Evidence và blocker](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7388020025): automatic approval review từ chối prepared actor/grant setup trước thực thi; câu hỏi Owner đang chờ, chưa tạo actor/grant. Genuine authorized browser/native API, Mobile/integrated acceptance, compatible-head CI, legal merge/postmerge vẫn còn; chưa producer-ready/DONE. Checklist dưới giữ nguyên.
+Checkpoint OPS-07.a tại [PR106](https://github.com/phamquoainam/logistics-capstone-project/pull/106): bounded contract `M3-OPS07A-LOCAL-20261203` đã được Owner Hoàng chốt; V61 applied/frozen, source mặc định tắt. Exact36f9b98 required CI5/5 SUCCESS và genuine original5743 browser/native Courier/API/PG12 distinct groups PASS: original two-Parcel Seal, tạo Trip/recover key gốc sau mất response thật, replay/duplicate/stale/purpose/foreign/old-Driver denial, đổi Driver/version2, reload/filter/mobile390 và real revoked-UI clearing. SELECT read-back:1Trip/2revisions/2assignments/1allocation,2receipt-audit pairs/exact2Parcels, giá/custody/Tracking gốc giữ nguyên. Owner actor approval đã được xác nhận;13temporary45-minute scopes đã REVOKED,2testCouriers DISABLED,0live sessions/refresh. [Evidence](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7388020025). Nam PR109/developeb035f4 additive immutable labels port được tích hợp, không đổi first-leg get/resolve/authority. Combined-head CI/normal merge/postmerge và consumer Mobile/integrated acceptance còn thiếu; parent .b/08/09 physical proof/authority riêng, chưa DONE.
 
 Đầu ra phải đúng business rules và được consumer tích hợp tại mốc phù hợp; nếu task là consumer, nguồn upstream thật là prerequisite nghiệm thu.
 
@@ -143,10 +143,10 @@ acceptance. V61 is published/applied/frozen on original5743; V59/V60 stay frozen
 Actual create/reassign/Driver readers/UI and native finite-authority/race/rollback
 scoped tests are implemented. Source4e666bd CI5/5 SUCCESS, PostgreSQL1601PASS/5allowed
 skips/0problems; native Courier labels compatibility is canonical on developc360da8.
-Genuine authorized browser/native HTTP acceptance is blocked by the pending exact
-actor/grant disposition, not a missing implementation. Runtime activation/denial
-and data preservation evidence is linked above; positive UI/Mobile/integration,
-compatible-head required CI, legal merge and postmerge remain.
+Genuine authorized browser/native HTTP/PG acceptance is now PASS at36f9b98 after
+Owner explicitly confirmed the prepared actor/grant scope. All temporary authority
+is cleaned up as detailed above. Compatible integrated-head required CI, legal
+merge/postmerge and consumer Mobile/same-target integration remain.
 No .b handover, proof or custody movement is implied. Canonical progress remains
 only in [Task Directory](../README.md#ops-07).
 

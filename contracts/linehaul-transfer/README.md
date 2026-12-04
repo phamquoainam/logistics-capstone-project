@@ -1,8 +1,9 @@
 # OPS-07.a — M3 line-haul planning, LOCAL/TEST proposal
 
 Decision ID: **M3-OPS07A-LOCAL-20261203**. **ACCEPTED LOCAL/TEST**.
-Bounded schema/runtime activation on owned5743 is recorded below; positive actor
-acceptance and full DoD remain pending. This does not activate another target.
+Bounded owned5743 schema/runtime and genuine browser/native API/PG acceptance
+are recorded below. Compatible-head CI, legal merge/postmerge and full integrated
+DoD remain pending. This does not activate another target.
 This is the concrete first increment for `feature/ops-07`, based on actual
 develop `396843179083ce9d34c1e6d93f4d523aa629dd2a`. Owner Hoang explicitly accepted
 this exact bounded proposal in the current chat: “Chốt phạm vi LOCAL/TEST này,
@@ -225,8 +226,20 @@ table fingerprints, old function/role/membership authority,57 prior migrations
 and eight volumes were preserved; four new Dispatch tables remain empty.
 Required exact-head CI5/5 SUCCESS includes PostgreSQL1601PASS/5allowed skips,
 1606discovered/0problems, independently downloaded sanitized artifact15761709560.
-Automatic approval review rejected the prepared two-Courier activation/finite
-actor-grant lease setup before execution; the precise Owner question is pending.
-No actor setup ran. Genuine authorized browser/native HTTP, Mobile/integrated
-acceptance, compatible integrated-head CI, legal merge and postmerge remain.
-Neither the .a increment nor parent OPS-07 is DONE/producer-ready.
+The earlier automatic review actor blocker is resolved: Owner explicitly
+confirmed the exact two-Courier/13-scope45-minute LOCAL/TEST5743 acceptance in chat.
+Actual IAM/SMTP/native activation and12 distinct browser/native API groups PASS
+on source36f9b98, including real after-commit response loss/original-key recovery,
+versioned reassign, current/foreign/old-Driver reads, replay/conflict/stale/purpose
+denials, reload/filter/mobile390 and revoked UI clearing. SELECT-only read-back
+proves one Trip/two revisions/two assignments/one allocation, complete receipt/
+audit pairs and exact2original Parcels.13scopes REVOKED,2Couriers DISABLED,0live
+sessions/refresh;152old business tables unchanged and2shared receipt/audit tables
+append-only. No custody/financial/Tracking movement. Exact36f9b98 CI5/5 SUCCESS:
+verified PG artifact15768531405 SHA256
+`1becaad09b09e8e1a3a5802c3f65e0250ecfb9785383d00afd18d375185be7da`,
+1601PASS/5allowed skips/0problems. Nam PR109/developeb035f4 additive immutable
+labels is integrated for future effective physical callers; existing first-leg
+get/resolve/authorization remain unchanged. Compatible integrated-head CI, legal
+merge/postmerge and consumer Mobile/same-target integration remain. Neither the
+.a increment nor parent OPS-07 is DONE; no handover event/authority is implied.
