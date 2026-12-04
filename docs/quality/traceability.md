@@ -4608,3 +4608,6 @@ Full source CI, HTTP/OpsUI/Hub next-leg composition, expanded negatives, actual
 Mobile+same-target acceptance/legal merge/postmerge remain mandatory. Draft source
 component proof is not M3/M4/Delivery/POD acceptance. See existing linehaul contract
 and OPS08 Task Directory row; no target5743/19443 bootstrap or physical mutation.
+
+
+OPS08 first dc CI stopped before Backend tests at stale labels13/actual15; Portable cold62/all recorded boundaries PASS failed only exact61 expectation. Two reviewed constants corrected15/62; six targeted guardsPASS and digest-qualified cold AST predicate RED→GREEN. New-head full CI remains mandatory; domain Java/SQL/V65 hash and actual targets unchanged. Detailed existing linehaul contract records runs/artifact/root cause; no blind retry or weakened checks.

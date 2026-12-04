@@ -918,3 +918,20 @@ migration alone was normalized before first publication. No V1–V64 SQL or appl
 Named-target history was edited. Historical physical-cohort upgrade verification,
 remaining business negatives and genuine same-target acceptance still precede
 any full DoD/activation claim.
+
+
+First exactdc CI root cause, not a domain failure: Backend47326799890 stopped
+at its report prerequisite because StationParcelProjectionInventoryTests still
+expected13methods while the two accepted expected-label cases make15. Other237
+of238Linux guard tests passed; Backend/H2/Architecture did not run. Portable
+47326804685 built successfully and produced digest-qualified cold artifact
+15835544433 (513c04e427a5a5ec6906f324ad10fd64e11f0f7dda17770bbf76ae9614cd1f2e):
+actual62scripts, source names match,200owner-table schema already verified, all
+recorded health/header/role/environment/no-automatic-account boundaries pass.
+Its verifier alone still demanded61. Correct exact reviewed counts to15/62,
+retaining every source/privilege/header/health/cleanup check. The original AST
+predicate on those real artifact facts returnsFAIL and the corrected predicate
+PASS; this is metadata diagnosis, not a fresh complete Portable acceptance.
+Six targeted source/inventory/negative guards PASS. New-head required workflows
+must run; no retry of known-stale dc or Source/Mobile/full DoD green claim.
+Java/SQL/runtime authority and V65 bytes are unchanged by this two-line fix.
