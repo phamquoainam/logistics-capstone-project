@@ -1328,3 +1328,24 @@ OPS08 budget, and grants no physical Courier/Receiving, Finance, Delivery or POD
 authority. Network setup alone is not OPS08/M3 acceptance. Credentials/session
 material remain private; source/readiness precede the lease. No activation occurred
 at this publication checkpoint.
+
+### Owned5743 source/schema readiness — 2026-12-04, exact93ee
+
+The actual owned5743 source is now `93eedbb40da087eb31362195f2085258495ac8f9`,
+with65 applied migrations throughV68 and five healthy Compose services. Before/
+after/app-start read-only proof preserves all209 old tables' original-column rows,
+old58 migration checksums, existing function OIDs/owners/ACL, roles/membership and
+all8 original volumes. There are220 total tables and exactly9 approved new Runtime
+EXECUTEs; all11 new tables are empty. Zero new actors/grants/physical operations.
+The clean-stop physical backup is retained with SHA256
+`0ad29615c6d9ba2cee3f6e0ebfca82a5c549a27335bba31c0b3b5d9ed6fe69d4`;
+a restore test is not claimed. The oldd80 runtime binding/evidence is archived.
+Actual HTTPS login-page200 and9 unauthenticated native/OPS401/no-store/nosniff
+boundaries PASS with TLS validation enabled and the existing LOCAL certificate.
+B/transport/receiving/source/consumer flags remain OFF. This is environment/schema
+readiness, not privileged UI, native physical acceptance or PRODUCER_READY.
+Evidence: `.demo/ops08-runtime-preflight-c24025ee77be4d3aa3c1e37aa995a19c`
+(read-only baseline/upgrade-after/upgrade-restart, runtime-source-binding-safe and
+https-readiness-safe); [current shared handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/111#issuecomment-7402008502).
+Nam19443 is unchanged. Native privacy/race/transport consumer and same-target
+physical M3/M4/required CI/legal integration/postmerge remain outstanding.

@@ -1141,6 +1141,24 @@ REQUIRED[STATION_SORTING_HTTP] = [
 ]
 
 
+DESTINATION_RESTRICTION_CHECKS = BASE + 'workflow.internal.DestinationRestrictionChecksTests'
+# Source-reviewed six closed UnavailableReason values; never infer discovery from XML.
+REQUIRED[DESTINATION_RESTRICTION_CHECKS] = [
+    'completeExactSourceIsOnlyOneVerifiedPredicateInsideLiveCallback',
+    *[f'everyUnavailableReasonStaysUnavailable(UnavailableReason)[{i}]' for i in range(1, 7)],
+    'missingProviderAndPolicyNeverCreateACompleteSource',
+    'allFourIndependentBlockersAreRetained',
+    'policyBlockingPendingCancellationIsNotLost',
+    'incompatibleDimensionCannotBecomeVerified',
+    'foreignBindingDeniesWholeReadBeforeProjection',
+    'otherPolicyOrRevisionCannotClearTheCurrentPolicy',
+    'explicitNotApplicableRequiresTheSameCompletePolicySource',
+    'authorityLostDuringProjectionPreventsReturningTheResult',
+    'holderLostEvenOnUnavailableBranchPreventsReturningTheResult',
+    'wrongPhysicalResourceNeverInvokesSource',
+]
+
+
 def expected_suites(mode):
     return {k: v for k, v in REQUIRED.items()
             if (k in FOUNDATION_ONLY if mode == 'foundation' else mode != 'architecture' or '.architecture.' in k)

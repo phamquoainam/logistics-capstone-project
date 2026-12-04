@@ -1,5 +1,16 @@
 # Traceability Matrix (living document)
 
+## OPS-09.a — current Orders restriction predicate, 2026-12-04
+
+REQ-V3-BC-048/071/072 and OPS-09.a: `DestinationRestrictionChecks` consumes
+`DeliveryRestrictionReads` under accepted M3-OPS09A-LOCAL-20261204 V1. Exact binding,
+policy and compatible complete dispositions; unavailable remains unavailable;
+authority/holder/resource rechecks surround the owning live callback. This is one
+predicate, never assignment/release eligibility by itself. No SQL/provider/HTTP/
+provisioning/activation in this increment. Physical facts, actual owning restriction
+provider and Triết current assignment/terminal facts still precede genuine
+eligibility. [Contract, verification scope and remaining DoD](../../contracts/destination-delivery-eligibility/README.md).
+
 ## Admin parent menu 6 Personnel and Security — 2026-11-25
 
 Owner requested ADM-12/15/23 on `feature/admin-personnel-security`.
