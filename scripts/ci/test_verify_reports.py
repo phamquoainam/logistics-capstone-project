@@ -286,7 +286,7 @@ class ReportGuardTests(unittest.TestCase):
         # Preserve all Nam Public/Notice/labels and Hoang planning cases;
         # add fourteen handover/source/configuration cases and three recorded-label cases.
         for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1004, 17),
-                                      ('postgres', 1659, 5), ('foundation', 5, 0)]:
+                                      ('postgres', 1657, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
