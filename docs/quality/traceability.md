@@ -4843,6 +4843,44 @@ production/SQL/skip/catalog/authority change. Required new-head CI remains
 mandatory;7fPortable47338050339 SUCCESS belongs exact7f, not the correction HEAD.
 No named-target migration/grant/flag/data action or full DoD claim.
 
+OPS08 transport-list/remaining physical-component coverage: additive selector
+`GET /api/v1/courier/trips?view=TRANSPORT_1` reuses V65 transport.list and the
+existing native admission. It returns the already-defined six-state CourierTripPage,
+while omission keeps assigned-only v1. No extra HTTP route/DDL/EXECUTE/permission/
+role, unavailable503 and invalid/duplicate view400 remain finite. Native PG
+composition proves IN_TRANSIT/ARRIVED/RECEIVED discoverable; actual Mobile screen
+integration remains Triet-owned. Current old B read/history continuity after
+transport is a separate follow-up, never weaken current-held proof to obtain it.
+
+Two mandatory wrappers extend the existing IdentityGrant owner/lifecycle: genuine
+browser upstream + persisted native-component V64 handover before65 with unchanged
+physical/financial/receipt/S1/checksum/source identities, then receiving; and actual
+damaged exclusion/different-key race/revoke/fresh-login denial/finite lease expiry.
+Initial2/2PGPASS/source unchanged/0skip (`transfer-focused-d28bd74827aa4b6cb499cdaebbb5722a`).
+Final40/40HTTP/architecture/native-PG cases PASS/source unchanged/0skip
+(`transfer-focused-864591bb09b6448faff24cc2b24c68a1`),7source/count guardsPASS.
+Expected new-source H21032+17allowed/PG1690+5allowed/541IdentityGrant/62scripts;
+no old test/assertion/skip removed, no fourth suite. Observations/native claims
+remain explicit component fixtures, not real Mobile/target acceptance. Exactb5
+CI has guard/Architecture/H2/Portable SUCCESS and PG running at checkpoint; these
+results cannot qualify a later head by SHA. Actualdevelop9fcf0a5 merges Native117;
+118e2c845c source201/scheme fix reviewed, generated native CA trust still separate.
+V1–V65 and original5743/19443/cohorts/volumes/authority remain untouched.
+
+
+OPS08 original-site post-receiving read compatibility (PR116, stacked on111):
+explicit OPS `view=LIFECYCLE_2`/`LinehaulHandover.detailLifecycle` retains six-state
+current Trip plus immutable original OUTBOUND_HANDOVER evidence. Legacy v1
+receipt/held validators remain closed; no completed view may issue held proof.
+V66 keeps existing Runtime signatures/EXECUTE/owners/ACL and adds only one
+private invoker helper, denied Runtime/PUBLIC. Existing original-site exact-set
+label port reused; no new data disclosure or named-target activation. Focused
+RED→PG1PASS; consolidated16/16HTTP+PG fresh/upgrade/ACL/physical PASS,
+source unchanged/0skip;7source/count guards+176structural checksPASS;
+17parser+10intercepted presentation cases,
+typecheck/lint/both bundles PASS. [Binding, schema, evidence and remaining DoD](../../contracts/linehaul-transfer/README.md#ops08-original-site-lifecycle-read-compatibility).
+
+
 
 04/12 Nam current-leg source continuation: normal9fc native history and published
 OPS08b5 producer are retained, with all required JUnit/guard methods from both
@@ -4928,3 +4966,12 @@ before Maven; this run is not a product/PG regression result. Full Linux243 CI g
 runner noexec-/tmp wrapper-fixture failure are retained; the latter is corrected
 only in the disposable verification container's tmpfs, not CI or runtime policy.
 No product source, schema, ACL, assertion semantics or timeout changed.
+OPS08 physical Hub-link increment (V67, current feature/ops-08/PR116): original
+whole-service dataset/area/drop-off binding remains mandatory; a current registered
+receiving Hub may have a different physical origin area. One table-owner private
+INVOKER guard, denied Runtime/PUBLIC EXECUTE, atomically rebinds the existing
+trigger; old writer-owned function/OID/owner/ACL, schema privileges, roles/member
+and all physical/financial/history facts retained. No CREATE grant or ownership
+transfer. Exact final schemaPG1PASS and actual post-Receiving registry/replay/
+wrong-original-binding/receipt-audit rollbackPG1PASS, source unchanged/0skip;
+7source/count guardsPASS. [Evidence, prepared f8 payload and remaining current-leg/Full DoD](../../contracts/linehaul-transfer/README.md#ops08-physical-next-leg-remediation-in-progress).

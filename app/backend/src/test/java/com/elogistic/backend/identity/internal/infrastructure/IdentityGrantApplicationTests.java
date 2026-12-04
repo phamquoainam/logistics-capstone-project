@@ -48,7 +48,7 @@ class IdentityGrantApplicationTests {
         // including coordinated V61/V62/V63 and accepted handover V64.
         var schema = org.flywaydb.core.Flyway.configure()
             .configuration(db.flyway("latest", SCOPE).getConfiguration()).group(true).load();
-        assertEquals(62, schema.migrate().migrationsExecuted);
+        assertEquals(64, schema.migrate().migrationsExecuted);
         account(A, "ACTIVE", List.of(ADMIN)); account(B, "ACTIVE", List.of(ADMIN)); account(T, "ACTIVE", List.of(GX));
         session(S, A); session(AS, B); session(TS, T);
         execute("INSERT INTO identity.refresh_token(id,session_id,token_hash,issued_at,expires_at) VALUES ('" + id(20) + "','" + TS + "',decode(repeat('01',32),'hex'),TIMESTAMPTZ '2026-10-21 00:00:00Z',TIMESTAMPTZ '2026-10-21 08:00:00Z')");
@@ -65,6 +65,8 @@ class IdentityGrantApplicationTests {
     @Test void linehaulHandoverV63UpgradePreservesHistoryAndExactlyFiveRuntimeExecutes()throws Exception{new LinehaulHandoverSchemaPostgresCases(POSTGRES).upgrade();}
     @Test void linehaulReceivingV64UpgradePreservesHistoryAndExactlyFourRuntimeExecutes()throws Exception{new LinehaulReceivingSchemaPostgresCases(POSTGRES).upgrade();}
     @Test void linehaulTransportAndPartialReceivingRetainActualHoldersAndOpenDiscrepancies()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,true);}
+    @Test void linehaulV64PhysicalCohortUpgradePreservesCustodyReceiptsAndSourceIdentity()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,true,true);}
+    @Test void linehaulReceivingDamagedSubsetDifferentKeysRevokeAndFiniteExpiry()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineReceivingDamagedRaceRevokeAndExpiry();}
     @Test void linehaulNativeTwoSidedHandoverKeepsHistoryAndRetainsShipmentOccurrences()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineOpenBookingAndCustodyRejectNetworkChanges(true);}
     @Test void linehaulIndependentPhysicalCommitsRetainOrderedShipmentFeedAcrossReaderRestart()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineOpenBookingAndCustodyRejectNetworkChanges(true,true);}
     @Test void stationManifestV59UpgradePreservesAllOldAclAndNarrowExecute()throws Exception{new StationManifestSchemaPostgresCases(POSTGRES).v59UpgradePreservesAllOldAclHistoryAndNarrowRuntimeExecute();}

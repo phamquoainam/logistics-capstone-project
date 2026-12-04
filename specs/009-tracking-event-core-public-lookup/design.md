@@ -479,6 +479,7 @@ predicates and commit-time proof; no current Hub or next Station is fabricated b
 this read port. Component checks do not establish genuine multi-hop acceptance.
 See the existing linehaul contract's current-leg binding for the source boundary.
 
+
 ## DES-AB-TRACKING-PRIVACY
 
 Trace REQ-AB-TRACKING-PRIVACY. Public limited lookup; private detail/timeline; BE/application: Shipment status != tracking event != delivery attempt != custody event != financial event; current owners get permitted detail, public code alone redacts identities/full contact/address/COD. Data DML giữ domain owner theo từng BC và cross-module contract, không duplicate master/projection authority. Contract result/errors/paging/version/key/permission reviewed before implement; wire/DB names not invented. Tests assert Direct code/UUID enumeration, token misuse, delayed/reordered duplicate events and revoked scope tests; trace sources; no event retroactively fakes POD; current guard và failure/replay/recovery, no mock-only success.

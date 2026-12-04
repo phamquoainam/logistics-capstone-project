@@ -179,3 +179,20 @@ lifecycleCheck('LifecycleOccurrence',{...lifecycleEvent,parcelIds:[]},false);
 lifecycleCheck('Page',{items:[lifecycleEvent],nextPosition:null},true);
 lifecycleCheck('Page',{items:[lifecycleEvent],nextPosition:0},false);
 console.log(JSON.stringify({status:'PASS',definitions:Object.keys(lifecycle.$defs).length,checks:checks-lifecycleStart,scope:'OPS08_LIFECYCLE_METADATA_STRUCTURAL_ONLY_NOT_COMMITTED_SOURCE_OR_RECIPIENT_ACCEPTANCE',noBusinessTransactions:true}));
+
+const originRead=JSON.parse(fs.readFileSync(new URL('handover-lifecycle-v2.schema.json',import.meta.url),'utf8'));
+ajv.addSchema(originRead);
+for(const name of Object.keys(originRead.$defs))ajv.getSchema(`${originRead.$id}#/$defs/${name}`);
+const originStart=checks;
+function originCheck(type,input,expected){const valid=ajv.getSchema(`${originRead.$id}#/$defs/${type}`);assert.equal(valid(input),expected,`${type}: ${ajv.errorsText(valid.errors)}`);checks++;}
+for(const [state,version] of [['HANDOVER_CONFIRMED',2],['IN_TRANSIT',3],['ARRIVED',4],['RECEIVING',5],['RECEIVED',6]]){
+ const current={...workspace,trip:{...trip,state,version},driverConfirmed:true,handover:completed,canHandover:false};
+ originCheck('Workspace',current,true);originCheck('Workspace',{...current,handover:null},false);originCheck('Workspace',{...current,canHandover:true},false);
+ const {seal,items,provenance,...head}=current.trip;assert.equal(provenance,'LOCAL_TEST');const row={...head,sealId:seal.id,itemCount:items.length};
+ originCheck('OpsHandoverPage',{siteId:id,items:[row],total:1,nextAfter:null,canHandover:true},true);
+ originCheck('OpsPlanningPage',{siteId:id,items:[row],total:1,nextAfter:null,canPrepare:true},true);
+}
+originCheck('Workspace',workspace,true);
+originCheck('Workspace',{...workspace,trip:{...trip,state:'DELIVERED'}},false);
+originCheck('Workspace',{...workspace,currentHolderId:other},false);
+console.log(JSON.stringify({status:'PASS',definitions:Object.keys(originRead.$defs).length,checks:checks-originStart,scope:'ORIGIN_LIFECYCLE_READ_ONLY_NOT_CUSTODY_OR_RUNTIME_ACCEPTANCE',noBusinessTransactions:true}));

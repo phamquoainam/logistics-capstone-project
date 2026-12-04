@@ -114,6 +114,18 @@ final class NetworkRegistryPostgresCases {
         genuineOpenBookingAndCustodyRejectNetworkChanges(handover,sourceOrdering,false);
     }
     void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover,boolean sourceOrdering,boolean receiving)throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(handover,sourceOrdering,receiving,false);
+    }
+    void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover,boolean sourceOrdering,boolean receiving,boolean historicalReceiving)throws Exception{
+        if(historicalReceiving&&!receiving)throw new IllegalArgumentException("HISTORICAL_RECEIVING_REQUIRED");
+        genuineOpenBookingAndCustodyRejectNetworkChanges(handover,sourceOrdering,historicalReceiving?ReceivingCase.HISTORICAL:receiving?ReceivingCase.CURRENT:ReceivingCase.NONE);
+    }
+    void genuineReceivingDamagedRaceRevokeAndExpiry()throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,ReceivingCase.NEGATIVE);
+    }
+    private enum ReceivingCase { NONE,CURRENT,HISTORICAL,NEGATIVE }
+    private void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover,boolean sourceOrdering,ReceivingCase mode)throws Exception{
+        boolean receiving=mode!=ReceivingCase.NONE,historicalReceiving=mode==ReceivingCase.HISTORICAL;
         UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
         try(var fixture=new AdminOnboardingPostgresFixture(container,realm,false)){
             var database=fixture.database();database.flyway(handover?"63":"latest",realm).migrate();fixture.staffOperator();
@@ -149,7 +161,7 @@ final class NetworkRegistryPostgresCases {
                     assertEquals(originalCustody,jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(c)-ARRAY['current_holder_kind','current_site_code','current_courier_id','custody_version','current_movement_id'] ORDER BY c.parcel_id)::text) FROM dispatch.pilot_custody c",String.class));
                     assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE current_holder_kind='SITE' AND current_site_code=station_code AND current_courier_id IS NULL AND current_movement_id IS NULL AND custody_version=1",Integer.class));
                 }
-                if(receiving)LinehaulReceivingSchemaPostgresCases.install(database,realm);
+                if(receiving&&!historicalReceiving)LinehaulReceivingSchemaPostgresCases.install(database,realm);
                 var before=new LinkedHashMap<String,String>();
                 for(String table:List.of("pricing.pilot_quote","orders.pilot_shipment","orders.pilot_parcel","orders.pilot_tracking_event","orders.pilot_parcel_event","dispatch.pilot_custody","finance.pilot_shipping_obligation"))before.put(table,jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM "+table+" t",String.class));
                 UUID deniedKey=UUID.randomUUID();Instant revisionAt=Instant.now().plusSeconds(60);
@@ -180,7 +192,8 @@ final class NetworkRegistryPostgresCases {
                 new StationSortingCommandPostgresCases().exercise(fixture,source,password,station.targetId(),coverageEnds,draftCoverageEnds,sealCoverageEnds);
                 for(var entry:before.entrySet())assertEquals(entry.getValue(),jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM "+entry.getKey()+" t",String.class));
                 if(handover){if(sourceOrdering)new LinehaulSourceOrderingPostgresCases().exercise(fixture,source,password,station.targetId());else new LinehaulHandoverCommandPostgresCases().exercise(fixture,source,password,station.targetId());}
-                if(receiving)new LinehaulReceivingCommandPostgresCases().exercise(fixture,source,password,station.targetId(),hub.targetId(),authority,registry,request);
+                if(historicalReceiving)LinehaulReceivingSchemaPostgresCases.installAfterPhysicalHandover(database,realm,source);
+                if(receiving)new LinehaulReceivingCommandPostgresCases().exercise(fixture,source,password,station.targetId(),hub.targetId(),authority,registry,request,mode==ReceivingCase.NEGATIVE,historicalReceiving);
                 java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")).resolve("network-open-work-safe.txt"),"PASS genuine Customer Booking/Operations SMTP/intake; two custody Parcels; site/capability/link changes denied; original receipts and immutable snapshots preserved; UNPAID unchanged\n");
             }
         }

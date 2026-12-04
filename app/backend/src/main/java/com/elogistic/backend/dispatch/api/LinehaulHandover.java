@@ -56,6 +56,11 @@ public interface LinehaulHandover {
     }
     Page list(OpsAccess access, UUID siteId, UUID after, int limit);
     <T> T detail(OpsAccess access, UUID siteId, UUID tripId, Function<View,T> work);
+    /** Explicit six-state original-site read. Committed membership is separate
+     * from current holdings; legacy implementations remain unavailable. */
+    default <T>T detailLifecycle(OpsAccess access,UUID siteId,UUID tripId,Function<View,T> work){
+        throw new LinehaulPlanning.Failure(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE);
+    }
     <T> T command(OpsAccess access, UUID siteId, UUID originalKey, Operation operation,
                   Command command,
                   Function<StationNetworkRoutes.Route,StationSorting.CoverageWindow> coverage,
