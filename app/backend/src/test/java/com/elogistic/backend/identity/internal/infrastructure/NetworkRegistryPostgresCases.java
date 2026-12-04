@@ -108,6 +108,9 @@ final class NetworkRegistryPostgresCases {
         genuineOpenBookingAndCustodyRejectNetworkChanges(false);
     }
     void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover)throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(handover,false);
+    }
+    void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover,boolean sourceOrdering)throws Exception{
         UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
         try(var fixture=new AdminOnboardingPostgresFixture(container,realm,false)){
             var database=fixture.database();database.flyway(handover?"63":"latest",realm).migrate();fixture.staffOperator();
@@ -172,7 +175,7 @@ final class NetworkRegistryPostgresCases {
                 long coverageDeadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);while(Instant.now().isBefore(coverageStarts)){assertTrue(System.nanoTime()<coverageDeadline,"SORTING_COVERAGE_EFFECTIVE_DEADLINE");Thread.sleep(50);}
                 new StationSortingCommandPostgresCases().exercise(fixture,source,password,station.targetId(),coverageEnds,draftCoverageEnds,sealCoverageEnds);
                 for(var entry:before.entrySet())assertEquals(entry.getValue(),jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM "+entry.getKey()+" t",String.class));
-                if(handover)new LinehaulHandoverCommandPostgresCases().exercise(fixture,source,password,station.targetId());
+                if(handover){if(sourceOrdering)new LinehaulSourceOrderingPostgresCases().exercise(fixture,source,password,station.targetId());else new LinehaulHandoverCommandPostgresCases().exercise(fixture,source,password,station.targetId());}
                 java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")).resolve("network-open-work-safe.txt"),"PASS genuine Customer Booking/Operations SMTP/intake; two custody Parcels; site/capability/link changes denied; original receipts and immutable snapshots preserved; UNPAID unchanged\n");
             }
         }

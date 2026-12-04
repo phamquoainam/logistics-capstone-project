@@ -54,6 +54,9 @@ final class LinehaulHandoverCommandPostgresCases {
     }
     void exercise(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID site)throws Exception{
         var before=immutable(fixture);var jdbc=new JdbcTemplate(source);UUID staff;
+        var edge=Instant.parse("2026-12-04T00:00:00.123456500Z");
+        var precision=jdbc.queryForMap("SELECT (?::timestamptz)::text AS jdbc_value,(?::timestamptz)::text AS text_value",Timestamp.from(edge),edge.toString());
+        java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")).resolve("linehaul-timestamp-precision-safe.txt"),precision.toString());
         try(var connection=fixture.database().migrationConnection();var statement=connection.createStatement()){
             statement.execute("SET ROLE "+fixture.database().owner());
             try(var q=connection.prepareStatement("SELECT g.account_id FROM dispatch.operational_site_assignment g JOIN identity.local_staff_principal p ON p.account_id=g.account_id WHERE g.site_id=? AND g.permission='TRANSFER_PREPARE' AND g.state='ACTIVE' AND p.purpose='OPERATIONS'")){
@@ -97,6 +100,7 @@ final class LinehaulHandoverCommandPostgresCases {
                 Function<Function<OperationalStaffAdmission.Context,LinehaulHandover.Result>,LinehaulHandover.Result> asOps=work->oa.execute("scoped-issued-ops",UUID.randomUUID(),work);
                 var workspace=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->handover.detail(ops(oa,c),site,trip,LinehaulHandover.View::workspace));
                 assertEquals("ASSIGNED",workspace.trip().state());assertNull(workspace.handover());assertEquals(2,workspace.trip().items().size());
+                oa.execute("scoped-issued-ops",UUID.randomUUID(),c->handover.detail(ops(oa,c),site,trip,v->{var b=v.workspace().trip().items().getFirst();assertEquals(RESOURCE_NOT_FOUND,assertThrows(LinehaulPlanning.Failure.class,()->v.requireCommittedOrigin(b.parcelId(),b.shipmentId())).code());return null;}));
                 var confirm=new LinehaulHandover.Command(trip,2,null,new LinehaulHandover.Checklist(true,true));
                 assertEquals(STATE_CONFLICT,assertThrows(LinehaulPlanning.Failure.class,()->ca.execute("scoped-handover-courier",UUID.randomUUID(),c->flow.courierCommand(c,UUID.randomUUID(),LinehaulHandover.Operation.SCAN,new LinehaulHandover.Command(trip,2,new LinehaulHandover.Scan(LinehaulHandover.ScanKind.SEAL,UUID.randomUUID().toString()),null)))).code());
                 assertTrue(ca.execute("scoped-handover-courier",UUID.randomUUID(),c->flow.courierDetail(c,trip)).trip().items().stream().allMatch(i->i.barcode()!=null));
@@ -144,6 +148,48 @@ final class LinehaulHandoverCommandPostgresCases {
                     public void requireCurrent(Object resource){v.requireCurrent(resource);}public void requireRecorded(StationParcelReads.Binding b){v.requireRecorded(b.parcelId(),b.shipmentId());}},bindings)));
                 assertEquals(labels,recorded);
                 assertEquals(originalPlan,oa.execute("scoped-issued-ops",UUID.randomUUID(),c->planningFlow.recover(c,site,planningKey)),"Planning receipt labels remain recoverable after physical custody changes");
+                assertEquals(labels,oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.detail(c,site,trip)).trip().items().stream().map(i->new StationParcelReads.Label(i.parcelId(),i.shipmentId(),i.barcode())).toList(),"Fresh origin detail uses committed membership, never present origin custody");
+                LinehaulHandover.View[] escaped={null};
+                oa.execute("scoped-issued-ops",UUID.randomUUID(),c->handover.detail(ops(oa,c),site,trip,v->{
+                    escaped[0]=v;var binding=bindings.getFirst();v.requireCommittedOrigin(binding.parcelId(),binding.shipmentId());
+                    assertEquals(RESOURCE_NOT_FOUND,assertThrows(LinehaulPlanning.Failure.class,()->v.requireHeld(binding.parcelId(),binding.shipmentId())).code());
+                    assertEquals(RESOURCE_NOT_FOUND,assertThrows(LinehaulPlanning.Failure.class,()->v.requireRecorded(binding.parcelId(),binding.shipmentId())).code());
+                    assertEquals(RESOURCE_NOT_FOUND,assertThrows(LinehaulPlanning.Failure.class,()->v.requireCommittedOrigin(binding.parcelId(),UUID.randomUUID())).code());return null;
+                }));
+                assertEquals(AUTHORITY_REQUIRED,assertThrows(LinehaulPlanning.Failure.class,()->escaped[0].requireCommittedOrigin(bindings.getFirst().parcelId(),bindings.getFirst().shipmentId())).code());
+                ca.execute("scoped-handover-courier",UUID.randomUUID(),c->handover.courierDetail(courier(ca,c),trip,v->{var b=bindings.getFirst();assertEquals(RESOURCE_NOT_FOUND,assertThrows(LinehaulPlanning.Failure.class,()->v.requireCommittedOrigin(b.parcelId(),b.shipmentId())).code());return null;}));
+                // A separately activated native Ops component-test principal:
+                // do not guess credentials of the upstream browser's own actor.
+                // This disposable fixture never provisions original5743 accounts.
+                String otherName="origin-reader-"+UUID.randomUUID()+"@example.invalid";
+                UUID other=workforce.invite(request,UUID.randomUUID(),new WorkforceCommands.Invitation("Synthetic origin detail reader",otherName,WorkforceCommands.Purpose.OPERATIONS,"Owned origin detail component fixture")).targetId();
+                var outbox=JdbcInvitationOutbox.operations(source,fixture.protection(),new JdbcInvitationOutbox.Policy(3,Duration.ofSeconds(30),Duration.ofSeconds(2)),Clock.systemUTC());
+                var lease=outbox.claim().orElseThrow();byte[] token;try(var delivery=outbox.open(lease)){token=delivery.token().clone();}outbox.complete(lease,JdbcInvitationOutbox.Outcome.SENT);
+                try{new JdbcStaffInvitationActivation(source,fixture.protection(),Clock.systemUTC(),true).accept(jdbc.queryForObject("SELECT proof_id FROM identity.invitation_outbox WHERE account_id=?",UUID.class,other),token,password,UUID.randomUUID(),UUID.randomUUID());}finally{Arrays.fill(token,(byte)0);}
+                LinehaulPlanningCommandPostgresCases.grant(source,request,other,site,"SITE_READ",until,administration,workforce,assignments);
+                var readGrant=LinehaulPlanningCommandPostgresCases.grant(source,request,other,site,"TRANSFER_READ",until,administration,workforce,assignments);
+                // Preserve the existing linehaul four-read prerequisite rather
+                // than weakening it to SITE_READ/TRANSFER_READ alone.
+                try(var login=opsSessions.loginIdentity(new IdentitySessionCommands.Login(otherName,password,UUID.randomUUID()))){
+                    var reader=StationSortingCommandPostgresCases.admission(source,login.access());
+                    assertEquals(AUTHORITY_REQUIRED,assertThrows(LinehaulPlanning.Failure.class,()->reader.execute("scoped-issued-ops",UUID.randomUUID(),c->handover.detail(ops(reader,c),site,trip,LinehaulHandover.View::workspace))).code());
+                }
+                for(String permission:List.of("STATION_INVENTORY_READ","STATION_MANIFEST_READ"))LinehaulPlanningCommandPostgresCases.grant(source,request,other,site,permission,until,administration,workforce,assignments);
+                try(var login=opsSessions.loginIdentity(new IdentitySessionCommands.Login(fixtureName(fixture,other),password,UUID.randomUUID()))){
+                    var reader=StationSortingCommandPostgresCases.admission(source,login.access());
+                    var readerFlow=new LinehaulHandoverWorkflow(reader,ca,handover,new JdbcStationParcelReads(source,true),planningFlow);
+                    var detail=reader.execute("scoped-issued-ops",UUID.randomUUID(),c->readerFlow.detail(c,site,trip));
+                    assertEquals(labels,detail.trip().items().stream().map(i->new StationParcelReads.Label(i.parcelId(),i.shipmentId(),i.barcode())).toList());assertFalse(detail.canHandover());
+                    assertThrows(LinehaulPlanning.Failure.class,()->reader.execute("scoped-issued-ops",UUID.randomUUID(),c->readerFlow.recover(c,site,finalKey)),"Origin detail never discloses another actor's own receipt");
+                    administration.execute(request,other,c->{var plan=workforce.prepareScope(c,UUID.randomUUID(),new WorkforceCommands.ScopeMutation(other,readGrant.version(),"REVOKE_SITE",null,readGrant.id(),null,null,null,"Owned origin detail revoke verification"));return assignments.revoke(StationSortingCommandPostgresCases.grantAccess(c,plan),readGrant.version());});
+                    assertEquals(IdentityCommandFailure.Code.SESSION_INVALID,assertThrows(IdentityCommandFailure.class,()->reader.execute("scoped-issued-ops",UUID.randomUUID(),c->readerFlow.detail(c,site,trip))).code(),"Revocation invalidates the old native session");
+                    try(var fresh=opsSessions.loginIdentity(new IdentitySessionCommands.Login(otherName,password,UUID.randomUUID()))){
+                        var current=StationSortingCommandPostgresCases.admission(source,fresh.access());
+                        var currentFlow=new LinehaulHandoverWorkflow(current,ca,handover,new JdbcStationParcelReads(source,true),planningFlow);
+                        assertEquals(AUTHORITY_REQUIRED,assertThrows(LinehaulPlanning.Failure.class,()->current.execute("scoped-issued-ops",UUID.randomUUID(),c->currentFlow.detail(c,site,trip))).code(),"A fresh native session cannot restore a revoked exact-site read grant");
+                    }
+                }
+                assertEquals(before,immutable(fixture));
                 var transaction=new TransactionTemplate(new DataSourceTransactionManager(source));transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
                 var events=transaction.execute(status->new JdbcLinehaulOccurrences(source,true,"TEST").read(0,50));assertNotNull(events);assertEquals(1,events.items().size());assertEquals(new HashSet<>(bindings.stream().map(StationParcelReads.Binding::parcelId).toList()),new HashSet<>(events.items().getFirst().parcelIds()));
                 var again=transaction.execute(status->new JdbcLinehaulOccurrences(source,true,"TEST").read(0,50));assertEquals(events,again);

@@ -1017,6 +1017,7 @@ REQUIRED[IDENTITY_GRANTS] = LINEHAUL_PLANNING_PG_REQUIRED + REQUIRED[IDENTITY_GR
 LINEHAUL_HANDOVER_PG_REQUIRED = [
     'linehaulHandoverV63UpgradePreservesHistoryAndExactlyFiveRuntimeExecutes',
     'linehaulNativeTwoSidedHandoverKeepsHistoryAndRetainsShipmentOccurrences',
+    'linehaulIndependentPhysicalCommitsRetainOrderedShipmentFeedAcrossReaderRestart',
 ]
 REQUIRED[IDENTITY_GRANTS][len(LINEHAUL_PLANNING_PG_REQUIRED):len(LINEHAUL_PLANNING_PG_REQUIRED)] = LINEHAUL_HANDOVER_PG_REQUIRED
 REQUIRED[BASE + 'workflow.internal.web.LinehaulHandoverHttpTests'] = [

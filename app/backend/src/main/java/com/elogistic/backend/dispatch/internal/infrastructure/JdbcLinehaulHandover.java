@@ -170,6 +170,15 @@ public final class JdbcLinehaulHandover implements LinehaulHandover {
             public void requireRecorded(UUID parcel,UUID shipment) {
                 member(parcel,shipment);if(receipt==null || access.courier())throw fail(RESOURCE_NOT_FOUND);
             }
+            public void requireCommittedOrigin(UUID parcel,UUID shipment) {
+                member(parcel,shipment);
+                // DETAIL is issued only after the owner proves current origin
+                // read authority, immutable movement and exact current source.
+                // COMMAND/receipt snapshots cannot supply this distinct proof.
+                if(access.courier() || !"DETAIL".equals(operation) || receipt!=null
+                    || workspace.handover()==null || !"HANDOVER_CONFIRMED".equals(trip.state())
+                    || workspace.handover().tripVersion()!=trip.version())throw fail(RESOURCE_NOT_FOUND);
+            }
         };
         try {T result=work.apply(view);view.requireCurrent(resource);return result;}
         finally {live[0]=false;}

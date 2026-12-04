@@ -453,6 +453,69 @@ role/name, with no timeout/retry/assertion weakening. Backend60-case evidence at
 71fa3e7 remains compatible; required new-head CI and genuine scoped DoD remain open.
 
 
+### OPS-07.b independent producer commit ordering — verified component checkpoint
+
+`linehaulIndependentPhysicalCommitsRetainOrderedShipmentFeedAcrossReaderRestart`
+passes on source-unchanged isolated PostgreSQL18 in private evidence
+`transfer-focused-f3099c8598da4d7383b7ca4970d8b472` (1 executed/1 PASS/0 skips).
+Two independently browser-booked two-Parcel Shipments pass actual intake,
+sorting, sealing, assignment and owning native handover commands. Actual PostgreSQL
+writer PIDs prove writer B blocks behind writer A: before A commits the reader sees
+no occurrence; with A committed/B uncommitted it sees only A; polling after A's
+position returns B after its independent commit. The two persisted event/movement
+identities and exact Shipment/Parcel bindings remain distinct and stable on
+original-key replay, fresh indexed Shipment/event reads and a new external Runtime
+reader process. All four current holders are the assigned Courier; immutable
+Booking/price/UNPAID/Orders Tracking and Seal history remain unchanged during handover.
+
+Native verifier/checklist inputs remain component fixtures. The external reader
+process proves persisted source behavior, not a restarted Mobile/backend consumer,
+recipient delivery or original5743 physical runtime acceptance. The two earlier
+fixture-scope failures are retained privately; expired ACTIVE Manifest grants are
+renewed only by canonical SYSTEM revoke/regrant, with no direct state edits.
+Reviewed required inventory becomes IdentityGrant537, H2=993+17allowed skips and
+PG=1647+5allowed skips; these are discovery expectations, not full CI PASS.
+
+Retained-feed cursor clarification: `nextPosition` is a bounded-page lookahead,
+not a durable acknowledgment or permanent end-of-stream marker. A consumer stores
+the last atomically processed occurrence position together with its own dedup/
+effect, and polls again after that position even when the previous page had no
+lookahead. An empty read keeps the existing cursor. Shipment/event queries remain
+indexed owning reads; do not build a process-local UUID cache or rescan the global
+feed per notification. No source ACK, recipient authority or worker is introduced.
+
+### OPS-07.b completed-origin detail — verified compatible fix
+
+Normal develop3f70669/PR108 now supplies Nam's separate `originTransferLabels`.
+Dispatch issues `View.requireCommittedOrigin` only inside a live exact-origin OPS
+DETAIL callback for a genuine committed movement/Trip/Seal/exact Parcel binding.
+It cannot be obtained from an ASSIGNED Trip, Courier context, COMMAND/own receipt,
+wrong Shipment binding or escaped callback. The existing four read prerequisites
+remain SITE_READ + STATION_INVENTORY_READ + STATION_MANIFEST_READ + TRANSFER_READ
+at that exact origin; no write permission or another actor's original-key receipt
+is disclosed. Current-held and OWN recorded-receipt proofs remain distinct.
+
+Fresh native PostgreSQL continuation PASS (1 executed/0 skips/source unchanged),
+private evidence `transfer-focused-eccdbb64526c4263879cb895d7453887`: own and
+separate activated read-only OPS get exactly the three immutable label fields
+after real two-sided component handover; missing read scopes/foreign binding/
+Courier proof/escaped lifetime/another actor's receipt are denied. Revocation
+invalidates the old native session; a fresh native session still denies the
+revoked exact-site read. Booking/price/UNPAID/Tracking/Seal history remains equal.
+Previous43 unit/Orders/architecture cases PASS; the original44-case attempt's
+failed fixture and subsequent failed attempts are retained, not called PASS.
+Native verifier/checklist/activation delivery inputs are component fixtures;
+original5743/Mobile runtime acceptance remains incomplete.
+
+The finite fixture helper now floors both intent/JDBC end times to PostgreSQL
+microseconds, retaining the original deadline or shortening by less than1us.
+Read-only fixed-time diagnostic confirms JDBC .123456500 -> .123457 while text
+parse -> .123456 on this PG/JDBC combination. This removes a concrete fixture
+precision mismatch without changing production policy, SQL guards or ACLs.
+All previous source ordering, receipt/race/rollback and UI evidence is retained
+within its scope. Combined inventory997+17H2/1651+5PG is not full CI PASS. No
+new authority, target activation, original actor/grant or physical fact is added.
+
 <a id="ops08-localtest5743-proposal"></a>
 ### OPS-08 — PROPOSED LOCAL/TEST5743 transport and receiving
 
@@ -639,3 +702,11 @@ no duplicate holder or auto-close; original-key response loss/races/rollback;
 retained commit ordering/restart and Nam Tracking composition; genuine second
 leg and final Station custody/eligibility; CI/normal merge/postmerge/full M3/M4.
 This proposal does not mark OPS-08, OPS-07.b, DEV-01.b or either milestone DONE.
+
+Normal source integration of develop3f70669/PR108 retains both owning label proof
+families and all new Shipment/initial-Owner binding cases, plus the accepted V64
+handover and independent source-ordering case. The combined required inventory is
+H2=997+17allowed skips, PG=1651+5allowed skips, IdentityGrant537 and61migrations.
+These are reviewed discovery expectations, not a full new-head CI result. Frozen
+V61/V62/V63 per-file byte attributes and V64 protection are both retained. No
+original5743 migration, actor, grant, flag or physical command is changed here.
