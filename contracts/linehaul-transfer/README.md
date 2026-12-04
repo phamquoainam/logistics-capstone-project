@@ -2,8 +2,9 @@
 
 Decision ID: **M3-OPS07A-LOCAL-20261203**. **ACCEPTED LOCAL/TEST**.
 Bounded owned5743 schema/runtime and genuine browser/native API/PG acceptance
-are recorded below. Compatible-head CI, legal merge/postmerge and full integrated
-DoD remain pending. This does not activate another target.
+are recorded below. OPS-07.a scoped DoD is met on normal-merged developd80c435
+with actual-develop postmerge verification. Full M3/M4 and later physical workflow
+remain separate. This does not activate another target.
 This is the concrete first increment for `feature/ops-07`, based on actual
 develop `396843179083ce9d34c1e6d93f4d523aa629dd2a`. Owner Hoang explicitly accepted
 this exact bounded proposal in the current chat: “Chốt phạm vi LOCAL/TEST này,
@@ -220,26 +221,35 @@ This boundary is not another Owner approval round or a substitute for completing
 Courier detail acceptance.
 
 Current [PR106 runtime evidence](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7388020025):
-source4e666bd backend/web images are healthy on original5743; seven actual
-TLS-validated unauthenticated Ops planning GETs deny401. All205 pre-existing
-table fingerprints, old function/role/membership authority,57 prior migrations
-and eight volumes were preserved; four new Dispatch tables remain empty.
-Required exact-head CI5/5 SUCCESS includes PostgreSQL1601PASS/5allowed skips,
-1606discovered/0problems, independently downloaded sanitized artifact15761709560.
-The earlier automatic review actor blocker is resolved: Owner explicitly
-confirmed the exact two-Courier/13-scope45-minute LOCAL/TEST5743 acceptance in chat.
-Actual IAM/SMTP/native activation and12 distinct browser/native API groups PASS
-on source36f9b98, including real after-commit response loss/original-key recovery,
-versioned reassign, current/foreign/old-Driver reads, replay/conflict/stale/purpose
-denials, reload/filter/mobile390 and revoked UI clearing. SELECT-only read-back
-proves one Trip/two revisions/two assignments/one allocation, complete receipt/
-audit pairs and exact2original Parcels.13scopes REVOKED,2Couriers DISABLED,0live
-sessions/refresh;152old business tables unchanged and2shared receipt/audit tables
-append-only. No custody/financial/Tracking movement. Exact36f9b98 CI5/5 SUCCESS:
-verified PG artifact15768531405 SHA256
-`1becaad09b09e8e1a3a5802c3f65e0250ecfb9785383d00afd18d375185be7da`,
-1601PASS/5allowed skips/0problems. Nam PR109/developeb035f4 additive immutable
-labels is integrated for future effective physical callers; existing first-leg
-get/resolve/authorization remain unchanged. Compatible integrated-head CI, legal
-merge/postmerge and consumer Mobile/same-target integration remain. Neither the
-.a increment nor parent OPS-07 is DONE; no handover event/authority is implied.
+normal-merged developd80c435 on original5743, exact tested head4f6e6d6 required
+CI5/5 SUCCESS. Independently verified PG artifact15798720825 SHA256
+`6c6a51ea2b98d7d37de0e95697c99855e7de33b418b02d4b6e005d5bfbec7a71`:
+1608discovered/1603PASS/5allowed skips/0problems; all previous cases retained.
+Earlier4e666bd/36f9b98 evidence remains in that same chronological PR record.
+
+Owner explicitly confirmed the exact two-Courier/13-scope45-minute LOCAL/TEST5743
+acceptance. Actual IAM/SMTP/native activation and12distinct genuine premerge
+browser/native API groups PASS, including real after-commit response loss and
+original-key browser recovery, versioned reassign/current/foreign/old-Driver,
+replay/conflict/stale/purpose denial, reload/filter/mobile390 and revoked UI clearing.
+Actual-develop postmerge8groups PASS using the same two existing Couriers; no new
+account, Trip, planning command or physical mutation. SELECT-only read-back proves
+one Trip/two revisions/two assignments/one allocation, complete receipt/audit pairs
+and exact2original Parcels. Both finite windows revoke all13scopes, disable both
+Couriers and end with0effective scopes/raw/current sessions/refresh.152old business
+tables unchanged+2shared receipt/audit tables append-only; no Booking-price, custody,
+financial or Tracking movement. All58history entries/eight volumes retained.
+
+Postmerge checkout differed only in V61 CRLF. The main Git tree and all1624compiled
+production classes were identical; the verified4f6e6d6 payload was reused with its
+builtSource recorded separately, preserving all58migration bytes and frozenV61
+SHA2563fbd. No SQL source edit, repair or migration rerun. Backend/web revision
+labels/source binding are actual developd80c435; fresh Web and real API/PG smoke
+confirm the deployment. Synthetic/test-only operators/evidence remain outside core.
+
+OPS-07.a meets its scoped DoD and supplies the normal-integrated producer for
+CUR-06. Parent OPS-07 remains IN_PROGRESS; .b/08/09 physical permission/proof,
+Mobile consumer/DEV-01.b and same-target M3/M4 E2E remain incomplete. Neither
+assignment nor the completed .a acceptance authorizes handover/receiving/release,
+fabricated source events or Production. Task Directory closure sync is pending
+normal integration of the documentation change.
