@@ -734,3 +734,24 @@ timing, no observation-timeout retry, and no original5743/19443 mutation occurs.
 
 Complete local guard suite:238total,225PASS/13existing platform skips,0failures
 (685.855s on Windows). No additional skip or weakened prerequisite/inventory.
+
+
+### OPS-07.b complete PG inventory correction after exact812 CI
+
+Exact812 Backend run47292276738 is terminal FAIL, not timed out. Digest-verified
+artifact15825231362 (8cfc2a45eef0798bfbf730c3bc24bdd0140ad66c2bbcfff5406614fba6266122)
+contains all1656required cases:1646PASS/5FAIL/5allowed skips. The failures are
+PostgresTestcontainersTests.coldStartAppliesV1AndV2, the Foundation exact owner
+count/history checks, and the Workforce/Courier historical upgrade counts.
+The isolated RED run transfer-focused-245500fa5d4e466a9a5ecde8a2ce90e9 reproduced
+three: exact list omitted64, Workforce expected10/actual11, Courier expected11/
+actual12. Correct only the V64 expectations; Foundation retains its exact-list,
+checksum/data/rerun assertions and now expects195 canonical-owner tables (old190
+plus exactly five V64 tables). The existing handover schema case additionally
+proves190 atV63,195 afterV64 and195 on freshV64, with original5EXECUTE/oldACL/
+roles/membership/history checks unchanged. No new test/case/skip or authority.
+Four focused actual PostgreSQL cases PASS/source unchanged/0skip, evidence
+transfer-focused-f778c6848ef341efa87353b1865cd076. The Foundation Spring/CI cases
+still require new-head full CI; no full-green/Mobile/runtime/merge claim.
+Published schemas, all migration bytes, production sources, required gates and
+90-minute finite ceiling remain unchanged. Original5743/19443 are untouched.
