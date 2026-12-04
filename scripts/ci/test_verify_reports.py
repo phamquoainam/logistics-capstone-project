@@ -284,9 +284,9 @@ class ReportGuardTests(unittest.TestCase):
         for name, methods in reports.S2_REQUIRED.items():
             self.assertEqual(len(methods), len(set(methods)), name)
         # Preserve all Nam Public/Notice/labels and Hoang planning cases;
-        # add only eight new handover source/configuration adapter cases.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 978, 17),
-                                      ('postgres', 1629, 5), ('foundation', 5, 0)]:
+        # add fourteen handover/source/configuration adapter cases.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 984, 17),
+                                      ('postgres', 1635, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2258,6 +2258,7 @@ class LinehaulPlanningInventoryTests(unittest.TestCase):
             'dispatch.internal.LinehaulPlanningConfigurationTests',
             'dispatch.internal.LinehaulOccurrencesConfigurationTests',
             'dispatch.internal.infrastructure.LinehaulOccurrencesTests',
+            'dispatch.internal.infrastructure.LinehaulHandoverTests',
             'workflow.internal.LinehaulPlanningWorkflowTests',
             'identity.internal.web.ProductionOperationalGuardTests')}
 

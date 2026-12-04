@@ -4360,3 +4360,16 @@ planning36/handover37 structural checks PASS. Source/SQL physical commands and
 genuine UI/Mobile/PG/CI/merge/postmerge are not yet accepted. Current-holder versus
 historical-receipt proof remains distinct; no frozen migration/current custody or
 M0–M2 evidence was changed. Canonical increment progress is only in Task Directory.
+
+
+04/12 OPS-07 continuation: PR110 normal merge8938662 synchronizes common .a DONE,
+all5 required checks/qualified PG1603+5. Identical production trees/config and
+healthy original d80 images permit docs-only evidence reuse;0new actors/grants/
+business mutations. OPS-07.b Draft PR111 normally integrates compatible Nambe5
+as0bec7de;22 scoped combined cases PASS. Closed native JDBC handover adapter
+retains physical READ_COMMITTED/current IDs/original-key/lifetime/held-versus-
+recorded proof boundaries;40 focused adapter/config/planning/architecture and3
+report guards PASS. Inventory adds only6mandatory adapter methods, combined
+H2984+17/PG1635+5. SQL functions/current-holder migration/UI/Mobile/real physical
+acceptance and required new-head CI/merge/postmerge remain incomplete; no .b
+producer-ready or whole M3/M4/Production claim. Frozen migration bytes untouched.

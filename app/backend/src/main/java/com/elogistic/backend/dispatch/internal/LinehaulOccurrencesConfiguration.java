@@ -12,8 +12,7 @@ import org.springframework.core.env.Environment;
 @Profile("customer & identity")
 public class LinehaulOccurrencesConfiguration {
     static boolean enabled(Environment environment) {
-        return LinehaulPlanningConfiguration.enabled(environment)
-            && environment.getProperty("shipping.pilot.linehaul-handover-enabled",Boolean.class,false)
+        return LinehaulHandoverConfiguration.enabled(environment)
             && environment.getProperty("shipping.pilot.linehaul-source-enabled",Boolean.class,false);
     }
     @Bean LinehaulOccurrences linehaulOccurrences(DataSource source,Environment environment) {

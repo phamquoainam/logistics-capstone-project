@@ -72,7 +72,7 @@ const workspace = { trip, scans: { sealVerified: true, parcelIds: [id] }, driver
 handoverCheck('Workspace', workspace, true);
 const completed = { movementId: other, tripVersion: 2, confirmedAt: when };
 handoverCheck('Workspace', { ...workspace, handover: completed }, false);
-handoverCheck('Workspace', { ...workspace, trip: { ...trip, version: 2, state: 'HANDOVER_CONFIRMED' }, driverConfirmed: true, handover: completed }, true);
+handoverCheck('Workspace', { ...workspace, trip: { ...trip, version: 2, state: 'HANDOVER_CONFIRMED' }, driverConfirmed: true, handover: completed, canHandover: false }, true);
 handoverCheck('Workspace', { ...workspace, trip: { ...trip, state: 'HANDOVER_CONFIRMED' } }, false);
 handoverCheck('Workspace', { ...workspace, scans: { sealVerified: true, parcelIds: [id, id] } }, false);
 for (const state of ['IN_TRANSIT', 'ARRIVED', 'RECEIVED', 'DELIVERED']) {

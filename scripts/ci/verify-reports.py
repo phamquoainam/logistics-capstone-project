@@ -1022,6 +1022,14 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulOccurrencesTests'] = [
     'malformedSourceFailsClosedRatherThanDroppingEventsOrReturningEmpty',
     'databaseFailureIsUnavailableAndNeverAFakeEmptyPage',
 ]
+REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulHandoverTests'] = [
+    'disabledAndForeignEnvironmentCannotOpenAnyConnection',
+    'physicalReadCommittedWritableNativeTransactionIsMandatory',
+    'scannerCannotInjectMalformedSealOrArbitraryParcelLocator',
+    'driverConfirmationRequiresBothAttestationsAndOpsCannotSubmitDriverProof',
+    'unsafeVersionsKeysAndMissingCurrentNativeIdentityNeverReachOwnerSql',
+    'expiredOrEscapedNativeCallbackCannotBeReplacedByAccountIds',
+]
 REQUIRED[BASE + 'workflow.internal.web.StationManifestHttpTests'] = [
     'closedFiltersPaginationAndReadBodiesRejectBeforeOwner',
     'exactNativeScopeAndClosedRouteQueryReachReadWorkflow',

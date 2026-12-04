@@ -251,8 +251,10 @@ OPS-07.a meets its scoped DoD and supplies the normal-integrated producer for
 CUR-06. Parent OPS-07 remains IN_PROGRESS; .b/08/09 physical permission/proof,
 Mobile consumer/DEV-01.b and same-target M3/M4 E2E remain incomplete. Neither
 assignment nor the completed .a acceptance authorizes handover/receiving/release,
-fabricated source events or Production. Task Directory closure sync is pending
-normal integration of the documentation change.
+fabricated source events or Production. Task Directory closure is synchronized through normal PR110/8938662,
+exact5/5 required CI and digest-qualified PG1603+5. Production trees/config are
+identical to actual runtime d80 and its two healthy images; docs-only acceptance
+reuses that genuine runtime proof without new actors/grants/business mutations.
 
 
 ## OPS-07.b — accepted LOCAL/TEST5743 scope
@@ -350,3 +352,23 @@ component evidence, not genuine handover/retained occurrences. No new migration,
 EXECUTE, IAM action, actor/grant, worker or custody fact has been applied on5743.
 Physical owner functions, forward fresh/upgrade/ACL/transaction tests, genuine
 Ops UI/Mobile/PG acceptance, required CI/merge/postmerge remain incomplete.
+
+
+OPS-07.b adapter checkpoint after compatible Nam integration: normal merge
+0bec7de preserves be5ce84/PR108 and all source/report/evidence cases.22 focused
+combined tests PASS, including V60→V61 PostgreSQL ACL/history upgrade, owning
+Orders label/routing and source adapter/configuration. The closed handover JDBC
+adapter now binds the four approved function signatures to original native IDs,
+the same writable READ_COMMITTED physical connection, current SQL rechecks at
+commit, original-key recovery and lifetime-bound held/recorded views. It validates
+scan/checklist/version/key inputs before owner calls and never lets OPS submit
+Driver proof. Completed workspaces cannot offer another handover. No new human
+HTTP/workflow or source worker is wired, and absent owner functions fail closed.
+40 focused handover/source/config/planning/architecture tests and3report guards
+PASS; planning36/handover37 strict schema checks PASS. Combined required inventory
+is H2984+17 and PG1635+5, with no cases/skips removed; full new-head CI is separate.
+No forward migration or physical SQL command is yet applied/published, no actual
+two-sided Mobile/Operations/custody acceptance claimed. The next implementation
+is the accepted V64 current-holder/command/completion delta; draft assembly is
+kept outside Flyway until complete and tested. Nam's owning recorded-label port
+and Triet's genuine Mobile confirmation remain dependent activation requirements.
