@@ -1010,6 +1010,18 @@ REQUIRED[BASE + 'dispatch.internal.LinehaulPlanningConfigurationTests'] = [
     'defaultOffAndEachExistingNativeM2GateRemainMandatory',
     'mismatchedEnvironmentProductionLiveOrMissingPostgresNeverEnable',
 ]
+REQUIRED[BASE + 'dispatch.internal.LinehaulOccurrencesConfigurationTests'] = [
+    'sourceAndPhysicalFlagsCannotBypassAnyExistingNativePlanningGate',
+    'sourceIsUnavailableOutsideTheAcceptedInstallationAndSandbox',
+]
+REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulOccurrencesTests'] = [
+    'disabledOrWrongEnvironmentIsUnavailableBeforeAnyConnectionOrQuery',
+    'missingOrWrongPhysicalTransactionNeverOpensAnIndependentConnection',
+    'queryBoundsCannotBecomeAnUnboundedInternalReader',
+    'committedMetadataIsReadOnTheOriginalConnectionWithStablePersistedIds',
+    'malformedSourceFailsClosedRatherThanDroppingEventsOrReturningEmpty',
+    'databaseFailureIsUnavailableAndNeverAFakeEmptyPage',
+]
 REQUIRED[BASE + 'workflow.internal.web.StationManifestHttpTests'] = [
     'closedFiltersPaginationAndReadBodiesRejectBeforeOwner',
     'exactNativeScopeAndClosedRouteQueryReachReadWorkflow',

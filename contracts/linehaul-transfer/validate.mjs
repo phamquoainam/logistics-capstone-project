@@ -43,3 +43,49 @@ check('CourierTripPage', { items: [], total: 0, nextAfter: null, driverId: id },
 check('Error', { code: 'TRANSFER_UNAVAILABLE' }, true);
 console.log(JSON.stringify({ status: 'PASS', definitions: Object.keys(schema.$defs).length, checks,
   scope: 'STRUCTURAL_CONTRACT_ONLY_NOT_AUTHORIZATION_OR_RUNTIME', noBusinessTransactions: true }));
+
+const handover = JSON.parse(fs.readFileSync(new URL('handover.schema.json', import.meta.url), 'utf8'));
+ajv.addSchema(handover);
+for (const name of Object.keys(handover.$defs)) ajv.getSchema(`${handover.$id}#/$defs/${name}`);
+const handoverStart = checks;
+function handoverCheck(type, input, expected) {
+  const valid = ajv.getSchema(`${handover.$id}#/$defs/${type}`);
+  assert.equal(valid(input), expected, `${type}: ${ajv.errorsText(valid.errors)}`); checks++;
+}
+const scan = { kind: 'PARCEL', value: trip.items[0].barcode };
+handoverCheck('ScanRequest', scan, true);
+handoverCheck('ScanRequest', { kind: 'SEAL', value: id }, true);
+for (const input of [{ kind: 'SEAL', value: scan.value }, { kind: 'PARCEL', value: id },
+  { kind: 'PARCEL', value: 'AP-P-FAKE' }, { kind: 'PARCEL', value: 'AP-P-' + other.replaceAll('-', '').toUpperCase() },
+  { kind: 'PARCEL', value: scan.value, driverId: id }, { ...scan, actorId: id },
+  { ...scan, occurredAt: when }, { ...scan, holder: 'COURIER' }, { ...scan, state: 'IN_TRANSIT' }]) {
+  handoverCheck('ScanRequest', input, false);
+}
+handoverCheck('OpsConfirmRequest', {}, true);
+handoverCheck('OpsConfirmRequest', { driverConfirmed: true }, false);
+handoverCheck('CourierConfirmRequest', { vehicleChecked: true, loadChecked: true }, true);
+for (const input of [{ vehicleChecked: false, loadChecked: true }, { vehicleChecked: true, loadChecked: false },
+  { vehicleChecked: true }, { vehicleChecked: true, loadChecked: true, signatureProvider: 'invented' }]) {
+  handoverCheck('CourierConfirmRequest', input, false);
+}
+const workspace = { trip, scans: { sealVerified: true, parcelIds: [id] }, driverConfirmed: false, handover: null, canHandover: true };
+handoverCheck('Workspace', workspace, true);
+const completed = { movementId: other, tripVersion: 2, confirmedAt: when };
+handoverCheck('Workspace', { ...workspace, handover: completed }, false);
+handoverCheck('Workspace', { ...workspace, trip: { ...trip, version: 2, state: 'HANDOVER_CONFIRMED' }, driverConfirmed: true, handover: completed }, true);
+handoverCheck('Workspace', { ...workspace, trip: { ...trip, state: 'HANDOVER_CONFIRMED' } }, false);
+handoverCheck('Workspace', { ...workspace, scans: { sealVerified: true, parcelIds: [id, id] } }, false);
+for (const state of ['IN_TRANSIT', 'ARRIVED', 'RECEIVED', 'DELIVERED']) {
+  handoverCheck('Workspace', { ...workspace, trip: { ...trip, state } }, false);
+}
+const occurrence = { id, position: 1, shipmentId: other, parcelIds: [id], type: 'HANDOVER_CONFIRMED',
+  occurredAt: when, siteCode: 'ST-01', tripId: id, movementId: other };
+handoverCheck('OccurrencePage', { items: [occurrence], nextPosition: null }, true);
+for (const input of [{ ...occurrence, type: 'ASSIGNED' }, { ...occurrence, type: 'ARRIVED' },
+  { ...occurrence, parcelIds: [] }, { ...occurrence, parcelIds: [id, id] }, { ...occurrence, position: 0 },
+  { ...occurrence, position: Number.MAX_SAFE_INTEGER + 1 }, { ...occurrence, actorId: id },
+  { ...occurrence, email: 'private@example.invalid' }, { ...occurrence, proof: 'private' }]) {
+  handoverCheck('Occurrence', input, false);
+}
+console.log(JSON.stringify({ status: 'PASS', definitions: Object.keys(handover.$defs).length,
+  checks: checks - handoverStart, scope: 'OPS07B_STRUCTURAL_CONTRACT_ONLY_NOT_GENUINE_HANDOVER', noBusinessTransactions: true }));
