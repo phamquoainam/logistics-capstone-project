@@ -81,8 +81,8 @@ are unknown, the affected scope fails closed.
 
 ### Exact owning contract
 
-[DeliveryRestrictionReads](../../../app/backend/src/main/java/com/elogistic/backend/orders/api/DeliveryRestrictionReads.java)
-and [cross-domain contract](../../../contracts/orders-delivery-eligibility/README.md)
+[DeliveryRestrictionReads](../../app/backend/src/main/java/com/elogistic/backend/orders/api/DeliveryRestrictionReads.java)
+and [cross-domain contract](../../contracts/orders-delivery-eligibility/README.md)
 define `ORDERS_DELIVERY_RESTRICTIONS_1`. Complete Available contains exact binding,
 source reference/positive revision, policy and four compatible dispositions;
 incomplete/unavailable is a separate closed variant. No PII, raw Orders payload,
