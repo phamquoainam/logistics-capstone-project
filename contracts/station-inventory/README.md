@@ -129,6 +129,28 @@ feature CI and normal integration remain separate publication gates.
 
 ## Inventory implementation binding and scoped runtime evidence
 
+M3 OPS08 additive continuation (PR116): current Inventory also admits a registered
+Hub/Station with LINEHAUL_RECEIVING, current SITE_READ and the same explicit finite
+STATION_INVENTORY_READ. The capability grants no Staff permission and initial
+Customer STATION_INTAKE remains Station-only. Current holder is read from Dispatch
+custody; Orders supplies only `labels` under the live current-held view, never S1
+handling metadata as current Hub possession. No new route/DTO/table/EXECUTE/grant
+or Runtime private relation access is introduced.
+
+The legacy `lastCustody` wire object retains immutable initial acceptance/scan/
+time/provenance for compatibility. It is explicitly initial-intake history, not
+the latest movement or destination receiving time. UI labels now say initial
+intake; current `holder` remains separate, with receiving receipts on
+`/ops/receiving`. Original anchors and S1/price/financial/history data stay intact.
+Actual8/8focused native-PG workflow/old finite-scope+revoke/schemaACL/HTTP cases
+PASS/source unchanged/0skip, `transfer-focused-bc7b874555964d54a0582f269b9765e6`.
+The real component chain checks no destination Inventory before receiving,
+partial-only/current list+detail and denial for an unreceived Parcel, then full
+Inventory with unchanged initial history.8intercepted Receiving/Hub Inventory
+browser cases PASS, synthetic presentation evidence only. Named5743/19443 and
+genuine same-target Mobile/UI/API/PG acceptance are still unchanged/incomplete.
+The M2 records below remain historical evidence for their original scope.
+
 `StationInventory.read` issues a synchronous Dispatch-owned `View` only after the
 current OPS principal proves the same actual ConnectionHolder and both exact-site
 grants. The View reads existing custody/acceptance/scan bindings without accepting

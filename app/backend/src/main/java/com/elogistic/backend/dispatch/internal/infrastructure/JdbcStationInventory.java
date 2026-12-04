@@ -56,8 +56,9 @@ public final class JdbcStationInventory implements StationInventory {
                 SELECT s.code,v.version,a.id,a.version AS assignment_version,a.permission
                 FROM dispatch.carrier_site s JOIN dispatch.carrier_site_version v ON v.site_id=s.id
                 JOIN dispatch.operational_site_assignment a ON a.site_id=s.id
-                WHERE s.id=? AND s.type='STATION' AND v.environment=? AND v.state='ACTIVE'
-                  AND 'STATION_INTAKE'=ANY(v.capabilities)
+                WHERE s.id=? AND v.environment=? AND v.state='ACTIVE'
+                  AND ((s.type='STATION' AND 'STATION_INTAKE'=ANY(v.capabilities))
+                    OR (s.type IN('STATION','HUB') AND 'LINEHAUL_RECEIVING'=ANY(v.capabilities)))
                   AND v.effective_from<=? AND (v.effective_to IS NULL OR v.effective_to>?)
                   AND v.version=(SELECT max(x.version) FROM dispatch.carrier_site_version x WHERE x.site_id=s.id AND x.effective_from<=?)
                   AND a.account_id=? AND a.permission IN('SITE_READ','STATION_INVENTORY_READ')

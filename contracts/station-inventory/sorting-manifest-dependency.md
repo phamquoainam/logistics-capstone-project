@@ -38,6 +38,97 @@ acceptance. Canonical Task/E2E progress is only in [Task Directory](../../docs/t
 The dated pre-implementation/scoped assessments below are retained for traceability;
 their missing/unreleased/pending observations are superseded by this publication.
 
+## Current-held physical leg — `LEG_2` continuation
+
+OPS-08 remediation on PR116 extends the existing Sorting/Manifest engine after
+genuine destination Receiving. This is compatible implementation work within
+the accepted OPS08 LOCAL/TEST scope, not a new authority or activation decision.
+Published V59–V67 remain frozen. Forward V68 replaces exactly four existing
+Dispatch-private function bodies with their existing signatures, owners and
+ACLs; it creates no function, table, column, permission, role or membership and
+adds no Runtime privilege. Named-target acceptance and exact-head full CI remain.
+
+The original Orders booking tuple (dataset, service, origin/final areas and
+drop-off) remains immutable. Nam's `OperationsCoverageReads.resolveBookedService`
+validates the current publication window for that original whole service. The
+Dispatch registry separately supplies the explicit currently effective physical
+Hub-to-final-Site link and actual Site areas/versions. Neither a first-leg
+availability result nor initial handling metadata proves the current holder.
+The issued Inventory View must independently verify actual current custody
+before and after every projection, on the same Operations transaction.
+
+The existing endpoints opt into this continuation with one exact query value
+`view=LEG_2`; unknown/duplicate selectors and unrelated query keys are rejected.
+No selector preserves the legacy closed contract. There is no new HTTP route.
+
+| Existing operation | `LEG_2` response/behavior |
+|---|---|
+| GET `sorting` | `{siteId,items,total,nextAfter}`, where each item is the wrapper below; same barcode, limit and keyset rules |
+| GET `sorting/{parcelId}` | Exactly `{item,expectedDecisionVersion}`; `item` retains the original closed Sorting item fields |
+| GET `sorting/{parcelId}/history` | Original closed history wire, restricted to decisions at the currently held Site |
+| POST `sorting-decisions` | Original four-field body, original Idempotency-Key and `If-Match: "iN"`; N is the supplied opaque baseline; original result wire |
+| GET `commands/{originalKey}` | Original own-key receipt wire; read under current authority, not current-custody evidence |
+| GET `manifests/routes` | Original route-page wire from current registered physical links; a listed link alone proves neither coverage nor Parcel eligibility |
+| GET `manifests/eligible` | Original eligible-page wire; re-resolve each actual current-held Parcel and its current-site decision |
+| POST Manifest create/items/seal | Original closed command/result wires; validate the exact selected bindings and their common genuine whole-service window |
+
+`expectedDecisionVersion` is an integer 0–9007199254740990, exclusively a
+concurrency precondition from the existing global per-Parcel projection. It is
+not a previous-site decision, actor, reason or custody claim. A newly receiving
+Hub may therefore return `currentDecision=null` with a nonzero baseline. Never
+reset the counter or copy the prior site's actor/reason into the Hub decision.
+A visible current decision belongs to this exact Site/Parcel/Shipment and its
+version equals the baseline. Its immutable `dropOffCode` may refer to the original
+Station while its route origin identifies the genuine current Hub. A successful
+next decision is N+1 and retains the original drop-off/dataset separately.
+Existing reason, allocation, stale-version, original-key replay and conflict
+rules continue to apply; nonzero baseline requires a reason. Legacy decoders
+do not accept the wrapper or reinterpret a Hub as the initial drop-off.
+
+Empty initial-Station Draft creation retains its existing published coverage
+behavior. An empty Hub Draft has no selected Parcel yet, so its publication
+window must come from an actual currently held original booking on that exact
+explicit physical route; no matching source means unavailable. Replace/Seal,
+Trip Planning and outbound Handover revalidate the exact selected Parcel set
+through the existing public ports in the same transaction. Ambiguous next links,
+missing publication, changed scope/version or lost current custody fail closed.
+For final outbound Handover, additive internal `LinehaulHandover.commandWithSource`
+supplies the owning pre-command Trip to the coverage callback. Its native DETAIL
+uses the existing authority/SQL and must match command ID/version/origin/route;
+the command then independently locks/revalidates the exact set and records the
+receipt/custody atomically. It does not register a separate mutable Planning
+DETAIL snapshot across the same command's legitimate ASSIGNED-to-handover
+transition. Own-key replay skips source recomputation and revalidates the
+immutable owner receipt under current authority. Ordinary Planning reads retain
+their strict stable-read beforeCommit guard; no guard is removed or bypassed.
+V65's receipt-bound retirement of accepted active allocations is reused;
+immutable old manifests, seals, decisions, trips and receipts remain intact.
+
+The Operations Web site selector includes authorized receiving Hubs through the
+existing Inventory-site read. Sorting, Manifest, Planning and Handover remain in
+the existing screens, with no fabricated Delivery/POD, inferred route graph,
+new data disclosure or automatic scope. Component tests and intercepted Web
+presentation cases do not replace same-target genuine Web/Mobile/API/PG
+acceptance with Triết and Nam.
+
+Component verification: `transfer-focused-45f023fd94634e5298f6899c27032eb0`
+has47/47PASS/source unchanged/0skip (HTTP, Handover adapter, Planning wiring,
+architecture and the full native PostgreSQL current-leg chain). The same two
+original genuinely booked/intaken/first-leg-received Parcels complete Hub sort,
+empty Draft/replace/Seal, Trip, both-sided native-component handover, own-key
+replay, DEPART/ARRIVE and final Receiving. Exact final held set, empty Hub
+inventory, original outbound historical evidence, old Trip/Manifest hashes,
+Booking/Pricing/Finance/initial-intake hashes and the retained lifecycle prefix
+are verified. Native verification/checklist inputs are component fixtures;
+they do not represent real Mobile proof or named-target acceptance.
+Earlier schema/route7PASS proves forward/rerun/old physical and ACL preservation.
+Thirty affected Web parsers and13existing+4new intercepted browser cases PASS,
+plus lint/typecheck/both bundles; presentation cases cover Hub scope, concurrency
+baseline, original-key recovery, revoke/private clearing and narrow viewport.
+Initial RED and later fixture/transaction failures remain retained, without
+removing assertions or relaxing authority. Required CI/legal integration,
+same-target genuine Web/Mobile/API/PG and postmerge acceptance remain mandatory.
+
 ## Source binding and authority gap
 
 [OPS-05](../../docs/tasks/02-hoang/OPS-05.md) needs inventory plus versioned

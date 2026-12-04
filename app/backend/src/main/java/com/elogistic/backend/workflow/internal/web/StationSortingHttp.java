@@ -74,28 +74,45 @@ public final class StationSortingHttp {
     public StationSortingWorkflow.Item detail(@PathVariable String siteId,@PathVariable String parcelId,HttpServletRequest request) {
         closed(request,Set.of());UUID site=uuid(siteId),parcel=uuid(parcelId);return execute(c->workflow.detail(c,site,parcel));
     }
+    static boolean legView(HttpServletRequest request){
+        var values=request.getParameterMap().get("view");if(values==null)return false;
+        if(values.length!=1||!"LEG_2".equals(values[0]))throw problem(400,"VALIDATION_FAILED");return true;
+    }
+    @GetMapping(value="/api/v1/ops/sites/{siteId}/sorting",params="view=LEG_2")
+    public StationSortingWorkflow.LegPage listLeg(@PathVariable String siteId,HttpServletRequest request){
+        closed(request,Set.of("view","barcode","limit","after"));if(!legView(request))throw problem(400,"VALIDATION_FAILED");UUID site=uuid(siteId);
+        String barcode=request.getParameter("barcode");if(barcode!=null&&!barcode.matches("AP-P-[0-9a-f]{32}"))throw problem(400,"VALIDATION_FAILED");
+        int limit=limit(request.getParameter("limit"));String raw=request.getParameter("after");UUID after=raw==null?null:uuid(raw);
+        return execute(c->workflow.listLeg(c,site,barcode,after,limit));
+    }
+    @GetMapping(value="/api/v1/ops/sites/{siteId}/sorting/{parcelId}",params="view=LEG_2")
+    public StationSortingWorkflow.LegItem detailLeg(@PathVariable String siteId,@PathVariable String parcelId,HttpServletRequest request){
+        closed(request,Set.of("view"));if(!legView(request))throw problem(400,"VALIDATION_FAILED");UUID site=uuid(siteId),parcel=uuid(parcelId);
+        return execute(c->workflow.detailLeg(c,site,parcel));
+    }
     @GetMapping("/api/v1/ops/sites/{siteId}/sorting/{parcelId}/history")
     public StationSorting.History history(@PathVariable String siteId,@PathVariable String parcelId,HttpServletRequest request) {
-        closed(request,Set.of("beforeVersion","limit"));UUID site=uuid(siteId),parcel=uuid(parcelId);
+        closed(request,Set.of("beforeVersion","limit","view"));legView(request);UUID site=uuid(siteId),parcel=uuid(parcelId);
         String raw=request.getParameter("beforeVersion");Long before=raw==null?null:positive(raw);
         int limit=limit(request.getParameter("limit"));return execute(c->workflow.history(c,site,parcel,before,limit));
     }
     @PostMapping("/api/v1/ops/sites/{siteId}/sorting-decisions")
     public ResponseEntity<StationSorting.Result> confirm(@PathVariable String siteId,HttpServletRequest request)throws IOException {
         UUID site=uuid(siteId),key=uuid(single(request,"Idempotency-Key"));long expected=version(request);
-        JsonNode input=body(request,Set.of("parcelId","handlingVersion","route","reason"));
+        boolean leg=legView(request);if(leg&&expected>9007199254740990L)throw problem(400,"VALIDATION_FAILED");
+        JsonNode input=body(request,Set.of("parcelId","handlingVersion","route","reason"),16384,leg?Set.of("view"):Set.of());
         UUID parcel=uuid(text(input.get("parcelId")));long handling=number(input.get("handlingVersion"));
         JsonNode route=input.get("route");fields(route,Set.of("destinationSiteId","destinationSiteVersion","originSiteVersion","linkId","linkVersion"));
         var reference=new StationSorting.RouteReference(uuid(text(route.get("destinationSiteId"))),uuid(text(route.get("linkId"))),
             number(route.get("linkVersion")),number(route.get("originSiteVersion")),number(route.get("destinationSiteVersion")));
         JsonNode reason=input.get("reason");if(!reason.isNull()&&!reason.isString())throw problem(400,"VALIDATION_FAILED");
         var command=new StationSorting.Command(parcel,handling,reference,expected,reason.isNull()?null:reason.asString());
-        var result=execute(c->workflow.confirm(c,site,key,command));
+        var result=execute(c->leg?workflow.confirmLeg(c,site,key,command):workflow.confirm(c,site,key,command));
         return ResponseEntity.status(result.receipt().replayed()?200:201).eTag("i"+result.decision().version()).body(result);
     }
     @GetMapping("/api/v1/ops/sites/{siteId}/commands/{key}")
     public StationSorting.Result recover(@PathVariable String siteId,@PathVariable String key,HttpServletRequest request) {
-        closed(request,Set.of());UUID site=uuid(siteId),original=uuid(key);return execute(c->workflow.recover(c,site,original));
+        closed(request,Set.of("view"));legView(request);UUID site=uuid(siteId),original=uuid(key);return execute(c->workflow.recover(c,site,original));
     }
     static void closed(HttpServletRequest request,Set<String> keys) {
         if(request.getContentLengthLong()>0||request.getHeader("Transfer-Encoding")!=null
@@ -106,7 +123,10 @@ public final class StationSortingHttp {
     }
     private static JsonNode body(HttpServletRequest request,Set<String> fields)throws IOException {return body(request,fields,16384);}
     static JsonNode body(HttpServletRequest request,Set<String> fields,int maxBytes)throws IOException {
-        if(!request.getParameterMap().isEmpty()||request.getContentType()==null
+        return body(request,fields,maxBytes,Set.of());
+    }
+    static JsonNode body(HttpServletRequest request,Set<String> fields,int maxBytes,Set<String> queryKeys)throws IOException {
+        if(!queryKeys.containsAll(request.getParameterMap().keySet())||request.getParameterMap().values().stream().anyMatch(v->v.length!=1)||request.getContentType()==null
             ||!request.getContentType().split(";",2)[0].equalsIgnoreCase("application/json")||request.getHeader("Content-Encoding")!=null)throw problem(400,"VALIDATION_FAILED");
         byte[] bytes=request.getInputStream().readNBytes(maxBytes+1);
         if(bytes.length>maxBytes)throw problem(400,"VALIDATION_FAILED");

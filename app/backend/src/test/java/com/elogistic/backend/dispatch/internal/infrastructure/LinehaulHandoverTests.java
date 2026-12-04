@@ -47,6 +47,7 @@ class LinehaulHandoverTests {
     @Test void physicalReadCommittedWritableNativeTransactionIsMandatory()throws Exception{
         var adapter=new JdbcLinehaulHandover(source,true,"TEST");
         rejects(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE,()->adapter.list(ops,site,null,25));
+        rejects(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE,()->adapter.commandWithSource(ops,site,key,LinehaulHandover.Operation.CONFIRM,new LinehaulHandover.Command(trip,2,null,null),t->null,v->null));
         var connection=admitted();TransactionSynchronizationManager.setCurrentTransactionReadOnly(true);
         rejects(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE,()->adapter.list(ops,site,null,25));
         TransactionSynchronizationManager.setCurrentTransactionReadOnly(false);
@@ -79,6 +80,8 @@ class LinehaulHandoverTests {
         rejects(LinehaulPlanning.Code.VALIDATION_FAILED,()->adapter.command(ops,site,key,LinehaulHandover.Operation.CONFIRM,driverProof,r->null,v->null));
         var confirmWithoutCoverage=new LinehaulHandover.Command(trip,2,null,null);
         rejects(LinehaulPlanning.Code.VALIDATION_FAILED,()->adapter.command(ops,site,key,LinehaulHandover.Operation.CONFIRM,confirmWithoutCoverage,null,v->null));
+        rejects(LinehaulPlanning.Code.VALIDATION_FAILED,()->adapter.commandWithSource(ops,site,key,LinehaulHandover.Operation.CONFIRM,confirmWithoutCoverage,null,v->null));
+        rejects(LinehaulPlanning.Code.VALIDATION_FAILED,()->adapter.commandWithSource(ops,site,key,LinehaulHandover.Operation.CONFIRM,driverProof,t->null,v->null));
         verify(connection,never()).prepareStatement(anyString());verifyNoInteractions(source);
     }
     @Test void unsafeVersionsKeysAndMissingCurrentNativeIdentityNeverReachOwnerSql()throws Exception{

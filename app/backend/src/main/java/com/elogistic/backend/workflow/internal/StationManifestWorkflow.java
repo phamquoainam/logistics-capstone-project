@@ -75,9 +75,24 @@ public final class StationManifestWorkflow {
         return within(context,site,view->{var page=manifests.routes(access(context,view),site,after,limit);
             return new StationManifest.Routes(page.items().stream().filter(route->coverageWindow(view,route)!=null).toList(),page.nextAfter());});
     }
+    public StationManifest.Routes routesLeg(OperationalStaffAdmission.Context context,UUID site,UUID after,int limit){
+        return within(context,site,view->manifests.routes(access(context,view),site,after,limit));
+    }
+    List<StationParcelReads.Binding> bindings(OperationalStaffAdmission.Context context,StationInventory.View view,UUID site,UUID manifest){
+        return manifests.detail(access(context,view),site,manifest).manifest().items().stream()
+            .map(i->new StationParcelReads.Binding(i.parcelId(),i.shipmentId())).toList();
+    }
+    StationSorting.CoverageWindow currentLegCoverage(OperationalStaffAdmission.Context context,StationInventory.View view,UUID site,
+        StationNetworkRoutes.Route route,List<StationParcelReads.Binding> bindings){return sorting.currentLegCoverage(context,view,site,route,bindings);}
     public Eligible eligible(OperationalStaffAdmission.Context context,UUID site,StationSorting.RouteReference reference,UUID editable,String barcode,UUID after,int limit){
+        return eligible(context,site,reference,editable,barcode,after,limit,false);
+    }
+    public Eligible eligibleLeg(OperationalStaffAdmission.Context context,UUID site,StationSorting.RouteReference reference,UUID editable,String barcode,UUID after,int limit){
+        return eligible(context,site,reference,editable,barcode,after,limit,true);
+    }
+    private Eligible eligible(OperationalStaffAdmission.Context context,UUID site,StationSorting.RouteReference reference,UUID editable,String barcode,UUID after,int limit,boolean leg){
         return within(context,site,view->{
-            var access=access(context,view);var route=manifests.route(access,site,reference,"READ");if(coverageWindow(view,route)==null)throw fail(ROUTE_STALE);
+            var access=access(context,view);var route=manifests.route(access,site,reference,"READ");if(!leg&&coverageWindow(view,route)==null)throw fail(ROUTE_STALE);
             UUID exact=null;if(barcode!=null){
                 var found=parcels.resolve(new StationParcelReads.Access(){public void requireCurrent(Object resource){view.requireCurrent(resource);}public void requireHeld(StationParcelReads.Binding binding){view.requireHeld(binding.parcelId(),binding.shipmentId());}},barcode);
                 if(found.isEmpty())return new Eligible(List.of(),0,null);exact=found.get().parcelId();
@@ -91,13 +106,26 @@ public final class StationManifestWorkflow {
         });
     }
     public StationManifest.Result command(OperationalStaffAdmission.Context context,UUID site,UUID key,String operation,StationManifest.Command command){
+        return command(context,site,key,operation,command,false);
+    }
+    public StationManifest.Result commandLeg(OperationalStaffAdmission.Context context,UUID site,UUID key,String operation,StationManifest.Command command){
+        return command(context,site,key,operation,command,true);
+    }
+    private StationManifest.Result command(OperationalStaffAdmission.Context context,UUID site,UUID key,String operation,StationManifest.Command command,boolean leg){
         return within(context,site,view->{
             var access=access(context,view);var result=manifests.command(access,site,key,operation,command,()->{
-                var route=manifests.route(access,site,command.route(),operation);var window=coverageWindow(view,route);if(window==null)throw fail(ROUTE_STALE);
+                var route=manifests.route(access,site,command.route(),operation);
+                var legacyWindow=leg?null:coverageWindow(view,route);if(!leg&&legacyWindow==null)throw fail(ROUTE_STALE);
                 var facts=command.items().stream().map(item->sorting.manifestFact(context,view,site,item,route).facts()).toList();
+                var window=leg?(facts.isEmpty()?emptyLegCoverage(context,view,site,route):facts.getFirst().coverage()):legacyWindow;
+                if(window==null)throw fail(ROUTE_STALE);
+                if(leg&&facts.stream().anyMatch(f->!window.equals(f.coverage())))throw fail(ROUTE_STALE);
                 return new StationManifest.Facts(route,window,facts);
             });admission.meaningfulAction(context);return result;
         });
+    }
+    private StationSorting.CoverageWindow emptyLegCoverage(OperationalStaffAdmission.Context context,StationInventory.View view,UUID site,StationNetworkRoutes.Route route){
+        var initial=coverageWindow(view,route);return initial!=null?initial:sorting.currentLegCoverage(context,view,site,route);
     }
     public StationManifest.Result recover(OperationalStaffAdmission.Context context,UUID site,UUID key){return within(context,site,view->manifests.recover(access(context,view),site,key));}
 }

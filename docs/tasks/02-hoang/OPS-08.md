@@ -125,7 +125,78 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
-**Existing source / remaining gap:** Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance.
+**Existing source / remaining gap (04/12):** published Draft PR116 core
+`a55876045978f9f52f65a3a91e969782f818d8c4`, normal ancestry of qualified B aded595.
+[V65/typed lifecycle-v2 and accepted contract](../../../contracts/linehaul-transfer/README.md)
+now provide actual owner functions/partial receiving/OPEN discrepancies/current
+custody/retained metadata; Nam ExpectedTransferAccess/expectedTransferLabels is
+reused. Exact LF V65 hash is pinned; frozenV1–V64 unchanged. Component Java30PASS,
+classpathPG6PASS and exact-bytePG2PASS/source unchanged/0skip, no target activation.
+Core Portable/guard/H2/Architecture PASS; exact-head full PG remains separately
+tracked at existing PR, not inferred green. Exacta558 fullPG subsequently FAIL:
+1677PASS/5FAIL/5allowed skips. All five stale V65 fixture expectations reproduced
+RED then corrected with5/5PGGREEN/source unchanged/0skip
+(`transfer-focused-89a9bd6ec3374db1a6302a5045eaefe1`), plus6source guards; old
+schema/owner/ACL/checksum/data/history assertions remain. Required correction-head
+CI is still mandatory. Exact7fPortable47338050339 SUCCESS is a separate source.
+
+Current local API binding: [LinehaulReceivingHttp](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/LinehaulReceivingHttp.java)
+and [LinehaulReceivingWorkflow](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/LinehaulReceivingWorkflow.java)
+implement the ten accepted Courier transport/destination OPS routes listed in the
+contract, original UUID key/Trip If-Match, fresh201/replay200 and exact native
+OPS/COURIER admission. Expected labels use live same-physical issued views, never
+fake destination holdings or S1 state. Local41HTTP/ingress/architecture/native-PG
+workflow/schema cases PASS/source unchanged/0skip (transfer-focused-b014b397f63246398fafb47d004b0364), plus5source/inventory guards. This API increment is a source
+checkpoint in PR116, not an actual-target producer-ready claim. Source, authority,
+profile/default-off and runtime readiness remain distinct.
+
+Receiving UI source: `/ops/receiving` in the existing Operations shell,
+`StationReceiving.tsx`, strict `linehaul-receiving.ts` and operations-client.
+The existing `/ops/sites` producer already returns authorized Hubs; the client
+now accepts the exact LINEHAUL_RECEIVING capability and exposes eligible
+Hub/Station entries to Receiving, while initial intake still filters Stations.
+Current/historical receipts, partial sets, damaged/OPEN cases and opaque extras
+remain distinct. Unknown outcomes preserve the original key/body/version for
+recovery or same-key retry; failed current reads never display receipt holdings
+as current. Incoming pre-arrival rows cannot open the receiving action.
+16parser/regression cases and7Receiving browser presentation cases PASS,
+including partial receipt, damage, revoke, lost response/recovery404/same-key
+retry and390px geometry; the previous4Handover browser cases also PASS.
+These use explicit intercepted synthetic API inputs, not genuine target evidence.
+
+Hub Inventory source now reuses `JdbcStationInventory` with the exact accepted
+LINEHAUL_RECEIVING/explicit SITE_READ+STATION_INVENTORY_READ scope and owning
+immutable labels. Current holder and original intake anchors remain separate;
+legacy wire shape is unchanged, UI explicitly labels initial intake as history.
+Actual8/8native-PG workflow/old scope+revoke/schemaACL/HTTP cases PASS/source
+unchanged/0skip (`transfer-focused-bc7b874555964d54a0582f269b9765e6`);8Receiving/
+Hub Inventory intercepted browser cases PASS; frontend typecheck/lint PASS.
+No new ACL/DDL/route or actual-target action. The concrete actual next-leg source
+and registry gap are bound in the existing linehaul contract, preserving booked
+SIM-A1→SIM-A2 separately from physical Hub SIM-A2→finalStation SIM-A2.
+
+Remaining: actual HTTP/UI integration, Hub
+sort/next-leg composition, expanded negatives/historical
+physical upgrade, Native201/debugTLS and same-target UI/API/PG, required new-head
+CI/legal merge/postmerge/full M3–M4. Hoang5743 currently has no running project
+services; accepted old.a/D80/V61 pointer/cohorts/volumes are preserved, no new
+migration/grant/flag/physical action. Nam19443 remains Nam-owned candidate. No
+runtime U01, parent task or milestone DONE is asserted.
+
+Additional source verification: explicit `GET /api/v1/courier/trips?view=TRANSPORT_1`
+reuses the V65 transport list (six states) and native admission; omitted selector
+keeps assigned-only v1. Native restart can recover the actual in-transit Trip ID.
+Historical V64 persisted handover→V65 then Receiving, damaged subset,
+different-key race, genuine Workforce revoke/fresh-login denial/actual finite
+expiry are now covered. Final40/40HTTP/architecture/native-PG cases PASS/source
+unchanged/0skip (`transfer-focused-864591bb09b6448faff24cc2b24c68a1`), no fourth
+suite, new skip, SQL/ACL or target mutation. Native observations are component
+fixtures, not Mobile U01. Current source inventory1032+17H2/1690+5PG/541IG/62scripts;
+full new-head CI remains mandatory. Existing b5 fullCI is4green/PGpending and
+cannot qualify this later source by SHA. Old B current/history read continuity
+after transport is a concrete remaining gap; preserve genuine held vs committed
+membership rather than weakening its proof. Current develop9fcf0a5 merged117;
+118e2c845c has source201/scheme fixes, native CA trust/physical acceptance remains.
 
 
 ## 8. Implementation plan & Docker Compose

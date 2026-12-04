@@ -140,6 +140,25 @@ public final class JdbcOperationsCoverageReads implements OperationsCoverageRead
         return found;
     }
 
+    @Override public PublishedService resolveBookedService(Access access, BookedService booked) {
+        if (access == null) throw fail(AUTHORITY_REQUIRED);
+        Object resource = physical();
+        access.requireCurrent(resource);
+        if (booked == null || booked.datasetVersion() == null
+                || !booked.datasetVersion().matches("[A-Z0-9][A-Z0-9_-]{0,63}"))
+            throw fail(VALIDATION_FAILED);
+        // resolve retains the existing bounded owner query, physical connection,
+        // publication identity and database-time half-open validity checks.
+        Resolution current = resolve(access, booked.originAreaCode(),
+            booked.destinationAreaCode(), booked.serviceCode());
+        if (!current.availability().available() || current.validity() == null
+                || !booked.datasetVersion().equals(current.availability().datasetVersion()))
+            throw fail(SERVICE_UNAVAILABLE);
+        if (physical() != resource) throw fail(SERVICE_UNAVAILABLE);
+        access.requireCurrent(resource);
+        return new PublishedService(booked, current.validity());
+    }
+
     private record DatabaseTime(Instant snapshot, Instant now) {}
     private record Window(Instant begins, Instant ends) {}
     private Window databaseWindow(Instant begins, Instant ends) {

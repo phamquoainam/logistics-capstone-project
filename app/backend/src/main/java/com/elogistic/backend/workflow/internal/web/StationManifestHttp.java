@@ -47,14 +47,14 @@ public final class StationManifestHttp {
         return execute(context->workflow.list(context,site,code,state,link,destination,after,limit));
     }
     @GetMapping("/api/v1/ops/sites/{siteId}/manifests/routes")
-    public StationManifest.Routes routes(@PathVariable String siteId,HttpServletRequest request){closed(request,Set.of("after","limit"));UUID site=uuid(siteId),after=optionalId(request,"after");int limit=limit(request.getParameter("limit"));return execute(context->workflow.routes(context,site,after,limit));}
+    public StationManifest.Routes routes(@PathVariable String siteId,HttpServletRequest request){closed(request,Set.of("after","limit","view"));boolean leg=legView(request);UUID site=uuid(siteId),after=optionalId(request,"after");int limit=limit(request.getParameter("limit"));return execute(context->leg?workflow.routesLeg(context,site,after,limit):workflow.routes(context,site,after,limit));}
     @GetMapping("/api/v1/ops/sites/{siteId}/manifests/eligible")
     public StationManifestWorkflow.Eligible eligible(@PathVariable String siteId,HttpServletRequest request){
-        closed(request,Set.of("destinationSiteId","destinationSiteVersion","originSiteVersion","linkId","linkVersion","manifestId","barcode","after","limit"));
+        closed(request,Set.of("destinationSiteId","destinationSiteVersion","originSiteVersion","linkId","linkVersion","manifestId","barcode","after","limit","view"));boolean leg=legView(request);
         UUID site=uuid(siteId),editable=optionalId(request,"manifestId"),after=optionalId(request,"after");int limit=limit(request.getParameter("limit"));
         var route=new StationSorting.RouteReference(uuid(request.getParameter("destinationSiteId")),uuid(request.getParameter("linkId")),queryVersion(request,"linkVersion"),queryVersion(request,"originSiteVersion"),queryVersion(request,"destinationSiteVersion"));
         String barcode=request.getParameter("barcode");if(barcode!=null&&!barcode.matches("AP-P-[0-9a-f]{32}"))throw problem(400,"VALIDATION_FAILED");
-        return execute(context->workflow.eligible(context,site,route,editable,barcode,after,limit));
+        return execute(context->leg?workflow.eligibleLeg(context,site,route,editable,barcode,after,limit):workflow.eligible(context,site,route,editable,barcode,after,limit));
     }
     @GetMapping("/api/v1/ops/sites/{siteId}/manifests/{manifestId}")
     public ResponseEntity<StationManifestWorkflow.Detail> detail(@PathVariable String siteId,@PathVariable String manifestId,HttpServletRequest request){
@@ -71,14 +71,14 @@ public final class StationManifestHttp {
     private ResponseEntity<StationManifest.Result> command(String rawSite,UUID manifest,String operation,HttpServletRequest request)throws IOException{
         UUID site=uuid(rawSite),key=uuid(single(request,"Idempotency-Key"));long expected=version(request);
         if(operation.equals("CREATE")?expected!=0:expected<1)throw problem(400,"VALIDATION_FAILED");
-        JsonNode input=body(request,Set.of("route","items"),65536),reference=input.get("route");
+        boolean leg=legView(request);JsonNode input=body(request,Set.of("route","items"),65536,leg?Set.of("view"):Set.of()),reference=input.get("route");
         fields(reference,Set.of("destinationSiteId","destinationSiteVersion","originSiteVersion","linkId","linkVersion"));
         var route=new StationSorting.RouteReference(uuid(text(reference.get("destinationSiteId"))),uuid(text(reference.get("linkId"))),number(reference.get("linkVersion")),number(reference.get("originSiteVersion")),number(reference.get("destinationSiteVersion")));
         JsonNode items=input.get("items");if(!items.isArray()||items.size()>200)throw problem(400,"VALIDATION_FAILED");var selected=new ArrayList<StationManifest.Selection>();var ids=new HashSet<UUID>();
         for(JsonNode item:items){fields(item,Set.of("parcelId","decisionId","decisionVersion","handlingVersion"));UUID parcel=uuid(text(item.get("parcelId")));long handling=number(item.get("handlingVersion"));
             if(!ids.add(parcel)||handling!=1)throw problem(400,"VALIDATION_FAILED");selected.add(new StationManifest.Selection(parcel,uuid(text(item.get("decisionId"))),number(item.get("decisionVersion")),handling));}
         selected.sort(Comparator.comparing(item->item.parcelId().toString()));var command=new StationManifest.Command(manifest,expected,route,selected);
-        var result=execute(context->workflow.command(context,site,key,operation,command));
+        var result=execute(context->leg?workflow.commandLeg(context,site,key,operation,command):workflow.command(context,site,key,operation,command));
         return ResponseEntity.status(result.receipt().replayed()?200:201).eTag("i"+result.manifest().version()).body(result);
     }
     private static UUID optionalId(HttpServletRequest request,String field){String raw=request.getParameter(field);return raw==null?null:uuid(raw);}

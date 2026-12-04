@@ -65,7 +65,7 @@ public final class ShipmentNoticePersistencePostgresCases {
             String old=snapshot(f),before=facts(f);
             String roles=f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.oid)::text,'[]') FROM pg_roles r",String.class);
             String memberships=f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.roleid,r.member)::text,'[]') FROM pg_auth_members r",String.class);
-            assertEquals(2,f.db.flyway("latest",f.REALM).migrate().migrationsExecuted);
+            assertEquals(6,f.db.flyway("latest",f.REALM).migrate().migrationsExecuted);
             assertEquals(before,facts(f));
             // Every pre-existing object keeps its exact owner/ACL/security config.
             assertTrue(f.jdbc.queryForObject("SELECT (?::jsonb->'tables') <@ (?::jsonb->'tables') AND (?::jsonb->'functions') <@ (?::jsonb->'functions')",Boolean.class,old,snapshot(f),old,snapshot(f)));

@@ -54,6 +54,14 @@ class LinehaulHandoverHttpTests {
         when(flow.courierRecover(cc,key)).thenReturn(result(true));assertTrue(http().courierRecover(key.toString(),new MockHttpServletRequest()).receipt().replayed());verify(flow).courierRecover(cc,key);
         when(flow.recover(oc,site,key)).thenReturn(result(true));http().recover(site.toString(),key.toString(),new MockHttpServletRequest());verify(flow).recover(oc,site,key);
         when(flow.courierList(cc,null,25)).thenReturn(new LinehaulPlanning.CourierPage(List.of(),0,null));assertEquals(0,http().assigned(new MockHttpServletRequest()).total());verify(flow).courierList(cc,null,25);
+        var current=new MockHttpServletRequest();current.addParameter("view","LIFECYCLE_2");
+        when(flow.detailLifecycle(oc,site,trip)).thenReturn(result(false).workspace());
+        assertEquals("\"i2\"",http().detail(site.toString(),trip.toString(),current).getHeaders().getETag());verify(flow).detailLifecycle(oc,site,trip);
+        when(flow.detail(oc,site,trip)).thenReturn(result(false).workspace());http().detail(site.toString(),trip.toString(),new MockHttpServletRequest());verify(flow).detail(oc,site,trip);
+        status(400,()->http().assignedDetail(trip.toString(),current));status(400,()->http().recover(site.toString(),key.toString(),current));
+        for(String view:List.of("LIFECYCLE_1","TRANSPORT_1","","lifecycle_2")){var invalid=new MockHttpServletRequest();invalid.addParameter("view",view);status(400,()->http().detail(site.toString(),trip.toString(),invalid));status(400,()->http().list(site.toString(),invalid));}
+        var duplicate=new MockHttpServletRequest();duplicate.addParameter("view","LIFECYCLE_2","LIFECYCLE_2");status(400,()->http().detail(site.toString(),trip.toString(),duplicate));
+        doThrow(new LinehaulPlanning.Failure(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE)).when(flow).detailLifecycle(oc,site,trip);status(503,()->http().detail(site.toString(),trip.toString(),current));
     }
     @Test void ownerAndDeferredFailuresStayFiniteAndUnavailableIsNotEmpty(){
         for(var code:LinehaulPlanning.Code.values()){doThrow(new LinehaulPlanning.Failure(code)).when(flow).courierDetail(cc,trip);int expected=switch(code){case VALIDATION_FAILED->400;case SESSION_INVALID->401;case AUTHORITY_REQUIRED->403;case RESOURCE_NOT_FOUND->404;case PRECONDITION_STALE->412;case TRANSFER_UNAVAILABLE->503;default->409;};status(expected,()->http().assignedDetail(trip.toString(),new MockHttpServletRequest()));}

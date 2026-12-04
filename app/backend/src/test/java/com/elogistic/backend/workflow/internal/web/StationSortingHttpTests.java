@@ -28,6 +28,8 @@ class StationSortingHttpTests {
         for(String limit:List.of("0","51","01","-1","1.5","99999999999999999999")){var request=new MockHttpServletRequest();request.addParameter("limit",limit);assertStatus(400,()->http.list(site.toString(),request));}
         var duplicate=new MockHttpServletRequest();duplicate.addParameter("limit","1","2");assertStatus(400,()->http.list(site.toString(),duplicate));
         var barcode=new MockHttpServletRequest();barcode.addParameter("barcode","foreign-value");assertStatus(400,()->http.list(site.toString(),barcode));verifyNoInteractions(workflow);
+        for(String view:List.of("","LEG_1","leg_2","CURRENT")){var r=new MockHttpServletRequest();r.addParameter("view",view);assertStatus(400,()->http.detailLeg(site.toString(),parcel.toString(),r));}
+        var views=new MockHttpServletRequest();views.addParameter("view","LEG_2","LEG_2");assertStatus(400,()->http.listLeg(site.toString(),views));verifyNoInteractions(workflow);
     }
     @Test void getBodiesAndForeignDetailQueriesAreRejected(){
         var body=new MockHttpServletRequest();body.setContent(new byte[]{1});assertStatus(400,()->http.list(site.toString(),body));
@@ -52,6 +54,12 @@ class StationSortingHttpTests {
         var response=assertDoesNotThrow(()->http.confirm(site.toString(),command(body())));assertEquals(201,response.getStatusCode().value());assertEquals("\"i1\"",response.getHeaders().getETag());assertSame(result,response.getBody());
         when(workflow.confirm(context,site,key,expected)).thenReturn(new StationSorting.Result(decision,new StationSorting.Receipt(key,decision.id(),1,"COMMITTED",true)));
         assertEquals(200,assertDoesNotThrow(()->http.confirm(site.toString(),command(body()))).getStatusCode().value());verify(workflow,times(2)).confirm(context,site,key,expected);
+        var leg=command(body());leg.addParameter("view","LEG_2");when(workflow.confirmLeg(context,site,key,expected)).thenReturn(result);
+        assertSame(result,assertDoesNotThrow(()->http.confirm(site.toString(),leg)).getBody());verify(workflow).confirmLeg(context,site,key,expected);
+        var tampered=command(body());tampered.addParameter("view","LEG_2");tampered.addParameter("actorId",context.actor().accountId().toString());assertStatus(400,()->http.confirm(site.toString(),tampered));
+        var empty=new StationSortingWorkflow.LegPage(site,List.of(),0,null);var read=new MockHttpServletRequest();read.addParameter("view","LEG_2");when(workflow.listLeg(context,site,null,null,25)).thenReturn(empty);
+        assertSame(empty,http.listLeg(site.toString(),read));verify(workflow).listLeg(context,site,null,null,25);
+        doThrow(new StationSorting.Failure(StationSorting.Code.SORTING_UNAVAILABLE)).when(workflow).detailLeg(context,site,parcel);assertStatus(503,()->http.detailLeg(site.toString(),parcel.toString(),read));
     }
     @Test void recoveryAndHistoryKeepExactScopeAndClosedCursor(){
         when(workflow.recover(context,site,key)).thenThrow(new StationSorting.Failure(StationSorting.Code.RESOURCE_NOT_FOUND));assertStatus(404,()->http.recover(site.toString(),key.toString(),new MockHttpServletRequest()));verify(workflow).recover(context,site,key);

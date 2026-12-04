@@ -4,6 +4,7 @@ import com.elogistic.backend.dispatch.api.*;
 import com.elogistic.backend.identity.api.IdentityCommandFailure;
 import com.elogistic.backend.identity.api.staff.*;
 import com.elogistic.backend.workflow.internal.LinehaulPlanningWorkflow;
+import com.elogistic.backend.workflow.internal.LinehaulReceivingWorkflow;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.util.*;
@@ -19,10 +20,15 @@ import static com.elogistic.backend.workflow.internal.web.StationSortingHttp.*;
 @RestController @Profile("customer & identity")
 public final class LinehaulPlanningHttp {
     private final OperationalStaffAdmission ops;private final StaffRequestContext opsRequests;
-    private final CourierAdmission courier;private final StaffRequestContext courierRequests;private final LinehaulPlanningWorkflow flow;
+    private final CourierAdmission courier;private final StaffRequestContext courierRequests;private final LinehaulPlanningWorkflow flow;private final LinehaulReceivingWorkflow transport;
     public LinehaulPlanningHttp(OperationalStaffAdmission ops,@Qualifier("operationsRequests")StaffRequestContext opsRequests,
         CourierAdmission courier,@Qualifier("courierRequests")StaffRequestContext courierRequests,LinehaulPlanningWorkflow flow){
-        this.ops=ops;this.opsRequests=opsRequests;this.courier=courier;this.courierRequests=courierRequests;this.flow=flow;
+        this(ops,opsRequests,courier,courierRequests,flow,null);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public LinehaulPlanningHttp(OperationalStaffAdmission ops,@Qualifier("operationsRequests")StaffRequestContext opsRequests,
+        CourierAdmission courier,@Qualifier("courierRequests")StaffRequestContext courierRequests,LinehaulPlanningWorkflow flow,LinehaulReceivingWorkflow transport){
+        this.ops=ops;this.opsRequests=opsRequests;this.courier=courier;this.courierRequests=courierRequests;this.flow=flow;this.transport=transport;
     }
     private static CustomerProfileHttp.HttpProblem failure(LinehaulPlanning.Code code){return problem(switch(code){
         case VALIDATION_FAILED->400;case SESSION_INVALID->401;case AUTHORITY_REQUIRED->403;case RESOURCE_NOT_FOUND->404;
@@ -42,7 +48,7 @@ public final class LinehaulPlanningHttp {
     private <T>T courier(java.util.function.Function<CourierAdmission.Context,T> work){var r=courierRequests.current();return execute(()->courier.execute(r.encodedAccess(),r.requestId(),work));}
     private static UUID optional(HttpServletRequest r,String name){String value=r.getParameter(name);return value==null?null:uuid(value);}
     @GetMapping("/api/v1/ops/sites/{siteId}/transfers")
-    public LinehaulPlanning.Page list(@PathVariable String siteId,HttpServletRequest r){closed(r,Set.of("code","driverId","after","limit"));UUID site=uuid(siteId),driver=optional(r,"driverId"),after=optional(r,"after");int limit=limit(r.getParameter("limit"));String code=r.getParameter("code");
+    public LinehaulPlanning.Page list(@PathVariable String siteId,HttpServletRequest r){closed(r,Set.of("code","driverId","after","limit","view"));String view=r.getParameter("view");if(view!=null&&!"LIFECYCLE_2".equals(view))throw problem(400,"VALIDATION_FAILED");UUID site=uuid(siteId),driver=optional(r,"driverId"),after=optional(r,"after");int limit=limit(r.getParameter("limit"));String code=r.getParameter("code");
         if(code!=null&&(code.isBlank()||!code.equals(code.trim())||code.length()>80))throw problem(400,"VALIDATION_FAILED");return ops(c->flow.list(c,site,code,driver,after,limit));}
     @GetMapping("/api/v1/ops/sites/{siteId}/transfers/eligible-manifests")
     public LinehaulPlanning.EligiblePage eligible(@PathVariable String siteId,HttpServletRequest r){closed(r,Set.of("after","limit"));UUID site=uuid(siteId),after=optional(r,"after");int limit=limit(r.getParameter("limit"));return ops(c->flow.eligible(c,site,after,limit));}
@@ -67,7 +73,13 @@ public final class LinehaulPlanningHttp {
         return ResponseEntity.status(result.receipt().replayed()?200:201).eTag("i"+result.trip().version()).body(result);
     }
     @GetMapping("/api/v1/courier/trips")
-    public LinehaulPlanning.CourierPage assigned(HttpServletRequest r){closed(r,Set.of("after","limit"));UUID after=optional(r,"after");int limit=limit(r.getParameter("limit"));return courier(c->flow.courierList(c,after,limit));}
+    public LinehaulPlanning.CourierPage assigned(HttpServletRequest r){
+        closed(r,Set.of("after","limit","view"));UUID after=optional(r,"after");int limit=limit(r.getParameter("limit"));String view=r.getParameter("view");
+        if(view!=null&&!"TRANSPORT_1".equals(view))throw problem(400,"VALIDATION_FAILED");
+        return courier(c->{if(view==null)return flow.courierList(c,after,limit);
+            if(transport==null)throw new LinehaulPlanning.Failure(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE);
+            return transport.transportList(c,after,limit);});
+    }
     @GetMapping("/api/v1/courier/trips/{tripId}")
     public ResponseEntity<LinehaulPlanning.Trip> assignedDetail(@PathVariable String tripId,HttpServletRequest r){closed(r,Set.of());UUID trip=uuid(tripId);var result=courier(c->flow.courierDetail(c,trip));return ResponseEntity.ok().eTag("i"+result.version()).body(result);}
 }

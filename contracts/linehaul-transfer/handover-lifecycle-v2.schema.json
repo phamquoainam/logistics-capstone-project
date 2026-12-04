@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://argopost.invalid/contracts/linehaul-transfer/handover-lifecycle-v2",
+  "title": "Original-site lifecycle read; historical outbound proof, never current custody",
+  "$comment": "Explicit view=LIFECYCLE_2 on existing OPS list/detail. Read only; original handover version remains assignment+1 while current trip may advance. Server verifies immutable exact outbound membership and current origin read authority. V1 command/receipt and Courier reads remain unchanged. No new Runtime EXECUTE or permission.",
+  "$defs": {
+    "Workspace": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "trip": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/transport-v1#/$defs/Trip"
+        },
+        "scans": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/handover-v1#/$defs/ScanProgress"
+        },
+        "driverConfirmed": {
+          "type": "boolean"
+        },
+        "handover": {
+          "anyOf": [
+            {
+              "$ref": "https://argopost.invalid/contracts/linehaul-transfer/handover-v1#/$defs/Completed"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "canHandover": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "trip",
+        "scans",
+        "driverConfirmed",
+        "handover",
+        "canHandover"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "trip": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "const": "ASSIGNED"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "handover": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "handover": {
+                "$ref": "https://argopost.invalid/contracts/linehaul-transfer/handover-v1#/$defs/Completed"
+              },
+              "driverConfirmed": {
+                "const": true
+              },
+              "canHandover": {
+                "const": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "OpsHandoverPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "siteId": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/handover-v1#/$defs/Uuid"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "https://argopost.invalid/contracts/linehaul-transfer/transport-v1#/$defs/TripSummary"
+          },
+          "minItems": 0,
+          "maxItems": 50
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "nextAfter": {
+          "anyOf": [
+            {
+              "$ref": "https://argopost.invalid/contracts/linehaul-transfer/handover-v1#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "canHandover": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "siteId",
+        "items",
+        "total",
+        "nextAfter",
+        "canHandover"
+      ]
+    },
+    "OpsPlanningPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "siteId": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/handover-v1#/$defs/Uuid"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "https://argopost.invalid/contracts/linehaul-transfer/transport-v1#/$defs/TripSummary"
+          },
+          "minItems": 0,
+          "maxItems": 50
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "nextAfter": {
+          "anyOf": [
+            {
+              "$ref": "https://argopost.invalid/contracts/linehaul-transfer/handover-v1#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "canPrepare": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "siteId",
+        "items",
+        "total",
+        "nextAfter",
+        "canPrepare"
+      ]
+    }
+  }
+}

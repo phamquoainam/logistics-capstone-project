@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { parseTrip, parseHandoverPage } from '../src/customer/linehaul-planning';
-import { parseHandoverWorkspace, parseHandoverResult, validHandoverCommand } from '../src/customer/linehaul-handover';
+import { parseTrip, parseHandoverPage, parseLifecycleHandoverPage, parseLifecycleTripPage } from '../src/customer/linehaul-planning';
+import { parseHandoverWorkspace, parseLifecycleHandoverWorkspace, parseHandoverResult, validHandoverCommand } from '../src/customer/linehaul-handover';
 
 // Synthetic parser inputs only; no physical/runtime acceptance claim.
 const id = (n: number) => '10000000-0000-4000-8000-' + String(n).padStart(12, '0');
@@ -47,4 +47,24 @@ test('bounded list and client commands cannot assert transport or submit arbitra
   expect(validHandoverCommand('SCAN', { tripId: id(3), expectedVersion: 2, scan: { kind: 'SEAL', value: id(8) } })).toBe(true);
   expect(validHandoverCommand('SCAN', { tripId: id(3), expectedVersion: 2, scan: { kind: 'PARCEL', value: 'arbitrary' } })).toBe(false);
   expect(validHandoverCommand('CONFIRM', { tripId: id(3), expectedVersion: Number.MAX_SAFE_INTEGER, scan: null })).toBe(false);
+});
+
+test('explicit lifecycle read keeps original handover evidence after transport and partial or full receiving', () => {
+  for (const [state, version] of [['ASSIGNED',2],['HANDOVER_CONFIRMED',3],['IN_TRANSIT',4],['ARRIVED',5],['RECEIVING',6],['RECEIVED',7]] as const) {
+    const w = state === 'ASSIGNED' ? workspace() : { ...completed(), trip: { ...completed().trip, state, version, updatedAt: '2026-12-04T01:00:00Z' } };
+    if (state === 'HANDOVER_CONFIRMED') w.trip.updatedAt = stamp;
+    expect(parseLifecycleHandoverWorkspace(w, site).trip.state).toBe(state);
+    const { seal, items, provenance, ...head } = w.trip;expect(provenance).toBe('LOCAL_TEST');
+    const row = { ...head, sealId: seal.id, itemCount: items.length };
+    expect(parseLifecycleHandoverPage({ siteId:site, items:[row], total:1, nextAfter:null, canHandover:true },site,25).items[0].state).toBe(state);
+    expect(parseLifecycleTripPage({ siteId:site, items:[row], total:1, nextAfter:null, canPrepare:true },site,{},25).items[0].state).toBe(state);
+    if (version > 3) expect(() => parseHandoverWorkspace(w,site)).toThrow('RESPONSE_INVALID');
+  }
+  const received = { ...completed(), trip: { ...completed().trip, state:'RECEIVED', version:7, updatedAt:'2026-12-04T01:00:00Z' } };
+  for (const bad of [{ ...received, handover:null }, { ...received, canHandover:true }, { ...received, driverConfirmed:false },
+    { ...received, handover:{ ...received.handover, tripVersion:7 } },
+    { ...received, handover:{ ...received.handover, confirmedAt:'2026-12-05T00:00:00Z' } },
+    { ...received, trip:{ ...received.trip, state:'DELIVERED' } }, { ...received, trip:{ ...received.trip, version:5 } }]) expect(() => parseLifecycleHandoverWorkspace(bad,site)).toThrow('RESPONSE_INVALID');
+  expect(() => parseLifecycleHandoverWorkspace(received,id(99))).toThrow('RESPONSE_INVALID');
+  expect(() => parseHandoverResult({ workspace:received,receipt:{ operationId:key,targetId:id(3),operation:'HANDOVER_OPS_CONFIRM',committedVersion:7,outcome:'COMMITTED',replayed:true } },site,key,'CONFIRM',{tripId:id(3),expectedVersion:6,scan:null})).toThrow('RESPONSE_INVALID');
 });
