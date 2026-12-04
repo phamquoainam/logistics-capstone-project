@@ -125,7 +125,20 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
-**Existing source / remaining gap:** Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance.
+**Existing source / remaining gap (04/12):** `feature/ops-08` resumes published
+B8f90797/normal develop3f70669. Accepted scope and exact wire/ABIs:
+[contract](../../../contracts/linehaul-transfer/README.md#ops08-localtest5743-proposal).
+Public `dispatch.api.LinehaulTransport`/`LinehaulReceiving`, JDBC/config beans and
+separate transport/receiving schemas now exist. They are default-off source, not
+installed owner functions or HTTP/UI/runtime acceptance. Actual5743 stays d80/.a,
+V61latest. Exact accepted actions LINEHAUL_TRANSPORT and RECEIVING_READ/CONFIRM,
+LINEHAUL_RECEIVING Network capability/finite explicit Hub reuse, five private
+relations/four new Runtime EXECUTEs are not yet applied. V65 reserved/recheck before
+publication; frozen61–64 retained. Same physical native session/exact assignment,
+scan references/If-Match/original-key receipts and actual destination holder proof
+are mandatory. Labels/current-leg owning ports, SQL/lifecycle source/HTTP/Ops UI/
+Mobile+same-target runtime/CI/merge/postmerge remain.44focused Java and strict
+transport20/receiving33 schema cases PASS are scoped fixtures, never U01/DoD PASS.
 
 
 ## 8. Implementation plan & Docker Compose

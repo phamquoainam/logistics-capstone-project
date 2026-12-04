@@ -285,8 +285,8 @@ class ReportGuardTests(unittest.TestCase):
             self.assertEqual(len(methods), len(set(methods)), name)
         # Preserve all Nam Public/Notice/labels and Hoang planning cases;
         # add fourteen handover/source/configuration cases and three recorded-label cases.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 997, 17),
-                                      ('postgres', 1651, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1017, 17),
+                                      ('postgres', 1671, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2256,6 +2256,10 @@ class LinehaulPlanningInventoryTests(unittest.TestCase):
         return {name: reports.REQUIRED[reports.BASE + name] for name in (
             'workflow.internal.web.LinehaulPlanningHttpTests',
             'workflow.internal.web.LinehaulHandoverHttpTests',
+            'dispatch.internal.infrastructure.LinehaulTransportTests',
+            'dispatch.internal.LinehaulTransportConfigurationTests',
+            'dispatch.internal.infrastructure.LinehaulReceivingTests',
+            'dispatch.internal.LinehaulReceivingConfigurationTests',
             'dispatch.internal.LinehaulPlanningConfigurationTests',
             'dispatch.internal.LinehaulOccurrencesConfigurationTests',
             'dispatch.internal.infrastructure.LinehaulOccurrencesTests',

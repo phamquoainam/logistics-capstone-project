@@ -4525,3 +4525,23 @@ precision mismatch without changing production policy, SQL guards or ACLs.
 All previous source ordering, receipt/race/rollback and UI evidence is retained
 within its scope. Combined inventory997+17H2/1651+5PG is not full CI PASS. No
 new authority, target activation, original actor/grant or physical fact is added.
+
+
+### OPS-08 — accepted transport/receiving source increment (Hoang)
+
+Effective M3-OPS08-LOCAL-20261204 Owner decision covers named5743+19443, one shared
+43finite scopes/45min/3sites; see existing linehaul-transfer contract/PR111comment7402008502.
+No repeat approval, new writer/login/membership or activation. Separate versioned
+transport/receiving schemas preserve planning/handover v1; native ports and the
+four exact-ABI default-off JDBC/configurations pin current admission and physical
+connection, exact sealed membership, own receipt versus actual current holdings,
+recovery/rollback boundaries. History cannot confer next-leg present possession.
+44/44 input/config/architecture cases PASS/source unchanged/0skips:
+`transfer-focused-3afab05a9fc244e9876015cd90ea70cc` (component fixtures only).
+Strict schema checks36/37/20/33 PASS. Reviewed H21017+17/PG1671+5, IdentityGrant537,
+61migrations are expected inventory, not whole CI or runtime acceptance. Task state
+IN_PROGRESS; synchronization pending normal branch integration. Remaining V65/
+owner SQL/fresh+upgrade/ACL/Hub reuse/source-v2/HTTP/workflow/labels/leg contracts/
+Ops UI/real Mobile/same-target UI/API/PG/requiredCI/merge/postmerge remain explicit.
+Actual5743 d80/.a/latest61 unchanged; original cohorts, finite-authority cleanup,
+volumes, migration bytes and prior M0–M2/.a evidence retained.

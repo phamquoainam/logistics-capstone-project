@@ -1322,6 +1322,43 @@ REQUIRED[BASE + 'workflow.internal.web.ShipmentNoticesHttpTests'] = [
     'scopeBoundMetadataAndIdempotentReadDoNotExposeSourceOrPrivateFacts',
 ]
 
+LINEHAUL_TRANSPORT_UNIT_REQUIRED = {
+    BASE + 'dispatch.internal.infrastructure.LinehaulTransportTests': [
+        'defaultOffAndNonapprovedEnvironmentCannotOpenAnyConnection',
+        'actualWritableReadCommittedPhysicalResourceAndSynchronizationAreMandatory',
+        'onlyCurrentAdmittedDriverIdentifiersReachTheOwner',
+        'absentIdentityCannotBeSubstitutedByTripOrOperationKey',
+        'malformedIdentifiersVersionsAndOperationsAreRejectedBeforeOwnerSql',
+        'transportInputsCannotAuthorActorTimeHolderOrReceivingFacts',
+        'listBoundsStayFiniteAndRejectZeroCursor',
+    ],
+    BASE + 'dispatch.internal.LinehaulTransportConfigurationTests': [
+        'transportIsDefaultOffAndCannotBypassAnyHandoverOrM2Gate',
+        'mismatchedNativePurposeEnvironmentOrProductionProfileStayDisabled',
+    ],
+}
+REQUIRED.update(LINEHAUL_TRANSPORT_UNIT_REQUIRED)
+
+LINEHAUL_RECEIVING_UNIT_REQUIRED = {
+    BASE + 'dispatch.internal.infrastructure.LinehaulReceivingTests': [
+        'disabledOrNonapprovedEnvironmentNeverAcquiresAConnection',
+        'actualWritableReadCommittedAndSynchronizationAreMandatory',
+        'destinationAndNativeSessionCannotBeSubstitutedByTripOrOperationKey',
+        'revokedNativeProofStopsBeforeOwnerReadOrMutation',
+        'scanCannotCarryConfirmationDamageOrCallerHolderFacts',
+        'reconciliationAndConfirmationKeepDistinctBoundedExactReferences',
+        'staleMalformedKeysVersionsAndUnboundedListsNeverReachOwnerSql',
+        'ownReceivingHistoryDoesNotConferPresentHoldingsOrEscapedAuthority',
+        'wrongDestinationCausalScanAndInventedHoldersNeverIssueAView',
+    ],
+    BASE + 'dispatch.internal.LinehaulReceivingConfigurationTests': [
+        'receivingIsDefaultOffAndCannotBypassTransportHandoverOrM2Gates',
+        'receivingStaysDisabledForEnvironmentMismatchAndProductionProfiles',
+    ],
+}
+REQUIRED.update(LINEHAUL_RECEIVING_UNIT_REQUIRED)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', required=True)

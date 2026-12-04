@@ -517,14 +517,17 @@ within its scope. Combined inventory997+17H2/1651+5PG is not full CI PASS. No
 new authority, target activation, original actor/grant or physical fact is added.
 
 <a id="ops08-localtest5743-proposal"></a>
-### OPS-08 — PROPOSED LOCAL/TEST5743 transport and receiving
+### OPS-08 — accepted LOCAL/TEST transport and receiving
 
-**M3-OPS08-LOCAL-20261204: PROPOSED, not approved, implemented or activated.**
-This is the next concrete producer delta requested by Triet, following published
-B source71fa3e7 and its UI increment. It is not another approval of OPS-07.a/b or
-the SOURCE-QUERY amendment. Goal section8/AGENTS8.1 requires an Owner decision
-because the following actions, resource scopes, private DDL and four EXECUTEs
-exceed those approvals. Continue already authorized B work independently.
+**M3-OPS08-LOCAL-20261204: ACCEPTED for the named LOCAL/TEST5743 and19443 targets.**
+The effective Owner Nam decision is recorded in
+[PR106/comment7388805457](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7388805457).
+Canonical AGENTS8 applies that standing Owner authority project-wide. The prior
+separate pending5743 interpretation was incorrect; no repeat decision or extra
+administrative ACK is required. This is deployment/authority scope, not evidence
+of source completion, activation, physical acceptance or Production permission.
+Existing OPS07a/b/query decisions and immutable evidence remain effective.
+The historical anchor above is retained for already-published links.
 
 **Existing assessment.** Actual5743 remains genuine d80/.a, V61latest/58scripts,
 original Trip/Seal/exact two-Parcel cohort and unchanged volumes; B is off and
@@ -537,7 +540,7 @@ bridges, Network/IAM, immutable Trip/assignment/manifest history, command receip
 audit, existing custody projection/movement/items and retained source. Do not
 bootstrap another lifecycle, invent a Hub holder or reinterpret S1 acceptance.
 
-**Physical policy proposed.** A currently assigned native Courier explicitly
+**Accepted physical policy.** A currently assigned native Courier explicitly
 records DEPART then ARRIVE on the actual Trip; both actions attest a real physical
 step through Mobile, with server-derived actor/session/assignment/time, not GPS,
 sensor, signature-provider or automatic proof. DEPART needs completed outbound
@@ -568,7 +571,7 @@ current genuine Network links and Nam's owning compatible coverage/service port;
 no private Merchant SQL, second pricing engine or new quote/fee/credit/COD facts.
 A missing leg/coverage producer blocks that dependent leg, not independent work.
 
-**Exact action/resource delta proposed.** Keep existing OPS and COURIER purposes.
+**Accepted action/resource delta.** Keep existing OPS and COURIER purposes.
 Add only `LINEHAUL_TRANSPORT` for COURIER at both exact Trip endpoints (plus current
 assignment and existing endpoint SITE_READ/LINEHAUL_TRIP_READ), and OPS
 `RECEIVING_READ`/`RECEIVING_CONFIRM` at the exact destination. Receiving writes are
@@ -586,9 +589,10 @@ Hub. Current inventory/sort/manifest/source checks use current registered Site a
 custody causality, retaining immutable initial acceptance fields separately.
 The same functions/engines support the next genuine leg; no parallel Hub engine.
 
-**Exact DDL/DB authority proposal.** One actually free forward migration after
+**Accepted DDL/DB authority.** One actually free forward migration after
 V64, rechecked against develop/all open PRs immediately before publication/apply;
-no reserved number, repair, out-of-order or V1–V64 rewrite. Exactly five new private
+V65 is coordinated/reserved for this increment, subject to the final collision
+check; no repair, out-of-order or V1–V64 rewrite. Exactly five new private
 Dispatch relations:
 
 | Relation | Required persisted binding |
@@ -647,7 +651,7 @@ Recheck both source/actor/current grants/assignment/Network/actual custody at co
 under existing Identity -> Network -> Trip/receipt/sorted custody locks. Missing
 required audit/proof/source or expired/revoked authority rolls everything back.
 
-**Wire/producer contract proposed.** Original canonical nonzero UUID key and
+**Accepted wire/producer contract.** Original canonical nonzero UUID key and
 Trip `If-Match: "iN"`; closed JSON, no actor/state/holder/time/route/set authority.
 Courier GET `/api/v1/courier/trips/{tripId}/transport`, POST its `/departures` and
 `/arrivals` with `{}`, GET own `/api/v1/courier/transport-commands/{originalKey}`.
@@ -670,8 +674,9 @@ concrete compatible Orders/coverage ports are producer dependencies, not a new
 administrative ACK chain. Backend/OPS belongs Hoang; real Mobile actions belong
 Triet; customer/public interpretation and recipient eligibility belong Nam.
 
-**Named target/finite cohort proposal.** LOCAL/TEST5743 only. Preserve original
-volumes/cohorts/business history; flags default off; no19443/Production activation.
+**Named targets/one shared finite cohort.** LOCAL/TEST5743 and Nam-owned19443.
+Preserve both targets' volumes/cohorts/business history; flags default off. No
+Production authority or cross-host access is conferred.
 Reuse the same original OPS and same two synthetic Couriers, zero new accounts.
 For a genuine two-leg path, at most three exact registered sites derived from
 that same Booking destination/approved Network path: origin Station, transit Hub,
@@ -687,7 +692,11 @@ windows and at most **43 temporary scopes**, exact upper-bound inventory:
   three exact sites (3):11each,22total. Grant only the subset actually required
   by the current test window;43 is a cap, not an automatic grant.
 
-Provision/renew through existing accepted SYSTEM IAM/Network/native activation;
+Provision only the necessary subset through existing accepted SYSTEM IAM/Network/
+native activation, after source/CI/legal integration/migration/ACL/readiness. The
+43-scope cap is shared across targets/actors/windows: no multiplication, automatic
+renewal, new account, Networkwriter, login or membership. Use only the existing
+authorized Networkwriter. Expiry does not authorize a new lease. Then
 logout/revoke finite scopes/disable those two Couriers after each window. Keep
 real custody/history/OPEN discrepancies on cleanup. Never reset physical state or
 invent arrival/receiving to obtain a PASS. No new business/finance/Production
@@ -701,7 +710,7 @@ Driver/seal/extra/missing/stale/revoked/expired and audit failure; partial recei
 no duplicate holder or auto-close; original-key response loss/races/rollback;
 retained commit ordering/restart and Nam Tracking composition; genuine second
 leg and final Station custody/eligibility; CI/normal merge/postmerge/full M3/M4.
-This proposal does not mark OPS-08, OPS-07.b, DEV-01.b or either milestone DONE.
+This accepted scope does not mark OPS-08, OPS-07.b, DEV-01.b or either milestone DONE.
 
 Normal source integration of develop3f70669/PR108 retains both owning label proof
 families and all new Shipment/initial-Owner binding cases, plus the accepted V64
@@ -710,3 +719,66 @@ H2=997+17allowed skips, PG=1651+5allowed skips, IdentityGrant537 and61migrations
 These are reviewed discovery expectations, not a full new-head CI result. Frozen
 V61/V62/V63 per-file byte attributes and V64 protection are both retained. No
 original5743 migration, actor, grant, flag or physical command is changed here.
+
+
+### OPS-08 source increment — native transport and destination contracts
+
+`feature/ops-08` starts from published B `8f9079773692c49729e5188bbed52088f947385a`
+with normal develop3f70669 ancestry. Separate
+[transport.schema.json](transport.schema.json) (`LINEHAUL_TRANSPORT_1`) and
+[receiving.schema.json](receiving.schema.json) (`LINEHAUL_RECEIVING_1`) preserve
+frozen planning/handover-v1 shapes and historical receipts. The transport body is
+exactly `{}`; receiving scan is `{kind,value}`, reconcile is
+`{scanIds,damagedParcelIds}` and confirm is `{scanIds}`. IDs are nonzero UUIDs;
+scan references <=201 distinct, damaged expected Parcels <=200 distinct. No caller
+authority, actor/time/state/holder or selected accepted Parcel set is accepted.
+SQL decides the valid confirmed subset from actual scoped observations and holds.
+
+Public `LinehaulTransport` and `LinehaulReceiving` ports and default-off JDBC beans
+call exactly the four approved function ABIs above. They require the actual
+writable READ_COMMITTED ConnectionHolder **and connection**, current native
+admission before identifier extraction, same thread/lifetime, owning stable
+snapshot and before-commit checks. Own command recovery precedes fresh mutation;
+receipt recovery cannot grant current possession. Receiving separately exposes
+immutable `receivingReceipts` and fresh `destinationHeldParcelIds`: onward handover
+can remove current Site possession without rewriting any receiving history.
+`requireRecorded` is restricted to this actor's own original-key CONFIRM receipt
+and its accepted subset; a scan/reconcile/detail view cannot supply that proof.
+`requireExpected` proves only authorized exact sealed membership. No callback
+alone is an issuer of new authority.
+
+Actual scoped verification:44/44 Java input/config/architecture cases,0skips,
+source unchanged, private evidence `transfer-focused-3afab05a9fc244e9876015cd90ea70cc`;
+earlier41-case evidence retained. Strict structural checks planning36/handover37/
+transport20/receiving33 PASS; structural fixtures are not business transactions.
+The reviewed expected inventory adds20 unit cases to B: H2=1017+17allowed skips,
+PG=1671+5allowed skips, unchanged537 IdentityGrant cases/three container owners/
+61 migration files. These are source expectations, not whole-head CI results.
+
+Remaining: actual V65 owner SQL/fresh+forward invariants/exact ACL, finite action/
+Hub scope evolution, lifecycle source v2, HTTP/workflow/owning expected-label and
+current-leg composition, Ops UI, genuine Mobile+same-target UI/API/PG, required
+CI/legal integration/postmerge. No V65 file or activation exists yet; this draft
+increment is available for consumer contract review, **not live producer-ready**.
+
+Current runtime handoff: Hoang `https://localhost:5743` still runs d80c435/.a with
+V61latest; .b/OPS08 unapplied/off. Nam-owned `https://localhost:19443` is the agreed
+native Android candidate, with Nam reporting real f7cbe67 app startup but not
+Backend TLS/auth/physical acceptance. Each localhost is host-local; neither is
+reachable from another host by changing the URL string. Use one compatible owned
+integrated target, source-bound debug app-scoped localhost trust with normal
+platform hostname verification, ordered62→63→64→65 and exact scoped readiness.
+No LAN/trust-all/new issuer/Production expansion. Triet's real camera/checklist/
+SecureStore same-key WIP and debug TLS configuration must be published for that
+composition; reported local18-test PASS is not a published Mobile SHA.
+
+The receiving snapshot includes `ObservedScan.parcelId` only for MATCHED or
+ALREADY_RECEIVED expected Parcels; SEAL and EXTRA observations have null parcelId.
+An extra locator never resolves a foreign Parcel/Shipment. Adapter metadata checks
+reject wrong destination, broken arrival/accepted-scan causality and invented
+current holdings before issuing a live view. Two dedicated owner-metadata fixture
+cases verify these boundaries and own receipt/current possession separation.
+The first44-case attempt retained one fixture failure: a single mock response
+replaced COMMAND recovery with DETAIL metadata. The corrected fixture dispatches
+by actual closed function mode, preserves all assertions and passes44/44. This
+is not a product authorization bypass or a physical receiving acceptance claim.
