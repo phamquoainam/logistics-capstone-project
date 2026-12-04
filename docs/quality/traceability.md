@@ -4611,3 +4611,26 @@ and OPS08 Task Directory row; no target5743/19443 bootstrap or physical mutation
 
 
 OPS08 first dc CI stopped before Backend tests at stale labels13/actual15; Portable cold62/all recorded boundaries PASS failed only exact61 expectation. Two reviewed constants corrected15/62; six targeted guardsPASS and digest-qualified cold AST predicate RED→GREEN. New-head full CI remains mandatory; domain Java/SQL/V65 hash and actual targets unchanged. Detailed existing linehaul contract records runs/artifact/root cause; no blind retry or weakened checks.
+
+OPS08 native HTTP/workflow source ee94c8756755987e6771672d8bd0a682a350a738
+published in PR116: exact ten accepted transport/receiving routes, separate
+native ingress, strict bodies/keys/version, fresh201/replay200 and finite deferred
+failures. Actual41focused HTTP/ingress/architecture/native-PG workflow/schema
+cases PASS/source unchanged/0skip plus5source/report guards; no named target
+activation. Source authority/payload binding remains the existing linehaul
+contract. H2 expectation1032+17allowed/PG1688+5allowed/IdentityGrant539/62scripts.
+
+OPS08 Receiving UI uses existing Operations shell `/ops/receiving`, same API and
+session client. Strict incoming six-state and destination workspace decoders keep
+assignment and lifecycle revisions separate, validate typed receipt/arrival/scan/
+Parcel/Shipment/current-custody continuity and leave planning/handover v1 closed.
+Initial intake remains Station-only; Receiving can select an authorized Hub with
+the already-accepted LINEHAUL_RECEIVING capability from the existing directory.
+Original-key receipt history is never substituted for a failed current holder
+read.16focused parser/regression tests PASS;7Receiving presentation browser tests
+PASS (partial/missingOPEN,damage,no-prearrival,revocation,response-loss/recovery,
+exact same-key retry,390px), plus4unchanged Handover browser cases PASS. Browser
+API inputs are intercepted synthetic fixtures; no genuine Mobile/target/runtime
+acceptance is inferred. Hub inventory/sort/next-leg and expanded physical
+negatives/old-cohort upgrade, exact-source requiredCI/normal merge/postmerge and
+full M3/M4 remain open. Actual5743/19443 migration/grant/flag/custody unchanged.

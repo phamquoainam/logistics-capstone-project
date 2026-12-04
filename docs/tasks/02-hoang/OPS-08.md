@@ -145,8 +145,22 @@ workflow/schema cases PASS/source unchanged/0skip (transfer-focused-b014b397f632
 checkpoint in PR116, not an actual-target producer-ready claim. Source, authority,
 profile/default-off and runtime readiness remain distinct.
 
-Remaining: actual HTTP integration, Hub Site directory/
-Inventory/sort/next-leg composition, genuine Ops UI, expanded negatives/historical
+Receiving UI source: `/ops/receiving` in the existing Operations shell,
+`StationReceiving.tsx`, strict `linehaul-receiving.ts` and operations-client.
+The existing `/ops/sites` producer already returns authorized Hubs; the client
+now accepts the exact LINEHAUL_RECEIVING capability and exposes eligible
+Hub/Station entries to Receiving, while initial intake still filters Stations.
+Current/historical receipts, partial sets, damaged/OPEN cases and opaque extras
+remain distinct. Unknown outcomes preserve the original key/body/version for
+recovery or same-key retry; failed current reads never display receipt holdings
+as current. Incoming pre-arrival rows cannot open the receiving action.
+16parser/regression cases and7Receiving browser presentation cases PASS,
+including partial receipt, damage, revoke, lost response/recovery404/same-key
+retry and390px geometry; the previous4Handover browser cases also PASS.
+These use explicit intercepted synthetic API inputs, not genuine target evidence.
+
+Remaining: actual HTTP/UI integration, Hub
+Inventory/sort/next-leg composition, expanded negatives/historical
 physical upgrade, Native201/debugTLS and same-target UI/API/PG, required new-head
 CI/legal merge/postmerge/full M3–M4. Hoang5743 currently has no running project
 services; accepted old.a/D80/V61 pointer/cohorts/volumes are preserved, no new

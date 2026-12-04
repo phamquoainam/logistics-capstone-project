@@ -955,3 +955,30 @@ PASS; this is metadata diagnosis, not a fresh complete Portable acceptance.
 Six targeted source/inventory/negative guards PASS. New-head required workflows
 must run; no retry of known-stale dc or Source/Mobile/full DoD green claim.
 Java/SQL/runtime authority and V65 bytes are unchanged by this two-line fix.
+
+### Receiving Operations UI source
+
+The existing Operations shell now routes `/ops/receiving` to `StationReceiving`:
+authorized incoming list, actual arrival prerequisite, exact expected labels,
+seal/Parcel scans, explicit damaged observations/reconciliation, partial valid
+confirmation, retained OPEN discrepancies and receipt read-back. No ETA or
+Driver action is synthesized. The existing site directory already returns
+finite SITE_READ Hubs; its client recognizes LINEHAUL_RECEIVING for this screen.
+Initial intake still selects Stations. All physical commands recheck their own
+specific native permission on the server; directory visibility is not authority
+to confirm. Backend/DB default-off boundaries and accepted scope are unchanged.
+
+The strict client validates the additive six-state incoming Trip model without
+loosening planning/handover v1. Arrival/receipt IDs, exact expected Parcel+Shipment,
+scan labels, disjoint remaining/damaged/valid/missing sets, custody version steps
+and receipt proofs are checked. Current destination-held IDs may be fewer than
+historic accepted IDs; receiving history is not asserted as current possession.
+Response loss locks the original request for lookup or exact-key/body/version
+retry. A known receipt survives an unavailable current read without displaying
+historic holdings as live. A401/403 clears the resource view.
+
+16targeted parser/regression and7Receiving browser presentation cases PASS,
+plus4existing Handover browser cases. Browser fixtures are explicit synthetic
+presentation inputs, not Mobile/API/PG or full M3 evidence. Same-target genuine
+acceptance, Hub inventory/sort/next-leg, expanded physical negatives and historical
+physical-cohort upgrade, required source CI/legal integration/postmerge remain.
