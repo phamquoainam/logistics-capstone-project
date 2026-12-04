@@ -4644,3 +4644,23 @@ timing, no observation-timeout retry, and no original5743/19443 mutation occurs.
 
 Complete local guard suite:238total,225PASS/13existing platform skips,0failures
 (685.855s on Windows). No additional skip or weakened prerequisite/inventory.
+
+04/12 PG18 V64 fixture continuation (test-only, no runtime delta): exact upstream
+PR111/812 run47292276738 finished1656discovered=1646PASS/5FAIL/5allowed skips;
+SHA256-qualified sanitized artifact15825231362 identifies five failed methods.
+The five existing cases reproduced RED on owned PG18, then all5PASS/0skip after
+pure correction55560976d3f16a721c25c3eaef88fe6904ab7808: append64 to two exact
+history lists, owner-table190->195 for the five frozen V64 relations, Workforce
+upgrade10->11 and Courier/Pricing upgrade11->12. Cold-start total61 and the other
+upgrade12 were already correct and are retained. No history/checksum/data/ACL/
+replay assertion, test name, required inventory, skip, test timeout, workflow,
+production Java/UI/SQL or privilege changed. Two Testcontainers owners' exact
+five-stage lifecycle/owned-resource/secret audits and the two external tmpfs
+Foundation targets' cleanup/credential audits PASS. Corrected source/inventory/
+prerequisite guards5PASS+1existing POSIXskip onWindows; an initial guard selection
+named a class absent on this d branch, retained as a selector error then corrected.
+This proves TEST_FIXTURE_DEFECT for these five cases, not full CI/M3/M4 acceptance.
+Required exact-new-head CI/legal integration and genuine native/OPS08/Delivery/POD
+remain mandatory. PR115/2b1 had separate WRAPPER_VERSION/DOWNLOAD_FAILED/HTTP429
+before tests (0discovery); carry this causal fix normally instead of rerunning
+known-stale source. Same PR113/115 progress path; synchronization pending merge.
