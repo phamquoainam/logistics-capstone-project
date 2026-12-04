@@ -7,7 +7,7 @@ import './station-inventory.css';
 const time = (value: string) => new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(value));
 function errorText(error: unknown) {
   if (error instanceof CustomerApiError) {
-    if (error.status === 403) return 'Bạn chưa có đủ quyền xem tồn kho tại Station này. Liên hệ người quản trị quyền địa điểm.';
+    if (error.status === 403) return 'Bạn chưa có đủ quyền xem tồn kho tại điểm này. Liên hệ người quản trị quyền địa điểm.';
     if (error.status === 404) return 'Không tìm thấy kiện trong tồn kho được phép xem. Tải lại danh sách để kiểm tra.';
     if (error.status === 401) return 'Phiên Operations không còn hiệu lực. Vui lòng đăng nhập lại.';
     if (error.status === 400) return 'Mã kiện hoặc tham số tìm kiếm chưa hợp lệ.';
@@ -21,7 +21,7 @@ export default function StationInventory() {
   const generation = useRef(0), lifetime = useRef({ active: true });
   useEffect(() => {
     const owner = { active: true }; lifetime.current = owner;
-    void operationsClient.listStations().then(items => { if (owner.active) { setSites(items); setSite(items[0]?.code ?? ''); } }).catch(e => { if (owner.active) setError(errorText(e)); }).finally(() => { if (owner.active) setBusy(false); });
+    void operationsClient.listInventorySites().then(items => { if (owner.active) { setSites(items); setSite(items[0]?.code ?? ''); } }).catch(e => { if (owner.active) setError(errorText(e)); }).finally(() => { if (owner.active) setBusy(false); });
     return () => { owner.active = false; };
   }, []);
   async function load(code: string, query: string, history: (string | undefined)[], position: number) {
@@ -37,17 +37,17 @@ export default function StationInventory() {
     catch (e) { if (owner.active && turn === generation.current) { setPage(undefined); setError(errorText(e)); } }
     finally { if (owner.active && turn === generation.current) setBusy(false); }
   }
-  return <section className="cp-card si-page" aria-busy={busy}><header><h1>Tồn kho Station</h1><p>Kiện đang được Station giữ theo bằng chứng custody. Thời gian hiển thị theo giờ Việt Nam.</p></header>
+  return <section className="cp-card si-page" aria-busy={busy}><header><h1>Tồn kho tại điểm</h1><p>Kiện đang được điểm giữ theo bằng chứng custody. Bằng chứng intake ban đầu là lịch sử; xem biên nhận tiếp nhận điểm đích tại Tiếp nhận điểm đích. Thời gian hiển thị theo giờ Việt Nam.</p></header>
     <form onSubmit={event => { event.preventDefault(); void load(site, barcode.trim(), [undefined], 0); }}><fieldset disabled={busy || !sites.length}>
-      <label htmlFor="inventory-site">Station</label><select id="inventory-site" value={site} onChange={event => { generation.current++; setSite(event.target.value); setPage(undefined); setDetail(undefined); setError(''); setCursors([undefined]); setIndex(0); setSearch(''); }}>{sites.map(item => <option key={item.code} value={item.code}>{item.code}</option>)}</select>
+      <label htmlFor="inventory-site">Điểm giữ</label><select id="inventory-site" value={site} onChange={event => { generation.current++; setSite(event.target.value); setPage(undefined); setDetail(undefined); setError(''); setCursors([undefined]); setIndex(0); setSearch(''); }}>{sites.map(item => <option key={item.code} value={item.code}>{item.code}</option>)}</select>
       <label htmlFor="inventory-barcode">Mã kiện</label><input id="inventory-barcode" value={barcode} maxLength={64} pattern="AP-P-[0-9a-f]{32}" autoComplete="off" placeholder="Để trống để xem tất cả" onChange={event => setBarcode(event.target.value)} />
       <button className="cp-primary" type="submit" disabled={!site}>Xem tồn kho</button>
     </fieldset></form>
     {busy && <p role="status">Đang đọc tồn kho…</p>}{error && <p role="alert">{error}</p>}
-    {!busy && !sites.length && !error && <p>Bạn chưa có Station được phép xem.</p>}
+    {!busy && !sites.length && !error && <p>Bạn chưa có điểm được phép xem.</p>}
     {page && <><div className="si-results"><p role="status">{page.total} kiện trong phạm vi tìm kiếm tại {site}.</p><button className="cp-secondary" disabled={busy} onClick={() => { void load(site, search, cursors, index); }}>Tải lại</button></div>
-      {!page.items.length ? <p>Không có kiện phù hợp trong tồn kho hiện tại.</p> : <div className="si-table"><table><caption className="cp-sr-only">Kiện đang được Station giữ</caption><thead><tr><th scope="col">Mã kiện</th><th scope="col">Địa điểm giữ</th><th scope="col">Bằng chứng custody gần nhất</th><th scope="col">Chi tiết</th></tr></thead><tbody>{page.items.map(item => <tr key={item.parcelId}><td><code>{item.barcode}</code></td><td>{item.holder.stationCode}</td><td><time dateTime={item.lastCustody.occurredAt}>{time(item.lastCustody.occurredAt)}</time></td><td><button className="cp-secondary" disabled={busy} aria-label={'Xem kiện ' + item.barcode} onClick={() => { void open(item.parcelId); }}>Xem kiện</button></td></tr>)}</tbody></table></div>}
+      {!page.items.length ? <p>Không có kiện phù hợp trong tồn kho hiện tại.</p> : <div className="si-table"><table><caption className="cp-sr-only">Kiện đang được điểm giữ</caption><thead><tr><th scope="col">Mã kiện</th><th scope="col">Địa điểm giữ</th><th scope="col">Tiếp nhận ban đầu</th><th scope="col">Chi tiết</th></tr></thead><tbody>{page.items.map(item => <tr key={item.parcelId}><td><code>{item.barcode}</code></td><td>{item.holder.stationCode}</td><td><time dateTime={item.lastCustody.occurredAt}>{time(item.lastCustody.occurredAt)}</time></td><td><button className="cp-secondary" disabled={busy} aria-label={'Xem kiện ' + item.barcode} onClick={() => { void open(item.parcelId); }}>Xem kiện</button></td></tr>)}</tbody></table></div>}
       <nav className="si-pager" aria-label="Phân trang tồn kho"><button className="cp-secondary" disabled={busy || index === 0} onClick={() => { void load(site, search, cursors, index - 1); }}>Trang trước</button><span>Trang {index + 1}</span><button className="cp-secondary" disabled={busy || !page.nextAfter} onClick={() => { if (page.nextAfter) void load(site, search, [...cursors.slice(0, index + 1), page.nextAfter], index + 1); }}>Trang sau</button></nav></>}
-    {detail && <section className="si-detail" aria-label="Chi tiết kiện"><h2>Chi tiết kiện</h2><dl><dt>Mã kiện</dt><dd><code>{detail.barcode}</code></dd><dt>Mã vận đơn</dt><dd><code>{detail.shipmentId}</code></dd><dt>Station đang giữ</dt><dd>{detail.holder.stationCode}</dd><dt>Bằng chứng custody</dt><dd><code>{detail.lastCustody.acceptanceId}</code></dd><dt>Lần quét nguồn</dt><dd><code>{detail.lastCustody.scanId}</code></dd><dt>Ghi nhận lúc</dt><dd>{time(detail.lastCustody.occurredAt)}</dd></dl><button className="cp-secondary" onClick={() => setDetail(undefined)}>Đóng chi tiết</button></section>}
+    {detail && <section className="si-detail" aria-label="Chi tiết kiện"><h2>Chi tiết kiện</h2><dl><dt>Mã kiện</dt><dd><code>{detail.barcode}</code></dd><dt>Mã vận đơn</dt><dd><code>{detail.shipmentId}</code></dd><dt>Điểm hiện giữ</dt><dd>{detail.holder.stationCode}</dd><dt>Phiếu tiếp nhận ban đầu</dt><dd><code>{detail.lastCustody.acceptanceId}</code></dd><dt>Lần quét intake ban đầu</dt><dd><code>{detail.lastCustody.scanId}</code></dd><dt>Intake ban đầu lúc</dt><dd>{time(detail.lastCustody.occurredAt)}</dd></dl><button className="cp-secondary" onClick={() => setDetail(undefined)}>Đóng chi tiết</button></section>}
   </section>;
 }

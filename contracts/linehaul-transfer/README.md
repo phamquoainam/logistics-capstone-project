@@ -982,3 +982,48 @@ plus4existing Handover browser cases. Browser fixtures are explicit synthetic
 presentation inputs, not Mobile/API/PG or full M3 evidence. Same-target genuine
 acceptance, Hub inventory/sort/next-leg, expanded physical negatives and historical
 physical-cohort upgrade, required source CI/legal integration/postmerge remain.
+
+### OPS08 current-leg binding and remaining registry gap
+
+This is the concrete remaining binding, not a published next-leg provider or
+runtime activation. Reuse the owning ports, keeping three facts separate:
+
+| Fact | Existing owning source | Meaning |
+|---|---|---|
+| Original booked service | `StationParcelRoutingReads.get` on the genuine current-held Inventory view | Exact Parcel/Shipment, original service/dataset/origin/final destination/classification/dropOff and initial handling revision; never current Hub origin |
+| Current customer-service eligibility | `OperationsCoverageReads.resolve` with the original booked origin/final destination/service | Genuine published coverage ID/version/half-open window; its first-leg availability/link is not a Hub leg |
+| Physical next leg | Dispatch current custody plus actual effective Carrier Network link/site versions | Actual currently held Site to an explicitly registered destination Station in the booked final area, matching service/dataset; new Manifest/Seal/Trip and genuine Mobile handover/arrival/receiving required |
+
+The read-only retained5743 metadata at original developd80 has Trip
+`15370a20-006e-4cbc-8cfd-3afe41498ce8` ASSIGNEDv2, origin
+`7cf292cd-f98f-4cfa-9165-f43f61a11630`/SIM-DROP-A1 in SIM-A1 and destination
+`aefc099e-0186-4d2a-973b-7c4cfce8d321`/M2-HUB-A2 in SIM-A2. Original link
+`9fb5662f-2bb7-45f6-8f62-81c2c0d8dde8`v1 is ROAD_STANDARD /
+ARGO-SIM-COVERAGE-1, begins2026-12-03T12:47:44.564Z, no end. The five original
+bookings retain SIM-A1→SIM-A2, SIM-DROP-A1 and ARGO-ROAD-TARIFF-1. This target
+has no registered final Station in SIM-A2 or configured Hub-origin next link;
+no ID/window/arrival/receipt is fabricated for either missing fact. This old
+read-only snapshot is not current V65/Receiving or integration evidence.
+
+The same-area physical Hub SIM-A2→finalStation SIM-A2 must retain the original
+whole customer-service SIM-A1→SIM-A2 window. It must not invent a new same-area
+customer route, coverage ID, drop-off or tariff. Each held Parcel keeps its own
+original booking reference and real receiving/custody causal chain. Whole-service
+availability and physical link identity cannot be required to be the same link.
+
+Concrete code gaps: StationSortingWorkflow currently equates current holder code
+with original dropOff and requires current coverage origin to equal that holder;
+JdbcStationNetworkRoutes and private sort/manifest validators still require
+STATION/original intake custody. V65 extends grants/site capability, not these
+remaining leg validators. Existing registry `manage_network_link` and its
+`guard_carrier_site_link` permit a genuine runtime-mapped Hub code, but still
+require physical origin area to satisfy `merchant.pilot_drop_off_bound` with a
+configured customer-origin route. That is insufficient for this actual same-area
+last leg; neither changing only Java nor relabelling the original coverage makes
+it valid. Keep the customer/drop-off predicate for its original use and coordinate
+the smallest owning service/physical-leg binding with Nam before activating this
+leg. No new Merchant private SQL/Runtime table access, fake window, duplicate
+pricing/routing engine, public drop-off or additional Production authority follows
+from this assessment. Preserve V1–V65 bytes; any needed forward change requires
+actual develop/open-PR collision coordination and the existing accepted authority
+boundaries. Independent Receiving/v2/Hub Inventory work continues.

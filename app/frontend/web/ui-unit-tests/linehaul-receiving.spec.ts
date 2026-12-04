@@ -15,6 +15,11 @@ async function fixture(page: Page, s: State) {
     if (path.endsWith('/me')) return reply({ accountId: id(50), displayName: 'Synthetic Destination Ops', principalType: 'STAFF', purpose: 'OPERATIONS', environment: 'TEST' });
     if (path === '/api/v1/ops/sites') return reply({ sites: [{ id: site, code: 'TEST-HUB', name: 'Synthetic Hub', type: 'HUB', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ', 'LINEHAUL_RECEIVING'], effectiveFrom: stamp, effectiveTo: null }] });
     if (s.denied) return reply({ code: 'AUTHORITY_REQUIRED' }, 403);
+    if (path.includes('/inventory')) {
+      const items = s.w.trip.items.filter(i => s.w.destinationHeldParcelIds.includes(i.parcelId)).map(i => ({ ...i, holder: { siteId: site, stationCode: 'TEST-HUB' }, lastCustody: { acceptanceId: id(120), scanId: id(121), occurredAt: '2026-12-03T00:00:00Z', provenance: 'SIMULATION' } }));
+      if (path.endsWith('/inventory')) return reply({ siteId: site, items, total: items.length, nextAfter: null });
+      const item = items.find(i => path.endsWith(i.parcelId));return item ? reply(item) : reply({ code: 'RESOURCE_NOT_FOUND' }, 404);
+    }
     if (path.endsWith('/incoming-trips')) {
       const { seal, items, provenance, ...head } = s.w.trip;expect(provenance).toBe('LOCAL_TEST');
       return reply({ siteId: site, items: [{ ...head, ...(s.beforeArrival ? { state: 'IN_TRANSIT', version: 4 } : {}), sealId: seal.id, itemCount: items.length }], total: 1, nextAfter: null });
@@ -95,4 +100,12 @@ test('unknown confirmation retries precisely the original key body and version a
 test('receiving controls and Parcel table stay inside390px viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });await fixture(page, state());await open(page);await expect(page.getByLabel('Mã quét', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+test('Hub inventory shows only current held subset and labels original intake proof as history', async ({ page }) => {
+  const s = state();await fixture(page, s);await open(page);await scanFirst(page);await page.getByRole('button', { name: 'Xác nhận nhận 1 kiện hợp lệ', exact: true }).click();
+  await expect(page.getByText('Đã tiếp nhận 1 kiện trong yêu cầu này', { exact: false })).toBeVisible();await page.goto('/ops/inventory');
+  await expect(page.getByLabel('Điểm giữ', { exact: true })).toHaveValue('TEST-HUB');await page.getByRole('button', { name: 'Xem tồn kho', exact: true }).click();
+  await expect(page.getByRole('cell', { name: s.w.trip.items[0].barcode, exact: true })).toHaveCount(1);await expect(page.getByRole('cell', { name: s.w.trip.items[1].barcode, exact: true })).toHaveCount(0);
+  await expect(page.getByRole('columnheader', { name: 'Tiếp nhận ban đầu', exact: true })).toBeVisible();await page.getByRole('button', { name: 'Xem kiện ' + s.w.trip.items[0].barcode, exact: true }).click();
+  await expect(page.getByText('Phiếu tiếp nhận ban đầu', { exact: true })).toBeVisible();await expect(page.getByText('Intake ban đầu lúc', { exact: true })).toBeVisible();
 });

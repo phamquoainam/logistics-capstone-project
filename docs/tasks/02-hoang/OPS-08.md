@@ -159,8 +159,19 @@ including partial receipt, damage, revoke, lost response/recovery404/same-key
 retry and390px geometry; the previous4Handover browser cases also PASS.
 These use explicit intercepted synthetic API inputs, not genuine target evidence.
 
+Hub Inventory source now reuses `JdbcStationInventory` with the exact accepted
+LINEHAUL_RECEIVING/explicit SITE_READ+STATION_INVENTORY_READ scope and owning
+immutable labels. Current holder and original intake anchors remain separate;
+legacy wire shape is unchanged, UI explicitly labels initial intake as history.
+Actual8/8native-PG workflow/old scope+revoke/schemaACL/HTTP cases PASS/source
+unchanged/0skip (`transfer-focused-bc7b874555964d54a0582f269b9765e6`);8Receiving/
+Hub Inventory intercepted browser cases PASS; frontend typecheck/lint PASS.
+No new ACL/DDL/route or actual-target action. The concrete actual next-leg source
+and registry gap are bound in the existing linehaul contract, preserving booked
+SIM-A1→SIM-A2 separately from physical Hub SIM-A2→finalStation SIM-A2.
+
 Remaining: actual HTTP/UI integration, Hub
-Inventory/sort/next-leg composition, expanded negatives/historical
+sort/next-leg composition, expanded negatives/historical
 physical upgrade, Native201/debugTLS and same-target UI/API/PG, required new-head
 CI/legal merge/postmerge/full M3–M4. Hoang5743 currently has no running project
 services; accepted old.a/D80/V61 pointer/cohorts/volumes are preserved, no new

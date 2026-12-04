@@ -9,6 +9,7 @@ import com.elogistic.backend.identity.internal.application.IdentitySessions;
 import com.elogistic.backend.identity.internal.application.port.*;
 import com.elogistic.backend.orders.api.StationParcelReads;
 import com.elogistic.backend.workflow.internal.LinehaulReceivingWorkflow;
+import com.elogistic.backend.workflow.internal.StationInventoryQueries;
 import com.elogistic.backend.orders.internal.infrastructure.JdbcStationParcelReads;
 import java.sql.*;
 import java.time.*;
@@ -118,6 +119,7 @@ final class LinehaulReceivingCommandPostgresCases {
                 var opsLogin=opsSessions.loginIdentity(new IdentitySessionCommands.Login(username(fixture,staff),password,UUID.randomUUID()))){
                 var grant=driverLogin.access();var ca=new JdbcCourierAdmission(source,token->{assertEquals("scoped-transport-courier",token);return new CustomerAccessVerifier.Claim(grant.sessionId(),grant.accountId(),grant.authVersion(),grant.issuedAt(),grant.expiresAt());},(id,session)->assertEquals(grant.sessionId(),session),Clock.systemUTC());
                 var oa=StationSortingCommandPostgresCases.admission(source,opsLogin.access());var transports=new JdbcLinehaulTransport(source,true,"TEST");var receipts=new JdbcLinehaulReceiving(source,true,"TEST");var flow=new LinehaulReceivingWorkflow(oa,ca,transports,receipts,new JdbcStationParcelReads(source,true));
+                var inventory=new StationInventoryQueries(oa,new JdbcStationInventory(source,Clock.systemUTC(),true,"TEST"),new JdbcStationParcelReads(source,true));
                 var labels=ca.execute("scoped-transport-courier",UUID.randomUUID(),c->transports.detail(courier(ca,c),trip,v->{
                     var bindings=v.workspace().trip().items().stream().map(i->new StationParcelReads.Binding(i.parcelId(),i.shipmentId())).toList();
                     return new JdbcStationParcelReads(source,true).labels(new StationParcelReads.Access(){
@@ -140,6 +142,8 @@ final class LinehaulReceivingCommandPostgresCases {
                 assertTrue(ca.execute("scoped-transport-courier",UUID.randomUUID(),c->flow.transportRecover(c,departKey)).receipt().replayed());
                 var arrived=ca.execute("scoped-transport-courier",UUID.randomUUID(),c->flow.transportCommand(c,UUID.randomUUID(),LinehaulTransport.Operation.ARRIVE,new LinehaulTransport.Command(trip,departed.workspace().trip().version())));
                 assertEquals("ARRIVED",arrived.workspace().trip().state());assertEquals(initialHolders,holders(fixture));assertEquals(departed.workspace().departure().id(),arrived.workspace().arrival().departureEventId());
+                var beforeInventory=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->inventory.list(c,destination,null,null,25));assertTrue(beforeInventory.items().isEmpty());
+                assertEquals(initialHolders,holders(fixture));
                 long version=arrived.workspace().trip().version();
                 var expectedLabels=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->receipts.detail(ops(oa,c),destination,trip,v->{
                     assertTrue(v.workspace().destinationHeldParcelIds().isEmpty());
@@ -174,6 +178,11 @@ final class LinehaulReceivingCommandPostgresCases {
                 assertEquals("1",scalar(fixture,"SELECT count(*) FROM dispatch.linehaul_receiving_receipt"));
                 assertEquals("RECEIVING",partial.workspace().trip().state());assertEquals(List.of(labels.getFirst().parcelId()),partial.workspace().destinationHeldParcelIds());
                 assertEquals(List.of(labels.get(1).parcelId()),partial.workspace().reconciliation().remainingParcelIds());
+                var heldAtHub=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->inventory.list(c,destination,null,null,25));
+                assertEquals(1,heldAtHub.total());assertEquals(labels.getFirst().parcelId(),heldAtHub.items().getFirst().parcelId());
+                assertEquals(destination,heldAtHub.items().getFirst().holder().siteId());assertEquals(labels.getFirst().barcode(),heldAtHub.items().getFirst().barcode());
+                var heldDetail=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->inventory.detail(c,destination,labels.getFirst().parcelId()));assertEquals(heldAtHub.items().getFirst(),heldDetail);
+                assertEquals(StationInventory.Code.RESOURCE_NOT_FOUND,assertThrows(StationInventory.Failure.class,()->oa.execute("scoped-issued-ops",UUID.randomUUID(),c->inventory.detail(c,destination,labels.get(1).parcelId()))).code());
                 assertTrue(partial.workspace().reconciliation().discrepancies().stream().anyMatch(d->d.kind()==LinehaulReceiving.DiscrepancyKind.MISSING));
                 assertTrue(partial.workspace().reconciliation().discrepancies().stream().anyMatch(d->d.kind()==LinehaulReceiving.DiscrepancyKind.EXTRA));
                 assertTrue(openNetworkWork(fixture,networkFacts,origin));
@@ -184,6 +193,9 @@ final class LinehaulReceivingCommandPostgresCases {
                 var finalIds=remainingScan.workspace().scans().stream().filter(s->s.kind()==LinehaulReceiving.ScanKind.SEAL&&s.classification()==LinehaulReceiving.Classification.MATCHED||labels.get(1).parcelId().equals(s.parcelId())).map(LinehaulReceiving.ObservedScan::id).sorted().toList();
                 var completed=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.receivingCommand(c,destination,UUID.randomUUID(),LinehaulReceiving.Operation.CONFIRM,new LinehaulReceiving.Command(trip,partial.workspace().trip().version(),null,finalIds,null)));
                 assertEquals("RECEIVED",completed.workspace().trip().state());assertEquals(2,completed.workspace().receivingReceipts().size());assertEquals(2,completed.workspace().destinationHeldParcelIds().size());
+                var allInventory=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->inventory.list(c,destination,null,null,25));assertEquals(2,allInventory.total());
+                assertEquals(labels.stream().map(StationParcelReads.Label::parcelId).toList(),allInventory.items().stream().map(StationInventoryQueries.Item::parcelId).toList());
+                assertEquals(heldDetail.lastCustody(),allInventory.items().getFirst().lastCustody());
                 assertFalse(openNetworkWork(fixture,networkFacts,origin));assertTrue(openNetworkWork(fixture,networkFacts,destination));
                 assertTrue(completed.workspace().reconciliation().remainingParcelIds().isEmpty());assertTrue(completed.workspace().reconciliation().discrepancies().stream().allMatch(d->d.state().equals("OPEN")));
                 var current=ca.execute("scoped-transport-courier",UUID.randomUUID(),c->transports.detail(courier(ca,c),trip,LinehaulTransport.View::workspace));assertEquals("RECEIVED",current.trip().state());assertTrue(current.courierHeldParcelIds().isEmpty());

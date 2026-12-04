@@ -4634,3 +4634,19 @@ API inputs are intercepted synthetic fixtures; no genuine Mobile/target/runtime
 acceptance is inferred. Hub inventory/sort/next-leg and expanded physical
 negatives/old-cohort upgrade, exact-source requiredCI/normal merge/postmerge and
 full M3/M4 remain open. Actual5743/19443 migration/grant/flag/custody unchanged.
+
+OPS08 current Hub Inventory continuation: accepted LINEHAUL_RECEIVING resource
+scope reuses JdbcStationInventory/current custody and the same explicit finite
+SITE_READ+STATION_INVENTORY_READ; owning immutable Orders labels replace S1
+handling fields in Inventory composition. No initial Customer intake at Hub, new
+permission/ACL/private Runtime reads/DDL/route/DTO. Legacy lastCustody fields remain
+original intake history and are labelled explicitly in UI, current holder remains
+independent. Actual8/8native-PG workflow/old scope+revoke/schemaACL/HTTP cases
+PASS/source unchanged/0skip (transfer-focused-bc7b874555964d54a0582f269b9765e6),
+including0before receiving/1after partial/2after final with exact current labels,
+unreceived detail denial and unchanged original intake/financial/history hashes.
+8Receiving/Inventory synthetic browser cases/typecheck/lint PASS. Actual next-leg
+bindings and the still-customer-dropoff-bound Network validator gap documented in
+the existing linehaul contract; no fabricated same-area coverage or path. Original
+named targets unchanged; genuine runtime, required source CI/integration and full
+M3/M4 remain incomplete.

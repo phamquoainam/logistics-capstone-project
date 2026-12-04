@@ -53,6 +53,7 @@ const station: StationOperationsClient = {
 };
 session.subscribe(() => { if (session.getSnapshot().status !== 'authenticated') sites.clear(); });
 export const operationsClient = {
+  listInventorySites: async () => (await siteDirectory()).filter(s => s.type === 'STATION' && s.capabilities.includes('STATION_INTAKE') || s.capabilities.includes('LINEHAUL_RECEIVING')).map(s => ({ code: s.code })),
   listReceivingSites: async () => (await siteDirectory()).filter(s => s.capabilities.includes('LINEHAUL_RECEIVING')).map(s => ({ code: s.code })),
   listIncoming: (code: string, after?: string, limit = 25) => {
     const site = sites.get(code);if (!site || after !== undefined && !uuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
