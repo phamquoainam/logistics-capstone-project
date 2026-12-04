@@ -1290,3 +1290,41 @@ flags,58applied history/eight volumes and prior evidence remain unchanged.
 This prepared f8/V66 payload does not contain V67 and is not a runtime-ready or
 genuine physical/Mobile acceptance claim. Same-target migration/readiness and
 actual native workflow still remain, alongside Sorting/Manifest/Planning fixes.
+
+
+### Nam19443 bounded Network setup — Owner approved, not activated
+
+Owner Nam's authenticated `M3-NAM-NETWORK-SETUP-20261204` decision applies only to
+existing LOCAL/TEST `nam-m0-pricing-current/19443`, not5743/other targets/Production.
+Forced-readonly preflight on the actual bound database found V63/60scripts/0failed,
+Hub SITE_READ only, no current final Station in the booked destination area,
+no outgoing Hub link and zero ADMIN_NETWORK_WRITE grants. No records were changed.
+
+After relevant code/required CI/normal merge/ordered migrations/exact ACL and
+Compose/HTTPS readiness, reuse a current legitimately authorized Network Writer.
+If none is usable, existing authorized LocalAdminProvisioner may create at most
+one dedicated synthetic SYSTEM Network Writer in the existing physical Realm,
+with exactly ADMIN_DASHBOARD_READ, ADMIN_NETWORK_READ and ADMIN_NETWORK_WRITE
+(the existing network_actor_bound predicate requires all three), lease at most
+15minutes. No extra IAM/Workforce/Ops/Finance/Orders/Tracking/Delivery authority,
+new Realm/issuer/engine, additional or renewed DBlogin/role/membership, automatic
+renewal or standing SYSTEM authority. If the existing provisioner is not
+currently authorized, retain a concrete blocker rather than bypass it.
+
+Use the genuine existing Administration Network UI/HTTPS workflows: append the
+approved receiving capability to the existing Hub; reuse valid final Station and
+link, otherwise at most one Station and one directed physical link in the genuine
+three-site booked path. Preserve original Booking/Quote/dataset/service/area/drop-
+off facts; never fabricate same-area customer coverage or tariff. Check current
+versions/effective time, direction, capabilities, native receipts/audit and PG
+readback; preserve unrelated Network and business facts. No direct business DML.
+
+Immediately after setup/scoped verification, failure, interruption or expiry,
+revoke only the temporary permissions, invalidate own sessions and disable the
+dedicated synthetic writer, verifying it cannot write. Retain valid Network
+facts/audit/cohorts/volumes. This separate explicit SYSTEM delta does not multiply
+or silently alter the already approved shared43 exact-site/45minute/max3site
+OPS08 budget, and grants no physical Courier/Receiving, Finance, Delivery or POD
+authority. Network setup alone is not OPS08/M3 acceptance. Credentials/session
+material remain private; source/readiness precede the lease. No activation occurred
+at this publication checkpoint.

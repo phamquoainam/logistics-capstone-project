@@ -4975,3 +4975,24 @@ and all physical/financial/history facts retained. No CREATE grant or ownership
 transfer. Exact final schemaPG1PASS and actual post-Receiving registry/replay/
 wrong-original-binding/receipt-audit rollbackPG1PASS, source unchanged/0skip;
 7source/count guardsPASS. [Evidence, prepared f8 payload and remaining current-leg/Full DoD](../../contracts/linehaul-transfer/README.md#ops08-physical-next-leg-remediation-in-progress).
+
+
+Nam compatible integrated candidate d459747 normally merges qualified consumer
+ancestry, published OPS08/40fce V66/V67 and Native118e2. Both parent REQUIRED case
+sets and historical SQL blobs preserved; frozen incoming V66/V67 bytes exact.
+Combined inventory now543Identity cases (two114 worker + two d8 native wrappers),
+H21065+17/PG1725+5 expectations.73Java/HTTP/architecture,243full Linux CI guards,
+30client,28desktop/mobile presentation tests/typecheck/lint/both bundles PASS.
+Four affected native PG cases4/4PASS/0skip/738.866s, selected five-stage/owned
+resource/credential-log audit PASS: physical V64 upgrade/source continuity,
+damaged/concurrent/revoke/finite expiry, receiving plus production Notice/Public
+composition and exact schema/ACL. Tracked Native files byte-match verified e2;
+prior20Jest/5status/Android app-local TLS proofs reused. No Named-target physical
+acceptance or full CUS05/M3/M4 claim. Required exact-new-HEAD CI remains mandatory.
+
+Nam19443 readonly readiness discovers the actual zero Network write authority,
+missing Hub receiving capability and final Station/link; Owner's authenticated
+M3-NAM-NETWORK-SETUP-20261204 decision now permits only the bounded15minute SYSTEM
+Network setup in the existing linehaul contract, after all source/CI/merge/target
+preconditions. It is not activated and creates no standing authority/DBprivilege/
+Production scope. Existing cohorts/volumes and all prior evidence remain intact.
