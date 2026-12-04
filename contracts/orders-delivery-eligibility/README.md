@@ -38,15 +38,48 @@ required legs, discrepancy restrictions, terminal Delivery and assignment facts.
 Only all applicable genuine sources can yield ELIGIBLE. This port alone cannot.
 Assignment/release must recheck current sources in their owning transaction.
 
+## Provider and transaction protocol
+
+The V69 implementation is `JdbcDeliveryRestrictionReads`, registered by the
+Customer configuration. Exactly one metadata table is added. Existing runtime
+has SELECT/INSERT only; no old ACL, role/membership or SDEF expansion. Every
+INSERT takes the exact-Parcel exclusive advisory transaction lock in its INVOKER
+guard; reads acquire the matching shared lock before querying current data.
+Namespace: `orders.delivery_restriction_revision/v1:` plus canonical Parcel UUID;
+PostgreSQL derives the key using `hashtextextended(...,0)`. The caller cannot
+choose arbitrary lock keys. Batch consumers must lock distinct Parcel UUIDs in
+PostgreSQL UUID order (canonical lowercase UUID string order), not Java's signed
+UUID.compareTo order. Keep all locks through actual transaction completion.
+The query budget defaults to5seconds (configured1..30); timeout/deadlock means
+transaction rollback/unavailable, never clearance. Do not downgrade to snapshot
+isolation or escape the live Connection/thread.
+
+Only the original new Personal/Business Drop-off non-COD Booking receipt path
+initializes revision1 with its genuine exact Parcel set. Same-transaction parent,
+receipt/key/quote binding, immutable source identity and deferred complete-set
+constraints are checked. Mandatory source failure rolls back the whole Booking.
+Old-key replay never calls the initializer; historical missing source remains
+SOURCE_INCOMPLETE, with no backfill. Future Hold/Cancel/Return mutations are not
+activated. Their typed blocking dispositions are reader fixture coverage only.
+
+Activation remains default-off via
+`ARGOPOST_ORDERS_DELIVERY_RESTRICTIONS_ENABLED`, with explicit policy reference
+and version. The accepted release activation catalog is
+M3-OPS09A-LOCAL-20261204/version1 in LOCAL/TEST SANDBOX, never prod/production.
+Unknown/inactive policy fails closed. Core reader/writer data is not bound to
+synthetic actors/sites/cohorts. Schema readiness alone is not activation authority.
+
 ## Readiness and remaining work
 
-**CONTRACT_READY** only. The interface exists; there is no registered provider,
-new source record, migration, grant or activation in this change. Existing Orders
-records prove immutable Booking/Parcel association but cannot prove current
-restriction completeness. The separate bounded storage proposal in Spec006 is
-not yet an approved ACL/schema change. Until a genuine provider is verified,
-consumers remain fail-closed. No SOURCE_READY/PRODUCER_READY or M3 DONE claim.
-
-Genuine eligible Personal/Business, blocking/missing/stale/NULL source, wrong
-binding/current scope, concurrent invalidation/rollback and no business mutation
-must be verified with actual source persistence before producer acceptance.
+SOURCE_READY on feature/orders-delivery-restrictions once this revision is
+published; required CI and genuine producer acceptance remain pending. Fresh/upgrade V69 + exact ACL/old object/role/member
+preservation PASS. Native HTTP Booking/PG scoped verification PASS for both
+Personal/Business2-Parcels, replay, no historical initialization, rollback,
+historical/foreign/invalid SQL denial, real persisted reads, live callback expiry,
+shared/exclusive contention, policy invalidation before commit and bounded lock
+timeout/deadlock recovery. Nine reader/config/negative unit cases plus24architecture
+cases PASS; Identity/Org and
+Operations Access in these cases are explicit fixtures. No real Browser or named
+19443 native Operations acceptance, PRODUCER_READY or
+M3/M4 DONE is claimed yet. Required CI, legal merge, current native consumer,
+fresh genuine Personal/Business runtime and post-merge verification remain.

@@ -5082,3 +5082,26 @@ is inferred; unknown remains unavailable. Owner clarification requested, while
 independent Tracking integration continues. Current Nam19443 operator catalog
 read is valid/nonprivileged/no SET ROLE; no account/grant/DB change or lease was
 started. Existing target V63/cohorts/volumes and flags remain untouched.
+
+
+05/12 Nam dependency-first OPS09 Orders restriction source, approved supplement
+on2e8141f: V69 adds only delivery_restriction_revision metadata with runtime
+SELECT/INSERT, INVOKER fresh-receipt/immutable/exact-set guards and existing
+advisory transaction locks. Old schemas/functions/ACL/roles/members and frozen
+migrations are preserved; historical source remains unavailable, never backfilled.
+The shared READ_COMMITTED provider requires issued exact-held proof, rechecks
+policy/source through commit, expires public callbacks, and retains exact-Parcel
+shared locks. The original fresh Personal/Business Booking transaction exclusively
+initializes its exact set; same-key replay never writes source and mandatory
+persistence failure rolls back Booking/receipt/obligation/Parcel changes.
+
+Scoped evidence: V69 fresh/upgrade1PASS (pg-e6af9f48), expanded native HTTP/PG
+writer+source/SQL-negative/deadlock1PASS (pg-b49c0f9c),33reader/config/architecturePASS.
+Real rows/lock contention/policy invalidation/query-timeout recovery are verified;
+Identity/Organization/Operations proof are explicit fixtures, not genuine named
+runtime or M5 writer acceptance. Test catalog adds2mandatoryPG and9unit cases,
+preserving all prior test names/skips. Compose activation is default-off with
+explicit LOCAL/TEST SANDBOX approved policy. No19443 mutation, actor/grant/lease,
+old-table ACL or Production activation. Required CI/legal merge, genuine native
+consumer, Personal/Business Browser/HTTPS/PG and postmerge still required. Existing
+PR111 handoff is updated on publication; SOURCE_READY is not PRODUCER_READY.

@@ -44,11 +44,11 @@ class IdentityGrantApplicationTests {
     @BeforeEach void fixture() throws Exception {
         db = PostgresTestcontainersSupport.database(POSTGRES);
         // Build each fresh application fixture atomically; migration/upgrade suites still
-        // exercise the normal per-version transactions. Keep all 61 reviewed scripts,
-        // including coordinated V61/V62/V63 and accepted handover V64.
+        // exercise the normal per-version transactions. Keep all 66 reviewed scripts,
+        // through frozen V68 and the approved V69 Orders source supplement.
         var schema = org.flywaydb.core.Flyway.configure()
             .configuration(db.flyway("latest", SCOPE).getConfiguration()).group(true).load();
-        assertEquals(65, schema.migrate().migrationsExecuted);
+        assertEquals(66, schema.migrate().migrationsExecuted);
         account(A, "ACTIVE", List.of(ADMIN)); account(B, "ACTIVE", List.of(ADMIN)); account(T, "ACTIVE", List.of(GX));
         session(S, A); session(AS, B); session(TS, T);
         execute("INSERT INTO identity.refresh_token(id,session_id,token_hash,issued_at,expires_at) VALUES ('" + id(20) + "','" + TS + "',decode(repeat('01',32),'hex'),TIMESTAMPTZ '2026-10-21 00:00:00Z',TIMESTAMPTZ '2026-10-21 08:00:00Z')");
@@ -63,6 +63,50 @@ class IdentityGrantApplicationTests {
     @AfterAll static void verifyPolicy() throws Exception { PostgresTestcontainersSupport.verifyRuntime(POSTGRES); }
     @Test void linehaulV60UpgradePreservesAllOldAclAndExactlyThreeRuntimeExecutes()throws Exception{new LinehaulPlanningSchemaPostgresCases(POSTGRES).upgrade();}
     @Test void linehaulHandoverV63UpgradePreservesHistoryAndExactlyFiveRuntimeExecutes()throws Exception{new LinehaulHandoverSchemaPostgresCases(POSTGRES).upgrade();}
+    private Map<String,String> restrictionBusinessDigest()throws Exception{
+        var result=new TreeMap<String,String>();try(var c=db.migrationConnection();var q=c.createStatement()){
+            q.execute("SET ROLE "+db.owner());
+            for(String table:List.of("orders.pilot_shipment","orders.pilot_parcel","orders.pilot_booking_receipt","orders.organization_booking_receipt","orders.shipping_draft","orders.shipping_draft_version","pricing.pilot_quote","finance.pilot_shipping_obligation","orders.delivery_restriction_revision"))
+                try(var r=q.executeQuery("SELECT coalesce(md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text),'EMPTY') FROM "+table+" t")){assertTrue(r.next());result.put(table,r.getString(1));}
+        }return result;
+    }
+    @Test void ordersDeliveryRestrictionsInitializeFreshPersonalBusinessOnlyAndRollbackAtomically()throws Exception{
+        // Real native HTTP/filter/Booking/PG transitions; Identity/Organization
+        // setup remains an explicit scoped fixture, not Merchant/M3 UAT.
+        customerFixture(false);String historicalDraft,historicalQuote,historical;UUID historicalKey=UUID.randomUUID();
+        try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var context=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true)){
+            var mvc=httpMvc(context);var owner=profileBrowser(mvc);
+            historicalDraft=responseId(onboardingWrite(mvc,owner,"POST",DRAFT_PATH,UUID.randomUUID(),null,pilotDraftInput("Before restriction activation")),"id");
+            historicalQuote=pilotQuoteId(pilotQuote(mvc,owner,historicalDraft,UUID.randomUUID(),"SIM-A1","SIM-A2"));historical=pilotShipmentId(pilotBook(mvc,owner,historicalDraft,historicalQuote,historicalKey));
+            assertEquals(0,scalar("SELECT count(*) FROM orders.delivery_restriction_revision"));
+        }
+        try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var context=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true,"TEST",false,false,true)){
+            var mvc=httpMvc(context);var owner=profileBrowser(mvc);
+            assertEquals(historical,pilotShipmentId(pilotBook(mvc,owner,historicalDraft,historicalQuote,historicalKey)));
+            assertEquals(0,scalar("SELECT count(*) FROM orders.delivery_restriction_revision WHERE shipment_id='"+historical+"'"));
+            String draft=responseId(onboardingWrite(mvc,owner,"POST",DRAFT_PATH,UUID.randomUUID(),null,pilotDraftInput("Fresh restriction source")),"id");
+            String quote=pilotQuoteId(pilotQuote(mvc,owner,draft,UUID.randomUUID(),"SIM-A1","SIM-A2"));UUID operation=UUID.randomUUID();
+            String fresh=pilotShipmentId(pilotBook(mvc,owner,draft,quote,operation));
+            assertEquals(2,scalar("SELECT count(*) FROM orders.delivery_restriction_revision r JOIN orders.pilot_parcel p ON p.id=r.parcel_id AND p.shipment_id=r.shipment_id WHERE r.shipment_id='"+fresh+"' AND r.revision=1 AND r.source_kind='BOOKING_BASELINE' AND r.booking_operation_key='"+operation+"' AND r.policy_reference='M3-OPS09A-LOCAL-20261204' AND r.policy_version='1' AND r.restriction_disposition='CLEAR' AND r.hold_disposition='CLEAR' AND r.cancellation_disposition='CLEAR' AND r.return_disposition='CLEAR'"));
+            var beforeReplay=restrictionBusinessDigest();assertEquals(fresh,pilotShipmentId(pilotBook(mvc,owner,draft,quote,operation)));assertEquals(beforeReplay,restrictionBusinessDigest());
+            UUID org=UUID.randomUUID();businessShippingOwner(org);businessTestContract(org);
+            String business=businessManagementBooking(mvc,owner,org);
+            assertEquals(2,scalar("SELECT count(*) FROM orders.delivery_restriction_revision WHERE shipment_id='"+business+"' AND revision=1 AND source_kind='BOOKING_BASELINE'"));
+            assertEquals(4,scalar("SELECT count(DISTINCT source_reference) FROM orders.delivery_restriction_revision"));
+            assertEquals(4,scalar("SELECT count(*) FROM orders.delivery_restriction_revision r JOIN finance.pilot_shipping_obligation o ON o.shipment_id=r.shipment_id WHERE o.state='UNPAID'"));
+            String blocked=responseId(onboardingWrite(mvc,owner,"POST",DRAFT_PATH,UUID.randomUUID(),null,pilotDraftInput("Mandatory source rollback")),"id");
+            String blockedQuote=pilotQuoteId(pilotQuote(mvc,owner,blocked,UUID.randomUUID(),"SIM-A1","SIM-A2"));var beforeFailure=restrictionBusinessDigest();
+            db.ownerExecute("ALTER TABLE orders.delivery_restriction_revision ADD CONSTRAINT injected_restriction_failure CHECK(revision<>1) NOT VALID");
+            try{assertEquals(503,pilotBook(mvc,owner,blocked,blockedQuote,UUID.randomUUID()).getStatus());}
+            finally{db.ownerExecute("ALTER TABLE orders.delivery_restriction_revision DROP CONSTRAINT injected_restriction_failure");}
+            assertEquals(beforeFailure,restrictionBusinessDigest());
+            var beforeInvalidWrites=restrictionBusinessDigest();
+            DeliveryRestrictionSourcePostgresProbe.rejectInvalidWrites(db,UUID.fromString(fresh),UUID.fromString(historical));
+            assertEquals(beforeInvalidWrites,restrictionBusinessDigest());
+            DeliveryRestrictionSourcePostgresProbe.verify(context.getBean(javax.sql.DataSource.class),context.getBean(com.elogistic.backend.orders.api.DeliveryRestrictionReads.class),List.of(UUID.fromString(fresh),UUID.fromString(business)),UUID.fromString(historical),context.getEnvironment());
+        }
+    }
+    @Test void ordersDeliveryRestrictionV69FreshUpgradePreservesAclAndHistoricalSources()throws Exception{new DeliveryRestrictionSchemaPostgresCases(POSTGRES).freshAndUpgrade();}
     @Test void linehaulReceivingV64UpgradePreservesHistoryAndExactlyFourRuntimeExecutes()throws Exception{new LinehaulReceivingSchemaPostgresCases(POSTGRES).upgrade();}
     @Test void linehaulTransportAndPartialReceivingRetainActualHoldersAndOpenDiscrepancies()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,true);}
     @Test void linehaulV64PhysicalCohortUpgradePreservesCustodyReceiptsAndSourceIdentity()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,true,true);}
@@ -2365,12 +2409,16 @@ class IdentityGrantApplicationTests {
         return customerHttpContext(time,transport,profile,pilotMode,teamEnabled,false);
     }
     private org.springframework.web.context.support.AnnotationConfigWebApplicationContext customerHttpContext(Instant time,com.elogistic.backend.identity.internal.application.port.CustomerDeliveryTransport transport,boolean profile,String pilotMode,boolean teamEnabled,boolean organizationSupportEnabled)throws Exception{
+        return customerHttpContext(time,transport,profile,pilotMode,teamEnabled,organizationSupportEnabled,false);
+    }
+    private org.springframework.web.context.support.AnnotationConfigWebApplicationContext customerHttpContext(Instant time,com.elogistic.backend.identity.internal.application.port.CustomerDeliveryTransport transport,boolean profile,String pilotMode,boolean teamEnabled,boolean organizationSupportEnabled,boolean restrictionSourceEnabled)throws Exception{
         Clock fixtureClock=liveStaffClock?Clock.systemUTC():Clock.fixed(time,ZoneOffset.UTC);
         boolean productionProfile=pilotMode.equals("TEST_WITH_PRODUCTION_PROFILE");String configuredMode=productionProfile?"TEST":pilotMode;
         HttpFixtureConfiguration.source=outboxDataSource();var source=HttpFixtureConfiguration.source;
         var key=new com.nimbusds.jose.jwk.RSAKey.Builder((java.security.interfaces.RSAPublicKey)httpKeys().getPublic()).privateKey((java.security.interfaces.RSAPrivateKey)httpKeys().getPrivate()).keyID("http-test").keyUse(com.nimbusds.jose.jwk.KeyUse.SIGNATURE).algorithm(com.nimbusds.jose.JWSAlgorithm.RS256).build();
         var context=new org.springframework.web.context.support.AnnotationConfigWebApplicationContext();context.setServletContext(new org.springframework.mock.web.MockServletContext());context.getEnvironment().setActiveProfiles(productionProfile?new String[]{"identity","postgres","customer","production"}:new String[]{"identity","postgres","customer"});
         context.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("isolated-customer-http-fixture",Map.of("identity.security.issuer","https://identity.example.invalid","identity.security.audience","elogistics-browser","identity.security.current-kid","http-test","identity.security.jwk-set",new com.nimbusds.jose.jwk.JWKSet(key).toString(false),"identity.security.origin","https://portal.example.invalid","identity.security.limiter-hmac",Base64.getEncoder().encodeToString(limiterKey()),"customer.rollout","SANDBOX","shipping.pilot.environment",configuredMode)));
+        if(restrictionSourceEnabled)context.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("isolated-orders-restriction-policy",Map.of("shipping.pilot.delivery-restrictions-enabled",true,"shipping.pilot.delivery-restrictions-policy-reference","M3-OPS09A-LOCAL-20261204","shipping.pilot.delivery-restrictions-policy-version","1")));
         if(biaHttpEnabled)context.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("isolated-bia-intake",Map.of("shipping.pilot.business-intake-enabled",true)));
         if(profile)context.register(com.elogistic.backend.workflow.internal.PublicShippingConfiguration.class,com.elogistic.backend.workflow.internal.web.PublicShippingHttp.class);
         // Real production composition with deterministic test clock, test keys, same runtime DS and explicit manual worker tick.
