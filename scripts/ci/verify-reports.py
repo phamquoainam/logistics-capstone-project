@@ -945,6 +945,28 @@ REQUIRED[BASE + 'workflow.internal.CustomerLinehaulTrackingTests'] = [
     'invalidForeignDuplicateAndUnavailablePagesFailClosedWithoutInventingWholeShipmentState',
     'requiresSameActualReadCommittedTransactionAndNeverActivatesByConstructor',
 ]
+SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED = {
+    BASE + 'workflow.internal.RetainedShipmentNoticesTests': [
+        'personalAndBusinessUseOwningSourceReferencesAndLiveIdentityBeforeAnyNoticeEffect',
+        'revokedIdentityOrBusinessReadNeverCreatesANewNoticeOrFallsBackToAnotherRecipient',
+        'changedSourceScopeForeignEventAndUnavailableIdentityCannotBecomeNotificationAuthority',
+        'escapedOrWrongPhysicalProofAndForgedStoredSourceAreDeniedWithoutHumanImpersonation',
+    ],
+    BASE + 'workflow.internal.ShipmentNoticeReconciliationTests': [
+        'aBeforeCommitFailureCannotAdvanceTheCursorAndTheSameRetainedEventIsRetried',
+        'restartReplaysFromRetainedZeroAndPollingContinuesWithoutLookahead',
+        'malformedFeedAndCallerOwnedTransactionCannotAcknowledgeOrPublishAnything',
+    ],
+    BASE + 'workflow.internal.ShipmentNoticeConsumerConfigurationTests': [
+        'defaultOffAndProductionProfilesCannotCreateTheConsumerOrReconciliationWorker',
+        'enabledPolicyStillRequiresALiveSourceProbeAndSelectsOnlyTheSourceBoundInbox',
+    ],
+    BASE + 'merchant.internal.infrastructure.ShipmentNoticeRecipientsTests': [
+        'immutableInitialOwnerDiscoverySurvivesRevocationButCannotAuthorizeCurrentBusinessRead',
+        'discoveryStillRequiresExactGenuineSourceScopeAndTheActualPhysicalTransaction',
+    ],
+}
+REQUIRED.update(SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED)
 REQUIRED[BASE + 'workflow.internal.web.CustomerLinehaulTrackingHttpTests'] = [
     'personalAndBusinessProjectionUsesEventCursorAndNeverDisclosesGlobalPositionOrOperationalMetadata',
     'owningResourceDenialPrecedesSourceAvailabilityAndCursorLookupAndRevocationCannotReturnStaleData',

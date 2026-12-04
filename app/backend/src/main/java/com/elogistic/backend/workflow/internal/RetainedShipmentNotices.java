@@ -1,0 +1,142 @@
+package com.elogistic.backend.workflow.internal;
+
+import com.elogistic.backend.dispatch.api.LinehaulOccurrences;
+import com.elogistic.backend.identity.api.customer.CustomerRecipientEligibility;
+import com.elogistic.backend.merchant.api.customer.ShipmentNoticeRecipients;
+import com.elogistic.backend.notifications.api.ShipmentNotices;
+import com.elogistic.backend.orders.api.ShipmentNoticeBindings;
+import java.sql.*;
+import java.util.*;
+import javax.sql.DataSource;
+import org.springframework.jdbc.datasource.ConnectionHolder;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+/** Genuine retained-source -> owning scope -> Identity -> Merchant -> inbox
+ * composition. No human context, synthetic authority, source mutation or issuer. */
+public final class RetainedShipmentNotices {
+    private final DataSource source;
+    private final LinehaulOccurrences occurrences;
+    private final ShipmentNoticeBindings shipments;
+    private final ShipmentNoticeRecipients recipients;
+    private final CustomerRecipientEligibility identity;
+    private final ShipmentNotices notices;
+    public RetainedShipmentNotices(DataSource source,LinehaulOccurrences occurrences,ShipmentNoticeBindings shipments,
+        ShipmentNoticeRecipients recipients,CustomerRecipientEligibility identity,ShipmentNotices notices) {
+        this.source=Objects.requireNonNull(source);this.occurrences=Objects.requireNonNull(occurrences);
+        this.shipments=Objects.requireNonNull(shipments);this.recipients=Objects.requireNonNull(recipients);
+        this.identity=Objects.requireNonNull(identity);this.notices=Objects.requireNonNull(notices);
+    }
+    private static boolean id(UUID value){return value!=null&&!value.equals(new UUID(0,0));}
+    private static ShipmentNotices.Failure unavailable(){return new ShipmentNotices.Failure("NOTICE_SOURCE_UNAVAILABLE");}
+    private record Physical(Object resource,Connection connection) {}
+    private Physical physical(){
+        Object resource=TransactionSynchronizationManager.getResource(source);
+        if(!(resource instanceof ConnectionHolder holder)||!TransactionSynchronizationManager.isActualTransactionActive()
+            ||!TransactionSynchronizationManager.isSynchronizationActive()||TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+            ||!Objects.equals(TransactionSynchronizationManager.getCurrentTransactionIsolationLevel(),Connection.TRANSACTION_READ_COMMITTED))throw unavailable();
+        try{
+            Connection connection=holder.getConnection();
+            if(connection.getAutoCommit()||connection.isReadOnly()||connection.getTransactionIsolation()!=Connection.TRANSACTION_READ_COMMITTED)throw unavailable();
+            return new Physical(resource,connection);
+        }catch(SQLException failed){throw unavailable();}
+    }
+    private LinehaulOccurrences.Occurrence find(UUID event){
+        if(!id(event))throw unavailable();
+        try{return occurrences.find(event).filter(e->e.id().equals(event)).orElseThrow(RetainedShipmentNotices::unavailable);}
+        catch(LinehaulOccurrences.Unavailable failed){throw unavailable();}
+    }
+    /** A live retained-source probe, never storage/flag-only inbox readiness. */
+    public void requireSourcesAvailable(){
+        Physical before=physical();
+        try{
+            var page=occurrences.read(0,1);Physical after=physical();
+            if(page==null||page.items().size()>1||before.resource()!=after.resource()||before.connection()!=after.connection())throw unavailable();
+        }catch(LinehaulOccurrences.Unavailable failed){throw unavailable();}
+    }
+    private final class Frame {
+        final Physical physical=physical();final Thread thread=Thread.currentThread();
+        final LinehaulOccurrences.Occurrence event;final Set<UUID> parcels;final ShipmentNoticeBindings.Scope scope;
+        boolean live=true;
+        Frame(UUID eventId){
+            event=find(eventId);
+            if(event.type()!=LinehaulOccurrences.Type.HANDOVER_CONFIRMED||!id(event.shipmentId())||!id(event.tripId())||!id(event.movementId())
+                ||event.position()<1||event.position()>9_007_199_254_740_991L||event.occurredAt()==null
+                ||event.parcelIds().isEmpty()||event.parcelIds().size()>200||event.parcelIds().stream().anyMatch(p->!id(p))
+                ||new HashSet<>(event.parcelIds()).size()!=event.parcelIds().size())throw unavailable();
+            parcels=Set.copyOf(event.parcelIds());scope=readScope();
+            if(scope.ownerKind()==null||!event.shipmentId().equals(scope.shipmentId())
+                ||scope.ownerKind()==ShipmentNoticeBindings.OwnerKind.PERSONAL&&(!id(scope.personalOwnerId())||scope.organizationId()!=null||scope.facilityId()!=null)
+                ||scope.ownerKind()==ShipmentNoticeBindings.OwnerKind.BUSINESS&&(scope.personalOwnerId()!=null||!id(scope.organizationId())||scope.facilityId()!=null&&!id(scope.facilityId())))throw unavailable();
+        }
+        void retained(){
+            Physical now=physical();
+            if(!live||Thread.currentThread()!=thread||now.resource()!=physical.resource()||now.connection()!=physical.connection()
+                ||!event.equals(find(event.id())))throw unavailable();
+        }
+        ShipmentNoticeBindings.Scope readScope(){
+            retained();
+            var scope=shipments.read((resource,shipment,exact)->{
+                retained();if(resource!=physical.resource()||!event.shipmentId().equals(shipment)||!parcels.equals(exact))throw unavailable();
+            },event.shipmentId(),parcels);
+            retained();if(scope==null)throw unavailable();return scope;
+        }
+        void current(){retained();if(!scope.equals(readScope()))throw unavailable();}
+        ShipmentNoticeRecipients.Access merchant(CustomerRecipientEligibility.View view){return new ShipmentNoticeRecipients.Access(){
+            public void requireCurrent(Object resource,UUID org){
+                Frame.this.current();if(resource!=physical.resource()||scope.ownerKind()!=ShipmentNoticeBindings.OwnerKind.BUSINESS||!scope.organizationId().equals(org))throw unavailable();
+                if(view!=null)view.requireCurrent(resource);
+            }
+            public boolean eligibleAccount(UUID account){
+                requireCurrent(physical.resource(),scope.organizationId());if(view==null)throw unavailable();return view.eligibleAccount(account);
+            }
+        };}
+        Optional<UUID> recipient(){
+            current();
+            var recipient=scope.ownerKind()==ShipmentNoticeBindings.OwnerKind.PERSONAL?Optional.of(scope.personalOwnerId()):recipients.initialOwnerReference(merchant(null),scope.organizationId());
+            current();if(recipient==null||recipient.stream().anyMatch(v->!id(v)))throw unavailable();return recipient;
+        }
+        ShipmentNotices.Source notice(UUID recipient){return new ShipmentNotices.Source(event.id(),ShipmentNotices.SourceKind.TRANSFER,event.shipmentId(),
+            scope.ownerKind()==ShipmentNoticeBindings.OwnerKind.PERSONAL?ShipmentNotices.OwnerKind.PERSONAL:ShipmentNotices.OwnerKind.BUSINESS,
+            scope.personalOwnerId(),scope.organizationId(),scope.facilityId(),recipient,ShipmentNotices.Type.HANDOVER);}
+    }
+    /** Caller must commit this one event's transaction before advancing its
+     * source cursor. Restart replays retained facts; inbox dedup is durable. */
+    public ShipmentNotices.Outcome process(UUID eventId){
+        var frame=new Frame(eventId);
+        try{
+            var recipient=frame.recipient();if(recipient.isEmpty())return ShipmentNotices.Outcome.NO_WORK;
+            UUID account=recipient.get();
+            var references=new CustomerRecipientEligibility.References(){
+                public void requireCurrent(Object resource){frame.current();if(resource!=frame.physical.resource()||!frame.recipient().equals(recipient))throw unavailable();}
+                public void requireReferenced(UUID subject){requireCurrent(frame.physical.resource());if(!account.equals(subject))throw unavailable();}
+            };
+            return identity.read(references,List.of(account),view->{
+                var event=frame.notice(account);
+                var admission=new ShipmentNotices.SourceAdmission(){
+                    public void requireCurrent(){frame.current();view.requireCurrent(frame.physical.resource());}
+                    public ShipmentNotices.Verification source(ShipmentNotices.Source requested){requireCurrent();return event.equals(requested)?ShipmentNotices.Verification.CURRENT:ShipmentNotices.Verification.INVALID;}
+                    public ShipmentNotices.Verification recipient(ShipmentNotices.Source requested){
+                        requireCurrent();boolean allowed=event.equals(requested)&&view.eligibleAccount(account)
+                            &&(frame.scope.ownerKind()==ShipmentNoticeBindings.OwnerKind.PERSONAL||recipients.current(frame.merchant(view),frame.scope.organizationId(),account,frame.scope.facilityId()));
+                        requireCurrent();return allowed?ShipmentNotices.Verification.CURRENT:ShipmentNotices.Verification.INVALID;
+                    }
+                };
+                // Existing queued records can fail closed as BLOCKED. Do not
+                // create a new row or choose another recipient after revocation.
+                if(admission.recipient(event)==ShipmentNotices.Verification.CURRENT)notices.enqueue(admission,event);
+                ShipmentNotices.Outcome outcome=notices.publish(admission,event);admission.requireCurrent();return outcome;
+            });
+        }catch(LinehaulOccurrences.Unavailable|ShipmentNoticeBindings.Unavailable|ShipmentNoticeRecipients.Unavailable|CustomerRecipientEligibility.Unavailable failed){throw unavailable();}
+        finally{frame.live=false;}
+    }
+    /** Current admitted inbox reads separately own Customer/Merchant access.
+     * A stored notice is not trusted source proof or a private-API credential. */
+    public void requireSourceCurrent(ShipmentNotices.Source expected){
+        var frame=new Frame(expected.eventId());
+        try{
+            var recipient=frame.recipient();
+            if(recipient.isEmpty()||!frame.notice(recipient.get()).equals(expected))throw new ShipmentNotices.Failure("NOTICE_NOT_FOUND");
+            frame.current();
+        }finally{frame.live=false;}
+    }
+}

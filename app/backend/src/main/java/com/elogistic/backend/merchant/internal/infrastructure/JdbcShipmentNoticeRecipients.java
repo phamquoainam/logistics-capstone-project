@@ -11,7 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.ConnectionHolder;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Unwired metadata component. Reuses the existing workspace engine; no copied
+/** Source-bound metadata component. Reuses the existing workspace engine; no copied
  * RBAC policy, native identity impersonation, new issuer or database privilege. */
 public final class JdbcShipmentNoticeRecipients implements ShipmentNoticeRecipients {
     private final DataSource source;private final JdbcTemplate jdbc;private final BusinessWorkspaces workspaces;
@@ -30,7 +30,11 @@ public final class JdbcShipmentNoticeRecipients implements ShipmentNoticeRecipie
     @Override public Optional<UUID> initialOwnerReference(Access access,UUID org){
         Object resource=currentResource(access,org);
         try{
-            var found=jdbc.query("SELECT m.account_id FROM merchant.organization o JOIN merchant.membership m ON m.id=o.initial_owner_membership_id AND m.organization_id=o.id WHERE o.id=? AND o.environment=? AND o.state='ACTIVE' AND m.state='ACTIVE' AND m.role='OWNER'",(r,n)->r.getObject(1,UUID.class),org,environment);
+            // Discovery preserves the immutable initial-Owner reference even
+            // after suspension/revocation, so an already queued notice can be
+            // blocked for that same subject. This grants no current membership:
+            // current() still uses genuine BusinessWorkspaces authorization.
+            var found=jdbc.query("SELECT m.account_id FROM merchant.organization o JOIN merchant.membership m ON m.id=o.initial_owner_membership_id AND m.organization_id=o.id WHERE o.id=? AND o.environment=? AND m.role='OWNER'",(r,n)->r.getObject(1,UUID.class),org,environment);
             if(found.size()>1||found.stream().anyMatch(value->!id(value)))throw new Unavailable();
             if(currentResource(access,org)!=resource)throw new Unavailable();return found.stream().findFirst();
         }catch(DataAccessException unavailable){throw new Unavailable();}

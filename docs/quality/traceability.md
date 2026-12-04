@@ -4622,3 +4622,29 @@ precommit rolls back. Proof fixtures are component-only; failed attempts retaine
 Reviewed discovery982+17H2/1635+5PG/536IdentityGrant, not full CI PASS. Three original
 container owners and all old gates preserved. CUS-05.f real owning recipient/source
 composition, positive runtime notices and same-target M3/M4 remain incomplete.
+
+04/12 Nam CUS-05.f retained consumer: LinehaulOccurrences→Orders scope→genuine
+worker CustomerRecipientEligibility→current initial Owner/read→existing V63 notice
+storage. Actual shared READ_COMMITTED physical resource/Connection and live exact
+references, current admission, no forged Customer Context/AccountAccess. Metadata
+initial-Owner discovery survives inactivity only to block the same queued subject;
+current BusinessWorkspaces authorization is preserved. Configured source-bound
+inbox/worker remain default-off LOCAL/TEST SANDBOX/outside Production. No DB/IAM
+privilege, schema, issuer, custody/tracking/financial mutation or target activation.
+11new mandatory units cover ownership/current identity/member denial, source scope/
+escaped proof, actual precommit failure/no cursor advance, restart replay, malformed
+feed/outer tx, source-probed readiness and policy isolation.48selected Java PASS;
+10inventory/negative guards PASS, all old assertions/skips retained. Catalog only
+H21024+17/PG1680+5/IG539; not CI. Selected PG storage wrapper adds owning SQL/Identity/
+composition dedup/rollback checks under explicit source fixtures; genuine source,
+Mobile/positive notice runtime and fresh complete M4-06 remain mandatory.
+
+04/12 selected PG18 notification wrapper1/1PASS/0skip/source unchanged,
+pg-f3f39e93-d54c-4f5a-b688-3f91f43c2714: all original fresh/upgrade/ACL/immutability/
+state/dedup/race assertions retained, plus actual owning SQL/Identity/current
+recipient composition, Personal+Business publication, same-event replay1row,
+late source loss rolling back enqueue, subsequent recovery1row and unchanged
+Booking/Quote/Tracking/UNPAID facts. All five lifecycle stages/owned resource absence
+and generated-secret audit PASS. The retained source is an explicit Java fixture;
+this does not prove genuine Dispatch/Mobile events, positive runtime inbox or
+M3/M4 E2E. No shared-target cohort, volume, actor or grant was mutated.

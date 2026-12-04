@@ -67,9 +67,9 @@ with atomic notice deduplication, before acknowledging source processing.
 
 Implementation checkpoint, 2026-12-04: V63 and the owning ShipmentNotices/JDBC
 component implement the approved storage, atomic dedup, bounded attempt/retry,
-publication/mark-read and scoped list/unread persistence. The storage component
-is deliberately not a configured producer/worker bean. The HTTP/UX consumer
-boundary described below is fail-closed until genuine source integration exists.
+publication/mark-read and scoped list/unread persistence. Storage and owning
+composition are configured only behind the explicit default-off consumer flag
+below. The HTTP/UX boundary is fail-closed until genuine source integration exists.
 SourceAdmission must hold actual
 owning source/Identity/Merchant locks before the notice row lock, and verify the
 stable source event's exact Shipment/scope plus current approved recipient.
@@ -382,3 +382,55 @@ admissions own current authority/referenced subjects; no independent authorizati
 engine or cross-role permission union. Default-off physical Local/Test startup
 checks and bounded source failures are mandatory. [Evidence](../../docs/implementation/admin-work-notifications.evidence.md)
 closes only this approved decomposition, leaving canonical inbox/KPI/SLA obligations open.
+
+
+### Retained Shipment consumer composition — 04/12/2026
+
+`workflow.internal.RetainedShipmentNotices` now composes the published retained
+`LinehaulOccurrences.find`, owning `ShipmentNoticeBindings`, genuine
+`CustomerRecipientEligibility.read`, owning `ShipmentNoticeRecipients.current`
+and existing V63 `ShipmentNotices` storage. One actual writable READ_COMMITTED
+ConnectionHolder/Connection, thread and callback lifetime are required. Stable
+source identity/exact Shipment+Parcel scope are reread through the indexed owning
+port, then exact subject references are discovered. Identity population/account
+locks precede current Merchant membership/initial-Owner/facility/read verification,
+which precedes the notice row/effect. No constructed human Context, broad
+AccountAccess, role label, new IAM purpose/issuer/DB authority or private cross-
+domain SQL is used. Personal recipient is the owning eligible Customer; Business
+recipient is the genuine initial Owner, never the Booking creator or all Staff.
+
+Initial-Owner discovery preserves the immutable referenced account even if Org/
+membership is inactive, solely so current Identity/read denial can block that same
+queued recipient. This is internal source-bound metadata, not current authority:
+`current()` still uses the existing live BusinessWorkspaces engine. Revocation
+never chooses a replacement recipient or exposes a historical notice to a former
+reader. Inbox source verification rereads the stable source and exact owning
+binding; existing Customer/Business HTTP admission still owns every list/count/
+read/linked Shipment check. No positive capability comes from storage alone.
+
+`ARGOPOST_SHIPMENT_NOTICES_ENABLED=false` is the explicit default in existing
+Compose/customer configuration. The source-bound primary inbox and existing
+Spring scheduled reconciliation are created only when enabled under the accepted
+LOCAL/TEST SANDBOX policy, outside Production profiles, with the existing retained
+source flag. Actual source readiness is probed on the physical transaction; a
+missing/disabled/unavailable source is503, never a successful empty inbox. Existing
+source/target/CI/legal integration prerequisites still apply; a flag grants no
+business authority. This publication does not activate any named target.
+
+Reconciliation reads at most10 retained events per tick and processes one event
+per independently committed transaction. Advance the volatile optimization cursor
+only after `TransactionTemplate.execute` returns from the real commit, including
+Identity precommit checks. Reject caller-owned outer transactions. No source ACK,
+process-local dedup cache or new checkpoint relation is introduced. Restart replays
+from zero; durable V63 uniqueness/effect is idempotent. Keep polling after a partial
+page without lookahead, and periodically replay retained history to recover queued
+retries and changed eligibility. Source/readiness failure backs off30seconds with a
+constant sanitized warning; V63 retains its separate bounded publication attempt/
+retry/state machine. Do not claim exactly-once transport or delivered/read outcomes.
+
+This source checkpoint supports only genuine HANDOVER_CONFIRMED. Receiving and
+Delivery require their effective typed producer contracts; no milestone is inferred
+from assignment, Seal, arrival or a successful command. Runtime positive inbox,
+real Dispatch/native source, actual same-target retry/restart and fresh M4-06
+remain mandatory before full CUS-05.f/M4 acceptance. Metadata/transaction fixtures
+are scoped tests, not genuine runtime evidence.
