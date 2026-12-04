@@ -931,6 +931,10 @@ REQUIRED[BASE + 'orders.internal.infrastructure.StationParcelReadsTests'] = [
     'incompleteOrContradictoryShipmentAcceptanceCannotInventAtStation',
     'exactBarcodeResolverNeverReturnsForeignHeldReferenceAndUnknownIsEmpty',
 ]
+REQUIRED[BASE + 'orders.internal.infrastructure.ShipmentNoticeBindingsTests'] = [
+    'personalBusinessBindingsReturnOnlyConfirmedGenuineScopeAndExactSourceSubset',
+    'currentPhysicalSourceProofAndWholeBindingValidationFailClosed',
+]
 STATION_ROUTING_UNIT_REQUIRED = {
     BASE + 'orders.internal.infrastructure.StationParcelRoutingReadsTests': [
         'personalAndBusinessKeepHistoricalServiceAndBookedRouteWithoutPrivateData',
