@@ -938,6 +938,7 @@ REQUIRED[BASE + 'orders.internal.infrastructure.ShipmentNoticeBindingsTests'] = 
     'currentPhysicalSourceProofAndWholeBindingValidationFailClosed',
 ]
 REQUIRED[BASE + 'workflow.internal.CustomerLinehaulTrackingTests'] = [
+    'fullTerminalPageWithoutLookaheadIsValidAndCannotInventAnotherPage',
     'eventCursorReusesRetainedIdentityWithoutPositionDisclosureOrForeignScopeLookup',
     'personalBusinessUseOnlyIndexedSourceAndPreserveExactSubsetCausalOrderAndPrivacy',
     'ownerOrganizationAndCurrentRevocationDenyBeforeAnyReturnedProjection',

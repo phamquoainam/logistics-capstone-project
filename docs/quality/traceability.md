@@ -4609,3 +4609,15 @@ catalog: H21008+17allowed skips, PG1662+5allowed skips/IdentityGrant537, not CI
 results. No new target activation, actors/grants, migration or custody mutation.
 Producer111 remains Draft; consumer113 remains Draft pending qualified upstream,
 required exact integrated-head CI and genuine same-target native/runtime evidence.
+
+04/12 CUS-05.d causal pagination correction: exact producer V64 SQL uses a
+limit+1 lookahead and returns nextPosition only when more committed records exist;
+the published JDBC port accepts a full terminal page with null continuation.
+Consumer had incorrectly equated full count with has-more and rejected that valid
+page. New fullTerminalPageWithoutLookaheadIsValidAndCannotInventAnotherPage is RED
+on the old consumer (TRACKING_SOURCE_UNAVAILABLE), then checks Personal/Business
+terminal and actual-continuation behavior. Fix preserves the owning nullable
+cursor, all mandatory assertions/limits/security and the external event-ID cursor.
+Current catalog adds only1: H21009+17/PG1663+5. Targeted verification and required
+exact corrected-head CI remain separate; no unrelated CI/environment regression
+or full CUS05/M3/M4 resolution is inferred.

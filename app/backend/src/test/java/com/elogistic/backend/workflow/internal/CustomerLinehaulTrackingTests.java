@@ -47,6 +47,13 @@ class CustomerLinehaulTrackingTests {
         List.of(new PilotHandling.Event(UUID.randomUUID(),"CARRIER_ACCEPTED_AT_STATION","ORIGIN-SITE",accepted,"LOCAL_TEST")),true,true);}
     private LinehaulOccurrences.Occurrence event(long position,UUID parcel,Instant time){return new LinehaulOccurrences.Occurrence(UUID.randomUUID(),position,shipment,List.of(parcel),LinehaulOccurrences.Type.HANDOVER_CONFIRMED,time,"ORIGIN-SITE",UUID.randomUUID(),UUID.randomUUID());}
     private CustomerLinehaulTracking.Page read(){return tracking.personal(personal,shipment,0,50);}
+    @Test void fullTerminalPageWithoutLookaheadIsValidAndCannotInventAnotherPage(){
+        var personalPage=tx.execute(s->tracking.personal(personal,shipment,0,2));
+        assertEquals(2,personalPage.events().size());assertNull(personalPage.nextPosition());
+        var businessPage=tx.execute(s->tracking.business(business,shipment,0,2));assertEquals(personalPage,businessPage);
+        feed.page=new LinehaulOccurrences.Page(feed.page.items(),11L);
+        assertEquals(11L,tx.execute(s->tracking.personal(personal,shipment,0,2)).nextPosition());
+    }
 
     @Test void personalBusinessUseOnlyIndexedSourceAndPreserveExactSubsetCausalOrderAndPrivacy()throws Exception{
         var page=tx.execute(s->read());assertEquals(List.of(p1),page.events().get(0).parcelIds());assertEquals(List.of(p2),page.events().get(1).parcelIds());

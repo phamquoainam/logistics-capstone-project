@@ -121,8 +121,10 @@ public final class CustomerLinehaulTracking {
             // A partial Parcel movement is never whole-Shipment transit/delivery.
             projected.add(new Milestone(event.id(),Type.HANDOVER_CONFIRMED,event.occurredAt(),event.siteCode(),event.parcelIds()));
         }
-        Long next=projected.size()==limit?previous:null;
-        if(!Objects.equals(page.nextPosition(),next))throw new Unavailable();
+        // The owning source uses lookahead. A full terminal page legitimately
+        // has no continuation; never derive has-more from item count alone.
+        Long next=page.nextPosition();
+        if(next!=null&&(projected.size()!=limit||next!=previous))throw new Unavailable();
         Scope rechecked=scope(owned.get(),shipment);current.run();
         if(physical()!=resource||!scope.equals(rechecked))throw new Unavailable();
         return new Page(projected,next);
