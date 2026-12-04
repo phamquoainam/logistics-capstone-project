@@ -131,7 +131,8 @@ final class LinehaulReceivingCommandPostgresCases {
             var receivingGrants=new HashMap<String,WorkforceSiteAssignments.Grant>();
             for(String permission:List.of("SITE_READ","RECEIVING_READ","RECEIVING_CONFIRM","STATION_INVENTORY_READ"))
                 receivingGrants.put(permission,LinehaulPlanningCommandPostgresCases.grant(source,request,staff,destination,permission,until,administration,workforce,assignments));
-            for(UUID site:List.of(origin,destination))LinehaulPlanningCommandPostgresCases.grant(source,request,driver,site,"LINEHAUL_TRANSPORT",until,administration,workforce,assignments);
+            var transportGrants=new HashMap<UUID,WorkforceSiteAssignments.Grant>();
+            for(UUID site:List.of(origin,destination))transportGrants.put(site,LinehaulPlanningCommandPostgresCases.grant(source,request,driver,site,"LINEHAUL_TRANSPORT",until,administration,workforce,assignments));
             var driverSessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.COURIER),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
             var opsSessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
             try(var driverLogin=driverSessions.loginIdentity(new IdentitySessionCommands.Login(username(fixture,driver),password,UUID.randomUUID()));
@@ -339,13 +340,46 @@ final class LinehaulReceivingCommandPostgresCases {
                 for(String forbidden:List.of("parcelIds","siteCode","position","causeId","tripId","IN_TRANSIT","DELIVERED","POD","amountVnd"))assertFalse(publicJson.contains(forbidden));
                 assertEquals("PUBLIC_TRACKING_2",publicRead.execute(status->publicTracking.lookup(publicReference,new com.elogistic.backend.workflow.internal.PublicLinehaulMilestones(source,lifecycle))).schemaVersion());
                 assertEquals(original,immutable(fixture));
-                if(nextLeg)physicalNextLegRegistry(fixture,destination,network,registry,networkRequest);
+                if(nextLeg){
+                    var leg=physicalNextLegRegistry(fixture,destination,network,registry,networkRequest);
+                    long routeDeadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+                    while(Instant.now().isBefore(leg.effectiveFrom())){assertTrue(System.nanoTime()<routeDeadline,"PHYSICAL_LEG_EFFECTIVE_DEADLINE");Thread.sleep(25);}
+                    LinehaulReceivingSchemaPostgresCases.installCurrentLeg68(fixture.database(),networkFacts.realm());
+                    LinehaulPlanningCommandPostgresCases.grant(source,request,staff,destination,"STATION_SORT_WRITE",until,administration,workforce,assignments);
+                    try(var currentLogin=opsSessions.loginIdentity(new IdentitySessionCommands.Login(username(fixture,staff),password,UUID.randomUUID()))){
+                        var currentOps=StationSortingCommandPostgresCases.admission(source,currentLogin.access());
+                        var sorter=StationSortingCommandPostgresCases.workflow(source,currentOps);
+                        long baseline=Long.parseLong(scalar(fixture,"SELECT version FROM dispatch.station_sort_current WHERE parcel_id='"+labels.getFirst().parcelId()+"'"));
+                        var detail=currentOps.execute("scoped-issued-ops",UUID.randomUUID(),c->sorter.detailLeg(c,destination,labels.getFirst().parcelId()));
+                        assertEquals(baseline,detail.expectedDecisionVersion());assertTrue(baseline>0);var item=detail.item();
+                        assertEquals(destination,item.proposedRoute().originSiteId());assertEquals(leg.destination(),item.proposedRoute().destinationSiteId());
+                        assertEquals(leg.link(),item.proposedRoute().linkId());assertNull(item.currentDecision());assertEquals("UNSORTED",item.readiness());
+                        assertEquals("SIM-A2",item.proposedRoute().originAreaCode());assertEquals("SIM-A2",item.proposedRoute().destinationAreaCode());
+                        var r=item.proposedRoute();var command=new StationSorting.Command(item.parcelId(),item.handlingVersion(),
+                            new StationSorting.RouteReference(r.destinationSiteId(),r.linkId(),r.linkVersion(),r.originSiteVersion(),r.destinationSiteVersion()),baseline,"Genuine next leg after Receiving");
+                        UUID sortingKey=UUID.randomUUID();var sorted=currentOps.execute("scoped-issued-ops",UUID.randomUUID(),c->sorter.confirmLeg(c,destination,sortingKey,command));
+                        assertEquals(baseline+1,sorted.decision().version());assertEquals(destination,sorted.decision().siteId());assertEquals("SIM-DROP-A1",sorted.decision().dropOffCode());
+                        assertTrue(currentOps.execute("scoped-issued-ops",UUID.randomUUID(),c->sorter.confirmLeg(c,destination,sortingKey,command)).receipt().replayed());
+                        var fresh=currentOps.execute("scoped-issued-ops",UUID.randomUUID(),c->sorter.detailLeg(c,destination,item.parcelId()));
+                        assertEquals("READY",fresh.item().readiness());assertEquals(sorted.decision(),fresh.item().currentDecision());assertEquals(baseline+1,fresh.expectedDecisionVersion());
+                        String oldManifests=scalar(fixture,"SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY t.id)::text) FROM dispatch.station_manifest t WHERE t.site_id<>'"+destination+"'");
+                        String oldTrip=scalar(fixture,"SELECT md5(to_jsonb(t)::text) FROM dispatch.linehaul_trip t WHERE t.id='"+trip+"'");
+                        CurrentLegCommandPostgresCases.complete(fixture,source,password,staff,username(fixture,staff),driver,username(fixture,driver),destination,leg.destination(),
+                            new CurrentLegCommandPostgresCases.Scope(administration,workforce,assignments,request,until),transportGrants.get(origin),labels);
+                        assertEquals(oldManifests,scalar(fixture,"SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY t.id)::text) FROM dispatch.station_manifest t WHERE t.site_id<>'"+destination+"'"));
+                        assertEquals(oldTrip,scalar(fixture,"SELECT md5(to_jsonb(t)::text) FROM dispatch.linehaul_trip t WHERE t.id='"+trip+"'"));
+                        var unchangedCommercial=immutable(fixture);for(var old:original.entrySet())if(old.getKey().startsWith("orders.")||old.getKey().startsWith("pricing.")||old.getKey().startsWith("finance.")||old.getKey().equals("originalIntake"))assertEquals(old.getValue(),unchangedCommercial.get(old.getKey()),old.getKey());
+                        var advanced=tx.execute(status->lifecycle.readLifecycle(0,50));assertEquals(lifecyclePage.items().size()+4,advanced.items().size());
+                        assertEquals(lifecyclePage.items(),advanced.items().subList(0,lifecyclePage.items().size()));
+                    }
+                }
             }
         }
     }
     /** Registry commands only, after actual component Receiving; no fabricated
      * customer coverage, handling version, custody or another physical event. */
-    private static void physicalNextLegRegistry(AdminOnboardingPostgresFixture fixture,UUID hub,
+    private record PhysicalLeg(UUID destination,UUID link,Instant effectiveFrom){}
+    private static PhysicalLeg physicalNextLegRegistry(AdminOnboardingPostgresFixture fixture,UUID hub,
         AdminCommandAdmission network,CarrierNetworkCommands registry,UUID request)throws Exception{
         var realm=network.executeNetwork(request,c->{c.requireCurrent();return c.realmId();});
         LinehaulReceivingSchemaPostgresCases.installNextLeg67(fixture.database(),realm);
@@ -373,5 +407,6 @@ final class LinehaulReceivingCommandPostgresCases {
         assertEquals(links,scalar(fixture,"SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY t.id)::text) FROM dispatch.carrier_site_link t"));
         assertEquals(receipts,networkEvidence(fixture));
         assertEquals(before,immutable(fixture));assertEquals(held,holders(fixture));
+        return new PhysicalLeg(site.targetId(),link.targetId(),input.effectiveFrom());
     }
 }

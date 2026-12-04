@@ -13,7 +13,7 @@ const time = (value: string) => new Intl.DateTimeFormat('vi-VN', { dateStyle: 's
 function message(e: unknown) {
   if (e instanceof CustomerApiError) {
     if (e.status === 401) return 'Phiên Operations hết hiệu lực. Đăng nhập lại để tiếp tục.';
-    if (e.status === 403) return 'Quyền tại Station này không còn hiệu lực. Dữ liệu đã được xóa khỏi màn hình.';
+    if (e.status === 403) return 'Quyền tại Station/Hub này không còn hiệu lực. Dữ liệu đã được xóa khỏi màn hình.';
     if (e.status === 404) return 'Không tìm thấy nguồn hoặc tài xế đủ quyền trong phạm vi hiện hành.';
     if (e.status === 412) return 'Trip đã thay đổi. Tải lại phiên bản hiện hành trước khi phân công.';
     if (e.status === 409) return 'Manifest, tuyến hoặc phân công đã thay đổi. Tải lại và đối chiếu nguồn hiện hành.';
@@ -37,7 +37,7 @@ export default function StationTransfers() {
     catch (e) {if (owner.active && turn === generation.current) report(e);}finally {if (owner.active && turn === generation.current) setReading(false);}
   }, [report]);
   useEffect(() => {const owner = { active: true };lifetime.current = owner;
-    void operationsClient.listStations().then(items => {if (owner.active) {setSites(items);const code = items[0]?.code ?? '';setSite(code);if (code) void load(code, {}, [undefined], 0);else setReading(false);}}).catch(e => {if (owner.active) {report(e);setReading(false);}});
+    void operationsClient.listInventorySites().then(items => {if (owner.active) {setSites(items);const code = items[0]?.code ?? '';setSite(code);if (code) void load(code, {}, [undefined], 0);else setReading(false);}}).catch(e => {if (owner.active) {report(e);setReading(false);}});
     return () => {owner.active = false;pending.current = undefined;running.current = false;};
   }, [load, report]);
   const locked = reading || writing || uncertain;
@@ -99,7 +99,7 @@ export default function StationTransfers() {
       {activeRoute && <p>{site} → {activeRoute.destinationCode} · {activeRoute.serviceCode}</p>}
       {detail && <><p>Đã phân công · Phiên bản {detail.version} · Tài xế {detail.assignment.driverDisplayName}</p><p>Mã niêm phong: {detail.seal.id} · Manifest phiên bản {detail.manifestVersion} · {time(detail.seal.sealedAt)}</p><p>Cập nhật: {time(detail.updatedAt)}</p><div className="si-table"><table><caption>{detail.items.length} kiện dự kiến</caption><thead><tr><th>Mã kiện</th><th>ID vận đơn</th></tr></thead><tbody>{detail.items.map(i => <tr key={i.parcelId}><td>{i.barcode}</td><td>{i.shipmentId}</td></tr>)}</tbody></table></div></>}
       {page?.canPrepare && (source || detail) && <form onSubmit={e => {e.preventDefault();void submit();}}><label>{creating ? 'Tài xế' : 'Đổi tài xế'}<select required disabled={locked} value={driver} onChange={e => setDriver(e.target.value)}><option value="">Chọn tài xế đủ quyền</option>{drivers?.items.filter(d => d.accountId !== detail?.assignment.driverId).map(d => <option key={d.accountId} value={d.accountId}>{d.displayName} · {d.accountId}</option>)}</select></label>{drivers?.nextAfter && <button type="button" disabled={locked} onClick={() => void driverOptions(detail?.manifestId ?? manifest, drivers.nextAfter ?? undefined)}>Tải thêm tài xế</button>}{drivers && !drivers.items.some(d => d.accountId !== detail?.assignment.driverId) && <p>Chưa có tài xế khác đủ quyền tại cả hai đầu tuyến.</p>}<button className="cp-primary" disabled={locked || !driver}>{writing ? 'Đang lưu…' : creating ? 'Tạo và phân công chuyến' : 'Lưu phân công mới'}</button></form>}
-      <p>Kiện vẫn được giữ tại Station. Bàn giao thực tế cần tài xế xác nhận qua quy trình bàn giao.</p>
+      <p>Lập chuyến không thay đổi người đang giữ kiện. Bàn giao thực tế cần xác nhận qua quy trình bàn giao.</p>
     </section>}
   </section>;
 }

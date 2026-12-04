@@ -16,16 +16,24 @@ public final class LinehaulPlanningWorkflow {
     private final OperationalStaffAdmission ops;private final CourierAdmission couriers;private final StationInventory inventory;
     private final LinehaulPlanning trips;private final StationParcelReads parcels;private final OperationsCoverageReads coverage;
     private final boolean courierLabelsEnabled;
+    private final org.springframework.beans.factory.ObjectProvider<StationManifestWorkflow> manifestWorkflow;
     public LinehaulPlanningWorkflow(OperationalStaffAdmission ops,CourierAdmission couriers,StationInventory inventory,
         LinehaulPlanning trips,StationParcelReads parcels,OperationsCoverageReads coverage){
         this(ops,couriers,inventory,trips,parcels,coverage,false);
     }
-    @org.springframework.beans.factory.annotation.Autowired
     public LinehaulPlanningWorkflow(OperationalStaffAdmission ops,CourierAdmission couriers,StationInventory inventory,
         LinehaulPlanning trips,StationParcelReads parcels,OperationsCoverageReads coverage,
         @org.springframework.beans.factory.annotation.Value("${shipping.pilot.linehaul-courier-labels-enabled:false}") boolean courierLabelsEnabled){
+        this(ops,couriers,inventory,trips,parcels,coverage,courierLabelsEnabled,null);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public LinehaulPlanningWorkflow(OperationalStaffAdmission ops,CourierAdmission couriers,StationInventory inventory,
+        LinehaulPlanning trips,StationParcelReads parcels,OperationsCoverageReads coverage,
+        @org.springframework.beans.factory.annotation.Value("${shipping.pilot.linehaul-courier-labels-enabled:false}") boolean courierLabelsEnabled,
+        org.springframework.beans.factory.ObjectProvider<StationManifestWorkflow> manifestWorkflow){
         this.ops=ops;this.couriers=couriers;this.inventory=inventory;this.trips=trips;this.parcels=parcels;this.coverage=coverage;
         this.courierLabelsEnabled=courierLabelsEnabled;
+        this.manifestWorkflow=manifestWorkflow;
     }
     private static LinehaulPlanning.Failure fail(LinehaulPlanning.Code code){return new LinehaulPlanning.Failure(code);}
     private <T>T within(OperationalStaffAdmission.Context context,UUID site,BiFunction<LinehaulPlanning.OpsAccess,StationInventory.View,T> work){
@@ -76,6 +84,16 @@ public final class LinehaulPlanningWorkflow {
             ||window.effectiveTo()!=null&&!window.effectiveTo().isAfter(window.effectiveFrom()))throw fail(TRANSFER_UNAVAILABLE);
         return new StationSorting.CoverageWindow(window.coverageId(),window.publishedVersion(),window.effectiveFrom(),window.effectiveTo());
     }
+    private StationManifestWorkflow manifestWorkflow(){return manifestWorkflow==null?null:manifestWorkflow.getIfAvailable();}
+    boolean hasCurrentLegCoverage(){return manifestWorkflow()!=null;}
+    StationSorting.CoverageWindow currentCoverage(OperationalStaffAdmission.Context context,UUID site,LinehaulPlanning.Trip trip){
+        var route=trip.route();if(!site.equals(route.originSiteId()))throw fail(ROUTE_STALE);
+        var producer=manifestWorkflow();if(producer==null)return currentCoverage(resource->ops.requireCurrent(context,resource),route);
+        return within(context,site,(access,view)->{
+            var bindings=trip.items().stream().map(i->new StationParcelReads.Binding(i.parcelId(),i.shipmentId())).toList();
+            return producer.currentLegCoverage(context,view,site,route,bindings);
+        });
+    }
     private LinehaulPlanning.Result recorded(LinehaulPlanning.RecordedView view){
         var result=view.result();var items=new ArrayList<LinehaulPlanning.Item>();
         for(int start=0;start<result.trip().items().size();start+=100){
@@ -93,7 +111,12 @@ public final class LinehaulPlanningWorkflow {
         return new LinehaulPlanning.Result(result.trip().labels(items),result.receipt());
     }
     public LinehaulPlanning.Result command(OperationalStaffAdmission.Context c,UUID site,UUID key,String operation,LinehaulPlanning.Command command){
-        return within(c,site,(a,v)->{var result=trips.command(a,site,key,operation,command,route->currentCoverage(v,route),this::recorded);ops.meaningfulAction(c);return result;});
+        return within(c,site,(a,v)->{var result=trips.command(a,site,key,operation,command,route->{
+            var producer=manifestWorkflow();if(producer==null)return currentCoverage(v,route);
+            var bindings=command.manifestId()!=null?producer.bindings(c,v,site,command.manifestId())
+                :trips.detail(a,site,command.tripId()).items().stream().map(i->new StationParcelReads.Binding(i.parcelId(),i.shipmentId())).toList();
+            return producer.currentLegCoverage(c,v,site,route,bindings);
+        },this::recorded);ops.meaningfulAction(c);return result;});
     }
     public LinehaulPlanning.Result recover(OperationalStaffAdmission.Context c,UUID site,UUID key){return within(c,site,(a,v)->trips.recover(a,site,key,this::recorded));}
     private LinehaulPlanning.CourierAccess access(CourierAdmission.Context c){return new LinehaulPlanning.CourierAccess(){

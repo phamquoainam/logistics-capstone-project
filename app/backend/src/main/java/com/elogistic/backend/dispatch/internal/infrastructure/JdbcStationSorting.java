@@ -101,6 +101,16 @@ public final class JdbcStationSorting implements StationSorting {
         if(history.nextBeforeVersion()!=null&&(history.items().isEmpty()||!history.nextBeforeVersion().equals(previous)))throw fail(SORTING_UNAVAILABLE);
         return history;
     }
+    @Override public LegState currentLeg(Access access,UUID site,UUID parcel){
+        if(!id(parcel))throw fail(VALIDATION_FAILED);
+        LegState state=decode(read(access,site,"CURRENT_LEG",new ParcelInput(parcel)),LegState.class);
+        if(state==null||state.expectedDecisionVersion()<0||state.expectedDecisionVersion()>9007199254740990L
+            ||state.allocated()&&state.decision()==null)throw fail(SORTING_UNAVAILABLE);
+        if(state.decision()!=null){decision(state.decision(),site,parcel);
+            if(state.decision().version()!=state.expectedDecisionVersion())throw fail(SORTING_UNAVAILABLE);
+            access.requireHeld(parcel,state.decision().shipmentId());}
+        return state;
+    }
     private static RouteReference reference(StationNetworkRoutes.Route route) {
         return new RouteReference(route.destinationSiteId(),route.linkId(),route.linkVersion(),route.originSiteVersion(),route.destinationSiteVersion());
     }
