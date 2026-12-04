@@ -917,6 +917,11 @@ REQUIRED[BASE + 'workflow.internal.web.FinanceChargesHttpTests'] = [
     'minimalNoStoreResponseUsesOnlyValidatedOwnerQuery',
 ]
 REQUIRED[BASE + 'orders.internal.infrastructure.StationParcelReadsTests'] = [
+    'originTransferDetailLabelsDoNotClaimCurrentHoldOrOwnOperationReceipt',
+    'originTransferDetailRequiresCurrentExactOriginCommittedSetAndPhysicalProof',
+    'recordedLabelsPreserveOriginalReceiptIdentityWithoutCurrentCustodyClaim',
+    'recordedLabelsRequirePhysicalCurrentOwnReceiptProofBeforeAndAfterRead',
+    'recordedLabelsRejectMalformedPartialForeignAndUnconfirmedBindings',
     'immutableLabelsExcludeHistoricalStateAndDoNotTreatS1AsCurrentCustody',
     'labelReaderPreservesPhysicalCurrentHeldBoundedAndWholeReadDenial',
     'exactPersonalAndBusinessBindingsReturnSixFieldsInInputOrderWithoutWrites',

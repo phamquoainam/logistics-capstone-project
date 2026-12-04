@@ -4338,3 +4338,33 @@ and1624class bytes despite one checkout-only CRLF difference; no migration edit/
 repair/rerun. .a scoped DoD met; README closure sync pending; parent .b/08/09,
 DEV-01.b/Mobile and shared M3/M4 integration remain. Existing PR106 evidence is
 the single detailed record; no Group/Milestone/Production completion inferred.
+
+
+04/12 Nam CUS-05.d recorded-receipt owning contribution, Hoàng PR106/7388455742:
+`StationParcelReads.recordedLabels(RecordedAccess,List<Binding>)` separates genuine
+OWN original-key receipt bindings from current-holder Access. Existing get,
+labels, resolve and all original thirteen parcel/routing cases remain unchanged.
+Three mandatory additional cases RED→GREEN prove exact immutable three-field
+receipt identity even when historical S1 source is absent; actual physical
+READ_COMMITTED/current/recorded proof before/after, revoked/changed proof and
+whole-read malformed/foreign/partial/unconfirmed denial.16parcel/routing and
+24architecture cases PASS;3exact/negative report guards PASS. Source inventories
+are H2 957+17/PG1606+5 on developd80, not full CI results. No new runtime caller,
+endpoint, bean, DB privilege/migration/issuer or business mutation. Genuine issued
+Dispatch original actor/key/receipt/Seal/action/site proof is still mandatory
+before .b consumer wiring; fixture callbacks do not qualify. Full M3/M4 and
+CUS-05.d DoD remain incomplete. Publication SYNC_PENDING on the owning branch.
+
+
+04/12 CUS-05.d second distinct Hoàng history requirement: separately typed
+OriginTransferAccess/originTransferLabels for current native OPS/SITE_READ/
+TRANSFER_READ at exact origin plus genuine committed movement/Trip/Seal/exact-set
+proof. Three immutable label fields only; no current holding, Inventory, other
+actor original-key receipt, destination/Driver authority, PII/PDF/new privilege.
+Existing held and OWN RecordedAccess retain their distinct purposes. Producer
+must supply the corresponding live issued origin-detail proof; currently OWN-
+operation View.requireRecorded cannot silently be reused for this purpose.
+Two new component cases plus all prior cases:18parcel/routing+24architecture PASS;
+3exact/negative report guards PASS, inventories H2 959+17/PG1608+5 on developd80.
+No active caller/bean/HTTP/DB migration or physical side effect. Full CUS-05.d/M3
+still needs actual producer/native integration, CI/normal merge/postmerge.
