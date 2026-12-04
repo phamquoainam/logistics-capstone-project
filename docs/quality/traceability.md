@@ -4325,3 +4325,16 @@ integration retains original get/resolve/Driver authorization and adds both owne
 cases; combined source expectations are H2954+17/PG1603+5, not CI results.
 Current compatible-head required CI, legal merge/postmerge and consumer Mobile/
 same-target M3/M4 acceptance remain; .b/08/09 physical authority is separate.
+
+04/12 OPS-07.a normal merge PR106→developd80c435, tested4f6e6d6 CI5/5;
+qualified PG artifact15798720825 SHA2566c6a51ea2b98d7d37de0e95697c99855e7de33b418b02d4b6e005d5bfbec7a71,
+1603PASS/5allowed skips/0problems. Genuine12 premerge groups plus8 actual-develop
+postmerge browser/native API groups PASS on original5743;0postmerge business
+writes, same exact two-Parcel Trip/version2/receipt/audit. Both13-scope finite
+windows cleaned, same2Couriers disabled,0effective scopes/raw/current sessions/
+refresh.152old business tables unchanged+2append-only,58history/eight volumes kept.
+Postmerge preserves verified payload/frozenV61 bytes at identical main Git tree
+and1624class bytes despite one checkout-only CRLF difference; no migration edit/
+repair/rerun. .a scoped DoD met; README closure sync pending; parent .b/08/09,
+DEV-01.b/Mobile and shared M3/M4 integration remain. Existing PR106 evidence is
+the single detailed record; no Group/Milestone/Production completion inferred.
