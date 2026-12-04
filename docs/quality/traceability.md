@@ -4194,6 +4194,19 @@ or original-cohort replay. Expected H2938+17/PG1586+5 are source expectations on
 Original Personal/Business native HTTP/UI/PG, required full CI/legal merge/postmerge
 and final README synchronization still remain; no task/M2 DONE.
 
+OPS-07.a / FR transfer planning / accepted M3-OPS07A-LOCAL-20261203 →
+`LinehaulPlanning`, `JdbcLinehaulPlanning`, `LinehaulPlanningWorkflow`,
+`LinehaulPlanningHttp`, forward V61 and `/ops/transfers`. Source uses genuine M2
+Seal/current custody, versioned assignment, minimal native assigned-Driver reads,
+existing command receipt/audit, default-off LOCAL/TEST activation. V60→V61
+schema/ACL/role preservation PASS; genuine Booking/Intake/Sort/Seal continuation
+PASS for create/replay/concurrent same key, duplicate allocation denial, reassignment,
+old-Driver denial, audit rollback and real finite Driver expiry at commit with
+unchanged cargo/price/Tracking/UNPAID snapshots. HTTP/config10 + architecture24
+and frontend Trip/parser5 PASS are scoped checks; required CI/runtime/Mobile,
+Orders native Courier label-boundary coordination, merge and postmerge remain.
+PR106 contains the source-bound evidence and remaining acceptance; no M3 DONE.
+
 03/12 Nam CUS-05.d/f preparation on actual develop3968431: TEST-V3-BC-143,
 TEST-V3-BC-027 and REQ-005-03/05 preparation use strict proposed NER-V1 decoder
 and preserved live PilotHandling boundaries, 20 explicit fixture cases PASS.
@@ -4207,6 +4220,22 @@ genuine Transfer/Receiving/Delivery producers, independent safe public reference
 notification persistence/ACL, CI/legal merge and integrated runtime remain pending.
 CUS-05.a–c/M2 accepted history is preserved; no new permission or DB mutation.
 
+04/12 OPS-07.a checkpoint4e666bd required CI5/5 SUCCESS. Independently verified
+PostgreSQL artifact15761709560 SHA256
+`4a3a018cf2ae268a8322786640cc473544943e824555646d1900aad4485720a1`:
+1606discovered/1601executed/1601PASS/5allowed skips/0problems.
+Normal merge02957a8 integrates actual developc360da8 (Nam PR105) without changing
+Orders query/DTO/ACL or activating the proposed NER consumer. Combined frontend
+typecheck/lint,25 Trip/live-tracking/proposed-contract parser cases and36 structural
+wire checks PASS; combined-head required CI remains separate. V61 is applied/frozen
+on original5743; source4e666bd healthy images and seven unauthenticated HTTP401
+probes preserve205 old-table fingerprints/eight volumes. Positive authorized
+browser/native API acceptance remains blocked by the exact pending two-Courier/
+finite actor-grant disposition after automatic approval review rejected setup
+before execution; no actor setup ran. Native Courier label component verification
+is now complete under the owning compatibility contract, not Mobile/runtime ACK.
+Keep [PR106](https://github.com/phamquoainam/logistics-capstone-project/pull/106)
+draft; no producer-ready, full OPS-07/M3/M4 or Production claim.
 
 04/12 Nam CUS-05.d owning support for Hoàng PR101/7387165410: additive
 `StationParcelReads.labels` separates immutable booked identity from historical
@@ -4218,3 +4247,25 @@ source/component preparation only. No future Driver/current-holder authority,
 post-transfer lifecycle, runtime wiring or M3/M4 acceptance is implied; genuine
 native physical producer/issued-view integration remains required. Existing
 barcode, scopes, permissions, SQL ACL and persisted business data are unchanged.
+
+04/12 Hoang OPS-07.a genuine acceptance on exact source36f9b98: Owner explicitly
+approved two synthetic application Couriers and the exact13 finite45-minute scopes
+on original5743. Real SYSTEM IAM/SMTP/native activation and12 distinct genuine
+browser/native API groups PASS: sealed two-Parcel source, create, response loss
+after real commit/original-key browser recovery, replay/binding/duplicate denial,
+current assignment reads/foreign and old-Driver denial, actual reassign/reload,
+scope/namespace/stale-version negatives, filters, mobile390 and revoked UI clearing.
+SELECT-only read-back verifies one Trip/two revisions/two assignments/one allocation,
+two complete receipt/audit pairs and exact original two Parcels. All13 scopes
+REVOKED, both Couriers DISABLED, original Ops ACTIVE,0 raw/current sessions and0
+current refresh.152 old business tables unchanged and2 shared receipt/audit tables
+append-only; old function authority/roles/membership/history preserved,58scripts/
+last61. Exact36f9b98 CI5/5 SUCCESS; verified PG artifact15768531405 SHA256
+`1becaad09b09e8e1a3a5802c3f65e0250ecfb9785383d00afd18d375185be7da`:
+1601PASS/5allowed skips/0problems. Source-bound evidence/sanitized checkpoint at
+[PR106 runtime record](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7388020025).
+Owner actor approval blocker is resolved. Additive Nam PR109/developeb035f4 labels
+integration retains original get/resolve/Driver authorization and adds both owner
+cases; combined source expectations are H2954+17/PG1603+5, not CI results.
+Current compatible-head required CI, legal merge/postmerge and consumer Mobile/
+same-target M3/M4 acceptance remain; .b/08/09 physical authority is separate.

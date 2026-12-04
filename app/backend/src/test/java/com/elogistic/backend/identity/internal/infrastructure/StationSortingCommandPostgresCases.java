@@ -188,6 +188,7 @@ final class StationSortingCommandPostgresCases {
                 assertTrue(admission.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.confirm(c,site,lateKey,original)).receipt().replayed());
             }
             new StationManifestCommandPostgresCases().exercise(fixture,source,password,site,invited.targetId(),username,request,administration,workforce,assignments,draftCoverageEnds,sealCoverageEnds);
+            new LinehaulPlanningCommandPostgresCases().exercise(fixture,source,password,site,invited.targetId(),username,request,administration,workforce,assignments);
         }
     }
     static JdbcOperationalStaffAdmission admission(DataSource source,IdentitySessionCommands.AccessGrant access){

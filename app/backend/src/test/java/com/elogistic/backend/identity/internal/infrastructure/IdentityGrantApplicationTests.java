@@ -47,7 +47,7 @@ class IdentityGrantApplicationTests {
         // exercise the normal per-version transactions. Keep validation and all 56 scripts.
         var schema = org.flywaydb.core.Flyway.configure()
             .configuration(db.flyway("latest", SCOPE).getConfiguration()).group(true).load();
-        assertEquals(57, schema.migrate().migrationsExecuted);
+        assertEquals(58, schema.migrate().migrationsExecuted);
         account(A, "ACTIVE", List.of(ADMIN)); account(B, "ACTIVE", List.of(ADMIN)); account(T, "ACTIVE", List.of(GX));
         session(S, A); session(AS, B); session(TS, T);
         execute("INSERT INTO identity.refresh_token(id,session_id,token_hash,issued_at,expires_at) VALUES ('" + id(20) + "','" + TS + "',decode(repeat('01',32),'hex'),TIMESTAMPTZ '2026-10-21 00:00:00Z',TIMESTAMPTZ '2026-10-21 08:00:00Z')");
@@ -60,6 +60,7 @@ class IdentityGrantApplicationTests {
         service = useCase(authority);
     }
     @AfterAll static void verifyPolicy() throws Exception { PostgresTestcontainersSupport.verifyRuntime(POSTGRES); }
+    @Test void linehaulV60UpgradePreservesAllOldAclAndExactlyThreeRuntimeExecutes()throws Exception{new LinehaulPlanningSchemaPostgresCases(POSTGRES).upgrade();}
     @Test void stationManifestV59UpgradePreservesAllOldAclAndNarrowExecute()throws Exception{new StationManifestSchemaPostgresCases(POSTGRES).v59UpgradePreservesAllOldAclHistoryAndNarrowRuntimeExecute();}
     @Test void stationSortingV58UpgradePreservesAllOldAclAndNarrowExecute()throws Exception{new StationSortingSchemaPostgresCases(POSTGRES).v58UpgradePreservesAllOldAclHistoryAndNarrowRuntimeExecute();}
     @Test void stationInventoryExplicitFiniteScopePhysicalLifetimeAndRevoke()throws Exception{new StationInventoryScopePostgresCases(POSTGRES).explicitFiniteStationPermissionsPhysicalLifetimeAndRevoke();}

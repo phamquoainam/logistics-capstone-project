@@ -1,3 +1,5 @@
+import { parseTrip, parseTripPage, parseTripEligible, parseTripDrivers, parseTripResult } from './linehaul-planning';
+import type { TripCommand, TripOperation, TripFilters } from './linehaul-planning';
 import { createStaffClient } from './staff-client';
 import { customerClient, CustomerApiError } from './client';
 import type { StationScan, CarrierStationView } from './client';
@@ -45,6 +47,37 @@ const station: StationOperationsClient = {
 };
 session.subscribe(() => { if (session.getSnapshot().status !== 'authenticated') sites.clear(); });
 export const operationsClient = {
+  listTransfers: (code: string, filters: TripFilters = {}, after?: string, limit = 25) => {
+    const site = sites.get(code);if (!site || after !== undefined && !uuid(after) || filters.driverId !== undefined && !uuid(filters.driverId) || filters.code !== undefined && (!filters.code.trim() || filters.code.trim() !== filters.code || filters.code.length > 80) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const query = new URLSearchParams({ limit: String(limit) });if (after) query.set('after', after);if (filters.code) query.set('code', filters.code);if (filters.driverId) query.set('driverId', filters.driverId);
+    return session.operationsRequest(path(code, '/transfers?' + query), value => parseTripPage(value, site, filters, limit, after));
+  },
+  readTransfer: (code: string, id: string) => {
+    const site = sites.get(code);if (!site || !uuid(id)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.operationsRequest(path(code, '/transfers/' + id), value => parseTrip(value, site, id));
+  },
+  transferEligible: (code: string, after?: string, limit = 25) => {
+    const site = sites.get(code);if (!site || after !== undefined && !uuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const query = new URLSearchParams({ limit: String(limit) });if (after) query.set('after', after);
+    return session.operationsRequest(path(code, '/transfers/eligible-manifests?' + query), value => parseTripEligible(value, site, limit, after));
+  },
+  transferDrivers: (code: string, manifest: string, after?: string, limit = 25) => {
+    if (!sites.has(code) || !uuid(manifest) || after !== undefined && !uuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const query = new URLSearchParams({ manifestId: manifest, limit: String(limit) });if (after) query.set('after', after);
+    return session.operationsRequest(path(code, '/transfers/drivers?' + query), value => parseTripDrivers(value, limit, after));
+  },
+  writeTransfer: (code: string, operation: TripOperation, command: TripCommand, key: string) => {
+    const site = sites.get(code);
+    if (!site || !uuid(key) || !uuid(command.driverId) || !Number.isSafeInteger(command.expectedVersion) || command.expectedVersion < 0 || command.expectedVersion >= Number.MAX_SAFE_INTEGER || !['CREATE', 'REASSIGN'].includes(operation) || (operation === 'CREATE' ? command.tripId !== null || command.expectedVersion !== 0 || !uuid(command.manifestId) || !uuid(command.sealId) || !Number.isSafeInteger(command.manifestVersion) || command.manifestVersion < 1 : !uuid(command.tripId) || command.expectedVersion < 1 || command.manifestId !== null || command.sealId !== null || command.manifestVersion !== 0)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const suffix = operation === 'CREATE' ? '/transfers' : '/transfers/' + command.tripId + '/assignment';
+    const body = operation === 'CREATE' ? { manifestId: command.manifestId, manifestVersion: command.manifestVersion, sealId: command.sealId, driverId: command.driverId } : { driverId: command.driverId };
+    return session.operationsRequest(path(code, suffix), value => parseTripResult(value, site, key, operation, command), 'POST', body, key, command.expectedVersion);
+  },
+  transferCommand: (code: string, key: string, operation: TripOperation, command: TripCommand) => {
+    const site = sites.get(code);if (!site || !uuid(key)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.operationsRequest(path(code, '/transfer-commands/' + key), value => parseTripResult(value, site, key, operation, command));
+  },
+
   listManifests: (code: string, filters: ManifestFilters = {}, after?: string, limit = 25) => {
     const site = sites.get(code);
     if (!site || after !== undefined && !uuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50 || filters.code !== undefined && !/^AP-M-[0-9a-f]{32}$/.test(filters.code) || filters.state !== undefined && !['DRAFT', 'SEALED'].includes(filters.state) || filters.linkId !== undefined && !uuid(filters.linkId) || filters.destinationSiteId !== undefined && !uuid(filters.destinationSiteId)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
