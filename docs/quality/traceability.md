@@ -4715,3 +4715,14 @@ Two existing native PG cases include fresh/upgrade V65 plus actual same-view
 booked-service assertions, still running at this source checkpoint. Old exact
 PR11305ae32 PG1663+5 and PR1157851 PG1688+5 qualify only those historical heads,
 not this integrated revision. Full M3/M4/native acceptance remains incomplete.
+
+
+OPS08 physical Hub-link increment (V67, current feature/ops-08/PR116): original
+whole-service dataset/area/drop-off binding remains mandatory; a current registered
+receiving Hub may have a different physical origin area. One table-owner private
+INVOKER guard, denied Runtime/PUBLIC EXECUTE, atomically rebinds the existing
+trigger; old writer-owned function/OID/owner/ACL, schema privileges, roles/member
+and all physical/financial/history facts retained. No CREATE grant or ownership
+transfer. Exact final schemaPG1PASS and actual post-Receiving registry/replay/
+wrong-original-binding/receipt-audit rollbackPG1PASS, source unchanged/0skip;
+7source/count guardsPASS. [Evidence, prepared f8 payload and remaining current-leg/Full DoD](../../contracts/linehaul-transfer/README.md#ops08-physical-next-leg-remediation-in-progress).

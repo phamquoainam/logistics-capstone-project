@@ -66,6 +66,16 @@ final class LinehaulReceivingCommandPostgresCases {
     private static String holders(AdminOnboardingPostgresFixture fixture)throws Exception{
         return scalar(fixture,"SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY t.parcel_id)::text) FROM dispatch.pilot_custody t");
     }
+    /** Read-only observer under the existing NOLOGIN owner of Network evidence;
+     * the application Runtime and schema owner receive no table privileges. */
+    private static String networkEvidence(AdminOnboardingPostgresFixture fixture)throws Exception{
+        try(var c=fixture.database().migrationConnection();var s=c.createStatement()){
+            s.execute("SET ROLE dispatch_network_writer");
+            try(var r=s.executeQuery("SELECT md5(jsonb_build_object('receipts',(SELECT jsonb_agg(to_jsonb(t) ORDER BY t.actor_id,t.operation_key) FROM dispatch.network_command_receipt t),'audit',(SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) FROM dispatch.network_command_audit t))::text)")){
+                assertTrue(r.next());return r.getString(1);
+            }
+        }
+    }
     // Test-owner read-only SQL guard probe. These copied identifiers are metadata,
     // never an escaped admission or authority for an application command.
     private record NetworkFacts(UUID actor,UUID session,long auth,UUID realm,String environment){}
@@ -92,6 +102,10 @@ final class LinehaulReceivingCommandPostgresCases {
     }
     void exercise(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID origin,UUID destination,
                   AdminCommandAdmission network,CarrierNetworkCommands registry,UUID networkRequest,boolean negatives)throws Exception{
+        exercise(fixture,source,password,origin,destination,network,registry,networkRequest,negatives,false);
+    }
+    void exercise(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID origin,UUID destination,
+                  AdminCommandAdmission network,CarrierNetworkCommands registry,UUID networkRequest,boolean negatives,boolean nextLeg)throws Exception{
         UUID trip,driver,staff;long initialVersion;
         try(var c=fixture.database().migrationConnection();var s=c.createStatement()){
             s.execute("SET ROLE "+fixture.database().owner());
@@ -290,7 +304,39 @@ final class LinehaulReceivingCommandPostgresCases {
                 assertEquals("RECEIVED",scalar(fixture,"SELECT dispatch.linehaul_trip_json('"+trip+"'::uuid,"+completed.workspace().trip().version()+")->>'state'"));
                 assertEquals("HANDOVER_CONFIRMED",scalar(fixture,"SELECT dispatch.linehaul_trip_json('"+trip+"'::uuid,"+initialVersion+")->>'state'"));
                 assertEquals(original,immutable(fixture));
+                if(nextLeg)physicalNextLegRegistry(fixture,destination,network,registry,networkRequest);
             }
         }
+    }
+    /** Registry commands only, after actual component Receiving; no fabricated
+     * customer coverage, handling version, custody or another physical event. */
+    private static void physicalNextLegRegistry(AdminOnboardingPostgresFixture fixture,UUID hub,
+        AdminCommandAdmission network,CarrierNetworkCommands registry,UUID request)throws Exception{
+        var realm=network.executeNetwork(request,c->{c.requireCurrent();return c.realmId();});
+        LinehaulReceivingSchemaPostgresCases.installNextLeg67(fixture.database(),realm);
+        var before=immutable(fixture);var held=holders(fixture);Instant starts=Instant.now().plusSeconds(2);
+        var config=new CarrierNetworkCommands.SiteConfiguration("Destination Station","Synthetic destination","SIM-A2",
+            new java.math.BigDecimal("10.8"),new java.math.BigDecimal("106.7"),"Asia/Ho_Chi_Minh",Map.of(),
+            List.of("SITE_READ","LINEHAUL_RECEIVING"),"ACTIVE",starts,null);
+        var site=network.executeNetwork(request,c->registry.createSite(c,UUID.randomUUID(),
+            new CarrierNetworkCommands.SiteInput("DEST-STATION-A2","STATION",config),"Owned physical final-Station prerequisite"));
+        UUID key=UUID.randomUUID();var input=new CarrierNetworkCommands.LinkInput(hub,site.targetId(),
+            "ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",starts.plusSeconds(1),null);
+        var link=network.executeNetwork(request,c->registry.createLink(c,key,input,"Owned physical Hub to final-Station leg"));
+        assertEquals(1,link.committedVersion());assertFalse(link.replayed());
+        assertTrue(network.executeNetwork(request,c->registry.createLink(c,key,input,"Owned physical Hub to final-Station leg")).replayed());
+        String links=scalar(fixture,"SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY t.id)::text) FROM dispatch.carrier_site_link t");
+        String receipts=networkEvidence(fixture);Instant invalidStarts=Instant.now().plusSeconds(30);
+        for(var invalid:List.of(
+            new CarrierNetworkCommands.LinkInput(hub,site.targetId(),"ROAD_STANDARD","WRONG-DATASET","SIM-A1","SIM-DROP-A1",invalidStarts,null),
+            new CarrierNetworkCommands.LinkInput(hub,site.targetId(),"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A2","SIM-DROP-A1",invalidStarts,null),
+            new CarrierNetworkCommands.LinkInput(hub,site.targetId(),"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","WRONG-DROP",invalidStarts,null)))
+            assertEquals(CarrierNetworkCommands.Code.VALIDATION_FAILED,assertThrows(CarrierNetworkCommands.Failure.class,
+                ()->network.executeNetwork(request,c->registry.createLink(c,UUID.randomUUID(),invalid,"Owned invalid original service binding"))).code());
+        assertEquals(CarrierNetworkCommands.Code.IDEMPOTENCY_CONFLICT,assertThrows(CarrierNetworkCommands.Failure.class,
+            ()->network.executeNetwork(request,c->registry.createLink(c,key,input,"Changed original reason"))).code());
+        assertEquals(links,scalar(fixture,"SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY t.id)::text) FROM dispatch.carrier_site_link t"));
+        assertEquals(receipts,networkEvidence(fixture));
+        assertEquals(before,immutable(fixture));assertEquals(held,holders(fixture));
     }
 }

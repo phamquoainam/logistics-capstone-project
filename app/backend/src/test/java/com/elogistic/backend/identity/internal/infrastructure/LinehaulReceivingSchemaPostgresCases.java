@@ -50,6 +50,31 @@ final class LinehaulReceivingSchemaPostgresCases {
                 result.put(table,value(c,"SELECT coalesce(md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text),'EMPTY') FROM dispatch."+table+" t"));
         }return result;
     }
+    static void installNextLeg67(PostgresTestcontainersSupport.Database db,UUID realm)throws Exception{
+        var before=physicalFacts(db);var complete=receivingFacts(db);
+        var history=Arrays.stream(db.flyway("66",realm).info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
+        Map<String,String> oldFunctions;String roles,members,schemaAcl;
+        try(var c=db.runtimeConnection()){
+            oldFunctions=functions(c);roles=value(c,"SELECT md5(jsonb_agg(to_jsonb(r) ORDER BY r.oid)::text) FROM pg_roles r");
+            members=value(c,"SELECT coalesce(md5(jsonb_agg(to_jsonb(r) ORDER BY to_jsonb(r)::text)::text),'EMPTY') FROM pg_auth_members r");
+            schemaAcl=value(c,"SELECT coalesce(nspacl::text,'') FROM pg_namespace WHERE nspname='dispatch'");
+            assertEquals("false",value(c,"SELECT has_schema_privilege('dispatch_network_writer','dispatch','CREATE')::text"));
+        }
+        assertEquals(1,db.flyway("67",realm).migrate().migrationsExecuted);db.flyway("67",realm).validate();assertEquals(0,db.flyway("67",realm).migrate().migrationsExecuted);
+        assertEquals(before,physicalFacts(db));assertEquals(complete,receivingFacts(db));assertEquals(200,ownedTables(db));
+        assertEquals(history,Arrays.stream(db.flyway("67",realm).info().applied()).limit(history.size()).map(m->m.getVersion()+":"+m.getChecksum()).toList());
+        try(var c=db.runtimeConnection()){
+            var after=functions(c);for(var e:oldFunctions.entrySet())assertEquals(e.getValue(),after.remove(e.getKey()),e.getKey());assertEquals(1,after.size());
+            try(var q=c.prepareStatement("SELECT p.oid::text,p.proowner=n.nspowner,NOT p.prosecdef,p.proconfig=ARRAY['search_path=pg_catalog'],has_function_privilege(current_user,p.oid,'EXECUTE'),NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner)))a WHERE a.grantee=0 AND a.privilege_type='EXECUTE') FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE p.oid='dispatch.guard_physical_carrier_site_link()'::regprocedure");var r=q.executeQuery()){
+                assertTrue(r.next());assertTrue(after.containsKey(r.getString(1)));for(int n:List.of(2,3,4,6))assertTrue(r.getBoolean(n));assertFalse(r.getBoolean(5));
+            }
+            assertEquals("true",value(c,"SELECT (tgfoid='dispatch.guard_physical_carrier_site_link()'::regprocedure AND tgenabled='O' AND NOT tgdeferrable AND NOT tgisinternal AND tgtype=31)::text FROM pg_trigger WHERE tgrelid='dispatch.carrier_site_link'::regclass AND tgname='carrier_site_link'"));
+            assertEquals(roles,value(c,"SELECT md5(jsonb_agg(to_jsonb(r) ORDER BY r.oid)::text) FROM pg_roles r"));
+            assertEquals(members,value(c,"SELECT coalesce(md5(jsonb_agg(to_jsonb(r) ORDER BY to_jsonb(r)::text)::text),'EMPTY') FROM pg_auth_members r"));
+            assertEquals(schemaAcl,value(c,"SELECT coalesce(nspacl::text,'') FROM pg_namespace WHERE nspname='dispatch'"));
+            assertEquals("false",value(c,"SELECT has_schema_privilege('dispatch_network_writer','dispatch','CREATE')::text"));
+        }
+    }
     /** Real V64 handover cohort, not empty tables or SQL-created physical facts. */
     static void installAfterPhysicalHandover(PostgresTestcontainersSupport.Database db,UUID realm,javax.sql.DataSource source)throws Exception{
         var tx=new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(source));
@@ -121,6 +146,7 @@ final class LinehaulReceivingSchemaPostgresCases {
         var fresh=PostgresTestcontainersSupport.database(postgres);assertEquals(62,candidate(fresh).migrate().migrationsExecuted);assertEquals(200,ownedTables(fresh));
         candidate(fresh).validate();
         installOriginRead66(db,UUID.fromString("10000000-0000-4000-8000-000000000001"));
+        installNextLeg67(db,UUID.fromString("10000000-0000-4000-8000-000000000001"));
         var fresh66=PostgresTestcontainersSupport.database(postgres);assertEquals(63,fresh66.flyway("66").migrate().migrationsExecuted);assertEquals(200,ownedTables(fresh66));
         fresh66.flyway("66").validate();assertEquals(0,fresh66.flyway("66").migrate().migrationsExecuted);
     }

@@ -1207,3 +1207,86 @@ fetched and reviewed the contribution; bounded source consumption and own
 Network/Sorting/Manifest validation correction follow this read increment.
 The earlier lack of an owning whole-booked-service port is superseded; actual
 registry/next-leg validation and same-target physical acceptance are still gaps.
+
+
+### OPS08 physical next-leg remediation in progress
+
+Actual develop9fc is normal-merged into OPS08; Nam30db091 is consumed with -x
+at f8f68e9. The four contribution Java/test blobs exactly match Nam's source;
+23Coverage/architecture checks PASS/source unchanged/0skip
+(`transfer-focused-80bba20b25a6435d9eecfc1edf72d011`). Existing Receiving/v2/read
+source remains published and default-off. Portable47353125054 runs exactf8;
+old d8Backend47349017093 is preserved, not canceled/restarted by observation.
+
+An unchanged native-PG historical physical cohort reaches RECEIVED and creates
+an actual destination Station through the existing authorized Network writer;
+its next createLink from the Hub to that same-area Station fails in the existing
+registry path (`transfer-focused-2766e6664a1840fa9f1e28f097e70aff`,1ERROR,
+source unchanged,0skip; frame physicalNextLegRegistry/createLink). Source binds
+`carrier_site_link.area_code/drop_off_code` to the original customer service,
+while guard_carrier_site_link also requires the current Hub area to equal that
+original area. The different physical origin is therefore still rejected.
+
+The V67 registry increment adds one private INVOKER guard and atomically rebinds
+the existing carrier_site_link trigger, retaining its events/enabled mode and
+the old writer-owned function/OID/owner/ACL unchanged:
+an explicitly registered HUB with LINEHAUL_RECEIVING can be a physical origin
+while retaining the genuine original dataset/service/area/drop-off binding.
+The same-transaction existing Network receipt/current native writer remains
+required. No new Runtime EXECUTE/relation/column/privilege/role/member/purpose/HTTP or
+named-target activation; the new guard denies Runtime/PUBLIC EXECUTE. Current test also compares
+all old function OID/owner/ACL, schema ACL, no writer CREATE privilege, role/
+membership, complete physical/Receiving hashes and checksum history. Initial owner-replacement attempts fail closed on existing ownership/schema
+CREATE checks; both failed evidence sets are retained. No temporary CREATE
+grant, membership or function ownership transfer was added. The table-owner
+private-guard/rebinding implementation now has1schemaPGPASS/source unchanged/
+0skip (`transfer-focused-19b4734a950442eda3871d0a34ac781f`), including fresh64
+scripts, forward67, full old function/role/schema ACL preservation and denied
+writer CREATE. Final exact-resource schema verification also1PASS/source unchanged/0skip
+(`transfer-focused-20dda7ee24b7444ab77e5c926703a7dc`). The physical cohort/
+create/replay/original-service negatives now1PGPASS/source unchanged/0skip
+(`transfer-focused-01df02bb6a5d4d4eb9251b970e7e1206`), including wrong dataset/
+origin-area/drop-off denial, changed-key-body conflict and unchanged Network
+receipt/audit/link and original physical/financial hashes. Existing current
+physical/commit-bound Network authority case PASS in preserved two-case attempt
+`transfer-focused-65bfe7e928a946919003090bf306208d`; that attempt retained a
+test-observer error after create/replay, corrected only by reading Network
+evidence under its existing NOLOGIN table owner, with no application grants.
+Seven source/count guards PASS;64latest scripts,541IdentityGrant cases unchanged.
+Registry component verification does not establish full next-leg/Full DoD.
+
+Remaining current-leg implementation must independently prove actual current
+Site custody, active physical link/Site versions and original Orders-derived
+whole booked-service publication window. Initial handlingVersion remains
+initial handling metadata, not a replacement for current custody. Sorting's
+current projection is global per Parcel: a Hub read must expose a bounded
+concurrency baseline without disclosing the previous site's actor/reason as a
+current decision. Preserve all old immutable decision versions and constraints;
+do not reset counters, fabricate a decision, remove old assertions or treat
+initial drop-off as the Hub. Manifest/Planning/Handover coverage callbacks need
+exact owning bindings for each selected Parcel, not a relabeled first-leg
+availability tuple. Existing V65 receipt-bound active-allocation retirement is
+reused; sealed manifest items/history are never deleted. Subsequent sorted/
+sealed/assigned/outbound/transport/received steps still require their genuine
+commands and same-target physical acceptance. No parent/milestone DONE.
+
+
+Exact f8 Portable47353125054 is now SUCCESS. Downloaded artifact15850183567
+SHA256 `74b50f8a0a0a88b39bda412b1036893cd7e4caca06e3f6d0b8a8715473f20dd4`
+verified: cold/restart63migrations/0failures, exact scriptsMatchSource, no automatic
+accounts, health and response headers PASS; genuine HTTPS foundation browser
+result PASS/no privileged provisioning. This is f8/V66 foundation evidence,
+not V67, actual Mobile physical lifecycle or whole-Milestone acceptance.
+
+
+Prepared5743 build (not activated): detached exact f8 source has a fresh Backend
+package and Customer Web bundle. Packaged63 migration resources all match that
+snapshot, including all58 prior5743 resources byte-for-byte; no overlay/repair/
+SQL source edit. Backend JAR SHA256
+`4eb01205614e5610171f624cd447f4fe2451461fd8df3b4148e86705b835ab49`,1782production
+classes. Two network-disabled image builds reuse verified old5743 images under
+new tags; Backend272f25196d51/Web1b17ea761509. Existing runtime pointer, actors,
+flags,58applied history/eight volumes and prior evidence remain unchanged.
+This prepared f8/V66 payload does not contain V67 and is not a runtime-ready or
+genuine physical/Mobile acceptance claim. Same-target migration/readiness and
+actual native workflow still remain, alongside Sorting/Manifest/Planning fixes.
