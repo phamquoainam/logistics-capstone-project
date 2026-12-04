@@ -112,6 +112,16 @@ for (const business of [false, true]) for (const width of [1280, 390]) test((bus
   await expect(summary).toContainText('2/2 kiện');
   await expect(summary.getByText('Tiếp nhận tại điểm · FINAL-STATION', { exact: true })).toHaveCount(2);
   await expect(summary).not.toContainText('DELIVERED');
+  if (business) {
+    await expect(page.getByRole('tabpanel')).not.toContainText('Chưa xác nhận In Transit hoặc Delivered.');
+    await page.getByRole('tab', { name: 'Tổng quan', exact: true }).click();
+    await expect(page.getByRole('tabpanel')).toContainText('lần tiếp nhận ban đầu');
+    await expect(page.getByRole('tabpanel')).not.toContainText('chưa xác nhận vận chuyển hoặc giao hàng');
+    await page.getByRole('tab', { name: 'Lấy hàng & Giao hàng', exact: true }).click();
+    await expect(page.getByRole('tabpanel')).not.toContainText('Chưa mở Pickup hoặc chặng vận chuyển tiếp theo');
+    await page.getByRole('tab', { name: 'Hành trình', exact: true }).click();
+    await expect(summary).toContainText('2/2 kiện');
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   api.state.status = 404; await timeline.getByRole('button', { name: 'Tải lại hành trình', exact: true }).click();
   await expect(summary).toHaveCount(0); await expect(timeline.getByRole('alert')).toContainText('quyền truy cập');
