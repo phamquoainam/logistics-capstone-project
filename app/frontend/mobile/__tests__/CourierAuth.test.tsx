@@ -64,6 +64,23 @@ function createMockApi(overrides: Partial<CourierNativeApiClient> = {}): Courier
         },
       ],
     })),
+    getCourierHandovers: jest.fn(async () => ({
+      items: [],
+      total: 0,
+      nextAfter: null,
+    })),
+    getCourierHandover: jest.fn(async () => {
+      throw new Error('not called');
+    }),
+    scanCourierHandover: jest.fn(async () => {
+      throw new Error('not called');
+    }),
+    confirmCourierHandover: jest.fn(async () => {
+      throw new Error('not called');
+    }),
+    getCourierLinehaulCommand: jest.fn(async () => {
+      throw new Error('not called');
+    }),
     ...overrides,
   };
 }
