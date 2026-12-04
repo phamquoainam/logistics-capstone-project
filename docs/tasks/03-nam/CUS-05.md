@@ -135,6 +135,16 @@ adds both cases without removing old assertions/skips. Genuine post-handover
 Driver/destination integration still requires the effective native physical
 contract/issued current-holder proof and same-target acceptance.
 
+**Recorded-receipt owning support (04/12):** Separate `RecordedAccess` and
+`recordedLabels` return the same three immutable label fields for exact own
+original actor/key/receipt/Seal bindings. Same physical READ_COMMITTED resource,
+current original OPS/action/site and exact recorded binding before/after read;
+no current-held reinterpretation or other-actor enumeration. No new caller,
+bean/HTTP/DB privilege or runtime activation. [Owning contract](../../../specs/009-tracking-event-core-public-lookup/design.md#recorded-receipt-labels--04122026).
+Three new cases RED→GREEN; sixteen parcel/routing and twenty-four architecture
+cases PASS, three exact/negative report guards PASS. Genuine live issued producer
+proof, required CI/integration and full CUS-05.d acceptance remain pending.
+
 **Existing source / remaining gap:** Có Booking/AT_STATION reads; Sorting/Transfer/Hub/POD/public/notification chỉ mở khi có genuine producer và contract tương ứng.
 
 

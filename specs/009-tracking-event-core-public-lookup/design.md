@@ -304,6 +304,35 @@ The source tests deliberately remove S1 events only in an isolated H2 fixture to
 prove labels/state separation; this is not genuine handover/custody acceptance.
 
 
+#### Recorded receipt labels — 04/12/2026
+
+[Hoàng's exact own-receipt request](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7388455742)
+is distinct from current custody: after genuine handover, the origin actor may
+need its immutable original-key receipt without claiming it still holds cargo.
+Add `StationParcelReads.recordedLabels(RecordedAccess, List<Binding>)`; retain
+the current-held `Access`/get/labels/resolve contracts unchanged. Return only the
+same `Label(parcelId, shipmentId, barcode)`, <=100 distinct exact confirmed
+bindings, original input order and whole-read denial.
+
+`RecordedAccess` must bind Workflow's live issued Dispatch recorded-receipt view:
+genuine current OPS/original action+site authorization, exact original actor/key/
+immutable receipt/Seal set, and per-binding proof before/after disclosure. Orders
+requires the actual joined READ_COMMITTED transaction, same physical resource,
+complete confirmed identity source and current proof before/after the read. No
+private Dispatch SQL, S1 state, current custody, PDF/contact/Org/price, arbitrary
+enumeration or another actor's receipt is returned or authorized. RecordedAccess
+cannot be used as current-held Access. No new issuer or DB privilege.
+
+This additive contribution creates no bean, endpoint or runtime wiring. Hoàng's
+effective physical producer must supply genuine issued original-key receipt
+proof before consumption; constructed/no-op fixture callbacks are not authority.
+Three cases first reproduce the missing reader RED, then verify immutable receipt
+identity without S1 events, current/physical/isolation/exact-receipt checks,
+malformed/foreign/partial/unconfirmed denial and three-field disclosure. Existing
+thirteen parcel/routing cases remain mandatory; all sixteen parcel/routing and
+twenty-four architecture cases PASS. Required CI/legal integration and genuine
+producer/receipt runtime remain separate, not full CUS-05.d/M3 acceptance.
+
 ## DES-AB-TRACKING-PRIVACY
 
 Trace REQ-AB-TRACKING-PRIVACY. Public limited lookup; private detail/timeline; BE/application: Shipment status != tracking event != delivery attempt != custody event != financial event; current owners get permitted detail, public code alone redacts identities/full contact/address/COD. Data DML giữ domain owner theo từng BC và cross-module contract, không duplicate master/projection authority. Contract result/errors/paging/version/key/permission reviewed before implement; wire/DB names not invented. Tests assert Direct code/UUID enumeration, token misuse, delayed/reordered duplicate events and revoked scope tests; trace sources; no event retroactively fakes POD; current guard và failure/replay/recovery, no mock-only success.

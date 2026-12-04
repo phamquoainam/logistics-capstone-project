@@ -4269,3 +4269,19 @@ integration retains original get/resolve/Driver authorization and adds both owne
 cases; combined source expectations are H2954+17/PG1603+5, not CI results.
 Current compatible-head required CI, legal merge/postmerge and consumer Mobile/
 same-target M3/M4 acceptance remain; .b/08/09 physical authority is separate.
+
+
+04/12 Nam CUS-05.d recorded-receipt owning contribution, Hoàng PR106/7388455742:
+`StationParcelReads.recordedLabels(RecordedAccess,List<Binding>)` separates genuine
+OWN original-key receipt bindings from current-holder Access. Existing get,
+labels, resolve and all original thirteen parcel/routing cases remain unchanged.
+Three mandatory additional cases RED→GREEN prove exact immutable three-field
+receipt identity even when historical S1 source is absent; actual physical
+READ_COMMITTED/current/recorded proof before/after, revoked/changed proof and
+whole-read malformed/foreign/partial/unconfirmed denial.16parcel/routing and
+24architecture cases PASS;3exact/negative report guards PASS. Source inventories
+are H2 957+17/PG1606+5 on developd80, not full CI results. No new runtime caller,
+endpoint, bean, DB privilege/migration/issuer or business mutation. Genuine issued
+Dispatch original actor/key/receipt/Seal/action/site proof is still mandatory
+before .b consumer wiring; fixture callbacks do not qualify. Full M3/M4 and
+CUS-05.d DoD remain incomplete. Publication SYNC_PENDING on the owning branch.
