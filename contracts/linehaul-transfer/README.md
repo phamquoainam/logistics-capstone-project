@@ -484,6 +484,38 @@ lookahead. An empty read keeps the existing cursor. Shipment/event queries remai
 indexed owning reads; do not build a process-local UUID cache or rescan the global
 feed per notification. No source ACK, recipient authority or worker is introduced.
 
+### OPS-07.b completed-origin detail — verified compatible fix
+
+Normal develop3f70669/PR108 now supplies Nam's separate `originTransferLabels`.
+Dispatch issues `View.requireCommittedOrigin` only inside a live exact-origin OPS
+DETAIL callback for a genuine committed movement/Trip/Seal/exact Parcel binding.
+It cannot be obtained from an ASSIGNED Trip, Courier context, COMMAND/own receipt,
+wrong Shipment binding or escaped callback. The existing four read prerequisites
+remain SITE_READ + STATION_INVENTORY_READ + STATION_MANIFEST_READ + TRANSFER_READ
+at that exact origin; no write permission or another actor's original-key receipt
+is disclosed. Current-held and OWN recorded-receipt proofs remain distinct.
+
+Fresh native PostgreSQL continuation PASS (1 executed/0 skips/source unchanged),
+private evidence `transfer-focused-eccdbb64526c4263879cb895d7453887`: own and
+separate activated read-only OPS get exactly the three immutable label fields
+after real two-sided component handover; missing read scopes/foreign binding/
+Courier proof/escaped lifetime/another actor's receipt are denied. Revocation
+invalidates the old native session; a fresh native session still denies the
+revoked exact-site read. Booking/price/UNPAID/Tracking/Seal history remains equal.
+Previous43 unit/Orders/architecture cases PASS; the original44-case attempt's
+failed fixture and subsequent failed attempts are retained, not called PASS.
+Native verifier/checklist/activation delivery inputs are component fixtures;
+original5743/Mobile runtime acceptance remains incomplete.
+
+The finite fixture helper now floors both intent/JDBC end times to PostgreSQL
+microseconds, retaining the original deadline or shortening by less than1us.
+Read-only fixed-time diagnostic confirms JDBC .123456500 -> .123457 while text
+parse -> .123456 on this PG/JDBC combination. This removes a concrete fixture
+precision mismatch without changing production policy, SQL guards or ACLs.
+All previous source ordering, receipt/race/rollback and UI evidence is retained
+within its scope. Combined inventory997+17H2/1651+5PG is not full CI PASS. No
+new authority, target activation, original actor/grant or physical fact is added.
+
 <a id="ops08-localtest5743-proposal"></a>
 ### OPS-08 — PROPOSED LOCAL/TEST5743 transport and receiving
 

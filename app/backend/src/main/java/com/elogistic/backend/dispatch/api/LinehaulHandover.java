@@ -48,6 +48,11 @@ public interface LinehaulHandover {
         void requireCurrent(Object physicalTransactionResource);
         void requireHeld(UUID parcelId, UUID shipmentId);
         void requireRecorded(UUID parcelId, UUID shipmentId);
+        /** Current exact-origin OPS detail of a genuine committed movement/set;
+         * never current holdings or another actor's original-key receipt. */
+        default void requireCommittedOrigin(UUID parcelId, UUID shipmentId) {
+            throw new LinehaulPlanning.Failure(LinehaulPlanning.Code.RESOURCE_NOT_FOUND);
+        }
     }
     Page list(OpsAccess access, UUID siteId, UUID after, int limit);
     <T> T detail(OpsAccess access, UUID siteId, UUID tripId, Function<View,T> work);

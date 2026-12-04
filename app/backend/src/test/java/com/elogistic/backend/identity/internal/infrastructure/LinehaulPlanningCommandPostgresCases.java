@@ -28,11 +28,13 @@ final class LinehaulPlanningCommandPostgresCases {
     }
     static WorkforceSiteAssignments.Grant grant(DataSource source,UUID request,UUID account,UUID site,String permission,Instant until,
         JdbcStaffAdministration administration,JdbcWorkforceCommands workforce,JdbcWorkforceSiteAssignments assignments){
-        Instant from=Instant.now().truncatedTo(ChronoUnit.MICROS);var queries=new JdbcWorkforceQueries(source,administration);
+        // PostgreSQL stores microseconds. The JSON intent and JDBC Timestamp
+        // must use identical precision, including Windows half-microsecond clocks.
+        Instant from=Instant.now().truncatedTo(ChronoUnit.MICROS),ends=until.truncatedTo(ChronoUnit.MICROS);var queries=new JdbcWorkforceQueries(source,administration);
         return administration.execute(request,account,c->{long version=queries.detail(c,account).version();
-            var input=new WorkforceCommands.ScopeMutation(account,version,"GRANT_SITE",site,null,permission,from,until,"Owned finite linehaul component verification");
+            var input=new WorkforceCommands.ScopeMutation(account,version,"GRANT_SITE",site,null,permission,from,ends,"Owned finite linehaul component verification");
             var plan=workforce.prepareScope(c,UUID.randomUUID(),input);
-            return assignments.grant(StationSortingCommandPostgresCases.grantAccess(c,plan),new WorkforceSiteAssignments.GrantInput(site,permission,from,until));});
+            return assignments.grant(StationSortingCommandPostgresCases.grantAccess(c,plan),new WorkforceSiteAssignments.GrantInput(site,permission,from,ends));});
     }
     private static UUID invite(AdminOnboardingPostgresFixture fixture,DataSource source,String password,String username,UUID request,JdbcWorkforceCommands workforce)throws Exception{
         UUID account=workforce.invite(request,UUID.randomUUID(),new WorkforceCommands.Invitation("Synthetic linehaul Driver",username,WorkforceCommands.Purpose.COURIER,"Owned genuine native linehaul component")).targetId();
