@@ -12,6 +12,13 @@ session revocation, receipt/audit and database ownership remain unchanged.
 No Hub/bag/variance/Transfer permission is introduced; runtime acceptance is still
 outstanding and the rest of this full-spec candidate is not promoted.
 
+The later [Owner-approved function ACL exception](../../contracts/station-inventory/sorting-manifest-dependency.md#bounded-dispatch-function-acl-amendment-03122026)
+allows exact runtime EXECUTE on narrow Dispatch Sorting/Manifest functions only,
+under an existing NOLOGIN owner. It adds no private table SELECT/DML, role/login
+or membership. Hoang publishes exact function/DDL/ACL contracts before activation.
+Nam's additive Operations Coverage port reuses the existing public coverage
+function inside the genuine OPS transaction without changing public/Admin reads.
+
 ## Construction
 
 BE: Scan provenance/bag relation/manifest version/variance approval.
@@ -121,6 +128,17 @@ REQ-V3-BC-269: Phê duyệt điều chỉnh tồn theo thẩm quyền. Backend a
 API cần: Phê duyệt điều chỉnh tồn theo thẩm quyền; input validation, result tối thiểu, lỗi/conditional/recovery được duyệt trước code. Data owner: dispatch; resource sort/bag/manifest/custody. DB schema/unique business key/version/transition exact cần contract review; không auto tạo bảng theo label.
 
 UI/channel: Internal scoped channel — Phê duyệt điều chỉnh tồn theo thẩm quyền; action «Phê duyệt điều chỉnh tồn theo thẩm quyền» có success/deny/recovery states. Authorization: Reason/evidence/separation of duties, không xóa custody; permission code DECISION_REQUIRED (no runtime allowlist expansion); ASSIGNMENT_STATION_HUB_REGION_CASE. Test fixtures riêng: valid R26, wrong personal/tenant, revoked scope, invalid state, duplicate/conflict/race nếu mutation, unavailable dependency; assert AC-BC-269-SUCCESS/DENY/RECOVERY và no PII leak. Consumer responsibilities giữ source owner; state change chỉ khi operation đã duyệt.
+
+## M2 source-bound Coverage completion
+
+LOCAL/TEST Sorting/Manifest uses Merchant's additive public
+`OperationsCoverageReads.resolve` and its immutable published-version window;
+Workflow alone maps the four validity fields into server-owned Dispatch Facts.
+The original physical deferred completion checks database time and current
+Identity/Network, including genuine late-expiry rollback. Existing public/Admin
+read semantics, ACLs, historical migrations and custody/Tracking/money invariants
+remain unchanged. [Exact producer/consumer contract](../../contracts/station-inventory/sorting-manifest-dependency.md#source-bound-coverage-validity-through-native-completion).
+This is a scoped contract binding, not native acceptance or M2 DONE evidence.
 
 ## Legacy integration
 

@@ -1,0 +1,27 @@
+package com.elogistic.backend.pricing.internal;
+
+import com.elogistic.backend.pricing.api.HistoricalTariffServices;
+import com.elogistic.backend.pricing.internal.infrastructure.JdbcHistoricalTariffServices;
+import java.util.Set;
+import javax.sql.DataSource;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
+
+/** Expose historical service metadata without changing Quote pricing or authority. */
+@Configuration @Profile("customer & identity")
+public class HistoricalTariffServicesConfiguration {
+    @Bean public HistoricalTariffServices historicalTariffServices(DataSource source, Environment env) {
+        String mode = env.getProperty("shipping.pilot.environment", "DISABLED");
+        boolean enabled = Set.of("LOCAL", "TEST").contains(mode)
+            && mode.equals(env.getProperty("identity.admin-dashboard.environment"))
+            && "SANDBOX".equals(env.getProperty("customer.rollout"))
+            && env.getProperty("identity.operations.enabled", Boolean.class, false)
+            && env.getProperty("shipping.pilot.station-inventory-enabled", Boolean.class, false)
+            && env.getProperty("shipping.pilot.station-sorting-enabled", Boolean.class, false)
+            && !env.acceptsProfiles(Profiles.of("production", "prod"));
+        return new JdbcHistoricalTariffServices(source, enabled);
+    }
+}

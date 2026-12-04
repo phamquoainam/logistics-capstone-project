@@ -145,8 +145,25 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
-**Existing source / remaining gap:** Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance.
+**Published implementation binding (PR103 with original OPS-05 ancestry, actual develop e0fc8fb):** Operations `/ops/manifests` uses `StationManifests.tsx`, strict `station-manifest.ts` parsers and the existing native `operations-client.ts`/InternalShell. `StationManifestHttp` exposes scoped GET list/routes/eligible/detail/original-command and POST create/items/seal under `/api/v1/ops/sites/{siteId}/manifests`. Mutations require original UUID Idempotency-Key, conditional `If-Match: "iN"`, closed route plus at most200 distinct parcel/decision/handling references and a64KiB bound; CREATE usesi0. The exact schemas, permissions/errors and narrow SQL signatures are published in the [V60 contract](../../../contracts/station-inventory/sorting-manifest-dependency.md#ops-06-concrete-persistence-contract--v60).
 
+`StationManifestWorkflow` coordinates genuine issued Inventory, public Orders parcel labels, owning Coverage and Dispatch Manifest/Sorting facts; no foreign internal import/private SQL. `JdbcStationManifest` calls only two new runtime-EXECUTE functions. V60 adds private current Manifest/immutable revision/items/unique Seal event, extends the V59 receipt guard without changing old function ACLs, and adds the single Manifest FK to active Parcel allocation. CREATE/REPLACE/SEAL are atomic, optimistic and original-key replay-safe; sealed records/items/events cannot be edited and holder/Booking/Tracking/UNPAID are unchanged. Default Manifest activation is off and requires every existing Sorting LOCAL/TEST gate.
+
+**Historical scoped evidence / pre-native gap:** disposable PG18 fresh/V59 upgrade and old-checksum/ACL/role/membership/private-table/exact-EXECUTE preservation PASS, with V59 regression retained. Current Java21 HTTP/gating/Sorting regression PASS16; frontend typecheck/lint/customer build and seven parser cases PASS. The existing genuine browser Booking/Intake→native IAM/issued OPS component continuation PASS1 proves Draft/add/remove/re-sort, optimistic/key replay, two Drafts competing for one Parcel, late failed Seal audit rollback, concurrent Seal replay/one event, immutable sealed set and allocated/sealed re-sort denial; seven old cargo/Tracking snapshots are identical. This scoped claim-verifier test is not actual Manifest HTTP/UI UAT. Extra unsorted eligibility/wrong-route/foreign-Parcel/keyset assertions PASS in exacteba0 focused19; Architecture24 and full verify-reports file157PASS. The Nam2c producer/current-window cutover passes combined31Java/PG and later genuine real-clock empty-Draft/Seal Coverage expiry + finite-write-grant expiry rollback cases, preserving all seven Manifest tables and seven old cargo snapshots, with original-key retry/replay. Parent Coverage is mandatory for an empty Draft; selected immutable decision fields exclude the historical birth-window metadata while current source bounds authorize the new command. Real original Personal/Business Sorting→Draft/reload/Seal UI/HTTPS/PG, full required CI/legal merge/postmerge and README final synchronization remain mandatory. No OPS-06/M2 DONE.
+
+
+**Actual-develop verification —03/12:** normal PR103 merge `e0fc8fb` also
+merges PR102, with original producer/Nam ancestry retained. Qualified805 full CI
+PASS: Architecture24, H2 938+17declared skips, PG1586+5declared skips,
+guard/Portable57; every1581 producer case remains. Original5743 native96,
+presentation69 and genuine Draft-removal116 checks, [Nam original Personal and
+Business15-group acceptance](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7380545463), and [actual-e0fc postmerge75 checks](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7381530328)
+prove the real workflow and privacy/permission boundaries. READ ONLY PG preserves
+all145 old business plus9 M2 tables after postmerge smoke, all205 across refresh;
+same8volumes/57migrations/no rerun, all temporary scopes revoked/0OPS sessions
+or refresh, original Staff ACTIVE. V59/V60 are applied and immutable. This
+supersedes the historical gaps above; canonical progress remains only in
+[Task Directory](../README.md#ops-06). Full Spec012/M3/Production is not inferred.
 
 ## 8. Implementation plan & Docker Compose
 
@@ -182,16 +199,16 @@ Các dòng N là điểm kiểm tra hành vi, cần triển khai test riêng the
 
 Áp dụng checklist chung [WORKFLOW](../WORKFLOW.md#definition-of-done), cộng điều kiện riêng:
 
-- [ ] Thiếu/sai tuyến hoặc duplicate không seal.
-- [ ] Seal replay trả cùng kết quả.
-- [ ] Seal không chuyển IN_TRANSIT.
-- [ ] Một sealed manifest với exact 2 item, một seal event, holder vẫn Station; transfer chưa được tạo tự động.
-- [ ] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
-- [ ] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#ops-06).
+- [x] Thiếu/sai tuyến hoặc duplicate không seal.
+- [x] Seal replay trả cùng kết quả.
+- [x] Seal không chuyển IN_TRANSIT.
+- [x] Một sealed manifest với exact 2 item, một seal event, holder vẫn Station; transfer chưa được tạo tự động.
+- [x] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
+- [x] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#ops-06).
 
 ## 11. Evidence — một record trong PR
 
-Ghi revision, URL/menu/role (không credential), Compose readiness, screenshot/recording nếu có UI, case ID + actual result, API status/request ID, PostgreSQL SELECT/result đã che PII, automated test/CI link và integrated smoke. Mặc định **chưa thực hiện**. Không thêm status register riêng.
+Ghi revision, URL/menu/role (không credential), Compose readiness, screenshot/recording nếu có UI, case ID + actual result, API status/request ID, PostgreSQL SELECT/result đã che PII, automated test/CI link và integrated smoke. Actual record: [postmerge e0fc](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7381530328). Không thêm status register riêng.
 
 ## 12. Common gotchas
 
