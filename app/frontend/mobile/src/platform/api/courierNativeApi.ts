@@ -35,6 +35,64 @@ export interface CourierSitesResponse {
   items: CourierSite[];
 }
 
+export interface CourierTripRoute {
+  originSiteId: string;
+  originSiteVersion: number;
+  destinationSiteId: string;
+  destinationCode: string;
+  destinationSiteVersion: number;
+  linkId: string;
+  linkVersion: number;
+  datasetVersion: string;
+  serviceCode: string;
+  originAreaCode: string;
+  destinationAreaCode: string;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+}
+
+export interface CourierTripAssignment {
+  id: string;
+  version: number;
+  driverId: string;
+  driverDisplayName: string;
+}
+
+export interface CourierTripSummary {
+  id: string;
+  code: string;
+  version: number;
+  state: 'ASSIGNED';
+  manifestId: string;
+  manifestVersion: number;
+  route: CourierTripRoute;
+  assignment: CourierTripAssignment;
+  createdAt: string;
+  updatedAt: string;
+  sealId: string;
+  itemCount: number;
+}
+
+export interface CourierTripPage {
+  items: CourierTripSummary[];
+  total: number;
+  nextAfter: string | null;
+}
+
+export interface CourierTrip extends Omit<CourierTripSummary, 'sealId' | 'itemCount'> {
+  seal: {
+    id: string;
+    manifestVersion: number;
+    sealedAt: string;
+  };
+  items: {
+    parcelId: string;
+    shipmentId: string;
+    barcode: string;
+  }[];
+  provenance: 'LOCAL_TEST';
+}
+
 export interface ProofPasswordRequest {
   token: string;
   password: string;
@@ -84,6 +142,8 @@ export interface CourierNativeApiClient {
   requestRecovery(body: RecoveryRequest): Promise<void>;
   confirmRecovery(body: ProofPasswordRequest): Promise<void>;
   getSites(accessToken: string): Promise<CourierSitesResponse>;
+  getAssignedTrips(accessToken: string, after?: string): Promise<CourierTripPage>;
+  getAssignedTrip(accessToken: string, tripId: string): Promise<CourierTrip>;
 }
 
 function normalizeBaseUrl(baseUrl: string): string {
@@ -174,5 +234,15 @@ export function createCourierNativeApiClient(config: {
     requestRecovery: (body) => postJson<void>('/api/v1/courier-auth/recovery', body, 202),
     confirmRecovery: (body) => postJson<void>('/api/v1/courier-auth/recovery/confirm', body, 204),
     getSites: (accessToken) => getWithBearer<CourierSitesResponse>('/api/v1/courier/sites', accessToken),
+    getAssignedTrips: (accessToken, after) =>
+      getWithBearer<CourierTripPage>(
+        `/api/v1/courier/trips?limit=50${after ? `&after=${encodeURIComponent(after)}` : ''}`,
+        accessToken,
+      ),
+    getAssignedTrip: (accessToken, tripId) =>
+      getWithBearer<CourierTrip>(
+        `/api/v1/courier/trips/${encodeURIComponent(tripId)}`,
+        accessToken,
+      ),
   };
 }

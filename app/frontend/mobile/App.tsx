@@ -7,6 +7,7 @@ import {
   type CourierAuthSnapshot,
 } from './src/features/auth/courierAuthSession';
 import { LoginScreen } from './src/features/auth/LoginScreen';
+import { createCourierLinehaulService } from './src/features/linehaul/courierLinehaulService';
 import { CourierShell } from './src/features/navigation/CourierShell';
 import type { CourierScanEvidenceService } from './src/features/scanning/courierScanEvidenceService';
 import {
@@ -50,6 +51,15 @@ export default function App({
       }),
     [resolvedApi, resolvedTokenStore],
   );
+  // The accepted assigned-trip producer is LOCAL/TEST only.
+  const linehaulService = useMemo(
+    () => (
+      __DEV__
+        ? createCourierLinehaulService(resolvedApi, sessionManager)
+        : undefined
+    ),
+    [resolvedApi, sessionManager],
+  );
 
   const [snapshot, setSnapshot] = useState<CourierAuthSnapshot>(() =>
     sessionManager.getSnapshot(),
@@ -74,6 +84,7 @@ export default function App({
           sessionManager={sessionManager}
           snapshot={snapshot}
           scanEvidenceService={scanEvidenceService}
+          linehaulService={linehaulService}
         />
       ) : (
         <LoginScreen

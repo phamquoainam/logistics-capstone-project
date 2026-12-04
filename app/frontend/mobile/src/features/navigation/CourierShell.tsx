@@ -5,6 +5,7 @@ import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/cou
 import { ProfileScreen } from '../auth/ProfileScreen';
 import type { CourierScanEvidenceService } from '../scanning/courierScanEvidenceService';
 import { ScannerEvidenceScreen } from '../scanning/ScannerEvidenceScreen';
+import type { CourierLinehaulService } from '../linehaul/courierLinehaulService';
 import { LinehaulTripScreen } from '../linehaul/LinehaulTripScreen';
 import { HomeScreen } from '../tasks/HomeScreen';
 
@@ -14,12 +15,14 @@ interface CourierShellProps {
   sessionManager: CourierAuthSessionManager;
   snapshot: CourierAuthSnapshot;
   scanEvidenceService?: CourierScanEvidenceService;
+  linehaulService?: CourierLinehaulService;
 }
 
 export function CourierShell({
   sessionManager,
   snapshot,
   scanEvidenceService,
+  linehaulService,
 }: CourierShellProps) {
   const [activeTab, setActiveTab] = useState<CourierTab>('HOME');
 
@@ -46,12 +49,13 @@ export function CourierShell({
           />
         ) : activeTab === 'SCAN' ? (
           <ScannerEvidenceScreen
-            actorId={snapshot.accountId ?? 'courier-unknown'}
+            actorId={snapshot.accountId ?? ''}
             service={scanEvidenceService}
           />
         ) : activeTab === 'TRIPS' ? (
           <LinehaulTripScreen
-            actorId={snapshot.accountId ?? 'courier-unknown'}
+            service={linehaulService}
+            sites={snapshot.sites}
           />
         ) : (
           <ProfileScreen

@@ -1,143 +1,202 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import type { CourierSite } from '../../platform/api/courierNativeApi';
+import { CourierApiError } from '../../platform/api/courierNativeApi';
 import { CourierLinehaulService } from './courierLinehaulService';
-import type { LinehaulTripFixture } from './linehaulTransport';
+import type { LinehaulTrip, LinehaulTripSummary } from './linehaulTransport';
 
 interface LinehaulTripScreenProps {
-  actorId: string;
   service?: CourierLinehaulService;
+  sites?: CourierSite[];
 }
 
-export function LinehaulTripScreen({
-  actorId,
-  service,
-}: LinehaulTripScreenProps) {
-  const resolvedService = useMemo(
-    () => service ?? new CourierLinehaulService(),
-    [service],
-  );
-  const [trips, setTrips] = useState<LinehaulTripFixture[]>([]);
+function failureMessage(error: unknown, message: string): string {
+  const reason = error instanceof CourierApiError
+    ? error.code
+    : error instanceof Error
+      ? error.message
+      : String(error);
+  return `${message} (${reason})`;
+}
+
+export function LinehaulTripScreen({ service, sites = [] }: LinehaulTripScreenProps) {
+  const [trips, setTrips] = useState<LinehaulTripSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [incidentReason, setIncidentReason] = useState('');
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [detailError, setDetailError] = useState<{ id: string; message: string } | null>(null);
+  const [detail, setDetail] = useState<{ id: string; trip: LinehaulTrip } | null>(null);
+  const [nextAfter, setNextAfter] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loading, setLoading] = useState(Boolean(service));
 
   useEffect(() => {
-    void resolvedService.listTrips(actorId).then((items) => {
-      setTrips(items);
-      setSelectedId(items[0]?.id ?? null);
-    });
-  }, [actorId, resolvedService]);
+    if (!service) return;
+    let active = true;
+    void service.listTrips()
+      .then((page) => {
+        if (!active) return;
+        setTrips(page.items);
+        setNextAfter(page.nextAfter);
+        setSelectedId(page.items[0]?.id ?? null);
+        setLoadError(null);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setLoadError(failureMessage(
+            error,
+            'Không thể tải các chuyến được giao từ dịch vụ Courier.',
+          ));
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [service]);
+
+  useEffect(() => {
+    if (!service || !selectedId) return;
+    let active = true;
+    void service.getTrip(selectedId)
+      .then((trip) => {
+        if (active) {
+          setDetail({ id: selectedId, trip });
+          setDetailError(null);
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setDetailError({
+            id: selectedId,
+            message: failureMessage(error, 'Không thể tải chi tiết chuyến được giao.'),
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [service, selectedId]);
+
+  const loadNextPage = async () => {
+    if (!service || !nextAfter || loadingMore) return;
+    setLoadingMore(true);
+    setLoadError(null);
+    try {
+      const page = await service.listTrips(nextAfter);
+      setTrips((current) => [...current, ...page.items]);
+      setNextAfter(page.nextAfter);
+    } catch (error) {
+      setLoadError(failureMessage(
+        error,
+        'Không thể tải thêm các chuyến được giao từ dịch vụ Courier.',
+      ));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  if (!service) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.section}>
+          <Text style={styles.title}>Chuyến trung chuyển chưa khả dụng</Text>
+          <Text style={styles.empty}>
+            Chưa có kết nối tới producer Dispatch thật. Không hiển thị hoặc cập nhật chuyến mô phỏng.
+          </Text>
+        </View>
+      </View>
+    );
+  }
 
   const trip = trips.find((item) => item.id === selectedId) ?? null;
-
-  async function acknowledgeHandover() {
-    if (!trip) return;
-    const result = await resolvedService.acknowledgeHandover({
-      tripId: trip.id,
-      driverId: actorId,
-      sealId: trip.sealId,
-    });
-    setNotice(result.accepted
-      ? 'Bàn giao hợp lệ. Chỉ có thể khởi hành sau bước này.'
-      : result.reason === 'INVALID_SEAL'
-        ? 'Seal không hợp lệ.'
-        : 'Chuyến không thuộc tài xế hiện tại.');
-  }
-
-  async function depart() {
-    if (!trip) return;
-    const result = await resolvedService.depart({ tripId: trip.id, driverId: actorId });
-    setNotice(result.accepted
-      ? 'Đã ghi khởi hành.'
-      : 'Không thể khởi hành: chưa xác nhận bàn giao.');
-  }
-
-  async function arrive() {
-    if (!trip) return;
-    const result = await resolvedService.arrive({ tripId: trip.id, driverId: actorId });
-    setNotice(result.accepted
-      ? 'Đã báo đến điểm. Holder Hub vẫn chưa được chuyển bởi thao tác này.'
-      : 'Chưa thể báo đến: chuyến chưa đang vận chuyển.');
-  }
-
-  async function recordIncident() {
-    if (!trip || !incidentReason.trim()) return;
-    await resolvedService.recordIncident({
-      tripId: trip.id,
-      driverId: actorId,
-      reason: incidentReason.trim(),
-    });
-    setNotice('Đã ghi incident và giữ lịch sử chuyến.');
-  }
+  const selectedDetail = detail?.id === selectedId ? detail.trip : null;
+  const selectedDetailError = detailError?.id === selectedId ? detailError.message : null;
+  const selectedDetailLoading =
+    selectedId !== null && !selectedDetail && !selectedDetailError;
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <View style={styles.section}>
-        <Text style={styles.title}>Chuyến trung chuyển (Fixture CUR-06)</Text>
-        {trips.length === 0 ? (
+        <Text style={styles.title}>Chuyến trung chuyển (chỉ đọc)</Text>
+        {loadError ? (
+          <Text testID="linehaul-load-error" style={styles.error} accessibilityRole="alert">
+            {loadError}
+          </Text>
+        ) : null}
+        {loading ? <Text style={styles.empty}>Đang tải chuyến được giao...</Text> : null}
+        {trips.length === 0 && !loading && !loadError ? (
           <Text style={styles.empty}>Chưa có chuyến được giao.</Text>
-        ) : (
-          trips.map((item) => (
-            <Pressable
-              key={item.id}
-              testID={`linehaul-trip-${item.id}`}
-              style={[styles.tripRow, selectedId === item.id && styles.tripRowSelected]}
-              onPress={() => setSelectedId(item.id)}
-            >
-              <Text style={styles.tripTitle}>{item.origin} → {item.destination}</Text>
-              <Text style={styles.meta}>Manifest: {item.manifestId} · Seal: {item.sealId}</Text>
-              <Text style={styles.meta}>Kiện: {item.expectedParcelCount} · Trạng thái: {item.status}</Text>
-            </Pressable>
-          ))
-        )}
+        ) : null}
+        {trips.map((item) => (
+          <Pressable
+            key={item.id}
+            testID={`linehaul-trip-${item.id}`}
+            style={[styles.tripRow, selectedId === item.id && styles.tripRowSelected]}
+            onPress={() => setSelectedId(item.id)}
+            accessibilityRole="button"
+          >
+            <Text style={styles.tripTitle}>{item.code}</Text>
+            <Text style={styles.meta}>
+              {sites.find((site) => site.id === item.originSiteId)?.code ?? item.originSiteId}
+              {' → '}
+              {item.destinationCode}
+            </Text>
+            <Text style={styles.meta}>
+              Manifest: {item.manifestId} · Seal: {item.sealId}
+            </Text>
+            <Text style={styles.meta}>
+              Kiện: {item.itemCount} · Trạng thái: {item.status}
+            </Text>
+          </Pressable>
+        ))}
+        {nextAfter ? (
+          <Pressable
+            testID="linehaul-load-more"
+            style={styles.loadMore}
+            onPress={() => void loadNextPage()}
+            disabled={loadingMore}
+            accessibilityRole="button"
+          >
+            <Text style={styles.loadMoreLabel}>
+              {loadingMore ? 'Đang tải...' : 'Tải thêm chuyến'}
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
 
       {trip ? (
         <View style={styles.section}>
-          <Pressable
-            testID="linehaul-handover-button"
-            style={styles.primaryButton}
-            onPress={() => void acknowledgeHandover()}
-          >
-            <Text style={styles.primaryText}>Xác nhận bàn giao</Text>
-          </Pressable>
-          <Pressable
-            testID="linehaul-depart-button"
-            style={styles.secondaryButton}
-            onPress={() => void depart()}
-          >
-            <Text style={styles.secondaryText}>Khởi hành</Text>
-          </Pressable>
-          <Pressable
-            testID="linehaul-arrive-button"
-            style={styles.secondaryButton}
-            onPress={() => void arrive()}
-          >
-            <Text style={styles.secondaryText}>Báo đến điểm</Text>
-          </Pressable>
-
-          <Text style={styles.label}>Incident</Text>
-          <TextInput
-            testID="linehaul-incident-input"
-            style={styles.input}
-            value={incidentReason}
-            onChangeText={setIncidentReason}
-            placeholder="Mô tả sự cố"
-          />
-          <Pressable
-            testID="linehaul-incident-button"
-            style={styles.secondaryButton}
-            onPress={() => void recordIncident()}
-          >
-            <Text style={styles.secondaryText}>Ghi incident</Text>
-          </Pressable>
-        </View>
-      ) : null}
-
-      {notice ? (
-        <View testID="linehaul-notice" style={styles.notice}>
-          <Text style={styles.noticeText}>{notice}</Text>
+          <Text style={styles.title}>Chi tiết chuyến {trip.code}</Text>
+          {selectedDetailLoading ? (
+            <Text style={styles.empty}>Đang tải chi tiết chuyến...</Text>
+          ) : null}
+          {selectedDetailError ? (
+            <Text testID="linehaul-detail-error" style={styles.error} accessibilityRole="alert">
+              {selectedDetailError}
+            </Text>
+          ) : null}
+          {selectedDetail ? (
+            <>
+              <Text style={styles.meta}>
+                Manifest: {selectedDetail.manifestId} · Seal: {selectedDetail.sealId}
+              </Text>
+              <Text style={styles.meta}>
+                Danh sách kiện ({selectedDetail.items.length})
+              </Text>
+              {selectedDetail.items.map((item) => (
+                <Text key={item.parcelId} style={styles.meta}>
+                  {item.barcode}
+                </Text>
+              ))}
+            </>
+          ) : null}
+          <Text style={styles.meta}>
+            Chỉ xem dữ liệu do Dispatch trả về; chưa có API được chấp thuận cho bàn giao,
+            khởi hành hoặc đến đích.
+          </Text>
         </View>
       ) : null}
     </ScrollView>
@@ -145,7 +204,7 @@ export function LinehaulTripScreen({
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 14 },
+  container: { flex: 1, padding: 16, gap: 14 },
   section: {
     backgroundColor: '#ffffff',
     borderWidth: 1,
@@ -156,33 +215,11 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 15, fontWeight: '700', color: '#12263a' },
   empty: { color: '#5c6f82', fontSize: 13 },
+  error: { color: '#8a1c17', fontSize: 13 },
   tripRow: { borderWidth: 1, borderColor: '#d9e0e6', borderRadius: 6, padding: 10 },
   tripRowSelected: { borderColor: '#0f52ba', backgroundColor: '#eef4ff' },
   tripTitle: { fontSize: 14, fontWeight: '700', color: '#12263a' },
+  loadMore: { alignItems: 'center', paddingVertical: 10 },
+  loadMoreLabel: { color: '#0f52ba', fontSize: 13, fontWeight: '700' },
   meta: { fontSize: 12, color: '#4a5d70', marginTop: 3 },
-  primaryButton: {
-    backgroundColor: '#0f52ba',
-    borderRadius: 6,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  primaryText: { color: '#ffffff', fontWeight: '600' },
-  secondaryButton: {
-    borderWidth: 1,
-    borderColor: '#0f52ba',
-    borderRadius: 6,
-    paddingVertical: 10,
-    alignItems: 'center',
-  },
-  secondaryText: { color: '#0f52ba', fontWeight: '600' },
-  label: { fontSize: 13, fontWeight: '600', color: '#223548' },
-  input: {
-    borderWidth: 1,
-    borderColor: '#b9c4cf',
-    borderRadius: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  notice: { backgroundColor: '#eef4ff', borderRadius: 6, padding: 10 },
-  noticeText: { color: '#173d70', fontSize: 13 },
 });

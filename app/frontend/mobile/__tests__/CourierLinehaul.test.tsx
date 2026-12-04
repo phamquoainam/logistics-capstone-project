@@ -1,103 +1,100 @@
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
 
 import { CourierLinehaulService } from '../src/features/linehaul/courierLinehaulService';
 import { LinehaulTripScreen } from '../src/features/linehaul/LinehaulTripScreen';
-import { createScopedFixtureLinehaulTransport } from '../src/features/linehaul/linehaulTransport';
+import { createScopedFixtureLinehaulTransport } from './support/linehaulTransportFixture';
 
 const DRIVER_ID = '11111111-1111-4111-8111-111111111111';
 const OTHER_DRIVER_ID = '22222222-2222-4222-8222-222222222222';
 
 describe('CUR-06 Line-haul consumer foundation (fixture scoped)', () => {
-  test('blocks depart before handover and keeps custody unchanged', async () => {
-    const transport = createScopedFixtureLinehaulTransport();
+  test('lists only trips returned for the authenticated fixture context', async () => {
+    const transport = createScopedFixtureLinehaulTransport(DRIVER_ID);
     const service = new CourierLinehaulService(transport);
 
-    const beforeDepart = await service.depart({
-      tripId: 'trip-m0-001',
-      driverId: DRIVER_ID,
-    });
-    expect(beforeDepart.accepted).toBe(false);
-    expect(beforeDepart.reason).toBe('NOT_HANDOVER_CONFIRMED');
-    expect(beforeDepart.custodyChanged).toBe(false);
-
-    const wrongSeal = await transport.acknowledgeHandover({
-      tripId: 'trip-m0-001',
-      driverId: DRIVER_ID,
-      sealId: 'seal-wrong',
-      operationId: 'wrong-seal',
-    });
-    expect(wrongSeal.accepted).toBe(false);
-    expect(wrongSeal.reason).toBe('INVALID_SEAL');
-  });
-
-  test('wrong driver is denied and arrival never changes holder to Hub', async () => {
-    const transport = createScopedFixtureLinehaulTransport();
-    const service = new CourierLinehaulService(transport);
-
-    const wrongDriver = await service.acknowledgeHandover({
-      tripId: 'trip-m0-001',
-      driverId: OTHER_DRIVER_ID,
-      sealId: 'seal-m0-001',
-    });
-    expect(wrongDriver.accepted).toBe(false);
-    expect(wrongDriver.reason).toBe('WRONG_DRIVER');
-    expect(wrongDriver.custodyChanged).toBe(false);
-
-    await service.acknowledgeHandover({
-      tripId: 'trip-m0-001',
-      driverId: DRIVER_ID,
-      sealId: 'seal-m0-001',
-    });
-    await service.depart({ tripId: 'trip-m0-001', driverId: DRIVER_ID });
-    const arrived = await service.arrive({
-      tripId: 'trip-m0-001',
-      driverId: DRIVER_ID,
+    expect(await service.listTrips()).toEqual({
+      items: [expect.objectContaining({ id: 'trip-test-001', status: 'ASSIGNED' })],
+      total: 1,
+      nextAfter: null,
     });
 
-    expect(arrived.accepted).toBe(true);
-    expect(arrived.status).toBe('ARRIVED');
-    expect(arrived.custodyChanged).toBe(false);
-  });
-
-  test('retry of depart and arrival keeps one idempotent operation result', async () => {
-    const transport = createScopedFixtureLinehaulTransport();
-    const service = new CourierLinehaulService(transport);
-
-    await service.acknowledgeHandover({
-      tripId: 'trip-m0-001',
-      driverId: DRIVER_ID,
-      sealId: 'seal-m0-001',
-    });
-    const firstDepart = await service.depart({
-      tripId: 'trip-m0-001',
-      driverId: DRIVER_ID,
-    });
-    const repeatedDepart = await service.depart({
-      tripId: 'trip-m0-001',
-      driverId: DRIVER_ID,
-    });
-
-    expect(repeatedDepart).toEqual(firstDepart);
-  });
-
-  test('mobile trip screen preserves handover-before-depart behavior', async () => {
-    const transport = createScopedFixtureLinehaulTransport();
-    const service = new CourierLinehaulService(transport);
-    const screen = await render(
-      <LinehaulTripScreen actorId={DRIVER_ID} service={service} />,
+    const otherDriverService = new CourierLinehaulService(
+      createScopedFixtureLinehaulTransport(OTHER_DRIVER_ID),
     );
+    expect(await otherDriverService.listTrips()).toEqual({
+      items: [],
+      total: 0,
+      nextAfter: null,
+    });
+  });
 
-    await fireEvent.press(screen.getByTestId('linehaul-depart-button'));
-    expect(await screen.findByText(/chưa xác nhận bàn giao/i)).toBeOnTheScreen();
+  test('mobile screen displays assigned trip read-only without physical actions', async () => {
+    const transport = createScopedFixtureLinehaulTransport(DRIVER_ID);
+    const service = new CourierLinehaulService(transport);
+    const screen = await render(<LinehaulTripScreen service={service} />);
 
-    await fireEvent.press(screen.getByTestId('linehaul-handover-button'));
-    expect(await screen.findByText(/Chỉ có thể khởi hành sau bước này/i)).toBeOnTheScreen();
+    expect(await screen.findByTestId('linehaul-trip-trip-test-001')).toBeOnTheScreen();
+    expect(await screen.findByText('AP-P-00000000000000000000000000000001')).toBeOnTheScreen();
+    expect(screen.queryByTestId('linehaul-handover-button')).toBeNull();
+    expect(screen.queryByTestId('linehaul-depart-button')).toBeNull();
+    expect(screen.queryByTestId('linehaul-arrive-button')).toBeNull();
+  });
 
-    await fireEvent.press(screen.getByTestId('linehaul-depart-button'));
-    expect(await screen.findByText(/Đã ghi khởi hành/i)).toBeOnTheScreen();
+  test('mobile screen does not display fixture trips or mutation actions without a producer', async () => {
+    const screen = await render(<LinehaulTripScreen />);
 
-    await fireEvent.press(screen.getByTestId('linehaul-arrive-button'));
-    expect(await screen.findByText(/Holder Hub vẫn chưa được chuyển/i)).toBeOnTheScreen();
+    expect(screen.getByText(/Chưa có kết nối tới producer Dispatch thật/i)).toBeOnTheScreen();
+    expect(screen.queryByTestId('linehaul-trip-trip-test-001')).toBeNull();
+    expect(screen.queryByTestId('linehaul-handover-button')).toBeNull();
+  });
+
+  test('surfaces read failures instead of leaving an unhandled request', async () => {
+    const service = new CourierLinehaulService({
+      listAssignedTrips: async () => {
+        throw new Error('test failure');
+      },
+      getAssignedTrip: async () => {
+        throw new Error('not called');
+      },
+    });
+    const screen = await render(<LinehaulTripScreen service={service} />);
+
+    expect(await screen.findByTestId('linehaul-load-error')).toBeOnTheScreen();
+    expect(screen.getByText(/test failure/i)).toBeOnTheScreen();
+  });
+
+  test('loads additional assigned trips using the returned page cursor', async () => {
+    const first = {
+      id: 'trip-page-1',
+      code: 'AP-T-00000000000000000000000000000001',
+      status: 'ASSIGNED' as const,
+      manifestId: 'manifest-1',
+      manifestVersion: 1,
+      sealId: 'seal-1',
+      itemCount: 1,
+      originSiteId: 'site-origin-001',
+      destinationCode: 'HUB-HCM-01',
+    };
+    const second = { ...first, id: 'trip-page-2', manifestId: 'manifest-2' };
+    const listAssignedTrips = jest.fn()
+      .mockResolvedValueOnce({ items: [first], total: 2, nextAfter: 'cursor-1' })
+      .mockResolvedValueOnce({ items: [second], total: 2, nextAfter: null });
+    const service = new CourierLinehaulService({
+      listAssignedTrips,
+      getAssignedTrip: async (tripId) => ({
+        ...((tripId === first.id) ? first : second),
+        items: [],
+      }),
+    });
+    const screen = await render(<LinehaulTripScreen service={service} />);
+
+    await screen.findByTestId('linehaul-trip-trip-page-1');
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('linehaul-load-more'));
+    });
+
+    expect(await screen.findByTestId('linehaul-trip-trip-page-2')).toBeOnTheScreen();
+    expect(listAssignedTrips).toHaveBeenNthCalledWith(2, 'cursor-1');
   });
 });

@@ -1,57 +1,70 @@
-import {
-  createScopedFixtureLinehaulTransport,
-  type LinehaulActionResult,
-  type LinehaulTransport,
-  type LinehaulTripFixture,
+import type { CourierAuthSessionManager } from '../auth/courierAuthSession';
+import type {
+  CourierNativeApiClient,
+  CourierTrip,
+  CourierTripSummary,
+} from '../../platform/api/courierNativeApi';
+import type {
+  LinehaulTransport,
+  LinehaulTrip,
+  LinehaulTripPage,
+  LinehaulTripSummary,
 } from './linehaulTransport';
 
 export class CourierLinehaulService {
-  constructor(private readonly transport: LinehaulTransport =
-    createScopedFixtureLinehaulTransport()) {}
+  constructor(private readonly transport: LinehaulTransport) {}
 
-  listTrips(driverId: string): Promise<LinehaulTripFixture[]> {
-    return this.transport.listAssignedTrips(driverId);
+  listTrips(after: string | null = null): Promise<LinehaulTripPage> {
+    return this.transport.listAssignedTrips(after);
   }
 
-  acknowledgeHandover(params: {
-    tripId: string;
-    driverId: string;
-    sealId: string;
-  }): Promise<LinehaulActionResult> {
-    return this.transport.acknowledgeHandover({
-      ...params,
-      operationId: `handover-${params.tripId}-${params.driverId}`,
-    });
+  getTrip(tripId: string): Promise<LinehaulTrip> {
+    return this.transport.getAssignedTrip(tripId);
   }
+}
 
-  depart(params: {
-    tripId: string;
-    driverId: string;
-  }): Promise<LinehaulActionResult> {
-    return this.transport.depart({
-      ...params,
-      operationId: `depart-${params.tripId}-${params.driverId}`,
-    });
-  }
+function mapTripSummary(trip: CourierTripSummary): LinehaulTripSummary {
+  return {
+    id: trip.id,
+    code: trip.code,
+    status: trip.state,
+    manifestId: trip.manifestId,
+    manifestVersion: trip.manifestVersion,
+    sealId: trip.sealId,
+    itemCount: trip.itemCount,
+    originSiteId: trip.route.originSiteId,
+    destinationCode: trip.route.destinationCode,
+  };
+}
 
-  arrive(params: {
-    tripId: string;
-    driverId: string;
-  }): Promise<LinehaulActionResult> {
-    return this.transport.arrive({
-      ...params,
-      operationId: `arrive-${params.tripId}-${params.driverId}`,
-    });
-  }
+function mapTrip(trip: CourierTrip): LinehaulTrip {
+  return {
+    ...mapTripSummary({
+      ...trip,
+      sealId: trip.seal.id,
+      itemCount: trip.items.length,
+    }),
+    items: trip.items.map(({ parcelId, barcode }) => ({ parcelId, barcode })),
+  };
+}
 
-  recordIncident(params: {
-    tripId: string;
-    driverId: string;
-    reason: string;
-  }) {
-    return this.transport.recordIncident({
-      ...params,
-      operationId: `incident-${params.tripId}-${params.driverId}-${params.reason}`,
-    });
-  }
+export function createCourierLinehaulService(
+  api: CourierNativeApiClient,
+  sessionManager: CourierAuthSessionManager,
+): CourierLinehaulService {
+  return new CourierLinehaulService({
+    listAssignedTrips: (after) =>
+      sessionManager.runAuthenticated(async (accessToken) => {
+        const page = await api.getAssignedTrips(accessToken, after ?? undefined);
+        return {
+          items: page.items.map(mapTripSummary),
+          total: page.total,
+          nextAfter: page.nextAfter,
+        };
+      }),
+    getAssignedTrip: (tripId) =>
+      sessionManager.runAuthenticated(async (accessToken) =>
+        mapTrip(await api.getAssignedTrip(accessToken, tripId)),
+      ),
+  });
 }
