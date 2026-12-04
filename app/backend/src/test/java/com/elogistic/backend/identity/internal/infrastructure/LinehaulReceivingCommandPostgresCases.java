@@ -8,6 +8,7 @@ import com.elogistic.backend.identity.api.staff.*;
 import com.elogistic.backend.identity.internal.application.IdentitySessions;
 import com.elogistic.backend.identity.internal.application.port.*;
 import com.elogistic.backend.orders.api.StationParcelReads;
+import com.elogistic.backend.workflow.internal.LinehaulReceivingWorkflow;
 import com.elogistic.backend.orders.internal.infrastructure.JdbcStationParcelReads;
 import java.sql.*;
 import java.time.*;
@@ -116,7 +117,7 @@ final class LinehaulReceivingCommandPostgresCases {
             try(var driverLogin=driverSessions.loginIdentity(new IdentitySessionCommands.Login(username(fixture,driver),password,UUID.randomUUID()));
                 var opsLogin=opsSessions.loginIdentity(new IdentitySessionCommands.Login(username(fixture,staff),password,UUID.randomUUID()))){
                 var grant=driverLogin.access();var ca=new JdbcCourierAdmission(source,token->{assertEquals("scoped-transport-courier",token);return new CustomerAccessVerifier.Claim(grant.sessionId(),grant.accountId(),grant.authVersion(),grant.issuedAt(),grant.expiresAt());},(id,session)->assertEquals(grant.sessionId(),session),Clock.systemUTC());
-                var oa=StationSortingCommandPostgresCases.admission(source,opsLogin.access());var transports=new JdbcLinehaulTransport(source,true,"TEST");var receipts=new JdbcLinehaulReceiving(source,true,"TEST");
+                var oa=StationSortingCommandPostgresCases.admission(source,opsLogin.access());var transports=new JdbcLinehaulTransport(source,true,"TEST");var receipts=new JdbcLinehaulReceiving(source,true,"TEST");var flow=new LinehaulReceivingWorkflow(oa,ca,transports,receipts,new JdbcStationParcelReads(source,true));
                 var labels=ca.execute("scoped-transport-courier",UUID.randomUUID(),c->transports.detail(courier(ca,c),trip,v->{
                     var bindings=v.workspace().trip().items().stream().map(i->new StationParcelReads.Binding(i.parcelId(),i.shipmentId())).toList();
                     return new JdbcStationParcelReads(source,true).labels(new StationParcelReads.Access(){
@@ -127,14 +128,17 @@ final class LinehaulReceivingCommandPostgresCases {
                 assertEquals(LinehaulPlanning.Code.STATE_CONFLICT,assertThrows(LinehaulPlanning.Failure.class,()->oa.execute("scoped-issued-ops",UUID.randomUUID(),c->receipts.detail(ops(oa,c),destination,trip,LinehaulReceiving.View::workspace))).code());
                 var networkFacts=network.executeNetwork(networkRequest,c->{c.requireCurrent();return new NetworkFacts(c.accountId(),c.sessionId(),c.authVersion(),c.realmId(),c.environment());});
                 String initialHolders=holders(fixture);UUID departKey=UUID.randomUUID();
-                assertEquals(LinehaulPlanning.Code.STATE_CONFLICT,assertThrows(LinehaulPlanning.Failure.class,()->ca.execute("scoped-transport-courier",UUID.randomUUID(),c->transports.command(courier(ca,c),UUID.randomUUID(),LinehaulTransport.Operation.ARRIVE,new LinehaulTransport.Command(trip,initialVersion),LinehaulReceivingCommandPostgresCases::transport))).code());
+                assertEquals(LinehaulPlanning.Code.STATE_CONFLICT,assertThrows(LinehaulPlanning.Failure.class,()->ca.execute("scoped-transport-courier",UUID.randomUUID(),c->flow.transportCommand(c,UUID.randomUUID(),LinehaulTransport.Operation.ARRIVE,new LinehaulTransport.Command(trip,initialVersion)))).code());
                 assertEquals(initialHolders,holders(fixture));
-                var departed=ca.execute("scoped-transport-courier",UUID.randomUUID(),c->transports.command(courier(ca,c),departKey,LinehaulTransport.Operation.DEPART,new LinehaulTransport.Command(trip,initialVersion),LinehaulReceivingCommandPostgresCases::transport));
+                var departed=ca.execute("scoped-transport-courier",UUID.randomUUID(),c->flow.transportCommand(c,departKey,LinehaulTransport.Operation.DEPART,new LinehaulTransport.Command(trip,initialVersion)));
                 assertEquals("IN_TRANSIT",departed.workspace().trip().state());assertEquals(initialHolders,holders(fixture));
+                var incoming=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.incoming(c,destination,null,25));
+                assertEquals("IN_TRANSIT",incoming.items().stream().filter(t->t.id().equals(trip)).findFirst().orElseThrow().state());
+                assertTrue(departed.workspace().trip().items().stream().allMatch(i->i.barcode()!=null));
                 assertEquals("0",scalar(fixture,"SELECT count(*) FROM dispatch.pilot_custody WHERE current_holder_kind='SITE'"));
                 assertTrue(openNetworkWork(fixture,networkFacts,origin));assertTrue(openNetworkWork(fixture,networkFacts,destination));
-                assertTrue(ca.execute("scoped-transport-courier",UUID.randomUUID(),c->transports.recover(courier(ca,c),departKey,LinehaulReceivingCommandPostgresCases::transport)).receipt().replayed());
-                var arrived=ca.execute("scoped-transport-courier",UUID.randomUUID(),c->transports.command(courier(ca,c),UUID.randomUUID(),LinehaulTransport.Operation.ARRIVE,new LinehaulTransport.Command(trip,departed.workspace().trip().version()),LinehaulReceivingCommandPostgresCases::transport));
+                assertTrue(ca.execute("scoped-transport-courier",UUID.randomUUID(),c->flow.transportRecover(c,departKey)).receipt().replayed());
+                var arrived=ca.execute("scoped-transport-courier",UUID.randomUUID(),c->flow.transportCommand(c,UUID.randomUUID(),LinehaulTransport.Operation.ARRIVE,new LinehaulTransport.Command(trip,departed.workspace().trip().version())));
                 assertEquals("ARRIVED",arrived.workspace().trip().state());assertEquals(initialHolders,holders(fixture));assertEquals(departed.workspace().departure().id(),arrived.workspace().arrival().departureEventId());
                 long version=arrived.workspace().trip().version();
                 var expectedLabels=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->receipts.detail(ops(oa,c),destination,trip,v->{
@@ -146,25 +150,25 @@ final class LinehaulReceivingCommandPostgresCases {
                     },bindings);
                 }));assertEquals(labels,expectedLabels);
                 assertEquals(LinehaulPlanning.Code.AUTHORITY_REQUIRED,assertThrows(LinehaulPlanning.Failure.class,()->oa.execute("scoped-issued-ops",UUID.randomUUID(),c->receipts.detail(ops(oa,c),origin,trip,LinehaulReceiving.View::workspace))).code());
-                var wrongSeal=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->receipts.command(ops(oa,c),destination,UUID.randomUUID(),LinehaulReceiving.Operation.SCAN,new LinehaulReceiving.Command(trip,version,new LinehaulReceiving.Scan(LinehaulReceiving.ScanKind.SEAL,UUID.randomUUID().toString()),null,null),LinehaulReceivingCommandPostgresCases::receiving));
+                var wrongSeal=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.receivingCommand(c,destination,UUID.randomUUID(),LinehaulReceiving.Operation.SCAN,new LinehaulReceiving.Command(trip,version,new LinehaulReceiving.Scan(LinehaulReceiving.ScanKind.SEAL,UUID.randomUUID().toString()),null,null)));
                 assertTrue(wrongSeal.workspace().reconciliation().discrepancies().stream().anyMatch(d->d.kind()==LinehaulReceiving.DiscrepancyKind.SEAL_MISMATCH));
                 assertFalse(wrongSeal.workspace().canConfirm());assertEquals(initialHolders,holders(fixture));
-                var seal=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->receipts.command(ops(oa,c),destination,UUID.randomUUID(),LinehaulReceiving.Operation.SCAN,new LinehaulReceiving.Command(trip,version,new LinehaulReceiving.Scan(LinehaulReceiving.ScanKind.SEAL,arrived.workspace().trip().seal().id().toString()),null,null),LinehaulReceivingCommandPostgresCases::receiving));
-                var first=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->receipts.command(ops(oa,c),destination,UUID.randomUUID(),LinehaulReceiving.Operation.SCAN,new LinehaulReceiving.Command(trip,version,new LinehaulReceiving.Scan(LinehaulReceiving.ScanKind.PARCEL,labels.getFirst().barcode()),null,null),LinehaulReceivingCommandPostgresCases::receiving));
-                var extra=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->receipts.command(ops(oa,c),destination,UUID.randomUUID(),LinehaulReceiving.Operation.SCAN,new LinehaulReceiving.Command(trip,version,new LinehaulReceiving.Scan(LinehaulReceiving.ScanKind.PARCEL,"OWNED-EXTRA-OBSERVATION"),null,null),LinehaulReceivingCommandPostgresCases::receiving));
+                var seal=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.receivingCommand(c,destination,UUID.randomUUID(),LinehaulReceiving.Operation.SCAN,new LinehaulReceiving.Command(trip,version,new LinehaulReceiving.Scan(LinehaulReceiving.ScanKind.SEAL,arrived.workspace().trip().seal().id().toString()),null,null)));
+                var first=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.receivingCommand(c,destination,UUID.randomUUID(),LinehaulReceiving.Operation.SCAN,new LinehaulReceiving.Command(trip,version,new LinehaulReceiving.Scan(LinehaulReceiving.ScanKind.PARCEL,labels.getFirst().barcode()),null,null)));
+                var extra=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.receivingCommand(c,destination,UUID.randomUUID(),LinehaulReceiving.Operation.SCAN,new LinehaulReceiving.Command(trip,version,new LinehaulReceiving.Scan(LinehaulReceiving.ScanKind.PARCEL,"OWNED-EXTRA-OBSERVATION"),null,null)));
                 assertEquals(initialHolders,holders(fixture));
                 var scanIds=extra.workspace().scans().stream().map(LinehaulReceiving.ObservedScan::id).sorted().toList();
-                var reconciled=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->receipts.command(ops(oa,c),destination,UUID.randomUUID(),LinehaulReceiving.Operation.RECONCILE,new LinehaulReceiving.Command(trip,version,null,scanIds,List.of()),LinehaulReceivingCommandPostgresCases::receiving));
+                var reconciled=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.receivingCommand(c,destination,UUID.randomUUID(),LinehaulReceiving.Operation.RECONCILE,new LinehaulReceiving.Command(trip,version,null,scanIds,List.of())));
                 assertEquals(List.of(labels.get(1).parcelId()),reconciled.workspace().reconciliation().missingParcelIds());
-                assertEquals(LinehaulPlanning.Code.STATE_CONFLICT,assertThrows(LinehaulPlanning.Failure.class,()->oa.execute("scoped-issued-ops",UUID.randomUUID(),c->receipts.command(ops(oa,c),destination,UUID.randomUUID(),LinehaulReceiving.Operation.CONFIRM,new LinehaulReceiving.Command(trip,version,null,List.of(wrongSeal.workspace().scans().getFirst().id()),null),LinehaulReceivingCommandPostgresCases::receiving))).code());
+                assertEquals(LinehaulPlanning.Code.STATE_CONFLICT,assertThrows(LinehaulPlanning.Failure.class,()->oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.receivingCommand(c,destination,UUID.randomUUID(),LinehaulReceiving.Operation.CONFIRM,new LinehaulReceiving.Command(trip,version,null,List.of(wrongSeal.workspace().scans().getFirst().id()),null)))).code());
                 UUID firstKey=UUID.randomUUID();var firstCommand=new LinehaulReceiving.Command(trip,version,null,scanIds,null);
                 fixture.database().ownerExecute("ALTER TABLE dispatch.station_command_audit ADD CONSTRAINT ops08_injected_audit CHECK(operation<>'RECEIVING_CONFIRM')");
                 try {
-                    assertEquals(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE,assertThrows(LinehaulPlanning.Failure.class,()->oa.execute("scoped-issued-ops",UUID.randomUUID(),c->receipts.command(ops(oa,c),destination,firstKey,LinehaulReceiving.Operation.CONFIRM,firstCommand,LinehaulReceivingCommandPostgresCases::receiving))).code());
+                    assertEquals(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE,assertThrows(LinehaulPlanning.Failure.class,()->oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.receivingCommand(c,destination,firstKey,LinehaulReceiving.Operation.CONFIRM,firstCommand))).code());
                 }finally{fixture.database().ownerExecute("ALTER TABLE dispatch.station_command_audit DROP CONSTRAINT ops08_injected_audit");}
                 assertEquals(initialHolders,holders(fixture));assertEquals("0",scalar(fixture,"SELECT count(*) FROM dispatch.linehaul_receiving_receipt"));
                 assertEquals("0",scalar(fixture,"SELECT count(*) FROM dispatch.station_command_receipt WHERE operation_key='"+firstKey+"'::uuid"));
-                var partials=concurrently(()->oa.execute("scoped-issued-ops",UUID.randomUUID(),c->receipts.command(ops(oa,c),destination,firstKey,LinehaulReceiving.Operation.CONFIRM,firstCommand,LinehaulReceivingCommandPostgresCases::receiving)));
+                var partials=concurrently(()->oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.receivingCommand(c,destination,firstKey,LinehaulReceiving.Operation.CONFIRM,firstCommand)));
                 assertEquals(1,partials.stream().filter(r->r.receipt().replayed()).count());
                 assertEquals(partials.getFirst().workspace(),partials.get(1).workspace());var partial=partials.getFirst();
                 assertEquals("1",scalar(fixture,"SELECT count(*) FROM dispatch.linehaul_receiving_receipt"));
@@ -174,11 +178,11 @@ final class LinehaulReceivingCommandPostgresCases {
                 assertTrue(partial.workspace().reconciliation().discrepancies().stream().anyMatch(d->d.kind()==LinehaulReceiving.DiscrepancyKind.EXTRA));
                 assertTrue(openNetworkWork(fixture,networkFacts,origin));
                 String partialHolders=holders(fixture);
-                assertTrue(oa.execute("scoped-issued-ops",UUID.randomUUID(),c->receipts.recover(ops(oa,c),destination,firstKey,LinehaulReceivingCommandPostgresCases::receiving)).receipt().replayed());
+                assertTrue(oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.receivingRecover(c,destination,firstKey)).receipt().replayed());
                 assertEquals(partialHolders,holders(fixture));
-                var remainingScan=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->receipts.command(ops(oa,c),destination,UUID.randomUUID(),LinehaulReceiving.Operation.SCAN,new LinehaulReceiving.Command(trip,partial.workspace().trip().version(),new LinehaulReceiving.Scan(LinehaulReceiving.ScanKind.PARCEL,labels.get(1).barcode()),null,null),LinehaulReceivingCommandPostgresCases::receiving));
+                var remainingScan=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.receivingCommand(c,destination,UUID.randomUUID(),LinehaulReceiving.Operation.SCAN,new LinehaulReceiving.Command(trip,partial.workspace().trip().version(),new LinehaulReceiving.Scan(LinehaulReceiving.ScanKind.PARCEL,labels.get(1).barcode()),null,null)));
                 var finalIds=remainingScan.workspace().scans().stream().filter(s->s.kind()==LinehaulReceiving.ScanKind.SEAL&&s.classification()==LinehaulReceiving.Classification.MATCHED||labels.get(1).parcelId().equals(s.parcelId())).map(LinehaulReceiving.ObservedScan::id).sorted().toList();
-                var completed=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->receipts.command(ops(oa,c),destination,UUID.randomUUID(),LinehaulReceiving.Operation.CONFIRM,new LinehaulReceiving.Command(trip,partial.workspace().trip().version(),null,finalIds,null),LinehaulReceivingCommandPostgresCases::receiving));
+                var completed=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.receivingCommand(c,destination,UUID.randomUUID(),LinehaulReceiving.Operation.CONFIRM,new LinehaulReceiving.Command(trip,partial.workspace().trip().version(),null,finalIds,null)));
                 assertEquals("RECEIVED",completed.workspace().trip().state());assertEquals(2,completed.workspace().receivingReceipts().size());assertEquals(2,completed.workspace().destinationHeldParcelIds().size());
                 assertFalse(openNetworkWork(fixture,networkFacts,origin));assertTrue(openNetworkWork(fixture,networkFacts,destination));
                 assertTrue(completed.workspace().reconciliation().remainingParcelIds().isEmpty());assertTrue(completed.workspace().reconciliation().discrepancies().stream().allMatch(d->d.state().equals("OPEN")));

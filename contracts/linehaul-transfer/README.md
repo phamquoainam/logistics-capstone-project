@@ -663,6 +663,26 @@ scan IDs/remaining version; reconciliation returns exact expected/actual/missing
 extra and typed OPEN cases. Service decides the accepted subset from owning facts.
 Receipt/replay/version/error semantics retain the current finite vocabulary.
 
+The production `LinehaulReceivingHttp`/`LinehaulReceivingWorkflow` now implement
+these ten routes with separate native admissions. Fresh commands return201,
+original-key replay200; workspace responses carry `ETag: "iN"`. The incoming
+list accepts only optional `after` UUID and `limit`1..50. Scan body is exactly
+`{kind,value}`; reconciliation `{scanIds,damagedParcelIds}`; confirmation
+`{scanIds}`. References are distinct, bounded201scans/200damaged; confirmation
+requires at least one reference. GETs reject bodies/unknown or duplicate query
+fields. Mutation bodies are closed and bounded32KiB (transport4KiB); caller
+cannot supply actor, time, accepted set, custody or transport proof.
+Known errors:400validation,401session,403authority,404resource,409state/key/route
+conflict,412stale version,503unavailable. Deferred SQL failures preserve only
+this finite vocabulary; unavailable never becomes an empty successful list.
+Expected labels use Nam's live ExpectedTransferAccess with the exact current
+physical connection and expected bindings. No destination-held proof is forged.
+Local41/41 HTTP/ingress/architecture/native-PG workflow/schema tests PASS,
+source unchanged/0skip, `transfer-focused-b014b397f63246398fafb47d004b0364`;
+five report/source guards PASS. This is component/source evidence, not genuine
+Mobile or named-target UI/API/PG acceptance. No target migration/flag/grant was
+activated. The JSON schemas alongside this contract remain the payload authority.
+
 Handover/transport/receiving views must expose current lifecycle honestly, while
 original-key results keep their historical state; evolve/version the public views
 rather than disguise ARRIVED as ASSIGNED/HANDOVER_CONFIRMED. Minimal booked labels

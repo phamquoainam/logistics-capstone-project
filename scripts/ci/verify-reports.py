@@ -1014,6 +1014,14 @@ LINEHAUL_RECEIVING_PG_REQUIRED = [
 _at = len(LINEHAUL_PLANNING_PG_REQUIRED) + 1
 REQUIRED[IDENTITY_GRANTS][_at:_at] = LINEHAUL_RECEIVING_PG_REQUIRED
 
+REQUIRED[BASE + 'workflow.internal.web.LinehaulReceivingHttpTests'] = [
+    'readsRejectAuthorityDuplicateFiltersAndBodies',
+    'transportRequiresEmptyBodyOriginalKeyAndCurrentVersion',
+    'transportCommandsBindNativeDriverKeyVersionAndRecovery',
+    'receivingReferencesAreClosedDistinctBoundedAndCannotChooseAcceptedSet',
+    'receivingCommandsAndRecoveryBindOriginalDestinationOpsContext',
+    'ownerAndDeferredFailuresStayFiniteAndUnavailableIsNotEmpty',
+]
 REQUIRED[BASE + 'workflow.internal.web.LinehaulHandoverHttpTests'] = [
     'readsRejectClientAuthorityDuplicateFiltersAndBodies',
     'originalKeyCurrentVersionAndExactScanAreMandatory',

@@ -125,20 +125,33 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
-**Existing source / remaining gap (04/12):** `feature/ops-08` resumes published
-B8f90797/normal develop3f70669. Accepted scope and exact wire/ABIs:
-[contract](../../../contracts/linehaul-transfer/README.md#ops08-localtest5743-proposal).
-Public `dispatch.api.LinehaulTransport`/`LinehaulReceiving`, JDBC/config beans and
-separate transport/receiving schemas now exist. They are default-off source, not
-installed owner functions or HTTP/UI/runtime acceptance. Actual5743 stays d80/.a,
-V61latest. Exact accepted actions LINEHAUL_TRANSPORT and RECEIVING_READ/CONFIRM,
-LINEHAUL_RECEIVING Network capability/finite explicit Hub reuse, five private
-relations/four new Runtime EXECUTEs are not yet applied. V65 reserved/recheck before
-publication; frozen61–64 retained. Same physical native session/exact assignment,
-scan references/If-Match/original-key receipts and actual destination holder proof
-are mandatory. Labels/current-leg owning ports, SQL/lifecycle source/HTTP/Ops UI/
-Mobile+same-target runtime/CI/merge/postmerge remain.44focused Java and strict
-transport20/receiving33 schema cases PASS are scoped fixtures, never U01/DoD PASS.
+**Existing source / remaining gap (04/12):** published Draft PR116 core
+`a55876045978f9f52f65a3a91e969782f818d8c4`, normal ancestry of qualified B aded595.
+[V65/typed lifecycle-v2 and accepted contract](../../../contracts/linehaul-transfer/README.md)
+now provide actual owner functions/partial receiving/OPEN discrepancies/current
+custody/retained metadata; Nam ExpectedTransferAccess/expectedTransferLabels is
+reused. Exact LF V65 hash is pinned; frozenV1–V64 unchanged. Component Java30PASS,
+classpathPG6PASS and exact-bytePG2PASS/source unchanged/0skip, no target activation.
+Core Portable/guard/H2/Architecture PASS; exact-head full PG remains separately
+tracked at existing PR, not inferred green.
+
+Current local API binding: [LinehaulReceivingHttp](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/LinehaulReceivingHttp.java)
+and [LinehaulReceivingWorkflow](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/LinehaulReceivingWorkflow.java)
+implement the ten accepted Courier transport/destination OPS routes listed in the
+contract, original UUID key/Trip If-Match, fresh201/replay200 and exact native
+OPS/COURIER admission. Expected labels use live same-physical issued views, never
+fake destination holdings or S1 state. Local41HTTP/ingress/architecture/native-PG
+workflow/schema cases PASS/source unchanged/0skip (transfer-focused-b014b397f63246398fafb47d004b0364), plus5source/inventory guards. This API increment is a source
+checkpoint in PR116, not an actual-target producer-ready claim. Source, authority,
+profile/default-off and runtime readiness remain distinct.
+
+Remaining: actual HTTP integration, Hub Site directory/
+Inventory/sort/next-leg composition, genuine Ops UI, expanded negatives/historical
+physical upgrade, Native201/debugTLS and same-target UI/API/PG, required new-head
+CI/legal merge/postmerge/full M3–M4. Hoang5743 currently has no running project
+services; accepted old.a/D80/V61 pointer/cohorts/volumes are preserved, no new
+migration/grant/flag/physical action. Nam19443 remains Nam-owned candidate. No
+runtime U01, parent task or milestone DONE is asserted.
 
 
 ## 8. Implementation plan & Docker Compose
