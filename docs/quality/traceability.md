@@ -4914,3 +4914,17 @@ cleanup/credential-log audit PASS. This is native-source component/PG proof, not
 named-target full Web/Mobile/Business/M3/M4 acceptance. Required exact-head CI,
 legal integration/postmerge, Delivery, live inbox/public progression/privacy and
 two fresh M4-06 remain mandatory.
+
+
+04/12 PR115 exactdef48ff CI run47357877892 guard job145127172747:
+TEST_FIXTURE_DEFECT, five stale finite-total assertions expected539, actual541.
+Normal Identity114 integration adds exactly the already-published
+customerRecipientWorkerReadsOnlyReferencedCurrentSubjectsWithoutHumanSession and
+customerRecipientWorkerSerializesCanonicalIdentityChangesAndRechecksVersion;
+all539 previous required methods remain. Local exact-five RED reproduced; only
+those five expectations now541, exact identities/negative/sanitizer/skip rules
+unchanged, five GREEN. Backend matrices fail closed at their guard prerequisite
+before Maven; this run is not a product/PG regression result. Full Linux243 CI guards PASS/0fail before publication. Historical CI failure and local
+runner noexec-/tmp wrapper-fixture failure are retained; the latter is corrected
+only in the disposable verification container's tmpfs, not CI or runtime policy.
+No product source, schema, ACL, assertion semantics or timeout changed.
