@@ -4,7 +4,10 @@ import com.elogistic.backend.orders.api.*;
 import com.elogistic.backend.orders.api.PublicShipmentTracking.*;
 import java.time.Instant;
 import java.util.*;
+import java.sql.Connection;
+import java.sql.SQLException;
 import javax.sql.DataSource;
+import org.springframework.jdbc.datasource.ConnectionHolder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -66,5 +69,35 @@ public final class JdbcPublicShipmentTracking implements PublicShipmentTracking 
             throw new Failure(Code.PUBLIC_TRACKING_UNAVAILABLE);
         milestones.add(new Milestone(MilestoneType.STATION_ACCEPTED,event.occurredAt()));
         return new View("PUBLIC_TRACKING_1",Progress.AT_STATION,milestones,true);
+    }
+    private record Binding(UUID shipmentId,Set<UUID> parcelIds){}
+    private Binding binding(String reference){
+        var rows=jdbc.query("SELECT id FROM orders.pilot_shipment WHERE public_tracking_reference=? AND booking_state='CONFIRMED'",(r,n)->r.getObject(1,UUID.class),reference);
+        if(rows.size()!=1)throw new Failure(Code.PUBLIC_TRACKING_UNAVAILABLE);
+        var parcels=jdbc.query("SELECT id FROM orders.pilot_parcel WHERE shipment_id=?",(r,n)->r.getObject(1,UUID.class),rows.getFirst());
+        if(parcels.isEmpty()||parcels.size()>200||new HashSet<>(parcels).size()!=parcels.size())throw new Failure(Code.PUBLIC_TRACKING_UNAVAILABLE);
+        return new Binding(rows.getFirst(),Set.copyOf(parcels));
+    }
+    private ConnectionHolder retainedPhysical(){
+        joined();Object resource=TransactionSynchronizationManager.getResource(source);
+        if(!TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+            ||!Objects.equals(TransactionSynchronizationManager.getCurrentTransactionIsolationLevel(),Connection.TRANSACTION_READ_COMMITTED)
+            ||!(resource instanceof ConnectionHolder holder))throw new Failure(Code.PUBLIC_TRACKING_UNAVAILABLE);
+        try{if(holder.getConnection().getAutoCommit()||holder.getConnection().getTransactionIsolation()!=Connection.TRANSACTION_READ_COMMITTED)throw new Failure(Code.PUBLIC_TRACKING_UNAVAILABLE);}
+        catch(SQLException failed){throw new Failure(Code.PUBLIC_TRACKING_UNAVAILABLE);}
+        return holder;
+    }
+    @Override public View lookup(String reference,RetainedMilestones retained){
+        // Existing V1 validation/unknown-reference behavior precedes any source
+        // lookup. Its repeatable-read foundation behavior remains unchanged.
+        View before=lookup(reference);var physical=retainedPhysical();var connection=physical.getConnection();
+        if(before.progress()==Progress.BOOKED)return before;
+        Objects.requireNonNull(retained);var scope=binding(reference);
+        var added=retained.read(physical,scope.shipmentId(),scope.parcelIds(),before.milestones().getLast().occurredAt());
+        if(added==null||added.size()>1||added.stream().anyMatch(m->m==null||m.type()!=MilestoneType.HANDOVER_RECORDED||m.occurredAt()==null||m.occurredAt().isBefore(before.milestones().getLast().occurredAt()))
+            ||retainedPhysical()!=physical||physical.getConnection()!=connection||!scope.equals(binding(reference))||!before.equals(lookup(reference)))throw new Failure(Code.PUBLIC_TRACKING_UNAVAILABLE);
+        if(added.isEmpty())return before;
+        var milestones=new ArrayList<>(before.milestones());milestones.addAll(added);
+        return new View("PUBLIC_TRACKING_2",Progress.HANDOVER_RECORDED,milestones,true);
     }
 }

@@ -50,6 +50,7 @@ services:
       ARGOPOST_LINEHAUL_HANDOVER_ENABLED: ${ARGOPOST_LINEHAUL_HANDOVER_ENABLED:-false}
       ARGOPOST_LINEHAUL_SOURCE_ENABLED: ${ARGOPOST_LINEHAUL_SOURCE_ENABLED:-false}
       ARGOPOST_SHIPMENT_NOTICES_ENABLED: ${ARGOPOST_SHIPMENT_NOTICES_ENABLED:-false}
+      ARGOPOST_PUBLIC_LINEHAUL_TRACKING_ENABLED: ${ARGOPOST_PUBLIC_LINEHAUL_TRACKING_ENABLED:-false}
     build: {context: ., dockerfile: infra/local/Dockerfile.backend}
     init: true
     depends_on: {bind-admin: {condition: service_completed_successfully}}

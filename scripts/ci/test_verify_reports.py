@@ -285,8 +285,8 @@ class ReportGuardTests(unittest.TestCase):
             self.assertEqual(len(methods), len(set(methods)), name)
         # Preserve all Nam Public/Notice/labels and Hoang planning cases;
         # add fourteen handover/source/configuration cases and three recorded-label cases.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1025, 17),
-                                      ('postgres', 1681, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1032, 17),
+                                      ('postgres', 1688, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2461,6 +2461,34 @@ class ShipmentNoticeConsumerInventoryTests(unittest.TestCase):
                             ET.ElementTree(suite).write(source_dir / ('TEST-' + name + '.xml'), encoding='utf-8')
                             with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
                                 self.assertFalse(reports.verify(source_dir, Path(directory) / 'output', mode, 0), (mode, method, state))
+            for mode in ('architecture', 'foundation'):
+                self.assertNotIn(name, reports.expected_suites(mode))
+
+
+class PublicRetainedInventoryTests(unittest.TestCase):
+    def test_public_retained_methods_match_source_and_must_execute(self):
+        root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
+        suites = dict(reports.PUBLIC_RETAINED_UNIT_REQUIRED)
+        suites[reports.BASE + 'orders.internal.infrastructure.PublicShipmentTrackingTests'] = reports.REQUIRED[reports.BASE + 'orders.internal.infrastructure.PublicShipmentTrackingTests']
+        self.assertEqual(13, sum(map(len, suites.values())))
+        for name, methods in suites.items():
+            source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
+            self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)); self.assertNotIn('@Disabled', source)
+            for mode in ('h2', 'postgres'):
+                self.assertEqual(methods, reports.expected_suites(mode)[name])
+                for method in methods:
+                    for state in ('missing', 'skipped'):
+                        with tempfile.TemporaryDirectory() as directory:
+                            source_dir = Path(directory) / 'source'; source_dir.mkdir()
+                            suite = ET.Element('testsuite', name=name, tests=str(len(methods)), failures='0', errors='0', skipped='0')
+                            for value in methods:
+                                case = ET.SubElement(suite, 'testcase', name=value, classname=name)
+                                if value != method: continue
+                                if state == 'missing': suite.remove(case); suite.set('tests', str(len(methods)-1))
+                                else: ET.SubElement(case, 'skipped'); suite.set('skipped', '1')
+                            ET.ElementTree(suite).write(source_dir / ('TEST-' + name + '.xml'), encoding='utf-8')
+                            with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
+                                self.assertFalse(reports.verify(source_dir, Path(directory) / 'output', mode, 0), (name, method, state))
             for mode in ('architecture', 'foundation'):
                 self.assertNotIn(name, reports.expected_suites(mode))
 

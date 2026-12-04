@@ -1337,6 +1337,9 @@ def verify(source, output, mode, maven_exit):
 
 # Additive Public Tracking inventory; preserve all previous mandatory suites/cases.
 REQUIRED[BASE + 'orders.internal.infrastructure.PublicShipmentTrackingTests'] = [
+    'retainedProjectionUsesOpaqueOrdersBindingAndOnlyCoarsePublicFields',
+    'retainedProjectionRechecksImmutableBaseAndScopeAndCannotTreatSourceOutageAsEmpty',
+    'retainedModeRequiresReadOnlyPhysicalReadCommittedAndInvalidReferencesNeverReachSource',
     'genuineShapeProgressUsesExactWholeParcelSetAndNoPrivateFields',
     'partialForeignOrInconsistentSourceFailsUnavailableInsteadOfFalseProgress',
     'publicCredentialNeverDecodesInternalOrLegacyIdentifiers',
@@ -1344,6 +1347,17 @@ REQUIRED[BASE + 'orders.internal.infrastructure.PublicShipmentTrackingTests'] = 
     'referenceDisclosureRequiresExistingOwnerOrBusinessScopeAndRechecks',
     'repeatedReadCannotGenerateReferenceEventCustodyOrFinancialEffects',
 ]
+PUBLIC_RETAINED_UNIT_REQUIRED = {
+    BASE + 'workflow.internal.PublicLinehaulMilestonesTests': [
+        'indexedCausalPagesReturnOnlyOneGenuineCoarseTimestampWithoutInternalMetadata',
+        'malformedForeignDuplicateAndUnavailableSourceCannotPublishPartialOrInventedPublicProgress',
+        'exactReadOnlyPhysicalResourceIsMandatoryAndNoSnapshotIsolationIsSilentlyDowngraded',
+    ],
+    BASE + 'workflow.internal.PublicTrackingReadBoundaryTests': [
+        'defaultFoundationBoundaryIsReusedAndRetainedModeNeedsTheExistingSourcePolicy',
+    ],
+}
+REQUIRED.update(PUBLIC_RETAINED_UNIT_REQUIRED)
 REQUIRED[BASE + 'workflow.internal.web.PublicShipmentTrackingHttpTests'] = [
     'anonymousBodyLookupUsesClosedResultAndPrivateSafeHeaders',
     'insecureForeignMissingAndDuplicateOriginNeverReachSource',

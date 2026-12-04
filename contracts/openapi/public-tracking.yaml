@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ArgoPost Public Tracking and authorized private timeline",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "OWNER-CUS05F-LOCAL-20261203 / OWNER-CUS05F-REFERENCE-LOCAL-20261203. LOCAL/TEST activation only. Existing immutable Orders Booking and whole-set Station facts; no inferred transit/delivery or changed money/custody. No new DB/IAM privileges. Source/projection will extend only with genuine approved producer contracts."
   },
   "servers": [
@@ -15,7 +15,7 @@
       "post": {
         "operationId": "lookupPublicTracking",
         "security": [],
-        "description": "Anonymous read via POST keeps the opaque reference out of URLs/logs. HTTPS + exact Origin; no query/body overrides. Body <=256 bytes, strict duplicate detection. Existing native Nginx IP quota60/min burst10, Retry-After60 on429; no-store. Share URL /tracking#APT-... uses browser fragment only; never accept AP-SIM/internal UUID. Unavailable is not empty/no-result.",
+        "description": "Anonymous read via POST keeps the opaque reference out of URLs/logs. HTTPS + exact Origin; no query/body overrides. Body <=256 bytes, strict duplicate detection. Existing native Nginx IP quota60/min burst10, Retry-After60 on429; no-store. Share URL /tracking#APT-... uses browser fragment only; never accept AP-SIM/internal UUID. Unavailable is not empty/no-result. Optional separately default-off retained handover adapter resolves the existing independent opaque reference and validates immutable Orders scope before/after indexed source reads on a dedicated physical read-only READ_COMMITTED transaction. Foundation/Coverage/Estimate repeatable-read remain unchanged. V2 exposes only coarse HANDOVER_RECORDED and timestamp; no inferred IN_TRANSIT/delivery, new DB/HTTP/IAM authority. Unavailable source is503, not partial success.",
         "requestBody": {
           "required": true,
           "content": {
@@ -687,6 +687,86 @@
                 "const": true
               }
             }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "schemaVersion",
+              "progress",
+              "milestones",
+              "simulation"
+            ],
+            "properties": {
+              "schemaVersion": {
+                "const": "PUBLIC_TRACKING_2"
+              },
+              "progress": {
+                "const": "HANDOVER_RECORDED"
+              },
+              "milestones": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "prefixItems": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "type",
+                      "occurredAt"
+                    ],
+                    "properties": {
+                      "type": {
+                        "const": "BOOKING_CONFIRMED"
+                      },
+                      "occurredAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "type",
+                      "occurredAt"
+                    ],
+                    "properties": {
+                      "type": {
+                        "const": "STATION_ACCEPTED"
+                      },
+                      "occurredAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "type",
+                      "occurredAt"
+                    ],
+                    "properties": {
+                      "type": {
+                        "const": "HANDOVER_RECORDED"
+                      },
+                      "occurredAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    }
+                  }
+                ]
+              },
+              "simulation": {
+                "const": true
+              }
+            },
+            "description": "Exactly Booking, Station acceptance, latest genuine causal handover timestamp. No site, UUID, Parcel identity/count, routing, proof, actor or money metadata. Handover never implies whole-Shipment transit/departure/arrival/delivery."
           }
         ]
       },

@@ -60,6 +60,28 @@ public final class PublicTrackingReferencePostgresCases {
             var bookings=new com.elogistic.backend.orders.internal.application.PilotBookingApplication(new JdbcShippingDraftStore(f.source),new JdbcPilotShipmentStore(f.source),Clock.systemUTC(),true);
             assertEquals(original.id(),write.execute(s->bookings.replay(new AdminDashboardPostgresCases.PreparationAccess(owner,UUID.randomUUID()),original.draftId(),original.draftVersion(),original.quote().id(),key)).orElseThrow().id());
             f.accept(original);assertEquals(PublicShipmentTracking.Progress.AT_STATION,read.execute(s->tracking.lookup(reference)).progress());
+            // Owning SQL/physical read-only integration with an explicit retained
+            // source fixture, not genuine Dispatch/Mobile/public runtime proof.
+            var event=new com.elogistic.backend.dispatch.api.LinehaulOccurrences.Occurrence(UUID.randomUUID(),1,original.id(),List.of(original.parcels().getFirst().id()),com.elogistic.backend.dispatch.api.LinehaulOccurrences.Type.HANDOVER_CONFIRMED,Instant.now().plusSeconds(1),"PRIVATE-FIXTURE-SITE",UUID.randomUUID(),UUID.randomUUID());
+            var terminal=java.util.stream.LongStream.rangeClosed(1,50).mapToObj(n->new com.elogistic.backend.dispatch.api.LinehaulOccurrences.Occurrence(UUID.randomUUID(),n,original.id(),event.parcelIds(),event.type(),event.occurredAt().plusNanos(n),event.siteCode(),event.tripId(),UUID.randomUUID())).toList();
+            var retained=new com.elogistic.backend.dispatch.api.LinehaulOccurrences(){
+                public Page read(long after,int limit){throw new AssertionError("NO_GLOBAL_PUBLIC_SCAN");}
+                public Optional<Occurrence> find(UUID id){throw new AssertionError("NO_PER_EVENT_PUBLIC_LOOKUP");}
+                public Page forShipment(UUID shipment,long after,int limit){assertEquals(original.id(),shipment);assertEquals(0,after);assertEquals(50,limit);return new Page(terminal,null);}
+            };
+            var projection=new com.elogistic.backend.workflow.internal.PublicLinehaulMilestones(f.source,retained);
+            var publicManager=new DataSourceTransactionManager(f.source);publicManager.setEnforceReadOnly(true);
+            var publicRead=new TransactionTemplate(publicManager);publicRead.setReadOnly(true);publicRead.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+            String stable=businessHash(f);
+            var coarse=publicRead.execute(status->{assertEquals("on",f.jdbc.queryForObject("SHOW transaction_read_only",String.class));return tracking.lookup(reference,projection);});
+            assertEquals("PUBLIC_TRACKING_2",coarse.schemaVersion());assertEquals(PublicShipmentTracking.Progress.HANDOVER_RECORDED,coarse.progress());
+            String json=tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(coarse);
+            for(String privateValue:List.of(original.id().toString(),event.id().toString(),event.siteCode(),event.tripId().toString(),"parcelIds","POD","IN_TRANSIT","DELIVERED"))assertFalse(json.contains(privateValue));
+            var denied=assertThrows(org.springframework.dao.DataAccessException.class,()->publicRead.execute(status->tracking.lookup(reference,(resource,shipment,parcels,at)->{
+                f.jdbc.update("INSERT INTO orders.pilot_shipment SELECT * FROM orders.pilot_shipment WHERE id=?",original.id());return List.of();
+            })));
+            Throwable cause=denied;while(cause.getCause()!=null)cause=cause.getCause();assertInstanceOf(java.sql.SQLException.class,cause);assertEquals("25006",((java.sql.SQLException)cause).getSQLState());
+            assertEquals(stable,businessHash(f));
             assertEquals(reference,f.jdbc.queryForObject("SELECT public_tracking_reference FROM orders.pilot_shipment WHERE id=?",String.class,original.id()));
             assertEquals(0,f.db.flyway("latest",f.REALM).migrate().migrationsExecuted);assertTrue(f.db.flyway("latest",f.REALM).validateWithResult().validationSuccessful);
         }finally{OwnedTestDatabase.release(handle);}

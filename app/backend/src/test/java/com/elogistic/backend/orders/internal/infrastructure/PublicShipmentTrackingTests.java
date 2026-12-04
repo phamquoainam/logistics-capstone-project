@@ -34,6 +34,40 @@ class PublicShipmentTrackingTests {
         write=new TransactionTemplate(new DataSourceTransactionManager(source));handling=mock(PilotHandling.class);tracking=new JdbcPublicShipmentTracking(source,handling,true);
     }
     private View lookup(){return read.execute(s->tracking.lookup(reference));}
+    private void retainedMode(){jdbc.execute("ALTER TABLE orders.pilot_shipment ADD booking_state VARCHAR DEFAULT 'CONFIRMED'");read.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);}
+    @Test void retainedProjectionUsesOpaqueOrdersBindingAndOnlyCoarsePublicFields()throws Exception{
+        retainedMode();accepted();var time=booked.plusSeconds(20);
+        var result=read.execute(s->tracking.lookup(reference,(resource,id,parcels,at)->{
+            assertSame(org.springframework.transaction.support.TransactionSynchronizationManager.getResource(source),resource);
+            assertEquals(shipment,id);assertEquals(Set.of(p1,p2),parcels);assertEquals(booked.plusSeconds(10),at);
+            return List.of(new Milestone(MilestoneType.HANDOVER_RECORDED,time));
+        }));
+        assertEquals("PUBLIC_TRACKING_2",result.schemaVersion());assertEquals(Progress.HANDOVER_RECORDED,result.progress());assertEquals(3,result.milestones().size());
+        String json=JsonMapper.builder().build().writeValueAsString(result);
+        for(String secret:List.of(shipment.toString(),p1.toString(),p2.toString(),reference,"PRIVATE","siteCode","parcelIds","tripId","price","POD"))assertFalse(json.contains(secret));
+        assertEquals("PUBLIC_TRACKING_1",read.execute(s->tracking.lookup(reference,(r,id,p,at)->List.of())).schemaVersion());
+    }
+    @Test void retainedProjectionRechecksImmutableBaseAndScopeAndCannotTreatSourceOutageAsEmpty(){
+        retainedMode();accepted();
+        assertThrows(Failure.class,()->read.execute(s->tracking.lookup(reference,(r,id,p,at)->{throw new Failure(Code.PUBLIC_TRACKING_UNAVAILABLE);})));
+        assertThrows(Failure.class,()->read.execute(s->tracking.lookup(reference,(r,id,p,at)->List.of(new Milestone(MilestoneType.HANDOVER_RECORDED,booked.minusSeconds(1))))));
+        // H2-only adversarial mutation fixture; actual PostgreSQL boundary enforces
+        // read-only. The before/after owning-set check must independently fail.
+        assertThrows(Failure.class,()->read.execute(s->tracking.lookup(reference,(r,id,p,at)->{
+            jdbc.update("INSERT INTO orders.pilot_parcel VALUES(?,?)",UUID.randomUUID(),shipment);
+            return List.of(new Milestone(MilestoneType.HANDOVER_RECORDED,booked.plusSeconds(20)));
+        })));
+    }
+    @Test void retainedModeRequiresReadOnlyPhysicalReadCommittedAndInvalidReferencesNeverReachSource(){
+        retainedMode();accepted();var calls=new java.util.concurrent.atomic.AtomicInteger();
+        RetainedMilestones retained=(r,id,p,at)->{calls.incrementAndGet();return List.of();};
+        read.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        assertEquals(Progress.AT_STATION,lookup().progress(),"V1 snapshot remains supported");
+        assertThrows(Failure.class,()->read.execute(s->tracking.lookup(reference,retained)));
+        read.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+        for(String invalid:List.of(shipment.toString(),"AP-SIM-"+shipment.toString().replace("-",""),"APT-"+"b".repeat(64)))assertThrows(Failure.class,()->read.execute(s->tracking.lookup(invalid,retained)));
+        assertThrows(Failure.class,()->write.execute(s->tracking.lookup(reference,retained)));assertEquals(0,calls.get());
+    }
     private void accepted(){jdbc.update("INSERT INTO orders.pilot_tracking_event VALUES(?,?,'CARRIER_ACCEPTED_AT_STATION',?)",event,shipment,Timestamp.from(booked.plusSeconds(10)));jdbc.update("INSERT INTO orders.pilot_parcel_event VALUES(?,?,?),(?,?,?)",event,p1,shipment,event,p2,shipment);}
     @Test void genuineShapeProgressUsesExactWholeParcelSetAndNoPrivateFields(){
         assertEquals(Progress.BOOKED,lookup().progress());accepted();View result=lookup();assertEquals(Progress.AT_STATION,result.progress());assertEquals(2,result.milestones().size());

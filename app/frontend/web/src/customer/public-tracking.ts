@@ -1,6 +1,6 @@
 export type PublicTrackingView = {
-  schemaVersion: 'PUBLIC_TRACKING_1'; progress: 'BOOKED' | 'AT_STATION';
-  milestones: { type: 'BOOKING_CONFIRMED' | 'STATION_ACCEPTED'; occurredAt: string }[];
+  schemaVersion: 'PUBLIC_TRACKING_1' | 'PUBLIC_TRACKING_2'; progress: 'BOOKED' | 'AT_STATION' | 'HANDOVER_RECORDED';
+  milestones: { type: 'BOOKING_CONFIRMED' | 'STATION_ACCEPTED' | 'HANDOVER_RECORDED'; occurredAt: string }[];
   simulation: true;
 };
 export const publicReference = (value: string) => /^APT-[0-9a-f]{64}$/.test(value);
@@ -12,12 +12,14 @@ const exact = (value: Record<string, unknown>, fields: string[]) => Object.keys(
 const instant = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0, 19) === v.slice(0, 19);
 export function decodePublicTracking(value: unknown): PublicTrackingView {
   const invalid = () => { throw new PublicTrackingError('SOURCE_UNAVAILABLE'); };
-  if (!object(value) || !exact(value, ['schemaVersion', 'progress', 'milestones', 'simulation']) || value.schemaVersion !== 'PUBLIC_TRACKING_1' || value.simulation !== true || !['BOOKED', 'AT_STATION'].includes(String(value.progress)) || !Array.isArray(value.milestones)) return invalid();
-  const expected = value.progress === 'AT_STATION' ? ['BOOKING_CONFIRMED', 'STATION_ACCEPTED'] : ['BOOKING_CONFIRMED'];
+  if (!object(value) || !exact(value, ['schemaVersion', 'progress', 'milestones', 'simulation']) || !['PUBLIC_TRACKING_1', 'PUBLIC_TRACKING_2'].includes(String(value.schemaVersion)) || value.simulation !== true || !Array.isArray(value.milestones)) return invalid();
+  const extended = value.schemaVersion === 'PUBLIC_TRACKING_2';
+  if (extended ? value.progress !== 'HANDOVER_RECORDED' : !['BOOKED', 'AT_STATION'].includes(String(value.progress))) return invalid();
+  const expected = extended ? ['BOOKING_CONFIRMED', 'STATION_ACCEPTED', 'HANDOVER_RECORDED'] : value.progress === 'AT_STATION' ? ['BOOKING_CONFIRMED', 'STATION_ACCEPTED'] : ['BOOKING_CONFIRMED'];
   if (value.milestones.length !== expected.length || !value.milestones.every((m, i) => object(m) && exact(m, ['type', 'occurredAt']) && m.type === expected[i] && instant(m.occurredAt))) return invalid();
   const milestones = value.milestones as PublicTrackingView['milestones'];
   if (milestones.some((m, i) => i > 0 && Date.parse(m.occurredAt) < Date.parse(milestones[i - 1].occurredAt))) return invalid();
-  return { schemaVersion: 'PUBLIC_TRACKING_1', progress: value.progress as PublicTrackingView['progress'], simulation: true, milestones: milestones.map(m => ({ type: m.type, occurredAt: m.occurredAt })) };
+  return { schemaVersion: value.schemaVersion as PublicTrackingView['schemaVersion'], progress: value.progress as PublicTrackingView['progress'], simulation: true, milestones: milestones.map(m => ({ type: m.type, occurredAt: m.occurredAt })) };
 }
 /** Anonymous, same-origin, read-only lookup. No cookie/token or identifier in URL. */
 export async function lookupPublicTracking(reference: string, signal?: AbortSignal, transport: typeof fetch = fetch): Promise<PublicTrackingView> {

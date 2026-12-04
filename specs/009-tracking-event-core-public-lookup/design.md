@@ -448,3 +448,50 @@ receiving and live issued proof remain required before consumer activation.
 ## DES-AB-TRACKING-PRIVACY
 
 Trace REQ-AB-TRACKING-PRIVACY. Public limited lookup; private detail/timeline; BE/application: Shipment status != tracking event != delivery attempt != custody event != financial event; current owners get permitted detail, public code alone redacts identities/full contact/address/COD. Data DML giữ domain owner theo từng BC và cross-module contract, không duplicate master/projection authority. Contract result/errors/paging/version/key/permission reviewed before implement; wire/DB names not invented. Tests assert Direct code/UUID enumeration, token misuse, delayed/reordered duplicate events and revoked scope tests; trace sources; no event retroactively fakes POD; current guard và failure/replay/recovery, no mock-only success.
+
+
+### Public retained handover projection — bounded existing policy, 04/12/2026
+
+The same anonymous POST/opaque APT reference, strict body/origin/quota and public
+allowlist remain. `PublicShipmentTracking.lookup(reference,RetainedMilestones)`
+resolves that independent reference inside Orders before any source call, supplies
+only an internal physical resource/confirmed Shipment/exact Parcel set/acceptance
+anchor to the trusted composition, and validates immutable base plus scope again
+before returning. The internal callback is not a private API credential or an HTTP
+metadata endpoint. Only `PublicLinehaulMilestones` queries the existing indexed
+forShipment port; no private Ops SQL, new issuer/permission/DB privilege/schema or
+lifecycle mutation. Source records are validated in causal position order; site,
+UUID, Parcel identity/count, Trip/movement/actor/proof/money never enter public DTOs.
+
+Existing PublicShippingReads stays primary read-only REPEATABLE_READ for foundation,
+Coverage and Estimate. `publicTrackingReads` returns that exact original boundary
+when the separately default-off `ARGOPOST_PUBLIC_LINEHAUL_TRACKING_ENABLED=false`.
+Only enabled retained Tracking uses a dedicated enforced read-only READ_COMMITTED
+transaction, matching the published source port's physical contract. This does not
+downgrade any shared snapshot or change financial/booking invariants. Actual PG
+DML denial and before/after owning scope/base checks remain mandatory. Activation
+also requires accepted LOCAL/TEST SANDBOX/non-Production, existing Public/source
+flags and genuine producer/CI/merge/target readiness; a flag alone is no authority.
+
+V1 exact Booking/Station tuples remain unchanged. V2 adds only
+HANDOVER_RECORDED with exactly Booking, Station acceptance and the latest causal
+handover timestamp. This coarse fact says a handover was recorded, never that all
+Parcels departed, arrived, were received or delivered. No internal identity or
+location/quantity is disclosed even for partial source subsets. No-source-events
+returns the validated V1 foundation; source outage/foreign/malformed/oversized
+work fails503, not a fabricated empty or partial successful history. Request work
+is bounded to20pages of50 indexed records; this is an HTTP-work budget, not a
+persistent route/event/domain limit. Public payload stays bounded to three
+milestones; future lifecycle types need their effective producer and mapping.
+
+Source pagination contract is the producer's actual limit+1 lookahead: a full page
+may be terminal with null nextPosition. Keep nullable cursor semantics, validate
+only non-null continuations, and never infer has-more from count. Private timeline,
+notice reconciliation and Public projection have regression coverage for terminal
+full pages without weakening existing source/authority/assertion/timeout checks.
+
+UI retains Public V1 behavior and adds a closed V2 decoder/headline/milestone plus
+explicit no-transit/arrival/delivery inference, same loading/invalid/unavailable/
+retry/privacy states and responsive layout. Browser/source fixtures are scoped
+component evidence; genuine same-target public progression and complete M3/M4
+acceptance remain mandatory.

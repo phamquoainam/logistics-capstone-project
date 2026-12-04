@@ -4660,3 +4660,20 @@ cursor, all mandatory assertions/limits/security and the external event-ID curso
 Current catalog adds only1: H21009+17/PG1663+5. Targeted verification and required
 exact corrected-head CI remain separate; no unrelated CI/environment regression
 or full CUS05/M3/M4 resolution is inferred.
+
+04/12 PR115 Public retained follow-up: independent APT resolves only inside Orders;
+internal exact confirmed Shipment/Parcel binding/acceptance anchor is not a private
+credential or HTTP payload. Existing indexed source callback emits only coarse
+HANDOVER_RECORDED+timestamp. Existing V1, Public foundation/Coverage/Estimate RR
+are unchanged; separately default-off Public retained mode uses enforced readonlyRC,
+actual holder/Connection and immutable base/scope before/after, accepted policy only.
+No identity/site/Parcel count/details/Trip/movement/POD/money disclosure or mutation.
+V2 exact three-entry tuple/closed decoder/UI keeps privacy/error/retry/responsive.
+68combined Java PASS,11client+8browser fixtures PASS, typecheck/lint/build/strict
+OpenAPI PASS. Public PG final1/1PASS readonly25006/old facts+references unchanged/
+fresh-upgrade-ACL and full50terminal cursorNULL, all5lifecycle/ownedcleanup/secret
+auditsPASS. Source fixture explicitly not genuine Dispatch/native/runtime. New7
+mandatory Public units preserve all original cases; total H21032+17/PG1688+5/IG539.
+Producer SQL lookahead permits full terminal null cursor; d14c6 RED→GREEN and worker
+b298/Public tests correct that prior consumer assumption, no limit/timeout/assertion
+weakening. New required exact-head CI and legal/genuine postmerge acceptance remain.

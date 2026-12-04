@@ -5,6 +5,12 @@ import { businessContextsFixture } from '../ui-unit-tests/support/business-fixtu
 import { captureEntryProof, hasEntryProof } from '../src/customer/entry-proof';
 const reference = 'APT-' + 'a'.repeat(64), shipment = '10000000-0000-4000-8000-000000000002', account = '10000000-0000-4000-8000-000000000001';
 const booked = { schemaVersion: 'PUBLIC_TRACKING_1', progress: 'BOOKED', milestones: [{ type: 'BOOKING_CONFIRMED', occurredAt: '2026-12-03T01:00:00Z' }], simulation: true };
+test('handover public V2 is a closed coarse projection and never claims departure or delivery', () => {
+  const value = { schemaVersion: 'PUBLIC_TRACKING_2', progress: 'HANDOVER_RECORDED', simulation: true, milestones: [...booked.milestones, { type: 'STATION_ACCEPTED', occurredAt: '2026-12-03T02:00:00Z' }, { type: 'HANDOVER_RECORDED', occurredAt: '2026-12-03T03:00:00Z' }] };
+  expect(decodePublicTracking(value)).toEqual(value);
+  for (const invalid of [{ ...value, schemaVersion: 'PUBLIC_TRACKING_1' }, { ...value, progress: 'IN_TRANSIT' }, { ...value, progress: 'DELIVERED' }, { ...value, siteCode: 'PRIVATE-SITE' }, { ...value, parcelIds: [shipment] }, { ...value, milestones: [...value.milestones, value.milestones[2]] }]) expect(() => decodePublicTracking(invalid)).toThrow();
+  expect(decodePublicTracking(booked)).toEqual(booked);
+});
 test('only an exact public reference survives fragment scrub and never grants Identity proof', () => {
   for (const suffix of ['/recover#' + reference, '/tracking?proof=synthetic#' + reference, '/tracking#proof=synthetic', '/tracking#AP-SIM-' + 'a'.repeat(32)]) {
     let writes = 0; captureEntryProof({ href: 'https://localhost' + suffix }, { replaceState: () => { writes++; } });
