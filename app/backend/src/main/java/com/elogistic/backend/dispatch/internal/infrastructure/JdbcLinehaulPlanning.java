@@ -122,5 +122,5 @@ public final class JdbcLinehaulPlanning implements LinehaulPlanning {
     public static Failure translate(DataAccessException failure){for(Throwable cause=failure;cause!=null;cause=cause.getCause())if(cause instanceof SQLException sql){
         String first=Objects.toString(sql.getMessage(),"").lines().findFirst().orElse("");for(Code code:Code.values())if(first.equals("ERROR: "+code.name()))return fail(code);
         if(Set.of("22P02","22003","22007","22008").contains(Objects.toString(sql.getSQLState(),"")))return fail(VALIDATION_FAILED);
-    }return fail(TRANSFER_UNAVAILABLE);}
+    }Failure unavailable=fail(TRANSFER_UNAVAILABLE);unavailable.initCause(failure);return unavailable;}
 }

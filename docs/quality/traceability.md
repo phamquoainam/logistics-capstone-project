@@ -4589,3 +4589,22 @@ transfer-focused-f778c6848ef341efa87353b1865cd076. The Foundation Spring/CI case
 still require new-head full CI; no full-green/Mobile/runtime/merge claim.
 Published schemas, all migration bytes, production sources, required gates and
 90-minute finite ceiling remain unchanged. Original5743/19443 are untouched.
+
+
+OPS-08 core/v2 producer increment: public LinehaulTransport/LinehaulReceiving,
+additive LinehaulOccurrences lifecycle API and exact approved V65 SQL. Nam-owned
+expected labels source reused; no extra owner port/authority. Default-off and
+accepted finite target scope retained. Java30PASS; classpath PG6PASS and final
+Network/custody/partial-receive/lifecycle/rollback/same-key proof2PASS, all source
+unchanged/0skip. Final evidence transfer-focused-8169cbc2c45e47ec95a8554fd941e6af;
+preceding classpath evidence transfer-focused-f5f2aa4d84964ba39d51eadc66377b39.
+Current Trip JSON derives true event/receipt lifecycle at its original requested
+version; past results remain historical. Existing Network private predicate now
+retains unfinished endpoint work during transit/partial receiving. Exact4new
+Runtime EXECUTEs/5private tables/oldACLroleshistory/checksums,195→200owner tables,
+zero new role/member/login/purpose/private Runtime DML. Reviewed inventory
+1026+17H2/1682+5PG/539IdentityGrant/62scripts; no old cases/assertions/skips removed.
+Full source CI, HTTP/OpsUI/Hub next-leg composition, expanded negatives, actual
+Mobile+same-target acceptance/legal merge/postmerge remain mandatory. Draft source
+component proof is not M3/M4/Delivery/POD acceptance. See existing linehaul contract
+and OPS08 Task Directory row; no target5743/19443 bootstrap or physical mutation.

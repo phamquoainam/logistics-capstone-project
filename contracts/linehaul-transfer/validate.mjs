@@ -152,4 +152,30 @@ receivingCheck('Workspace',{...inbound,arrival:departed},false);
 receivingCheck('Workspace',{...inbound,trip:{...inbound.trip,state:'DELIVERED'}},false);
 receivingCheck('Workspace',{...inbound,courierId:id},false);
 receivingCheck('Workspace',{...inbound,destinationHeldParcelIds:[id,id]},false);
+// Incoming summaries show genuine pre-arrival states; receiving detail still
+// requires the actual ARRIVE cause. A forecast never opens a receiving command.
+const incomingSummary = {...inbound.trip,version:3,state:'IN_TRANSIT',sealId:inbound.trip.seal.id,itemCount:inbound.trip.items.length};
+delete incomingSummary.items;delete incomingSummary.seal;delete incomingSummary.provenance;
+receivingCheck('Page',{siteId:other,items:[incomingSummary],total:1,nextAfter:null},true);
+receivingCheck('Page',{siteId:other,items:[{...incomingSummary,state:'DELIVERED'}],total:1,nextAfter:null},false);
+receivingCheck('Page',{siteId:other,items:[incomingSummary],total:1,nextAfter:null,actorId:id},false);
+receivingCheck('Workspace',{...inbound,trip:{...inbound.trip,state:'IN_TRANSIT'}},false);
 console.log(JSON.stringify({status:'PASS',definitions:Object.keys(receiving.$defs).length,checks:checks-receivingStart,scope:'OPS08_RECEIVING_STRUCTURAL_ONLY_NOT_PHYSICAL_ACCEPTANCE',noBusinessTransactions:true}));
+
+const lifecycle=JSON.parse(fs.readFileSync(new URL('lifecycle.schema.json',import.meta.url),'utf8'));
+ajv.addSchema(lifecycle);
+for(const name of Object.keys(lifecycle.$defs))ajv.getSchema(`${lifecycle.$id}#/$defs/${name}`);
+const lifecycleStart=checks;
+function lifecycleCheck(type,input,expected){const valid=ajv.getSchema(`${lifecycle.$id}#/$defs/${type}`);assert.equal(valid(input),expected,`${type}: ${ajv.errorsText(valid.errors)}`);checks++;}
+for(const [type,causeKind] of [['HANDOVER_CONFIRMED','OUTBOUND_HANDOVER'],['DEPARTED','TRANSPORT_EVENT'],['ARRIVED','TRANSPORT_EVENT'],['RECEIVING_CONFIRMED','RECEIVING_RECEIPT']]){
+ const event={...occurrence,type,causeKind,causeId:other};
+ lifecycleCheck('LifecycleOccurrence',event,true);
+ lifecycleCheck('LifecycleOccurrence',{...event,causeKind:causeKind==='TRANSPORT_EVENT'?'RECEIVING_RECEIPT':'TRANSPORT_EVENT'},false);
+}
+const lifecycleEvent={...occurrence,type:'ARRIVED',causeKind:'TRANSPORT_EVENT',causeId:other};
+for(const field of ['actorId','sessionId','operationKey','email','proof','recipientId'])lifecycleCheck('LifecycleOccurrence',{...lifecycleEvent,[field]:id},false);
+lifecycleCheck('LifecycleOccurrence',{...lifecycleEvent,type:'DELIVERED'},false);
+lifecycleCheck('LifecycleOccurrence',{...lifecycleEvent,parcelIds:[]},false);
+lifecycleCheck('Page',{items:[lifecycleEvent],nextPosition:null},true);
+lifecycleCheck('Page',{items:[lifecycleEvent],nextPosition:0},false);
+console.log(JSON.stringify({status:'PASS',definitions:Object.keys(lifecycle.$defs).length,checks:checks-lifecycleStart,scope:'OPS08_LIFECYCLE_METADATA_STRUCTURAL_ONLY_NOT_COMMITTED_SOURCE_OR_RECIPIENT_ACCEPTANCE',noBusinessTransactions:true}));

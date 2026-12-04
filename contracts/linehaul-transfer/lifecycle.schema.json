@@ -1,0 +1,192 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://argopost.invalid/contracts/linehaul-transfer/lifecycle-source-v2",
+  "title": "Committed lifecycle metadata v2; independent checkpoint, no recipient authority",
+  "$defs": {
+    "Uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "not": {
+        "const": "00000000-0000-0000-0000-000000000000"
+      }
+    },
+    "Version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "Instant": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "LifecycleOccurrence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "position": {
+          "$ref": "#/$defs/Version"
+        },
+        "shipmentId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "parcelIds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/Uuid"
+          }
+        },
+        "type": {
+          "enum": [
+            "HANDOVER_CONFIRMED",
+            "DEPARTED",
+            "ARRIVED",
+            "RECEIVING_CONFIRMED"
+          ]
+        },
+        "occurredAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "siteCode": {
+          "type": "string",
+          "pattern": "^[A-Z0-9][A-Z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "tripId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "movementId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "causeKind": {
+          "enum": [
+            "OUTBOUND_HANDOVER",
+            "TRANSPORT_EVENT",
+            "RECEIVING_RECEIPT"
+          ]
+        },
+        "causeId": {
+          "$ref": "#/$defs/Uuid"
+        }
+      },
+      "required": [
+        "id",
+        "position",
+        "shipmentId",
+        "parcelIds",
+        "type",
+        "occurredAt",
+        "siteCode",
+        "tripId",
+        "movementId",
+        "causeKind",
+        "causeId"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "enum": [
+                  "HANDOVER_CONFIRMED"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "causeKind": {
+                "const": "OUTBOUND_HANDOVER"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "enum": [
+                  "DEPARTED",
+                  "ARRIVED"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "causeKind": {
+                "const": "TRANSPORT_EVENT"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "enum": [
+                  "RECEIVING_CONFIRMED"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "causeKind": {
+                "const": "RECEIVING_RECEIPT"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Page": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LifecycleOccurrence"
+          },
+          "maxItems": 50
+        },
+        "nextPosition": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Version"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "items",
+        "nextPosition"
+      ]
+    }
+  }
+}

@@ -49,6 +49,36 @@ class StationParcelReadsTests {
         public void requireCurrent(Object physical){assertInstanceOf(ConnectionHolder.class,physical);assertSame(TransactionSynchronizationManager.getResource(source),physical);}
         public void requireCommittedBinding(Binding binding){if(!allowed.contains(binding))throw new SecurityException("NOT_IN_ORIGIN_COMMITTED_TRANSFER");}
     };}
+    private ExpectedTransferAccess expectedTransfer(Set<Binding> allowed){return new ExpectedTransferAccess(){
+        public void requireCurrent(Object physical){assertInstanceOf(ConnectionHolder.class,physical);assertSame(TransactionSynchronizationManager.getResource(source),physical);}
+        public void requireExpectedBinding(Binding b){if(!allowed.contains(b))throw new SecurityException("NOT_IN_EXPECTED_INCOMING_TRIP");}
+    };}
+    @Test void expectedIncomingTripLabelsPreserveExactIdentityWithoutInventingDestinationPossession(){
+        var refs=refs();var original=inTx(()->reads.labels(access(Set.copyOf(refs)),refs));
+        jdbc.update("DELETE FROM orders.pilot_parcel_event");jdbc.update("DELETE FROM orders.pilot_tracking_event");
+        var rows=inTx(()->reads.expectedTransferLabels(expectedTransfer(Set.copyOf(refs)),refs));assertEquals(original,rows);
+        assertFalse(Access.class.isAssignableFrom(ExpectedTransferAccess.class));assertFalse(RecordedAccess.class.isAssignableFrom(ExpectedTransferAccess.class));assertFalse(OriginTransferAccess.class.isAssignableFrom(ExpectedTransferAccess.class));
+        for(var row:rows)assertEquals(Set.of("parcelId","shipmentId","barcode"),JsonMapper.builder().build().readTree(JsonMapper.builder().build().writeValueAsString(row)).propertyNames());
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_tracking_event",Integer.class));assertEquals(3,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_parcel",Integer.class));
+    }
+    @Test void expectedTripRequiresPhysicalCurrentExactMembershipAndWholeReadDenial(){
+        var refs=refs();var allowed=expectedTransfer(Set.copyOf(refs));
+        assertThrows(IllegalStateException.class,()->reads.expectedTransferLabels(allowed,refs));
+        assertThrows(IllegalStateException.class,()->inTx(()->new JdbcStationParcelReads(source,false).expectedTransferLabels(allowed,refs)));
+        assertThrows(IllegalStateException.class,()->inTx(()->reads.expectedTransferLabels(null,refs)));
+        var wrongIsolation=new TransactionTemplate(new DataSourceTransactionManager(source));wrongIsolation.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        assertThrows(IllegalStateException.class,()->wrongIsolation.execute(s->reads.expectedTransferLabels(allowed,refs)));
+        assertThrows(SecurityException.class,()->inTx(()->reads.expectedTransferLabels(expectedTransfer(Set.of(refs.getFirst())),refs)));
+        assertThrows(IllegalArgumentException.class,()->inTx(()->reads.expectedTransferLabels(allowed,List.of(refs.getFirst(),refs.getFirst()))));
+        var missing=List.of(refs.getFirst(),new Binding(UUID.randomUUID(),personal));assertThrows(IllegalStateException.class,()->inTx(()->reads.expectedTransferLabels(expectedTransfer(Set.copyOf(missing)),missing)));
+        var wrong=new Binding(p1,business);assertThrows(IllegalStateException.class,()->inTx(()->reads.expectedTransferLabels(expectedTransfer(Set.of(wrong)),List.of(wrong))));
+        var tooMany=new ArrayList<Binding>();for(int i=0;i<101;i++)tooMany.add(new Binding(UUID.randomUUID(),personal));assertThrows(IllegalArgumentException.class,()->inTx(()->reads.expectedTransferLabels(allowed,tooMany)));
+        jdbc.update("UPDATE orders.pilot_shipment SET booking_state='DRAFT' WHERE id=?",personal);assertThrows(IllegalStateException.class,()->inTx(()->reads.expectedTransferLabels(allowed,refs)));jdbc.update("UPDATE orders.pilot_shipment SET booking_state='CONFIRMED' WHERE id=?",personal);
+        int[] calls={0};ExpectedTransferAccess revoked=new ExpectedTransferAccess(){public void requireCurrent(Object p){allowed.requireCurrent(p);if(++calls[0]>1)throw new SecurityException("EXPECTED_SCOPE_REVOKED");}public void requireExpectedBinding(Binding b){allowed.requireExpectedBinding(b);}};
+        assertThrows(SecurityException.class,()->inTx(()->reads.expectedTransferLabels(revoked,refs)));
+        int[] bound={0};ExpectedTransferAccess changed=new ExpectedTransferAccess(){public void requireCurrent(Object p){allowed.requireCurrent(p);}public void requireExpectedBinding(Binding b){allowed.requireExpectedBinding(b);if(++bound[0]>refs.size())throw new SecurityException("EXPECTED_TRIP_BINDING_CHANGED");}};
+        assertThrows(SecurityException.class,()->inTx(()->reads.expectedTransferLabels(changed,refs)));
+    }
     @Test void originTransferDetailLabelsDoNotClaimCurrentHoldOrOwnOperationReceipt(){
         var refs=refs();var original=inTx(()->reads.labels(access(Set.copyOf(refs)),refs));
         jdbc.update("DELETE FROM orders.pilot_parcel_event");jdbc.update("DELETE FROM orders.pilot_tracking_event");

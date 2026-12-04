@@ -826,3 +826,95 @@ transfer-focused-f778c6848ef341efa87353b1865cd076. The Foundation Spring/CI case
 still require new-head full CI; no full-green/Mobile/runtime/merge claim.
 Published schemas, all migration bytes, production sources, required gates and
 90-minute finite ceiling remain unchanged. Original5743/19443 are untouched.
+
+
+### OPS-08 retained lifecycle v2 and expected labels — current implementation
+
+The additive `LinehaulOccurrences` API has `LifecycleType`, `CauseKind`,
+`LifecycleOccurrence` (the existing nine metadata fields plus `causeKind/causeId`)
+and `LifecyclePage`. Methods are `readLifecycle(afterPosition,limit)`,
+`forShipmentLifecycle(shipmentId,afterPosition,limit)` and `findLifecycle(eventId)`.
+V1 read/forShipment/find remain HANDOVER-only. Default interface methods fail
+unavailable for legacy providers; existing consumers need no fake v2 implementation.
+
+| Lifecycle type | Typed causeKind | Persisted causeId |
+|---|---|---|
+| HANDOVER_CONFIRMED | OUTBOUND_HANDOVER | actual outbound movement UUID |
+| DEPARTED / ARRIVED | TRANSPORT_EVENT | actual committed transport event UUID |
+| RECEIVING_CONFIRMED | RECEIVING_RECEIPT | actual committed partial/final receiving receipt UUID |
+
+The same JDBC reader and exact existing five-argument function issue closed
+FEED_LIFECYCLE/SHIPMENT_LIFECYCLE/EVENT_LIFECYCLE queries. No sixth B EXECUTE,
+private-table read, HTTP source route or recipient authority is added. It checks
+the actual original RC ConnectionHolder and Connection before/after, selectors,
+positions, immutable exact Parcel subset, typed unique cause/Shipment, bounds and
+strict eleven-field JSON. Several transport/receiving causes may share the same
+outbound movement; dedup uses typed cause identity rather than dropping them as a
+single movement/Shipment. V2 must use its own compatible consumer checkpoint. A per-Shipment occurrence contains only that physical command's exact Parcel subset: partial receiving does not declare the whole Shipment received, and no line-haul event is Delivery/POD.
+
+`ARGOPOST_LINEHAUL_LIFECYCLE_SOURCE_ENABLED=false` is a separate opt-in, requiring
+all existing source/transport/receiving/native gates. No worker is enabled here.
+Current recipient/initial Owner/read authorization, durable consumer effect/dedup
+and private/public projection remain Nam-owned; metadata alone grants none of them.
+Delivery/POD source remains Triet CUR-04, not a fabricated receiving interpretation.
+
+Reuse Nam PR113's already-published `ExpectedTransferAccess` and
+`expectedTransferLabels` exactly (three owning source/test blobs, original
+b4e3f916 contribution). Dispatch live View.requireCurrent/requireExpected maps
+directly to current physical resource/exact expected Parcel+Shipment membership,
+<=100 per batch, without inventing current destination possession or adapting a
+held/own-receipt proof. Existing label/get/resolve/history APIs remain distinct.
+
+Actual30/30 focused Java cases PASS, source unchanged/0skip, evidence
+transfer-focused-e936d33fa5f74605a91b6cd74088de5f. This is adapter/config/owning
+reader evidence; the current PostgreSQL core continuation and full source CI,
+HTTP/OpsUI, genuine Mobile TLS/same-target physical acceptance and normal
+integration/postmerge remain separate. V65 is now a real forward classpath migration (62 scripts total), with the temporary
+filesystem/environment assembly loader removed. Original5743/19443 remain unapplied.
+Actual6/6 classpath PG cases PASS/source unchanged/0skip in
+transfer-focused-f5f2aa4d84964ba39d51eadc66377b39: receiving/v2 core plus fresh/
+upgrade/exactACL/history/roles, legacy V1 isolation, cold-start/version lists,
+Workforce/Courier upgrades and truthful current/historical Trip JSON. Canonical-owner
+tables are195 atV64 and200 atV65/freshV65; original pinned versions/rerun/checksum/
+data assertions remain. A further targeted run verifies the Network open-work
+predicate through ASSIGNED/HANDOVER_CONFIRMED/IN_TRANSIT/ARRIVED/RECEIVING: no
+premature retirement while Driver still holds items; completed receipt history
+never pretends to be current Site possession. The same existing private function,
+owner, ACL, Identity boundary and locks are retained, no new EXECUTE/role.
+
+Draft source publication is separate from full Receiving/transport DoD. Remaining
+HTTP/workflow/native ingress, Hub Inventory/sort/next-leg composition and Ops UI,
+expanded damage/revoke/different-key race coverage, genuine native app-scoped TLS/
+201 receipt compatibility and same-target Mobile/UI/API/PG, required full CI,
+normal integration/postmerge and all M3/M4 acceptance are still incomplete.
+
+
+Final Network continuation verification:2/2 actual PostgreSQL cases PASS,
+source unchanged/0skip (transfer-focused-0561dc710fd740af87a455e238781c4a).
+The owner-only read probe uses actual existing admitted Network subject metadata,
+not an escaped application context: when every expected Parcel is Courier-held,
+both endpoints still report unfinished work; partial receiving keeps origin open;
+only complete receiving closes origin while destination is protected by real Site
+holdings. No private Runtime read or DML is granted. Fresh/upgrade checks retain
+exact four new EXECUTEs, old function identities/ACL/owners/roles/history,195→200
+canonical-owner tables and unchanged original data. New V65 bytes are pinned
+with the existing per-file -text convention; V1–V64 are unchanged.
+
+Strict structural checks36/37/20/37/18 and Compose config --quiet PASS;
+structural checks never replace physical/source acceptance. Five selected
+source/inventory/omit/skip guards PASS with reviewed H2=1026+17allowed skips,
+PG=1682+5allowed skips,539IdentityGrant cases and62migration files. These are
+new-source expectations, not current full CI results. The original33baseline
+IdentityGrant methods and all three existing PostgreSQL container owners remain.
+
+
+Publication-byte qualification: final canonical-LF V65 SHA256
+773370a029d54ccfa380f166c75d85fca80bbb65d529747fb407031b55b14c3c,
+actual2/2PostgreSQL/source unchanged/0skip in
+transfer-focused-8169cbc2c45e47ec95a8554fd941e6af. This reruns the complete owning
+receiving/v2/Network/rollback/race and fresh/upgrade/ACL cases on the exact pinned
+bytes. Prior CRLF experimental evidence is retained above; the new unpublished
+migration alone was normalized before first publication. No V1–V64 SQL or applied
+Named-target history was edited. Historical physical-cohort upgrade verification,
+remaining business negatives and genuine same-target acceptance still precede
+any full DoD/activation claim.

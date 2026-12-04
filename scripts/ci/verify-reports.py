@@ -917,6 +917,8 @@ REQUIRED[BASE + 'workflow.internal.web.FinanceChargesHttpTests'] = [
     'minimalNoStoreResponseUsesOnlyValidatedOwnerQuery',
 ]
 REQUIRED[BASE + 'orders.internal.infrastructure.StationParcelReadsTests'] = [
+    'expectedIncomingTripLabelsPreserveExactIdentityWithoutInventingDestinationPossession',
+    'expectedTripRequiresPhysicalCurrentExactMembershipAndWholeReadDenial',
     'originTransferDetailLabelsDoNotClaimCurrentHoldOrOwnOperationReceipt',
     'originTransferDetailRequiresCurrentExactOriginCommittedSetAndPhysicalProof',
     'recordedLabelsPreserveOriginalReceiptIdentityWithoutCurrentCustodyClaim',
@@ -1005,6 +1007,13 @@ LINEHAUL_HANDOVER_PG_REQUIRED = [
     'linehaulIndependentPhysicalCommitsRetainOrderedShipmentFeedAcrossReaderRestart',
 ]
 REQUIRED[IDENTITY_GRANTS][len(LINEHAUL_PLANNING_PG_REQUIRED):len(LINEHAUL_PLANNING_PG_REQUIRED)] = LINEHAUL_HANDOVER_PG_REQUIRED
+LINEHAUL_RECEIVING_PG_REQUIRED = [
+    'linehaulReceivingV64UpgradePreservesHistoryAndExactlyFourRuntimeExecutes',
+    'linehaulTransportAndPartialReceivingRetainActualHoldersAndOpenDiscrepancies',
+]
+_at = len(LINEHAUL_PLANNING_PG_REQUIRED) + 1
+REQUIRED[IDENTITY_GRANTS][_at:_at] = LINEHAUL_RECEIVING_PG_REQUIRED
+
 REQUIRED[BASE + 'workflow.internal.web.LinehaulHandoverHttpTests'] = [
     'readsRejectClientAuthorityDuplicateFiltersAndBodies',
     'originalKeyCurrentVersionAndExactScanAreMandatory',
@@ -1036,6 +1045,7 @@ REQUIRED[BASE + 'dispatch.internal.LinehaulPlanningConfigurationTests'] = [
 REQUIRED[BASE + 'dispatch.internal.LinehaulOccurrencesConfigurationTests'] = [
     'sourceAndPhysicalFlagsCannotBypassAnyExistingNativePlanningGate',
     'sourceIsUnavailableOutsideTheAcceptedInstallationAndSandbox',
+    'lifecycleRequiresItsOwnFlagAndAllReceivingAndNativeSourceGates',
 ]
 REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulOccurrencesTests'] = [
     'disabledOrWrongEnvironmentIsUnavailableBeforeAnyConnectionOrQuery',
@@ -1044,6 +1054,12 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulOccurrencesTests'] = [
     'committedMetadataIsReadOnTheOriginalConnectionWithStablePersistedIds',
     'malformedSourceFailsClosedRatherThanDroppingEventsOrReturningEmpty',
     'databaseFailureIsUnavailableAndNeverAFakeEmptyPage',
+    'lifecycleRequiresSeparateDefaultOffFlagAndSamePhysicalTransaction',
+    'lifecycleUsesClosedVersionedModesAndSeparateMetadataShape',
+    'lifecycleRetainsDistinctTransportCausesForSameMovementAndShipment',
+    'lifecycleRejectsInvalidCauseTypesAndExcessDisclosure',
+    'lifecycleRejectsSelectorOrderingBoundsAndBrokenPagination',
+    'lifecycleRejectsConnectionReplacementAndDatabaseFailure',
 ]
 REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulHandoverTests'] = [
     'disabledAndForeignEnvironmentCannotOpenAnyConnection',

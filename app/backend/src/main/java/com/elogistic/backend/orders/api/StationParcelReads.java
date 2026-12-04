@@ -58,6 +58,21 @@ public interface StationParcelReads {
     /** Three immutable fields only, <=100 distinct exact bindings, original order or whole-read denial. */
     default List<Label> originTransferLabels(OriginTransferAccess access,List<Binding> bindings){throw new IllegalStateException("STATION_PARCEL_SOURCE_UNAVAILABLE");}
     /**
+     * Approved OPS-08 expected incoming Trip membership, distinct from present
+     * Site possession and OWN operation receipts. Dispatch must issue this live
+     * physical view from current native destination OPS/SITE_READ/RECEIVING_READ
+     * or current assigned COURIER/both endpoint grants. The proof binds exact
+     * Trip/assignment/lifecycle/Seal/Parcel+Shipment set and actual causal holder;
+     * it never fabricates destination custody before genuine receiving. No
+     * arbitrary lookup, other actor receipt, PDF/PII or operation authority.
+     */
+    interface ExpectedTransferAccess {
+        void requireCurrent(Object physicalTransactionResource);
+        void requireExpectedBinding(Binding binding);
+    }
+    /** <=100 distinct expected bindings, original order; three immutable fields only. */
+    default List<Label> expectedTransferLabels(ExpectedTransferAccess access,List<Binding> bindings){throw new IllegalStateException("STATION_PARCEL_SOURCE_UNAVAILABLE");}
+    /**
      * At most 100 distinct exact held bindings, input order, all-or-nothing.
      * The existing effective caller authority and physical/current-held checks
      * remain mandatory. This additive reader does not authorize a new caller or

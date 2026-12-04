@@ -250,6 +250,9 @@
         },
         "state": {
           "enum": [
+            "ASSIGNED",
+            "HANDOVER_CONFIRMED",
+            "IN_TRANSIT",
             "ARRIVED",
             "RECEIVING",
             "RECEIVED"

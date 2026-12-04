@@ -7,7 +7,9 @@ import java.util.function.Function;
 /** Exact destination Ops receiving. Only confirmed valid scanned items change
  * current holder; missing/damaged/extra observations are never accepted by guess. */
 public interface LinehaulReceiving {
-    interface Access extends LinehaulPlanning.OpsAccess {}
+    /** Native Ops identity only. The destination does not hold incoming Parcels
+     * yet; Dispatch issues expected/current-held proofs in the live View. */
+    interface Access extends LinehaulHandover.OpsAccess {}
     enum Operation { SCAN, RECONCILE, CONFIRM }
     enum ScanKind { SEAL, PARCEL }
     enum Classification { MATCHED, SEAL_MISMATCH, EXTRA, ALREADY_RECEIVED }
