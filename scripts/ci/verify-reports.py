@@ -1142,6 +1142,27 @@ REQUIRED[STATION_SORTING_HTTP] = [
 
 
 DESTINATION_RESTRICTION_CHECKS = BASE + 'workflow.internal.DestinationRestrictionChecksTests'
+DESTINATION_PHYSICAL_UNIT_REQUIRED = {
+    BASE + 'dispatch.internal.infrastructure.DestinationDeliveryFactsTests': [
+        'defaultOffAndOtherEnvironmentsNeverAcquireAConnection',
+        'actualWritableReadCommittedAndSynchronizationCannotBeForged',
+        'missingNativeIdentityAndInvalidQueriesNeverReachOwnerSql',
+        'initialIntakeAndReceivedFactsStayDistinctWithoutEligibilityOrBusinessWrites',
+        'unknownDuplicateTrailingAndMissingJsonCannotBecomeAValidSource',
+        'contradictoryChainReceiptRouteAndVersionMetadataCannotProveHoldings',
+        'exactCurrentBindingsAndCallbackLifetimeCannotBeEscaped',
+        'authorityLostDuringProjectionPreventsReturningAnyFacts',
+        'sourceChangedBeforeCommitCannotValidateTheOldRead',
+        'connectionHolderCannotBeReplacedInsideProjection',
+    ],
+    BASE + 'dispatch.internal.DestinationDeliveryConfigurationTests': [
+        'physicalReadIsDefaultOffAndCannotBypassAnyOwningUpstreamGate',
+        'physicalReadCannotActivateOnWrongEnvironmentOrProductionProfiles',
+    ],
+}
+REQUIRED.update(DESTINATION_PHYSICAL_UNIT_REQUIRED)
+DESTINATION_DELIVERY_PG_REQUIRED = ['destinationDeliveryV68UpgradePreservesOldFactsAndExactlyOneRuntimeExecute']
+REQUIRED[IDENTITY_GRANTS] += DESTINATION_DELIVERY_PG_REQUIRED
 # Source-reviewed six closed UnavailableReason values; never infer discovery from XML.
 REQUIRED[DESTINATION_RESTRICTION_CHECKS] = [
     'completeExactSourceIsOnlyOneVerifiedPredicateInsideLiveCallback',

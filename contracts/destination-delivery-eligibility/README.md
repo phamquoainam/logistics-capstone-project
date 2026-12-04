@@ -33,7 +33,7 @@ blocker list retains every applicable blocking reason. Explicit N/A is accepted
 only from the complete owning source under the current applicable policy; the
 consumer does not infer N/A from dormant M5 features or missing records.
 
-This increment has no registered restriction provider, physical eligibility query,
+The initial10b component has no registered restriction provider, physical query,
 HTTP endpoint, permission provisioning, migration or runtime activation. In
 particular it does not supply an always-CLEAR fallback, initialize historical
 Booking restrictions, infer final Receiving from ARRIVE, or treat all historical
@@ -59,7 +59,7 @@ Read operations must create no assignment, receipt, custody or business event.
 
 Nam reserved V69 for the separately accepted one-table Orders persistence amendment
 in existing PR111 comment7407012152; Hoàng coordinates V70 for the approved Dispatch
-read. No migration is created in this increment. Recheck actual source/version
+read. The initial restriction predicate creates no migration. Recheck actual source/version
 collisions before SQL publication. Nam owns the genuine Booking writer/provider;
 its storage authority is separate from the Dispatch read approval.
 
@@ -85,3 +85,53 @@ Only those totals were corrected by+17, preserving every inherited/new case and
 skip policy. All3 affected catalog/counter checks then PASS; the164 other full-run
 tests passed unchanged. Source-catalog expectations are H21082+17allowed and
 PG1742+5allowed, not results of a new full Backend CI/runtime run.
+
+## V70 physical read — implementation checkpoint
+
+`DestinationDeliveryFacts` supplies owning physical facts through
+`JdbcDestinationDeliveryFacts` and the single accepted
+`dispatch.destination_delivery_read(UUID,UUID,BIGINT,TEXT,UUID,TEXT,JSONB)`.
+It is distinct from the final eligibility decision. Configuration remains
+default-off behind existing M2/handover/transport/receiving gates and explicit
+`shipping.pilot.destination-delivery-read-enabled`; other environments/Production
+profiles remain denied. No named-target activation or temporary grant is performed.
+
+Modes are closed LIST/DETAIL. LIST input is `{parcelId,after,limit}` with optional
+canonical nonzero UUID locators and integer limit1..50; DETAIL is `{parcelId}`.
+Current native Operations session and exact SITE_READ, STATION_INVENTORY_READ,
+RECEIVING_READ and DELIVERY_ELIGIBILITY_READ are required before disclosure and
+after reading. The Site must be an active receiving-capable registered Site in
+the admitted environment. Authority uses existing Identity→Network lock order.
+The view is bound to the actual writable READ_COMMITTED connection/resource,
+thread and callback. Source/authority changes invalidate it, including beforeCommit.
+
+`DESTINATION_DELIVERY_FACTS_1` returns current Site id/code/type/area/version,
+bounded current-held Parcel+Shipment rows, custody version/current movement,
+nullable actual Receiving receipt/movement/Trip/version/arrival/time/sealed route,
+completed-leg count, deterministic physical-history revision and exact affected
+OPEN discrepancy id/kind/time only. Initial intake stays receipt-null/zero-leg;
+HUB facts do not imply final-Station eligibility. No owner, contact, address,
+Driver name, extra locator/foreign Parcel, price, Finance or raw private payload.
+
+SQL walks the retained native chain from original intake, requiring consecutive
+custody versions and alternating actual outbound/Receiving movements of the same
+Trip/Driver, with exact receipt/item/arrival/current-holder bindings. It does not
+construct proof or infer Receiving from ARRIVE. OPEN restriction metadata uses
+persisted exact `held_parcel_ids` scope, not every historical OPEN case. The
+revision is evidence metadata, never a token, assignment or release grant.
+Original final destination and restriction completeness still come from owning
+Orders ports; current assignment/terminal Delivery still comes from Triết.
+
+V70 adds no table, role, membership, private Runtime SELECT/DML or business event.
+It forwards existing finite permission whitelist/guards, preserves old function
+OIDs/owners/ACL, and adds one partial GIN index for exact affected OPEN scope.
+Old migrations remain unchanged. Nam V69 source must be normally integrated
+before applying70 on either named target. Isolated component schema tests do not
+establish that external provider or ordered named-target readiness.
+
+The first53 Java/architecture cases had3 Mockito restub fixture failures, sharing
+the same assertion-running-during-restub cause. The helper was corrected without
+changing SQL assertions; all10 affected native boundary cases then PASS/0skip/
+source unchanged. The43 other cases passed in the first run. Native PostgreSQL
+fresh/upgrade/ACL/history verification is pending at this checkpoint.
+HTTP/final eligibility/UI/full producer acceptance remain unfinished.

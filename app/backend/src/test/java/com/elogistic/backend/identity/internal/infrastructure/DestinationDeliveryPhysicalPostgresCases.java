@@ -1,0 +1,129 @@
+package com.elogistic.backend.identity.internal.infrastructure;
+
+import com.elogistic.backend.dispatch.api.*;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcDestinationDeliveryFacts;
+import com.elogistic.backend.identity.api.*;
+import com.elogistic.backend.identity.api.staff.OperationalStaffAdmission;
+import com.elogistic.backend.identity.internal.application.IdentitySessions;
+import com.elogistic.backend.identity.internal.application.port.*;
+import com.elogistic.backend.orders.api.StationParcelReads;
+import java.sql.*;
+import java.time.*;
+import java.util.*;
+import javax.sql.DataSource;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Continues the existing genuine native command cohort. Not Mobile/UAT and
+ * never a complete Delivery-eligibility/assignment/terminal-source substitute. */
+final class DestinationDeliveryPhysicalPostgresCases {
+    private static DestinationDeliveryFacts.Access access(JdbcOperationalStaffAdmission issuer,OperationalStaffAdmission.Context c){
+        return new DestinationDeliveryFacts.Access(){
+            public UUID accountId(){issuer.requireCurrent(c);return c.actor().accountId();}
+            public UUID sessionId(){issuer.requireCurrent(c);return c.sessionId();}
+            public long securityVersion(){issuer.requireCurrent(c);return c.actor().securityVersion();}
+            public UUID requestId(){issuer.requireCurrent(c);return c.requestId();}
+            public void requireCurrent(Object resource){issuer.requireCurrent(c,resource);}
+        };
+    }
+    private static WorkforceSiteAssignments.Grant active(AdminOnboardingPostgresFixture fixture,UUID staff,UUID site,String permission)throws Exception{
+        try(var c=fixture.database().migrationConnection();var s=c.createStatement()){
+            s.execute("SET ROLE "+fixture.database().owner());
+            try(var q=c.prepareStatement("SELECT id,account_id,site_id,permission,state,effective_from,effective_to,version FROM dispatch.operational_site_assignment WHERE account_id=? AND site_id=? AND permission=? AND state='ACTIVE'")){
+                q.setObject(1,staff);q.setObject(2,site);q.setString(3,permission);
+                try(var r=q.executeQuery()){
+                    assertTrue(r.next());var result=new WorkforceSiteAssignments.Grant(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getObject(3,UUID.class),r.getString(4),r.getString(5),r.getTimestamp(6).toInstant(),r.getTimestamp(7).toInstant(),r.getLong(8));assertFalse(r.next());return result;
+                }
+            }
+        }
+    }
+    private static void revoke(CurrentLegCommandPostgresCases.Scope scope,UUID staff,WorkforceSiteAssignments.Grant grant){
+        scope.administration().execute(scope.request(),staff,c->{
+            var input=new WorkforceCommands.ScopeMutation(staff,grant.version(),"REVOKE_SITE",null,grant.id(),null,null,null,"Retire completed receiving write before bounded read");
+            var plan=scope.workforce().prepareScope(c,UUID.randomUUID(),input);
+            return scope.assignments().revoke(StationSortingCommandPostgresCases.grantAccess(c,plan),grant.version());
+        });
+    }
+    private static IdentitySessions sessions(DataSource source){
+        return IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
+    }
+    private static Map<String,String> physical(AdminOnboardingPostgresFixture fixture)throws Exception{
+        var result=new TreeMap<String,String>();
+        try(var c=fixture.database().migrationConnection();var s=c.createStatement()){
+            s.execute("SET ROLE "+fixture.database().owner());
+            for(String table:List.of("pilot_custody","custody_movement","custody_movement_item","linehaul_trip","linehaul_trip_assignment",
+                "linehaul_trip_revision","linehaul_handover_scan","linehaul_handover_confirmation","linehaul_transport_event",
+                "linehaul_receiving_scan","linehaul_receiving_receipt","linehaul_receiving_item","linehaul_receiving_discrepancy",
+                "linehaul_shipment_occurrence","station_manifest","station_manifest_revision","station_manifest_item","station_manifest_seal","station_command_receipt","station_command_audit")){
+                try(var r=s.executeQuery("SELECT coalesce(md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text),'EMPTY') FROM dispatch."+table+" t")){assertTrue(r.next());result.put(table,r.getString(1));}
+            }
+        }return result;
+    }
+    private static void affected(AdminOnboardingPostgresFixture fixture,DestinationDeliveryFacts.Held held)throws Exception{
+        var expected=new TreeSet<UUID>();
+        try(var c=fixture.database().migrationConnection();var s=c.createStatement()){
+            s.execute("SET ROLE "+fixture.database().owner());
+            try(var q=c.prepareStatement("SELECT id FROM dispatch.linehaul_receiving_discrepancy WHERE environment='TEST' AND state='OPEN' AND held_parcel_ids @> ARRAY[?]::UUID[] ORDER BY id")){
+                q.setObject(1,held.parcelId());try(var r=q.executeQuery()){while(r.next())expected.add(r.getObject(1,UUID.class));}
+            }
+        }
+        assertFalse(expected.isEmpty(),"Retained OPEN affected holds remain explicit even after later actual receiving");
+        assertEquals(expected,new TreeSet<>(held.discrepancies().stream().map(DestinationDeliveryFacts.Discrepancy::id).toList()));
+    }
+    static void atHub(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
+                      UUID hub,CurrentLegCommandPostgresCases.Scope scope,List<StationParcelReads.Label> labels)throws Exception{
+        UUID realm=scope.administration().execute(scope.request(),staff,c->c.realmId());
+        DestinationDeliverySchemaPostgresCases.install(fixture.database(),realm);
+        var reader=new JdbcDestinationDeliveryFacts(source,true,"TEST");
+        try(var login=sessions(source).loginIdentity(new IdentitySessionCommands.Login(staffName,password,UUID.randomUUID()))){
+            var ops=StationSortingCommandPostgresCases.admission(source,login.access());
+            assertEquals(DestinationDeliveryFacts.Code.AUTHORITY_REQUIRED,assertThrows(DestinationDeliveryFacts.Failure.class,
+                ()->ops.execute("scoped-issued-ops",UUID.randomUUID(),c->reader.list(access(ops,c),hub,null,null,25,DestinationDeliveryFacts.View::page))).code());
+        }
+        // Replace one completed Hub write scope: no added actor, site or scope-count budget.
+        revoke(scope,staff,active(fixture,staff,hub,"RECEIVING_CONFIRM"));
+        LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),staff,hub,"DELIVERY_ELIGIBILITY_READ",scope.until(),scope.administration(),scope.workforce(),scope.assignments());
+        try(var login=sessions(source).loginIdentity(new IdentitySessionCommands.Login(staffName,password,UUID.randomUUID()))){
+            var ops=StationSortingCommandPostgresCases.admission(source,login.access());var before=physical(fixture);
+            var page=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->reader.list(access(ops,c),hub,null,null,25,DestinationDeliveryFacts.View::page));
+            assertEquals("HUB",page.site().type());assertEquals(labels.size(),page.total());
+            assertEquals(new TreeSet<>(labels.stream().map(StationParcelReads.Label::parcelId).toList()),new TreeSet<>(page.items().stream().map(DestinationDeliveryFacts.Held::parcelId).toList()));
+            for(var item:page.items()){assertEquals(3,item.custodyVersion());assertEquals(1,item.completedLegs());assertNotNull(item.receiving());assertEquals(hub,item.receiving().route().destinationSiteId());affected(fixture,item);}
+            assertEquals(before,physical(fixture));
+        }
+    }
+    static void atDestination(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
+                             UUID hub,UUID destination,CurrentLegCommandPostgresCases.Scope scope,List<StationParcelReads.Label> labels)throws Exception{
+        var reader=new JdbcDestinationDeliveryFacts(source,true,"TEST");
+        try(var login=sessions(source).loginIdentity(new IdentitySessionCommands.Login(staffName,password,UUID.randomUUID()))){
+            var ops=StationSortingCommandPostgresCases.admission(source,login.access());
+            assertEquals(0,ops.execute("scoped-issued-ops",UUID.randomUUID(),c->reader.list(access(ops,c),hub,null,null,25,DestinationDeliveryFacts.View::page)).total());
+            assertEquals(DestinationDeliveryFacts.Code.AUTHORITY_REQUIRED,assertThrows(DestinationDeliveryFacts.Failure.class,
+                ()->ops.execute("scoped-issued-ops",UUID.randomUUID(),c->reader.list(access(ops,c),destination,null,null,25,DestinationDeliveryFacts.View::page))).code());
+        }
+        revoke(scope,staff,active(fixture,staff,destination,"RECEIVING_CONFIRM"));
+        Instant until=Instant.now().plusSeconds(15);assertTrue(until.isBefore(scope.until()));
+        var finite=LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),staff,destination,"DELIVERY_ELIGIBILITY_READ",until,scope.administration(),scope.workforce(),scope.assignments());
+        try(var login=sessions(source).loginIdentity(new IdentitySessionCommands.Login(staffName,password,UUID.randomUUID()))){
+            var ops=StationSortingCommandPostgresCases.admission(source,login.access());var before=physical(fixture);
+            var page=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->reader.list(access(ops,c),destination,null,null,25,DestinationDeliveryFacts.View::page));
+            assertEquals("STATION",page.site().type());assertEquals(labels.size(),page.total());
+            for(var item:page.items()){
+                assertEquals(5,item.custodyVersion());assertEquals(2,item.completedLegs());assertEquals(destination,item.receiving().route().destinationSiteId());affected(fixture,item);
+                var detail=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->reader.detail(access(ops,c),destination,item.parcelId(),v->{v.requireHeld(item.parcelId(),item.shipmentId());return v.page();}));
+                assertEquals(item,detail.items().getFirst());
+            }
+            var first=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->reader.list(access(ops,c),destination,null,null,1,DestinationDeliveryFacts.View::page));
+            assertNotNull(first.nextAfter());var second=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->reader.list(access(ops,c),destination,null,first.nextAfter(),1,DestinationDeliveryFacts.View::page));
+            assertNull(second.nextAfter());assertNotEquals(first.items().getFirst().parcelId(),second.items().getFirst().parcelId());
+            assertEquals(DestinationDeliveryFacts.Code.RESOURCE_NOT_FOUND,assertThrows(DestinationDeliveryFacts.Failure.class,
+                ()->ops.execute("scoped-issued-ops",UUID.randomUUID(),c->reader.detail(access(ops,c),destination,UUID.randomUUID(),DestinationDeliveryFacts.View::page))).code());
+            assertEquals(DestinationDeliveryFacts.Code.AUTHORITY_REQUIRED,assertThrows(DestinationDeliveryFacts.Failure.class,
+                ()->ops.execute("scoped-issued-ops",UUID.randomUUID(),c->reader.detail(access(ops,c),destination,labels.getFirst().parcelId(),v->{
+                    long wait=Math.max(1,Duration.between(Instant.now(),finite.effectiveTo()).toMillis()+150);
+                    try{Thread.sleep(wait);}catch(InterruptedException e){Thread.currentThread().interrupt();throw new IllegalStateException("BOUNDED_EXPIRY_WAIT_INTERRUPTED");}
+                    return v.page();
+                }))).code());
+            assertEquals(before,physical(fixture));
+        }
+    }
+}
