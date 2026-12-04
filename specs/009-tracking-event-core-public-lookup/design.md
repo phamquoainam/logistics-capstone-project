@@ -375,7 +375,7 @@ key, transport or public-network activation.
 `workflow.internal.CustomerLinehaulTracking` composes existing owning
 `PilotHandling.self` / `businessSelf` with typed
 `LinehaulOccurrences.forShipment(shipmentId,after,limit)`. These are internal Java
-methods, not new HTTP routes. Current genuine Customer/Business admission and
+methods behind the private HTTP projection below. Current genuine Customer/Business admission and
 owning Shipment read are mandatory before and after the same physical
 READ_COMMITTED transaction. No global-feed scan, per-inbox in-memory source index,
 private Dispatch SQL, synthetic identity context or additional DB object is used.
@@ -386,13 +386,36 @@ Trip/movement/Driver/receipt metadata, barcode, PII, prices and proofs are omitt
 Preserve source position/cause order despite legitimate clock skew; a partial
 Parcel movement never invents whole-Shipment IN_TRANSIT/receiving/DELIVERED or a
 financial transition. Malformed/foreign/duplicate/unavailable pages fail closed.
-Source pagination is internal and bounded to50; Customer/Public HTTP disclosure
-and UI wiring still require their own explicit contract and genuine verification.
+Source pagination is internal and bounded to50. Public lookup remains the existing
+coarse Booking/Station projection; this private adapter does not broaden it.
 
-This component is deliberately unwired: no bean, worker, endpoint, state mutation
-or runtime activation. Qualified producer CI/merge/current source, genuine native
-workflow, receiving/delivery and full CUS-05.d acceptance remain mandatory. Unit
-source/admission callbacks are fixtures and never prove genuine authority.
+The composition bean delegates to the genuine owning source and does not change
+its existing default-off LOCAL/TEST activation policy. No worker, state mutation,
+DB object/privilege or target activation is added. Qualified producer CI/merge,
+genuine native workflow, receiving/delivery and full CUS-05.d acceptance remain
+mandatory. Unit source/admission callbacks are fixtures, not genuine authority.
+
+Private HTTP uses GET `/api/v1/customer/shipments/{shipmentId}/tracking` and
+`/api/v1/merchant-organizations/{organizationId}/shipments/{shipmentId}/tracking`.
+See the additive [existing tracking OpenAPI](../../contracts/openapi/public-tracking.yaml).
+Current owning resource denial precedes source availability and cursor lookup;
+same admitted physical transaction/current ownership or exact Merchant resource
+read is rechecked before responding. HTTPS, same Origin if supplied, no body,
+closed nonrepeated `afterEvent`/`limit` only (default20, range1..50). Response is
+`PRIVATE_LINEHAUL_TRACKING_1`, Shipment ID, the approved private milestone fields
+and nullable `nextEventId`; no global position, Trip/movement/Driver/receipt/PII,
+barcode, financial or POD metadata. Invalid/foreign event cursor shares400;
+missing resource404, invalid session401, unavailable source503. No-store,
+no-referrer and nosniff apply; errors never include raw source/SQL context.
+
+Personal/Business existing Shipment timeline tabs retain Booking/Station history,
+all menus/routes, labels and actions. The additive transport panel uses current
+Customer client/session generation and exact Shipment/Parcel response binding,
+event-UUID pagination, causal display order, numbered Parcel subsets and explicit
+loading/empty/error/retry/denied states. Reload or denial clears old private
+transport milestones; stale async responses cannot cross a scope/unmount change.
+Handover is described as a genuine recorded handover only, never inferred depart,
+arrival, receiving or delivery. Browser presentation fixtures are not genuine E2E.
 
 External pagination preparation uses `personalAfter` / `businessAfter` with the
 last already-disclosed retained event UUID. The source position remains internal;

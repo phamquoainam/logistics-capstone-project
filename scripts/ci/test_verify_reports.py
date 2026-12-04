@@ -285,8 +285,8 @@ class ReportGuardTests(unittest.TestCase):
             self.assertEqual(len(methods), len(set(methods)), name)
         # Preserve all Nam Public/Notice/labels and Hoang planning cases;
         # add fourteen handover/source/configuration cases and three recorded-label cases.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1004, 17),
-                                      ('postgres', 1657, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1008, 17),
+                                      ('postgres', 1661, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2212,6 +2212,34 @@ class StationParcelProjectionInventoryTests(unittest.TestCase):
                         with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
                             ok = reports.verify(source, output, mode, 0)
                         self.assertEqual(state == 'passed', ok, (mode, method, state))
+
+
+class CustomerTrackingBoundaryInventoryTests(unittest.TestCase):
+    def test_private_http_cases_match_source_and_are_mandatory_in_both_backend_modes(self):
+        name = reports.BASE + 'workflow.internal.web.CustomerLinehaulTrackingHttpTests'
+        path = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java' / (name.replace('.', '/') + '.java')
+        source = path.read_text(encoding='utf-8')
+        methods = re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)
+        self.assertEqual(4, len(methods)); self.assertNotIn('@Disabled', source)
+        self.assertEqual(methods, reports.REQUIRED[name])
+        for mode in ('h2', 'postgres'):
+            self.assertEqual(methods, reports.expected_suites(mode)[name])
+            for method in methods:
+                for state in ('missing', 'skipped', 'failure', 'error'):
+                    with tempfile.TemporaryDirectory() as directory:
+                        source_dir = Path(directory) / 'source'; source_dir.mkdir()
+                        suite = ET.Element('testsuite', name=name, tests='4', failures='0', errors='0', skipped='0')
+                        for value in methods:
+                            case = ET.SubElement(suite, 'testcase', name=value, classname=name)
+                            if value != method: continue
+                            if state == 'missing': suite.remove(case); suite.set('tests', '3')
+                            else:
+                                ET.SubElement(case, state); suite.set({'skipped':'skipped','failure':'failures','error':'errors'}[state], '1')
+                        ET.ElementTree(suite).write(source_dir / ('TEST-' + name + '.xml'), encoding='utf-8')
+                        with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
+                            self.assertFalse(reports.verify(source_dir, Path(directory) / 'output', mode, 0), (mode, method, state))
+        for mode in ('architecture', 'foundation'):
+            self.assertNotIn(name, reports.expected_suites(mode))
 
 
 class StationInventoryGateTests(unittest.TestCase):

@@ -4496,3 +4496,20 @@ Combined57Java PASS, catalogs H2 1004+17/PG1657+5, no fullCI or genuine physical
 proof inferred. Existing roles/ACL/migrations/active callers are untouched by the
 owning contribution. OPS08 activation still requires effective producer/CI/merge/
 readiness/current scopes; exact43cap is shared, no newactors/automaticrenewal.
+
+04/12 Nam PR113 private Tracking HTTP/UI follow-up: current Customer admission
+and owning Personal/Business Shipment read precede retained source availability
+and event-cursor lookup, and are rechecked before response. Two GETs in the existing
+tracking OpenAPI expose only approved private handover milestones/Parcel subset,
+never global positions or Trip/movement/Driver/receipt/PII/financial/POD details.
+Existing source flags/LOCAL policy stay default-off; no DB/ACL/IAM/provisioning or
+business mutation. Existing Personal/Business tabs, menus, labels and history stay.
+New4HTTP boundary cases +5existing composition +6notice +24architecture =39PASS;
+5frontend decoder/client cases and7desktop/mobile presentation cases PASS.
+Typecheck/lint/customer build and19existing Personal management/navigation/label/privacy
+browser regressions PASS. Initial Mockito restub and invalid UI ETag/
+Station-binding fixtures were corrected under unchanged product validators;
+earlier RED logs retained locally. Required catalogs add4 only: H21008+17,
+PG1661+5, no old assertion/timeout/skip removed. Full required CI/merge/runtime
+producer qualification and genuine native/Receiving/Delivery/POD/fresh E2E remain;
+no CUS05.d/f, M3 or M4 full DoD inferred. Same-branch README synchronization pending.

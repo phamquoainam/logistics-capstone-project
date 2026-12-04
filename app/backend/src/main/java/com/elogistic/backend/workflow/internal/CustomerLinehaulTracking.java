@@ -13,7 +13,7 @@ import javax.sql.DataSource;
 import org.springframework.jdbc.datasource.ConnectionHolder;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Unwired owning-port composition; never a second source or lifecycle engine. */
+/** Owning-port composition; never a second source or lifecycle engine. */
 public final class CustomerLinehaulTracking {
     public enum Type { HANDOVER_CONFIRMED }
     public record Milestone(UUID id, Type type, Instant occurredAt, String siteCode,
