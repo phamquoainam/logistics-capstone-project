@@ -1027,3 +1027,23 @@ pricing/routing engine, public drop-off or additional Production authority follo
 from this assessment. Preserve V1–V65 bytes; any needed forward change requires
 actual develop/open-PR collision coordination and the existing accepted authority
 boundaries. Independent Receiving/v2/Hub Inventory work continues.
+
+### Exact a558 full PG fixture correction
+
+Backend47328438969/job145027116588 is terminal FAIL, not a timeout/retry.
+Digest-qualified artifact15841982693 SHA256
+f9886018adee3ebd2e5b5a60106e8bfcbd30444127cdfebe6abb62565c8761d5 contains
+all1687discovered cases:1677PASS/5FAIL/5allowed skips,0errors. The five failures
+were reproduced unchanged in `transfer-focused-580303a889884393b1a720b9001ef036`:
+notice upgrade expected2/actual3, public-reference3/4, V46Merchant16/17,
+V56Finance8/9 and exact table inventory missing only the five approved V65
+Dispatch relations. This is a TEST_FIXTURE_DEFECT, not a changed business rule.
+
+Correct only those four counts and append the exact five V65 table names to the
+existing owner map/set; no table/assertion/history/checksum/data/ACL/role/rerun/
+skip is removed or relaxed. Actual5/5focused PG cases PASS/source unchanged/0skip,
+`transfer-focused-89a9bd6ec3374db1a6302a5045eaefe1`; six source/inventory guards
+PASS. All production Java/HTTP/UI/config and V1–V65 bytes remain unchanged by
+this test-only correction. Current7f Portable47338050339 SUCCESS is a separate
+exact-source result; required full checks must qualify the new correction HEAD.
+No repeat of a558 or original5743/19443 mutation follows from this correction.

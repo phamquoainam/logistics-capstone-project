@@ -4650,3 +4650,16 @@ bindings and the still-customer-dropoff-bound Network validator gap documented i
 the existing linehaul contract; no fabricated same-area coverage or path. Original
 named targets unchanged; genuine runtime, required source CI/integration and full
 M3/M4 remain incomplete.
+
+OPS08 exact a558 full-PG diagnosis: Backend47328438969 terminalFAIL with
+digest-qualified artifact15841982693/f9886018adee3ebd2e5b5a60106e8bfcbd30444127cdfebe6abb62565c8761d5,
+1687discovered=1677PASS+5FAIL+5allowed skips,0errors. Unchanged local5/5RED
+(`transfer-focused-580303a889884393b1a720b9001ef036`) proves stale notice2→3,
+reference3→4,Merchant16→17,Finance8→9 migration expectations and exactly the
+five missing V65 Dispatch names in the exact schema/owner set. Correct only
+these expectations;5/5PGGREEN/source unchanged/0skip
+(`transfer-focused-89a9bd6ec3374db1a6302a5045eaefe1`) and6source/inventory guards
+PASS. All old checksum/data/ACL/role/history/rerun assertions preserved, no
+production/SQL/skip/catalog/authority change. Required new-head CI remains
+mandatory;7fPortable47338050339 SUCCESS belongs exact7f, not the correction HEAD.
+No named-target migration/grant/flag/data action or full DoD claim.

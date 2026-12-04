@@ -55,8 +55,8 @@ final class FinanceUpgradePostgresCases {
                 var old=commands.invite(request,key,oldInput);assertEquals(1,old.committedVersion());
                 var checksums=Arrays.stream(db.flyway("56",realm).info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();assertEquals(53,checksums.size());
                 String before=fingerprint(db);var roles=roleFacts(jdbc);
-                // Include approved V62/V63; all historical checksum/ACL assertions remain below.
-                assertEquals(8,db.flyway("latest",realm).migrate().migrationsExecuted);assertTrue(db.flyway("latest",realm).validateWithResult().validationSuccessful);
+                // Include approved V62–V65; all historical checksum/ACL assertions remain below.
+                assertEquals(9,db.flyway("latest",realm).migrate().migrationsExecuted);assertTrue(db.flyway("latest",realm).validateWithResult().validationSuccessful);
                 assertEquals(before,fingerprint(db));assertEquals(roles,roleFacts(jdbc));
                 assertEquals(checksums,Arrays.stream(db.flyway("latest",realm).info().applied()).limit(53).map(m->m.getVersion()+":"+m.getChecksum()).toList());
                 assertEquals(0,db.flyway("latest",realm).migrate().migrationsExecuted);

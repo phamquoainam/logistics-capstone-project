@@ -133,7 +133,12 @@ custody/retained metadata; Nam ExpectedTransferAccess/expectedTransferLabels is
 reused. Exact LF V65 hash is pinned; frozenV1–V64 unchanged. Component Java30PASS,
 classpathPG6PASS and exact-bytePG2PASS/source unchanged/0skip, no target activation.
 Core Portable/guard/H2/Architecture PASS; exact-head full PG remains separately
-tracked at existing PR, not inferred green.
+tracked at existing PR, not inferred green. Exacta558 fullPG subsequently FAIL:
+1677PASS/5FAIL/5allowed skips. All five stale V65 fixture expectations reproduced
+RED then corrected with5/5PGGREEN/source unchanged/0skip
+(`transfer-focused-89a9bd6ec3374db1a6302a5045eaefe1`), plus6source guards; old
+schema/owner/ACL/checksum/data/history assertions remain. Required correction-head
+CI is still mandatory. Exact7fPortable47338050339 SUCCESS is a separate source.
 
 Current local API binding: [LinehaulReceivingHttp](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/LinehaulReceivingHttp.java)
 and [LinehaulReceivingWorkflow](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/LinehaulReceivingWorkflow.java)
