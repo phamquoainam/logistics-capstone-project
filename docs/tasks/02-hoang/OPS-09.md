@@ -126,7 +126,28 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
-**Existing source / remaining gap:** Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance.
+**Current binding continuation:** baseline `9d4ea34` trên `feature/ops-09` /
+[Draft PR119](https://github.com/phamquoainam/logistics-capstone-project/pull/119)
+normally retains Nam PR120/V69 và OPS08/current-leg93ee/V68. Own physical source:
+[DestinationDeliveryFacts](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/DestinationDeliveryFacts.java)
+→ [JdbcDestinationDeliveryFacts](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcDestinationDeliveryFacts.java)
+→ frozen V70 `dispatch.destination_delivery_read(UUID,UUID,BIGINT,TEXT,UUID,TEXT,JSONB)`.
+Native OPERATIONS cần SITE_READ/STATION_INVENTORY_READ/RECEIVING_READ và accepted
+DELIVERY_ELIGIBILITY_READ tại exact Site; không thêm assignment/release authority.
+[DestinationPhysicalChecks](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/DestinationPhysicalChecks.java)
+dùng issued current-held View và original Orders/Pricing routing port;
+[DestinationRestrictionChecks](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/DestinationRestrictionChecks.java)
+dùng owning V69 restriction provider. Mỗi kết quả chỉ là một predicate, không phải
+final eligible set. V69/V70 bytes và các bảng/receipt/custody gốc giữ nguyên.
+
+**Existing source / remaining gap:** consolidated54Java/native-PG/architecture
+PASS/0skip/source unchanged; source/count guards4PASS. Actual hai chặng phân biệt
+Hub cùng vùng đích với final Station, giữ OPEN affected blockers và historical
+restriction SOURCE_INCOMPLETE. [Contract/evidence](../../../contracts/destination-delivery-eligibility/README.md).
+Planned GET `/api/v1/ops/sites/{siteId}/delivery-eligibility` và exact Parcel detail
+chưa exposed; final read/UI, Triết current assignment/terminal source và actual
+release hai phía vẫn còn thiếu. Full consumer/same-target Mobile/Web/API/PG,
+required CI/legal merge/postmerge bắt buộc; không thay bằng scoped fixture PASS.
 
 
 ## 8. Implementation plan & Docker Compose

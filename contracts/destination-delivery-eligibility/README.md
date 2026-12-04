@@ -190,3 +190,44 @@ Both failed guards and two related catalog/counter guards then PASS4/4. The
 original failed run is retained; downstream Architecture/H2/PG stopped on their
 failed guard prerequisite, not a Java discovery/result. Corrected-head required
 CI still must qualify. Portable34203f8 was live and preserved at this checkpoint.
+
+## Original booking and final-Station predicate — continuation
+
+`DestinationPhysicalChecks.read(DestinationDeliveryFacts.View, Binding, projection)`
+composes the issued physical View with the existing owning
+`StationParcelRoutingReads` port. Workflow captures the physical resource only
+after that port presents it to the actual View; there is no JDBC/private SQL,
+new source, inferred route or duplicate custody engine. Current authority and the
+exact held Parcel+Shipment are checked before and after projection. The bridged
+Orders Access is thread-bound and expires at the end of this read, even if its
+enclosing physical callback remains open. Copied metadata is not a capability.
+
+The native physical source proves the consecutive genuine custody/receipt chain;
+this predicate compares its final Site/Receiving with immutable original booked
+service, dataset and destination area. A current Hub origin may differ from the
+Customer origin; it must not be relabeled or rejected for that difference alone.
+A Hub in the final booked area still has INTERMEDIATE_SITE. Intake without a
+Receiving has NOT_RECEIVED. Wrong current area, last-leg service/dataset/final-area
+mismatch and exact persisted affected OPEN discrepancies retain all applicable
+blockers. Malformed/incomplete physical or booked source remains Unavailable;
+foreign bindings/resources deny the whole projection.
+
+A Verified result is only this physical/original-route predicate. Complete current
+Orders restrictions and Triết current assignment/terminal source remain separate
+mandatory inputs to a full eligibility decision. No new HTTP, assignment/release,
+table, permission, DB EXECUTE or target activation is added by this composition.
+The scoped12-case boundary catalog and actual two-leg original-route composition
+PASS in one consolidated54/54/0skip/source-unchanged run
+(`transfer-focused-42441135ac0540e6ac5314186cd7e95d`):12 physical/original-route,
+17 restriction and24 architecture/negative cases plus the existing native-PG
+two-leg wrapper. Selected five-stage lifecycle, credential audit and actual
+container/volume/reaper absence PASS; all five compiled WIP source fingerprints
+match. Actual original Orders/Pricing ports are consumed at the Hub and final
+Station. The Hub shares the final booked area but retains INTERMEDIATE_SITE;
+final Receiving matches original service/dataset/area, while exact affected OPEN
+cases remain blocking. No old custody/receipt/history hashes change. Component
+Driver observations/checklist remain fixtures, not Mobile or named-target UAT.
+Combined source
+expectations become H21115+17allowed / PG1778+5allowed; Identity546 and67 migration
+resources stay unchanged. Four affected source/count guards PASS. Named5743/19443
+and their existing actors/grants/leases/flags remain unchanged.

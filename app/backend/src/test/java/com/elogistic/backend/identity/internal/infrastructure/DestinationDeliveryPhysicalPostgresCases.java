@@ -9,7 +9,11 @@ import com.elogistic.backend.identity.internal.application.port.*;
 import com.elogistic.backend.orders.api.StationParcelReads;
 import com.elogistic.backend.orders.api.DeliveryRestrictionReads;
 import com.elogistic.backend.orders.internal.infrastructure.JdbcDeliveryRestrictionReads;
+import com.elogistic.backend.orders.internal.infrastructure.JdbcStationParcelReads;
+import com.elogistic.backend.orders.internal.infrastructure.JdbcStationParcelRoutingReads;
+import com.elogistic.backend.pricing.internal.infrastructure.JdbcHistoricalTariffServices;
 import com.elogistic.backend.workflow.internal.DestinationRestrictionChecks;
+import com.elogistic.backend.workflow.internal.DestinationPhysicalChecks;
 import java.sql.*;
 import java.time.*;
 import java.util.*;
@@ -76,6 +80,7 @@ final class DestinationDeliveryPhysicalPostgresCases {
             JdbcOperationalStaffAdmission ops,OperationalStaffAdmission.Context context,UUID site){
         var policy=new DeliveryRestrictionReads.Policy("M3-OPS09A-LOCAL-20261204","1");
         var checks=new DestinationRestrictionChecks(new JdbcDeliveryRestrictionReads(source,true,()->Optional.of(policy)),policy);
+        var paths=new DestinationPhysicalChecks(new JdbcStationParcelRoutingReads(source,new JdbcStationParcelReads(source,true),new JdbcHistoricalTariffServices(source,true),true));
         return reader.list(access(ops,context),site,null,null,25,view->{
             var page=view.page();
             var issued=new StationParcelReads.Access(){
@@ -86,6 +91,15 @@ final class DestinationDeliveryPhysicalPostgresCases {
             // and complete physical history cannot initialize/clear them on read.
             for(var held:page.items()){
                 var binding=new StationParcelReads.Binding(held.parcelId(),held.shipmentId());
+                var path=assertInstanceOf(DestinationPhysicalChecks.Verified.class,paths.read(view,binding,value->value));
+                assertEquals(page.site().areaCode(),path.original().destinationCode());
+                // The actual Hub is already in the booked final area. It must
+                // still remain intermediate; later final Station Receiving is
+                // independently matched to original service/dataset/area.
+                var expected=new ArrayList<DestinationPhysicalChecks.Blocker>();
+                if("HUB".equals(page.site().type()))expected.add(DestinationPhysicalChecks.Blocker.INTERMEDIATE_SITE);
+                expected.add(DestinationPhysicalChecks.Blocker.OPEN_DISCREPANCY);
+                assertEquals(expected,path.blockers());
                 assertEquals(new DestinationRestrictionChecks.Unavailable(DeliveryRestrictionReads.UnavailableReason.SOURCE_INCOMPLETE),
                     checks.read(issued,binding,value->value));
             }

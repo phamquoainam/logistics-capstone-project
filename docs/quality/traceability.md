@@ -5142,3 +5142,23 @@ unchanged; these are two runs, not a single64-case GREEN run. Required CI remain
 pending in PR119. Final eligibility HTTP/UI, Triết assignment/terminal source,
 Native privacy/race/transport and Delivery/POD, named same-target integration,
 legal merge/postmerge and full M3/M4 acceptance are still required.
+
+Hoàng OPS09.a original-booking/final-Station composition continuation:
+`DestinationPhysicalChecks` reuses public `DestinationDeliveryFacts.View` and
+`StationParcelRoutingReads` on the live issued native held binding/resource.
+It checks final STATION/Receiving against original booked service/dataset/final
+area, without equating a current Hub origin with the Customer origin. A Hub in
+the final area remains intermediate; unreceived, wrong area/route and exact
+affected OPEN cases retain blockers. Missing/incomplete source stays unavailable;
+foreign/thread/expired/currentness failures deny the read. No assignment, release,
+custody, POD, new permission, SQL resource or named-target activation is added.
+
+Consolidated54/54PASS/0skip/source unchanged:
+`transfer-focused-42441135ac0540e6ac5314186cd7e95d` covers12new boundary cases,
+17restriction,24architecture/negative and the existing real native two-leg case
+with actual original Orders/Pricing ports. Hub/final original area bindings,
+affected OPEN blockers, missing historical V69 source and immutable physical
+history preservation are verified. Selected five-stage/cleanup/credential audit
+PASS; all5compiled WIP fingerprints match. Four affected catalog/count guards
+PASS with only additive12case totals;546Identity/67migrations unchanged. Native
+observations/checklist are explicit fixtures, not genuine Mobile or full M3/M4.

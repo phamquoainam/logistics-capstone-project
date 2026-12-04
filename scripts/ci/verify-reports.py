@@ -1177,6 +1177,20 @@ DESTINATION_PHYSICAL_UNIT_REQUIRED = {
     ],
 }
 REQUIRED.update(DESTINATION_PHYSICAL_UNIT_REQUIRED)
+REQUIRED[BASE + 'workflow.internal.DestinationPhysicalChecksTests'] = [
+    'receivedFinalStationMatchesOriginalBookedServiceAcrossHubOrigin',
+    'receivedHubInFinalAreaRemainsIntermediate',
+    'intakeWithoutReceivingCannotProveFinalDestination',
+    'wrongAreaAndRouteKeepEveryBlocker',
+    'persistedAffectedOpenCasesRemainBlocking',
+    'missingOrMalformedOriginalSourceRemainsUnavailable',
+    'foreignOriginalBindingDeniesBeforeProjection',
+    'unboundForeignOrOtherThreadResourceCannotDiscloseFacts',
+    'owningViewLosesAuthorityOrHeldBindingBeforeReturn',
+    'copiedPhysicalMetadataCannotReplaceTheIssuedView',
+    'inconsistentReceiptPathOrCustodyRemainsUnavailable',
+    'originalRoutingAccessExpiresAfterProjection',
+]
 DESTINATION_DELIVERY_PG_REQUIRED = ['destinationDeliveryV68UpgradePreservesOldFactsAndExactlyOneRuntimeExecute']
 _at = REQUIRED[IDENTITY_GRANTS].index('linehaulHandoverV63UpgradePreservesHistoryAndExactlyFiveRuntimeExecutes')
 REQUIRED[IDENTITY_GRANTS][_at:_at] = DESTINATION_DELIVERY_PG_REQUIRED

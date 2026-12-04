@@ -284,9 +284,10 @@ class ReportGuardTests(unittest.TestCase):
         for name, methods in reports.S2_REQUIRED.items():
             self.assertEqual(len(methods), len(set(methods)), name)
         # Preserve the entire inherited Nam/Hoang catalog and add exactly the
-        # seventeen restriction and twelve native physical/configuration checks.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1103, 17),
-                                      ('postgres', 1766, 5), ('foundation', 5, 0)]:
+        # seventeen restriction, twelve native physical/configuration and
+        # twelve original-booking/final-Station predicate checks.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1115, 17),
+                                      ('postgres', 1778, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
