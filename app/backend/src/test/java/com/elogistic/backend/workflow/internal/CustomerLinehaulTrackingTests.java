@@ -23,9 +23,14 @@ class CustomerLinehaulTrackingTests {
 
     private final class Feed implements LinehaulOccurrences {
         Page page; int calls; int finds; Long expectedAfter; Optional<Occurrence> cursor; Runnable onRead=()->{};
+        LifecyclePage lifecyclePage;Optional<LifecycleOccurrence> lifecycleCursor;
+        int lifecycleCalls,lifecycleFinds;Long expectedLifecycleAfter;
         public Page read(long after,int limit){throw new AssertionError("NO_GLOBAL_SCAN");}
         public Optional<Occurrence> find(UUID id){if(cursor==null)throw new AssertionError("NO_N_PLUS_ONE_LOOKUP");finds++;onRead.run();return cursor;}
         public Page forShipment(UUID id,long after,int limit){assertEquals(shipment,id);if(expectedAfter!=null)assertEquals(expectedAfter,after);calls++;onRead.run();return page;}
+        public LifecyclePage readLifecycle(long after,int limit){throw new AssertionError("NO_GLOBAL_LIFECYCLE_SCAN");}
+        public Optional<LifecycleOccurrence> findLifecycle(UUID id){lifecycleFinds++;onRead.run();return lifecycleCursor;}
+        public LifecyclePage forShipmentLifecycle(UUID id,long after,int limit){assertEquals(shipment,id);if(expectedLifecycleAfter!=null)assertEquals(expectedLifecycleAfter,after);lifecycleCalls++;onRead.run();if(lifecyclePage==null)throw new Unavailable();return lifecyclePage;}
     }
     @BeforeEach void setup(){
         source=new JdbcDataSource();source.setURL("jdbc:h2:mem:"+UUID.randomUUID());
@@ -47,6 +52,11 @@ class CustomerLinehaulTrackingTests {
         List.of(new PilotHandling.Event(UUID.randomUUID(),"CARRIER_ACCEPTED_AT_STATION","ORIGIN-SITE",accepted,"LOCAL_TEST")),true,true);}
     private LinehaulOccurrences.Occurrence event(long position,UUID parcel,Instant time){return new LinehaulOccurrences.Occurrence(UUID.randomUUID(),position,shipment,List.of(parcel),LinehaulOccurrences.Type.HANDOVER_CONFIRMED,time,"ORIGIN-SITE",UUID.randomUUID(),UUID.randomUUID());}
     private CustomerLinehaulTracking.Page read(){return tracking.personal(personal,shipment,0,50);}
+    private LinehaulOccurrences.LifecycleOccurrence lifecycle(long position,LinehaulOccurrences.LifecycleType type,
+            LinehaulOccurrences.CauseKind kind,UUID cause,UUID movement,UUID parcel){
+        return new LinehaulOccurrences.LifecycleOccurrence(UUID.randomUUID(),position,shipment,List.of(parcel),type,
+            accepted.plusSeconds(position),"HUB-SITE",UUID.randomUUID(),movement,kind,cause);
+    }
     @Test void fullTerminalPageWithoutLookaheadIsValidAndCannotInventAnotherPage(){
         var personalPage=tx.execute(s->tracking.personal(personal,shipment,0,2));
         assertEquals(2,personalPage.events().size());assertNull(personalPage.nextPosition());
@@ -65,12 +75,30 @@ class CustomerLinehaulTrackingTests {
         var fields=json.get("events").get(0).propertyNames();
         assertEquals(Set.of("id","type","occurredAt","siteCode","parcelIds"),fields);
         String raw=mapper.writeValueAsString(page);assertFalse(raw.contains("PRIVATE-BARCODE"));assertFalse(raw.contains("tripId"));assertFalse(raw.contains("movementId"));assertFalse(raw.contains("IN_TRANSIT"));assertFalse(raw.contains("DELIVERED"));
+        UUID movement=UUID.randomUUID();
+        feed.lifecyclePage=new LinehaulOccurrences.LifecyclePage(List.of(
+            lifecycle(101,LinehaulOccurrences.LifecycleType.HANDOVER_CONFIRMED,LinehaulOccurrences.CauseKind.OUTBOUND_HANDOVER,movement,movement,p1),
+            lifecycle(102,LinehaulOccurrences.LifecycleType.DEPARTED,LinehaulOccurrences.CauseKind.TRANSPORT_EVENT,UUID.randomUUID(),movement,p1),
+            lifecycle(103,LinehaulOccurrences.LifecycleType.ARRIVED,LinehaulOccurrences.CauseKind.TRANSPORT_EVENT,UUID.randomUUID(),movement,p1),
+            lifecycle(104,LinehaulOccurrences.LifecycleType.RECEIVING_CONFIRMED,LinehaulOccurrences.CauseKind.RECEIVING_RECEIPT,UUID.randomUUID(),movement,p1)),null);
+        int oldCalls=feed.calls;
+        var lifecyclePage=tx.execute(s->tracking.personalLifecycleAfter(personal,shipment,null,50));
+        assertEquals(List.of(CustomerLinehaulTracking.Type.HANDOVER_CONFIRMED,CustomerLinehaulTracking.Type.DEPARTED,
+            CustomerLinehaulTracking.Type.ARRIVED,CustomerLinehaulTracking.Type.RECEIVING_CONFIRMED),lifecyclePage.events().stream().map(CustomerLinehaulTracking.Milestone::type).toList());
+        assertTrue(lifecyclePage.events().stream().allMatch(e->e.parcelIds().equals(List.of(p1))));
+        assertEquals(lifecyclePage,tx.execute(s->tracking.businessLifecycleAfter(business,shipment,null,50)));
+        assertEquals(oldCalls,feed.calls);assertEquals(2,feed.lifecycleCalls);
+        String lifecycleJson=mapper.writeValueAsString(lifecyclePage);
+        for(String privateField:List.of("causeKind","causeId","movementId","tripId","DELIVERED","IN_TRANSIT"))assertFalse(lifecycleJson.contains(privateField));
     }
     @Test void ownerOrganizationAndCurrentRevocationDenyBeforeAnyReturnedProjection(){
         doThrow(new SecurityException("FOREIGN_OWNER")).when(handling).self(personal,shipment);
         assertThrows(SecurityException.class,()->tx.execute(s->read()));assertEquals(0,feed.calls);
         doThrow(new SecurityException("FOREIGN_ORGANIZATION")).when(handling).businessSelf(business,shipment);
         assertThrows(SecurityException.class,()->tx.execute(s->tracking.business(business,shipment,0,50)));assertEquals(0,feed.calls);
+        assertThrows(SecurityException.class,()->tx.execute(s->tracking.personalLifecycleAfter(personal,shipment,null,50)));
+        assertThrows(SecurityException.class,()->tx.execute(s->tracking.businessLifecycleAfter(business,shipment,null,50)));
+        assertEquals(0,feed.lifecycleCalls);
         reset(handling);when(handling.self(personal,shipment)).thenAnswer(i->{personal.requireCurrent();return base();});
         feed.onRead=()->current=false;assertThrows(SecurityException.class,()->tx.execute(s->read()));
     }
@@ -89,6 +117,15 @@ class CustomerLinehaulTrackingTests {
         var partial=tx.execute(s->tracking.personal(personal,shipment,0,1));assertEquals(List.of(p1),partial.events().getFirst().parcelIds());assertEquals(10L,partial.nextPosition());
         assertThrows(IllegalArgumentException.class,()->tx.execute(s->tracking.personal(personal,shipment,-1,50)));
         assertThrows(IllegalArgumentException.class,()->tx.execute(s->tracking.personal(personal,shipment,0,51)));
+        UUID movement=UUID.randomUUID(),cause=UUID.randomUUID();
+        var good=lifecycle(101,LinehaulOccurrences.LifecycleType.DEPARTED,LinehaulOccurrences.CauseKind.TRANSPORT_EVENT,cause,movement,p1);
+        var duplicateCause=lifecycle(102,LinehaulOccurrences.LifecycleType.ARRIVED,LinehaulOccurrences.CauseKind.TRANSPORT_EVENT,cause,movement,p1);
+        for(var bad:List.of(new LinehaulOccurrences.LifecyclePage(List.of(good,duplicateCause),null),
+            new LinehaulOccurrences.LifecyclePage(List.of(lifecycle(101,LinehaulOccurrences.LifecycleType.ARRIVED,LinehaulOccurrences.CauseKind.RECEIVING_RECEIPT,cause,movement,p1)),null),
+            new LinehaulOccurrences.LifecyclePage(List.of(lifecycle(101,LinehaulOccurrences.LifecycleType.RECEIVING_CONFIRMED,LinehaulOccurrences.CauseKind.RECEIVING_RECEIPT,cause,movement,UUID.randomUUID())),null))){
+            feed.lifecyclePage=bad;assertThrows(CustomerLinehaulTracking.Unavailable.class,()->tx.execute(s->tracking.personalLifecycleAfter(personal,shipment,null,50)));
+        }
+        feed.lifecyclePage=null;assertThrows(CustomerLinehaulTracking.Unavailable.class,()->tx.execute(s->tracking.personalLifecycleAfter(personal,shipment,null,50)));
     }
     @Test void requiresSameActualReadCommittedTransactionAndNeverActivatesByConstructor(){
         assertThrows(CustomerLinehaulTracking.Unavailable.class,this::read);
@@ -103,6 +140,17 @@ class CustomerLinehaulTrackingTests {
         feed.cursor=Optional.of(first);feed.expectedAfter=first.position();feed.page=new LinehaulOccurrences.Page(List.of(second),null);
         var result=tx.execute(s->tracking.personalAfter(personal,shipment,first.id(),20));assertEquals(List.of(second.id()),result.events().stream().map(CustomerLinehaulTracking.Milestone::id).toList());assertEquals(1,feed.finds);
         assertEquals(result,tx.execute(s->tracking.businessAfter(business,shipment,first.id(),20)));
+        // Identical stable event identity can have another position in V2. Only
+        // the typed V2 indexed lookup supplies that position; never reuse V1's.
+        var lifecycleCursor=new LinehaulOccurrences.LifecycleOccurrence(first.id(),1001,shipment,first.parcelIds(),
+            LinehaulOccurrences.LifecycleType.HANDOVER_CONFIRMED,first.occurredAt(),first.siteCode(),first.tripId(),first.movementId(),
+            LinehaulOccurrences.CauseKind.OUTBOUND_HANDOVER,first.movementId());
+        var received=lifecycle(1002,LinehaulOccurrences.LifecycleType.RECEIVING_CONFIRMED,LinehaulOccurrences.CauseKind.RECEIVING_RECEIPT,UUID.randomUUID(),first.movementId(),p2);
+        feed.lifecycleCursor=Optional.of(lifecycleCursor);feed.expectedLifecycleAfter=1001L;feed.lifecyclePage=new LinehaulOccurrences.LifecyclePage(List.of(received),null);
+        int legacyFinds=feed.finds;
+        assertEquals(List.of(received.id()),tx.execute(s->tracking.personalLifecycleAfter(personal,shipment,first.id(),20)).events().stream().map(CustomerLinehaulTracking.Milestone::id).toList());
+        assertEquals(1,feed.lifecycleFinds);assertEquals(legacyFinds,feed.finds);
+        feed.lifecycleCursor=Optional.empty();assertThrows(CustomerLinehaulTracking.InvalidCursor.class,()->tx.execute(s->tracking.businessLifecycleAfter(business,shipment,first.id(),20)));
         feed.cursor=Optional.empty();assertThrows(CustomerLinehaulTracking.InvalidCursor.class,()->tx.execute(s->tracking.personalAfter(personal,shipment,first.id(),20)));
         feed.cursor=Optional.of(new LinehaulOccurrences.Occurrence(first.id(),10,UUID.randomUUID(),List.of(p1),first.type(),first.occurredAt(),first.siteCode(),first.tripId(),first.movementId()));
         assertThrows(CustomerLinehaulTracking.InvalidCursor.class,()->tx.execute(s->tracking.personalAfter(personal,shipment,first.id(),20)));

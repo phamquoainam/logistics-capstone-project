@@ -15,7 +15,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /** Owning-port composition; never a second source or lifecycle engine. */
 public final class CustomerLinehaulTracking {
-    public enum Type { HANDOVER_CONFIRMED }
+    public enum Type { HANDOVER_CONFIRMED, DEPARTED, ARRIVED, RECEIVING_CONFIRMED }
     public record Milestone(UUID id, Type type, Instant occurredAt, String siteCode,
                             List<UUID> parcelIds) {
         public Milestone { parcelIds = List.copyOf(parcelIds); }
@@ -41,33 +41,84 @@ public final class CustomerLinehaulTracking {
         this.occurrences=Objects.requireNonNull(occurrences);this.enabled=enabled;
     }
     public Page personal(ShippingDrafts.Access access, UUID shipmentId, long after, int limit) {
-        return read(access::requireCurrent,()->handling.self(access,shipmentId),shipmentId,after,limit);
+        return read(access::requireCurrent,()->handling.self(access,shipmentId),shipmentId,after,limit,false);
     }
     public Page business(BusinessPreparations.Access access, UUID shipmentId, long after, int limit) {
-        return read(access::requireCurrent,()->handling.businessSelf(access,shipmentId),shipmentId,after,limit);
+        return read(access::requireCurrent,()->handling.businessSelf(access,shipmentId),shipmentId,after,limit,false);
     }
     /** External pagination uses the last disclosed event ID, never a global
      * source position, a new cursor key, or an authorization credential. */
     public Page personalAfter(ShippingDrafts.Access access, UUID shipmentId, UUID afterEvent, int limit) {
-        return personal(access,shipmentId,cursor(access::requireCurrent,()->handling.self(access,shipmentId),shipmentId,afterEvent),limit);
+        return personal(access,shipmentId,cursor(access::requireCurrent,()->handling.self(access,shipmentId),shipmentId,afterEvent,false),limit);
     }
     public Page businessAfter(BusinessPreparations.Access access, UUID shipmentId, UUID afterEvent, int limit) {
-        return business(access,shipmentId,cursor(access::requireCurrent,()->handling.businessSelf(access,shipmentId),shipmentId,afterEvent),limit);
+        return business(access,shipmentId,cursor(access::requireCurrent,()->handling.businessSelf(access,shipmentId),shipmentId,afterEvent,false),limit);
     }
-    private long cursor(Runnable current,Supplier<PilotHandling.Handling> owned,UUID shipment,UUID eventId){
+    /** Explicit V2 selection keeps its retained lookup/positions separate from
+     * V1. A disclosed event UUID is resolved only in the requested source. */
+    public Page personalLifecycleAfter(ShippingDrafts.Access access,UUID shipment,UUID afterEvent,int limit){
+        Supplier<PilotHandling.Handling> owned=()->handling.self(access,shipment);
+        return read(access::requireCurrent,owned,shipment,cursor(access::requireCurrent,owned,shipment,afterEvent,true),limit,true);
+    }
+    public Page businessLifecycleAfter(BusinessPreparations.Access access,UUID shipment,UUID afterEvent,int limit){
+        Supplier<PilotHandling.Handling> owned=()->handling.businessSelf(access,shipment);
+        return read(access::requireCurrent,owned,shipment,cursor(access::requireCurrent,owned,shipment,afterEvent,true),limit,true);
+    }
+    private record Cause(LinehaulOccurrences.CauseKind kind,UUID id){}
+    private record Event(UUID id,long position,UUID shipmentId,List<UUID> parcelIds,Type type,
+                         Instant occurredAt,String siteCode,UUID tripId,UUID movementId,Cause cause){}
+    private record SourcePage(List<Event> items,Long nextPosition){}
+    private Event event(LinehaulOccurrences.Occurrence value){
+        return value==null?null:new Event(value.id(),value.position(),value.shipmentId(),value.parcelIds(),
+            value.type()==LinehaulOccurrences.Type.HANDOVER_CONFIRMED?Type.HANDOVER_CONFIRMED:null,
+            value.occurredAt(),value.siteCode(),value.tripId(),value.movementId(),
+            new Cause(LinehaulOccurrences.CauseKind.OUTBOUND_HANDOVER,value.movementId()));
+    }
+    private Event event(LinehaulOccurrences.LifecycleOccurrence value){
+        return value==null?null:new Event(value.id(),value.position(),value.shipmentId(),value.parcelIds(),
+            value.type()==null?null:Type.valueOf(value.type().name()),value.occurredAt(),value.siteCode(),
+            value.tripId(),value.movementId(),new Cause(value.causeKind(),value.causeId()));
+    }
+    private Optional<Event> find(UUID id,boolean lifecycle){
+        try{
+            if(lifecycle){var found=occurrences.findLifecycle(id);if(found==null)throw new Unavailable();return found.map(this::event);}
+            var found=occurrences.find(id);if(found==null)throw new Unavailable();return found.map(this::event);
+        }catch(LinehaulOccurrences.Unavailable unavailable){throw new Unavailable();}
+    }
+    private SourcePage sourcePage(UUID shipment,long after,int limit,boolean lifecycle){
+        try{
+            if(lifecycle){var page=occurrences.forShipmentLifecycle(shipment,after,limit);
+                return page==null?null:new SourcePage(page.items().stream().map(this::event).toList(),page.nextPosition());}
+            var page=occurrences.forShipment(shipment,after,limit);
+            return page==null?null:new SourcePage(page.items().stream().map(this::event).toList(),page.nextPosition());
+        }catch(LinehaulOccurrences.Unavailable unavailable){throw new Unavailable();}
+    }
+    private boolean valid(Event event,Scope scope,UUID shipment){
+        if(event==null||!id(event.id())||!shipment.equals(event.shipmentId())||event.position()<1||event.position()>MAX_POSITION
+            ||!id(event.tripId())||!id(event.movementId())||event.type()==null||event.occurredAt()==null
+            ||scope.acceptedAt()==null||event.occurredAt().isBefore(scope.acceptedAt())
+            ||event.siteCode()==null||!event.siteCode().matches("[A-Z0-9][A-Z0-9_-]{0,63}")
+            ||event.parcelIds().isEmpty()||event.parcelIds().size()>200
+            ||new HashSet<>(event.parcelIds()).size()!=event.parcelIds().size()||!scope.parcels().containsAll(event.parcelIds())
+            ||event.cause()==null||!id(event.cause().id()))return false;
+        return event.cause().kind()==switch(event.type()){
+            case HANDOVER_CONFIRMED->LinehaulOccurrences.CauseKind.OUTBOUND_HANDOVER;
+            case DEPARTED,ARRIVED->LinehaulOccurrences.CauseKind.TRANSPORT_EVENT;
+            case RECEIVING_CONFIRMED->LinehaulOccurrences.CauseKind.RECEIVING_RECEIPT;
+        };
+    }
+    private long cursor(Runnable current,Supplier<PilotHandling.Handling> owned,UUID shipment,UUID eventId,boolean lifecycle){
         current.run();Object resource=physical();
         if(!id(shipment)||eventId!=null&&!id(eventId))throw new InvalidCursor();
         Scope scope=scope(owned.get(),shipment);current.run();
         if(physical()!=resource)throw new Unavailable();
         if(eventId==null)return 0;
-        Optional<LinehaulOccurrences.Occurrence> found;
-        try{found=occurrences.find(eventId);}catch(LinehaulOccurrences.Unavailable unavailable){throw new Unavailable();}
+        Optional<Event> found=find(eventId,lifecycle);
         current.run();if(physical()!=resource)throw new Unavailable();
         if(found==null)throw new Unavailable();
         if(found.isEmpty()||!eventId.equals(found.get().id())||!shipment.equals(found.get().shipmentId()))throw new InvalidCursor();
         var event=found.get();
-        if(event.type()!=LinehaulOccurrences.Type.HANDOVER_CONFIRMED||event.position()<1||event.position()>MAX_POSITION
-            ||event.parcelIds().isEmpty()||!scope.parcels().containsAll(event.parcelIds()))throw new Unavailable();
+        if(!valid(event,scope,shipment))throw new Unavailable();
         if(!scope.equals(scope(owned.get(),shipment)))throw new Unavailable();current.run();
         if(physical()!=resource)throw new Unavailable();
         return event.position();
@@ -92,34 +143,24 @@ public final class CustomerLinehaulTracking {
         if(accepted.size()>1||!accepted.isEmpty()&&accepted.getFirst().occurredAt()==null)throw new Unavailable();
         return new Scope(Set.copyOf(ids),accepted.isEmpty()?null:accepted.getFirst().occurredAt());
     }
-    private Page read(Runnable current,Supplier<PilotHandling.Handling> owned,UUID shipment,long after,int limit){
+    private Page read(Runnable current,Supplier<PilotHandling.Handling> owned,UUID shipment,long after,int limit,boolean lifecycle){
         current.run();Object resource=physical();
         if(!id(shipment)||after<0||after>MAX_POSITION||limit<1||limit>50)throw new IllegalArgumentException("TRACKING_QUERY_INVALID");
         // Existing owning readers enforce Personal ownership or exact current
         // Merchant membership/permission/facility scope, before any source read.
         Scope scope=scope(owned.get(),shipment);current.run();
         if(physical()!=resource)throw new Unavailable();
-        LinehaulOccurrences.Page page;
-        try{page=occurrences.forShipment(shipment,after,limit);}
-        catch(LinehaulOccurrences.Unavailable unavailable){throw new Unavailable();}
+        SourcePage page=sourcePage(shipment,after,limit,lifecycle);
         current.run();if(physical()!=resource)throw new Unavailable();
         if(page==null||page.items().size()>limit)throw new Unavailable();
-        var ids=new HashSet<UUID>();var movements=new HashSet<UUID>();
+        var ids=new HashSet<UUID>();var causes=new HashSet<Cause>();
         var projected=new ArrayList<Milestone>();long previous=after;
         for(var event:page.items()){
-            if(event==null||!id(event.id())||!ids.add(event.id())||!shipment.equals(event.shipmentId())
-                ||event.position()<=previous||event.position()>MAX_POSITION
-                ||!id(event.tripId())||!id(event.movementId())||!movements.add(event.movementId())
-                ||event.type()!=LinehaulOccurrences.Type.HANDOVER_CONFIRMED||event.occurredAt()==null
-                ||scope.acceptedAt()==null||event.occurredAt().isBefore(scope.acceptedAt())
-                ||event.siteCode()==null||!event.siteCode().matches("[A-Z0-9][A-Z0-9_-]{0,63}")
-                ||event.parcelIds().isEmpty()||event.parcelIds().size()>200
-                ||new HashSet<>(event.parcelIds()).size()!=event.parcelIds().size()
-                ||!scope.parcels().containsAll(event.parcelIds()))throw new Unavailable();
+            if(!valid(event,scope,shipment)||!ids.add(event.id())||event.position()<=previous||!causes.add(event.cause()))throw new Unavailable();
             previous=event.position();
             // Preserve commit/cause order, including legitimate clock skew.
             // A partial Parcel movement is never whole-Shipment transit/delivery.
-            projected.add(new Milestone(event.id(),Type.HANDOVER_CONFIRMED,event.occurredAt(),event.siteCode(),event.parcelIds()));
+            projected.add(new Milestone(event.id(),event.type(),event.occurredAt(),event.siteCode(),event.parcelIds()));
         }
         // The owning source uses lookahead. A full terminal page legitimately
         // has no continuation; never derive has-more from item count alone.

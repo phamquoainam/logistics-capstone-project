@@ -1,4 +1,4 @@
-import { trackingQuery, decodeLinehaulTimeline } from './shipment-tracking';
+import { trackingQuery, decodeLinehaulTimeline, type LinehaulSchema } from './shipment-tracking';
 import { noticeId, decodeNoticePage, decodeNoticeUnread, decodeNoticeRead, decodeNoticeCapability } from './shipment-notices';
 import type { NoticeScope, ShipmentNotice } from './shipment-notices';
 import { claimEvidence, claimEvidenceList, evidenceTransfer } from './claim-evidence';
@@ -760,15 +760,15 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
     pilotQuoteReceipt: (key: string) => ports.lock(async () => { if (!uuid.test(key)) throw new CustomerApiError('VALIDATION_FAILED'); const r = await pilotRead('quote-receipts/' + key); if (!record(r.value) || !exact(r.value, ['targetId', 'outcome']) || typeof r.value.targetId !== 'string' || !uuid.test(r.value.targetId) || r.value.outcome !== 'COMMITTED') malformed(); return { targetId: r.value.targetId }; }),
     confirmPilotBooking: (draft: string, version: number, quoteId: string, key: string) => ports.lock(async () => { if (!uuid.test(draft) || !uuid.test(quoteId) || !Number.isSafeInteger(version) || version < 1) throw new CustomerApiError('VALIDATION_FAILED'); const r = await pilotWrite('shipment-drafts/' + draft + '/bookings', { quoteId }, '"v' + version + '"', key); try { const v = shipmentView(r.value); if (v.shipment.draftId !== draft || v.shipment.draftVersion !== version || v.shipment.quote.id !== quoteId) malformed(); return v; } catch { throw unknown(); } }),
     pilotBookingReceipt: (key: string) => ports.lock(async () => { if (!uuid.test(key)) throw new CustomerApiError('VALIDATION_FAILED'); const r = await pilotRead('booking-receipts/' + key); if (!record(r.value) || !exact(r.value, ['targetId', 'outcome']) || typeof r.value.targetId !== 'string' || !uuid.test(r.value.targetId) || r.value.outcome !== 'COMMITTED') malformed(); return { targetId: r.value.targetId }; }),
-    readPersonalLinehaulTracking: (id: string, parcels: readonly string[], afterEvent?: string) => ports.lock(async () => {
+    readPersonalLinehaulTracking: (id: string, parcels: readonly string[], afterEvent?: string, schema: LinehaulSchema = 'PRIVATE_LINEHAUL_TRACKING_1') => ports.lock(async () => {
       if (!uuid.test(id)) throw new CustomerApiError('VALIDATION_FAILED');
-      const r = await pilotRead('shipments/' + id + '/tracking?' + trackingQuery(afterEvent));
-      try { return decodeLinehaulTimeline(r.value, id, parcels, afterEvent); } catch { return malformed(); }
+      const r = await pilotRead('shipments/' + id + '/tracking?' + trackingQuery(afterEvent, schema));
+      try { return decodeLinehaulTimeline(r.value, id, parcels, afterEvent, schema); } catch { return malformed(); }
     }),
-    readBusinessLinehaulTracking: (context: BusinessContext, id: string, parcels: readonly string[], afterEvent?: string) => ports.lock(async () => {
+    readBusinessLinehaulTracking: (context: BusinessContext, id: string, parcels: readonly string[], afterEvent?: string, schema: LinehaulSchema = 'PRIVATE_LINEHAUL_TRACKING_1') => ports.lock(async () => {
       if (!uuid.test(id)) throw new CustomerApiError('VALIDATION_FAILED');
-      const r = await businessPreparationRequest(context, 'shipments/' + id + '/tracking?' + trackingQuery(afterEvent));
-      try { return decodeLinehaulTimeline(r.value, id, parcels, afterEvent); } catch { return malformed(); }
+      const r = await businessPreparationRequest(context, 'shipments/' + id + '/tracking?' + trackingQuery(afterEvent, schema));
+      try { return decodeLinehaulTimeline(r.value, id, parcels, afterEvent, schema); } catch { return malformed(); }
     }),
     readPilotHandling: (id: string) => ports.lock(async () => { if (!uuid.test(id)) throw new CustomerApiError('VALIDATION_FAILED');const r = await pilotRead('shipments/' + id + '/handling');return handlingValue(r.value, id); }),
     shipmentNoticeCapability: (c?: BusinessContext) => ports.lock(async () => { const r = await shipmentNoticeRequest(c, '/capability'); try { return decodeNoticeCapability(r.value, noticeScope(c)); } catch { return malformed(); } }),

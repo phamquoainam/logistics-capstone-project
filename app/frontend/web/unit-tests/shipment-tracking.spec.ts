@@ -11,6 +11,12 @@ test('private projection preserves causal order and exact Parcel subsets without
   expect(decodeLinehaulTimeline(value, shipment, [parcel])).toEqual(value);
   expect(trackingQuery(id(4))).toBe('afterEvent=' + id(4) + '&limit=20');
   for (const bad of ['42', '../other', '', '00000000-0000-0000-0000-000000000000']) expect(() => trackingQuery(bad)).toThrow();
+  const lifecycle = { ...page(), schemaVersion: 'PRIVATE_LINEHAUL_TRACKING_2', events: [event(), ...['DEPARTED', 'ARRIVED', 'RECEIVING_CONFIRMED'].map((type, n) => ({ ...event(n + 5), type }))] };
+  expect(decodeLinehaulTimeline(lifecycle, shipment, [parcel], undefined, 'PRIVATE_LINEHAUL_TRACKING_2')).toEqual(lifecycle);
+  expect(trackingQuery(id(4), 'PRIVATE_LINEHAUL_TRACKING_2')).toBe('afterEvent=' + id(4) + '&limit=20&schemaVersion=PRIVATE_LINEHAUL_TRACKING_2');
+  expect(() => decodeLinehaulTimeline(lifecycle, shipment, [parcel])).toThrow();
+  expect(() => decodeLinehaulTimeline(page(), shipment, [parcel], undefined, 'PRIVATE_LINEHAUL_TRACKING_2')).toThrow();
+  for (const type of ['IN_TRANSIT', 'DELIVERED', 'RELEASED']) expect(() => decodeLinehaulTimeline({ ...lifecycle, events: [{ ...event(), type }] }, shipment, [parcel], undefined, 'PRIVATE_LINEHAUL_TRACKING_2')).toThrow();
 });
 test('foreign Shipment/Parcel, duplicate or extra operational fields never enter the private timeline', () => {
   for (const value of [
@@ -44,6 +50,10 @@ for (const business of [false, true]) test((business ? 'Business' : 'Personal') 
   try {
     await client.initialize(); expect(await read()).toEqual(page());
     expect(calls[0]).toBe('/api/v1/' + (business ? 'merchant-organizations/' + context.organizationId : 'customer') + '/shipments/' + shipment + '/tracking?limit=20');
+    value = { ...page(), schemaVersion: 'PRIVATE_LINEHAUL_TRACKING_2', events: [{ ...event(), type: 'RECEIVING_CONFIRMED' }] };
+    const lifecycle = business ? await client.readBusinessLinehaulTracking(context, shipment, [parcel], undefined, 'PRIVATE_LINEHAUL_TRACKING_2') : await client.readPersonalLinehaulTracking(shipment, [parcel], undefined, 'PRIVATE_LINEHAUL_TRACKING_2');
+    expect(lifecycle.events[0].type).toBe('RECEIVING_CONFIRMED');
+    expect(calls.at(-1)).toContain('schemaVersion=PRIVATE_LINEHAUL_TRACKING_2');
     value = { ...page(), events: [] }; expect((await read()).events).toEqual([]);
     status = 503; value = { code: 'TRACKING_SOURCE_UNAVAILABLE' }; await expect(read()).rejects.toMatchObject({ status: 503 });
     status = 404; value = { code: 'RESOURCE_NOT_FOUND' }; await expect(read()).rejects.toMatchObject({ status: 404 });

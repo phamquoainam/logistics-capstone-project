@@ -4800,3 +4800,22 @@ Two existing native PG cases include fresh/upgrade V65 plus actual same-view
 booked-service assertions, still running at this source checkpoint. Old exact
 PR11305ae32 PG1663+5 and PR1157851 PG1688+5 qualify only those historical heads,
 not this integrated revision. Full M3/M4/native acceptance remains incomplete.
+
+
+04/12 CUS05.d private lifecycle consumer: explicit schemaVersion2 uses retained
+forShipmentLifecycle/findLifecycle and a separate position space; omitted/V1
+remains handover-only. Current owner/Org/resource proof precedes source availability
+and indexed event lookup and is rechecked on the same physical RC connection.
+Typed cause identity permits legitimate multiple facts on one outbound movement,
+while duplicate/foreign/mismatched causes and Parcel subsets fail closed. Only
+source UUID/type/time/site/authorized Parcel IDs are projected, no Trip/cause/
+movement/Driver/financial/POD data. DEPART, ARRIVE and partial Receiving remain
+distinct facts; no whole-Shipment status is inferred.21Backend/HTTP/architecture
+cases PASS;5strict client cases and8responsive Personal/Business presentation
+cases PASS, including retained V1 fallback explicitly labelled handover-only,
+separate pagination, revocation and malformed-version clearing. Final Web lint/
+typecheck/both bundles PASS; OpenAPI preserves old private/Public contracts and
+validates V2 allowlists/negative fixtures. These are component/presentation tests,
+not genuine named-target/native/full M3/M4 acceptance. No activation/DB grant/
+migration/new IAM permission or target change; required current-head CI and legal
+integration/postmerge remain separate.

@@ -17,10 +17,19 @@ function Timeline({ shipment, context }: { shipment: Shipment; context?: Busines
     setBusy(true); setError(''); setPage(undefined);
     try {
       const parcels = shipment.parcels.map(p => p.id);
-      const next = context ? await customerClient.readBusinessLinehaulTracking(context, shipment.id, parcels, after) : await customerClient.readPersonalLinehaulTracking(shipment.id, parcels, after);
+      const read = (schema: LinehaulTimeline['schemaVersion']) => context ? customerClient.readBusinessLinehaulTracking(context, shipment.id, parcels, after, schema) : customerClient.readPersonalLinehaulTracking(shipment.id, parcels, after, schema);
+      const schema = previous?.schemaVersion ?? 'PRIVATE_LINEHAUL_TRACKING_2';
+      let next: LinehaulTimeline;
+      try { next = await read(schema); }
+      catch (failure) {
+        if (previous || schema !== 'PRIVATE_LINEHAUL_TRACKING_2' || !(failure instanceof CustomerApiError) || failure.status !== 503 || failure.code !== 'TRACKING_SOURCE_UNAVAILABLE') throw failure;
+        // Preserve the existing handover view with an explicit limited-coverage
+        // notice. Permission failures and malformed responses never fall back.
+        next = await read('PRIVATE_LINEHAUL_TRACKING_1');
+      }
       if (generation !== epoch.current.generation) return;
       const oldIds = new Set(previous?.events.map(e => e.id));
-      if (next.events.some(e => oldIds.has(e.id))) throw new CustomerApiError('RESPONSE_INVALID');
+      if (previous && previous.schemaVersion !== next.schemaVersion || next.events.some(e => oldIds.has(e.id))) throw new CustomerApiError('RESPONSE_INVALID');
       setPage({ ...next, events: [...(previous?.events ?? []), ...next.events] });
     } catch (failure) {
       if (generation !== epoch.current.generation) return;
@@ -33,12 +42,13 @@ function Timeline({ shipment, context }: { shipment: Shipment; context?: Busines
     <h3>Hành trình vận chuyển</h3>
     {busy && <p role="status">Đang đọc sự kiện vận chuyển…</p>}
     {error && <p role="alert">{error}</p>}
+    {page?.schemaVersion === 'PRIVATE_LINEHAUL_TRACKING_1' && <p role="status">Hiện chỉ đọc được sự kiện bàn giao. Nguồn khởi hành, đến điểm nhận và tiếp nhận chưa sẵn sàng.</p>}
     {page && (page.events.length ? <ol className="sl-timeline">{page.events.map(e => <li key={e.id}>
-      <strong>Đã bàn giao cho tài xế tại {e.siteCode}</strong>
+      <strong>{{ HANDOVER_CONFIRMED: 'Đã bàn giao cho tài xế tại', DEPARTED: 'Đã khởi hành từ', ARRIVED: 'Đã đến', RECEIVING_CONFIRMED: 'Đã tiếp nhận tại' }[e.type]} {e.siteCode}</strong>
       <time dateTime={e.occurredAt}>{shipmentDate(e.occurredAt)}</time>
       <span>Kiện {e.parcelIds.map(id => shipment.parcels.find(p => p.id === id)!.parcelNumber).join(', ')} · {e.parcelIds.length}/{shipment.parcels.length} kiện của vận đơn</span>
-      <span>Bàn giao không xác nhận đã khởi hành, đến đích hoặc giao hàng.</span>
-    </li>)}</ol> : <p>Chưa có sự kiện bàn giao vận chuyển được ghi nhận từ nguồn hiện hành.</p>)}
+      <span>{{ HANDOVER_CONFIRMED: 'Bàn giao không xác nhận đã khởi hành, đến đích hoặc giao hàng.', DEPARTED: 'Khởi hành chỉ phản ánh chặng vận chuyển đã được xác nhận.', ARRIVED: 'Đến điểm nhận không đồng nghĩa đã tiếp nhận các kiện.', RECEIVING_CONFIRMED: 'Chỉ các kiện được liệt kê đã được tiếp nhận; chưa xác nhận giao hàng.' }[e.type]}</span>
+    </li>)}</ol> : <p>Chưa có sự kiện vận chuyển được ghi nhận từ nguồn hiện hành.</p>)}
     <div className="sl-actions"><button type="button" className="pw-secondary" disabled={busy} onClick={() => { void load(); }}>Tải lại hành trình</button>
       {page?.nextEventId && <button type="button" className="pw-secondary" disabled={busy} onClick={() => { void load(page); }}>Xem sự kiện tiếp theo</button>}</div>
   </section>;

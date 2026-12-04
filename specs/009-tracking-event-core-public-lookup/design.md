@@ -401,8 +401,11 @@ See the additive [existing tracking OpenAPI](../../contracts/openapi/public-trac
 Current owning resource denial precedes source availability and cursor lookup;
 same admitted physical transaction/current ownership or exact Merchant resource
 read is rechecked before responding. HTTPS, same Origin if supplied, no body,
-closed nonrepeated `afterEvent`/`limit` only (default20, range1..50). Response is
-`PRIVATE_LINEHAUL_TRACKING_1`, Shipment ID, the approved private milestone fields
+closed nonrepeated `afterEvent`/`limit` (default20, range1..50), plus optional exact
+`schemaVersion`. Omitted/`PRIVATE_LINEHAUL_TRACKING_1` retains the original
+handover-only source and response. Explicit `PRIVATE_LINEHAUL_TRACKING_2` selects
+the separate retained lifecycle query/position space and matching response. Both
+versions return Shipment ID, the approved private milestone fields
 and nullable `nextEventId`; no global position, Trip/movement/Driver/receipt/PII,
 barcode, financial or POD metadata. Invalid/foreign event cursor shares400;
 missing resource404, invalid session401, unavailable source503. No-store,
@@ -414,8 +417,20 @@ Customer client/session generation and exact Shipment/Parcel response binding,
 event-UUID pagination, causal display order, numbered Parcel subsets and explicit
 loading/empty/error/retry/denied states. Reload or denial clears old private
 transport milestones; stale async responses cannot cross a scope/unmount change.
-Handover is described as a genuine recorded handover only, never inferred depart,
-arrival, receiving or delivery. Browser presentation fixtures are not genuine E2E.
+Handover is described as a genuine recorded handover only. V2 additionally maps
+genuine DEPARTED, ARRIVED and RECEIVING_CONFIRMED facts with their exact Parcel
+subsets. Multiple typed causes can share one outbound movement; deduplication uses
+source event and typed cause identity, not movement alone. Cause/Trip/movement
+metadata stays internal. Arrival does not prove Receiving, and partial Receiving
+does not change whole-Shipment state or imply Delivery. Browser fixtures are not
+genuine E2E.
+
+UI first requests V2. Only an initial503 TRACKING_SOURCE_UNAVAILABLE can trigger
+a fresh authorized V1 request; successful V1 remains visibly handover-only with
+the later lifecycle source unavailable. Permission denial or malformed response
+never falls back. Subsequent pages stay in that response version; reload retries
+V2 from zero. No numeric V1 position is interpreted as a V2 checkpoint. Under both
+versions owner/current scope checks precede indexed event lookup and page read.
 
 External pagination preparation uses `personalAfter` / `businessAfter` with the
 last already-disclosed retained event UUID. The source position remains internal;

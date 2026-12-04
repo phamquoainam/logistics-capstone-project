@@ -59,6 +59,8 @@ class CustomerLinehaulTrackingHttpTests {
         var page=new CustomerLinehaulTracking.Page(List.of(event),42L);
         when(tracking.personalAfter(any(),eq(SHIPMENT),any(),anyInt())).thenReturn(page);
         when(tracking.businessAfter(any(),eq(SHIPMENT),any(),anyInt())).thenReturn(page);
+        when(tracking.personalLifecycleAfter(any(),eq(SHIPMENT),any(),anyInt())).thenReturn(page);
+        when(tracking.businessLifecycleAfter(any(),eq(SHIPMENT),any(),anyInt())).thenReturn(page);
         factory=new DefaultListableBeanFactory();factory.registerSingleton("tracking",tracking);build(workspaces);
     }
     void resource(){resourceReads++;if(denied)throw new PilotHandlingFailure(PilotHandlingFailure.Code.RESOURCE_NOT_FOUND);}
@@ -76,14 +78,23 @@ class CustomerLinehaulTrackingHttpTests {
             assertEquals("no-store",response.getHeader("Cache-Control"));assertEquals("no-referrer",response.getHeader("Referrer-Policy"));
         }
         assertEquals(4,resourceReads);verify(tracking).personalAfter(any(),eq(SHIPMENT),eq(EVENT),eq(1));verify(tracking).businessAfter(any(),eq(SHIPMENT),eq(EVENT),eq(1));
+        for(String path:List.of(PERSONAL,BUSINESS)){
+            var response=read(path+"?schemaVersion=PRIVATE_LINEHAUL_TRACKING_2&afterEvent="+EVENT+"&limit=1");
+            assertEquals(200,response.getStatus());assertTrue(response.getContentAsString().contains("\"schemaVersion\":\"PRIVATE_LINEHAUL_TRACKING_2\""));
+            assertFalse(response.getContentAsString().contains("nextPosition"));
+        }
+        verify(tracking).personalLifecycleAfter(any(),eq(SHIPMENT),eq(EVENT),eq(1));
+        verify(tracking).businessLifecycleAfter(any(),eq(SHIPMENT),eq(EVENT),eq(1));
     }
     @Test void owningResourceDenialPrecedesSourceAvailabilityAndCursorLookupAndRevocationCannotReturnStaleData()throws Exception{
         denied=true;assertEquals(404,read(PERSONAL+"?afterEvent="+EVENT).getStatus());assertEquals(404,read(BUSINESS).getStatus());verifyNoInteractions(tracking);
+        assertEquals(404,read(PERSONAL+"?schemaVersion=PRIVATE_LINEHAUL_TRACKING_2").getStatus());verifyNoInteractions(tracking);
         factory.destroySingleton("tracking");assertEquals(404,read(PERSONAL).getStatus());denied=false;assertEquals(503,read(PERSONAL).getStatus());
         admission.revoked=true;assertEquals(401,read(PERSONAL).getStatus());
     }
     @Test void queryIdentifiersBodyAndOriginAreClosedBeforeAnySourceRead()throws Exception{
         for(String query:List.of("?actorId="+OWNER,"?after=42","?limit=0","?limit=51","?limit=01","?limit=1&limit=2","?afterEvent=bad","?afterEvent=00000000-0000-0000-0000-000000000000"))assertEquals(400,read(PERSONAL+query).getStatus());
+        for(String query:List.of("?schemaVersion=UNKNOWN","?schemaVersion=PRIVATE_LINEHAUL_TRACKING_2&schemaVersion=PRIVATE_LINEHAUL_TRACKING_1"))assertEquals(400,read(PERSONAL+query).getStatus());
         assertEquals(400,mvc.perform(get(PERSONAL).secure(true).content("{}")).andReturn().getResponse().getStatus());
         assertEquals(403,mvc.perform(get(PERSONAL)).andReturn().getResponse().getStatus());
         assertEquals(403,mvc.perform(get(PERSONAL).secure(true).header("Origin","https://foreign.invalid")).andReturn().getResponse().getStatus());
@@ -93,6 +104,8 @@ class CustomerLinehaulTrackingHttpTests {
     @Test void sourceFailuresStayUnavailableAndInvalidCursorNeverTurnsIntoAnEmptySuccessfulTimeline()throws Exception{
         when(tracking.personalAfter(any(),any(),any(),anyInt())).thenThrow(new CustomerLinehaulTracking.Unavailable());
         var response=read(PERSONAL);assertEquals(503,response.getStatus());assertEquals("{\"code\":\"TRACKING_SOURCE_UNAVAILABLE\"}",response.getContentAsString());
+        when(tracking.personalLifecycleAfter(any(),any(),any(),anyInt())).thenThrow(new CustomerLinehaulTracking.Unavailable());
+        assertEquals(503,read(PERSONAL+"?schemaVersion=PRIVATE_LINEHAUL_TRACKING_2").getStatus());
         doThrow(new CustomerLinehaulTracking.InvalidCursor()).when(tracking).personalAfter(any(),any(),any(),anyInt());assertEquals(400,read(PERSONAL+"?afterEvent="+EVENT).getStatus());
         doAnswer(i->{admission.revoked=true;return new CustomerLinehaulTracking.Page(List.of(),null);}).when(tracking).personalAfter(any(),any(),any(),anyInt());assertEquals(401,read(PERSONAL).getStatus());
     }
