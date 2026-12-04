@@ -75,6 +75,27 @@ final class LinehaulReceivingSchemaPostgresCases {
             assertEquals("false",value(c,"SELECT has_schema_privilege('dispatch_network_writer','dispatch','CREATE')::text"));
         }
     }
+    static void installCurrentLeg68(PostgresTestcontainersSupport.Database db,UUID realm)throws Exception{
+        var before=physicalFacts(db);var complete=receivingFacts(db);
+        var history=Arrays.stream(db.flyway("67",realm).info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
+        Map<String,String> oldFunctions;String roles,members,schemaAcl;
+        try(var c=db.runtimeConnection()){
+            oldFunctions=functions(c);roles=value(c,"SELECT md5(jsonb_agg(to_jsonb(r) ORDER BY r.oid)::text) FROM pg_roles r");
+            members=value(c,"SELECT coalesce(md5(jsonb_agg(to_jsonb(r) ORDER BY to_jsonb(r)::text)::text),'EMPTY') FROM pg_auth_members r");
+            schemaAcl=value(c,"SELECT coalesce(nspacl::text,'') FROM pg_namespace WHERE nspname='dispatch'");
+            assertEquals("false",value(c,"SELECT has_schema_privilege('dispatch_network_writer','dispatch','CREATE')::text"));
+        }
+        assertEquals(1,db.flyway("68",realm).migrate().migrationsExecuted);db.flyway("68",realm).validate();assertEquals(0,db.flyway("68",realm).migrate().migrationsExecuted);
+        assertEquals(before,physicalFacts(db));assertEquals(complete,receivingFacts(db));assertEquals(200,ownedTables(db));
+        assertEquals(history,Arrays.stream(db.flyway("68",realm).info().applied()).limit(history.size()).map(m->m.getVersion()+":"+m.getChecksum()).toList());
+        try(var c=db.runtimeConnection()){
+            assertEquals(oldFunctions,functions(c));
+            assertEquals(roles,value(c,"SELECT md5(jsonb_agg(to_jsonb(r) ORDER BY r.oid)::text) FROM pg_roles r"));
+            assertEquals(members,value(c,"SELECT coalesce(md5(jsonb_agg(to_jsonb(r) ORDER BY to_jsonb(r)::text)::text),'EMPTY') FROM pg_auth_members r"));
+            assertEquals(schemaAcl,value(c,"SELECT coalesce(nspacl::text,'') FROM pg_namespace WHERE nspname='dispatch'"));
+            assertEquals("false",value(c,"SELECT has_schema_privilege('dispatch_network_writer','dispatch','CREATE')::text"));
+        }
+    }
     /** Real V64 handover cohort, not empty tables or SQL-created physical facts. */
     static void installAfterPhysicalHandover(PostgresTestcontainersSupport.Database db,UUID realm,javax.sql.DataSource source)throws Exception{
         var tx=new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(source));
@@ -147,6 +168,7 @@ final class LinehaulReceivingSchemaPostgresCases {
         candidate(fresh).validate();
         installOriginRead66(db,UUID.fromString("10000000-0000-4000-8000-000000000001"));
         installNextLeg67(db,UUID.fromString("10000000-0000-4000-8000-000000000001"));
+        installCurrentLeg68(db,UUID.fromString("10000000-0000-4000-8000-000000000001"));
         var fresh66=PostgresTestcontainersSupport.database(postgres);assertEquals(63,fresh66.flyway("66").migrate().migrationsExecuted);assertEquals(200,ownedTables(fresh66));
         fresh66.flyway("66").validate();assertEquals(0,fresh66.flyway("66").migrate().migrationsExecuted);
     }

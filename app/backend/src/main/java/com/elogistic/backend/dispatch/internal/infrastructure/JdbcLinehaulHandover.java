@@ -217,9 +217,10 @@ public final class JdbcLinehaulHandover implements LinehaulHandover {
     @Override public <T>T recover(OpsAccess a,UUID site,UUID key,Function<View,T> work){return recover(ops(a,site),key,work);}
     @Override public <T>T courierRecover(CourierAccess a,UUID key,Function<View,T> work){return recover(courier(a),key,work);}
     private <T>T command(Native access,UUID key,Operation operation,Command command,
-                         Function<StationNetworkRoutes.Route,StationSorting.CoverageWindow> coverage,Function<View,T> work) {
+                         Function<StationNetworkRoutes.Route,StationSorting.CoverageWindow> coverage,
+                         Function<LinehaulPlanning.Trip,StationSorting.CoverageWindow> sourceCoverage,Function<View,T> work) {
         command(access.courier(),operation,command);
-        if(!id(key) || work==null || !access.courier()&&operation==Operation.CONFIRM&&coverage==null)throw fail(VALIDATION_FAILED);
+        if(!id(key) || work==null || !access.courier()&&operation==Operation.CONFIRM&&coverage==null&&sourceCoverage==null)throw fail(VALIDATION_FAILED);
         Replay replay=parse(read(access,"REPLAY",new ReplayInput(key,operation,command)),Replay.class);
         if(replay==null)throw fail(TRANSFER_UNAVAILABLE);
         Result result=replay.result();
@@ -227,7 +228,15 @@ public final class JdbcLinehaulHandover implements LinehaulHandover {
             StationSorting.CoverageWindow window=null;
             if(!access.courier() && operation==Operation.CONFIRM) {
                 if(replay.route()==null)throw fail(TRANSFER_UNAVAILABLE);
-                window=coverage.apply(replay.route());if(window==null)throw fail(ROUTE_STALE);
+                if(sourceCoverage==null)window=coverage.apply(replay.route());
+                else {
+                    var current=parse(read(access,"DETAIL",new TripInput(command.tripId())),Workspace.class);
+                    if(current.trip()==null||!command.tripId().equals(current.trip().id())
+                        ||command.expectedVersion()!=current.trip().version()||!"ASSIGNED".equals(current.trip().state())
+                        ||!access.site().equals(current.trip().route().originSiteId())||!replay.route().equals(current.trip().route()))throw fail(PRECONDITION_STALE);
+                    window=sourceCoverage.apply(current.trip());
+                }
+                if(window==null)throw fail(ROUTE_STALE);
             }
             Object resource=physical();access.current().accept(resource);
             try {
@@ -254,9 +263,14 @@ public final class JdbcLinehaulHandover implements LinehaulHandover {
     }
     @Override public <T>T command(OpsAccess access,UUID site,UUID key,Operation operation,Command input,
                                   Function<StationNetworkRoutes.Route,StationSorting.CoverageWindow> coverage,Function<View,T> work) {
-        return command(ops(access,site),key,operation,input,coverage,work);
+        return command(ops(access,site),key,operation,input,coverage,null,work);
+    }
+    @Override public <T>T commandWithSource(OpsAccess access,UUID site,UUID key,Operation operation,Command input,
+        Function<LinehaulPlanning.Trip,StationSorting.CoverageWindow> coverage,Function<View,T> work){
+        if(coverage==null)throw fail(VALIDATION_FAILED);
+        return command(ops(access,site),key,operation,input,null,coverage,work);
     }
     @Override public <T>T courierCommand(CourierAccess access,UUID key,Operation operation,Command input,Function<View,T> work) {
-        return command(courier(access),key,operation,input,null,work);
+        return command(courier(access),key,operation,input,null,null,work);
     }
 }

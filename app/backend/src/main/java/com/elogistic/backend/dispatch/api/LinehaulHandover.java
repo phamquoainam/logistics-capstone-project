@@ -65,6 +65,14 @@ public interface LinehaulHandover {
                   Command command,
                   Function<StationNetworkRoutes.Route,StationSorting.CoverageWindow> coverage,
                   Function<View,T> work);
+    /** Owning pre-command Trip supplies exact original bindings for whole-service
+     * coverage. The native command still validates/locks the source and atomically
+     * records the resulting receipt; no mutable Trip read is held across its own
+     * custody transition. Legacy adapters fail closed. */
+    default <T>T commandWithSource(OpsAccess access,UUID siteId,UUID originalKey,Operation operation,
+        Command command,Function<LinehaulPlanning.Trip,StationSorting.CoverageWindow> coverage,Function<View,T> work){
+        throw new LinehaulPlanning.Failure(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE);
+    }
     <T> T recover(OpsAccess access, UUID siteId, UUID originalKey, Function<View,T> work);
     LinehaulPlanning.CourierPage courierList(CourierAccess access, UUID after, int limit);
     <T> T courierDetail(CourierAccess access, UUID tripId, Function<View,T> work);
