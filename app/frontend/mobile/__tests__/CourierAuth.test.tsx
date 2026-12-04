@@ -64,6 +64,10 @@ function createMockApi(overrides: Partial<CourierNativeApiClient> = {}): Courier
         },
       ],
     })),
+    getAssignedTrips: jest.fn(async () => ({ items: [], total: 0, nextAfter: null })),
+    getAssignedTrip: jest.fn(async () => {
+      throw new Error('not called');
+    }),
     ...overrides,
   };
 }
@@ -242,5 +246,41 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
     expect(meUrl).toBe('https://localhost:5443/api/v1/courier-auth/me');
     expect(meInit.credentials).toBe('omit');
     expect((meInit.headers as Record<string, string>).Authorization).toBe('Bearer access-jwt');
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ items: [], total: 0, nextAfter: null }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    await client.getAssignedTrips('access-jwt');
+    const [tripsUrl, tripsInit] = fetchMock.mock.calls[2] as unknown as [string, RequestInit];
+    expect(tripsUrl).toBe('https://localhost:5443/api/v1/courier/trips?limit=50');
+    expect(tripsInit.credentials).toBe('omit');
+    expect((tripsInit.headers as Record<string, string>).Authorization).toBe('Bearer access-jwt');
+    expect(tripsUrl).not.toContain('driverId');
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ items: [], total: 0, nextAfter: null }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    await client.getAssignedTrips('access-jwt', 'cursor-1');
+    const [nextTripsUrl] = fetchMock.mock.calls[3] as unknown as [string, RequestInit];
+    expect(nextTripsUrl).toBe(
+      'https://localhost:5443/api/v1/courier/trips?limit=50&after=cursor-1',
+    );
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ id: 'trip-1' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    await client.getAssignedTrip('access-jwt', 'trip-1');
+    const [tripUrl, tripInit] = fetchMock.mock.calls[4] as unknown as [string, RequestInit];
+    expect(tripUrl).toBe('https://localhost:5443/api/v1/courier/trips/trip-1');
+    expect((tripInit.headers as Record<string, string>).Authorization).toBe('Bearer access-jwt');
   });
 });

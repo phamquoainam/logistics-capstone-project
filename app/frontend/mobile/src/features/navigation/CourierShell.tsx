@@ -5,20 +5,24 @@ import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/cou
 import { ProfileScreen } from '../auth/ProfileScreen';
 import type { CourierScanEvidenceService } from '../scanning/courierScanEvidenceService';
 import { ScannerEvidenceScreen } from '../scanning/ScannerEvidenceScreen';
+import type { CourierLinehaulService } from '../linehaul/courierLinehaulService';
+import { LinehaulTripScreen } from '../linehaul/LinehaulTripScreen';
 import { HomeScreen } from '../tasks/HomeScreen';
 
-type CourierTab = 'HOME' | 'SCAN' | 'PROFILE';
+type CourierTab = 'HOME' | 'SCAN' | 'TRIPS' | 'PROFILE';
 
 interface CourierShellProps {
   sessionManager: CourierAuthSessionManager;
   snapshot: CourierAuthSnapshot;
   scanEvidenceService?: CourierScanEvidenceService;
+  linehaulService?: CourierLinehaulService;
 }
 
 export function CourierShell({
   sessionManager,
   snapshot,
   scanEvidenceService,
+  linehaulService,
 }: CourierShellProps) {
   const [activeTab, setActiveTab] = useState<CourierTab>('HOME');
 
@@ -30,6 +34,8 @@ export function CourierShell({
             ? 'Trang chủ Courier'
             : activeTab === 'SCAN'
               ? 'Quét mã & Bằng chứng'
+              : activeTab === 'TRIPS'
+                ? 'Chuyến trung chuyển'
               : 'Tài khoản'}
         </Text>
       </View>
@@ -43,8 +49,13 @@ export function CourierShell({
           />
         ) : activeTab === 'SCAN' ? (
           <ScannerEvidenceScreen
-            actorId={snapshot.accountId ?? 'courier-unknown'}
+            actorId={snapshot.accountId ?? ''}
             service={scanEvidenceService}
+          />
+        ) : activeTab === 'TRIPS' ? (
+          <LinehaulTripScreen
+            service={linehaulService}
+            sites={snapshot.sites}
           />
         ) : (
           <ProfileScreen
@@ -101,6 +112,22 @@ export function CourierShell({
             ]}
           >
             Tài khoản
+          </Text>
+        </Pressable>
+        <Pressable
+          testID="tab-trips"
+          style={[styles.tabItem, activeTab === 'TRIPS' && styles.tabItemActive]}
+          onPress={() => setActiveTab('TRIPS')}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'TRIPS' }}
+        >
+          <Text
+            style={[
+              styles.tabLabel,
+              activeTab === 'TRIPS' && styles.tabLabelActive,
+            ]}
+          >
+            Chuyến
           </Text>
         </Pressable>
       </View>

@@ -4,9 +4,9 @@ import React from 'react';
 import { CourierScanEvidenceService } from '../src/features/scanning/courierScanEvidenceService';
 import {
   ScanEvidenceError,
-  createScopedFixtureEvidenceTransport,
 } from '../src/features/scanning/evidenceTransport';
 import { ScannerEvidenceScreen } from '../src/features/scanning/ScannerEvidenceScreen';
+import { createScopedFixtureEvidenceTransport } from './support/evidenceTransportFixture';
 
 describe('CUR-02 Barcode Scan & Field Evidence (CUR-02.a scoped)', () => {
   test('CUR-02-U01/N01: accepts valid assignment barcode, rejects duplicate and foreign barcode without custody change', async () => {
@@ -152,7 +152,14 @@ describe('CUR-02 Barcode Scan & Field Evidence (CUR-02.a scoped)', () => {
     const screen = await render(
       <ScannerEvidenceScreen
         actorId="courier-1"
+        assignmentId="fixture-asg-001"
         service={service}
+        selectEvidenceFile={async () => ({
+          fileName: 'test-evidence.jpg',
+          mimeType: 'image/jpeg',
+          sizeBytes: 245760,
+          uri: 'file://test/test-evidence.jpg',
+        })}
         initialCameraPermission="PROMPT"
         requestCameraPermission={async () => 'DENIED'}
       />,
@@ -173,7 +180,17 @@ describe('CUR-02 Barcode Scan & Field Evidence (CUR-02.a scoped)', () => {
 
     // Retry with same idempotencyKey succeeds and shows exactly one saved evidence item.
     await fireEvent.press(screen.getByTestId('upload-evidence-button'));
-    expect(await screen.findByText('pod-sample.jpg')).toBeOnTheScreen();
+    expect(await screen.findByText('test-evidence.jpg')).toBeOnTheScreen();
     expect(await service.listEvidence('fixture-asg-001')).toHaveLength(1);
+  });
+
+  test('does not expose scan or evidence actions without a real service and assignment', async () => {
+    const screen = await render(<ScannerEvidenceScreen actorId="courier-1" />);
+
+    expect(
+      screen.getByText(/Chưa có nhiệm vụ hiện tại và dịch vụ Courier thật/i),
+    ).toBeOnTheScreen();
+    expect(screen.queryByTestId('validate-barcode-button')).toBeNull();
+    expect(screen.queryByTestId('attach-valid-photo-button')).toBeNull();
   });
 });

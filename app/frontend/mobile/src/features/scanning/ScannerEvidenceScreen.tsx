@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -12,7 +12,6 @@ import {
 import { CourierScanEvidenceService } from './courierScanEvidenceService';
 import {
   ScanEvidenceError,
-  createScopedFixtureEvidenceTransport,
   type EvidenceFileInput,
   type EvidenceMetadata,
   type ScanValidationResult,
@@ -22,30 +21,28 @@ export type CameraPermissionState = 'PROMPT' | 'GRANTED' | 'DENIED';
 
 interface ScannerEvidenceScreenProps {
   actorId: string;
+  assignmentId?: string;
   service?: CourierScanEvidenceService;
+  selectEvidenceFile?: () => Promise<EvidenceFileInput | null>;
   initialCameraPermission?: CameraPermissionState;
   requestCameraPermission?: () => Promise<CameraPermissionState>;
 }
 
-const DEFAULT_FIXTURE_ASSIGNMENT_ID = 'fixture-asg-001';
-
 export function ScannerEvidenceScreen({
   actorId,
+  assignmentId,
   service,
+  selectEvidenceFile,
   initialCameraPermission = 'PROMPT',
   requestCameraPermission,
 }: ScannerEvidenceScreenProps) {
-  const resolvedService = useMemo(
-    () => service ?? new CourierScanEvidenceService(createScopedFixtureEvidenceTransport()),
-    [service],
-  );
-
   const [cameraPermission, setCameraPermission] =
     useState<CameraPermissionState>(initialCameraPermission);
   const [manualBarcode, setManualBarcode] = useState('');
   const [scannedBarcodes, setScannedBarcodes] = useState<string[]>([]);
   const [scanPending, setScanPending] = useState(false);
   const [scanResult, setScanResult] = useState<ScanValidationResult | null>(null);
+  const [scanError, setScanError] = useState<string | null>(null);
 
   const [selectedFile, setSelectedFile] = useState<EvidenceFileInput | null>(null);
   const [pendingIdempotencyKey, setPendingIdempotencyKey] = useState<string | null>(null);
@@ -54,20 +51,25 @@ export function ScannerEvidenceScreen({
   const [savedEvidence, setSavedEvidence] = useState<EvidenceMetadata[]>([]);
 
   async function handleRequestCamera() {
-    if (requestCameraPermission) {
-      const next = await requestCameraPermission();
-      setCameraPermission(next);
+    if (!requestCameraPermission) {
+      setCameraPermission('DENIED');
       return;
     }
-    setCameraPermission('GRANTED');
+    try {
+      const next = await requestCameraPermission();
+      setCameraPermission(next);
+    } catch {
+      setCameraPermission('DENIED');
+    }
   }
 
   async function handleValidateBarcode(rawBarcode: string) {
-    if (scanPending) return;
+    if (scanPending || !service || !assignmentId?.trim()) return;
     setScanPending(true);
+    setScanError(null);
     try {
-      const result = await resolvedService.scanBarcode({
-        assignmentId: DEFAULT_FIXTURE_ASSIGNMENT_ID,
+      const result = await service.scanBarcode({
+        assignmentId: assignmentId.trim(),
         barcode: rawBarcode,
         scannedBarcodes,
       });
@@ -76,19 +78,28 @@ export function ScannerEvidenceScreen({
         setScannedBarcodes((prev) => [...prev, result.barcode]);
         setManualBarcode('');
       }
+    } catch {
+      setScanError('Không thể kiểm tra mã kiện từ dịch vụ Courier. Vui lòng thử lại.');
     } finally {
       setScanPending(false);
     }
   }
 
-  function handleSelectFile(file: EvidenceFileInput) {
-    setSelectedFile(file);
+  async function handleSelectFile() {
+    if (!selectEvidenceFile || uploadPending) return;
     setUploadError(null);
-    setPendingIdempotencyKey(`evd-${actorId}-${Date.now()}`);
+    try {
+      const file = await selectEvidenceFile();
+      if (!file) return;
+      setSelectedFile(file);
+      setPendingIdempotencyKey(`evd-${actorId}-${Date.now()}`);
+    } catch {
+      setUploadError('Không thể chọn tệp bằng chứng trên thiết bị này.');
+    }
   }
 
   async function handleUploadEvidence() {
-    if (uploadPending || !selectedFile) return;
+    if (uploadPending || !selectedFile || !service || !assignmentId?.trim()) return;
     const operationKey = pendingIdempotencyKey ?? `evd-${actorId}-${Date.now()}`;
     if (!pendingIdempotencyKey) {
       setPendingIdempotencyKey(operationKey);
@@ -97,8 +108,8 @@ export function ScannerEvidenceScreen({
     setUploadPending(true);
     setUploadError(null);
     try {
-      const created = await resolvedService.uploadEvidence({
-        assignmentId: DEFAULT_FIXTURE_ASSIGNMENT_ID,
+      const created = await service.uploadEvidence({
+        assignmentId: assignmentId.trim(),
         parcelBarcode: scannedBarcodes[scannedBarcodes.length - 1],
         actorId,
         idempotencyKey: operationKey,
@@ -123,24 +134,32 @@ export function ScannerEvidenceScreen({
     }
   }
 
+  if (!service || !assignmentId?.trim() || !actorId.trim()) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Quét mã & bằng chứng chưa khả dụng</Text>
+          <Text style={styles.metaText}>
+            Chưa có nhiệm vụ hiện tại và dịch vụ Courier thật. Không thể dùng dữ liệu mô phỏng để quét hoặc tải bằng chứng.
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Nhiệm vụ kiểm tra (Fixture M0)</Text>
-        <Text style={styles.metaText}>
-          Mã nhiệm vụ: ASG-M0-TEST-001 · Kiện hợp lệ: PKG-M0-0001, PKG-M0-0002
-        </Text>
-      </View>
-
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Quét mã kiện</Text>
         <View style={styles.cameraBox}>
           <Text testID="camera-permission-status" style={styles.metaText}>
             {cameraPermission === 'GRANTED' && 'Camera sẵn sàng quét mã.'}
-            {cameraPermission === 'PROMPT' && 'Chưa cấp quyền camera. Có thể cấp quyền hoặc nhập mã thủ công.'}
+            {cameraPermission === 'PROMPT' && (requestCameraPermission
+              ? 'Chưa cấp quyền camera. Có thể cấp quyền hoặc nhập mã thủ công.'
+              : 'Camera chưa được kết nối. Có thể nhập mã thủ công.')}
             {cameraPermission === 'DENIED' && 'Quyền camera bị từ chối. Vui lòng dùng ô nhập mã thủ công bên dưới.'}
           </Text>
-          {cameraPermission !== 'GRANTED' ? (
+          {cameraPermission !== 'GRANTED' && requestCameraPermission ? (
             <Pressable
               testID="request-camera-button"
               style={styles.secondaryButton}
@@ -158,7 +177,7 @@ export function ScannerEvidenceScreen({
           style={styles.input}
           value={manualBarcode}
           onChangeText={setManualBarcode}
-          placeholder="Ví dụ: PKG-M0-0001"
+          placeholder="Nhập mã trên nhãn kiện"
           autoCapitalize="characters"
           autoCorrect={false}
           editable={!scanPending}
@@ -197,6 +216,11 @@ export function ScannerEvidenceScreen({
             </Text>
           </View>
         ) : null}
+        {scanError ? (
+          <View style={styles.errorBox} accessibilityRole="alert">
+            <Text style={styles.errorText}>{scanError}</Text>
+          </View>
+        ) : null}
 
         {scannedBarcodes.length > 0 ? (
           <Text style={styles.metaText}>
@@ -211,17 +235,10 @@ export function ScannerEvidenceScreen({
           <Pressable
             testID="attach-valid-photo-button"
             style={styles.secondaryButton}
-            disabled={uploadPending}
-            onPress={() =>
-              handleSelectFile({
-                fileName: 'pod-sample.jpg',
-                mimeType: 'image/jpeg',
-                sizeBytes: 245760,
-                uri: 'file://local/pod-sample.jpg',
-              })
-            }
+            disabled={uploadPending || !selectEvidenceFile}
+            onPress={() => void handleSelectFile()}
           >
-            <Text style={styles.secondaryButtonText}>Chọn ảnh JPG mẫu</Text>
+            <Text style={styles.secondaryButtonText}>Chọn tệp bằng chứng</Text>
           </Pressable>
         </View>
 
