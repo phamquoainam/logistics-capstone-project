@@ -42,9 +42,10 @@ public final class LinehaulHandoverHttp {
     private <T>T courier(java.util.function.Function<CourierAdmission.Context,T> work){var r=courierRequests.current();return execute(()->courier.execute(r.encodedAccess(),r.requestId(),work));}
     private static UUID after(HttpServletRequest r){String value=r.getParameter("after");return value==null?null:uuid(value);}
     @GetMapping("/api/v1/ops/sites/{siteId}/handovers")
-    public LinehaulHandover.Page list(@PathVariable String siteId,HttpServletRequest r){closed(r,Set.of("after","limit"));UUID site=uuid(siteId),after=after(r);int limit=limit(r.getParameter("limit"));return ops(c->flow.list(c,site,after,limit));}
+    public LinehaulHandover.Page list(@PathVariable String siteId,HttpServletRequest r){closed(r,Set.of("after","limit","view"));lifecycle(r);UUID site=uuid(siteId),after=after(r);int limit=limit(r.getParameter("limit"));return ops(c->flow.list(c,site,after,limit));}
+    private static boolean lifecycle(HttpServletRequest r){String view=r.getParameter("view");if(view!=null&&!"LIFECYCLE_2".equals(view))throw problem(400,"VALIDATION_FAILED");return view!=null;}
     @GetMapping("/api/v1/ops/sites/{siteId}/transfers/{tripId}/handover")
-    public ResponseEntity<LinehaulHandover.Workspace> detail(@PathVariable String siteId,@PathVariable String tripId,HttpServletRequest r){closed(r,Set.of());UUID site=uuid(siteId),trip=uuid(tripId);return workspace(ops(c->flow.detail(c,site,trip)));}
+    public ResponseEntity<LinehaulHandover.Workspace> detail(@PathVariable String siteId,@PathVariable String tripId,HttpServletRequest r){closed(r,Set.of("view"));boolean current=lifecycle(r);UUID site=uuid(siteId),trip=uuid(tripId);return workspace(ops(c->current?flow.detailLifecycle(c,site,trip):flow.detail(c,site,trip)));}
     @GetMapping("/api/v1/ops/sites/{siteId}/handover-commands/{key}")
     public LinehaulHandover.Result recover(@PathVariable String siteId,@PathVariable String key,HttpServletRequest r){closed(r,Set.of());UUID site=uuid(siteId),original=uuid(key);return ops(c->flow.recover(c,site,original));}
     @GetMapping("/api/v1/courier/handovers")

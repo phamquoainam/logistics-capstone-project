@@ -68,6 +68,7 @@ public final class LinehaulHandoverWorkflow {
     private LinehaulHandover.Result result(LinehaulHandover.View view,boolean ownOpsReceipt){return new LinehaulHandover.Result(labelled(view,ownOpsReceipt,false),view.receipt());}
     public LinehaulHandover.Page list(OperationalStaffAdmission.Context c,UUID site,UUID after,int limit){return handovers.list(access(c),site,after,limit);}
     public LinehaulHandover.Workspace detail(OperationalStaffAdmission.Context c,UUID site,UUID trip){return handovers.detail(access(c),site,trip,v->labelled(v,false,true));}
+    public LinehaulHandover.Workspace detailLifecycle(OperationalStaffAdmission.Context c,UUID site,UUID trip){return handovers.detailLifecycle(access(c),site,trip,v->labelled(v,false,true));}
     public LinehaulHandover.Result recover(OperationalStaffAdmission.Context c,UUID site,UUID key){return handovers.recover(access(c),site,key,v->result(v,true));}
     public LinehaulHandover.Result command(OperationalStaffAdmission.Context c,UUID site,UUID key,LinehaulHandover.Operation operation,LinehaulHandover.Command command){
         var result=handovers.command(access(c),site,key,operation,command,

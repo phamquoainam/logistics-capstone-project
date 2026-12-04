@@ -37,3 +37,4 @@ docs/implementation/ARGOPOST_PROJECT_NORTH_STAR.md whitespace=-blank-at-eol,blan
 # Keep this new forward migration's tested bytes identical on Windows and CI.
 app/backend/src/main/resources/db/migration/V64__linehaul_two_sided_handover.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 app/backend/src/main/resources/db/migration/V65__linehaul_transport_destination_receiving.sql -text
+app/backend/src/main/resources/db/migration/V66__linehaul_origin_lifecycle_read.sql -text

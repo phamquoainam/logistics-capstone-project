@@ -125,8 +125,11 @@ public final class JdbcLinehaulHandover implements LinehaulHandover {
                         Workspace workspace,LinehaulPlanning.Receipt receipt,Function<View,T> work) {
         if(work==null || workspace==null || workspace.trip()==null || workspace.scans()==null)throw fail(TRANSFER_UNAVAILABLE);
         var trip=workspace.trip();
+        boolean lifecycle="LIFECYCLE_DETAIL".equals(operation);
+        if(lifecycle&&access.courier())throw fail(AUTHORITY_REQUIRED);
         if(!id(trip.id()) || trip.version()<1 || trip.version()>MAX
-            || !Set.of("ASSIGNED","HANDOVER_CONFIRMED").contains(Objects.toString(trip.state(),""))
+            || !(lifecycle?Set.of("ASSIGNED","HANDOVER_CONFIRMED","IN_TRANSIT","ARRIVED","RECEIVING","RECEIVED")
+                :Set.of("ASSIGNED","HANDOVER_CONFIRMED")).contains(Objects.toString(trip.state(),""))
             || trip.items().isEmpty() || trip.items().size()>200 || trip.assignment()==null
             || trip.assignment().version()<1 || trip.assignment().version()>trip.version())throw fail(TRANSFER_UNAVAILABLE);
         var parcels=new HashSet<UUID>();
@@ -135,8 +138,13 @@ public final class JdbcLinehaulHandover implements LinehaulHandover {
             || new HashSet<>(workspace.scans().parcelIds()).size()!=workspace.scans().parcelIds().size())throw fail(TRANSFER_UNAVAILABLE);
         if("ASSIGNED".equals(trip.state()) ? workspace.handover()!=null
             : workspace.handover()==null || !id(workspace.handover().movementId())
-                || workspace.handover().tripVersion()!=trip.version() || workspace.handover().confirmedAt()==null
+                || (lifecycle?workspace.handover().tripVersion()!=trip.assignment().version()+1||workspace.handover().tripVersion()>trip.version()
+                    :workspace.handover().tripVersion()!=trip.version()) || workspace.handover().confirmedAt()==null
                 || !workspace.driverConfirmed() || workspace.canHandover())throw fail(TRANSFER_UNAVAILABLE);
+        if(lifecycle){
+            int step=List.of("ASSIGNED","HANDOVER_CONFIRMED","IN_TRANSIT","ARRIVED","RECEIVING","RECEIVED").indexOf(trip.state());
+            if(step<4?trip.version()!=trip.assignment().version()+step:trip.version()<trip.assignment().version()+4)throw fail(TRANSFER_UNAVAILABLE);
+        }
         if(receipt!=null && (!id(receipt.operationId()) || !trip.id().equals(receipt.targetId())
             || receipt.committedVersion()!=trip.version() || !"COMMITTED".equals(receipt.outcome())
             || !(access.courier()?Set.of("HANDOVER_COURIER_SCAN","HANDOVER_COURIER_CONFIRM")
@@ -159,6 +167,7 @@ public final class JdbcLinehaulHandover implements LinehaulHandover {
             public LinehaulPlanning.Receipt receipt(){requireCurrent(resource);return receipt;}
             public void requireHeld(UUID parcel,UUID shipment) {
                 member(parcel,shipment);
+                if(lifecycle&&!"ASSIGNED".equals(trip.state()))throw fail(RESOURCE_NOT_FOUND);
                 // An immutable receipt can describe an earlier ASSIGNED revision.
                 // Present possession always comes from a fresh owning DETAIL check.
                 var present=parse(read(access,"DETAIL",new TripInput(trip.id())),Workspace.class);
@@ -175,9 +184,10 @@ public final class JdbcLinehaulHandover implements LinehaulHandover {
                 // DETAIL is issued only after the owner proves current origin
                 // read authority, immutable movement and exact current source.
                 // COMMAND/receipt snapshots cannot supply this distinct proof.
-                if(access.courier() || !"DETAIL".equals(operation) || receipt!=null
-                    || workspace.handover()==null || !"HANDOVER_CONFIRMED".equals(trip.state())
-                    || workspace.handover().tripVersion()!=trip.version())throw fail(RESOURCE_NOT_FOUND);
+                if(access.courier() || !Set.of("DETAIL","LIFECYCLE_DETAIL").contains(operation) || receipt!=null
+                    || workspace.handover()==null || "ASSIGNED".equals(trip.state())
+                    || workspace.handover().tripVersion()!=trip.assignment().version()+1
+                    || workspace.handover().tripVersion()>trip.version())throw fail(RESOURCE_NOT_FOUND);
             }
         };
         try {T result=work.apply(view);view.requireCurrent(resource);return result;}
@@ -191,6 +201,12 @@ public final class JdbcLinehaulHandover implements LinehaulHandover {
         return issued(access,"DETAIL",input,raw,workspace,null,work);
     }
     @Override public <T>T detail(OpsAccess a,UUID site,UUID trip,Function<View,T> work){return detail(ops(a,site),trip,work);}
+    @Override public <T>T detailLifecycle(OpsAccess a,UUID site,UUID trip,Function<View,T> work){
+        if(!id(trip)||work==null)throw fail(VALIDATION_FAILED);var access=ops(a,site);var input=new TripInput(trip);
+        String raw=read(access,"LIFECYCLE_DETAIL",input);Workspace workspace=parse(raw,Workspace.class);
+        if(workspace==null||workspace.trip()==null||!trip.equals(workspace.trip().id()))throw fail(TRANSFER_UNAVAILABLE);
+        return issued(access,"LIFECYCLE_DETAIL",input,raw,workspace,null,work);
+    }
     @Override public <T>T courierDetail(CourierAccess a,UUID trip,Function<View,T> work){return detail(courier(a),trip,work);}
     private <T>T recover(Native access,UUID key,Function<View,T> work) {
         if(!id(key) || work==null)throw fail(VALIDATION_FAILED);

@@ -1,11 +1,12 @@
 import { CustomerApiError } from './client';
-import { parseHandoverTrip, tripUuid } from './linehaul-planning';
-import type { HandoverTrip } from './linehaul-planning';
+import { parseHandoverTrip, parseOriginLifecycleTrip, tripUuid } from './linehaul-planning';
+import type { HandoverTrip, LifecycleTrip } from './linehaul-planning';
 
 export type HandoverScan = { kind: 'SEAL' | 'PARCEL'; value: string };
 export type HandoverCommand = { tripId: string; expectedVersion: number; scan: HandoverScan | null };
 export type HandoverOperation = 'SCAN' | 'CONFIRM';
 export type HandoverWorkspace = { trip: HandoverTrip; scans: { sealVerified: boolean; parcelIds: string[] }; driverConfirmed: boolean; handover: { movementId: string; tripVersion: number; confirmedAt: string } | null; canHandover: boolean };
+export type LifecycleHandoverWorkspace = Omit<HandoverWorkspace, 'trip'> & { trip: LifecycleTrip };
 export type HandoverResult = { workspace: HandoverWorkspace; receipt: { operationId: string; targetId: string; operation: 'HANDOVER_OPS_SCAN' | 'HANDOVER_OPS_CONFIRM'; committedVersion: number; outcome: 'COMMITTED'; replayed: boolean } };
 const invalid = (): never => { throw new CustomerApiError('RESPONSE_INVALID'); };
 function object(value: unknown, keys: string[]): Record<string, unknown> {
@@ -13,18 +14,26 @@ function object(value: unknown, keys: string[]): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 export function parseHandoverWorkspace(value: unknown, site: string, id?: string): HandoverWorkspace {
+  return parseWorkspace(value, site, id, false) as HandoverWorkspace;
+}
+export function parseLifecycleHandoverWorkspace(value: unknown, site: string, id?: string): LifecycleHandoverWorkspace {
+  return parseWorkspace(value, site, id, true);
+}
+function parseWorkspace(value: unknown, site: string, id: string | undefined, lifecycle: boolean): LifecycleHandoverWorkspace {
   const w = object(value, ['trip', 'scans', 'driverConfirmed', 'handover', 'canHandover']);
-  const trip = parseHandoverTrip(w.trip, site, id), scans = object(w.scans, ['sealVerified', 'parcelIds']);
+  const trip = lifecycle ? parseOriginLifecycleTrip(w.trip, site, id) : parseHandoverTrip(w.trip, site, id), scans = object(w.scans, ['sealVerified', 'parcelIds']);
   if (typeof w.driverConfirmed !== 'boolean' || typeof w.canHandover !== 'boolean' || typeof scans.sealVerified !== 'boolean' || !Array.isArray(scans.parcelIds)
     || scans.parcelIds.length > trip.items.length || scans.parcelIds.some(p => !tripUuid(p) || !trip.items.some(i => i.parcelId === p))
     || new Set(scans.parcelIds).size !== scans.parcelIds.length) return invalid();
   if (trip.state === 'ASSIGNED') { if (w.handover !== null) return invalid(); }
   else {
     const h = object(w.handover, ['movementId', 'tripVersion', 'confirmedAt']);
-    if (!tripUuid(h.movementId) || h.tripVersion !== trip.version || trip.version !== trip.assignment.version + 1 || !w.driverConfirmed || w.canHandover
-      || typeof h.confirmedAt !== 'string' || h.confirmedAt.length > 64 || !Number.isFinite(Date.parse(h.confirmedAt)) || Date.parse(h.confirmedAt) !== Date.parse(trip.updatedAt)) return invalid();
+    if (!tripUuid(h.movementId) || h.tripVersion !== trip.assignment.version + 1 || Number(h.tripVersion) > trip.version || !w.driverConfirmed || w.canHandover
+      || typeof h.confirmedAt !== 'string' || h.confirmedAt.length > 64 || !Number.isFinite(Date.parse(h.confirmedAt))
+      || Date.parse(h.confirmedAt) < Date.parse(trip.createdAt) || Date.parse(h.confirmedAt) > Date.parse(trip.updatedAt)
+      || (trip.state === 'HANDOVER_CONFIRMED' && (h.tripVersion !== trip.version || Date.parse(h.confirmedAt) !== Date.parse(trip.updatedAt)))) return invalid();
   }
-  return { ...w, trip, scans } as HandoverWorkspace;
+  return { ...w, trip, scans } as LifecycleHandoverWorkspace;
 }
 export function validHandoverCommand(operation: HandoverOperation, command: HandoverCommand): boolean {
   if (!tripUuid(command.tripId) || !Number.isSafeInteger(command.expectedVersion) || command.expectedVersion < 1 || command.expectedVersion >= Number.MAX_SAFE_INTEGER) return false;

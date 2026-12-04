@@ -1107,3 +1107,81 @@ open PR file inventories, but must be rechecked/coordinated before publication.
 Current Hub next-leg/physical registry gap remains as bound above. PR117 is now
 normal-merged at9fcf0a5; PR118e2c845c supplies source HTTP201/HTTPS-scheme fixes,
 not generated Android localhost CA trust or genuine physical runtime acceptance.
+
+
+### OPS08 original-site lifecycle read compatibility
+
+`view=LIFECYCLE_2` is an additive selector on existing OPS GET
+`sites/{siteId}/handovers`, `sites/{siteId}/transfers`, and
+`sites/{siteId}/transfers/{tripId}/handover`. It reads the actual six Trip states
+and current Trip version. The detail's `handover.tripVersion` remains the
+original outbound revision (assignment.version+1), and `confirmedAt` remains
+that original movement time. It is not current Driver custody evidence.
+[Closed structural schema](handover-lifecycle-v2.schema.json); native/current
+read authorization and exact immutable membership remain owning invariants.
+Unknown/duplicate selector is400; unavailable source503. Omitted selector keeps
+the existing v1 contract; commands/original-key receipts and all Courier handover
+reads stay v1. Courier transport discovery remains `view=TRANSPORT_1`.
+
+Implementation reuses `LinehaulHandover.detailLifecycle`, original-site
+`OriginTransferAccess`/immutable labels and existing native admission/physical
+transaction. Explicit private `LIFECYCLE_DETAIL` is OPS-only and retains current
+origin read scope. After outbound handover, it proves original Manifest/Seal,
+assignment, both immutable confirmations/checklist, audited receipts, outbound
+movement and exact Parcel/Shipment membership. It does not require expired
+original write grants or claim original Driver still holds received goods.
+Legacy DETAIL/current-source checks remain intact; `requireHeld` is denied on
+any completed lifecycle view. The renderer explicitly selects OUTBOUND_HANDOVER,
+so later receiving movements cannot replace original proof.
+
+Forward V66 adds exactly one Dispatch-private INVOKER helper with Runtime/PUBLIC
+EXECUTE denied and replaces two existing private function bodies with identical
+signatures/owners/ACLs. No relation/column/data DML/permission/role/member/purpose/
+Identity bridge/new Runtime EXECUTE or named-target activation. V1–V65 resources
+remain frozen. V66 was coordinated on existing PR111 comment7402008502; recheck
+actual develop and open PRs immediately before publication.
+
+The real persisted V64→65 transport/receiving cohort first failed at the missing
+lifecycle implementation (`transfer-focused-675ba8ea4f2f4254b712d96235d56a63`).
+After the compatible fix, one native-PG case PASS/source unchanged/0skip
+(`transfer-focused-93b9dd62316849a29f196a0070e103bc`): RECEIVED origin detail,
+original handover version/labels, and denial of current-held proof. Consolidated16/16PASS/source unchanged/0skip
+(`transfer-focused-65c35cb72ece4acaa96962d7982037df`):14HTTP cases plus
+existing schema/physical cases, complete V65 physical/transport/receiving/
+discrepancy hashes, effective function ACL/owner/OID/roles/membership preservation
+and fresh/upgrade/rerun V66. Seven source/count guards PASS; structural schema
+checks176 across six groups PASS. All latest-positive
+Flyway counts advance exactly one to63 scripts; pinned64/65 and zero-reruns
+remain unchanged. No new test method/skip or reduced assertion.
+
+Frontend uses the explicit current parser, labels all six states truthfully,
+shows original outbound proof as history and removes reassignment for later
+states. The original-key result parser remains v1. Typecheck,17parser cases,
+10intercepted browser presentation cases (including390px/revoke/unknown-outcome/
+RECEIVED read), lint and both bundles PASS. These are scoped presentation/component
+checks, not genuine same-target Mobile or integrated M3/M4 acceptance.
+
+Previous published b5deaeb has all five required checks SUCCESS; digest-qualified
+PG artifact15850135699 SHA256
+`8c7af8373ea79f2f6aaeb265450f0cf86aaeb3e524bd3418bee8a5aceb801d08`
+proves1693discovered=1688PASS+5allowed skips/0failure/0error. Published d8f444c
+Portable47347517782 SUCCESS, artifact15848896240 SHA256
+`3da91c24e3a24d40a9005465be1dd44532a5e6754837802089a3fcaf0db6ef1d`.
+Those exact sources do not qualify the newer V66 candidate. Its required CI,
+normal integration/legal merge/postmerge, current Hub next-leg/source/registry,
+actual same-target Mobile/UI/API/PG and full M3/M4 remain open. No parent/milestone
+DONE or live Receiving target is claimed. Delivery/POD producer remains Triet
+CUR-04; lifecycle-v2 only emits genuine HANDOVER/DEPARTED/ARRIVED/RECEIVING.
+
+
+Nam current-leg dependency update: published owning contribution
+`30db0918aecee9be62022769008aac1b89781a37` in PR113 now provides
+`OperationsCoverageReads.resolveBookedService(Access, BookedService)` →
+`PublishedService(booked, Validity)` with no physical Site/link tuple. Its
+original Orders-derived customer areas/service/dataset and genuine publication
+window can compose with Dispatch/Network current-holder/physical-next-leg proof.
+Nam reports23unit/architecture+2native-PG PASS and unchanged authority. Hoang
+fetched and reviewed the contribution; bounded source consumption and own
+Network/Sorting/Manifest validation correction follow this read increment.
+The earlier lack of an owning whole-booked-service port is superseded; actual
+registry/next-leg validation and same-target physical acceptance are still gaps.

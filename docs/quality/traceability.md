@@ -4687,3 +4687,16 @@ CI has guard/Architecture/H2/Portable SUCCESS and PG running at checkpoint; thes
 results cannot qualify a later head by SHA. Actualdevelop9fcf0a5 merges Native117;
 118e2c845c source201/scheme fix reviewed, generated native CA trust still separate.
 V1–V65 and original5743/19443/cohorts/volumes/authority remain untouched.
+
+
+OPS08 original-site post-receiving read compatibility (PR116, stacked on111):
+explicit OPS `view=LIFECYCLE_2`/`LinehaulHandover.detailLifecycle` retains six-state
+current Trip plus immutable original OUTBOUND_HANDOVER evidence. Legacy v1
+receipt/held validators remain closed; no completed view may issue held proof.
+V66 keeps existing Runtime signatures/EXECUTE/owners/ACL and adds only one
+private invoker helper, denied Runtime/PUBLIC. Existing original-site exact-set
+label port reused; no new data disclosure or named-target activation. Focused
+RED→PG1PASS; consolidated16/16HTTP+PG fresh/upgrade/ACL/physical PASS,
+source unchanged/0skip;7source/count guards+176structural checksPASS;
+17parser+10intercepted presentation cases,
+typecheck/lint/both bundles PASS. [Binding, schema, evidence and remaining DoD](../../contracts/linehaul-transfer/README.md#ops08-original-site-lifecycle-read-compatibility).

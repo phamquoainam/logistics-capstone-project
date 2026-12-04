@@ -7,7 +7,7 @@ const site = id(1), driver = id(4), stamp = '2026-12-03T00:00:00Z';
 const route = { originSiteId: site, originSiteVersion: 1, destinationSiteId: id(2), destinationCode: 'TEST-DEST', destinationSiteVersion: 1, linkId: id(3), linkVersion: 1, datasetVersion: 'SYNTHETIC-TEST', serviceCode: 'ROAD_STANDARD', originAreaCode: 'TEST-A1', destinationAreaCode: 'TEST-A2', effectiveFrom: stamp, effectiveTo: null };
 const trip = { id: id(5), code: 'AP-T-' + id(5).replaceAll('-', ''), version: 1, state: 'ASSIGNED', manifestId: id(6), manifestVersion: 3, route, assignment: { id: id(7), version: 1, driverId: driver, driverDisplayName: 'Synthetic Driver' }, createdAt: stamp, updatedAt: stamp, seal: { id: id(9), manifestVersion: 3, sealedAt: stamp }, items: [{ parcelId: id(10), shipmentId: id(11), barcode: 'AP-P-' + id(10).replaceAll('-', '') }], provenance: 'LOCAL_TEST' };
 const summary = { id: trip.id, code: trip.code, version: trip.version, state: trip.state, manifestId: trip.manifestId, manifestVersion: trip.manifestVersion, route, assignment: trip.assignment, createdAt: stamp, updatedAt: stamp, sealId: trip.seal.id, itemCount: 1 };
-type State = { available: boolean; committed: boolean; canPrepare: boolean; writes: { key: string; body: unknown; match: string }[]; loseFirst: boolean };
+type State = { received?: boolean; available: boolean; committed: boolean; canPrepare: boolean; writes: { key: string; body: unknown; match: string }[]; loseFirst: boolean };
 async function fixture(page: Page, state: State) {
   await page.route('**/api/v1/**', async r => {
     const url = new URL(r.request().url()), path = url.pathname, method = r.request().method();
@@ -20,7 +20,7 @@ async function fixture(page: Page, state: State) {
     if (path.endsWith('/eligible-manifests')) return reply({ siteId: site, items: [{ id: trip.manifestId, code: 'AP-M-' + trip.manifestId.replaceAll('-', ''), version: 3, route, seal: trip.seal, itemCount: 1 }], total: 1, nextAfter: null });
     if (path.endsWith('/drivers')) return reply({ items: [{ accountId: driver, displayName: 'Synthetic Driver', eligibilityRevision: 'a'.repeat(64) }], total: 1, nextAfter: null });
     if (path.includes('/transfer-commands/')) return reply({ code: 'RESOURCE_NOT_FOUND' }, 404);
-    if (path.endsWith('/transfers') && method === 'GET') return reply({ siteId: site, items: state.committed ? [summary] : [], total: state.committed ? 1 : 0, nextAfter: null, canPrepare: state.canPrepare });
+    if (path.endsWith('/transfers') && method === 'GET') {expect(url.searchParams.get('view')).toBe('LIFECYCLE_2');return reply({ siteId: site, items: state.committed ? [{...summary,...(state.received?{state:'RECEIVED',version:6}: {})}] : [], total: state.committed ? 1 : 0, nextAfter: null, canPrepare: state.canPrepare });}
     if (path.endsWith('/transfers') && method === 'POST') {
       const key = r.request().headers()['idempotency-key'];state.writes.push({ key, body: r.request().postDataJSON(), match: r.request().headers()['if-match'] });
       if (state.loseFirst && state.writes.length === 1) return reply({ code: 'TRANSFER_UNAVAILABLE' }, 503);
@@ -57,4 +57,11 @@ test('mobile Trip detail keeps controls and cargo within the viewport', async ({
   await expect(page.getByRole('cell',{name:trip.items[0].barcode,exact:true})).toBeVisible();
 
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+test('completed trip list retains current receiving state and links to outbound history instead of reassignment',async({page})=>{
+ const s:State={received:true,available:true,committed:true,canPrepare:false,writes:[],loseFirst:false};await fixture(page,s);await page.goto('/ops/transfers');
+ await expect(page.getByRole('cell',{name:'Đã tiếp nhận đủ',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Mở '+trip.code,exact:true})).toHaveCount(0);
+ await expect(page.getByRole('link',{name:'Xem bàn giao '+trip.code,exact:true})).toHaveAttribute('href','/ops/handovers');
+ expect(s.writes).toHaveLength(0);
 });

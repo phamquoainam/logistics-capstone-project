@@ -48,7 +48,7 @@ public final class LinehaulPlanningHttp {
     private <T>T courier(java.util.function.Function<CourierAdmission.Context,T> work){var r=courierRequests.current();return execute(()->courier.execute(r.encodedAccess(),r.requestId(),work));}
     private static UUID optional(HttpServletRequest r,String name){String value=r.getParameter(name);return value==null?null:uuid(value);}
     @GetMapping("/api/v1/ops/sites/{siteId}/transfers")
-    public LinehaulPlanning.Page list(@PathVariable String siteId,HttpServletRequest r){closed(r,Set.of("code","driverId","after","limit"));UUID site=uuid(siteId),driver=optional(r,"driverId"),after=optional(r,"after");int limit=limit(r.getParameter("limit"));String code=r.getParameter("code");
+    public LinehaulPlanning.Page list(@PathVariable String siteId,HttpServletRequest r){closed(r,Set.of("code","driverId","after","limit","view"));String view=r.getParameter("view");if(view!=null&&!"LIFECYCLE_2".equals(view))throw problem(400,"VALIDATION_FAILED");UUID site=uuid(siteId),driver=optional(r,"driverId"),after=optional(r,"after");int limit=limit(r.getParameter("limit"));String code=r.getParameter("code");
         if(code!=null&&(code.isBlank()||!code.equals(code.trim())||code.length()>80))throw problem(400,"VALIDATION_FAILED");return ops(c->flow.list(c,site,code,driver,after,limit));}
     @GetMapping("/api/v1/ops/sites/{siteId}/transfers/eligible-manifests")
     public LinehaulPlanning.EligiblePage eligible(@PathVariable String siteId,HttpServletRequest r){closed(r,Set.of("after","limit"));UUID site=uuid(siteId),after=optional(r,"after");int limit=limit(r.getParameter("limit"));return ops(c->flow.eligible(c,site,after,limit));}

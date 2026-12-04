@@ -255,6 +255,16 @@ final class LinehaulReceivingCommandPostgresCases {
                 var finalIds=remainingScan.workspace().scans().stream().filter(s->s.kind()==LinehaulReceiving.ScanKind.SEAL&&s.classification()==LinehaulReceiving.Classification.MATCHED||labels.get(1).parcelId().equals(s.parcelId())).map(LinehaulReceiving.ObservedScan::id).sorted().toList();
                 var completed=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.receivingCommand(c,destination,UUID.randomUUID(),LinehaulReceiving.Operation.CONFIRM,new LinehaulReceiving.Command(trip,partial.workspace().trip().version(),null,finalIds,null)));
                 assertEquals("RECEIVED",completed.workspace().trip().state());assertEquals(2,completed.workspace().receivingReceipts().size());assertEquals(2,completed.workspace().destinationHeldParcelIds().size());
+                LinehaulReceivingSchemaPostgresCases.installOriginRead66(fixture.database(),networkFacts.realm());
+                LinehaulHandover originalHandover=new JdbcLinehaulHandover(source,true,"TEST");
+                var originalEvidence=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->originalHandover.detailLifecycle(ops(oa,c),origin,trip,v->{
+                    var w=v.workspace();assertEquals("RECEIVED",w.trip().state());assertEquals(initialVersion,w.handover().tripVersion());assertNull(v.receipt());
+                    var firstBinding=labels.getFirst();assertEquals(LinehaulPlanning.Code.RESOURCE_NOT_FOUND,assertThrows(LinehaulPlanning.Failure.class,()->v.requireHeld(firstBinding.parcelId(),firstBinding.shipmentId())).code());
+                    return new JdbcStationParcelReads(source,true).originTransferLabels(new StationParcelReads.OriginTransferAccess(){
+                        public void requireCurrent(Object resource){v.requireCurrent(resource);}
+                        public void requireCommittedBinding(StationParcelReads.Binding b){v.requireCommittedOrigin(b.parcelId(),b.shipmentId());}
+                    },labels.stream().map(l->new StationParcelReads.Binding(l.parcelId(),l.shipmentId())).toList());
+                }));assertEquals(labels,originalEvidence);
                 assertEquals("RECEIVED",ca.execute("scoped-transport-courier",UUID.randomUUID(),c->flow.transportList(c,null,25)).items().stream().filter(t->t.id().equals(trip)).findFirst().orElseThrow().state());
                 var allInventory=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->inventory.list(c,destination,null,null,25));assertEquals(2,allInventory.total());
                 assertEquals(labels.stream().map(StationParcelReads.Label::parcelId).toList(),allInventory.items().stream().map(StationInventoryQueries.Item::parcelId).toList());

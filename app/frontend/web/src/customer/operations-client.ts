@@ -1,6 +1,6 @@
-import { parseTrip, parseTripPage, parseTripEligible, parseTripDrivers, parseTripResult, parseHandoverPage } from './linehaul-planning';
+import { parseTrip, parseLifecycleTripPage, parseTripEligible, parseTripDrivers, parseTripResult, parseLifecycleHandoverPage } from './linehaul-planning';
 import type { TripCommand, TripOperation, TripFilters } from './linehaul-planning';
-import { parseHandoverWorkspace, parseHandoverResult, validHandoverCommand } from './linehaul-handover';
+import { parseLifecycleHandoverWorkspace, parseHandoverResult, validHandoverCommand } from './linehaul-handover';
 import type { HandoverCommand, HandoverOperation } from './linehaul-handover';
 import { parseIncomingPage } from './linehaul-planning';
 import { parseReceivingWorkspace, parseReceivingResult, validReceivingCommand } from './linehaul-receiving';
@@ -77,11 +77,12 @@ export const operationsClient = {
   listHandovers: (code: string, after?: string, limit = 25) => {
     const site = sites.get(code);if (!site || after !== undefined && !uuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
     const query = new URLSearchParams({ limit: String(limit) });if (after) query.set('after', after);
-    return session.operationsRequest(path(code, '/handovers?' + query), value => parseHandoverPage(value, site, limit, after));
+    query.set('view', 'LIFECYCLE_2');
+    return session.operationsRequest(path(code, '/handovers?' + query), value => parseLifecycleHandoverPage(value, site, limit, after));
   },
   readHandover: (code: string, id: string) => {
     const site = sites.get(code);if (!site || !uuid(id)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
-    return session.operationsRequest(path(code, '/transfers/' + id + '/handover'), value => parseHandoverWorkspace(value, site, id));
+    return session.operationsRequest(path(code, '/transfers/' + id + '/handover?view=LIFECYCLE_2'), value => parseLifecycleHandoverWorkspace(value, site, id));
   },
   writeHandover: (code: string, operation: HandoverOperation, command: HandoverCommand, key: string) => {
     const site = sites.get(code);if (!site || !uuid(key) || !validHandoverCommand(operation, command)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
@@ -96,7 +97,8 @@ export const operationsClient = {
   listTransfers: (code: string, filters: TripFilters = {}, after?: string, limit = 25) => {
     const site = sites.get(code);if (!site || after !== undefined && !uuid(after) || filters.driverId !== undefined && !uuid(filters.driverId) || filters.code !== undefined && (!filters.code.trim() || filters.code.trim() !== filters.code || filters.code.length > 80) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
     const query = new URLSearchParams({ limit: String(limit) });if (after) query.set('after', after);if (filters.code) query.set('code', filters.code);if (filters.driverId) query.set('driverId', filters.driverId);
-    return session.operationsRequest(path(code, '/transfers?' + query), value => parseTripPage(value, site, filters, limit, after));
+    query.set('view', 'LIFECYCLE_2');
+    return session.operationsRequest(path(code, '/transfers?' + query), value => parseLifecycleTripPage(value, site, filters, limit, after));
   },
   readTransfer: (code: string, id: string) => {
     const site = sites.get(code);if (!site || !uuid(id)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));

@@ -553,7 +553,7 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
         String commentsBefore=jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(c) ORDER BY id)::text) FROM merchant.application_review_comment c",String.class);
         var historical=Arrays.stream(db.flyway("46",REALM).info().applied()).map(x->x.getVersion()+":"+x.getChecksum()).toList();
         // Guarded V46 also crosses approved V62–V65; preserve every historical checksum/comment/ACL.
-        assertEquals(17,db.flyway("latest",REALM).migrate().migrationsExecuted);assertTrue(db.flyway("latest",REALM).validateWithResult().validationSuccessful);assertEquals(0,db.flyway("latest",REALM).migrate().migrationsExecuted);
+        assertEquals(18,db.flyway("latest",REALM).migrate().migrationsExecuted);assertTrue(db.flyway("latest",REALM).validateWithResult().validationSuccessful);assertEquals(0,db.flyway("latest",REALM).migrate().migrationsExecuted);
         assertEquals(commentsBefore,jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(c) ORDER BY id)::text) FROM merchant.application_review_comment c",String.class));
         assertEquals(historical,Arrays.stream(db.flyway("latest",REALM).info().applied()).limit(historical.size()).map(x->x.getVersion()+":"+x.getChecksum()).toList());
         assertEquals(db.owner(),jdbc.queryForObject("SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid='merchant.application_review_comment'::regclass",String.class));

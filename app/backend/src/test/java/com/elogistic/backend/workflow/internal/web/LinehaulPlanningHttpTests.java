@@ -35,6 +35,8 @@ class LinehaulPlanningHttpTests {
         var body=new MockHttpServletRequest();body.setContent("{}".getBytes(StandardCharsets.UTF_8));status(400,()->http().assigned(body));verifyNoInteractions(flow);
         for(String value:List.of("","transport_1","HANDOVER","CURRENT")){var view=new MockHttpServletRequest();view.addParameter("view",value);status(400,()->http().assigned(view));}
         var views=new MockHttpServletRequest();views.addParameter("view","TRANSPORT_1","TRANSPORT_1");status(400,()->http().assigned(views));verifyNoInteractions(transport);
+        status(400,()->http().list(site.toString(),views));
+        var wrong=new MockHttpServletRequest();wrong.addParameter("view","TRANSPORT_1");status(400,()->http().list(site.toString(),wrong));
     }
     @Test void originalKeyAndConditionalHeaderAreMandatory(){var absent=request(body(),0);absent.removeHeader("Idempotency-Key");status(400,()->http().create(site.toString(),absent));
         var missing=request(body(),0);missing.removeHeader("If-Match");status(428,()->http().create(site.toString(),missing));
@@ -58,6 +60,10 @@ class LinehaulPlanningHttpTests {
         verifyNoInteractions(transport);var view=new MockHttpServletRequest();view.addParameter("view","TRANSPORT_1");view.addParameter("after",trip.toString());view.addParameter("limit","10");
         var expected=new LinehaulPlanning.CourierPage(List.of(),0,null);when(transport.transportList(driverContext,trip,10)).thenReturn(expected);
         assertSame(expected,http().assigned(view));verify(transport).transportList(driverContext,trip,10);
+        var current=new MockHttpServletRequest();current.addParameter("view","LIFECYCLE_2");current.addParameter("after",trip.toString());current.addParameter("limit","10");
+        var opsPage=new LinehaulPlanning.Page(site,List.of(),0,null,false);when(flow.list(opsContext,site,null,null,trip,10)).thenReturn(opsPage);
+        assertSame(opsPage,http().list(site.toString(),current));verify(flow).list(opsContext,site,null,null,trip,10);
+        status(400,()->http().detail(site.toString(),trip.toString(),current));
     }
     @Test void recoveryKeepsOriginalKeyAndUnavailableNeverBecomesEmpty(){when(flow.recover(opsContext,site,key)).thenThrow(new LinehaulPlanning.Failure(LinehaulPlanning.Code.RESOURCE_NOT_FOUND));status(404,()->http().recover(site.toString(),key.toString(),new MockHttpServletRequest()));verify(flow).recover(opsContext,site,key);
         when(flow.courierList(driverContext,null,25)).thenThrow(new LinehaulPlanning.Failure(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE));status(503,()->http().assigned(new MockHttpServletRequest()));

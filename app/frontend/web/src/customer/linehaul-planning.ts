@@ -11,6 +11,9 @@ export type LifecycleTrip = Omit<Trip, 'state'> & { state: 'ASSIGNED' | 'HANDOVE
 export type LifecycleSummary = Omit<TripSummary, 'state'> & { state: LifecycleTrip['state'] };
 export type HandoverSummary = Omit<TripSummary, 'state'> & { state: HandoverTrip['state'] };
 export type HandoverPage = { siteId: string; items: HandoverSummary[]; total: number; nextAfter: string | null; canHandover: boolean };
+export type LifecycleHandoverPage = Omit<HandoverPage, 'items'> & { items: LifecycleSummary[] };
+export type LifecycleTripPage = Omit<TripPage, 'items'> & { items: LifecycleSummary[] };
+export const lifecycleStateLabel = (state: LifecycleTrip['state']) => ({ ASSIGNED: 'Chờ bàn giao', HANDOVER_CONFIRMED: 'Đã bàn giao cho tài xế', IN_TRANSIT: 'Đang vận chuyển', ARRIVED: 'Đã đến điểm nhận', RECEIVING: 'Đang tiếp nhận', RECEIVED: 'Đã tiếp nhận đủ' })[state];
 export type TripPage = { siteId: string; items: TripSummary[]; total: number; nextAfter: string | null; canPrepare: boolean };
 export type TripEligible = { id: string; code: string; version: number; route: SortingRoute; seal: TripSeal; itemCount: number };
 export type TripEligiblePage = { siteId: string; items: TripEligible[]; total: number; nextAfter: string | null };
@@ -53,7 +56,7 @@ function head(row: Record<string, unknown>, site: string, physical: boolean | 'l
   if (!tripUuid(row.id) || row.code !== 'AP-T-' + row.id.replaceAll('-', '') || !positive(row.version) || !(row.state === 'ASSIGNED' || physical && row.state === 'HANDOVER_CONFIRMED') || !tripUuid(row.manifestId) || !positive(row.manifestVersion) || !date(row.createdAt) || !date(row.updatedAt) || Date.parse(row.updatedAt) < Date.parse(row.createdAt)) return invalid();
   return { ...row, route: parseSortingRoute(row.route, site), assignment: assignment(row.assignment, row.version, physical && row.state === 'HANDOVER_CONFIRMED') };
 }
-function summary(value: unknown, site: string, physical = false): TripSummary {
+function summary(value: unknown, site: string, physical: boolean | 'lifecycle' = false): TripSummary {
   const row = object(value, [...common, 'sealId', 'itemCount']);
   if (!tripUuid(row.sealId) || !positive(row.itemCount) || row.itemCount > 200) return invalid();
   return head(row, site, physical) as TripSummary;
@@ -73,6 +76,7 @@ function parseCanonicalTrip(value: unknown, site: string, id: string | undefined
 }
 export function parseTrip(value: unknown, site: string, id?: string): Trip { return parseCanonicalTrip(value, site, id, false) as Trip; }
 export function parseHandoverTrip(value: unknown, site: string, id?: string): HandoverTrip { return parseCanonicalTrip(value, site, id, true) as HandoverTrip; }
+export function parseOriginLifecycleTrip(value: unknown, site: string, id?: string): LifecycleTrip { return parseCanonicalTrip(value, site, id, 'lifecycle'); }
 export function parseIncomingTrip(value: unknown, destination: string, id?: string): LifecycleTrip {
   const row = object(value, [...common, 'seal', 'items', 'provenance']);
   const r = row.route as Record<string, unknown> | null;
@@ -94,6 +98,11 @@ export function parseHandoverPage(value: unknown, site: string, limit: number, a
   if (p.siteId !== site || typeof p.canHandover !== 'boolean') return invalid();
   return { ...p, items: (p.items as unknown[]).map(v => summary(v, site, true)) } as HandoverPage;
 }
+export function parseLifecycleHandoverPage(value: unknown, site: string, limit: number, after?: string): LifecycleHandoverPage {
+  const p = page(value, ['siteId', 'items', 'total', 'nextAfter', 'canHandover'], limit, after);
+  if (p.siteId !== site || typeof p.canHandover !== 'boolean') return invalid();
+  return { ...p, items: (p.items as unknown[]).map(v => summary(v, site, 'lifecycle')) } as LifecycleHandoverPage;
+}
 function page(value: unknown, keys: string[], limit: number, after?: string, id = 'id') {
   const p = object(value, keys);
   if (!Array.isArray(p.items) || p.items.length > limit || !Number.isSafeInteger(p.total) || Number(p.total) < p.items.length || p.nextAfter !== null && !tripUuid(p.nextAfter)) return invalid();
@@ -107,6 +116,13 @@ export function parseTripPage(value: unknown, site: string, filters: TripFilters
   const items = (p.items as unknown[]).map(v => summary(v, site));
   if (items.some(i => filters.code !== undefined && !i.code.includes(filters.code) || filters.driverId !== undefined && i.assignment.driverId !== filters.driverId)) return invalid();
   return { ...p, items } as TripPage;
+}
+export function parseLifecycleTripPage(value: unknown, site: string, filters: TripFilters, limit: number, after?: string): LifecycleTripPage {
+  const p = page(value, ['siteId', 'items', 'total', 'nextAfter', 'canPrepare'], limit, after);
+  if (p.siteId !== site || typeof p.canPrepare !== 'boolean') return invalid();
+  const items = (p.items as unknown[]).map(v => summary(v, site, 'lifecycle'));
+  if (items.some(i => filters.code !== undefined && !i.code.includes(filters.code) || filters.driverId !== undefined && i.assignment.driverId !== filters.driverId)) return invalid();
+  return { ...p, items } as LifecycleTripPage;
 }
 export function parseTripEligible(value: unknown, site: string, limit: number, after?: string): TripEligiblePage {
   const p = page(value, ['siteId', 'items', 'total', 'nextAfter'], limit, after);if (p.siteId !== site) return invalid();

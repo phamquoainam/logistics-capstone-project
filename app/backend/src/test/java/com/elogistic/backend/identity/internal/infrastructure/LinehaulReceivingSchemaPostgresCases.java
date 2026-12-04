@@ -24,6 +24,32 @@ final class LinehaulReceivingSchemaPostgresCases {
     static void install(PostgresTestcontainersSupport.Database db,UUID realm)throws Exception{
         var migration=db.flyway("65",realm);assertEquals(1,migration.migrate().migrationsExecuted);migration.validate();
     }
+    static void installOriginRead66(PostgresTestcontainersSupport.Database db,UUID realm)throws Exception{
+        var before=physicalFacts(db);var complete=receivingFacts(db);var history=Arrays.stream(db.flyway("65",realm).info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
+        Map<String,String> oldFunctions;String roles,members;
+        try(var c=db.runtimeConnection()){
+            oldFunctions=functions(c);roles=value(c,"SELECT md5(jsonb_agg(to_jsonb(r) ORDER BY r.oid)::text) FROM pg_roles r");
+            members=value(c,"SELECT coalesce(md5(jsonb_agg(to_jsonb(r) ORDER BY to_jsonb(r)::text)::text),'EMPTY') FROM pg_auth_members r");
+        }
+        assertEquals(1,db.flyway("66",realm).migrate().migrationsExecuted);db.flyway("66",realm).validate();assertEquals(0,db.flyway("66",realm).migrate().migrationsExecuted);
+        assertEquals(before,physicalFacts(db));assertEquals(complete,receivingFacts(db));assertEquals(history,Arrays.stream(db.flyway("66",realm).info().applied()).limit(62).map(m->m.getVersion()+":"+m.getChecksum()).toList());assertEquals(200,ownedTables(db));
+        try(var c=db.runtimeConnection()){
+            var after=functions(c);for(var e:oldFunctions.entrySet())assertEquals(e.getValue(),after.remove(e.getKey()),e.getKey());assertEquals(1,after.size());
+            assertEquals(roles,value(c,"SELECT md5(jsonb_agg(to_jsonb(r) ORDER BY r.oid)::text) FROM pg_roles r"));
+            assertEquals(members,value(c,"SELECT coalesce(md5(jsonb_agg(to_jsonb(r) ORDER BY to_jsonb(r)::text)::text),'EMPTY') FROM pg_auth_members r"));
+            try(var q=c.prepareStatement("SELECT p.oid::text,p.proowner=n.nspowner,NOT p.prosecdef,p.proconfig=ARRAY['search_path=pg_catalog'],has_function_privilege(current_user,p.oid,'EXECUTE'),NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner)))a WHERE a.grantee=0 AND a.privilege_type='EXECUTE') FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE p.oid='dispatch.linehaul_handover_origin_source(uuid,text)'::regprocedure");var r=q.executeQuery()){
+                assertTrue(r.next());assertTrue(after.containsKey(r.getString(1)));for(int n:List.of(2,3,4,6))assertTrue(r.getBoolean(n));assertFalse(r.getBoolean(5));
+            }
+        }
+    }
+    private static Map<String,String> receivingFacts(PostgresTestcontainersSupport.Database db)throws Exception{
+        var result=new TreeMap<String,String>();
+        try(var c=db.migrationConnection();var role=c.createStatement()){
+            role.execute("SET ROLE "+db.owner());
+            for(String table:List.of("custody_movement","linehaul_shipment_occurrence","linehaul_transport_event","linehaul_receiving_scan","linehaul_receiving_receipt","linehaul_receiving_item","linehaul_receiving_discrepancy"))
+                result.put(table,value(c,"SELECT coalesce(md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text),'EMPTY') FROM dispatch."+table+" t"));
+        }return result;
+    }
     /** Real V64 handover cohort, not empty tables or SQL-created physical facts. */
     static void installAfterPhysicalHandover(PostgresTestcontainersSupport.Database db,UUID realm,javax.sql.DataSource source)throws Exception{
         var tx=new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(source));
@@ -94,5 +120,8 @@ final class LinehaulReceivingSchemaPostgresCases {
         }
         var fresh=PostgresTestcontainersSupport.database(postgres);assertEquals(62,candidate(fresh).migrate().migrationsExecuted);assertEquals(200,ownedTables(fresh));
         candidate(fresh).validate();
+        installOriginRead66(db,UUID.fromString("10000000-0000-4000-8000-000000000001"));
+        var fresh66=PostgresTestcontainersSupport.database(postgres);assertEquals(63,fresh66.flyway("66").migrate().migrationsExecuted);assertEquals(200,ownedTables(fresh66));
+        fresh66.flyway("66").validate();assertEquals(0,fresh66.flyway("66").migrate().migrationsExecuted);
     }
 }
