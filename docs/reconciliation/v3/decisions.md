@@ -32,6 +32,11 @@ confirmed LOCAL/TEST targets/current limits. No assignment/release/write/custody
 new Dispatch table/principal/member/direct private-table authority or Production.
 [Canonical policy, typed Orders contract and limits](../../../specs/006-order-shipment-parcel-contract/design.md#destination-delivery-eligibility-policy-v1).
 Missing/incomplete/stale Orders restriction facts remain UNKNOWN; no implicit
-CLEAR from absent M5 features. Proposed Orders storage/INSERT ACL is explicitly
-not included in this approval. This bounded supplement does not accept unrelated
+CLEAR from absent M5 features. The first read-policy approval excluded storage;
+the subsequent authenticated Owner approval on exact2e8141f adds only one
+append-only orders.delivery_restriction_revision table with existing-runtime
+SELECT/INSERT, INVOKER immutable/exact-set guards and existing advisory locks.
+No historical CLEAR backfill, old-table ACL, new SDEF/principal/member, M5 writer
+or Production activation is included. See the accepted persistence subsection
+in canonical Spec006. This bounded supplement does not accept unrelated
 DEC09/10/14/17/18, full Spec006/014 or M3/M4 acceptance.

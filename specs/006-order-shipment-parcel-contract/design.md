@@ -93,8 +93,9 @@ Assignment/release must recheck; a copied snapshot never grants write authority.
 
 Existing immutable V20/V26 confirmed bookings and legacy Draft CANCEL or Merchant
 preparation/internal-action states cannot supply current restriction completeness.
-Discovery found no implemented authoritative current source. No provider is
-registered by the contract change, and missing facts remain unavailable.
+Discovery at contract-only2e8141f found no implemented authoritative source.
+The subsequently approved V69 supplement below now supplies the owning provider
+and initial fresh Booking writer; historical missing facts remain unavailable.
 
 ### Hoang read authority — accepted, separate from OPS08
 
@@ -109,9 +110,12 @@ issuer/SYSTEM, assignment/write/release/custody/Finance/Delivery/POD/Production
 is authorized. The current candidate targets are5743 and19443, subject to exact
 proposal/readiness verification. This policy grants no new Orders storage ACL.
 
-### Smallest Orders persistence delta — PROPOSED, not authorized/applied
+<a id="smallest-orders-persistence-delta--proposed-not-authorizedapplied"></a>
+### Smallest Orders persistence delta — ACCEPTED bounded supplement
 
-A genuine source needs explicit persisted completeness. Proposed one metadata-only
+Owner Nam approved this exact supplement after reviewing commit2e8141f on04/12/2026. No named-target activation has occurred.
+
+A genuine source needs explicit persisted completeness. Exactly one metadata-only
 append-only table `orders.delivery_restriction_revision` with exact Parcel/Shipment
 binding, positive revision, stable source reference, source kind/original Booking
 operation key, policy reference/version, four dispositions and creation time.
@@ -119,7 +123,7 @@ No duplicate Shipment snapshot, PII, pricing, financial or operational payload.
 Use exact FK/association, unique revision/source, NOT NULL/CHECK/immutable guards
 and a bounded latest-per-Parcel index. Do not modify historical migrations.
 
-Proposed runtime delta is SELECT and INSERT on this new table only; no UPDATE,
+Approved runtime delta is SELECT and INSERT on this new table only; no UPDATE,
 DELETE/TRUNCATE/DDL/ownership/GRANT OPTION, old-table privileges, new SDEF, principal
 or membership. Existing PostgreSQL transaction advisory read/write locks may be
 reused only if their effective EXECUTE is already allowed: owning readers hold
@@ -140,9 +144,11 @@ source after integration. No current M5 hold/cancel/Return write workflow is
 activated; future owning writers must append authentic revisions under the same
 protocol and their separately accepted authority, without rewriting this reader.
 
-This exact new schema/INSERT authority requires a bounded Owner amendment before
-DDL or mutation code is written/applied. Migration number remains unreserved;
-coordinate actual develop/active PRs (including frozenV68) before choosing it.
+The bounded Owner amendment explicitly permits this new schema/INSERT authority;
+no repeated approval is required. Actualdevelop9fc and all11openPR full file pages
+were checked; existing111 coordination reserves NamV69 after frozenV68. Existing
+runtime advisory shared/exclusive/hash/transaction-ID EXECUTEs were verified by
+forced-readonly catalog inspection; no extra function privilege is granted.
 Required evidence: fresh/upgrade, exact ACL/association/NULL/immutable checks,
 genuine fresh Personal+Business baseline/replay/rollback, missing historical
 source denial, blocked/unknown policy semantics, concurrent source invalidation,
