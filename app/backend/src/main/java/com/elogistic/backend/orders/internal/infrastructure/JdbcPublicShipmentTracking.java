@@ -88,16 +88,24 @@ public final class JdbcPublicShipmentTracking implements PublicShipmentTracking 
         return holder;
     }
     @Override public View lookup(String reference,RetainedMilestones retained){
+        return retained(reference,retained,false);
+    }
+    @Override public View lookupLifecycle(String reference,RetainedMilestones retained){
+        return retained(reference,retained,true);
+    }
+    private View retained(String reference,RetainedMilestones retained,boolean lifecycle){
         // Existing V1 validation/unknown-reference behavior precedes any source
         // lookup. Its repeatable-read foundation behavior remains unchanged.
         View before=lookup(reference);var physical=retainedPhysical();var connection=physical.getConnection();
         if(before.progress()==Progress.BOOKED)return before;
         Objects.requireNonNull(retained);var scope=binding(reference);
         var added=retained.read(physical,scope.shipmentId(),scope.parcelIds(),before.milestones().getLast().occurredAt());
-        if(added==null||added.size()>1||added.stream().anyMatch(m->m==null||m.type()!=MilestoneType.HANDOVER_RECORDED||m.occurredAt()==null||m.occurredAt().isBefore(before.milestones().getLast().occurredAt()))
+        var allowed=lifecycle?Set.of(MilestoneType.HANDOVER_RECORDED,MilestoneType.DEPARTURE_RECORDED,MilestoneType.ARRIVAL_RECORDED,MilestoneType.RECEIVING_RECORDED):Set.of(MilestoneType.HANDOVER_RECORDED);
+        if(added==null||added.size()>(lifecycle?4:1)||added.stream().anyMatch(m->m==null||!allowed.contains(m.type())||m.occurredAt()==null||m.occurredAt().isBefore(before.milestones().getLast().occurredAt()))
+            ||added.stream().map(Milestone::type).distinct().count()!=added.size()
             ||retainedPhysical()!=physical||physical.getConnection()!=connection||!scope.equals(binding(reference))||!before.equals(lookup(reference)))throw new Failure(Code.PUBLIC_TRACKING_UNAVAILABLE);
         if(added.isEmpty())return before;
         var milestones=new ArrayList<>(before.milestones());milestones.addAll(added);
-        return new View("PUBLIC_TRACKING_2",Progress.HANDOVER_RECORDED,milestones,true);
+        return new View(lifecycle?"PUBLIC_TRACKING_3":"PUBLIC_TRACKING_2",lifecycle?Progress.MOVEMENT_RECORDED:Progress.HANDOVER_RECORDED,milestones,true);
     }
 }

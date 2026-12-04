@@ -238,6 +238,19 @@ final class LinehaulReceivingCommandPostgresCases {
                 // one committed publication attempt and immutable source facts.
                 worker.reconcile();worker.reconcile();
                 assertEquals(3,inbox.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE state='PUBLISHED' AND attempts=1",Integer.class));
+                var publicTracking=new com.elogistic.backend.orders.internal.infrastructure.JdbcPublicShipmentTracking(source,
+                    new com.elogistic.backend.orders.internal.infrastructure.JdbcPilotHandling(source,true,"TEST"),true);
+                var readManager=new DataSourceTransactionManager(source);readManager.setEnforceReadOnly(true);
+                var publicRead=new TransactionTemplate(readManager);publicRead.setReadOnly(true);publicRead.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+                String publicReference=inbox.queryForObject("SELECT public_tracking_reference FROM orders.pilot_shipment WHERE id=?",String.class,lifecyclePage.items().getFirst().shipmentId());
+                var publicView=publicRead.execute(status->publicTracking.lookupLifecycle(publicReference,new com.elogistic.backend.workflow.internal.PublicLinehaulMilestones(source,lifecycle,true)));
+                assertEquals("PUBLIC_TRACKING_3",publicView.schemaVersion());assertEquals(com.elogistic.backend.orders.api.PublicShipmentTracking.Progress.MOVEMENT_RECORDED,publicView.progress());
+                assertEquals(6,publicView.milestones().size());assertEquals(lifecyclePage.items().getLast().occurredAt(),publicView.milestones().getLast().occurredAt());
+                String publicJson=JsonMapper.builder().build().writeValueAsString(publicView);
+                for(var fact:lifecyclePage.items())for(String secret:List.of(fact.id().toString(),fact.shipmentId().toString(),fact.tripId().toString(),fact.movementId().toString(),fact.causeId().toString(),fact.siteCode()))assertFalse(publicJson.contains(secret));
+                for(UUID parcel:lifecyclePage.items().getFirst().parcelIds())assertFalse(publicJson.contains(parcel.toString()));
+                for(String forbidden:List.of("parcelIds","siteCode","position","causeId","tripId","IN_TRANSIT","DELIVERED","POD","amountVnd"))assertFalse(publicJson.contains(forbidden));
+                assertEquals("PUBLIC_TRACKING_2",publicRead.execute(status->publicTracking.lookup(publicReference,new com.elogistic.backend.workflow.internal.PublicLinehaulMilestones(source,lifecycle))).schemaVersion());
                 assertEquals(original,immutable(fixture));
             }
         }

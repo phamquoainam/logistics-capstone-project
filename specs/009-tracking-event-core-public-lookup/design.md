@@ -515,8 +515,27 @@ location/quantity is disclosed even for partial source subsets. No-source-events
 returns the validated V1 foundation; source outage/foreign/malformed/oversized
 work fails503, not a fabricated empty or partial successful history. Request work
 is bounded to20pages of50 indexed records; this is an HTTP-work budget, not a
-persistent route/event/domain limit. Public payload stays bounded to three
-milestones; future lifecycle types need their effective producer and mapping.
+persistent route/event/domain limit. The unchanged V2 public payload stays bounded
+to three milestones. With the existing lifecycle-source flag explicitly enabled,
+the same adapter uses the effective OPS-08 v2 indexed source/cause contract and
+returns `PUBLIC_TRACKING_3`: `MOVEMENT_RECORDED` plus Booking/Station acceptance
+and at most four activity summaries, the latest genuine HANDOVER_RECORDED,
+DEPARTURE_RECORDED, ARRIVAL_RECORDED and RECEIVING_RECORDED fact per type. Summaries
+follow persisted causal positions, not wall-clock sorting or sequence allocation.
+Each genuine timestamp is preserved; clocks do not establish source causality.
+
+This is deliberately a coarse activity summary, not Shipment-level IN_TRANSIT,
+AT_HUB, fully received or DELIVERED. A partial Receiving yields a recorded activity
+without disclosing Parcel identities/count or claiming the remaining set received.
+Private authorized Tracking retains the full exact-subset journey. Typed source
+causes, stable IDs, exact Shipment/Parcel subset and physical resource are validated;
+multiple lifecycle facts can share a movement, so dedup uses typed cause identity.
+No additional public field, lookup credential, recipient, permission, schema/ACL or
+source activation is introduced. Unknown/malformed/foreign/unavailable v2 source
+fails503 without silently publishing a V1/V2 partial success. Old V1/V2 lookups and
+JSON alternatives remain closed and compatible. Public Web explicitly describes
+activity/partial processing, supports reload/error/retry and reveals only type/time.
+Delivery still requires a genuine accepted producer and separate mapping.
 
 Source pagination contract is the producer's actual limit+1 lookahead: a full page
 may be terminal with null nextPosition. Keep nullable cursor semantics, validate

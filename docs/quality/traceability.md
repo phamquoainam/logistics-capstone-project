@@ -4893,3 +4893,24 @@ duplicates, unchanged Booking/Pricing/UNPAID/history. Selected Identity lifecycl
 five-stage/owned-resource-absence/credential-log audit PASS. Source component PG
 is not named19443 Web/Mobile/full Business/M3/M4 acceptance. Required current-head
 CI/legal integration, genuine inbox/privacy/restart and two fresh M4-06 remain.
+
+
+04/12 CUS-05.f Public lifecycle source v2: same indexed owning adapter validates
+closed typed causes/stable IDs/exact Shipment+Parcel subset and read-only physical
+resource, then emits only latest genuine activity/type/time in persisted causal
+order. PUBLIC_TRACKING_3/MOVEMENT_RECORDED is a coarse activity summary, never whole
+Shipment IN_TRANSIT/AT_HUB/received/DELIVERED. No UUID/site/Parcel identity/count/
+Trip/cause/POD/financial metadata. Partial Receiving remains accurately scoped;
+private Tracking keeps exact subsets. All old V1/V2 methods/schemas remain closed.
+Existing explicit lifecycle/source/Public flags select the new projection, default
+off; no schema, ACL, issuer, recipient or target authority expansion.26 focused
+Java +11architecture,11client,10desktop/mobile presentation cases PASS; final
+typecheck/lint/both bundles and OpenAPI privacy/version/uniqueness checks PASS.
+Actual upstream PG18 case1/1PASS/0skip/262.902s: genuine retained transport/partial
+Receiving→real Public V3 six type/time milestones, unchanged V2 and original
+Booking/Pricing/UNPAID/history; production notice worker still exactly3published,
+no transport notices or duplicate replay. Selected five-stage lifecycle/owned
+cleanup/credential-log audit PASS. This is native-source component/PG proof, not
+named-target full Web/Mobile/Business/M3/M4 acceptance. Required exact-head CI,
+legal integration/postmerge, Delivery, live inbox/public progression/privacy and
+two fresh M4-06 remain mandatory.

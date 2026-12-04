@@ -20,11 +20,12 @@ public class PublicLinehaulTrackingConfiguration {
             ||!environment.getProperty("shipping.pilot.linehaul-source-enabled",Boolean.class,false))throw new IllegalStateException("PUBLIC_TRACKING_SOURCE_POLICY_UNAVAILABLE");
     }
     @Bean @Primary PublicShipmentTracking sourceBoundPublicShipmentTracking(@Qualifier("publicShipmentTracking")PublicShipmentTracking base,DataSource source,LinehaulOccurrences occurrences,Environment environment){
-        policy(environment);var milestones=new PublicLinehaulMilestones(source,occurrences);
+        policy(environment);boolean lifecycle=environment.getProperty("shipping.pilot.linehaul-lifecycle-source-enabled",Boolean.class,false);
+        var milestones=new PublicLinehaulMilestones(source,occurrences,lifecycle);
         return new PublicShipmentTracking(){
             public Reference personalReference(ShippingDrafts.Access access,UUID shipment){return base.personalReference(access,shipment);}
             public Reference businessReference(BusinessPreparations.Access access,UUID shipment){return base.businessReference(access,shipment);}
-            public View lookup(String reference){return base.lookup(reference,milestones);}
+            public View lookup(String reference){return lifecycle?base.lookupLifecycle(reference,milestones):base.lookup(reference,milestones);}
         };
     }
 }

@@ -46,6 +46,11 @@ class PublicShipmentTrackingTests {
         String json=JsonMapper.builder().build().writeValueAsString(result);
         for(String secret:List.of(shipment.toString(),p1.toString(),p2.toString(),reference,"PRIVATE","siteCode","parcelIds","tripId","price","POD"))assertFalse(json.contains(secret));
         assertEquals("PUBLIC_TRACKING_1",read.execute(s->tracking.lookup(reference,(r,id,p,at)->List.of())).schemaVersion());
+        var coarse=read.execute(s->tracking.lookupLifecycle(reference,(r,id,p,at)->List.of(new Milestone(MilestoneType.HANDOVER_RECORDED,time),new Milestone(MilestoneType.RECEIVING_RECORDED,time.plusSeconds(1)))));
+        assertEquals("PUBLIC_TRACKING_3",coarse.schemaVersion());assertEquals(Progress.MOVEMENT_RECORDED,coarse.progress());assertEquals(4,coarse.milestones().size());
+        String publicJson=JsonMapper.builder().build().writeValueAsString(coarse);for(String secret:List.of(shipment.toString(),p1.toString(),p2.toString(),reference,"siteCode","parcelIds","tripId","IN_TRANSIT","DELIVERED"))assertFalse(publicJson.contains(secret));
+        assertThrows(Failure.class,()->read.execute(s->tracking.lookup(reference,(r,id,p,at)->List.of(new Milestone(MilestoneType.RECEIVING_RECORDED,time)))));
+        assertThrows(Failure.class,()->read.execute(s->tracking.lookupLifecycle(reference,(r,id,p,at)->List.of(new Milestone(MilestoneType.RECEIVING_RECORDED,time),new Milestone(MilestoneType.RECEIVING_RECORDED,time)))));
     }
     @Test void retainedProjectionRechecksImmutableBaseAndScopeAndCannotTreatSourceOutageAsEmpty(){
         retainedMode();accepted();

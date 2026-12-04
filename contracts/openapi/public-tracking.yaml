@@ -15,7 +15,7 @@
       "post": {
         "operationId": "lookupPublicTracking",
         "security": [],
-        "description": "Anonymous read via POST keeps the opaque reference out of URLs/logs. HTTPS + exact Origin; no query/body overrides. Body <=256 bytes, strict duplicate detection. Existing native Nginx IP quota60/min burst10, Retry-After60 on429; no-store. Share URL /tracking#APT-... uses browser fragment only; never accept AP-SIM/internal UUID. Unavailable is not empty/no-result. Optional separately default-off retained handover adapter resolves the existing independent opaque reference and validates immutable Orders scope before/after indexed source reads on a dedicated physical read-only READ_COMMITTED transaction. Foundation/Coverage/Estimate repeatable-read remain unchanged. V2 exposes only coarse HANDOVER_RECORDED and timestamp; no inferred IN_TRANSIT/delivery, new DB/HTTP/IAM authority. Unavailable source is503, not partial success.",
+        "description": "Anonymous read via POST keeps the opaque reference out of URLs/logs. HTTPS + exact Origin; no query/body overrides. Body <=256 bytes, strict duplicate detection. Existing native Nginx IP quota60/min burst10, Retry-After60 on429; no-store. Share URL /tracking#APT-... uses browser fragment only; never accept AP-SIM/internal UUID. Unavailable is not empty/no-result. Optional separately default-off retained handover adapter resolves the existing independent opaque reference and validates immutable Orders scope before/after indexed source reads on a dedicated physical read-only READ_COMMITTED transaction. Foundation/Coverage/Estimate repeatable-read remain unchanged. V2 exposes only coarse HANDOVER_RECORDED and timestamp; no inferred IN_TRANSIT/delivery, new DB/HTTP/IAM authority. Unavailable source is503, not partial success. Existing lifecycle-source flag selects PUBLIC_TRACKING_3 coarse activity summaries (latest genuine handover/departure/arrival/Receiving per type in persisted causal order), without whole-Shipment status inference or extra fields. V1/V2 remain closed and compatible.",
         "requestBody": {
           "required": true,
           "content": {
@@ -809,6 +809,153 @@
               }
             },
             "description": "Exactly Booking, Station acceptance, latest genuine causal handover timestamp. No site, UUID, Parcel identity/count, routing, proof, actor or money metadata. Handover never implies whole-Shipment transit/departure/arrival/delivery."
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "schemaVersion",
+              "progress",
+              "milestones",
+              "simulation"
+            ],
+            "properties": {
+              "schemaVersion": {
+                "const": "PUBLIC_TRACKING_3"
+              },
+              "progress": {
+                "const": "MOVEMENT_RECORDED"
+              },
+              "milestones": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 6,
+                "prefixItems": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "type",
+                      "occurredAt"
+                    ],
+                    "properties": {
+                      "type": {
+                        "const": "BOOKING_CONFIRMED"
+                      },
+                      "occurredAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "type",
+                      "occurredAt"
+                    ],
+                    "properties": {
+                      "type": {
+                        "const": "STATION_ACCEPTED"
+                      },
+                      "occurredAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    }
+                  }
+                ],
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type",
+                    "occurredAt"
+                  ],
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "HANDOVER_RECORDED",
+                        "DEPARTURE_RECORDED",
+                        "ARRIVAL_RECORDED",
+                        "RECEIVING_RECORDED"
+                      ]
+                    },
+                    "occurredAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                },
+                "allOf": [
+                  {
+                    "contains": {
+                      "type": "object",
+                      "required": [
+                        "type"
+                      ],
+                      "properties": {
+                        "type": {
+                          "const": "HANDOVER_RECORDED"
+                        }
+                      }
+                    },
+                    "minContains": 0,
+                    "maxContains": 1
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "required": [
+                        "type"
+                      ],
+                      "properties": {
+                        "type": {
+                          "const": "DEPARTURE_RECORDED"
+                        }
+                      }
+                    },
+                    "minContains": 0,
+                    "maxContains": 1
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "required": [
+                        "type"
+                      ],
+                      "properties": {
+                        "type": {
+                          "const": "ARRIVAL_RECORDED"
+                        }
+                      }
+                    },
+                    "minContains": 0,
+                    "maxContains": 1
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "required": [
+                        "type"
+                      ],
+                      "properties": {
+                        "type": {
+                          "const": "RECEIVING_RECORDED"
+                        }
+                      }
+                    },
+                    "minContains": 0,
+                    "maxContains": 1
+                  }
+                ]
+              },
+              "simulation": {
+                "const": true
+              }
+            },
+            "description": "Coarse activity summary, not whole-Shipment state: latest genuine fact per closed activity type in retained causal order after exact Station acceptance. At most four activities; only type/time. Partial Receiving never claims all Parcels received or Delivered; no site, UUID, Parcel identity/count, actor, Trip, cause, POD or financial metadata."
           }
         ]
       },

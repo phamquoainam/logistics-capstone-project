@@ -14,6 +14,20 @@ async function api(context: BrowserContext, initialStatus = 200, body: unknown =
   return { calls: () => calls, setStatus: (value: number) => { status = value; } };
 }
 for (const width of [1280, 390]) {
+  test('Public causal transport and partial Receiving are coarse activities at width ' + width, async ({ page, context }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await api(context, 200, { schemaVersion: 'PUBLIC_TRACKING_3', progress: 'MOVEMENT_RECORDED', simulation: true, milestones: [...station.milestones, { type: 'HANDOVER_RECORDED', occurredAt: '2026-12-03T03:00:00Z' }, { type: 'DEPARTURE_RECORDED', occurredAt: '2026-12-03T04:00:00Z' }, { type: 'ARRIVAL_RECORDED', occurredAt: '2026-12-03T05:00:00Z' }, { type: 'RECEIVING_RECORDED', occurredAt: '2026-12-03T06:00:00Z' }] });
+    await page.goto('/tracking#' + reference);
+    await expect(page.getByRole('heading', { name: 'Đã ghi nhận hoạt động vận chuyển', exact: true })).toBeVisible();
+    await expect(page.locator('.pt-result li')).toHaveCount(6);
+    await expect(page.locator('.pt-result')).toContainText('Đã ghi nhận khởi hành');
+    await expect(page.locator('.pt-result')).toContainText('Đã ghi nhận đến điểm tiếp nhận');
+    await expect(page.locator('.pt-result')).toContainText('Đã ghi nhận tiếp nhận tại điểm đến');
+    await expect(page.locator('.pt-result')).toContainText('Các kiện có thể được tiếp nhận vào những thời điểm khác nhau');
+    await expect(page.locator('.pt-result')).not.toContainText(/PRIVATE|SIM-DROP|AP-P-|IN_TRANSIT|DELIVERED|AT_HUB|Đã giao hàng/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.reload(); await expect(page.locator('.pt-result li')).toHaveCount(6);
+  });
   test('Public coarse handover has no private metadata or invented transit/delivery at width ' + width, async ({ page, context }) => {
     await page.setViewportSize({ width, height: 900 });
     await api(context, 200, { schemaVersion: 'PUBLIC_TRACKING_2', progress: 'HANDOVER_RECORDED', simulation: true, milestones: [...station.milestones, { type: 'HANDOVER_RECORDED', occurredAt: '2026-12-03T03:00:00Z' }] });

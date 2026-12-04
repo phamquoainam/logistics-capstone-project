@@ -5,8 +5,8 @@ import java.util.*;
 
 /** Separate, explicit public allowlist. A reference NEVER grants private access. */
 public interface PublicShipmentTracking {
-    enum Progress { BOOKED, AT_STATION, HANDOVER_RECORDED }
-    enum MilestoneType { BOOKING_CONFIRMED, STATION_ACCEPTED, HANDOVER_RECORDED }
+    enum Progress { BOOKED, AT_STATION, HANDOVER_RECORDED, MOVEMENT_RECORDED }
+    enum MilestoneType { BOOKING_CONFIRMED, STATION_ACCEPTED, HANDOVER_RECORDED, DEPARTURE_RECORDED, ARRIVAL_RECORDED, RECEIVING_RECORDED }
     record Milestone(MilestoneType type, Instant occurredAt) {}
     record View(String schemaVersion, Progress progress, List<Milestone> milestones, boolean simulation) {
         public View { milestones=List.copyOf(milestones); }
@@ -30,4 +30,6 @@ public interface PublicShipmentTracking {
         List<Milestone> read(Object physicalTransactionResource,UUID shipmentId,Set<UUID> parcelIds,Instant acceptedAt);
     }
     default View lookup(String reference,RetainedMilestones retained){throw new Failure(Code.PUBLIC_TRACKING_UNAVAILABLE);}
+    /** Versioned coarse activity summary, never whole-Shipment transport or receipt status. */
+    default View lookupLifecycle(String reference,RetainedMilestones retained){throw new Failure(Code.PUBLIC_TRACKING_UNAVAILABLE);}
 }
