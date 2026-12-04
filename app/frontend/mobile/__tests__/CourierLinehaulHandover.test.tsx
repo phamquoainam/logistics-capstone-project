@@ -270,6 +270,35 @@ describe('CUR-06 Courier handover consumer', () => {
 });
 
 describe('Courier handover API wire', () => {
+  test('rejects an HTTP API base URL', () => {
+    expect(() => createCourierNativeApiClient({
+      baseUrl: 'http://localhost:5443',
+    })).toThrow('COURIER_HTTPS_REQUIRED');
+  });
+
+  test('accepts HTTP 201 Created for a new handover command', async () => {
+    const fetchMock = jest.fn(async () =>
+      new Response(JSON.stringify(RESULT), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    const client = createCourierNativeApiClient({
+      baseUrl: 'https://localhost:5443',
+      fetchImpl: fetchMock as unknown as typeof globalThis.fetch,
+    });
+
+    await expect(
+      client.scanCourierHandover(
+        SESSION.accessToken,
+        TRIP_ID,
+        OPERATION_KEY,
+        ETAG,
+        { kind: 'SEAL', value: RESULT.workspace.trip.seal.id },
+      ),
+    ).resolves.toEqual(RESULT);
+  });
+
   test('sends authenticated native scan with original idempotency key and Trip ETag', async () => {
     const fetchMock = jest
       .fn()
