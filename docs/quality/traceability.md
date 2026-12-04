@@ -4304,6 +4304,19 @@ is now complete under the owning compatibility contract, not Mobile/runtime ACK.
 Keep [PR106](https://github.com/phamquoainam/logistics-capstone-project/pull/106)
 draft; no producer-ready, full OPS-07/M3/M4 or Production claim.
 
+
+
+04/12 Nam CUS-05.d owning support for Hoàng PR101/7387165410: additive
+`StationParcelReads.labels` separates immutable booked identity from historical
+S1 handling. TEST-V3-BC-143/REQ-005-03/05 retain original get/resolve regressions;
+two additional mandatory cases enforce exact three-field disclosure, source
+independence, actual physical transaction/current held binding rechecks, bounded
+inputs, complete confirmed source and all-or-nothing denial. This is isolated
+source/component preparation only. No future Driver/current-holder authority,
+post-transfer lifecycle, runtime wiring or M3/M4 acceptance is implied; genuine
+native physical producer/issued-view integration remains required. Existing
+barcode, scopes, permissions, SQL ACL and persisted business data are unchanged.
+
 04/12 Hoang OPS-07.a genuine acceptance on exact source36f9b98: Owner explicitly
 approved two synthetic application Couriers and the exact13 finite45-minute scopes
 on original5743. Real SYSTEM IAM/SMTP/native activation and12 distinct genuine
@@ -4338,6 +4351,32 @@ and1624class bytes despite one checkout-only CRLF difference; no migration edit/
 repair/rerun. .a scoped DoD met; README closure sync pending; parent .b/08/09,
 DEV-01.b/Mobile and shared M3/M4 integration remain. Existing PR106 evidence is
 the single detailed record; no Group/Milestone/Production completion inferred.
+
+
+
+OPS-07.b / Hoang — M3-OPS07B-LOCAL-20261204 explicitly ACCEPTED by Owner for named
+LOCAL/TEST5743; exact delta and activation/cleanup boundaries remain in the existing
+linehaul contract/PR106 comment7399441908. Separate handover-v1/native port and
+default-off retained-metadata JDBC/configuration preparation add no runtime
+mutation or notification authority. Eight new adapter/config cases plus existing
+two planning gates/24architecture cases PASS; three focused report guards PASS;
+planning36/handover37 structural checks PASS. Source/SQL physical commands and
+genuine UI/Mobile/PG/CI/merge/postmerge are not yet accepted. Current-holder versus
+historical-receipt proof remains distinct; no frozen migration/current custody or
+M0–M2 evidence was changed. Canonical increment progress is only in Task Directory.
+
+
+04/12 OPS-07 continuation: PR110 normal merge8938662 synchronizes common .a DONE,
+all5 required checks/qualified PG1603+5. Identical production trees/config and
+healthy original d80 images permit docs-only evidence reuse;0new actors/grants/
+business mutations. OPS-07.b Draft PR111 normally integrates compatible Nambe5
+as0bec7de;22 scoped combined cases PASS. Closed native JDBC handover adapter
+retains physical READ_COMMITTED/current IDs/original-key/lifetime/held-versus-
+recorded proof boundaries;40 focused adapter/config/planning/architecture and3
+report guards PASS. Inventory adds only6mandatory adapter methods, combined
+H2984+17/PG1635+5. SQL functions/current-holder migration/UI/Mobile/real physical
+acceptance and required new-head CI/merge/postmerge remain incomplete; no .b
+producer-ready or whole M3/M4/Production claim. Frozen migration bytes untouched.
 
 
 04/12 Nam CUS-05.d recorded-receipt owning contribution, Hoàng PR106/7388455742:
@@ -4386,3 +4425,50 @@ assumption; corrected, preserved exact source hash and resource/credential audit
 Scoped fixture source/admission is not genuine worker/runtime acceptance. Stable
 retained-source event/Shipment indexed readers, genuine Identity worker admission,
 reconciliation/publish/retry and full positive/private/public/fresh E2E remain.
+
+
+OPS-07.b / V64 implementation delta —04/12/2026, Draft PR111:
+accepted M3-OPS07B-LOCAL-20261204 and SOURCE-QUERY amendment keep exactly five
+Runtime EXECUTEs/default-off LOCAL/TEST5743 scope. Add the current-holder projection,
+five private relations, native two-sided handover/receipt/audit, retained committed
+per-Shipment occurrence and indexed feed/Shipment/event selector. Workflow/HTTP use
+native OPS/COURIER contexts and owning current-held vs own recorded-label proofs.
+58 focused API/native ingress/metadata/config/architecture cases and3report guards
+PASS; V63 upgrade/fresh privilege/history and genuine upstream native-component
+handover/source selector cases PASS. Frontend typecheck/lint+5Workforce units PASS.
+Required inventories now H2=993PASS/17allowed skips, PG=1646PASS/5allowed skips;
+these are reviewed discovery expectations, not a full new-head CI result.
+Original5743 remains unchanged d80/.a, no V62/63/64/B activation. Full Ops UI/Mobile,
+source independent physical commit ordering, dependent completed-origin labels,
+required CI/normal merge/postmerge and integrated M3/M4/fresh M4-06 remain mandatory.
+
+
+Final backend checkpoint:60/60 source-unchanged focused cases PASS in private
+`transfer-focused-54e9af36228b4957bd56fdac6c25c1f0`, including exact catalog index
+keys/five-argument function, fresh/forward preservation and actual native owning
+workflow continuation. Same-key finalization races return one physical effect;
+late audit failure rolls back holder/movement/occurrence/Trip revision/receipt.
+The compatible `.a` issued `RecordedView` now binds its own original receipt on the
+live physical transaction and reads only Nam's recordedLabels; genuine post-handover
+`.a` recovery equals its pre-handover result. This repairs an affected historical
+receipt gap without pretending original custody is current. It adds no DB authority.
+Independent two-movement commit ordering and real Mobile/runtime remain unproven.
+
+
+Ops handover UI source checkpoint —04/12/2026: `/ops/handovers` reuses the existing
+Operations shell/site selector. It displays assigned/completed Trip metadata,
+current own seal/Parcel scans, separate Driver confirmation, final OPS action and
+own immutable receipt. Closed native client validates physical vs assignment
+versions without weakening planning-v1. Unknown outcomes retain the exact original
+key/body/If-Match; no automatic mutation retry. Original receipts are displayed as
+history and current workspace/list are refreshed separately. A failed current read
+cannot turn known commit into unknown outcome or claim historical Station custody.
+401/403 clear cargo/receipt; unavailable source is not successful empty data.
+Typecheck/lint and both bundles PASS;15 focused frontend units PASS (5handover,
+5planning,5Workforce);8 intercepted browser UI cases PASS (4handover+4planning),
+covering independent Driver fact, lost-response recovery/current-read unavailable,
+revocation cleanup and390px layout. These are explicit presentation fixtures,
+not Mobile or original5743 runtime evidence. Earlier failed locator results are
+preserved privately; the select locator now uses its actual accessible combobox
+role/name, with no timeout/retry/assertion weakening. Backend60-case evidence at
+71fa3e7 remains compatible; required new-head CI and genuine scoped DoD remain open.

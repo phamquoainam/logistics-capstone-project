@@ -64,7 +64,10 @@ public final class LinehaulPlanningWorkflow {
     }
     public LinehaulPlanning.Trip detail(OperationalStaffAdmission.Context c,UUID site,UUID id){return within(c,site,(a,v)->labelled(trips.detail(a,site,id),a::requireCurrent,a::requireHeld));}
     private StationSorting.CoverageWindow currentCoverage(StationInventory.View view,StationNetworkRoutes.Route route){
-        var result=coverage.resolve(view::requireCurrent,route.originAreaCode(),route.destinationAreaCode(),route.serviceCode());
+        return currentCoverage(view::requireCurrent,route);
+    }
+    StationSorting.CoverageWindow currentCoverage(Consumer<Object> current,StationNetworkRoutes.Route route){
+        var result=coverage.resolve(current::accept,route.originAreaCode(),route.destinationAreaCode(),route.serviceCode());
         if(result==null||result.availability()==null)throw fail(TRANSFER_UNAVAILABLE);var source=result.availability();
         if(!source.available()||!route.originSiteId().equals(source.originSiteId())||!route.destinationSiteId().equals(source.destinationSiteId())
             ||!route.linkId().equals(source.linkId())||!Objects.equals(route.linkVersion(),source.linkVersion())
@@ -73,12 +76,26 @@ public final class LinehaulPlanningWorkflow {
             ||window.effectiveTo()!=null&&!window.effectiveTo().isAfter(window.effectiveFrom()))throw fail(TRANSFER_UNAVAILABLE);
         return new StationSorting.CoverageWindow(window.coverageId(),window.publishedVersion(),window.effectiveFrom(),window.effectiveTo());
     }
-    public LinehaulPlanning.Result command(OperationalStaffAdmission.Context c,UUID site,UUID key,String operation,LinehaulPlanning.Command command){
-        return within(c,site,(a,v)->{var result=trips.command(a,site,key,operation,command,route->currentCoverage(v,route));
-            var decorated=new LinehaulPlanning.Result(labelled(result.trip(),a::requireCurrent,a::requireHeld),result.receipt());ops.meaningfulAction(c);return decorated;});
+    private LinehaulPlanning.Result recorded(LinehaulPlanning.RecordedView view){
+        var result=view.result();var items=new ArrayList<LinehaulPlanning.Item>();
+        for(int start=0;start<result.trip().items().size();start+=100){
+            var bindings=result.trip().items().subList(start,Math.min(start+100,result.trip().items().size())).stream().map(i->new StationParcelReads.Binding(i.parcelId(),i.shipmentId())).toList();
+            var labels=parcels.recordedLabels(new StationParcelReads.RecordedAccess(){
+                public void requireCurrent(Object resource){view.requireCurrent(resource);}
+                public void requireRecorded(StationParcelReads.Binding b){view.requireRecorded(b.parcelId(),b.shipmentId());}
+            },bindings);
+            if(labels==null||labels.size()!=bindings.size())throw fail(TRANSFER_UNAVAILABLE);
+            for(int n=0;n<bindings.size();n++){var binding=bindings.get(n);var label=labels.get(n);
+                if(label==null||!binding.parcelId().equals(label.parcelId())||!binding.shipmentId().equals(label.shipmentId())||label.barcode()==null||!label.barcode().matches("AP-P-[0-9a-f]{32}"))throw fail(TRANSFER_UNAVAILABLE);
+                items.add(new LinehaulPlanning.Item(label.parcelId(),label.shipmentId(),label.barcode()));
+            }
+        }
+        return new LinehaulPlanning.Result(result.trip().labels(items),result.receipt());
     }
-    public LinehaulPlanning.Result recover(OperationalStaffAdmission.Context c,UUID site,UUID key){return within(c,site,(a,v)->{
-        var result=trips.recover(a,site,key);return new LinehaulPlanning.Result(labelled(result.trip(),a::requireCurrent,a::requireHeld),result.receipt());});}
+    public LinehaulPlanning.Result command(OperationalStaffAdmission.Context c,UUID site,UUID key,String operation,LinehaulPlanning.Command command){
+        return within(c,site,(a,v)->{var result=trips.command(a,site,key,operation,command,route->currentCoverage(v,route),this::recorded);ops.meaningfulAction(c);return result;});
+    }
+    public LinehaulPlanning.Result recover(OperationalStaffAdmission.Context c,UUID site,UUID key){return within(c,site,(a,v)->trips.recover(a,site,key,this::recorded));}
     private LinehaulPlanning.CourierAccess access(CourierAdmission.Context c){return new LinehaulPlanning.CourierAccess(){
         public UUID accountId(){couriers.requireCurrent(c);return c.actor().accountId();}
         public UUID sessionId(){couriers.requireCurrent(c);return c.sessionId();}

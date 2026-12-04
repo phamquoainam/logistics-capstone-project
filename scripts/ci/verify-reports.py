@@ -999,6 +999,19 @@ STATION_MANIFEST_PG_REQUIRED = ['stationManifestV59UpgradePreservesAllOldAclAndN
 REQUIRED[IDENTITY_GRANTS] = STATION_MANIFEST_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
 LINEHAUL_PLANNING_PG_REQUIRED = ['linehaulV60UpgradePreservesAllOldAclAndExactlyThreeRuntimeExecutes']
 REQUIRED[IDENTITY_GRANTS] = LINEHAUL_PLANNING_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
+LINEHAUL_HANDOVER_PG_REQUIRED = [
+    'linehaulHandoverV63UpgradePreservesHistoryAndExactlyFiveRuntimeExecutes',
+    'linehaulNativeTwoSidedHandoverKeepsHistoryAndRetainsShipmentOccurrences',
+]
+REQUIRED[IDENTITY_GRANTS] = LINEHAUL_HANDOVER_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
+REQUIRED[BASE + 'workflow.internal.web.LinehaulHandoverHttpTests'] = [
+    'readsRejectClientAuthorityDuplicateFiltersAndBodies',
+    'originalKeyCurrentVersionAndExactScanAreMandatory',
+    'onlyDriverLiteralChecklistCanReachNativeConfirmation',
+    'opsConfirmationAndScansBindNativeContextPathKeyAndReplay',
+    'ownOriginalKeyRecoveryAndNativeListsPreserveScope',
+    'ownerAndDeferredFailuresStayFiniteAndUnavailableIsNotEmpty',
+]
 REQUIRED[BASE + 'workflow.internal.LinehaulPlanningWorkflowTests'] = ['missingCourierLabelWiringCannotInvokeOperationsOnlyOrdersPort']
 REQUIRED[BASE + 'identity.internal.web.ProductionOperationalGuardTests'] = [
     'acceptedPlanningRoutesUseNativeAdmissionAndClearRequestAndSecurityContext',
@@ -1018,6 +1031,26 @@ REQUIRED[BASE + 'workflow.internal.web.LinehaulPlanningHttpTests'] = [
 REQUIRED[BASE + 'dispatch.internal.LinehaulPlanningConfigurationTests'] = [
     'defaultOffAndEachExistingNativeM2GateRemainMandatory',
     'mismatchedEnvironmentProductionLiveOrMissingPostgresNeverEnable',
+]
+REQUIRED[BASE + 'dispatch.internal.LinehaulOccurrencesConfigurationTests'] = [
+    'sourceAndPhysicalFlagsCannotBypassAnyExistingNativePlanningGate',
+    'sourceIsUnavailableOutsideTheAcceptedInstallationAndSandbox',
+]
+REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulOccurrencesTests'] = [
+    'disabledOrWrongEnvironmentIsUnavailableBeforeAnyConnectionOrQuery',
+    'missingOrWrongPhysicalTransactionNeverOpensAnIndependentConnection',
+    'queryBoundsCannotBecomeAnUnboundedInternalReader',
+    'committedMetadataIsReadOnTheOriginalConnectionWithStablePersistedIds',
+    'malformedSourceFailsClosedRatherThanDroppingEventsOrReturningEmpty',
+    'databaseFailureIsUnavailableAndNeverAFakeEmptyPage',
+]
+REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulHandoverTests'] = [
+    'disabledAndForeignEnvironmentCannotOpenAnyConnection',
+    'physicalReadCommittedWritableNativeTransactionIsMandatory',
+    'scannerCannotInjectMalformedSealOrArbitraryParcelLocator',
+    'driverConfirmationRequiresBothAttestationsAndOpsCannotSubmitDriverProof',
+    'unsafeVersionsKeysAndMissingCurrentNativeIdentityNeverReachOwnerSql',
+    'expiredOrEscapedNativeCallbackCannotBeReplacedByAccountIds',
 ]
 REQUIRED[BASE + 'workflow.internal.web.StationManifestHttpTests'] = [
     'closedFiltersPaginationAndReadBodiesRejectBeforeOwner',

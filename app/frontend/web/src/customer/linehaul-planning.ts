@@ -6,6 +6,9 @@ export type TripSeal = { id: string; manifestVersion: number; sealedAt: string }
 export type TripAssignment = { id: string; version: number; driverId: string; driverDisplayName: string };
 export type TripSummary = { id: string; code: string; version: number; state: 'ASSIGNED'; manifestId: string; manifestVersion: number; route: SortingRoute; assignment: TripAssignment; createdAt: string; updatedAt: string; sealId: string; itemCount: number };
 export type Trip = Omit<TripSummary, 'sealId' | 'itemCount'> & { seal: TripSeal; items: { parcelId: string; shipmentId: string; barcode: string }[]; provenance: 'LOCAL_TEST' };
+export type HandoverTrip = Omit<Trip, 'state'> & { state: 'ASSIGNED' | 'HANDOVER_CONFIRMED' };
+export type HandoverSummary = Omit<TripSummary, 'state'> & { state: HandoverTrip['state'] };
+export type HandoverPage = { siteId: string; items: HandoverSummary[]; total: number; nextAfter: string | null; canHandover: boolean };
 export type TripPage = { siteId: string; items: TripSummary[]; total: number; nextAfter: string | null; canPrepare: boolean };
 export type TripEligible = { id: string; code: string; version: number; route: SortingRoute; seal: TripSeal; itemCount: number };
 export type TripEligiblePage = { siteId: string; items: TripEligible[]; total: number; nextAfter: string | null };
@@ -29,23 +32,23 @@ function seal(value: unknown, version: number): TripSeal {
   if (!tripUuid(s.id) || s.manifestVersion !== version || !date(s.sealedAt)) return invalid();
   return s as TripSeal;
 }
-function assignment(value: unknown, version: number): TripAssignment {
+function assignment(value: unknown, version: number, physical = false): TripAssignment {
   const a = object(value, ['id', 'version', 'driverId', 'driverDisplayName']);
-  if (!tripUuid(a.id) || a.version !== version || !tripUuid(a.driverId) || !display(a.driverDisplayName)) return invalid();
+  if (!tripUuid(a.id) || (physical ? !positive(a.version) || a.version !== version - 1 : a.version !== version) || !tripUuid(a.driverId) || !display(a.driverDisplayName)) return invalid();
   return a as TripAssignment;
 }
 const common = ['id', 'code', 'version', 'state', 'manifestId', 'manifestVersion', 'route', 'assignment', 'createdAt', 'updatedAt'];
-function head(row: Record<string, unknown>, site: string) {
-  if (!tripUuid(row.id) || row.code !== 'AP-T-' + row.id.replaceAll('-', '') || !positive(row.version) || row.state !== 'ASSIGNED' || !tripUuid(row.manifestId) || !positive(row.manifestVersion) || !date(row.createdAt) || !date(row.updatedAt) || Date.parse(row.updatedAt) < Date.parse(row.createdAt)) return invalid();
-  return { ...row, route: parseSortingRoute(row.route, site), assignment: assignment(row.assignment, row.version) };
+function head(row: Record<string, unknown>, site: string, physical = false) {
+  if (!tripUuid(row.id) || row.code !== 'AP-T-' + row.id.replaceAll('-', '') || !positive(row.version) || !(row.state === 'ASSIGNED' || physical && row.state === 'HANDOVER_CONFIRMED') || !tripUuid(row.manifestId) || !positive(row.manifestVersion) || !date(row.createdAt) || !date(row.updatedAt) || Date.parse(row.updatedAt) < Date.parse(row.createdAt)) return invalid();
+  return { ...row, route: parseSortingRoute(row.route, site), assignment: assignment(row.assignment, row.version, physical && row.state === 'HANDOVER_CONFIRMED') };
 }
-function summary(value: unknown, site: string): TripSummary {
+function summary(value: unknown, site: string, physical = false): TripSummary {
   const row = object(value, [...common, 'sealId', 'itemCount']);
   if (!tripUuid(row.sealId) || !positive(row.itemCount) || row.itemCount > 200) return invalid();
-  return head(row, site) as TripSummary;
+  return head(row, site, physical) as TripSummary;
 }
-export function parseTrip(value: unknown, site: string, id?: string): Trip {
-  const row = object(value, [...common, 'seal', 'items', 'provenance']), parsed = head(row, site);
+function parseCanonicalTrip(value: unknown, site: string, id: string | undefined, physical: boolean): HandoverTrip {
+  const row = object(value, [...common, 'seal', 'items', 'provenance']), parsed = head(row, site, physical);
   if (id !== undefined && row.id !== id || row.provenance !== 'LOCAL_TEST' || !Array.isArray(row.items) || row.items.length < 1 || row.items.length > 200) return invalid();
   const sourceSeal = seal(row.seal, Number(row.manifestVersion));
   if (Date.parse(sourceSeal.sealedAt) > Date.parse(String(row.createdAt))) return invalid();
@@ -55,7 +58,14 @@ export function parseTrip(value: unknown, site: string, id?: string): Trip {
     return i as Trip['items'][number];
   });
   if (items.some((i, n) => n > 0 && i.parcelId <= items[n - 1].parcelId)) return invalid();
-  return { ...parsed, seal: sourceSeal, items } as Trip;
+  return { ...parsed, seal: sourceSeal, items } as HandoverTrip;
+}
+export function parseTrip(value: unknown, site: string, id?: string): Trip { return parseCanonicalTrip(value, site, id, false) as Trip; }
+export function parseHandoverTrip(value: unknown, site: string, id?: string): HandoverTrip { return parseCanonicalTrip(value, site, id, true); }
+export function parseHandoverPage(value: unknown, site: string, limit: number, after?: string): HandoverPage {
+  const p = page(value, ['siteId', 'items', 'total', 'nextAfter', 'canHandover'], limit, after);
+  if (p.siteId !== site || typeof p.canHandover !== 'boolean') return invalid();
+  return { ...p, items: (p.items as unknown[]).map(v => summary(v, site, true)) } as HandoverPage;
 }
 function page(value: unknown, keys: string[], limit: number, after?: string, id = 'id') {
   const p = object(value, keys);

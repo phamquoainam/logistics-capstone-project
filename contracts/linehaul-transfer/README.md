@@ -251,5 +251,391 @@ OPS-07.a meets its scoped DoD and supplies the normal-integrated producer for
 CUR-06. Parent OPS-07 remains IN_PROGRESS; .b/08/09 physical permission/proof,
 Mobile consumer/DEV-01.b and same-target M3/M4 E2E remain incomplete. Neither
 assignment nor the completed .a acceptance authorizes handover/receiving/release,
-fabricated source events or Production. Task Directory closure sync is pending
-normal integration of the documentation change.
+fabricated source events or Production. Task Directory closure is synchronized through normal PR110/8938662,
+exact5/5 required CI and digest-qualified PG1603+5. Production trees/config are
+identical to actual runtime d80 and its two healthy images; docs-only acceptance
+reuses that genuine runtime proof without new actors/grants/business mutations.
+
+
+## OPS-07.b — accepted LOCAL/TEST5743 scope
+
+Decision **M3-OPS07B-LOCAL-20261204**, ACCEPTED by Owner Hoang on 04/12/2026 in
+this chat: “Chốt đúng phạm vi LOCAL/TEST5743 này”.
+[Exact accepted proposal](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7399441908).
+This grants the bounded implementation/activation and verification delta below;
+it does not imply source readiness, successful activation, runtime acceptance or
+Production. Physical activation still requires the genuine Mobile and historical
+receipt dependencies described here. No version is reserved or applied by this record.
+
+**Accepted bounded OPS-07.b scope.** Builds on normal PR106/developd80c435. .a genuine12 premerge +8actual-develop groups/PG/cleanup PASS; exact4f CI5/5/PG1603+5 verified. README closure PR110 is docs-only; parent/M3/M4 remain incomplete.
+
+**Physical policy accepted for LOCAL/TEST5743:** Driver performs genuine native seal/each-distinct-Parcel scans and its authenticated manual vehicle/load checklist/confirmation; origin Operations performs its own scans and final confirmation. Server derives actor/purpose/session/request/time and immutable source bindings. Driver acknowledgment alone leaves holder at Station. The final two-sided transaction must recheck both current native sessions/credentials/finite grants, current assignment revision, exact sealed set/current origin holdings/route under existing Identity→Network→Trip/sorted-custody locks. Only then persist one immutable handover/receipt/audit and change holder to the assigned Courier, state HANDOVER_CONFIRMED. Departure/arrival/receiving/Delivery/POD are subsequent genuine owner workflows; no server-fabricated Driver proof or automatic IN_TRANSIT/Hub holder. Manual checklist is an authenticated LOCAL/TEST attestation, not an external vehicle/sensor/signature-provider claim. No new provider or Production activation.
+
+**Exact accepted schema/authority delta:**
+- Two new finite action codes: OPS TRANSFER_HANDOVER at the exact origin; COURIER LINEHAUL_HANDOVER at that origin plus existing SITE_READ/LINEHAUL_TRIP_READ at both exact endpoints/current assignment. No purpose/login/role/membership/global scope.
+- Evolve the existing dispatch.pilot_custody projection with current_holder_kind, current_site_code, current_courier_id, custody_version, current_movement_id. Keep every original acceptance/scan/site/actor/time/FK immutable; initialize only from genuine initial acceptance, never invent carrier-site IDs or events. Exactly one current holder per Parcel. Existing initial INSERT must initialize only the valid initial Site projection; no caller-supplied holder shortcut.
+- Five private Dispatch relations: linehaul_handover_scan, linehaul_handover_confirmation, custody_movement, custody_movement_item, linehaul_shipment_occurrence. Immutable scans/confirmations bind actor/session/Trip+assignment revision/seal/set/operation receipt; movement+items+current projection+receipt/audit are atomic. Each affected Shipment gets a genuine persisted unique occurrence ID in the same physical commit, unique(movement,Shipment), exact Parcel subset/causal references, retained commit-ordered position; no per-Shipment ID synthesized on read from a shared Trip event.
+- Decouple Trip lifecycle version from assignment revision via forward replacement of linehaul_current_assignment and the Trip-revision assignment composite FK, retaining all old rows/IDs/versions. New UNIQUE(id,trip_id) assignment identity supports physical revisions without inventing a new assignment. Forward-update the closed Trip/completion/current-holder guards, M2 current-inventory/sort/manifest predicates and Network open-custody predicate together; historical receipt/read authorization remains distinct from present holder. Frozen V1–V61 source bytes and old function identity/owner/ACL remain intact.
+- Existing canonical NOLOGIN owner already owns custody/Trip/receipt (actual catalog verified); no new column-UPDATE grant/role/membership or Runtime SELECT/DML on the five new private tables. Reuse station_command_receipt/audit with purpose-specific closed scan/confirmation operations; preserve every old branch/audit/replay condition.
+- Exactly five new closed Runtime EXECUTEs, existing canonical NOLOGIN owner, SECURITY DEFINER/search_path=pg_catalog, zero PUBLIC EXECUTE:
+  1. dispatch.linehaul_handover_ops_read(UUID,UUID,BIGINT,TEXT,UUID,TEXT,JSONB)
+  2. dispatch.linehaul_handover_ops_command(UUID,UUID,BIGINT,TEXT,UUID,UUID,UUID,TEXT,JSONB)
+  3. dispatch.courier_linehaul_handover_read(UUID,UUID,BIGINT,TEXT,TEXT,JSONB)
+  4. dispatch.courier_linehaul_handover_command(UUID,UUID,BIGINT,TEXT,UUID,UUID,TEXT,JSONB)
+  5. dispatch.linehaul_occurrences_read(TEXT,TEXT,UUID,BIGINT,INTEGER)
+  Human command operations are only SCAN/CONFIRM, reads LIST/DETAIL/own original-key recovery. The fifth is an explicitly internal existing-DB-principal metadata reader, no HTTP/user-identity impersonation: only committed occurrence ID/position/Shipment/exact Parcel subset/type/time/site-code/causal reference, bounded page<=50, installed-environment check. No actor/proof/contact/address/price/PDF or generic query.
+- One new private Identity Boolean bridge identity.linehaul_source_environment_bound(TEXT), available only to the existing Dispatch NOLOGIN owner, not Runtime/PUBLIC. It binds the internal metadata reader to the actual existing approved local installation/environment; no new trust key/issuer/human or machine account.
+
+**Concrete wire/activation boundaries:** reuse current native OPS/COURIER ingress/physical transaction and Ops shell. Add GET handover-workspace list/detail, POST handover scans/confirmations and own original-key recovery under the exact native Trip/site. Bodies contain scan/proof references, not actor/holder/time/state authority; original UUID key/If-Match/closed JSON/recovery preserved. Physical DTO has an explicit separate handover contract; .a v1 never falsely reports ASSIGNED after physical completion. Backend/Operations producer belongs Hoang; genuine Mobile scan/checklist/confirmation belongs Triet. Source metadata never becomes notification/public/recipient authority by itself; Nam rechecks current owner/initial Owner/Shipment read and dedups before acknowledgment/retry/publish/read.
+
+**Forward ordering/dependencies:** no version is reserved here. Only an actually free forward slot after canonical Nam V62/V63 may be used, sequentially, no repair/out-of-order. Proposal includes mirroring the already accepted V62 reference and V63 metadata dependency onto this named5743 before the later .b migration: V63 only notification.shipment_notice Runtime SELECT/INSERT and column UPDATE(state,attempts,next_attempt_at,failure_class,published_at,read_at), as accepted in Nam's existing contract; no additional Notice/Finance/DB authority. Public/Inbox/worker flags remain off until genuine source/recipient composition. No use of Nam19443 credentials/target.
+
+**Same approved actor cohort for .b acceptance:** reuse original Ops + the same two synthetic Couriers, no new account. Max45-minute windows: Ops original five .a actions + TRANSFER_HANDOVER (6); each Courier's four endpoint read grants + LINEHAUL_HANDOVER at origin (5each), total16temporary scopes. Revoke/logout/disable those two Couriers after each acceptance window, retain audit and genuine physical state; cleanup must never reset custody/history. Default-off b/source flags, LOCAL/TEST5743 only. Physical activation additionally requires the real Mobile confirmation source and effective historical-label/receipt bindings; no constructed callback or fixture is runtime acceptance.
+
+Verification: fresh/forward migrations and unchanged old grants/checksums/fields; no raw Runtime private DML; genuine wrong-purpose/site/Driver/seal/missing-extra-duplicate/stale/reassigned/revoked/expired/audit-failure rollback; exact-set/one-holder/concurrent finalization/original-key response-loss recovery; no movement on one-side acknowledgment; stable retained Shipment occurrences; old price/financial/Tracking snapshots preserved; actual UI/native/PG/cleanup, required CI/normal merge/postmerge. Missing recorded-label consumer/Driver source only blocks the dependent activation/acceptance; independent implementation/tests may now proceed under this exact accepted scope. This is the existing contract/PR coordination, not a new governance/reviewer chain.
+
+### OPS-07.b native wire and implementation checkpoint
+
+The separate [handover-v1 schema](handover.schema.json) supports `ASSIGNED` and
+`HANDOVER_CONFIRMED`; planning-v1 remains unchanged. Trip lifecycle version may
+advance independently of the immutable assignment revision. Both versions bind
+the persisted source. Existing planning-v1 routes must never disguise a completed
+handover as an `ASSIGNED` current Trip.
+
+| Method/path | Closed input/result |
+|---|---|
+| GET `/api/v1/ops/sites/{siteId}/handovers` | `after?,limit?` (1–50), `OpsTripPage` with current `canHandover` |
+| GET `/api/v1/ops/sites/{siteId}/transfers/{tripId}/handover` | `Workspace`, current Trip ETag |
+| POST `/api/v1/ops/sites/{siteId}/transfers/{tripId}/handover/scans` | `ScanRequest`, immutable own-operation `Result` |
+| POST `/api/v1/ops/sites/{siteId}/transfers/{tripId}/handover/confirmations` | empty `OpsConfirmRequest`; final two-sided transaction only |
+| GET `/api/v1/ops/sites/{siteId}/handover-commands/{originalKey}` | original actor/site/key `Result`, current original action required |
+| GET `/api/v1/courier/handovers` | `after?,limit?`, current native actor's `CourierTripPage` |
+| GET `/api/v1/courier/trips/{tripId}/handover` | `Workspace`, current assignment and both exact endpoint read grants |
+| POST `/api/v1/courier/trips/{tripId}/handover/scans` | `ScanRequest`, original native actor/key `Result` |
+| POST `/api/v1/courier/trips/{tripId}/handover/confirmations` | `CourierConfirmRequest`, never a custody transition by itself |
+| GET `/api/v1/courier/linehaul-commands/{originalKey}` | own original-key `Result`; no caller-selected actor/Driver/site |
+
+These paths define the implementation contract; they are **not implemented or
+activated endpoints at this checkpoint**. Existing `.a` routes continue unchanged.
+POST uses original nonzero canonical UUID `Idempotency-Key` and current Trip
+`If-Match: "iN"`; recheck source/assignment/set and native authority. Scan body is
+exactly `{kind:"SEAL",value:<seal UUID>}` or
+`{kind:"PARCEL",value:<canonical AP-P barcode>}`. Match only the issued exact
+expected set through owning Orders labels; no arbitrary lookup/synthesized label.
+Driver confirmation requires literal `vehicleChecked:true,loadChecked:true`, an
+authenticated manual checklist. OPS confirmation is `{}` after its own scans.
+Client actor, holder, timestamp, route, state or substitute expected set are denied.
+
+`Workspace.scans` belongs only to the caller/current assignment; `driverConfirmed`
+is a server fact and `canHandover` a current UI capability, never submit authority.
+Scans/Driver confirmation retain their original result/version without inventing
+a Driver assignment. Reassignment invalidates earlier scans/confirmation. Only
+final OPS confirmation advances to `HANDOVER_CONFIRMED` and changes holder in the
+same transaction. Same-key original-input replay retains the receipt; changed
+binding conflicts; response loss recovers the original key. Error vocabulary/status
+remains the existing planning contract.
+
+`LinehaulHandover` is public owning-contract preparation. Its issued view separates
+current-held proof from recorded-own-receipt proof; arbitrary callbacks are never
+issuers. `LinehaulOccurrences`/JDBC use only the approved closed
+`dispatch.linehaul_occurrences_read(TEXT,TEXT,UUID,BIGINT,INTEGER)` on the existing physical
+READ_COMMITTED connection. Minimal persisted ID/position/Shipment/Parcel/causality
+metadata supplies no HTTP/recipient authority, acknowledgment or worker.
+`ARGOPOST_LINEHAUL_HANDOVER_ENABLED`/`ARGOPOST_LINEHAUL_SOURCE_ENABLED` default false,
+inheriting existing native planning/environment/SANDBOX gates. Missing schema/source
+is unavailable, never an empty successful feed.
+
+Checkpoint: eight new adapter/config unit cases, two unchanged planning config
+cases and24architecture cases PASS; three focused report source/inventory/negative
+guards PASS; planning36/handover37 strict structural checks PASS. Fixtures are
+component evidence, not genuine handover/retained occurrences. No new migration,
+EXECUTE, IAM action, actor/grant, worker or custody fact has been applied on5743.
+Physical owner functions, forward fresh/upgrade/ACL/transaction tests, genuine
+Ops UI/Mobile/PG acceptance, required CI/merge/postmerge remain incomplete.
+
+
+OPS-07.b adapter checkpoint after compatible Nam integration: normal merge
+0bec7de preserves be5ce84/PR108 and all source/report/evidence cases.22 focused
+combined tests PASS, including V60→V61 PostgreSQL ACL/history upgrade, owning
+Orders label/routing and source adapter/configuration. The closed handover JDBC
+adapter now binds the four approved function signatures to original native IDs,
+the same writable READ_COMMITTED physical connection, current SQL rechecks at
+commit, original-key recovery and lifetime-bound held/recorded views. It validates
+scan/checklist/version/key inputs before owner calls and never lets OPS submit
+Driver proof. Completed workspaces cannot offer another handover. No new human
+HTTP/workflow or source worker is wired, and absent owner functions fail closed.
+40 focused handover/source/config/planning/architecture tests and3report guards
+PASS; planning36/handover37 strict schema checks PASS. Combined required inventory
+is H2984+17 and PG1635+5, with no cases/skips removed; full new-head CI is separate.
+No forward migration or physical SQL command is yet applied/published, no actual
+two-sided Mobile/Operations/custody acceptance claimed. The next implementation
+is the accepted V64 current-holder/command/completion delta; draft assembly is
+kept outside Flyway until complete and tested. Nam's owning recorded-label port
+and Triet's genuine Mobile confirmation remain dependent activation requirements.
+
+
+### OPS-07.b V64 / native API implementation checkpoint
+
+Owner explicitly accepted **M3-OPS07B-SOURCE-QUERY-20261204** on04/12/2026:
+[exact amendment](https://github.com/phamquoainam/logistics-capstone-project/pull/111#issuecomment-7400254237).
+It replaces only the fifth unpublished prototype; exactly five Runtime EXECUTEs
+remain. `LinehaulOccurrences.read(after,limit)` stays compatible;
+`forShipment(shipmentId,after,limit)` uses the private Shipment/position index and
+`find(eventId)` uses the persisted occurrence primary key. The closed SQL arguments
+are environment, mode `FEED|SHIPMENT|EVENT`, selector UUID, after and limit.
+FEED requires null selector; SHIPMENT requires a nonzero exact Shipment UUID;
+EVENT requires a nonzero event UUID, after0/limit1. Pages remain bounded<=50.
+All modes return the same metadata allowlist, exclude the caller's uncommitted
+rows, and use one statement snapshot for page/lookahead. No recipient authority,
+worker, public projection, HTTP metadata endpoint or extra data is granted.
+
+The new forward **V64__linehaul_two_sided_handover.sql** implements the accepted
+five private relations/current holder projection, two finite action codes, native
+scan/confirmation commands, atomic final origin transaction, immutable own receipt
+and retained per-Shipment occurrence. Old migration source/checksums, function
+identities/owners/ACL and role membership are preserved. Assignment revision is
+independent of Trip lifecycle version; M2 inventory/sort/manifest and Network open
+work use the actual current holder. The original acceptance anchor is immutable.
+V62/V63 are integrated from Nam before V64; V64 is still unapplied on5743.
+
+`LinehaulHandoverWorkflow` and `LinehaulHandoverHttp` implement the ten exact wire
+routes above using existing native OPS/browser and COURIER ingress. Closed bodies,
+original UUID key/If-Match, literal Driver checklist, current source/exact-set/
+assignment/action/session checks, safe errors and owning Orders labels are retained.
+The feature/source flags remain default off. Source implementation does **not**
+mean these paths are live on the original5743 target, whose actual source remains
+normal-developd80/OPS-07.a with all temporary scopes cleaned up.
+
+Evidence:58 focused HTTP/native ingress/source/configuration/architecture cases
+PASS;3 exact report guards PASS; frontend typecheck/lint and5Workforce units PASS.
+Fresh/forward V63-to-V64 preservation/five-execute checks and genuine upstream
+Booking/Intake/Seal-native-component continuation PASS, including two-sided custody,
+original-key replay, own recorded labels and global/Shipment/event lookup equality.
+The native verifier/manual inputs in that continuation are component fixtures,
+not genuine Mobile or original5743 runtime acceptance. Race/late-audit rollback,
+independent physical commit ordering, full Ops UI/Mobile, required exact-head CI,
+normal merge/postmerge and same-target M3/M4 remain separately required.
+
+Remaining completed-origin detail label binding for another authorized OPS actor
+is coordinated with Nam; own receipt proof never grants another actor's receipt
+or substitutes for current-held authority. OPS-08 has no live arrival/receiving
+producer yet; HANDOVER_CONFIRMED is never IN_TRANSIT, arrival or Receiving.
+
+
+Final backend checkpoint:60/60 source-unchanged focused cases PASS in private
+`transfer-focused-54e9af36228b4957bd56fdac6c25c1f0`, including exact catalog index
+keys/five-argument function, fresh/forward preservation and actual native owning
+workflow continuation. Same-key finalization races return one physical effect;
+late audit failure rolls back holder/movement/occurrence/Trip revision/receipt.
+The compatible `.a` issued `RecordedView` now binds its own original receipt on the
+live physical transaction and reads only Nam's recordedLabels; genuine post-handover
+`.a` recovery equals its pre-handover result. This repairs an affected historical
+receipt gap without pretending original custody is current. It adds no DB authority.
+Independent two-movement commit ordering and real Mobile/runtime remain unproven.
+
+
+Ops handover UI source checkpoint —04/12/2026: `/ops/handovers` reuses the existing
+Operations shell/site selector. It displays assigned/completed Trip metadata,
+current own seal/Parcel scans, separate Driver confirmation, final OPS action and
+own immutable receipt. Closed native client validates physical vs assignment
+versions without weakening planning-v1. Unknown outcomes retain the exact original
+key/body/If-Match; no automatic mutation retry. Original receipts are displayed as
+history and current workspace/list are refreshed separately. A failed current read
+cannot turn known commit into unknown outcome or claim historical Station custody.
+401/403 clear cargo/receipt; unavailable source is not successful empty data.
+Typecheck/lint and both bundles PASS;15 focused frontend units PASS (5handover,
+5planning,5Workforce);8 intercepted browser UI cases PASS (4handover+4planning),
+covering independent Driver fact, lost-response recovery/current-read unavailable,
+revocation cleanup and390px layout. These are explicit presentation fixtures,
+not Mobile or original5743 runtime evidence. Earlier failed locator results are
+preserved privately; the select locator now uses its actual accessible combobox
+role/name, with no timeout/retry/assertion weakening. Backend60-case evidence at
+71fa3e7 remains compatible; required new-head CI and genuine scoped DoD remain open.
+
+
+<a id="ops08-localtest5743-proposal"></a>
+### OPS-08 — PROPOSED LOCAL/TEST5743 transport and receiving
+
+**M3-OPS08-LOCAL-20261204: PROPOSED, not approved, implemented or activated.**
+This is the next concrete producer delta requested by Triet, following published
+B source71fa3e7 and its UI increment. It is not another approval of OPS-07.a/b or
+the SOURCE-QUERY amendment. Goal section8/AGENTS8.1 requires an Owner decision
+because the following actions, resource scopes, private DDL and four EXECUTEs
+exceed those approvals. Continue already authorized B work independently.
+
+**Existing assessment.** Actual5743 remains genuine d80/.a, V61latest/58scripts,
+original Trip/Seal/exact two-Parcel cohort and unchanged volumes; B is off and
+not yet applied there. V64 now supplies genuine outbound/current-holder/receipt
+engines in source, not arrival or receiving. Canonical013/OPS-08 requires genuine
+Driver arrival, exact destination, partial valid receiving, discrepancies and
+one holder per Parcel. No existing production Arrival/Receiving public port or
+owner function was found in Dispatch. Reuse native purposes, current session
+bridges, Network/IAM, immutable Trip/assignment/manifest history, command receipt/
+audit, existing custody projection/movement/items and retained source. Do not
+bootstrap another lifecycle, invent a Hub holder or reinterpret S1 acceptance.
+
+**Physical policy proposed.** A currently assigned native Courier explicitly
+records DEPART then ARRIVE on the actual Trip; both actions attest a real physical
+step through Mobile, with server-derived actor/session/assignment/time, not GPS,
+sensor, signature-provider or automatic proof. DEPART needs completed outbound
+handover and every remaining Parcel held by that Driver. ARRIVE additionally
+needs the genuine departure, current exact destination and unchanged assignment.
+Neither action moves custody. Trip lifecycle advances independently of assignment.
+
+At the destination, admitted OPS scans the expected seal and actual Parcel codes,
+reconciles expected vs actual, and confirms only a nonempty valid scanned subset
+still held by that assigned Driver. Wrong destination/seal/current authority,
+stale versions or conflicting holder deny physical receiving. Missing expected
+Parcels stay with the Driver; extras are recorded as provided scan identifiers
+without resolving another customer's Shipment or taking their custody. Wrong seal,
+missing/extra/wrong/damaged inputs create typed OPEN discrepancies/relevant holds;
+no silent close, fake acceptance, automatic case resolution or Delivered fact.
+Only a genuine receiving confirmation changes the accepted subset to the actual
+registered destination Site and appends immutable receipt/items/audit/source.
+Multiple partial receipts may receive remaining valid Parcels later, never the
+same Parcel twice. Existing OPEN cases remain OPEN until an independently
+accepted applicable case workflow resolves them. They are not deleted to pass
+eligibility. Happy flow is case-free; negative cohorts remain valid evidence.
+
+For a required Hub-to-destination-Station leg, repeat the real inventory/sort/new
+manifest/seal/plan/Driver handover/transport/receiving workflow. Do not reuse the
+old sealed manifest as a new leg or fabricate a direct route. Preserve original
+Booking/service/dataset/destination/price/UNPAID facts. Leg eligibility must use
+current genuine Network links and Nam's owning compatible coverage/service port;
+no private Merchant SQL, second pricing engine or new quote/fee/credit/COD facts.
+A missing leg/coverage producer blocks that dependent leg, not independent work.
+
+**Exact action/resource delta proposed.** Keep existing OPS and COURIER purposes.
+Add only `LINEHAUL_TRANSPORT` for COURIER at both exact Trip endpoints (plus current
+assignment and existing endpoint SITE_READ/LINEHAUL_TRIP_READ), and OPS
+`RECEIVING_READ`/`RECEIVING_CONFIRM` at the exact destination. Receiving writes are
+closed SCAN/RECONCILE/CONFIRM, not arbitrary holder/case edits. Add one explicit
+Network capability `LINEHAUL_RECEIVING` for registered Hub/Station receiving;
+existing ADMIN_NETWORK_WRITE controls its real effective-dated configuration.
+It grants no subject authority by itself.
+
+Allow the existing finite STATION_INVENTORY_READ, STATION_SORT_WRITE,
+STATION_MANIFEST_READ/WRITE/SEAL and TRANSFER_READ/PREPARE/HANDOVER at a Hub **only**
+with that capability and the corresponding explicit site grant/current genuine
+received holdings. This explicitly amends the former Station-only resource scope;
+do not silently union permissions or permit initial Customer STATION_INTAKE at a
+Hub. Current inventory/sort/manifest/source checks use current registered Site and
+custody causality, retaining immutable initial acceptance fields separately.
+The same functions/engines support the next genuine leg; no parallel Hub engine.
+
+**Exact DDL/DB authority proposal.** One actually free forward migration after
+V64, rechecked against develop/all open PRs immediately before publication/apply;
+no reserved number, repair, out-of-order or V1–V64 rewrite. Exactly five new private
+Dispatch relations:
+
+| Relation | Required persisted binding |
+|---|---|
+| `linehaul_transport_event` | UUID, Trip/lifecycle version, assignment identity/revision, DEPART/ARRIVE, exact destination/route/seal/current set, native Driver/session/security/request, original key/time, causal handover and departure refs |
+| `linehaul_receiving_scan` | UUID, Trip/arrival/assignment revision, exact destination, native OPS/session/security/request, closed seal/Parcel input and classification, original key/time; no foreign Orders resolution |
+| `linehaul_receiving_receipt` | UUID, Trip/lifecycle/arrival/assignment, exact destination/seal/expected remaining and accepted set, current native OPS/session/security/request, original key/time and immutable discrepancy result |
+| `linehaul_receiving_item` | receipt/Parcel/Shipment, actual scan and previous/current custody versions, exact causal movement; unique receipt/Parcel and Parcel/custody version |
+| `linehaul_receiving_discrepancy` | UUID, Trip/destination/receipt or reconcile command, closed category, exact authorized expected Parcel or caller-provided extra locator, actor/time/reason, OPEN state and affected hold binding; no arbitrary resolution API |
+
+Evolve existing `custody_movement` with `movement_kind` and optional
+`receiving_receipt_id`; retain all original columns/rows and original outbound
+confirmation anchors. Replace Trip/confirmation uniqueness with explicit
+OUTBOUND_HANDOVER-only uniqueness plus unique receiving receipt: one outbound
+movement per Trip, several genuine partial receiving movements. Receiving rows
+keep origin handover confirmations as causal anchors, **not receiver proof**;
+their own receipt proves destination actor/time/scans/arrival/accepted items.
+Reuse `custody_movement_item` and the same five current-holder projection columns,
+forward its FK/check/deferred guards for Courier-to-Site and next-leg Site-to-
+Courier transitions; every update has an actual native movement/receipt.
+Forward Trip lifecycle/revision/assignment/completion guards for
+ASSIGNED -> HANDOVER_CONFIRMED -> IN_TRANSIT -> ARRIVED -> RECEIVING/RECEIVED,
+retaining immutable assignment identity/seal/manifest and historical receipts.
+Retire/rebind only current Parcel allocation projections after actual receiving;
+keep all sealed manifest items/revisions/allocations and Trip history as evidence.
+No old physical row is fabricated, reset or edited into another event.
+
+Reuse `linehaul_shipment_occurrence` for genuine per-Shipment exact accepted
+subsets. Add private typed transport/receiving causal references and extend
+closed event categories only for committed DEPARTED, ARRIVED and
+RECEIVING_CONFIRMED facts. Keep global commit-ordered positions under the existing
+Network writer lock through commit; retain stable event UUIDs. Keep existing v1
+FEED/SHIPMENT/EVENT signatures/DTOs HANDOVER-only and compatible. Extend that same
+five-argument metadata function with exactly three closed versioned modes
+FEED_LIFECYCLE/SHIPMENT_LIFECYCLE/EVENT_LIFECYCLE, same selectors/max50/environment,
+for typed v2 records adding only `causeKind` and `causeId` to the existing metadata
+allowlist. No sixth B EXECUTE or new recipient/public/HTTP authority. Nam must
+compose the v2 source/current recipient and use a separate compatible checkpoint,
+not reinterpret a v1 cursor or publish unverified transport/receiving claims.
+Source/lifecycle consumer flags stay off until genuine compatible composition.
+
+Exactly **four new Runtime EXECUTEs**, canonical existing Dispatch NOLOGIN owner,
+SECURITY DEFINER/search_path=pg_catalog, zero PUBLIC and no new Runtime private
+SELECT/DML, roles/membership/login/key/purpose or Identity bridge:
+
+1. `dispatch.linehaul_transport_read(UUID,UUID,BIGINT,TEXT,TEXT,JSONB)`
+2. `dispatch.linehaul_transport_command(UUID,UUID,BIGINT,TEXT,UUID,UUID,TEXT,JSONB)`
+3. `dispatch.linehaul_receiving_read(UUID,UUID,BIGINT,TEXT,UUID,TEXT,JSONB)`
+4. `dispatch.linehaul_receiving_command(UUID,UUID,BIGINT,TEXT,UUID,UUID,UUID,TEXT,JSONB)`
+
+Inputs are only current native identifiers supplied by admission, environment,
+exact site for OPS, original key/request and closed operation/payload. Read modes
+are LIST/DETAIL/own COMMAND/REPLAY; transport commands DEPART/ARRIVE and receiving
+commands SCAN/RECONCILE/CONFIRM. Reuse receipt/audit with closed new operation codes.
+Recheck both source/actor/current grants/assignment/Network/actual custody at commit
+under existing Identity -> Network -> Trip/receipt/sorted custody locks. Missing
+required audit/proof/source or expired/revoked authority rolls everything back.
+
+**Wire/producer contract proposed.** Original canonical nonzero UUID key and
+Trip `If-Match: "iN"`; closed JSON, no actor/state/holder/time/route/set authority.
+Courier GET `/api/v1/courier/trips/{tripId}/transport`, POST its `/departures` and
+`/arrivals` with `{}`, GET own `/api/v1/courier/transport-commands/{originalKey}`.
+OPS GET `/api/v1/ops/sites/{siteId}/incoming-trips`, GET
+`/api/v1/ops/sites/{siteId}/transfers/{tripId}/receiving`, POST its `/scans`,
+`/reconciliations` and `/confirmations`, GET own
+`/api/v1/ops/sites/{siteId}/receiving-commands/{originalKey}`. Confirm binds actual
+scan IDs/remaining version; reconciliation returns exact expected/actual/missing/
+extra and typed OPEN cases. Service decides the accepted subset from owning facts.
+Receipt/replay/version/error semantics retain the current finite vocabulary.
+
+Handover/transport/receiving views must expose current lifecycle honestly, while
+original-key results keep their historical state; evolve/version the public views
+rather than disguise ARRIVED as ASSIGNED/HANDOVER_CONFIRMED. Minimal booked labels
+need Nam's owning expected-Trip-membership reader, bound to Dispatch's live issued
+same-physical-transaction view/current origin TRANSFER_READ, assigned Driver or
+new destination RECEIVING_READ and exact sealed set. This is distinct from present
+held proof and own original-receipt proof; no no-op callback or fake holder. The
+concrete compatible Orders/coverage ports are producer dependencies, not a new
+administrative ACK chain. Backend/OPS belongs Hoang; real Mobile actions belong
+Triet; customer/public interpretation and recipient eligibility belong Nam.
+
+**Named target/finite cohort proposal.** LOCAL/TEST5743 only. Preserve original
+volumes/cohorts/business history; flags default off; no19443/Production activation.
+Reuse the same original OPS and same two synthetic Couriers, zero new accounts.
+For a genuine two-leg path, at most three exact registered sites derived from
+that same Booking destination/approved Network path: origin Station, transit Hub,
+final destination Station. No arbitrary site/global/region scope. Max45-minute
+windows and at most **43 temporary scopes**, exact upper-bound inventory:
+
+- OPS original six B scopes at origin; at Hub SITE_READ, RECEIVING_READ/CONFIRM,
+  STATION_INVENTORY_READ, STATION_SORT_WRITE, STATION_MANIFEST_READ/WRITE/SEAL,
+  TRANSFER_READ/PREPARE/HANDOVER (11); final Station SITE_READ,
+  RECEIVING_READ/CONFIRM, STATION_INVENTORY_READ (4):21total.
+- Each of the same two Couriers: SITE_READ and LINEHAUL_TRIP_READ at three sites
+  (6), LINEHAUL_HANDOVER at the two actual origins (2), LINEHAUL_TRANSPORT at the
+  three exact sites (3):11each,22total. Grant only the subset actually required
+  by the current test window;43 is a cap, not an automatic grant.
+
+Provision/renew through existing accepted SYSTEM IAM/Network/native activation;
+logout/revoke finite scopes/disable those two Couriers after each window. Keep
+real custody/history/OPEN discrepancies on cleanup. Never reset physical state or
+invent arrival/receiving to obtain a PASS. No new business/finance/Production
+privilege. Actual Mobile/source/labels/TLS and current compatible integration target
+remain prerequisites for their respective acceptance, not for independent source.
+
+Verification: old rows/checksums/function owner/ACL/roles/volumes preserved;
+exact four added EXECUTEs/no private Runtime DML; fresh/forward migration; genuine
+Mobile departure/arrival and destination UI/API/PG exact sets; wrong actor/site/
+Driver/seal/extra/missing/stale/revoked/expired and audit failure; partial receive,
+no duplicate holder or auto-close; original-key response loss/races/rollback;
+retained commit ordering/restart and Nam Tracking composition; genuine second
+leg and final Station custody/eligibility; CI/normal merge/postmerge/full M3/M4.
+This proposal does not mark OPS-08, OPS-07.b, DEV-01.b or either milestone DONE.

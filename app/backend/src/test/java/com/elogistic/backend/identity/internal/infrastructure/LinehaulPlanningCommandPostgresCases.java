@@ -26,7 +26,7 @@ final class LinehaulPlanningCommandPostgresCases {
     private static <T>T run(JdbcOperationalStaffAdmission admission,Function<OperationalStaffAdmission.Context,T> work){
         return admission.execute("scoped-issued-ops",UUID.randomUUID(),work);
     }
-    private static WorkforceSiteAssignments.Grant grant(DataSource source,UUID request,UUID account,UUID site,String permission,Instant until,
+    static WorkforceSiteAssignments.Grant grant(DataSource source,UUID request,UUID account,UUID site,String permission,Instant until,
         JdbcStaffAdministration administration,JdbcWorkforceCommands workforce,JdbcWorkforceSiteAssignments assignments){
         Instant from=Instant.now().truncatedTo(ChronoUnit.MICROS);var queries=new JdbcWorkforceQueries(source,administration);
         return administration.execute(request,account,c->{long version=queries.detail(c,account).version();

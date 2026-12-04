@@ -67,6 +67,33 @@ public final class JdbcLinehaulPlanning implements LinehaulPlanning {
     public EligiblePage eligible(OpsAccess a,UUID site,UUID after,int limit){page(after,limit);return readStable(a,site,"ELIGIBLE",new Query(after,limit),EligiblePage.class);}
     public Drivers drivers(OpsAccess a,UUID site,UUID manifest,UUID after,int limit){page(after,limit);if(!id(manifest))throw fail(VALIDATION_FAILED);return readStable(a,site,"DRIVERS",new DriverInput(after,limit,manifest),Drivers.class);}
     public Result recover(OpsAccess a,UUID site,UUID key){if(!id(key))throw fail(VALIDATION_FAILED);return readStable(a,site,"COMMAND",new KeyInput(key),Result.class);}
+    private <T>T recorded(OpsAccess access,UUID site,UUID key,Result result,Function<RecordedView,T> work){
+        if(work==null||result==null||result.trip()==null||result.receipt()==null||!key.equals(result.receipt().operationId()))throw fail(TRANSFER_UNAVAILABLE);
+        Object resource=ops(access,site);var input=new KeyInput(key);String raw=read(access,site,"COMMAND",input);var persisted=parse(raw,Result.class);
+        if(persisted==null||persisted.receipt()==null||!result.trip().equals(persisted.trip()))throw fail(TRANSFER_UNAVAILABLE);
+        var receipt=result.receipt();var same=new Receipt(receipt.operationId(),receipt.targetId(),receipt.operation(),receipt.committedVersion(),receipt.outcome(),persisted.receipt().replayed());
+        if(!same.equals(persisted.receipt())||!result.trip().id().equals(receipt.targetId())||receipt.committedVersion()!=result.trip().version()
+            ||!Set.of("TRIP_CREATE","TRIP_REASSIGN").contains(receipt.operation()))throw fail(TRANSFER_UNAVAILABLE);
+        // Register the existing owner-bound beforeCommit check while the admission is live.
+        readStable(access,site,"COMMAND",input,Result.class);
+        boolean[] live={true};Thread thread=Thread.currentThread();
+        var view=new RecordedView(){
+            public Result result(){requireCurrent(resource);return result;}
+            public void requireCurrent(Object supplied){
+                if(!live[0]||Thread.currentThread()!=thread||supplied!=resource||TransactionSynchronizationManager.getResource(source)!=resource)throw fail(AUTHORITY_REQUIRED);
+                access.requireCurrent(resource);if(!raw.equals(read(access,site,"COMMAND",input)))throw fail(AUTHORITY_REQUIRED);
+            }
+            public void requireRecorded(UUID parcel,UUID shipment){
+                requireCurrent(resource);if(!id(parcel)||!id(shipment)||result.trip().items().stream().noneMatch(i->i.parcelId().equals(parcel)&&i.shipmentId().equals(shipment)))throw fail(RESOURCE_NOT_FOUND);
+            }
+        };
+        try{T value=work.apply(view);view.requireCurrent(resource);return value;}finally{live[0]=false;}
+    }
+    @Override public <T>T recover(OpsAccess access,UUID site,UUID key,Function<RecordedView,T> work){return recorded(access,site,key,recover(access,site,key),work);}
+    @Override public <T>T command(OpsAccess access,UUID site,UUID key,String operation,Command input,
+        Function<StationNetworkRoutes.Route,StationSorting.CoverageWindow> coverage,Function<RecordedView,T> work){
+        return recorded(access,site,key,command(access,site,key,operation,input,coverage),work);
+    }
     private static void command(String operation,Command c){if(c==null||!Set.of("CREATE","REASSIGN").contains(Objects.toString(operation,""))||!id(c.driverId())||c.expectedVersion()<0||c.expectedVersion()>=9007199254740991L
         ||(operation.equals("CREATE")?(c.tripId()!=null||c.expectedVersion()!=0||!id(c.manifestId())||!id(c.sealId())||c.manifestVersion()<1||c.manifestVersion()>9007199254740991L):(!id(c.tripId())||c.expectedVersion()<1||c.manifestId()!=null||c.sealId()!=null||c.manifestVersion()!=0)))throw fail(VALIDATION_FAILED);}
     public Result command(OpsAccess a,UUID site,UUID key,String operation,Command c,Function<StationNetworkRoutes.Route,StationSorting.CoverageWindow> coverage){
