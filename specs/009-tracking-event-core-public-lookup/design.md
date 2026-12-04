@@ -445,6 +445,25 @@ silently broadened to another purpose. No arbitrary resolve, foreign receipt,
 PII/PDF, DB privilege/migration, issuer or runtime caller is added. Genuine
 receiving and live issued proof remain required before consumer activation.
 
+### OPS-08 whole booked-service eligibility
+
+The concrete Hub-to-final-Station binding uses three independent facts: immutable
+Orders booking, current Merchant whole-service publication, and current physical
+Dispatch/Network leg. `OperationsCoverageReads.resolveBookedService` accepts the
+original dataset/service/origin/final-area tuple from the owning Orders reader
+under the current issued OPS physical transaction. Its minimal `PublishedService`
+returns that tuple and the actual publication identity/version/half-open window,
+without physical Site or link identities. It reuses the existing bounded queries,
+database-time checks and before/after physical authority verification; legacy
+providers fail closed. There is no new DB/IAM/HTTP authority or activation.
+
+The same-area physical final leg retains its original whole customer route.
+Existing initial drop-off and Public/Admin policies retain their meanings.
+Dispatch/Network own the remaining native registry/Sorting/Manifest next-leg
+predicates and commit-time proof; no current Hub or next Station is fabricated by
+this read port. Component checks do not establish genuine multi-hop acceptance.
+See the existing linehaul contract's current-leg binding for the source boundary.
+
 ## DES-AB-TRACKING-PRIVACY
 
 Trace REQ-AB-TRACKING-PRIVACY. Public limited lookup; private detail/timeline; BE/application: Shipment status != tracking event != delivery attempt != custody event != financial event; current owners get permitted detail, public code alone redacts identities/full contact/address/COD. Data DML giữ domain owner theo từng BC và cross-module contract, không duplicate master/projection authority. Contract result/errors/paging/version/key/permission reviewed before implement; wire/DB names not invented. Tests assert Direct code/UUID enumeration, token misuse, delayed/reordered duplicate events and revoked scope tests; trace sources; no event retroactively fakes POD; current guard và failure/replay/recovery, no mock-only success.

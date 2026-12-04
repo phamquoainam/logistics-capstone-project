@@ -4786,3 +4786,17 @@ PASS. All old checksum/data/ACL/role/history/rerun assertions preserved, no
 production/SQL/skip/catalog/authority change. Required new-head CI remains
 mandatory;7fPortable47338050339 SUCCESS belongs exact7f, not the correction HEAD.
 No named-target migration/grant/flag/data action or full DoD claim.
+
+
+04/12 Nam current-leg source continuation: normal9fc native history and published
+OPS08b5 producer are retained, with all required JUnit/guard methods from both
+parents and unchanged old migration/V65 bytes. Existing OperationsCoverageReads
+adds a minimal original booked-service publication projection: genuine whole
+coverage identity/version/half-open window under the same current OPS physical
+transaction; no physical Site/link identity, new query privilege or target action.
+Existing12Coverage cases now also verify the new projection, stale dataset/window,
+legacy fail-closed and final authority recheck; with11architecture cases23PASS.
+Two existing native PG cases include fresh/upgrade V65 plus actual same-view
+booked-service assertions, still running at this source checkpoint. Old exact
+PR11305ae32 PG1663+5 and PR1157851 PG1688+5 qualify only those historical heads,
+not this integrated revision. Full M3/M4/native acceptance remains incomplete.
