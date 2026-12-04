@@ -218,7 +218,11 @@ export interface CourierNativeApiClient {
 }
 
 function normalizeBaseUrl(baseUrl: string): string {
-  return baseUrl.replace(/\/+$/, '');
+  const normalized = baseUrl.replace(/\/+$/, '');
+  if (new URL(normalized).protocol !== 'https:') {
+    throw new Error('COURIER_HTTPS_REQUIRED');
+  }
+  return normalized;
 }
 
 async function parseRejectedError(response: Response): Promise<CourierApiError> {
@@ -336,7 +340,7 @@ export function createCourierNativeApiClient(config: {
       body: JSON.stringify(body),
     });
 
-    if (response.status !== 200) {
+    if (response.status !== 200 && response.status !== 201) {
       throw await parseRejectedError(response);
     }
 
