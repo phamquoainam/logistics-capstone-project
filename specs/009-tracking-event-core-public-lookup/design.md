@@ -243,8 +243,8 @@ event, obligation, receipt and table grant. Existing runtime table-level SELECT/
 INSERT covers the new column: no UPDATE, new role/membership/ACL or function grant.
 Return it only through current Personal owner/Business scoped read admission;
 do not replace the existing internal Shipment/label codes or change scan behavior.
-Keep it out of logs, URLs to third parties and analytics. Public GET uses the exact
-opaque reference, returns the approved minimal projection only, no-store with the
+Keep it out of logs, URLs to third parties and analytics. Public POST uses the exact
+opaque reference in its bounded JSON body (not a query/path credential), returns the approved minimal projection only, no-store with the
 existing anonymous limiter/security controls. Invalid/unknown reference has a safe
 uniform outcome; unavailable source is an error, never a synthetic empty journey.
 
@@ -258,9 +258,12 @@ out-of-order migration. Implementation, effective privilege verification and
 genuine acceptance remain separate; this policy is not runtime PASS.
 Fresh/upgrade migration and privilege/immutable-data tests, enumeration/privacy
 negative tests, genuine browser/API/PG read-back, CI and postmerge verification
-remain required. Notification storage is a separate unresolved technical gap:
-existing notification tables bind Merchant applications/tasks and must not be
-repurposed for Shipment notices or silently granted new runtime privileges.
+remain required. Notification storage now has its own exact Owner-approved
+exception `OWNER-CUS05F-NOTICE-LOCAL-20261204`, recorded in
+[Spec028](../028-notifications-analytics-sla/design.md#shipment-in-app-persistence).
+It does not repurpose the source-bound Merchant application/task tables or
+authorize any wider source/Identity/DB bridge. Source/current-recipient admission,
+durable replay, inbox runtime and integrated acceptance remain separate gaps.
 
 ### M3 Orders minimal labels — bounded assigned-Driver compatibility
 
@@ -303,6 +306,59 @@ S1 label/barcode bytes and existing `get`/`resolve` semantics remain unchanged.
 The source tests deliberately remove S1 events only in an isolated H2 fixture to
 prove labels/state separation; this is not genuine handover/custody acceptance.
 
+
+#### Recorded receipt labels — 04/12/2026
+
+[Hoàng's exact own-receipt request](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7388455742)
+is distinct from current custody: after genuine handover, the origin actor may
+need its immutable original-key receipt without claiming it still holds cargo.
+Add `StationParcelReads.recordedLabels(RecordedAccess, List<Binding>)`; retain
+the current-held `Access`/get/labels/resolve contracts unchanged. Return only the
+same `Label(parcelId, shipmentId, barcode)`, <=100 distinct exact confirmed
+bindings, original input order and whole-read denial.
+
+`RecordedAccess` must bind Workflow's live issued Dispatch recorded-receipt view:
+genuine current OPS/original action+site authorization, exact original actor/key/
+immutable receipt/Seal set, and per-binding proof before/after disclosure. Orders
+requires the actual joined READ_COMMITTED transaction, same physical resource,
+complete confirmed identity source and current proof before/after the read. No
+private Dispatch SQL, S1 state, current custody, PDF/contact/Org/price, arbitrary
+enumeration or another actor's receipt is returned or authorized. RecordedAccess
+cannot be used as current-held Access. No new issuer or DB privilege.
+
+This additive contribution creates no bean, endpoint or runtime wiring. Hoàng's
+effective physical producer must supply genuine issued original-key receipt
+proof before consumption; constructed/no-op fixture callbacks are not authority.
+Three cases first reproduce the missing reader RED, then verify immutable receipt
+identity without S1 events, current/physical/isolation/exact-receipt checks,
+malformed/foreign/partial/unconfirmed denial and three-field disclosure. Existing
+thirteen parcel/routing cases remain mandatory; all sixteen parcel/routing and
+twenty-four architecture cases PASS. Required CI/legal integration and genuine
+producer/receipt runtime remain separate, not full CUS-05.d/M3 acceptance.
+
+#### Origin completed-Trip detail labels — 04/12/2026
+
+The distinct follow-up in [Hoàng's request](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7388455742)
+also needs a completed Trip's immutable labels for a currently authorized origin
+Operations reader, not another actor's own-key receipt. Add separately typed
+`OriginTransferAccess` and `originTransferLabels`, returning the same three-field
+Label projection only. The current native OPS admission plus finite SITE_READ/
+TRANSFER_READ at the exact original site and live issued committed movement/
+Trip/Seal/exact-set proof are mandatory before/after, on the same physical
+READ_COMMITTED resource. No current possession, Inventory authority, original
+actor/key receipt, new fields/issuer/permission, barcode resolver/enumeration or
+destination/Driver authority is implied. Existing Access and RecordedAccess
+cannot be reinterpreted as this purpose or vice versa.
+
+This is an unwired owner contribution within the approved physical DETAIL use;
+the producer must expose a separate genuine origin-detail binding proof. The
+currently published View.requireRecorded documents OWN operation evidence and
+must not silently be adapted for general completed detail. No native runtime
+activation or new authority is established here. Two additional component cases
+exercise the separate purpose, exact disclosure/equality, no S1/current-held/own-
+receipt substitution, actual physical/current origin proof and binding changes,
+bounded duplicate/partial denial. All existing cases remain mandatory. Full
+native issued-view integration/required CI/legal merge/postmerge remain required.
 
 ## DES-AB-TRACKING-PRIVACY
 

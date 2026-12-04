@@ -1,3 +1,4 @@
+import { ShipmentNotificationCenter } from './ShipmentNotices';
 import { BusinessWorkspace } from './BusinessWorkspace';
 import { OrganizationInvitation } from './OrganizationInvitation';
 import { teamInvitationReturnPath } from './team-invitation-proof';
@@ -265,6 +266,7 @@ export default function CustomerApp() {
     return <div className="customer-portal cp-workspace-portal"><WorkspaceShell key={`${session.subject.accountId}:${session.subject.securityVersion}`} subject={session.subject}><Routes>
       <Route path="/personal" element={<WorkspaceDashboard subject={session.subject} />} />
       {['', '/shipments', '/status', '/services', '/routes', '/fees', '/parcels'].map(path => <Route key={path} path={'/personal/overview' + path} element={<WorkspaceDashboard subject={session.subject!} />} />)}
+      <Route path="/personal/notifications" element={<ShipmentNotificationCenter subject={session.subject!} />} />
       <Route path="/personal/profile" element={<ProfilePage />} /><Route path="/personal/security" element={<WorkspaceSecurity subject={session.subject} />} />
       <Route path="/personal/support" element={<PersonalSupport />} /><Route path="/personal/settings" element={<PersonalSettings />} />
       <Route path="/operations/support" element={<SupportWorkbench subject={session.subject} />} />

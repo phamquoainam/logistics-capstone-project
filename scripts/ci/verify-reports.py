@@ -917,6 +917,11 @@ REQUIRED[BASE + 'workflow.internal.web.FinanceChargesHttpTests'] = [
     'minimalNoStoreResponseUsesOnlyValidatedOwnerQuery',
 ]
 REQUIRED[BASE + 'orders.internal.infrastructure.StationParcelReadsTests'] = [
+    'originTransferDetailLabelsDoNotClaimCurrentHoldOrOwnOperationReceipt',
+    'originTransferDetailRequiresCurrentExactOriginCommittedSetAndPhysicalProof',
+    'recordedLabelsPreserveOriginalReceiptIdentityWithoutCurrentCustodyClaim',
+    'recordedLabelsRequirePhysicalCurrentOwnReceiptProofBeforeAndAfterRead',
+    'recordedLabelsRejectMalformedPartialForeignAndUnconfirmedBindings',
     'immutableLabelsExcludeHistoricalStateAndDoNotTreatS1AsCurrentCustody',
     'labelReaderPreservesPhysicalCurrentHeldBoundedAndWholeReadDenial',
     'exactPersonalAndBusinessBindingsReturnSixFieldsInInputOrderWithoutWrites',
@@ -925,6 +930,10 @@ REQUIRED[BASE + 'orders.internal.infrastructure.StationParcelReadsTests'] = [
     'boundedDistinctExactBindingsAndMissingSourceFailWholeRead',
     'incompleteOrContradictoryShipmentAcceptanceCannotInventAtStation',
     'exactBarcodeResolverNeverReturnsForeignHeldReferenceAndUnknownIsEmpty',
+]
+REQUIRED[BASE + 'orders.internal.infrastructure.ShipmentNoticeBindingsTests'] = [
+    'personalBusinessBindingsReturnOnlyConfirmedGenuineScopeAndExactSourceSubset',
+    'currentPhysicalSourceProofAndWholeBindingValidationFailClosed',
 ]
 STATION_ROUTING_UNIT_REQUIRED = {
     BASE + 'orders.internal.infrastructure.StationParcelRoutingReadsTests': [
@@ -1252,6 +1261,32 @@ def verify(source, output, mode, maven_exit):
         print(problem)
     return not problems
 
+
+# Additive Public Tracking inventory; preserve all previous mandatory suites/cases.
+REQUIRED[BASE + 'orders.internal.infrastructure.PublicShipmentTrackingTests'] = [
+    'genuineShapeProgressUsesExactWholeParcelSetAndNoPrivateFields',
+    'partialForeignOrInconsistentSourceFailsUnavailableInsteadOfFalseProgress',
+    'publicCredentialNeverDecodesInternalOrLegacyIdentifiers',
+    'disabledUnjoinedAndWritableTransactionsCannotReadPublicProjection',
+    'referenceDisclosureRequiresExistingOwnerOrBusinessScopeAndRechecks',
+    'repeatedReadCannotGenerateReferenceEventCustodyOrFinancialEffects',
+]
+REQUIRED[BASE + 'workflow.internal.web.PublicShipmentTrackingHttpTests'] = [
+    'anonymousBodyLookupUsesClosedResultAndPrivateSafeHeaders',
+    'insecureForeignMissingAndDuplicateOriginNeverReachSource',
+    'extraOwnerFieldsDuplicateKeysOversizeAndQueriesAreRejected',
+    'unknownAndUnavailableStayDistinctWithoutLeakingDiagnostics',
+]
+REQUIRED[BASE + 'demo.PostgresTestcontainersTests'] += ['publicTrackingReferenceFreshUpgradeBackfillImmutablePrivilegesCollisionAndReplay']
+REQUIRED[BASE + 'demo.PostgresTestcontainersTests'] += ['shipmentNoticeFreshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency']
+REQUIRED[BASE + 'workflow.internal.web.ShipmentNoticesHttpTests'] = [
+    'missingOrUnverifiedSourceNeverReturnsAnEmptyInboxOrZeroBadge',
+    'personalInboxRechecksIdentityShipmentAndSourceBeforeReadAndMutation',
+    'businessRequiresInitialOwnerAndExactFacilityReadNotRoleLabel',
+    'foreignRecipientOrganizationAndScopeAreDeniedWithoutStaleData',
+    'strictQueriesBodyOriginAndIdentifiersRejectBeforeStore',
+    'scopeBoundMetadataAndIdempotentReadDoNotExposeSourceOrPrivateFacts',
+]
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)

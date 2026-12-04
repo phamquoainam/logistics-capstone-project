@@ -4220,6 +4220,73 @@ genuine Transfer/Receiving/Delivery producers, independent safe public reference
 notification persistence/ACL, CI/legal merge and integrated runtime remain pending.
 CUS-05.a–c/M2 accepted history is preserved; no new permission or DB mutation.
 
+04/12 CUS-05.f continuation on developc360da8 after normal PR105 integration:
+REQ-005-05/public privacy, TEST-V3-BC-027/143 and in-app source/scope/replay invariants
+bind `PublicShipmentTracking`, owning JDBC projection, Workflow exact body lookup/
+private reference, `PublicTracking`/`PublicTrackingShare`, V62 and the explicit
+public-tracking OpenAPI.16 Java source/HTTP/old Station cases,49 frontend parser/
+boundary cases,6 public UI and3 Personal sharing UI,24 architecture checks PASS;
+Business sharing/retained Intake UI3/3 PASS after correcting missing fixture
+sources/no-store headers (original new-test failures retained, no timeout/assertion
+weakened). UI uses intercepted fixtures, not genuine E2E. Canonical Station grammar replaces
+only three synthetic code literals; server authorization is preserved.
+
+Owner `OWNER-CUS05F-NOTICE-LOCAL-20261204` explicitly authorizes only V63's
+`notification.shipment_notice`, SELECT/INSERT plus six column updates. Owning
+ShipmentNotices/JDBC component remains unwired: source/current recipient proof
+must come from owning ports, not fixtures or body metadata. Owned PG18 public
+reference + notice schema wrappers2/2 PASS, then extended notice core wrapper1/1
+PASS: old ACL/function/role/member/fact preservation, exact new ACL, FK/NULL/state/
+immutable/dedup/race/replay/retry/read/rollback checks. Selected lifecycle resources
+absent and generated credential log audits PASS; not the full three-suite gate.
+Real HTTPS Nginx quota/body/JSON/header/route-isolation test PASS after fixing
+location error_page inheritance; temporary container removed, no original target
+migration or business mutation. No notification worker/live inbox/Producer/E2E,
+M3/M4 or full parent DoD inferred; same-target genuine source, exact-HEAD required
+CI, legal merge/postmerge and complete inbox UX remain mandatory.
+
+04/12 same-PR108 continuation implements the inbox consumer (no source/worker
+activation): ShipmentNoticesHttp + exact shipment-notices OpenAPI reuse current
+CustomerAdmission, Merchant initial-Owner binding and owning Shipment reads;
+source availability/current-event defaults deny. Scope DTOs prevent foreign actor/
+Organization responses entering UI. Personal/Business Center/header/count/read/
+paging/reload/unknown-outcome behavior uses current client/CSRF, no blind POST retry
+or localStorage. Source unavailable is explicit readiness, never empty/count0.
+Added6 HTTP cases PASS; architecture24, frontend57, selected UI15 and PG notice
+wrapper1 PASS including actual initial Owner/Manager/closed-scope query. Fixtures
+do not prove genuine source/current background recipient or runtime acceptance.
+No new ACL/migration/issuer; V61 ordering, real source/recovery, genuine same-target
+API/UI/PG and exact-head required CI/legal merge/postmerge still required.
+
+
+04/12 Nam CUS-05.d owning support for Hoàng PR101/7387165410: additive
+`StationParcelReads.labels` separates immutable booked identity from historical
+S1 handling. TEST-V3-BC-143/REQ-005-03/05 retain original get/resolve regressions;
+two additional mandatory cases enforce exact three-field disclosure, source
+independence, actual physical transaction/current held binding rechecks, bounded
+inputs, complete confirmed source and all-or-nothing denial. This is isolated
+source/component preparation only. No future Driver/current-holder authority,
+post-transfer lifecycle, runtime wiring or M3/M4 acceptance is implied; genuine
+native physical producer/issued-view integration remains required. Existing
+barcode, scopes, permissions, SQL ACL and persisted business data are unchanged.
+
+
+04/12 PR108 PG18 TEST_FIXTURE_DEFECT correction: actual approved V62/V63 bring
+reviewed migration count57 to59 and add exactly notification.shipment_notice.
+Isolated RED confirms shared fixture57/59, V53-to-latest upgrade6/8 and one-table
+inventory delta. All original object-owner/ACL/history/checksum assertions and17
+upgrade paths remain; populated historical Booking comparisons preserve every
+pre-existing value, validating the new public reference separately. No production
+behavior, migration, permission or historical evidence is changed by this test
+correction. PR109 labels source normally integrated at developeb035f4, exact5e
+CI5/5 (PG1588PASS+5allowed skips); no physical-holder authority/E2E implied.
+
+Focused correction verification:21/21 PG18 cases PASS (17 previously failing
+upgrades + shared fixture + schema/public-reference/notice3), and3 inventory/
+negative checks PASS. All-three-suite selected lifecycle/resource-absence and
+generated credential-log audits PASS; full required CI on the new revision is
+still mandatory. No original stack migration or business mutation performed.
+
 04/12 OPS-07.a checkpoint4e666bd required CI5/5 SUCCESS. Independently verified
 PostgreSQL artifact15761709560 SHA256
 `4a3a018cf2ae268a8322786640cc473544943e824555646d1900aad4485720a1`:
@@ -4236,17 +4303,6 @@ before execution; no actor setup ran. Native Courier label component verificatio
 is now complete under the owning compatibility contract, not Mobile/runtime ACK.
 Keep [PR106](https://github.com/phamquoainam/logistics-capstone-project/pull/106)
 draft; no producer-ready, full OPS-07/M3/M4 or Production claim.
-
-04/12 Nam CUS-05.d owning support for Hoàng PR101/7387165410: additive
-`StationParcelReads.labels` separates immutable booked identity from historical
-S1 handling. TEST-V3-BC-143/REQ-005-03/05 retain original get/resolve regressions;
-two additional mandatory cases enforce exact three-field disclosure, source
-independence, actual physical transaction/current held binding rechecks, bounded
-inputs, complete confirmed source and all-or-nothing denial. This is isolated
-source/component preparation only. No future Driver/current-holder authority,
-post-transfer lifecycle, runtime wiring or M3/M4 acceptance is implied; genuine
-native physical producer/issued-view integration remains required. Existing
-barcode, scopes, permissions, SQL ACL and persisted business data are unchanged.
 
 04/12 Hoang OPS-07.a genuine acceptance on exact source36f9b98: Owner explicitly
 approved two synthetic application Couriers and the exact13 finite45-minute scopes
@@ -4282,3 +4338,51 @@ and1624class bytes despite one checkout-only CRLF difference; no migration edit/
 repair/rerun. .a scoped DoD met; README closure sync pending; parent .b/08/09,
 DEV-01.b/Mobile and shared M3/M4 integration remain. Existing PR106 evidence is
 the single detailed record; no Group/Milestone/Production completion inferred.
+
+
+04/12 Nam CUS-05.d recorded-receipt owning contribution, Hoàng PR106/7388455742:
+`StationParcelReads.recordedLabels(RecordedAccess,List<Binding>)` separates genuine
+OWN original-key receipt bindings from current-holder Access. Existing get,
+labels, resolve and all original thirteen parcel/routing cases remain unchanged.
+Three mandatory additional cases RED→GREEN prove exact immutable three-field
+receipt identity even when historical S1 source is absent; actual physical
+READ_COMMITTED/current/recorded proof before/after, revoked/changed proof and
+whole-read malformed/foreign/partial/unconfirmed denial.16parcel/routing and
+24architecture cases PASS;3exact/negative report guards PASS. Source inventories
+are H2 957+17/PG1606+5 on developd80, not full CI results. No new runtime caller,
+endpoint, bean, DB privilege/migration/issuer or business mutation. Genuine issued
+Dispatch original actor/key/receipt/Seal/action/site proof is still mandatory
+before .b consumer wiring; fixture callbacks do not qualify. Full M3/M4 and
+CUS-05.d DoD remain incomplete. Publication SYNC_PENDING on the owning branch.
+
+
+04/12 CUS-05.d second distinct Hoàng history requirement: separately typed
+OriginTransferAccess/originTransferLabels for current native OPS/SITE_READ/
+TRANSFER_READ at exact origin plus genuine committed movement/Trip/Seal/exact-set
+proof. Three immutable label fields only; no current holding, Inventory, other
+actor original-key receipt, destination/Driver authority, PII/PDF/new privilege.
+Existing held and OWN RecordedAccess retain their distinct purposes. Producer
+must supply the corresponding live issued origin-detail proof; currently OWN-
+operation View.requireRecorded cannot silently be reused for this purpose.
+Two new component cases plus all prior cases:18parcel/routing+24architecture PASS;
+3exact/negative report guards PASS, inventories H2 959+17/PG1608+5 on developd80.
+No active caller/bean/HTTP/DB migration or physical side effect. Full CUS-05.d/M3
+still needs actual producer/native integration, CI/normal merge/postmerge.
+
+
+04/12 Nam CUS-05.f owning recipient bindings: Orders.ShipmentNoticeBindings
+returns only confirmed Personal-owner or Business Org/facility metadata for the
+exact genuine source Shipment/Parcel subset, actual same READ_COMMITTED/current
+source proof before/after. Canonical V26 Business owner_id is NULL, never Org ID
+or creator-as-initial-Owner. Merchant.ShipmentNoticeRecipients discovers genuine
+initial Owner and reuses BusinessWorkspaces current membership/read/facility
+policy; Identity eligibility/lock callback remains genuinely owning, not a
+fabricated human session or broad AccountAccess lookup. No bean/worker/context
+issuer/new privilege/schema mutation. New2unit+24architecture/3report guards PASS;
+selected PG18 notice wrapper fresh+upgrade/exact ACL/state/retry/race/rollback
+plus genuine owning SQL and current initial-Owner-vs-Manager/facility/ineligible
+checks PASS. First RED revealed only the new reader/fixture canonical owner
+assumption; corrected, preserved exact source hash and resource/credential audits.
+Scoped fixture source/admission is not genuine worker/runtime acceptance. Stable
+retained-source event/Shipment indexed readers, genuine Identity worker admission,
+reconciliation/publish/retry and full positive/private/public/fresh E2E remain.

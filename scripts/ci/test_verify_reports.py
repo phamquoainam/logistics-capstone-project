@@ -283,9 +283,11 @@ class ReportGuardTests(unittest.TestCase):
         self.assertEqual([20, 38, 17, 34], [len(v) for v in reports.S2_REQUIRED.values()])
         for name, methods in reports.S2_REQUIRED.items():
             self.assertEqual(len(methods), len(set(methods)), name)
-        # Retain all cases and Nam's four validity additions in the combined two-task source.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 954, 17),
-                                      ('postgres', 1603, 5), ('foundation', 5, 0)]:
+        # Retain all original cases/validity additions, plus ten Public Tracking
+        # H2/HTTP methods, six Shipment notice HTTP boundaries and two labels methods, approved Linehaul cases and two named PG
+        # migration/domain wrappers. No original cases or skips removed.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 977, 17),
+                                      ('postgres', 1628, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2184,7 +2186,7 @@ class StationParcelProjectionInventoryTests(unittest.TestCase):
         path = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java' / (name.replace('.', '/') + '.java')
         source = path.read_text(encoding='utf-8')
         methods = re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)
-        self.assertEqual(8, len(methods)); self.assertNotIn('@Disabled', source)
+        self.assertEqual(13, len(methods)); self.assertNotIn('@Disabled', source)
         self.assertEqual(methods, reports.REQUIRED[name])
         for mode in ('h2', 'postgres'):
             self.assertEqual(methods, reports.expected_suites(mode)[name])

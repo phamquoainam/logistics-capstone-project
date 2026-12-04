@@ -47,7 +47,8 @@ class PostgresFoundationTests extends DemoTestSupport {
   // V50 Identity authority tables retain identity_staff_writer ownership; V51 adds
   // five Pricing tables under the canonical schema owner. V33 remains absent.
   // V59 adds five canonical-owner Sorting tables; V60 adds four Manifest tables.
-  assertEquals(189,jdbc.queryForObject("SELECT count(*) FROM pg_tables WHERE tableowner=? AND schemaname IN ('platform','identity','merchant','orders','pricing','finance','dispatch','notification')",Integer.class,requiredEnv("PG_TEST_OWNER_ROLE")));
+  // Combined V61 adds four private Dispatch tables; V63 adds one notice table; V62 adds no table.
+  assertEquals(190,jdbc.queryForObject("SELECT count(*) FROM pg_tables WHERE tableowner=? AND schemaname IN ('platform','identity','merchant','orders','pricing','finance','dispatch','notification')",Integer.class,requiredEnv("PG_TEST_OWNER_ROLE")));
  }
 
  @Test void runtimeCannotDdlAssumeOwnerOrReadHistory() throws Exception {
@@ -73,7 +74,7 @@ class PostgresFoundationTests extends DemoTestSupport {
  @Test void validateAndRerunPreserveDataAndChecksums() {
   long before=jdbc.queryForObject("SELECT COUNT(*) FROM identity.demo_account",Long.class);
   var applied=Arrays.stream(flyway.info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
-  assertEquals(List.of("1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32","34","35","36","37","38","39","40","41","42","43","44","45","46","47","48","49","50","52","53","55","56","57","58","59","60","61"),Arrays.stream(flyway.info().applied()).map(m->m.getVersion().toString()).toList());assertTrue(flyway.validateWithResult().validationSuccessful);
+  assertEquals(List.of("1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32","34","35","36","37","38","39","40","41","42","43","44","45","46","47","48","49","50","52","53","55","56","57","58","59","60","61","62","63"),Arrays.stream(flyway.info().applied()).map(m->m.getVersion().toString()).toList());assertTrue(flyway.validateWithResult().validationSuccessful);
   assertEquals(0,flyway.migrate().migrationsExecuted);
   assertEquals(applied,Arrays.stream(flyway.info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList());
   assertEquals(before,jdbc.queryForObject("SELECT COUNT(*) FROM identity.demo_account",Long.class));
