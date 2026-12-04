@@ -37,7 +37,7 @@ public final class PublicTrackingReferencePostgresCases {
             f.db.flyway("61",f.REALM).migrate();var owner=f.customer();
             var original=f.book(owner,2,Clock.systemUTC());String before=businessHash(f);
             String acl=f.jdbc.queryForObject("SELECT coalesce(relacl::text,'') FROM pg_class WHERE oid='orders.pilot_shipment'::regclass",String.class);
-            assertEquals(7,f.db.flyway("latest",f.REALM).migrate().migrationsExecuted);
+            assertEquals(8,f.db.flyway("latest",f.REALM).migrate().migrationsExecuted);
             assertEquals(before,businessHash(f));
             assertEquals(acl,f.jdbc.queryForObject("SELECT coalesce(relacl::text,'') FROM pg_class WHERE oid='orders.pilot_shipment'::regclass",String.class));
             String reference=f.jdbc.queryForObject("SELECT public_tracking_reference FROM orders.pilot_shipment WHERE id=?",String.class,original.id());
