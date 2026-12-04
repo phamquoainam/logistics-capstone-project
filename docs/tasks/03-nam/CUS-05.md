@@ -247,3 +247,15 @@ Ghi revision, URL/menu/role (không credential), Compose readiness, screenshot/r
 Chỉ dùng dữ liệu/credential/test key được phép; không tự đặt chính sách nghiệp vụ chưa thống nhất. Nếu thiếu policy chỉ block phần bị ảnh hưởng; giữ các task độc lập tiếp tục.
 
 [← Task Directory](../README.md)
+
+
+**04/12 indexed retained-source consumer binding:**
+[CustomerLinehaulTracking](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/CustomerLinehaulTracking.java)
+composes current existing Personal/Business owning read with the approved typed
+Dispatch per-Shipment source in one actual READ_COMMITTED transaction. Private
+metadata only: retained occurrence ID/type/time/site/exact Parcel subset; no
+Trip/movement/Driver/receipt/PII/barcode/price. Source causal order is retained,
+including clock skew; partial handover is not whole-Shipment transit/Delivery.
+No bean/HTTP/UI/worker activation is present in this component preparation.
+The current [Spec009 composition contract](../../../specs/009-tracking-event-core-public-lookup/design.md#indexed-retained-source-composition--04122026)
+records exact scope. Actual status/evidence remains only in Task Directory.

@@ -935,6 +935,12 @@ REQUIRED[BASE + 'orders.internal.infrastructure.ShipmentNoticeBindingsTests'] = 
     'personalBusinessBindingsReturnOnlyConfirmedGenuineScopeAndExactSourceSubset',
     'currentPhysicalSourceProofAndWholeBindingValidationFailClosed',
 ]
+REQUIRED[BASE + 'workflow.internal.CustomerLinehaulTrackingTests'] = [
+    'personalBusinessUseOnlyIndexedSourceAndPreserveExactSubsetCausalOrderAndPrivacy',
+    'ownerOrganizationAndCurrentRevocationDenyBeforeAnyReturnedProjection',
+    'invalidForeignDuplicateAndUnavailablePagesFailClosedWithoutInventingWholeShipmentState',
+    'requiresSameActualReadCommittedTransactionAndNeverActivatesByConstructor',
+]
 STATION_ROUTING_UNIT_REQUIRED = {
     BASE + 'orders.internal.infrastructure.StationParcelRoutingReadsTests': [
         'personalAndBusinessKeepHistoricalServiceAndBookedRouteWithoutPrivateData',

@@ -360,6 +360,40 @@ receipt substitution, actual physical/current origin proof and binding changes,
 bounded duplicate/partial denial. All existing cases remain mandatory. Full
 native issued-view integration/required CI/legal merge/postmerge remain required.
 
+### Indexed retained-source composition — 04/12/2026
+
+Owner Nam explicitly accepted `M3-OPS07B-SOURCE-QUERY-20261204` for both named
+LOCAL/TEST5743 and `nam-m0-pricing-current/19443`. The fifth, unapplied prototype
+is replaced by `dispatch.linehaul_occurrences_read(TEXT,TEXT,UUID,BIGINT,INTEGER)`;
+only closed FEED/SHIPMENT/EVENT queries, private `(shipment_id,position)` index and
+the existing metadata allowlist. No sixth EXECUTE/obsolete accessible overload,
+recipient/Identity authority, private-table access or Production authority.
+Target-specific activation, finite grants and cleanup remain separate conditions.
+The existing PR111 contract is the exact producer source; this is not NER issuer,
+key, transport or public-network activation.
+
+`workflow.internal.CustomerLinehaulTracking` composes existing owning
+`PilotHandling.self` / `businessSelf` with typed
+`LinehaulOccurrences.forShipment(shipmentId,after,limit)`. These are internal Java
+methods, not new HTTP routes. Current genuine Customer/Business admission and
+owning Shipment read are mandatory before and after the same physical
+READ_COMMITTED transaction. No global-feed scan, per-inbox in-memory source index,
+private Dispatch SQL, synthetic identity context or additional DB object is used.
+
+The private projection contains only persisted occurrence ID, HANDOVER_CONFIRMED,
+business timestamp, approved site code and the exact authorized Parcel subset.
+Trip/movement/Driver/receipt metadata, barcode, PII, prices and proofs are omitted.
+Preserve source position/cause order despite legitimate clock skew; a partial
+Parcel movement never invents whole-Shipment IN_TRANSIT/receiving/DELIVERED or a
+financial transition. Malformed/foreign/duplicate/unavailable pages fail closed.
+Source pagination is internal and bounded to50; Customer/Public HTTP disclosure
+and UI wiring still require their own explicit contract and genuine verification.
+
+This component is deliberately unwired: no bean, worker, endpoint, state mutation
+or runtime activation. Qualified producer CI/merge/current source, genuine native
+workflow, receiving/delivery and full CUS-05.d acceptance remain mandatory. Unit
+source/admission callbacks are fixtures and never prove genuine authority.
+
 ## DES-AB-TRACKING-PRIVACY
 
 Trace REQ-AB-TRACKING-PRIVACY. Public limited lookup; private detail/timeline; BE/application: Shipment status != tracking event != delivery attempt != custody event != financial event; current owners get permitted detail, public code alone redacts identities/full contact/address/COD. Data DML giữ domain owner theo từng BC và cross-module contract, không duplicate master/projection authority. Contract result/errors/paging/version/key/permission reviewed before implement; wire/DB names not invented. Tests assert Direct code/UUID enumeration, token misuse, delayed/reordered duplicate events and revoked scope tests; trace sources; no event retroactively fakes POD; current guard và failure/replay/recovery, no mock-only success.

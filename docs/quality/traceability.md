@@ -4472,3 +4472,15 @@ not Mobile or original5743 runtime evidence. Earlier failed locator results are
 preserved privately; the select locator now uses its actual accessible combobox
 role/name, with no timeout/retry/assertion weakening. Backend60-case evidence at
 71fa3e7 remains compatible; required new-head CI and genuine scoped DoD remain open.
+
+
+04/12 Nam CUS-05.d indexed retained-source consumer: actual3f+published95f77eb
+candidate only; CustomerLinehaulTracking reuses current PilotHandling Personal/
+Business owning read and LinehaulOccurrences.forShipment in the same real
+READ_COMMITTED transaction. Exact retained milestone identity/site/Parcel subset
+only, source causal order despite clock skew, no Trip/Driver/movement/PII/price,
+no synthetic whole-Shipment transit/receiving/Delivered.4new cases RED→GREEN and
+50related owning/source/architecture cases PASS. No global scan, copied source,
+private SQL, endpoint/worker/DB authority or activation. Catalog adds exactly4
+mandatory cases; integrated source expectations H2 1001+17/PG1654+5, not CI.
+Full producer/native/current-recipient/HTTP/UI/fresh M3/M4 acceptance remains.
