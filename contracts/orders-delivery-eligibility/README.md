@@ -69,6 +69,24 @@ M3-OPS09A-LOCAL-20261204/version1 in LOCAL/TEST SANDBOX, never prod/production.
 Unknown/inactive policy fails closed. Core reader/writer data is not bound to
 synthetic actors/sites/cohorts. Schema readiness alone is not activation authority.
 
+## Fresh-cohort Origin4 authority (19443 only)
+
+Owner Nam approved the bounded Origin4 supplement in the authenticated execution
+chat on05/12/2026, recorded in the existing [coordination thread](https://github.com/phamquoainam/logistics-capstone-project/pull/111#issuecomment-7407012152).
+Only existing Ops `cf6bd55d-5362-444e-a3b8-8a890b24587a`, Origin SIM-DROP-A1
+`4c69f3bc-e55e-44f0-a377-4c1bf92b112a`, target nam-m0-pricing-current/19443:
+STATION_INTAKE, STATION_SORT_WRITE, STATION_MANIFEST_WRITE and
+STATION_MANIFEST_SEAL, at most45minutes **within the existing shared cap43**.
+This adds no actor/SYSTEM/DB authority or other target/window entitlement.
+Use the existing current authorized SYSTEM HTTPS workflow only after required
+CI, legal merge, ordered migrations, exact target/actor/site/cap and readiness
+verification. Revoke only the temporary grants and relevant sessions immediately
+after use/error, verify denial/count and preserve the existing actor/unrelated
+grants and all business records/volumes. No automatic renewal. This authority
+supports genuine fresh Booking-to-Seal cohorts, never historical CLEAR backfill;
+Transport/Receiving/Assignment/Release/Delivery/POD authority remains separate.
+The decision is not evidence of activation or producer acceptance.
+
 ## Readiness and remaining work
 
 SOURCE_READY on feature/orders-delivery-restrictions once this revision is

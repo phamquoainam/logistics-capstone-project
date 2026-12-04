@@ -5162,3 +5162,35 @@ history preservation are verified. Selected five-stage/cleanup/credential audit
 PASS; all5compiled WIP fingerprints match. Four affected catalog/count guards
 PASS with only additive12case totals;546Identity/67migrations unchanged. Native
 observations/checklist are explicit fixtures, not genuine Mobile or full M3/M4.
+
+## V69/V70 upgrade inventory correction — 05/12
+
+Parent9d4 Backend47396374222 completed with1741PASS/25assertions/0errors/
+5allowed skips across1771 discovered cases. Digest-qualified PG artifact15881348879
+(SHA256715712e5a947945abd86e3c8adc0c04e8e53375d9d9c8db2e44e2c40ecf14576)
+identifies stale latest-upgrade/table inventory, not a timeout. All existing
+preservation, data, checksum, owner, ACL, negative and rerun-zero checks remain.
+Nam PR120 correction2bfed8da1daf1b322980a5a9ba487799e5b6ef75 is normally integrated;
+its V69 producer has66 resources, while this V70 consumer has67. Eight numeric/
+comment/version-list conflicts retain the exact nine-file locally verified V70
+bytes. No production, SQL, test identity, skip policy or CI timeout is changed.
+
+Local RED verifies four representative failures (schema inventory, two historical
+upgrades and Merchant R01). Corrected selected native-PG run
+`transfer-focused-df0a874ed787442094ed6d549ff7aff6` executes24/24PASS/0skip:
+17 Identity migrations, four delegated Courier/Workforce/Finance/Merchant cases
+and three schema/Tracking/Notice cases. All compiled WIP fingerprints are unchanged.
+Three owner suites retain15 coherent lifecycle stages; actual container/volume/
+reaper absence and credential audit PASS. Exact table-owner inventory additionally
+cross-checks201 canonical-owner tables. The separate Foundation case was NOT
+executed locally; it remains required in full corrected-head CI. This is selected
+local evidence, not25/25 or full-CI success.
+
+Application sourcec9e6a57 Portable47400212156 attempt2 is SUCCESS with qualified
+artifact15877442147/SHA256f429082b7c04d0c6be21a55e3b3357bb9ddc536042404627f44eedc438854006:
+67 exact source migrations, cold/restart, ACL/operator boundary and HTTPS foundation.
+Original attempt1 HTTP429/zero Java and exactly one bounded recovery are retained.
+Corrected integration-head required CI remains mandatory. Named5743 stays93eedbb,
+V69/V70 uninstalled and new flags OFF; actors, grants, leases and volumes unchanged.
+Native/privacy/transport/assignment/Delivery-POD and full same-target acceptance
+remain open with their owning producers; no task or milestone DONE is claimed.
