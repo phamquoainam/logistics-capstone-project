@@ -118,6 +118,7 @@ public final class ShipmentNoticePersistencePostgresCases {
             }
             assertEquals(0,f.jdbc.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE id=?",Integer.class,rollback));
             scopedCommands(f,shipment,owner,wrong);
+            noticeOwnerBindings(f,shipment,owner,business);
             initialOwnerReadScope(f,(UUID)business.get("organization_id"),(UUID)business.get("creator_account_id"));
             assertEquals(before,facts(f));
             assertEquals(0,f.db.flyway("latest",f.REALM).migrate().migrationsExecuted);
@@ -125,6 +126,19 @@ public final class ShipmentNoticePersistencePostgresCases {
         }finally{OwnedTestDatabase.release(handle);}
     }
 
+    private static void noticeOwnerBindings(AdminDashboardPostgresCases f,UUID personal,UUID owner,Map<String,Object> business){
+        var bindings=new com.elogistic.backend.orders.internal.infrastructure.JdbcShipmentNoticeBindings(f.source,true);
+        var tx=new TransactionTemplate(new DataSourceTransactionManager(f.source));tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+        for(UUID shipment:List.of(personal,(UUID)business.get("id"))){
+            var parcels=Set.copyOf(f.jdbc.query("SELECT id FROM orders.pilot_parcel WHERE shipment_id=?",(r,n)->r.getObject(1,UUID.class),shipment));
+            com.elogistic.backend.orders.api.ShipmentNoticeBindings.Access proof=(resource,id,exact)->{assertSame(TransactionSynchronizationManager.getResource(f.source),resource);assertEquals(shipment,id);assertEquals(parcels,exact);};
+            tx.executeWithoutResult(status->{
+                var result=bindings.read(proof,shipment,parcels);assertEquals(shipment,result.shipmentId());
+                if(shipment.equals(personal)){assertEquals("PERSONAL",result.ownerKind().name());assertEquals(owner,result.personalOwnerId());assertNull(result.organizationId());}
+                else{assertEquals("BUSINESS",result.ownerKind().name());assertNull(result.personalOwnerId());assertEquals(business.get("organization_id"),result.organizationId());assertEquals(business.get("facility_id"),result.facilityId());}
+            });
+        }
+    }
     private static void initialOwnerReadScope(AdminDashboardPostgresCases f,UUID org,UUID owner)throws Exception{
         // Genuine owning Merchant query/operator in an isolated component fixture;
         // callback admission is still not live Identity/runtime acceptance.
@@ -132,6 +146,23 @@ public final class ShipmentNoticePersistencePostgresCases {
         f.db.ownerExecute("SET argopost.operator_environment='TEST';SELECT merchant.configure_local_workspace('"+UUID.randomUUID()+"','GRANT','"+org+"','Synthetic organization','"+manager+"','MANAGER',ARRAY['dashboard.read','shipment.draft.read'],'Synthetic initial Owner read-scope test')");
         var workspaces=new com.elogistic.backend.merchant.internal.infrastructure.JdbcBusinessWorkspaces(f.source,true,"TEST");
         var tx=new TransactionTemplate(new DataSourceTransactionManager(f.source));
+        var recipients=new com.elogistic.backend.merchant.internal.infrastructure.JdbcShipmentNoticeRecipients(f.source,workspaces,true,"TEST");
+        var recipientAccess=new com.elogistic.backend.merchant.api.customer.ShipmentNoticeRecipients.Access(){
+            public void requireCurrent(Object resource,UUID organization){assertEquals(org,organization);assertSame(TransactionSynchronizationManager.getResource(f.source),resource);assertTrue(TransactionSynchronizationManager.isActualTransactionActive());}
+            public boolean eligibleAccount(UUID account){return account.equals(owner)||account.equals(manager);}
+        };
+        assertThrows(com.elogistic.backend.merchant.api.customer.ShipmentNoticeRecipients.Unavailable.class,()->recipients.initialOwnerReference(recipientAccess,org));
+        tx.executeWithoutResult(status->{
+            assertEquals(Optional.of(owner),recipients.initialOwnerReference(recipientAccess,org));
+            assertTrue(recipients.current(recipientAccess,org,owner,null));
+            assertFalse(recipients.current(recipientAccess,org,manager,null),"Role/grant read access cannot replace genuine initial Owner binding");
+            assertFalse(recipients.current(recipientAccess,org,owner,UUID.randomUUID()));
+        });
+        var revoked=new com.elogistic.backend.merchant.api.customer.ShipmentNoticeRecipients.Access(){
+            public void requireCurrent(Object resource,UUID organization){recipientAccess.requireCurrent(resource,organization);}
+            public boolean eligibleAccount(UUID account){return false;}
+        };
+        tx.executeWithoutResult(status->assertFalse(recipients.current(revoked,org,owner,null)));
         var escaped=new java.util.concurrent.atomic.AtomicReference<com.elogistic.backend.merchant.api.customer.BusinessWorkspaces.Scope>();
         for(UUID account:List.of(owner,manager)){
             var access=new com.elogistic.backend.merchant.api.customer.BusinessWorkspaces.Access(){
