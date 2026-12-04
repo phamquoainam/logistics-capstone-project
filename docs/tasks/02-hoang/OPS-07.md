@@ -33,7 +33,7 @@ Dependency V2 tham chiếu (áp dụng theo output ở mục 2): [OPS-06](../02-
 
 OPS-07.a — tạo trip/assign từ genuine Seal; CUR-06 có thể tiêu thụ .a. OPS-07.b — outbound handover phối hợp CUR-06, dùng proof thật từ test flow; không tạo proof giả. OPS-08 cần handover/arrival thật.
 
-Checkpoint OPS-07.a tại [PR106](https://github.com/phamquoainam/logistics-capstone-project/pull/106): bounded contract `M3-OPS07A-LOCAL-20261203` đã được Owner Hoàng chốt; V61 applied/frozen, source mặc định tắt. Exact36f9b98 required CI5/5 SUCCESS và genuine original5743 browser/native Courier/API/PG12 distinct groups PASS: original two-Parcel Seal, tạo Trip/recover key gốc sau mất response thật, replay/duplicate/stale/purpose/foreign/old-Driver denial, đổi Driver/version2, reload/filter/mobile390 và real revoked-UI clearing. SELECT read-back:1Trip/2revisions/2assignments/1allocation,2receipt-audit pairs/exact2Parcels, giá/custody/Tracking gốc giữ nguyên. Owner actor approval đã được xác nhận;13temporary45-minute scopes đã REVOKED,2testCouriers DISABLED,0live sessions/refresh. [Evidence](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7388020025). Nam PR109/developeb035f4 additive immutable labels port được tích hợp, không đổi first-leg get/resolve/authority. Combined-head CI/normal merge/postmerge và consumer Mobile/integrated acceptance còn thiếu; parent .b/08/09 physical proof/authority riêng, chưa DONE.
+Checkpoint OPS-07.a tại [PR106](https://github.com/phamquoainam/logistics-capstone-project/pull/106): normal merge developd80c435; tested head4f6e6d6 required CI5/5 SUCCESS, qualified PG1603PASS/5allowed skips/0problems. Genuine premerge12 browser/native API groups và actual-d80 postmerge8 groups PASS trên original5743: original two-Parcel M2 Seal, create/reassign/version2, real after-commit response loss/original-key browser recovery, replay/duplicate/stale/purpose/foreign/old-Driver denial, reload/filter/mobile390 và real revoked-UI clearing. SELECT-only1Trip/2revisions/2assignments/1allocation/2receipt-audit pairs/exact2Parcels;152old business tables unchanged+2shared append-only, giá/custody/Tracking giữ nguyên. Hai finite45-minute windows dùng lại đúng2Couriers/13scopes, tất cả REVOKED/CouriersDISABLED/0effective scopes/raw sessions/refresh. V61/58history/eight volumes giữ nguyên. [Evidence](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7388020025). .a meets scoped DoD; canonical status chỉ tại Task Directory. Parent .b/08/09 và CUR-06/DEV-01.b/shared M3/M4 physical/consumer acceptance vẫn chưa hoàn thành.
 
 Đầu ra phải đúng business rules và được consumer tích hợp tại mốc phù hợp; nếu task là consumer, nguồn upstream thật là prerequisite nghiệm thu.
 
@@ -143,10 +143,11 @@ acceptance. V61 is published/applied/frozen on original5743; V59/V60 stay frozen
 Actual create/reassign/Driver readers/UI and native finite-authority/race/rollback
 scoped tests are implemented. Source4e666bd CI5/5 SUCCESS, PostgreSQL1601PASS/5allowed
 skips/0problems; native Courier labels compatibility is canonical on developc360da8.
-Genuine authorized browser/native HTTP/PG acceptance is now PASS at36f9b98 after
-Owner explicitly confirmed the prepared actor/grant scope. All temporary authority
-is cleaned up as detailed above. Compatible integrated-head required CI, legal
-merge/postmerge and consumer Mobile/same-target integration remain.
+Genuine premerge12groups and actual-developd80 postmerge8groups browser/native
+HTTP/PG acceptance PASS; normal merge and exact4f6e6d6 required CI5/5 are complete.
+All temporary authority is cleaned up as detailed above. Source/runtime/scoped
+.a DoD is met; full Mobile consumers and same-target M3/M4 integration remain
+under CUR-06/DEV-01.b and the milestone, not an administrative producer gate.
 No .b handover, proof or custody movement is implied. Canonical progress remains
 only in [Task Directory](../README.md#ops-07).
 
