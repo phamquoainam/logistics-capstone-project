@@ -283,10 +283,10 @@ class ReportGuardTests(unittest.TestCase):
         self.assertEqual([20, 38, 17, 34], [len(v) for v in reports.S2_REQUIRED.values()])
         for name, methods in reports.S2_REQUIRED.items():
             self.assertEqual(len(methods), len(set(methods)), name)
-        # Preserve all Nam Public/Notice/labels and Hoang planning cases;
-        # add fourteen handover/source/configuration cases and three recorded-label cases.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1065, 17),
-                                      ('postgres', 1725, 5), ('foundation', 5, 0)]:
+        # Preserve the entire inherited Nam/Hoang catalog and add exactly the
+        # seventeen source-reviewed DestinationRestrictionChecks invocations.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1082, 17),
+                                      ('postgres', 1742, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))

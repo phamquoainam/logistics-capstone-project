@@ -70,3 +70,11 @@ and resource mismatch. Stub source evidence is not genuine producer acceptance.
 The owning persistence, concurrent invalidation/rollback, same-target
 Web/Mobile/API/PostgreSQL integration, required CI, legal merge/postmerge and
 canonical M3/M4 cases remain necessary before full DoD.
+
+
+Report-guard evidence: full165 tests completed; one aggregate-counter test had
+two stale expected-total assertions (H2/Postgres) after the17-case addition.
+Only those totals were corrected by+17, preserving every inherited/new case and
+skip policy. All3 affected catalog/counter checks then PASS; the164 other full-run
+tests passed unchanged. Source-catalog expectations are H21082+17allowed and
+PG1742+5allowed, not results of a new full Backend CI/runtime run.
