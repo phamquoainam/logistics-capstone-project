@@ -917,6 +917,8 @@ REQUIRED[BASE + 'workflow.internal.web.FinanceChargesHttpTests'] = [
     'minimalNoStoreResponseUsesOnlyValidatedOwnerQuery',
 ]
 REQUIRED[BASE + 'orders.internal.infrastructure.StationParcelReadsTests'] = [
+    'immutableLabelsExcludeHistoricalStateAndDoNotTreatS1AsCurrentCustody',
+    'labelReaderPreservesPhysicalCurrentHeldBoundedAndWholeReadDenial',
     'exactPersonalAndBusinessBindingsReturnSixFieldsInInputOrderWithoutWrites',
     'requireActualJoinedPhysicalResourceAndCurrentAuthorityBeforeAndAfterDisclosure',
     'currentHolderMustMatchEveryInputAndBeRecheckedAfterProjection',

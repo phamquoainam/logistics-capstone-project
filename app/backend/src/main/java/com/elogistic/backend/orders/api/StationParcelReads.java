@@ -21,6 +21,17 @@ public interface StationParcelReads {
     record Binding(UUID parcelId, UUID shipmentId) {}
     record Parcel(UUID parcelId, UUID shipmentId, String barcode, String parcelState,
                   String handlingState, long handlingVersion) {}
+    /** Immutable booked identity only; contains no current custody/lifecycle claim. */
+    record Label(UUID parcelId, UUID shipmentId, String barcode) {}
+    /**
+     * At most 100 distinct exact held bindings, input order, all-or-nothing.
+     * The existing effective caller authority and physical/current-held checks
+     * remain mandatory. This additive reader does not authorize a new caller or
+     * post-handover action: a future Driver/destination view still needs its
+     * approved policy and live issued current-holder proof before integration.
+     * S1 events/states are not interpreted as present custody or transport state.
+     */
+    default List<Label> labels(Access access,List<Binding> bindings){throw new IllegalStateException("STATION_PARCEL_SOURCE_UNAVAILABLE");}
     /**
      * At most100 distinct Dispatch-held bindings; preserve input order or fail the whole read.
      * The bounded assigned-Driver caller may get only its authorized Trip bindings;
