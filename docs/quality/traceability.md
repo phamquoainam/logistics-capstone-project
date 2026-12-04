@@ -4454,3 +4454,41 @@ the third B PG case: IdentityGrant537/H2=993+17allowed skips/PG=1647+5allowed sk
 are expectations only. Previous full corrected guard at1edcbe:238tests PASS with
 13platform skips; new-head required CI remains separate. Actual5743 still d80/.a;
 OPS-08 new authority proposal remains pending, no new grant/activation performed.
+04/12 CUS-05.d second distinct Hoàng history requirement: separately typed
+OriginTransferAccess/originTransferLabels for current native OPS/SITE_READ/
+TRANSFER_READ at exact origin plus genuine committed movement/Trip/Seal/exact-set
+proof. Three immutable label fields only; no current holding, Inventory, other
+actor original-key receipt, destination/Driver authority, PII/PDF/new privilege.
+Existing held and OWN RecordedAccess retain their distinct purposes. Producer
+must supply the corresponding live issued origin-detail proof; currently OWN-
+operation View.requireRecorded cannot silently be reused for this purpose.
+Two new component cases plus all prior cases:18parcel/routing+24architecture PASS;
+3exact/negative report guards PASS, inventories H2 959+17/PG1608+5 on developd80.
+No active caller/bean/HTTP/DB migration or physical side effect. Full CUS-05.d/M3
+still needs actual producer/native integration, CI/normal merge/postmerge.
+
+
+04/12 Nam CUS-05.f owning recipient bindings: Orders.ShipmentNoticeBindings
+returns only confirmed Personal-owner or Business Org/facility metadata for the
+exact genuine source Shipment/Parcel subset, actual same READ_COMMITTED/current
+source proof before/after. Canonical V26 Business owner_id is NULL, never Org ID
+or creator-as-initial-Owner. Merchant.ShipmentNoticeRecipients discovers genuine
+initial Owner and reuses BusinessWorkspaces current membership/read/facility
+policy; Identity eligibility/lock callback remains genuinely owning, not a
+fabricated human session or broad AccountAccess lookup. No bean/worker/context
+issuer/new privilege/schema mutation. New2unit+24architecture/3report guards PASS;
+selected PG18 notice wrapper fresh+upgrade/exact ACL/state/retry/race/rollback
+plus genuine owning SQL and current initial-Owner-vs-Manager/facility/ineligible
+checks PASS. First RED revealed only the new reader/fixture canonical owner
+assumption; corrected, preserved exact source hash and resource/credential audits.
+Scoped fixture source/admission is not genuine worker/runtime acceptance. Stable
+retained-source event/Shipment indexed readers, genuine Identity worker admission,
+reconciliation/publish/retry and full positive/private/public/fresh E2E remain.
+
+Normal source integration of develop3f70669/PR108 retains both owning label proof
+families and all new Shipment/initial-Owner binding cases, plus the accepted V64
+handover and independent source-ordering case. The combined required inventory is
+H2=997+17allowed skips, PG=1651+5allowed skips, IdentityGrant537 and61migrations.
+These are reviewed discovery expectations, not a full new-head CI result. Frozen
+V61/V62/V63 per-file byte attributes and V64 protection are both retained. No
+original5743 migration, actor, grant, flag or physical command is changed here.

@@ -670,3 +670,11 @@ no duplicate holder or auto-close; original-key response loss/races/rollback;
 retained commit ordering/restart and Nam Tracking composition; genuine second
 leg and final Station custody/eligibility; CI/normal merge/postmerge/full M3/M4.
 This proposal does not mark OPS-08, OPS-07.b, DEV-01.b or either milestone DONE.
+
+Normal source integration of develop3f70669/PR108 retains both owning label proof
+families and all new Shipment/initial-Owner binding cases, plus the accepted V64
+handover and independent source-ordering case. The combined required inventory is
+H2=997+17allowed skips, PG=1651+5allowed skips, IdentityGrant537 and61migrations.
+These are reviewed discovery expectations, not a full new-head CI result. Frozen
+V61/V62/V63 per-file byte attributes and V64 protection are both retained. No
+original5743 migration, actor, grant, flag or physical command is changed here.

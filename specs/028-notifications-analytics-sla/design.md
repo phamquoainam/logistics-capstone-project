@@ -85,6 +85,45 @@ Selected PG18 source/storage/core tests PASS; genuine producer/background-recipi
 composition, durable retained-source reconciliation and full live
 runtime/CI/merge/postmerge DoD remain incomplete. This is not full Spec acceptance.
 
+### Owning Shipment/initial-Owner binding preparation — 04/12
+
+`orders.api.ShipmentNoticeBindings` and its unwired JDBC reader discover only
+confirmed Shipment owner kind, Personal owner or Business Org/facility from the
+exact source Shipment/Parcel subset. The source must issue current proof for the
+actual shared READ_COMMITTED resource before/after the read. This is discovery,
+not recipient eligibility or private-read authority. Canonical V26 Business has
+`owner_id IS NULL`; Organization is `organization_id`, and creator is never used
+as the Business initial-Owner substitute. No contact, quote, money, public
+reference or private snapshot is returned; no cross-domain SQL or new DB ACL.
+
+`merchant.api.customer.ShipmentNoticeRecipients` and its unwired JDBC reader
+discover the genuine initial-owner membership/account and recheck active Org,
+membership, initial Owner, current `shipment.draft.read` and facility through
+the existing BusinessWorkspaces engine. The separate Access requires genuine
+source/Org binding plus owning Identity worker eligibility/locks, not a role
+label, legacy AccountAccess lookup or fabricated CustomerAdmission.Context.
+Discovery alone grants nothing. A recipient need not have an active browser
+session to be eligible; current Identity state/read authority must still hold.
+There is no fallback to the Booking creator or another member, new IAM purpose,
+issuer, native session, privilege, bean or worker activation.
+
+Verification: two Orders H2 cases and24architecture cases PASS; the existing
+PostgreSQL18 notice wrapper passes fresh/upgrade/ACL/state/retry/dedup/rollback
+plus both canonical owner bindings and real Merchant initial-Owner-vs-Manager,
+unknown facility and ineligible-subject denial. Initial PG RED exposed the new
+reader/H2 fixture's incorrect Business owner_id assumption; both were corrected
+to V26, preserving the failure record. GREEN source hashes and selected owned
+resource/credential absence audits PASS. These source/admission callbacks remain
+component fixtures, not genuine background admission or notification acceptance.
+
+Activation still requires retained committed source lookup by actual event ID
+for persisted notice revalidation/retry and indexed Shipment lookup for Tracking,
+commit-order/replay proof, genuine Identity worker eligibility/locks and atomic
+source/recipient composition. The published LinehaulOccurrences feed alone is
+not recipient authority. No synthetic per-Shipment event ID, private Ops SQL,
+metadata-only readiness claim or empty-success fallback is permitted. Full
+runtime/CI/integration/positive notices and M3/M4 DoD remain incomplete.
+
 ### Customer/Merchant inbox consumer boundary
 
 [Exact same-origin API](../../contracts/openapi/shipment-notices.yaml), implemented

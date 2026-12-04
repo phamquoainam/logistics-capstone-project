@@ -917,6 +917,8 @@ REQUIRED[BASE + 'workflow.internal.web.FinanceChargesHttpTests'] = [
     'minimalNoStoreResponseUsesOnlyValidatedOwnerQuery',
 ]
 REQUIRED[BASE + 'orders.internal.infrastructure.StationParcelReadsTests'] = [
+    'originTransferDetailLabelsDoNotClaimCurrentHoldOrOwnOperationReceipt',
+    'originTransferDetailRequiresCurrentExactOriginCommittedSetAndPhysicalProof',
     'recordedLabelsPreserveOriginalReceiptIdentityWithoutCurrentCustodyClaim',
     'recordedLabelsRequirePhysicalCurrentOwnReceiptProofBeforeAndAfterRead',
     'recordedLabelsRejectMalformedPartialForeignAndUnconfirmedBindings',
@@ -928,6 +930,10 @@ REQUIRED[BASE + 'orders.internal.infrastructure.StationParcelReadsTests'] = [
     'boundedDistinctExactBindingsAndMissingSourceFailWholeRead',
     'incompleteOrContradictoryShipmentAcceptanceCannotInventAtStation',
     'exactBarcodeResolverNeverReturnsForeignHeldReferenceAndUnknownIsEmpty',
+]
+REQUIRED[BASE + 'orders.internal.infrastructure.ShipmentNoticeBindingsTests'] = [
+    'personalBusinessBindingsReturnOnlyConfirmedGenuineScopeAndExactSourceSubset',
+    'currentPhysicalSourceProofAndWholeBindingValidationFailClosed',
 ]
 STATION_ROUTING_UNIT_REQUIRED = {
     BASE + 'orders.internal.infrastructure.StationParcelRoutingReadsTests': [
