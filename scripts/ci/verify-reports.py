@@ -1012,7 +1012,7 @@ LINEHAUL_HANDOVER_PG_REQUIRED = [
     'linehaulHandoverV63UpgradePreservesHistoryAndExactlyFiveRuntimeExecutes',
     'linehaulNativeTwoSidedHandoverKeepsHistoryAndRetainsShipmentOccurrences',
 ]
-REQUIRED[IDENTITY_GRANTS] = LINEHAUL_HANDOVER_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
+REQUIRED[IDENTITY_GRANTS][len(LINEHAUL_PLANNING_PG_REQUIRED):len(LINEHAUL_PLANNING_PG_REQUIRED)] = LINEHAUL_HANDOVER_PG_REQUIRED
 REQUIRED[BASE + 'workflow.internal.web.LinehaulHandoverHttpTests'] = [
     'readsRejectClientAuthorityDuplicateFiltersAndBodies',
     'originalKeyCurrentVersionAndExactScanAreMandatory',
