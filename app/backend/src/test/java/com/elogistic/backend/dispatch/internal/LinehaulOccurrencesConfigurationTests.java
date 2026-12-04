@@ -44,4 +44,16 @@ class LinehaulOccurrencesConfigurationTests {
             var properties=settings();properties.put(key,"LOCAL");assertFalse(enabled(properties,"customer","identity","postgres"));
         }
     }
+    @Test void lifecycleRequiresItsOwnFlagAndAllReceivingAndNativeSourceGates(){
+        var properties=settings();properties.put("shipping.pilot.linehaul-transport-enabled",true);properties.put("shipping.pilot.linehaul-receiving-enabled",true);
+        var environment=new MockEnvironment();environment.setActiveProfiles("customer","identity","postgres");
+        environment.getPropertySources().addFirst(new MapPropertySource("lifecycle",properties));
+        assertFalse(LinehaulOccurrencesConfiguration.lifecycleEnabled(environment));
+        properties.put("shipping.pilot.linehaul-lifecycle-source-enabled",true);assertTrue(LinehaulOccurrencesConfiguration.lifecycleEnabled(environment));
+        for(String key:new ArrayList<>(properties.keySet()))if(key.endsWith("enabled")){
+            properties.put(key,false);assertFalse(LinehaulOccurrencesConfiguration.lifecycleEnabled(environment),key);properties.put(key,true);
+        }
+        environment.setActiveProfiles("customer","identity","postgres","production");assertFalse(LinehaulOccurrencesConfiguration.lifecycleEnabled(environment));
+    }
+
 }

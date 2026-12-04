@@ -285,8 +285,8 @@ class ReportGuardTests(unittest.TestCase):
             self.assertEqual(len(methods), len(set(methods)), name)
         # Preserve all Nam Public/Notice/labels and Hoang planning cases;
         # add fourteen handover/source/configuration cases and three recorded-label cases.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1032, 17),
-                                      ('postgres', 1688, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1065, 17),
+                                      ('postgres', 1723, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -1253,7 +1253,7 @@ class IdentityGrantApplicationInventoryTests(unittest.TestCase):
         methods = re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)
         self.assertEqual(16, len(reports.BASELINE_PG_REQUIRED))
         self.assertEqual(16, len(set(reports.BASELINE_PG_REQUIRED)))
-        self.assertEqual(33, len(methods) - sum(m.startswith('adminDashboard') for m in reports.REQUIRED[reports.IDENTITY_GRANTS]) - len(reports.IDENTITY_AUTHORITY_PG_REQUIRED) - len(reports.IDENTITY_REALM_PG_REQUIRED) - len(reports.IDENTITY_PROVISION_PG_REQUIRED) - len(reports.IDENTITY_INVITATION_PG_REQUIRED) - len(reports.IDENTITY_ACTIVATION_PG_REQUIRED) - len(reports.IDENTITY_SESSION_PG_REQUIRED) - len(reports.IDENTITY_CURRENT_SESSION_PG_REQUIRED) - len(reports.IDENTITY_ADMIN_PG_REQUIRED) - len(reports.IDENTITY_HTTP_PG_REQUIRED) - len(reports.IDENTITY_AUTH_PG_REQUIRED) - len(reports.CUSTOMER_ADMISSION_PG_REQUIRED) - len(reports.ADMIN_P0_PG_REQUIRED) - len(reports.IAM_ONBOARDING_PG_REQUIRED) - len(reports.STAFF_DIRECTORY_PG_REQUIRED) - len(reports.SECURITY_EVENTS_PG_REQUIRED) - len(reports.IAM_OPERATIONS_PG_REQUIRED) - len(reports.CONFIGURATION_READ_PG_REQUIRED) - len(reports.ADMIN_NOTIFICATIONS_PG_REQUIRED) - len(reports.BASELINE_PG_REQUIRED) - len(reports.PRICING_SNAPSHOT_PG_REQUIRED) - len(reports.PUBLICATION_COVERAGE_PG_REQUIRED) - len(reports.PUBLIC_ESTIMATE_PG_REQUIRED) - len(reports.PRICING_PUBLICATION_PG_REQUIRED) - len(reports.TARIFF_PUBLISHER_PG_REQUIRED) - len(reports.COURIER_NATIVE_PG_REQUIRED) - len(reports.WORKFORCE_PG_REQUIRED) - len(reports.NETWORK_PG_REQUIRED) - len(reports.FINANCE_CHARGES_PG_REQUIRED) - len(reports.STATION_INVENTORY_PG_REQUIRED) - len(reports.STATION_SORTING_PG_REQUIRED) - len(reports.STATION_MANIFEST_PG_REQUIRED) - len(reports.LINEHAUL_PLANNING_PG_REQUIRED) - len(reports.LINEHAUL_HANDOVER_PG_REQUIRED))
+        self.assertEqual(33, len(methods) - sum(m.startswith('adminDashboard') for m in reports.REQUIRED[reports.IDENTITY_GRANTS]) - len(reports.IDENTITY_AUTHORITY_PG_REQUIRED) - len(reports.IDENTITY_REALM_PG_REQUIRED) - len(reports.IDENTITY_PROVISION_PG_REQUIRED) - len(reports.IDENTITY_INVITATION_PG_REQUIRED) - len(reports.IDENTITY_ACTIVATION_PG_REQUIRED) - len(reports.IDENTITY_SESSION_PG_REQUIRED) - len(reports.IDENTITY_CURRENT_SESSION_PG_REQUIRED) - len(reports.IDENTITY_ADMIN_PG_REQUIRED) - len(reports.IDENTITY_HTTP_PG_REQUIRED) - len(reports.IDENTITY_AUTH_PG_REQUIRED) - len(reports.CUSTOMER_ADMISSION_PG_REQUIRED) - len(reports.ADMIN_P0_PG_REQUIRED) - len(reports.IAM_ONBOARDING_PG_REQUIRED) - len(reports.STAFF_DIRECTORY_PG_REQUIRED) - len(reports.SECURITY_EVENTS_PG_REQUIRED) - len(reports.IAM_OPERATIONS_PG_REQUIRED) - len(reports.CONFIGURATION_READ_PG_REQUIRED) - len(reports.ADMIN_NOTIFICATIONS_PG_REQUIRED) - len(reports.BASELINE_PG_REQUIRED) - len(reports.PRICING_SNAPSHOT_PG_REQUIRED) - len(reports.PUBLICATION_COVERAGE_PG_REQUIRED) - len(reports.PUBLIC_ESTIMATE_PG_REQUIRED) - len(reports.PRICING_PUBLICATION_PG_REQUIRED) - len(reports.TARIFF_PUBLISHER_PG_REQUIRED) - len(reports.COURIER_NATIVE_PG_REQUIRED) - len(reports.WORKFORCE_PG_REQUIRED) - len(reports.NETWORK_PG_REQUIRED) - len(reports.FINANCE_CHARGES_PG_REQUIRED) - len(reports.STATION_INVENTORY_PG_REQUIRED) - len(reports.STATION_SORTING_PG_REQUIRED) - len(reports.STATION_MANIFEST_PG_REQUIRED) - len(reports.LINEHAUL_PLANNING_PG_REQUIRED) - len(reports.LINEHAUL_HANDOVER_PG_REQUIRED) - len(reports.LINEHAUL_RECEIVING_PG_REQUIRED))
         self.assertEqual(6, len(reports.COURIER_NATIVE_PG_REQUIRED))
         self.assertEqual(6, len(set(reports.COURIER_NATIVE_PG_REQUIRED)))
         self.assertEqual(6, len(reports.WORKFORCE_PG_REQUIRED))
@@ -1811,7 +1811,7 @@ class ProductionIdentityHttpInventoryTests(unittest.TestCase):
         self.assertEqual(re.findall(r'@Test\s+void\s+(\w+)\s*\(',unit),reports.IDENTITY_HTTP_UNIT_REQUIRED)
         self.assertEqual(re.findall(r'@Test\s+void\s+(httpRead\w+)\s*\(',pg),reports.IDENTITY_HTTP_PG_REQUIRED)
         self.assertEqual(44,len(reports.IDENTITY_HTTP_UNIT_REQUIRED));self.assertEqual(18,len(reports.IDENTITY_HTTP_PG_REQUIRED))
-        self.assertEqual(539, len(reports.REQUIRED[reports.IDENTITY_GRANTS]));self.assertEqual(3,len(reports.TASK_C_SUITES))
+        self.assertEqual(541,len(reports.REQUIRED[reports.IDENTITY_GRANTS]));self.assertEqual(3,len(reports.TASK_C_SUITES))
         self.assertNotIn('@Disabled',unit)
 
     def test_each_http_security_case_must_execute_and_cannot_be_skipped(self):
@@ -2284,6 +2284,11 @@ class LinehaulPlanningInventoryTests(unittest.TestCase):
         return {name: reports.REQUIRED[reports.BASE + name] for name in (
             'workflow.internal.web.LinehaulPlanningHttpTests',
             'workflow.internal.web.LinehaulHandoverHttpTests',
+            'workflow.internal.web.LinehaulReceivingHttpTests',
+            'dispatch.internal.infrastructure.LinehaulTransportTests',
+            'dispatch.internal.LinehaulTransportConfigurationTests',
+            'dispatch.internal.infrastructure.LinehaulReceivingTests',
+            'dispatch.internal.LinehaulReceivingConfigurationTests',
             'dispatch.internal.LinehaulPlanningConfigurationTests',
             'dispatch.internal.LinehaulOccurrencesConfigurationTests',
             'dispatch.internal.infrastructure.LinehaulOccurrencesTests',

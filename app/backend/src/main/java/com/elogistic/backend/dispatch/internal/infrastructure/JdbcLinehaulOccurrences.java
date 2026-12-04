@@ -29,14 +29,19 @@ public final class JdbcLinehaulOccurrences implements LinehaulOccurrences {
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final boolean enabled;
+    private final boolean lifecycleEnabled;
     private final String environment;
 
     public JdbcLinehaulOccurrences(DataSource source, boolean enabled, String environment) {
+        this(source,enabled,environment,false);
+    }
+    public JdbcLinehaulOccurrences(DataSource source,boolean enabled,String environment,boolean lifecycleEnabled) {
         this.source=Objects.requireNonNull(source);
         this.jdbc=new JdbcTemplate(source);
         this.jdbc.setQueryTimeout(5);
         this.environment=environment;
         this.enabled=enabled && Set.of("LOCAL","TEST").contains(Objects.toString(environment,""));
+        this.lifecycleEnabled=this.enabled&&lifecycleEnabled;
     }
     @Override public Page read(long afterPosition, int limit) {
         return query("FEED",null,afterPosition,limit);
@@ -48,9 +53,38 @@ public final class JdbcLinehaulOccurrences implements LinehaulOccurrences {
         return query("EVENT",eventId,0,1).items().stream().findFirst();
     }
     private Page query(String mode, UUID selector, long afterPosition, int limit) {
-        if(!enabled)throw new Unavailable();
+        String body=raw(mode,selector,afterPosition,limit);
+        try {
+            Page page=JSON.readValue(body,Page.class);
+            validate(page,afterPosition,limit);
+            if(mode.equals("SHIPMENT") && page.items().stream().anyMatch(e->!selector.equals(e.shipmentId())))throw new Unavailable();
+            if(mode.equals("EVENT") && (page.nextPosition()!=null || page.items().stream().anyMatch(e->!selector.equals(e.id()))))throw new Unavailable();
+            return page;
+        } catch(RuntimeException failure) {
+            if(failure instanceof Unavailable)throw failure;
+            throw new Unavailable();
+        }
+    }
+    @Override public LifecyclePage readLifecycle(long after,int limit){return lifecycle("FEED_LIFECYCLE",null,after,limit);}
+    @Override public LifecyclePage forShipmentLifecycle(UUID shipment,long after,int limit){return lifecycle("SHIPMENT_LIFECYCLE",shipment,after,limit);}
+    @Override public Optional<LifecycleOccurrence> findLifecycle(UUID event){return lifecycle("EVENT_LIFECYCLE",event,0,1).items().stream().findFirst();}
+    private LifecyclePage lifecycle(String mode,UUID selector,long after,int limit){
+        String body=raw(mode,selector,after,limit);
+        try {
+            LifecyclePage page=JSON.readValue(body,LifecyclePage.class);
+            validateLifecycle(page,after,limit);
+            if(mode.equals("SHIPMENT_LIFECYCLE")&&page.items().stream().anyMatch(e->!selector.equals(e.shipmentId())))throw new Unavailable();
+            if(mode.equals("EVENT_LIFECYCLE")&&(page.nextPosition()!=null||page.items().stream().anyMatch(e->!selector.equals(e.id()))))throw new Unavailable();
+            return page;
+        }catch(RuntimeException failure){
+            if(failure instanceof Unavailable)throw failure;
+            throw new Unavailable();
+        }
+    }
+    private String raw(String mode,UUID selector,long afterPosition,int limit){
+        if(!enabled || (mode.endsWith("_LIFECYCLE")&&!lifecycleEnabled))throw new Unavailable();
         if(afterPosition<0 || afterPosition>MAX_POSITION || limit<1 || limit>50
-            || (!mode.equals("FEED") && !id(selector)))
+            || (!mode.startsWith("FEED") && !id(selector)))
             throw new IllegalArgumentException("LINEHAUL_SOURCE_QUERY_INVALID");
         Object resource=TransactionSynchronizationManager.getResource(source);
         if(!(resource instanceof ConnectionHolder holder)
@@ -58,20 +92,17 @@ public final class JdbcLinehaulOccurrences implements LinehaulOccurrences {
             || !Objects.equals(TransactionSynchronizationManager.getCurrentTransactionIsolationLevel(),Connection.TRANSACTION_READ_COMMITTED))
             throw new Unavailable();
         try {
-            if(holder.getConnection().getAutoCommit()
-                || holder.getConnection().getTransactionIsolation()!=Connection.TRANSACTION_READ_COMMITTED)
+            Connection joined=holder.getConnection();
+            if(joined.getAutoCommit()
+                || joined.getTransactionIsolation()!=Connection.TRANSACTION_READ_COMMITTED)
                 throw new Unavailable();
             String raw=jdbc.queryForObject(
                 "SELECT CAST(dispatch.linehaul_occurrences_read(?,?,?,?,?) AS TEXT)",
                 String.class,environment,mode,selector,afterPosition,limit);
-            Page page=JSON.readValue(Objects.requireNonNull(raw),Page.class);
-            validate(page,afterPosition,limit);
-            if(mode.equals("SHIPMENT") && page.items().stream().anyMatch(e->!selector.equals(e.shipmentId())))
-                throw new Unavailable();
-            if(mode.equals("EVENT") && (page.nextPosition()!=null
-                || page.items().stream().anyMatch(e->!selector.equals(e.id()))))throw new Unavailable();
-            if(TransactionSynchronizationManager.getResource(source)!=resource)throw new Unavailable();
-            return page;
+            if(TransactionSynchronizationManager.getResource(source)!=resource || holder.getConnection()!=joined
+                || !TransactionSynchronizationManager.isActualTransactionActive()
+                || joined.getAutoCommit() || joined.getTransactionIsolation()!=Connection.TRANSACTION_READ_COMMITTED)throw new Unavailable();
+            return Objects.requireNonNull(raw);
         } catch(SQLException | DataAccessException failure) {
             throw new Unavailable();
         } catch(RuntimeException failure) {
@@ -80,6 +111,26 @@ public final class JdbcLinehaulOccurrences implements LinehaulOccurrences {
         }
     }
     private static boolean id(UUID id){return id!=null && !id.equals(new UUID(0,0));}
+    private static void validateLifecycle(LifecyclePage page,long after,int limit){
+        if(page==null||page.items().size()>limit)throw new Unavailable();
+        long previous=after;var identities=new HashSet<UUID>();var causes=new HashSet<String>();
+        for(LifecycleOccurrence event:page.items()){
+            if(event==null||!id(event.id())||!identities.add(event.id())||event.position()<=previous||event.position()>MAX_POSITION
+                || !id(event.shipmentId())||!id(event.tripId())||!id(event.movementId())||!id(event.causeId())||event.type()==null||event.causeKind()==null
+                || event.occurredAt()==null||event.siteCode()==null||!event.siteCode().matches("[A-Z0-9][A-Z0-9_-]{0,63}")
+                || event.parcelIds().isEmpty()||event.parcelIds().size()>200||event.parcelIds().stream().anyMatch(p->!id(p))
+                || new HashSet<>(event.parcelIds()).size()!=event.parcelIds().size()
+                || !causes.add(event.causeKind()+":"+event.causeId()+":"+event.shipmentId()))throw new Unavailable();
+            CauseKind expected=switch(event.type()){
+                case HANDOVER_CONFIRMED->CauseKind.OUTBOUND_HANDOVER;
+                case DEPARTED,ARRIVED->CauseKind.TRANSPORT_EVENT;
+                case RECEIVING_CONFIRMED->CauseKind.RECEIVING_RECEIPT;
+            };
+            if(event.causeKind()!=expected || (expected==CauseKind.OUTBOUND_HANDOVER&&!event.causeId().equals(event.movementId())))throw new Unavailable();
+            previous=event.position();
+        }
+        if(page.nextPosition()!=null&&(page.items().size()!=limit||page.nextPosition()!=previous))throw new Unavailable();
+    }
     private static void validate(Page page,long after,int limit) {
         if(page==null || page.items().size()>limit)throw new Unavailable();
         long previous=after;

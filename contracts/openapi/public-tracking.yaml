@@ -325,7 +325,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PrivateLinehaulTimeline"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PrivateLinehaulTimeline"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PrivateLinehaulTimelineV2"
+                    }
+                  ]
                 }
               }
             }
@@ -392,7 +399,7 @@
           }
         },
         "operationId": "getPersonalLinehaulTracking",
-        "description": "GET-only private projection under the existing Customer admission and exact owning Personal/Business Shipment read, before source availability and cursor lookup and again before response. Same physical READ_COMMITTED transaction. Source remains default-off under its existing LOCAL/TEST policy; unavailable is503, never an empty successful history. No body, actor/role/site overrides or global cursor. Unknown/foreign afterEvent has the same400 TRACKING_CURSOR_INVALID. Preserves retained causality and exact authorized Parcel subset; no inferred whole-Shipment transit/arrival/receiving/delivery or changed money/custody. No new issuer, permissions, DB objects or privileges. Genuine producer CI/merge/runtime acceptance remains separate.",
+        "description": "GET-only private projection under the existing Customer admission and exact owning Personal/Business Shipment read, before source availability and cursor lookup and again before response. Same physical READ_COMMITTED transaction. Source remains default-off under its existing LOCAL/TEST policy; unavailable is503, never an empty successful history. No body, actor/role/site overrides or global cursor. Unknown/foreign afterEvent has the same400 TRACKING_CURSOR_INVALID. Preserves retained causality and exact authorized Parcel subset; no inferred whole-Shipment transit/arrival/receiving/delivery or changed money/custody. No new issuer, permissions, DB objects or privileges. Genuine producer CI/merge/runtime acceptance remains separate. Explicit schemaVersion2 projects only retained handover/departure/arrival/Receiving facts, with typed cause validation kept internal. Arrival is not Receiving; a received subset never marks all Parcels received or delivered. V1 remains unchanged. V2 unavailable remains503; a UI may show the successful V1 projection only with an explicit handover-only availability notice and V1 pagination.",
         "parameters": [
           {
             "name": "shipmentId",
@@ -423,6 +430,20 @@
               "maximum": 50,
               "default": 20
             }
+          },
+          {
+            "name": "schemaVersion",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PRIVATE_LINEHAUL_TRACKING_1",
+                "PRIVATE_LINEHAUL_TRACKING_2"
+              ],
+              "default": "PRIVATE_LINEHAUL_TRACKING_1"
+            },
+            "description": "Explicit private projection/source version. Omitted/V1 stays handover-only. V2 uses indexed lifecycle lookups and its own position space; an event UUID is resolved only in the requested version. No numeric/global cursor or source-command exposure."
           }
         ],
         "summary": "Read current authorized retained handover milestones"
@@ -441,7 +462,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PrivateLinehaulTimeline"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PrivateLinehaulTimeline"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PrivateLinehaulTimelineV2"
+                    }
+                  ]
                 }
               }
             }
@@ -508,7 +536,7 @@
           }
         },
         "operationId": "getBusinessLinehaulTracking",
-        "description": "GET-only private projection under the existing Customer admission and exact owning Personal/Business Shipment read, before source availability and cursor lookup and again before response. Same physical READ_COMMITTED transaction. Source remains default-off under its existing LOCAL/TEST policy; unavailable is503, never an empty successful history. No body, actor/role/site overrides or global cursor. Unknown/foreign afterEvent has the same400 TRACKING_CURSOR_INVALID. Preserves retained causality and exact authorized Parcel subset; no inferred whole-Shipment transit/arrival/receiving/delivery or changed money/custody. No new issuer, permissions, DB objects or privileges. Genuine producer CI/merge/runtime acceptance remains separate.",
+        "description": "GET-only private projection under the existing Customer admission and exact owning Personal/Business Shipment read, before source availability and cursor lookup and again before response. Same physical READ_COMMITTED transaction. Source remains default-off under its existing LOCAL/TEST policy; unavailable is503, never an empty successful history. No body, actor/role/site overrides or global cursor. Unknown/foreign afterEvent has the same400 TRACKING_CURSOR_INVALID. Preserves retained causality and exact authorized Parcel subset; no inferred whole-Shipment transit/arrival/receiving/delivery or changed money/custody. No new issuer, permissions, DB objects or privileges. Genuine producer CI/merge/runtime acceptance remains separate. Explicit schemaVersion2 projects only retained handover/departure/arrival/Receiving facts, with typed cause validation kept internal. Arrival is not Receiving; a received subset never marks all Parcels received or delivered. V1 remains unchanged. V2 unavailable remains503; a UI may show the successful V1 projection only with an explicit handover-only availability notice and V1 pagination.",
         "parameters": [
           {
             "name": "organizationId",
@@ -548,6 +576,20 @@
               "maximum": 50,
               "default": 20
             }
+          },
+          {
+            "name": "schemaVersion",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PRIVATE_LINEHAUL_TRACKING_1",
+                "PRIVATE_LINEHAUL_TRACKING_2"
+              ],
+              "default": "PRIVATE_LINEHAUL_TRACKING_1"
+            },
+            "description": "Explicit private projection/source version. Omitted/V1 stays handover-only. V2 uses indexed lifecycle lookups and its own position space; an event UUID is resolved only in the requested version. No numeric/global cursor or source-command exposure."
           }
         ],
         "summary": "Read current authorized retained handover milestones"
@@ -877,6 +919,85 @@
             "maxItems": 50,
             "items": {
               "$ref": "#/components/schemas/PrivateLinehaulMilestone"
+            }
+          },
+          "nextEventId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Last disclosed event ID if another page may exist; never a global source position or authorization credential."
+          }
+        }
+      },
+      "PrivateLinehaulMilestoneV2": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "type",
+          "occurredAt",
+          "siteCode",
+          "parcelIds"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "HANDOVER_CONFIRMED",
+              "DEPARTED",
+              "ARRIVED",
+              "RECEIVING_CONFIRMED"
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "siteCode": {
+            "type": "string",
+            "pattern": "^[A-Z0-9][A-Z0-9_-]{0,63}$"
+          },
+          "parcelIds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "PrivateLinehaulTimelineV2": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schemaVersion",
+          "shipmentId",
+          "events",
+          "nextEventId"
+        ],
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "const": "PRIVATE_LINEHAUL_TRACKING_2"
+          },
+          "shipmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "events": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/PrivateLinehaulMilestoneV2"
             }
           },
           "nextEventId": {

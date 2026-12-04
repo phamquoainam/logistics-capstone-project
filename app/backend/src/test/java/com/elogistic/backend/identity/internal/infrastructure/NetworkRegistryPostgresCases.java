@@ -111,6 +111,9 @@ final class NetworkRegistryPostgresCases {
         genuineOpenBookingAndCustodyRejectNetworkChanges(handover,false);
     }
     void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover,boolean sourceOrdering)throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(handover,sourceOrdering,false);
+    }
+    void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover,boolean sourceOrdering,boolean receiving)throws Exception{
         UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
         try(var fixture=new AdminOnboardingPostgresFixture(container,realm,false)){
             var database=fixture.database();database.flyway(handover?"63":"latest",realm).migrate();fixture.staffOperator();
@@ -146,6 +149,7 @@ final class NetworkRegistryPostgresCases {
                     assertEquals(originalCustody,jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(c)-ARRAY['current_holder_kind','current_site_code','current_courier_id','custody_version','current_movement_id'] ORDER BY c.parcel_id)::text) FROM dispatch.pilot_custody c",String.class));
                     assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE current_holder_kind='SITE' AND current_site_code=station_code AND current_courier_id IS NULL AND current_movement_id IS NULL AND custody_version=1",Integer.class));
                 }
+                if(receiving)LinehaulReceivingSchemaPostgresCases.install(database,realm);
                 var before=new LinkedHashMap<String,String>();
                 for(String table:List.of("pricing.pilot_quote","orders.pilot_shipment","orders.pilot_parcel","orders.pilot_tracking_event","orders.pilot_parcel_event","dispatch.pilot_custody","finance.pilot_shipping_obligation"))before.put(table,jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM "+table+" t",String.class));
                 UUID deniedKey=UUID.randomUUID();Instant revisionAt=Instant.now().plusSeconds(60);
@@ -176,6 +180,7 @@ final class NetworkRegistryPostgresCases {
                 new StationSortingCommandPostgresCases().exercise(fixture,source,password,station.targetId(),coverageEnds,draftCoverageEnds,sealCoverageEnds);
                 for(var entry:before.entrySet())assertEquals(entry.getValue(),jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM "+entry.getKey()+" t",String.class));
                 if(handover){if(sourceOrdering)new LinehaulSourceOrderingPostgresCases().exercise(fixture,source,password,station.targetId());else new LinehaulHandoverCommandPostgresCases().exercise(fixture,source,password,station.targetId());}
+                if(receiving)new LinehaulReceivingCommandPostgresCases().exercise(fixture,source,password,station.targetId(),hub.targetId(),authority,registry,request);
                 java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")).resolve("network-open-work-safe.txt"),"PASS genuine Customer Booking/Operations SMTP/intake; two custody Parcels; site/capability/link changes denied; original receipts and immutable snapshots preserved; UNPAID unchanged\n");
             }
         }
@@ -200,5 +205,5 @@ final class NetworkRegistryPostgresCases {
             assertThrows(com.elogistic.backend.dispatch.api.StationNetworkRoutes.Failure.class,()->tx.execute(status->{jdbc.execute("SELECT pg_advisory_xact_lock(730021,1)");return routes.validate(access,stale);})).code());
         assertEquals(before,jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM dispatch.carrier_site_link t",String.class));
     }
-    private static CarrierNetworkCommands.SiteConfiguration site(String name,String area,String state,Instant starts,boolean intake){return new CarrierNetworkCommands.SiteConfiguration(name,"Owned synthetic location",area,null,null,"Asia/Ho_Chi_Minh",Map.of("MON",List.of("08:00-17:00")),intake?List.of("SITE_READ","STATION_INTAKE"):List.of("SITE_READ"),state,starts,null);}
+    static CarrierNetworkCommands.SiteConfiguration site(String name,String area,String state,Instant starts,boolean intake){return new CarrierNetworkCommands.SiteConfiguration(name,"Owned synthetic location",area,null,null,"Asia/Ho_Chi_Minh",Map.of("MON",List.of("08:00-17:00")),intake?List.of("SITE_READ","STATION_INTAKE"):List.of("SITE_READ"),state,starts,null);}
 }

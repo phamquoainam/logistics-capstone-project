@@ -15,8 +15,12 @@ public class LinehaulOccurrencesConfiguration {
         return LinehaulHandoverConfiguration.enabled(environment)
             && environment.getProperty("shipping.pilot.linehaul-source-enabled",Boolean.class,false);
     }
+    static boolean lifecycleEnabled(Environment environment){
+        return enabled(environment)&&LinehaulReceivingConfiguration.enabled(environment)
+            && environment.getProperty("shipping.pilot.linehaul-lifecycle-source-enabled",Boolean.class,false);
+    }
     @Bean LinehaulOccurrences linehaulOccurrences(DataSource source,Environment environment) {
         return new JdbcLinehaulOccurrences(source,enabled(environment),
-            environment.getProperty("shipping.pilot.environment","DISABLED"));
+            environment.getProperty("shipping.pilot.environment","DISABLED"),lifecycleEnabled(environment));
     }
 }

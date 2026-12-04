@@ -7,6 +7,8 @@ export type TripAssignment = { id: string; version: number; driverId: string; dr
 export type TripSummary = { id: string; code: string; version: number; state: 'ASSIGNED'; manifestId: string; manifestVersion: number; route: SortingRoute; assignment: TripAssignment; createdAt: string; updatedAt: string; sealId: string; itemCount: number };
 export type Trip = Omit<TripSummary, 'sealId' | 'itemCount'> & { seal: TripSeal; items: { parcelId: string; shipmentId: string; barcode: string }[]; provenance: 'LOCAL_TEST' };
 export type HandoverTrip = Omit<Trip, 'state'> & { state: 'ASSIGNED' | 'HANDOVER_CONFIRMED' };
+export type LifecycleTrip = Omit<Trip, 'state'> & { state: 'ASSIGNED' | 'HANDOVER_CONFIRMED' | 'IN_TRANSIT' | 'ARRIVED' | 'RECEIVING' | 'RECEIVED' };
+export type LifecycleSummary = Omit<TripSummary, 'state'> & { state: LifecycleTrip['state'] };
 export type HandoverSummary = Omit<TripSummary, 'state'> & { state: HandoverTrip['state'] };
 export type HandoverPage = { siteId: string; items: HandoverSummary[]; total: number; nextAfter: string | null; canHandover: boolean };
 export type TripPage = { siteId: string; items: TripSummary[]; total: number; nextAfter: string | null; canPrepare: boolean };
@@ -38,7 +40,16 @@ function assignment(value: unknown, version: number, physical = false): TripAssi
   return a as TripAssignment;
 }
 const common = ['id', 'code', 'version', 'state', 'manifestId', 'manifestVersion', 'route', 'assignment', 'createdAt', 'updatedAt'];
-function head(row: Record<string, unknown>, site: string, physical = false) {
+function head(row: Record<string, unknown>, site: string, physical: boolean | 'lifecycle' = false): Record<string, unknown> {
+  if (physical === 'lifecycle') {
+    const a = object(row.assignment, ['id', 'version', 'driverId', 'driverDisplayName']);
+    const step = ['ASSIGNED', 'HANDOVER_CONFIRMED', 'IN_TRANSIT', 'ARRIVED', 'RECEIVING', 'RECEIVED'].indexOf(String(row.state));
+    if (step < 0 || !positive(a.version) || !positive(row.version) || (step < 4 ? row.version !== a.version + step : row.version < a.version + 4)) return invalid();
+    // Reuse the unchanged planning validators against the assignment revision;
+    // retain the actual later lifecycle version/state in the returned view.
+    const base = head({ ...row, version: a.version, state: 'ASSIGNED' }, site);
+    return { ...base, version: row.version, state: row.state };
+  }
   if (!tripUuid(row.id) || row.code !== 'AP-T-' + row.id.replaceAll('-', '') || !positive(row.version) || !(row.state === 'ASSIGNED' || physical && row.state === 'HANDOVER_CONFIRMED') || !tripUuid(row.manifestId) || !positive(row.manifestVersion) || !date(row.createdAt) || !date(row.updatedAt) || Date.parse(row.updatedAt) < Date.parse(row.createdAt)) return invalid();
   return { ...row, route: parseSortingRoute(row.route, site), assignment: assignment(row.assignment, row.version, physical && row.state === 'HANDOVER_CONFIRMED') };
 }
@@ -47,7 +58,7 @@ function summary(value: unknown, site: string, physical = false): TripSummary {
   if (!tripUuid(row.sealId) || !positive(row.itemCount) || row.itemCount > 200) return invalid();
   return head(row, site, physical) as TripSummary;
 }
-function parseCanonicalTrip(value: unknown, site: string, id: string | undefined, physical: boolean): HandoverTrip {
+function parseCanonicalTrip(value: unknown, site: string, id: string | undefined, physical: boolean | 'lifecycle'): LifecycleTrip {
   const row = object(value, [...common, 'seal', 'items', 'provenance']), parsed = head(row, site, physical);
   if (id !== undefined && row.id !== id || row.provenance !== 'LOCAL_TEST' || !Array.isArray(row.items) || row.items.length < 1 || row.items.length > 200) return invalid();
   const sourceSeal = seal(row.seal, Number(row.manifestVersion));
@@ -58,10 +69,26 @@ function parseCanonicalTrip(value: unknown, site: string, id: string | undefined
     return i as Trip['items'][number];
   });
   if (items.some((i, n) => n > 0 && i.parcelId <= items[n - 1].parcelId)) return invalid();
-  return { ...parsed, seal: sourceSeal, items } as HandoverTrip;
+  return { ...parsed, seal: sourceSeal, items } as LifecycleTrip;
 }
 export function parseTrip(value: unknown, site: string, id?: string): Trip { return parseCanonicalTrip(value, site, id, false) as Trip; }
-export function parseHandoverTrip(value: unknown, site: string, id?: string): HandoverTrip { return parseCanonicalTrip(value, site, id, true); }
+export function parseHandoverTrip(value: unknown, site: string, id?: string): HandoverTrip { return parseCanonicalTrip(value, site, id, true) as HandoverTrip; }
+export function parseIncomingTrip(value: unknown, destination: string, id?: string): LifecycleTrip {
+  const row = object(value, [...common, 'seal', 'items', 'provenance']);
+  const r = row.route as Record<string, unknown> | null;
+  if (!r || !tripUuid(r.originSiteId) || r.destinationSiteId !== destination) return invalid();
+  return parseCanonicalTrip(value, r.originSiteId, id, 'lifecycle');
+}
+export function parseIncomingPage(value: unknown, site: string, limit: number, after?: string): { siteId: string; items: LifecycleSummary[]; total: number; nextAfter: string | null } {
+  const p = page(value, ['siteId', 'items', 'total', 'nextAfter'], limit, after);
+  if (p.siteId !== site) return invalid();
+  const items = (p.items as unknown[]).map(value => {
+    const row = object(value, [...common, 'sealId', 'itemCount']), r = row.route as Record<string, unknown> | null;
+    if (!r || !tripUuid(r.originSiteId) || r.destinationSiteId !== site || !tripUuid(row.sealId) || !positive(row.itemCount) || row.itemCount > 200) return invalid();
+    return head(row, r.originSiteId, 'lifecycle') as LifecycleSummary;
+  });
+  return { ...p, items } as { siteId: string; items: LifecycleSummary[]; total: number; nextAfter: string | null };
+}
 export function parseHandoverPage(value: unknown, site: string, limit: number, after?: string): HandoverPage {
   const p = page(value, ['siteId', 'items', 'total', 'nextAfter', 'canHandover'], limit, after);
   if (p.siteId !== site || typeof p.canHandover !== 'boolean') return invalid();

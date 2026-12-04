@@ -29,6 +29,19 @@ function createNoopApi(): CourierNativeApiClient {
     requestRecovery: async () => {},
     confirmRecovery: async () => {},
     getSites: async () => ({ items: [] }),
+    getCourierHandovers: async () => ({ items: [], total: 0, nextAfter: null }),
+    getCourierHandover: async () => {
+      throw new Error('not called');
+    },
+    scanCourierHandover: async () => {
+      throw new Error('not called');
+    },
+    confirmCourierHandover: async () => {
+      throw new Error('not called');
+    },
+    getCourierLinehaulCommand: async () => {
+      throw new Error('not called');
+    },
   };
 }
 

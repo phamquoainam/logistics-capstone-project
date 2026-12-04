@@ -76,6 +76,9 @@ public class OperationsCoverageReadsTests {
     private NetworkCoverageReads.Availability read(Access access) {
         return reads.availability(access, "SIM-A1", "SIM-A2", "ROAD_STANDARD");
     }
+    private OperationsCoverageReads.BookedService booked() {
+        return new OperationsCoverageReads.BookedService("SIM-V1", "ROAD_STANDARD", "SIM-A1", "SIM-A2");
+    }
     private void unavailableFailure(Runnable action) {
         assertEquals(CoverageAdministration.Code.SERVICE_UNAVAILABLE,
             assertThrows(CoverageAdministration.Failure.class, action::run).code());
@@ -234,6 +237,16 @@ public class OperationsCoverageReadsTests {
         assertEquals(8, value.availability().getClass().getRecordComponents().length);
         assertTrue(calls.get() >= 5);
         assertEquals(original, jdbc.queryForObject("SELECT payload FROM merchant.validity_pages WHERE cursor_key='START'", String.class));
+        var serviceCalls = new AtomicInteger();
+        var service = tx.execute(status -> reads.resolveBookedService(current(serviceCalls), booked()));
+        assertEquals(booked(), service.booked());
+        assertEquals(value.validity(), service.validity());
+        assertEquals(2, service.getClass().getRecordComponents().length);
+        assertEquals(4, service.booked().getClass().getRecordComponents().length);
+        assertTrue(serviceCalls.get() >= 7);
+        // The physical Hub/Station/link tuple has no field in this projection.
+        // It cannot be confused with the first-leg IDs exposed by availability.
+        assertEquals(original, jdbc.queryForObject("SELECT payload FROM merchant.validity_pages WHERE cursor_key='START'", String.class));
         validityPayload(page(List.of(revision(1, true).replace("\"" + ENDS + "\"", "null")), null));
         assertNull(tx.execute(status -> reads.resolve(current(new AtomicInteger()), "SIM-A1", "SIM-A2", "ROAD_STANDARD")).validity().effectiveTo());
     }
@@ -248,10 +261,12 @@ public class OperationsCoverageReadsTests {
                 page(List.of(valid), null) + " {}")) {
             validityPayload(invalid);
             unavailableFailure(() -> tx.execute(status -> reads.resolve(current(new AtomicInteger()), "SIM-A1", "SIM-A2", "ROAD_STANDARD")));
+            unavailableFailure(() -> tx.execute(status -> reads.resolveBookedService(current(new AtomicInteger()), booked())));
         }
         validityPayload(page(List.of(valid), null));
         jdbc.update("UPDATE merchant.validity_time SET now_at=?", Timestamp.from(ENDS));
         unavailableFailure(() -> tx.execute(status -> reads.resolve(current(new AtomicInteger()), "SIM-A1", "SIM-A2", "ROAD_STANDARD")));
+        unavailableFailure(() -> tx.execute(status -> reads.resolveBookedService(current(new AtomicInteger()), booked())));
     }
     @Test void currentResolutionRetainsAuthorityChecksAndLegacyProvidersCannotInventBounds() {
         validityFixture();
@@ -263,6 +278,18 @@ public class OperationsCoverageReadsTests {
         }, "SIM-A1", "SIM-A2", "ROAD_STANDARD")));
         OperationsCoverageReads legacy = (access, from, to, service) -> reads.availability(access, from, to, service);
         unavailableFailure(() -> tx.execute(status -> legacy.resolve(current(new AtomicInteger()), "SIM-A1", "SIM-A2", "ROAD_STANDARD")));
+        unavailableFailure(() -> tx.execute(status -> legacy.resolveBookedService(current(new AtomicInteger()), booked())));
+        unavailableFailure(() -> reads.resolveBookedService(current(new AtomicInteger()), booked()));
+        unavailableFailure(() -> tx.execute(status -> reads.resolveBookedService(current(new AtomicInteger()),
+            new OperationsCoverageReads.BookedService("OTHER-DATASET", "ROAD_STANDARD", "SIM-A1", "SIM-A2"))));
+        assertEquals(CoverageAdministration.Code.VALIDATION_FAILED,
+            assertThrows(CoverageAdministration.Failure.class, () -> tx.execute(status ->
+                reads.resolveBookedService(current(new AtomicInteger()), null))).code());
+        var revoked = new AtomicInteger();
+        assertThrows(SecurityException.class, () -> tx.execute(status -> reads.resolveBookedService(resource -> {
+            current(new AtomicInteger()).requireCurrent(resource);
+            if (revoked.incrementAndGet() == 7) throw new SecurityException("CURRENT_VIEW_REVOKED");
+        }, booked())));
         tx.setReadOnly(true);
         unavailableFailure(() -> tx.execute(status -> reads.resolve(current(new AtomicInteger()), "SIM-A1", "SIM-A2", "ROAD_STANDARD")));
     }

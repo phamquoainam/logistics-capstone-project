@@ -30,15 +30,18 @@ public final class CustomerLinehaulTrackingHttp {
     public record Timeline(String schemaVersion, UUID shipmentId, List<CustomerLinehaulTracking.Milestone> events, UUID nextEventId) {
         public Timeline { events=List.copyOf(events); }
     }
-    private record Query(UUID afterEvent, int limit) {}
+    private record Query(UUID afterEvent, int limit, boolean lifecycle) {}
     private Query input(HttpServletRequest request) throws IOException {
         var origins=Collections.list(request.getHeaders("Origin"));
         if(!request.isSecure()||origins.size()>1||!origins.isEmpty()&&!origin.equals(origins.getFirst()))throw problem(403,"ORIGIN_REJECTED");
-        if(!Set.of("afterEvent","limit").containsAll(request.getParameterMap().keySet())
+        if(!Set.of("afterEvent","limit","schemaVersion").containsAll(request.getParameterMap().keySet())
             ||request.getParameterMap().values().stream().anyMatch(v->v.length!=1)||request.getInputStream().read()!=-1)throw problem(400,"VALIDATION_FAILED");
         String raw=request.getParameter("limit");int limit=20;
         if(raw!=null){if(!raw.matches("[1-9]|[1-4][0-9]|50"))throw problem(400,"VALIDATION_FAILED");limit=Integer.parseInt(raw);}
-        String cursor=request.getParameter("afterEvent");return new Query(cursor==null?null:id(cursor),limit);
+        String schema=request.getParameter("schemaVersion");
+        if(schema!=null&&!Set.of("PRIVATE_LINEHAUL_TRACKING_1","PRIVATE_LINEHAUL_TRACKING_2").contains(schema))throw problem(400,"VALIDATION_FAILED");
+        String cursor=request.getParameter("afterEvent");
+        return new Query(cursor==null?null:id(cursor),limit,"PRIVATE_LINEHAUL_TRACKING_2".equals(schema));
     }
     private static UUID id(String raw) {
         try{UUID value=UUID.fromString(raw);if(!value.toString().equals(raw)||value.equals(new UUID(0,0)))throw new IllegalArgumentException();return value;}
@@ -47,10 +50,10 @@ public final class CustomerLinehaulTrackingHttp {
     private CustomerLinehaulTracking current() {
         var service=providers.getIfAvailable();if(service==null)throw new CustomerLinehaulTracking.Unavailable();return service;
     }
-    private static ResponseEntity<Timeline> response(UUID shipment, CustomerLinehaulTracking.Page page) {
+    private static ResponseEntity<Timeline> response(UUID shipment, CustomerLinehaulTracking.Page page, boolean lifecycle) {
         UUID next=page.nextPosition()==null?null:page.events().getLast().id();
         return ResponseEntity.ok().headers(PublicShipmentTrackingHttp.headers())
-            .body(new Timeline("PRIVATE_LINEHAUL_TRACKING_1",shipment,page.events(),next));
+            .body(new Timeline(lifecycle?"PRIVATE_LINEHAUL_TRACKING_2":"PRIVATE_LINEHAUL_TRACKING_1",shipment,page.events(),next));
     }
     @GetMapping("/api/v1/customer/shipments/{shipmentId}/tracking")
     public ResponseEntity<Timeline> personal(@PathVariable String shipmentId,HttpServletRequest request) throws IOException {
@@ -64,8 +67,9 @@ public final class CustomerLinehaulTrackingHttp {
             };
             // Owning resource denial precedes provider availability and cursor lookup.
             handling.self(access,shipment);access.requireCurrent();
-            var page=current().personalAfter(access,shipment,query.afterEvent(),query.limit());
-            handling.self(access,shipment);access.requireCurrent();return response(shipment,page);
+            var service=current();var page=query.lifecycle()?service.personalLifecycleAfter(access,shipment,query.afterEvent(),query.limit())
+                :service.personalAfter(access,shipment,query.afterEvent(),query.limit());
+            handling.self(access,shipment);access.requireCurrent();return response(shipment,page,query.lifecycle());
         });
     }
     @GetMapping("/api/v1/merchant-organizations/{organizationId}/shipments/{shipmentId}/tracking")
@@ -73,8 +77,9 @@ public final class CustomerLinehaulTrackingHttp {
         Query query=input(request);UUID shipment=id(shipmentId);
         return business.execute(organizationId,access->{
             handling.businessSelf(access,shipment);access.requireCurrent();
-            var page=current().businessAfter(access,shipment,query.afterEvent(),query.limit());
-            handling.businessSelf(access,shipment);access.requireCurrent();return response(shipment,page);
+            var service=current();var page=query.lifecycle()?service.businessLifecycleAfter(access,shipment,query.afterEvent(),query.limit())
+                :service.businessAfter(access,shipment,query.afterEvent(),query.limit());
+            handling.businessSelf(access,shipment);access.requireCurrent();return response(shipment,page,query.lifecycle());
         });
     }
     @ExceptionHandler(CustomerLinehaulTracking.InvalidCursor.class)
