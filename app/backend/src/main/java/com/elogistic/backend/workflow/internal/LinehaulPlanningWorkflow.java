@@ -1,0 +1,96 @@
+package com.elogistic.backend.workflow.internal;
+
+import com.elogistic.backend.dispatch.api.*;
+import com.elogistic.backend.identity.api.staff.*;
+import com.elogistic.backend.merchant.api.OperationsCoverageReads;
+import com.elogistic.backend.orders.api.StationParcelReads;
+import java.util.*;
+import java.util.function.*;
+import org.springframework.context.annotation.Profile;
+import org.springframework.stereotype.Component;
+import static com.elogistic.backend.dispatch.api.LinehaulPlanning.Code.*;
+
+/** Compose owning ports on the admitted native connection; never source cargo/proof from a request body. */
+@Component @Profile("customer & identity")
+public final class LinehaulPlanningWorkflow {
+    private final OperationalStaffAdmission ops;private final CourierAdmission couriers;private final StationInventory inventory;
+    private final LinehaulPlanning trips;private final StationParcelReads parcels;private final OperationsCoverageReads coverage;
+    private final boolean courierLabelsEnabled;
+    public LinehaulPlanningWorkflow(OperationalStaffAdmission ops,CourierAdmission couriers,StationInventory inventory,
+        LinehaulPlanning trips,StationParcelReads parcels,OperationsCoverageReads coverage){
+        this(ops,couriers,inventory,trips,parcels,coverage,false);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public LinehaulPlanningWorkflow(OperationalStaffAdmission ops,CourierAdmission couriers,StationInventory inventory,
+        LinehaulPlanning trips,StationParcelReads parcels,OperationsCoverageReads coverage,
+        @org.springframework.beans.factory.annotation.Value("${shipping.pilot.linehaul-courier-labels-enabled:false}") boolean courierLabelsEnabled){
+        this.ops=ops;this.couriers=couriers;this.inventory=inventory;this.trips=trips;this.parcels=parcels;this.coverage=coverage;
+        this.courierLabelsEnabled=courierLabelsEnabled;
+    }
+    private static LinehaulPlanning.Failure fail(LinehaulPlanning.Code code){return new LinehaulPlanning.Failure(code);}
+    private <T>T within(OperationalStaffAdmission.Context context,UUID site,BiFunction<LinehaulPlanning.OpsAccess,StationInventory.View,T> work){
+        return inventory.read(new StationInventory.Access(){
+            public UUID accountId(){ops.requireCurrent(context);return context.actor().accountId();}
+            public void requireCurrent(Object resource){ops.requireCurrent(context,resource);}
+        },site,view->work.apply(new LinehaulPlanning.OpsAccess(){
+            public UUID accountId(){ops.requireCurrent(context);return context.actor().accountId();}
+            public UUID sessionId(){ops.requireCurrent(context);return context.sessionId();}
+            public long securityVersion(){ops.requireCurrent(context);return context.actor().securityVersion();}
+            public UUID requestId(){ops.requireCurrent(context);return context.requestId();}
+            public void requireCurrent(Object resource){ops.requireCurrent(context,resource);view.requireCurrent(resource);}
+            public void requireHeld(UUID parcel,UUID shipment){view.requireHeld(parcel,shipment);}
+        },view));
+    }
+    public LinehaulPlanning.Page list(OperationalStaffAdmission.Context c,UUID site,String code,UUID driver,UUID after,int limit){return within(c,site,(a,v)->trips.list(a,site,code,driver,after,limit));}
+    public LinehaulPlanning.EligiblePage eligible(OperationalStaffAdmission.Context c,UUID site,UUID after,int limit){return within(c,site,(a,v)->trips.eligible(a,site,after,limit));}
+    public LinehaulPlanning.Drivers drivers(OperationalStaffAdmission.Context c,UUID site,UUID manifest,UUID after,int limit){return within(c,site,(a,v)->trips.drivers(a,site,manifest,after,limit));}
+    private LinehaulPlanning.Trip labelled(LinehaulPlanning.Trip trip,Consumer<Object> current,BiConsumer<UUID,UUID> held){
+        var access=new StationParcelReads.Access(){
+            public void requireCurrent(Object resource){current.accept(resource);}
+            public void requireHeld(StationParcelReads.Binding binding){held.accept(binding.parcelId(),binding.shipmentId());}
+        };
+        var labels=new ArrayList<LinehaulPlanning.Item>();
+        for(int start=0;start<trip.items().size();start+=100){
+            var refs=trip.items().subList(start,Math.min(start+100,trip.items().size())).stream().map(i->new StationParcelReads.Binding(i.parcelId(),i.shipmentId())).toList();
+            var rows=parcels.get(access,refs);if(rows==null||rows.size()!=refs.size())throw fail(TRANSFER_UNAVAILABLE);
+            for(int n=0;n<refs.size();n++){var ref=refs.get(n);var row=rows.get(n);
+                if(row==null||!ref.parcelId().equals(row.parcelId())||!ref.shipmentId().equals(row.shipmentId())||row.handlingVersion()!=1
+                    ||!"AT_STATION".equals(row.handlingState())||!"AT_STATION".equals(row.parcelState())
+                    ||!Objects.equals(row.barcode(),"AP-P-"+row.parcelId().toString().replace("-","")))throw fail(TRANSFER_UNAVAILABLE);
+                labels.add(new LinehaulPlanning.Item(row.parcelId(),row.shipmentId(),row.barcode()));
+            }
+        }
+        return trip.labels(labels);
+    }
+    public LinehaulPlanning.Trip detail(OperationalStaffAdmission.Context c,UUID site,UUID id){return within(c,site,(a,v)->labelled(trips.detail(a,site,id),a::requireCurrent,a::requireHeld));}
+    private StationSorting.CoverageWindow currentCoverage(StationInventory.View view,StationNetworkRoutes.Route route){
+        var result=coverage.resolve(view::requireCurrent,route.originAreaCode(),route.destinationAreaCode(),route.serviceCode());
+        if(result==null||result.availability()==null)throw fail(TRANSFER_UNAVAILABLE);var source=result.availability();
+        if(!source.available()||!route.originSiteId().equals(source.originSiteId())||!route.destinationSiteId().equals(source.destinationSiteId())
+            ||!route.linkId().equals(source.linkId())||!Objects.equals(route.linkVersion(),source.linkVersion())
+            ||!route.datasetVersion().equals(source.datasetVersion())||!route.serviceCode().equals(source.serviceCode()))throw fail(ROUTE_STALE);
+        var window=result.validity();if(window==null||window.coverageId()==null||window.publishedVersion()!=2||window.effectiveFrom()==null
+            ||window.effectiveTo()!=null&&!window.effectiveTo().isAfter(window.effectiveFrom()))throw fail(TRANSFER_UNAVAILABLE);
+        return new StationSorting.CoverageWindow(window.coverageId(),window.publishedVersion(),window.effectiveFrom(),window.effectiveTo());
+    }
+    public LinehaulPlanning.Result command(OperationalStaffAdmission.Context c,UUID site,UUID key,String operation,LinehaulPlanning.Command command){
+        return within(c,site,(a,v)->{var result=trips.command(a,site,key,operation,command,route->currentCoverage(v,route));
+            var decorated=new LinehaulPlanning.Result(labelled(result.trip(),a::requireCurrent,a::requireHeld),result.receipt());ops.meaningfulAction(c);return decorated;});
+    }
+    public LinehaulPlanning.Result recover(OperationalStaffAdmission.Context c,UUID site,UUID key){return within(c,site,(a,v)->{
+        var result=trips.recover(a,site,key);return new LinehaulPlanning.Result(labelled(result.trip(),a::requireCurrent,a::requireHeld),result.receipt());});}
+    private LinehaulPlanning.CourierAccess access(CourierAdmission.Context c){return new LinehaulPlanning.CourierAccess(){
+        public UUID accountId(){couriers.requireCurrent(c);return c.actor().accountId();}
+        public UUID sessionId(){couriers.requireCurrent(c);return c.sessionId();}
+        public long securityVersion(){couriers.requireCurrent(c);return c.actor().securityVersion();}
+        public UUID requestId(){couriers.requireCurrent(c);return c.requestId();}
+        public void requireCurrent(Object resource){couriers.requireCurrent(c,resource);}
+    };}
+    public LinehaulPlanning.CourierPage courierList(CourierAdmission.Context c,UUID after,int limit){return trips.courierList(access(c),after,limit);}
+    public LinehaulPlanning.Trip courierDetail(CourierAdmission.Context c,UUID trip){
+        // Orders currently documents an Operations-only Access. Keep this path unavailable
+        // until its owner supplies the coordinated native Courier get() compatibility.
+        if(!courierLabelsEnabled)throw fail(TRANSFER_UNAVAILABLE);
+        return trips.courierDetail(access(c),trip,view->labelled(view.trip(),view::requireCurrent,view::requireHeld));
+    }
+}
