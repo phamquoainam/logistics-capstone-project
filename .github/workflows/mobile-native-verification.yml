@@ -1,0 +1,52 @@
+name: Mobile native verification
+
+on:
+  pull_request:
+    branches: [develop]
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-native-verification-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Mobile lint, typecheck, tests and export
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.13.0'
+          package-manager-cache: false
+      - name: Install exact mobile dependencies
+        working-directory: app/frontend/mobile
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify native source
+        working-directory: app/frontend/mobile
+        run: |
+          npm run lint
+          npm run typecheck
+          npm test -- --runInBand --testTimeout=15000
+      - name: Build Android export
+        working-directory: app/frontend/mobile
+        env:
+          EXPO_PUBLIC_API_BASE_URL: https://localhost:5443
+        run: npm run build:android:bundle
+      - name: Upload Android export
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: courier-native-android-export
+          path: app/frontend/mobile/dist/android
+          if-no-files-found: error
+          include-hidden-files: false
+          retention-days: 7
