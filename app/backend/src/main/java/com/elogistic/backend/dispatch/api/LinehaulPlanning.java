@@ -35,6 +35,15 @@ public interface LinehaulPlanning {
     interface TripView {
         Trip trip(); void requireCurrent(Object physicalTransactionResource); void requireHeld(UUID parcelId,UUID shipmentId);
     }
+    /** Live own original-key receipt proof, independent of present possession. */
+    interface RecordedView {
+        Result result();
+        void requireCurrent(Object physicalTransactionResource);
+        void requireRecorded(UUID parcelId,UUID shipmentId);
+    }
+    default <T>T command(OpsAccess access,UUID site,UUID key,String operation,Command input,
+        Function<StationNetworkRoutes.Route,StationSorting.CoverageWindow> coverage,Function<RecordedView,T> work){throw new Failure(Code.TRANSFER_UNAVAILABLE);}
+    default <T>T recover(OpsAccess access,UUID site,UUID key,Function<RecordedView,T> work){throw new Failure(Code.TRANSFER_UNAVAILABLE);}
     Page list(OpsAccess access,UUID site,String code,UUID driver,UUID after,int limit);
     Trip detail(OpsAccess access,UUID site,UUID trip);
     EligiblePage eligible(OpsAccess access,UUID site,UUID after,int limit);

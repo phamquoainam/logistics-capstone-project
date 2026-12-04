@@ -282,7 +282,7 @@ receipt dependencies described here. No version is reserved or applied by this r
   2. dispatch.linehaul_handover_ops_command(UUID,UUID,BIGINT,TEXT,UUID,UUID,UUID,TEXT,JSONB)
   3. dispatch.courier_linehaul_handover_read(UUID,UUID,BIGINT,TEXT,TEXT,JSONB)
   4. dispatch.courier_linehaul_handover_command(UUID,UUID,BIGINT,TEXT,UUID,UUID,TEXT,JSONB)
-  5. dispatch.linehaul_occurrences_read(TEXT,BIGINT,INTEGER)
+  5. dispatch.linehaul_occurrences_read(TEXT,TEXT,UUID,BIGINT,INTEGER)
   Human command operations are only SCAN/CONFIRM, reads LIST/DETAIL/own original-key recovery. The fifth is an explicitly internal existing-DB-principal metadata reader, no HTTP/user-identity impersonation: only committed occurrence ID/position/Shipment/exact Parcel subset/type/time/site-code/causal reference, bounded page<=50, installed-environment check. No actor/proof/contact/address/price/PDF or generic query.
 - One new private Identity Boolean bridge identity.linehaul_source_environment_bound(TEXT), available only to the existing Dispatch NOLOGIN owner, not Runtime/PUBLIC. It binds the internal metadata reader to the actual existing approved local installation/environment; no new trust key/issuer/human or machine account.
 
@@ -338,7 +338,7 @@ remains the existing planning contract.
 `LinehaulHandover` is public owning-contract preparation. Its issued view separates
 current-held proof from recorded-own-receipt proof; arbitrary callbacks are never
 issuers. `LinehaulOccurrences`/JDBC use only the approved closed
-`dispatch.linehaul_occurrences_read(TEXT,BIGINT,INTEGER)` on the existing physical
+`dispatch.linehaul_occurrences_read(TEXT,TEXT,UUID,BIGINT,INTEGER)` on the existing physical
 READ_COMMITTED connection. Minimal persisted ID/position/Shipment/Parcel/causality
 metadata supplies no HTTP/recipient authority, acknowledgment or worker.
 `ARGOPOST_LINEHAUL_HANDOVER_ENABLED`/`ARGOPOST_LINEHAUL_SOURCE_ENABLED` default false,
@@ -372,3 +372,63 @@ two-sided Mobile/Operations/custody acceptance claimed. The next implementation
 is the accepted V64 current-holder/command/completion delta; draft assembly is
 kept outside Flyway until complete and tested. Nam's owning recorded-label port
 and Triet's genuine Mobile confirmation remain dependent activation requirements.
+
+
+### OPS-07.b V64 / native API implementation checkpoint
+
+Owner explicitly accepted **M3-OPS07B-SOURCE-QUERY-20261204** on04/12/2026:
+[exact amendment](https://github.com/phamquoainam/logistics-capstone-project/pull/111#issuecomment-7400254237).
+It replaces only the fifth unpublished prototype; exactly five Runtime EXECUTEs
+remain. `LinehaulOccurrences.read(after,limit)` stays compatible;
+`forShipment(shipmentId,after,limit)` uses the private Shipment/position index and
+`find(eventId)` uses the persisted occurrence primary key. The closed SQL arguments
+are environment, mode `FEED|SHIPMENT|EVENT`, selector UUID, after and limit.
+FEED requires null selector; SHIPMENT requires a nonzero exact Shipment UUID;
+EVENT requires a nonzero event UUID, after0/limit1. Pages remain bounded<=50.
+All modes return the same metadata allowlist, exclude the caller's uncommitted
+rows, and use one statement snapshot for page/lookahead. No recipient authority,
+worker, public projection, HTTP metadata endpoint or extra data is granted.
+
+The new forward **V64__linehaul_two_sided_handover.sql** implements the accepted
+five private relations/current holder projection, two finite action codes, native
+scan/confirmation commands, atomic final origin transaction, immutable own receipt
+and retained per-Shipment occurrence. Old migration source/checksums, function
+identities/owners/ACL and role membership are preserved. Assignment revision is
+independent of Trip lifecycle version; M2 inventory/sort/manifest and Network open
+work use the actual current holder. The original acceptance anchor is immutable.
+V62/V63 are integrated from Nam before V64; V64 is still unapplied on5743.
+
+`LinehaulHandoverWorkflow` and `LinehaulHandoverHttp` implement the ten exact wire
+routes above using existing native OPS/browser and COURIER ingress. Closed bodies,
+original UUID key/If-Match, literal Driver checklist, current source/exact-set/
+assignment/action/session checks, safe errors and owning Orders labels are retained.
+The feature/source flags remain default off. Source implementation does **not**
+mean these paths are live on the original5743 target, whose actual source remains
+normal-developd80/OPS-07.a with all temporary scopes cleaned up.
+
+Evidence:58 focused HTTP/native ingress/source/configuration/architecture cases
+PASS;3 exact report guards PASS; frontend typecheck/lint and5Workforce units PASS.
+Fresh/forward V63-to-V64 preservation/five-execute checks and genuine upstream
+Booking/Intake/Seal-native-component continuation PASS, including two-sided custody,
+original-key replay, own recorded labels and global/Shipment/event lookup equality.
+The native verifier/manual inputs in that continuation are component fixtures,
+not genuine Mobile or original5743 runtime acceptance. Race/late-audit rollback,
+independent physical commit ordering, full Ops UI/Mobile, required exact-head CI,
+normal merge/postmerge and same-target M3/M4 remain separately required.
+
+Remaining completed-origin detail label binding for another authorized OPS actor
+is coordinated with Nam; own receipt proof never grants another actor's receipt
+or substitutes for current-held authority. OPS-08 has no live arrival/receiving
+producer yet; HANDOVER_CONFIRMED is never IN_TRANSIT, arrival or Receiving.
+
+
+Final backend checkpoint:60/60 source-unchanged focused cases PASS in private
+`transfer-focused-54e9af36228b4957bd56fdac6c25c1f0`, including exact catalog index
+keys/five-argument function, fresh/forward preservation and actual native owning
+workflow continuation. Same-key finalization races return one physical effect;
+late audit failure rolls back holder/movement/occurrence/Trip revision/receipt.
+The compatible `.a` issued `RecordedView` now binds its own original receipt on the
+live physical transaction and reads only Nam's recordedLabels; genuine post-handover
+`.a` recovery equals its pre-handover result. This repairs an affected historical
+receipt gap without pretending original custody is current. It adds no DB authority.
+Independent two-movement commit ordering and real Mobile/runtime remain unproven.

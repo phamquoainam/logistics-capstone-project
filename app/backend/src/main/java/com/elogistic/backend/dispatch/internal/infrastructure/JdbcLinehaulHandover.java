@@ -159,10 +159,16 @@ public final class JdbcLinehaulHandover implements LinehaulHandover {
             public LinehaulPlanning.Receipt receipt(){requireCurrent(resource);return receipt;}
             public void requireHeld(UUID parcel,UUID shipment) {
                 member(parcel,shipment);
-                if(!access.courier() && !"ASSIGNED".equals(workspace.trip().state()))throw fail(RESOURCE_NOT_FOUND);
+                // An immutable receipt can describe an earlier ASSIGNED revision.
+                // Present possession always comes from a fresh owning DETAIL check.
+                var present=parse(read(access,"DETAIL",new TripInput(trip.id())),Workspace.class);
+                if(present==null || present.trip()==null || !trip.id().equals(present.trip().id())
+                    || !trip.manifestId().equals(present.trip().manifestId()) || !trip.seal().equals(present.trip().seal())
+                    || present.trip().items().stream().noneMatch(i->i.parcelId().equals(parcel)&&i.shipmentId().equals(shipment))
+                    || !access.courier() && !"ASSIGNED".equals(present.trip().state()))throw fail(RESOURCE_NOT_FOUND);
             }
             public void requireRecorded(UUID parcel,UUID shipment) {
-                member(parcel,shipment);if(receipt==null)throw fail(RESOURCE_NOT_FOUND);
+                member(parcel,shipment);if(receipt==null || access.courier())throw fail(RESOURCE_NOT_FOUND);
             }
         };
         try {T result=work.apply(view);view.requireCurrent(resource);return result;}

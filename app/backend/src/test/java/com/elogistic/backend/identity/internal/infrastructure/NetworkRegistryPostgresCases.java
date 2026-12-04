@@ -105,9 +105,12 @@ final class NetworkRegistryPostgresCases {
     }
     /** Actual Customer Booking + SMTP-activated Operations intake, then guarded registry changes. */
     void genuineOpenBookingAndCustodyRejectNetworkChanges()throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(false);
+    }
+    void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover)throws Exception{
         UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
         try(var fixture=new AdminOnboardingPostgresFixture(container,realm,false)){
-            var database=fixture.database();database.flyway("latest",realm).migrate();fixture.staffOperator();
+            var database=fixture.database();database.flyway(handover?"63":"latest",realm).migrate();fixture.staffOperator();
             var source=new DriverManagerDataSource(database.url(),database.runtime(),database.runtimePassword());var jdbc=new JdbcTemplate(source);
             try(var pending=fixture.pendingToken(fixture.rootAccount())){byte[] token=pending.token();try{new LocalAdminInvitationActivation(source,fixture.protection(),Clock.systemUTC(),"TEST",true).accept(pending.proof(),token,password,UUID.randomUUID(),UUID.randomUUID());}finally{Arrays.fill(token,(byte)0);}}
             fixture.roots().activate(new LocalRealmBootstrapProvisioner.OfflineRealmCommand(UUID.randomUUID(),realm,"Owned Sorting scope fixture"));
@@ -132,6 +135,14 @@ final class NetworkRegistryPostgresCases {
                 assertEquals(4,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_parcel",Integer.class));
                 assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE station_code='SIM-DROP-A1'",Integer.class));
                 assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'",Integer.class));
+                if(handover){
+                    String originalCustody=jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(c) ORDER BY c.parcel_id)::text) FROM dispatch.pilot_custody c",String.class);
+                    var history=Arrays.stream(database.flyway("63",realm).info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
+                    assertEquals(1,database.flyway("64",realm).migrate().migrationsExecuted);
+                    assertEquals(history,Arrays.stream(database.flyway("64",realm).info().applied()).limit(60).map(m->m.getVersion()+":"+m.getChecksum()).toList());
+                    assertEquals(originalCustody,jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(c)-ARRAY['current_holder_kind','current_site_code','current_courier_id','custody_version','current_movement_id'] ORDER BY c.parcel_id)::text) FROM dispatch.pilot_custody c",String.class));
+                    assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE current_holder_kind='SITE' AND current_site_code=station_code AND current_courier_id IS NULL AND current_movement_id IS NULL AND custody_version=1",Integer.class));
+                }
                 var before=new LinkedHashMap<String,String>();
                 for(String table:List.of("pricing.pilot_quote","orders.pilot_shipment","orders.pilot_parcel","orders.pilot_tracking_event","orders.pilot_parcel_event","dispatch.pilot_custody","finance.pilot_shipping_obligation"))before.put(table,jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM "+table+" t",String.class));
                 UUID deniedKey=UUID.randomUUID();Instant revisionAt=Instant.now().plusSeconds(60);
@@ -161,6 +172,7 @@ final class NetworkRegistryPostgresCases {
                 long coverageDeadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);while(Instant.now().isBefore(coverageStarts)){assertTrue(System.nanoTime()<coverageDeadline,"SORTING_COVERAGE_EFFECTIVE_DEADLINE");Thread.sleep(50);}
                 new StationSortingCommandPostgresCases().exercise(fixture,source,password,station.targetId(),coverageEnds,draftCoverageEnds,sealCoverageEnds);
                 for(var entry:before.entrySet())assertEquals(entry.getValue(),jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM "+entry.getKey()+" t",String.class));
+                if(handover)new LinehaulHandoverCommandPostgresCases().exercise(fixture,source,password,station.targetId());
                 java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")).resolve("network-open-work-safe.txt"),"PASS genuine Customer Booking/Operations SMTP/intake; two custody Parcels; site/capability/link changes denied; original receipts and immutable snapshots preserved; UNPAID unchanged\n");
             }
         }

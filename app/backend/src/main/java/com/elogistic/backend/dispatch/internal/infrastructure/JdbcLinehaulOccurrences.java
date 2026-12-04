@@ -5,6 +5,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.HashSet;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -38,8 +39,18 @@ public final class JdbcLinehaulOccurrences implements LinehaulOccurrences {
         this.enabled=enabled && Set.of("LOCAL","TEST").contains(Objects.toString(environment,""));
     }
     @Override public Page read(long afterPosition, int limit) {
+        return query("FEED",null,afterPosition,limit);
+    }
+    @Override public Page forShipment(UUID shipmentId, long afterPosition, int limit) {
+        return query("SHIPMENT",shipmentId,afterPosition,limit);
+    }
+    @Override public Optional<Occurrence> find(UUID eventId) {
+        return query("EVENT",eventId,0,1).items().stream().findFirst();
+    }
+    private Page query(String mode, UUID selector, long afterPosition, int limit) {
         if(!enabled)throw new Unavailable();
-        if(afterPosition<0 || afterPosition>MAX_POSITION || limit<1 || limit>50)
+        if(afterPosition<0 || afterPosition>MAX_POSITION || limit<1 || limit>50
+            || (!mode.equals("FEED") && !id(selector)))
             throw new IllegalArgumentException("LINEHAUL_SOURCE_QUERY_INVALID");
         Object resource=TransactionSynchronizationManager.getResource(source);
         if(!(resource instanceof ConnectionHolder holder)
@@ -51,10 +62,14 @@ public final class JdbcLinehaulOccurrences implements LinehaulOccurrences {
                 || holder.getConnection().getTransactionIsolation()!=Connection.TRANSACTION_READ_COMMITTED)
                 throw new Unavailable();
             String raw=jdbc.queryForObject(
-                "SELECT CAST(dispatch.linehaul_occurrences_read(?,?,?) AS TEXT)",
-                String.class,environment,afterPosition,limit);
+                "SELECT CAST(dispatch.linehaul_occurrences_read(?,?,?,?,?) AS TEXT)",
+                String.class,environment,mode,selector,afterPosition,limit);
             Page page=JSON.readValue(Objects.requireNonNull(raw),Page.class);
             validate(page,afterPosition,limit);
+            if(mode.equals("SHIPMENT") && page.items().stream().anyMatch(e->!selector.equals(e.shipmentId())))
+                throw new Unavailable();
+            if(mode.equals("EVENT") && (page.nextPosition()!=null
+                || page.items().stream().anyMatch(e->!selector.equals(e.id()))))throw new Unavailable();
             if(TransactionSynchronizationManager.getResource(source)!=resource)throw new Unavailable();
             return page;
         } catch(SQLException | DataAccessException failure) {

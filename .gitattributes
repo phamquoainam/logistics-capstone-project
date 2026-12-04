@@ -1,5 +1,5 @@
-scripts/ci/test_verify_reports.py -text
-scripts/ci/verify-reports.py -text
+scripts/ci/test_verify_reports.py -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+scripts/ci/verify-reports.py -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 
 # Preserve exact Owner-approved artifact bytes across Windows and CI checkouts.
 docs/implementation/admin-dashboard-contract.proposed.md text eol=lf
@@ -29,3 +29,5 @@ docs/implementation/carrier-network-operational-staff-execution-manifest.json -t
 # Owner-supplied Markdown uses intentional two-space hard line breaks; preserve bytes.
 docs/implementation/v1-team/*.md -text whitespace=-blank-at-eol,-blank-at-eof,space-before-tab,cr-at-eol
 docs/implementation/ARGOPOST_PROJECT_NORTH_STAR.md whitespace=-blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+# Keep this new forward migration's tested bytes identical on Windows and CI.
+app/backend/src/main/resources/db/migration/V64__linehaul_two_sided_handover.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

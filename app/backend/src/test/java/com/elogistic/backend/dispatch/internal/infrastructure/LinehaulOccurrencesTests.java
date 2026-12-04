@@ -35,7 +35,12 @@ class LinehaulOccurrencesTests {
         return connection;
     }
     private void rows(Connection connection,String json)throws SQLException{
+        var databaseMetadata=mock(DatabaseMetaData.class);
+        when(connection.getMetaData()).thenReturn(databaseMetadata);
+        when(databaseMetadata.getDatabaseProductName()).thenReturn("PostgreSQL");
+        when(databaseMetadata.getDriverName()).thenReturn("PostgreSQL JDBC Driver");
         var statement=mock(PreparedStatement.class);var result=mock(ResultSet.class);var metadata=mock(ResultSetMetaData.class);
+        when(statement.getConnection()).thenReturn(connection);
         when(connection.prepareStatement(anyString())).thenReturn(statement);
         when(statement.executeQuery()).thenReturn(result);when(result.next()).thenReturn(true,false);
         when(result.getMetaData()).thenReturn(metadata);when(metadata.getColumnCount()).thenReturn(1);
@@ -71,6 +76,10 @@ class LinehaulOccurrencesTests {
         var reader=new JdbcLinehaulOccurrences(source,true,"TEST");
         for(long after:List.of(-1L,9007199254740992L,Long.MAX_VALUE))assertThrows(IllegalArgumentException.class,()->reader.read(after,25));
         for(int limit:List.of(0,-1,51,Integer.MAX_VALUE))assertThrows(IllegalArgumentException.class,()->reader.read(0,limit));
+        for(UUID invalid:Arrays.asList(null,new UUID(0,0))){
+            assertThrows(IllegalArgumentException.class,()->reader.forShipment(invalid,0,25));
+            assertThrows(IllegalArgumentException.class,()->reader.find(invalid));
+        }
         verifyNoInteractions(source);
     }
     @Test void committedMetadataIsReadOnTheOriginalConnectionWithStablePersistedIds()throws Exception{
@@ -80,10 +89,21 @@ class LinehaulOccurrencesTests {
         assertEquals(2L,page.nextPosition());assertEquals(UUID.fromString(id(10)),page.items().getFirst().shipmentId());
         assertThrows(UnsupportedOperationException.class,()->page.items().clear());
         assertThrows(UnsupportedOperationException.class,()->page.items().getFirst().parcelIds().clear());
-        verify(connection).prepareStatement("SELECT CAST(dispatch.linehaul_occurrences_read(?,?,?) AS TEXT)");
+        verify(connection).prepareStatement("SELECT CAST(dispatch.linehaul_occurrences_read(?,?,?,?,?) AS TEXT)");
         verify(source,never()).getConnection();
         rows(connection,"{\"items\":[],\"nextPosition\":null}");
         assertTrue(new JdbcLinehaulOccurrences(source,true,"TEST").read(9007199254740991L,2).items().isEmpty());
+        rows(connection,"{\"items\":["+event(1)+"],\"nextPosition\":null}");
+        var reader=new JdbcLinehaulOccurrences(source,true,"TEST");
+        assertEquals(UUID.fromString(id(1)),reader.forShipment(UUID.fromString(id(10)),0,2).items().getFirst().id());
+        rows(connection,"{\"items\":["+event(1)+"],\"nextPosition\":null}");
+        assertEquals(UUID.fromString(id(1)),reader.find(UUID.fromString(id(1))).orElseThrow().id());
+        rows(connection,"{\"items\":[],\"nextPosition\":null}");
+        assertTrue(reader.find(UUID.fromString(id(99))).isEmpty());
+        rows(connection,"{\"items\":["+event(1)+"],\"nextPosition\":null}");
+        assertThrows(LinehaulOccurrences.Unavailable.class,()->reader.forShipment(UUID.fromString(id(99)),0,2));
+        rows(connection,"{\"items\":["+event(1)+"],\"nextPosition\":null}");
+        assertThrows(LinehaulOccurrences.Unavailable.class,()->reader.find(UUID.fromString(id(99))));
     }
     @Test void malformedSourceFailsClosedRatherThanDroppingEventsOrReturningEmpty()throws Exception{
         var connection=bound();var valid=event(1);

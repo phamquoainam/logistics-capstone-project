@@ -993,6 +993,19 @@ STATION_MANIFEST_PG_REQUIRED = ['stationManifestV59UpgradePreservesAllOldAclAndN
 REQUIRED[IDENTITY_GRANTS] = STATION_MANIFEST_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
 LINEHAUL_PLANNING_PG_REQUIRED = ['linehaulV60UpgradePreservesAllOldAclAndExactlyThreeRuntimeExecutes']
 REQUIRED[IDENTITY_GRANTS] = LINEHAUL_PLANNING_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
+LINEHAUL_HANDOVER_PG_REQUIRED = [
+    'linehaulHandoverV63UpgradePreservesHistoryAndExactlyFiveRuntimeExecutes',
+    'linehaulNativeTwoSidedHandoverKeepsHistoryAndRetainsShipmentOccurrences',
+]
+REQUIRED[IDENTITY_GRANTS] = LINEHAUL_HANDOVER_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
+REQUIRED[BASE + 'workflow.internal.web.LinehaulHandoverHttpTests'] = [
+    'readsRejectClientAuthorityDuplicateFiltersAndBodies',
+    'originalKeyCurrentVersionAndExactScanAreMandatory',
+    'onlyDriverLiteralChecklistCanReachNativeConfirmation',
+    'opsConfirmationAndScansBindNativeContextPathKeyAndReplay',
+    'ownOriginalKeyRecoveryAndNativeListsPreserveScope',
+    'ownerAndDeferredFailuresStayFiniteAndUnavailableIsNotEmpty',
+]
 REQUIRED[BASE + 'workflow.internal.LinehaulPlanningWorkflowTests'] = ['missingCourierLabelWiringCannotInvokeOperationsOnlyOrdersPort']
 REQUIRED[BASE + 'identity.internal.web.ProductionOperationalGuardTests'] = [
     'acceptedPlanningRoutesUseNativeAdmissionAndClearRequestAndSecurityContext',

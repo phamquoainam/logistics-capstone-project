@@ -4389,3 +4389,31 @@ endpoint, bean, DB privilege/migration/issuer or business mutation. Genuine issu
 Dispatch original actor/key/receipt/Seal/action/site proof is still mandatory
 before .b consumer wiring; fixture callbacks do not qualify. Full M3/M4 and
 CUS-05.d DoD remain incomplete. Publication SYNC_PENDING on the owning branch.
+
+
+OPS-07.b / V64 implementation delta —04/12/2026, Draft PR111:
+accepted M3-OPS07B-LOCAL-20261204 and SOURCE-QUERY amendment keep exactly five
+Runtime EXECUTEs/default-off LOCAL/TEST5743 scope. Add the current-holder projection,
+five private relations, native two-sided handover/receipt/audit, retained committed
+per-Shipment occurrence and indexed feed/Shipment/event selector. Workflow/HTTP use
+native OPS/COURIER contexts and owning current-held vs own recorded-label proofs.
+58 focused API/native ingress/metadata/config/architecture cases and3report guards
+PASS; V63 upgrade/fresh privilege/history and genuine upstream native-component
+handover/source selector cases PASS. Frontend typecheck/lint+5Workforce units PASS.
+Required inventories now H2=993PASS/17allowed skips, PG=1646PASS/5allowed skips;
+these are reviewed discovery expectations, not a full new-head CI result.
+Original5743 remains unchanged d80/.a, no V62/63/64/B activation. Full Ops UI/Mobile,
+source independent physical commit ordering, dependent completed-origin labels,
+required CI/normal merge/postmerge and integrated M3/M4/fresh M4-06 remain mandatory.
+
+
+Final backend checkpoint:60/60 source-unchanged focused cases PASS in private
+`transfer-focused-54e9af36228b4957bd56fdac6c25c1f0`, including exact catalog index
+keys/five-argument function, fresh/forward preservation and actual native owning
+workflow continuation. Same-key finalization races return one physical effect;
+late audit failure rolls back holder/movement/occurrence/Trip revision/receipt.
+The compatible `.a` issued `RecordedView` now binds its own original receipt on the
+live physical transaction and reads only Nam's recordedLabels; genuine post-handover
+`.a` recovery equals its pre-handover result. This repairs an affected historical
+receipt gap without pretending original custody is current. It adds no DB authority.
+Independent two-movement commit ordering and real Mobile/runtime remain unproven.

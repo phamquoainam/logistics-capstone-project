@@ -2,6 +2,7 @@ package com.elogistic.backend.dispatch.api;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -20,6 +21,8 @@ public interface LinehaulOccurrences {
         public Page { items=List.copyOf(items); }
     }
     Page read(long afterPosition, int limit);
+    Page forShipment(UUID shipmentId, long afterPosition, int limit);
+    Optional<Occurrence> find(UUID eventId);
     final class Unavailable extends RuntimeException {
         public Unavailable() { super("LINEHAUL_SOURCE_UNAVAILABLE"); }
     }
