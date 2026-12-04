@@ -4417,3 +4417,22 @@ live physical transaction and reads only Nam's recordedLabels; genuine post-hand
 `.a` recovery equals its pre-handover result. This repairs an affected historical
 receipt gap without pretending original custody is current. It adds no DB authority.
 Independent two-movement commit ordering and real Mobile/runtime remain unproven.
+
+
+Ops handover UI source checkpoint —04/12/2026: `/ops/handovers` reuses the existing
+Operations shell/site selector. It displays assigned/completed Trip metadata,
+current own seal/Parcel scans, separate Driver confirmation, final OPS action and
+own immutable receipt. Closed native client validates physical vs assignment
+versions without weakening planning-v1. Unknown outcomes retain the exact original
+key/body/If-Match; no automatic mutation retry. Original receipts are displayed as
+history and current workspace/list are refreshed separately. A failed current read
+cannot turn known commit into unknown outcome or claim historical Station custody.
+401/403 clear cargo/receipt; unavailable source is not successful empty data.
+Typecheck/lint and both bundles PASS;15 focused frontend units PASS (5handover,
+5planning,5Workforce);8 intercepted browser UI cases PASS (4handover+4planning),
+covering independent Driver fact, lost-response recovery/current-read unavailable,
+revocation cleanup and390px layout. These are explicit presentation fixtures,
+not Mobile or original5743 runtime evidence. Earlier failed locator results are
+preserved privately; the select locator now uses its actual accessible combobox
+role/name, with no timeout/retry/assertion weakening. Backend60-case evidence at
+71fa3e7 remains compatible; required new-head CI and genuine scoped DoD remain open.

@@ -3,6 +3,7 @@
 .st-page select,.st-page input { min-width:0; width:100%; }
 .st-page > section { border-top:1px solid #dce2e9; padding-top:1rem; margin-top:1.5rem; }
 .st-page td { overflow-wrap:anywhere; }
+.st-page h2 { overflow-wrap:anywhere; }
 .st-page nav { display:flex; flex-wrap:wrap; gap:.6rem; margin:1rem 0; }
 .st-page section form { display:grid; gap:.8rem; margin:1rem 0; }
 @media (max-width:35rem) { .st-page .si-filters label { width:100%; } }
