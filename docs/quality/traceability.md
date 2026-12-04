@@ -4285,3 +4285,17 @@ endpoint, bean, DB privilege/migration/issuer or business mutation. Genuine issu
 Dispatch original actor/key/receipt/Seal/action/site proof is still mandatory
 before .b consumer wiring; fixture callbacks do not qualify. Full M3/M4 and
 CUS-05.d DoD remain incomplete. Publication SYNC_PENDING on the owning branch.
+
+
+04/12 CUS-05.d second distinct Hoàng history requirement: separately typed
+OriginTransferAccess/originTransferLabels for current native OPS/SITE_READ/
+TRANSFER_READ at exact origin plus genuine committed movement/Trip/Seal/exact-set
+proof. Three immutable label fields only; no current holding, Inventory, other
+actor original-key receipt, destination/Driver authority, PII/PDF/new privilege.
+Existing held and OWN RecordedAccess retain their distinct purposes. Producer
+must supply the corresponding live issued origin-detail proof; currently OWN-
+operation View.requireRecorded cannot silently be reused for this purpose.
+Two new component cases plus all prior cases:18parcel/routing+24architecture PASS;
+3exact/negative report guards PASS, inventories H2 959+17/PG1608+5 on developd80.
+No active caller/bean/HTTP/DB migration or physical side effect. Full CUS-05.d/M3
+still needs actual producer/native integration, CI/normal merge/postmerge.

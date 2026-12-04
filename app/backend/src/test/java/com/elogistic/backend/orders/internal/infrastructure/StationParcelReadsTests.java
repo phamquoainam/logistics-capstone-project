@@ -45,6 +45,33 @@ class StationParcelReadsTests {
         public void requireCurrent(Object physical){assertInstanceOf(ConnectionHolder.class,physical);assertSame(TransactionSynchronizationManager.getResource(source),physical);}
         public void requireRecorded(Binding binding){if(!allowed.contains(binding))throw new SecurityException("NOT_IN_OWN_ORIGINAL_RECEIPT");}
     };}
+    private OriginTransferAccess originTransfer(Set<Binding> allowed){return new OriginTransferAccess(){
+        public void requireCurrent(Object physical){assertInstanceOf(ConnectionHolder.class,physical);assertSame(TransactionSynchronizationManager.getResource(source),physical);}
+        public void requireCommittedBinding(Binding binding){if(!allowed.contains(binding))throw new SecurityException("NOT_IN_ORIGIN_COMMITTED_TRANSFER");}
+    };}
+    @Test void originTransferDetailLabelsDoNotClaimCurrentHoldOrOwnOperationReceipt(){
+        var refs=refs();var original=inTx(()->reads.labels(access(Set.copyOf(refs)),refs));
+        jdbc.update("DELETE FROM orders.pilot_parcel_event");jdbc.update("DELETE FROM orders.pilot_tracking_event");
+        assertThrows(SecurityException.class,()->inTx(()->reads.labels(access(Set.of()),refs)));
+        assertThrows(SecurityException.class,()->inTx(()->reads.recordedLabels(recorded(Set.of()),refs)));
+        var rows=inTx(()->reads.originTransferLabels(originTransfer(Set.copyOf(refs)),refs));assertEquals(original,rows);
+        assertFalse(Access.class.isAssignableFrom(OriginTransferAccess.class));assertFalse(RecordedAccess.class.isAssignableFrom(OriginTransferAccess.class));
+        var json=JsonMapper.builder().build();for(var row:rows)assertEquals(Set.of("parcelId","shipmentId","barcode"),json.readTree(json.writeValueAsString(row)).propertyNames());
+        assertEquals(3,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_parcel",Integer.class));assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_tracking_event",Integer.class));
+    }
+    @Test void originTransferDetailRequiresCurrentExactOriginCommittedSetAndPhysicalProof(){
+        var refs=refs();var allowed=originTransfer(Set.copyOf(refs));
+        assertThrows(IllegalStateException.class,()->reads.originTransferLabels(allowed,refs));
+        assertThrows(IllegalStateException.class,()->inTx(()->new JdbcStationParcelReads(source,false).originTransferLabels(allowed,refs)));
+        assertThrows(IllegalStateException.class,()->inTx(()->reads.originTransferLabels(null,refs)));
+        assertThrows(SecurityException.class,()->inTx(()->reads.originTransferLabels(originTransfer(Set.of(refs.getFirst())),refs)));
+        assertThrows(IllegalArgumentException.class,()->inTx(()->reads.originTransferLabels(allowed,List.of(refs.getFirst(),refs.getFirst()))));
+        var partial=List.of(refs.getFirst(),new Binding(UUID.randomUUID(),personal));assertThrows(IllegalStateException.class,()->inTx(()->reads.originTransferLabels(originTransfer(Set.copyOf(partial)),partial)));
+        int[] current={0};OriginTransferAccess expired=new OriginTransferAccess(){public void requireCurrent(Object resource){allowed.requireCurrent(resource);if(++current[0]>1)throw new SecurityException("ORIGIN_TRANSFER_READ_REVOKED");}public void requireCommittedBinding(Binding b){allowed.requireCommittedBinding(b);}};
+        assertThrows(SecurityException.class,()->inTx(()->reads.originTransferLabels(expired,refs)));
+        int[] recorded={0};OriginTransferAccess changed=new OriginTransferAccess(){public void requireCurrent(Object resource){allowed.requireCurrent(resource);}public void requireCommittedBinding(Binding b){allowed.requireCommittedBinding(b);if(++recorded[0]>refs.size())throw new SecurityException("COMMITTED_TRANSFER_BINDING_CHANGED");}};
+        assertThrows(SecurityException.class,()->inTx(()->reads.originTransferLabels(changed,refs)));
+    }
     @Test void recordedLabelsPreserveOriginalReceiptIdentityWithoutCurrentCustodyClaim(){
         var refs=refs();var original=inTx(()->reads.labels(access(Set.copyOf(refs)),refs));
         jdbc.update("DELETE FROM orders.pilot_parcel_event");jdbc.update("DELETE FROM orders.pilot_tracking_event");

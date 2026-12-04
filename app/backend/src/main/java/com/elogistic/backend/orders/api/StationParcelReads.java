@@ -45,6 +45,19 @@ public interface StationParcelReads {
      */
     default List<Label> recordedLabels(RecordedAccess access,List<Binding> bindings){throw new IllegalStateException("STATION_PARCEL_SOURCE_UNAVAILABLE");}
     /**
+     * Separate completed-Trip detail authority at its exact original site:
+     * current genuine OPS/SITE_READ/TRANSFER_READ plus Dispatch's live issued immutable
+     * committed movement/Trip/Seal/exact-set proof. No current-held claim,
+     * original actor/key receipt access, generic history enumeration or new caller.
+     * The owning effective physical policy/proof is required before runtime use.
+     */
+    interface OriginTransferAccess {
+        void requireCurrent(Object physicalTransactionResource);
+        void requireCommittedBinding(Binding binding);
+    }
+    /** Three immutable fields only, <=100 distinct exact bindings, original order or whole-read denial. */
+    default List<Label> originTransferLabels(OriginTransferAccess access,List<Binding> bindings){throw new IllegalStateException("STATION_PARCEL_SOURCE_UNAVAILABLE");}
+    /**
      * At most 100 distinct exact held bindings, input order, all-or-nothing.
      * The existing effective caller authority and physical/current-held checks
      * remain mandatory. This additive reader does not authorize a new caller or

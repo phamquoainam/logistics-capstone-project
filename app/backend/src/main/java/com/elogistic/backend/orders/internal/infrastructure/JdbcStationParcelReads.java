@@ -35,6 +35,33 @@ public final class JdbcStationParcelReads implements StationParcelReads {
         } catch(java.sql.SQLException unavailable){throw unavailable();}
         access.requireCurrent(physical);return physical;
     }
+    private Object originTransferCurrent(OriginTransferAccess access) {
+        Object physical=TransactionSynchronizationManager.getResource(source);
+        if(!enabled||access==null||!TransactionSynchronizationManager.isActualTransactionActive()
+                ||!(physical instanceof ConnectionHolder holder))throw unavailable();
+        try {
+            if(holder.getConnection().getAutoCommit()
+                    ||holder.getConnection().getTransactionIsolation()!=java.sql.Connection.TRANSACTION_READ_COMMITTED)throw unavailable();
+        } catch(java.sql.SQLException unavailable){throw unavailable();}
+        access.requireCurrent(physical);return physical;
+    }
+    @Override public List<Label> originTransferLabels(OriginTransferAccess access,List<Binding> bindings) {
+        Object physical=originTransferCurrent(access);
+        if(bindings==null||bindings.size()>100)throw invalid();
+        var refs=new ArrayList<Binding>();var unique=new HashSet<UUID>();
+        for(var binding:bindings){valid(binding);if(!unique.add(binding.parcelId()))throw invalid();refs.add(binding);}
+        for(var binding:refs)access.requireCommittedBinding(binding);
+        if(refs.isEmpty()){if(originTransferCurrent(access)!=physical)throw unavailable();return List.of();}
+        List<Object> args=new ArrayList<>();for(var ref:refs){args.add(ref.parcelId());args.add(ref.shipmentId());}
+        String predicates=String.join(" OR ",Collections.nCopies(refs.size(),"(p.id=? AND p.shipment_id=?)"));
+        var found=jdbc.query("SELECT p.id,p.shipment_id FROM orders.pilot_parcel p JOIN orders.pilot_shipment s ON s.id=p.shipment_id WHERE s.booking_state='CONFIRMED' AND ("+predicates+")",
+            (r,n)->{UUID parcel=r.getObject(1,UUID.class);return new Label(parcel,r.getObject(2,UUID.class),PilotLabelRenderer.barcode(parcel));},args.toArray());
+        var byId=new HashMap<UUID,Label>();for(var row:found)if(byId.put(row.parcelId(),row)!=null)throw unavailable();
+        if(byId.size()!=refs.size())throw unavailable();
+        var result=new ArrayList<Label>();
+        for(var ref:refs){var row=byId.get(ref.parcelId());if(row==null||!row.shipmentId().equals(ref.shipmentId()))throw unavailable();access.requireCommittedBinding(ref);result.add(row);}
+        if(originTransferCurrent(access)!=physical)throw unavailable();return List.copyOf(result);
+    }
     @Override public List<Label> recordedLabels(RecordedAccess access,List<Binding> bindings) {
         Object physical=recordedCurrent(access);
         if(bindings==null||bindings.size()>100)throw invalid();

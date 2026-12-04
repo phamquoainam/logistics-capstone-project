@@ -284,8 +284,8 @@ class ReportGuardTests(unittest.TestCase):
         for name, methods in reports.S2_REQUIRED.items():
             self.assertEqual(len(methods), len(set(methods)), name)
         # Retain all cases and Nam's four validity additions in the combined two-task source.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 957, 17),
-                                      ('postgres', 1606, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 959, 17),
+                                      ('postgres', 1608, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2184,7 +2184,7 @@ class StationParcelProjectionInventoryTests(unittest.TestCase):
         path = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java' / (name.replace('.', '/') + '.java')
         source = path.read_text(encoding='utf-8')
         methods = re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)
-        self.assertEqual(11, len(methods)); self.assertNotIn('@Disabled', source)
+        self.assertEqual(13, len(methods)); self.assertNotIn('@Disabled', source)
         self.assertEqual(methods, reports.REQUIRED[name])
         for mode in ('h2', 'postgres'):
             self.assertEqual(methods, reports.expected_suites(mode)[name])
