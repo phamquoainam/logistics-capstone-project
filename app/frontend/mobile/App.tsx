@@ -7,6 +7,7 @@ import {
   type CourierAuthSnapshot,
 } from './src/features/auth/courierAuthSession';
 import { LoginScreen } from './src/features/auth/LoginScreen';
+import { CourierLinehaulHandoverService } from './src/features/handover/courierLinehaulHandoverService';
 import { CourierShell } from './src/features/navigation/CourierShell';
 import type { CourierScanEvidenceService } from './src/features/scanning/courierScanEvidenceService';
 import {
@@ -17,10 +18,15 @@ import {
   ExpoSecureTokenStore,
   type CourierRefreshTokenStore,
 } from './src/platform/secure-storage/courierTokenStorage';
+import {
+  ExpoCourierLinehaulOperationStore,
+  type CourierLinehaulOperationStore,
+} from './src/platform/secure-storage/courierLinehaulOperationStorage';
 
 export interface AppProps {
   api?: CourierNativeApiClient;
   tokenStore?: CourierRefreshTokenStore;
+  linehaulOperationStore?: CourierLinehaulOperationStore;
   scanEvidenceService?: CourierScanEvidenceService;
   baseUrl?: string;
 }
@@ -31,6 +37,7 @@ const DEFAULT_BASE_URL =
 export default function App({
   api,
   tokenStore,
+  linehaulOperationStore,
   scanEvidenceService,
   baseUrl,
 }: AppProps) {
@@ -42,6 +49,10 @@ export default function App({
     () => tokenStore ?? new ExpoSecureTokenStore(),
     [tokenStore],
   );
+  const resolvedLinehaulOperationStore = useMemo(
+    () => linehaulOperationStore ?? new ExpoCourierLinehaulOperationStore(),
+    [linehaulOperationStore],
+  );
   const sessionManager = useMemo(
     () =>
       new CourierAuthSessionManager({
@@ -49,6 +60,15 @@ export default function App({
         tokenStore: resolvedTokenStore,
       }),
     [resolvedApi, resolvedTokenStore],
+  );
+  const linehaulHandoverService = useMemo(
+    () =>
+      new CourierLinehaulHandoverService({
+        api: resolvedApi,
+        sessionManager,
+        operationStore: resolvedLinehaulOperationStore,
+      }),
+    [resolvedApi, resolvedLinehaulOperationStore, sessionManager],
   );
 
   const [snapshot, setSnapshot] = useState<CourierAuthSnapshot>(() =>
@@ -73,6 +93,7 @@ export default function App({
         <CourierShell
           sessionManager={sessionManager}
           snapshot={snapshot}
+          linehaulHandoverService={linehaulHandoverService}
           scanEvidenceService={scanEvidenceService}
         />
       ) : (
