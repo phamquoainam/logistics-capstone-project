@@ -4386,3 +4386,18 @@ assumption; corrected, preserved exact source hash and resource/credential audit
 Scoped fixture source/admission is not genuine worker/runtime acceptance. Stable
 retained-source event/Shipment indexed readers, genuine Identity worker admission,
 reconciliation/publish/retry and full positive/private/public/fresh E2E remain.
+
+
+04/12 Hoang M3 Identity recipient producer support: compatible
+CustomerRecipientEligibility public port + Jdbc adapter/bean reuse canonical
+Customer predicate, existing population/sorted-account locks and caller's actual
+READ_COMMITTED holder/Connection. No human context/purpose/recipient authority,
+private cross-domain SQL, new DB privilege/migration or worker activation.5unit,
+24architecture and final5native/enrollment/locking PostgreSQL cases PASS; actual
+writer PID blocks behind reader, canonical Customer recovery increments current
+securityVersion, Admin out-of-scope disable stays denied, stale eligibility at
+precommit rolls back. Proof fixtures are component-only; failed attempts retained.
+[Contract](../../contracts/m0-foundation/README.md#worker-customer-recipient-eligibility).
+Reviewed discovery982+17H2/1635+5PG/536IdentityGrant, not full CI PASS. Three original
+container owners and all old gates preserved. CUS-05.f real owning recipient/source
+composition, positive runtime notices and same-target M3/M4 remain incomplete.

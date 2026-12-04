@@ -459,3 +459,67 @@ handoff; no full M0 completion is inferred.
 OPS-02.b additive initial-intake read: [contract](station-intake-history.md) and
 [closed OpenAPI](../openapi/operations-intake-history.yaml). This is a scoped
 current-actor receipt consumer; full parent custody transitions remain separate.
+
+<a id="worker-customer-recipient-eligibility"></a>
+## Worker Customer eligibility — compatible M3 producer
+
+Scope: Hoang Identity support requested by Nam at
+[PR106/7388805457](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7388805457).
+This adds a bounded internal read composition, **no new authority**: no migration,
+DB grant/role/login/membership, IAM permission/purpose, human session/context,
+recipient authorization, HTTP endpoint, worker activation or Production rollout.
+The existing M0-v1 acceptance/status stays intact.
+
+`identity.api.customer.CustomerRecipientEligibility.read(References,List<UUID>,Function<View,T>)`
+requires1..100 distinct nonzero exact referenced account UUIDs, returning input-order
+`Subject(accountId,eligible,securityVersion)` only. Names/contact/roles/session/Org
+facts are not returned; diagnostic strings are redacted. Missing subjects return
+false/version0; active verified current Customer bindings stay eligible even with
+zero Customer sessions. Unknown/unreferenced identifiers cannot be discovered via
+`View.eligibleAccount`, which rechecks the live issued view.
+
+`References.requireCurrent(resource)` and `requireReferenced(accountId)` must be
+backed by the actual owning retained source -> Orders Shipment/owner binding and,
+for Business, read-only initial-Owner reference. No constructed/no-op proof or
+caller role/actor label is production authority. Discover only those exact IDs;
+then invoke Identity before Merchant's current membership/facility/read check.
+Use the live `View.requireCurrent(resource)`/`eligibleAccount(id)` from inside the
+callback for Merchant `ShipmentNoticeRecipients.Access`; an escaped list/Subject
+is metadata, never a retained admission or recipient capability.
+
+`JdbcCustomerRecipientEligibility` reuses the existing Identity population lock,
+then sorted exact account row locks and the same canonical eligibility predicate
+as native `JdbcIdentitySessionStore.eligibleRealm(CUSTOMER)`. Batch reads use the
+account/identifier indexes, not global enumeration or one query per recipient.
+It requires the existing caller-owned writable READ_COMMITTED transaction with
+active synchronization and the same bound holder AND physical Connection. It
+opens no transaction/connection and never nests the native session store's
+transaction. Thread/lifetime/resource/source proofs are rechecked; Identity's own
+locked status/eligibility/version snapshot is rechecked before the real commit,
+without calling expired source callbacks. A current-source/eligibility change
+fails the entire read/transaction, never a successful empty response.
+
+The bean uses existing sandbox-isolated ProductionCustomerConfiguration only;
+there is no notification sender/scheduler/inbox activation. Consumers still own
+current Personal Shipment authority or Business genuine initial-Owner/facility
+read eligibility, stable source replay and atomic notice dedup/checkpoint.
+
+Verification:5 boundary unit+24architecture cases PASS; final five PostgreSQL
+cases PASS/source unchanged/0skips in private
+`transfer-focused-5645ad389efb4f18a4b6729242eb2550`: real enrollment/verification,
+zero Customer sessions, exact references/input order/missing subjects, physical/
+foreign/thread/escaped/source proof denial, late precommit eligibility mutation
+rollback, and three native admission regressions. Actual reader/writer PIDs prove
+canonical Customer recovery waits for the worker's population/account locks;
+after its real commit the next read is active/eligible at securityVersion2.
+Admin disable outside the fixture's scope remains ACCOUNT_NOT_ACCESSIBLE; no
+privilege was expanded to make the test pass. Earlier observation/fixture failures
+are preserved. Recovery/enrollment proof/admission inputs remain isolated component
+fixtures, not real SMTP/Shipment recipient/positive notification runtime acceptance.
+
+Required reviewed inventory is H2=982+17allowed skips, PostgreSQL=1635+5allowed
+skips/IdentityGrant536 on actual develop3f plus this contribution. These are
+expectations, not full CI PASS. The same three container owners/lifecycle, original
+cases, status/skip/privacy guards and frozen migrations remain. Full exact-head CI,
+normal integration, real owning-source/worker composition and runtime/postmerge
+acceptance remain required; this contribution does not complete CUS-05.f or M3/M4.
