@@ -284,8 +284,8 @@ class ReportGuardTests(unittest.TestCase):
         for name, methods in reports.S2_REQUIRED.items():
             self.assertEqual(len(methods), len(set(methods)), name)
         # Retain all cases and Nam's four validity additions in the combined two-task source.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 954, 17),
-                                      ('postgres', 1603, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 962, 17),
+                                      ('postgres', 1611, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2255,6 +2255,8 @@ class LinehaulPlanningInventoryTests(unittest.TestCase):
         return {name: reports.REQUIRED[reports.BASE + name] for name in (
             'workflow.internal.web.LinehaulPlanningHttpTests',
             'dispatch.internal.LinehaulPlanningConfigurationTests',
+            'dispatch.internal.LinehaulOccurrencesConfigurationTests',
+            'dispatch.internal.infrastructure.LinehaulOccurrencesTests',
             'workflow.internal.LinehaulPlanningWorkflowTests',
             'identity.internal.web.ProductionOperationalGuardTests')}
 

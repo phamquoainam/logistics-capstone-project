@@ -4282,3 +4282,14 @@ and1624class bytes despite one checkout-only CRLF difference; no migration edit/
 repair/rerun. .a scoped DoD met; README closure sync pending; parent .b/08/09,
 DEV-01.b/Mobile and shared M3/M4 integration remain. Existing PR106 evidence is
 the single detailed record; no Group/Milestone/Production completion inferred.
+
+OPS-07.b / Hoang — M3-OPS07B-LOCAL-20261204 explicitly ACCEPTED by Owner for named
+LOCAL/TEST5743; exact delta and activation/cleanup boundaries remain in the existing
+linehaul contract/PR106 comment7399441908. Separate handover-v1/native port and
+default-off retained-metadata JDBC/configuration preparation add no runtime
+mutation or notification authority. Eight new adapter/config cases plus existing
+two planning gates/24architecture cases PASS; three focused report guards PASS;
+planning36/handover37 structural checks PASS. Source/SQL physical commands and
+genuine UI/Mobile/PG/CI/merge/postmerge are not yet accepted. Current-holder versus
+historical-receipt proof remains distinct; no frozen migration/current custody or
+M0–M2 evidence was changed. Canonical increment progress is only in Task Directory.
