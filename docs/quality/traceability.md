@@ -5056,3 +5056,29 @@ Exact published40fc Portable47358707341 artifact15854525221 SHA256
 is independently qualified:64source-matching migrations at cold/restart,
 health/headers/no automatic accounts and HTTPS foundation browser PASS. Neither
 artifact qualifies unpublished V68 or whole M3/M4 acceptance.
+
+
+Nam multi-hop consumer continuation04/12: source `d9cc558` normally retains
+Hoang OPS0893eedbb/V68 in mergeae6c1bd. All parent required method sets and Git SQL
+blobs remain; no migration is modified or new privilege introduced by Nam.
+99Java/HTTP/architecture,243Linux report guards,42parsers,23intercepted desktop/
+mobile presentation tests/typecheck/lint/both bundles PASS. Two separate PG
+Receiving/upgrade baselines PASS266.896s. The actual historical wrapper selecting
+nextLeg=true separately PASS263.784s: same genuine two-Parcel Booking/Receiving
+cohort completes the second physical component leg,9retained occurrences retain
+the old prefix/typed identities,5current Identity-admitted Personal notices
+publish once, no DEPART/ARRIVE notice or replay duplicate; PublicV3 latest coarse
+activity/private-field denial/V2 compatibility and immutable Booking/Pricing/
+UNPAID/custody/history remain. Both selected Identity owner lifecycle/credential/
+resource-absence audits PASS; this is not the full CI-owner inventory or genuine
+Mobile proof. Required new-head CI, legal merge/postmerge, real Personal+Business
+named19443 workflows/Delivery/POD/restart and fresh M4-06 remain mandatory.
+
+New P1 OPS09 restriction-source request is acknowledged in existing PR111:
+legacy draft CANCEL, Merchant preparation/internal responsibility and original
+handling facts are not current Shipment hold/cancellation/return clearance.
+No effective source/policy or new DELIVERY_ELIGIBILITY_READ/DB EXECUTE approval
+is inferred; unknown remains unavailable. Owner clarification requested, while
+independent Tracking integration continues. Current Nam19443 operator catalog
+read is valid/nonprivileged/no SET ROLE; no account/grant/DB change or lease was
+started. Existing target V63/cohorts/volumes and flags remain untouched.
