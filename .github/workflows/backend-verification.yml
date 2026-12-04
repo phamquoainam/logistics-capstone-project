@@ -46,10 +46,10 @@ jobs:
             timeout_minutes: 30
           - mode: postgres
             name: Backend PostgreSQL 18
-            # Full PG inventory now includes real SMTP/HTTPS capability lifecycles.
-            # Run46718078561 reached45m with only709 completed reports; keep a
-            # finite job ceiling while collecting the entire unchanged inventory.
-            timeout_minutes: 60
+            # Run47280839202 hit the confirmed60m ceiling with775/1656 reports.
+            # B adds two genuine multi-portal cases measured at~4m each locally;
+            # retain a finite90m job cap and every case/assertion/test timeout.
+            timeout_minutes: 90
     steps:
       - name: Require successful report guards
         env:
