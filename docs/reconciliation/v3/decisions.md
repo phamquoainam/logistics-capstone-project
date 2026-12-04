@@ -20,3 +20,18 @@ Business authority: latest Owner account-first/promotion decision2026-10-27. D01
 | DEC07/08/13/14/15/16/17/18/20/21/22/23/24 | OPEN per source | Pricing units/formula/rounding; WMS/pickup/custody/POD/return/routing; KPI/notification/admin; bulk limits/partial outcome; native offline; release/load/RQ configuration reviewed in owning specs |Only affected first use; [historical register](../../decisions/open-questions.md) |
 
 [Bounded CC-V3-IDENTITY-01 proposal](identity-customer-amendment.md) preserves session-owned TX, full-target/last-admin/RS256/CSRF/limiter/strict refresh. Source+schema/fixtures/PG/filter-chain/browser/revoke/migration regression evidence mandatory. No CC-V3-FOUNDATION production delta required by this rebuild, no weakening CI/security. Fixed structural defects are tracked in [review resolution](spec003-review-resolution.md); technical missing contracts do not become fabricated approvals.
+
+
+## Owner bounded supplement — M3-OPS09A-LOCAL-20261204
+
+ACCEPTED by authenticated Owner Nam04/12/2026: Destination Delivery Eligibility
+Policy V1 for Personal/Business Drop-off non-COD, with exact-site finite
+DELIVERY_ELIGIBILITY_READ and one Dispatch read-only
+`destination_delivery_read(UUID,UUID,BIGINT,TEXT,UUID,TEXT,JSONB)` EXECUTE on
+confirmed LOCAL/TEST targets/current limits. No assignment/release/write/custody,
+new Dispatch table/principal/member/direct private-table authority or Production.
+[Canonical policy, typed Orders contract and limits](../../../specs/006-order-shipment-parcel-contract/design.md#destination-delivery-eligibility-policy-v1).
+Missing/incomplete/stale Orders restriction facts remain UNKNOWN; no implicit
+CLEAR from absent M5 features. Proposed Orders storage/INSERT ACL is explicitly
+not included in this approval. This bounded supplement does not accept unrelated
+DEC09/10/14/17/18, full Spec006/014 or M3/M4 acceptance.

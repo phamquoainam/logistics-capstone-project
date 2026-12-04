@@ -1,0 +1,62 @@
+package com.elogistic.backend.orders.api;
+
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Function;
+
+/** Orders facts only: this port never grants Dispatch eligibility or write authority. */
+public interface DeliveryRestrictionReads {
+    String SCHEMA = "ORDERS_DELIVERY_RESTRICTIONS_1";
+    enum Disposition { CLEAR, BLOCKING, NOT_APPLICABLE }
+    enum Reason {
+        NONE, ACTIVE_RESTRICTION, ACTIVE_HOLD, EFFECTIVE_CANCELLATION,
+        BLOCKING_PENDING_CANCELLATION, ACTIVE_RETURN, NOT_APPLICABLE_BY_POLICY
+    }
+    enum UnavailableReason {
+        SOURCE_UNAVAILABLE, SOURCE_INCOMPLETE, POLICY_UNAVAILABLE,
+        POLICY_INCOMPATIBLE, SOURCE_STALE, OUTSIDE_POLICY_SCOPE
+    }
+    record Policy(String reference, String version) {
+        public Policy {
+            if (reference == null || reference.isBlank() || version == null || version.isBlank())
+                throw new IllegalArgumentException("RESTRICTION_POLICY_REQUIRED");
+        }
+    }
+    record Check(Disposition disposition, Reason reason) {
+        public Check {
+            Objects.requireNonNull(disposition); Objects.requireNonNull(reason);
+            if ((disposition == Disposition.CLEAR) != (reason == Reason.NONE)
+                || (disposition == Disposition.NOT_APPLICABLE) != (reason == Reason.NOT_APPLICABLE_BY_POLICY))
+                throw new IllegalArgumentException("RESTRICTION_DISPOSITION_INVALID");
+        }
+    }
+    /** A complete, exact-Parcel source revision; absence is represented by Unavailable. */
+    record Snapshot(StationParcelReads.Binding binding, UUID sourceReference, long revision,
+                    Policy policy, Check restriction, Check hold, Check cancellation, Check returnDisposition) {
+        public Snapshot {
+            Objects.requireNonNull(binding); Objects.requireNonNull(sourceReference);
+            Objects.requireNonNull(policy); Objects.requireNonNull(restriction); Objects.requireNonNull(hold);
+            Objects.requireNonNull(cancellation); Objects.requireNonNull(returnDisposition);
+            if (sourceReference.equals(new UUID(0, 0)) || revision < 1)
+                throw new IllegalArgumentException("RESTRICTION_SOURCE_REQUIRED");
+        }
+    }
+    sealed interface Result permits Available, Unavailable {}
+    record Available(Snapshot snapshot) implements Result {
+        public Available { Objects.requireNonNull(snapshot); }
+    }
+    record Unavailable(UnavailableReason reason) implements Result {
+        public Unavailable { Objects.requireNonNull(reason); }
+    }
+    interface View {
+        Result result();
+        /** Same live owning transaction, resource, thread and current source/policy. */
+        void requireCurrent(Object physicalResource);
+    }
+    /**
+     * Access is an issued current-held Operations proof, not caller-authored IDs.
+     * A provider must recheck it and the source at read/commit. A returned source
+     * revision is historical evidence, never authority for later assignment/release.
+     */
+    <T> T read(StationParcelReads.Access access, StationParcelReads.Binding binding, Function<View, T> projection);
+}
