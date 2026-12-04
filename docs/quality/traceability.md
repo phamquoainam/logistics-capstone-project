@@ -4621,3 +4621,26 @@ cursor, all mandatory assertions/limits/security and the external event-ID curso
 Current catalog adds only1: H21009+17/PG1663+5. Targeted verification and required
 exact corrected-head CI remain separate; no unrelated CI/environment regression
 or full CUS05/M3/M4 resolution is inferred.
+
+### OPS-07.b required-CI continuation — fixture history and finite job ceiling
+
+Exact8f run47280839202 is terminal CANCELLED. Check-run annotation explicitly
+reports maximum execution time; PG job144866458211 ran60m19s. Digest-verified
+sanitized artifact15818467197 (f2cfeb98fb4f2f05c13206949f6f5e27e4d33270b8c10233bdb1c63c2af7b4db)
+is partial:775of1656 cases discovered,774PASS/1FAIL. The reported failure is
+IdentityMigrationTests.coldStartValidateAndRerunPreserveHistoryAndIdentityData:
+its explicit version list still ended63 despite applied V64. Appending64 retains
+the full exact-list, checksum/history/data and migrate-again assertions. Real
+isolated PG case1/1PASS/source unchanged/0skips, private evidence
+`transfer-focused-2313eec707904537a1d518a73c4f4480`. This is TEST_FIXTURE_DEFECT,
+not evidence of a broken migration or full physical producer readiness.
+
+The PG job retains a finite90-minute ceiling, adjusted from the confirmed60min
+ceiling without changing any case/assertion/test timeout/skip/runtime/privacy
+policy. Nam's qualified baseline PG class takes~38min; the two additional genuine
+B multi-portal cases each measured~4min locally. Whole-head execution and all
+remaining suites still have to complete. No green result is inferred from partial
+timing, no observation-timeout retry, and no original5743/19443 mutation occurs.
+
+Complete local guard suite:238total,225PASS/13existing platform skips,0failures
+(685.855s on Windows). No additional skip or weakened prerequisite/inventory.
