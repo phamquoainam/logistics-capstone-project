@@ -22,6 +22,9 @@ public final class JdbcIdentityGrantStore implements IdentityGrantStore {
     // Fixed Identity-local population lock, not a row/tenant supplied by a caller.
     // All future population-changing Identity commands must use this same protocol.
     private static final long ADMIN_LOCK = 0x4944454e54495459L;
+    static void lockPopulation(JdbcTemplate jdbc) {
+        jdbc.query("SELECT pg_advisory_xact_lock(?)", (rs, row) -> 0, ADMIN_LOCK);
+    }
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
     private final IdentitySessionStorage storage;
@@ -49,7 +52,7 @@ public final class JdbcIdentityGrantStore implements IdentityGrantStore {
 
     private final class JdbcTransaction implements Transaction {
         public void lockAdministration() {
-            jdbc.query("SELECT pg_advisory_xact_lock(?)", (rs, row) -> 0, ADMIN_LOCK);
+            lockPopulation(jdbc);
         }
         public Optional<UUID> sessionAccount(UUID id) {
             return jdbc.query("SELECT account_id FROM " + storage.session + " WHERE id=? AND " + storage.audiencePredicate(""),

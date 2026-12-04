@@ -4609,3 +4609,16 @@ catalog: H21008+17allowed skips, PG1662+5allowed skips/IdentityGrant537, not CI
 results. No new target activation, actors/grants, migration or custody mutation.
 Producer111 remains Draft; consumer113 remains Draft pending qualified upstream,
 required exact integrated-head CI and genuine same-target native/runtime evidence.
+04/12 Hoang M3 Identity recipient producer support: compatible
+CustomerRecipientEligibility public port + Jdbc adapter/bean reuse canonical
+Customer predicate, existing population/sorted-account locks and caller's actual
+READ_COMMITTED holder/Connection. No human context/purpose/recipient authority,
+private cross-domain SQL, new DB privilege/migration or worker activation.5unit,
+24architecture and final5native/enrollment/locking PostgreSQL cases PASS; actual
+writer PID blocks behind reader, canonical Customer recovery increments current
+securityVersion, Admin out-of-scope disable stays denied, stale eligibility at
+precommit rolls back. Proof fixtures are component-only; failed attempts retained.
+[Contract](../../contracts/m0-foundation/README.md#worker-customer-recipient-eligibility).
+Reviewed discovery982+17H2/1635+5PG/536IdentityGrant, not full CI PASS. Three original
+container owners and all old gates preserved. CUS-05.f real owning recipient/source
+composition, positive runtime notices and same-target M3/M4 remain incomplete.
