@@ -24,6 +24,27 @@ public interface StationParcelReads {
     /** Immutable booked identity only; contains no current custody/lifecycle claim. */
     record Label(UUID parcelId, UUID shipmentId, String barcode) {}
     /**
+     * Separate immutable OWN original-key receipt authority, never current custody.
+     * Workflow must bind a live issued Dispatch recorded-receipt view: genuine
+     * current OPS admission/original action+site, exact original actor/key and
+     * immutable original sealed Parcel/Shipment set, on this physical transaction.
+     * Client metadata, historical intake and constructed/no-op callbacks are not proof.
+     * No runtime caller or issuer is created by this interface.
+     */
+    interface RecordedAccess {
+        void requireCurrent(Object physicalTransactionResource);
+        void requireRecorded(Binding binding);
+    }
+    /**
+     * At most100 distinct exact recorded bindings, input order, whole-read denial.
+     * Three immutable fields only, for reconstruction of the authorized original
+     * receipt after genuine custody movement. It neither asserts present holdings
+     * nor authorizes current get/labels/resolve, another actor's receipt, arbitrary
+     * enumeration, PDF, S1 state or any physical operation. Dispatch must implement
+     * the effective policy and live original-receipt proof before runtime wiring.
+     */
+    default List<Label> recordedLabels(RecordedAccess access,List<Binding> bindings){throw new IllegalStateException("STATION_PARCEL_SOURCE_UNAVAILABLE");}
+    /**
      * At most 100 distinct exact held bindings, input order, all-or-nothing.
      * The existing effective caller authority and physical/current-held checks
      * remain mandatory. This additive reader does not authorize a new caller or

@@ -4373,3 +4373,19 @@ report guards PASS. Inventory adds only6mandatory adapter methods, combined
 H2984+17/PG1635+5. SQL functions/current-holder migration/UI/Mobile/real physical
 acceptance and required new-head CI/merge/postmerge remain incomplete; no .b
 producer-ready or whole M3/M4/Production claim. Frozen migration bytes untouched.
+
+
+04/12 Nam CUS-05.d recorded-receipt owning contribution, Hoàng PR106/7388455742:
+`StationParcelReads.recordedLabels(RecordedAccess,List<Binding>)` separates genuine
+OWN original-key receipt bindings from current-holder Access. Existing get,
+labels, resolve and all original thirteen parcel/routing cases remain unchanged.
+Three mandatory additional cases RED→GREEN prove exact immutable three-field
+receipt identity even when historical S1 source is absent; actual physical
+READ_COMMITTED/current/recorded proof before/after, revoked/changed proof and
+whole-read malformed/foreign/partial/unconfirmed denial.16parcel/routing and
+24architecture cases PASS;3exact/negative report guards PASS. Source inventories
+are H2 957+17/PG1606+5 on developd80, not full CI results. No new runtime caller,
+endpoint, bean, DB privilege/migration/issuer or business mutation. Genuine issued
+Dispatch original actor/key/receipt/Seal/action/site proof is still mandatory
+before .b consumer wiring; fixture callbacks do not qualify. Full M3/M4 and
+CUS-05.d DoD remain incomplete. Publication SYNC_PENDING on the owning branch.
