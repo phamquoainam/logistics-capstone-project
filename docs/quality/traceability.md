@@ -4622,6 +4622,25 @@ Current catalog adds only1: H21009+17/PG1663+5. Targeted verification and requir
 exact corrected-head CI remain separate; no unrelated CI/environment regression
 or full CUS05/M3/M4 resolution is inferred.
 
+### OPS-08 — accepted transport/receiving source increment (Hoang)
+
+Effective M3-OPS08-LOCAL-20261204 Owner decision covers named5743+19443, one shared
+43finite scopes/45min/3sites; see existing linehaul-transfer contract/PR111comment7402008502.
+No repeat approval, new writer/login/membership or activation. Separate versioned
+transport/receiving schemas preserve planning/handover v1; native ports and the
+four exact-ABI default-off JDBC/configurations pin current admission and physical
+connection, exact sealed membership, own receipt versus actual current holdings,
+recovery/rollback boundaries. History cannot confer next-leg present possession.
+44/44 input/config/architecture cases PASS/source unchanged/0skips:
+`transfer-focused-3afab05a9fc244e9876015cd90ea70cc` (component fixtures only).
+Strict schema checks36/37/20/33 PASS. Reviewed H21017+17/PG1671+5, IdentityGrant537,
+61migrations are expected inventory, not whole CI or runtime acceptance. Task state
+IN_PROGRESS; synchronization pending normal branch integration. Remaining V65/
+owner SQL/fresh+upgrade/ACL/Hub reuse/source-v2/HTTP/workflow/labels/leg contracts/
+Ops UI/real Mobile/same-target UI/API/PG/requiredCI/merge/postmerge remain explicit.
+Actual5743 d80/.a/latest61 unchanged; original cohorts, finite-authority cleanup,
+volumes, migration bytes and prior M0–M2/.a evidence retained.
+
 ### OPS-07.b required-CI continuation — fixture history and finite job ceiling
 
 Exact8f run47280839202 is terminal CANCELLED. Check-run annotation explicitly
@@ -4694,3 +4713,76 @@ PG case rerun:1PASS/0skip in pg-50862d8a-471e-4a9a-b9ba-674ebf5e1f56; selected
 IdentityGrant owner five-stage/resource/secret audit PASS, not full three-suite CI.
 The five earlier RED->GREEN cases remain byte-compatible and are reused. No new
 JUnit method or expected-inventory change; exact-head required CI remains separate.
+
+OPS-08 core/v2 producer increment: public LinehaulTransport/LinehaulReceiving,
+additive LinehaulOccurrences lifecycle API and exact approved V65 SQL. Nam-owned
+expected labels source reused; no extra owner port/authority. Default-off and
+accepted finite target scope retained. Java30PASS; classpath PG6PASS and final
+Network/custody/partial-receive/lifecycle/rollback/same-key proof2PASS, all source
+unchanged/0skip. Final evidence transfer-focused-8169cbc2c45e47ec95a8554fd941e6af;
+preceding classpath evidence transfer-focused-f5f2aa4d84964ba39d51eadc66377b39.
+Current Trip JSON derives true event/receipt lifecycle at its original requested
+version; past results remain historical. Existing Network private predicate now
+retains unfinished endpoint work during transit/partial receiving. Exact4new
+Runtime EXECUTEs/5private tables/oldACLroleshistory/checksums,195→200owner tables,
+zero new role/member/login/purpose/private Runtime DML. Reviewed inventory
+1026+17H2/1682+5PG/539IdentityGrant/62scripts; no old cases/assertions/skips removed.
+Full source CI, HTTP/OpsUI/Hub next-leg composition, expanded negatives, actual
+Mobile+same-target acceptance/legal merge/postmerge remain mandatory. Draft source
+component proof is not M3/M4/Delivery/POD acceptance. See existing linehaul contract
+and OPS08 Task Directory row; no target5743/19443 bootstrap or physical mutation.
+
+
+OPS08 first dc CI stopped before Backend tests at stale labels13/actual15; Portable cold62/all recorded boundaries PASS failed only exact61 expectation. Two reviewed constants corrected15/62; six targeted guardsPASS and digest-qualified cold AST predicate RED→GREEN. New-head full CI remains mandatory; domain Java/SQL/V65 hash and actual targets unchanged. Detailed existing linehaul contract records runs/artifact/root cause; no blind retry or weakened checks.
+
+OPS08 native HTTP/workflow source ee94c8756755987e6771672d8bd0a682a350a738
+published in PR116: exact ten accepted transport/receiving routes, separate
+native ingress, strict bodies/keys/version, fresh201/replay200 and finite deferred
+failures. Actual41focused HTTP/ingress/architecture/native-PG workflow/schema
+cases PASS/source unchanged/0skip plus5source/report guards; no named target
+activation. Source authority/payload binding remains the existing linehaul
+contract. H2 expectation1032+17allowed/PG1688+5allowed/IdentityGrant539/62scripts.
+
+OPS08 Receiving UI uses existing Operations shell `/ops/receiving`, same API and
+session client. Strict incoming six-state and destination workspace decoders keep
+assignment and lifecycle revisions separate, validate typed receipt/arrival/scan/
+Parcel/Shipment/current-custody continuity and leave planning/handover v1 closed.
+Initial intake remains Station-only; Receiving can select an authorized Hub with
+the already-accepted LINEHAUL_RECEIVING capability from the existing directory.
+Original-key receipt history is never substituted for a failed current holder
+read.16focused parser/regression tests PASS;7Receiving presentation browser tests
+PASS (partial/missingOPEN,damage,no-prearrival,revocation,response-loss/recovery,
+exact same-key retry,390px), plus4unchanged Handover browser cases PASS. Browser
+API inputs are intercepted synthetic fixtures; no genuine Mobile/target/runtime
+acceptance is inferred. Hub inventory/sort/next-leg and expanded physical
+negatives/old-cohort upgrade, exact-source requiredCI/normal merge/postmerge and
+full M3/M4 remain open. Actual5743/19443 migration/grant/flag/custody unchanged.
+
+OPS08 current Hub Inventory continuation: accepted LINEHAUL_RECEIVING resource
+scope reuses JdbcStationInventory/current custody and the same explicit finite
+SITE_READ+STATION_INVENTORY_READ; owning immutable Orders labels replace S1
+handling fields in Inventory composition. No initial Customer intake at Hub, new
+permission/ACL/private Runtime reads/DDL/route/DTO. Legacy lastCustody fields remain
+original intake history and are labelled explicitly in UI, current holder remains
+independent. Actual8/8native-PG workflow/old scope+revoke/schemaACL/HTTP cases
+PASS/source unchanged/0skip (transfer-focused-bc7b874555964d54a0582f269b9765e6),
+including0before receiving/1after partial/2after final with exact current labels,
+unreceived detail denial and unchanged original intake/financial/history hashes.
+8Receiving/Inventory synthetic browser cases/typecheck/lint PASS. Actual next-leg
+bindings and the still-customer-dropoff-bound Network validator gap documented in
+the existing linehaul contract; no fabricated same-area coverage or path. Original
+named targets unchanged; genuine runtime, required source CI/integration and full
+M3/M4 remain incomplete.
+
+OPS08 exact a558 full-PG diagnosis: Backend47328438969 terminalFAIL with
+digest-qualified artifact15841982693/f9886018adee3ebd2e5b5a60106e8bfcbd30444127cdfebe6abb62565c8761d5,
+1687discovered=1677PASS+5FAIL+5allowed skips,0errors. Unchanged local5/5RED
+(`transfer-focused-580303a889884393b1a720b9001ef036`) proves stale notice2→3,
+reference3→4,Merchant16→17,Finance8→9 migration expectations and exactly the
+five missing V65 Dispatch names in the exact schema/owner set. Correct only
+these expectations;5/5PGGREEN/source unchanged/0skip
+(`transfer-focused-89a9bd6ec3374db1a6302a5045eaefe1`) and6source/inventory guards
+PASS. All old checksum/data/ACL/role/history/rerun assertions preserved, no
+production/SQL/skip/catalog/authority change. Required new-head CI remains
+mandatory;7fPortable47338050339 SUCCESS belongs exact7f, not the correction HEAD.
+No named-target migration/grant/flag/data action or full DoD claim.

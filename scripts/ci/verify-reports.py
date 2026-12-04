@@ -1021,6 +1021,21 @@ LINEHAUL_HANDOVER_PG_REQUIRED = [
     'linehaulIndependentPhysicalCommitsRetainOrderedShipmentFeedAcrossReaderRestart',
 ]
 REQUIRED[IDENTITY_GRANTS][len(LINEHAUL_PLANNING_PG_REQUIRED):len(LINEHAUL_PLANNING_PG_REQUIRED)] = LINEHAUL_HANDOVER_PG_REQUIRED
+LINEHAUL_RECEIVING_PG_REQUIRED = [
+    'linehaulReceivingV64UpgradePreservesHistoryAndExactlyFourRuntimeExecutes',
+    'linehaulTransportAndPartialReceivingRetainActualHoldersAndOpenDiscrepancies',
+]
+_at = len(LINEHAUL_PLANNING_PG_REQUIRED) + 1
+REQUIRED[IDENTITY_GRANTS][_at:_at] = LINEHAUL_RECEIVING_PG_REQUIRED
+
+REQUIRED[BASE + 'workflow.internal.web.LinehaulReceivingHttpTests'] = [
+    'readsRejectAuthorityDuplicateFiltersAndBodies',
+    'transportRequiresEmptyBodyOriginalKeyAndCurrentVersion',
+    'transportCommandsBindNativeDriverKeyVersionAndRecovery',
+    'receivingReferencesAreClosedDistinctBoundedAndCannotChooseAcceptedSet',
+    'receivingCommandsAndRecoveryBindOriginalDestinationOpsContext',
+    'ownerAndDeferredFailuresStayFiniteAndUnavailableIsNotEmpty',
+]
 REQUIRED[BASE + 'workflow.internal.web.LinehaulHandoverHttpTests'] = [
     'readsRejectClientAuthorityDuplicateFiltersAndBodies',
     'originalKeyCurrentVersionAndExactScanAreMandatory',
@@ -1052,6 +1067,7 @@ REQUIRED[BASE + 'dispatch.internal.LinehaulPlanningConfigurationTests'] = [
 REQUIRED[BASE + 'dispatch.internal.LinehaulOccurrencesConfigurationTests'] = [
     'sourceAndPhysicalFlagsCannotBypassAnyExistingNativePlanningGate',
     'sourceIsUnavailableOutsideTheAcceptedInstallationAndSandbox',
+    'lifecycleRequiresItsOwnFlagAndAllReceivingAndNativeSourceGates',
 ]
 REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulOccurrencesTests'] = [
     'disabledOrWrongEnvironmentIsUnavailableBeforeAnyConnectionOrQuery',
@@ -1060,6 +1076,12 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulOccurrencesTests'] = [
     'committedMetadataIsReadOnTheOriginalConnectionWithStablePersistedIds',
     'malformedSourceFailsClosedRatherThanDroppingEventsOrReturningEmpty',
     'databaseFailureIsUnavailableAndNeverAFakeEmptyPage',
+    'lifecycleRequiresSeparateDefaultOffFlagAndSamePhysicalTransaction',
+    'lifecycleUsesClosedVersionedModesAndSeparateMetadataShape',
+    'lifecycleRetainsDistinctTransportCausesForSameMovementAndShipment',
+    'lifecycleRejectsInvalidCauseTypesAndExcessDisclosure',
+    'lifecycleRejectsSelectorOrderingBoundsAndBrokenPagination',
+    'lifecycleRejectsConnectionReplacementAndDatabaseFailure',
 ]
 REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulHandoverTests'] = [
     'disabledAndForeignEnvironmentCannotOpenAnyConnection',
@@ -1337,6 +1359,43 @@ REQUIRED[BASE + 'workflow.internal.web.ShipmentNoticesHttpTests'] = [
     'strictQueriesBodyOriginAndIdentifiersRejectBeforeStore',
     'scopeBoundMetadataAndIdempotentReadDoNotExposeSourceOrPrivateFacts',
 ]
+
+LINEHAUL_TRANSPORT_UNIT_REQUIRED = {
+    BASE + 'dispatch.internal.infrastructure.LinehaulTransportTests': [
+        'defaultOffAndNonapprovedEnvironmentCannotOpenAnyConnection',
+        'actualWritableReadCommittedPhysicalResourceAndSynchronizationAreMandatory',
+        'onlyCurrentAdmittedDriverIdentifiersReachTheOwner',
+        'absentIdentityCannotBeSubstitutedByTripOrOperationKey',
+        'malformedIdentifiersVersionsAndOperationsAreRejectedBeforeOwnerSql',
+        'transportInputsCannotAuthorActorTimeHolderOrReceivingFacts',
+        'listBoundsStayFiniteAndRejectZeroCursor',
+    ],
+    BASE + 'dispatch.internal.LinehaulTransportConfigurationTests': [
+        'transportIsDefaultOffAndCannotBypassAnyHandoverOrM2Gate',
+        'mismatchedNativePurposeEnvironmentOrProductionProfileStayDisabled',
+    ],
+}
+REQUIRED.update(LINEHAUL_TRANSPORT_UNIT_REQUIRED)
+
+LINEHAUL_RECEIVING_UNIT_REQUIRED = {
+    BASE + 'dispatch.internal.infrastructure.LinehaulReceivingTests': [
+        'disabledOrNonapprovedEnvironmentNeverAcquiresAConnection',
+        'actualWritableReadCommittedAndSynchronizationAreMandatory',
+        'destinationAndNativeSessionCannotBeSubstitutedByTripOrOperationKey',
+        'revokedNativeProofStopsBeforeOwnerReadOrMutation',
+        'scanCannotCarryConfirmationDamageOrCallerHolderFacts',
+        'reconciliationAndConfirmationKeepDistinctBoundedExactReferences',
+        'staleMalformedKeysVersionsAndUnboundedListsNeverReachOwnerSql',
+        'ownReceivingHistoryDoesNotConferPresentHoldingsOrEscapedAuthority',
+        'wrongDestinationCausalScanAndInventedHoldersNeverIssueAView',
+    ],
+    BASE + 'dispatch.internal.LinehaulReceivingConfigurationTests': [
+        'receivingIsDefaultOffAndCannotBypassTransportHandoverOrM2Gates',
+        'receivingStaysDisabledForEnvironmentMismatchAndProductionProfiles',
+    ],
+}
+REQUIRED.update(LINEHAUL_RECEIVING_UNIT_REQUIRED)
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)

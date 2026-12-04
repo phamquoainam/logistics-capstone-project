@@ -34,7 +34,7 @@ class LinehaulOccurrencesTests {
         TransactionSynchronizationManager.setCurrentTransactionIsolationLevel(Connection.TRANSACTION_READ_COMMITTED);
         return connection;
     }
-    private void rows(Connection connection,String json)throws SQLException{
+    private PreparedStatement rows(Connection connection,String json)throws SQLException{
         var databaseMetadata=mock(DatabaseMetaData.class);
         when(connection.getMetaData()).thenReturn(databaseMetadata);
         when(databaseMetadata.getDatabaseProductName()).thenReturn("PostgreSQL");
@@ -44,7 +44,7 @@ class LinehaulOccurrencesTests {
         when(connection.prepareStatement(anyString())).thenReturn(statement);
         when(statement.executeQuery()).thenReturn(result);when(result.next()).thenReturn(true,false);
         when(result.getMetaData()).thenReturn(metadata);when(metadata.getColumnCount()).thenReturn(1);
-        when(result.getString(1)).thenReturn(json);
+        when(result.getString(1)).thenReturn(json);return statement;
     }
     @Test void disabledOrWrongEnvironmentIsUnavailableBeforeAnyConnectionOrQuery(){
         for(String mode:List.of("LOCAL","TEST","STAGING","PRODUCTION","DISABLED")){
@@ -129,4 +129,73 @@ class LinehaulOccurrencesTests {
         var failure=assertThrows(LinehaulOccurrences.Unavailable.class,()->new JdbcLinehaulOccurrences(source,true,"TEST").read(0,25));
         assertEquals("LINEHAUL_SOURCE_UNAVAILABLE",failure.getMessage());assertNull(failure.getCause());
     }
+    private static String lifecycleEvent(int position,String type,String kind,int cause){
+        String base=event(position,id(position),id(10),id(20),"[\""+id(30)+"\"]").replace("HANDOVER_CONFIRMED",type);
+        return base.substring(0,base.length()-1)+",\"causeKind\":\""+kind+"\",\"causeId\":\""+id(cause)+"\"}";
+    }
+    private static String page(String...events){return "{\"items\":["+String.join(",",events)+"],\"nextPosition\":null}";}
+    @Test void lifecycleRequiresSeparateDefaultOffFlagAndSamePhysicalTransaction()throws Exception{
+        var reader=new JdbcLinehaulOccurrences(source,true,"TEST");
+        assertThrows(LinehaulOccurrences.Unavailable.class,()->reader.readLifecycle(0,25));verifyNoInteractions(source);
+        var enabled=new JdbcLinehaulOccurrences(source,true,"TEST",true);
+        assertThrows(LinehaulOccurrences.Unavailable.class,()->enabled.readLifecycle(0,25));
+        var connection=bound();rows(connection,page());assertTrue(enabled.readLifecycle(0,25).items().isEmpty());
+        TransactionSynchronizationManager.setCurrentTransactionIsolationLevel(Connection.TRANSACTION_REPEATABLE_READ);
+        assertThrows(LinehaulOccurrences.Unavailable.class,()->enabled.readLifecycle(0,25));verify(source,never()).getConnection();
+    }
+    @Test void lifecycleUsesClosedVersionedModesAndSeparateMetadataShape()throws Exception{
+        var connection=bound();rows(connection,page(lifecycleEvent(1,"HANDOVER_CONFIRMED","OUTBOUND_HANDOVER",20)));
+        var reader=new JdbcLinehaulOccurrences(source,true,"TEST",true);var result=reader.readLifecycle(0,25);
+        assertEquals(LinehaulOccurrences.CauseKind.OUTBOUND_HANDOVER,result.items().getFirst().causeKind());
+        assertEquals(UUID.fromString(id(20)),result.items().getFirst().causeId());
+        assertThrows(UnsupportedOperationException.class,()->result.items().clear());
+        assertThrows(LinehaulOccurrences.Unavailable.class,()->reader.read(0,25));
+        rows(connection,page(lifecycleEvent(1,"HANDOVER_CONFIRMED","OUTBOUND_HANDOVER",20)));
+        assertEquals(result,reader.forShipmentLifecycle(UUID.fromString(id(10)),0,25));
+        rows(connection,page(lifecycleEvent(1,"HANDOVER_CONFIRMED","OUTBOUND_HANDOVER",20)));
+        assertEquals(result.items().getFirst(),reader.findLifecycle(UUID.fromString(id(1))).orElseThrow());
+        rows(connection,page());assertTrue(reader.findLifecycle(UUID.fromString(id(99))).isEmpty());
+        verify(connection,atLeastOnce()).prepareStatement("SELECT CAST(dispatch.linehaul_occurrences_read(?,?,?,?,?) AS TEXT)");
+    }
+    @Test void lifecycleRetainsDistinctTransportCausesForSameMovementAndShipment()throws Exception{
+        var connection=bound();rows(connection,page(lifecycleEvent(1,"HANDOVER_CONFIRMED","OUTBOUND_HANDOVER",20),
+            lifecycleEvent(2,"DEPARTED","TRANSPORT_EVENT",42),lifecycleEvent(3,"ARRIVED","TRANSPORT_EVENT",43),
+            lifecycleEvent(4,"RECEIVING_CONFIRMED","RECEIVING_RECEIPT",44)));
+        var result=new JdbcLinehaulOccurrences(source,true,"TEST",true).readLifecycle(0,25);
+        assertEquals(4,result.items().size());assertEquals(1,result.items().stream().map(LinehaulOccurrences.LifecycleOccurrence::movementId).distinct().count());
+        assertEquals(4,result.items().stream().map(LinehaulOccurrences.LifecycleOccurrence::causeId).distinct().count());
+    }
+    @Test void lifecycleRejectsInvalidCauseTypesAndExcessDisclosure()throws Exception{
+        var connection=bound();var reader=new JdbcLinehaulOccurrences(source,true,"TEST",true);
+        var valid=lifecycleEvent(1,"DEPARTED","TRANSPORT_EVENT",42);
+        for(String event:List.of(valid.replace("TRANSPORT_EVENT","RECEIVING_RECEIPT"),valid.replace("DEPARTED","DELIVERED"),
+            valid.replace("TRANSPORT_EVENT","CUSTOMER"),valid.replace(id(42),"00000000-0000-0000-0000-000000000000"),valid.replace("\"causeKind\"","\"actorId\""),
+            lifecycleEvent(1,"HANDOVER_CONFIRMED","OUTBOUND_HANDOVER",42),valid.replace("\"siteCode\"","\"proof\":{},\"siteCode\""))){
+            rows(connection,page(event));assertThrows(LinehaulOccurrences.Unavailable.class,()->reader.readLifecycle(0,25));
+        }
+    }
+    @Test void lifecycleRejectsSelectorOrderingBoundsAndBrokenPagination()throws Exception{
+        var connection=bound();var reader=new JdbcLinehaulOccurrences(source,true,"TEST",true);var event=lifecycleEvent(1,"ARRIVED","TRANSPORT_EVENT",42);
+        for(UUID invalid:Arrays.asList(null,new UUID(0,0))){assertThrows(IllegalArgumentException.class,()->reader.findLifecycle(invalid));assertThrows(IllegalArgumentException.class,()->reader.forShipmentLifecycle(invalid,0,25));}
+        assertThrows(IllegalArgumentException.class,()->reader.readLifecycle(-1,25));assertThrows(IllegalArgumentException.class,()->reader.readLifecycle(0,51));
+        for(String body:List.of(page(event,event),page(lifecycleEvent(2,"ARRIVED","TRANSPORT_EVENT",42),event),page(event).replace("null","99"),page(event)+" {}")){
+            rows(connection,body);assertThrows(LinehaulOccurrences.Unavailable.class,()->reader.readLifecycle(0,25));
+        }
+        rows(connection,page(event));assertThrows(LinehaulOccurrences.Unavailable.class,()->reader.forShipmentLifecycle(UUID.fromString(id(99)),0,25));
+        rows(connection,page(event));assertThrows(LinehaulOccurrences.Unavailable.class,()->reader.findLifecycle(UUID.fromString(id(99))));
+    }
+    @Test void lifecycleRejectsConnectionReplacementAndDatabaseFailure()throws Exception{
+        var connection=bound();var reader=new JdbcLinehaulOccurrences(source,true,"TEST",true);
+        var statement=rows(connection,page());var result=statement.executeQuery();
+        when(statement.executeQuery()).thenAnswer(invocation->{
+            TransactionSynchronizationManager.unbindResource(source);TransactionSynchronizationManager.bindResource(source,new ConnectionHolder(mock(Connection.class)));
+            return result;
+        });
+        assertThrows(LinehaulOccurrences.Unavailable.class,()->reader.readLifecycle(0,25));
+        TransactionSynchronizationManager.unbindResource(source);TransactionSynchronizationManager.bindResource(source,new ConnectionHolder(connection));
+        when(connection.prepareStatement(anyString())).thenThrow(new SQLException("private credentials and SQL must not escape"));
+        var error=assertThrows(LinehaulOccurrences.Unavailable.class,()->reader.readLifecycle(0,25));
+        assertEquals("LINEHAUL_SOURCE_UNAVAILABLE",error.getMessage());assertNull(error.getCause());verify(source,never()).getConnection();
+    }
+
 }
