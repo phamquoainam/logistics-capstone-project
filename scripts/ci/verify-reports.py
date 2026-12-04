@@ -1265,6 +1265,32 @@ def verify(source, output, mode, maven_exit):
     return not problems
 
 
+# Additive Public Tracking inventory; preserve all previous mandatory suites/cases.
+REQUIRED[BASE + 'orders.internal.infrastructure.PublicShipmentTrackingTests'] = [
+    'genuineShapeProgressUsesExactWholeParcelSetAndNoPrivateFields',
+    'partialForeignOrInconsistentSourceFailsUnavailableInsteadOfFalseProgress',
+    'publicCredentialNeverDecodesInternalOrLegacyIdentifiers',
+    'disabledUnjoinedAndWritableTransactionsCannotReadPublicProjection',
+    'referenceDisclosureRequiresExistingOwnerOrBusinessScopeAndRechecks',
+    'repeatedReadCannotGenerateReferenceEventCustodyOrFinancialEffects',
+]
+REQUIRED[BASE + 'workflow.internal.web.PublicShipmentTrackingHttpTests'] = [
+    'anonymousBodyLookupUsesClosedResultAndPrivateSafeHeaders',
+    'insecureForeignMissingAndDuplicateOriginNeverReachSource',
+    'extraOwnerFieldsDuplicateKeysOversizeAndQueriesAreRejected',
+    'unknownAndUnavailableStayDistinctWithoutLeakingDiagnostics',
+]
+REQUIRED[BASE + 'demo.PostgresTestcontainersTests'] += ['publicTrackingReferenceFreshUpgradeBackfillImmutablePrivilegesCollisionAndReplay']
+REQUIRED[BASE + 'demo.PostgresTestcontainersTests'] += ['shipmentNoticeFreshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency']
+REQUIRED[BASE + 'workflow.internal.web.ShipmentNoticesHttpTests'] = [
+    'missingOrUnverifiedSourceNeverReturnsAnEmptyInboxOrZeroBadge',
+    'personalInboxRechecksIdentityShipmentAndSourceBeforeReadAndMutation',
+    'businessRequiresInitialOwnerAndExactFacilityReadNotRoleLabel',
+    'foreignRecipientOrganizationAndScopeAreDeniedWithoutStaleData',
+    'strictQueriesBodyOriginAndIdentifiersRejectBeforeStore',
+    'scopeBoundMetadataAndIdempotentReadDoNotExposeSourceOrPrivateFacts',
+]
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', required=True)

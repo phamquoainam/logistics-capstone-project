@@ -1,0 +1,15 @@
+.pt-page { max-width: 860px; }
+.pt-form { margin: 2rem 0; }
+.pt-form label,.pt-share label { display: block; font-weight: 600; margin: 1rem 0 .5rem; }
+.pt-form > div,.pt-actions { display: flex; gap: .75rem; flex-wrap: wrap; align-items: center; }
+.pt-form input { flex: 1 1 20rem; min-width: 0; }
+.pt-form input,.pt-reference { padding: .85rem; border: 1px solid #aebbc9; border-radius: 4px; font: inherit; background: #fff; color: #172b42; }
+.pt-reference { display: block; width: 100%; box-sizing: border-box; margin: .5rem 0; font-family: monospace; }
+.pt-result,.pt-share { margin: 1.5rem 0; padding: 1.25rem; border: 1px solid #d4dce5; border-radius: 4px; }
+.pt-result ol { padding-left: 1.25rem; }
+.pt-result li { padding: .75rem 0; }
+.pt-result time { display: block; margin-top: .4rem; color: #4d5e70; }
+.pt-notice { padding: 1rem; border: 1px solid #d4dce5; background: #f4f7fa; }
+.pt-privacy { color: #4d5e70; line-height: 1.6; }
+.pt-share input:focus-visible,.pt-form input:focus-visible { outline: 2px solid #275b9a; outline-offset: 2px; }
+@media (max-width: 600px) { .pt-form input,.pt-form button { width: 100%; flex-basis: 100%; }.pt-result,.pt-share { padding: 1rem; } }

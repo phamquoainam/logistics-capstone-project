@@ -4220,6 +4220,73 @@ genuine Transfer/Receiving/Delivery producers, independent safe public reference
 notification persistence/ACL, CI/legal merge and integrated runtime remain pending.
 CUS-05.a–c/M2 accepted history is preserved; no new permission or DB mutation.
 
+04/12 CUS-05.f continuation on developc360da8 after normal PR105 integration:
+REQ-005-05/public privacy, TEST-V3-BC-027/143 and in-app source/scope/replay invariants
+bind `PublicShipmentTracking`, owning JDBC projection, Workflow exact body lookup/
+private reference, `PublicTracking`/`PublicTrackingShare`, V62 and the explicit
+public-tracking OpenAPI.16 Java source/HTTP/old Station cases,49 frontend parser/
+boundary cases,6 public UI and3 Personal sharing UI,24 architecture checks PASS;
+Business sharing/retained Intake UI3/3 PASS after correcting missing fixture
+sources/no-store headers (original new-test failures retained, no timeout/assertion
+weakened). UI uses intercepted fixtures, not genuine E2E. Canonical Station grammar replaces
+only three synthetic code literals; server authorization is preserved.
+
+Owner `OWNER-CUS05F-NOTICE-LOCAL-20261204` explicitly authorizes only V63's
+`notification.shipment_notice`, SELECT/INSERT plus six column updates. Owning
+ShipmentNotices/JDBC component remains unwired: source/current recipient proof
+must come from owning ports, not fixtures or body metadata. Owned PG18 public
+reference + notice schema wrappers2/2 PASS, then extended notice core wrapper1/1
+PASS: old ACL/function/role/member/fact preservation, exact new ACL, FK/NULL/state/
+immutable/dedup/race/replay/retry/read/rollback checks. Selected lifecycle resources
+absent and generated credential log audits PASS; not the full three-suite gate.
+Real HTTPS Nginx quota/body/JSON/header/route-isolation test PASS after fixing
+location error_page inheritance; temporary container removed, no original target
+migration or business mutation. No notification worker/live inbox/Producer/E2E,
+M3/M4 or full parent DoD inferred; same-target genuine source, exact-HEAD required
+CI, legal merge/postmerge and complete inbox UX remain mandatory.
+
+04/12 same-PR108 continuation implements the inbox consumer (no source/worker
+activation): ShipmentNoticesHttp + exact shipment-notices OpenAPI reuse current
+CustomerAdmission, Merchant initial-Owner binding and owning Shipment reads;
+source availability/current-event defaults deny. Scope DTOs prevent foreign actor/
+Organization responses entering UI. Personal/Business Center/header/count/read/
+paging/reload/unknown-outcome behavior uses current client/CSRF, no blind POST retry
+or localStorage. Source unavailable is explicit readiness, never empty/count0.
+Added6 HTTP cases PASS; architecture24, frontend57, selected UI15 and PG notice
+wrapper1 PASS including actual initial Owner/Manager/closed-scope query. Fixtures
+do not prove genuine source/current background recipient or runtime acceptance.
+No new ACL/migration/issuer; V61 ordering, real source/recovery, genuine same-target
+API/UI/PG and exact-head required CI/legal merge/postmerge still required.
+
+
+04/12 Nam CUS-05.d owning support for Hoàng PR101/7387165410: additive
+`StationParcelReads.labels` separates immutable booked identity from historical
+S1 handling. TEST-V3-BC-143/REQ-005-03/05 retain original get/resolve regressions;
+two additional mandatory cases enforce exact three-field disclosure, source
+independence, actual physical transaction/current held binding rechecks, bounded
+inputs, complete confirmed source and all-or-nothing denial. This is isolated
+source/component preparation only. No future Driver/current-holder authority,
+post-transfer lifecycle, runtime wiring or M3/M4 acceptance is implied; genuine
+native physical producer/issued-view integration remains required. Existing
+barcode, scopes, permissions, SQL ACL and persisted business data are unchanged.
+
+
+04/12 PR108 PG18 TEST_FIXTURE_DEFECT correction: actual approved V62/V63 bring
+reviewed migration count57 to59 and add exactly notification.shipment_notice.
+Isolated RED confirms shared fixture57/59, V53-to-latest upgrade6/8 and one-table
+inventory delta. All original object-owner/ACL/history/checksum assertions and17
+upgrade paths remain; populated historical Booking comparisons preserve every
+pre-existing value, validating the new public reference separately. No production
+behavior, migration, permission or historical evidence is changed by this test
+correction. PR109 labels source normally integrated at developeb035f4, exact5e
+CI5/5 (PG1588PASS+5allowed skips); no physical-holder authority/E2E implied.
+
+Focused correction verification:21/21 PG18 cases PASS (17 previously failing
+upgrades + shared fixture + schema/public-reference/notice3), and3 inventory/
+negative checks PASS. All-three-suite selected lifecycle/resource-absence and
+generated credential-log audits PASS; full required CI on the new revision is
+still mandatory. No original stack migration or business mutation performed.
+
 04/12 OPS-07.a checkpoint4e666bd required CI5/5 SUCCESS. Independently verified
 PostgreSQL artifact15761709560 SHA256
 `4a3a018cf2ae268a8322786640cc473544943e824555646d1900aad4485720a1`:

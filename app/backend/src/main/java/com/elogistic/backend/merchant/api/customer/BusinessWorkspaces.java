@@ -15,6 +15,8 @@ public interface BusinessWorkspaces {
     record AssignmentMember(UUID accountId,UUID membershipId,String role){}
     interface Scope {
         Context context(); void requireCurrent();
+        /** Current initial Owner identity, not the OWNER role label. */
+        default void requireInitialOwner(){throw new Failure("BUSINESS_INITIAL_OWNER_QUERY_UNAVAILABLE");}
         /** Null facility requires organization-wide authority; never widens a facility grant. */
         boolean permits(String permission,UUID facilityId);
         void requireActiveFacility(UUID facilityId);

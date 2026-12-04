@@ -124,6 +124,53 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
+**CUS-05.f current binding (04/12/2026, implementation/acceptance pending):**
+[Exact API](../../../contracts/openapi/public-tracking.yaml): anonymous POST
+`/api/v1/public/tracking/lookup` accepts only `{reference}`; private current owner
+or Business Org/facility reader GETs `.../shipments/{id}/tracking-reference`.
+Reuse Orders/PilotHandling and public read-only snapshot; new
+`JdbcPublicShipmentTracking`/`PublicShipmentTrackingHttp` return an explicit minimal
+allowlist. `/tracking` and authorized Shipment Detail share links use independent
+APT references, no AP-SIM/internal-UUID fallback. Existing label/barcode/menu and
+proof sanitization stay intact; only exact public APT fragment is retained for
+share/reload, never an Identity proof. Current source exposes Booking/Station only,
+not future transit/delivery. Edge quota60/min burst10 applies only lookup; test
+real edge behavior before acceptance. Default-off
+`SHIPPING_PILOT_PUBLIC_TRACKING_ENABLED`; migration NamV62 follows coordinated
+OPS07V61. No shared-target migration or genuine E2E PASS yet. Public reference
+adds no privilege; separate Owner-approved V63 adds only the notice ACL below.
+Source: Orders `PublicShipmentTracking` port/adapter, Workflow controllers,
+`PublicTracking.tsx`/`PublicTrackingShare.tsx`; existing `client.ts` accepts canonical
+Station grammar instead of three synthetic code literals. Scoped tests do not
+replace genuine producer/privacy/runtime/PG/read-back/CI/merge DoD.
+
+Notification binding: Owner-approved `OWNER-CUS05F-NOTICE-LOCAL-20261204`,
+[Spec028 exact scope](../../../specs/028-notifications-analytics-sla/design.md#shipment-in-app-persistence).
+V63 adds one metadata table; existing runtime SELECT/INSERT and exactly six mutable
+columns, no DELETE/table-wide UPDATE/SDEF/role/member. `ShipmentNotices` and owning
+`JdbcShipmentNotices` implement dedup/retry/state/inbox/read persistence under
+current owning admission and the same physical transaction. The storage is not
+registered as a source/worker bean until real source/recipient ports are verified.
+The HTTP/UX consumer boundary below fails closed while that provider is absent.
+PG fixtures test storage, state, authorization callbacks and rollback; they never
+constitute genuine source or live Identity proof. Read/write/unread UX/HTTP source
+is implemented below; durable source replay and genuine cross-portal acceptance
+remain mandatory.
+Actual tests/branch/publication status are recorded only in the Task Directory
+[04/12 evidence](../README.md#cus05f-local-20261204).
+
+Notification HTTP/UX continuation: [exact consumer API](../../../contracts/openapi/shipment-notices.yaml)
+uses existing Customer admission at `customer/shipment-notices` and current
+Business initial Owner at `merchant-organizations/{org}/shipment-notices`:
+GET list/page20, unread-count and capability; body-free POST `{noticeId}/read`
+follows the existing natural-idempotent action-notice pattern with current CSRF.
+No client actor/role/resource-scope fields. Capability SOURCE_NOT_READY is an
+explicit readiness result, not inbox success/count0; list/count/read stay503 until
+genuine source integration is configured. Shared core alone cannot enable it.
+Scope-bound DTOs, source/read rechecks, approved recipient and existing Portal
+routes/menus remain mandatory. These are consumer implementation details under
+the existing approval, not a new source/Identity bridge or activation authority.
+
 **M3 owning support (04/12):** Additive [StationParcelReads.labels](../../../app/backend/src/main/java/com/elogistic/backend/orders/api/StationParcelReads.java)
 and [JdbcStationParcelReads](../../../app/backend/src/main/java/com/elogistic/backend/orders/internal/infrastructure/JdbcStationParcelReads.java)
 prepare immutable Parcel/Shipment/barcode only, exact <=100 distinct bindings,

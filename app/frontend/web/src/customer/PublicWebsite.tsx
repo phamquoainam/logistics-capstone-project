@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import './public.css';
 import PublicEstimate from './PublicEstimate';
+import PublicTracking from './PublicTracking';
 
 type Utility = 'tracking' | 'quote' | 'coverage' | 'stations' | 'faq';
 const utilities: { id: Utility; title: string; description: string; path: string; icon: string }[] = [
@@ -164,5 +165,5 @@ export default function PublicWebsite() {
     document.querySelectorAll('.ps-reveal').forEach(element => { element.classList.add('will-reveal'); observer.observe(element); });
     return () => observer.disconnect();
   }, [pathname]);
-  return <div className="public-site"><a className="ps-skip" href="#public-main">Đến nội dung chính</a><PublicHeader /><main id="public-main" key={pathname}>{pathname === '/' ? <Home /> : pathname === '/quote' ? <PublicEstimate /> : pathname === '/news' ? <News /> : pathname === '/faq' ? <Faq /> : <InfoPage path={pathname} />}</main><PublicFooter /></div>;
+  return <div className="public-site"><a className="ps-skip" href="#public-main">Đến nội dung chính</a><PublicHeader /><main id="public-main" key={pathname}>{pathname === '/' ? <Home /> : pathname === '/quote' ? <PublicEstimate /> : pathname === '/tracking' ? <PublicTracking /> : pathname === '/news' ? <News /> : pathname === '/faq' ? <Faq /> : <InfoPage path={pathname} />}</main><PublicFooter /></div>;
 }

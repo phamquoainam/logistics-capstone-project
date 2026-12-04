@@ -5,7 +5,7 @@ import { analyticsFixture, shippingReportsFixture } from './support/analytics-fi
 
 // Explicit intercepted UI fixtures only; real PostgreSQL/browser receipts are a separate required gate.
 const owner = '10000000-0000-4000-8000-000000000001', draftId = '10000000-0000-4000-8000-000000000002', quoteId = '10000000-0000-4000-8000-000000000003', shipmentId = '10000000-0000-4000-8000-000000000004';
-async function pilotFixture(context: BrowserContext, expiresSoon = false) {
+async function pilotFixture(context: BrowserContext, expiresSoon = false, sharing?: { status: number; reference: string }) {
   const now = Date.now(), created = now - (expiresSoon ? 898000 : 0), contact = { name: 'Synthetic contact', phone: '+84901234567', address: { country: 'VN', administrativeArea: 'Synthetic area', locality: 'Synthetic locality', addressLine: 'Synthetic street' } }, parcel = { description: 'Ordinary synthetic box', quantity: 1, weightGrams: 500, lengthMm: 100, widthMm: 100, heightMm: 100, declaredValueVnd: 0 };
   const route = { datasetVersion: 'ARGO-SIM-COVERAGE-1', originCode: 'SIM-A1', destinationCode: 'SIM-A2', classification: 'INTRA', dropOffCode: 'SIM-DROP-A1' }, input = { reference: 'Synthetic UI draft', instructions: null, sender: contact, recipient: contact, parcels: [parcel] };
   const quote = { id: quoteId, accountId: owner, draftId, draftVersion: 1, tariffVersion: 'ARGO-ROAD-TARIFF-1', route, parcels: [{ weightGrams: 500, lengthMm: 100, widthMm: 100, heightMm: 100 }], feeLines: [{ parcelNumber: 1, actualGrams: 500, chargeableGrams: 500, feeVnd: 25000 }], totalVnd: 25000, taxTreatment: 'SIMULATION_NOT_TAX_INVOICE', createdAt: new Date(created).toISOString(), expiresAt: new Date(created + 900000).toISOString(), consumedBy: null };
@@ -16,6 +16,8 @@ async function pilotFixture(context: BrowserContext, expiresSoon = false) {
     if (path.endsWith('/refresh')) return reply({ accountId: owner, accessToken: 'synthetic-access', expiresAt: new Date(now + 900000).toISOString() });
     if (path.endsWith('/me')) return reply({ accountId: owner, displayName: 'Synthetic Customer', verifiedEmail: 'synthetic@example.invalid', securityVersion: 1 });
     if (path.endsWith('/csrf')) return reply({ challenge: 'synthetic-challenge' });
+    if (sharing && path.endsWith('/handling')) return reply({ shipmentId, state: 'WAITING_FOR_HANDOVER', version: 0, parcels: [{ parcelId: quoteId, parcelNumber: 1, barcode: 'AP-P-' + quoteId.replaceAll('-', ''), state: 'NOT_ACCEPTED' }], events: [], labelAvailable: true, simulation: true });
+    if (sharing && path.endsWith('/tracking-reference')) return reply(sharing.status === 200 ? { reference: sharing.reference } : { code: 'RESOURCE_NOT_FOUND' }, sharing.status, { 'Cache-Control': 'no-store' });
     if (path.endsWith('/addresses')) return reply({ items: [], page: 0, size: 20, hasNext: false });
     if (path.endsWith('/shipping-catalog')) return reply({ simulation: true, serviceCode: 'ROAD_STANDARD', quoteEnabled: true, bookingEnabled: true, coverage: { datasetVersion: 'ARGO-SIM-COVERAGE-1', namespace: 'ARGO_SIMULATED_ADMIN_1', provenance: 'SIMULATION', effectiveFrom: new Date(created).toISOString(), areas: [{ code: 'SIM-A1', region: 'SIM-REGION-A', label: 'Khu mô phỏng A1', dropOffCode: 'SIM-DROP-A1' }, { code: 'SIM-A2', region: 'SIM-REGION-A', label: 'Khu mô phỏng A2', dropOffCode: 'SIM-DROP-A2' }], routes: [route] }, tariff: { version: 'ARGO-ROAD-TARIFF-1', intraFirstVnd: 25000, intraStepVnd: 3000, interFirstVnd: 38000, interStepVnd: 5000, stepGrams: 500, volumetricDivisor: 5000, maxParcels: 5, maxActualGrams: 20000, maxDimensionMm: 1000, maxGirthMm: 2000, ttlSeconds: 900, taxTreatment: 'SIMULATION_NOT_TAX_INVOICE' }, paymentMethod: 'CASH_ON_HANDOVER', payer: 'SENDER', paymentCollectionEnabled: false });
     if (path.endsWith('/personal-shipping-reports')) return reply(shippingReportsFixture(new URL(request.request().url()).searchParams, 1));
@@ -31,6 +33,25 @@ async function pilotFixture(context: BrowserContext, expiresSoon = false) {
   });
   return calls;
 }
+for (const width of [1280, 390]) {
+  test('authorized Personal sharing copies only its approved reference/link at width ' + width, async ({ page, context }) => {
+    const reference = 'APT-' + 'c'.repeat(64), calls = await pilotFixture(context, false, { status: 200, reference });
+    await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (value: string) => { (window as Window & { copied?: string }).copied = value; } } }));
+    await page.setViewportSize({ width, height: 900 }); await page.goto('/personal/shipments/' + shipmentId + '?tab=tracking');
+    const share = page.locator('.pt-share'); await share.getByRole('button', { name: 'Lấy mã tra cứu công khai', exact: true }).click();
+    await expect(share.getByLabel('Mã tra cứu', { exact: true })).toHaveValue(reference);
+    await share.getByRole('button', { name: 'Sao chép mã', exact: true }).click(); await expect(share.getByRole('status')).toHaveText('Đã sao chép.'); expect(await page.evaluate(() => (window as Window & { copied?: string }).copied)).toBe(reference);
+    await share.getByRole('button', { name: 'Sao chép liên kết', exact: true }).click(); expect(await page.evaluate(() => (window as Window & { copied?: string }).copied)).toBe(new URL('/tracking#' + reference, page.url()).href);
+    await expect(share.getByRole('link', { name: 'Mở trang tra cứu', exact: true })).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(calls.filter(c => c.path.endsWith('/tracking-reference'))).toHaveLength(1); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
+test('denied Personal reference recheck clears the previous sharing value and controls', async ({ page, context }) => {
+  const sharing = { status: 200, reference: 'APT-' + 'c'.repeat(64) }; await pilotFixture(context, false, sharing); await page.goto('/personal/shipments/' + shipmentId + '?tab=tracking');
+  const share = page.locator('.pt-share'); await share.getByRole('button', { name: 'Lấy mã tra cứu công khai', exact: true }).click(); await expect(share.getByLabel('Mã tra cứu', { exact: true })).toHaveValue(sharing.reference);
+  sharing.status = 404; await share.getByRole('button', { name: 'Kiểm tra lại mã chia sẻ', exact: true }).click();
+  await expect(share.getByRole('status')).toContainText('Chưa lấy được mã'); await expect(share.locator('input')).toHaveCount(0); await expect(share.getByRole('link')).toHaveCount(0);
+});
 for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
   test(`Personal pages omit the environment banner at ${viewport.width}px while retaining business state`, async ({ page, context }) => {
     await pilotFixture(context); await page.setViewportSize(viewport);

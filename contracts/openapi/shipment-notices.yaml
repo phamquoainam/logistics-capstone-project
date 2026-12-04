@@ -1,0 +1,1038 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ArgoPost Shipment in-app notices",
+    "version": "1.0.0",
+    "description": "CUS-05.f bounded LOCAL/TEST consumer API. Genuine retained-source integration and current recipient admission required before activation. No external notification channel, issuer, IAM or DB authority is conferred by this contract."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Same-origin deployment URL; authorized LOCAL/TEST activation only, no Production target selected"
+    }
+  ],
+  "paths": {
+    "/api/v1/customer/shipment-notices": {
+      "get": {
+        "operationId": "personalShipmentNoticeInbox",
+        "summary": "Personal Shipment notices inbox",
+        "description": "Current Identity admission required; Business requires actual active initial Owner and exact Shipment/facility read scope. No caller owner/role/scope body. Source readiness is not authorization. Unavailable source is never an empty inbox. Mark-read follows the existing natural-idempotent notice read operation: same current actor/notice keeps its first persisted read_at; no blind POST retry.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "const": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized Inbox",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Inbox"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "customerAccess": []
+          }
+        ]
+      }
+    },
+    "/api/v1/customer/shipment-notices/unread-count": {
+      "get": {
+        "operationId": "personalShipmentNoticeUnread",
+        "summary": "Personal Shipment notices unread",
+        "description": "Current Identity admission required; Business requires actual active initial Owner and exact Shipment/facility read scope. No caller owner/role/scope body. Source readiness is not authorization. Unavailable source is never an empty inbox. Mark-read follows the existing natural-idempotent notice read operation: same current actor/notice keeps its first persisted read_at; no blind POST retry.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Current authorized Unread",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unread"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "customerAccess": []
+          }
+        ]
+      }
+    },
+    "/api/v1/customer/shipment-notices/capability": {
+      "get": {
+        "operationId": "personalShipmentNoticeCapability",
+        "summary": "Personal Shipment notices capability",
+        "description": "Current Identity admission required; Business requires actual active initial Owner and exact Shipment/facility read scope. No caller owner/role/scope body. Source readiness is not authorization. Unavailable source is never an empty inbox. Mark-read follows the existing natural-idempotent notice read operation: same current actor/notice keeps its first persisted read_at; no blind POST retry.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Current authorized Capability",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Capability"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "customerAccess": []
+          }
+        ]
+      }
+    },
+    "/api/v1/customer/shipment-notices/{noticeId}/read": {
+      "post": {
+        "operationId": "personalShipmentNoticeRead",
+        "summary": "Personal Shipment notices read",
+        "description": "Current Identity admission required; Business requires actual active initial Owner and exact Shipment/facility read scope. No caller owner/role/scope body. Source readiness is not authorization. Unavailable source is never an empty inbox. Mark-read follows the existing natural-idempotent notice read operation: same current actor/notice keeps its first persisted read_at; no blind POST retry.",
+        "parameters": [
+          {
+            "name": "noticeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized Read",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Read"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "customerAccess": []
+          }
+        ]
+      }
+    },
+    "/api/v1/merchant-organizations/{organizationId}/shipment-notices": {
+      "get": {
+        "operationId": "businessShipmentNoticeInbox",
+        "summary": "Business Shipment notices inbox",
+        "description": "Current Identity admission required; Business requires actual active initial Owner and exact Shipment/facility read scope. No caller owner/role/scope body. Source readiness is not authorization. Unavailable source is never an empty inbox. Mark-read follows the existing natural-idempotent notice read operation: same current actor/notice keeps its first persisted read_at; no blind POST retry.",
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "const": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized Inbox",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Inbox"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "customerAccess": []
+          }
+        ]
+      }
+    },
+    "/api/v1/merchant-organizations/{organizationId}/shipment-notices/unread-count": {
+      "get": {
+        "operationId": "businessShipmentNoticeUnread",
+        "summary": "Business Shipment notices unread",
+        "description": "Current Identity admission required; Business requires actual active initial Owner and exact Shipment/facility read scope. No caller owner/role/scope body. Source readiness is not authorization. Unavailable source is never an empty inbox. Mark-read follows the existing natural-idempotent notice read operation: same current actor/notice keeps its first persisted read_at; no blind POST retry.",
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized Unread",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unread"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "customerAccess": []
+          }
+        ]
+      }
+    },
+    "/api/v1/merchant-organizations/{organizationId}/shipment-notices/capability": {
+      "get": {
+        "operationId": "businessShipmentNoticeCapability",
+        "summary": "Business Shipment notices capability",
+        "description": "Current Identity admission required; Business requires actual active initial Owner and exact Shipment/facility read scope. No caller owner/role/scope body. Source readiness is not authorization. Unavailable source is never an empty inbox. Mark-read follows the existing natural-idempotent notice read operation: same current actor/notice keeps its first persisted read_at; no blind POST retry.",
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized Capability",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Capability"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "customerAccess": []
+          }
+        ]
+      }
+    },
+    "/api/v1/merchant-organizations/{organizationId}/shipment-notices/{noticeId}/read": {
+      "post": {
+        "operationId": "businessShipmentNoticeRead",
+        "summary": "Business Shipment notices read",
+        "description": "Current Identity admission required; Business requires actual active initial Owner and exact Shipment/facility read scope. No caller owner/role/scope body. Source readiness is not authorization. Unavailable source is never an empty inbox. Mark-read follows the existing natural-idempotent notice read operation: same current actor/notice keeps its first persisted read_at; no blind POST retry.",
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "noticeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized Read",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Read"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Rejected or unavailable; no recipient/source/private payload disclosure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "customerAccess": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "customerAccess": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Existing Customer Identity access; no new issuer or token purpose"
+      }
+    },
+    "schemas": {
+      "Scope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ownerKind",
+          "accountId",
+          "organizationId"
+        ],
+        "properties": {
+          "ownerKind": {
+            "type": "string",
+            "enum": [
+              "PERSONAL",
+              "BUSINESS"
+            ]
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationId": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Notice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "shipmentId",
+          "type",
+          "publishedAt",
+          "readAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "shipmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "HANDOVER",
+              "RECEIVING",
+              "DELIVERY_COMPLETED"
+            ]
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "readAt": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Page": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "page",
+          "size",
+          "hasNext"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/Notice"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "size": {
+            "type": "integer",
+            "const": 20
+          },
+          "hasNext": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "Inbox": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schemaVersion",
+          "scope",
+          "notices"
+        ],
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "const": "SHIPMENT_NOTICES_1"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "notices": {
+            "$ref": "#/components/schemas/Page"
+          }
+        }
+      },
+      "Unread": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schemaVersion",
+          "scope",
+          "unread"
+        ],
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "const": "SHIPMENT_NOTICES_1"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "unread": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$"
+          }
+        }
+      },
+      "Read": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schemaVersion",
+          "scope",
+          "notice"
+        ],
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "const": "SHIPMENT_NOTICES_1"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "notice": {
+            "$ref": "#/components/schemas/Notice"
+          }
+        }
+      },
+      "Capability": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schemaVersion",
+          "scope",
+          "state"
+        ],
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "const": "SHIPMENT_NOTICES_1"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "READY",
+              "SOURCE_NOT_READY"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,26 @@
+package com.elogistic.backend.orders.api;
+
+import java.time.Instant;
+import java.util.*;
+
+/** Separate, explicit public allowlist. A reference NEVER grants private access. */
+public interface PublicShipmentTracking {
+    enum Progress { BOOKED, AT_STATION }
+    enum MilestoneType { BOOKING_CONFIRMED, STATION_ACCEPTED }
+    record Milestone(MilestoneType type, Instant occurredAt) {}
+    record View(String schemaVersion, Progress progress, List<Milestone> milestones, boolean simulation) {
+        public View { milestones=List.copyOf(milestones); }
+    }
+    record Reference(String reference) {
+        @Override public String toString(){return "PublicTrackingReference[redacted]";}
+    }
+    enum Code { LOOKUP_NOT_FOUND, PUBLIC_TRACKING_UNAVAILABLE }
+    final class Failure extends RuntimeException {
+        public final Code code;
+        public Failure(Code code){super(code.name());this.code=code;}
+    }
+    Reference personalReference(ShippingDrafts.Access access, UUID shipmentId);
+    Reference businessReference(BusinessPreparations.Access access, UUID shipmentId);
+    /** Must run in one actual read-only snapshot. Never accepts an internal UUID. */
+    View lookup(String reference);
+}
