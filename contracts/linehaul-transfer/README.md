@@ -453,6 +453,37 @@ role/name, with no timeout/retry/assertion weakening. Backend60-case evidence at
 71fa3e7 remains compatible; required new-head CI and genuine scoped DoD remain open.
 
 
+### OPS-07.b independent producer commit ordering — verified component checkpoint
+
+`linehaulIndependentPhysicalCommitsRetainOrderedShipmentFeedAcrossReaderRestart`
+passes on source-unchanged isolated PostgreSQL18 in private evidence
+`transfer-focused-f3099c8598da4d7383b7ca4970d8b472` (1 executed/1 PASS/0 skips).
+Two independently browser-booked two-Parcel Shipments pass actual intake,
+sorting, sealing, assignment and owning native handover commands. Actual PostgreSQL
+writer PIDs prove writer B blocks behind writer A: before A commits the reader sees
+no occurrence; with A committed/B uncommitted it sees only A; polling after A's
+position returns B after its independent commit. The two persisted event/movement
+identities and exact Shipment/Parcel bindings remain distinct and stable on
+original-key replay, fresh indexed Shipment/event reads and a new external Runtime
+reader process. All four current holders are the assigned Courier; immutable
+Booking/price/UNPAID/Orders Tracking and Seal history remain unchanged during handover.
+
+Native verifier/checklist inputs remain component fixtures. The external reader
+process proves persisted source behavior, not a restarted Mobile/backend consumer,
+recipient delivery or original5743 physical runtime acceptance. The two earlier
+fixture-scope failures are retained privately; expired ACTIVE Manifest grants are
+renewed only by canonical SYSTEM revoke/regrant, with no direct state edits.
+Reviewed required inventory becomes IdentityGrant537, H2=993+17allowed skips and
+PG=1647+5allowed skips; these are discovery expectations, not full CI PASS.
+
+Retained-feed cursor clarification: `nextPosition` is a bounded-page lookahead,
+not a durable acknowledgment or permanent end-of-stream marker. A consumer stores
+the last atomically processed occurrence position together with its own dedup/
+effect, and polls again after that position even when the previous page had no
+lookahead. An empty read keeps the existing cursor. Shipment/event queries remain
+indexed owning reads; do not build a process-local UUID cache or rescan the global
+feed per notification. No source ACK, recipient authority or worker is introduced.
+
 <a id="ops08-localtest5743-proposal"></a>
 ### OPS-08 — PROPOSED LOCAL/TEST5743 transport and receiving
 

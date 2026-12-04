@@ -64,6 +64,7 @@ class IdentityGrantApplicationTests {
     @Test void linehaulV60UpgradePreservesAllOldAclAndExactlyThreeRuntimeExecutes()throws Exception{new LinehaulPlanningSchemaPostgresCases(POSTGRES).upgrade();}
     @Test void linehaulHandoverV63UpgradePreservesHistoryAndExactlyFiveRuntimeExecutes()throws Exception{new LinehaulHandoverSchemaPostgresCases(POSTGRES).upgrade();}
     @Test void linehaulNativeTwoSidedHandoverKeepsHistoryAndRetainsShipmentOccurrences()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineOpenBookingAndCustodyRejectNetworkChanges(true);}
+    @Test void linehaulIndependentPhysicalCommitsRetainOrderedShipmentFeedAcrossReaderRestart()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineOpenBookingAndCustodyRejectNetworkChanges(true,true);}
     @Test void stationManifestV59UpgradePreservesAllOldAclAndNarrowExecute()throws Exception{new StationManifestSchemaPostgresCases(POSTGRES).v59UpgradePreservesAllOldAclHistoryAndNarrowRuntimeExecute();}
     @Test void stationSortingV58UpgradePreservesAllOldAclAndNarrowExecute()throws Exception{new StationSortingSchemaPostgresCases(POSTGRES).v58UpgradePreservesAllOldAclHistoryAndNarrowRuntimeExecute();}
     @Test void stationInventoryExplicitFiniteScopePhysicalLifetimeAndRevoke()throws Exception{new StationInventoryScopePostgresCases(POSTGRES).explicitFiniteStationPermissionsPhysicalLifetimeAndRevoke();}

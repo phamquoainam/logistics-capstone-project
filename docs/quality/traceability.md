@@ -4436,3 +4436,21 @@ not Mobile or original5743 runtime evidence. Earlier failed locator results are
 preserved privately; the select locator now uses its actual accessible combobox
 role/name, with no timeout/retry/assertion weakening. Backend60-case evidence at
 71fa3e7 remains compatible; required new-head CI and genuine scoped DoD remain open.
+
+
+OPS-07.b source ordering follow-up —04/12/2026: the additional named PostgreSQL
+case `linehaulIndependentPhysicalCommitsRetainOrderedShipmentFeedAcrossReaderRestart`
+PASS/1 executed/0 skips/source unchanged, private evidence
+`transfer-focused-f3099c8598da4d7383b7ca4970d8b472`. Two genuine upstream browser
+Booking→Intake→Sort→Seal→assignment cohorts produce separate physical handover
+commits. Actual writer PIDs/blocking, reads before A commit/while B uncommitted,
+after-A cursor, exact distinct persisted IDs/sets, original-key replay and a new
+external Runtime reader prove no cursor skip; price/UNPAID/Orders Tracking/Seal
+snapshots stay unchanged during handover. Expired ACTIVE fixture scopes use genuine
+SYSTEM revoke/regrant. Earlier failures retained; no bypass or weakened assertions.
+This closes the component ordering gap, not actual Mobile/backend consumer restart
+or original5743 runtime acceptance. Mandatory report inventory explicitly includes
+the third B PG case: IdentityGrant537/H2=993+17allowed skips/PG=1647+5allowed skips
+are expectations only. Previous full corrected guard at1edcbe:238tests PASS with
+13platform skips; new-head required CI remains separate. Actual5743 still d80/.a;
+OPS-08 new authority proposal remains pending, no new grant/activation performed.
