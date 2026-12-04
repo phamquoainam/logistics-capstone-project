@@ -175,3 +175,18 @@ history preservation are checked. The other53 cases in the combined run passed
 unchanged; this is evidence across two runs, not a claim of one64-case GREEN run.
 Driver scan/checklist inputs remain explicit native-component fixtures; no real
 Mobile, named-target activation or full producer claim follows from these proofs.
+
+## Required report catalog correction
+
+Published34203f8 retains the scoped native PASS above. Full local report guards
+discovered244 cases:229PASS,13existing Windows platform skips and two exact-order
+failures. Canonical Linux CI47395432760 independently discovered244 with242PASS/
+two identical failures, zero skips: the new mandatory V70 schema case was appended
+at the end of the catalog, while its Java method appears immediately after the
+Planning schema case. The correction inserts only that same mandatory name at
+the exact source position. All546 Identity names,67 migration resources, suite
+membership, aggregate totals and existing negative/skip policies are unchanged.
+Both failed guards and two related catalog/counter guards then PASS4/4. The
+original failed run is retained; downstream Architecture/H2/PG stopped on their
+failed guard prerequisite, not a Java discovery/result. Corrected-head required
+CI still must qualify. Portable34203f8 was live and preserved at this checkpoint.

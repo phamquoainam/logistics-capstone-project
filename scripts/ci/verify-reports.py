@@ -1178,7 +1178,8 @@ DESTINATION_PHYSICAL_UNIT_REQUIRED = {
 }
 REQUIRED.update(DESTINATION_PHYSICAL_UNIT_REQUIRED)
 DESTINATION_DELIVERY_PG_REQUIRED = ['destinationDeliveryV68UpgradePreservesOldFactsAndExactlyOneRuntimeExecute']
-REQUIRED[IDENTITY_GRANTS] += DESTINATION_DELIVERY_PG_REQUIRED
+_at = REQUIRED[IDENTITY_GRANTS].index('linehaulHandoverV63UpgradePreservesHistoryAndExactlyFiveRuntimeExecutes')
+REQUIRED[IDENTITY_GRANTS][_at:_at] = DESTINATION_DELIVERY_PG_REQUIRED
 # Source-reviewed six closed UnavailableReason values; never infer discovery from XML.
 REQUIRED[DESTINATION_RESTRICTION_CHECKS] = [
     'completeExactSourceIsOnlyOneVerifiedPredicateInsideLiveCallback',
