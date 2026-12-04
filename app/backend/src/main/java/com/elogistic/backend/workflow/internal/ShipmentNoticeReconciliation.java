@@ -33,7 +33,7 @@ public final class ShipmentNoticeReconciliation {
             if(event==null||event.id()==null||!ids.add(event.id())||event.position()<=previous||event.position()>9_007_199_254_740_991L)throw new IllegalStateException("NOTICE_FEED_INVALID");
             previous=event.position();
         }
-        if(!Objects.equals(page.nextPosition(),page.items().size()==10?previous:null))throw new IllegalStateException("NOTICE_FEED_INVALID");
+        if(page.nextPosition()!=null&&(page.items().size()!=10||page.nextPosition()!=previous))throw new IllegalStateException("NOTICE_FEED_INVALID");
         for(var event:page.items()){
             // execute() returns only after the actual commit, including owning
             // Identity's beforeCommit checks. Failure leaves this cursor intact.

@@ -39,6 +39,11 @@ class ShipmentNoticeReconciliationTests {
         var restart=new ShipmentNoticeReconciliation(manager,feed,effect,Clock.systemUTC());restart.runBatch();assertEquals(0L,reads.getLast());verify(effect,times(2)).process(id);
         // Durable inbox dedup is the storage contract, never an in-memory ID cache.
         restart.runBatch();assertEquals(7L,reads.getLast());
+        var terminal=java.util.stream.LongStream.rangeClosed(1,10).mapToObj(n->new LinehaulOccurrences.Occurrence(UUID.randomUUID(),n,event.shipmentId(),event.parcelIds(),event.type(),event.occurredAt(),event.siteCode(),event.tripId(),UUID.randomUUID())).toList();
+        doAnswer(i->{reads.add(0L);return new LinehaulOccurrences.Page(terminal,null);}).when(feed).read(0,10);
+        doAnswer(i->{reads.add(10L);return new LinehaulOccurrences.Page(List.of(),null);}).when(feed).read(10,10);
+        doReturn(ShipmentNotices.Outcome.NO_WORK).when(effect).process(any());
+        var full=new ShipmentNoticeReconciliation(manager,feed,effect,Clock.systemUTC());full.runBatch();full.runBatch();assertEquals(10L,reads.getLast());
     }
     @Test void malformedFeedAndCallerOwnedTransactionCannotAcknowledgeOrPublishAnything(){
         when(feed.read(anyLong(),eq(10))).thenReturn(new LinehaulOccurrences.Page(List.of(event,event),null));
