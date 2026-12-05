@@ -1384,7 +1384,7 @@ history throughV61 with matching authority/catalog; only the owned network-none
 disposable clone was used and cleaned. This supersedes the earlier unperformed-
 restore observation; it is DEV-01.b recovery evidence, not M3 physical acceptance.
 
-Both producer increments remain IN_PROGRESS. Smallest remaining Triet outputs are
+Source qualification above does not satisfy either increment's full DoD; consult the Task Directory for current status. Smallest remaining Triet outputs are
 Native privacy/race correction and separate TRANSPORT_1/DEPART/ARRIVE consumer,
 then compatible same-target genuine two-sided Mobile/Web/API/PG proof using exact
 shared records. OPS-09.a additionally needs authoritative current assignment/
