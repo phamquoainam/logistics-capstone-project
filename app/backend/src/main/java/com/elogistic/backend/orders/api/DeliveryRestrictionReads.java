@@ -53,6 +53,33 @@ public interface DeliveryRestrictionReads {
         /** Same live owning transaction, resource, thread and current source/policy. */
         void requireCurrent(Object physicalResource);
     }
+    /** Source/policy readiness only; never a Parcel snapshot, CLEAR or eligibility. */
+    sealed interface Availability permits SourceAvailable, SourceUnavailable {}
+    record SourceAvailable(String schemaVersion, Policy policy) implements Availability {
+        public SourceAvailable {
+            if (!SCHEMA.equals(schemaVersion)) throw new IllegalArgumentException("RESTRICTION_SCHEMA_INVALID");
+            Objects.requireNonNull(policy);
+        }
+    }
+    record SourceUnavailable(UnavailableReason reason) implements Availability {
+        public SourceUnavailable { Objects.requireNonNull(reason); }
+    }
+    interface AvailabilityView {
+        Availability result();
+        void requireCurrent(Object physicalResource);
+    }
+    /**
+     * Metadata-only attestation for an issued, authorized physical page, including
+     * zero held bindings. The same live transaction/resource/thread and current
+     * native Site authority remain mandatory. No fake binding or requireHeld
+     * call is needed here; every nonempty Parcel still requires read below.
+     * Legacy providers fail closed instead of asserting availability from bean
+     * presence. The issuer retains its private authority recheck through commit;
+     * the owning provider rechecks its source/policy without an expired Access.
+     */
+    default <T> T readAvailability(StationParcelReads.Access access, Function<AvailabilityView, T> projection) {
+        throw new IllegalStateException("DELIVERY_RESTRICTION_SOURCE_UNAVAILABLE");
+    }
     /**
      * Access is an issued current-held Operations proof, not caller-authored IDs.
      * A provider must recheck it and the source at read/commit. A returned source

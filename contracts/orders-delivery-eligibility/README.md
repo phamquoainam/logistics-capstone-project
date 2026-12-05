@@ -38,6 +38,40 @@ required legs, discrepancy restrictions, terminal Delivery and assignment facts.
 Only all applicable genuine sources can yield ELIGIBLE. This port alone cannot.
 Assignment/release must recheck current sources in their owning transaction.
 
+### Authorized empty-page availability
+
+`readAvailability(issuedAccess, projection)` is the additive metadata-only
+boundary for a genuine authorized physical page, including zero held bindings.
+`AvailabilityView.result()` returns `SourceAvailable(schemaVersion, policy)` or
+`SourceUnavailable(reason)`. It does not return a Parcel snapshot, source
+revision, CLEAR disposition or combined eligibility. Bean presence is not an
+attestation. Legacy providers without this implementation fail closed.
+
+The caller must enter through the owning native Operations/site issuer and keep
+its private authority/physical-resource checks through transaction completion.
+The same writable READ_COMMITTED transaction, ConnectionHolder/Connection and
+thread are required. The callback expires immediately after projection; it
+cannot be retained or reused for a later read/write. No fake binding or held
+Parcel is required for availability. Every nonempty row still requires the
+existing exact-held `read` and all other owning eligibility predicates.
+
+The provider checks activation, current compatible policy and the actual V69
+source-column ABI/effective SELECT using a prepared zero-row query. An empty
+source table can be available without establishing completeness for any
+historical Parcel. Disabled/missing/incompatible/inaccessible source or policy
+remains unavailable (whole-source503 at the eligibility boundary, including an
+empty physical page). A historical missing revision remains per-row
+SOURCE_INCOMPLETE/UNKNOWN. No record is initialized by either read.
+
+Recheck authority/source before returning and retain the private source/policy
+check through commit for an available result. That private commit check must not
+reuse the issuer's already-expired public callback. The issuer retains its own
+native authority/holder checks. No table, migration, ACL, policy, permission,
+HTTP route, writer or target activation is added by this public-port extension.
+An available Orders attestation alone does not justify HTTP200 empty: the
+physical issuer and both current assignment/terminal owning sources must also
+attest availability under their respective contracts.
+
 ## Provider and transaction protocol
 
 The V69 implementation is `JdbcDeliveryRestrictionReads`, registered by the
@@ -88,6 +122,20 @@ Transport/Receiving/Assignment/Release/Delivery/POD authority remains separate.
 The decision is not evidence of activation or producer acceptance.
 
 ## Readiness and remaining work
+
+05/12 follow-up to [Hoang PR119 request](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7440970767):
+metadata-only availability is implemented on `feature/orders-delivery-restrictions`
+from actual develop965f628. Fifteen reader/negative unit cases, seventeen unchanged
+restriction-consumer cases and24architecture checks PASS. One targeted PG18
+Booking/source wrapper PASS (23.442s), including available empty storage without
+initialization, unavailable policy/source, callback expiry and commit-time policy
+invalidation; five lifecycle stages, exact test-resource absence and credential
+audit PASS. Identity/Org/issued Operations Access are explicit fixtures. No
+native zero-binding HTTP consumer or named19443 activation is claimed for this
+extension. Required CI/legal integration/postmerge/consumer verification remain.
+This is SOURCE_READY upon publication, not PRODUCER_READY or combined eligibility.
+
+Historical initial V69 source checkpoint (superseded integration details retained):
 
 SOURCE_READY on feature/orders-delivery-restrictions once this revision is
 published; required CI and genuine producer acceptance remain pending. Fresh/upgrade V69 + exact ACL/old object/role/member

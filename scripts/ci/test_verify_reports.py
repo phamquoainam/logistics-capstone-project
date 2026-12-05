@@ -283,10 +283,10 @@ class ReportGuardTests(unittest.TestCase):
         self.assertEqual([20, 38, 17, 34], [len(v) for v in reports.S2_REQUIRED.values()])
         for name, methods in reports.S2_REQUIRED.items():
             self.assertEqual(len(methods), len(set(methods)), name)
-        # Retain Nam's two notice regressions, eleven typed contract/predicate
-        # cases and sixteen issued physical/current-source consumer boundaries.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1144, 17),
-                                      ('postgres', 1809, 5), ('foundation', 5, 0)]:
+        # Preserve all inherited notice/current-source/physical consumer cases
+        # and Nam's six additive Orders availability/current-policy regressions.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1150, 17),
+                                      ('postgres', 1815, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2499,6 +2499,30 @@ class PublicRetainedInventoryTests(unittest.TestCase):
 
 
 class DestinationRestrictionInventoryTests(unittest.TestCase):
+    def test_orders_availability_source_methods_and_fail_closed_catalog(self):
+        name = reports.BASE + 'orders.internal.infrastructure.DeliveryRestrictionReadsTests'
+        methods = reports.REQUIRED[name]
+        root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
+        source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
+        self.assertNotIn('@Disabled', source)
+        self.assertEqual(15, len(methods))
+        self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
+        for mode in ('h2', 'postgres'):
+            self.assertEqual(methods, reports.expected_suites(mode)[name])
+            for method in methods:
+                for state in ('missing', 'skipped'):
+                    with tempfile.TemporaryDirectory() as directory:
+                        source_dir = Path(directory) / 'source'; source_dir.mkdir()
+                        suite = ET.Element('testsuite', name=name, tests=str(len(methods)), failures='0', errors='0', skipped='0')
+                        for value in methods:
+                            case = ET.SubElement(suite, 'testcase', name=value, classname=name)
+                            if value != method: continue
+                            if state == 'missing': suite.remove(case); suite.set('tests', str(len(methods)-1))
+                            else: ET.SubElement(case, 'skipped'); suite.set('skipped', '1')
+                        ET.ElementTree(suite).write(source_dir / ('TEST-' + name + '.xml'), encoding='utf-8')
+                        with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
+                            self.assertFalse(reports.verify(source_dir, Path(directory) / 'output', mode, 0), (mode, method, state))
+
     def test_exact_source_catalog_and_no_missing_or_skipped_restriction_checks(self):
         name = reports.DESTINATION_RESTRICTION_CHECKS
         methods = reports.REQUIRED[name]
