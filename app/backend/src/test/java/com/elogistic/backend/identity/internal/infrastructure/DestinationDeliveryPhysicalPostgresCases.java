@@ -112,6 +112,20 @@ final class DestinationDeliveryPhysicalPostgresCases {
             return page;
         });
     }
+    private static DestinationDeliveryFacts.Page emptyRestrictionAvailability(DataSource source,JdbcDestinationDeliveryFacts reader,
+            JdbcOperationalStaffAdmission ops,OperationalStaffAdmission.Context context,UUID site,
+            boolean enabled,DeliveryRestrictionReads.Policy configured,DeliveryRestrictionReads.Availability expected){
+        var policy=new DeliveryRestrictionReads.Policy("M3-OPS09A-LOCAL-20261204","1");
+        var checks=new DestinationRestrictionChecks(new JdbcDeliveryRestrictionReads(source,enabled,()->Optional.ofNullable(configured)),policy);
+        return reader.list(access(ops,context),site,null,null,25,view->{
+            var page=view.page();assertEquals(0,page.total());assertTrue(page.items().isEmpty());
+            var issued=new StationParcelReads.Access(){
+                public void requireCurrent(Object resource){view.requireCurrent(resource);}
+                public void requireHeld(StationParcelReads.Binding binding){throw new AssertionError("EMPTY_PAGE_CANNOT_INVENT_A_BINDING");}
+            };
+            return checks.readAvailability(issued,value->{assertEquals(expected,value);return page;});
+        });
+    }
     static void atHub(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
                       UUID hub,CurrentLegCommandPostgresCases.Scope scope,List<StationParcelReads.Label> labels)throws Exception{
         atHub(fixture,source,password,staff,staffName,hub,scope,labels,false);
@@ -149,6 +163,21 @@ final class DestinationDeliveryPhysicalPostgresCases {
         try(var login=sessions(source).loginIdentity(new IdentitySessionCommands.Login(staffName,password,UUID.randomUUID()))){
             var ops=StationSortingCommandPostgresCases.admission(source,login.access());
             assertEquals(0,ops.execute("scoped-issued-ops",UUID.randomUUID(),c->reader.list(access(ops,c),hub,null,null,25,DestinationDeliveryFacts.View::page)).total());
+            // Actual previous Hub is now empty after genuine receiving at the
+            // next Station. Attest owning source readiness under its issued V70
+            // proof, without inventing a Parcel or claiming global eligibility.
+            var beforeEmpty=physical(fixture);
+            var policy=new DeliveryRestrictionReads.Policy("M3-OPS09A-LOCAL-20261204","1");
+            ops.execute("scoped-issued-ops",UUID.randomUUID(),c->emptyRestrictionAvailability(source,reader,ops,c,hub,true,policy,
+                new DeliveryRestrictionReads.SourceAvailable(DeliveryRestrictionReads.SCHEMA,policy)));
+            ops.execute("scoped-issued-ops",UUID.randomUUID(),c->emptyRestrictionAvailability(source,reader,ops,c,hub,false,policy,
+                new DeliveryRestrictionReads.SourceUnavailable(DeliveryRestrictionReads.UnavailableReason.SOURCE_UNAVAILABLE)));
+            ops.execute("scoped-issued-ops",UUID.randomUUID(),c->emptyRestrictionAvailability(source,reader,ops,c,hub,true,null,
+                new DeliveryRestrictionReads.SourceUnavailable(DeliveryRestrictionReads.UnavailableReason.POLICY_UNAVAILABLE)));
+            ops.execute("scoped-issued-ops",UUID.randomUUID(),c->emptyRestrictionAvailability(source,reader,ops,c,hub,true,
+                new DeliveryRestrictionReads.Policy(policy.reference(),"2"),
+                new DeliveryRestrictionReads.SourceUnavailable(DeliveryRestrictionReads.UnavailableReason.POLICY_INCOMPATIBLE)));
+            assertEquals(beforeEmpty,physical(fixture));
             assertEquals(DestinationDeliveryFacts.Code.AUTHORITY_REQUIRED,assertThrows(DestinationDeliveryFacts.Failure.class,
                 ()->ops.execute("scoped-issued-ops",UUID.randomUUID(),c->reader.list(access(ops,c),destination,null,null,25,DestinationDeliveryFacts.View::page))).code());
         }

@@ -1060,6 +1060,12 @@ REQUIRED[BASE + 'orders.internal.infrastructure.DeliveryRestrictionReadsTests'] 
     'explicitBlockingDimensionsRemainDistinctWithoutActivatingFutureWriters',
     'invalidNullAndUnapprovedNotApplicableNeverBecomeClear',
     'activationIsDefaultOffAndInvalidPolicyOrProductionFailsClosed',
+    'emptyPageAvailabilityAttestsSourcePolicyWithoutInventingHeldBindings',
+    'availabilityDisabledMissingIncompatibleAndUnavailableStorageStayClosed',
+    'availabilityViewRequiresLiveWritableResourceThreadAndCallback',
+    'availabilityRechecksAuthorityAndPolicyBeforeReturning',
+    'availabilityRechecksPolicyAndStorageAtCommitWithoutExpiredPublicAccess',
+    'legacyProviderPresenceCannotAdvertiseAvailability',
 ]
 LINEHAUL_RECEIVING_PG_REQUIRED = [
     'linehaulReceivingV64UpgradePreservesHistoryAndExactlyFourRuntimeExecutes',
@@ -1212,6 +1218,53 @@ REQUIRED[DESTINATION_RESTRICTION_CHECKS] = [
     'authorityLostDuringProjectionPreventsReturningTheResult',
     'holderLostEvenOnUnavailableBranchPreventsReturningTheResult',
     'unboundOrForeignPhysicalResourceCannotReachProjection',
+]
+DESTINATION_RESTRICTION_AVAILABILITY = BASE + 'workflow.internal.DestinationRestrictionAvailabilityChecksTests'
+REQUIRED[DESTINATION_RESTRICTION_AVAILABILITY] = [
+    'emptyIssuedPageAttestsSourceWithoutInventingAHeldBinding',
+    *[f'everyUnavailableReasonRemainsUnavailable(UnavailableReason)[{i}]' for i in range(1, 7)],
+    'missingProviderPolicyAndLegacyImplementationNeverAssertAvailability',
+    'otherPolicyAndNullResultCannotAttestTheRequestedPolicy',
+    'unboundForeignAndReplacedPhysicalResourcesDenyBeforeProjection',
+    'revokedAuthorityPreventsReturningAvailableAndUnavailableResults',
+    'sourceInvalidationDuringProjectionPreventsReturningTheResult',
+    'availabilityProviderCannotInventABindingOrChangeThread',
+]
+CURRENT_DELIVERY_FACTS = BASE + 'dispatch.api.CurrentDeliveryFactsTests'
+REQUIRED[CURRENT_DELIVERY_FACTS] = [
+    'emptyPageStillCarriesBothAuthoritativeSourceAttestations',
+    'snapshotMustMatchTheExactRequestedSiteAndBindingOrder',
+    'availableNoneIsDistinctFromUnavailable',
+    'snapshotRejectsDuplicateBindingsAndMissingSourceRevision',
+    'presentTerminalDeliveryRequiresGenuineAttemptAndEventMetadata',
+]
+CURRENT_DELIVERY_POOL_ELIGIBILITY = BASE + 'dispatch.api.CurrentDeliveryPoolEligibilityTests'
+REQUIRED[CURRENT_DELIVERY_POOL_ELIGIBILITY] = [
+    'onlyVerifiedNoneForExactBindingIsEligible',
+    'activeAssignmentBlocksPoolEligibility',
+    'terminalDeliveryBlocksPoolEligibility',
+    'bothAssignmentAndDeliveryBlockersAreRetained',
+    'unavailableFactsNeverBecomeEligible',
+    'availableSnapshotMustMatchTheExactRequestedBindings',
+]
+DESTINATION_CURRENT_DELIVERY = BASE + 'workflow.internal.DestinationCurrentDeliveryChecksTests'
+REQUIRED[DESTINATION_CURRENT_DELIVERY] = [
+    'authoritativeNoneIsOnlyOneVerifiedPredicate',
+    'allAssignmentAndTerminalBlockersAreRetained',
+    'missingProviderKeepsNonemptyAndEmptyPagesUnavailable',
+    'emptyPageStillRequiresBothOwningSourceAttestations',
+    'everyUnavailableReasonAndNullResultStayUnavailable',
+    'foreignSiteAndMismatchedBindingsAreDenied',
+    'callbackBeforeIssuedResourceValidationIsDenied',
+    'foreignTransactionResourceIsDenied',
+    'foreignThreadCannotEnterProjection',
+    'lateAuthorityOrHolderLossDeniesEvenUnavailableResults',
+    'sourceOrPhysicalPageChangesCannotEscapeProjection',
+    'escapedIssuedAccessExpiresWithTheRead',
+    'duplicatePhysicalParcelIsDeniedBeforeCallingSource',
+    'providerMustInvokeTheProjectionExactlyOnce',
+    'detailUsesTheSameIssuedNativeCallerAndExactBinding',
+    'missingSourceViewCannotReachProjection',
 ]
 
 

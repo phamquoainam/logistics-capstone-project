@@ -5249,6 +5249,18 @@ physical acceptance, preserving historical failures and IN_PROGRESS statuses.
 No application/schema/configuration mutation or repeated runtime suite is needed
 for this documentation correction. [Exact source/runtime/recovery scope](../../contracts/linehaul-transfer/README.md#producer-checkpoint-reconciliation--2026-12-05).
 
+OPS09.a consumer continuation05/12 now normally consumes Nam1bf/af4b and common
+Native23c/develop19a7, then Triet PR123/124's typed proposed contract/helper. The
+owning `DestinationCurrentDeliveryChecks` bridges list/detail native identity to
+the issued physical View and only then the exact same resource to the current
+source, including empty pages. Sixteen new boundary cases plus70related cases
+PASS86/86/0skip/source unchanged;5affected guardsPASS, expectedH21144+17/PG1809+5.
+Nam8b artifact15931952368 digest/full1787identities independently qualified;
+seven actual source/fixture files match, supporting scoped Personal/Business
+evidence reuse, not current-head or genuine Native acceptance. Sourceprovider
+remains Triet-owned and missing; no defaultNone/provider/HTTP/activation is added.
+[Exact boundary/readiness](../../contracts/destination-delivery-eligibility/README.md#hoàng-consumer-of-the-issued-physicalcurrent-delivery-boundary--0512).
+
 
 05/12 owning Business retained-notice correction: consumer nested immutable
 initial-Owner rediscovery amplified source checks until the original10s transaction
@@ -5276,3 +5288,81 @@ Required exact-candidateCI/legalmerge/postmerge and genuineNative/DeliveryPOD re
 Exact1bf PG artifact15927507930/SHA25640648b38a4b3a5ec2bddb2a70c92bd5474ac57abdfe73dbc96f32aefee037169:1781PASS/1FAIL/5allowed. The only failure is IdentityGrantApplicationTests.customerEntryBrowserUsesActualHttpsPostgresAndSmtp, actual Station acceptance/customer visibility case. Local frozen-source RED reproduces customer-entry.spec.ts581:223 expected old Tại Station versus current Đã tiếp nhận tại Station. TEST_FIXTURE_DEFECT: initial-intake label changed deliberately; AT_STATION/filter/business source did not.
 
 One test-only correction asserts the exact .pm-status-AT_STATION text. No product, SQL, ACL, original case/assertion count, timeout or retry policy change. Local GREEN wrapper1PASS/0skip133.368s, all20genuineHTTPS/PG/SMTPBrowsercases and Java PDF/receipt/readbackPASS. RED137.2s and both selected lifecycle/resourceabsence/credential audits retained; typecheck and runtime-filelintPASS. These targeted results do not qualify the new revision requiredCI or fullM3/M4. Named19443c305/V69 fresh Personal/Business baseline and restart proof are linked in PR121; no operational grants/window started. PR12223c32 Native scoped independent36tests/typecheck/lintPASS and owning-boundary clarification: https://github.com/phamquoainam/logistics-capstone-project/pull/122#issuecomment-7436715751; actualMobile/assignment-terminal/DeliveryPOD remain separate.
+
+## OPS-09.a Orders availability for an authorized empty physical page — 05/12
+
+Hoang PR119 comment7440970767 identified an actual public-port gap: registered
+reader presence cannot attest enabled/current Orders policy for zero held rows.
+Nam extends `DeliveryRestrictionReads` with `readAvailability(Access, projection)`
+and separate schema/policy-only availability variants. `JdbcDeliveryRestrictionReads`
+checks existing activation/policy and a prepared zero-row V69 ABI/SELECT probe,
+under the same writable READ_COMMITTED resource/thread and issued native Site
+proof. The callback expires; private source/policy currentness remains through
+commit while the issuer retains its private authority/physical checks. No fake
+binding, per-Parcel CLEAR, reader initialization, new schema/ACL/permission/HTTP
+or business writer. Nonempty exact-held reads and historical UNKNOWN remain.
+
+Evidence:15Orders reader unit cases,17existing restriction-consumer cases,
+24architecture checks PASS; one targeted PG18 original native Booking/source
+wrapper PASS23.442s with new empty-table/no-init, policy/commit and callback
+probes. Exact5lifecycle stages/resource absence/credential audit PASS. Identity,
+Org and Operations Access are explicit fixtures, not named-target native UAT.
+Full requiredCI/legalmerge/postmerge/consumer verification still pending; no
+PRODUCER_READY, OPS-09.a or M3/M4 completion is inferred. See the owning contract
+and PR evidence for the published source revision and later integration results.
+
+
+<a id="ops09-orders-availability-consumer-20261206"></a>
+## OPS-09.a issued empty-page Orders availability consumer — 06/12
+
+Normal local integration of Nam PR125 exact235936ed489c8ed391221f9c63e3b37a57d4685c
+at03178bb preserves all existing consumer cases and the draft wire WIP.
+`DestinationRestrictionChecks.readAvailability` consumes the additive owning
+schema/policy attestation inside the issued physical resource/thread callback.
+It does not require or invent a Parcel/Shipment binding, call the row reader,
+assert CLEAR, create eligibility, or make metadata later assignment authority.
+Missing/legacy providers fail closed; incomplete and incompatible policy remain
+distinct. Both provider and original issued Access are rechecked before and after
+projection; a replacement resource, other thread or attempted held check is denied.
+The physical issuer and Orders provider retain their separate private checks
+through commit; public callback Access is not extended past its lifetime.
+
+Verification: exact85case identities/outcomes PASS, zero skips, source unchanged:
+15owning reader,17row restriction consumer,13new availability consumer,
+16current-delivery consumer and24architecture. Four scoped report guards PASS,
+including rejection of every missing/skipped new case and combined catalog totals
+H2=1163PASS+17allowed andPG=1828PASS+5allowed. These totals describe the required
+catalog, not a claim that full new-head CI ran. Evidence retained in
+`.demo/transfer-focused-0a5871f5c29e404aa454d18af3bb6306` and the existing checkpoint.
+An initial offline invocation used the default empty Maven cache and executed no
+tests; the successful run used the existing isolated cache/settings, without
+changing dependencies or assertions. No new DB/HTTP/IAM permission or activation.
+
+Readiness: component/source consumer verified only. Genuine native empty-page
+HTTP/UI, owning current-assignment/terminal source, final combined read/UI and
+release remain pending. CI/legal merge/postmerge remain required; OPS-09.a and
+M3/M4 are not DONE. Local integration is held from push while the unchanged4fac
+PG job is live, preserving its required evidence and avoiding cancellation.
+
+
+### Native-issued PostgreSQL follow-up for empty-page availability — 06/12
+
+The existing Personal fresh-Booking/two-physical-leg wrapper now additionally
+reads the actual emptied prior Hub through `JdbcDestinationDeliveryFacts` V70,
+the real current Operations session/site proof and the new Orders availability
+consumer. All four cases execute inside the issued resource/transaction: ready,
+source disabled, policy absent and policy incompatible. No fake held binding,
+row initialization, eligibility/assignment/POD or physical mutation. Original
+custody/Trip/receipt/manifest hashes remain unchanged across these reads.
+The shared assertions also run in the existing Business/historical wrappers;
+this targeted invocation selected Personal only, with other mandatory variants
+remaining in the full required CI catalog rather than reported as rerun locally.
+
+Exact `IdentityGrantApplicationTests#destinationDeliveryFreshPersonalSourceRemainsCompleteThroughBothPhysicalLegs`:
+1PASS/0skip,300.617s,source unchanged. Existing selected-suite lifecycle schema
+validated at all5stages with exact recorded container/volume absence and generated
+credential diagnostic audit PASS. This is selected-suite evidence, not the full
+three-suite CI cleanup audit. Private evidence and sanitized qualifier retained
+at `.demo/transfer-focused-3bf1a89bdab045229f6bb0f4d256be33` and the existing checkpoint.
+Neither named5743 nor19443 changed; Native Mobile, final empty-page HTTP/UI,
+current-assignment/terminal source and full eligibility/M3/M4 remain pending.

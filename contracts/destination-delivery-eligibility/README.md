@@ -62,6 +62,108 @@ typed protocol; this clarification adds no field, provider or authority.
 Missing/foreign resources must preserve the existing privacy/error vocabulary.
 Read operations must create no assignment, receipt, custody or business event.
 
+### Triết-owned current assignment and terminal-delivery source — proposed port
+
+`CurrentDeliveryFacts` defines the proposed `CURRENT_DELIVERY_FACTS_1` typed
+boundary. `Available` carries exact Parcel+Shipment bindings, a versioned
+assignment-source attestation, a separate versioned terminal-delivery-source
+attestation, and one typed observation of each fact per binding:
+
+- `Present<ActiveAssignment>` means a current active assignment; `None` means
+  the owning source authoritatively found no current active assignment.
+- `Present<Delivered>` means the owning source found a genuine terminal
+  Delivered event and its attempt reference; `None` means the source authoritatively
+  found no terminal Delivered event.
+- `Unavailable(reason)` means the source could not provide a complete,
+  current result. It is not equivalent to either `None`.
+
+Both source attestations are mandatory in every `Available` snapshot, including
+an empty authorized physical page. Providers must bind exact requested
+Parcel+Shipment pairs to the current site and issued Operations access, read
+within the same live transaction, and revalidate source currentness before
+commit. A source revision is evidence metadata, not assignment, release, custody
+or Delivery authority. No contact/address, proof payload, new route, permission,
+table, migration or runtime activation is introduced by this port.
+
+Consumers must call `Snapshot.requireExactRequest(siteId, exactBindings)` before
+using an available snapshot; it verifies the exact site and ordered binding list,
+including an empty request. The focused `CurrentDeliveryFactsTests` pass is
+contract-only evidence and does not establish a provider or integrated readiness.
+
+`CurrentDeliveryPoolEligibility.evaluate` consumes a live `CurrentDeliveryFacts.View`
+and an exact requested binding set. It returns eligible only when both current
+assignment and terminal-delivery observations are authoritative `None`; active
+assignment, Delivered, and both blockers have distinct outcomes. An unavailable
+source remains unavailable with its reason, and the view's currentness is checked
+before and after the decision. This helper covers only these two predicates, not
+the other Delivery Pool eligibility rules or a real provider.
+
+This is a typed contract proposal only. The assignment and terminal-Delivery
+providers do not exist on this revision; until they are implemented and
+integrated, consumers must treat the dependency as unavailable. No OPS-09
+eligibility or producer readiness is claimed.
+
+### Hoàng consumer of the issued physical/current-delivery boundary — 05/12
+
+`DestinationCurrentDeliveryChecks` now composes the published PR123/124 contract
+with the actual `DestinationDeliveryFacts.list/detail` callback. It creates that
+physical read using the same original native Access, forwards only the existing
+native actor/session/securityVersion/request identity, and accepts a transaction
+resource only after both original native admission and the live physical View
+prove it. Exact held Parcel+Shipment bindings and site are checked before source
+disclosure and after projection; an escaped/foreign-thread/foreign-resource Access
+is denied. The source must invoke its projection exactly once while it is live.
+
+The entire ordered binding set must match the source snapshot. An empty physical
+page still calls the provider and requires both source attestations. Missing
+provider/result or an explicit unavailable reason remains unavailable, including
+empty pages; no inferred NONE/CLEAR or successful empty Delivery Pool is produced.
+Existing `CurrentDeliveryPoolEligibility` maps assignment/terminal blockers, which
+the consumer retains as independent predicates. A verified result here does not
+evaluate the separate physical, routing or Orders restrictions and is not final
+eligibility, assignment or release authority. Metadata retained after the callback
+cannot authorize a later write. No JDBC/private SQL, schema/ACL/policy delta,
+provider/bean registration, HTTP/UI placeholder or named-target activation is added.
+
+Own16boundary cases plus the11published contract/helper,12physical,17restriction,
+6Notice and24architecture cases PASS86/86/0skip/source unchanged:
+`transfer-focused-f1ca9836f36b42b0973abaef6496e208`. These provider fixtures prove
+consumer behavior, not a genuine assignment/terminal backend or Mobile acceptance.
+The five affected inventory/count guards PASS; current expected catalog is
+H21144+17allowed,PG1809+5allowed,Identity548/67migrations, not whole-head CI results.
+
+Normal mergead31977 consumes Nam PR121af4b (owning correction1bf4113 and exact
+CustomerEntry label fixture8b002ec) plus common Native23c/develop19a7; merge56706ad
+consumes typed PR123b9ceabf/PR124dcea768. The catalog conflict retains both Nam
+notice regressions and all11typed cases. Nam8b full PG artifact15931952368,
+SHA256fb84f0a7899a0ae3026d4168519d5ac61166c7d853ae766cbcff85581fe2e1a5,
+is independently requalified against all1787frozen identities/outcomes:
+1782PASS+5allowed, including freshPersonal and freshBusiness two-leg cases and
+all8Foundation checks. Seven exact owning consumer/fixture source files match
+this composition, allowing scoped evidence reuse; that is not new-head fullCI
+or a rerun claimed by Hoàng. Namaf4b's own live PG check remains separately tracked.
+
+The whole local guard suite subsequently completes248discovered/235PASS/
+13existing Windows-platform skips/0failures in911.308s; no skip policy changes.
+Consumed Native source independently passes36/36tests across5suites, typecheck,
+lint and target5743 Android export. The first Windows rootDir-glob invocation
+discovers0tests and is retained as bootstrap evidence; correcting only the CLI
+glob runs all5suites without passWithNoTests, assertion or source changes.
+Locked offline dependency preparation first fails ENOTCACHED; a cache-preferring
+locked install succeeds with lifecycle scripts disabled and unchanged package/lock.
+The reused ownedAVD actually boots and reportsdevice/sys.boot_completed=1;
+global ADB/key defaults remain unchanged, no agent permission click or app install.
+These are source/build/device readiness results, not authenticated Native/API/PG
+physical acceptance.
+
+Native source is now available and the missing-Native/source descriptions in older
+checkpoints are superseded. The remaining OPS09.a input is Triet's authoritative
+provider implementing the typed contract, including currentness through commit
+and empty-page availability. Hoàng has supplied physical facts and this consumer;
+neither physical line-haul Trip assignment nor Receiving/Tracking can replace the
+last-mile assignment/terminal source. Final HTTP/UI, actual named-target Native/
+Web/API/PG, corrected-head requiredCI/legal integration/postmerge and M4 remain.
+
 Nam reserved V69 for the separately accepted one-table Orders persistence amendment
 in existing PR111 comment7407012152; Hoàng coordinates V70 for the approved Dispatch
 read. The initial restriction predicate creates no migration. Recheck actual source/version
