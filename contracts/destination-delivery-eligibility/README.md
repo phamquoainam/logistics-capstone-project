@@ -62,6 +62,34 @@ typed protocol; this clarification adds no field, provider or authority.
 Missing/foreign resources must preserve the existing privacy/error vocabulary.
 Read operations must create no assignment, receipt, custody or business event.
 
+### Triết-owned current assignment and terminal-delivery source — proposed port
+
+`CurrentDeliveryFacts` defines the proposed `CURRENT_DELIVERY_FACTS_1` typed
+boundary. `Available` carries exact Parcel+Shipment bindings, a versioned
+assignment-source attestation, a separate versioned terminal-delivery-source
+attestation, and one typed observation of each fact per binding:
+
+- `Present<ActiveAssignment>` means a current active assignment; `None` means
+  the owning source authoritatively found no current active assignment.
+- `Present<Delivered>` means the owning source found a genuine terminal
+  Delivered event and its attempt reference; `None` means the source authoritatively
+  found no terminal Delivered event.
+- `Unavailable(reason)` means the source could not provide a complete,
+  current result. It is not equivalent to either `None`.
+
+Both source attestations are mandatory in every `Available` snapshot, including
+an empty authorized physical page. Providers must bind exact requested
+Parcel+Shipment pairs to the current site and issued Operations access, read
+within the same live transaction, and revalidate source currentness before
+commit. A source revision is evidence metadata, not assignment, release, custody
+or Delivery authority. No contact/address, proof payload, new route, permission,
+table, migration or runtime activation is introduced by this port.
+
+This is a typed contract proposal only. The assignment and terminal-Delivery
+providers do not exist on this revision; until they are implemented and
+integrated, consumers must treat the dependency as unavailable. No OPS-09
+eligibility or producer readiness is claimed.
+
 Nam reserved V69 for the separately accepted one-table Orders persistence amendment
 in existing PR111 comment7407012152; Hoàng coordinates V70 for the approved Dispatch
 read. The initial restriction predicate creates no migration. Recheck actual source/version
