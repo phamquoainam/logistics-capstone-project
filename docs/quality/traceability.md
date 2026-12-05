@@ -5452,3 +5452,50 @@ Nam current PR125 e3878883fcd8f8109ac7175166ac23af4f6ddd97 normally composes138;
 Current-window Native cleanup was subsequently verified by user refresh: expired/revoked notice plus login only, no Trip/Parcel screen. Existing app force-stop/cold-launch returns plain login with no restored private session; Metro/reverses ready,0fatal log matches. Both actual screenshots are saved, exact HTTP rejection class is not claimed. No auth/permission action, credential extraction or userdata wipe by agent. New same-seal/two-barcode medium-ECC/mask0 input qualifies6actual video frames offline, preserving original unreadable source; emulator remains unchanged and no second-leg scan/window is inferred.
 
 Published e245 requiredCI finished all6SUCCESS before the next normal push. PG145765578244 completed18:53:22Z; artifact15948166529/SHA2560039c68b78f24deba8b788b07d16055bc6955ff73c5286eafffb0ea7644be312 independently qualifies1828PASS+5allowed/1833exactidentities,8Foundation and both freshPersonalBusinesscases. H21163+17allowed/Architecture24/Mobile36+export/Portable67+23browsercases were separately qualified. Local common-base candidate retains these Backend/SQL/CI bytes, accepted Network138 change and current Native cleanup docs. Its own new6checks remain mandatory; no cancellation or old-headCI substitution. Contract wire WIP stays uncommitted and exact-hash unchanged.
+
+
+<a id="ops07-native-handover-closure-20261206"></a>
+### OPS-07.a/.b — scoped task closure after genuine Native handover, 06/12
+
+Current DoD audit preserves accepted OPS07.a evidence and supersedes only stale
+missingNative/legalmerge/postmerge observations for .b. GitHub PR111 is mergedtrue
+at c30570369e325297f749dc271ca74512002f0a79, actualdevelop138 normally containsaded.
+Own5743 runtime93 has12unchanged B/planning/admission/HTTP boundary files and an
+identical wholeOpsPortal versus138. ActualMetroNative16sourcefiles equal common23c;
+shared Identity changes were reviewed: accepted eligibility permission addition
+and equivalent Customer/population-lock extraction, no existing OPS/Courier
+admission, handover or DBpermission weakening. This is bounded source compatibility,
+not a whole Backend138/V70 rollout or Production readiness.
+
+Genuine existingM2Seal/Trip15370/Manifest3c94v3/twoParcels on5743: realOpsWeb3scans,
+actualNativecamera3scans, user's assignedCourier manual checks/confirmation, then
+separateOpsWeb confirmation. Trip HANDOVER_CONFIRMEDv3, one custody movement19a3fb03
+with exact2items, bothCourier44cf/custodyv2. Current read-only joins prove8receipt/
+auditpairs,6scan and2confirmation receipt bindings. NativeDEPARTv4 occurs later,
+not on plan/assignment/handover alone. Full Hubreceiving later retains the original
+immutablehandover chain; nextTripassigned does not imply another handover.
+
+Compatible acceptedsourceaded CI:1651PASS+5allowed, all5gates qualified. Full frozen
+sourcee245 PG1828PASS+5allowed/1833identities and8Foundation includes actual owning
+handover-schema, native-two-sided/receipt/replay/duplicate/late-audit rollback,
+independent commits/feed restart/order cases. H21163+17allowed/Architecture24/
+Mobile36+export/Portable67+23browser also qualified. Native token/checklist inputs
+in these componentcases remain explicitly fixtures, not claimed realMobile; actual
+owned5743 Native/Web/API/PG flow above supplies the missing physical consumer layer.
+Currente2d44 requiredCI is separate/live and is not declared PASS from these results.
+
+Cleanup:43exact grantsREVOKED/twoCouriersDISABLED/0effective; SELECT-only actual
+OPS+COURIER sessions and refresh currently valid0, also0unrevoked absolute-live
+sessions. Native userRefresh shows expired/revoked login/noTrip; appcoldlaunch
+shows plainlogin/no restoredprivate session. Original3flags/fivehealthy/eightvolumes
+and allcohorts/history preserved. No token/payload was selected, no privateDML,
+newaccount/grant/Production or automaticrenewal. Evidence:
+`.demo/hoang-phase2-20261130/ops07b-native-postmerge-qualified-safe.json`,
+`.demo/mobile5743-5d676aa7d1654d968941764a66571414/native-outbound-handover-pg-safe.json`,
+`handover-ledger-cleanup-readback-safe.json` and`native-revoked43-ui-safe.json`.
+
+Scoped OPS07/a+b criteria are met; TaskDirectory closure metadata SYNC_PENDING
+through preservedPR119 at its next safe publication. This is not fullM3M4: second
+Nativeleg/finalReceiving/freshPersonalBusinessMobile, authoritative currentDelivery
+provider, finaleligibility/readUI/release/DeliveryPOD still need genuine acceptance.
+[Current shared handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7440970767).
