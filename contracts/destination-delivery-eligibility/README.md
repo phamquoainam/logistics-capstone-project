@@ -342,3 +342,38 @@ CI catalog is byte-identical to the earlier165-guard PASS execution. These are
 separate Personal PASS and Business ERROR runs, not one two-case GREEN execution.
 The draft follow-up publishes the reproducible test failure; it is not an
 installation-ready or CI-qualified replacement for the preserved cba source.
+
+Parent cba required5checks are now independently qualified SUCCESS. PG artifact
+15912527205 SHA2565311071fe73d0ddb44d2d7dc98801a0f3c24918724f51e0ee80a0ed4c70d4418
+contains1779PASS+5allowed/1784 exact frozen identities, including all8Foundation
+and fresh-Personal two-leg casePASS. This parent catalog excludes the Business
+reproducer published at42f6933; it remains ERROR pending the owning diagnosis.
+Nam ACK_RECEIVED and is measuring consumer currentness/source re-entry; exact42
+reproducer and preserved Personal regression were acknowledged in the existing
+handoff. No root cause, Business readiness or M3 completion is inferred.
+
+
+## Measured Business deadline mechanism — 05/12
+
+The actual Business first-notice transaction was observed with a test-only owning
+source delegate, base42f6933 plus two exact-fingerprinted observation files. Every
+call/result and source/currentness/recipient/timeout check remained unchanged.
+Evidence `transfer-focused-d463a5d1579e443eb7709f1898061998`: ERROR1/1/0skip,
+source unchanged, Business browserPASS; source1752 EVENT_LIFECYCLE calls in10040ms,
+summed source6302ms and maximum individual call16ms. The last failing call took1ms;
+the10second transaction deadline was already-1ms before it and-3ms afterwards.
+Resource was present/unchanged, transaction active/writable READ_COMMITTED.
+This confirms deadline expiry before the final read in this genuine execution;
+it does not show one slow5second EVENT query or resource replacement. The owning
+consumer is investigating repeated source/Identity/initial-Owner verification;
+no timeout increase or currentness/recipient check removal is accepted as proof.
+
+Canonical five-stage/actual container-volume-reaper absence/credential auditPASS
+retains the testERROR. Both observation source files and fingerprints are archived
+under that evidence's `observation-source`; the temporary observer was removed
+from active app sources, which again match published42f6933. The exact reproducer
+remains available to Nam. After user pause/resume, the same original5743 five
+containerIDs/images/eight volumes were restarted in namespace dependency order;
+full frozen V68 snapshot and strict existing-CA HTTPS login+9unauthorized boundaries
+PASS.65migrations/220tables/209oldtable hashes and old authority remain unchanged.
+No new login/grant/migration/physical action or Business/fullM3 readiness is implied.

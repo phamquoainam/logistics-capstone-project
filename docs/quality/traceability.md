@@ -5223,3 +5223,11 @@ identical to the Business ERROR run; selected lifecycle/cleanup/credential audit
 PASS for both with their distinct test outcomes retained. The165-guard finite
 catalog bytes remain unchanged. Draft publication is for reproduction/support,
 not a replacement full-CI or Business/native/eligibility readiness assertion.
+
+Actual Business source timing on42+test-only delegate confirms the10second
+transaction deadline already expired before the final EVENT call:1752calls,
+10040ms total,6302ms summed source,max16ms/call; same writableRC resource.
+`transfer-focused-d463a5d1579e443eb7709f1898061998` remains ERROR1/1 with five-stage/
+actual-resource-absence/credential auditsPASS. Exact observation bytes archived;
+active app/CI sources restored to42. Nam consumer correction is pending; no
+removed checks or timeout increase. [Measured scope](../../contracts/destination-delivery-eligibility/README.md#measured-business-deadline-mechanism--0512).
