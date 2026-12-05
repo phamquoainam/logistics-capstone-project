@@ -1200,13 +1200,14 @@ components:
                 pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
         capabilities:
           type: array
-          maxItems: 2
+          maxItems: 3
           uniqueItems: true
           items:
             type: string
             enum:
               - SITE_READ
               - STATION_INTAKE
+              - LINEHAUL_RECEIVING
         state:
           type: string
           enum:
@@ -1317,13 +1318,14 @@ components:
                 pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
         capabilities:
           type: array
-          maxItems: 2
+          maxItems: 3
           uniqueItems: true
           items:
             type: string
             enum:
               - SITE_READ
               - STATION_INTAKE
+              - LINEHAUL_RECEIVING
         state:
           type: string
           enum:
@@ -1487,13 +1489,14 @@ components:
                 pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
         capabilities:
           type: array
-          maxItems: 2
+          maxItems: 3
           uniqueItems: true
           items:
             type: string
             enum:
               - SITE_READ
               - STATION_INTAKE
+              - LINEHAUL_RECEIVING
         state:
           type: string
           enum:
@@ -1860,13 +1863,14 @@ components:
                 pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$
         capabilities:
           type: array
-          maxItems: 2
+          maxItems: 3
           uniqueItems: true
           items:
             type: string
             enum:
               - SITE_READ
               - STATION_INTAKE
+              - LINEHAUL_RECEIVING
         state:
           type: string
           enum:
