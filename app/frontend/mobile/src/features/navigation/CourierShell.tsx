@@ -8,8 +8,9 @@ import type { CourierLinehaulHandoverService } from '../handover/courierLinehaul
 import type { CourierScanEvidenceService } from '../scanning/courierScanEvidenceService';
 import { ScannerEvidenceScreen } from '../scanning/ScannerEvidenceScreen';
 import { HomeScreen } from '../tasks/HomeScreen';
+import { CourierLinehaulTransportScreen } from '../transport/CourierLinehaulTransportScreen';
 
-type CourierTab = 'HOME' | 'SCAN' | 'HANDOVER' | 'PROFILE';
+type CourierTab = 'HOME' | 'SCAN' | 'HANDOVER' | 'TRANSPORT' | 'PROFILE';
 
 interface CourierShellProps {
   sessionManager: CourierAuthSessionManager;
@@ -36,7 +37,9 @@ export function CourierShell({
               ? 'Quét mã & Bằng chứng'
               : activeTab === 'HANDOVER'
                 ? 'Bàn giao đường dài'
-                : 'Tài khoản'}
+                : activeTab === 'TRANSPORT'
+                  ? 'Vận chuyển đường dài'
+                  : 'Tài khoản'}
         </Text>
       </View>
 
@@ -65,6 +68,19 @@ export function CourierShell({
               </Text>
             </View>
           )
+        ) : activeTab === 'TRANSPORT' ? (
+          snapshot.accountId ? (
+            <CourierLinehaulTransportScreen
+              accountId={snapshot.accountId}
+              service={linehaulHandoverService}
+            />
+          ) : (
+            <View style={styles.missingAccount}>
+              <Text style={styles.missingAccountText}>
+                Không có định danh phiên Courier để đọc vận chuyển.
+              </Text>
+            </View>
+          )
         ) : (
           <ProfileScreen
             sessionManager={sessionManager}
@@ -88,6 +104,22 @@ export function CourierShell({
             ]}
           >
             Trang chủ
+          </Text>
+        </Pressable>
+        <Pressable
+          testID="tab-transport"
+          style={[styles.tabItem, activeTab === 'TRANSPORT' && styles.tabItemActive]}
+          onPress={() => setActiveTab('TRANSPORT')}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'TRANSPORT' }}
+        >
+          <Text
+            style={[
+              styles.tabLabel,
+              activeTab === 'TRANSPORT' && styles.tabLabelActive,
+            ]}
+          >
+            Vận chuyển
           </Text>
         </Pressable>
         <Pressable

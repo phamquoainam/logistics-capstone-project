@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import type {
   CourierLinehaulConfirmRequest,
   CourierLinehaulScanRequest,
+  CourierLinehaulTransportRequest,
 } from '../api/courierNativeApi';
 
 export type PendingCourierLinehaulOperation =
@@ -21,6 +22,22 @@ export type PendingCourierLinehaulOperation =
       idempotencyKey: string;
       etag: string;
       body: CourierLinehaulConfirmRequest;
+    }
+  | {
+      kind: 'DEPART';
+      accountId: string;
+      tripId: string;
+      idempotencyKey: string;
+      etag: string;
+      body: CourierLinehaulTransportRequest;
+    }
+  | {
+      kind: 'ARRIVE';
+      accountId: string;
+      tripId: string;
+      idempotencyKey: string;
+      etag: string;
+      body: CourierLinehaulTransportRequest;
     };
 
 export interface CourierLinehaulOperationStore {
@@ -42,7 +59,7 @@ function isNonzeroUuid(value: unknown): value is string {
 }
 
 function isPendingOperation(value: unknown): value is PendingCourierLinehaulOperation {
-  if (!value || typeof value !== 'object') return false;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;
   if (
     Object.keys(record).length !== 6 ||
@@ -52,7 +69,8 @@ function isPendingOperation(value: unknown): value is PendingCourierLinehaulOper
     typeof record.etag !== 'string' ||
     !ETAG_PATTERN.test(record.etag) ||
     !record.body ||
-    typeof record.body !== 'object'
+    typeof record.body !== 'object' ||
+    Array.isArray(record.body)
   ) {
     return false;
   }
@@ -66,6 +84,10 @@ function isPendingOperation(value: unknown): value is PendingCourierLinehaulOper
         typeof body.value === 'string' &&
         /^AP-P-[0-9a-f]{32}$/.test(body.value))
     );
+  }
+
+  if (record.kind === 'DEPART' || record.kind === 'ARRIVE') {
+    return Object.keys(body).length === 0;
   }
 
   return (
