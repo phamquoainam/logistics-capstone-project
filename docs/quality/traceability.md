@@ -5366,3 +5366,30 @@ three-suite CI cleanup audit. Private evidence and sanitized qualifier retained
 at `.demo/transfer-focused-3bf1a89bdab045229f6bb0f4d256be33` and the existing checkpoint.
 Neither named5743 nor19443 changed; Native Mobile, final empty-page HTTP/UI,
 current-assignment/terminal source and full eligibility/M3/M4 remain pending.
+
+<a id="ops01-receiving-capability-consumer-20261206"></a>
+### OPS-01 — Receiving capability consumer compatibility, 05–06/12/2026
+
+Owner Hoàng; classification REMEDIATION_REQUIRED on current common965f. Nam's
+genuine19443 projections establish the accepted third capability, not a new
+capability/authority proposal. CarrierSites rejected that code, history rejected
+more than two/any nonlegacy codes, and NetworkEditor dropped Receiving from a new
+version and treated it as Station intake when deciding destructive confirmation.
+
+The smallest correction shares the accepted three-code validator across current
+list/detail/history, updates the four existing OpenAPI capability arrays, and
+tracks Receiving explicitly in the editor for both Station and Hub. Unrelated
+edits preserve all selected capabilities; removal still requires confirmation.
+Unknown, duplicate and non-string/nested capability values fail closed. Existing
+native Admin admission/WRITE conjunction, current version/key/recovery and owning
+server open-work checks are unchanged; no Backend/policy/schema/ACL/actor/grant.
+
+Scoped evidence: original positive history regression RED1 with RESPONSE_INVALID;
+after correction all11 Network units and13 Carrier/Receiving UI cases PASS,
+typecheck/lint/customer build PASS, Redocly recommended-strict reports0errors/
+warnings/ignored. Existing denied/foreign/stale/retry cases remain executed.
+UI fixtures prove consumer behavior, not genuine Network/PG or fullM0/M3 DoD.
+Evidence is retained in the existing Hoàng checkpoint; [request and ACK](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7440970767).
+Genuine patched-target read/edit preservation, exact-head requiredCI, legal merge
+and postmerge remain pending. Historical accepted M0-v1 closure is preserved;
+only the affected current Task is reopened TESTING on the feature branch.
