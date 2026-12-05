@@ -69,3 +69,18 @@ test('Coverage admin projection rejects foreign target, state/version drift and 
   for (const value of [{ ...row, id: actor }, { ...row, state: 'PUBLISHED' }, { ...row, reason: 'private audit reason' }]) expect(() => parseCoverageRevision(value, target)).toThrow();
   expect(() => parseCoveragePage({ items: [row, row], nextCursor: null })).toThrow();
 });
+
+
+test('Receiving-capable history preserves the accepted Hub and final Station catalog', () => {
+  for (const [type, capabilities] of [['HUB', ['SITE_READ', 'LINEHAUL_RECEIVING']], ['STATION', ['SITE_READ', 'STATION_INTAKE', 'LINEHAUL_RECEIVING']]] as const) {
+    const item = { id: target, version: 2, code: 'SYNTHETIC-A', type, provenance: 'SIMULATION', configuration: { name: 'Synthetic Receiving site', locationText: 'Synthetic public address', areaCode: 'SIM-A1', latitude: null, longitude: null, timezone: 'Asia/Ho_Chi_Minh', operatingHours: {}, capabilities, state: 'ACTIVE', effectiveFrom: new Date(now).toISOString(), effectiveTo: null } };
+    expect(parseNetworkHistory({ items: [item], nextBeforeVersion: null }, 'site', target).items).toEqual([item]);
+  }
+});
+
+test('Network history rejects unknown, duplicate and non-string capability shapes', () => {
+  const item = { id: target, version: 2, code: 'SYNTHETIC-A', type: 'STATION', provenance: 'SIMULATION', configuration: { name: 'Synthetic Station', locationText: 'Synthetic public address', areaCode: 'SIM-A1', latitude: null, longitude: null, timezone: 'Asia/Ho_Chi_Minh', operatingHours: {}, capabilities: ['SITE_READ'], state: 'ACTIVE', effectiveFrom: new Date(now).toISOString(), effectiveTo: null } };
+  for (const capabilities of [null, {}, ['UNKNOWN_CAPABILITY'], ['SITE_READ', 'SITE_READ'], [['SITE_READ']], [true], [12], ['SITE_READ', 'STATION_INTAKE', 'LINEHAUL_RECEIVING', 'UNKNOWN_CAPABILITY']]) {
+    expect(() => parseNetworkHistory({ items: [{ ...item, configuration: { ...item.configuration, capabilities } }], nextBeforeVersion: null }, 'site', target)).toThrow('RESPONSE_INVALID');
+  }
+});

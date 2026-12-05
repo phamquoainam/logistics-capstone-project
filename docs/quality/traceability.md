@@ -5276,3 +5276,31 @@ Required exact-candidateCI/legalmerge/postmerge and genuineNative/DeliveryPOD re
 Exact1bf PG artifact15927507930/SHA25640648b38a4b3a5ec2bddb2a70c92bd5474ac57abdfe73dbc96f32aefee037169:1781PASS/1FAIL/5allowed. The only failure is IdentityGrantApplicationTests.customerEntryBrowserUsesActualHttpsPostgresAndSmtp, actual Station acceptance/customer visibility case. Local frozen-source RED reproduces customer-entry.spec.ts581:223 expected old Tại Station versus current Đã tiếp nhận tại Station. TEST_FIXTURE_DEFECT: initial-intake label changed deliberately; AT_STATION/filter/business source did not.
 
 One test-only correction asserts the exact .pm-status-AT_STATION text. No product, SQL, ACL, original case/assertion count, timeout or retry policy change. Local GREEN wrapper1PASS/0skip133.368s, all20genuineHTTPS/PG/SMTPBrowsercases and Java PDF/receipt/readbackPASS. RED137.2s and both selected lifecycle/resourceabsence/credential audits retained; typecheck and runtime-filelintPASS. These targeted results do not qualify the new revision requiredCI or fullM3/M4. Named19443c305/V69 fresh Personal/Business baseline and restart proof are linked in PR121; no operational grants/window started. PR12223c32 Native scoped independent36tests/typecheck/lintPASS and owning-boundary clarification: https://github.com/phamquoainam/logistics-capstone-project/pull/122#issuecomment-7436715751; actualMobile/assignment-terminal/DeliveryPOD remain separate.
+
+
+<a id="ops01-receiving-capability-consumer-20261206"></a>
+### OPS-01 — Receiving capability consumer compatibility, 05–06/12/2026
+
+Owner Hoàng; classification REMEDIATION_REQUIRED on current common965f. Nam's
+genuine19443 projections establish the accepted third capability, not a new
+capability/authority proposal. CarrierSites rejected that code, history rejected
+more than two/any nonlegacy codes, and NetworkEditor dropped Receiving from a new
+version and treated it as Station intake when deciding destructive confirmation.
+
+The smallest correction shares the accepted three-code validator across current
+list/detail/history, updates the four existing OpenAPI capability arrays, and
+tracks Receiving explicitly in the editor for both Station and Hub. Unrelated
+edits preserve all selected capabilities; removal still requires confirmation.
+Unknown, duplicate and non-string/nested capability values fail closed. Existing
+native Admin admission/WRITE conjunction, current version/key/recovery and owning
+server open-work checks are unchanged; no Backend/policy/schema/ACL/actor/grant.
+
+Scoped evidence: original positive history regression RED1 with RESPONSE_INVALID;
+after correction all11 Network units and13 Carrier/Receiving UI cases PASS,
+typecheck/lint/customer build PASS, Redocly recommended-strict reports0errors/
+warnings/ignored. Existing denied/foreign/stale/retry cases remain executed.
+UI fixtures prove consumer behavior, not genuine Network/PG or fullM0/M3 DoD.
+Evidence is retained in the existing Hoàng checkpoint; [request and ACK](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7440970767).
+Genuine patched-target read/edit preservation, exact-head requiredCI, legal merge
+and postmerge remain pending. Historical accepted M0-v1 closure is preserved;
+only the affected current Task is reopened TESTING on the feature branch.
