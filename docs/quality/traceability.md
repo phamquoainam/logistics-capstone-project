@@ -5231,3 +5231,12 @@ transaction deadline already expired before the final EVENT call:1752calls,
 actual-resource-absence/credential auditsPASS. Exact observation bytes archived;
 active app/CI sources restored to42. Nam consumer correction is pending; no
 removed checks or timeout increase. [Measured scope](../../contracts/destination-delivery-eligibility/README.md#measured-business-deadline-mechanism--0512).
+
+Peer integration05/12 normally composes Nam Networkfb47058 and Tracking UIe2af575
+at0cdaf102. Unit10/lint/Customer build PASS; presentation30PASS/1FAIL followed by
+the unchanged isolated failing casePASS covers31identities across two executions.
+Genuine isolated Network firstFAIL at valid tariff snapshot is retained; the
+failure-diagnostic-only follow-upPASS includes3browser cases/API/PG and both
+selected cleanup/credential auditsPASS. No cause or flake fix is inferred from
+non-reproduction, no production/schema/authority change, and no named M3 readiness
+claim. [Exact scope and remaining DoD](../../contracts/destination-delivery-eligibility/README.md#peer-integration-verification--0512).
