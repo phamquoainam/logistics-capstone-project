@@ -5310,3 +5310,36 @@ Org and Operations Access are explicit fixtures, not named-target native UAT.
 Full requiredCI/legalmerge/postmerge/consumer verification still pending; no
 PRODUCER_READY, OPS-09.a or M3/M4 completion is inferred. See the owning contract
 and PR evidence for the published source revision and later integration results.
+
+
+<a id="ops09-orders-availability-consumer-20261206"></a>
+## OPS-09.a issued empty-page Orders availability consumer — 06/12
+
+Normal local integration of Nam PR125 exact235936ed489c8ed391221f9c63e3b37a57d4685c
+at03178bb preserves all existing consumer cases and the draft wire WIP.
+`DestinationRestrictionChecks.readAvailability` consumes the additive owning
+schema/policy attestation inside the issued physical resource/thread callback.
+It does not require or invent a Parcel/Shipment binding, call the row reader,
+assert CLEAR, create eligibility, or make metadata later assignment authority.
+Missing/legacy providers fail closed; incomplete and incompatible policy remain
+distinct. Both provider and original issued Access are rechecked before and after
+projection; a replacement resource, other thread or attempted held check is denied.
+The physical issuer and Orders provider retain their separate private checks
+through commit; public callback Access is not extended past its lifetime.
+
+Verification: exact85case identities/outcomes PASS, zero skips, source unchanged:
+15owning reader,17row restriction consumer,13new availability consumer,
+16current-delivery consumer and24architecture. Four scoped report guards PASS,
+including rejection of every missing/skipped new case and combined catalog totals
+H2=1163PASS+17allowed andPG=1828PASS+5allowed. These totals describe the required
+catalog, not a claim that full new-head CI ran. Evidence retained in
+`.demo/transfer-focused-0a5871f5c29e404aa454d18af3bb6306` and the existing checkpoint.
+An initial offline invocation used the default empty Maven cache and executed no
+tests; the successful run used the existing isolated cache/settings, without
+changing dependencies or assertions. No new DB/HTTP/IAM permission or activation.
+
+Readiness: component/source consumer verified only. Genuine native empty-page
+HTTP/UI, owning current-assignment/terminal source, final combined read/UI and
+release remain pending. CI/legal merge/postmerge remain required; OPS-09.a and
+M3/M4 are not DONE. Local integration is held from push while the unchanged4fac
+PG job is live, preserving its required evidence and avoiding cancellation.

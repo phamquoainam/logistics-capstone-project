@@ -1219,6 +1219,17 @@ REQUIRED[DESTINATION_RESTRICTION_CHECKS] = [
     'holderLostEvenOnUnavailableBranchPreventsReturningTheResult',
     'unboundOrForeignPhysicalResourceCannotReachProjection',
 ]
+DESTINATION_RESTRICTION_AVAILABILITY = BASE + 'workflow.internal.DestinationRestrictionAvailabilityChecksTests'
+REQUIRED[DESTINATION_RESTRICTION_AVAILABILITY] = [
+    'emptyIssuedPageAttestsSourceWithoutInventingAHeldBinding',
+    *[f'everyUnavailableReasonRemainsUnavailable(UnavailableReason)[{i}]' for i in range(1, 7)],
+    'missingProviderPolicyAndLegacyImplementationNeverAssertAvailability',
+    'otherPolicyAndNullResultCannotAttestTheRequestedPolicy',
+    'unboundForeignAndReplacedPhysicalResourcesDenyBeforeProjection',
+    'revokedAuthorityPreventsReturningAvailableAndUnavailableResults',
+    'sourceInvalidationDuringProjectionPreventsReturningTheResult',
+    'availabilityProviderCannotInventABindingOrChangeThread',
+]
 CURRENT_DELIVERY_FACTS = BASE + 'dispatch.api.CurrentDeliveryFactsTests'
 REQUIRED[CURRENT_DELIVERY_FACTS] = [
     'emptyPageStillCarriesBothAuthoritativeSourceAttestations',
