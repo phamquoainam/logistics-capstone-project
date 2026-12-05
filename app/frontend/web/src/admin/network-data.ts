@@ -1,6 +1,13 @@
 import { identityUuid } from './identity-data';
 
-export type SiteConfiguration = { name: string; locationText: string; areaCode: string; latitude: number | null; longitude: number | null; timezone: string; operatingHours: Record<string, string[]>; capabilities: string[]; state: 'ACTIVE' | 'INACTIVE'; effectiveFrom: string; effectiveTo: string | null };
+export const siteCapabilityCodes = ['SITE_READ', 'STATION_INTAKE', 'LINEHAUL_RECEIVING'] as const;
+export type SiteCapability = typeof siteCapabilityCodes[number];
+export function isSiteCapabilities(value: unknown): value is SiteCapability[] {
+  return Array.isArray(value) && value.length <= siteCapabilityCodes.length && new Set(value).size === value.length
+    && value.every(capability => typeof capability === 'string' && (siteCapabilityCodes as readonly string[]).includes(capability));
+}
+
+export type SiteConfiguration = { name: string; locationText: string; areaCode: string; latitude: number | null; longitude: number | null; timezone: string; operatingHours: Record<string, string[]>; capabilities: SiteCapability[]; state: 'ACTIVE' | 'INACTIVE'; effectiveFrom: string; effectiveTo: string | null };
 export type LinkConfiguration = { fromSiteId: string; toSiteId: string; serviceCode: string; datasetVersion: string; areaCode: string; dropOffCode: string; effectiveFrom: string; effectiveTo: string | null };
 export type SiteVersion = { id: string; code: string; type: 'STATION' | 'HUB'; version: number; configuration: SiteConfiguration; provenance: 'SIMULATION' };
 export type LinkVersion = { id: string; version: number; configuration: LinkConfiguration };
@@ -23,7 +30,7 @@ export function parseNetworkHistory(value: unknown, kind: 'site' | 'link', id: s
     if (kind === 'site') {
       text(row.code, 32);if (!['STATION', 'HUB'].includes(String(row.type)) || row.provenance !== 'SIMULATION') return invalid();
       text(config.name, 120);text(config.locationText, 500);text(config.areaCode, 32);text(config.timezone, 64);
-      if (!['ACTIVE', 'INACTIVE'].includes(String(config.state)) || (config.latitude === null) !== (config.longitude === null) || config.latitude !== null && (typeof config.latitude !== 'number' || !Number.isFinite(config.latitude) || Math.abs(config.latitude) > 90 || typeof config.longitude !== 'number' || !Number.isFinite(config.longitude) || Math.abs(config.longitude) > 180) || !Array.isArray(config.capabilities) || config.capabilities.length > 2 || new Set(config.capabilities).size !== config.capabilities.length || config.capabilities.some(c => !['SITE_READ', 'STATION_INTAKE'].includes(String(c))) || !config.operatingHours || typeof config.operatingHours !== 'object' || Array.isArray(config.operatingHours)) return invalid();
+      if (!['ACTIVE', 'INACTIVE'].includes(String(config.state)) || (config.latitude === null) !== (config.longitude === null) || config.latitude !== null && (typeof config.latitude !== 'number' || !Number.isFinite(config.latitude) || Math.abs(config.latitude) > 90 || typeof config.longitude !== 'number' || !Number.isFinite(config.longitude) || Math.abs(config.longitude) > 180) || !isSiteCapabilities(config.capabilities) || !config.operatingHours || typeof config.operatingHours !== 'object' || Array.isArray(config.operatingHours)) return invalid();
       for (const [day, hours] of Object.entries(config.operatingHours)) if (!['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].includes(day) || !Array.isArray(hours) || hours.length > 2 || hours.some(hour => typeof hour !== 'string' || !/^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$/.test(hour))) return invalid();
       return row as SiteVersion;
     }
