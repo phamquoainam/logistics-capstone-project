@@ -84,6 +84,15 @@ public interface CurrentDeliveryFacts {
                 throw new IllegalArgumentException("DELIVERY_FACT_BINDINGS_INVALID");
             }
         }
+
+        public void requireExactRequest(UUID requestedSiteId, List<StationParcelReads.Binding> exactBindings) {
+            requireId(requestedSiteId, "DELIVERY_FACT_SITE_REQUIRED");
+            var requested = List.copyOf(exactBindings);
+            if (!siteId.equals(requestedSiteId)
+                || !items.stream().map(ParcelFact::binding).toList().equals(requested)) {
+                throw new IllegalArgumentException("DELIVERY_FACT_BINDINGS_INVALID");
+            }
+        }
     }
 
     sealed interface Result permits Available, Unavailable {}

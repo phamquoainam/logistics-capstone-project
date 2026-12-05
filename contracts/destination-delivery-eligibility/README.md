@@ -85,6 +85,11 @@ commit. A source revision is evidence metadata, not assignment, release, custody
 or Delivery authority. No contact/address, proof payload, new route, permission,
 table, migration or runtime activation is introduced by this port.
 
+Consumers must call `Snapshot.requireExactRequest(siteId, exactBindings)` before
+using an available snapshot; it verifies the exact site and ordered binding list,
+including an empty request. The focused `CurrentDeliveryFactsTests` pass is
+contract-only evidence and does not establish a provider or integrated readiness.
+
 This is a typed contract proposal only. The assignment and terminal-Delivery
 providers do not exist on this revision; until they are implemented and
 integrated, consumers must treat the dependency as unavailable. No OPS-09

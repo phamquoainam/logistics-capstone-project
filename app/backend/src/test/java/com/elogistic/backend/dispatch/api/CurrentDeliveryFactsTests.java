@@ -23,15 +23,29 @@ class CurrentDeliveryFactsTests {
         assertEquals(List.of(), snapshot.items());
         assertNotNull(snapshot.assignmentSource());
         assertNotNull(snapshot.terminalDeliverySource());
+        snapshot.requireExactRequest(SITE, List.of());
+    }
+
+    @Test
+    void snapshotMustMatchTheExactRequestedSiteAndBindingOrder() {
+        var first = new StationParcelReads.Binding(PARCEL, SHIPMENT);
+        var second = new StationParcelReads.Binding(UUID.randomUUID(), UUID.randomUUID());
+        var snapshot = snapshot(List.of(fact(first), fact(second)));
+
+        snapshot.requireExactRequest(SITE, List.of(first, second));
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> snapshot.requireExactRequest(SITE, List.of(second, first))
+        );
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> snapshot.requireExactRequest(UUID.randomUUID(), List.of(first, second))
+        );
     }
 
     @Test
     void availableNoneIsDistinctFromUnavailable() {
-        var fact = new CurrentDeliveryFacts.ParcelFact(
-            new StationParcelReads.Binding(PARCEL, SHIPMENT),
-            new CurrentDeliveryFacts.None<>(),
-            new CurrentDeliveryFacts.None<>()
-        );
+        var fact = fact(new StationParcelReads.Binding(PARCEL, SHIPMENT));
         var available = new CurrentDeliveryFacts.Available(snapshot(List.of(fact)));
         var unavailable = new CurrentDeliveryFacts.Unavailable(
             CurrentDeliveryFacts.UnavailableReason.SOURCE_UNAVAILABLE
@@ -43,11 +57,7 @@ class CurrentDeliveryFactsTests {
 
     @Test
     void snapshotRejectsDuplicateBindingsAndMissingSourceRevision() {
-        var fact = new CurrentDeliveryFacts.ParcelFact(
-            new StationParcelReads.Binding(PARCEL, SHIPMENT),
-            new CurrentDeliveryFacts.None<>(),
-            new CurrentDeliveryFacts.None<>()
-        );
+        var fact = fact(new StationParcelReads.Binding(PARCEL, SHIPMENT));
 
         assertThrows(IllegalArgumentException.class, () -> snapshot(List.of(fact, fact)));
         assertThrows(
@@ -83,6 +93,14 @@ class CurrentDeliveryFactsTests {
         assertThrows(
             NullPointerException.class,
             () -> new CurrentDeliveryFacts.Delivered(UUID.randomUUID(), UUID.randomUUID(), null)
+        );
+    }
+
+    private static CurrentDeliveryFacts.ParcelFact fact(StationParcelReads.Binding binding) {
+        return new CurrentDeliveryFacts.ParcelFact(
+            binding,
+            new CurrentDeliveryFacts.None<>(),
+            new CurrentDeliveryFacts.None<>()
         );
     }
 
