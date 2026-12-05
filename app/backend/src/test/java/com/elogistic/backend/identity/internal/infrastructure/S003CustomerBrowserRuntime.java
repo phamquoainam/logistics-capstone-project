@@ -238,6 +238,9 @@ final class S003CustomerBrowserRuntime {
 
     /** One real Ops invitation + Customer booking + site-bound intake; all targets owned by this fixture. */
     static void runOperations(DataSource source,DataSource operator,UUID site)throws Exception{
+        runOperations(source,operator,site,false);
+    }
+    static void runOperations(DataSource source,DataSource operator,UUID site,boolean freshRestrictions)throws Exception{
         Path root=Path.of("").toAbsolutePath().normalize().getParent().getParent(),web=root.resolve("app/frontend/web");
         Path directory=Files.createTempDirectory(Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY"))),"operations-browser-");
         Map<String,Object> settings=new HashMap<>();String phase="CERTIFICATE";
@@ -246,6 +249,7 @@ final class S003CustomerBrowserRuntime {
             assertTrue(Files.isRegularFile(web.resolve("dist-customer/index.html")));String password=randomKey();var cert=certificate(directory,password);String pin=Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(cert.getPublicKey().getEncoded()));int port=freeLoopbackPort();String origin="https://127.0.0.1:"+port;
             try(var smtp=new CustomerSmtpTestInbox(1,false,false,250,null,120000);var control=new InboxControl(smtp,origin,"browser-operations@example.invalid",true,true)){
                 settings=properties(web,directory,password,origin,port,smtp.port());settings.put("identity.operations.enabled",true);settings.put("identity.operations.environment","TEST");settings.put("identity.staff.enabled",true);settings.put("identity.staff.environment","TEST");settings.put("support.tickets.organization-enabled",false);
+                if(freshRestrictions){settings.put("shipping.pilot.delivery-restrictions-enabled",true);settings.put("shipping.pilot.delivery-restrictions-policy-reference","M3-OPS09A-LOCAL-20261204");settings.put("shipping.pilot.delivery-restrictions-policy-version","1");}
                 byte[] v=Base64.getDecoder().decode(JSON.readTree((String)settings.get("customer.security.proof-verifier-keys")).get("v1").asString()),e=Base64.getDecoder().decode(JSON.readTree((String)settings.get("customer.security.delivery-encryption-keys")).get("e1").asString());
                 UUID actor;try{actor=LocalSupportStaffProvisioner.operations(operator,new InvitationProtection(Map.of("v1",v),"v1",Map.of("e1",e),"e1")).provision(new LocalSupportStaffProvisioner.OfflineStaffProvision(UUID.randomUUID(),"Synthetic Browser Operations","browser-operations@example.invalid","NWS isolated HTTPS invitation")).accountId();}finally{Arrays.fill(v,(byte)0);Arrays.fill(e,(byte)0);}
                 // Test-only independent offline operator waits for genuine UI verification; runtime never self-grants.

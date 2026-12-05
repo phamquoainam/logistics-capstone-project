@@ -111,6 +111,7 @@ class IdentityGrantApplicationTests {
     @Test void linehaulReceivingV64UpgradePreservesHistoryAndExactlyFourRuntimeExecutes()throws Exception{new LinehaulReceivingSchemaPostgresCases(POSTGRES).upgrade();}
     @Test void linehaulTransportAndPartialReceivingRetainActualHoldersAndOpenDiscrepancies()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,true);}
     @Test void linehaulV64PhysicalCohortUpgradePreservesCustodyReceiptsAndSourceIdentity()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,true,true);}
+    @Test void destinationDeliveryFreshPersonalSourceRemainsCompleteThroughBothPhysicalLegs()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineFreshRestrictionSourceThroughReceiving();}
     @Test void linehaulReceivingDamagedSubsetDifferentKeysRevokeAndFiniteExpiry()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineReceivingDamagedRaceRevokeAndExpiry();}
     @Test void linehaulNativeTwoSidedHandoverKeepsHistoryAndRetainsShipmentOccurrences()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineOpenBookingAndCustodyRejectNetworkChanges(true);}
     @Test void linehaulIndependentPhysicalCommitsRetainOrderedShipmentFeedAcrossReaderRestart()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineOpenBookingAndCustodyRejectNetworkChanges(true,true);}

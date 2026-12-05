@@ -263,3 +263,33 @@ Corrected integration-head required CI remains mandatory. Named5743 stays93eedbb
 V69/V70 uninstalled and new flags OFF; actors, grants, leases and volumes unchanged.
 Native/privacy/transport/assignment/Delivery-POD and full same-target acceptance
 remain open with their owning producers; no task or milestone DONE is claimed.
+## Fresh Personal source through both physical legs — 05/12
+
+The additive native-component case
+`destinationDeliveryFreshPersonalSourceRemainsCompleteThroughBothPhysicalLegs`
+starts with current schema and enables the existing V69 writer only in its
+isolated TEST browser host. Actual Customer Booking creates four revision1
+BOOKING_BASELINE rows for the original and untouched comparison Shipments.
+The same original two held Parcels complete the existing native-component
+handover/transport/Receiving/current-leg commands; Driver/checklist and policy
+activation remain explicit fixtures, not genuine Mobile or named-target UAT.
+
+At both Hub and final Station, the actual JDBC Orders provider is consumed inside
+issued Operations current-held Views. Exact binding/policy/revision1 and no Orders
+blockers are verified; Source rows remain byte-hash unchanged by reads. Hub remains
+INTERMEDIATE_SITE and applicable physical OPEN discrepancy blockers remain at both
+sites. Complete restriction source is not a full ELIGIBLE or assignment decision.
+
+Fresh case PASS1/1/0skip/source unchanged:
+`transfer-focused-90aa165329364c54950022fdbd6f1d7a`.
+Historical case independently PASS1/1/0skip/source unchanged:
+`transfer-focused-ed5abd5d51d644909f979725343186e0`; pre69 Bookings still return
+SOURCE_INCOMPLETE. Both runs have the same8 compiled WIP fingerprints and each
+passes five-stage lifecycle/credential/resource-absence audit. This is evidence
+across two executions, not one2-case GREEN run. Seven affected finite inventory/
+count guards PASS. The new mandatory case adds1 PG result: Identity547,
+PG1779+5allowed expected; H21115+17allowed and67 migrations remain unchanged.
+Production/SQL/authority and named5743 are unchanged; fresh Business composition,
+final eligibility API/UI, Triet assignment/terminal/Native and full same-target
+M3/M4 acceptance remain required. Parent ae90 required5checks are qualified;
+this test follow-up needs its own exact-head required CI after publication.

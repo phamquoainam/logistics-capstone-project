@@ -76,8 +76,8 @@ final class DestinationDeliveryPhysicalPostgresCases {
         assertFalse(expected.isEmpty(),"Retained OPEN affected holds remain explicit even after later actual receiving");
         assertEquals(expected,new TreeSet<>(held.discrepancies().stream().map(DestinationDeliveryFacts.Discrepancy::id).toList()));
     }
-    private static DestinationDeliveryFacts.Page historicalRestrictionComposition(DataSource source,JdbcDestinationDeliveryFacts reader,
-            JdbcOperationalStaffAdmission ops,OperationalStaffAdmission.Context context,UUID site){
+    private static DestinationDeliveryFacts.Page restrictionComposition(DataSource source,JdbcDestinationDeliveryFacts reader,
+            JdbcOperationalStaffAdmission ops,OperationalStaffAdmission.Context context,UUID site,boolean completeSource){
         var policy=new DeliveryRestrictionReads.Policy("M3-OPS09A-LOCAL-20261204","1");
         var checks=new DestinationRestrictionChecks(new JdbcDeliveryRestrictionReads(source,true,()->Optional.of(policy)),policy);
         var paths=new DestinationPhysicalChecks(new JdbcStationParcelRoutingReads(source,new JdbcStationParcelReads(source,true),new JdbcHistoricalTariffServices(source,true),true));
@@ -87,8 +87,9 @@ final class DestinationDeliveryPhysicalPostgresCases {
                 public void requireCurrent(Object resource){view.requireCurrent(resource);}
                 public void requireHeld(StationParcelReads.Binding binding){view.requireHeld(binding.parcelId(),binding.shipmentId());}
             };
-            // These genuine Bookings predate V69. Even actual current Receiving
-            // and complete physical history cannot initialize/clear them on read.
+            // Both scenarios use the genuine Booking writer: old Bookings stay
+            // incomplete, fresh post69 Bookings retain their persisted source.
+            String restrictionBefore=new org.springframework.jdbc.core.JdbcTemplate(source).queryForObject("SELECT coalesce(md5(jsonb_agg(to_jsonb(r) ORDER BY parcel_id,revision)::text),'EMPTY') FROM orders.delivery_restriction_revision r",String.class);
             for(var held:page.items()){
                 var binding=new StationParcelReads.Binding(held.parcelId(),held.shipmentId());
                 var path=assertInstanceOf(DestinationPhysicalChecks.Verified.class,paths.read(view,binding,value->value));
@@ -100,16 +101,26 @@ final class DestinationDeliveryPhysicalPostgresCases {
                 if("HUB".equals(page.site().type()))expected.add(DestinationPhysicalChecks.Blocker.INTERMEDIATE_SITE);
                 expected.add(DestinationPhysicalChecks.Blocker.OPEN_DISCREPANCY);
                 assertEquals(expected,path.blockers());
-                assertEquals(new DestinationRestrictionChecks.Unavailable(DeliveryRestrictionReads.UnavailableReason.SOURCE_INCOMPLETE),
-                    checks.read(issued,binding,value->value));
+                var restriction=checks.read(issued,binding,value->value);
+                if(completeSource){
+                    var verified=assertInstanceOf(DestinationRestrictionChecks.Verified.class,restriction);
+                    assertEquals(binding,verified.source().binding());assertEquals(policy,verified.source().policy());
+                    assertEquals(1,verified.source().revision());assertTrue(verified.blockers().isEmpty());
+                }else assertEquals(new DestinationRestrictionChecks.Unavailable(DeliveryRestrictionReads.UnavailableReason.SOURCE_INCOMPLETE),restriction);
             }
+            assertEquals(restrictionBefore,new org.springframework.jdbc.core.JdbcTemplate(source).queryForObject("SELECT coalesce(md5(jsonb_agg(to_jsonb(r) ORDER BY parcel_id,revision)::text),'EMPTY') FROM orders.delivery_restriction_revision r",String.class));
             return page;
         });
     }
     static void atHub(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
                       UUID hub,CurrentLegCommandPostgresCases.Scope scope,List<StationParcelReads.Label> labels)throws Exception{
+        atHub(fixture,source,password,staff,staffName,hub,scope,labels,false);
+    }
+    static void atHub(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
+                      UUID hub,CurrentLegCommandPostgresCases.Scope scope,List<StationParcelReads.Label> labels,boolean completeSource)throws Exception{
         UUID realm=scope.administration().execute(scope.request(),staff,c->c.realmId());
-        DestinationDeliverySchemaPostgresCases.install(fixture.database(),realm);
+        if(completeSource){assertEquals(0,fixture.database().flyway("70",realm).migrate().migrationsExecuted);fixture.database().flyway("70",realm).validate();}
+        else DestinationDeliverySchemaPostgresCases.install(fixture.database(),realm);
         var reader=new JdbcDestinationDeliveryFacts(source,true,"TEST");
         try(var login=sessions(source).loginIdentity(new IdentitySessionCommands.Login(staffName,password,UUID.randomUUID()))){
             var ops=StationSortingCommandPostgresCases.admission(source,login.access());
@@ -121,7 +132,7 @@ final class DestinationDeliveryPhysicalPostgresCases {
         LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),staff,hub,"DELIVERY_ELIGIBILITY_READ",scope.until(),scope.administration(),scope.workforce(),scope.assignments());
         try(var login=sessions(source).loginIdentity(new IdentitySessionCommands.Login(staffName,password,UUID.randomUUID()))){
             var ops=StationSortingCommandPostgresCases.admission(source,login.access());var before=physical(fixture);
-            var page=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->historicalRestrictionComposition(source,reader,ops,c,hub));
+            var page=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->restrictionComposition(source,reader,ops,c,hub,completeSource));
             assertEquals("HUB",page.site().type());assertEquals(labels.size(),page.total());
             assertEquals(new TreeSet<>(labels.stream().map(StationParcelReads.Label::parcelId).toList()),new TreeSet<>(page.items().stream().map(DestinationDeliveryFacts.Held::parcelId).toList()));
             for(var item:page.items()){assertEquals(3,item.custodyVersion());assertEquals(1,item.completedLegs());assertNotNull(item.receiving());assertEquals(hub,item.receiving().route().destinationSiteId());affected(fixture,item);}
@@ -130,6 +141,10 @@ final class DestinationDeliveryPhysicalPostgresCases {
     }
     static void atDestination(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
                              UUID hub,UUID destination,CurrentLegCommandPostgresCases.Scope scope,List<StationParcelReads.Label> labels)throws Exception{
+        atDestination(fixture,source,password,staff,staffName,hub,destination,scope,labels,false);
+    }
+    static void atDestination(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
+                             UUID hub,UUID destination,CurrentLegCommandPostgresCases.Scope scope,List<StationParcelReads.Label> labels,boolean completeSource)throws Exception{
         var reader=new JdbcDestinationDeliveryFacts(source,true,"TEST");
         try(var login=sessions(source).loginIdentity(new IdentitySessionCommands.Login(staffName,password,UUID.randomUUID()))){
             var ops=StationSortingCommandPostgresCases.admission(source,login.access());
@@ -142,7 +157,7 @@ final class DestinationDeliveryPhysicalPostgresCases {
         var finite=LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),staff,destination,"DELIVERY_ELIGIBILITY_READ",until,scope.administration(),scope.workforce(),scope.assignments());
         try(var login=sessions(source).loginIdentity(new IdentitySessionCommands.Login(staffName,password,UUID.randomUUID()))){
             var ops=StationSortingCommandPostgresCases.admission(source,login.access());var before=physical(fixture);
-            var page=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->historicalRestrictionComposition(source,reader,ops,c,destination));
+            var page=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->restrictionComposition(source,reader,ops,c,destination,completeSource));
             assertEquals("STATION",page.site().type());assertEquals(labels.size(),page.total());
             for(var item:page.items()){
                 assertEquals(5,item.custodyVersion());assertEquals(2,item.completedLegs());assertEquals(destination,item.receiving().route().destinationSiteId());affected(fixture,item);

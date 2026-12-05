@@ -5194,3 +5194,12 @@ Corrected integration-head required CI remains mandatory. Named5743 stays93eedbb
 V69/V70 uninstalled and new flags OFF; actors, grants, leases and volumes unchanged.
 Native/privacy/transport/assignment/Delivery-POD and full same-target acceptance
 remain open with their owning producers; no task or milestone DONE is claimed.
+OPS09 fresh Personal consumer continuation: actual post69 Booking writer creates
+source; the same two held Parcels pass the native-component two-leg flow and
+consume actual Orders restriction provider within issued Operations Views at Hub
+and final Station. Fresh and historical cases independently PASS1/1/0skip, same8
+compiled WIP fingerprints; each selected five-stage/cleanup/credential audit PASS.
+Historical source remains incomplete; complete fresh source does not clear Hub/
+OPEN physical blockers or imply full eligibility. Seven affected catalog guards
+PASS. No production/migration/authority/target change; required follow-up CI and
+fresh Business/genuine Native/full eligibility remain. [Exact scope/evidence](../../contracts/destination-delivery-eligibility/README.md#fresh-personal-source-through-both-physical-legs--0512).
