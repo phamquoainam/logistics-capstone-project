@@ -286,8 +286,8 @@ class ReportGuardTests(unittest.TestCase):
         # Preserve the entire inherited Nam/Hoang catalog and add exactly the
         # seventeen restriction, twelve native physical/configuration and
         # twelve original-booking/final-Station predicate checks.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1115, 17),
-                                      ('postgres', 1780, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1117, 17),
+                                      ('postgres', 1782, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2448,7 +2448,7 @@ class CustomerRecipientEligibilityInventoryTests(unittest.TestCase):
 class ShipmentNoticeConsumerInventoryTests(unittest.TestCase):
     def test_consumer_cases_match_source_and_cannot_be_missing_or_skipped(self):
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
-        self.assertEqual(11, sum(map(len, reports.SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED.values())))
+        self.assertEqual(13, sum(map(len, reports.SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED.values())))
         for name, methods in reports.SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED.items():
             source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
             self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)); self.assertNotIn('@Disabled', source)
