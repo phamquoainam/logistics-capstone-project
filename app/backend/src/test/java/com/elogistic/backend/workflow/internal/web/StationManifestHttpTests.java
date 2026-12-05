@@ -44,6 +44,9 @@ class StationManifestHttpTests {
         var page=new StationManifest.Page(site,List.of(),0,null,false,true);when(workflow.list(context,site,null,null,null,null,null,25)).thenReturn(page);assertSame(page,http.list(site.toString(),new MockHttpServletRequest()));
         var request=new MockHttpServletRequest();request.addParameter("destinationSiteId",destination.toString());request.addParameter("linkId",link.toString());request.addParameter("destinationSiteVersion","1");request.addParameter("originSiteVersion","1");request.addParameter("linkVersion","1");request.addParameter("manifestId",id.toString());
         var eligible=new StationManifestWorkflow.Eligible(List.of(),0,null);when(workflow.eligible(context,site,reference(),id,null,null,25)).thenReturn(eligible);assertSame(eligible,http.eligible(site.toString(),request));
+        request.addParameter("view","LEG_2");when(workflow.eligibleLeg(context,site,reference(),id,null,null,25)).thenReturn(eligible);assertSame(eligible,http.eligible(site.toString(),request));verify(workflow).eligibleLeg(context,site,reference(),id,null,null,25);
+        var legRoutes=new MockHttpServletRequest();legRoutes.addParameter("view","LEG_2");var routes=new StationManifest.Routes(List.of(),null);when(workflow.routesLeg(context,site,null,25)).thenReturn(routes);assertSame(routes,http.routes(site.toString(),legRoutes));
+        legRoutes.addParameter("view","LEG_2");assertStatus(400,()->http.routes(site.toString(),legRoutes));
         request.addParameter("coverageId",UUID.randomUUID().toString());assertStatus(400,()->http.eligible(site.toString(),request));
     }
     @Test void originalKeyAndExactConditionalHeaderAreMandatory(){
@@ -60,6 +63,8 @@ class StationManifestHttpTests {
         var result=result(1,"CREATE",false);when(workflow.command(context,site,key,"CREATE",expected)).thenReturn(result);
         var response=assertDoesNotThrow(()->http.create(site.toString(),command(body(selection(second)+","+selection(parcel)),0)));assertEquals(201,response.getStatusCode().value());assertEquals("\"i1\"",response.getHeaders().getETag());assertSame(result,response.getBody());
         when(workflow.command(context,site,key,"CREATE",expected)).thenReturn(result(1,"CREATE",true));assertEquals(200,assertDoesNotThrow(()->http.create(site.toString(),command(body(selection(parcel)+","+selection(second)),0))).getStatusCode().value());
+        var leg=command(body(selection(parcel)+","+selection(second)),0);leg.addParameter("view","LEG_2");when(workflow.commandLeg(context,site,key,"CREATE",expected)).thenReturn(result);assertSame(result,assertDoesNotThrow(()->http.create(site.toString(),leg)).getBody());verify(workflow).commandLeg(context,site,key,"CREATE",expected);
+        var extra=command(body(""),0);extra.addParameter("view","LEG_2");extra.addParameter("coverageId",id.toString());assertStatus(400,()->http.create(site.toString(),extra));
     }
     @Test void sealBindsPathVersionExactSetAndKeepsOwnerRejections(){
         var expected=new StationManifest.Command(id,2,reference(),List.of(new StationManifest.Selection(parcel,decision,2,1)));when(workflow.command(context,site,key,"SEAL",expected)).thenReturn(result(3,"SEAL",false));

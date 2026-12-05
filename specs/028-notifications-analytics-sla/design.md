@@ -67,9 +67,9 @@ with atomic notice deduplication, before acknowledging source processing.
 
 Implementation checkpoint, 2026-12-04: V63 and the owning ShipmentNotices/JDBC
 component implement the approved storage, atomic dedup, bounded attempt/retry,
-publication/mark-read and scoped list/unread persistence. The storage component
-is deliberately not a configured producer/worker bean. The HTTP/UX consumer
-boundary described below is fail-closed until genuine source integration exists.
+publication/mark-read and scoped list/unread persistence. Storage and owning
+composition are configured only behind the explicit default-off consumer flag
+below. The HTTP/UX boundary is fail-closed until genuine source integration exists.
 SourceAdmission must hold actual
 owning source/Identity/Merchant locks before the notice row lock, and verify the
 stable source event's exact Shipment/scope plus current approved recipient.
@@ -382,3 +382,77 @@ admissions own current authority/referenced subjects; no independent authorizati
 engine or cross-role permission union. Default-off physical Local/Test startup
 checks and bounded source failures are mandatory. [Evidence](../../docs/implementation/admin-work-notifications.evidence.md)
 closes only this approved decomposition, leaving canonical inbox/KPI/SLA obligations open.
+
+
+### Retained Shipment consumer composition — 04/12/2026
+
+`workflow.internal.RetainedShipmentNotices` now composes the published retained
+`LinehaulOccurrences.find`, owning `ShipmentNoticeBindings`, genuine
+`CustomerRecipientEligibility.read`, owning `ShipmentNoticeRecipients.current`
+and existing V63 `ShipmentNotices` storage. One actual writable READ_COMMITTED
+ConnectionHolder/Connection, thread and callback lifetime are required. Stable
+source identity/exact Shipment+Parcel scope are reread through the indexed owning
+port, then exact subject references are discovered. Identity population/account
+locks precede current Merchant membership/initial-Owner/facility/read verification,
+which precedes the notice row/effect. No constructed human Context, broad
+AccountAccess, role label, new IAM purpose/issuer/DB authority or private cross-
+domain SQL is used. Personal recipient is the owning eligible Customer; Business
+recipient is the genuine initial Owner, never the Booking creator or all Staff.
+
+Initial-Owner discovery preserves the immutable referenced account even if Org/
+membership is inactive, solely so current Identity/read denial can block that same
+queued recipient. This is internal source-bound metadata, not current authority:
+`current()` still uses the existing live BusinessWorkspaces engine. Revocation
+never chooses a replacement recipient or exposes a historical notice to a former
+reader. Inbox source verification rereads the stable source and exact owning
+binding; existing Customer/Business HTTP admission still owns every list/count/
+read/linked Shipment check. No positive capability comes from storage alone.
+
+`ARGOPOST_SHIPMENT_NOTICES_ENABLED=false` is the explicit default in existing
+Compose/customer configuration. The source-bound primary inbox and existing
+Spring scheduled reconciliation are created only when enabled under the accepted
+LOCAL/TEST SANDBOX policy, outside Production profiles, with the existing retained
+source flag. Actual source readiness is probed on the physical transaction; a
+missing/disabled/unavailable source is503, never a successful empty inbox. Existing
+source/target/CI/legal integration prerequisites still apply; a flag grants no
+business authority. This publication does not activate any named target.
+
+Reconciliation reads at most10 retained events per tick and processes one event
+per independently committed transaction. Advance the volatile optimization cursor
+only after `TransactionTemplate.execute` returns from the real commit, including
+Identity precommit checks. Reject caller-owned outer transactions. No source ACK,
+process-local dedup cache or new checkpoint relation is introduced. Restart replays
+from zero; durable V63 uniqueness/effect is idempotent. Keep polling after a partial
+page without lookahead, and periodically replay retained history to recover queued
+retries and changed eligibility. Source/readiness failure backs off30seconds with a
+constant sanitized warning; V63 retains its separate bounded publication attempt/
+retry/state machine. Do not claim exactly-once transport or delivered/read outcomes.
+
+Lifecycle source v2 extends this same composition when the existing
+`shipping.pilot.linehaul-lifecycle-source-enabled` flag is explicitly enabled.
+`readLifecycle` and `findLifecycle` use a separate feed position space; each worker
+starts from zero in its selected source version. Preserve the V1 constructor and
+handover-only behavior. Validate persisted event ID, Shipment/Parcel binding and
+closed lifecycle/cause pairing before processing. Several genuine lifecycle facts
+may share one movement; deduplicate by the stable source event, never movement.
+
+The existing V63 catalog already supports HANDOVER and RECEIVING. Only genuine
+HANDOVER_CONFIRMED and RECEIVING_CONFIRMED enqueue those respective notice types;
+DEPARTED and ARRIVED remain Tracking-only and are acknowledged by the local
+optimization cursor only after source validation/transaction commit, without
+creating a notice. Delivery still requires its effective typed producer. No new
+schema, ACL, recipient, notice type or activation flag is introduced. Existing
+source reread, worker Identity eligibility, initial Owner/current Merchant access,
+precommit authorization, bounded retry and durable dedup remain mandatory.
+
+Verification:20 focused Java/architecture cases PASS; the original malformed-feed
+no-effect assertion first caught constructor interaction, then passed after the
+constructor selected its explicit mode without calling the effect. One existing
+PG18 case also consumed actual SQL handover/depart/arrive/two partial Receiving
+facts: three published notices, no transport notices, replay without duplicates,
+unchanged Booking/Pricing/UNPAID/history. All five selected Identity resource stages,
+cleanup and credential-log checks PASS. This is genuine upstream component/PG
+integration, not named-target Web/Mobile or full Business runtime acceptance.
+Positive named-target inbox, actual same-target retry/restart, required current-HEAD
+CI/legal merge/postmerge and fresh M4-06 remain mandatory. No milestone is inferred
+from assignment, Seal, arrival or a successful command.

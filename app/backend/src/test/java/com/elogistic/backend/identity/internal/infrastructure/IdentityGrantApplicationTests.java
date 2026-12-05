@@ -44,10 +44,11 @@ class IdentityGrantApplicationTests {
     @BeforeEach void fixture() throws Exception {
         db = PostgresTestcontainersSupport.database(POSTGRES);
         // Build each fresh application fixture atomically; migration/upgrade suites still
-        // exercise the normal per-version transactions. Keep validation and all 60 reviewed scripts, including coordinated V61/V62/V63.
+        // exercise the normal per-version transactions. Keep all 66 reviewed scripts,
+        // through frozen V68 and the approved V69 Orders source supplement.
         var schema = org.flywaydb.core.Flyway.configure()
             .configuration(db.flyway("latest", SCOPE).getConfiguration()).group(true).load();
-        assertEquals(60, schema.migrate().migrationsExecuted);
+        assertEquals(66, schema.migrate().migrationsExecuted);
         account(A, "ACTIVE", List.of(ADMIN)); account(B, "ACTIVE", List.of(ADMIN)); account(T, "ACTIVE", List.of(GX));
         session(S, A); session(AS, B); session(TS, T);
         execute("INSERT INTO identity.refresh_token(id,session_id,token_hash,issued_at,expires_at) VALUES ('" + id(20) + "','" + TS + "',decode(repeat('01',32),'hex'),TIMESTAMPTZ '2026-10-21 00:00:00Z',TIMESTAMPTZ '2026-10-21 08:00:00Z')");
@@ -61,6 +62,57 @@ class IdentityGrantApplicationTests {
     }
     @AfterAll static void verifyPolicy() throws Exception { PostgresTestcontainersSupport.verifyRuntime(POSTGRES); }
     @Test void linehaulV60UpgradePreservesAllOldAclAndExactlyThreeRuntimeExecutes()throws Exception{new LinehaulPlanningSchemaPostgresCases(POSTGRES).upgrade();}
+    @Test void linehaulHandoverV63UpgradePreservesHistoryAndExactlyFiveRuntimeExecutes()throws Exception{new LinehaulHandoverSchemaPostgresCases(POSTGRES).upgrade();}
+    private Map<String,String> restrictionBusinessDigest()throws Exception{
+        var result=new TreeMap<String,String>();try(var c=db.migrationConnection();var q=c.createStatement()){
+            q.execute("SET ROLE "+db.owner());
+            for(String table:List.of("orders.pilot_shipment","orders.pilot_parcel","orders.pilot_booking_receipt","orders.organization_booking_receipt","orders.shipping_draft","orders.shipping_draft_version","pricing.pilot_quote","finance.pilot_shipping_obligation","orders.delivery_restriction_revision"))
+                try(var r=q.executeQuery("SELECT coalesce(md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text),'EMPTY') FROM "+table+" t")){assertTrue(r.next());result.put(table,r.getString(1));}
+        }return result;
+    }
+    @Test void ordersDeliveryRestrictionsInitializeFreshPersonalBusinessOnlyAndRollbackAtomically()throws Exception{
+        // Real native HTTP/filter/Booking/PG transitions; Identity/Organization
+        // setup remains an explicit scoped fixture, not Merchant/M3 UAT.
+        customerFixture(false);String historicalDraft,historicalQuote,historical;UUID historicalKey=UUID.randomUUID();
+        try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var context=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true)){
+            var mvc=httpMvc(context);var owner=profileBrowser(mvc);
+            historicalDraft=responseId(onboardingWrite(mvc,owner,"POST",DRAFT_PATH,UUID.randomUUID(),null,pilotDraftInput("Before restriction activation")),"id");
+            historicalQuote=pilotQuoteId(pilotQuote(mvc,owner,historicalDraft,UUID.randomUUID(),"SIM-A1","SIM-A2"));historical=pilotShipmentId(pilotBook(mvc,owner,historicalDraft,historicalQuote,historicalKey));
+            assertEquals(0,scalar("SELECT count(*) FROM orders.delivery_restriction_revision"));
+        }
+        try(var inbox=new CustomerSmtpTestInbox(0,false,false,250,null);var context=customerHttpContext(PILOT_NOW,smtp(inbox,PILOT_NOW),true,"TEST",false,false,true)){
+            var mvc=httpMvc(context);var owner=profileBrowser(mvc);
+            assertEquals(historical,pilotShipmentId(pilotBook(mvc,owner,historicalDraft,historicalQuote,historicalKey)));
+            assertEquals(0,scalar("SELECT count(*) FROM orders.delivery_restriction_revision WHERE shipment_id='"+historical+"'"));
+            String draft=responseId(onboardingWrite(mvc,owner,"POST",DRAFT_PATH,UUID.randomUUID(),null,pilotDraftInput("Fresh restriction source")),"id");
+            String quote=pilotQuoteId(pilotQuote(mvc,owner,draft,UUID.randomUUID(),"SIM-A1","SIM-A2"));UUID operation=UUID.randomUUID();
+            String fresh=pilotShipmentId(pilotBook(mvc,owner,draft,quote,operation));
+            assertEquals(2,scalar("SELECT count(*) FROM orders.delivery_restriction_revision r JOIN orders.pilot_parcel p ON p.id=r.parcel_id AND p.shipment_id=r.shipment_id WHERE r.shipment_id='"+fresh+"' AND r.revision=1 AND r.source_kind='BOOKING_BASELINE' AND r.booking_operation_key='"+operation+"' AND r.policy_reference='M3-OPS09A-LOCAL-20261204' AND r.policy_version='1' AND r.restriction_disposition='CLEAR' AND r.hold_disposition='CLEAR' AND r.cancellation_disposition='CLEAR' AND r.return_disposition='CLEAR'"));
+            var beforeReplay=restrictionBusinessDigest();assertEquals(fresh,pilotShipmentId(pilotBook(mvc,owner,draft,quote,operation)));assertEquals(beforeReplay,restrictionBusinessDigest());
+            UUID org=UUID.randomUUID();businessShippingOwner(org);businessTestContract(org);
+            String business=businessManagementBooking(mvc,owner,org);
+            assertEquals(2,scalar("SELECT count(*) FROM orders.delivery_restriction_revision WHERE shipment_id='"+business+"' AND revision=1 AND source_kind='BOOKING_BASELINE'"));
+            assertEquals(4,scalar("SELECT count(DISTINCT source_reference) FROM orders.delivery_restriction_revision"));
+            assertEquals(4,scalar("SELECT count(*) FROM orders.delivery_restriction_revision r JOIN finance.pilot_shipping_obligation o ON o.shipment_id=r.shipment_id WHERE o.state='UNPAID'"));
+            String blocked=responseId(onboardingWrite(mvc,owner,"POST",DRAFT_PATH,UUID.randomUUID(),null,pilotDraftInput("Mandatory source rollback")),"id");
+            String blockedQuote=pilotQuoteId(pilotQuote(mvc,owner,blocked,UUID.randomUUID(),"SIM-A1","SIM-A2"));var beforeFailure=restrictionBusinessDigest();
+            db.ownerExecute("ALTER TABLE orders.delivery_restriction_revision ADD CONSTRAINT injected_restriction_failure CHECK(revision<>1) NOT VALID");
+            try{assertEquals(503,pilotBook(mvc,owner,blocked,blockedQuote,UUID.randomUUID()).getStatus());}
+            finally{db.ownerExecute("ALTER TABLE orders.delivery_restriction_revision DROP CONSTRAINT injected_restriction_failure");}
+            assertEquals(beforeFailure,restrictionBusinessDigest());
+            var beforeInvalidWrites=restrictionBusinessDigest();
+            DeliveryRestrictionSourcePostgresProbe.rejectInvalidWrites(db,UUID.fromString(fresh),UUID.fromString(historical));
+            assertEquals(beforeInvalidWrites,restrictionBusinessDigest());
+            DeliveryRestrictionSourcePostgresProbe.verify(context.getBean(javax.sql.DataSource.class),context.getBean(com.elogistic.backend.orders.api.DeliveryRestrictionReads.class),List.of(UUID.fromString(fresh),UUID.fromString(business)),UUID.fromString(historical),context.getEnvironment());
+        }
+    }
+    @Test void ordersDeliveryRestrictionV69FreshUpgradePreservesAclAndHistoricalSources()throws Exception{new DeliveryRestrictionSchemaPostgresCases(POSTGRES).freshAndUpgrade();}
+    @Test void linehaulReceivingV64UpgradePreservesHistoryAndExactlyFourRuntimeExecutes()throws Exception{new LinehaulReceivingSchemaPostgresCases(POSTGRES).upgrade();}
+    @Test void linehaulTransportAndPartialReceivingRetainActualHoldersAndOpenDiscrepancies()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,true);}
+    @Test void linehaulV64PhysicalCohortUpgradePreservesCustodyReceiptsAndSourceIdentity()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,true,true);}
+    @Test void linehaulReceivingDamagedSubsetDifferentKeysRevokeAndFiniteExpiry()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineReceivingDamagedRaceRevokeAndExpiry();}
+    @Test void linehaulNativeTwoSidedHandoverKeepsHistoryAndRetainsShipmentOccurrences()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineOpenBookingAndCustodyRejectNetworkChanges(true);}
+    @Test void linehaulIndependentPhysicalCommitsRetainOrderedShipmentFeedAcrossReaderRestart()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineOpenBookingAndCustodyRejectNetworkChanges(true,true);}
     @Test void stationManifestV59UpgradePreservesAllOldAclAndNarrowExecute()throws Exception{new StationManifestSchemaPostgresCases(POSTGRES).v59UpgradePreservesAllOldAclHistoryAndNarrowRuntimeExecute();}
     @Test void stationSortingV58UpgradePreservesAllOldAclAndNarrowExecute()throws Exception{new StationSortingSchemaPostgresCases(POSTGRES).v58UpgradePreservesAllOldAclHistoryAndNarrowRuntimeExecute();}
     @Test void stationInventoryExplicitFiniteScopePhysicalLifetimeAndRevoke()throws Exception{new StationInventoryScopePostgresCases(POSTGRES).explicitFiniteStationPermissionsPhysicalLifetimeAndRevoke();}
@@ -2141,6 +2193,87 @@ class IdentityGrantApplicationTests {
         }
     }
 
+    // Worker-only Identity producer: isolated enrollment/reference proof fixtures,
+    // not live notification/Shipment recipient or Mobile acceptance.
+    private com.elogistic.backend.identity.api.customer.CustomerRecipientEligibility.References recipientReferences(javax.sql.DataSource source,Set<UUID> references,java.util.concurrent.atomic.AtomicBoolean live){
+        Thread thread=Thread.currentThread();
+        return new com.elogistic.backend.identity.api.customer.CustomerRecipientEligibility.References(){
+            public void requireCurrent(Object resource){
+                if(!live.get()||Thread.currentThread()!=thread||resource==null||resource!=org.springframework.transaction.support.TransactionSynchronizationManager.getResource(source))throw new com.elogistic.backend.identity.api.customer.CustomerRecipientEligibility.Unavailable();
+            }
+            public void requireReferenced(UUID account){if(!references.contains(account))throw new com.elogistic.backend.identity.api.customer.CustomerRecipientEligibility.Unavailable();}
+        };
+    }
+    private UUID enrollRecipient()throws Exception{
+        sessionFixture();enrollmentBinding();enrollmentApp(NOW).enroll(enrollCommand(KEY,ENROLLMENT_EMAIL));enrollmentApp(NOW.plusSeconds(1)).verify(pendingEnrollmentProof());
+        return new org.springframework.jdbc.core.JdbcTemplate(outboxDataSource()).queryForObject("SELECT account_id FROM identity.customer_identifier WHERE exact_email=?",UUID.class,ENROLLMENT_EMAIL);
+    }
+    @Test void customerRecipientWorkerReadsOnlyReferencedCurrentSubjectsWithoutHumanSession()throws Exception{
+        UUID customer=enrollRecipient(),missing=id(991);var source=outboxDataSource();var jdbc=new org.springframework.jdbc.core.JdbcTemplate(source);
+        assertEquals(0,scalar("SELECT count(*) FROM identity.customer_auth_session"));
+        assertTrue(Boolean.TRUE.equals(jdbc.queryForObject("SELECT has_table_privilege(current_user,'identity.user_account','SELECT') AND has_table_privilege(current_user,'identity.user_account','UPDATE') AND has_table_privilege(current_user,'identity.customer_identifier','SELECT')",Boolean.class)));
+        var before=secureSnapshot();var port=new JdbcCustomerRecipientEligibility(source);var live=new java.util.concurrent.atomic.AtomicBoolean(true);
+        var ids=List.of(missing,A,customer);var refs=recipientReferences(source,Set.copyOf(ids),live);
+        com.elogistic.backend.identity.api.customer.CustomerRecipientEligibility.View[] escaped={null};
+        var subjects=sessionCallerTransaction(source).execute(status->port.read(refs,ids,view->{
+            escaped[0]=view;assertTrue(view.eligibleAccount(customer));assertFalse(view.eligibleAccount(A));assertFalse(view.eligibleAccount(missing));
+            assertThrows(com.elogistic.backend.identity.api.customer.CustomerRecipientEligibility.Unavailable.class,()->view.eligibleAccount(B));
+            assertThrows(com.elogistic.backend.identity.api.customer.CustomerRecipientEligibility.Unavailable.class,()->view.requireCurrent(new Object()));
+            try(var pool=Executors.newSingleThreadExecutor()){
+                try{assertTrue(pool.submit(()->assertThrows(com.elogistic.backend.identity.api.customer.CustomerRecipientEligibility.Unavailable.class,view::subjects)!=null).get(5,TimeUnit.SECONDS));}
+                catch(Exception failure){throw new AssertionError(failure);}
+            }
+            return view.subjects();
+        }));
+        assertEquals(ids,subjects.stream().map(com.elogistic.backend.identity.api.customer.CustomerRecipientEligibility.Subject::accountId).toList());assertEquals(0,subjects.getFirst().securityVersion());assertTrue(subjects.getLast().eligible());
+        assertThrows(com.elogistic.backend.identity.api.customer.CustomerRecipientEligibility.Unavailable.class,escaped[0]::subjects);assertEquals(before,secureSnapshot());
+        sessionCallerTransaction(source).executeWithoutResult(status->assertThrows(com.elogistic.backend.identity.api.customer.CustomerRecipientEligibility.Unavailable.class,()->port.read(recipientReferences(source,Set.of(customer),live),List.of(A),v->null)));
+        assertThrows(com.elogistic.backend.identity.api.customer.CustomerRecipientEligibility.Unavailable.class,()->sessionCallerTransaction(source).execute(status->port.read(refs,ids,view->{live.set(false);return null;})));live.set(true);
+        // Final commit must recheck Identity even after the issued view has expired.
+        assertThrows(com.elogistic.backend.identity.api.customer.CustomerRecipientEligibility.Unavailable.class,()->sessionCallerTransaction(source).execute(status->{
+            port.read(refs,ids,v->v.subjects());jdbc.update("UPDATE identity.user_account SET email=? WHERE id=?","changed@example.invalid",customer);return null;
+        }));assertEquals(before,secureSnapshot());
+        assertEquals(0,scalar("SELECT count(*) FROM identity.customer_auth_session"));
+    }
+    @Test void customerRecipientWorkerSerializesCanonicalIdentityChangesAndRechecksVersion()throws Exception{
+        UUID customer=enrollRecipient();var source=outboxDataSource();var jdbc=new org.springframework.jdbc.core.JdbcTemplate(source);
+        var port=new JdbcCustomerRecipientEligibility(source);var refs=recipientReferences(source,Set.of(customer),new java.util.concurrent.atomic.AtomicBoolean(true));
+        assertEquals(ACCOUNT_NOT_ACCESSIBLE,assertThrows(IdentityCommandFailure.class,()->administration(S,A,null).disableIdentityAccount(adminCommand(customer,1,id(994),"Synthetic unavailable Customer admin scope"))).code());
+        recoveryApp(NOW.plusSeconds(1)).request(recoveryRequest(ENROLLMENT_EMAIL,id(993)));var recovery=pendingRecoveryProof(ENROLLMENT_EMAIL);
+        var future=new java.util.concurrent.atomic.AtomicReference<Future<Boolean>>();
+        try(var pool=Executors.newSingleThreadExecutor()){
+            sessionCallerTransaction(source).executeWithoutResult(status->port.read(refs,List.of(customer),view->{
+                assertTrue(view.eligibleAccount(customer));int pid=jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class);
+                var started=new CountDownLatch(1);var writerPid=new AtomicInteger();
+                var writerSource=new org.springframework.jdbc.datasource.DelegatingDataSource(source){
+                    @Override public Connection getConnection()throws SQLException{
+                        var connection=super.getConnection();writerPid.set(connection.unwrap(org.postgresql.PGConnection.class).getBackendPID());started.countDown();return connection;
+                    }
+                };
+                var writer=new com.elogistic.backend.identity.internal.application.CustomerRecoveries(new JdbcCustomerRecoveryStore(writerSource,enrollmentProtection()),enrollmentProtection(),
+                    new com.elogistic.backend.identity.internal.application.port.CustomerEnrollmentAdmission(){
+                        public Binding admit(Operation operation,UUID request,String subject){return new Binding(ENROLLMENT_BINDING);}
+                        public void requireCurrent(Binding binding){assertEquals(ENROLLMENT_BINDING,binding.id());}
+                    },Clock.fixed(NOW.plusSeconds(2),ZoneOffset.UTC));
+                future.set(pool.submit(()->{writer.confirm(recovery);return true;}));
+                try{
+                    assertTrue(started.await(5,TimeUnit.SECONDS));long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);boolean blocked=false;
+                    // Inspect the actual writer PID; pg_stat_activity's cached
+                    // transaction snapshot can predate the new connection.
+                    while(!blocked&&System.nanoTime()<deadline){
+                        if(future.get().isDone())assertTrue(future.get().get());
+                        blocked=Boolean.TRUE.equals(jdbc.queryForObject("SELECT ?=ANY(pg_blocking_pids(?))",Boolean.class,pid,writerPid.get()));if(!blocked)Thread.sleep(10);
+                    }
+                    assertTrue(blocked,"Canonical Customer recovery must wait for worker's held population/account locks");assertFalse(future.get().isDone());
+                }catch(Exception failure){throw new AssertionError(failure);}return null;
+            }));
+            assertTrue(future.get().get(15,TimeUnit.SECONDS));
+        }
+        var after=sessionCallerTransaction(source).execute(status->port.read(refs,List.of(customer),v->v.subjects().getFirst()));assertTrue(after.eligible());assertEquals(2,after.securityVersion());
+        assertEquals(1,scalar("SELECT count(*) FROM identity.user_account WHERE id='"+customer+"' AND status='ACTIVE' AND auth_version=2"));
+        assertEquals(0,scalar("SELECT count(*) FROM identity.customer_auth_session"));
+    }
+
     // Enrollment application/PG evidence only. This fixture deliberately does not stand in for HTTP/TLS or SMTP.
     private static final UUID ENROLLMENT_BINDING=id(902);
     private static final String ENROLLMENT_EMAIL="new-customer@example.invalid",ENROLLMENT_PASSWORD="synthetic-enrollment-password";
@@ -2276,12 +2409,16 @@ class IdentityGrantApplicationTests {
         return customerHttpContext(time,transport,profile,pilotMode,teamEnabled,false);
     }
     private org.springframework.web.context.support.AnnotationConfigWebApplicationContext customerHttpContext(Instant time,com.elogistic.backend.identity.internal.application.port.CustomerDeliveryTransport transport,boolean profile,String pilotMode,boolean teamEnabled,boolean organizationSupportEnabled)throws Exception{
+        return customerHttpContext(time,transport,profile,pilotMode,teamEnabled,organizationSupportEnabled,false);
+    }
+    private org.springframework.web.context.support.AnnotationConfigWebApplicationContext customerHttpContext(Instant time,com.elogistic.backend.identity.internal.application.port.CustomerDeliveryTransport transport,boolean profile,String pilotMode,boolean teamEnabled,boolean organizationSupportEnabled,boolean restrictionSourceEnabled)throws Exception{
         Clock fixtureClock=liveStaffClock?Clock.systemUTC():Clock.fixed(time,ZoneOffset.UTC);
         boolean productionProfile=pilotMode.equals("TEST_WITH_PRODUCTION_PROFILE");String configuredMode=productionProfile?"TEST":pilotMode;
         HttpFixtureConfiguration.source=outboxDataSource();var source=HttpFixtureConfiguration.source;
         var key=new com.nimbusds.jose.jwk.RSAKey.Builder((java.security.interfaces.RSAPublicKey)httpKeys().getPublic()).privateKey((java.security.interfaces.RSAPrivateKey)httpKeys().getPrivate()).keyID("http-test").keyUse(com.nimbusds.jose.jwk.KeyUse.SIGNATURE).algorithm(com.nimbusds.jose.JWSAlgorithm.RS256).build();
         var context=new org.springframework.web.context.support.AnnotationConfigWebApplicationContext();context.setServletContext(new org.springframework.mock.web.MockServletContext());context.getEnvironment().setActiveProfiles(productionProfile?new String[]{"identity","postgres","customer","production"}:new String[]{"identity","postgres","customer"});
         context.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("isolated-customer-http-fixture",Map.of("identity.security.issuer","https://identity.example.invalid","identity.security.audience","elogistics-browser","identity.security.current-kid","http-test","identity.security.jwk-set",new com.nimbusds.jose.jwk.JWKSet(key).toString(false),"identity.security.origin","https://portal.example.invalid","identity.security.limiter-hmac",Base64.getEncoder().encodeToString(limiterKey()),"customer.rollout","SANDBOX","shipping.pilot.environment",configuredMode)));
+        if(restrictionSourceEnabled)context.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("isolated-orders-restriction-policy",Map.of("shipping.pilot.delivery-restrictions-enabled",true,"shipping.pilot.delivery-restrictions-policy-reference","M3-OPS09A-LOCAL-20261204","shipping.pilot.delivery-restrictions-policy-version","1")));
         if(biaHttpEnabled)context.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("isolated-bia-intake",Map.of("shipping.pilot.business-intake-enabled",true)));
         if(profile)context.register(com.elogistic.backend.workflow.internal.PublicShippingConfiguration.class,com.elogistic.backend.workflow.internal.web.PublicShippingHttp.class);
         // Real production composition with deterministic test clock, test keys, same runtime DS and explicit manual worker tick.
@@ -2428,11 +2565,12 @@ class IdentityGrantApplicationTests {
             new com.elogistic.backend.identity.internal.application.port.CustomerEnrollmentAdmission(){public Binding admit(Operation operation,UUID request,String subject){return new Binding(ENROLLMENT_BINDING);}public void requireCurrent(Binding binding){assertEquals(ENROLLMENT_BINDING,binding.id());}},Clock.fixed(time,ZoneOffset.UTC));
     }
     /** Private negative-test fixture extraction, not SMTP delivery evidence. */
-    private com.elogistic.backend.identity.api.customer.CustomerRecoveryCommands.Confirmation pendingRecoveryProof()throws Exception{
+    private com.elogistic.backend.identity.api.customer.CustomerRecoveryCommands.Confirmation pendingRecoveryProof()throws Exception{return pendingRecoveryProof(CUSTOMER_EMAIL);}
+    private com.elogistic.backend.identity.api.customer.CustomerRecoveryCommands.Confirmation pendingRecoveryProof(String expectedEmail)throws Exception{
         var jdbc=new org.springframework.jdbc.core.JdbcTemplate(outboxDataSource());
         return jdbc.queryForObject("SELECT p.*,d.encryption_key_id,d.nonce,d.ciphertext,d.recipient_nonce,d.recipient_ciphertext FROM identity.customer_proof p JOIN identity.customer_delivery d ON d.proof_id=p.id WHERE p.purpose='CUSTOMER_RECOVERY' AND p.revoked_at IS NULL AND p.consumed_at IS NULL",(r,n)->{
             var p=new CustomerProof(r.getObject("id",UUID.class),r.getObject("subject_id",UUID.class),CustomerProof.Purpose.CUSTOMER_RECOVERY,r.getTimestamp("created_at").toInstant(),r.getTimestamp("expires_at").toInstant(),null,r.getLong("bound_auth_version"),null,null,null);
-            var crypto=enrollmentProtection();String destination=crypto.openDestination(p,r.getString("verifier_key_id"),r.getString("encryption_key_id"),r.getBytes("recipient_nonce"),r.getBytes("recipient_ciphertext"),p.createdAt());assertEquals(CUSTOMER_EMAIL,destination);
+            var crypto=enrollmentProtection();String destination=crypto.openDestination(p,r.getString("verifier_key_id"),r.getString("encryption_key_id"),r.getBytes("recipient_nonce"),r.getBytes("recipient_ciphertext"),p.createdAt());assertEquals(expectedEmail,destination);
             try(var opened=crypto.open(p,destination,r.getString("verifier_key_id"),r.getString("encryption_key_id"),r.getBytes("nonce"),r.getBytes("ciphertext"),p.createdAt())){
                 byte[] token=p.emailOtp()?crypto.recoveryGrant(p,r.getString("verifier_key_id"),r.getBytes("verifier"),p.createdAt()):opened.token();try{return new com.elogistic.backend.identity.api.customer.CustomerRecoveryCommands.Confirmation(p.id(),new String(token,java.nio.charset.StandardCharsets.US_ASCII),"synthetic-recovered-password",UUID.randomUUID(),REQUEST);}finally{Arrays.fill(token,(byte)0);}
             }

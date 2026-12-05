@@ -6,12 +6,13 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 
-/** Current Station custody, without accepting-actor filtering or business mutations. */
+/** Current authorized Station/receiving-Hub custody, without accepting-actor filtering or business mutations. */
 public interface StationInventory {
     interface Access {
         UUID accountId();
         void requireCurrent(Object physicalTransactionResource);
     }
+    /** Site/code are current holder; acceptance/scan/time/provenance remain initial intake history. */
     record Held(UUID parcelId, UUID shipmentId, UUID siteId, String stationCode,
                 UUID acceptanceId, UUID scanId, Instant occurredAt, String provenance) {}
     record Page(List<Held> items, long total, UUID nextAfter) {

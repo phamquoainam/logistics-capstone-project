@@ -13,6 +13,8 @@ import org.springframework.stereotype.Component;
 @Component @Profile("customer")
 public final class StationInventoryQueries {
     public record Holder(UUID siteId,String stationCode) {}
+    /** Legacy wire name lastCustody: these are immutable INITIAL intake anchors,
+     * never destination receiving time or a claim about the most recent movement. */
     public record Custody(UUID acceptanceId,UUID scanId,Instant occurredAt,String provenance) {}
     public record Item(UUID parcelId,UUID shipmentId,String barcode,Holder holder,Custody lastCustody) {}
     public record Page(UUID siteId,List<Item> items,long total,UUID nextAfter) {
@@ -38,12 +40,14 @@ public final class StationInventoryQueries {
     }
     private List<Item> items(StationInventory.View view,List<StationInventory.Held> held){
         var refs=held.stream().map(h->new StationParcelReads.Binding(h.parcelId(),h.shipmentId())).toList();
-        var source=parcels.get(projection(view),refs);if(source.size()!=held.size())throw unavailable();
+        // Current physical holdings are proved by Dispatch's issued view. Orders
+        // contributes immutable labels only; initial S1 state is not current custody.
+        var source=parcels.labels(projection(view),refs);if(source==null||source.size()!=held.size())throw unavailable();
         var result=new ArrayList<Item>();
         for(int i=0;i<held.size();i++){
             var h=held.get(i);var p=source.get(i);
-            if(!h.parcelId().equals(p.parcelId())||!h.shipmentId().equals(p.shipmentId())
-                ||!"AT_STATION".equals(p.parcelState())||!"AT_STATION".equals(p.handlingState())||p.handlingVersion()!=1)throw unavailable();
+            if(p==null||!h.parcelId().equals(p.parcelId())||!h.shipmentId().equals(p.shipmentId())
+                ||!("AP-P-"+h.parcelId().toString().replace("-","")).equals(p.barcode()))throw unavailable();
             result.add(new Item(p.parcelId(),p.shipmentId(),p.barcode(),new Holder(h.siteId(),h.stationCode()),new Custody(h.acceptanceId(),h.scanId(),h.occurredAt(),h.provenance())));
         }
         return List.copyOf(result);

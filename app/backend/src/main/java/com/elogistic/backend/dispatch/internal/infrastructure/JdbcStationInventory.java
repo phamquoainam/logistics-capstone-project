@@ -13,7 +13,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import static com.elogistic.backend.dispatch.api.StationInventory.Code.*;
 
-/** Dispatch-owned initial current custody. M3 must extend this owner when release exists. */
+/** Dispatch-owned current projection; original intake anchors remain immutable. */
 public final class JdbcStationInventory implements StationInventory {
     private final DataSource source;
     private final JdbcTemplate jdbc;
@@ -56,8 +56,9 @@ public final class JdbcStationInventory implements StationInventory {
                 SELECT s.code,v.version,a.id,a.version AS assignment_version,a.permission
                 FROM dispatch.carrier_site s JOIN dispatch.carrier_site_version v ON v.site_id=s.id
                 JOIN dispatch.operational_site_assignment a ON a.site_id=s.id
-                WHERE s.id=? AND s.type='STATION' AND v.environment=? AND v.state='ACTIVE'
-                  AND 'STATION_INTAKE'=ANY(v.capabilities)
+                WHERE s.id=? AND v.environment=? AND v.state='ACTIVE'
+                  AND ((s.type='STATION' AND 'STATION_INTAKE'=ANY(v.capabilities))
+                    OR (s.type IN('STATION','HUB') AND 'LINEHAUL_RECEIVING'=ANY(v.capabilities)))
                   AND v.effective_from<=? AND (v.effective_to IS NULL OR v.effective_to>?)
                   AND v.version=(SELECT max(x.version) FROM dispatch.carrier_site_version x WHERE x.site_id=s.id AND x.effective_from<=?)
                   AND a.account_id=? AND a.permission IN('SITE_READ','STATION_INVENTORY_READ')
@@ -83,13 +84,14 @@ public final class JdbcStationInventory implements StationInventory {
             FROM dispatch.pilot_custody c
             LEFT JOIN dispatch.pilot_intake_acceptance a ON a.id=c.acceptance_id
             LEFT JOIN dispatch.pilot_intake_scan s ON s.id=c.scan_id
-            WHERE c.station_code=? AND a.site_id=?
+            JOIN dispatch.carrier_site held_site ON held_site.code=c.current_site_code
+            WHERE c.current_holder_kind='SITE' AND c.current_site_code=? AND held_site.id=? AND a.site_id IS NOT NULL
             """;
         private Held held(ResultSet r,int n)throws SQLException {
             UUID parcel=r.getObject("parcel_id",UUID.class),shipment=r.getObject("shipment_id",UUID.class);
             if(!shipment.equals(r.getObject("accepted_shipment",UUID.class))||!shipment.equals(r.getObject("scanned_shipment",UUID.class))
-                ||!parcel.equals(r.getObject("scanned_parcel",UUID.class))||!site.equals(r.getObject("scanned_site",UUID.class))
-                ||!station.equals(r.getString("accepted_station"))||!station.equals(r.getString("scanned_station"))
+                ||!parcel.equals(r.getObject("scanned_parcel",UUID.class))||!r.getObject("accepted_site",UUID.class).equals(r.getObject("scanned_site",UUID.class))
+                ||!r.getString("station_code").equals(r.getString("accepted_station"))||!r.getString("station_code").equals(r.getString("scanned_station"))
                 ||!r.getObject("actor_id",UUID.class).equals(r.getObject("accepted_actor",UUID.class))
                 ||!r.getObject("actor_id",UUID.class).equals(r.getObject("scanned_actor",UUID.class))
                 ||!r.getTimestamp("occurred_at").equals(r.getTimestamp("accepted_at"))
@@ -98,7 +100,7 @@ public final class JdbcStationInventory implements StationInventory {
             return new Held(parcel,shipment,site,station,r.getObject("acceptance_id",UUID.class),r.getObject("scan_id",UUID.class),r.getTimestamp("occurred_at").toInstant(),r.getString("provenance"));
         }
         private static final String COLUMNS="""
-            SELECT c.*,a.shipment_id AS accepted_shipment,a.station_code AS accepted_station,
+            SELECT c.*,a.shipment_id AS accepted_shipment,a.station_code AS accepted_station,a.site_id AS accepted_site,
               a.actor_id AS accepted_actor,a.occurred_at AS accepted_at,a.environment,a.provenance,
               s.shipment_id AS scanned_shipment,s.parcel_id AS scanned_parcel,s.site_id AS scanned_site,
               s.station_code AS scanned_station,s.actor_id AS scanned_actor,s.scanned_at

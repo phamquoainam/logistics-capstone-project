@@ -49,6 +49,19 @@ class StationNetworkRoutesTests {
         assertEquals(1,route.linkVersion());assertEquals(1,route.originSiteVersion());assertEquals(1,route.destinationSiteVersion());
         assertEquals("CURRENT-DATASET",route.datasetVersion());assertNull(route.effectiveTo());
         assertEquals(before,jdbc.queryForList("SELECT * FROM dispatch.carrier_site_link"));
+        // The new physical Hub area is not the immutable customer origin area.
+        jdbc.update("UPDATE dispatch.carrier_site SET type='HUB',code='HUB-A' WHERE id=?",origin);
+        jdbc.update("UPDATE dispatch.carrier_site_version SET area_code='AREA-B',capabilities=ARRAY['SITE_READ','LINEHAUL_RECEIVING'] WHERE site_id=?",origin);
+        tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+        var booked=new StationNetworkRoutes.BookedLeg(parcel,shipment,origin,"CURRENT-DATASET","ROAD_STANDARD","AREA-A","AREA-B","STATION-A");
+        var physical=inTx(()->routes.next(access(),booked));assertEquals("AREA-B",physical.originAreaCode());assertEquals("AREA-B",physical.destinationAreaCode());
+        assertEquals(origin,physical.originSiteId());assertEquals(link,physical.linkId());
+        assertEquals(ROUTE_UNAVAILABLE,assertThrows(StationNetworkRoutes.Failure.class,()->inTx(()->routes.next(access(),
+            new StationNetworkRoutes.BookedLeg(parcel,shipment,origin,"OTHER-DATASET","ROAD_STANDARD","AREA-A","AREA-B","STATION-A")))).code());
+        assertEquals(ROUTE_UNAVAILABLE,assertThrows(StationNetworkRoutes.Failure.class,()->inTx(()->routes.next(access(),
+            new StationNetworkRoutes.BookedLeg(parcel,shipment,origin,"CURRENT-DATASET","ROAD_STANDARD","AREA-B","AREA-B","STATION-A")))).code());
+        jdbc.update("INSERT INTO dispatch.carrier_site_link SELECT ?,version,from_site_id,to_site_id,dataset_version,service_code,area_code,drop_off_code,effective_from,effective_to FROM dispatch.carrier_site_link",UUID.randomUUID());
+        assertEquals(ROUTE_UNAVAILABLE,assertThrows(StationNetworkRoutes.Failure.class,()->inTx(()->routes.next(access(),booked))).code());
     }
     @Test void newerFutureVersionDoesNotShadowCurrentButEffectiveOrExpiredSuccessorDoes(){
         jdbc.update("INSERT INTO dispatch.carrier_site_link SELECT link_id,2,from_site_id,to_site_id,dataset_version,service_code,area_code,drop_off_code,?,NULL FROM dispatch.carrier_site_link",Timestamp.from(now.plusSeconds(1)));

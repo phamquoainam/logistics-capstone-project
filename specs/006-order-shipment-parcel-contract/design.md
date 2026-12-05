@@ -40,3 +40,117 @@ Các obligation ở spec phải có contract tests/DB assertions tương ứng; 
 ## DES-AB-SHIPPING-FACTS
 
 Trace REQ-AB-SHIPPING-FACTS. Single-shipment form/detail facts; BE/application: Order != Shipment != Parcel; sender/recipient/address/schedule/goods category/name/quantity/parcel count/actual weight/dimensions/declared value/instructions/handling/restricted goods validation; multiple parcels only supported policy. Data DML giữ domain owner theo từng BC và cross-module contract, không duplicate master/projection authority. Contract result/errors/paging/version/key/permission reviewed before implement; wire/DB names not invented. Tests assert Invalid quantity/unit/measurement/unsupported handling/service fail safely; forbidden goods blocked; versioned snapshots survive profile/catalog edits; no direct status patch; current guard và failure/replay/recovery, no mock-only success.
+
+
+## Destination Delivery Eligibility Policy V1
+
+**ACCEPTED bounded business policy — Owner Nam, authenticated04/12/2026 reply.**
+Reference `M3-OPS09A-LOCAL-20261204`, version `1`. This supplements the existing
+canonical Orders contract; it does not accept the full Spec006 or activate M5.
+Scope: Personal/Business Drop-off non-COD, approved LOCAL/TEST targets and genuine
+records only. Core implementation remains environment-independent; deployment,
+policy applicability and provisioning remain explicitly isolated/default-off.
+
+### Ownership and decision
+
+Orders owns current restriction, hold, cancellation and Return disposition.
+Dispatch owns genuine final-destination Receiving, current physical holder,
+canonical route/required legs and applicable Parcel discrepancies. The owning
+Dispatcher/Courier workflows supply current assignment/terminal Delivery facts.
+The read decision transfers no custody, assignment, release, money or Delivery.
+
+ELIGIBLE requires every applicable source to verify: valid exact Shipment/Parcel,
+immutable booked facts/non-COD service, actual Receiving at the correct Final
+Station, current custody and completed required path, no active delivery-blocking
+restriction/hold/effective or policy-blocking pending cancellation/Return,
+no affected blocking discrepancy/incompatible terminal Delivery/conflicting
+assignment, and current compatible policy/source versions. A genuine blocker
+means INELIGIBLE; missing/incomplete/stale/incompatible source or policy means
+UNKNOWN/POLICY_UNAVAILABLE, never an assignable pool row. Existing canonical
+response/error enums are reused where present; these are read decisions, not a
+new Shipment lifecycle.
+
+Absence of a record, NULL, empty result, unsupported operation, historical
+Tracking state, Seal, ARRIVE or a receipt's mere existence cannot prove CLEAR.
+A complete authoritative source and applicable policy must establish absence.
+N/A for dormant M5 features additionally requires an explicit versioned policy
+and enforceable environment/service restrictions. This approval does not make
+all Orders CLEAR because M5 is absent. Propagation is exact Parcel scope; no
+whole-Shipment clear/hold is inferred from one Parcel. If propagation semantics
+are unknown, the affected scope fails closed.
+
+### Exact owning contract
+
+[DeliveryRestrictionReads](../../app/backend/src/main/java/com/elogistic/backend/orders/api/DeliveryRestrictionReads.java)
+and [cross-domain contract](../../contracts/orders-delivery-eligibility/README.md)
+define `ORDERS_DELIVERY_RESTRICTIONS_1`. Complete Available contains exact binding,
+source reference/positive revision, policy and four compatible dispositions;
+incomplete/unavailable is a separate closed variant. No PII, raw Orders payload,
+pricing/Finance facts or operational authority is returned. The live callback
+uses the same issued current-held Operations proof, actual writable
+READ_COMMITTED connection/thread and commit-time source/policy consistency.
+Assignment/release must recheck; a copied snapshot never grants write authority.
+
+Existing immutable V20/V26 confirmed bookings and legacy Draft CANCEL or Merchant
+preparation/internal-action states cannot supply current restriction completeness.
+Discovery at contract-only2e8141f found no implemented authoritative source.
+The subsequently approved V69 supplement below now supplies the owning provider
+and initial fresh Booking writer; historical missing facts remain unavailable.
+
+### Hoang read authority — accepted, separate from OPS08
+
+Owner approved exact-site finite `DELIVERY_ELIGIBILITY_READ` and exactly one new
+runtime EXECUTE `dispatch.destination_delivery_read(UUID,UUID,BIGINT,TEXT,UUID,TEXT,JSONB)`.
+Only the confirmed proposal's LOCAL/TEST targets/current target-specific limits
+apply; no multiplication of actors/grants/leases. Closed LIST/DETAIL, current
+native admission/scope, strict parameters, read-only semantics, existing NOLOGIN
+owner/trusted search_path/qualified objects/REVOKE PUBLIC/effective ACL remain.
+No new Dispatch table, role/login/membership/direct private-table DML/SELECT,
+issuer/SYSTEM, assignment/write/release/custody/Finance/Delivery/POD/Production
+is authorized. The current candidate targets are5743 and19443, subject to exact
+proposal/readiness verification. This policy grants no new Orders storage ACL.
+
+<a id="smallest-orders-persistence-delta--proposed-not-authorizedapplied"></a>
+### Smallest Orders persistence delta — ACCEPTED bounded supplement
+
+Owner Nam approved this exact supplement after reviewing commit2e8141f on04/12/2026. No named-target activation has occurred.
+
+A genuine source needs explicit persisted completeness. Exactly one metadata-only
+append-only table `orders.delivery_restriction_revision` with exact Parcel/Shipment
+binding, positive revision, stable source reference, source kind/original Booking
+operation key, policy reference/version, four dispositions and creation time.
+No duplicate Shipment snapshot, PII, pricing, financial or operational payload.
+Use exact FK/association, unique revision/source, NOT NULL/CHECK/immutable guards
+and a bounded latest-per-Parcel index. Do not modify historical migrations.
+
+Approved runtime delta is SELECT and INSERT on this new table only; no UPDATE,
+DELETE/TRUNCATE/DDL/ownership/GRANT OPTION, old-table privileges, new SDEF, principal
+or membership. Existing PostgreSQL transaction advisory read/write locks may be
+reused only if their effective EXECUTE is already allowed: owning readers hold
+an exact-Parcel shared transaction lock and every insert trigger takes the
+matching exclusive lock, serializing current-source verification through commit.
+No caller-selected lock key or unguarded alternate insertion path is exposed.
+Verify existing global lock ordering/namespace, timeout/contention and actual
+privileges before implementing; if unavailable, report the exact extra delta.
+This supplements FK/version constraints; it never substitutes for authorization.
+
+Initial revision is created only inside genuine fresh Personal/Business Booking
+with its original receipt/immutable exact Parcel set and active applicable
+policy; mandatory failure rolls back the whole Booking. Enforce same-transaction
+fresh-source binding, idempotency and no later reader-side initialization.
+Historical cohorts without an authoritative initial revision remain UNKNOWN;
+no SQL/backfill/reader fabricates CLEAR. Fresh M4-06 cohorts can exercise the new
+source after integration. No current M5 hold/cancel/Return write workflow is
+activated; future owning writers must append authentic revisions under the same
+protocol and their separately accepted authority, without rewriting this reader.
+
+The bounded Owner amendment explicitly permits this new schema/INSERT authority;
+no repeated approval is required. Actualdevelop9fc and all11openPR full file pages
+were checked; existing111 coordination reserves NamV69 after frozenV68. Existing
+runtime advisory shared/exclusive/hash/transaction-ID EXECUTEs were verified by
+forced-readonly catalog inspection; no extra function privilege is granted.
+Required evidence: fresh/upgrade, exact ACL/association/NULL/immutable checks,
+genuine fresh Personal+Business baseline/replay/rollback, missing historical
+source denial, blocked/unknown policy semantics, concurrent source invalidation,
+scoped API/browser/PG/required CI/legal merge/postmerge. Blocking M5 fixtures
+prove source/consumer behavior only, never completed M5 business workflows.

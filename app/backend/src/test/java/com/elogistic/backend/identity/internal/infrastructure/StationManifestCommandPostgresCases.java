@@ -170,7 +170,16 @@ final class StationManifestCommandPostgresCases {
             var result=flow.command(c,site,key,operation,command);staged.set(true);assertTrue(result.manifest().updatedAt().isBefore(ends));
             var route=result.manifest().route();var resolution=new JdbcStationInventory(source,Clock.systemUTC(),true,"TEST").read(new StationInventory.Access(){
                 public UUID accountId(){admission.requireCurrent(c);return c.actor().accountId();}public void requireCurrent(Object resource){admission.requireCurrent(c,resource);}
-            },site,view->new JdbcOperationsCoverageReads(source,true,"TEST").resolve(view::requireCurrent,route.originAreaCode(),route.destinationAreaCode(),route.serviceCode()));
+            },site,view->{
+                var provider=new JdbcOperationsCoverageReads(source,true,"TEST");
+                var whole=provider.resolve(view::requireCurrent,route.originAreaCode(),route.destinationAreaCode(),route.serviceCode());
+                var booked=new com.elogistic.backend.merchant.api.OperationsCoverageReads.BookedService(
+                    route.datasetVersion(),route.serviceCode(),route.originAreaCode(),route.destinationAreaCode());
+                var service=provider.resolveBookedService(view::requireCurrent,booked);
+                assertEquals(booked,service.booked());
+                assertEquals(whole.validity(),service.validity());
+                return whole;
+            });
             assertEquals(ends,resolution.validity().effectiveTo());
             org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization(){
                 @Override public int getOrder(){return Integer.MIN_VALUE;}

@@ -65,7 +65,7 @@ public final class ShipmentNoticePersistencePostgresCases {
             String old=snapshot(f),before=facts(f);
             String roles=f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.oid)::text,'[]') FROM pg_roles r",String.class);
             String memberships=f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.roleid,r.member)::text,'[]') FROM pg_auth_members r",String.class);
-            assertEquals(1,f.db.flyway("latest",f.REALM).migrate().migrationsExecuted);
+            assertEquals(7,f.db.flyway("latest",f.REALM).migrate().migrationsExecuted);
             assertEquals(before,facts(f));
             // Every pre-existing object keeps its exact owner/ACL/security config.
             assertTrue(f.jdbc.queryForObject("SELECT (?::jsonb->'tables') <@ (?::jsonb->'tables') AND (?::jsonb->'functions') <@ (?::jsonb->'functions')",Boolean.class,old,snapshot(f),old,snapshot(f)));
@@ -120,6 +120,7 @@ public final class ShipmentNoticePersistencePostgresCases {
             scopedCommands(f,shipment,owner,wrong);
             noticeOwnerBindings(f,shipment,owner,business);
             initialOwnerReadScope(f,(UUID)business.get("organization_id"),(UUID)business.get("creator_account_id"));
+            retainedConsumerSqlBindings(f,shipment,owner,business);
             assertEquals(before,facts(f));
             assertEquals(0,f.db.flyway("latest",f.REALM).migrate().migrationsExecuted);
             assertTrue(f.db.flyway("latest",f.REALM).validateWithResult().validationSuccessful);
@@ -177,6 +178,46 @@ public final class ShipmentNoticePersistencePostgresCases {
             }));
         }
         tx.executeWithoutResult(status->assertThrows(com.elogistic.backend.merchant.api.customer.BusinessWorkspaces.Failure.class,escaped.get()::requireInitialOwner));
+    }
+
+    /** Real owning SQL/Identity locks/storage, explicit source metadata fixture.
+     * This does NOT prove genuine Dispatch/Mobile events or runtime acceptance. */
+    private static void retainedConsumerSqlBindings(AdminDashboardPostgresCases f,UUID personal,UUID owner,Map<String,Object> business){
+        var events=new HashMap<UUID,com.elogistic.backend.dispatch.api.LinehaulOccurrences.Occurrence>();
+        for(UUID shipment:List.of(personal,(UUID)business.get("id"))){
+            var parcels=f.jdbc.query("SELECT id FROM orders.pilot_parcel WHERE shipment_id=? ORDER BY id",(r,n)->r.getObject(1,UUID.class),shipment);
+            UUID event=UUID.randomUUID();events.put(event,new com.elogistic.backend.dispatch.api.LinehaulOccurrences.Occurrence(event,events.size()+1,shipment,parcels,com.elogistic.backend.dispatch.api.LinehaulOccurrences.Type.HANDOVER_CONFIRMED,Instant.now(),"FIXTURE-ORIGIN",UUID.randomUUID(),UUID.randomUUID()));
+        }
+        var retained=new com.elogistic.backend.dispatch.api.LinehaulOccurrences(){
+            public Optional<Occurrence> find(UUID id){return Optional.ofNullable(events.get(id));}
+            public Page read(long after,int limit){throw new AssertionError("NO_GLOBAL_LOOKUP_FOR_EVENT_PROCESSING");}
+            public Page forShipment(UUID shipment,long after,int limit){throw new AssertionError("EVENT_FIXTURE_ONLY");}
+        };
+        var bindings=new com.elogistic.backend.orders.internal.infrastructure.JdbcShipmentNoticeBindings(f.source,true);
+        var recipients=new com.elogistic.backend.merchant.internal.infrastructure.JdbcShipmentNoticeRecipients(f.source,new com.elogistic.backend.merchant.internal.infrastructure.JdbcBusinessWorkspaces(f.source,true,"TEST"),true,"TEST");
+        var identity=new com.elogistic.backend.identity.internal.infrastructure.JdbcCustomerRecipientEligibility(f.source);
+        var storage=new JdbcShipmentNotices(f.source,Clock.systemUTC());
+        var composition=new com.elogistic.backend.workflow.internal.RetainedShipmentNotices(f.source,retained,bindings,recipients,identity,storage);
+        var tx=new TransactionTemplate(new DataSourceTransactionManager(f.source));tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+        for(var event:List.copyOf(events.values())){
+            assertEquals(Outcome.PUBLISHED,tx.execute(s->composition.process(event.id())));
+            assertEquals(Outcome.NO_WORK,tx.execute(s->composition.process(event.id())));
+            assertEquals(1,f.jdbc.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE source_event_id=? AND state='PUBLISHED' AND attempts=1",Integer.class,event.id()));
+            var notice=new Source(event.id(),SourceKind.TRANSFER,event.shipmentId(),event.shipmentId().equals(personal)?OwnerKind.PERSONAL:OwnerKind.BUSINESS,event.shipmentId().equals(personal)?owner:null,event.shipmentId().equals(personal)?null:(UUID)business.get("organization_id"),event.shipmentId().equals(personal)?null:(UUID)business.get("facility_id"),event.shipmentId().equals(personal)?owner:(UUID)business.get("creator_account_id"),Type.HANDOVER);
+            tx.executeWithoutResult(s->composition.requireSourceCurrent(notice));
+        }
+        var original=events.values().iterator().next();UUID rollbackEvent=UUID.randomUUID();
+        var rollback=new com.elogistic.backend.dispatch.api.LinehaulOccurrences.Occurrence(rollbackEvent,3,original.shipmentId(),original.parcelIds(),original.type(),original.occurredAt(),original.siteCode(),original.tripId(),UUID.randomUUID());events.put(rollbackEvent,rollback);
+        ShipmentNotices failAfterEnqueue=new ShipmentNotices(){
+            public UUID enqueue(SourceAdmission access,Source event){UUID result=storage.enqueue(access,event);events.remove(event.eventId());return result;}
+            public Outcome publish(SourceAdmission access,Source event){return storage.publish(access,event);}
+            public Page list(InboxAccess access,int page){throw new AssertionError();}public long unread(InboxAccess access){throw new AssertionError();}public Notice markRead(InboxAccess access,UUID notice){throw new AssertionError();}
+        };
+        var failing=new com.elogistic.backend.workflow.internal.RetainedShipmentNotices(f.source,retained,bindings,recipients,identity,failAfterEnqueue);
+        assertThrows(ShipmentNotices.Failure.class,()->tx.execute(s->failing.process(rollbackEvent)));
+        assertEquals(0,f.jdbc.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE source_event_id=?",Integer.class,rollbackEvent));
+        events.put(rollbackEvent,rollback);assertEquals(Outcome.PUBLISHED,tx.execute(s->composition.process(rollbackEvent)));
+        assertEquals(1,f.jdbc.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE source_event_id=?",Integer.class,rollbackEvent));
     }
 
     private static void scopedCommands(AdminDashboardPostgresCases f,UUID shipment,UUID owner,UUID foreign){

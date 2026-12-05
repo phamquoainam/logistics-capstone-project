@@ -283,11 +283,10 @@ class ReportGuardTests(unittest.TestCase):
         self.assertEqual([20, 38, 17, 34], [len(v) for v in reports.S2_REQUIRED.values()])
         for name, methods in reports.S2_REQUIRED.items():
             self.assertEqual(len(methods), len(set(methods)), name)
-        # Retain all original cases/validity additions, plus ten Public Tracking
-        # H2/HTTP methods, six Shipment notice HTTP boundaries and two labels methods, approved Linehaul cases and two named PG
-        # migration/domain wrappers. No original cases or skips removed.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 977, 17),
-                                      ('postgres', 1628, 5), ('foundation', 5, 0)]:
+        # Preserve all Nam Public/Notice/labels and Hoang planning cases;
+        # add fourteen handover/source/configuration cases and three recorded-label cases.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1074, 17),
+                                      ('postgres', 1736, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -1254,7 +1253,7 @@ class IdentityGrantApplicationInventoryTests(unittest.TestCase):
         methods = re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)
         self.assertEqual(16, len(reports.BASELINE_PG_REQUIRED))
         self.assertEqual(16, len(set(reports.BASELINE_PG_REQUIRED)))
-        self.assertEqual(33, len(methods) - sum(m.startswith('adminDashboard') for m in reports.REQUIRED[reports.IDENTITY_GRANTS]) - len(reports.IDENTITY_AUTHORITY_PG_REQUIRED) - len(reports.IDENTITY_REALM_PG_REQUIRED) - len(reports.IDENTITY_PROVISION_PG_REQUIRED) - len(reports.IDENTITY_INVITATION_PG_REQUIRED) - len(reports.IDENTITY_ACTIVATION_PG_REQUIRED) - len(reports.IDENTITY_SESSION_PG_REQUIRED) - len(reports.IDENTITY_CURRENT_SESSION_PG_REQUIRED) - len(reports.IDENTITY_ADMIN_PG_REQUIRED) - len(reports.IDENTITY_HTTP_PG_REQUIRED) - len(reports.IDENTITY_AUTH_PG_REQUIRED) - len(reports.CUSTOMER_ADMISSION_PG_REQUIRED) - len(reports.ADMIN_P0_PG_REQUIRED) - len(reports.IAM_ONBOARDING_PG_REQUIRED) - len(reports.STAFF_DIRECTORY_PG_REQUIRED) - len(reports.SECURITY_EVENTS_PG_REQUIRED) - len(reports.IAM_OPERATIONS_PG_REQUIRED) - len(reports.CONFIGURATION_READ_PG_REQUIRED) - len(reports.ADMIN_NOTIFICATIONS_PG_REQUIRED) - len(reports.BASELINE_PG_REQUIRED) - len(reports.PRICING_SNAPSHOT_PG_REQUIRED) - len(reports.PUBLICATION_COVERAGE_PG_REQUIRED) - len(reports.PUBLIC_ESTIMATE_PG_REQUIRED) - len(reports.PRICING_PUBLICATION_PG_REQUIRED) - len(reports.TARIFF_PUBLISHER_PG_REQUIRED) - len(reports.COURIER_NATIVE_PG_REQUIRED) - len(reports.WORKFORCE_PG_REQUIRED) - len(reports.NETWORK_PG_REQUIRED) - len(reports.FINANCE_CHARGES_PG_REQUIRED) - len(reports.STATION_INVENTORY_PG_REQUIRED) - len(reports.STATION_SORTING_PG_REQUIRED) - len(reports.STATION_MANIFEST_PG_REQUIRED) - len(reports.LINEHAUL_PLANNING_PG_REQUIRED))
+        self.assertEqual(33, len(methods) - sum(m.startswith('adminDashboard') for m in reports.REQUIRED[reports.IDENTITY_GRANTS]) - len(reports.IDENTITY_AUTHORITY_PG_REQUIRED) - len(reports.IDENTITY_REALM_PG_REQUIRED) - len(reports.IDENTITY_PROVISION_PG_REQUIRED) - len(reports.IDENTITY_INVITATION_PG_REQUIRED) - len(reports.IDENTITY_ACTIVATION_PG_REQUIRED) - len(reports.IDENTITY_SESSION_PG_REQUIRED) - len(reports.IDENTITY_CURRENT_SESSION_PG_REQUIRED) - len(reports.IDENTITY_ADMIN_PG_REQUIRED) - len(reports.IDENTITY_HTTP_PG_REQUIRED) - len(reports.IDENTITY_AUTH_PG_REQUIRED) - len(reports.CUSTOMER_ADMISSION_PG_REQUIRED) - len(reports.ADMIN_P0_PG_REQUIRED) - len(reports.IAM_ONBOARDING_PG_REQUIRED) - len(reports.STAFF_DIRECTORY_PG_REQUIRED) - len(reports.SECURITY_EVENTS_PG_REQUIRED) - len(reports.IAM_OPERATIONS_PG_REQUIRED) - len(reports.CONFIGURATION_READ_PG_REQUIRED) - len(reports.ADMIN_NOTIFICATIONS_PG_REQUIRED) - len(reports.BASELINE_PG_REQUIRED) - len(reports.PRICING_SNAPSHOT_PG_REQUIRED) - len(reports.PUBLICATION_COVERAGE_PG_REQUIRED) - len(reports.PUBLIC_ESTIMATE_PG_REQUIRED) - len(reports.PRICING_PUBLICATION_PG_REQUIRED) - len(reports.TARIFF_PUBLISHER_PG_REQUIRED) - len(reports.COURIER_NATIVE_PG_REQUIRED) - len(reports.WORKFORCE_PG_REQUIRED) - len(reports.NETWORK_PG_REQUIRED) - len(reports.FINANCE_CHARGES_PG_REQUIRED) - len(reports.STATION_INVENTORY_PG_REQUIRED) - len(reports.STATION_SORTING_PG_REQUIRED) - len(reports.STATION_MANIFEST_PG_REQUIRED) - len(reports.LINEHAUL_PLANNING_PG_REQUIRED) - len(reports.LINEHAUL_HANDOVER_PG_REQUIRED) - len(reports.LINEHAUL_RECEIVING_PG_REQUIRED) - len(reports.ORDERS_RESTRICTION_PG_REQUIRED))
         self.assertEqual(6, len(reports.COURIER_NATIVE_PG_REQUIRED))
         self.assertEqual(6, len(set(reports.COURIER_NATIVE_PG_REQUIRED)))
         self.assertEqual(6, len(reports.WORKFORCE_PG_REQUIRED))
@@ -1609,7 +1608,7 @@ class IdentityActivationInventoryTests(unittest.TestCase):
         self.assertEqual(list(ACTIVATION_UNIT_METHODS), reports.REQUIRED[reports.IDENTITY_ACTIVATION_UNIT])
         self.assertEqual(list(ACTIVATION_PG_METHODS), reports.IDENTITY_ACTIVATION_PG_REQUIRED)
         self.assertEqual(12, len(ACTIVATION_UNIT_METHODS)); self.assertEqual(20, len(ACTIVATION_PG_METHODS))
-        self.assertEqual(534, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(545, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
         self.assertEqual(3, len(reports.TASK_C_SUITES))
         self.assertNotIn(reports.IDENTITY_GRANTS, reports.expected_suites('h2'))
         for mode in ('h2', 'postgres'): self.assertIn(reports.IDENTITY_ACTIVATION_UNIT, reports.expected_suites(mode))
@@ -1659,7 +1658,7 @@ class IdentitySessionInventoryTests(unittest.TestCase):
         self.assertEqual(re.findall(r'@Test\s+void\s+(session\w+)\s*\(', pg), reports.IDENTITY_SESSION_PG_REQUIRED)
         self.assertEqual(24, len(reports.IDENTITY_SESSION_UNIT_REQUIRED))
         self.assertEqual(23, len(reports.IDENTITY_SESSION_PG_REQUIRED))
-        self.assertEqual(534, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(545, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
         self.assertEqual(3, len(reports.TASK_C_SUITES))
         for mode in ('h2', 'postgres'): self.assertIn(reports.IDENTITY_SESSION_UNIT, reports.expected_suites(mode))
         self.assertNotIn(reports.IDENTITY_SESSION_UNIT, reports.expected_suites('architecture'))
@@ -1714,7 +1713,7 @@ class IdentityCurrentSessionInventoryTests(unittest.TestCase):
         self.assertEqual(re.findall(r'@Test\s+void\s+(currentSession\w+)\s*\(', pg), reports.IDENTITY_CURRENT_SESSION_PG_REQUIRED)
         self.assertEqual(21, len(reports.IDENTITY_CURRENT_SESSION_UNIT_REQUIRED))
         self.assertEqual(14, len(reports.IDENTITY_CURRENT_SESSION_PG_REQUIRED))
-        self.assertEqual(534, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(545, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
         self.assertEqual(3, len(reports.TASK_C_SUITES))
         self.assertNotIn('@Disabled', unit)
         for mode in ('h2', 'postgres'): self.assertIn(reports.IDENTITY_CURRENT_SESSION_UNIT, reports.expected_suites(mode))
@@ -1766,7 +1765,7 @@ class IdentityAdministrationInventoryTests(unittest.TestCase):
                          + reports.IDENTITY_ADMIN_PG_REQUIRED)
         self.assertEqual(36, len(reports.IDENTITY_ADMIN_UNIT_REQUIRED))
         self.assertEqual(34, len(reports.IDENTITY_ADMIN_PG_REQUIRED))
-        self.assertEqual(534, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(545, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
         self.assertEqual(3, len(reports.TASK_C_SUITES))
         composition = (root / 'app/backend/src/main/java/com/elogistic/backend/identity/internal/infrastructure/ProductionIdentityAdministrationComposition.java').read_text(encoding='utf-8')
         self.assertNotRegex(composition, r'@(Bean|Component|Configuration|Controller|RestController)\b')
@@ -1812,7 +1811,7 @@ class ProductionIdentityHttpInventoryTests(unittest.TestCase):
         self.assertEqual(re.findall(r'@Test\s+void\s+(\w+)\s*\(',unit),reports.IDENTITY_HTTP_UNIT_REQUIRED)
         self.assertEqual(re.findall(r'@Test\s+void\s+(httpRead\w+)\s*\(',pg),reports.IDENTITY_HTTP_PG_REQUIRED)
         self.assertEqual(44,len(reports.IDENTITY_HTTP_UNIT_REQUIRED));self.assertEqual(18,len(reports.IDENTITY_HTTP_PG_REQUIRED))
-        self.assertEqual(534,len(reports.REQUIRED[reports.IDENTITY_GRANTS]));self.assertEqual(3,len(reports.TASK_C_SUITES))
+        self.assertEqual(545,len(reports.REQUIRED[reports.IDENTITY_GRANTS]));self.assertEqual(3,len(reports.TASK_C_SUITES))
         self.assertNotIn('@Disabled',unit)
 
     def test_each_http_security_case_must_execute_and_cannot_be_skipped(self):
@@ -2125,7 +2124,7 @@ class AdminNotificationsInventoryTests(unittest.TestCase):
         self.assertEqual(14, sum(map(len, reports.ADMIN_NOTIFICATIONS_UNIT_REQUIRED.values())))
         self.assertEqual(5, len(reports.ADMIN_NOTIFICATIONS_PG_REQUIRED))
         self.assertTrue(set(reports.ADMIN_NOTIFICATIONS_PG_REQUIRED).issubset(reports.REQUIRED[reports.IDENTITY_GRANTS]))
-        self.assertEqual(534, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(545, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
         self.assertEqual(3, len(reports.TASK_C_SUITES))
 class BaselineSourceInventoryTests(unittest.TestCase):
     def test_new_baseline_unit_sources_and_modes_are_explicit(self):
@@ -2186,7 +2185,7 @@ class StationParcelProjectionInventoryTests(unittest.TestCase):
         path = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java' / (name.replace('.', '/') + '.java')
         source = path.read_text(encoding='utf-8')
         methods = re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)
-        self.assertEqual(13, len(methods)); self.assertNotIn('@Disabled', source)
+        self.assertEqual(15, len(methods)); self.assertNotIn('@Disabled', source)
         self.assertEqual(methods, reports.REQUIRED[name])
         for mode in ('h2', 'postgres'):
             self.assertEqual(methods, reports.expected_suites(mode)[name])
@@ -2213,6 +2212,34 @@ class StationParcelProjectionInventoryTests(unittest.TestCase):
                         with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
                             ok = reports.verify(source, output, mode, 0)
                         self.assertEqual(state == 'passed', ok, (mode, method, state))
+
+
+class CustomerTrackingBoundaryInventoryTests(unittest.TestCase):
+    def test_private_http_cases_match_source_and_are_mandatory_in_both_backend_modes(self):
+        name = reports.BASE + 'workflow.internal.web.CustomerLinehaulTrackingHttpTests'
+        path = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java' / (name.replace('.', '/') + '.java')
+        source = path.read_text(encoding='utf-8')
+        methods = re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)
+        self.assertEqual(4, len(methods)); self.assertNotIn('@Disabled', source)
+        self.assertEqual(methods, reports.REQUIRED[name])
+        for mode in ('h2', 'postgres'):
+            self.assertEqual(methods, reports.expected_suites(mode)[name])
+            for method in methods:
+                for state in ('missing', 'skipped', 'failure', 'error'):
+                    with tempfile.TemporaryDirectory() as directory:
+                        source_dir = Path(directory) / 'source'; source_dir.mkdir()
+                        suite = ET.Element('testsuite', name=name, tests='4', failures='0', errors='0', skipped='0')
+                        for value in methods:
+                            case = ET.SubElement(suite, 'testcase', name=value, classname=name)
+                            if value != method: continue
+                            if state == 'missing': suite.remove(case); suite.set('tests', '3')
+                            else:
+                                ET.SubElement(case, state); suite.set({'skipped':'skipped','failure':'failures','error':'errors'}[state], '1')
+                        ET.ElementTree(suite).write(source_dir / ('TEST-' + name + '.xml'), encoding='utf-8')
+                        with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
+                            self.assertFalse(reports.verify(source_dir, Path(directory) / 'output', mode, 0), (mode, method, state))
+        for mode in ('architecture', 'foundation'):
+            self.assertNotIn(name, reports.expected_suites(mode))
 
 
 class StationInventoryGateTests(unittest.TestCase):
@@ -2256,7 +2283,16 @@ class LinehaulPlanningInventoryTests(unittest.TestCase):
     def suites():
         return {name: reports.REQUIRED[reports.BASE + name] for name in (
             'workflow.internal.web.LinehaulPlanningHttpTests',
+            'workflow.internal.web.LinehaulHandoverHttpTests',
+            'workflow.internal.web.LinehaulReceivingHttpTests',
+            'dispatch.internal.infrastructure.LinehaulTransportTests',
+            'dispatch.internal.LinehaulTransportConfigurationTests',
+            'dispatch.internal.infrastructure.LinehaulReceivingTests',
+            'dispatch.internal.LinehaulReceivingConfigurationTests',
             'dispatch.internal.LinehaulPlanningConfigurationTests',
+            'dispatch.internal.LinehaulOccurrencesConfigurationTests',
+            'dispatch.internal.infrastructure.LinehaulOccurrencesTests',
+            'dispatch.internal.infrastructure.LinehaulHandoverTests',
             'workflow.internal.LinehaulPlanningWorkflowTests',
             'identity.internal.web.ProductionOperationalGuardTests')}
 
@@ -2270,6 +2306,10 @@ class LinehaulPlanningInventoryTests(unittest.TestCase):
             for mode in ('h2', 'postgres'):
                 self.assertEqual(methods, reports.expected_suites(mode)[name])
         self.assertIn('linehaulV60UpgradePreservesAllOldAclAndExactlyThreeRuntimeExecutes', reports.REQUIRED[reports.IDENTITY_GRANTS])
+        self.assertEqual(3, len(reports.LINEHAUL_HANDOVER_PG_REQUIRED))
+        for method in reports.LINEHAUL_HANDOVER_PG_REQUIRED:
+            self.assertIn(method, reports.expected_suites('postgres')[reports.IDENTITY_GRANTS])
+        self.assertNotIn(reports.IDENTITY_GRANTS, reports.expected_suites('h2'))
 
     def test_linehaul_methods_cannot_be_missing_renamed_failed_errored_or_skipped(self):
         for short, methods in self.suites().items():
@@ -2362,6 +2402,100 @@ class OperationsCoverageInventoryTests(unittest.TestCase):
                         with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
                             ok = reports.verify(source, output, mode, 0)
                         self.assertEqual(state == 'passed', ok, (mode, method, state))
+
+
+class CustomerRecipientEligibilityInventoryTests(unittest.TestCase):
+    def test_worker_sources_are_explicit_and_pg_cases_reuse_existing_lifecycle(self):
+        root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
+        name = reports.CUSTOMER_RECIPIENT_UNIT
+        text = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
+        self.assertEqual(5, len(reports.REQUIRED[name]))
+        self.assertEqual(reports.REQUIRED[name], re.findall(r'@Test\s+void\s+(\w+)\s*\(', text))
+        self.assertNotIn('@Disabled', text)
+        for mode in ('h2', 'postgres'):
+            self.assertEqual(reports.REQUIRED[name], reports.expected_suites(mode)[name])
+        self.assertEqual(2, len(reports.CUSTOMER_RECIPIENT_PG_REQUIRED))
+        self.assertEqual(3, len(reports.TASK_C_SUITES))
+        source = (root / (reports.IDENTITY_GRANTS.replace('.', '/') + '.java')).read_text(encoding='utf-8')
+        for method in reports.CUSTOMER_RECIPIENT_PG_REQUIRED:
+            self.assertIn(method, reports.expected_suites('postgres')[reports.IDENTITY_GRANTS])
+            self.assertRegex(source, r'@Test\s+void\s+' + method + r'\s*\(')
+        self.assertNotIn(reports.IDENTITY_GRANTS, reports.expected_suites('h2'))
+        for mode in ('architecture', 'foundation'):
+            self.assertNotIn(name, reports.expected_suites(mode))
+
+    def test_each_worker_case_must_execute_with_original_name_and_pass(self):
+        for name, methods, mode in [(reports.CUSTOMER_RECIPIENT_UNIT, reports.REQUIRED[reports.CUSTOMER_RECIPIENT_UNIT], 'h2'),
+                                    (reports.IDENTITY_GRANTS, reports.CUSTOMER_RECIPIENT_PG_REQUIRED, 'postgres')]:
+            for method in methods:
+                for state in ('passed', 'missing', 'renamed', 'failure', 'error', 'skipped'):
+                    with tempfile.TemporaryDirectory() as directory:
+                        source = Path(directory) / 'source'; source.mkdir(); output = Path(directory) / 'output'
+                        suite = ET.Element('testsuite', name=name, tests=str(len(methods)), failures='0', errors='0', skipped='0')
+                        for value in methods:
+                            case = ET.SubElement(suite, 'testcase', name=value, classname=name)
+                            if value != method: continue
+                            if state == 'missing': suite.remove(case); suite.set('tests', str(len(methods)-1))
+                            elif state == 'renamed': case.set('name', 'unapprovedRecipientCase')
+                            elif state != 'passed':
+                                ET.SubElement(case, state); suite.set({'failure':'failures','error':'errors','skipped':'skipped'}[state], '1')
+                        ET.ElementTree(suite).write(source / ('TEST-' + name + '.xml'), encoding='utf-8')
+                        with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
+                            ok = reports.verify(source, output, mode, 0)
+                        self.assertEqual(state == 'passed', ok, (name, method, state))
+
+class ShipmentNoticeConsumerInventoryTests(unittest.TestCase):
+    def test_consumer_cases_match_source_and_cannot_be_missing_or_skipped(self):
+        root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
+        self.assertEqual(11, sum(map(len, reports.SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED.values())))
+        for name, methods in reports.SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED.items():
+            source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
+            self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)); self.assertNotIn('@Disabled', source)
+            for mode in ('h2', 'postgres'):
+                self.assertEqual(methods, reports.expected_suites(mode)[name])
+                for method in methods:
+                    for state in ('missing', 'skipped'):
+                        with tempfile.TemporaryDirectory() as directory:
+                            source_dir = Path(directory) / 'source'; source_dir.mkdir()
+                            suite = ET.Element('testsuite', name=name, tests=str(len(methods)), failures='0', errors='0', skipped='0')
+                            for value in methods:
+                                case = ET.SubElement(suite, 'testcase', name=value, classname=name)
+                                if value != method: continue
+                                if state == 'missing': suite.remove(case); suite.set('tests', str(len(methods)-1))
+                                else: ET.SubElement(case, 'skipped'); suite.set('skipped', '1')
+                            ET.ElementTree(suite).write(source_dir / ('TEST-' + name + '.xml'), encoding='utf-8')
+                            with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
+                                self.assertFalse(reports.verify(source_dir, Path(directory) / 'output', mode, 0), (mode, method, state))
+            for mode in ('architecture', 'foundation'):
+                self.assertNotIn(name, reports.expected_suites(mode))
+
+
+class PublicRetainedInventoryTests(unittest.TestCase):
+    def test_public_retained_methods_match_source_and_must_execute(self):
+        root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
+        suites = dict(reports.PUBLIC_RETAINED_UNIT_REQUIRED)
+        suites[reports.BASE + 'orders.internal.infrastructure.PublicShipmentTrackingTests'] = reports.REQUIRED[reports.BASE + 'orders.internal.infrastructure.PublicShipmentTrackingTests']
+        self.assertEqual(13, sum(map(len, suites.values())))
+        for name, methods in suites.items():
+            source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
+            self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)); self.assertNotIn('@Disabled', source)
+            for mode in ('h2', 'postgres'):
+                self.assertEqual(methods, reports.expected_suites(mode)[name])
+                for method in methods:
+                    for state in ('missing', 'skipped'):
+                        with tempfile.TemporaryDirectory() as directory:
+                            source_dir = Path(directory) / 'source'; source_dir.mkdir()
+                            suite = ET.Element('testsuite', name=name, tests=str(len(methods)), failures='0', errors='0', skipped='0')
+                            for value in methods:
+                                case = ET.SubElement(suite, 'testcase', name=value, classname=name)
+                                if value != method: continue
+                                if state == 'missing': suite.remove(case); suite.set('tests', str(len(methods)-1))
+                                else: ET.SubElement(case, 'skipped'); suite.set('skipped', '1')
+                            ET.ElementTree(suite).write(source_dir / ('TEST-' + name + '.xml'), encoding='utf-8')
+                            with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
+                                self.assertFalse(reports.verify(source_dir, Path(directory) / 'output', mode, 0), (name, method, state))
+            for mode in ('architecture', 'foundation'):
+                self.assertNotIn(name, reports.expected_suites(mode))
 
 
 if __name__ == '__main__':

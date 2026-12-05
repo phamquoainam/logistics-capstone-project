@@ -5,6 +5,17 @@ import { businessContextsFixture } from '../ui-unit-tests/support/business-fixtu
 import { captureEntryProof, hasEntryProof } from '../src/customer/entry-proof';
 const reference = 'APT-' + 'a'.repeat(64), shipment = '10000000-0000-4000-8000-000000000002', account = '10000000-0000-4000-8000-000000000001';
 const booked = { schemaVersion: 'PUBLIC_TRACKING_1', progress: 'BOOKED', milestones: [{ type: 'BOOKING_CONFIRMED', occurredAt: '2026-12-03T01:00:00Z' }], simulation: true };
+test('handover public V2 is a closed coarse projection and never claims departure or delivery', () => {
+  const value = { schemaVersion: 'PUBLIC_TRACKING_2', progress: 'HANDOVER_RECORDED', simulation: true, milestones: [...booked.milestones, { type: 'STATION_ACCEPTED', occurredAt: '2026-12-03T02:00:00Z' }, { type: 'HANDOVER_RECORDED', occurredAt: '2026-12-03T03:00:00Z' }] };
+  expect(decodePublicTracking(value)).toEqual(value);
+  for (const invalid of [{ ...value, schemaVersion: 'PUBLIC_TRACKING_1' }, { ...value, progress: 'IN_TRANSIT' }, { ...value, progress: 'DELIVERED' }, { ...value, siteCode: 'PRIVATE-SITE' }, { ...value, parcelIds: [shipment] }, { ...value, milestones: [...value.milestones, value.milestones[2]] }]) expect(() => decodePublicTracking(invalid)).toThrow();
+  expect(decodePublicTracking(booked)).toEqual(booked);
+  const activity = { schemaVersion: 'PUBLIC_TRACKING_3', progress: 'MOVEMENT_RECORDED', simulation: true, milestones: [...value.milestones, { type: 'DEPARTURE_RECORDED', occurredAt: '2026-12-03T04:00:00Z' }, { type: 'ARRIVAL_RECORDED', occurredAt: '2026-12-03T05:00:00Z' }, { type: 'RECEIVING_RECORDED', occurredAt: '2026-12-03T06:00:00Z' }] };
+  expect(decodePublicTracking(activity)).toEqual(activity);
+  const causal = { ...activity, milestones: activity.milestones.map((m, i) => i === 4 ? { ...m, occurredAt: '2026-12-03T03:30:00Z' } : m) };
+  expect(decodePublicTracking(causal)).toEqual(causal); // Event clocks do not define retained causal order.
+  for (const invalid of [{ ...activity, schemaVersion: 'PUBLIC_TRACKING_2' }, { ...activity, progress: 'AT_HUB' }, { ...activity, progress: 'DELIVERED' }, { ...activity, siteCode: 'PRIVATE' }, { ...activity, milestones: [...activity.milestones, activity.milestones[5]] }, { ...activity, milestones: [activity.milestones[0], activity.milestones[1], { ...activity.milestones[5], type: 'DELIVERED' }] }, { ...activity, milestones: [activity.milestones[0], activity.milestones[1], { ...activity.milestones[5], parcelIds: [shipment] }] }]) expect(() => decodePublicTracking(invalid)).toThrow();
+});
 test('only an exact public reference survives fragment scrub and never grants Identity proof', () => {
   for (const suffix of ['/recover#' + reference, '/tracking?proof=synthetic#' + reference, '/tracking#proof=synthetic', '/tracking#AP-SIM-' + 'a'.repeat(32)]) {
     let writes = 0; captureEntryProof({ href: 'https://localhost' + suffix }, { replaceState: () => { writes++; } });

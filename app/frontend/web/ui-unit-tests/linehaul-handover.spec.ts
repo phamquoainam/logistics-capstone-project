@@ -1,0 +1,82 @@
+import { test, expect } from '@playwright/test';
+import type { Page } from '@playwright/test';
+
+/** Intercepted presentation fixtures only. No Mobile, custody or runtime acceptance evidence. */
+const id = (n: number) => '10000000-0000-4000-8000-' + String(n).padStart(12, '0');
+const site = id(1), stamp = '2026-12-04T00:00:00Z', parcel = id(9), barcode = 'AP-P-' + parcel.replaceAll('-', '');
+const trip = { id: id(3), code: 'AP-T-' + id(3).replaceAll('-', ''), version: 2, state: 'ASSIGNED', manifestId: id(4), manifestVersion: 3,
+  route: { originSiteId: site, originSiteVersion: 1, destinationSiteId: id(2), destinationCode: 'SYNTHETIC-HUB', destinationSiteVersion: 1, linkId: id(5), linkVersion: 1, datasetVersion: 'SYNTHETIC-TEST', serviceCode: 'ROAD_STANDARD', originAreaCode: 'TEST-A1', destinationAreaCode: 'TEST-A2', effectiveFrom: stamp, effectiveTo: null },
+  assignment: { id: id(6), version: 2, driverId: id(7), driverDisplayName: 'Synthetic Driver' }, seal: { id: id(8), manifestVersion: 3, sealedAt: stamp }, items: [{ parcelId: parcel, shipmentId: id(10), barcode }], createdAt: stamp, updatedAt: stamp, provenance: 'LOCAL_TEST' };
+type State = { received?: boolean; available: boolean; driver: boolean; seal: boolean; parcel: boolean; done: boolean; loseFinal: boolean; unavailableCompletedDetail: boolean; key?: string; writes: { key: string; body: unknown; match: string }[] };
+const state = (): State => ({ available: true, driver: false, seal: false, parcel: false, done: false, loseFinal: false, unavailableCompletedDetail: false, writes: [] });
+function workspace(s: State) {return { trip: { ...trip, version: s.received ? 7 : s.done ? 3 : 2, state: s.received ? 'RECEIVED' : s.done ? 'HANDOVER_CONFIRMED' : 'ASSIGNED', updatedAt: s.received ? '2026-12-04T01:00:00Z' : stamp }, scans: { sealVerified: s.seal, parcelIds: s.parcel ? [parcel] : [] }, driverConfirmed: s.driver, handover: s.done ? { movementId: id(11), tripVersion: 3, confirmedAt: stamp } : null, canHandover: !s.done };}
+function result(s: State, key: string, operation: string, replayed = false) {return { workspace: workspace(s), receipt: { operationId: key, targetId: trip.id, operation: 'HANDOVER_OPS_' + operation, committedVersion: s.done ? 3 : 2, outcome: 'COMMITTED', replayed } };}
+async function fixture(page: Page, s: State) {
+  await page.route('**/api/v1/**', async r => {
+    const path = new URL(r.request().url()).pathname, method = r.request().method();
+    const reply = (value: unknown, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify(value) });
+    if (path.endsWith('/csrf')) return reply({ csrfToken: 'synthetic-handover-csrf-token' });
+    if (path.endsWith('/refresh')) return reply({ accessToken: 'o'.repeat(128), accountId: id(20), expiresAt: new Date(Date.now() + 900000).toISOString() });
+    if (path.endsWith('/me')) return reply({ accountId: id(20), displayName: 'Synthetic Ops', principalType: 'STAFF', purpose: 'OPERATIONS', environment: 'TEST' });
+    if (path === '/api/v1/ops/sites') return reply({ sites: [{ id: site, code: 'TEST-ORIGIN', name: 'Synthetic Station', type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ', 'STATION_INTAKE'], effectiveFrom: stamp, effectiveTo: null }] });
+    if (!s.available) return reply({ code: 'AUTHORITY_REQUIRED' }, 403);
+    if (path.endsWith('/handovers')) {
+      expect(new URL(r.request().url()).searchParams.get('view')).toBe('LIFECYCLE_2');
+      const { seal, items, provenance, ...head } = workspace(s).trip;expect(provenance).toBe('LOCAL_TEST');
+      return reply({ siteId: site, items: [{ ...head, sealId: seal.id, itemCount: items.length }], total: 1, nextAfter: null, canHandover: true });
+    }
+    if (path.includes('/handover-commands/')) return s.key && path.endsWith(s.key) ? reply(result(s, s.key, 'CONFIRM', true)) : reply({ code: 'RESOURCE_NOT_FOUND' }, 404);
+    if (path.endsWith('/handover')) {expect(new URL(r.request().url()).searchParams.get('view')).toBe('LIFECYCLE_2');return s.done && s.unavailableCompletedDetail ? reply({ code: 'TRANSFER_UNAVAILABLE' }, 503) : reply(workspace(s));}
+    if (method === 'POST' && path.endsWith('/handover/scans')) {
+      const body = r.request().postDataJSON();s.writes.push({ key: r.request().headers()['idempotency-key'], body, match: r.request().headers()['if-match'] });
+      if (body.kind === 'SEAL') s.seal = true;else s.parcel = true;
+      return reply(result(s, s.writes.at(-1)!.key, 'SCAN'), 201);
+    }
+    if (method === 'POST' && path.endsWith('/handover/confirmations')) {
+      s.key = r.request().headers()['idempotency-key'];s.writes.push({ key: s.key, body: r.request().postDataJSON(), match: r.request().headers()['if-match'] });s.done = true;
+      return s.loseFinal ? reply({ code: 'TRANSFER_UNAVAILABLE' }, 503) : reply(result(s, s.key, 'CONFIRM'), 201);
+    }
+    return reply({ code: 'ISOLATED_UI_ROUTE_UNSUPPORTED' }, 404);
+  });
+  await page.goto('/ops/handovers');await page.getByRole('button', { name: 'Mở ' + trip.code, exact: true }).click();
+}
+async function scanAll(page: Page) {
+  await page.getByLabel('Mã quét', { exact: true }).fill(trip.seal.id);await page.getByRole('button', { name: 'Đối chiếu mã đã quét', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Loại mã', exact: true }).selectOption('PARCEL');await page.getByLabel('Mã quét', { exact: true }).fill(barcode);await page.getByRole('button', { name: 'Đối chiếu mã đã quét', exact: true }).click();
+  await expect(page.getByRole('cell', { name: 'Đã quét', exact: true })).toBeVisible();
+}
+test('own scan UI waits for independent driver fact before offering final confirmation', async ({ page }) => {
+  const s = state();await fixture(page, s);const confirm = page.getByRole('button', { name: 'Xác nhận bàn giao cho tài xế', exact: true });
+  await expect(confirm).toBeDisabled();await scanAll(page);await expect(confirm).toBeDisabled();s.driver = true;
+  await page.getByRole('button', { name: 'Tải lại xác nhận tài xế', exact: true }).click();await expect(confirm).toBeEnabled();await confirm.click();
+  await expect(page.getByRole('heading', { name: 'Biên nhận yêu cầu', exact: true })).toBeVisible();await expect(confirm).toHaveCount(0);
+  expect(s.writes.map(w => w.body)).toEqual([{ kind: 'SEAL', value: trip.seal.id }, { kind: 'PARCEL', value: barcode }, {}]);expect(s.writes.every(w => w.match === '"i2"')).toBe(true);
+});
+test('lost final response recovers own receipt and never presents its history as current custody', async ({ page }) => {
+  const s = state();s.driver = true;s.loseFinal = true;s.unavailableCompletedDetail = true;await fixture(page, s);await scanAll(page);
+  await page.getByRole('button', { name: 'Xác nhận bàn giao cho tài xế', exact: true }).click();await expect(page.getByRole('button', { name: 'Tra cứu yêu cầu gốc', exact: true })).toBeVisible();
+  await expect(page.getByText('Kiện vẫn được giữ tại Station', { exact: false })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Tra cứu yêu cầu gốc', exact: true }).click();await expect(page.getByRole('heading', { name: 'Biên nhận yêu cầu', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Thử lại đúng yêu cầu', exact: true })).toHaveCount(0);await expect(page.getByRole('alert')).toContainText('chưa khả dụng');
+  await expect(page.getByText('Kiện vẫn được giữ tại Station', { exact: false })).toHaveCount(0);await expect(page.getByText('Biên nhận giữ kết quả tại thời điểm ghi nhận', { exact: false })).toBeVisible();
+  expect(s.writes.filter(w => Object.keys(w.body as object).length === 0)).toHaveLength(1);
+});
+test('revoked site clears current workspace without showing a successful empty list', async ({ page }) => {
+  const s = state();await fixture(page, s);await expect(page.getByRole('cell', { name: barcode, exact: true })).toBeVisible();s.available = false;
+  await page.getByRole('button', { name: 'Tải lại danh sách', exact: true }).click();await expect(page.getByRole('alert')).toContainText('không còn hiệu lực');
+  await expect(page.getByText(barcode, { exact: true })).toHaveCount(0);await expect(page.getByText('Không có chuyến trong phạm vi hiện hành.', { exact: true })).toHaveCount(0);await expect(page.getByText('Đang tải dữ liệu hiện hành…', { exact: true })).toHaveCount(0);
+});
+test('handover controls and exact cargo stay inside a 390px viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });await fixture(page, state());await expect(page.getByLabel('Mã quét', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('received trip shows original outbound evidence without another handover or current-driver custody claim', async ({ page }) => {
+  const s=state();s.done=true;s.received=true;s.driver=true;await fixture(page,s);
+  await expect(page.getByRole('cell',{name:'Đã tiếp nhận đủ',exact:true})).toBeVisible();
+  await expect(page.getByText('Phiên bản bàn giao gốc 3',{exact:false})).toBeVisible();
+  await expect(page.getByText('không xác nhận người đang giữ kiện',{exact:false})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Xác nhận bàn giao cho tài xế',exact:true})).toHaveCount(0);
+  await expect(page.getByText('Kiện vẫn được giữ tại Station',{exact:false})).toHaveCount(0);
+  expect(s.writes).toHaveLength(0);
+});

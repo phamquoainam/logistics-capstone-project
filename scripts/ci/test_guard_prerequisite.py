@@ -31,7 +31,7 @@ class ReportGuardPrerequisiteTests(unittest.TestCase):
         modes = re.findall(r'- mode: (\w+)\n\s+name: ([^\n]+)\n(?:\s+#[^\n]*\n)*\s+timeout_minutes: (\d+)', self.verify)
         self.assertEqual([('architecture', 'Architecture gate', '30'),
                           ('h2', 'Backend default / H2', '30'),
-                          ('postgres', 'Backend PostgreSQL 18', '60')], modes)
+                          ('postgres', 'Backend PostgreSQL 18', '90')], modes)
         self.assertIn('bash scripts/ci/run-backend.sh "$VERIFICATION_MODE"', self.verify)
         self.assertIn('cancel-in-progress: true', self.workflow)
         self.assertIn('contents: read', self.workflow)

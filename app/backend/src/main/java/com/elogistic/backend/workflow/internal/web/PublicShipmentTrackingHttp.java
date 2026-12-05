@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
@@ -19,7 +20,7 @@ public final class PublicShipmentTrackingHttp {
     private final PublicShipmentTracking tracking;
     private final PublicShippingReads read;
     private final String origin;
-    public PublicShipmentTrackingHttp(PublicShipmentTracking tracking,PublicShippingReads read,@Value("${identity.security.origin}")String origin){
+    public PublicShipmentTrackingHttp(PublicShipmentTracking tracking,@Qualifier("publicTrackingReads")PublicShippingReads read,@Value("${identity.security.origin}")String origin){
         this.tracking=tracking;this.read=read;this.origin=origin;
     }
     @PostMapping("/api/v1/public/tracking/lookup")

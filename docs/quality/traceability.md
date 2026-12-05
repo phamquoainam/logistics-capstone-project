@@ -4304,6 +4304,19 @@ is now complete under the owning compatibility contract, not Mobile/runtime ACK.
 Keep [PR106](https://github.com/phamquoainam/logistics-capstone-project/pull/106)
 draft; no producer-ready, full OPS-07/M3/M4 or Production claim.
 
+
+
+04/12 Nam CUS-05.d owning support for Hoàng PR101/7387165410: additive
+`StationParcelReads.labels` separates immutable booked identity from historical
+S1 handling. TEST-V3-BC-143/REQ-005-03/05 retain original get/resolve regressions;
+two additional mandatory cases enforce exact three-field disclosure, source
+independence, actual physical transaction/current held binding rechecks, bounded
+inputs, complete confirmed source and all-or-nothing denial. This is isolated
+source/component preparation only. No future Driver/current-holder authority,
+post-transfer lifecycle, runtime wiring or M3/M4 acceptance is implied; genuine
+native physical producer/issued-view integration remains required. Existing
+barcode, scopes, permissions, SQL ACL and persisted business data are unchanged.
+
 04/12 Hoang OPS-07.a genuine acceptance on exact source36f9b98: Owner explicitly
 approved two synthetic application Couriers and the exact13 finite45-minute scopes
 on original5743. Real SYSTEM IAM/SMTP/native activation and12 distinct genuine
@@ -4338,6 +4351,32 @@ and1624class bytes despite one checkout-only CRLF difference; no migration edit/
 repair/rerun. .a scoped DoD met; README closure sync pending; parent .b/08/09,
 DEV-01.b/Mobile and shared M3/M4 integration remain. Existing PR106 evidence is
 the single detailed record; no Group/Milestone/Production completion inferred.
+
+
+
+OPS-07.b / Hoang — M3-OPS07B-LOCAL-20261204 explicitly ACCEPTED by Owner for named
+LOCAL/TEST5743; exact delta and activation/cleanup boundaries remain in the existing
+linehaul contract/PR106 comment7399441908. Separate handover-v1/native port and
+default-off retained-metadata JDBC/configuration preparation add no runtime
+mutation or notification authority. Eight new adapter/config cases plus existing
+two planning gates/24architecture cases PASS; three focused report guards PASS;
+planning36/handover37 structural checks PASS. Source/SQL physical commands and
+genuine UI/Mobile/PG/CI/merge/postmerge are not yet accepted. Current-holder versus
+historical-receipt proof remains distinct; no frozen migration/current custody or
+M0–M2 evidence was changed. Canonical increment progress is only in Task Directory.
+
+
+04/12 OPS-07 continuation: PR110 normal merge8938662 synchronizes common .a DONE,
+all5 required checks/qualified PG1603+5. Identical production trees/config and
+healthy original d80 images permit docs-only evidence reuse;0new actors/grants/
+business mutations. OPS-07.b Draft PR111 normally integrates compatible Nambe5
+as0bec7de;22 scoped combined cases PASS. Closed native JDBC handover adapter
+retains physical READ_COMMITTED/current IDs/original-key/lifetime/held-versus-
+recorded proof boundaries;40 focused adapter/config/planning/architecture and3
+report guards PASS. Inventory adds only6mandatory adapter methods, combined
+H2984+17/PG1635+5. SQL functions/current-holder migration/UI/Mobile/real physical
+acceptance and required new-head CI/merge/postmerge remain incomplete; no .b
+producer-ready or whole M3/M4/Production claim. Frozen migration bytes untouched.
 
 
 04/12 Nam CUS-05.d recorded-receipt owning contribution, Hoàng PR106/7388455742:
@@ -4386,3 +4425,683 @@ assumption; corrected, preserved exact source hash and resource/credential audit
 Scoped fixture source/admission is not genuine worker/runtime acceptance. Stable
 retained-source event/Shipment indexed readers, genuine Identity worker admission,
 reconciliation/publish/retry and full positive/private/public/fresh E2E remain.
+
+
+OPS-07.b / V64 implementation delta —04/12/2026, Draft PR111:
+accepted M3-OPS07B-LOCAL-20261204 and SOURCE-QUERY amendment keep exactly five
+Runtime EXECUTEs/default-off LOCAL/TEST5743 scope. Add the current-holder projection,
+five private relations, native two-sided handover/receipt/audit, retained committed
+per-Shipment occurrence and indexed feed/Shipment/event selector. Workflow/HTTP use
+native OPS/COURIER contexts and owning current-held vs own recorded-label proofs.
+58 focused API/native ingress/metadata/config/architecture cases and3report guards
+PASS; V63 upgrade/fresh privilege/history and genuine upstream native-component
+handover/source selector cases PASS. Frontend typecheck/lint+5Workforce units PASS.
+Required inventories now H2=993PASS/17allowed skips, PG=1646PASS/5allowed skips;
+these are reviewed discovery expectations, not a full new-head CI result.
+Original5743 remains unchanged d80/.a, no V62/63/64/B activation. Full Ops UI/Mobile,
+source independent physical commit ordering, dependent completed-origin labels,
+required CI/normal merge/postmerge and integrated M3/M4/fresh M4-06 remain mandatory.
+
+
+Final backend checkpoint:60/60 source-unchanged focused cases PASS in private
+`transfer-focused-54e9af36228b4957bd56fdac6c25c1f0`, including exact catalog index
+keys/five-argument function, fresh/forward preservation and actual native owning
+workflow continuation. Same-key finalization races return one physical effect;
+late audit failure rolls back holder/movement/occurrence/Trip revision/receipt.
+The compatible `.a` issued `RecordedView` now binds its own original receipt on the
+live physical transaction and reads only Nam's recordedLabels; genuine post-handover
+`.a` recovery equals its pre-handover result. This repairs an affected historical
+receipt gap without pretending original custody is current. It adds no DB authority.
+Independent two-movement commit ordering and real Mobile/runtime remain unproven.
+
+
+Ops handover UI source checkpoint —04/12/2026: `/ops/handovers` reuses the existing
+Operations shell/site selector. It displays assigned/completed Trip metadata,
+current own seal/Parcel scans, separate Driver confirmation, final OPS action and
+own immutable receipt. Closed native client validates physical vs assignment
+versions without weakening planning-v1. Unknown outcomes retain the exact original
+key/body/If-Match; no automatic mutation retry. Original receipts are displayed as
+history and current workspace/list are refreshed separately. A failed current read
+cannot turn known commit into unknown outcome or claim historical Station custody.
+401/403 clear cargo/receipt; unavailable source is not successful empty data.
+Typecheck/lint and both bundles PASS;15 focused frontend units PASS (5handover,
+5planning,5Workforce);8 intercepted browser UI cases PASS (4handover+4planning),
+covering independent Driver fact, lost-response recovery/current-read unavailable,
+revocation cleanup and390px layout. These are explicit presentation fixtures,
+not Mobile or original5743 runtime evidence. Earlier failed locator results are
+preserved privately; the select locator now uses its actual accessible combobox
+role/name, with no timeout/retry/assertion weakening. Backend60-case evidence at
+71fa3e7 remains compatible; required new-head CI and genuine scoped DoD remain open.
+
+
+04/12 Nam CUS-05.d indexed retained-source consumer: actual3f+published95f77eb
+candidate only; CustomerLinehaulTracking reuses current PilotHandling Personal/
+Business owning read and LinehaulOccurrences.forShipment in the same real
+READ_COMMITTED transaction. Exact retained milestone identity/site/Parcel subset
+only, source causal order despite clock skew, no Trip/Driver/movement/PII/price,
+no synthetic whole-Shipment transit/receiving/Delivered.4new cases RED→GREEN and
+50related owning/source/architecture cases PASS. No global scan, copied source,
+private SQL, endpoint/worker/DB authority or activation. Catalog adds exactly4
+mandatory cases; integrated source expectations H2 1001+17/PG1654+5, not CI.
+Full producer/native/current-recipient/HTTP/UI/fresh M3/M4 acceptance remains.
+
+
+04/12 OPS08 owning expected labels contribution, approved exact proposal:
+separate ExpectedTransferAccess/expectedTransferLabels, no current-Site-held or
+OWNreceipt claim, exact three immutable fields and physical/current expected-set
+proof before/after.2additional cases RED→GREEN; all15old/new label cases retained.
+Event-ID cursor preparation checks current owned resource before one indexed
+source lookup and hides global source position;5tracking component cases PASS.
+Combined57Java PASS, catalogs H2 1004+17/PG1657+5, no fullCI or genuine physical
+proof inferred. Existing roles/ACL/migrations/active callers are untouched by the
+owning contribution. OPS08 activation still requires effective producer/CI/merge/
+readiness/current scopes; exact43cap is shared, no newactors/automaticrenewal.
+
+04/12 Nam PR113 private Tracking HTTP/UI follow-up: current Customer admission
+and owning Personal/Business Shipment read precede retained source availability
+and event-cursor lookup, and are rechecked before response. Two GETs in the existing
+tracking OpenAPI expose only approved private handover milestones/Parcel subset,
+never global positions or Trip/movement/Driver/receipt/PII/financial/POD details.
+Existing source flags/LOCAL policy stay default-off; no DB/ACL/IAM/provisioning or
+business mutation. Existing Personal/Business tabs, menus, labels and history stay.
+New4HTTP boundary cases +5existing composition +6notice +24architecture =39PASS;
+5frontend decoder/client cases and7desktop/mobile presentation cases PASS.
+Typecheck/lint/customer build and19existing Personal management/navigation/label/privacy
+browser regressions PASS. Initial Mockito restub and invalid UI ETag/
+Station-binding fixtures were corrected under unchanged product validators;
+earlier RED logs retained locally. Required catalogs add4 only: H21008+17,
+PG1661+5, no old assertion/timeout/skip removed. Full required CI/merge/runtime
+producer qualification and genuine native/Receiving/Delivery/POD/fresh E2E remain;
+no CUS05.d/f, M3 or M4 full DoD inferred. Same-branch README synchronization pending.
+OPS-07.b source ordering follow-up —04/12/2026: the additional named PostgreSQL
+case `linehaulIndependentPhysicalCommitsRetainOrderedShipmentFeedAcrossReaderRestart`
+PASS/1 executed/0 skips/source unchanged, private evidence
+`transfer-focused-f3099c8598da4d7383b7ca4970d8b472`. Two genuine upstream browser
+Booking→Intake→Sort→Seal→assignment cohorts produce separate physical handover
+commits. Actual writer PIDs/blocking, reads before A commit/while B uncommitted,
+after-A cursor, exact distinct persisted IDs/sets, original-key replay and a new
+external Runtime reader prove no cursor skip; price/UNPAID/Orders Tracking/Seal
+snapshots stay unchanged during handover. Expired ACTIVE fixture scopes use genuine
+SYSTEM revoke/regrant. Earlier failures retained; no bypass or weakened assertions.
+This closes the component ordering gap, not actual Mobile/backend consumer restart
+or original5743 runtime acceptance. Mandatory report inventory explicitly includes
+the third B PG case: IdentityGrant537/H2=993+17allowed skips/PG=1647+5allowed skips
+are expectations only. Previous full corrected guard at1edcbe:238tests PASS with
+13platform skips; new-head required CI remains separate. Actual5743 still d80/.a;
+OPS-08 new authority proposal remains pending, no new grant/activation performed.
+04/12 CUS-05.d second distinct Hoàng history requirement: separately typed
+OriginTransferAccess/originTransferLabels for current native OPS/SITE_READ/
+TRANSFER_READ at exact origin plus genuine committed movement/Trip/Seal/exact-set
+proof. Three immutable label fields only; no current holding, Inventory, other
+actor original-key receipt, destination/Driver authority, PII/PDF/new privilege.
+Existing held and OWN RecordedAccess retain their distinct purposes. Producer
+must supply the corresponding live issued origin-detail proof; currently OWN-
+operation View.requireRecorded cannot silently be reused for this purpose.
+Two new component cases plus all prior cases:18parcel/routing+24architecture PASS;
+3exact/negative report guards PASS, inventories H2 959+17/PG1608+5 on developd80.
+No active caller/bean/HTTP/DB migration or physical side effect. Full CUS-05.d/M3
+still needs actual producer/native integration, CI/normal merge/postmerge.
+
+
+04/12 Nam CUS-05.f owning recipient bindings: Orders.ShipmentNoticeBindings
+returns only confirmed Personal-owner or Business Org/facility metadata for the
+exact genuine source Shipment/Parcel subset, actual same READ_COMMITTED/current
+source proof before/after. Canonical V26 Business owner_id is NULL, never Org ID
+or creator-as-initial-Owner. Merchant.ShipmentNoticeRecipients discovers genuine
+initial Owner and reuses BusinessWorkspaces current membership/read/facility
+policy; Identity eligibility/lock callback remains genuinely owning, not a
+fabricated human session or broad AccountAccess lookup. No bean/worker/context
+issuer/new privilege/schema mutation. New2unit+24architecture/3report guards PASS;
+selected PG18 notice wrapper fresh+upgrade/exact ACL/state/retry/race/rollback
+plus genuine owning SQL and current initial-Owner-vs-Manager/facility/ineligible
+checks PASS. First RED revealed only the new reader/fixture canonical owner
+assumption; corrected, preserved exact source hash and resource/credential audits.
+Scoped fixture source/admission is not genuine worker/runtime acceptance. Stable
+retained-source event/Shipment indexed readers, genuine Identity worker admission,
+reconciliation/publish/retry and full positive/private/public/fresh E2E remain.
+
+Normal source integration of develop3f70669/PR108 retains both owning label proof
+families and all new Shipment/initial-Owner binding cases, plus the accepted V64
+handover and independent source-ordering case. The combined required inventory is
+H2=997+17allowed skips, PG=1651+5allowed skips, IdentityGrant537 and61migrations.
+These are reviewed discovery expectations, not a full new-head CI result. Frozen
+V61/V62/V63 per-file byte attributes and V64 protection are both retained. No
+original5743 migration, actor, grant, flag or physical command is changed here.
+
+
+### OPS-07.b completed-origin detail — verified compatible fix
+
+Normal develop3f70669/PR108 now supplies Nam's separate `originTransferLabels`.
+Dispatch issues `View.requireCommittedOrigin` only inside a live exact-origin OPS
+DETAIL callback for a genuine committed movement/Trip/Seal/exact Parcel binding.
+It cannot be obtained from an ASSIGNED Trip, Courier context, COMMAND/own receipt,
+wrong Shipment binding or escaped callback. The existing four read prerequisites
+remain SITE_READ + STATION_INVENTORY_READ + STATION_MANIFEST_READ + TRANSFER_READ
+at that exact origin; no write permission or another actor's original-key receipt
+is disclosed. Current-held and OWN recorded-receipt proofs remain distinct.
+
+Fresh native PostgreSQL continuation PASS (1 executed/0 skips/source unchanged),
+private evidence `transfer-focused-eccdbb64526c4263879cb895d7453887`: own and
+separate activated read-only OPS get exactly the three immutable label fields
+after real two-sided component handover; missing read scopes/foreign binding/
+Courier proof/escaped lifetime/another actor's receipt are denied. Revocation
+invalidates the old native session; a fresh native session still denies the
+revoked exact-site read. Booking/price/UNPAID/Tracking/Seal history remains equal.
+Previous43 unit/Orders/architecture cases PASS; the original44-case attempt's
+failed fixture and subsequent failed attempts are retained, not called PASS.
+Native verifier/checklist/activation delivery inputs are component fixtures;
+original5743/Mobile runtime acceptance remains incomplete.
+
+The finite fixture helper now floors both intent/JDBC end times to PostgreSQL
+microseconds, retaining the original deadline or shortening by less than1us.
+Read-only fixed-time diagnostic confirms JDBC .123456500 -> .123457 while text
+parse -> .123456 on this PG/JDBC combination. This removes a concrete fixture
+precision mismatch without changing production policy, SQL guards or ACLs.
+All previous source ordering, receipt/race/rollback and UI evidence is retained
+within its scope. Combined inventory997+17H2/1651+5PG is not full CI PASS. No
+new authority, target activation, original actor/grant or physical fact is added.
+
+04/12 PR113 normal source integration of published producer8f90797 retains all
+consumer/UI bytes and old cases, adds the producer independent-commit ordering PG
+case and completed-origin physical proof.60focused integrated Java cases PASS;
+8source/inventory and10affected inventory/negative guards PASS. Current required
+catalog: H21008+17allowed skips, PG1662+5allowed skips/IdentityGrant537, not CI
+results. No new target activation, actors/grants, migration or custody mutation.
+Producer111 remains Draft; consumer113 remains Draft pending qualified upstream,
+required exact integrated-head CI and genuine same-target native/runtime evidence.
+04/12 Hoang M3 Identity recipient producer support: compatible
+CustomerRecipientEligibility public port + Jdbc adapter/bean reuse canonical
+Customer predicate, existing population/sorted-account locks and caller's actual
+READ_COMMITTED holder/Connection. No human context/purpose/recipient authority,
+private cross-domain SQL, new DB privilege/migration or worker activation.5unit,
+24architecture and final5native/enrollment/locking PostgreSQL cases PASS; actual
+writer PID blocks behind reader, canonical Customer recovery increments current
+securityVersion, Admin out-of-scope disable stays denied, stale eligibility at
+precommit rolls back. Proof fixtures are component-only; failed attempts retained.
+[Contract](../../contracts/m0-foundation/README.md#worker-customer-recipient-eligibility).
+Reviewed discovery982+17H2/1635+5PG/536IdentityGrant, not full CI PASS. Three original
+container owners and all old gates preserved. CUS-05.f real owning recipient/source
+composition, positive runtime notices and same-target M3/M4 remain incomplete.
+
+04/12 Nam CUS-05.f retained consumer: LinehaulOccurrences→Orders scope→genuine
+worker CustomerRecipientEligibility→current initial Owner/read→existing V63 notice
+storage. Actual shared READ_COMMITTED physical resource/Connection and live exact
+references, current admission, no forged Customer Context/AccountAccess. Metadata
+initial-Owner discovery survives inactivity only to block the same queued subject;
+current BusinessWorkspaces authorization is preserved. Configured source-bound
+inbox/worker remain default-off LOCAL/TEST SANDBOX/outside Production. No DB/IAM
+privilege, schema, issuer, custody/tracking/financial mutation or target activation.
+11new mandatory units cover ownership/current identity/member denial, source scope/
+escaped proof, actual precommit failure/no cursor advance, restart replay, malformed
+feed/outer tx, source-probed readiness and policy isolation.48selected Java PASS;
+10inventory/negative guards PASS, all old assertions/skips retained. Catalog only
+H21024+17/PG1680+5/IG539; not CI. Selected PG storage wrapper adds owning SQL/Identity/
+composition dedup/rollback checks under explicit source fixtures; genuine source,
+Mobile/positive notice runtime and fresh complete M4-06 remain mandatory.
+
+04/12 selected PG18 notification wrapper1/1PASS/0skip/source unchanged,
+pg-f3f39e93-d54c-4f5a-b688-3f91f43c2714: all original fresh/upgrade/ACL/immutability/
+state/dedup/race assertions retained, plus actual owning SQL/Identity/current
+recipient composition, Personal+Business publication, same-event replay1row,
+late source loss rolling back enqueue, subsequent recovery1row and unchanged
+Booking/Quote/Tracking/UNPAID facts. All five lifecycle stages/owned resource absence
+and generated-secret audit PASS. The retained source is an explicit Java fixture;
+this does not prove genuine Dispatch/Mobile events, positive runtime inbox or
+M3/M4 E2E. No shared-target cohort, volume, actor or grant was mutated.
+
+04/12 CUS-05.d causal pagination correction: exact producer V64 SQL uses a
+limit+1 lookahead and returns nextPosition only when more committed records exist;
+the published JDBC port accepts a full terminal page with null continuation.
+Consumer had incorrectly equated full count with has-more and rejected that valid
+page. New fullTerminalPageWithoutLookaheadIsValidAndCannotInventAnotherPage is RED
+on the old consumer (TRACKING_SOURCE_UNAVAILABLE), then checks Personal/Business
+terminal and actual-continuation behavior. Fix preserves the owning nullable
+cursor, all mandatory assertions/limits/security and the external event-ID cursor.
+Current catalog adds only1: H21009+17/PG1663+5. Targeted verification and required
+exact corrected-head CI remain separate; no unrelated CI/environment regression
+or full CUS05/M3/M4 resolution is inferred.
+
+04/12 PR115 Public retained follow-up: independent APT resolves only inside Orders;
+internal exact confirmed Shipment/Parcel binding/acceptance anchor is not a private
+credential or HTTP payload. Existing indexed source callback emits only coarse
+HANDOVER_RECORDED+timestamp. Existing V1, Public foundation/Coverage/Estimate RR
+are unchanged; separately default-off Public retained mode uses enforced readonlyRC,
+actual holder/Connection and immutable base/scope before/after, accepted policy only.
+No identity/site/Parcel count/details/Trip/movement/POD/money disclosure or mutation.
+V2 exact three-entry tuple/closed decoder/UI keeps privacy/error/retry/responsive.
+68combined Java PASS,11client+8browser fixtures PASS, typecheck/lint/build/strict
+OpenAPI PASS. Public PG final1/1PASS readonly25006/old facts+references unchanged/
+fresh-upgrade-ACL and full50terminal cursorNULL, all5lifecycle/ownedcleanup/secret
+auditsPASS. Source fixture explicitly not genuine Dispatch/native/runtime. New7
+mandatory Public units preserve all original cases; total H21032+17/PG1688+5/IG539.
+Producer SQL lookahead permits full terminal null cursor; d14c6 RED→GREEN and worker
+b298/Public tests correct that prior consumer assumption, no limit/timeout/assertion
+weakening. New required exact-head CI and legal/genuine postmerge acceptance remain.
+
+### OPS-08 — accepted transport/receiving source increment (Hoang)
+
+Effective M3-OPS08-LOCAL-20261204 Owner decision covers named5743+19443, one shared
+43finite scopes/45min/3sites; see existing linehaul-transfer contract/PR111comment7402008502.
+No repeat approval, new writer/login/membership or activation. Separate versioned
+transport/receiving schemas preserve planning/handover v1; native ports and the
+four exact-ABI default-off JDBC/configurations pin current admission and physical
+connection, exact sealed membership, own receipt versus actual current holdings,
+recovery/rollback boundaries. History cannot confer next-leg present possession.
+44/44 input/config/architecture cases PASS/source unchanged/0skips:
+`transfer-focused-3afab05a9fc244e9876015cd90ea70cc` (component fixtures only).
+Strict schema checks36/37/20/33 PASS. Reviewed H21017+17/PG1671+5, IdentityGrant537,
+61migrations are expected inventory, not whole CI or runtime acceptance. Task state
+IN_PROGRESS; synchronization pending normal branch integration. Remaining V65/
+owner SQL/fresh+upgrade/ACL/Hub reuse/source-v2/HTTP/workflow/labels/leg contracts/
+Ops UI/real Mobile/same-target UI/API/PG/requiredCI/merge/postmerge remain explicit.
+Actual5743 d80/.a/latest61 unchanged; original cohorts, finite-authority cleanup,
+volumes, migration bytes and prior M0–M2/.a evidence retained.
+
+### OPS-07.b required-CI continuation — fixture history and finite job ceiling
+
+Exact8f run47280839202 is terminal CANCELLED. Check-run annotation explicitly
+reports maximum execution time; PG job144866458211 ran60m19s. Digest-verified
+sanitized artifact15818467197 (f2cfeb98fb4f2f05c13206949f6f5e27e4d33270b8c10233bdb1c63c2af7b4db)
+is partial:775of1656 cases discovered,774PASS/1FAIL. The reported failure is
+IdentityMigrationTests.coldStartValidateAndRerunPreserveHistoryAndIdentityData:
+its explicit version list still ended63 despite applied V64. Appending64 retains
+the full exact-list, checksum/history/data and migrate-again assertions. Real
+isolated PG case1/1PASS/source unchanged/0skips, private evidence
+`transfer-focused-2313eec707904537a1d518a73c4f4480`. This is TEST_FIXTURE_DEFECT,
+not evidence of a broken migration or full physical producer readiness.
+
+The PG job retains a finite90-minute ceiling, adjusted from the confirmed60min
+ceiling without changing any case/assertion/test timeout/skip/runtime/privacy
+policy. Nam's qualified baseline PG class takes~38min; the two additional genuine
+B multi-portal cases each measured~4min locally. Whole-head execution and all
+remaining suites still have to complete. No green result is inferred from partial
+timing, no observation-timeout retry, and no original5743/19443 mutation occurs.
+
+Complete local guard suite:238total,225PASS/13existing platform skips,0failures
+(685.855s on Windows). No additional skip or weakened prerequisite/inventory.
+
+04/12 PG18 V64 fixture continuation (test-only, no runtime delta): exact upstream
+PR111/812 run47292276738 finished1656discovered=1646PASS/5FAIL/5allowed skips;
+SHA256-qualified sanitized artifact15825231362 identifies five failed methods.
+The five existing cases reproduced RED on owned PG18, then all5PASS/0skip after
+pure correction55560976d3f16a721c25c3eaef88fe6904ab7808: append64 to two exact
+history lists, owner-table190->195 for the five frozen V64 relations, Workforce
+upgrade10->11 and Courier/Pricing upgrade11->12. Cold-start total61 and the other
+upgrade12 were already correct and are retained. No history/checksum/data/ACL/
+replay assertion, test name, required inventory, skip, test timeout, workflow,
+production Java/UI/SQL or privilege changed. Two Testcontainers owners' exact
+five-stage lifecycle/owned-resource/secret audits and the two external tmpfs
+Foundation targets' cleanup/credential audits PASS. Corrected source/inventory/
+prerequisite guards5PASS+1existing POSIXskip onWindows; an initial guard selection
+named a class absent on this d branch, retained as a selector error then corrected.
+This proves TEST_FIXTURE_DEFECT for these five cases, not full CI/M3/M4 acceptance.
+Required exact-new-head CI/legal integration and genuine native/OPS08/Delivery/POD
+remain mandatory. PR115/2b1 had separate WRAPPER_VERSION/DOWNLOAD_FAILED/HTTP429
+before tests (0discovery); carry this causal fix normally instead of rerunning
+known-stale source. Same PR113/115 progress path; synchronization pending merge.
+
+
+### OPS-07.b complete PG inventory correction after exact812 CI
+
+Exact812 Backend run47292276738 is terminal FAIL, not timed out. Digest-verified
+artifact15825231362 (8cfc2a45eef0798bfbf730c3bc24bdd0140ad66c2bbcfff5406614fba6266122)
+contains all1656required cases:1646PASS/5FAIL/5allowed skips. The failures are
+PostgresTestcontainersTests.coldStartAppliesV1AndV2, the Foundation exact owner
+count/history checks, and the Workforce/Courier historical upgrade counts.
+The isolated RED run transfer-focused-245500fa5d4e466a9a5ecde8a2ce90e9 reproduced
+three: exact list omitted64, Workforce expected10/actual11, Courier expected11/
+actual12. Correct only the V64 expectations; Foundation retains its exact-list,
+checksum/data/rerun assertions and now expects195 canonical-owner tables (old190
+plus exactly five V64 tables). The existing handover schema case additionally
+proves190 atV63,195 afterV64 and195 on freshV64, with original5EXECUTE/oldACL/
+roles/membership/history checks unchanged. No new test/case/skip or authority.
+Four focused actual PostgreSQL cases PASS/source unchanged/0skip, evidence
+transfer-focused-f778c6848ef341efa87353b1865cd076. The Foundation Spring/CI cases
+still require new-head full CI; no full-green/Mobile/runtime/merge claim.
+Published schemas, all migration bytes, production sources, required gates and
+90-minute finite ceiling remain unchanged. Original5743/19443 are untouched.
+
+04/12 normal upstream aded595 integration keeps the four5556097 fixture statements
+and all production/wire/migration/ACL bytes unchanged. Incoming existing handover
+schema case now additionally proves owner-table190 at V63 and195 at upgraded/fresh
+V64, retaining old functions/roles/history/exact five EXECUTEs. Only that affected
+PG case rerun:1PASS/0skip in pg-50862d8a-471e-4a9a-b9ba-674ebf5e1f56; selected
+IdentityGrant owner five-stage/resource/secret audit PASS, not full three-suite CI.
+The five earlier RED->GREEN cases remain byte-compatible and are reused. No new
+JUnit method or expected-inventory change; exact-head required CI remains separate.
+
+OPS-08 core/v2 producer increment: public LinehaulTransport/LinehaulReceiving,
+additive LinehaulOccurrences lifecycle API and exact approved V65 SQL. Nam-owned
+expected labels source reused; no extra owner port/authority. Default-off and
+accepted finite target scope retained. Java30PASS; classpath PG6PASS and final
+Network/custody/partial-receive/lifecycle/rollback/same-key proof2PASS, all source
+unchanged/0skip. Final evidence transfer-focused-8169cbc2c45e47ec95a8554fd941e6af;
+preceding classpath evidence transfer-focused-f5f2aa4d84964ba39d51eadc66377b39.
+Current Trip JSON derives true event/receipt lifecycle at its original requested
+version; past results remain historical. Existing Network private predicate now
+retains unfinished endpoint work during transit/partial receiving. Exact4new
+Runtime EXECUTEs/5private tables/oldACLroleshistory/checksums,195→200owner tables,
+zero new role/member/login/purpose/private Runtime DML. Reviewed inventory
+1026+17H2/1682+5PG/539IdentityGrant/62scripts; no old cases/assertions/skips removed.
+Full source CI, HTTP/OpsUI/Hub next-leg composition, expanded negatives, actual
+Mobile+same-target acceptance/legal merge/postmerge remain mandatory. Draft source
+component proof is not M3/M4/Delivery/POD acceptance. See existing linehaul contract
+and OPS08 Task Directory row; no target5743/19443 bootstrap or physical mutation.
+
+
+OPS08 first dc CI stopped before Backend tests at stale labels13/actual15; Portable cold62/all recorded boundaries PASS failed only exact61 expectation. Two reviewed constants corrected15/62; six targeted guardsPASS and digest-qualified cold AST predicate RED→GREEN. New-head full CI remains mandatory; domain Java/SQL/V65 hash and actual targets unchanged. Detailed existing linehaul contract records runs/artifact/root cause; no blind retry or weakened checks.
+
+OPS08 native HTTP/workflow source ee94c8756755987e6771672d8bd0a682a350a738
+published in PR116: exact ten accepted transport/receiving routes, separate
+native ingress, strict bodies/keys/version, fresh201/replay200 and finite deferred
+failures. Actual41focused HTTP/ingress/architecture/native-PG workflow/schema
+cases PASS/source unchanged/0skip plus5source/report guards; no named target
+activation. Source authority/payload binding remains the existing linehaul
+contract. H2 expectation1032+17allowed/PG1688+5allowed/IdentityGrant539/62scripts.
+
+OPS08 Receiving UI uses existing Operations shell `/ops/receiving`, same API and
+session client. Strict incoming six-state and destination workspace decoders keep
+assignment and lifecycle revisions separate, validate typed receipt/arrival/scan/
+Parcel/Shipment/current-custody continuity and leave planning/handover v1 closed.
+Initial intake remains Station-only; Receiving can select an authorized Hub with
+the already-accepted LINEHAUL_RECEIVING capability from the existing directory.
+Original-key receipt history is never substituted for a failed current holder
+read.16focused parser/regression tests PASS;7Receiving presentation browser tests
+PASS (partial/missingOPEN,damage,no-prearrival,revocation,response-loss/recovery,
+exact same-key retry,390px), plus4unchanged Handover browser cases PASS. Browser
+API inputs are intercepted synthetic fixtures; no genuine Mobile/target/runtime
+acceptance is inferred. Hub inventory/sort/next-leg and expanded physical
+negatives/old-cohort upgrade, exact-source requiredCI/normal merge/postmerge and
+full M3/M4 remain open. Actual5743/19443 migration/grant/flag/custody unchanged.
+
+OPS08 current Hub Inventory continuation: accepted LINEHAUL_RECEIVING resource
+scope reuses JdbcStationInventory/current custody and the same explicit finite
+SITE_READ+STATION_INVENTORY_READ; owning immutable Orders labels replace S1
+handling fields in Inventory composition. No initial Customer intake at Hub, new
+permission/ACL/private Runtime reads/DDL/route/DTO. Legacy lastCustody fields remain
+original intake history and are labelled explicitly in UI, current holder remains
+independent. Actual8/8native-PG workflow/old scope+revoke/schemaACL/HTTP cases
+PASS/source unchanged/0skip (transfer-focused-bc7b874555964d54a0582f269b9765e6),
+including0before receiving/1after partial/2after final with exact current labels,
+unreceived detail denial and unchanged original intake/financial/history hashes.
+8Receiving/Inventory synthetic browser cases/typecheck/lint PASS. Actual next-leg
+bindings and the still-customer-dropoff-bound Network validator gap documented in
+the existing linehaul contract; no fabricated same-area coverage or path. Original
+named targets unchanged; genuine runtime, required source CI/integration and full
+M3/M4 remain incomplete.
+
+OPS08 exact a558 full-PG diagnosis: Backend47328438969 terminalFAIL with
+digest-qualified artifact15841982693/f9886018adee3ebd2e5b5a60106e8bfcbd30444127cdfebe6abb62565c8761d5,
+1687discovered=1677PASS+5FAIL+5allowed skips,0errors. Unchanged local5/5RED
+(`transfer-focused-580303a889884393b1a720b9001ef036`) proves stale notice2→3,
+reference3→4,Merchant16→17,Finance8→9 migration expectations and exactly the
+five missing V65 Dispatch names in the exact schema/owner set. Correct only
+these expectations;5/5PGGREEN/source unchanged/0skip
+(`transfer-focused-89a9bd6ec3374db1a6302a5045eaefe1`) and6source/inventory guards
+PASS. All old checksum/data/ACL/role/history/rerun assertions preserved, no
+production/SQL/skip/catalog/authority change. Required new-head CI remains
+mandatory;7fPortable47338050339 SUCCESS belongs exact7f, not the correction HEAD.
+No named-target migration/grant/flag/data action or full DoD claim.
+
+OPS08 transport-list/remaining physical-component coverage: additive selector
+`GET /api/v1/courier/trips?view=TRANSPORT_1` reuses V65 transport.list and the
+existing native admission. It returns the already-defined six-state CourierTripPage,
+while omission keeps assigned-only v1. No extra HTTP route/DDL/EXECUTE/permission/
+role, unavailable503 and invalid/duplicate view400 remain finite. Native PG
+composition proves IN_TRANSIT/ARRIVED/RECEIVED discoverable; actual Mobile screen
+integration remains Triet-owned. Current old B read/history continuity after
+transport is a separate follow-up, never weaken current-held proof to obtain it.
+
+Two mandatory wrappers extend the existing IdentityGrant owner/lifecycle: genuine
+browser upstream + persisted native-component V64 handover before65 with unchanged
+physical/financial/receipt/S1/checksum/source identities, then receiving; and actual
+damaged exclusion/different-key race/revoke/fresh-login denial/finite lease expiry.
+Initial2/2PGPASS/source unchanged/0skip (`transfer-focused-d28bd74827aa4b6cb499cdaebbb5722a`).
+Final40/40HTTP/architecture/native-PG cases PASS/source unchanged/0skip
+(`transfer-focused-864591bb09b6448faff24cc2b24c68a1`),7source/count guardsPASS.
+Expected new-source H21032+17allowed/PG1690+5allowed/541IdentityGrant/62scripts;
+no old test/assertion/skip removed, no fourth suite. Observations/native claims
+remain explicit component fixtures, not real Mobile/target acceptance. Exactb5
+CI has guard/Architecture/H2/Portable SUCCESS and PG running at checkpoint; these
+results cannot qualify a later head by SHA. Actualdevelop9fcf0a5 merges Native117;
+118e2c845c source201/scheme fix reviewed, generated native CA trust still separate.
+V1–V65 and original5743/19443/cohorts/volumes/authority remain untouched.
+
+
+OPS08 original-site post-receiving read compatibility (PR116, stacked on111):
+explicit OPS `view=LIFECYCLE_2`/`LinehaulHandover.detailLifecycle` retains six-state
+current Trip plus immutable original OUTBOUND_HANDOVER evidence. Legacy v1
+receipt/held validators remain closed; no completed view may issue held proof.
+V66 keeps existing Runtime signatures/EXECUTE/owners/ACL and adds only one
+private invoker helper, denied Runtime/PUBLIC. Existing original-site exact-set
+label port reused; no new data disclosure or named-target activation. Focused
+RED→PG1PASS; consolidated16/16HTTP+PG fresh/upgrade/ACL/physical PASS,
+source unchanged/0skip;7source/count guards+176structural checksPASS;
+17parser+10intercepted presentation cases,
+typecheck/lint/both bundles PASS. [Binding, schema, evidence and remaining DoD](../../contracts/linehaul-transfer/README.md#ops08-original-site-lifecycle-read-compatibility).
+
+
+
+04/12 Nam current-leg source continuation: normal9fc native history and published
+OPS08b5 producer are retained, with all required JUnit/guard methods from both
+parents and unchanged old migration/V65 bytes. Existing OperationsCoverageReads
+adds a minimal original booked-service publication projection: genuine whole
+coverage identity/version/half-open window under the same current OPS physical
+transaction; no physical Site/link identity, new query privilege or target action.
+Existing12Coverage cases now also verify the new projection, stale dataset/window,
+legacy fail-closed and final authority recheck; with11architecture cases23PASS.
+Two existing native PG cases include fresh/upgrade V65 plus actual same-view
+booked-service assertions, still running at this source checkpoint. Old exact
+PR11305ae32 PG1663+5 and PR1157851 PG1688+5 qualify only those historical heads,
+not this integrated revision. Full M3/M4/native acceptance remains incomplete.
+
+
+04/12 CUS05.d private lifecycle consumer: explicit schemaVersion2 uses retained
+forShipmentLifecycle/findLifecycle and a separate position space; omitted/V1
+remains handover-only. Current owner/Org/resource proof precedes source availability
+and indexed event lookup and is rechecked on the same physical RC connection.
+Typed cause identity permits legitimate multiple facts on one outbound movement,
+while duplicate/foreign/mismatched causes and Parcel subsets fail closed. Only
+source UUID/type/time/site/authorized Parcel IDs are projected, no Trip/cause/
+movement/Driver/financial/POD data. DEPART, ARRIVE and partial Receiving remain
+distinct facts; no whole-Shipment status is inferred.21Backend/HTTP/architecture
+cases PASS;5strict client cases and8responsive Personal/Business presentation
+cases PASS, including retained V1 fallback explicitly labelled handover-only,
+separate pagination, revocation and malformed-version clearing. Final Web lint/
+typecheck/both bundles PASS; OpenAPI preserves old private/Public contracts and
+validates V2 allowlists/negative fixtures. These are component/presentation tests,
+not genuine named-target/native/full M3/M4 acceptance. No activation/DB grant/
+migration/new IAM permission or target change; required current-head CI and legal
+integration/postmerge remain separate.
+
+
+04/12 Nam CUS-05.f lifecycle-v2 notification composition: normal merge retains
+actual develop9fc/PR113a34/OPS08b5/Identity114bf ancestry and every mandatory case.
+Explicit existing lifecycle flag selects separate readLifecycle/findLifecycle
+position space; legacy constructors/read behavior remain. Validate typed causes,
+actual source identity/site/Shipment/authorized Parcel scope; reuse genuine worker
+Identity eligibility and current Personal owner/Business initial Owner admission.
+Only existing V63 HANDOVER/RECEIVING catalog is used; DEPART/ARRIVE produce no notice.
+No schema/ACL/recipient/activation expansion.20 focused Java/architecture PASS;
+original no-effect malformed-feed assertion caught a constructor interaction and
+remains intact after correction. Native source PG18 existing case1/1PASS/0skip,
+246.461s: actual handover/depart/arrive/two Receiving retained SQL facts feed the
+production worker, exactly3published/attempt1, no transport notices or replay
+duplicates, unchanged Booking/Pricing/UNPAID/history. Selected Identity lifecycle
+five-stage/owned-resource-absence/credential-log audit PASS. Source component PG
+is not named19443 Web/Mobile/full Business/M3/M4 acceptance. Required current-head
+CI/legal integration, genuine inbox/privacy/restart and two fresh M4-06 remain.
+
+
+04/12 CUS-05.f Public lifecycle source v2: same indexed owning adapter validates
+closed typed causes/stable IDs/exact Shipment+Parcel subset and read-only physical
+resource, then emits only latest genuine activity/type/time in persisted causal
+order. PUBLIC_TRACKING_3/MOVEMENT_RECORDED is a coarse activity summary, never whole
+Shipment IN_TRANSIT/AT_HUB/received/DELIVERED. No UUID/site/Parcel identity/count/
+Trip/cause/POD/financial metadata. Partial Receiving remains accurately scoped;
+private Tracking keeps exact subsets. All old V1/V2 methods/schemas remain closed.
+Existing explicit lifecycle/source/Public flags select the new projection, default
+off; no schema, ACL, issuer, recipient or target authority expansion.26 focused
+Java +11architecture,11client,10desktop/mobile presentation cases PASS; final
+typecheck/lint/both bundles and OpenAPI privacy/version/uniqueness checks PASS.
+Actual upstream PG18 case1/1PASS/0skip/262.902s: genuine retained transport/partial
+Receiving→real Public V3 six type/time milestones, unchanged V2 and original
+Booking/Pricing/UNPAID/history; production notice worker still exactly3published,
+no transport notices or duplicate replay. Selected five-stage lifecycle/owned
+cleanup/credential-log audit PASS. This is native-source component/PG proof, not
+named-target full Web/Mobile/Business/M3/M4 acceptance. Required exact-head CI,
+legal integration/postmerge, Delivery, live inbox/public progression/privacy and
+two fresh M4-06 remain mandatory.
+
+
+04/12 PR115 exactdef48ff CI run47357877892 guard job145127172747:
+TEST_FIXTURE_DEFECT, five stale finite-total assertions expected539, actual541.
+Normal Identity114 integration adds exactly the already-published
+customerRecipientWorkerReadsOnlyReferencedCurrentSubjectsWithoutHumanSession and
+customerRecipientWorkerSerializesCanonicalIdentityChangesAndRechecksVersion;
+all539 previous required methods remain. Local exact-five RED reproduced; only
+those five expectations now541, exact identities/negative/sanitizer/skip rules
+unchanged, five GREEN. Backend matrices fail closed at their guard prerequisite
+before Maven; this run is not a product/PG regression result. Full Linux243 CI guards PASS/0fail before publication. Historical CI failure and local
+runner noexec-/tmp wrapper-fixture failure are retained; the latter is corrected
+only in the disposable verification container's tmpfs, not CI or runtime policy.
+No product source, schema, ACL, assertion semantics or timeout changed.
+OPS08 physical Hub-link increment (V67, current feature/ops-08/PR116): original
+whole-service dataset/area/drop-off binding remains mandatory; a current registered
+receiving Hub may have a different physical origin area. One table-owner private
+INVOKER guard, denied Runtime/PUBLIC EXECUTE, atomically rebinds the existing
+trigger; old writer-owned function/OID/owner/ACL, schema privileges, roles/member
+and all physical/financial/history facts retained. No CREATE grant or ownership
+transfer. Exact final schemaPG1PASS and actual post-Receiving registry/replay/
+wrong-original-binding/receipt-audit rollbackPG1PASS, source unchanged/0skip;
+7source/count guardsPASS. [Evidence, prepared f8 payload and remaining current-leg/Full DoD](../../contracts/linehaul-transfer/README.md#ops08-physical-next-leg-remediation-in-progress).
+
+
+Nam compatible integrated candidate d459747 normally merges qualified consumer
+ancestry, published OPS08/40fce V66/V67 and Native118e2. Both parent REQUIRED case
+sets and historical SQL blobs preserved; frozen incoming V66/V67 bytes exact.
+Combined inventory now543Identity cases (two114 worker + two d8 native wrappers),
+H21065+17/PG1725+5 expectations.73Java/HTTP/architecture,243full Linux CI guards,
+30client,28desktop/mobile presentation tests/typecheck/lint/both bundles PASS.
+Four affected native PG cases4/4PASS/0skip/738.866s, selected five-stage/owned
+resource/credential-log audit PASS: physical V64 upgrade/source continuity,
+damaged/concurrent/revoke/finite expiry, receiving plus production Notice/Public
+composition and exact schema/ACL. Tracked Native files byte-match verified e2;
+prior20Jest/5status/Android app-local TLS proofs reused. No Named-target physical
+acceptance or full CUS05/M3/M4 claim. Required exact-new-HEAD CI remains mandatory.
+
+Nam19443 readonly readiness discovers the actual zero Network write authority,
+missing Hub receiving capability and final Station/link; Owner's authenticated
+M3-NAM-NETWORK-SETUP-20261204 decision now permits only the bounded15minute SYSTEM
+Network setup in the existing linehaul contract, after all source/CI/merge/target
+preconditions. It is not activated and creates no standing authority/DBprivilege/
+Production scope. Existing cohorts/volumes and all prior evidence remain intact.
+
+OPS08 current-leg continuation04/12 (Hoàng, PR116, unpublished V68 WIP): reuse
+Nam's original-booked-service port and the genuine current-held Inventory View;
+separate actual Hub/final-Site physical route from original drop-off/customer
+areas. Four existing private Dispatch function bodies retain ABI/owner/ACL with
+zero new function/relation/column/Runtime privilege. Additive existing-endpoint
+`view=LEG_2` exposes only a bounded opaque global decision baseline and a
+current-site decision, never the prior site's actor/reason. Old counters,
+sealed history, active-allocation retirement, original receipts and first-leg
+contracts remain. [Exact wire and composition](../../contracts/station-inventory/sorting-manifest-dependency.md#current-held-physical-leg--leg_2-continuation).
+Initial unchanged-source RED is retained. Schema/route adapter7PASS and
+HTTP/architecture39PASS/source unchanged/0skip; all30affected
+Sorting/Manifest/Planning/Handover/Receiving parsers PASS. Lint/typecheck/both
+bundles and13existing+4new intercepted browser presentation cases PASS, including
+actual Hub selection, opaque baseline, original-key response-loss recovery,
+revoke/private clearing and390px controls. Three initial test locator/order
+failures are retained; correction waits for the actual selected detail and
+locates the committed success separately from the in-progress status.
+Full second-leg component/native workflow is still running; no named-target migration/authority
+or physical activation and no genuine Mobile/shared-target acceptance claim.
+The observed fixture revoke denial is retained and corrected to use the grant
+version instead of the account security version. The next fixture denial exposed
+Courier handover scope at the receiving endpoint instead of the departing Hub;
+the same finite scope count now uses the genuine origin action, without
+weakening production authorization. Current full required CI/legal merge/postmerge still remain.
+
+The full second-leg regression then reached final outbound confirmation and
+exposed a genuine current-leg composition defect: a nested ordinary Planning
+DETAIL registered its ASSIGNED/current-holder snapshot for beforeCommit, so it
+rejected the same transaction's legitimate Handover/custody mutation. Existing
+read guards remain unchanged. The correction uses additive internal
+`LinehaulHandover.commandWithSource`, supplying the native owner-read exact Trip
+to whole-service coverage immediately before the existing locked command; its
+result still uses the existing receipt/lifetime/commit rechecks. No SQL ABI/ACL
+delta or current native/HTTP wire change. Existing adapter negatives and
+same-key next-leg Handover replay are extended in place; combined native-PG/
+HTTP/adapter/architecture verification is running. Failed unchanged-source run
+`transfer-focused-806e6784a1844a9288326a9cc655316c` is retained:39PASS/1STATE_CONFLICT/0skip.
+
+Final consolidated current-leg result:
+`transfer-focused-45f023fd94634e5298f6899c27032eb0` **47/47PASS/source unchanged/
+0skip**. Same two original Parcel IDs complete Hub sorting, empty Draft/replace/
+Seal, planning, independent native-component Driver/OPS confirmation, same-key
+handover replay, transport and final Receiving. Current Hub inventory0/final
+inventory2, exact final held set, immutable origin handover evidence, old
+Trip/Manifest and original Orders/Pricing/Finance/intake hashes, and the old
+retained lifecycle prefix are preserved; exactly4new typed occurrences result.
+This supersedes the pending component result above, not named-target or Mobile
+acceptance. Published producer/CI and actual integration are tracked in PR116;
+Full DoD and M3/M4 remain incomplete.
+
+Exact published d8 Backend47349017093 is terminal SUCCESS. Downloaded PG
+artifact15855589409 SHA256
+`22085fe20a09cd3cac1b6a91e53058d7624db0581b1dfba5078033d94c13a4c0`
+matches API digest:1695discovered=1690PASS+5allowed skips,0failure/error/problems.
+Exact published40fc Portable47358707341 artifact15854525221 SHA256
+`676ea270c75530968b1068048582af1e71236ee30f89045088d79d6a39edbbd7`
+is independently qualified:64source-matching migrations at cold/restart,
+health/headers/no automatic accounts and HTTPS foundation browser PASS. Neither
+artifact qualifies unpublished V68 or whole M3/M4 acceptance.
+
+
+Nam multi-hop consumer continuation04/12: source `d9cc558` normally retains
+Hoang OPS0893eedbb/V68 in mergeae6c1bd. All parent required method sets and Git SQL
+blobs remain; no migration is modified or new privilege introduced by Nam.
+99Java/HTTP/architecture,243Linux report guards,42parsers,23intercepted desktop/
+mobile presentation tests/typecheck/lint/both bundles PASS. Two separate PG
+Receiving/upgrade baselines PASS266.896s. The actual historical wrapper selecting
+nextLeg=true separately PASS263.784s: same genuine two-Parcel Booking/Receiving
+cohort completes the second physical component leg,9retained occurrences retain
+the old prefix/typed identities,5current Identity-admitted Personal notices
+publish once, no DEPART/ARRIVE notice or replay duplicate; PublicV3 latest coarse
+activity/private-field denial/V2 compatibility and immutable Booking/Pricing/
+UNPAID/custody/history remain. Both selected Identity owner lifecycle/credential/
+resource-absence audits PASS; this is not the full CI-owner inventory or genuine
+Mobile proof. Required new-head CI, legal merge/postmerge, real Personal+Business
+named19443 workflows/Delivery/POD/restart and fresh M4-06 remain mandatory.
+
+New P1 OPS09 restriction-source request is acknowledged in existing PR111:
+legacy draft CANCEL, Merchant preparation/internal responsibility and original
+handling facts are not current Shipment hold/cancellation/return clearance.
+No effective source/policy or new DELIVERY_ELIGIBILITY_READ/DB EXECUTE approval
+is inferred; unknown remains unavailable. Owner clarification requested, while
+independent Tracking integration continues. Current Nam19443 operator catalog
+read is valid/nonprivileged/no SET ROLE; no account/grant/DB change or lease was
+started. Existing target V63/cohorts/volumes and flags remain untouched.
+
+
+05/12 Nam dependency-first OPS09 Orders restriction source, approved supplement
+on2e8141f: V69 adds only delivery_restriction_revision metadata with runtime
+SELECT/INSERT, INVOKER fresh-receipt/immutable/exact-set guards and existing
+advisory transaction locks. Old schemas/functions/ACL/roles/members and frozen
+migrations are preserved; historical source remains unavailable, never backfilled.
+The shared READ_COMMITTED provider requires issued exact-held proof, rechecks
+policy/source through commit, expires public callbacks, and retains exact-Parcel
+shared locks. The original fresh Personal/Business Booking transaction exclusively
+initializes its exact set; same-key replay never writes source and mandatory
+persistence failure rolls back Booking/receipt/obligation/Parcel changes.
+
+Scoped evidence: V69 fresh/upgrade1PASS (pg-e6af9f48), expanded native HTTP/PG
+writer+source/SQL-negative/deadlock1PASS (pg-b49c0f9c),33reader/config/architecturePASS.
+Real rows/lock contention/policy invalidation/query-timeout recovery are verified;
+Identity/Organization/Operations proof are explicit fixtures, not genuine named
+runtime or M5 writer acceptance. Test catalog adds2mandatoryPG and9unit cases,
+preserving all prior test names/skips. Compose activation is default-off with
+explicit LOCAL/TEST SANDBOX approved policy. No19443 mutation, actor/grant/lease,
+old-table ACL or Production activation. Required CI/legal merge, genuine native
+consumer, Personal/Business Browser/HTTPS/PG and postmerge still required. Existing
+PR111 handoff is updated on publication; SOURCE_READY is not PRODUCER_READY.

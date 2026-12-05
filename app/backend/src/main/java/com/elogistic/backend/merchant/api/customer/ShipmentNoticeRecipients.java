@@ -12,7 +12,9 @@ public interface ShipmentNoticeRecipients {
         /** Genuine Identity worker admission/locks, never AccountAccess or caller metadata. */
         boolean eligibleAccount(UUID accountId);
     }
-    /** Discovery only; Identity must subsequently lock/check this exact subject. */
+    /** Immutable initial-Owner discovery only, including inactive subjects so
+     * queued notices can be blocked without fallback. Identity must subsequently
+     * lock/check this exact subject; current() owns current membership/read. */
     Optional<UUID> initialOwnerReference(Access access,UUID organizationId);
     /** Reuses current membership, initial-Owner and Shipment read/facility rules. */
     boolean current(Access access,UUID organizationId,UUID recipientId,UUID facilityId);

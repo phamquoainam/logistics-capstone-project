@@ -523,7 +523,8 @@ CUSTOMER_ADMISSION_UNIT_REQUIRED['merchant.internal.infrastructure.MerchantSubmi
     'verificationPreservesEverySnapshotBindingAndEvidenceOrder',
 ]
 REQUIRED.update({BASE+name:methods for name,methods in CUSTOMER_ADMISSION_UNIT_REQUIRED.items()})
-CUSTOMER_ADMISSION_PG_REQUIRED = ['personalManagementFiltersPageAndKpisUseOwnedCommittedSource', 'personalManagementRejectsSelectorsInvalidQueriesAndProduction', 'personalAnalyticsUsesRealPostgresOwnerCohortWithoutCollectedRevenue', 'personalAnalyticsReadsCommittedTrackingAndReconcilesStatusDrill', 'personalAnalyticsRejectsOwnerBusinessSelectorsDuplicatesAndRevokedSession', 'personalAnalyticsDisabledEnvironmentCannotExposePilotAggregates', 'customerLoginUsesIndependentVerifiedBindingWithoutSystemGrant', 'customerExactEmailAndCurrentSecurityMasterPreventStaleIndexAdmission', 'dualPurposeAccountRefreshCannotCrossCustomerAndSystemTables', 'customerRefreshReplayCommitsOnlyCustomerFamilyRevocation', 'identityVersionAndDisableInvalidateCustomerAdmissionImmediately', 'customerCsrfHashesAndFamilyBindingCannotCrossSystemStore', 'customerFinalDeadlineRollsBackStagedWritesInOwnedTransaction', 'customerMeaningfulActivityCommitsAfterBusinessAndContextCannotEscape']
+CUSTOMER_RECIPIENT_PG_REQUIRED = ['customerRecipientWorkerReadsOnlyReferencedCurrentSubjectsWithoutHumanSession', 'customerRecipientWorkerSerializesCanonicalIdentityChangesAndRechecksVersion']
+CUSTOMER_ADMISSION_PG_REQUIRED = ['personalManagementFiltersPageAndKpisUseOwnedCommittedSource', 'personalManagementRejectsSelectorsInvalidQueriesAndProduction', 'personalAnalyticsUsesRealPostgresOwnerCohortWithoutCollectedRevenue', 'personalAnalyticsReadsCommittedTrackingAndReconcilesStatusDrill', 'personalAnalyticsRejectsOwnerBusinessSelectorsDuplicatesAndRevokedSession', 'personalAnalyticsDisabledEnvironmentCannotExposePilotAggregates', 'customerLoginUsesIndependentVerifiedBindingWithoutSystemGrant', 'customerExactEmailAndCurrentSecurityMasterPreventStaleIndexAdmission', 'dualPurposeAccountRefreshCannotCrossCustomerAndSystemTables', 'customerRefreshReplayCommitsOnlyCustomerFamilyRevocation', 'identityVersionAndDisableInvalidateCustomerAdmissionImmediately', 'customerCsrfHashesAndFamilyBindingCannotCrossSystemStore', 'customerFinalDeadlineRollsBackStagedWritesInOwnedTransaction', 'customerMeaningfulActivityCommitsAfterBusinessAndContextCannotEscape'] + CUSTOMER_RECIPIENT_PG_REQUIRED
 CUSTOMER_ADMISSION_PG_REQUIRED += ['enrollmentQueuesOnlyProtectedMaterialWithoutAccountOrGrant', 'enrollmentUniformReceiptAndChangedBindingPreventEnumerationAndDuplicates', 'verificationAtomicallyCreatesVerifiedPersonalAccountWithoutSystemAuthority', 'resendRevokesOldProofAndCiphertextBeforeCreatingFreshIntent', 'wrongFutureAndExpiredEnrollmentProofsCannotCreateAccount', 'verificationAuditFailureRollsBackAccountIndexProofAndReceipt', 'concurrentVerificationHasOneAccountAndOneSingleUseOutcome', 'enrollmentStoreRejectsCallerOwnedTransactionAndResourceBindings']
 CUSTOMER_ADMISSION_PG_REQUIRED += ['customerHttpEnrollmentMailVerificationLoginRefreshLogoutUseActualChains', 'customerHttpSystemTokenAndRevokedAccountCannotBecomeCustomerAuthority', 'customerHttpRegistrationReplayAndDurableQuotaAreNotReleasedByRollback', 'customerHttpQuotaStorageOutageDeniesBeforePendingAccountOrDelivery', 'deliveryLeaseFencingKeepsExpiredWorkerFromRecordingNewLeaseOutcome', 'deliveryBoundedFailuresAndDeadlineScrubPendingSecretsWithoutDeletingHistory', 'deliveryAuditFailureRollsBackLeaseAndRealSmtpRunsOutsidePhysicalTransaction', 'missingDeliveryKeyBlocksWithoutSendingOrClaimingProviderAcceptance', 'customerPasswordQuotaReleasesOnlyItsOwnSuccessAndCannotConsumeSystemBudget', 'customerPreauthCsrfMustBeUnboundCurrentAndNeverSystemPurpose', 'enrollmentAuditRollbackCannotReleaseDurableCustomerQuota']
 CUSTOMER_ADMISSION_PG_REQUIRED += ['recoveryUniformRequestsNeverUseUnverifiedDisabledStaleOrLegacyOnlyEmail', 'recoveryHttpActualMailResetsCredentialRevokesBothFamiliesAndPreservesGrants', 'recoveryWrongExpiredAndReplayedProofCannotMutateCredentialOrSessions', 'recoveryReplacementRevokesOnlyPreviousRecoveryAndNotPrivilegedInvitation', 'recoveryMandatoryAuditFailureRollsBackCredentialBothFamiliesAndProofReceipt', 'concurrentRecoveryConfirmationHasOneSecurityVersionChangeAndOneReceipt', 'recoverySecurityVersionChangeOrDisableBeforeConsumptionAlwaysDenies', 'enrollmentProofReceiptSurvivesCsrfRotationWithoutRepeatingAccountActivation', 'recoveryPersistenceRejectsConstructedDomainChangeWithoutActualHmacPossession']
@@ -917,6 +918,8 @@ REQUIRED[BASE + 'workflow.internal.web.FinanceChargesHttpTests'] = [
     'minimalNoStoreResponseUsesOnlyValidatedOwnerQuery',
 ]
 REQUIRED[BASE + 'orders.internal.infrastructure.StationParcelReadsTests'] = [
+    'expectedIncomingTripLabelsPreserveExactIdentityWithoutInventingDestinationPossession',
+    'expectedTripRequiresPhysicalCurrentExactMembershipAndWholeReadDenial',
     'originTransferDetailLabelsDoNotClaimCurrentHoldOrOwnOperationReceipt',
     'originTransferDetailRequiresCurrentExactOriginCommittedSetAndPhysicalProof',
     'recordedLabelsPreserveOriginalReceiptIdentityWithoutCurrentCustodyClaim',
@@ -934,6 +937,42 @@ REQUIRED[BASE + 'orders.internal.infrastructure.StationParcelReadsTests'] = [
 REQUIRED[BASE + 'orders.internal.infrastructure.ShipmentNoticeBindingsTests'] = [
     'personalBusinessBindingsReturnOnlyConfirmedGenuineScopeAndExactSourceSubset',
     'currentPhysicalSourceProofAndWholeBindingValidationFailClosed',
+]
+REQUIRED[BASE + 'workflow.internal.CustomerLinehaulTrackingTests'] = [
+    'fullTerminalPageWithoutLookaheadIsValidAndCannotInventAnotherPage',
+    'eventCursorReusesRetainedIdentityWithoutPositionDisclosureOrForeignScopeLookup',
+    'personalBusinessUseOnlyIndexedSourceAndPreserveExactSubsetCausalOrderAndPrivacy',
+    'ownerOrganizationAndCurrentRevocationDenyBeforeAnyReturnedProjection',
+    'invalidForeignDuplicateAndUnavailablePagesFailClosedWithoutInventingWholeShipmentState',
+    'requiresSameActualReadCommittedTransactionAndNeverActivatesByConstructor',
+]
+SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED = {
+    BASE + 'workflow.internal.RetainedShipmentNoticesTests': [
+        'personalAndBusinessUseOwningSourceReferencesAndLiveIdentityBeforeAnyNoticeEffect',
+        'revokedIdentityOrBusinessReadNeverCreatesANewNoticeOrFallsBackToAnotherRecipient',
+        'changedSourceScopeForeignEventAndUnavailableIdentityCannotBecomeNotificationAuthority',
+        'escapedOrWrongPhysicalProofAndForgedStoredSourceAreDeniedWithoutHumanImpersonation',
+    ],
+    BASE + 'workflow.internal.ShipmentNoticeReconciliationTests': [
+        'aBeforeCommitFailureCannotAdvanceTheCursorAndTheSameRetainedEventIsRetried',
+        'restartReplaysFromRetainedZeroAndPollingContinuesWithoutLookahead',
+        'malformedFeedAndCallerOwnedTransactionCannotAcknowledgeOrPublishAnything',
+    ],
+    BASE + 'workflow.internal.ShipmentNoticeConsumerConfigurationTests': [
+        'defaultOffAndProductionProfilesCannotCreateTheConsumerOrReconciliationWorker',
+        'enabledPolicyStillRequiresALiveSourceProbeAndSelectsOnlyTheSourceBoundInbox',
+    ],
+    BASE + 'merchant.internal.infrastructure.ShipmentNoticeRecipientsTests': [
+        'immutableInitialOwnerDiscoverySurvivesRevocationButCannotAuthorizeCurrentBusinessRead',
+        'discoveryStillRequiresExactGenuineSourceScopeAndTheActualPhysicalTransaction',
+    ],
+}
+REQUIRED.update(SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED)
+REQUIRED[BASE + 'workflow.internal.web.CustomerLinehaulTrackingHttpTests'] = [
+    'personalAndBusinessProjectionUsesEventCursorAndNeverDisclosesGlobalPositionOrOperationalMetadata',
+    'owningResourceDenialPrecedesSourceAvailabilityAndCursorLookupAndRevocationCannotReturnStaleData',
+    'queryIdentifiersBodyAndOriginAreClosedBeforeAnySourceRead',
+    'sourceFailuresStayUnavailableAndInvalidCursorNeverTurnsIntoAnEmptySuccessfulTimeline',
 ]
 STATION_ROUTING_UNIT_REQUIRED = {
     BASE + 'orders.internal.infrastructure.StationParcelRoutingReadsTests': [
@@ -999,6 +1038,53 @@ STATION_MANIFEST_PG_REQUIRED = ['stationManifestV59UpgradePreservesAllOldAclAndN
 REQUIRED[IDENTITY_GRANTS] = STATION_MANIFEST_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
 LINEHAUL_PLANNING_PG_REQUIRED = ['linehaulV60UpgradePreservesAllOldAclAndExactlyThreeRuntimeExecutes']
 REQUIRED[IDENTITY_GRANTS] = LINEHAUL_PLANNING_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
+LINEHAUL_HANDOVER_PG_REQUIRED = [
+    'linehaulHandoverV63UpgradePreservesHistoryAndExactlyFiveRuntimeExecutes',
+    'linehaulNativeTwoSidedHandoverKeepsHistoryAndRetainsShipmentOccurrences',
+    'linehaulIndependentPhysicalCommitsRetainOrderedShipmentFeedAcrossReaderRestart',
+]
+REQUIRED[IDENTITY_GRANTS][len(LINEHAUL_PLANNING_PG_REQUIRED):len(LINEHAUL_PLANNING_PG_REQUIRED)] = LINEHAUL_HANDOVER_PG_REQUIRED
+ORDERS_RESTRICTION_PG_REQUIRED = [
+    'ordersDeliveryRestrictionsInitializeFreshPersonalBusinessOnlyAndRollbackAtomically',
+    'ordersDeliveryRestrictionV69FreshUpgradePreservesAclAndHistoricalSources',
+]
+REQUIRED[BASE + 'orders.internal.infrastructure.DeliveryRestrictionReadsTests'] = [
+    'disabledAndMissingPolicyNeverBecomeClearOrQueryStorage',
+    'unsupportedPolicyVersionFailsClosedBeforeLockOrStorage',
+    'issuedAccessAndExactHeldBindingAreRequiredEvenWhenSourceIsUnavailable',
+    'viewCannotEscapeItsThreadCallbackOrPhysicalResource',
+    'revokedAccessDuringProjectionCannotReturnAnUnavailableSuccess',
+    'autoCommitReadOnlySnapshotAndUnjoinedResourcesAreRejected',
+    'explicitBlockingDimensionsRemainDistinctWithoutActivatingFutureWriters',
+    'invalidNullAndUnapprovedNotApplicableNeverBecomeClear',
+    'activationIsDefaultOffAndInvalidPolicyOrProductionFailsClosed',
+]
+LINEHAUL_RECEIVING_PG_REQUIRED = [
+    'linehaulReceivingV64UpgradePreservesHistoryAndExactlyFourRuntimeExecutes',
+    'linehaulTransportAndPartialReceivingRetainActualHoldersAndOpenDiscrepancies',
+    'linehaulV64PhysicalCohortUpgradePreservesCustodyReceiptsAndSourceIdentity',
+    'linehaulReceivingDamagedSubsetDifferentKeysRevokeAndFiniteExpiry',
+]
+_at = len(LINEHAUL_PLANNING_PG_REQUIRED) + 1
+REQUIRED[IDENTITY_GRANTS][_at:_at] = LINEHAUL_RECEIVING_PG_REQUIRED
+REQUIRED[IDENTITY_GRANTS][_at:_at] = ORDERS_RESTRICTION_PG_REQUIRED
+
+REQUIRED[BASE + 'workflow.internal.web.LinehaulReceivingHttpTests'] = [
+    'readsRejectAuthorityDuplicateFiltersAndBodies',
+    'transportRequiresEmptyBodyOriginalKeyAndCurrentVersion',
+    'transportCommandsBindNativeDriverKeyVersionAndRecovery',
+    'receivingReferencesAreClosedDistinctBoundedAndCannotChooseAcceptedSet',
+    'receivingCommandsAndRecoveryBindOriginalDestinationOpsContext',
+    'ownerAndDeferredFailuresStayFiniteAndUnavailableIsNotEmpty',
+]
+REQUIRED[BASE + 'workflow.internal.web.LinehaulHandoverHttpTests'] = [
+    'readsRejectClientAuthorityDuplicateFiltersAndBodies',
+    'originalKeyCurrentVersionAndExactScanAreMandatory',
+    'onlyDriverLiteralChecklistCanReachNativeConfirmation',
+    'opsConfirmationAndScansBindNativeContextPathKeyAndReplay',
+    'ownOriginalKeyRecoveryAndNativeListsPreserveScope',
+    'ownerAndDeferredFailuresStayFiniteAndUnavailableIsNotEmpty',
+]
 REQUIRED[BASE + 'workflow.internal.LinehaulPlanningWorkflowTests'] = ['missingCourierLabelWiringCannotInvokeOperationsOnlyOrdersPort']
 REQUIRED[BASE + 'identity.internal.web.ProductionOperationalGuardTests'] = [
     'acceptedPlanningRoutesUseNativeAdmissionAndClearRequestAndSecurityContext',
@@ -1018,6 +1104,33 @@ REQUIRED[BASE + 'workflow.internal.web.LinehaulPlanningHttpTests'] = [
 REQUIRED[BASE + 'dispatch.internal.LinehaulPlanningConfigurationTests'] = [
     'defaultOffAndEachExistingNativeM2GateRemainMandatory',
     'mismatchedEnvironmentProductionLiveOrMissingPostgresNeverEnable',
+]
+REQUIRED[BASE + 'dispatch.internal.LinehaulOccurrencesConfigurationTests'] = [
+    'sourceAndPhysicalFlagsCannotBypassAnyExistingNativePlanningGate',
+    'sourceIsUnavailableOutsideTheAcceptedInstallationAndSandbox',
+    'lifecycleRequiresItsOwnFlagAndAllReceivingAndNativeSourceGates',
+]
+REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulOccurrencesTests'] = [
+    'disabledOrWrongEnvironmentIsUnavailableBeforeAnyConnectionOrQuery',
+    'missingOrWrongPhysicalTransactionNeverOpensAnIndependentConnection',
+    'queryBoundsCannotBecomeAnUnboundedInternalReader',
+    'committedMetadataIsReadOnTheOriginalConnectionWithStablePersistedIds',
+    'malformedSourceFailsClosedRatherThanDroppingEventsOrReturningEmpty',
+    'databaseFailureIsUnavailableAndNeverAFakeEmptyPage',
+    'lifecycleRequiresSeparateDefaultOffFlagAndSamePhysicalTransaction',
+    'lifecycleUsesClosedVersionedModesAndSeparateMetadataShape',
+    'lifecycleRetainsDistinctTransportCausesForSameMovementAndShipment',
+    'lifecycleRejectsInvalidCauseTypesAndExcessDisclosure',
+    'lifecycleRejectsSelectorOrderingBoundsAndBrokenPagination',
+    'lifecycleRejectsConnectionReplacementAndDatabaseFailure',
+]
+REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulHandoverTests'] = [
+    'disabledAndForeignEnvironmentCannotOpenAnyConnection',
+    'physicalReadCommittedWritableNativeTransactionIsMandatory',
+    'scannerCannotInjectMalformedSealOrArbitraryParcelLocator',
+    'driverConfirmationRequiresBothAttestationsAndOpsCannotSubmitDriverProof',
+    'unsafeVersionsKeysAndMissingCurrentNativeIdentityNeverReachOwnerSql',
+    'expiredOrEscapedNativeCallbackCannotBeReplacedByAccountIds',
 ]
 REQUIRED[BASE + 'workflow.internal.web.StationManifestHttpTests'] = [
     'closedFiltersPaginationAndReadBodiesRejectBeforeOwner',
@@ -1264,6 +1377,9 @@ def verify(source, output, mode, maven_exit):
 
 # Additive Public Tracking inventory; preserve all previous mandatory suites/cases.
 REQUIRED[BASE + 'orders.internal.infrastructure.PublicShipmentTrackingTests'] = [
+    'retainedProjectionUsesOpaqueOrdersBindingAndOnlyCoarsePublicFields',
+    'retainedProjectionRechecksImmutableBaseAndScopeAndCannotTreatSourceOutageAsEmpty',
+    'retainedModeRequiresReadOnlyPhysicalReadCommittedAndInvalidReferencesNeverReachSource',
     'genuineShapeProgressUsesExactWholeParcelSetAndNoPrivateFields',
     'partialForeignOrInconsistentSourceFailsUnavailableInsteadOfFalseProgress',
     'publicCredentialNeverDecodesInternalOrLegacyIdentifiers',
@@ -1271,6 +1387,17 @@ REQUIRED[BASE + 'orders.internal.infrastructure.PublicShipmentTrackingTests'] = 
     'referenceDisclosureRequiresExistingOwnerOrBusinessScopeAndRechecks',
     'repeatedReadCannotGenerateReferenceEventCustodyOrFinancialEffects',
 ]
+PUBLIC_RETAINED_UNIT_REQUIRED = {
+    BASE + 'workflow.internal.PublicLinehaulMilestonesTests': [
+        'indexedCausalPagesReturnOnlyOneGenuineCoarseTimestampWithoutInternalMetadata',
+        'malformedForeignDuplicateAndUnavailableSourceCannotPublishPartialOrInventedPublicProgress',
+        'exactReadOnlyPhysicalResourceIsMandatoryAndNoSnapshotIsolationIsSilentlyDowngraded',
+    ],
+    BASE + 'workflow.internal.PublicTrackingReadBoundaryTests': [
+        'defaultFoundationBoundaryIsReusedAndRetainedModeNeedsTheExistingSourcePolicy',
+    ],
+}
+REQUIRED.update(PUBLIC_RETAINED_UNIT_REQUIRED)
 REQUIRED[BASE + 'workflow.internal.web.PublicShipmentTrackingHttpTests'] = [
     'anonymousBodyLookupUsesClosedResultAndPrivateSafeHeaders',
     'insecureForeignMissingAndDuplicateOriginNeverReachSource',
@@ -1287,6 +1414,46 @@ REQUIRED[BASE + 'workflow.internal.web.ShipmentNoticesHttpTests'] = [
     'strictQueriesBodyOriginAndIdentifiersRejectBeforeStore',
     'scopeBoundMetadataAndIdempotentReadDoNotExposeSourceOrPrivateFacts',
 ]
+
+CUSTOMER_RECIPIENT_UNIT = BASE + 'identity.internal.infrastructure.CustomerRecipientEligibilityTests'
+REQUIRED[CUSTOMER_RECIPIENT_UNIT] = ['exactNonemptyBoundedUniqueReferencesAreRequiredBeforeDatabaseUse', 'callerMustSupplyTheActualBoundReadCommittedTransaction', 'readonlyAutocommitAndDifferentIsolationCannotObtainSubjectFacts', 'missingSynchronizationAndUnknownPhysicalResourceFailClosed', 'returnedMetadataHasNoHumanPurposeSessionOrPiiFields']
+
+LINEHAUL_TRANSPORT_UNIT_REQUIRED = {
+    BASE + 'dispatch.internal.infrastructure.LinehaulTransportTests': [
+        'defaultOffAndNonapprovedEnvironmentCannotOpenAnyConnection',
+        'actualWritableReadCommittedPhysicalResourceAndSynchronizationAreMandatory',
+        'onlyCurrentAdmittedDriverIdentifiersReachTheOwner',
+        'absentIdentityCannotBeSubstitutedByTripOrOperationKey',
+        'malformedIdentifiersVersionsAndOperationsAreRejectedBeforeOwnerSql',
+        'transportInputsCannotAuthorActorTimeHolderOrReceivingFacts',
+        'listBoundsStayFiniteAndRejectZeroCursor',
+    ],
+    BASE + 'dispatch.internal.LinehaulTransportConfigurationTests': [
+        'transportIsDefaultOffAndCannotBypassAnyHandoverOrM2Gate',
+        'mismatchedNativePurposeEnvironmentOrProductionProfileStayDisabled',
+    ],
+}
+REQUIRED.update(LINEHAUL_TRANSPORT_UNIT_REQUIRED)
+
+LINEHAUL_RECEIVING_UNIT_REQUIRED = {
+    BASE + 'dispatch.internal.infrastructure.LinehaulReceivingTests': [
+        'disabledOrNonapprovedEnvironmentNeverAcquiresAConnection',
+        'actualWritableReadCommittedAndSynchronizationAreMandatory',
+        'destinationAndNativeSessionCannotBeSubstitutedByTripOrOperationKey',
+        'revokedNativeProofStopsBeforeOwnerReadOrMutation',
+        'scanCannotCarryConfirmationDamageOrCallerHolderFacts',
+        'reconciliationAndConfirmationKeepDistinctBoundedExactReferences',
+        'staleMalformedKeysVersionsAndUnboundedListsNeverReachOwnerSql',
+        'ownReceivingHistoryDoesNotConferPresentHoldingsOrEscapedAuthority',
+        'wrongDestinationCausalScanAndInventedHoldersNeverIssueAView',
+    ],
+    BASE + 'dispatch.internal.LinehaulReceivingConfigurationTests': [
+        'receivingIsDefaultOffAndCannotBypassTransportHandoverOrM2Gates',
+        'receivingStaysDisabledForEnvironmentMismatchAndProductionProfiles',
+    ],
+}
+REQUIRED.update(LINEHAUL_RECEIVING_UNIT_REQUIRED)
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)

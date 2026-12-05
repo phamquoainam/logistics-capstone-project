@@ -29,6 +29,9 @@ public interface StationSorting {
                     StationNetworkRoutes.Route route, UUID actorId, Instant decidedAt,
                     String reason, String provenance) {}
     record State(Decision decision, boolean allocated, boolean canWrite) {}
+    /** Current-site decision only; baseline preserves the global Parcel counter
+     * without exposing another site's decision actor/reason. */
+    record LegState(Decision decision,boolean allocated,boolean canWrite,long expectedDecisionVersion) {}
     record History(List<Decision> items, Long nextBeforeVersion) {
         public History { items=List.copyOf(items); }
     }
@@ -36,6 +39,7 @@ public interface StationSorting {
                    String outcome, boolean replayed) {}
     record Result(Decision decision, Receipt receipt) {}
     State current(Access access, UUID siteId, UUID parcelId);
+    default LegState currentLeg(Access access,UUID siteId,UUID parcelId){throw new Failure(Code.SORTING_UNAVAILABLE);}
     History history(Access access, UUID siteId, UUID parcelId, Long beforeVersion, int limit);
     /** Resolve fresh canonical facts only when the original command has not already committed. */
     Result confirm(Access access, UUID siteId, UUID operationKey, Command command, Supplier<Facts> facts);

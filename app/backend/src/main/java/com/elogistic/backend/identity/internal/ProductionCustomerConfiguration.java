@@ -110,6 +110,7 @@ public class ProductionCustomerConfiguration {
                 loopback?null:environment.getRequiredProperty("customer.smtp.username"),loopback?null:environment.getRequiredProperty("customer.smtp.password"),environment.getRequiredProperty("customer.smtp.sender"),domains,environment.getRequiredProperty("customer.security.origin"),true),clock);
     }
     @Bean CustomerAdmission customerAdmission(ProductionCustomerComposition.Services services){return services.customers();}
+    @Bean CustomerRecipientEligibility customerRecipientEligibility(DataSource source){return new JdbcCustomerRecipientEligibility(source);}
     @Bean CustomerBusinessContacts customerBusinessContacts(ProductionCustomerComposition.Services services){return services.businessContacts();}
     @Bean CustomerMemberNames customerMemberNames(DataSource source,CustomerAdmission admission){return new JdbcCustomerMemberNames(source,admission);}
     @Bean CustomerMembershipInvitations customerMembershipInvitations(ProductionCustomerComposition.Services services){return services.memberships();}

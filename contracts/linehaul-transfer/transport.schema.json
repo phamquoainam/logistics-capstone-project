@@ -1,0 +1,772 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://argopost.invalid/contracts/linehaul-transfer/transport-v1",
+  "title": "Assigned Driver transport, distinct from receiving/custody",
+  "$defs": {
+    "Uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "not": {
+        "const": "00000000-0000-0000-0000-000000000000"
+      }
+    },
+    "Version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "Instant": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "Route": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "originSiteId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "originSiteVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "destinationSiteId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "destinationCode": {
+          "type": "string",
+          "pattern": "^[A-Z0-9][A-Z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "destinationSiteVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "linkId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "linkVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "datasetVersion": {
+          "type": "string",
+          "pattern": "^[A-Z0-9][A-Z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "serviceCode": {
+          "type": "string",
+          "pattern": "^[A-Z0-9][A-Z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "originAreaCode": {
+          "type": "string",
+          "pattern": "^[A-Z0-9][A-Z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "destinationAreaCode": {
+          "type": "string",
+          "pattern": "^[A-Z0-9][A-Z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "effectiveFrom": {
+          "$ref": "#/$defs/Instant"
+        },
+        "effectiveTo": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Instant"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "originSiteId",
+        "originSiteVersion",
+        "destinationSiteId",
+        "destinationCode",
+        "destinationSiteVersion",
+        "linkId",
+        "linkVersion",
+        "datasetVersion",
+        "serviceCode",
+        "originAreaCode",
+        "destinationAreaCode",
+        "effectiveFrom",
+        "effectiveTo"
+      ]
+    },
+    "Seal": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "manifestVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "sealedAt": {
+          "$ref": "#/$defs/Instant"
+        }
+      },
+      "required": [
+        "id",
+        "manifestVersion",
+        "sealedAt"
+      ]
+    },
+    "Assignment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "version": {
+          "$ref": "#/$defs/Version"
+        },
+        "driverId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "driverDisplayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "driverId",
+        "driverDisplayName"
+      ]
+    },
+    "Item": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "parcelId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "shipmentId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "barcode": {
+          "type": "string",
+          "pattern": "^AP-P-[0-9a-f]{32}$"
+        }
+      },
+      "required": [
+        "parcelId",
+        "shipmentId",
+        "barcode"
+      ]
+    },
+    "Trip": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^AP-T-[0-9a-f]{32}$"
+        },
+        "version": {
+          "$ref": "#/$defs/Version"
+        },
+        "state": {
+          "enum": [
+            "ASSIGNED",
+            "HANDOVER_CONFIRMED",
+            "IN_TRANSIT",
+            "ARRIVED",
+            "RECEIVING",
+            "RECEIVED"
+          ]
+        },
+        "manifestId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "manifestVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "seal": {
+          "$ref": "#/$defs/Seal"
+        },
+        "route": {
+          "$ref": "#/$defs/Route"
+        },
+        "assignment": {
+          "$ref": "#/$defs/Assignment"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Item"
+          },
+          "minItems": 1,
+          "maxItems": 200
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "provenance": {
+          "const": "LOCAL_TEST"
+        }
+      },
+      "required": [
+        "id",
+        "code",
+        "version",
+        "state",
+        "manifestId",
+        "manifestVersion",
+        "seal",
+        "route",
+        "assignment",
+        "items",
+        "createdAt",
+        "updatedAt",
+        "provenance"
+      ]
+    },
+    "TripSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^AP-T-[0-9a-f]{32}$"
+        },
+        "version": {
+          "$ref": "#/$defs/Version"
+        },
+        "state": {
+          "enum": [
+            "ASSIGNED",
+            "HANDOVER_CONFIRMED",
+            "IN_TRANSIT",
+            "ARRIVED",
+            "RECEIVING",
+            "RECEIVED"
+          ]
+        },
+        "manifestId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "manifestVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "route": {
+          "$ref": "#/$defs/Route"
+        },
+        "assignment": {
+          "$ref": "#/$defs/Assignment"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "sealId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "itemCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "required": [
+        "id",
+        "code",
+        "version",
+        "state",
+        "manifestId",
+        "manifestVersion",
+        "route",
+        "assignment",
+        "createdAt",
+        "updatedAt",
+        "sealId",
+        "itemCount"
+      ]
+    },
+    "CourierTripPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TripSummary"
+          },
+          "minItems": 0,
+          "maxItems": 50
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "nextAfter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "items",
+        "total",
+        "nextAfter"
+      ]
+    },
+    "Receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "operationId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "targetId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "operation": {
+          "enum": [
+            "TRANSPORT_DEPART",
+            "TRANSPORT_ARRIVE"
+          ]
+        },
+        "committedVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "outcome": {
+          "const": "COMMITTED"
+        },
+        "replayed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "operationId",
+        "targetId",
+        "operation",
+        "committedVersion",
+        "outcome",
+        "replayed"
+      ]
+    },
+    "MilestoneRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "TransportEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "operation": {
+          "enum": [
+            "DEPART",
+            "ARRIVE"
+          ]
+        },
+        "tripVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "occurredAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "handoverId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "departureEventId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "operation",
+        "tripVersion",
+        "occurredAt",
+        "handoverId",
+        "departureEventId"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "DEPART"
+              }
+            },
+            "required": [
+              "operation"
+            ]
+          },
+          "then": {
+            "properties": {
+              "departureEventId": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "departureEventId": {
+                "$ref": "#/$defs/Uuid"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Workspace": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": "LINEHAUL_TRANSPORT_1"
+        },
+        "trip": {
+          "$ref": "#/$defs/Trip"
+        },
+        "handoverId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "departure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TransportEvent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "arrival": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TransportEvent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "courierHeldParcelIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Uuid"
+          },
+          "maxItems": 200,
+          "uniqueItems": true
+        },
+        "canDepart": {
+          "type": "boolean"
+        },
+        "canArrive": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "trip",
+        "handoverId",
+        "departure",
+        "arrival",
+        "courierHeldParcelIds",
+        "canDepart",
+        "canArrive"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "trip": {
+                "properties": {
+                  "state": {
+                    "const": "ASSIGNED"
+                  }
+                },
+                "required": [
+                  "state"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "trip"
+            ]
+          },
+          "then": {
+            "properties": {
+              "handoverId": {
+                "type": "null"
+              },
+              "departure": {
+                "type": "null"
+              },
+              "arrival": {
+                "type": "null"
+              },
+              "canDepart": {
+                "const": false
+              },
+              "canArrive": {
+                "const": false
+              },
+              "courierHeldParcelIds": {
+                "maxItems": 0,
+                "type": "array"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "trip": {
+                "properties": {
+                  "state": {
+                    "const": "HANDOVER_CONFIRMED"
+                  }
+                },
+                "required": [
+                  "state"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "trip"
+            ]
+          },
+          "then": {
+            "properties": {
+              "handoverId": {
+                "$ref": "#/$defs/Uuid"
+              },
+              "departure": {
+                "type": "null"
+              },
+              "arrival": {
+                "type": "null"
+              },
+              "canArrive": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "trip": {
+                "properties": {
+                  "state": {
+                    "const": "IN_TRANSIT"
+                  }
+                },
+                "required": [
+                  "state"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "trip"
+            ]
+          },
+          "then": {
+            "properties": {
+              "handoverId": {
+                "$ref": "#/$defs/Uuid"
+              },
+              "departure": {
+                "$ref": "#/$defs/TransportEvent"
+              },
+              "arrival": {
+                "type": "null"
+              },
+              "canDepart": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "trip": {
+                "properties": {
+                  "state": {
+                    "const": "ARRIVED"
+                  }
+                },
+                "required": [
+                  "state"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "trip"
+            ]
+          },
+          "then": {
+            "properties": {
+              "handoverId": {
+                "$ref": "#/$defs/Uuid"
+              },
+              "departure": {
+                "$ref": "#/$defs/TransportEvent"
+              },
+              "arrival": {
+                "$ref": "#/$defs/TransportEvent"
+              },
+              "canDepart": {
+                "const": false
+              },
+              "canArrive": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "trip": {
+                "properties": {
+                  "state": {
+                    "const": "RECEIVING"
+                  }
+                },
+                "required": [
+                  "state"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "trip"
+            ]
+          },
+          "then": {
+            "properties": {
+              "handoverId": {
+                "$ref": "#/$defs/Uuid"
+              },
+              "departure": {
+                "$ref": "#/$defs/TransportEvent"
+              },
+              "arrival": {
+                "$ref": "#/$defs/TransportEvent"
+              },
+              "canDepart": {
+                "const": false
+              },
+              "canArrive": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "trip": {
+                "properties": {
+                  "state": {
+                    "const": "RECEIVED"
+                  }
+                },
+                "required": [
+                  "state"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "trip"
+            ]
+          },
+          "then": {
+            "properties": {
+              "handoverId": {
+                "$ref": "#/$defs/Uuid"
+              },
+              "departure": {
+                "$ref": "#/$defs/TransportEvent"
+              },
+              "arrival": {
+                "$ref": "#/$defs/TransportEvent"
+              },
+              "canDepart": {
+                "const": false
+              },
+              "canArrive": {
+                "const": false
+              },
+              "courierHeldParcelIds": {
+                "maxItems": 0,
+                "type": "array"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspace": {
+          "$ref": "#/$defs/Workspace"
+        },
+        "receipt": {
+          "$ref": "#/$defs/Receipt"
+        }
+      },
+      "required": [
+        "workspace",
+        "receipt"
+      ]
+    }
+  }
+}
