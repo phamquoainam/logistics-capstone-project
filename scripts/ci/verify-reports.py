@@ -1211,6 +1211,14 @@ REQUIRED[DESTINATION_RESTRICTION_CHECKS] = [
     'holderLostEvenOnUnavailableBranchPreventsReturningTheResult',
     'unboundOrForeignPhysicalResourceCannotReachProjection',
 ]
+CURRENT_DELIVERY_FACTS = BASE + 'dispatch.api.CurrentDeliveryFactsTests'
+REQUIRED[CURRENT_DELIVERY_FACTS] = [
+    'emptyPageStillCarriesBothAuthoritativeSourceAttestations',
+    'snapshotMustMatchTheExactRequestedSiteAndBindingOrder',
+    'availableNoneIsDistinctFromUnavailable',
+    'snapshotRejectsDuplicateBindingsAndMissingSourceRevision',
+    'presentTerminalDeliveryRequiresGenuineAttemptAndEventMetadata',
+]
 
 
 def expected_suites(mode):
