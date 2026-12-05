@@ -90,6 +90,14 @@ using an available snapshot; it verifies the exact site and ordered binding list
 including an empty request. The focused `CurrentDeliveryFactsTests` pass is
 contract-only evidence and does not establish a provider or integrated readiness.
 
+`CurrentDeliveryPoolEligibility.evaluate` consumes a live `CurrentDeliveryFacts.View`
+and an exact requested binding set. It returns eligible only when both current
+assignment and terminal-delivery observations are authoritative `None`; active
+assignment, Delivered, and both blockers have distinct outcomes. An unavailable
+source remains unavailable with its reason, and the view's currentness is checked
+before and after the decision. This helper covers only these two predicates, not
+the other Delivery Pool eligibility rules or a real provider.
+
 This is a typed contract proposal only. The assignment and terminal-Delivery
 providers do not exist on this revision; until they are implemented and
 integrated, consumers must treat the dependency as unavailable. No OPS-09

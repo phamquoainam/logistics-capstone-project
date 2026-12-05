@@ -1219,6 +1219,15 @@ REQUIRED[CURRENT_DELIVERY_FACTS] = [
     'snapshotRejectsDuplicateBindingsAndMissingSourceRevision',
     'presentTerminalDeliveryRequiresGenuineAttemptAndEventMetadata',
 ]
+CURRENT_DELIVERY_POOL_ELIGIBILITY = BASE + 'dispatch.api.CurrentDeliveryPoolEligibilityTests'
+REQUIRED[CURRENT_DELIVERY_POOL_ELIGIBILITY] = [
+    'onlyVerifiedNoneForExactBindingIsEligible',
+    'activeAssignmentBlocksPoolEligibility',
+    'terminalDeliveryBlocksPoolEligibility',
+    'bothAssignmentAndDeliveryBlockersAreRetained',
+    'unavailableFactsNeverBecomeEligible',
+    'availableSnapshotMustMatchTheExactRequestedBindings',
+]
 
 
 def expected_suites(mode):

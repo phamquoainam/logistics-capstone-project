@@ -284,8 +284,8 @@ class ReportGuardTests(unittest.TestCase):
         for name, methods in reports.S2_REQUIRED.items():
             self.assertEqual(len(methods), len(set(methods)), name)
         # Preserve the inherited catalog and add only source-reviewed suites.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1120, 17),
-                                      ('postgres', 1785, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1126, 17),
+                                      ('postgres', 1791, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2549,6 +2549,69 @@ class CurrentDeliveryFactsInventoryTests(unittest.TestCase):
 
     def test_each_fact_case_must_exist_and_pass(self):
         name = reports.CURRENT_DELIVERY_FACTS
+        methods = reports.REQUIRED[name]
+        for mode in ('h2', 'postgres'):
+            for method in methods:
+                for state in ('missing', 'skipped'):
+                    with tempfile.TemporaryDirectory() as directory:
+                        source_dir = Path(directory) / 'source'
+                        source_dir.mkdir()
+                        suite = ET.Element(
+                            'testsuite',
+                            name=name,
+                            tests=str(len(methods)),
+                            failures='0',
+                            errors='0',
+                            skipped='0',
+                        )
+                        for value in methods:
+                            case = ET.SubElement(suite, 'testcase', name=value, classname=name)
+                            if value != method:
+                                continue
+                            if state == 'missing':
+                                suite.remove(case)
+                                suite.set('tests', str(len(methods) - 1))
+                            else:
+                                ET.SubElement(case, 'skipped')
+                                suite.set('skipped', '1')
+                        ET.ElementTree(suite).write(
+                            source_dir / ('TEST-' + name + '.xml'),
+                            encoding='utf-8',
+                        )
+                        with patch.object(
+                            reports,
+                            'expected_suites',
+                            return_value={name: methods},
+                        ), contextlib.redirect_stdout(io.StringIO()):
+                            self.assertFalse(
+                                reports.verify(source_dir, Path(directory) / 'output', mode, 0),
+                                (mode, method, state),
+                            )
+
+
+class CurrentDeliveryPoolEligibilityInventoryTests(unittest.TestCase):
+    def test_exact_source_inventory_is_required_for_both_database_modes(self):
+        name = reports.CURRENT_DELIVERY_POOL_ELIGIBILITY
+        methods = [
+            'onlyVerifiedNoneForExactBindingIsEligible',
+            'activeAssignmentBlocksPoolEligibility',
+            'terminalDeliveryBlocksPoolEligibility',
+            'bothAssignmentAndDeliveryBlockersAreRetained',
+            'unavailableFactsNeverBecomeEligible',
+            'availableSnapshotMustMatchTheExactRequestedBindings',
+        ]
+        root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
+        source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
+
+        self.assertEqual(methods, reports.REQUIRED[name])
+        self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
+        for mode in ('h2', 'postgres'):
+            self.assertEqual(methods, reports.expected_suites(mode)[name])
+        for mode in ('architecture', 'foundation'):
+            self.assertNotIn(name, reports.expected_suites(mode))
+
+    def test_each_gate_case_must_exist_and_pass(self):
+        name = reports.CURRENT_DELIVERY_POOL_ELIGIBILITY
         methods = reports.REQUIRED[name]
         for mode in ('h2', 'postgres'):
             for method in methods:
