@@ -26,12 +26,18 @@ async function fixture(page: Page, directoryStatus = 200) {
   return s;
 }
 const load = (page: Page) => page.getByRole('button', { name: 'Kiểm tra điều kiện phát', exact: true }).click();
-test('eligibility UI reads all decisions and reasons with physical total and readonly exact detail', async ({ page }) => {
+test('eligibility UI reads all decisions and reasons with physical total and readonly exact detail', async ({ page }, testInfo) => {
   const s = await fixture(page); const row = s.value.items[0];
   s.value.items = [{ ...row, status: 'INELIGIBLE', reasons: ['ACTIVE_ASSIGNMENT', 'TERMINAL_DELIVERY'] }, { ...row, parcelId: second, barcode: 'AP-P-' + second.replaceAll('-', ''), status: 'UNKNOWN', reasons: ['RESTRICTION_SOURCE_INCOMPLETE'] }]; s.value.totalHeld = 2;
   await load(page); await expect(page.getByText('Đã có phân công hiện tại', { exact: true })).toBeVisible(); await expect(page.getByText('Đã giao kết thúc', { exact: true })).toBeVisible(); await expect(page.getByText('Chưa xác minh đủ', { exact: true })).toBeVisible();
   await expect(page.getByRole('status')).toContainText('2 kiện đang được TEST-DEST giữ');
   await expect(page.getByRole('button', { name: /Gán Courier|Xuất kiện|Bàn giao/ })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('eligibility-desktop-fixture.png'), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expect(page.getByRole('button', { name: 'Kiểm tra điều kiện phát', exact: true })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Mở menu nội bộ', exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('eligibility-mobile-fixture.png'), fullPage: true });
   await page.getByRole('button', { name: 'Xem kiện ' + row.barcode, exact: true }).click(); await expect(page.getByRole('region', { name: 'Chi tiết điều kiện phát' })).toBeVisible(); expect(s.requests.at(-1)).toContain('/delivery-eligibility/' + parcel); expect(s.writes).toEqual([]);
 });
 test('eligibility source unavailable clears earlier decisions and is never a successful empty pool', async ({ page }) => {
