@@ -85,6 +85,8 @@ class IdentityGrantApplicationTests {
             var mvc=httpMvc(context);var owner=profileBrowser(mvc);
             assertEquals(historical,pilotShipmentId(pilotBook(mvc,owner,historicalDraft,historicalQuote,historicalKey)));
             assertEquals(0,scalar("SELECT count(*) FROM orders.delivery_restriction_revision WHERE shipment_id='"+historical+"'"));
+            DeliveryRestrictionSourcePostgresProbe.verifyAvailability(context.getBean(javax.sql.DataSource.class),context.getBean(com.elogistic.backend.orders.api.DeliveryRestrictionReads.class),context.getEnvironment());
+            assertEquals(0,scalar("SELECT count(*) FROM orders.delivery_restriction_revision"));
             String draft=responseId(onboardingWrite(mvc,owner,"POST",DRAFT_PATH,UUID.randomUUID(),null,pilotDraftInput("Fresh restriction source")),"id");
             String quote=pilotQuoteId(pilotQuote(mvc,owner,draft,UUID.randomUUID(),"SIM-A1","SIM-A2"));UUID operation=UUID.randomUUID();
             String fresh=pilotShipmentId(pilotBook(mvc,owner,draft,quote,operation));
@@ -105,6 +107,7 @@ class IdentityGrantApplicationTests {
             DeliveryRestrictionSourcePostgresProbe.rejectInvalidWrites(db,UUID.fromString(fresh),UUID.fromString(historical));
             assertEquals(beforeInvalidWrites,restrictionBusinessDigest());
             DeliveryRestrictionSourcePostgresProbe.verify(context.getBean(javax.sql.DataSource.class),context.getBean(com.elogistic.backend.orders.api.DeliveryRestrictionReads.class),List.of(UUID.fromString(fresh),UUID.fromString(business)),UUID.fromString(historical),context.getEnvironment());
+            DeliveryRestrictionSourcePostgresProbe.verifyAvailability(context.getBean(javax.sql.DataSource.class),context.getBean(com.elogistic.backend.orders.api.DeliveryRestrictionReads.class),context.getEnvironment());
         }
     }
     @Test void ordersDeliveryRestrictionV69FreshUpgradePreservesAclAndHistoricalSources()throws Exception{new DeliveryRestrictionSchemaPostgresCases(POSTGRES).freshAndUpgrade();}

@@ -24,6 +24,44 @@ import static org.junit.jupiter.api.Assertions.*;
  * not native actor/site/physical acceptance. No business record is seeded here. */
 final class DeliveryRestrictionSourcePostgresProbe {
     private static final String KEY="pg_catalog.hashtextextended('orders.delivery_restriction_revision/v1:'||?::text,0)";
+    static void verifyAvailability(DataSource source,DeliveryRestrictionReads port,ConfigurableEnvironment environment){
+        var jdbc=new JdbcTemplate(source);long before=jdbc.queryForObject("SELECT count(*) FROM orders.delivery_restriction_revision",Long.class);
+        var tx=new TransactionTemplate(new DataSourceTransactionManager(source));tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        var escaped=new AtomicReference<DeliveryRestrictionReads.AvailabilityView>();
+        var policy=new DeliveryRestrictionReads.Policy("M3-OPS09A-LOCAL-20261204","1");
+        var expected=new DeliveryRestrictionReads.SourceAvailable(DeliveryRestrictionReads.SCHEMA,policy);
+        var result=tx.execute(status->{
+            Object physical=TransactionSynchronizationManager.getResource(source);assertInstanceOf(ConnectionHolder.class,physical);
+            boolean[] live={true};var access=new StationParcelReads.Access(){
+                public void requireCurrent(Object resource){assertTrue(live[0],"ISSUED_FIXTURE_VIEW_EXPIRED");assertSame(physical,resource);}
+                public void requireHeld(StationParcelReads.Binding binding){fail("EMPTY_PAGE_MUST_NOT_INVENT_BINDING");}
+            };
+            var value=port.readAvailability(access,view->{escaped.set(view);view.requireCurrent(((ConnectionHolder)physical).getConnection());return view.result();});
+            live[0]=false; // Owning private source check must survive public callback expiry.
+            return value;
+        });
+        assertEquals(expected,result);assertThrows(IllegalStateException.class,()->escaped.get().result());
+        var access=new StationParcelReads.Access(){
+            public void requireCurrent(Object resource){assertSame(TransactionSynchronizationManager.getResource(source),resource);}
+            public void requireHeld(StationParcelReads.Binding binding){fail("AVAILABILITY_IS_NOT_A_PARCEL_SNAPSHOT");}
+        };
+        for(var candidate:List.of(
+            new JdbcDeliveryRestrictionReads(source,false,()->Optional.of(policy)),
+            new JdbcDeliveryRestrictionReads(source,true,Optional::empty),
+            new JdbcDeliveryRestrictionReads(source,true,()->Optional.of(new DeliveryRestrictionReads.Policy(policy.reference(),"2"))))){
+            assertInstanceOf(DeliveryRestrictionReads.SourceUnavailable.class,tx.execute(status->candidate.readAvailability(access,DeliveryRestrictionReads.AvailabilityView::result)));
+        }
+        try{
+            assertThrows(IllegalStateException.class,()->tx.execute(status->{
+                assertEquals(expected,port.readAvailability(access,DeliveryRestrictionReads.AvailabilityView::result));
+                environment.getPropertySources().addFirst(new MapPropertySource("availability-policy-invalidated",Map.of("shipping.pilot.delivery-restrictions-enabled",false)));
+                return null;
+            }));
+        }finally{environment.getPropertySources().remove("availability-policy-invalidated");}
+        assertEquals(expected,tx.execute(status->port.readAvailability(access,DeliveryRestrictionReads.AvailabilityView::result)));
+        tx.setReadOnly(true);assertThrows(IllegalStateException.class,()->tx.execute(status->port.readAvailability(access,DeliveryRestrictionReads.AvailabilityView::result)));
+        assertEquals(before,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_restriction_revision",Long.class));
+    }
     private static boolean exclusive(DataSource source,UUID parcel)throws Exception{
         try(var c=source.getConnection();var q=c.prepareStatement("SELECT pg_catalog.pg_try_advisory_xact_lock("+KEY+")")){
             q.setObject(1,parcel);try(var r=q.executeQuery()){assertTrue(r.next());return r.getBoolean(1);}

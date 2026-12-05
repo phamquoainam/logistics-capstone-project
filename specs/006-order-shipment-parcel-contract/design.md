@@ -91,6 +91,19 @@ uses the same issued current-held Operations proof, actual writable
 READ_COMMITTED connection/thread and commit-time source/policy consistency.
 Assignment/release must recheck; a copied snapshot never grants write authority.
 
+The additive public `readAvailability(issuedAccess, projection)` supports a
+genuine authorized physical page with zero bindings. It returns only owning
+schema/current-policy readiness, never a fake Parcel, CLEAR disposition or
+eligibility. It requires the same writable READ_COMMITTED resource/thread and
+live issued native Operations/site authority. Its private source/policy check
+survives public callback expiry through commit; the issuer retains private
+authority/physical-currentness checks. A prepared zero-row SELECT verifies V69
+column compatibility and existing effective SELECT without reading/initializing
+rows. Disabled, unavailable or incompatible source/policy fails closed even on
+an empty page. Nonempty rows still use exact-held `read`; historical missing
+revisions remain UNKNOWN. No new policy/schema/ACL/permission/HTTP/writer is
+introduced. See the owning contract for composition and lifetime requirements.
+
 Existing immutable V20/V26 confirmed bookings and legacy Draft CANCEL or Merchant
 preparation/internal-action states cannot supply current restriction completeness.
 Discovery at contract-only2e8141f found no implemented authoritative source.
