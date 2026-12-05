@@ -5248,3 +5248,25 @@ actual93ee/V68 schema/readiness from still-missing genuine Native/same-target
 physical acceptance, preserving historical failures and IN_PROGRESS statuses.
 No application/schema/configuration mutation or repeated runtime suite is needed
 for this documentation correction. [Exact source/runtime/recovery scope](../../contracts/linehaul-transfer/README.md#producer-checkpoint-reconciliation--2026-12-05).
+
+
+05/12 owning Business retained-notice correction: consumer nested immutable
+initial-Owner rediscovery amplified source checks until the original10s transaction
+expired (1752EVENTcalls measured on42, maximum16ms/query). V23 keeps the reference
+immutable; Identity References still checks current retained source/Shipment scope,
+actual physical resource/thread and exact subject on each invocation. Discovery is
+verified before and after the synchronousIdentitycallback; current Identity and
+Merchant admission/locks, source unavailability, revocation, rollback and replay
+are preserved, with no source/admission cache or5sSQL/10sTX increase.
+
+The amplification unit reproduces42discoverycalls againstbudget3 before correction;
+all6consumercases thenPASS, including changed-reference denial. RelatedJava and
+architecture50PASS; fullCIguards244PASS. Same-source/compiled-fingerprint genuine
+Personal+BusinessBrowser/HTTPS/PGcomponent regression2PASS/0skip548.463s
+(`pg-591aba18-4e9d-444b-9f12-a5318bd98a03`), canonical selectedowner five-stage,
+actualresourceabsence/credential auditsPASS. OriginalBusinessERROR and local
+Mockito bootstrapfailure remain distinct evidence. Driver/checklist observations
+are componentfixtures; this is not named19443/Mobile/fullM3/M4 acceptance.
+Canonical semantics: [Notification design](../../specs/028-notifications-analytics-sla/design.md),
+[owning handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/111#issuecomment-7407012152).
+Required exact-candidateCI/legalmerge/postmerge and genuineNative/DeliveryPOD remain.

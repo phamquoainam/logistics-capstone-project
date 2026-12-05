@@ -952,6 +952,8 @@ SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED = {
         'revokedIdentityOrBusinessReadNeverCreatesANewNoticeOrFallsBackToAnotherRecipient',
         'changedSourceScopeForeignEventAndUnavailableIdentityCannotBecomeNotificationAuthority',
         'escapedOrWrongPhysicalProofAndForgedStoredSourceAreDeniedWithoutHumanImpersonation',
+        'businessIdentityProofCannotMultiplyInitialOwnerDiscovery',
+        'changedInitialOwnerReferenceCannotEscapeTheIdentityCallback',
     ],
     BASE + 'workflow.internal.ShipmentNoticeReconciliationTests': [
         'aBeforeCommitFailureCannotAdvanceTheCursorAndTheSameRetainedEventIsRetried',

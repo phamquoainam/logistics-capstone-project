@@ -116,4 +116,37 @@ class RetainedShipmentNoticesTests {
         assertThrows(ShipmentNotices.Failure.class,()->tx.execute(s->{composition.requireSourceCurrent(forged);return null;}));
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);assertThrows(ShipmentNotices.Failure.class,this::process);
     }
+    @Test void businessIdentityProofCannotMultiplyInitialOwnerDiscovery(){
+        var original=identity;
+        identity=new CustomerRecipientEligibility(){
+            public <T>T read(References proof,List<UUID> ids,Function<View,T> work){
+                return original.read(proof,ids,view->{
+                    for(int i=0;i<16;i++)view.requireCurrent(resource());
+                    return work.apply(view);
+                });
+            }
+        };
+        composition=new RetainedShipmentNotices(source,occurrences,shipments,recipients,identity,notices);
+        business();clearInvocations(recipients,occurrences);
+        assertEquals(ShipmentNotices.Outcome.PUBLISHED,process());
+        // Live Identity checks must still reach the genuine source proof, but
+        // they must not repeatedly discover an immutable initial-Owner reference.
+        verify(occurrences,atLeast(16)).find(eventId);
+        verify(recipients,atLeastOnce()).current(any(),eq(org),eq(owner),eq(facility));
+        verify(recipients,atMost(3)).initialOwnerReference(any(),eq(org));
+    }
+    @Test void changedInitialOwnerReferenceCannotEscapeTheIdentityCallback(){
+        business();UUID foreign=UUID.randomUUID();
+        doAnswer(i->{
+            var admission=(ShipmentNotices.SourceAdmission)i.getArgument(0);
+            var event=(ShipmentNotices.Source)i.getArgument(1);
+            assertEquals(ShipmentNotices.Verification.CURRENT,admission.recipient(event));
+            when(recipients.initialOwnerReference(any(),eq(org))).thenReturn(Optional.of(foreign));
+            return ShipmentNotices.Outcome.PUBLISHED;
+        }).when(notices).publish(any(),any());
+        assertThrows(ShipmentNotices.Failure.class,this::process);
+        verify(notices).publish(any(),any());
+        assertEquals(owner,last.get().recipientId());
+    }
+
 }
