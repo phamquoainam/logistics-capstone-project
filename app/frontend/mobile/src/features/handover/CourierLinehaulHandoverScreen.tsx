@@ -50,6 +50,10 @@ function formatHandoverError(error: unknown, pendingOperation = false): string {
     : 'Không thể tải trạng thái chuyển giao. Hãy kiểm tra kết nối rồi làm mới.';
 }
 
+function isResourceDenial(error: unknown): boolean {
+  return error instanceof CourierApiError && [401, 403, 404].includes(error.status);
+}
+
 function isTripCompleted(workspace: CourierLinehaulWorkspace): boolean {
   return (
     workspace.trip.state === 'HANDOVER_CONFIRMED' ||
@@ -57,7 +61,15 @@ function isTripCompleted(workspace: CourierLinehaulWorkspace): boolean {
   );
 }
 
-export function CourierLinehaulHandoverScreen({
+export function CourierLinehaulHandoverScreen(props: CourierLinehaulHandoverScreenProps) {
+  const [scope, setScope] = useState({ service: props.service, generation: 0 });
+  if (scope.service !== props.service) {
+    setScope({ service: props.service, generation: scope.generation + 1 });
+  }
+  return <CourierLinehaulHandoverState key={`${props.accountId}:${scope.generation}`} {...props} />;
+}
+
+function CourierLinehaulHandoverState({
   accountId,
   service,
 }: CourierLinehaulHandoverScreenProps) {
@@ -68,8 +80,10 @@ export function CourierLinehaulHandoverScreen({
   const [workspace, setWorkspace] = useState<CourierLinehaulWorkspace | null>(null);
   const [etag, setEtag] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [loadingMoreService, setLoadingMoreService] = useState<CourierLinehaulHandoverService | null>(null);
+  const loadingMore = loadingMoreService === service;
+  const [busyService, setBusyService] = useState<CourierLinehaulHandoverService | null>(null);
+  const busy = busyService === service;
   const [pendingRecovery, setPendingRecovery] = useState(false);
   const [vehicleChecked, setVehicleChecked] = useState(false);
   const [loadChecked, setLoadChecked] = useState(false);
@@ -78,57 +92,113 @@ export function CourierLinehaulHandoverScreen({
   const processingScan = useRef(false);
   const selectedTripIdRef = useRef<string | null>(null);
 
+  const live = useRef(false);
+  const contextVersion = useRef(0);
+  const readVersion = useRef(0);
+  const currentRead = useCallback((version: number) =>
+    live.current && readVersion.current === version, []);
+  const currentContext = useCallback((version: number) =>
+    live.current && contextVersion.current === version, []);
+  const clearDetail = useCallback(() => {
+    setWorkspace(null);
+    setEtag(null);
+    setVehicleChecked(false);
+    setLoadChecked(false);
+  }, []);
+  const beginRead = useCallback(() => {
+    const version = ++readVersion.current;
+    clearDetail();
+    setLoading(true);
+    return version;
+  }, [clearDetail]);
+  const clearDeniedResource = useCallback((error: unknown) => {
+    if (!isResourceDenial(error)) return;
+    ++readVersion.current;
+    selectedTripIdRef.current = null;
+    setSelectedTripId(null);
+    setTrips([]);
+    setNextAfter(null);
+    clearDetail();
+    setNotice(null);
+    setLoading(false);
+    setLoadingMoreService(null);
+    // The original pending operation is retained by the existing service/store.
+  }, [clearDetail]);
+  const acceptWorkspace = useCallback((
+    tripId: string,
+    response: { workspace: CourierLinehaulWorkspace; etag: string },
+    version: number,
+  ) => {
+    if (!currentRead(version) || selectedTripIdRef.current !== tripId) return;
+    if (response.workspace.trip.id !== tripId) {
+      throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+    }
+    setWorkspace(response.workspace);
+    setEtag(response.etag);
+  }, [currentRead]);
+
   const loadTrips = useCallback(async (
+    version: number,
     preferredTripId: string | null = selectedTripIdRef.current,
   ) => {
     const page = await service.listHandovers({ limit: 50 });
+    if (!currentRead(version)) return;
     setTrips(page.items);
     setNextAfter(page.nextAfter);
-
     const selected = page.items.find((trip) => trip.id === preferredTripId) ?? page.items[0];
     if (!selected) {
       selectedTripIdRef.current = null;
       setSelectedTripId(null);
-      setWorkspace(null);
-      setEtag(null);
       return;
     }
     selectedTripIdRef.current = selected.id;
     setSelectedTripId(selected.id);
     const response = await service.getHandover(selected.id);
-    setWorkspace(response.workspace);
-    setEtag(response.etag);
-  }, [service]);
+    acceptWorkspace(selected.id, response, version);
+  }, [acceptWorkspace, currentRead, service]);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (version: number) => {
     try {
       try {
         await service.reconcilePending(accountId);
+        if (!currentRead(version)) return;
         setPendingRecovery(false);
       } catch (error) {
+        if (!currentRead(version)) return;
         setPendingRecovery(true);
+        clearDeniedResource(error);
         setErrorMessage(formatHandoverError(error, true));
       }
-
+      if (!currentRead(version)) return;
       try {
-        await loadTrips();
+        await loadTrips(version);
       } catch (error) {
+        if (!currentRead(version)) return;
+        clearDeniedResource(error);
         setErrorMessage((current) => current ?? formatHandoverError(error));
       }
     } finally {
-      setLoading(false);
+      if (currentRead(version)) setLoading(false);
     }
-  }, [accountId, loadTrips, service]);
+  }, [accountId, clearDeniedResource, currentRead, loadTrips, service]);
 
+  const invalidateContext = useCallback(() => {
+    live.current = false;
+    ++contextVersion.current;
+    ++readVersion.current;
+  }, []);
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    live.current = true;
+    const version = ++readVersion.current;
+    void refresh(version);
+    return invalidateContext;
+  }, [invalidateContext, refresh]);
 
   function startRefresh() {
-    setLoading(true);
+    const version = beginRead();
     setErrorMessage(null);
     setNotice(null);
-    void refresh();
+    void refresh(version);
   }
 
   async function enableCamera() {
@@ -141,50 +211,64 @@ export function CourierLinehaulHandoverScreen({
   }
 
   async function selectTrip(tripId: string) {
+    if (busy) return;
+    const version = beginRead();
     selectedTripIdRef.current = tripId;
     setSelectedTripId(tripId);
-    setWorkspace(null);
-    setEtag(null);
-    setVehicleChecked(false);
-    setLoadChecked(false);
     setErrorMessage(null);
     setNotice(null);
     try {
       const response = await service.getHandover(tripId);
-      setWorkspace(response.workspace);
-      setEtag(response.etag);
+      acceptWorkspace(tripId, response, version);
     } catch (error) {
+      if (!currentRead(version)) return;
+      clearDeniedResource(error);
       setErrorMessage(formatHandoverError(error));
+    } finally {
+      if (currentRead(version)) setLoading(false);
     }
   }
 
   async function loadMore() {
-    if (!nextAfter || loadingMore) return;
-    setLoadingMore(true);
+    if (!nextAfter || loadingMore || busy) return;
+    const version = readVersion.current;
+    const context = contextVersion.current;
+    setLoadingMoreService(service);
     setErrorMessage(null);
     try {
       const page = await service.listHandovers({ after: nextAfter, limit: 50 });
+      if (!currentRead(version)) return;
       setTrips((current) => {
         const knownIds = new Set(current.map((trip) => trip.id));
         return [...current, ...page.items.filter((trip) => !knownIds.has(trip.id))];
       });
       setNextAfter(page.nextAfter);
     } catch (error) {
+      if (!currentRead(version)) return;
+      clearDeniedResource(error);
       setErrorMessage(formatHandoverError(error));
     } finally {
-      setLoadingMore(false);
+      if (currentContext(context)) setLoadingMoreService(null);
     }
   }
 
-  async function reloadWorkspace() {
-    if (!selectedTripId) return;
-    const response = await service.getHandover(selectedTripId);
-    setWorkspace(response.workspace);
-    setEtag(response.etag);
+  async function reloadWorkspace(expectedVersion: number, tripId: string, prefix: string) {
+    if (!currentRead(expectedVersion) || selectedTripIdRef.current !== tripId) return;
+    const version = beginRead();
+    try {
+      const response = await service.getHandover(tripId);
+      acceptWorkspace(tripId, response, version);
+    } catch (error) {
+      if (!currentRead(version)) return;
+      clearDeniedResource(error);
+      setErrorMessage(`${prefix} ${formatHandoverError(error)}`);
+    } finally {
+      if (currentRead(version)) setLoading(false);
+    }
   }
 
   async function submitScan(rawValue: string) {
-    if (!workspace || !etag || busy || pendingRecovery || isTripCompleted(workspace)) return;
+    if (!workspace || !etag || workspace.trip.id !== selectedTripIdRef.current || busy || pendingRecovery || isTripCompleted(workspace)) return;
 
     let body;
     if (!workspace.scans.sealVerified) {
@@ -206,27 +290,28 @@ export function CourierLinehaulHandoverScreen({
       body = { kind: 'PARCEL' as const, value: rawValue };
     }
 
-    setBusy(true);
+    const version = readVersion.current;
+    const context = contextVersion.current;
+    const tripId = workspace.trip.id;
+    setBusyService(service);
     setErrorMessage(null);
     setNotice(null);
     try {
       try {
-        await service.scan(accountId, workspace.trip.id, etag, body);
+        await service.scan(accountId, tripId, etag, body);
       } catch (error) {
-        setPendingRecovery(true);
-        setErrorMessage(formatHandoverError(error, true));
+        if (currentContext(context)) setPendingRecovery(true);
+        if (currentRead(version)) {
+          clearDeniedResource(error);
+          setErrorMessage(formatHandoverError(error, true));
+        }
         return;
       }
+      if (!currentRead(version)) return;
       setNotice('Lần quét đã được máy chủ ghi nhận; thao tác này chưa chuyển quyền giữ kiện.');
-      try {
-        await reloadWorkspace();
-      } catch (error) {
-        setErrorMessage(
-          `Máy chủ đã ghi nhận lần quét nhưng không tải lại được trạng thái. ${formatHandoverError(error)}`,
-        );
-      }
+      await reloadWorkspace(version, tripId, 'Máy chủ đã ghi nhận lần quét nhưng không tải lại được trạng thái.');
     } finally {
-      setBusy(false);
+      if (currentContext(context)) setBusyService(null);
     }
   }
 
@@ -241,43 +326,35 @@ export function CourierLinehaulHandoverScreen({
   }
 
   async function submitDriverConfirmation() {
-    if (!workspace || !etag || busy || pendingRecovery) return;
+    if (!workspace || !etag || workspace.trip.id !== selectedTripIdRef.current || busy || pendingRecovery) return;
     if (!vehicleChecked || !loadChecked) return;
     const allParcelsScanned = workspace.trip.items.every((item) =>
       workspace.scans.parcelIds.includes(item.parcelId),
     );
-    if (
-      !workspace.scans.sealVerified ||
-      !allParcelsScanned ||
-      isTripCompleted(workspace)
-    ) {
-      return;
-    }
+    if (!workspace.scans.sealVerified || !allParcelsScanned || isTripCompleted(workspace)) return;
 
-    setBusy(true);
+    const version = readVersion.current;
+    const context = contextVersion.current;
+    const tripId = workspace.trip.id;
+    setBusyService(service);
     setErrorMessage(null);
     setNotice(null);
     try {
       try {
-        await service.confirm(accountId, workspace.trip.id, etag, {
-          vehicleChecked: true,
-          loadChecked: true,
-        });
+        await service.confirm(accountId, tripId, etag, { vehicleChecked: true, loadChecked: true });
       } catch (error) {
-        setPendingRecovery(true);
-        setErrorMessage(formatHandoverError(error, true));
+        if (currentContext(context)) setPendingRecovery(true);
+        if (currentRead(version)) {
+          clearDeniedResource(error);
+          setErrorMessage(formatHandoverError(error, true));
+        }
         return;
       }
+      if (!currentRead(version)) return;
       setNotice('Xác nhận Courier đã được ghi nhận. Chỉ Operations mới hoàn tất chuyển giao và đổi bên giữ.');
-      try {
-        await reloadWorkspace();
-      } catch (error) {
-        setErrorMessage(
-          `Máy chủ đã ghi nhận xác nhận Courier nhưng không tải lại được trạng thái. ${formatHandoverError(error)}`,
-        );
-      }
+      await reloadWorkspace(version, tripId, 'Máy chủ đã ghi nhận xác nhận Courier nhưng không tải lại được trạng thái.');
     } finally {
-      setBusy(false);
+      if (currentContext(context)) setBusyService(null);
     }
   }
 
@@ -339,6 +416,7 @@ export function CourierLinehaulHandoverScreen({
               <Pressable
                 key={trip.id}
                 testID={`handover-trip-${trip.id}`}
+                disabled={busy}
                 style={[
                   styles.tripItem,
                   selectedTripId === trip.id && styles.tripItemSelected,
