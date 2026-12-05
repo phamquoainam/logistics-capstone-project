@@ -31,7 +31,8 @@ async function fixture(context: BrowserContext, count = 45) {
 test('management reconciles KPI status and source pages through URL Back and Forward', async ({ page, context }) => {
   await fixture(context); await page.goto('/personal/shipments'); await expect(page.locator('.pm-table tbody tr')).toHaveCount(20);
   await expect(page.getByRole('button', { name: /Tổng vận đơn/ })).toContainText('45');
-  await page.getByRole('button', { name: /Tại Station/ }).click(); await expect(page).toHaveURL(/status=AT_STATION/);
+  await expect(page.getByText('Danh sách theo lần tiếp nhận ban đầu; theo dõi các chặng mới trong Hành trình.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /Đã tiếp nhận tại Station/ }).click(); await expect(page).toHaveURL(/status=AT_STATION/);
   await expect(page.locator('.pm-results-heading')).toContainText('22 vận đơn'); await expect(page.getByRole('button', { name: /Tổng vận đơn/ })).toContainText('45');
   await page.getByRole('button', { name: 'Trang sau', exact: true }).click(); await expect(page.locator('.pm-table tbody tr')).toHaveCount(2);
   await page.goBack(); await expect(page.locator('.pm-table tbody tr')).toHaveCount(20); await page.goForward(); await expect(page.locator('.pm-table tbody tr')).toHaveCount(2);

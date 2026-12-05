@@ -106,6 +106,10 @@ final class LinehaulReceivingCommandPostgresCases {
     }
     void exercise(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID origin,UUID destination,
                   AdminCommandAdmission network,CarrierNetworkCommands registry,UUID networkRequest,boolean negatives,boolean nextLeg)throws Exception{
+        exercise(fixture,source,password,origin,destination,network,registry,networkRequest,negatives,nextLeg,false);
+    }
+    void exercise(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID origin,UUID destination,
+                  AdminCommandAdmission network,CarrierNetworkCommands registry,UUID networkRequest,boolean negatives,boolean nextLeg,boolean freshRestrictions)throws Exception{
         UUID trip,driver,staff;long initialVersion;
         try(var c=fixture.database().migrationConnection();var s=c.createStatement()){
             s.execute("SET ROLE "+fixture.database().owner());
@@ -270,7 +274,7 @@ final class LinehaulReceivingCommandPostgresCases {
                 var finalIds=remainingScan.workspace().scans().stream().filter(s->s.kind()==LinehaulReceiving.ScanKind.SEAL&&s.classification()==LinehaulReceiving.Classification.MATCHED||labels.get(1).parcelId().equals(s.parcelId())).map(LinehaulReceiving.ObservedScan::id).sorted().toList();
                 var completed=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.receivingCommand(c,destination,UUID.randomUUID(),LinehaulReceiving.Operation.CONFIRM,new LinehaulReceiving.Command(trip,partial.workspace().trip().version(),null,finalIds,null)));
                 assertEquals("RECEIVED",completed.workspace().trip().state());assertEquals(2,completed.workspace().receivingReceipts().size());assertEquals(2,completed.workspace().destinationHeldParcelIds().size());
-                LinehaulReceivingSchemaPostgresCases.installOriginRead66(fixture.database(),networkFacts.realm());
+                if(!freshRestrictions)LinehaulReceivingSchemaPostgresCases.installOriginRead66(fixture.database(),networkFacts.realm());
                 LinehaulHandover originalHandover=new JdbcLinehaulHandover(source,true,"TEST");
                 var originalEvidence=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->originalHandover.detailLifecycle(ops(oa,c),origin,trip,v->{
                     var w=v.workspace();assertEquals("RECEIVED",w.trip().state());assertEquals(initialVersion,w.handover().tripVersion());assertNull(v.receipt());
@@ -314,13 +318,21 @@ final class LinehaulReceivingCommandPostgresCases {
                     new JdbcCustomerRecipientEligibility(source),notices,true);
                 var worker=new com.elogistic.backend.workflow.internal.ShipmentNoticeReconciliation(
                     new DataSourceTransactionManager(source),lifecycle,composition,Clock.systemUTC(),true);
+                // This path also exercises Business Booking. Run the first real
+                // retained source transaction directly in that case so a provider
+                // exception is visible instead of swallowed by the scheduler wrapper.
+                if(new JdbcTemplate(source).queryForObject("SELECT count(*) FROM orders.pilot_shipment WHERE owner_type='BUSINESS'",Integer.class)>0){
+                    var firstNotice=new TransactionTemplate(new DataSourceTransactionManager(source));
+                    firstNotice.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);firstNotice.setTimeout(10);
+                    firstNotice.execute(status->composition.process(lifecyclePage.items().getFirst().id()));
+                }
                 worker.reconcile();
                 var inbox=new JdbcTemplate(source);
                 for(var event:lifecyclePage.items()){
                     boolean notifiable=event.type()==LinehaulOccurrences.LifecycleType.HANDOVER_CONFIRMED
                         ||event.type()==LinehaulOccurrences.LifecycleType.RECEIVING_CONFIRMED;
                     assertEquals(notifiable?1:0,inbox.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE source_event_id=?",Integer.class,event.id()));
-                    if(notifiable)assertEquals(1,inbox.queryForObject("SELECT count(*) FROM notification.shipment_notice n JOIN orders.pilot_shipment s ON s.id=n.shipment_id WHERE n.source_event_id=? AND n.recipient_account_id=s.owner_id AND n.owner_kind='PERSONAL' AND n.source_kind='TRANSFER' AND n.notice_type=? AND n.state='PUBLISHED' AND n.attempts=1",Integer.class,event.id(),event.type()==LinehaulOccurrences.LifecycleType.HANDOVER_CONFIRMED?"HANDOVER":"RECEIVING"));
+                    if(notifiable)assertEquals(1,inbox.queryForObject("SELECT count(*) FROM notification.shipment_notice n JOIN orders.pilot_shipment s ON s.id=n.shipment_id WHERE n.source_event_id=? AND n.owner_kind=s.owner_type AND n.organization_id IS NOT DISTINCT FROM s.organization_id AND n.facility_id IS NOT DISTINCT FROM s.facility_id AND ((s.owner_type='PERSONAL' AND n.recipient_account_id=s.owner_id) OR (s.owner_type='BUSINESS' AND n.recipient_account_id=(SELECT m.account_id FROM merchant.organization o JOIN merchant.membership m ON m.id=o.initial_owner_membership_id AND m.organization_id=o.id WHERE o.id=s.organization_id AND m.role='OWNER'))) AND n.source_kind='TRANSFER' AND n.notice_type=? AND n.state='PUBLISHED' AND n.attempts=1",Integer.class,event.id(),event.type()==LinehaulOccurrences.LifecycleType.HANDOVER_CONFIRMED?"HANDOVER":"RECEIVING"));
                 }
                 // Poll-to-end and retained replay keep the original notice IDs,
                 // one committed publication attempt and immutable source facts.
@@ -341,10 +353,10 @@ final class LinehaulReceivingCommandPostgresCases {
                 assertEquals("PUBLIC_TRACKING_2",publicRead.execute(status->publicTracking.lookup(publicReference,new com.elogistic.backend.workflow.internal.PublicLinehaulMilestones(source,lifecycle))).schemaVersion());
                 assertEquals(original,immutable(fixture));
                 if(nextLeg){
-                    var leg=physicalNextLegRegistry(fixture,destination,network,registry,networkRequest);
+                    var leg=physicalNextLegRegistry(fixture,destination,network,registry,networkRequest,freshRestrictions);
                     long routeDeadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
                     while(Instant.now().isBefore(leg.effectiveFrom())){assertTrue(System.nanoTime()<routeDeadline,"PHYSICAL_LEG_EFFECTIVE_DEADLINE");Thread.sleep(25);}
-                    LinehaulReceivingSchemaPostgresCases.installCurrentLeg68(fixture.database(),networkFacts.realm());
+                    if(!freshRestrictions)LinehaulReceivingSchemaPostgresCases.installCurrentLeg68(fixture.database(),networkFacts.realm());
                     LinehaulPlanningCommandPostgresCases.grant(source,request,staff,destination,"STATION_SORT_WRITE",until,administration,workforce,assignments);
                     try(var currentLogin=opsSessions.loginIdentity(new IdentitySessionCommands.Login(username(fixture,staff),password,UUID.randomUUID()))){
                         var currentOps=StationSortingCommandPostgresCases.admission(source,currentLogin.access());
@@ -365,7 +377,7 @@ final class LinehaulReceivingCommandPostgresCases {
                         String oldManifests=scalar(fixture,"SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY t.id)::text) FROM dispatch.station_manifest t WHERE t.site_id<>'"+destination+"'");
                         String oldTrip=scalar(fixture,"SELECT md5(to_jsonb(t)::text) FROM dispatch.linehaul_trip t WHERE t.id='"+trip+"'");
                         CurrentLegCommandPostgresCases.complete(fixture,source,password,staff,username(fixture,staff),driver,username(fixture,driver),destination,leg.destination(),
-                            new CurrentLegCommandPostgresCases.Scope(administration,workforce,assignments,request,until),transportGrants.get(origin),labels);
+                            new CurrentLegCommandPostgresCases.Scope(administration,workforce,assignments,request,until),transportGrants.get(origin),labels,freshRestrictions);
                         assertEquals(oldManifests,scalar(fixture,"SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY t.id)::text) FROM dispatch.station_manifest t WHERE t.site_id<>'"+destination+"'"));
                         assertEquals(oldTrip,scalar(fixture,"SELECT md5(to_jsonb(t)::text) FROM dispatch.linehaul_trip t WHERE t.id='"+trip+"'"));
                         var unchangedCommercial=immutable(fixture);for(var old:original.entrySet())if(old.getKey().startsWith("orders.")||old.getKey().startsWith("pricing.")||old.getKey().startsWith("finance.")||old.getKey().equals("originalIntake"))assertEquals(old.getValue(),unchangedCommercial.get(old.getKey()),old.getKey());
@@ -383,7 +395,7 @@ final class LinehaulReceivingCommandPostgresCases {
                             boolean notifiable=event.type()==LinehaulOccurrences.LifecycleType.HANDOVER_CONFIRMED
                                 ||event.type()==LinehaulOccurrences.LifecycleType.RECEIVING_CONFIRMED;
                             assertEquals(notifiable?1:0,inbox.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE source_event_id=?",Integer.class,event.id()));
-                            if(notifiable)assertEquals(1,inbox.queryForObject("SELECT count(*) FROM notification.shipment_notice n JOIN orders.pilot_shipment s ON s.id=n.shipment_id WHERE n.source_event_id=? AND n.recipient_account_id=s.owner_id AND n.owner_kind='PERSONAL' AND n.source_kind='TRANSFER' AND n.notice_type=? AND n.state='PUBLISHED' AND n.attempts=1",Integer.class,event.id(),event.type()==LinehaulOccurrences.LifecycleType.HANDOVER_CONFIRMED?"HANDOVER":"RECEIVING"));
+                            if(notifiable)assertEquals(1,inbox.queryForObject("SELECT count(*) FROM notification.shipment_notice n JOIN orders.pilot_shipment s ON s.id=n.shipment_id WHERE n.source_event_id=? AND n.owner_kind=s.owner_type AND n.organization_id IS NOT DISTINCT FROM s.organization_id AND n.facility_id IS NOT DISTINCT FROM s.facility_id AND ((s.owner_type='PERSONAL' AND n.recipient_account_id=s.owner_id) OR (s.owner_type='BUSINESS' AND n.recipient_account_id=(SELECT m.account_id FROM merchant.organization o JOIN merchant.membership m ON m.id=o.initial_owner_membership_id AND m.organization_id=o.id WHERE o.id=s.organization_id AND m.role='OWNER'))) AND n.source_kind='TRANSFER' AND n.notice_type=? AND n.state='PUBLISHED' AND n.attempts=1",Integer.class,event.id(),event.type()==LinehaulOccurrences.LifecycleType.HANDOVER_CONFIRMED?"HANDOVER":"RECEIVING"));
                             assertEquals(event,tx.execute(status->lifecycle.findLifecycle(event.id()).orElseThrow()));
                         }
                         var finalPublic=publicRead.execute(status->publicTracking.lookupLifecycle(publicReference,new com.elogistic.backend.workflow.internal.PublicLinehaulMilestones(source,lifecycle,true)));
@@ -410,9 +422,9 @@ final class LinehaulReceivingCommandPostgresCases {
      * customer coverage, handling version, custody or another physical event. */
     private record PhysicalLeg(UUID destination,UUID link,Instant effectiveFrom){}
     private static PhysicalLeg physicalNextLegRegistry(AdminOnboardingPostgresFixture fixture,UUID hub,
-        AdminCommandAdmission network,CarrierNetworkCommands registry,UUID request)throws Exception{
+        AdminCommandAdmission network,CarrierNetworkCommands registry,UUID request,boolean freshRestrictions)throws Exception{
         var realm=network.executeNetwork(request,c->{c.requireCurrent();return c.realmId();});
-        LinehaulReceivingSchemaPostgresCases.installNextLeg67(fixture.database(),realm);
+        if(!freshRestrictions)LinehaulReceivingSchemaPostgresCases.installNextLeg67(fixture.database(),realm);
         var before=immutable(fixture);var held=holders(fixture);Instant starts=Instant.now().plusSeconds(2);
         var config=new CarrierNetworkCommands.SiteConfiguration("Destination Station","Synthetic destination","SIM-A2",
             new java.math.BigDecimal("10.8"),new java.math.BigDecimal("106.7"),"Asia/Ho_Chi_Minh",Map.of(),
