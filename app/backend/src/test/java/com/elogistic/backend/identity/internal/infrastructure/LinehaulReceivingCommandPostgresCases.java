@@ -318,13 +318,21 @@ final class LinehaulReceivingCommandPostgresCases {
                     new JdbcCustomerRecipientEligibility(source),notices,true);
                 var worker=new com.elogistic.backend.workflow.internal.ShipmentNoticeReconciliation(
                     new DataSourceTransactionManager(source),lifecycle,composition,Clock.systemUTC(),true);
+                // This path also exercises Business Booking. Run the first real
+                // retained source transaction directly in that case so a provider
+                // exception is visible instead of swallowed by the scheduler wrapper.
+                if(new JdbcTemplate(source).queryForObject("SELECT count(*) FROM orders.pilot_shipment WHERE owner_type='BUSINESS'",Integer.class)>0){
+                    var firstNotice=new TransactionTemplate(new DataSourceTransactionManager(source));
+                    firstNotice.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);firstNotice.setTimeout(10);
+                    firstNotice.execute(status->composition.process(lifecyclePage.items().getFirst().id()));
+                }
                 worker.reconcile();
                 var inbox=new JdbcTemplate(source);
                 for(var event:lifecyclePage.items()){
                     boolean notifiable=event.type()==LinehaulOccurrences.LifecycleType.HANDOVER_CONFIRMED
                         ||event.type()==LinehaulOccurrences.LifecycleType.RECEIVING_CONFIRMED;
                     assertEquals(notifiable?1:0,inbox.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE source_event_id=?",Integer.class,event.id()));
-                    if(notifiable)assertEquals(1,inbox.queryForObject("SELECT count(*) FROM notification.shipment_notice n JOIN orders.pilot_shipment s ON s.id=n.shipment_id WHERE n.source_event_id=? AND n.recipient_account_id=s.owner_id AND n.owner_kind='PERSONAL' AND n.source_kind='TRANSFER' AND n.notice_type=? AND n.state='PUBLISHED' AND n.attempts=1",Integer.class,event.id(),event.type()==LinehaulOccurrences.LifecycleType.HANDOVER_CONFIRMED?"HANDOVER":"RECEIVING"));
+                    if(notifiable)assertEquals(1,inbox.queryForObject("SELECT count(*) FROM notification.shipment_notice n JOIN orders.pilot_shipment s ON s.id=n.shipment_id WHERE n.source_event_id=? AND n.owner_kind=s.owner_type AND n.organization_id IS NOT DISTINCT FROM s.organization_id AND n.facility_id IS NOT DISTINCT FROM s.facility_id AND ((s.owner_type='PERSONAL' AND n.recipient_account_id=s.owner_id) OR (s.owner_type='BUSINESS' AND n.recipient_account_id=(SELECT m.account_id FROM merchant.organization o JOIN merchant.membership m ON m.id=o.initial_owner_membership_id AND m.organization_id=o.id WHERE o.id=s.organization_id AND m.role='OWNER'))) AND n.source_kind='TRANSFER' AND n.notice_type=? AND n.state='PUBLISHED' AND n.attempts=1",Integer.class,event.id(),event.type()==LinehaulOccurrences.LifecycleType.HANDOVER_CONFIRMED?"HANDOVER":"RECEIVING"));
                 }
                 // Poll-to-end and retained replay keep the original notice IDs,
                 // one committed publication attempt and immutable source facts.
@@ -387,7 +395,7 @@ final class LinehaulReceivingCommandPostgresCases {
                             boolean notifiable=event.type()==LinehaulOccurrences.LifecycleType.HANDOVER_CONFIRMED
                                 ||event.type()==LinehaulOccurrences.LifecycleType.RECEIVING_CONFIRMED;
                             assertEquals(notifiable?1:0,inbox.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE source_event_id=?",Integer.class,event.id()));
-                            if(notifiable)assertEquals(1,inbox.queryForObject("SELECT count(*) FROM notification.shipment_notice n JOIN orders.pilot_shipment s ON s.id=n.shipment_id WHERE n.source_event_id=? AND n.recipient_account_id=s.owner_id AND n.owner_kind='PERSONAL' AND n.source_kind='TRANSFER' AND n.notice_type=? AND n.state='PUBLISHED' AND n.attempts=1",Integer.class,event.id(),event.type()==LinehaulOccurrences.LifecycleType.HANDOVER_CONFIRMED?"HANDOVER":"RECEIVING"));
+                            if(notifiable)assertEquals(1,inbox.queryForObject("SELECT count(*) FROM notification.shipment_notice n JOIN orders.pilot_shipment s ON s.id=n.shipment_id WHERE n.source_event_id=? AND n.owner_kind=s.owner_type AND n.organization_id IS NOT DISTINCT FROM s.organization_id AND n.facility_id IS NOT DISTINCT FROM s.facility_id AND ((s.owner_type='PERSONAL' AND n.recipient_account_id=s.owner_id) OR (s.owner_type='BUSINESS' AND n.recipient_account_id=(SELECT m.account_id FROM merchant.organization o JOIN merchant.membership m ON m.id=o.initial_owner_membership_id AND m.organization_id=o.id WHERE o.id=s.organization_id AND m.role='OWNER'))) AND n.source_kind='TRANSFER' AND n.notice_type=? AND n.state='PUBLISHED' AND n.attempts=1",Integer.class,event.id(),event.type()==LinehaulOccurrences.LifecycleType.HANDOVER_CONFIRMED?"HANDOVER":"RECEIVING"));
                             assertEquals(event,tx.execute(status->lifecycle.findLifecycle(event.id()).orElseThrow()));
                         }
                         var finalPublic=publicRead.execute(status->publicTracking.lookupLifecycle(publicReference,new com.elogistic.backend.workflow.internal.PublicLinehaulMilestones(source,lifecycle,true)));

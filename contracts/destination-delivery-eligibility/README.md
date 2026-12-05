@@ -54,6 +54,11 @@ Planned OPS read routes remain the scoped list
 No route is advertised as implemented by this contract checkpoint. UUID keyset,
 canonical barcode and maximum50 paging must filter authorized facts before paging;
 unknown dependencies produce unavailable/503, never an empty successful pool.
+This includes an authorized physical page containing zero rows: availability and
+the current applicable policy still require the owning source attestation inside
+the issued live transaction. Skipping per-Parcel lookups on an empty page does
+not establish source availability or authoritative NONE. Triet owns the pending
+typed protocol; this clarification adds no field, provider or authority.
 Missing/foreign resources must preserve the existing privacy/error vocabulary.
 Read operations must create no assignment, receipt, custody or business event.
 
@@ -293,3 +298,47 @@ Production/SQL/authority and named5743 are unchanged; fresh Business composition
 final eligibility API/UI, Triet assignment/terminal/Native and full same-target
 M3/M4 acceptance remain required. Parent ae90 required5checks are qualified;
 this test follow-up needs its own exact-head required CI after publication.
+
+## Fresh Business retained-notice reproduction — 05/12
+
+The new mandatory `destinationDeliveryFreshBusinessSourceRemainsCompleteThroughBothPhysicalLegs`
+case is a **RED reproducer**, not Business source-ready or M3 acceptance. It reuses
+actual Customer enrollment/verification and Business browser Booking, labels and
+site-bound Operations intake. Organization/IAM/tariff provisioning is explicit
+isolated canonical operator setup, not Merchant approval UAT; Driver/checklists
+remain native-component fixtures. Four fresh V69 baseline rows and two genuine
+Business booking receipts are verified before the existing physical engine runs.
+
+Business browser PASS reaches intake/Customer read-back. The existing first-leg
+handover/transport/Receiving facts reach retained-notice composition, where the
+worker-count assertion is RED (expected one notifiable event row, actual zero).
+An explicit same writable READ_COMMITTED/10second first-event transaction exposes
+`NOTICE_SOURCE_UNAVAILABLE` through repeated `LinehaulOccurrences.findLifecycle`
+inside actual Initial-Owner/Identity/current-source verification. Root cause is
+not yet classified as producer, consumer or timeout; no timeout/currentness/recipient
+check is removed. The new Business two-leg eligibility assertions are **not reached**.
+
+Evidence: `transfer-focused-b8f9839d009c4bcf9640ba1735b8f9c8` count RED, then
+`transfer-focused-f9a47f711c8540a4bc44069af7e1bbfe` explicit-source ERROR;
+both source unchanged/0skip. Each five-stage/actual container-volume-reaper
+absence/credential audit PASS while the test remains FAIL/ERROR. Earlier browser
+navigation RED and the uncorrected line-ending retry are retained separately;
+the browser now uses the existing Documents tab for Business label download.
+Report guards165PASS on the unchanged finite catalog: Identity548,
+PG1780+5allowed expected, H21115+17allowed and67 migration resources.
+
+The exact same original event-count, no-transport-notice, replay and custody
+assertions remain. Recipient assertions now bind Personal to its actual owner,
+and Business to its actual initial Owner plus exact Organization/facility;
+no Personal owner_id or synthetic fallback is used for Business. The confirmed
+failure/disposition request stays in the [existing handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/111#issuecomment-7402008502).
+Production paths, SQL/ACL, named5743 activation and authority are unchanged.
+
+Preserved Personal regression on the final reproducer helper is PASS1/1/0skip,
+source unchanged: `transfer-focused-8d1ad5d2b3f14d859ae273189882e382`.
+Its seven compiled WIP fingerprints exactly match the Business ERROR execution;
+each execution has the qualified five-stage/cleanup/credential audit. The finite
+CI catalog is byte-identical to the earlier165-guard PASS execution. These are
+separate Personal PASS and Business ERROR runs, not one two-case GREEN execution.
+The draft follow-up publishes the reproducible test failure; it is not an
+installation-ready or CI-qualified replacement for the preserved cba source.

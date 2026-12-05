@@ -126,9 +126,12 @@ final class NetworkRegistryPostgresCases {
     void genuineFreshRestrictionSourceThroughReceiving()throws Exception{
         genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,ReceivingCase.FRESH_SOURCE);
     }
-    private enum ReceivingCase { NONE,CURRENT,HISTORICAL,NEGATIVE,FRESH_SOURCE }
+    void genuineFreshBusinessRestrictionSourceThroughReceiving()throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,ReceivingCase.FRESH_BUSINESS_SOURCE);
+    }
+    private enum ReceivingCase { NONE,CURRENT,HISTORICAL,NEGATIVE,FRESH_SOURCE,FRESH_BUSINESS_SOURCE }
     private void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover,boolean sourceOrdering,ReceivingCase mode)throws Exception{
-        boolean receiving=mode!=ReceivingCase.NONE,historicalReceiving=mode==ReceivingCase.HISTORICAL,freshRestrictions=mode==ReceivingCase.FRESH_SOURCE;
+        boolean receiving=mode!=ReceivingCase.NONE,historicalReceiving=mode==ReceivingCase.HISTORICAL,freshRestrictions=mode==ReceivingCase.FRESH_SOURCE||mode==ReceivingCase.FRESH_BUSINESS_SOURCE;
         UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
         try(var fixture=new AdminOnboardingPostgresFixture(container,realm,false)){
             var database=fixture.database();database.flyway(freshRestrictions?"latest":handover?"63":"latest",realm).migrate();fixture.staffOperator();
@@ -150,7 +153,14 @@ final class NetworkRegistryPostgresCases {
                 long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(15);while(Instant.now().isBefore(starts.plusSeconds(3))){assertTrue(System.nanoTime()<deadline,"OPEN_WORK_SITE_EFFECTIVE_DEADLINE");Thread.sleep(50);}
                 // Reuse the real existing Customer/Operations browser producer; no SQL-created Shipment, grant, scan or custody.
                 S003CustomerBrowserRuntime.registerVerifiedOperationsCustomer(source);
-                S003CustomerBrowserRuntime.runOperations(source,fixture.operationsTestOperator(),station.targetId(),freshRestrictions);
+                UUID organization=null;
+                if(mode==ReceivingCase.FRESH_BUSINESS_SOURCE){
+                    // Explicit isolated Organization/policy setup, not Merchant approval UAT.
+                    organization=UUID.randomUUID();UUID customer=jdbc.queryForObject("SELECT account_id FROM identity.customer_identifier WHERE exact_email='customer@example.invalid' AND status='ACTIVE'",UUID.class);
+                    database.ownerExecute("BEGIN; SET LOCAL argopost.operator_environment='TEST'; SELECT merchant.configure_local_workspace('"+UUID.randomUUID()+"','PROVISION','"+organization+"','Owned Business physical composition','"+customer+"','OWNER',ARRAY['dashboard.read','shipment.draft.read','shipment.draft.write','shipment.quote','shipment.book','shipment.label.read'],'Synthetic Business physical composition'); SELECT pricing.configure_local_business_contract('"+UUID.randomUUID()+"','"+organization+"','ACTIVATE',0,'Synthetic Business physical composition'); COMMIT;");
+                }
+                S003CustomerBrowserRuntime.runOperations(source,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization);
+                if(organization!=null)assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.organization_booking_receipt WHERE organization_id=?",Integer.class,organization));
                 if(freshRestrictions)assertEquals(4,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_restriction_revision WHERE source_kind='BOOKING_BASELINE' AND revision=1",Integer.class));
                 // Operations runtime books an untouched comparison Shipment for wrong-Parcel rejection.
                 assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_shipment WHERE booking_state='CONFIRMED'",Integer.class));

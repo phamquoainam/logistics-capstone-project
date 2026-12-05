@@ -5203,3 +5203,23 @@ Historical source remains incomplete; complete fresh source does not clear Hub/
 OPEN physical blockers or imply full eligibility. Seven affected catalog guards
 PASS. No production/migration/authority/target change; required follow-up CI and
 fresh Business/genuine Native/full eligibility remain. [Exact scope/evidence](../../contracts/destination-delivery-eligibility/README.md#fresh-personal-source-through-both-physical-legs--0512).
+OPS09 Business consumer reproduction: actual enrolled Customer + isolated canonical
+Organization/tariff setup + Business browser Booking/labels/Operations intake PASS.
+The same original pair reaches first-leg retained-notice composition, where actual
+worker publication is RED (zero rather than one); a same physical writable RC
+transaction exposes NOTICE_SOURCE_UNAVAILABLE in repeated EVENT/current-source
+verification through initial-Owner/Identity/notification enqueue. Root cause is
+not yet assigned to producer/consumer/timeout. Evidence `transfer-focused-f9a47f711c8540a4bc44069af7e1bbfe`
+is ERROR1/1/source unchanged/0skip; selected five-stage/owned-resource-absence/
+credential audit PASS retains the test ERROR. No source/currentness/recipient check,
+original notice count or transport exclusion is removed. Full Business two-leg
+predicate and shared M3/M4 acceptance remain unproven. Catalog Identity548 and
+PG1780+5allowed expected; full existing165 report guardsPASS. Exact evidence and
+owning coordination remain in the [contract](../../contracts/destination-delivery-eligibility/README.md#fresh-business-retained-notice-reproduction--0512).
+
+Personal regression on this same reproducer helper PASS1/1/0skip/source unchanged
+(`transfer-focused-8d1ad5d2b3f14d859ae273189882e382`), seven compiled fingerprints
+identical to the Business ERROR run; selected lifecycle/cleanup/credential audits
+PASS for both with their distinct test outcomes retained. The165-guard finite
+catalog bytes remain unchanged. Draft publication is for reproduction/support,
+not a replacement full-CI or Business/native/eligibility readiness assertion.

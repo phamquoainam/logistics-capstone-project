@@ -6,6 +6,8 @@ import { createHash } from 'node:crypto';
 test('verified Operations Staff accepts both real Customer parcels at its assigned Station without changing UNPAID', async ({ browser, page, context }) => {
   const origin = new URL(process.env.S003_BROWSER_ORIGIN ?? '').origin;
   const directory = process.env.S003_BROWSER_PRIVATE_DIRECTORY!;
+  const organization = process.env.S003_OPERATIONS_BUSINESS_ORGANIZATION;
+  if (organization && !/^[a-f0-9-]{36}$/.test(organization)) throw new Error('OWNED_BUSINESS_CONTEXT_REQUIRED');
   const protocol: { method: string; path: string; status: number; etag: string | null; key: string | null }[] = [];
   const trace = { phase: 'STARTED', actorId: '', siteId: '', shipmentId: '', otherShipmentId: '', otherParcelIds: [] as string[], parcelIds: [] as string[], scanIds: [] as string[], acceptanceId: '', eventIds: [] as string[], labelSha256: '', protocol };
   const saveTrace = (phase: string) => { trace.phase = phase;writeFileSync(directory + '/personal-operations-trace.json', JSON.stringify(trace)); };
@@ -62,22 +64,41 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     await sender.goto('/login'); await sender.getByLabel('Email đã xác minh').fill('customer@example.invalid'); await sender.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-session-password'); await sender.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
     await expect(sender).toHaveURL(/\/personal/);
     async function createBooking(creator: Page) {
+    if (organization) {
+      await creator.goto('/merchant/' + organization + '/create');
+      await expect(creator.locator('#sender-name')).toBeEditable();
+      await creator.getByRole('button', { name: '+ Thêm kiện (tối đa 5)', exact: true }).click();
+      for (let i = 0; i < 2; i++) {
+        await creator.locator('#weightGrams' + i).fill(i === 0 ? '501' : '500');
+        for (const dimension of ['lengthMm', 'widthMm', 'heightMm']) await creator.locator('#' + dimension + i).fill('10');
+      }
+    } else {
     await creator.goto('/personal/lookup?view=estimate'); await creator.getByLabel('Nơi gửi', { exact: true }).selectOption('SIM-A1'); await creator.getByLabel('Nơi nhận', { exact: true }).selectOption('SIM-A2');
     await creator.getByLabel('Khối lượng kiện 1', { exact: true }).fill('501'); for (const field of ['Dài', 'Rộng', 'Cao']) await creator.getByLabel(field + ' kiện 1', { exact: true }).fill('10');
     await creator.getByRole('button', { name: 'Thêm kiện', exact: true }).click(); await creator.getByLabel('Khối lượng kiện 2', { exact: true }).fill('500'); for (const field of ['Dài', 'Rộng', 'Cao']) await creator.getByLabel(field + ' kiện 2', { exact: true }).fill('10');
     await creator.getByRole('button', { name: 'Tính cước tham khảo', exact: true }).click(); await expect(creator.locator('.st-estimate-total')).toContainText('53.000'); await creator.getByRole('button', { name: 'Dùng thông tin này tạo vận đơn' }).click();
+    }
     for (const prefix of ['sender', 'recipient']) for (const [field, value] of [['name', 'Synthetic ' + prefix], ['phone', '0901234567'], ['administrativeArea', 'Synthetic area'], ['locality', 'Synthetic locality'], ['addressLine', 'Synthetic test location']]) await creator.locator('#' + prefix + '-' + field).fill(value);
     for (let i = 0; i < 2; i++) await creator.locator('#parcel-description-' + i).fill('Synthetic ordinary parcel ' + (i + 1));
-    await creator.getByRole('button', { name: 'Tiếp tục báo giá →', exact: true }).click(); await expect(creator.getByRole('heading', { name: 'Xác nhận thông tin & báo giá', exact: true })).toBeVisible();
+    await creator.getByRole('button', { name: organization ? 'Xem lại thông tin' : 'Tiếp tục báo giá →', exact: true }).click(); await expect(creator.getByRole('heading', { name: organization ? 'Xác nhận thông tin doanh nghiệp' : 'Xác nhận thông tin & báo giá', exact: true })).toBeVisible();
     await creator.locator('#pilot-origin').selectOption('SIM-A1'); await creator.locator('#pilot-destination').selectOption('SIM-A2'); await creator.getByLabel('Tôi xác nhận chỉ khai hàng thông thường', { exact: false }).check(); await creator.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await expect(creator.locator('.pb-total')).toContainText('53.000');
-    await creator.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await expect(creator.getByRole('heading', { name: 'Chi tiết vận đơn', exact: true })).toBeVisible();
-      await creator.getByRole('tab', { name: 'Kiện hàng', exact: true }).click();const parcelCodes = creator.getByRole('tabpanel').locator('code.sl-code');await expect(parcelCodes).toHaveCount(2);const codes = await parcelCodes.allTextContents();return { id: new URL(creator.url()).pathname.split('/').at(-1)!, codes };
+    await creator.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await expect(creator.getByRole('heading', { name: organization ? 'Chi tiết vận đơn doanh nghiệp' : 'Chi tiết vận đơn', exact: true })).toBeVisible();
+      await creator.getByRole('tab', { name: 'Kiện hàng', exact: true }).click();const parcelCodes = creator.getByRole('tabpanel').locator(organization ? 'code.om-parcel-code' : 'code.sl-code');await expect(parcelCodes).toHaveCount(2);const codes = await parcelCodes.allTextContents();return { id: new URL(creator.url()).pathname.split('/').at(-1)!, codes };
     }
     const booked = await createBooking(sender), codes = booked.codes;
     trace.shipmentId = new URL(sender.url()).pathname.split('/').at(-1)!;trace.parcelIds = codes.map(code => { const id = code.slice(5);return [id.slice(0, 8), id.slice(8, 12), id.slice(12, 16), id.slice(16, 20), id.slice(20)].join('-'); });
+    if (organization) {
+      await sender.getByRole('tab', { name: 'Chứng từ', exact: true }).click();
+      const downloaded = sender.waitForEvent('download');
+      await sender.getByRole('button', { name: 'Tải nhãn tất cả kiện', exact: true }).click();
+      const label = await downloaded;expect(label.suggestedFilename()).toBe('argopost-' + trace.shipmentId + '.pdf');
+      await label.saveAs(directory + '/business-operations-labels.pdf');
+      const bytes = readFileSync(directory + '/business-operations-labels.pdf');expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');trace.labelSha256 = createHash('sha256').update(bytes).digest('hex');
+    } else {
     const labelResponse = sender.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/customer/shipments/' + trace.shipmentId + '/labels.pdf');
     await sender.getByRole('button', { name: 'Tải / In nhãn', exact: true }).click();const pdf = await labelResponse;await observe(pdf);expect(pdf.status()).toBe(200);expect(pdf.headers()['content-type']).toBe('application/pdf');expect(pdf.headers()['cache-control']).toContain('no-store');
     const downloaded = sender.waitForEvent('download');await sender.getByRole('link', { name: 'Lưu PDF', exact: true }).click();const label = await downloaded;expect(label.suggestedFilename()).toBe('argopost-simulation-' + trace.shipmentId + '.pdf');await label.saveAs(directory + '/personal-operations-labels.pdf');const bytes = readFileSync(directory + '/personal-operations-labels.pdf');expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');trace.labelSha256 = createHash('sha256').update(bytes).digest('hex');
+    }
     saveTrace('BOOKED');await capturedDatabase('before');
     const shadow = await customer.newPage();let other: { id: string; codes: string[] };try { other = await createBooking(shadow); } finally { await shadow.close(); }trace.otherShipmentId = other.id;trace.otherParcelIds = other.codes.map(code => { const id = code.slice(5);return [id.slice(0, 8), id.slice(8, 12), id.slice(12, 16), id.slice(16, 20), id.slice(20)].join('-'); });
     let scanPosts = 0, acceptancePosts = 0;page.on('request', r => { if (r.method() === 'POST') { const path = new URL(r.url()).pathname;if (path.endsWith('/scans')) scanPosts++;if (path.endsWith('/acceptance')) acceptancePosts++; } });
@@ -106,7 +127,7 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     await page.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/operations-real-desktop.png', fullPage: true, animations: 'disabled' });
     await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/operations-real-mobile.png', fullPage: true, animations: 'disabled' });
-    await sender.reload(); await expect(sender.locator('.pb-shipment-heading')).toContainText('UNPAID'); await sender.getByRole('tab', { name: 'Hành trình', exact: true }).click(); await expect(sender.getByRole('tabpanel')).toContainText('Carrier tiếp nhận tại Station');saveTrace('CUSTOMER_READBACK_PASS');
+    await sender.reload(); await expect(sender.locator('.pb-shipment-heading')).toContainText('UNPAID'); await sender.getByRole('tab', { name: 'Hành trình', exact: true }).click(); await expect(sender.getByRole('tabpanel')).toContainText(organization ? 'Carrier đã tiếp nhận tại SIM-DROP-A1' : 'Carrier tiếp nhận tại Station');saveTrace('CUSTOMER_READBACK_PASS');
     await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Đăng nhập Operations', exact: true })).toBeVisible();
     expect((await page.request.get('/api/v1/ops-auth/me', { headers: { Authorization: 'Bearer ' + access, Origin: origin } })).status()).toBe(401); access = '';
   } finally { await customer.close(); }

@@ -1064,6 +1064,7 @@ LINEHAUL_RECEIVING_PG_REQUIRED = [
     'linehaulTransportAndPartialReceivingRetainActualHoldersAndOpenDiscrepancies',
     'linehaulV64PhysicalCohortUpgradePreservesCustodyReceiptsAndSourceIdentity',
     'destinationDeliveryFreshPersonalSourceRemainsCompleteThroughBothPhysicalLegs',
+    'destinationDeliveryFreshBusinessSourceRemainsCompleteThroughBothPhysicalLegs',
     'linehaulReceivingDamagedSubsetDifferentKeysRevokeAndFiniteExpiry',
 ]
 _at = len(LINEHAUL_PLANNING_PG_REQUIRED) + 1
