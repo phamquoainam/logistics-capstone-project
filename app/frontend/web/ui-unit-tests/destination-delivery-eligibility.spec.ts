@@ -2,8 +2,8 @@ import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { eligibilityFixture, site, parcel, second, shipment } from '../unit-tests/fixtures/destination-delivery-eligibility';
 // Explicit intercepted presentation fixtures; not owning producer or genuine runtime acceptance.
-async function fixture(page: Page) {
-  const s = { value: eligibilityFixture(), status: 200, requests: [] as string[], writes: [] as string[] };
+async function fixture(page: Page, directoryStatus = 200) {
+  const s = { value: eligibilityFixture(), status: 200, directoryStatus, requests: [] as string[], writes: [] as string[] };
   await page.route('**/api/v1/**', async r => {
     const path = new URL(r.request().url()).pathname;
     const reply = (value: unknown, status = 200) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(value) });
@@ -11,6 +11,7 @@ async function fixture(page: Page) {
     if (path.endsWith('/refresh')) return reply({ accessToken: 'o'.repeat(128), accountId: shipment, expiresAt: new Date(Date.now() + 900000).toISOString() });
     if (path.endsWith('/me')) return reply({ accountId: shipment, displayName: 'Synthetic Ops', principalType: 'STAFF', purpose: 'OPERATIONS', environment: 'TEST' });
     if (path.endsWith('/logout')) return r.fulfill({ status: 204 });
+    if (path === '/api/v1/ops/sites' && s.directoryStatus !== 200) return reply({ code: 'ELIGIBILITY_UNAVAILABLE' }, s.directoryStatus);
     if (path === '/api/v1/ops/sites') return reply({ sites: [{ id: site, code: 'TEST-DEST', name: 'Synthetic Destination', type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ', 'LINEHAUL_RECEIVING'], effectiveFrom: '2026-01-01T00:00:00Z', effectiveTo: null }] });
     if (path.includes('/delivery-eligibility')) {
       s.requests.push(r.request().url()); if (r.request().method() !== 'GET') s.writes.push(path);
@@ -19,7 +20,9 @@ async function fixture(page: Page) {
     }
     return reply({ code: 'ISOLATED_UI_ROUTE_UNSUPPORTED' }, 503);
   });
-  await page.goto('/ops/delivery-eligibility'); await expect(page.getByLabel('Điểm giữ', { exact: true })).toHaveValue('TEST-DEST');
+  await page.goto('/ops/delivery-eligibility');
+  if (directoryStatus === 200) await expect(page.getByLabel('Điểm giữ', { exact: true })).toHaveValue('TEST-DEST');
+  else await expect(page.getByRole('alert')).toContainText('Chưa xác minh được');
   return s;
 }
 const load = (page: Page) => page.getByRole('button', { name: 'Kiểm tra điều kiện phát', exact: true }).click();
@@ -52,4 +55,13 @@ test('eligibility late read after leaving the screen cannot restore private rows
   try { await load(page); await started; await page.getByRole('link', { name: 'Tồn kho tại điểm', exact: true }).click(); }
   finally { release(); }
   await expect(page.getByRole('heading', { name: 'Tồn kho tại điểm', exact: true })).toBeVisible(); await expect(page.getByText(s.value.items[0].barcode, { exact: true })).toHaveCount(0);
+});
+
+test('eligibility failed Site directory can be retried without a fake empty result', async ({ page }) => {
+  const s = await fixture(page, 503); await expect(page.getByRole('table')).toHaveCount(0);
+  await expect(page.getByText('Bạn chưa có điểm tiếp nhận được phép xem.', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Kiểm tra điều kiện phát', exact: true })).toBeDisabled();
+  s.directoryStatus = 200; await page.getByRole('button', { name: 'Thử lại danh sách điểm', exact: true }).click();
+  await expect(page.getByLabel('Điểm giữ', { exact: true })).toHaveValue('TEST-DEST'); await load(page);
+  await expect(page.getByRole('table')).toBeVisible(); expect(s.writes).toEqual([]);
 });

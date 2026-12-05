@@ -5516,3 +5516,9 @@ source stays503 even on empty physical rows. Initial fixture failures retained;
 production currentness unchanged. Local source awaits e2d44PG terminal/safe publish,
 its own CI and genuine integrated acceptance. Existing Nam/physical/Native/cleanup
 evidence retained; sharedM0–M4 remains open, not source-fixture UAT.
+
+Same consumer follow-up: local fullH21185PASS+17allowed/1202exact identities and
+447Web unit cases PASS on076765d; no missing/duplicate/new skip. Initial Site
+lookup failure now offers retry; current component-only typecheck/lint/Customer
+build and6intercepted UI cases PASS. Backend/CI unchanged; still no GitHub check,
+producer readiness or genuine runtime claim. See the existing contract record.

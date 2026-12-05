@@ -608,3 +608,17 @@ even empty bindings) remains missing. No source/HTTP/UI deployment or genuine
 same-target Personal/Business/Native acceptance is claimed. Legal merge/postmerge,
 actual release/POD and shared fullM0–M4 DoD remain required. New grants/windows/
 migrations/ACL and business mutations are zero.
+
+
+Follow-up verification on the same Backend/CI source: **full local H21185PASS +
+17allowed skips /1202exact identities**, no missing/duplicate/new skip; frozen
+catalog and canonical Surefire-name mapping independently qualified in
+`.demo/hoang-phase2-20261130/ops09-local076-full-h2-qualified-safe.json`.
+All447Web unit cases PASS on076765d; this is local regression, not a GitHub check.
+Initial Site-directory failure now has an explicit retry action instead of a
+permanently disabled form or fabricated empty state. Current component
+Typecheck/lint/Customer build and **6intercepted UI cases PASS**, including the new
+directory-unavailable→retry case, in
+`ops09-directory-retry-4e48e04b16284cc9bada2080ccc3080d`. Backend/CI source and
+previous447unit inputs are unchanged by this component-only fix. Full remote
+current-head CI and genuine producer/runtime acceptance remain required.

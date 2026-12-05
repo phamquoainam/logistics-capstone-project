@@ -22,12 +22,13 @@ export default function StationDeliveryEligibility() {
   const [sites, setSites] = useState<{ code: string }[]>([]), [site, setSite] = useState(''), [barcode, setBarcode] = useState('');
   const [page, setPage] = useState<EligibilityPage>(), [detail, setDetail] = useState<EligibilityDetail>(), [error, setError] = useState('');
   const [busy, setBusy] = useState(true), [cursors, setCursors] = useState<(string | undefined)[]>([undefined]), [index, setIndex] = useState(0), [search, setSearch] = useState('');
+  const [directoryAttempt, setDirectoryAttempt] = useState(0);
   const generation = useRef(0), lifetime = useRef({ active: true });
   useEffect(() => {
     const owner = { active: true }; lifetime.current = owner;
     void operationsClient.listEligibilitySites().then(items => { if (owner.active) { setSites(items); setSite(items[0]?.code ?? ''); } }).catch(e => { if (owner.active) setError(errorText(e)); }).finally(() => { if (owner.active) setBusy(false); });
     return () => { owner.active = false; };
-  }, []);
+  }, [directoryAttempt]);
   async function load(code: string, query: string, history: (string | undefined)[], position: number) {
     const turn = ++generation.current, owner = lifetime.current;
     setPage(undefined); setDetail(undefined); setError(''); setBusy(true);
@@ -55,6 +56,7 @@ export default function StationDeliveryEligibility() {
     </fieldset></form>
     {busy && <p role="status">Đang xác minh điều kiện phát…</p>}{error && <p role="alert">{error}</p>}
     {!busy && !sites.length && !error && <p>Bạn chưa có điểm tiếp nhận được phép xem.</p>}
+    {!busy && !sites.length && error && <button className="cp-secondary" onClick={() => { generation.current++; setBusy(true); setError(''); setDirectoryAttempt(value => value + 1); }}>Thử lại danh sách điểm</button>}
     {page && <><div className="si-results"><p role="status">{page.totalHeld} kiện đang được {page.site.code} giữ trong phạm vi tìm kiếm. Đây là số kiện đang giữ.</p><button className="cp-secondary" disabled={busy} onClick={() => { void load(site, search, cursors, index); }}>Tải lại</button></div>
       {!page.items.length ? <p>Không có kiện đang được điểm giữ trong phạm vi tìm kiếm đã xác minh.</p> : <div className="si-table"><table><caption className="cp-sr-only">Điều kiện phát của kiện đang giữ</caption><thead><tr><th scope="col">Mã kiện</th><th scope="col">Điểm giữ</th><th scope="col">Tuyến đã đặt</th><th scope="col">Điều kiện phát</th><th scope="col">Lý do</th><th scope="col">Chi tiết</th></tr></thead><tbody>{page.items.map(item => <tr key={item.parcelId}><td><code>{item.barcode}</code></td><td>{page.site.code}</td><td>{item.route ? <>{item.route.serviceCode} · {item.route.destinationAreaCode}<br />{item.route.datasetVersion}</> : 'Chưa xác minh được'}</td><td>{statusText[item.status]}</td><td><Reasons item={item} /></td><td><button className="cp-secondary" disabled={busy} aria-label={'Xem kiện ' + item.barcode} onClick={() => { void open(item.parcelId); }}>Xem kiện</button></td></tr>)}</tbody></table></div>}
       <nav className="si-pager" aria-label="Phân trang điều kiện phát"><button className="cp-secondary" disabled={busy || index === 0} onClick={() => { void load(site, search, cursors, index - 1); }}>Trang trước</button><span>Trang {index + 1}</span><button className="cp-secondary" disabled={busy || !page.nextAfter} onClick={() => { if (page.nextAfter) void load(site, search, [...cursors.slice(0, index + 1), page.nextAfter], index + 1); }}>Trang sau</button></nav></>}

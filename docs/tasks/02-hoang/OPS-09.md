@@ -173,6 +173,11 @@ assignment/terminal provider remains missing. Current-head publication/CI, genui
 same-target acceptance, actual release/POD and legal merge/postmerge remain open;
 this is not Task/increment DONE or runtime acceptance.
 
+Full local H2 continuation:1185PASS+17allowed/1202exact identities, no missing/new
+skip; all447Web unit cases PASS. Component-only directory retry adds the sixth
+current UI case, with typecheck/lint/Customer build PASS; Backend source unchanged.
+These are local results and do not replace required current-head GitHub checks.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
