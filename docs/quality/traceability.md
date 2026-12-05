@@ -5393,3 +5393,58 @@ Evidence is retained in the existing Hoàng checkpoint; [request and ACK](https:
 Genuine patched-target read/edit preservation, exact-head requiredCI, legal merge
 and postmerge remain pending. Historical accepted M0-v1 closure is preserved;
 only the affected current Task is reopened TESTING on the feature branch.
+
+
+<a id="ops01-receiving-capability-postmerge-20261206"></a>
+### OPS-01 Receiving consumer — merged and scoped postmerge verified, 06/12
+
+The earlier REMEDIATION_REQUIRED Network finding is COMPLIANT within the affected
+consumer scope. Exact4faafe88 has all6project checks SUCCESS. Digest/frozen case
+qualification: H21117PASS+17allowed skips, PG1782PASS+5allowed/all8Foundation,
+Architecture24, Mobile36/5exact suites+Android export, Portable67source migration
+checksums/cold+same-volume restart/23browsercases/read-onlyPG/security. Original
+H2 HTTP429 bootstrap0test failure and run-state403 recovery rejections retained.
+One accepted job-specific recovery145779179535 ran18:27:13–18:29:13Z; PG attempt2
+record145779181176 carries original17:05:52–18:18:30Z execution/artifact15945748895,
+not another PG run. No full-workflow dispatch/cancellation or source/assertion change.
+
+Normal PR126 merge13852969d90997c4fe6b1659d34ec9b15f729497 is actualdevelop; its
+entire committed tree equals reviewed4fa. Scoped premerge genuine Chrome/API/PG
+name-only revision/replay201/cold-login preserves all3capabilities. Postmerge actual
+list/detail/history/editor/removal-confirmation-without-write and independent
+cold-login/reload PASS, sessions logout204. Before/after SELECTs prove all168selected
+domain tables, roles/members/migrations unchanged. Existing firstTrip RECEIVEDv7,
+OPEN discrepancy, secondTrip ASSIGNEDv1 and exact custody/history are preserved.
+
+Runtime remains Web4fa imagea427fc02/Backend93-V68, with15Network/session/proxy
+sources byte-identical to the integrated Network consumer. Whole-tree/image proof
+allows unchanged qualified image reuse; Compose config/refresh and actual Chrome
+smoke were performed. This is compatible scoped Network postmerge acceptance,
+not a whole Backend upgrade, V70/Notice activation or combined5743/19443M3E2E.
+No new writer/grant/physical window or Production authority. Historical M0 closure
+is retained; closure metadata SYNC_PENDING through the preserved OPS09 branch.
+[Published handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/126#issuecomment-7443288945).
+Safe local proof: `.demo/network-receiving-4faafe88-20261206/postmerge-13852969/postmerge-qualified-safe.json`.
+
+OPS09 dependency state: PR121 Notice/currentness and PR125 Orders availability
+are already in publishede245 and consumer-verified; Nam's30case/4guard ACK retained.
+The missing producer is Triet CURRENT_DELIVERY_FACTS_1 authoritative current
+last-mile assignment/terminal implementation+registration with both zero-binding
+availability attestations and live issued resource/thread/transaction/private
+commit currentness. [Direct exact request/consumer cases](https://github.com/phamquoainam/logistics-capstone-project/pull/124#issuecomment-7443208777).
+No unavailable source is mapped toNONE/CLEAR/ELIGIBLE. FinalHTTP/UI, secondNative
+leg/finalreceiving/freshPersonalBusiness integrated acceptance/release/POD remain.
+
+Genuine5743 first leg:3Ops+3cameraCourier scans/two confirmations, handoverv3,
+NativeDEPARTv4/ARRIVEv5, partialRECEIVINGv6 (Native1held matchesPG), fullRECEIVEDv7
+with2receipts/bothSITEHub custodyv3; OPEN MISSING retained. SecondTrip ebe5b388
+ASSIGNEDv1 with actualWebSorting/Draft/Seal/Planning and3Ops/0Courier scans;0physical
+movement/transport/receiving. Exact43scope cleanup independently verified all
+REVOKED/twoCouriersDISABLED/0effective;3flagsrestored/5healthy/8originalvolumes.
+An explicit cleanup and watcher overlapped Docker restoration, leaving a retained
+watcher name-conflict diagnostic; independent IAM/runtime checks establish the
+successful actual final state. Nam was notified that5743uses0/shared43, and must
+reconcile current19443/approved scope before its first window. No auto-renewal.
+[Existing physical evidence/capacity handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7440970767).
+
+Nam current PR125 e3878883fcd8f8109ac7175166ac23af4f6ddd97 normally composes138; its own requiredCI is pending. Nam18:38Z independently ACKed cleanup and verified19443 V70/67migrations,0current/0ACTIVEsitegrants/0validCouriers; first approved window remains unstarted and will publish deadline/count before grant. No shared-cap overlap or new approval is inferred.
