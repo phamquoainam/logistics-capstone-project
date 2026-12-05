@@ -283,10 +283,10 @@ class ReportGuardTests(unittest.TestCase):
         self.assertEqual([20, 38, 17, 34], [len(v) for v in reports.S2_REQUIRED.values()])
         for name, methods in reports.S2_REQUIRED.items():
             self.assertEqual(len(methods), len(set(methods)), name)
-        # Retain Nam's two notice regressions and the eleven typed delivery
-        # contract/predicate cases; no inherited case or skip policy is removed.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1128, 17),
-                                      ('postgres', 1793, 5), ('foundation', 5, 0)]:
+        # Retain Nam's two notice regressions, eleven typed contract/predicate
+        # cases and sixteen issued physical/current-source consumer boundaries.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1144, 17),
+                                      ('postgres', 1809, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))

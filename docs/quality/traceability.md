@@ -5249,6 +5249,18 @@ physical acceptance, preserving historical failures and IN_PROGRESS statuses.
 No application/schema/configuration mutation or repeated runtime suite is needed
 for this documentation correction. [Exact source/runtime/recovery scope](../../contracts/linehaul-transfer/README.md#producer-checkpoint-reconciliation--2026-12-05).
 
+OPS09.a consumer continuation05/12 now normally consumes Nam1bf/af4b and common
+Native23c/develop19a7, then Triet PR123/124's typed proposed contract/helper. The
+owning `DestinationCurrentDeliveryChecks` bridges list/detail native identity to
+the issued physical View and only then the exact same resource to the current
+source, including empty pages. Sixteen new boundary cases plus70related cases
+PASS86/86/0skip/source unchanged;5affected guardsPASS, expectedH21144+17/PG1809+5.
+Nam8b artifact15931952368 digest/full1787identities independently qualified;
+seven actual source/fixture files match, supporting scoped Personal/Business
+evidence reuse, not current-head or genuine Native acceptance. Sourceprovider
+remains Triet-owned and missing; no defaultNone/provider/HTTP/activation is added.
+[Exact boundary/readiness](../../contracts/destination-delivery-eligibility/README.md#hoàng-consumer-of-the-issued-physicalcurrent-delivery-boundary--0512).
+
 
 05/12 owning Business retained-notice correction: consumer nested immutable
 initial-Owner rediscovery amplified source checks until the original10s transaction

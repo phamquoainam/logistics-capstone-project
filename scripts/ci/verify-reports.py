@@ -1230,6 +1230,25 @@ REQUIRED[CURRENT_DELIVERY_POOL_ELIGIBILITY] = [
     'unavailableFactsNeverBecomeEligible',
     'availableSnapshotMustMatchTheExactRequestedBindings',
 ]
+DESTINATION_CURRENT_DELIVERY = BASE + 'workflow.internal.DestinationCurrentDeliveryChecksTests'
+REQUIRED[DESTINATION_CURRENT_DELIVERY] = [
+    'authoritativeNoneIsOnlyOneVerifiedPredicate',
+    'allAssignmentAndTerminalBlockersAreRetained',
+    'missingProviderKeepsNonemptyAndEmptyPagesUnavailable',
+    'emptyPageStillRequiresBothOwningSourceAttestations',
+    'everyUnavailableReasonAndNullResultStayUnavailable',
+    'foreignSiteAndMismatchedBindingsAreDenied',
+    'callbackBeforeIssuedResourceValidationIsDenied',
+    'foreignTransactionResourceIsDenied',
+    'foreignThreadCannotEnterProjection',
+    'lateAuthorityOrHolderLossDeniesEvenUnavailableResults',
+    'sourceOrPhysicalPageChangesCannotEscapeProjection',
+    'escapedIssuedAccessExpiresWithTheRead',
+    'duplicatePhysicalParcelIsDeniedBeforeCallingSource',
+    'providerMustInvokeTheProjectionExactlyOnce',
+    'detailUsesTheSameIssuedNativeCallerAndExactBinding',
+    'missingSourceViewCannotReachProjection',
+]
 
 
 def expected_suites(mode):
