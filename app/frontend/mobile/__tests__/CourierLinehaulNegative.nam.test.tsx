@@ -127,6 +127,19 @@ function createApi(
     scanCourierHandover: async () => RESULT,
     confirmCourierHandover: async () => RESULT,
     getCourierLinehaulCommand: async () => RESULT,
+    getCourierTransportTrips: async () => ({ items: [], total: 0, nextAfter: null }),
+    getCourierTransportWorkspace: async () => {
+      throw new Error('not called');
+    },
+    departCourierTrip: async () => {
+      throw new Error('not called');
+    },
+    arriveCourierTrip: async () => {
+      throw new Error('not called');
+    },
+    getCourierTransportCommand: async () => {
+      throw new Error('not called');
+    },
     ...overrides,
   };
 }
