@@ -1349,3 +1349,48 @@ Evidence: `.demo/ops08-runtime-preflight-c24025ee77be4d3aa3c1e37aa995a19c`
 https-readiness-safe); [current shared handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/111#issuecomment-7402008502).
 Nam19443 is unchanged. Native privacy/race/transport consumer and same-target
 physical M3/M4/required CI/legal integration/postmerge remain outstanding.
+
+### Producer checkpoint reconciliation — 2026-12-05
+
+This supersedes earlier pending/failed-CI and oldd80 runtime observations above;
+their historical evidence remains. OPS-07.b published source is
+`aded595e385cce219b33073cd6d08275a6d446e4` in Draft111. Its canonical Backend
+[47304917107](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/47304917107)
+and Portable
+[47304917139](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/47304917139)
+are terminalSUCCESS, all5jobsSUCCESS. Existing qualified PG artifact15830480971
+has1651PASS+5allowed/1656discovered,0failure/error; archive SHA256
+`f0d1a3820ae45ab6ae8dd7e89000c0154b7f5b783bffd345763bda2b5af315e7`
+was rechecked without rerunning the suite. Historical8f/812 failures are retained.
+
+OPS-08/current-leg source remains published93ee in Draft116, normally containing
+aded. All5canonical source checks are qualified: Backend47369532944 attempt2
+SUCCESS and Portable47369538480 SUCCESS. PG artifact15863789778 has
+1690PASS+5allowed/1695discovered,0failure/error; archive SHA256
+`a63e02dc91d77fb5b661a5b1056299d1fb84a5c2e7286d80330a8c7199bed080`
+rechecked. Architecture24PASS, H21032PASS+17allowed and Portable65migration
+cold/restart/HTTPS foundation evidence remain compatible. Architecture attempt1
+bootstrap429/0Java and its single recovery are preserved; no new PG execution is
+inferred from attempt2. Source CI qualification does not replace required normal
+PR association, legal merge/postmerge or business acceptance.
+
+Actual5743 has been recovered after the pause using the same93ee images/five
+containerIDs/eight volumes. Full frozen V68 read-only snapshot and strict existing-
+CA HTTPS readiness PASS.65migrations/220tables/209oldtable hashes/old roles,
+memberships/function OIDs/owners/ACL remain unchanged; feature flagsOFF and no new
+login/grant/physical fact. Scoped offline backup restoration now also PASS: the
+retained preV68 archive restores its original209tables/row hashes and58migration
+history throughV61 with matching authority/catalog; only the owned network-none
+disposable clone was used and cleaned. This supersedes the earlier unperformed-
+restore observation; it is DEV-01.b recovery evidence, not M3 physical acceptance.
+
+Both producer increments remain IN_PROGRESS. Smallest remaining Triet outputs are
+Native privacy/race correction and separate TRANSPORT_1/DEPART/ARRIVE consumer,
+then compatible same-target genuine two-sided Mobile/Web/API/PG proof using exact
+shared records. OPS-09.a additionally needs authoritative current assignment/
+terminal source; full Delivery/POD remains the distinct M4 dependency. Nam's
+Business notice deadline/currentness correction remains open. Environment/schema
+readiness and component/source CI are not PRODUCER_READY or MilestoneDONE, and no
+new activation/authority or lease is implied. Current evidence and exact requests
+remain in the existing shared handoff; Task Directory publication is SYNC_PENDING
+until normal develop integration.

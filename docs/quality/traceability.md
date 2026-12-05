@@ -5240,3 +5240,11 @@ failure-diagnostic-only follow-upPASS includes3browser cases/API/PG and both
 selected cleanup/credential auditsPASS. No cause or flake fix is inferred from
 non-reproduction, no production/schema/authority change, and no named M3 readiness
 claim. [Exact scope and remaining DoD](../../contracts/destination-delivery-eligibility/README.md#peer-integration-verification--0512).
+
+Producer metadata reconciliation05/12 rechecks actual Draft111aded/Draft11693ee
+heads, terminal canonical checks and the retained PG artifact digests (1651+5 and
+1690+5 respectively). Task Directory now distinguishes qualified sourceCI and
+actual93ee/V68 schema/readiness from still-missing genuine Native/same-target
+physical acceptance, preserving historical failures and IN_PROGRESS statuses.
+No application/schema/configuration mutation or repeated runtime suite is needed
+for this documentation correction. [Exact source/runtime/recovery scope](../../contracts/linehaul-transfer/README.md#producer-checkpoint-reconciliation--2026-12-05).
