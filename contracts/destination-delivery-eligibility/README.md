@@ -667,3 +667,105 @@ Proof `ops09-responsive-ui-b9c0e7e46e104a05bc2e82860c60847e`. Shared cap remains
 per latest closed-target readbacks/ACK; no new window/renewal or19443 mutation.
 The new API/UI/diagnostics/common-base publication requires its own6checks and
 real current-provider/same-target acceptance before eligible producer readiness.
+
+
+<a id="ops09b-release-boundary-20261206"></a>
+### OPS-09.b release boundary — 06/12
+
+Focused brownfield assessment against public consumer4b1dc31, actual developa30cc2e9,
+[OPS-09](../../docs/tasks/02-hoang/OPS-09.md),
+[CUR-03](../../docs/tasks/01-triet/CUR-03.md) and
+[Spec014](../../specs/014-delivery-dispatch-and-route/spec.md), BC-071/072.
+This section records an integration gap and executable handoff requirements. It
+accepts no new wire fields, permission codes, schema, issuer, provider, EXECUTE,
+activation or IAM window; no release implementation/runtime PASS is asserted.
+Canonical task status remains only in the Task Directory.
+
+**Pool admission and release have different assignment predicates.** Assuming
+other physical/Orders predicates are complete/current, the existing contracts mean:
+
+| Current authoritative observation | OPS-09.a / unassigned delivery pool | OPS-09.b prerequisite |
+|---|---|---|
+| Verified assignment `None`, terminal `None` | May be `ELIGIBLE` | No active assignment: release must deny |
+| `Present(ActiveAssignment)` for this exact Site/Courier, terminal `None` | `INELIGIBLE` for the unassigned pool | Assignment predicate only is satisfied; genuine exact-set handover and its own write authority are still required |
+| Active assignment for a different Courier/Site/version | `INELIGIBLE` | Deny; client-selected IDs do not authorize a handover |
+| Genuine terminal `Present(Delivered)` | `INELIGIBLE` | Deny; operational events cannot override terminal delivery |
+| Either global source `Unavailable` | Existing503, including empty pages | Fail closed without any release effect |
+| Incomplete row with no known blocker | `UNKNOWN` | Deny; missing evidence is not a clear decision |
+
+A copied `ELIGIBLE` status is not a write capability. Conversely, an assignment
+which legitimately removed a Parcel from the pool must not by itself make a
+correctly assigned handover impossible. Release must apply its positive exact
+assignment predicate and freshly revalidate all remaining physical/Orders/terminal
+conditions inside its own authorized, locked transaction.
+
+**Smallest additional assignment input for CUR-03.**
+[CurrentDeliveryFacts.read](../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/CurrentDeliveryFacts.java)
+accepts caller-provided ordered Parcel/Shipment bindings and returns facts for
+those bindings. It does not discover or attest the complete load of an assignment.
+Its access extends the original native Operations physical reader; it is not a
+Courier ingress or a source of Courier read/write permissions.
+
+Triet's owning assignment contract therefore needs to issue the current assignment
+identity/revision, exact Site and assigned Courier, complete canonical Parcel+
+Shipment set and source-currentness proof to the properly admitted consumer.
+Completeness must come from that source, not the visible50-row eligibility page,
+UI selection, a caller-supplied set or a second independent custody query. Existing
+CurrentDeliveryFacts calls retain their0..50 limit; the assignment contract must
+define complete-load cardinality/paging and coherent revisions without truncation.
+Keep the same original resource/thread/transaction and private commit-time checks;
+reassignment, cancellation, revoked authority or any source change must invalidate
+old scan/confirmation proofs before custody can move. Missing/unimplemented source
+remains unavailable. **Do not delay the urgent OPS-09.a provider for this separate
+M4 load contract or for full DSP-01/CUR-03 completion.**
+
+**Reuse and actual write-boundary gap.** Existing
+[LinehaulHandover](../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/LinehaulHandover.java)
+binds commands to a Trip and the approved linehaul actions. Frozen
+[V64](../../app/backend/src/main/resources/db/migration/V64__linehaul_two_sided_handover.sql)
+and forward
+[V65](../../app/backend/src/main/resources/db/migration/V65__linehaul_transport_destination_receiving.sql)
+retain Trip/assignment/confirmation foreign keys, typed movement causes and the
+current-holder guard. The Site-to-Courier branch requires an actual
+OUTBOUND_HANDOVER movement; Receiving has its own separate cause. These cannot
+be repurposed by inventing a Trip/Seal or claiming TRANSFER_HANDOVER covers M4.
+
+Reuse `pilot_custody`, `custody_movement`/items, operation receipts/audit, current
+native admission and original-key recovery. A later exact forward amendment must
+supply a typed last-mile cause, genuine two-party scan/confirmation binding,
+assignment/currentness enforcement, exact new permissions/closed EXECUTEs and any
+required source projection. Preserve every old guard/FK/history/ACL and immutable
+migration; no parallel holder store, direct Runtime private DML or generic mutation.
+The exact amendment depends on the real owning assignment/source contract and is
+not manufactured by this assessment. Owner authority is required for a material
+new IAM/DB/runtime delta under AGENTS8.1/Goal11, not a technical ACK or new reviewer
+chain. No activation is authorized by this document.
+
+**Acceptance inputs for the eventual accepted implementation (planned, not run):**
+
+- CUR-03-U01/M4-02: genuine assignment of the same2Parcels, current Station and
+  assigned Native Courier; each side scans/confirms its exact load. Only final
+  valid two-sided commit creates one movement/receipt/audit and changes holder;
+  assignment, either party's scans or Courier confirmation alone do not do so.
+- A1: verified unassigned pool eligibility cannot release; a correctly assigned
+  Parcel is absent from the unassigned pool yet may satisfy the release assignment
+  predicate. A different/missing/stale assignment, delivered fact or unavailable
+  source produces no custody movement.
+- A2:1of2, extra/duplicate/wrong-barcode, incomplete load/paging or stale scans
+  cannot satisfy an exact set. The owning label source supplies canonical labels.
+- A3: reassignment/cancellation/revocation/source mutation between scan and commit,
+  escaped/cross-thread proof and cross-Site/purpose requests deny or roll back the
+  entire operation. Both current actors and all source/physical versions recheck.
+- A4: same-key original-input retry/response-loss recovery has one effect; changed
+  binding conflicts. Concurrent Couriers/final confirmations retain one holder,
+  one committed exact set and no duplicate receipt/event; mandatory audit failure
+  rolls back all effects. Current-held and recorded-own-receipt reads stay distinct.
+- A5: reload both actual portals and read back the same PG records. Genuine release
+  receipt/holder only enables the later Courier start workflow; it is not itself
+  OUT_FOR_DELIVERY, an attempt, Delivered or POD. Old handover/Receiving histories,
+  booking/finance snapshots and closed windows/volumes remain preserved.
+
+Next executable producer request is the smallest assignment-issued load contract
+and its currentness/authority boundaries, alongside the already pending priority
+CurrentDeliveryFacts provider. Exact release API/schema/permission design follows
+those owning facts; independent OPS-09.a work and its current CI continue.

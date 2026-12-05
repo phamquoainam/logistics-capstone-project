@@ -5545,3 +5545,18 @@ New source publication still needs its own requiredCI plus real provider/runtime
 CUS-05.f Notification storage fixture correction — 06/12/2026. The existing rollback-clone INSERT read `clock_timestamp()` twice for `next_attempt_at` and `created_at`, although frozen V63 requires next >= created. A read-only PG18 expression probe observed 1886/100000 violating pairs. Use the same transaction-stable `CURRENT_TIMESTAMP` for both fields; an explicit earlier-next negative still requires SQLSTATE23514. The original rollback/concurrency/ACL/immutable/state/replay assertions and timeouts are preserved. Production, migrations, IAM/DBACL, workflows, sanitization and frozen JUnit names are unchanged.
 
 Failed PR119 e2 artifact15950799283 is digest-qualified:1827PASS/1ERROR/5allowed, all1833 identities, wrapper `shipmentNoticeFreshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency`; original exception is sanitized/UNCLASSIFIED. One unmodified local PG18 run PASS, one corrected run PASS; both selected five-stage lifecycle, credential-log and resource-absence audits PASS. This proves a fixture defect, not the exact original CI causal linkage or full runtime/M3/M4 acceptance. Current branch required CI/legal merge pending. Evidence and superseding named19443/public/postmerge qualification are in the [existing Nam handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7437755022).
+
+
+<a id="ops09b-release-readiness-20261206"></a>
+### OPS09.b assignment/load and custody boundary assessment — 06/12
+
+Source4b1dc31 / actualdevelopa30cc2e9: CurrentDeliveryFacts1 reads supplied0..50
+bindings using Operations access; it cannot issue an assignment's complete load or
+admit Courier. Pool `None` and positive release assignment have distinct predicates.
+V64/V65 movement/current-holder guards remain closed to actual linehaul causes;
+no fake Trip/Seal, reused linehaul authority or second custody store can implement
+last-mile release. [Exact existing bindings, smallest producer gap and planned cases](../../contracts/destination-delivery-eligibility/README.md#ops09b-release-boundary-20261206).
+Documentation/source inspection only: no new contract authority, API/DDL/permission,
+provider implementation or runtime acceptance. OPS09.a remains independent/first;
+M4 release requires owning complete-load/currentness input and an exact authorized
+write delta. Status is only the Task Directory; synchronization pending publication.
