@@ -132,7 +132,20 @@ final class NetworkHttpsRuntime {
                 var snapshot=host.getBean(com.elogistic.backend.workflow.internal.application.port.PublicShippingReads.class);var tariffReader=host.getBean(com.elogistic.backend.pricing.api.NetworkTariffAvailability.class);
                 snapshot.readSnapshot(asOf->{
                     var valid=new com.elogistic.backend.pricing.api.NetworkTariffAvailability.Request("ARGO-SIM-COVERAGE-1","ROAD_STANDARD","SIM-A1","SIM-B1",asOf);
-                    assertEquals(com.elogistic.backend.pricing.api.NetworkTariffAvailability.State.AVAILABLE,tariffReader.current(valid).state());
+                    var applicationClock=host.getBean("identityHttpClock",Clock.class);Instant beforeRead=applicationClock.instant();
+                    var tariffState=tariffReader.current(valid).state();Instant afterRead=applicationClock.instant();
+                    if(tariffState!=com.elogistic.backend.pricing.api.NetworkTariffAvailability.State.AVAILABLE){
+                        // Observe the unchanged failed snapshot before asserting; never
+                        // replace its timestamp, retry it or relax the future-time guard.
+                        var observation=new LinkedHashMap<String,Object>();
+                        observation.put("asOfAheadBeforeMicros",Duration.between(beforeRead,asOf).toNanos()/1000);
+                        observation.put("asOfAheadAfterMicros",Duration.between(afterRead,asOf).toNanos()/1000);
+                        observation.put("state",tariffState.name());
+                        try{var catalog=host.getBean(com.elogistic.backend.merchant.api.customer.PilotCoverage.class).publicCatalog();observation.put("catalogDatasetMatches",catalog.datasetVersion().equals(valid.datasetVersion()));observation.put("catalogEffective",!catalog.effectiveFrom().isAfter(asOf));observation.put("catalogRouteMatches",catalog.routes().stream().anyMatch(route->route.originCode().equals(valid.fromAreaCode())&&route.destinationCode().equals(valid.toAreaCode())));}catch(RuntimeException unavailable){observation.put("catalogReadFailed",true);}
+                        try{host.getBean(com.elogistic.backend.pricing.api.PublicPilotEstimates.class).rules(asOf);observation.put("rulesReadSucceeded",true);}catch(com.elogistic.backend.pricing.api.PilotQuoteFailure unavailable){observation.put("rulesFailure",unavailable.code().name());}
+                        try{Files.writeString(parent.resolve("network-tariff-snapshot-safe.json"),JSON.writeValueAsString(observation));}catch(java.io.IOException unavailable){throw new java.io.UncheckedIOException(unavailable);}
+                    }
+                    assertEquals(com.elogistic.backend.pricing.api.NetworkTariffAvailability.State.AVAILABLE,tariffState);
                     for(var invalid:List.of(
                         new com.elogistic.backend.pricing.api.NetworkTariffAvailability.Request("UNMAPPED-DATASET","ROAD_STANDARD","SIM-A1","SIM-B1",asOf),
                         new com.elogistic.backend.pricing.api.NetworkTariffAvailability.Request("ARGO-SIM-COVERAGE-1","ROAD_STANDARD","SIM-A2","SIM-B1",asOf),

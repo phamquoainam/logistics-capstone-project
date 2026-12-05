@@ -83,8 +83,8 @@ class PostgresTestcontainersTests {
         Database db=PostgresTestcontainersSupport.database(POSTGRES);
         Flyway flyway=db.flyway("latest");assertEquals(0,flyway.info().applied().length);
         // Retain the report-policy method identity and assert the complete current stream.
-        assertEquals(66,flyway.migrate().migrationsExecuted);assertTrue(flyway.validateWithResult().validationSuccessful);
-        assertEquals(List.of("1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32","34","35","36","37","38","39","40","41","42","43","44","45","46","47","48","49","50","52","53","55","56","57","58","59","60","61","62","63","64","65","66","67","68","69"),Arrays.stream(flyway.info().applied()).map(m->m.getVersion().toString()).toList());
+        assertEquals(67,flyway.migrate().migrationsExecuted);assertTrue(flyway.validateWithResult().validationSuccessful);
+        assertEquals(List.of("1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32","34","35","36","37","38","39","40","41","42","43","44","45","46","47","48","49","50","52","53","55","56","57","58","59","60","61","62","63","64","65","66","67","68","69","70"),Arrays.stream(flyway.info().applied()).map(m->m.getVersion().toString()).toList());
     }
 
     private List<String> checksums(Flyway flyway) { return Arrays.stream(flyway.info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList(); }
@@ -134,6 +134,8 @@ class PostgresTestcontainersTests {
             Set<String> identityWriterTables=Set.of("identity.finance_charge_capability","identity.finance_charge_capability_audit","identity.finance_charge_capability_receipt","identity.finance_charge_admission_audit","identity.pricing_capability","identity.pricing_capability_audit","identity.pricing_capability_receipt","identity.pricing_admission_audit","identity.workforce_audit","identity.workforce_command_receipt","identity.workforce_query_snapshot","identity.workforce_query_page","identity.workforce_account_change","identity.workforce_scope_intent","identity.workforce_scope_completion");
             Map<String,String> expectedOwners=expectedTables.stream().collect(java.util.stream.Collectors.toMap(java.util.function.Function.identity(),table->Set.of("merchant.network_coverage_version","merchant.network_coverage_audit","merchant.network_coverage_receipt").contains(table)?"merchant_coverage_reader":identityWriterTables.contains(table)?"identity_staff_writer":Set.of("dispatch.workforce_assignment_receipt","dispatch.network_command_audit","dispatch.network_command_receipt").contains(table)?"dispatch_network_writer":db.owner()));
             assertEquals(expectedOwners,actualTables,"Every expected table must retain its exact authorized owner");
+            // Cross-check the same canonical-owner subset asserted by Foundation.
+            assertEquals(201L,actualTables.values().stream().filter(db.owner()::equals).count());
             Set<String> realmFunctions=new HashSet<>();
             try(ResultSet r=s.executeQuery("SELECT p.proname,pg_get_userbyid(p.proowner),p.prosecdef FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='identity' AND p.proname IN ('bootstrap_system_realm_admin','activate_system_realm')")) {
                 while(r.next()) { assertTrue(realmFunctions.add(r.getString(1)));assertEquals(db.owner(),r.getString(2));assertFalse(r.getBoolean(3)); }
