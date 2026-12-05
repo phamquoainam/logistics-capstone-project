@@ -32,10 +32,18 @@ async function login(page: Page, username: string, password: string) {
 async function coverageReady(coverage: Locator, goal: Locator) {
   const alert = coverage.getByRole('alert');
   for (let attempt = 0; attempt < 3; attempt++) {
-    await expect.poll(async () => await goal.isVisible() || await alert.isVisible()).toBe(true);
-    if (!await alert.isVisible()) { await expect(goal).toBeVisible();return; }
-    await expect(alert).toHaveAttribute('data-error-code', 'SERVICE_UNAVAILABLE');
-    expect(attempt).toBeLessThan(2);await coverage.getByRole('button', { name: 'Làm mới vùng phục vụ', exact: true }).click();
+    // Read the error code in the same DOM observation that establishes an
+    // error. A successful read may remove that alert between awaited calls.
+    let outcome: string | null = 'PENDING';
+    await expect.poll(async () => {
+      outcome = await goal.isVisible() ? 'READY' : await alert.evaluateAll(nodes => nodes.length === 1 ? nodes[0].getAttribute('data-error-code') : nodes.length ? 'INVALID_ERROR_STATE' : 'PENDING');
+      return outcome;
+    }).not.toBe('PENDING');
+    if (outcome === 'READY') { await expect(goal).toBeVisible();return; }
+    expect(outcome).toBe('SERVICE_UNAVAILABLE');
+    expect(attempt).toBeLessThan(2);
+    if (await goal.isVisible()) { await expect(goal).toBeVisible();return; }
+    await coverage.getByRole('button', { name: 'Làm mới vùng phục vụ', exact: true }).click();
   }
 }
 async function reloadNetwork(page: Page) {
