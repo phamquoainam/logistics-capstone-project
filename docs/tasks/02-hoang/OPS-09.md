@@ -155,6 +155,7 @@ required CI/legal merge/postmerge bắt buộc; không thay bằng scoped fixtur
 - [x] Consume Nam235936e metadata-only availability under the genuine issued Site/resource/thread proof; never invent a held binding or per-Parcel CLEAR.
 - [x] Preserve SOURCE_UNAVAILABLE, missing/legacy source failure, exact policy compatibility and before/after projection currentness.
 - [x] Exact85 related unit/architecture cases PASS (13 new consumer boundaries);4source/count/missing-or-skipped guards PASS.
+- [x] Selected genuine Personal two-leg PG wrapper PASS300.617s: prior Hub empty, current issued V70 Site proof, source-ready/off/missing/incompatible policy and no physical writes;5selected lifecycle stages/resource absence/credential audit PASS. This is not Mobile or empty-page HTTP UAT.
 - [ ] Native zero-binding HTTP/UI acceptance, real assignment/terminal source and full final eligibility remain pending; this helper is one predicate and grants no release authority.
 
 [Scoped evidence](../../quality/traceability.md#ops09-orders-availability-consumer-20261206).

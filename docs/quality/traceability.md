@@ -5343,3 +5343,26 @@ HTTP/UI, owning current-assignment/terminal source, final combined read/UI and
 release remain pending. CI/legal merge/postmerge remain required; OPS-09.a and
 M3/M4 are not DONE. Local integration is held from push while the unchanged4fac
 PG job is live, preserving its required evidence and avoiding cancellation.
+
+
+### Native-issued PostgreSQL follow-up for empty-page availability — 06/12
+
+The existing Personal fresh-Booking/two-physical-leg wrapper now additionally
+reads the actual emptied prior Hub through `JdbcDestinationDeliveryFacts` V70,
+the real current Operations session/site proof and the new Orders availability
+consumer. All four cases execute inside the issued resource/transaction: ready,
+source disabled, policy absent and policy incompatible. No fake held binding,
+row initialization, eligibility/assignment/POD or physical mutation. Original
+custody/Trip/receipt/manifest hashes remain unchanged across these reads.
+The shared assertions also run in the existing Business/historical wrappers;
+this targeted invocation selected Personal only, with other mandatory variants
+remaining in the full required CI catalog rather than reported as rerun locally.
+
+Exact `IdentityGrantApplicationTests#destinationDeliveryFreshPersonalSourceRemainsCompleteThroughBothPhysicalLegs`:
+1PASS/0skip,300.617s,source unchanged. Existing selected-suite lifecycle schema
+validated at all5stages with exact recorded container/volume absence and generated
+credential diagnostic audit PASS. This is selected-suite evidence, not the full
+three-suite CI cleanup audit. Private evidence and sanitized qualifier retained
+at `.demo/transfer-focused-3bf1a89bdab045229f6bb0f4d256be33` and the existing checkpoint.
+Neither named5743 nor19443 changed; Native Mobile, final empty-page HTTP/UI,
+current-assignment/terminal source and full eligibility/M3/M4 remain pending.
