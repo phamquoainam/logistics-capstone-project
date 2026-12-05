@@ -1060,6 +1060,12 @@ REQUIRED[BASE + 'orders.internal.infrastructure.DeliveryRestrictionReadsTests'] 
     'explicitBlockingDimensionsRemainDistinctWithoutActivatingFutureWriters',
     'invalidNullAndUnapprovedNotApplicableNeverBecomeClear',
     'activationIsDefaultOffAndInvalidPolicyOrProductionFailsClosed',
+    'emptyPageAvailabilityAttestsSourcePolicyWithoutInventingHeldBindings',
+    'availabilityDisabledMissingIncompatibleAndUnavailableStorageStayClosed',
+    'availabilityViewRequiresLiveWritableResourceThreadAndCallback',
+    'availabilityRechecksAuthorityAndPolicyBeforeReturning',
+    'availabilityRechecksPolicyAndStorageAtCommitWithoutExpiredPublicAccess',
+    'legacyProviderPresenceCannotAdvertiseAvailability',
 ]
 LINEHAUL_RECEIVING_PG_REQUIRED = [
     'linehaulReceivingV64UpgradePreservesHistoryAndExactlyFourRuntimeExecutes',
