@@ -68,6 +68,38 @@ public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionRe
         }catch(RuntimeException invalid){return false;}
     }
     private record SourceRow(Snapshot snapshot,boolean inScope){}
+    private Availability sourceAvailability(){
+        if(!enabled)return new SourceUnavailable(UnavailableReason.SOURCE_UNAVAILABLE);
+        var configured=policies.get();
+        if(configured==null||configured.isEmpty())return new SourceUnavailable(UnavailableReason.POLICY_UNAVAILABLE);
+        Policy active=configured.orElseThrow();
+        if(!"1".equals(active.version()))return new SourceUnavailable(UnavailableReason.POLICY_INCOMPATIBLE);
+        try{
+            // Check the owning source ABI and effective SELECT privilege without
+            // reading a Parcel or treating an empty table as complete facts.
+            jdbc.query("SELECT parcel_id,shipment_id,revision,source_reference,source_kind,booking_operation_key,policy_reference,policy_version,restriction_disposition,hold_disposition,cancellation_disposition,return_disposition,created_at FROM orders.delivery_restriction_revision WHERE FALSE",(r,n)->0,new Object[0]);
+            return new SourceAvailable(SCHEMA,active);
+        }catch(DataAccessException failure){return new SourceUnavailable(UnavailableReason.SOURCE_UNAVAILABLE);}
+    }
+    @Override public <T>T readAvailability(StationParcelReads.Access access,Function<AvailabilityView,T> projection){
+        Objects.requireNonNull(access);Objects.requireNonNull(projection);
+        ConnectionHolder holder=joined();Connection connection=holder.getConnection();Thread thread=Thread.currentThread();
+        access.requireCurrent(holder);Availability captured=sourceAvailability();boolean[] live={true};
+        Runnable physical=()->{if(Thread.currentThread()!=thread||joined()!=holder||holder.getConnection()!=connection)throw unavailable();};
+        Runnable sourceCurrent=()->{physical.run();if(!captured.equals(sourceAvailability()))throw unavailable();};
+        AvailabilityView view=new AvailabilityView(){
+            private void current(){if(!live[0])throw unavailable();physical.run();access.requireCurrent(holder);}
+            public Availability result(){current();return captured;}
+            public void requireCurrent(Object resource){current();if(resource!=holder&&resource!=connection)throw unavailable();sourceCurrent.run();}
+        };
+        try{
+            T value=projection.apply(view);view.requireCurrent(holder);
+            if(captured instanceof SourceAvailable)TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){
+                @Override public void beforeCommit(boolean readOnly){if(readOnly)throw unavailable();sourceCurrent.run();}
+            });
+            return value;
+        }finally{live[0]=false;}
+    }
     private Result stored(StationParcelReads.Binding b,Policy active){
         try{
             var rows=jdbc.query("SELECT r.*,s.owner_type,s.quote_id,s.quote_snapshot::text,(SELECT count(*) FROM orders.pilot_parcel all_parcels WHERE all_parcels.shipment_id=s.id) AS parcel_count FROM orders.delivery_restriction_revision r JOIN orders.pilot_parcel p ON p.id=r.parcel_id AND p.shipment_id=r.shipment_id JOIN orders.pilot_shipment s ON s.id=p.shipment_id WHERE r.parcel_id=? AND r.shipment_id=? AND s.booking_state='CONFIRMED' ORDER BY r.revision DESC LIMIT 1",(r,n)->

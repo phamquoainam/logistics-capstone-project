@@ -21,10 +21,11 @@ class DeliveryRestrictionReadsTests {
         final DataSource source=mock(DataSource.class);
         final Connection connection=mock(Connection.class);
         final ConnectionHolder holder=new ConnectionHolder(connection);
-        boolean current=true;
+        boolean current=true,accessLive=true,storageAvailable=true;
+        int heldChecks=0,metadataQueries=0;
         final StationParcelReads.Access access=new StationParcelReads.Access(){
-            public void requireCurrent(Object r){if(!current||r!=holder)throw new SecurityException("ISSUED_ACCESS_DENIED");}
-            public void requireHeld(StationParcelReads.Binding b){if(!current||!B.equals(b))throw new SecurityException("HELD_BINDING_DENIED");}
+            public void requireCurrent(Object r){if(!current||!accessLive||r!=holder)throw new SecurityException("ISSUED_ACCESS_DENIED");}
+            public void requireHeld(StationParcelReads.Binding b){heldChecks++;if(!current||!B.equals(b))throw new SecurityException("HELD_BINDING_DENIED");}
         };
         Scope()throws Exception{
             when(connection.getAutoCommit()).thenReturn(false);when(connection.isReadOnly()).thenReturn(false);when(connection.getTransactionIsolation()).thenReturn(Connection.TRANSACTION_READ_COMMITTED);
@@ -126,5 +127,70 @@ class DeliveryRestrictionReadsTests {
             context.registerBean(DataSource.class,()->scope.source);context.register(com.elogistic.backend.orders.internal.DeliveryRestrictionConfiguration.class);context.refresh();
             assertInstanceOf(DeliveryRestrictionReads.Unavailable.class,context.getBean(DeliveryRestrictionReads.class).read(scope.access,B,DeliveryRestrictionReads.View::result));verifyNoInteractions(scope.source);
         }
+    }
+    private static final DeliveryRestrictionReads.Policy POLICY=new DeliveryRestrictionReads.Policy("M3-OPS09A-LOCAL-20261204","1");
+    private static void metadataFixture(Scope scope)throws Exception{
+        when(scope.connection.prepareStatement(anyString())).thenAnswer(call->{
+            String sql=call.getArgument(0);assertTrue(sql.startsWith("SELECT parcel_id,shipment_id,revision,source_reference,"));
+            assertTrue(sql.endsWith("FROM orders.delivery_restriction_revision WHERE FALSE"));scope.metadataQueries++;
+            if(!scope.storageAvailable)throw new java.sql.SQLException("OWNED_SOURCE_UNAVAILABLE","42501");
+            var statement=mock(PreparedStatement.class);var rows=mock(ResultSet.class);when(rows.next()).thenReturn(false);when(statement.executeQuery()).thenReturn(rows);return statement;
+        });
+    }
+    @Test void emptyPageAvailabilityAttestsSourcePolicyWithoutInventingHeldBindings()throws Exception{
+        try(var scope=new Scope()){
+            metadataFixture(scope);var port=new JdbcDeliveryRestrictionReads(scope.source,true,()->Optional.of(POLICY));
+            var value=port.readAvailability(scope.access,v->{v.requireCurrent(scope.connection);return v.result();});
+            assertEquals(new DeliveryRestrictionReads.SourceAvailable(DeliveryRestrictionReads.SCHEMA,POLICY),value);
+            assertEquals(0,scope.heldChecks);assertTrue(scope.metadataQueries>=2);
+            verify(scope.connection,never()).createStatement();
+        }
+    }
+    @Test void availabilityDisabledMissingIncompatibleAndUnavailableStorageStayClosed()throws Exception{
+        try(var scope=new Scope()){
+            assertEquals(new DeliveryRestrictionReads.SourceUnavailable(DeliveryRestrictionReads.UnavailableReason.SOURCE_UNAVAILABLE),new JdbcDeliveryRestrictionReads(scope.source,false,()->Optional.of(POLICY)).readAvailability(scope.access,DeliveryRestrictionReads.AvailabilityView::result));
+            assertEquals(new DeliveryRestrictionReads.SourceUnavailable(DeliveryRestrictionReads.UnavailableReason.POLICY_UNAVAILABLE),new JdbcDeliveryRestrictionReads(scope.source,true,Optional::empty).readAvailability(scope.access,DeliveryRestrictionReads.AvailabilityView::result));
+            assertEquals(new DeliveryRestrictionReads.SourceUnavailable(DeliveryRestrictionReads.UnavailableReason.POLICY_INCOMPATIBLE),new JdbcDeliveryRestrictionReads(scope.source,true,()->Optional.of(new DeliveryRestrictionReads.Policy(POLICY.reference(),"2"))).readAvailability(scope.access,DeliveryRestrictionReads.AvailabilityView::result));
+            verify(scope.connection,never()).prepareStatement(anyString());
+            metadataFixture(scope);scope.storageAvailable=false;
+            assertEquals(new DeliveryRestrictionReads.SourceUnavailable(DeliveryRestrictionReads.UnavailableReason.SOURCE_UNAVAILABLE),new JdbcDeliveryRestrictionReads(scope.source,true,()->Optional.of(POLICY)).readAvailability(scope.access,DeliveryRestrictionReads.AvailabilityView::result));
+            assertEquals(0,scope.heldChecks);
+        }
+    }
+    @Test void availabilityViewRequiresLiveWritableResourceThreadAndCallback()throws Exception{
+        try(var scope=new Scope()){
+            var port=new JdbcDeliveryRestrictionReads(scope.source,false,Optional::empty);var escaped=new AtomicReference<DeliveryRestrictionReads.AvailabilityView>();
+            port.readAvailability(scope.access,v->{escaped.set(v);assertThrows(IllegalStateException.class,()->v.requireCurrent(new Object()));
+                var failure=new AtomicReference<Throwable>();var other=new Thread(()->{try{v.result();}catch(Throwable e){failure.set(e);}});other.start();try{other.join();}catch(InterruptedException e){Thread.currentThread().interrupt();throw new AssertionError(e);}assertInstanceOf(IllegalStateException.class,failure.get());return v.result();});
+            assertThrows(IllegalStateException.class,()->escaped.get().result());
+            when(scope.connection.getAutoCommit()).thenReturn(true);assertThrows(IllegalStateException.class,()->port.readAvailability(scope.access,DeliveryRestrictionReads.AvailabilityView::result));when(scope.connection.getAutoCommit()).thenReturn(false);
+            when(scope.connection.getTransactionIsolation()).thenReturn(Connection.TRANSACTION_REPEATABLE_READ);assertThrows(IllegalStateException.class,()->port.readAvailability(scope.access,DeliveryRestrictionReads.AvailabilityView::result));when(scope.connection.getTransactionIsolation()).thenReturn(Connection.TRANSACTION_READ_COMMITTED);
+            TransactionSynchronizationManager.setCurrentTransactionReadOnly(true);assertThrows(IllegalStateException.class,()->port.readAvailability(scope.access,DeliveryRestrictionReads.AvailabilityView::result));TransactionSynchronizationManager.setCurrentTransactionReadOnly(false);
+            TransactionSynchronizationManager.setActualTransactionActive(false);assertThrows(IllegalStateException.class,()->port.readAvailability(scope.access,DeliveryRestrictionReads.AvailabilityView::result));
+        }
+    }
+    @Test void availabilityRechecksAuthorityAndPolicyBeforeReturning()throws Exception{
+        try(var scope=new Scope()){
+            metadataFixture(scope);var policy=new AtomicReference<>(Optional.of(POLICY));var port=new JdbcDeliveryRestrictionReads(scope.source,true,policy::get);
+            assertThrows(SecurityException.class,()->port.readAvailability(scope.access,v->{scope.current=false;return v.result();}));scope.current=true;
+            assertThrows(IllegalStateException.class,()->port.readAvailability(scope.access,v->{var value=v.result();policy.set(Optional.empty());return value;}));
+            assertEquals(0,scope.heldChecks);
+        }
+    }
+    @Test void availabilityRechecksPolicyAndStorageAtCommitWithoutExpiredPublicAccess()throws Exception{
+        for(int scenario=0;scenario<3;scenario++)try(var scope=new Scope()){
+            metadataFixture(scope);var policy=new AtomicReference<>(Optional.of(POLICY));var port=new JdbcDeliveryRestrictionReads(scope.source,true,policy::get);
+            assertInstanceOf(DeliveryRestrictionReads.SourceAvailable.class,port.readAvailability(scope.access,DeliveryRestrictionReads.AvailabilityView::result));
+            scope.accessLive=false;var sync=TransactionSynchronizationManager.getSynchronizations();assertEquals(1,sync.size());
+            if(scenario==0)assertDoesNotThrow(()->sync.getFirst().beforeCommit(false));
+            else{if(scenario==1)policy.set(Optional.empty());else scope.storageAvailable=false;assertThrows(IllegalStateException.class,()->sync.getFirst().beforeCommit(false));}
+            assertEquals(0,scope.heldChecks);
+        }
+    }
+    @Test void legacyProviderPresenceCannotAdvertiseAvailability() {
+        var legacy=new DeliveryRestrictionReads(){public <T>T read(StationParcelReads.Access access,StationParcelReads.Binding binding,java.util.function.Function<View,T> projection){throw new AssertionError("LEGACY_READ_NOT_USED_FOR_ATTESTATION");}};
+        assertThrows(IllegalStateException.class,()->legacy.readAvailability(null,v->{throw new AssertionError("UNSUPPORTED_SOURCE_MUST_NOT_PROJECT");}));
+        assertThrows(IllegalArgumentException.class,()->new DeliveryRestrictionReads.SourceAvailable("OTHER_SCHEMA",POLICY));
+        assertThrows(NullPointerException.class,()->new DeliveryRestrictionReads.SourceAvailable(DeliveryRestrictionReads.SCHEMA,null));
     }
 }

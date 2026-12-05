@@ -5276,3 +5276,25 @@ Required exact-candidateCI/legalmerge/postmerge and genuineNative/DeliveryPOD re
 Exact1bf PG artifact15927507930/SHA25640648b38a4b3a5ec2bddb2a70c92bd5474ac57abdfe73dbc96f32aefee037169:1781PASS/1FAIL/5allowed. The only failure is IdentityGrantApplicationTests.customerEntryBrowserUsesActualHttpsPostgresAndSmtp, actual Station acceptance/customer visibility case. Local frozen-source RED reproduces customer-entry.spec.ts581:223 expected old Tại Station versus current Đã tiếp nhận tại Station. TEST_FIXTURE_DEFECT: initial-intake label changed deliberately; AT_STATION/filter/business source did not.
 
 One test-only correction asserts the exact .pm-status-AT_STATION text. No product, SQL, ACL, original case/assertion count, timeout or retry policy change. Local GREEN wrapper1PASS/0skip133.368s, all20genuineHTTPS/PG/SMTPBrowsercases and Java PDF/receipt/readbackPASS. RED137.2s and both selected lifecycle/resourceabsence/credential audits retained; typecheck and runtime-filelintPASS. These targeted results do not qualify the new revision requiredCI or fullM3/M4. Named19443c305/V69 fresh Personal/Business baseline and restart proof are linked in PR121; no operational grants/window started. PR12223c32 Native scoped independent36tests/typecheck/lintPASS and owning-boundary clarification: https://github.com/phamquoainam/logistics-capstone-project/pull/122#issuecomment-7436715751; actualMobile/assignment-terminal/DeliveryPOD remain separate.
+
+## OPS-09.a Orders availability for an authorized empty physical page — 05/12
+
+Hoang PR119 comment7440970767 identified an actual public-port gap: registered
+reader presence cannot attest enabled/current Orders policy for zero held rows.
+Nam extends `DeliveryRestrictionReads` with `readAvailability(Access, projection)`
+and separate schema/policy-only availability variants. `JdbcDeliveryRestrictionReads`
+checks existing activation/policy and a prepared zero-row V69 ABI/SELECT probe,
+under the same writable READ_COMMITTED resource/thread and issued native Site
+proof. The callback expires; private source/policy currentness remains through
+commit while the issuer retains its private authority/physical checks. No fake
+binding, per-Parcel CLEAR, reader initialization, new schema/ACL/permission/HTTP
+or business writer. Nonempty exact-held reads and historical UNKNOWN remain.
+
+Evidence:15Orders reader unit cases,17existing restriction-consumer cases,
+24architecture checks PASS; one targeted PG18 original native Booking/source
+wrapper PASS23.442s with new empty-table/no-init, policy/commit and callback
+probes. Exact5lifecycle stages/resource absence/credential audit PASS. Identity,
+Org and Operations Access are explicit fixtures, not named-target native UAT.
+Full requiredCI/legalmerge/postmerge/consumer verification still pending; no
+PRODUCER_READY, OPS-09.a or M3/M4 completion is inferred. See the owning contract
+and PR evidence for the published source revision and later integration results.
