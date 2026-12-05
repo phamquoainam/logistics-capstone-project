@@ -5522,3 +5522,22 @@ Same consumer follow-up: local fullH21185PASS+17allowed/1202exact identities and
 lookup failure now offers retry; current component-only typecheck/lint/Customer
 build and6intercepted UI cases PASS. Backend/CI unchanged; still no GitHub check,
 producer readiness or genuine runtime claim. See the existing contract record.
+
+
+<a id="ops09-e2d44-terminal-b3-20261206"></a>
+### OPS09 common b3 and exact-head CI failure retained — 06/12
+
+Normal merge37e8cde incorporates acceptedPR125/b3 with application/CI bytes equal
+local5da; both append-only empty-peer conflicts retain full local history. Nam's
+requested CUS05.d/f metadata append is scoped to its own reported19443 acceptance,
+current IN_PROGRESS/history preserved; no same-target E2E combination.
+
+Exact e2d44PG is FAIL1827PASS/1NoticeERROR/5allowed over1833complete identities;
+artifact15950799283/digestce3b9084 independently qualified. Both freshPersonal/
+Business cases PASS; overallFAIL retained. Owning source unchanged from Nam235;
+selected exact Notice PG1PASS/0skip/5lifecycle/cleanup/credential audits, no root
+cause inferred and no workflow recovery dispatched. [Details and limits](../../contracts/destination-delivery-eligibility/README.md#safe-publication-after-e2d44-terminal-and-common-b3--0612).
+Bounded exact-case kind/source-line diagnostics have48privacy testsPASS; full
+report guards173PASS on unchanged source/catalog. Current6UIcases include390px
+containment/navigation and inspected local fixture screenshots, never genuineUAT.
+New source publication still needs its own requiredCI plus real provider/runtime.

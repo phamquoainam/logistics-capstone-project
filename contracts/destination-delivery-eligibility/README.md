@@ -622,3 +622,48 @@ directory-unavailable→retry case, in
 `ops09-directory-retry-4e48e04b16284cc9bada2080ccc3080d`. Backend/CI source and
 previous447unit inputs are unchanged by this component-only fix. Full remote
 current-head CI and genuine producer/runtime acceptance remain required.
+
+
+### Safe publication after e2d44 terminal and common b3 — 06/12
+
+The earlier live-PG/push-hold statements are now historical. Exact e2d44 PG job
+145788773375 endedFAIL: artifact15950799283/SHA256
+`ce3b9084b7d8e042514dead8d83155e764c80b7dac087c0e7afaa913655c3a6e`
+qualifies1833exact identities,1827PASS/1ERROR/5allowed, no missing/duplicate/newskip.
+Only `PostgresTestcontainersTests.shipmentNoticeFreshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency`
+errored; both freshPersonalBusiness cases and every other required identity passed.
+Sanitized runner classification is UNCLASSIFIED; private raw diagnostics are not
+uploaded and no root cause is claimed. **This is not fullCI PASS.**
+
+The exact failing case was separately reproduced on unchanged owning source in
+isolated PG:1PASS/0skip, Maven35.781s, five selected lifecycle stages, owned
+container/volume/reaper absence and credential audit PASS. Evidence
+`transfer-focused-4b1c989c90b0403bbe67ad411b7a6ef8`; frozen artifact qualification
+`.demo/hoang-phase2-20261130/ops09-e2d44-pg-failure-qualified-safe.json`.
+Owning Notice composition/storage/case and SQL bytes match Nam235/e387, whose
+exact PG1788+5 was independently reported qualified before legalmergeb3. A local
+PASS does not explain/erase the CIERROR; no bootstrap/flake diagnosis is asserted.
+No recovery/full-workflow dispatch or test/timeout/business-code weakening.
+
+Smallest diagnostics gap: for this exact known Notice case only, CI may emit the
+literal NOTICE_SOURCE_UNAVAILABLE kind when present and one allowlisted owning
+test source file/line. No raw message/stack/SQL/identity/token/PII; unknown case,
+frame, method, filename, range or injected suffix yields no context.48classifier
+privacy/regression tests PASS. This locates a later failed observation, never
+changes verifier outcome or authorizes a rerun. Full report guard suite separately
+passes173tests on unchanged report/inventory source. The initial insertion into
+the wrong browser helper was caught by tests and corrected before publication.
+
+Normal merge37e8cde consumes actualdevelopb3b91404/PR125 with **identical whole
+application/CI source** versus5da790b; two append-only empty-peer trace conflicts
+were resolved retaining all local additions. Later changes are bounded diagnostics
+and metadata, not backend business logic. Nam's exact CUS05.d/f requested evidence
+is appended in the existing Task Directory, retaining actual IN_PROGRESS/history;
+not independent Hoang19443 acceptance or a combined5743/19443 E2E.
+
+Current UI6cases also pass desktop1280 and mobile390px overflow/navigation checks;
+local fixture screenshots were visually inspected, not genuine runtime evidence.
+Proof `ops09-responsive-ui-b9c0e7e46e104a05bc2e82860c60847e`. Shared cap remains0/43
+per latest closed-target readbacks/ACK; no new window/renewal or19443 mutation.
+The new API/UI/diagnostics/common-base publication requires its own6checks and
+real current-provider/same-target acceptance before eligible producer readiness.
