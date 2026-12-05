@@ -1,3 +1,4 @@
+import { parseEligibilityPage, parseEligibilityDetail } from './destination-delivery-eligibility';
 import { parseTrip, parseLifecycleTripPage, parseTripEligible, parseTripDrivers, parseTripResult, parseLifecycleHandoverPage } from './linehaul-planning';
 import type { TripCommand, TripOperation, TripFilters } from './linehaul-planning';
 import { parseLifecycleHandoverWorkspace, parseHandoverResult, validHandoverCommand } from './linehaul-handover';
@@ -53,6 +54,17 @@ const station: StationOperationsClient = {
 };
 session.subscribe(() => { if (session.getSnapshot().status !== 'authenticated') sites.clear(); });
 export const operationsClient = {
+  listEligibilitySites: async () => (await siteDirectory()).filter(s => s.capabilities.includes('LINEHAUL_RECEIVING')).map(s => ({ code: s.code })),
+  listEligibility: (code: string, parcel?: string, after?: string, limit = 25) => {
+    const site = sites.get(code);
+    if (!site || parcel !== undefined && !uuid(parcel) || after !== undefined && !uuid(after) || parcel !== undefined && after !== undefined || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const query = new URLSearchParams({ limit: String(limit) }); if (parcel) query.set('parcelId', parcel); if (after) query.set('after', after);
+    return session.operationsRequest(path(code, '/delivery-eligibility?' + query), v => parseEligibilityPage(v, site, code, limit, after, parcel));
+  },
+  readEligibility: (code: string, parcel: string) => {
+    const site = sites.get(code); if (!site || !uuid(parcel)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.operationsRequest(path(code, '/delivery-eligibility/' + parcel), v => parseEligibilityDetail(v, site, code, parcel));
+  },
   listInventorySites: async () => (await siteDirectory()).filter(s => s.type === 'STATION' && s.capabilities.includes('STATION_INTAKE') || s.capabilities.includes('LINEHAUL_RECEIVING')).map(s => ({ code: s.code })),
   listReceivingSites: async () => (await siteDirectory()).filter(s => s.capabilities.includes('LINEHAUL_RECEIVING')).map(s => ({ code: s.code })),
   listIncoming: (code: string, after?: string, limit = 25) => {

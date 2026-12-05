@@ -160,6 +160,19 @@ required CI/legal merge/postmerge bắt buộc; không thay bằng scoped fixtur
 
 [Scoped evidence](../../quality/traceability.md#ops09-orders-availability-consumer-20261206).
 
+### Final read/UI consumer — local checkpoint 06/12
+
+Earlier missing-own-HTTP/UI statements are superseded by this continuation.
+Closed GET LIST/DETAIL and `/ops/delivery-eligibility` are locally implemented
+under accepted read authority; exact [OpenAPI](../../../contracts/openapi/destination-delivery-eligibility.yaml)
+and [scoped evidence](../../../contracts/destination-delivery-eligibility/README.md#read-consumer-verification--0612).
+80related Java +24Architecture, typecheck/lint/Customer build,8parser/5intercepted
+UI and3catalog guards PASS. No source provider, grant/window, migration or ACL is
+added. Nam Notice/currentness and Orders availability are consumed; actual Triết
+assignment/terminal provider remains missing. Current-head publication/CI, genuine
+same-target acceptance, actual release/POD and legal merge/postmerge remain open;
+this is not Task/increment DONE or runtime acceptance.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

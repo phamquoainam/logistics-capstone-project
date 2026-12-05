@@ -200,7 +200,7 @@ custody, and handover does not itself mark IN_TRANSIT. Actual refresh and cold-s
 after cleanup show login only;43scopesREVOKED/twoCouriersDISABLED/0validsessions/
 refresh; fivehealthy/eightvolumes/originalflags/history retained.
 
-Twelve owning Backend boundary files and wholeOpsPortal are byte-identical between
+Twelve owning Backend boundary files and 26actualOpsUIfiles are byte-identical between
 runtime93 and integrateddevelop138;16actualMetroNativefiles match common23c.
 Reviewed shared Identity deltas add the separately accepted eligibility permission
 and preserve OPS/Courier admission/command behavior. Compatible requiredsourceCI,

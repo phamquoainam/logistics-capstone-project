@@ -5461,7 +5461,7 @@ Current DoD audit preserves accepted OPS07.a evidence and supersedes only stale
 missingNative/legalmerge/postmerge observations for .b. GitHub PR111 is mergedtrue
 at c30570369e325297f749dc271ca74512002f0a79, actualdevelop138 normally containsaded.
 Own5743 runtime93 has12unchanged B/planning/admission/HTTP boundary files and an
-identical wholeOpsPortal versus138. ActualMetroNative16sourcefiles equal common23c;
+identical 26actualOpsUIfiles versus138. ActualMetroNative16sourcefiles equal common23c;
 shared Identity changes were reviewed: accepted eligibility permission addition
 and equivalent Customer/population-lock extraction, no existing OPS/Courier
 admission, handover or DBpermission weakening. This is bounded source compatibility,
@@ -5499,3 +5499,20 @@ through preservedPR119 at its next safe publication. This is not fullM3M4: secon
 Nativeleg/finalReceiving/freshPersonalBusinessMobile, authoritative currentDelivery
 provider, finaleligibility/readUI/release/DeliveryPOD still need genuine acceptance.
 [Current shared handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7440970767).
+
+
+<a id="ops09-read-consumer-20261206"></a>
+### OPS-09.a local final read consumer — 06/12
+
+Closed native Operations GET LIST/DETAIL, minimal
+`DESTINATION_DELIVERY_ELIGIBILITY_1` composition and readonly
+`/ops/delivery-eligibility` UI implement the accepted bounded read authority.
+[OpenAPI](../../contracts/openapi/destination-delivery-eligibility.yaml) and
+[scoped results/limits](../../contracts/destination-delivery-eligibility/README.md#read-consumer-verification--0612):
+80Java+24Architecture PASS/0skip,8parser/5intercepted UI/typecheck/lint/Customerbuild
+and3catalog guards PASS;22new identities mandatory in H2/PG. No provider, migration,
+ACL, grant/window, assignment/release or named-target deployment. Missing current
+source stays503 even on empty physical rows. Initial fixture failures retained;
+production currentness unchanged. Local source awaits e2d44PG terminal/safe publish,
+its own CI and genuine integrated acceptance. Existing Nam/physical/Native/cleanup
+evidence retained; sharedM0–M4 remains open, not source-fixture UAT.

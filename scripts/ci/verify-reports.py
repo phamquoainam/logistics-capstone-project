@@ -1268,6 +1268,34 @@ REQUIRED[DESTINATION_CURRENT_DELIVERY] = [
 ]
 
 
+REQUIRED[BASE + 'workflow.internal.DestinationDeliveryEligibilityWorkflowTests'] = [
+    'onlyCompleteClearPredicatesProduceEligibleWithoutAnotherPhysicalRead',
+    'assignmentAndTerminalBlockersAreBothRetained',
+    'initialHubDiscrepancyAndEveryOrdersBlockerCannotEnterThePool',
+    'immutableBookedDestinationAndPhysicalLegMismatchRemainBlocked',
+    'missingHistoricalRowIsUnknownRatherThanClear',
+    'knownDiscrepancyIsRetainedAlongsideMissingBookedRouting',
+    'emptyReadRequiresBothCurrentAndOrdersSourceAvailabilityWithoutFakeBindings',
+    'missingCurrentProviderIsNeverAnEmptySuccessfulPool',
+    'globalSourceOrPolicyLossFailsTheWholePageRatherThanInventingRows',
+    'sourceUnavailableAfterGlobalAttestationStillCannotBecomeRowClear',
+    'foreignOrMissingLabelsDenyTheWholeRead',
+    'foreignRestrictionBindingIsNotReturnedAsAnotherShipmentsUnknownRow',
+    'authorityLossDuringAProjectionDeniesTheEntireResponse',
+    'physicalPageMutationCannotEscapeTheNestedSourceProjections',
+    'detailUsesTheSameReadAndContainsOnlyOneExactParcel',
+    'invalidOrCombinedCursorInputsAreRejectedBeforeAnySourceRead',
+]
+REQUIRED[BASE + 'workflow.internal.web.DestinationDeliveryEligibilityHttpTests'] = [
+    'unknownDuplicateAndBodyAuthorityInputsNeverReachTheReader',
+    'pageSizesCanonicalIdentifiersAndExactLookupCannotBeCombinedWithCursor',
+    'nativeAdmissionOccursBeforeParameterOrResourceDisclosure',
+    'currentIssuedNativeAccessAndExplicitPagingArePassedWithoutActorInput',
+    'detailHasNoQueryBodyOrClientAuthorityAndUsesExactNativeScope',
+    'finiteFailuresKeepUnavailableDistinctFromAValidEmptyResponse',
+]
+
+
 def expected_suites(mode):
     return {k: v for k, v in REQUIRED.items()
             if (k in FOUNDATION_ONLY if mode == 'foundation' else mode != 'architecture' or '.architecture.' in k)

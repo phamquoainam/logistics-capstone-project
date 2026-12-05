@@ -285,8 +285,8 @@ class ReportGuardTests(unittest.TestCase):
             self.assertEqual(len(methods), len(set(methods)), name)
         # Preserve all inherited notice/current-source/physical consumer cases
         # and six owning plus thirteen issued empty-page availability cases.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1163, 17),
-                                      ('postgres', 1828, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1185, 17),
+                                      ('postgres', 1850, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2702,6 +2702,38 @@ class CurrentDeliveryPoolEligibilityInventoryTests(unittest.TestCase):
                                 reports.verify(source_dir, Path(directory) / 'output', mode, 0),
                                 (mode, method, state),
                             )
+
+
+
+class DestinationEligibilityConsumerInventoryTests(unittest.TestCase):
+    def test_exact_consumer_sources_match_both_required_database_catalogs(self):
+        root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
+        for suffix, count in [('workflow.internal.DestinationDeliveryEligibilityWorkflowTests', 16), ('workflow.internal.web.DestinationDeliveryEligibilityHttpTests', 6)]:
+            name = reports.BASE + suffix
+            source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
+            methods = re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)
+            self.assertEqual(count, len(methods)); self.assertNotIn('@Disabled', source)
+            self.assertEqual(methods, reports.REQUIRED[name])
+            for mode in ('h2', 'postgres'): self.assertEqual(methods, reports.expected_suites(mode)[name])
+            for mode in ('architecture', 'foundation'): self.assertNotIn(name, reports.expected_suites(mode))
+
+    def test_each_consumer_case_must_execute_and_pass(self):
+        for suffix in ('workflow.internal.DestinationDeliveryEligibilityWorkflowTests', 'workflow.internal.web.DestinationDeliveryEligibilityHttpTests'):
+            name = reports.BASE + suffix; methods = reports.REQUIRED[name]
+            for mode in ('h2', 'postgres'):
+                for method in methods:
+                    for state in ('missing', 'skipped'):
+                        with tempfile.TemporaryDirectory() as directory:
+                            source_dir = Path(directory) / 'source'; source_dir.mkdir()
+                            suite = ET.Element('testsuite', name=name, tests=str(len(methods)), failures='0', errors='0', skipped='0')
+                            for value in methods:
+                                case = ET.SubElement(suite, 'testcase', name=value, classname=name)
+                                if value != method: continue
+                                if state == 'missing': suite.remove(case); suite.set('tests', str(len(methods)-1))
+                                else: ET.SubElement(case, 'skipped'); suite.set('skipped', '1')
+                            ET.ElementTree(suite).write(source_dir / ('TEST-' + name + '.xml'), encoding='utf-8')
+                            with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
+                                self.assertFalse(reports.verify(source_dir, Path(directory) / 'output', mode, 0), (mode, method, state))
 
 
 if __name__ == '__main__':

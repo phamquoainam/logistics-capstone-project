@@ -46,7 +46,7 @@ public final class DestinationCurrentDeliveryChecks {
     }
     private static boolean id(UUID value) { return value!=null&&!value.equals(new UUID(0,0)); }
 
-    private <T>T compose(DestinationDeliveryFacts.Access nativeAccess, UUID site,
+    <T>T compose(DestinationDeliveryFacts.Access nativeAccess, UUID site,
                          DestinationDeliveryFacts.View physicalView, Function<Result,T> projection) {
         Objects.requireNonNull(physicalView);
         var page=physicalView.page();

@@ -533,3 +533,78 @@ Driver/checklist inputs remain componentfixtures. Required candidateCI, legal
 integration, consumerACK and named-target/Mobile/fullM3/M4 remain separate.
 Nam's source handoff provides this verified scoped correction, never supplies Triet's
 missing assignment/terminal/NONE facts or turns restrictionCLEAR intoELIGIBLE.
+
+
+### Final OPS-09.a read wire — local consumer implementation
+
+Status: `LOCAL_SOURCE_IMPLEMENTED`, **not PRODUCER_READY**. The original87-line
+wire proposal is preserved with its exact47827b35 SHA256 in the private checkpoint
+backup. This continuation implements the already accepted bounded Operations
+read; it changes no policy or authority. Nam's [technical feedback](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7437755022)
+confirms compatible minimal disclosure, physical total/cursor, per-row UNKNOWN,
+known blockers and assignment-time revalidation. No extra approval chain.
+
+Exact [OpenAPI](../openapi/destination-delivery-eligibility.yaml) documents:
+
+- GET `/api/v1/ops/sites/{siteId}/delivery-eligibility`: optional exact `parcelId`
+  OR `after`, plus `limit` default25/max50; canonical nonzeroUUID, closed query,
+  no repeated keys or body. GET `/{parcelId}` has no query/body.
+- Existing native OPERATIONS admission and exact-site SITE_READ,
+  STATION_INVENTORY_READ, RECEIVING_READ, DELIVERY_ELIGIBILITY_READ; owning active
+  Site/environment/capability checks and default-off deployment flags retained.
+- `DESTINATION_DELIVERY_ELIGIBILITY_1` closed Page/Detail: Site, Parcel/Shipment,
+  stored canonical barcode, custodyVersion, minimal immutable booked route,
+  ELIGIBLE/INELIGIBLE/UNKNOWN and all closed reasons. No PII/Courier/source IDs,
+  Finance, POD, new caller/permission/EXECUTE/table/membership or target activation.
+- `totalHeld` counts authorized physically held rows, never eligible rows. Keyset
+  operates over that exact Site/held projection. A genuine blocker establishes
+  INELIGIBLE while retaining missing-source reasons; without a blocker incomplete
+  per-row facts yield UNKNOWN. Only complete clear facts yield ELIGIBLE. DSP may
+  admit only explicit ELIGIBLE and must revalidate in its own write transaction.
+- Global absent/disabled/incompatible/unverified source/policy yields503
+  ELIGIBILITY_UNAVAILABLE, including zero physical rows. Both current-delivery
+  source attestations and owning Orders availability are required. No fabricated
+  Parcel/binding, NONE/CLEAR, successful empty result or bean-presence inference.
+- Existing finite failures:400VALIDATION_FAILED/401SESSION_INVALID/
+  403AUTHORITY_REQUIRED/404RESOURCE_NOT_FOUND after authority/503unavailable;
+  current no-store/private-read protections, no new generic error envelope.
+
+`DestinationDeliveryEligibilityWorkflow` composes the original issued physical
+View with Orders labels/routing, restrictions/availability and
+`CURRENT_DELIVERY_FACTS_1`: one physical read, same native caller/resource/thread,
+live nested projections, owning private currentness rechecks through commit. No
+duplicate issuer/transaction/fallback provider and no read side effects.
+
+`/ops/delivery-eligibility` reuses Operations session/shell/styles, exact barcode
+locator, physical total/keyset, detail and all reasons. Missing source, lost
+permission/session and late responses clear previous private decisions. Route/
+status filters and assignment/release actions are omitted because this read
+increment provides no such filter/write contract. A barcode is only a locator;
+labels and custody/decisions always come from current server sources.
+
+### Read consumer verification — 06/12
+
+-80related Java +24Architecture PASS/0skip; typecheck/lint/Customer build,
+8parser cases (5new),5intercepted UI cases and3catalog guards PASS.22new Java
+identities are required in both DB modes. Expected complete catalog H21185+17
+allowed and PG1850+5allowed is **not** a completed new fullCI result.
+-Initial77/80 FAIL evidence is retained: repeated fixture reads used changing
+`Instant.now`; fixed timestamp and explicit source-change-denial assertion correct
+that fixture without weakening a production guard. Strict OpenAPI passes0errors/
+0warnings/0ignored; initial localhost lint error retained/corrected to deployment
+origin, no suppressed rule. A nonexistent architecture selector was not counted:
+actual ArchitectureTests/ArchitectureNegativeFixtureTests separately executed24.
+-Evidence `.demo/hoang-phase2-20261130/ops09-read-consumer-local-qualified-safe.json`;
+fresh Java `transfer-focused-bd3c417535c0450b8b9f6ee644481351` and
+`transfer-focused-ab0b9d20ebcb485495db0badd1c7c67d`; Web
+`ops09-consumer-web-6695731089e84d97a5217d2e5d404388`. Post-run tracked line-ending
+normalization has no semantic application changes; fingerprints verified.
+-Remote PR119 remains Draft/e2d44 with its PG145788773375 live. Local source awaits
+safe publication after that run terminates, then requires its own exact-head CI.
+No push cancellation, stale-head substitution or full-workflow recovery.
+-Nam Notice/currentness/Orders availability outputs are consumed; no redo requested.
+Triết's actual assignment/terminal provider+registration (both source attestations,
+even empty bindings) remains missing. No source/HTTP/UI deployment or genuine
+same-target Personal/Business/Native acceptance is claimed. Legal merge/postmerge,
+actual release/POD and shared fullM0–M4 DoD remain required. New grants/windows/
+migrations/ACL and business mutations are zero.
