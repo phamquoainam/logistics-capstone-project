@@ -27,7 +27,7 @@ final class WorkforceSiteScopePostgresCases {
             try(var login=courier.loginIdentity(new IdentitySessionCommands.Login("before-workforce@example.invalid",f.password,UUID.randomUUID()))){
                 var old=f.admin.database().flyway("52");var sums=Arrays.stream(old.info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
                 // Forward scripts through V70 without changing historical Courier evidence.
-                assertEquals(17,f.admin.database().flyway("latest").migrate().migrationsExecuted);assertTrue(f.admin.database().flyway("latest").validateWithResult().validationSuccessful);
+                assertEquals(19,f.admin.database().flyway("latest").migrate().migrationsExecuted);assertTrue(f.admin.database().flyway("latest").validateWithResult().validationSuccessful);
                 assertEquals(sums,Arrays.stream(f.admin.database().flyway("latest").info().applied()).limit(sums.size()).map(m->m.getVersion()+":"+m.getChecksum()).toList());assertEquals(2,f.jdbc.queryForObject("SELECT auth_version FROM identity.user_account WHERE id=?",Integer.class,account));
                 byte[] raw=login.refreshToken();try(var command=new IdentitySessionCommands.Token(raw,UUID.randomUUID());var refreshed=courier.refreshIdentity(command)){assertEquals(account,refreshed.access().accountId());assertEquals(2,refreshed.access().authVersion());}finally{Arrays.fill(raw,(byte)0);}
                 assertFalse(f.jdbc.queryForObject("SELECT has_function_privilege(current_user,'identity.seal_workforce_site_change(uuid,uuid,uuid,uuid,uuid,bigint)','EXECUTE')",Boolean.class));

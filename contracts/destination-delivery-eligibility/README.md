@@ -62,6 +62,108 @@ typed protocol; this clarification adds no field, provider or authority.
 Missing/foreign resources must preserve the existing privacy/error vocabulary.
 Read operations must create no assignment, receipt, custody or business event.
 
+### Triết-owned current assignment and terminal-delivery source — proposed port
+
+`CurrentDeliveryFacts` defines the proposed `CURRENT_DELIVERY_FACTS_1` typed
+boundary. `Available` carries exact Parcel+Shipment bindings, a versioned
+assignment-source attestation, a separate versioned terminal-delivery-source
+attestation, and one typed observation of each fact per binding:
+
+- `Present<ActiveAssignment>` means a current active assignment; `None` means
+  the owning source authoritatively found no current active assignment.
+- `Present<Delivered>` means the owning source found a genuine terminal
+  Delivered event and its attempt reference; `None` means the source authoritatively
+  found no terminal Delivered event.
+- `Unavailable(reason)` means the source could not provide a complete,
+  current result. It is not equivalent to either `None`.
+
+Both source attestations are mandatory in every `Available` snapshot, including
+an empty authorized physical page. Providers must bind exact requested
+Parcel+Shipment pairs to the current site and issued Operations access, read
+within the same live transaction, and revalidate source currentness before
+commit. A source revision is evidence metadata, not assignment, release, custody
+or Delivery authority. No contact/address, proof payload, new route, permission,
+table, migration or runtime activation is introduced by this port.
+
+Consumers must call `Snapshot.requireExactRequest(siteId, exactBindings)` before
+using an available snapshot; it verifies the exact site and ordered binding list,
+including an empty request. The focused `CurrentDeliveryFactsTests` pass is
+contract-only evidence and does not establish a provider or integrated readiness.
+
+`CurrentDeliveryPoolEligibility.evaluate` consumes a live `CurrentDeliveryFacts.View`
+and an exact requested binding set. It returns eligible only when both current
+assignment and terminal-delivery observations are authoritative `None`; active
+assignment, Delivered, and both blockers have distinct outcomes. An unavailable
+source remains unavailable with its reason, and the view's currentness is checked
+before and after the decision. This helper covers only these two predicates, not
+the other Delivery Pool eligibility rules or a real provider.
+
+This is a typed contract proposal only. The assignment and terminal-Delivery
+providers do not exist on this revision; until they are implemented and
+integrated, consumers must treat the dependency as unavailable. No OPS-09
+eligibility or producer readiness is claimed.
+
+### Hoàng consumer of the issued physical/current-delivery boundary — 05/12
+
+`DestinationCurrentDeliveryChecks` now composes the published PR123/124 contract
+with the actual `DestinationDeliveryFacts.list/detail` callback. It creates that
+physical read using the same original native Access, forwards only the existing
+native actor/session/securityVersion/request identity, and accepts a transaction
+resource only after both original native admission and the live physical View
+prove it. Exact held Parcel+Shipment bindings and site are checked before source
+disclosure and after projection; an escaped/foreign-thread/foreign-resource Access
+is denied. The source must invoke its projection exactly once while it is live.
+
+The entire ordered binding set must match the source snapshot. An empty physical
+page still calls the provider and requires both source attestations. Missing
+provider/result or an explicit unavailable reason remains unavailable, including
+empty pages; no inferred NONE/CLEAR or successful empty Delivery Pool is produced.
+Existing `CurrentDeliveryPoolEligibility` maps assignment/terminal blockers, which
+the consumer retains as independent predicates. A verified result here does not
+evaluate the separate physical, routing or Orders restrictions and is not final
+eligibility, assignment or release authority. Metadata retained after the callback
+cannot authorize a later write. No JDBC/private SQL, schema/ACL/policy delta,
+provider/bean registration, HTTP/UI placeholder or named-target activation is added.
+
+Own16boundary cases plus the11published contract/helper,12physical,17restriction,
+6Notice and24architecture cases PASS86/86/0skip/source unchanged:
+`transfer-focused-f1ca9836f36b42b0973abaef6496e208`. These provider fixtures prove
+consumer behavior, not a genuine assignment/terminal backend or Mobile acceptance.
+The five affected inventory/count guards PASS; current expected catalog is
+H21144+17allowed,PG1809+5allowed,Identity548/67migrations, not whole-head CI results.
+
+Normal mergead31977 consumes Nam PR121af4b (owning correction1bf4113 and exact
+CustomerEntry label fixture8b002ec) plus common Native23c/develop19a7; merge56706ad
+consumes typed PR123b9ceabf/PR124dcea768. The catalog conflict retains both Nam
+notice regressions and all11typed cases. Nam8b full PG artifact15931952368,
+SHA256fb84f0a7899a0ae3026d4168519d5ac61166c7d853ae766cbcff85581fe2e1a5,
+is independently requalified against all1787frozen identities/outcomes:
+1782PASS+5allowed, including freshPersonal and freshBusiness two-leg cases and
+all8Foundation checks. Seven exact owning consumer/fixture source files match
+this composition, allowing scoped evidence reuse; that is not new-head fullCI
+or a rerun claimed by Hoàng. Namaf4b's own live PG check remains separately tracked.
+
+The whole local guard suite subsequently completes248discovered/235PASS/
+13existing Windows-platform skips/0failures in911.308s; no skip policy changes.
+Consumed Native source independently passes36/36tests across5suites, typecheck,
+lint and target5743 Android export. The first Windows rootDir-glob invocation
+discovers0tests and is retained as bootstrap evidence; correcting only the CLI
+glob runs all5suites without passWithNoTests, assertion or source changes.
+Locked offline dependency preparation first fails ENOTCACHED; a cache-preferring
+locked install succeeds with lifecycle scripts disabled and unchanged package/lock.
+The reused ownedAVD actually boots and reportsdevice/sys.boot_completed=1;
+global ADB/key defaults remain unchanged, no agent permission click or app install.
+These are source/build/device readiness results, not authenticated Native/API/PG
+physical acceptance.
+
+Native source is now available and the missing-Native/source descriptions in older
+checkpoints are superseded. The remaining OPS09.a input is Triet's authoritative
+provider implementing the typed contract, including currentness through commit
+and empty-page availability. Hoàng has supplied physical facts and this consumer;
+neither physical line-haul Trip assignment nor Receiving/Tracking can replace the
+last-mile assignment/terminal source. Final HTTP/UI, actual named-target Native/
+Web/API/PG, corrected-head requiredCI/legal integration/postmerge and M4 remain.
+
 Nam reserved V69 for the separately accepted one-table Orders persistence amendment
 in existing PR111 comment7407012152; Hoàng coordinates V70 for the approved Dispatch
 read. The initial restriction predicate creates no migration. Recheck actual source/version
@@ -431,3 +533,370 @@ Driver/checklist inputs remain componentfixtures. Required candidateCI, legal
 integration, consumerACK and named-target/Mobile/fullM3/M4 remain separate.
 Nam's source handoff provides this verified scoped correction, never supplies Triet's
 missing assignment/terminal/NONE facts or turns restrictionCLEAR intoELIGIBLE.
+
+
+### Final OPS-09.a read wire — local consumer implementation
+
+Status: `LOCAL_SOURCE_IMPLEMENTED`, **not PRODUCER_READY**. The original87-line
+wire proposal is preserved with its exact47827b35 SHA256 in the private checkpoint
+backup. This continuation implements the already accepted bounded Operations
+read; it changes no policy or authority. Nam's [technical feedback](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7437755022)
+confirms compatible minimal disclosure, physical total/cursor, per-row UNKNOWN,
+known blockers and assignment-time revalidation. No extra approval chain.
+
+Exact [OpenAPI](../openapi/destination-delivery-eligibility.yaml) documents:
+
+- GET `/api/v1/ops/sites/{siteId}/delivery-eligibility`: optional exact `parcelId`
+  OR `after`, plus `limit` default25/max50; canonical nonzeroUUID, closed query,
+  no repeated keys or body. GET `/{parcelId}` has no query/body.
+- Existing native OPERATIONS admission and exact-site SITE_READ,
+  STATION_INVENTORY_READ, RECEIVING_READ, DELIVERY_ELIGIBILITY_READ; owning active
+  Site/environment/capability checks and default-off deployment flags retained.
+- `DESTINATION_DELIVERY_ELIGIBILITY_1` closed Page/Detail: Site, Parcel/Shipment,
+  stored canonical barcode, custodyVersion, minimal immutable booked route,
+  ELIGIBLE/INELIGIBLE/UNKNOWN and all closed reasons. No PII/Courier/source IDs,
+  Finance, POD, new caller/permission/EXECUTE/table/membership or target activation.
+- `totalHeld` counts authorized physically held rows, never eligible rows. Keyset
+  operates over that exact Site/held projection. A genuine blocker establishes
+  INELIGIBLE while retaining missing-source reasons; without a blocker incomplete
+  per-row facts yield UNKNOWN. Only complete clear facts yield ELIGIBLE. DSP may
+  admit only explicit ELIGIBLE and must revalidate in its own write transaction.
+- Global absent/disabled/incompatible/unverified source/policy yields503
+  ELIGIBILITY_UNAVAILABLE, including zero physical rows. Both current-delivery
+  source attestations and owning Orders availability are required. No fabricated
+  Parcel/binding, NONE/CLEAR, successful empty result or bean-presence inference.
+- Existing finite failures:400VALIDATION_FAILED/401SESSION_INVALID/
+  403AUTHORITY_REQUIRED/404RESOURCE_NOT_FOUND after authority/503unavailable;
+  current no-store/private-read protections, no new generic error envelope.
+
+`DestinationDeliveryEligibilityWorkflow` composes the original issued physical
+View with Orders labels/routing, restrictions/availability and
+`CURRENT_DELIVERY_FACTS_1`: one physical read, same native caller/resource/thread,
+live nested projections, owning private currentness rechecks through commit. No
+duplicate issuer/transaction/fallback provider and no read side effects.
+
+`/ops/delivery-eligibility` reuses Operations session/shell/styles, exact barcode
+locator, physical total/keyset, detail and all reasons. Missing source, lost
+permission/session and late responses clear previous private decisions. Route/
+status filters and assignment/release actions are omitted because this read
+increment provides no such filter/write contract. A barcode is only a locator;
+labels and custody/decisions always come from current server sources.
+
+### Read consumer verification — 06/12
+
+-80related Java +24Architecture PASS/0skip; typecheck/lint/Customer build,
+8parser cases (5new),5intercepted UI cases and3catalog guards PASS.22new Java
+identities are required in both DB modes. Expected complete catalog H21185+17
+allowed and PG1850+5allowed is **not** a completed new fullCI result.
+-Initial77/80 FAIL evidence is retained: repeated fixture reads used changing
+`Instant.now`; fixed timestamp and explicit source-change-denial assertion correct
+that fixture without weakening a production guard. Strict OpenAPI passes0errors/
+0warnings/0ignored; initial localhost lint error retained/corrected to deployment
+origin, no suppressed rule. A nonexistent architecture selector was not counted:
+actual ArchitectureTests/ArchitectureNegativeFixtureTests separately executed24.
+-Evidence `.demo/hoang-phase2-20261130/ops09-read-consumer-local-qualified-safe.json`;
+fresh Java `transfer-focused-bd3c417535c0450b8b9f6ee644481351` and
+`transfer-focused-ab0b9d20ebcb485495db0badd1c7c67d`; Web
+`ops09-consumer-web-6695731089e84d97a5217d2e5d404388`. Post-run tracked line-ending
+normalization has no semantic application changes; fingerprints verified.
+-Remote PR119 remains Draft/e2d44 with its PG145788773375 live. Local source awaits
+safe publication after that run terminates, then requires its own exact-head CI.
+No push cancellation, stale-head substitution or full-workflow recovery.
+-Nam Notice/currentness/Orders availability outputs are consumed; no redo requested.
+Triết's actual assignment/terminal provider+registration (both source attestations,
+even empty bindings) remains missing. No source/HTTP/UI deployment or genuine
+same-target Personal/Business/Native acceptance is claimed. Legal merge/postmerge,
+actual release/POD and shared fullM0–M4 DoD remain required. New grants/windows/
+migrations/ACL and business mutations are zero.
+
+
+Follow-up verification on the same Backend/CI source: **full local H21185PASS +
+17allowed skips /1202exact identities**, no missing/duplicate/new skip; frozen
+catalog and canonical Surefire-name mapping independently qualified in
+`.demo/hoang-phase2-20261130/ops09-local076-full-h2-qualified-safe.json`.
+All447Web unit cases PASS on076765d; this is local regression, not a GitHub check.
+Initial Site-directory failure now has an explicit retry action instead of a
+permanently disabled form or fabricated empty state. Current component
+Typecheck/lint/Customer build and **6intercepted UI cases PASS**, including the new
+directory-unavailable→retry case, in
+`ops09-directory-retry-4e48e04b16284cc9bada2080ccc3080d`. Backend/CI source and
+previous447unit inputs are unchanged by this component-only fix. Full remote
+current-head CI and genuine producer/runtime acceptance remain required.
+
+
+### Safe publication after e2d44 terminal and common b3 — 06/12
+
+The earlier live-PG/push-hold statements are now historical. Exact e2d44 PG job
+145788773375 endedFAIL: artifact15950799283/SHA256
+`ce3b9084b7d8e042514dead8d83155e764c80b7dac087c0e7afaa913655c3a6e`
+qualifies1833exact identities,1827PASS/1ERROR/5allowed, no missing/duplicate/newskip.
+Only `PostgresTestcontainersTests.shipmentNoticeFreshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency`
+errored; both freshPersonalBusiness cases and every other required identity passed.
+Sanitized runner classification is UNCLASSIFIED; private raw diagnostics are not
+uploaded and no root cause is claimed. **This is not fullCI PASS.**
+
+The exact failing case was separately reproduced on unchanged owning source in
+isolated PG:1PASS/0skip, Maven35.781s, five selected lifecycle stages, owned
+container/volume/reaper absence and credential audit PASS. Evidence
+`transfer-focused-4b1c989c90b0403bbe67ad411b7a6ef8`; frozen artifact qualification
+`.demo/hoang-phase2-20261130/ops09-e2d44-pg-failure-qualified-safe.json`.
+Owning Notice composition/storage/case and SQL bytes match Nam235/e387, whose
+exact PG1788+5 was independently reported qualified before legalmergeb3. A local
+PASS does not explain/erase the CIERROR; no bootstrap/flake diagnosis is asserted.
+No recovery/full-workflow dispatch or test/timeout/business-code weakening.
+
+Smallest diagnostics gap: for this exact known Notice case only, CI may emit the
+literal NOTICE_SOURCE_UNAVAILABLE kind when present and one allowlisted owning
+test source file/line. No raw message/stack/SQL/identity/token/PII; unknown case,
+frame, method, filename, range or injected suffix yields no context.48classifier
+privacy/regression tests PASS. This locates a later failed observation, never
+changes verifier outcome or authorizes a rerun. Full report guard suite separately
+passes173tests on unchanged report/inventory source. The initial insertion into
+the wrong browser helper was caught by tests and corrected before publication.
+
+Normal merge37e8cde consumes actualdevelopb3b91404/PR125 with **identical whole
+application/CI source** versus5da790b; two append-only empty-peer trace conflicts
+were resolved retaining all local additions. Later changes are bounded diagnostics
+and metadata, not backend business logic. Nam's exact CUS05.d/f requested evidence
+is appended in the existing Task Directory, retaining actual IN_PROGRESS/history;
+not independent Hoang19443 acceptance or a combined5743/19443 E2E.
+
+Current UI6cases also pass desktop1280 and mobile390px overflow/navigation checks;
+local fixture screenshots were visually inspected, not genuine runtime evidence.
+Proof `ops09-responsive-ui-b9c0e7e46e104a05bc2e82860c60847e`. Shared cap remains0/43
+per latest closed-target readbacks/ACK; no new window/renewal or19443 mutation.
+The new API/UI/diagnostics/common-base publication requires its own6checks and
+real current-provider/same-target acceptance before eligible producer readiness.
+
+
+<a id="ops09b-release-boundary-20261206"></a>
+### OPS-09.b release boundary — 06/12
+
+Focused brownfield assessment against public consumer4b1dc31, actual developa30cc2e9,
+[OPS-09](../../docs/tasks/02-hoang/OPS-09.md),
+[CUR-03](../../docs/tasks/01-triet/CUR-03.md) and
+[Spec014](../../specs/014-delivery-dispatch-and-route/spec.md), BC-071/072.
+This section records an integration gap and executable handoff requirements. It
+accepts no new wire fields, permission codes, schema, issuer, provider, EXECUTE,
+activation or IAM window; no release implementation/runtime PASS is asserted.
+Canonical task status remains only in the Task Directory.
+
+**Pool admission and release have different assignment predicates.** Assuming
+other physical/Orders predicates are complete/current, the existing contracts mean:
+
+| Current authoritative observation | OPS-09.a / unassigned delivery pool | OPS-09.b prerequisite |
+|---|---|---|
+| Verified assignment `None`, terminal `None` | May be `ELIGIBLE` | No active assignment: release must deny |
+| `Present(ActiveAssignment)` for this exact Site/Courier, terminal `None` | `INELIGIBLE` for the unassigned pool | Assignment predicate only is satisfied; genuine exact-set handover and its own write authority are still required |
+| Active assignment for a different Courier/Site/version | `INELIGIBLE` | Deny; client-selected IDs do not authorize a handover |
+| Genuine terminal `Present(Delivered)` | `INELIGIBLE` | Deny; operational events cannot override terminal delivery |
+| Either global source `Unavailable` | Existing503, including empty pages | Fail closed without any release effect |
+| Incomplete row with no known blocker | `UNKNOWN` | Deny; missing evidence is not a clear decision |
+
+A copied `ELIGIBLE` status is not a write capability. Conversely, an assignment
+which legitimately removed a Parcel from the pool must not by itself make a
+correctly assigned handover impossible. Release must apply its positive exact
+assignment predicate and freshly revalidate all remaining physical/Orders/terminal
+conditions inside its own authorized, locked transaction.
+
+**Smallest additional assignment input for CUR-03.**
+[CurrentDeliveryFacts.read](../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/CurrentDeliveryFacts.java)
+accepts caller-provided ordered Parcel/Shipment bindings and returns facts for
+those bindings. It does not discover or attest the complete load of an assignment.
+Its access extends the original native Operations physical reader; it is not a
+Courier ingress or a source of Courier read/write permissions.
+
+Triet's owning assignment contract therefore needs to issue the current assignment
+identity/revision, exact Site and assigned Courier, complete canonical Parcel+
+Shipment set and source-currentness proof to the properly admitted consumer.
+Completeness must come from that source, not the visible50-row eligibility page,
+UI selection, a caller-supplied set or a second independent custody query. Existing
+CurrentDeliveryFacts calls retain their0..50 limit; the assignment contract must
+define complete-load cardinality/paging and coherent revisions without truncation.
+Keep the same original resource/thread/transaction and private commit-time checks;
+reassignment, cancellation, revoked authority or any source change must invalidate
+old scan/confirmation proofs before custody can move. Missing/unimplemented source
+remains unavailable. **Do not delay the urgent OPS-09.a provider for this separate
+M4 load contract or for full DSP-01/CUR-03 completion.**
+
+**Reuse and actual write-boundary gap.** Existing
+[LinehaulHandover](../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/LinehaulHandover.java)
+binds commands to a Trip and the approved linehaul actions. Frozen
+[V64](../../app/backend/src/main/resources/db/migration/V64__linehaul_two_sided_handover.sql)
+and forward
+[V65](../../app/backend/src/main/resources/db/migration/V65__linehaul_transport_destination_receiving.sql)
+retain Trip/assignment/confirmation foreign keys, typed movement causes and the
+current-holder guard. The Site-to-Courier branch requires an actual
+OUTBOUND_HANDOVER movement; Receiving has its own separate cause. These cannot
+be repurposed by inventing a Trip/Seal or claiming TRANSFER_HANDOVER covers M4.
+
+Reuse `pilot_custody`, `custody_movement`/items, operation receipts/audit, current
+native admission and original-key recovery. A later exact forward amendment must
+supply a typed last-mile cause, genuine two-party scan/confirmation binding,
+assignment/currentness enforcement, exact new permissions/closed EXECUTEs and any
+required source projection. Preserve every old guard/FK/history/ACL and immutable
+migration; no parallel holder store, direct Runtime private DML or generic mutation.
+The exact amendment depends on the real owning assignment/source contract and is
+not manufactured by this assessment. Owner authority is required for a material
+new IAM/DB/runtime delta under AGENTS8.1/Goal11, not a technical ACK or new reviewer
+chain. No activation is authorized by this document.
+
+**Acceptance inputs for the eventual accepted implementation (planned, not run):**
+
+- CUR-03-U01/M4-02: genuine assignment of the same2Parcels, current Station and
+  assigned Native Courier; each side scans/confirms its exact load. Only final
+  valid two-sided commit creates one movement/receipt/audit and changes holder;
+  assignment, either party's scans or Courier confirmation alone do not do so.
+- A1: verified unassigned pool eligibility cannot release; a correctly assigned
+  Parcel is absent from the unassigned pool yet may satisfy the release assignment
+  predicate. A different/missing/stale assignment, delivered fact or unavailable
+  source produces no custody movement.
+- A2:1of2, extra/duplicate/wrong-barcode, incomplete load/paging or stale scans
+  cannot satisfy an exact set. The owning label source supplies canonical labels.
+- A3: reassignment/cancellation/revocation/source mutation between scan and commit,
+  escaped/cross-thread proof and cross-Site/purpose requests deny or roll back the
+  entire operation. Both current actors and all source/physical versions recheck.
+- A4: same-key original-input retry/response-loss recovery has one effect; changed
+  binding conflicts. Concurrent Couriers/final confirmations retain one holder,
+  one committed exact set and no duplicate receipt/event; mandatory audit failure
+  rolls back all effects. Current-held and recorded-own-receipt reads stay distinct.
+- A5: reload both actual portals and read back the same PG records. Genuine release
+  receipt/holder only enables the later Courier start workflow; it is not itself
+  OUT_FOR_DELIVERY, an attempt, Delivered or POD. Old handover/Receiving histories,
+  booking/finance snapshots and closed windows/volumes remain preserved.
+
+Next executable producer request is the smallest assignment-issued load contract
+and its currentness/authority boundaries, alongside the already pending priority
+CurrentDeliveryFacts provider. Exact release API/schema/permission design follows
+those owning facts; independent OPS-09.a work and its current CI continue.
+
+### Owner-approved read-source supplement, 2026-12-06
+
+Triết explicitly approved the bounded LOCAL/TEST proposal in this session after
+[the concrete dependency disposition](https://github.com/phamquoainam/logistics-capstone-project/pull/124#issuecomment-7451662805).
+This supplements the earlier exclusion of new Dispatch storage only for the
+following four proposed source/revision objects and their immutable INVOKER guards.
+
+- `dispatch.delivery_assignment_source` and `dispatch.delivery_assignment_revision`
+- `orders.terminal_delivery_source` and `orders.terminal_delivery_revision`
+
+Existing runtime SELECT/INSERT is limited to these new objects. Current Identity,
+existing-table ACL, actor/membership, custody, payment and production boundaries
+remain in force. A source catalog carries its own reference/revision, schema,
+environment and policy availability. An exact Parcel+Shipment revision explicitly
+records the initial absence of assignment or terminal Delivery. A missing catalog,
+policy, schema, revision or unsupported history yields Unavailable, including on
+empty authorized pages. Reads cannot initialize a source.
+
+Only a newly committed-through-application Booking transaction can initialize its
+complete new Parcel set, with its original receipt and current resource-bound
+admission. Initialization joins that transaction and rolls back with it. Personal
+and Business normal entry points both need this wiring. Existing cohorts require
+a separately authorized owning reconciliation and receive no historical backfill.
+The two domain owners expose public ports to workflow orchestration and retain
+private currentness checks through commit. The composed reader joins the original
+issued physical resource/thread/transaction and validates exact Site and ordered
+bindings before/after projection. Empty input still verifies both source catalogs.
+
+This supplement permits source initialization/read implementation first. Genuine
+assignment/reassignment/release mutations and terminal Delivery/POD writes still
+need their respective accepted operation authority and policy. DEC-15/16 and
+BC-073 decisions continue to bound the later POD producer. Readiness and runtime
+acceptance must be reported per actual evidence on PR123/124.
+#### V71 implementation and configuration
+
+The bounded initial-absence provider is implemented by
+`JdbcCurrentDeliveryFacts` and the owning `JdbcTerminalDeliveryFacts` public port.
+`CurrentDeliveryConfiguration` and `TerminalDeliveryConfiguration` register them
+under `customer & identity`. `FreshDeliveryBaselineWorkflow` composes both public
+owners inside each genuine first Personal/Business Booking transaction. Replay
+returns its original receipt before initialization. The source registries carry
+separate generated references/revision1 and explicit environment/schema/policy
+metadata. The migration creates no Parcel observation or business event.
+
+Compose forwards these settings, all inactive by default.
+
+- `ARGOPOST_CURRENT_DELIVERY_FACTS_ENABLED=false`
+- `ARGOPOST_CURRENT_DELIVERY_FACTS_POLICY_REFERENCE` requires `M4-CURRENT-DELIVERY-FACTS-20261206`
+- `ARGOPOST_CURRENT_DELIVERY_FACTS_POLICY_VERSION` requires `1`
+
+The environment must also be LOCAL/TEST, customer rollout SANDBOX and free of
+production/prod profiles. Actual physical reads still require the existing native
+DestinationDeliveryFacts gates and finite Site permissions. This source change
+has not activated either shared target or a runtime authority window.
+
+Lock ordering is terminal-source then assignment-source, ascending canonical UUID
+text within each source, for both shared readers and exclusive initialization.
+Locks remain held through commit. The callback view is resource/thread/lifetime
+bound. Each owner privately verifies its source/policy through commit, while the
+physical owner retains native identity and held-resource revalidation. The SQL
+guards require the genuine same-transaction Booking receipt and complete new
+Parcel set. Existing records keep missing history and yield Unavailable.
+
+Supported observations in this approved increment are explicit fresh-Booking
+NONE. Positive assignment or Delivered observations, complete Courier load,
+Station release, DeliveryAttempt/POD and events still require their genuine
+owning mutations and accepted authority. Unsupported state cannot become NONE.
+The registration is a bounded initial-absence source, with native same-target
+consumer acceptance still pending.
+
+Scoped verification uses actual PostgreSQL18, production Booking HTTP/filter and
+Personal/Business persistence. Physical admission in the aggregate source probe
+is a clearly marked fixture, so these tests establish storage/transaction behavior
+and do not establish native Operations eligibility or full Runtime Acceptance.
+The two new mandatory PG cases cover initial absence/replay/history isolation,
+exact binding and Site denial, escaped views, policy invalidation through commit,
+shared locks, atomic rollback/retry, forward V70-to-V71 ACL/checksum preservation.
+Source artifacts and readiness are published in existing PR123/124.
+
+### Hoang consumer composition of initial-absence source — 06/12
+
+Pinned producer `de33435429b8f27968b5197e39773c61001862dd` is normally
+composed with public1194b/localdd87833. Scoped run77 gave75PASS+2ERROR/0skip:
+explicit S003 browser testHost had not imported the new registration/Booking
+initializer, so native consumer correctly returned ELIGIBILITY_UNAVAILABLE.
+Only the fixture imports/configuration were completed; genuine Booking must now
+persist4NONE revisions per owning source. No backfill/fallback/producer change,
+permission or deadline relaxation. Both affected fresh Personal/Business native
+component regressions then PASS/0skip/source unchanged. They compose the real
+V71 provider with the consumer at Hub/finalStation/emptyHub, preserving known
+OPEN holds as INELIGIBLE, verified initial absence, disabled-source failure,
+original15s grant expiry, source/commercial fingerprints and real two-leg state.
+The inherited75cases (including owning2PG) remain compatible;173reportguardsPASS.
+
+Private qualified evidence is `producer123-de334-consumer-qualified-safe.json`
+in the existing Hoang checkpoint; the original2ERROR run is retained. This is
+component integration, not V71 Mobile/same-target/fullM3M4 E2E or new-headCI.
+5743 genuine Web/Mobile/Receiving and cap0 evidence is separately published at
+[existing119handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7440970767).
+New owning Nam786/F01 and TrietF02/b777 output is received and must be consumed
+at its own exact source; the results above do not replace its required checks.
+
+Nam review F02 narrows effective V71 runtime privileges to SELECT on the two
+migration-owned source catalogs and SELECT/INSERT on the two revision tables.
+Catalog INSERT is denied by ACL as well as the immutable trigger. Fresh and
+upgrade tests explicitly verify that denial. V71 remains an unmerged candidate
+and has not been applied on a shared target. Historical migrations remain intact.
+
+### Current Nam/Triet source consumption — 06/12
+
+Normal composition now consumes PR123 `b77795c21f27c20ba429e7a127e4867b7978b934`,
+which already normally includes Nam `786cfc1b2eda041d42bd31025e2264a2a0d84921`.
+No duplicate Nam merge or rewritten owning source: F01 policy/environment guards,
+immutable original BookingView/validated DTOs, F02 bounded item checks and V71
+catalog SELECT-only/revision SELECT+INSERT remain exact supplied bytes.
+Clean Maven compilation and85selectedJava cases PASS/0skip/source unchanged,
+including24architecture, owning fresh/upgrade2PG and Nam10boundary cases.
+Five affected catalog guards PASS with the full union: H21195+17allowed/1212,
+PG1862+5allowed/1867, all550IdentityGrant identities. Full new-head requiredCI
+is pending; those expected totals are not a fullCI PASS. The two native physical
+component cases passed against de334 after the explicit testHost fix above;
+the new-head requiredPG must execute them again. Their results are never relabeled
+as b777 CI or genuine shared-target Native acceptance.
+
+Qualified local record: `producer123-b777-consumer-qualified-safe.json` in the
+existing checkpoint. 5743 remains CLOSED0/twoCouriersDISABLED/originalflags and
+PG/volumes preserved; V71 and the current-source flags are not activated there.
+Actual assignments/completeCourierload/release/DeliveryPOD and legal merge,
+postmerge and fresh same-target acceptance remain separate. This unblocks source
+composition; it does not declare the parent tasks or M3/M4 DONE.
