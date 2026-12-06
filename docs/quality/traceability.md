@@ -5708,6 +5708,36 @@ upgrade/revoke cases retained, Web admin-workforce purpose/parser regression.
 Support source only / synchronization pending; no shared migration, target grant,
 window activation, assignment/custody/POD or parent Task DONE implied.
 
+The same private Booking commit check also pins the original physical JDBC
+connection, rather than accepting a reused holder containing another connection.
+The existing two-case issued-proof test was strengthened without removing its
+policy/lifetime assertions: equivalent metadata on a replacement connection
+reproduced one failure, then passed after the identity check. Combined54Java
+again PASS/0skip. This is a scoped proof-substitution regression, not evidence of
+an actual shared-target transaction escape; required PG/consumer/CI gates remain.
+
+### F03 original JDBC connection guard consumption — 06/12
+
+Nam/Triet producer03d6a4b64b5676f9e05f936e16fd42b0672b2e11 is normally
+composed after published0a. Only the two supplied Orders implementation/test files
+change application/CI source: the private fresh-Booking proof now pins the original
+physical JDBC connection as well as its holder/resource/thread. Strengthened
+existing cases cover replacement during projection and before commit. Scoped
+consumer/policy/DTO/currentness plus genuine freshBookingPG:43PASS/0skip/source
+unchanged. No ABI, migration, table privilege, permission, flag or skip/count
+change. Previous85clean/173local/5affected and exact0a5CI artifacts remain labeled
+with their actual revisions; they do not replace the new HEAD's6requiredchecks.
+
+New publication is justified by this transaction/resource guard fix. Existing
+workflow concurrency may supersede the old0aPG run; no manual cancel/full rerun
+or old-head recovery is requested. The old0a image/config remains an unactivated
+artifact, not the current runtime candidate. SourceV71/flags/grants/windows are
+still not activated on5743. Nam's actual ACK_RECEIVED of the original5743
+Web/Mobile/Receiving proof is recorded; protected source and owning Customer/
+Public acceptance remain distinct. New PR129assignment labels were received,
+not used as a current-held or complete-load proof. Actual assignment/release/POD
+and same-target freshPersonalBusiness scope remain separate.
+
 
 ### V71 exact-head PostgreSQL inventory correction, 2026-12-06
 
@@ -6254,3 +6284,20 @@ schema/grant/flag/window, terminal/POD or invented custody was produced. CUR04's
 newly approved three-Orders-table/terminal/oneCourier-permission SOURCE/TEST
 delta is coordinated separately in PR132 comment7456650645; its actual writer/
 event source remains next. No parent/milestone DONE is claimed.
+
+#### OPS-07.a current-leg REASSIGN regression — 2026-12-06
+
+Nam genuine19443e31 reported403/rolled-back assignment. The original mandatory
+Planning fixture used the legacy constructor and missed the current-leg branch.
+Retain CREATE assertions and wire the actual producer for REASSIGN: 776ed49
+reproduces AUTHORITY_REQUIRED at JdbcLinehaulPlanning.beforeCommit; first
+fixture-only failure0ed63 remains retained. Scoped pre-write ReassignmentView
+closes before mutation; ordinary DETAIL and native/private post-write guards
+remain. Expanded same mandatory case covers proof lifetime/resource/thread,
+changed source, replay, stale/revoked/expiry and audit/postwrite rollback.
+Qualified evidence: planning-reassignment-currentness-qualified-safe.json;
+source inventory: planning-currentness-source-inventory-safe.json. Both are
+private existing checkpoint artifacts. All mandatory case IDs and69 SQL files
+unchanged; no target/IAM/schema/HTTP delta. See OPS-07.a for actual scoped totals
+and remaining exact-head CI/shared runtime/merge/postmerge. Old acceptance and
+all physical cohorts/volumes are preserved, no full M3/M4 readiness inferred.
