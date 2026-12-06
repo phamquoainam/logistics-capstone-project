@@ -5692,3 +5692,18 @@ and24architecture cases (50total/0skip). Report guards require all six cases in
 H2 and PostgreSQL and reject each missing/renamed/failed/error/skipped identity.
 Source preparation is unwired; genuine Assignment issuer/current native consumer,
 PG integration/CI/legal merge/postmerge are not claimed by component tests.
+
+### M4 Workforce assignment compatibility support — 2026-12-06
+
+Spec014 accepted assignment delta → existing Workforce commands/site grants →
+[forward compatibility fragment](../../contracts/identity-access/assignment-native-permissions.sql)
+for Triết's single V72 integration, with original private V61 eligible-Courier
+truth reused. Exactly READ/WRITE catalog delta; Courier READ-only, finite Site,
+existing receiving capability, native admission/environment/credential/currentness
+retained. Web Workforce repairs its missing accepted Transport/Receiving/Eligibility
+codes and limits purpose options. Mandatory PG identity:
+workforceAssignmentCatalogPurposeAndExistingIdentityTruth; existing Workforce
+upgrade/revoke cases retained, Web admin-workforce purpose/parser regression.
+[Consumption scope and remaining native wrapper/runtime acceptance](../../contracts/identity-access/README.md#localtest-assignment-compatibility--2026-12-06).
+Support source only / synchronization pending; no shared migration, target grant,
+window activation, assignment/custody/POD or parent Task DONE implied.
