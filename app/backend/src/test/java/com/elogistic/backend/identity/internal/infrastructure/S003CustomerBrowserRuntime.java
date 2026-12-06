@@ -119,7 +119,32 @@ final class S003CustomerBrowserRuntime {
         com.elogistic.backend.orders.internal.ShipmentNoticeBindingsConfiguration.class,
         com.elogistic.backend.merchant.internal.ShipmentNoticeRecipientsConfiguration.class,
         com.elogistic.backend.workflow.internal.ShipmentNoticeConsumerConfiguration.class,ShipmentNoticesHttp.class})
-    static class DeliveryReadHost {}
+    static class DeliveryReadHost {
+        /** Passive test-only observation before the unchanged real resolver.
+         * Always returns null; never changes workers, admission, response or deadlines. */
+        @Bean WebMvcConfigurer deliveryFailureObservation(org.springframework.core.env.Environment environment){
+            Path directory=Path.of(environment.getRequiredProperty("owned.delivery-diagnostics-directory")).toAbsolutePath().normalize();
+            Path owned=Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY"))).toAbsolutePath().normalize();
+            if(!owned.equals(directory.getParent()))throw new IllegalStateException("OWNED_DELIVERY_DIAGNOSTIC_DIRECTORY_REQUIRED");
+            return new WebMvcConfigurer(){
+                private int observed;
+                @Override public void extendHandlerExceptionResolvers(List<HandlerExceptionResolver> resolvers){
+                    resolvers.add(0,(request,response,handler,failure)->{
+                        synchronized(this){
+                            if(observed++<32)try{
+                                var stack=new StringWriter();failure.printStackTrace(new PrintWriter(stack));
+                                String text=stack.toString();
+                                Files.writeString(directory.resolve("delivery-http-exceptions-private.log"),
+                                    "OBSERVATION_"+observed+"\n"+text.substring(0,Math.min(text.length(),32768))+"\n",
+                                    StandardCharsets.UTF_8,StandardOpenOption.CREATE,StandardOpenOption.APPEND);
+                            }catch(IOException ignored){/* Observation must not replace the owning resolver. */}
+                        }
+                        return null;
+                    });
+                }
+            };
+        }
+    }
     private static ConfigurableApplicationContext host(DataSource source,Map<String,Object> settings){return host(source,settings,Host.class);}
     private static ConfigurableApplicationContext host(DataSource source,Map<String,Object> settings,Class<?> type){
         var environment=new StandardServletEnvironment();environment.getPropertySources().remove("systemEnvironment");environment.getPropertySources().addFirst(new MapPropertySource("owned-spec003-runtime",settings));environment.setActiveProfiles("identity","postgres","customer");
@@ -138,6 +163,7 @@ final class S003CustomerBrowserRuntime {
             var manager=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());manager.init(trust);var tls=SSLContext.getInstance("TLS");tls.init(null,manager.getTrustManagers(),new SecureRandom());
             try(var smtp=new CustomerSmtpTestInbox(1,false,false,250,null,120000)){
                 settings=properties(web,directory,password,origin,port,smtp.port());
+                settings.put("owned.delivery-diagnostics-directory",directory.toString());
                 settings.put("shipping.pilot.delivery-completed-source-enabled",true);
                 // Reuse canonical retained-source prerequisites in this owned
                 // closed TEST host; no shared target or Network mutation.
@@ -162,7 +188,11 @@ final class S003CustomerBrowserRuntime {
                     phase="LOGIN";var csrf=client.call("GET","/api/v1/customer-auth/csrf",null,null,false,Map.of());assertEquals(200,csrf.statusCode());String challenge=JSON.readTree(csrf.body()).get("challenge").asString();
                     var login=client.call("POST","/api/v1/customer-auth/login",Map.of("email","customer@example.invalid","password","synthetic-session-password"),null,true,Map.of("X-CSRF-Token",challenge));assertEquals(200,login.statusCode());String access=JSON.readTree(login.body()).get("accessToken").asString();
                     String path=(organization==null?"/api/v1/customer":"/api/v1/merchant-organizations/"+organization)+"/shipments/"+shipment+"/tracking?schemaVersion=PRIVATE_DELIVERY_TRACKING_1&limit=1";
-                    phase="READ";var first=client.call("GET",path,null,access,false,Map.of());assertEquals(200,first.statusCode());var one=JSON.readTree(first.body());
+                    phase="READ";long firstStarted=System.nanoTime();var first=client.call("GET",path,null,access,false,Map.of());
+                    if(first.statusCode()!=200)Files.writeString(directory.resolve("first-read-failure-private.json"),JSON.writeValueAsString(Map.of(
+                        "status",first.statusCode(),"elapsedMillis",(System.nanoTime()-firstStarted)/1_000_000,
+                        "body",first.body().substring(0,Math.min(first.body().length(),16384)))),StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
+                    assertEquals(200,first.statusCode());var one=JSON.readTree(first.body());
                     assertEquals(Set.of("schemaVersion","shipmentId","events","nextEventId","completion"),one.propertyNames());assertEquals(shipment.toString(),one.get("shipmentId").asString());assertTrue(one.get("completion").get("complete").asBoolean());assertEquals(1,one.get("events").size());
                     UUID firstId=UUID.fromString(one.get("events").get(0).get("id").asString());assertEquals(firstId.toString(),one.get("nextEventId").asString());
                     var second=client.call("GET",path+"&afterEvent="+firstId,null,access,false,Map.of());assertEquals(200,second.statusCode());var two=JSON.readTree(second.body());assertEquals(1,two.get("events").size());assertTrue(two.get("nextEventId").isNull());
