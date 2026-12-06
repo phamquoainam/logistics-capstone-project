@@ -16,7 +16,7 @@ import org.springframework.jdbc.datasource.ConnectionHolder;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Fresh-booking absence producer. Positive transitions need their owning writers. */
+/** Owning current assignment source, composed with independent terminal facts. */
 public final class JdbcCurrentDeliveryFacts implements CurrentDeliveryFacts, DeliveryAssignmentBaselines {
     private final DataSource source;
     private final JdbcTemplate jdbc;
@@ -65,20 +65,58 @@ public final class JdbcCurrentDeliveryFacts implements CurrentDeliveryFacts, Del
             (row, index) -> new Source(row.getObject(1, UUID.class), row.getLong(2)), environment).stream().findFirst();
     }
 
-    private record AssignmentSnapshot(Source source, List<StationParcelReads.Binding> bindings) {}
+    private record AssignmentRow(StationParcelReads.Binding binding, long revision,
+                                 UUID sourceReference, UUID bookingKey, String state,
+                                 UUID assignmentId, Long assignmentVersion,
+                                 Observation<ActiveAssignment> observation) {}
+    private record AssignmentSnapshot(Source source, List<AssignmentRow> items) {}
 
     private Optional<AssignmentSnapshot> stored(List<StationParcelReads.Binding> bindings) {
         var catalog = catalog();
         if (catalog.isEmpty()) return Optional.empty();
-        jdbc.query("SELECT parcel_id,shipment_id,revision,source_reference,observation,booking_operation_key"
+        // Probe the deployed ABI even for an empty request. Never infer readiness
+        // merely from a registered bean or invent an absent Parcel revision.
+        jdbc.query("SELECT parcel_id,shipment_id,revision,source_reference,observation,booking_operation_key,assignment_id,assignment_version"
             + " FROM dispatch.delivery_assignment_revision WHERE FALSE", (row, index) -> 0);
+        var facts = new ArrayList<AssignmentRow>();
         for (var binding : bindings) {
-            var rows = jdbc.query("SELECT observation FROM dispatch.delivery_assignment_revision"
-                + " WHERE parcel_id=? AND shipment_id=? AND source_reference=? ORDER BY revision DESC LIMIT 1",
-                (row, index) -> row.getString(1), binding.parcelId(), binding.shipmentId(), catalog.get().reference());
-            if (rows.size() != 1 || !"NONE".equals(rows.getFirst())) return Optional.empty();
+            // Select the latest Parcel row FIRST. Filtering by a desired source,
+            // Shipment or observation could silently resurrect an older NONE.
+            var rows = jdbc.query("SELECT shipment_id,revision,source_reference,booking_operation_key,observation,assignment_id,assignment_version"
+                + " FROM dispatch.delivery_assignment_revision WHERE parcel_id=? ORDER BY revision DESC LIMIT 1",
+                (row, index) -> new AssignmentRow(new StationParcelReads.Binding(binding.parcelId(), row.getObject(1, UUID.class)),
+                    row.getLong(2), row.getObject(3, UUID.class), row.getObject(4, UUID.class), row.getString(5),
+                    row.getObject(6, UUID.class), row.getObject(7, Long.class), null), binding.parcelId());
+            if (rows.size() != 1) return Optional.empty();
+            var row = rows.getFirst();
+            if (!binding.equals(row.binding()) || !catalog.get().reference().equals(row.sourceReference())
+                || row.revision() < 1 || row.bookingKey() == null) return Optional.empty();
+            Observation<ActiveAssignment> observation;
+            if (row.assignmentId() == null && row.assignmentVersion() == null
+                && row.revision() == 1 && "NONE".equals(row.state())) {
+                observation = new None<>();
+            } else {
+                if (row.assignmentId() == null || row.assignmentVersion() == null) return Optional.empty();
+                var owners = jdbc.query("""
+                    SELECT h.version,h.site_id,h.courier_id,h.state,
+                      EXISTS(SELECT 1 FROM dispatch.delivery_assignment_item i WHERE i.assignment_id=h.id
+                        AND i.assignment_version=h.version AND i.parcel_id=? AND i.shipment_id=?) AS member
+                    FROM dispatch.delivery_assignment h WHERE h.id=? AND h.environment=?
+                    ORDER BY h.version DESC LIMIT 1
+                    """, (owner, index) -> {
+                        if (owner.getLong(1) != row.assignmentVersion() || !owner.getBoolean(5)) return Optional.<ActiveAssignment>empty();
+                        String expected = "ACTIVE".equals(row.state()) ? "ASSIGNED" : "NONE".equals(row.state()) ? "REVOKED" : "INVALID";
+                        if (!expected.equals(owner.getString(4))) return Optional.<ActiveAssignment>empty();
+                        return Optional.of(new ActiveAssignment(row.assignmentId(), owner.getObject(3, UUID.class),
+                            owner.getObject(2, UUID.class), owner.getLong(1)));
+                    }, binding.parcelId(), binding.shipmentId(), row.assignmentId(), environment);
+                if (owners.size() != 1 || owners.getFirst().isEmpty()) return Optional.empty();
+                observation = "ACTIVE".equals(row.state()) ? new Present<>(owners.getFirst().get()) : new None<>();
+            }
+            facts.add(new AssignmentRow(binding, row.revision(), row.sourceReference(), row.bookingKey(), row.state(),
+                row.assignmentId(), row.assignmentVersion(), observation));
         }
-        return Optional.of(new AssignmentSnapshot(catalog.get(), bindings));
+        return Optional.of(new AssignmentSnapshot(catalog.get(), List.copyOf(facts)));
     }
 
     private <T> T withHeld(DestinationDeliveryFacts.Access access, UUID site,
@@ -185,9 +223,11 @@ public final class JdbcCurrentDeliveryFacts implements CurrentDeliveryFacts, Del
             || snapshot.items().stream().anyMatch(fact -> fact.state() != TerminalDeliveryFacts.State.NONE)) {
             return new Unavailable(UnavailableReason.UNSUPPORTED_FACT);
         }
+        if (assignment.get().items().stream().anyMatch(item -> item.observation() instanceof Present<ActiveAssignment> present
+            && !site.equals(present.value().siteId()))) return new Unavailable(UnavailableReason.OUTSIDE_POLICY_SCOPE);
         return new Available(new Snapshot(SCHEMA, site, assignment.get().source(),
             new Source(snapshot.source().reference(), snapshot.source().revision()),
-            bindings.stream().map(binding -> new ParcelFact(binding, new None<ActiveAssignment>(), new None<Delivered>())).toList()));
+            assignment.get().items().stream().map(item -> new ParcelFact(item.binding(), item.observation(), new None<Delivered>())).toList()));
     }
 
     @Override
@@ -206,10 +246,11 @@ public final class JdbcCurrentDeliveryFacts implements CurrentDeliveryFacts, Del
         var captured = stored(bindings);
         if (captured.isEmpty()) throw unavailable();
         Thread thread = Thread.currentThread();
+        Connection connection = holder.getConnection();
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override public void beforeCommit(boolean readOnly) {
                 if (readOnly || Thread.currentThread() != thread || joined() != holder
-                    || !captured.equals(stored(bindings))) throw unavailable();
+                    || holder.getConnection() != connection || !captured.equals(stored(bindings))) throw unavailable();
             }
         });
         booking.requireCurrent(holder);
