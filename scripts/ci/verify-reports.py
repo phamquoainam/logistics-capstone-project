@@ -980,6 +980,11 @@ REQUIRED[BASE + 'workflow.internal.web.CustomerLinehaulTrackingHttpTests'] = [
     'owningResourceDenialPrecedesSourceAvailabilityAndCursorLookupAndRevocationCannotReturnStaleData',
     'queryIdentifiersBodyAndOriginAreClosedBeforeAnySourceRead',
     'sourceFailuresStayUnavailableAndInvalidCursorNeverTurnsIntoAnEmptySuccessfulTimeline',
+    'deliveryProjectionUsesCurrentPersonalAndBusinessScopeAndClosedMetadataAllowlist',
+    'deliveryProjectionChecksOwningDenialBeforeProviderAndRejectsLateRevocation',
+    'deliveryProjectionKeepsMissingSourceAndForeignCursorDistinctFromAnEmptyTimeline',
+    'partialDeliveryProjectionNeverClaimsWholeShipmentCompletion',
+    'legacyCustomerContextWithoutCompletionProviderStillStartsWithoutDatabaseSideEffects',
 ]
 STATION_ROUTING_UNIT_REQUIRED = {
     BASE + 'orders.internal.infrastructure.StationParcelRoutingReadsTests': [
@@ -1074,6 +1079,7 @@ REQUIRED[BASE + 'orders.internal.infrastructure.TerminalDeliveryBookingProofTest
     'privateCommitCheckSurvivesCallbackExpiryAndRejectsPolicyLoss',
     'nonInitialNoneRevisionCannotAuthorizeFreshBookingViewOrCommit',
 ]
+
 REQUIRED[BASE + 'orders.internal.infrastructure.DeliveryRestrictionReadsTests'] = [
     'disabledAndMissingPolicyNeverBecomeClearOrQueryStorage',
     'unsupportedPolicyVersionFailsClosedBeforeLockOrStorage',

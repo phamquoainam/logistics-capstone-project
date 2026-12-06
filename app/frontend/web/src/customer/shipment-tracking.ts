@@ -44,3 +44,34 @@ export function decodeLinehaulTimeline(v: unknown, shipment: string, parcels: re
   if (v.nextEventId !== null && (!id(v.nextEventId) || v.events.length !== 20 || v.events.at(-1).id !== v.nextEventId || v.nextEventId === afterEvent)) return invalid();
   return v as LinehaulTimeline;
 }
+
+
+export type DeliveryMilestone = { id: string; type: 'DELIVERED'; occurredAt: string; parcelIds: string[] };
+export type DeliveryTimeline = { schemaVersion: 'PRIVATE_DELIVERY_TRACKING_1'; shipmentId: string; events: DeliveryMilestone[]; nextEventId: string | null; completion: { complete: false; anchorEventId: null; occurredAt: null } | { complete: true; anchorEventId: string; occurredAt: string } };
+const instant = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/.test(v) && Number.isFinite(Date.parse(v));
+export function deliveryTrackingQuery(afterEvent?: string) {
+  const query = new URLSearchParams(trackingQuery(afterEvent)); query.set('schemaVersion', 'PRIVATE_DELIVERY_TRACKING_1'); return query.toString();
+}
+/** Separate retained-source cursor space and exact private allowlist. No POD or
+ * operational fields; partial Parcel facts never establish whole delivery. */
+export function decodeDeliveryTimeline(v: unknown, shipment: string, parcels: readonly string[], afterEvent?: string): DeliveryTimeline {
+  const invalid = () => { throw new Error('TRACKING_RESPONSE_INVALID'); };
+  if (!id(shipment) || !parcels.length || parcels.length > 200 || parcels.some(p => !id(p)) || new Set(parcels).size !== parcels.length || afterEvent !== undefined && !id(afterEvent)) invalid();
+  if (!object(v) || !shape(v, ['schemaVersion', 'shipmentId', 'events', 'nextEventId', 'completion']) || v.schemaVersion !== 'PRIVATE_DELIVERY_TRACKING_1' || v.shipmentId !== shipment || !Array.isArray(v.events) || v.events.length > 20) return invalid();
+  const seen = new Set<string>(), completed = new Set<string>();
+  for (const e of v.events) {
+    if (!object(e) || !shape(e, ['id', 'type', 'occurredAt', 'parcelIds']) || !id(e.id) || e.id === afterEvent || seen.has(e.id) || e.type !== 'DELIVERED' || !instant(e.occurredAt) || !Array.isArray(e.parcelIds) || e.parcelIds.length !== 1 || !id(e.parcelIds[0]) || !parcels.includes(e.parcelIds[0]) || completed.has(e.parcelIds[0])) return invalid();
+    seen.add(e.id); completed.add(e.parcelIds[0]);
+  }
+  if (v.nextEventId !== null && (!id(v.nextEventId) || v.events.length !== 20 || v.events.at(-1).id !== v.nextEventId || v.nextEventId === afterEvent)) return invalid();
+  const c = v.completion;
+  if (!object(c) || !shape(c, ['complete', 'anchorEventId', 'occurredAt']) || typeof c.complete !== 'boolean') return invalid();
+  if (!c.complete) { if (c.anchorEventId !== null || c.occurredAt !== null || completed.size === parcels.length) return invalid(); }
+  else {
+    if (!id(c.anchorEventId) || !instant(c.occurredAt)) return invalid();
+    const anchor = v.events.find(e => e.id === c.anchorEventId);
+    if (anchor && (anchor !== v.events.at(-1) || anchor.occurredAt !== c.occurredAt || v.nextEventId !== null)) return invalid();
+    if (afterEvent === undefined && v.nextEventId === null && (completed.size !== parcels.length || !anchor)) return invalid();
+  }
+  return v as DeliveryTimeline;
+}

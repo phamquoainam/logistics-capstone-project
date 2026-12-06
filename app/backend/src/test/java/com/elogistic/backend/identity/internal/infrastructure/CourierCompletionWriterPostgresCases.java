@@ -184,6 +184,9 @@ final class CourierCompletionWriterPostgresCases {
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_attempt",Long.class));
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_pod_evidence WHERE retain_until=accepted_at+INTERVAL '7 days'",Long.class));
         assertEquals(baseline,unrelated(fixture));
+        UUID completedShipment=labels.getFirst().shipmentId();assertTrue(labels.stream().allMatch(l->completedShipment.equals(l.shipmentId())));
+        UUID completedOrganization=jdbc.queryForObject("SELECT organization_id FROM orders.pilot_shipment WHERE id=?",UUID.class,completedShipment);
+        S003CustomerBrowserRuntime.verifyDeliveryTracking(source,completedShipment,completedOrganization,new HashSet<>(labels.stream().map(StationParcelReads.Label::parcelId).toList()));
         String metadataBefore=StationReleaseNativePostgresCases.scalar(fixture,"SELECT md5(jsonb_build_array((SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM orders.delivery_pod_reservation r),(SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM orders.delivery_pod_evidence e),(SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM orders.delivery_attempt a),(SELECT jsonb_agg(to_jsonb(t) ORDER BY parcel_id,revision) FROM orders.terminal_delivery_revision t))::text)");
         var latestExpiry=abandonedObjects.stream().map(Reservation::expiresAt).max(Instant::compareTo).orElseThrow();
         long expiryWait=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(5);

@@ -6455,3 +6455,26 @@ owned-resource cleanupPASS. No source IDs,
 assertions, target authority or fullDoD claim removed; selected lifecycle/privacy/
 owned-resource cleanup PASS. Canonical scoped regression qualified; finalCI/native/shared acceptance
 remain. Synchronization pending normal merge; both target windows CLOSED.
+
+
+CUS-05.e private Delivery HTTP/UX: [source binding and scoped verification](../../specs/009-tracking-event-core-public-lookup/design.md#private-delivery-http-and-customer-presentation--06122026).
+Explicit Delivery selection reuses existing private GET and current owner/org
+admission; original Linehaul schemas/menus preserved.52focusedJavaPASS0skip,
+16Webunit+16browserfixtures/typecheck/lint/buildPASS, genuine V74 HTTPS-host
+preflight1PGPASS32.832s/1612frozen inputs/selected cleanup/privacy auditPASS.
+Actual completed P/B Customer HTTPS reads PASS2/2 (Personal264.987s, Business276.008s),
+1627inputs including builtWeb unchanged; genuine login/paging/allowlist/source
+deactivation/logout-revocation checked and selected lifecycle/privacy/resources
+auditPASS. Synthetic inspection/photo/attestation, not fullPOD/sharedUAT.
+No new endpoint/permission/ACL or named target activation; source flags defaultOFF.
+
+PR136/f9 H2 CI RCA: exact run47668606111/job146146938850, artifact15996471201
+SHA256e1f06563643865bf08814f193d39fcfe5e53202fea1d880c2242c9fe7f4e4ccd.
+All1334identities present/17allowed skips,1315PASS/2ERROR in both original Booking
+proof methods. Fixture mocked NONE but omitted getLong(2), yielding revision0;
+production correctly requires original NONE1 and failed closed. Local2ERROR
+reproduced. Fixture now supplies revision1; added0/2-negative commit-currentness
+case, production decoder/guards unchanged.55affectedJavaPASS0skip, source1612inputs
+unchanged. Current catalog1340H2/2007PG adds6mandatory cases, no old ID/skip removed.
+Exact two-file fix4b7f202a is published on136; production/V74 bytes unchanged.
+Current-head CI is still required; no remote recovery or merge is inferred.

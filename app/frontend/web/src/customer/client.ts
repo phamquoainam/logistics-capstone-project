@@ -1,4 +1,4 @@
-import { trackingQuery, decodeLinehaulTimeline, type LinehaulSchema } from './shipment-tracking';
+import { trackingQuery, decodeLinehaulTimeline, deliveryTrackingQuery, decodeDeliveryTimeline, type LinehaulSchema } from './shipment-tracking';
 import { noticeId, decodeNoticePage, decodeNoticeUnread, decodeNoticeRead, decodeNoticeCapability } from './shipment-notices';
 import type { NoticeScope, ShipmentNotice } from './shipment-notices';
 import { claimEvidence, claimEvidenceList, evidenceTransfer } from './claim-evidence';
@@ -769,6 +769,16 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
       if (!uuid.test(id)) throw new CustomerApiError('VALIDATION_FAILED');
       const r = await businessPreparationRequest(context, 'shipments/' + id + '/tracking?' + trackingQuery(afterEvent, schema));
       try { return decodeLinehaulTimeline(r.value, id, parcels, afterEvent, schema); } catch { return malformed(); }
+    }),
+    readPersonalDeliveryTracking: (id: string, parcels: readonly string[], afterEvent?: string) => ports.lock(async () => {
+      if (!uuid.test(id)) throw new CustomerApiError('VALIDATION_FAILED');
+      const r = await pilotRead('shipments/' + id + '/tracking?' + deliveryTrackingQuery(afterEvent));
+      try { return decodeDeliveryTimeline(r.value, id, parcels, afterEvent); } catch { return malformed(); }
+    }),
+    readBusinessDeliveryTracking: (context: BusinessContext, id: string, parcels: readonly string[], afterEvent?: string) => ports.lock(async () => {
+      if (!uuid.test(id)) throw new CustomerApiError('VALIDATION_FAILED');
+      const r = await businessPreparationRequest(context, 'shipments/' + id + '/tracking?' + deliveryTrackingQuery(afterEvent));
+      try { return decodeDeliveryTimeline(r.value, id, parcels, afterEvent); } catch { return malformed(); }
     }),
     readPilotHandling: (id: string) => ports.lock(async () => { if (!uuid.test(id)) throw new CustomerApiError('VALIDATION_FAILED');const r = await pilotRead('shipments/' + id + '/handling');return handlingValue(r.value, id); }),
     shipmentNoticeCapability: (c?: BusinessContext) => ports.lock(async () => { const r = await shipmentNoticeRequest(c, '/capability'); try { return decodeNoticeCapability(r.value, noticeScope(c)); } catch { return malformed(); } }),

@@ -596,7 +596,8 @@ establish genuine Assignment or Delivery/POD/M4 acceptance.
 ## Retained Delivery composition — 06/12/2026
 
 [CUS-05.e owning source](../006-order-shipment-parcel-contract/design.md#courier-completion-sourcetest-increment--06122026)
-feeds the additive unregistered CustomerDeliveryTracking component. Existing
+initially fed the unregistered CustomerDeliveryTracking component; current registration is
+documented in [Private Delivery HTTP](#private-delivery-http-and-customer-presentation--06122026). Existing
 PilotHandling.self/businessSelf performs current exact Personal/Business resource
 admission before any retained event/cursor lookup. The same original RC holder,
 Connection/thread and exact authorized Parcel set are rechecked before return.
@@ -625,3 +626,66 @@ metadata reader fixtures and six unchanged Linehaul consumer tests also PASS;
 these are scoped source fixtures, not genuine Delivery/Native/AV acceptance.
 Required owning writer/PG/ACL, current released proof, current-head CI, genuine
 same-target Browser/Mobile/API/PG, legal merge and postmerge remain mandatory.
+
+
+## Private Delivery HTTP and Customer presentation — 06/12/2026
+
+The existing Personal/Business `/shipments/{shipmentId}/tracking` GET accepts
+explicit `schemaVersion=PRIVATE_DELIVERY_TRACKING_1`. Omitted/V1/V2 Linehaul
+semantics and cursor spaces remain unchanged. This selection returns the existing
+retained Delivery composition: exact `schemaVersion`, `shipmentId`, `events`,
+`nextEventId`, `completion`; each event has only `id`, `type=DELIVERED`, `occurredAt`
+and one authorized Parcel ID. Completion is false with null anchor/time, or true
+with the actual final committed Parcel event/time after ALL immutable Parcels have
+genuine success. It is not a new aggregate event, maximum wall clock, custody
+transition or a POD/photo read capability. [Canonical OpenAPI](../../contracts/openapi/public-tracking.yaml)
+defines both existing and additive closed projections.
+
+`CustomerDeliveryTrackingConfiguration` registers read composition independently
+of Linehaul. Owning `CompletedDeliveryOccurrences` retains its default-off policy;
+absent source in legacy closed Customer contexts does not break startup or cause
+DB access. Source absence/disabled/currentness failure remains503 AFTER current
+owning Personal/Business admission. Foreign/missing resource is denied first;
+cursor is an already disclosed event UUID in the selected source, not numeric
+position or authority. Current source, original RC holder/connection/thread and
+ownership are rechecked before return; no meaningful write action is provided.
+
+Existing Personal and Business Tracking tabs preserve Station/Linehaul history
+and add a separate Delivery region. It displays genuine retained Parcel success
+and server-verified whole-set completion without re-sorting causal facts by time.
+Pagination, reload, loading/empty/error/retry and revoked/foreign-data clearing
+are explicit. No private POD/object/hash/Assignment/Courier/price is displayed or
+stored locally. Existing menus, routes, labels and original Parcel identity remain.
+Source unavailable is not a successful empty timeline or whole delivery.
+
+Actual source verification: four new HTTP cases initially RED400 (old schema
+rejection), old four PASS. Initial50PASS/one fixture restub ERROR retained; use
+Mockito doThrow when replacing an already throwing stub, no product guard changed.
+An additional real Spring legacy-context/no-DataSource startup case is mandatory.
+Final focused52JavaPASS0skip, followed by55affectedJavaPASS0skip including the
+corrected Terminal Booking fixture/mandatory0-NONE2 commit negative. All original
+test identities retained; the6 additive cases yield1340H2/2007PG with17/5 allowed
+skips unchanged. Twelve affected report guards PASS.16Web units and16real-browser presentation fixturesPASS (including four
+new Personal/Business desktop1280/mobile390 cases), typecheck/lint/customer build
+PASS. These are intercepted presentation/transport fixtures, not genuine POD UAT.
+
+Preflight canonical V74 storage/HTTPS host case1PG PASS32.832s,1612unchanged inputs;
+actual unauthenticated401 and recorded five-stage/credential/exact-owned-resource
+absence auditPASS. New selected actual Personal/Business upstream→completion→fresh Customer
+HTTPS reads on the SAME disposable records PASS2/2,0skip,546.875s total: Personal
+264.987s (populatedV73→V74) and Business276.008s (freshV74). Actual verified Customer
+login/current Business scope, two event-UUID pages/exact Parcel set, whole-set
+summary even with limit1, stable reread, unknown cursor400, missing resource404,
+unauthenticated401, live source deactivation503/reactivation200 and genuine fresh
+CSRF/logout204 followed by revoked-token401 PASS. The closed host imports actual
+production source/config/controller and reuses original Customer engines with an
+owned certificate-only trust store; no trust-all/TLS or authentication substitute.
+All1627 inputs including the actual built Customer bundle remained unchanged.
+Selected five lifecycle stages, generated-credential audit and exact owned PG/
+Ryuk/volume absence PASS. These remain two independent disposable component cases;
+synthetic photo/inspection/attestation and isolated Business policy prerequisites
+are not camera/actualAV/Merchant-approval/shared-UAT or fullM4 acceptance. Public Delivery projection,
+Delivery Notice source integration, full original Native/camera/actual inspection,
+operational retention, final current CI/legalmerge/postmerge/sharedM4 remain.
+Both named windows CLOSED; no19443 migration/grant/flag/source refresh or existing
+volume/data mutation. CUS-05.e remains IN_PROGRESS/SYNC_PENDING.

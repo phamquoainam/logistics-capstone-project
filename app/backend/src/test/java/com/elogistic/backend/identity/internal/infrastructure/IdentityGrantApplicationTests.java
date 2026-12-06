@@ -4651,6 +4651,7 @@ class IdentityGrantApplicationTests {
 
     @Test void courierCompletionThreeTableStoragePreservesAclAndV71InitialHistory() throws Exception {
         CourierCompletionStoragePostgresCases.verify(POSTGRES,db,SCOPE);
+        S003CustomerBrowserRuntime.verifyDeliveryTracking(new org.springframework.jdbc.datasource.DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword()),null,null,Set.of());
     }
 
     @Test void courierCompletionPersistsFreshPersonalAfterGenuineRelease() throws Exception {
