@@ -543,3 +543,8 @@ The two new mandatory PG cases cover initial absence/replay/history isolation,
 exact binding and Site denial, escaped views, policy invalidation through commit,
 shared locks, atomic rollback/retry, forward V70-to-V71 ACL/checksum preservation.
 Source artifacts and readiness are published in existing PR123/124.
+Nam review F02 narrows effective V71 runtime privileges to SELECT on the two
+migration-owned source catalogs and SELECT/INSERT on the two revision tables.
+Catalog INSERT is denied by ACL as well as the immutable trigger. Fresh and
+upgrade tests explicitly verify that denial. V71 remains an unmerged candidate
+and has not been applied on a shared target. Historical migrations remain intact.
