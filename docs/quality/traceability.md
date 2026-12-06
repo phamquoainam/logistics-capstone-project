@@ -5877,3 +5877,38 @@ manual scans/two parties, immutable receipt/replay and pending write-owned
 physical proof. Complete201 load is explicitly tested, without arbitrary page
 truncation. Planned native OpenAPI is contract-only; no HTTP endpoint or actual
 custody writer/runtime/DeliveryPOD acceptance is claimed by this increment.
+
+
+### OPS09.b public-source command orchestration, 2026-12-06
+
+StationDeliveryReleaseCommands consumes original public Orders routing/restriction/
+terminal and issued Assignment whole-load/immutable labels, with native pending
+writer proof. Current physical Site and custody version must match the assignment
+observation; missing/terminal/held/route/stale/foreign/incomplete inputs cannot
+reach commit. No copied source result is a capability. Orders callbacks close
+before mutation and retain owning private commit checks; actual assignment proof
+stays live, the later writer must verify expected NEW custody privately. Existing
+DestinationPhysicalChecks read behavior is retained; new write-before predicate
+uses the genuine pending writer. DeliveryAssignmentLoadReads projection is reused
+package-locally inside the actual assignment callback, no duplicated label engine.
+
+58scopedJavaPASS/0skip/source unchanged:12newworkflow+6contract+12unchangedphysical+
+4unchangedwhole-load+24architecture. Complete201 checks assert terminal batches
+50/50/50/50/1 and labels100/100/1 without truncation, no held/source callback across
+mutation and callback proof denial afterwards. Initial52PASS/4fixtureFAIL retained;
+all four were Mockito restubbing invoking its old callback with a null argument.
+Single fixture setup correction gives56PASS, two current physical guards add the
+final58PASS. These are explicit issued-port fixtures, not an executable SQL writer,
+Native camera/shared target/requiredCI or parent DONE. Private evidence retained
+at .demo/transfer-focused-ee305a706a5245839699399d85d9bc18.
+
+
+Private release evidence assembly fragment: actual isolated PG1PASS/0skip/source
+unchanged, two new private append-only tables only. All old relation/function/
+schema owners+ACLs and function identities remain, Flyway history/checksums valid;
+Runtime private SELECT and default INSERT denied42501, zero movement and both
+immutable triggers/deferred original-receipt FKs verified. This is not a FlywayV73
+upgrade or native scan/confirmation acceptance. Seven affected source/catalog
+report guards PASS; strict planned OpenAPI lint PASS. Required final catalog at
+this increment: H21244+17allowed/PG1916+5allowed/IG555 (expected, not fullCI PASS).
+Private storage evidence .demo/transfer-focused-314954e3f5df488e978d80d5fc85627e.

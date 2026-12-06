@@ -61,3 +61,49 @@ Java public ABI: `dispatch.api.StationDeliveryRelease`; planned HTTP schema:
 31 scoped Java/real-IAM-PG/architecture cases PASS, source unchanged, zero skips.
 This verifies IAM compatibility/contract boundaries only. Actual release SQL,
 JDBC/workflow, Web/Native and same-target acceptance remain unimplemented here.
+
+
+## Workflow source continuation
+
+`workflow.internal.StationDeliveryReleaseCommands` now composes only public owning
+Orders routing/restriction/terminal and genuine DeliveryAssignments capabilities.
+The pending writer's locked before-snapshot must match current Station, exact
+Parcel+Shipment and assignment-observed custody version. Physical routing checks
+reuse DestinationPhysicalChecks; labels reuse the existing complete-load projection
+inside the real issued assignment callback. No copied DTO/ETag grants a write.
+
+Order is pending native/physical -> original Orders routing/restrictions -> terminal
+batches<=50 -> actual assignment proof/full immutable labels in existing100 batches.
+The entire201 load is preserved. Orders public callbacks close before custody
+mutation; each owning provider must retain its private original resource/connection/
+thread/policy/source checks through commit independently. No expired public source
+callback or old current-held read View is retained by the writer. The pending writer
+must retain and revalidate the expected NEW custody state after its own write.
+
+Workflow/contract/unchanged physical/load readers/architecture: clean58scopedJava
+PASS/0skip/source unchanged. Twelve workflow cases include complete201, Courier
+own reader, original receipt recovery, terminal unavailable/delivered, blocking
+restriction, wrong route, stale assignment/foreignSite, incomplete labels/scan,
+current physical-version/Site mismatch and authority/resource loss. These use
+explicit issued-port fixtures, not an actual SQL writer or camera acceptance.
+Original first workflow run52PASS/4fixtureFAIL and subsequent56PASS are preserved;
+fixture correction initializes Mockito stubs once rather than invoking an old
+callback during restubbing. No production assertion or business check was removed.
+
+`private-storage.sql` is the next assembly fragment for the two accepted private
+append-only evidence tables; no Runtime table SELECT/DML or new EXECUTE. It is NOT
+a separately deployable migration. Full typed-cause/current-holder/receipt guards,
+four native functions, JDBC/policy, HTTP/actual Web/Mobile and integration remain
+required before assembling forwardV73 or claiming SOURCE/PRODUCER_READY for release.
+
+
+Private evidence fragment verification: isolated genuine PostgreSQL1PASS/0skip,
+source unchanged. Exactly two new tables; Runtime SELECT/INSERT and every table
+privilege denied; zero custody movement; immutable update/delete triggers and
+original deferred receipt FKs present. All prior relation/function/schema owners
+and ACLs, all old functions, and Flyway history/checksums remain unchanged.
+This is fragment compatibility, not a FlywayV73 migration, native evidence or
+actual handover. New12workflow/6contract/2PG identities are mandatory; owning
+baseline union now expects H21244+17allowed/PG1916+5allowed/IG555. Seven affected
+source/catalog guards PASS; strict planned OpenAPI lint PASS. Do not substitute
+these expected totals/scoped cases for required exact-final-head CI.

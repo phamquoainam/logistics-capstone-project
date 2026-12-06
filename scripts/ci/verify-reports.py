@@ -877,7 +877,7 @@ COURIER_NATIVE_PG_REQUIRED = ['courierNativeFreshUpgradeAndPurposeAcl', 'courier
 REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED)] = COURIER_NATIVE_PG_REQUIRED
 
 REQUIRED[BASE + 'identity.internal.ProductionWorkforceConfigurationTests'] = ['workforceIsDefaultOffAndRequiresEveryExistingPurposeInSameLocalTestBinding']
-WORKFORCE_PG_REQUIRED = ['workforceSystemIamContextIsCurrentAndCommitBound', 'workforceRuntimeInvitationAtomicReplayAndDelivery', 'workforceGenuineHttpsInvitationAndNativeConsumer', 'workforceSiteGrantRevokeAndNativeReadAreAtomic', 'workforceGenuineBrowserLifecycle', 'workforceV52UpgradePreservesCourierEvidenceAndNarrowAcl', 'workforceStationReleasePermissionsRemainNativeScopedAndPreserveAcl', 'workforceAssignmentCatalogPurposeAndExistingIdentityTruth']
+WORKFORCE_PG_REQUIRED = ['workforceSystemIamContextIsCurrentAndCommitBound', 'workforceRuntimeInvitationAtomicReplayAndDelivery', 'workforceGenuineHttpsInvitationAndNativeConsumer', 'workforceSiteGrantRevokeAndNativeReadAreAtomic', 'workforceGenuineBrowserLifecycle', 'workforceV52UpgradePreservesCourierEvidenceAndNarrowAcl', 'stationReleasePrivateEvidenceFragmentPreservesExistingAuthorityAndHistory', 'workforceStationReleasePermissionsRemainNativeScopedAndPreserveAcl', 'workforceAssignmentCatalogPurposeAndExistingIdentityTruth']
 REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED)] = WORKFORCE_PG_REQUIRED
 REQUIRED[BASE + 'identity.internal.ProductionNetworkRequirementsTests'] = ['networkWritesAreDefaultOffAndRequireTheAcceptedLocalTestBindings']
 NETWORK_PG_REQUIRED = ['networkExplicitCurrentAuthorityIsPhysicalAndCommitBound', 'networkRegistryMutationsAreVersionedAtomicAndReplaySafe', 'networkGenuineHttpsRegistryLifecycle']
@@ -1674,6 +1674,21 @@ STATION_RELEASE_CONTRACT_REQUIRED = { BASE + 'dispatch.api.StationDeliveryReleas
     'receiptMustKeepExactAssignmentVersionAndCannotAuthorizeLaterWork',
     'invalidOrOverflowingReferenceAndForeignLocatorsAreRejected',
 ] }
+STATION_RELEASE_WORKFLOW_REQUIRED = { BASE + 'workflow.internal.StationDeliveryReleaseCommandsTests': [
+    'fullTwoHundredAndOneLoadUsesOriginalPortsAndClosesHeldViewsBeforeMutation',
+    'nativeCourierUsesOwnAssignmentReaderWithoutImpersonatingOps',
+    'originalInputRecoveryReturnsReceiptWithoutRepeatingSourceWork',
+    'unavailableTerminalCannotBecomeNoneOrEligible',
+    'deliveredTerminalAndBlockingRestrictionPreventAnyWrite',
+    'wrongDestinationCannotReachAssignmentOrCustody',
+    'staleVersionOrWrongSiteAreRejectedBeforePhysicalLookup',
+    'incompleteOrChangedAssignmentAndLabelsCannotAuthorizeRelease',
+    'canonicalLabelMustMatchTheActualScanBeforeWrite',
+    'changedPhysicalCustodyVersionCannotReuseAssignmentTimeObservation',
+    'physicalPageFromAnotherSiteCannotAuthorizeTheRelease',
+    'authorityLossAndResourceSubstitutionDenyTheWholeCommand',
+] }
+REQUIRED.update(STATION_RELEASE_WORKFLOW_REQUIRED)
 REQUIRED.update(STATION_RELEASE_CONTRACT_REQUIRED)
 
 
