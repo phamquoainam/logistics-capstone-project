@@ -6130,3 +6130,23 @@ Release coverage, required final exact-head six CI checks, complete coordinated
 forward migration, legal merge/postmerge and same-target integrated acceptance.
 All SQL remains outside Flyway at this checkpoint; no shared schema/actor/grant/
 flag/window/Production action occurred. Full task remains IN_PROGRESS/SYNC_PENDING.
+
+
+Fresh Business source/component continuation: the existing genuine Business
+Booking/two-leg fixture now exercises the SAME native JDBC release/Orders/terminal/
+labels pipeline as Personal, with no second implementation. Business1PGPASS/0skip/
+source unchanged. It retains the complete two-party/unknown-source/private-commit/
+replay/audit-failure/rollback/race/completed-reload assertions. All actual tables
+in Orders/Pricing/Finance/Merchant are digest-compared before/after, including
+Business quote/contract/organization/obligation records; all remain unchanged.
+The first run hit an observer-only private Network audit SELECT denial, preserved
+as fe379ERROR. Observer now adopts each table's EXISTING NOLOGIN owner through
+the existing migration test connection; no new role, membership, ACL or Runtime
+privilege. No application logic, business assertion or table was skipped.
+
+Mandatory catalog now1258+17H2/1934+5PG/IG559, expected not fullCI results. Personal
+and Business are separately qualified disposable component cohorts, NOT a stitched
+same-target Web/Mobile E2E. Current bounded Backend source has all4SQL/sixnativeHTTP/
+write-owned JDBC and defaultOFF policy; Ops panel/canonicalV73/finalCI/legalmerge/
+postmerge and genuine same-target native acceptance remain pending. Both named
+targets stay untouched/closed. Task remains IN_PROGRESS/SYNC_PENDING.

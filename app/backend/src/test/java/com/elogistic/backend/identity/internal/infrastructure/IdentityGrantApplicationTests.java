@@ -119,6 +119,9 @@ class IdentityGrantApplicationTests {
     @Test void stationDeliveryReleaseWorkflowRetainsOriginalNativeResourceAndExpectedNewCustody() throws Exception {
         new NetworkRegistryPostgresCases(POSTGRES).genuineStationReleaseWorkflowFromFreshCleanReceiving();
     }
+    @Test void stationDeliveryReleaseWorkflowSupportsFreshBusinessWithoutChangingCommercialFacts() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES).genuineBusinessStationReleaseWorkflowFromFreshCleanReceiving();
+    }
     @Test void deliveryAssignmentV72UpgradePreservesExistingAclAndChecksums() throws Exception {
         DeliveryAssignmentSchemaPostgresCases.upgrade(POSTGRES);
     }
