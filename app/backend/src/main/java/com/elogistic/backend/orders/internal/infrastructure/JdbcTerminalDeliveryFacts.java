@@ -151,6 +151,7 @@ public final class JdbcTerminalDeliveryFacts implements TerminalDeliveryFacts {
     public void initializeFresh(UUID shipment, UUID operation, Consumer<BookingView> initialization) {
         if (!enabled.getAsBoolean()) return;
         ConnectionHolder holder = joined();
+        Connection connection = holder.getConnection();
         Thread thread = Thread.currentThread();
         Source catalog = catalog().orElseThrow(JdbcTerminalDeliveryFacts::unavailable);
         var bindings = List.copyOf(fresh(shipment, operation));
@@ -162,7 +163,7 @@ public final class JdbcTerminalDeliveryFacts implements TerminalDeliveryFacts {
                 binding.parcelId(), shipment, catalog.reference(), operation);
         }
         Runnable current = () -> {
-            if (Thread.currentThread() != thread || joined() != holder || !enabled.getAsBoolean()
+            if (Thread.currentThread() != thread || joined() != holder || holder.getConnection() != connection || !enabled.getAsBoolean()
                 || !catalog().equals(Optional.of(catalog)) || !bindings.equals(fresh(shipment, operation))) throw unavailable();
             if (!(stored(bindings) instanceof Available)) throw unavailable();
         };

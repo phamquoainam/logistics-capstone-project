@@ -18,11 +18,21 @@ class TerminalDeliveryBookingProofTests {
     private static final UUID SHIPMENT=UUID.randomUUID(),OPERATION=UUID.randomUUID(),SOURCE=UUID.randomUUID();
     private static final List<StationParcelReads.Binding> BINDINGS=List.of(
         new StationParcelReads.Binding(UUID.randomUUID(),SHIPMENT),new StationParcelReads.Binding(UUID.randomUUID(),SHIPMENT));
+    private static final class IssuedHolder extends ConnectionHolder {
+        IssuedHolder(Connection connection){super(connection);}
+        void replace(Connection connection){setConnection(connection);}
+    }
     private static final class Scope implements AutoCloseable {
         final DataSource source=mock(DataSource.class);final Connection connection=mock(Connection.class);
-        final ConnectionHolder holder=new ConnectionHolder(connection);final AtomicBoolean enabled=new AtomicBoolean(true);
+        final Connection replacement=mock(Connection.class);
+        final IssuedHolder holder=new IssuedHolder(connection);final AtomicBoolean enabled=new AtomicBoolean(true);
         final AtomicInteger inserted=new AtomicInteger();
         Scope() throws Exception {
+            configure(connection);configure(replacement);
+            TransactionSynchronizationManager.setActualTransactionActive(true);TransactionSynchronizationManager.setCurrentTransactionReadOnly(false);
+            TransactionSynchronizationManager.initSynchronization();TransactionSynchronizationManager.bindResource(source,holder);
+        }
+        private void configure(Connection connection) throws Exception {
             when(connection.getAutoCommit()).thenReturn(false);when(connection.isReadOnly()).thenReturn(false);
             when(connection.getTransactionIsolation()).thenReturn(Connection.TRANSACTION_READ_COMMITTED);
             when(connection.prepareStatement(anyString())).thenAnswer(call->{
@@ -32,8 +42,6 @@ class TerminalDeliveryBookingProofTests {
             });
             when(connection.createStatement()).thenAnswer(call->{var statement=mock(Statement.class);
                 when(statement.executeQuery(anyString())).thenAnswer(query->rows(query.getArgument(0)));return statement;});
-            TransactionSynchronizationManager.setActualTransactionActive(true);TransactionSynchronizationManager.setCurrentTransactionReadOnly(false);
-            TransactionSynchronizationManager.initSynchronization();TransactionSynchronizationManager.bindResource(source,holder);
         }
         private ResultSet rows(String sql) throws Exception {
             var row=mock(ResultSet.class);
@@ -72,6 +80,11 @@ class TerminalDeliveryBookingProofTests {
             var checks=TransactionSynchronizationManager.getSynchronizations();assertEquals(1,checks.size());
             assertDoesNotThrow(()->checks.getFirst().beforeCommit(false));
             scope.enabled.set(false);assertThrows(IllegalStateException.class,()->checks.getFirst().beforeCommit(false));
+            scope.enabled.set(true);assertDoesNotThrow(()->checks.getFirst().beforeCommit(false));
+            // The same holder cannot substitute a different physical connection,
+            // even when that connection returns equivalent fixture metadata.
+            scope.holder.replace(scope.replacement);
+            assertThrows(IllegalStateException.class,()->checks.getFirst().beforeCommit(false));
         }
     }
 }
