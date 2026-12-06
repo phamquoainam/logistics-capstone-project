@@ -38,7 +38,7 @@ DECLARE a dispatch.delivery_assignment;movement dispatch.custody_movement;items 
  PERFORM dispatch.station_release_admit(p_actor,p_session,p_auth,p_environment,p_site,p_side);
  SELECT * INTO a FROM dispatch.delivery_assignment WHERE id=p_assignment ORDER BY version DESC LIMIT 1;
  IF a.id IS NULL OR a.site_id<>p_site OR a.environment<>p_environment OR a.state<>'ASSIGNED'
-  OR(p_side='COURIER' AND a.courier_id<>p_actor) THEN RAISE EXCEPTION 'RESOURCE_NOT_FOUND' USING ERRCODE='23514';END IF;
+  OR(p_side IN('COURIER','DELIVERY') AND a.courier_id<>p_actor) THEN RAISE EXCEPTION 'RESOURCE_NOT_FOUND' USING ERRCODE='23514';END IF;
  SELECT coalesce(jsonb_agg(jsonb_build_object('binding',jsonb_build_object('parcelId',i.parcel_id,'shipmentId',i.shipment_id),'custodyVersion',i.custody_version) ORDER BY i.parcel_id),'[]'::JSONB)
  INTO items FROM dispatch.delivery_assignment_item i WHERE i.assignment_id=a.id AND i.assignment_version=a.version;
  IF jsonb_array_length(items)=0 THEN RAISE EXCEPTION 'RELEASE_UNAVAILABLE' USING ERRCODE='23514';END IF;

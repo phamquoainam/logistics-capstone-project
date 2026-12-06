@@ -53,6 +53,15 @@ final class DeliveryAssignmentNativePostgresCases {
         public UUID requestId(){issuer.requireCurrent(c);return c.requestId();}
         public void requireCurrent(Object resource){issuer.requireCurrent(c,resource);}
     };}
+    private static ReleasedDeliveryAssignments.CourierAccess releasedCourier(JdbcCourierAdmission issuer,CourierAdmission.Context c){
+        return new ReleasedDeliveryAssignments.CourierAccess(){
+            public UUID accountId(){issuer.requireCurrent(c);return c.actor().accountId();}
+            public UUID sessionId(){issuer.requireCurrent(c);return c.sessionId();}
+            public long securityVersion(){issuer.requireCurrent(c);return c.actor().securityVersion();}
+            public UUID requestId(){issuer.requireCurrent(c);return c.requestId();}
+            public void requireCurrent(Object resource){issuer.requireCurrent(c,resource);}
+        };
+    }
     private static JdbcCourierAdmission admission(DataSource source,IdentitySessionCommands.AccessGrant grant){
         return new JdbcCourierAdmission(source,token->{
             assertEquals("assignment-courier",token);
@@ -89,7 +98,7 @@ final class DeliveryAssignmentNativePostgresCases {
         // genuine native-assignment fixture, never as a shared-target migration.
         try(var connection=fixture.database().migrationConnection();var statement=connection.createStatement()) {
             connection.setAutoCommit(false);statement.execute("SET LOCAL ROLE "+fixture.database().owner());
-            for(String path:List.of("../../contracts/identity-access/station-release-native-permissions.sql","../../contracts/station-delivery-release/native-read.sql"))
+            for(String path:List.of("../../contracts/identity-access/station-release-native-permissions.sql","../../contracts/identity-access/delivery-confirm-native-permission.sql","../../contracts/station-delivery-release/native-read.sql"))
                 statement.execute(java.nio.file.Files.readString(java.nio.file.Path.of(path)).replace("${runtimeRole}",fixture.database().runtime()));
             for(String path:List.of("../../contracts/station-delivery-release/private-storage.sql","../../contracts/station-delivery-release/custody-extension.sql","../../contracts/station-delivery-release/native-command.sql","../../contracts/station-delivery-release/native-detail.sql"))
                 statement.execute(java.nio.file.Files.readString(java.nio.file.Path.of(path)).replace("${runtimeRole}",fixture.database().runtime()));
@@ -114,6 +123,7 @@ final class DeliveryAssignmentNativePostgresCases {
         var opsSessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         var courierSessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.COURIER),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         var jdbc=new JdbcTemplate(source);String before=custody(fixture);
+        var deliveryConfirmGrant=releaseVariant==2?LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),driver,site,"DELIVERY_CONFIRM",scope.until(),scope.administration(),scope.workforce(),scope.assignments()):null;
         try(var login=opsSessions.loginIdentity(new IdentitySessionCommands.Login(staffName,password,UUID.randomUUID()));
             var firstLogin=courierSessions.loginIdentity(new IdentitySessionCommands.Login(driverName,password,UUID.randomUUID()));
             var otherLogin=courierSessions.loginIdentity(new IdentitySessionCommands.Login(otherName,password,UUID.randomUUID()))){
@@ -200,7 +210,29 @@ final class DeliveryAssignmentNativePostgresCases {
                 });
                 StationReleaseWorkflowPostgresCases.Read opsRead=projection->issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->releasePort.opsDetail(releaseOps(issuer,c),site,id,projection));
                 StationReleaseWorkflowPostgresCases.Read courierRead=projection->first.execute("assignment-courier",UUID.randomUUID(),c->releasePort.courierDetail(releaseCourier(first,c),id,projection));
+                var confirmGrant=Objects.requireNonNull(deliveryConfirmGrant);
+                var releaseReference=new StationDeliveryRelease.Reference(id,created.assignment().version());
+                var selectedBinding=items.getFirst().binding();
+                ReleasedDeliveryProofPostgresCases.Read released=projection->{
+                    // IAM correctly revokes old sessions whenever finite scope changes.
+                    // Reauthenticate genuinely; never reuse a now-revoked old token.
+                    try(var freshLogin=courierSessions.loginIdentity(new IdentitySessionCommands.Login(driverName,password,UUID.randomUUID()))){
+                        var current=admission(source,freshLogin.access());
+                        return current.execute("assignment-courier",UUID.randomUUID(),c->releasePort.withCurrent(releasedCourier(current,c),releaseReference,selectedBinding,projection));
+                    }
+                };
+                assertEquals(StationDeliveryRelease.Code.STATE_CONFLICT,assertThrows(StationDeliveryRelease.Failure.class,()->released.run(ReleasedDeliveryAssignments.View::snapshot)).code(),"Assignment and one-sided confirmation never prove release");
                 StationReleaseWorkflowPostgresCases.verify(fixture,labels,enabled,terminalEnabled,opsCall,courierCall,opsRead,courierRead);
+                ReleasedDeliveryProofPostgresCases.Read foreign=projection->second.execute("assignment-courier",UUID.randomUUID(),c->releasePort.withCurrent(releasedCourier(second,c),releaseReference,selectedBinding,projection));
+                java.util.function.Consumer<UUID> revoke=grant->scope.administration().execute(scope.request(),driver,c->{
+                    var plan=scope.workforce().prepareScope(c,UUID.randomUUID(),new WorkforceCommands.ScopeMutation(driver,1,"REVOKE_SITE",null,grant,null,null,null,"Owned released proof exact action test"));
+                    return scope.assignments().revoke(StationSortingCommandPostgresCases.grantAccess(c,plan),1);
+                });
+                UUID loadGrant=jdbc.queryForObject("SELECT id FROM dispatch.operational_site_assignment WHERE account_id=? AND site_id=? AND permission='DELIVERY_LOAD_CONFIRM' AND state='ACTIVE'",UUID.class,driver,site);
+                ReleasedDeliveryProofPostgresCases.verify(fixture,source,releaseReference,selectedBinding,released,foreign,()->revoke.accept(loadGrant),()->revoke.accept(confirmGrant.id()),()->{
+                    var ends=java.time.Instant.now().plusSeconds(8).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+                    LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),driver,site,"DELIVERY_CONFIRM",ends,scope.administration(),scope.workforce(),scope.assignments());return ends;
+                });
                 return;
             }
             if(release) {

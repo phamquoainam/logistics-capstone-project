@@ -383,3 +383,79 @@ schema/grant/flag/window, terminal/POD or invented custody was produced. CUR04's
 newly approved three-Orders-table/terminal/oneCourier-permission SOURCE/TEST
 delta is coordinated separately in PR132 comment7456650645; its actual writer/
 event source remains next. No parent/milestone DONE is claimed.
+
+
+### Issued current released-Parcel proof for Delivery/POD
+
+Accepted source/test decision and two-way corrections: PR132 comments7456650645,
+7457118859,7457076688. Exact three Orders append-only tables SELECT/INSERT and
+INVOKER guards remain Nam-owned. The proposed SDEF command/new Runtime EXECUTE
+or Orders-owner bridge is NOT active and unnecessary for the chosen path.
+
+ReleasedDeliveryAssignments.withCurrent(CourierAccess,
+StationDeliveryRelease.Reference(assignmentId,assignmentVersion),
+StationParcelReads.Binding(parcelId,shipmentId),Function<View,T>) is implemented
+by the existing JdbcStationDeliveryRelease bean. Native current admission and
+SITE_READ+DELIVERY_ASSIGNMENT_READ+DELIVERY_CONFIRM at the actual assigned Station
+are mandatory. Historical DELIVERY_LOAD_CONFIRM is deliberately not a prerequisite.
+The existing release-write gate continues to require that original action.
+
+Snapshot = {reference,siteId,courierId,movementId,releasedAt,items:[{binding,
+custodyVersion}]}; the complete exact set uses actual CURRENT COURIER holder
+versions, not assignment-time observations. Snapshot copies confer no authority.
+View.snapshot()/binding()/requireReleased(exactBinding)/requireCurrent(resource)
+expire at callback exit and require the same original RC ConnectionHolder,
+physical Connection and thread. Private native/policy/assignment/source/movement/
+whole-current-holder checks remain through commit without using expired public
+access. No captured Orders terminal NONE guard is retained across completion.
+Acquire native/physical/Orders/sorted pending terminal locks BEFORE Dispatch proof;
+no earlier locks or external I/O may be acquired inside this callback.
+
+SQL reuses exactly dispatch.delivery_release_courier_read(UUID,UUID,BIGINT,TEXT,
+TEXT,JSONB), mode RELEASED, exact JSON assignmentId/assignmentVersion/parcelId/
+shipmentId. Its private completed-movement verifier validates the latest actual
+assignment, accepted source, genuine STATION_DELIVERY_RELEASE + exact movement
+items/current COURIER holders and original two-party receipt/audit. Assignment
+or one confirmation fails STATE_CONFLICT; unavailable source fails closed,
+foreign reference/resource is denied, stale version fails PRECONDITION_STALE,
+expired/revoked/wrong-purpose authority is denied before metadata disclosure.
+This adds no function/signature, Runtime EXECUTE, private table privilege, role
+or membership. All13 owning functions retain fixed search_path/PUBLIC denial and
+exactly4 Runtime entrypoints. No new HTTP route/terminal/POD mutation is added.
+
+One separately accepted finite Courier-only DELIVERY_CONFIRM IAM delta is in
+contracts/identity-access/delivery-confirm-native-permission.sql; the earlier
+release two-action fragment stays preserved. Operations/Support/Finance cannot
+receive this action; a Station receiving capability and finite current scope
+remain mandatory. It is source-only, not a granted session or target activation.
+The forward release V73 reservation remains Hoang-owned; coordinate this separate
+one-action fragment once with the owning Orders forward migration, never reapply
+an old migration or grant LOAD_CONFIRM merely to use completion proof.
+
+Orders records actual terminal success from this issued proof and its own accepted
+POD/current expected version, preserving last genuine physical COURIER custody.
+No RECIPIENT holder/movement is invented. Terminal success excludes subsequent
+active delivery/new completion; all-Parcel terminal facts, not a single Parcel,
+control whole-Shipment Delivered/notice. Release itself is not Delivered/POD.
+
+Verification and limitations: see released-delivery-proof-qualified-safe.json in
+the existing private checkpoint for exact qualified sources and separate runs.
+Initial scope-change fixture failure and subsequent cross-thread error-classification
+failure remain retained; no native guard was removed. Source/test and disposable
+component evidence are not actual shared Web/Mobile-camera/AV/POD acceptance.
+Canonical forward migration, final exact-head required CI, genuine same-target
+Personal+Business integrated acceptance, legal merge and postmerge remain.
+
+Qualified continuation:55Java/architecture/API/policy PASS; separately2ACL/IAM
+PASS and2genuine fresh Personal/Business PostgreSQL PASS/0skip/source unchanged.
+Actual complete release→issued proof keeps current holder6, same key/rollback/race
+and commercial facts; historical LOAD_CONFIRM revoked with genuine reauthentication
+still allows the proof, while revoked/actual finite expiry DELIVERY_CONFIRM denies
+before commit. Wrong holder/thread/escaped proof denied.14Webunits/affectedlint
+and10focused catalog guardsPASS. Exact264reportguard continuation is still RUNNING
+at publication; not claimed PASS or finalCI. Expected catalog1262+17H2/1938+5PG/IG559.
+
+Actual Triet1351b1 source is normally composed, its verified9metadata corrections
+from44a31da6 are consumed with four mandatory proof cases added. M3 current-leg
+correction1ae0325d's four tested source files remain byte-identical in this stack.
+No target apply/grant/window/Production action; canonical V73 remains next.

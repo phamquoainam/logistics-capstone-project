@@ -6271,3 +6271,25 @@ schema/grant/flag/window, terminal/POD or invented custody was produced. CUR04's
 newly approved three-Orders-table/terminal/oneCourier-permission SOURCE/TEST
 delta is coordinated separately in PR132 comment7456650645; its actual writer/
 event source remains next. No parent/milestone DONE is claimed.
+
+
+#### Current released-Parcel proof — 2026-12-06
+
+PR1327457076688/7457118859/7456650645 fixes the issuer ABI and selects the approved
+three Orders tables SELECT+INSERT/INVOKER path. Hoang extends the existing Courier
+reader with closed RELEASED mode, reusing13private functions/fourRuntime signatures.
+Current SITE_READ+DELIVERY_ASSIGNMENT_READ+DELIVERY_CONFIRM is independent of prior
+LOAD_CONFIRM. Native same RC holder/Connection/thread, complete current assignment,
+actual release movement/items/current COURIER holders, original two-party receipt
+and audit remain privately checked through commit; public proof expires normally.
+No terminal NONE capture, new Dispatch table privilege, Runtime EXECUTE or target.
+
+55Java/architecture/API/configPASS, separately2storage/IAM PASS and2genuine fresh
+Personal+Business release/proofPGPASS; first de56 revoked-session fixture failure
+and317 wrong-thread error-classification failure retained. Genuine reauthentication
+corrects fixture; cross-thread now fails AUTHORITY_REQUIRED before unrelated TX
+lookup, covered by one added public API unit and both PG reruns. Runtime/physical
+security checks never removed.14Webunit/lint/10focusedguardsPASS. Full report guard
+remains live at initial publication, final requiredCI/shared native/AV/POD acceptance
+are not inferred. Proof: released-delivery-proof-qualified-safe.json in checkpoint.
+No Delivered/POD fact or invented recipient custody from this physical read.

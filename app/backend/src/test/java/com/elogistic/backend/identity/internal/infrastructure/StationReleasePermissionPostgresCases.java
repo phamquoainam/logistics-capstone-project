@@ -75,6 +75,24 @@ final class StationReleasePermissionPostgresCases {
                     return grants.revoke(StationSortingCommandPostgresCases.grantAccess(c,plan),1);
                 });
                 assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.operational_site_assignment WHERE permission IN('DELIVERY_RELEASE','DELIVERY_LOAD_CONFIRM') AND state='ACTIVE'",Integer.class));
+                // Apply only the separately accepted one-action completion delta.
+                String baseline=jdbc.queryForObject(inventory,String.class);
+                try(var connection=db.migrationConnection();var q=connection.createStatement()){
+                    connection.setAutoCommit(false);q.execute("SET LOCAL ROLE "+db.owner());
+                    q.execute(Files.readString(Path.of("../../contracts/identity-access/delivery-confirm-native-permission.sql")).replace("${runtimeRole}",db.runtime()));connection.commit();
+                }
+                assertEquals(baseline,jdbc.queryForObject(inventory,String.class));
+                var wrongPurpose=assertThrows(StaffAdministration.Failure.class,()->LinehaulPlanningCommandPostgresCases.grant(source,request,ops,site,"DELIVERY_CONFIRM",until,admin,workforce,grants));
+                assertEquals(StaffAdministration.Code.INVALID_ACCOUNT_STATE,wrongPurpose.code());
+                assertThrows(WorkforceSiteAssignments.Failure.class,()->LinehaulPlanningCommandPostgresCases.grant(source,request,courier,intakeOnly,"DELIVERY_CONFIRM",until,admin,workforce,grants));
+                var delivered=LinehaulPlanningCommandPostgresCases.grant(source,request,courier,site,"DELIVERY_CONFIRM",until,admin,workforce,grants);
+                assertEquals("DELIVERY_CONFIRM",delivered.permission());
+                assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.operational_site_assignment WHERE account_id=? AND permission='DELIVERY_CONFIRM'",Integer.class,ops));
+                admin.execute(request,courier,c->{
+                    var plan=workforce.prepareScope(c,UUID.randomUUID(),new WorkforceCommands.ScopeMutation(courier,1,"REVOKE_SITE",null,delivered.id(),null,null,null,"Owned completion permission cleanup"));
+                    return grants.revoke(StationSortingCommandPostgresCases.grantAccess(c,plan),1);
+                });
+                assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.operational_site_assignment WHERE permission='DELIVERY_CONFIRM' AND state='ACTIVE'",Integer.class));
                 assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.queryForObject("SELECT count(*) FROM dispatch.custody_movement",Integer.class));
                 try(var connection=db.migrationConnection();var statement=connection.createStatement()) {
                     statement.execute("SET ROLE "+db.owner());

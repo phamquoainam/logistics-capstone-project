@@ -9,6 +9,7 @@ DECLARE workspace JSONB;admission JSONB;a dispatch.delivery_assignment;m dispatc
  admission:=dispatch.station_release_admit(p_actor,p_session,p_auth,p_environment,p_site,p_side);
  workspace:=dispatch.station_release_workspace(p_actor,p_session,p_auth,p_environment,p_site,p_side,p_assignment);
  IF workspace->'completed'='null'::JSONB THEN
+  IF p_side='DELIVERY' THEN RAISE EXCEPTION 'STATE_CONFLICT' USING ERRCODE='23514';END IF;
   RETURN dispatch.station_release_pending_snapshot(p_actor,p_session,p_auth,p_environment,p_site,p_side,p_assignment)||jsonb_build_object('workspace',workspace);
  END IF;
  SELECT * INTO a FROM dispatch.delivery_assignment WHERE id=p_assignment ORDER BY version DESC LIMIT 1;
@@ -21,7 +22,7 @@ DECLARE workspace JSONB;admission JSONB;a dispatch.delivery_assignment;m dispatc
  courier_truth:=identity.linehaul_driver_snapshot(a.courier_id,p_environment);
  SELECT jsonb_agg(jsonb_build_array(g.id,g.permission,g.version,g.effective_from,g.effective_to) ORDER BY g.permission,g.id)
  INTO courier_grants FROM dispatch.operational_site_assignment g WHERE g.account_id=a.courier_id AND g.site_id=p_site AND g.state='ACTIVE'
-  AND g.permission IN('SITE_READ','DELIVERY_ASSIGNMENT_READ','DELIVERY_LOAD_CONFIRM') AND g.effective_from<=clock_timestamp() AND g.effective_to>clock_timestamp();
+  AND g.permission IN('SITE_READ','DELIVERY_ASSIGNMENT_READ',CASE p_side WHEN 'DELIVERY' THEN 'DELIVERY_CONFIRM' ELSE 'DELIVERY_LOAD_CONFIRM' END) AND g.effective_from<=clock_timestamp() AND g.effective_to>clock_timestamp();
  IF courier_truth IS NULL OR jsonb_array_length(courier_grants) IS DISTINCT FROM 3 THEN RAISE EXCEPTION 'AUTHORITY_REQUIRED' USING ERRCODE='42501';END IF;
  SELECT count(*) INTO expected FROM dispatch.delivery_assignment_item i WHERE i.assignment_id=a.id AND i.assignment_version=a.version;
  SELECT count(*) INTO matched FROM dispatch.delivery_assignment_item i JOIN dispatch.custody_movement_item moved
@@ -44,7 +45,7 @@ DECLARE workspace JSONB;admission JSONB;a dispatch.delivery_assignment;m dispatc
   OR courier_truth IS DISTINCT FROM identity.linehaul_driver_snapshot(a.courier_id,p_environment)
   OR courier_grants IS DISTINCT FROM(SELECT jsonb_agg(jsonb_build_array(g.id,g.permission,g.version,g.effective_from,g.effective_to) ORDER BY g.permission,g.id)
    FROM dispatch.operational_site_assignment g WHERE g.account_id=a.courier_id AND g.site_id=p_site AND g.state='ACTIVE'
-    AND g.permission IN('SITE_READ','DELIVERY_ASSIGNMENT_READ','DELIVERY_LOAD_CONFIRM') AND g.effective_from<=clock_timestamp() AND g.effective_to>clock_timestamp()) THEN
+    AND g.permission IN('SITE_READ','DELIVERY_ASSIGNMENT_READ',CASE p_side WHEN 'DELIVERY' THEN 'DELIVERY_CONFIRM' ELSE 'DELIVERY_LOAD_CONFIRM' END) AND g.effective_from<=clock_timestamp() AND g.effective_to>clock_timestamp()) THEN
   RAISE EXCEPTION 'AUTHORITY_REQUIRED' USING ERRCODE='42501';END IF;
  fingerprint:=encode(sha256(convert_to(jsonb_build_object('native',admission,'courierGrants',courier_grants,'courierTruth',courier_truth,
   'source',jsonb_build_object('reference',source.reference,'revision',source.revision),'movementId',m.id,'confirmedAt',m.occurred_at)::TEXT,'UTF8')),'hex');

@@ -12,12 +12,12 @@ CREATE FUNCTION dispatch.station_release_admit(p_actor UUID,p_session UUID,p_aut
 RETURNS JSONB LANGUAGE plpgsql SET search_path=pg_catalog AS $$
 DECLARE stamp TIMESTAMPTZ;site dispatch.carrier_site;sv dispatch.carrier_site_version;grants JSONB;action_permission TEXT;
 BEGIN
- IF p_environment IS NULL OR p_environment NOT IN('LOCAL','TEST') OR p_side IS NULL OR p_side NOT IN('OPS','COURIER')
+ IF p_environment IS NULL OR p_environment NOT IN('LOCAL','TEST') OR p_side IS NULL OR p_side NOT IN('OPS','COURIER','DELIVERY')
   OR p_site IS NULL OR p_site='00000000-0000-0000-0000-000000000000'::UUID THEN
   RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
  PERFORM pg_advisory_xact_lock(5279420865908921433);
  IF (p_side='OPS' AND NOT coalesce(identity.station_operations_session_bound(p_actor,p_session,p_auth,p_environment),FALSE))
-  OR(p_side='COURIER' AND NOT coalesce(identity.linehaul_courier_session_bound(p_actor,p_session,p_auth,p_environment),FALSE)) THEN
+  OR(p_side IN('COURIER','DELIVERY') AND NOT coalesce(identity.linehaul_courier_session_bound(p_actor,p_session,p_auth,p_environment),FALSE)) THEN
   RAISE EXCEPTION 'SESSION_INVALID' USING ERRCODE='42501';END IF;
  PERFORM pg_advisory_xact_lock_shared(730021,1);stamp:=clock_timestamp();
  SELECT * INTO site FROM dispatch.carrier_site s WHERE s.id=p_site;
@@ -25,7 +25,7 @@ BEGIN
  IF site.id IS NULL OR site.type<>'STATION' OR sv.id IS NULL OR sv.environment<>p_environment OR sv.state<>'ACTIVE'
   OR sv.effective_to<=stamp OR NOT('SITE_READ'=ANY(sv.capabilities) AND 'LINEHAUL_RECEIVING'=ANY(sv.capabilities)) THEN
   RAISE EXCEPTION 'AUTHORITY_REQUIRED' USING ERRCODE='42501';END IF;
- action_permission:=CASE p_side WHEN 'OPS' THEN 'DELIVERY_RELEASE' ELSE 'DELIVERY_LOAD_CONFIRM' END;
+ action_permission:=CASE p_side WHEN 'OPS' THEN 'DELIVERY_RELEASE' WHEN 'DELIVERY' THEN 'DELIVERY_CONFIRM' ELSE 'DELIVERY_LOAD_CONFIRM' END;
  SELECT jsonb_agg(jsonb_build_array(a.id,a.permission,a.version,a.effective_from,a.effective_to) ORDER BY a.permission,a.id)
  INTO grants FROM dispatch.operational_site_assignment a WHERE a.account_id=p_actor AND a.site_id=p_site AND a.state='ACTIVE'
   AND a.permission IN('SITE_READ','DELIVERY_ASSIGNMENT_READ',action_permission) AND a.effective_from<=stamp AND a.effective_to>stamp;
@@ -139,16 +139,26 @@ GRANT EXECUTE ON FUNCTION dispatch.delivery_release_ops_read(UUID,UUID,BIGINT,TE
 -- committed original-key receipt after native authentication, never user input.
 CREATE FUNCTION dispatch.delivery_release_courier_read(p_actor UUID,p_session UUID,p_auth BIGINT,p_environment TEXT,p_mode TEXT,p_input JSONB)
 RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE key UUID;assignment UUID;site UUID;receipt dispatch.station_command_receipt;
+DECLARE key UUID;assignment UUID;site UUID;receipt dispatch.station_command_receipt;released JSONB;expected BIGINT;parcel UUID;shipment UUID;
 BEGIN
  PERFORM pg_advisory_xact_lock(5279420865908921433);
  IF p_environment IS NULL OR p_environment NOT IN('LOCAL','TEST')
   OR NOT coalesce(identity.linehaul_courier_session_bound(p_actor,p_session,p_auth,p_environment),FALSE) THEN
   RAISE EXCEPTION 'SESSION_INVALID' USING ERRCODE='42501';END IF;
- IF p_mode IS NULL OR p_mode NOT IN('DETAIL','COMMAND','REPLAY') OR jsonb_typeof(p_input) IS DISTINCT FROM 'object' OR pg_column_size(p_input)>65536 THEN
+ IF p_mode IS NULL OR p_mode NOT IN('DETAIL','COMMAND','REPLAY','RELEASED') OR jsonb_typeof(p_input) IS DISTINCT FROM 'object' OR pg_column_size(p_input)>65536 THEN
   RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
  BEGIN
-  IF p_mode='DETAIL' THEN
+  IF p_mode='RELEASED' THEN
+   IF(SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(p_input)k) IS DISTINCT FROM ARRAY['assignmentId','assignmentVersion','parcelId','shipmentId']::TEXT[]
+    OR jsonb_typeof(p_input->'assignmentId') IS DISTINCT FROM 'string' OR jsonb_typeof(p_input->'assignmentVersion') IS DISTINCT FROM 'number'
+    OR jsonb_typeof(p_input->'parcelId') IS DISTINCT FROM 'string' OR jsonb_typeof(p_input->'shipmentId') IS DISTINCT FROM 'string'
+    OR p_input->>'assignmentVersion' !~ '^[1-9][0-9]{0,15}$' THEN RAISE EXCEPTION 'INVALID_INPUT';END IF;
+   assignment:=(p_input->>'assignmentId')::UUID;expected:=(p_input->>'assignmentVersion')::BIGINT;
+   parcel:=(p_input->>'parcelId')::UUID;shipment:=(p_input->>'shipmentId')::UUID;
+   IF expected NOT BETWEEN 1 AND 9007199254740991 OR assignment::TEXT IS DISTINCT FROM p_input->>'assignmentId'
+    OR parcel::TEXT IS DISTINCT FROM p_input->>'parcelId' OR shipment::TEXT IS DISTINCT FROM p_input->>'shipmentId'
+    OR '00000000-0000-0000-0000-000000000000'::UUID IN(assignment,parcel,shipment) THEN RAISE EXCEPTION 'INVALID_INPUT';END IF;
+  ELSIF p_mode='DETAIL' THEN
    IF(SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(p_input)k) IS DISTINCT FROM ARRAY['assignmentId']::TEXT[]
     OR jsonb_typeof(p_input->'assignmentId') IS DISTINCT FROM 'string' THEN RAISE EXCEPTION 'INVALID_INPUT';END IF;
    assignment:=(p_input->>'assignmentId')::UUID;
@@ -163,6 +173,23 @@ BEGIN
     OR p_input->>'operation' NOT IN('SCAN','CONFIRM')) THEN RAISE EXCEPTION 'INVALID_INPUT';END IF;
   END IF;
  EXCEPTION WHEN OTHERS THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END;
+ IF p_mode='RELEASED' THEN
+  -- Authenticate before resolving private assignment existence. Site comes from
+  -- latest native-owned assignment, never from the request or old receipt.
+  SELECT a.site_id INTO site FROM dispatch.delivery_assignment a WHERE a.id=assignment AND a.environment=p_environment
+   AND a.courier_id=p_actor AND a.state='ASSIGNED' AND a.version=(SELECT max(v.version) FROM dispatch.delivery_assignment v WHERE v.id=a.id);
+  IF site IS NULL THEN RAISE EXCEPTION 'RESOURCE_NOT_FOUND' USING ERRCODE='23514';END IF;
+  released:=dispatch.station_release_read_snapshot(p_actor,p_session,p_auth,p_environment,site,'DELIVERY',assignment);
+  IF (released->'load'->'reference'->>'assignmentVersion')::BIGINT<>expected THEN RAISE EXCEPTION 'PRECONDITION_STALE' USING ERRCODE='23514';END IF;
+  IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(released->'load'->'items')i
+   WHERE (i->'binding'->>'parcelId')::UUID=parcel AND(i->'binding'->>'shipmentId')::UUID=shipment) THEN
+   RAISE EXCEPTION 'RESOURCE_NOT_FOUND' USING ERRCODE='23514';END IF;
+  RETURN jsonb_build_object('snapshot',jsonb_build_object('reference',released->'load'->'reference',
+   'siteId',site,'courierId',p_actor,'movementId',released->'workspace'->'completed'->'movementId',
+   'releasedAt',released->'workspace'->'completed'->'confirmedAt','items',
+   (SELECT jsonb_agg(jsonb_set(i,'{custodyVersion}',to_jsonb((i->>'custodyVersion')::BIGINT+1)) ORDER BY i->'binding'->>'parcelId')
+    FROM jsonb_array_elements(released->'load'->'items')i)), 'authorityFingerprint',released->'authorityFingerprint');
+ END IF;
  IF p_mode='DETAIL' THEN
   SELECT a.site_id INTO site FROM dispatch.delivery_assignment a WHERE a.id=assignment AND a.environment=p_environment
    AND a.courier_id=p_actor AND a.state='ASSIGNED' AND a.version=(SELECT max(current_row.version) FROM dispatch.delivery_assignment current_row WHERE current_row.id=a.id);
