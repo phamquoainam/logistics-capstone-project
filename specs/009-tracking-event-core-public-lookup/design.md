@@ -769,3 +769,22 @@ Notice source/current recipient, operational retention, full Native integration,
 current-head required CI, legal merge and postmerge/shared M4 remain. Named
 windows remain CLOSED; no19443 migration/grant/flag/restart/volume/data action.
 CUS-05.e/f remain IN_PROGRESS; Task Directory synchronization awaits normal merge.
+
+
+Subsequent producer feedback: Triet132/540ada0c explicitly ACK_INTEGRATED the
+three owning upload corrections and actuale935. Nam independently verifies e935
+is its merge-base ancestor and the backend/migration tree has no delta; strict
+Native receipt/detail parsers match the owning ABI. Producer reports74Mobile/
+74Java scoped PASS; Nam did not rerun those suites or claim Native runtime.
+Original intent recovery, mounted UI and four registered server routes remain
+Triet-owned work. No further Nam decision is pending for the three seams.
+
+The same review exposed an inherited CI fixture total assertion still expecting
+1317H2/1996PG passes. e935 adds6 mandatory cases; this Public continuation adds8.
+Exact local RED reproduces only the stale totals. Correct expected passes are
+1331H2/2010PG, plus unchanged17/5 allowed skips =1348/2015 total identities.
+Only those two literals and their explanatory comment are corrected. Final
+14affected report tests PASS44.443s; catalog, cases, skip rules, assertions,
+workflow and runtime bytes do not change. Genuine PG/UI/Java proof above remains
+compatible; it is not rerun or relabeled as full required CI. A new exact-head
+CI result, legal merge and postmerge/shared acceptance remain mandatory.
