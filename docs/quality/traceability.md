@@ -5756,3 +5756,18 @@ stays UNAVAILABLE. No bean/endpoint/storage/writer/ACL/runtime window activation
 Real released source, genuine photo/storage/AV, commit-safe writer/races, PostgreSQL
 fresh/upgrade/ACL, Native/same-target/current-head CI/merge/postmerge remain; no
 SOURCE_READY/PRODUCER_READY, full CUS05 or M4 acceptance from these fixtures.
+
+
+#### CUS-05.e current private consumer and all-Parcel summary
+
+The next increment normally follows136/eae8ddc: actual CustomerDeliveryTracking
+joins current Personal/Business owning reads and indexed DELIVERY_COMPLETED_1.
+Eight new contract fixtures PASS; final affected batch50PASS =8consumer+12reader+
+6unchanged Linehaul+24architecture.20Station reader cases are unchanged and their
+previous scoped PASS is retained. No fixture is counted as genuine Delivery.
+Exact all-Parcel set, foreign/currentness denial, bounded101Parcel paging and
+last actual committed Parcel event anchoring are verified; no aggregate event,
+Public/Notice activation or source-position/Operational/POD leakage. Required
+H2/PostgreSQL catalogs now1232/1887 discovered (+20vs119/1ae), architecture24;
+zero old case/allowed skip removed. [Canonical composition](../../specs/009-tracking-event-core-public-lookup/design.md#retained-delivery-composition--06122026)
+records remaining genuine producer/PG/Native/runtime/CI/integration limitations.

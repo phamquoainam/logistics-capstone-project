@@ -1628,6 +1628,17 @@ REQUIRED[BASE + 'orders.internal.infrastructure.CompletedDeliveryOccurrencesTest
     'legacyNoneAndEmptyAttestationDoNotRequireCompletionStorage',
 ]
 
+REQUIRED[BASE + 'workflow.internal.CustomerDeliveryTrackingTests'] = [
+    'partialIsNotWholeShipmentAndFinalAnchorUsesCommitOrderIncludingClockSkew',
+    'personalBusinessWireContainsOnlyAuthorizedMilestonesAndReloadIsStable',
+    'wrongOwnerAndForeignMerchantDenyBeforeAnySourceOrCursorLookup',
+    'missingDisabledOrRevokedSourceCannotReturnSuccessfulEmptyProjection',
+    'foreignOrDuplicateParcelAndEventFactsFailClosed',
+    'cursorUsesOwnRetainedEventAndNeverExposesGlobalPosition',
+    'originalReadCommittedTransactionAndUnchangedOwningScopeAreMandatory',
+    'allParcelSummaryUsesBoundedIndexedPagesAndNoReadMutation',
+]
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', required=True)
