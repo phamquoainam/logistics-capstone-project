@@ -111,6 +111,14 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
       if (method === 'POST' && (match[4] ? !Number.isSafeInteger(version) || Number(version) < 1 : version !== undefined)) throw new CustomerApiError('VALIDATION_FAILED');
       return authorized(path, parse, method, body, key, version, false, true);
     }),
+    deliveryReleaseRequest: <T>(path: string, parse: (value: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number) => ports.lock(() => {
+      const match = /^ops\/sites\/([a-f0-9-]{36})\/delivery-assignments\/([a-f0-9-]{36})\/release(?:\/(scans|confirm))?$/.exec(path);
+      if (purpose !== 'OPERATIONS' || !match || !id(match[1]) || !id(match[2]) || !['GET', 'POST'].includes(method)
+        || method === 'GET' && (match[3] !== undefined || body !== undefined || key !== undefined || version !== undefined)
+        || method === 'POST' && match[3] === undefined) throw new CustomerApiError('AUTHORITY_REQUIRED');
+      if (method === 'POST' && (!Number.isSafeInteger(version) || Number(version) < 1)) throw new CustomerApiError('VALIDATION_FAILED');
+      return authorized(path, parse, method, body, key, version, false, true);
+    }),
     operationsLabel: (site: string, shipment: string) => ports.lock(async () => {
       if (purpose !== 'OPERATIONS') throw new CustomerApiError('AUTHORITY_REQUIRED');requireId(site);requireId(shipment);
       if (!access || access.expires <= ports.now() + 30000) await refresh();if (!access) throw new CustomerApiError('SESSION_INVALID');

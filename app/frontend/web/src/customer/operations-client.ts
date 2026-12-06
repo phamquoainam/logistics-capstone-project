@@ -1,3 +1,6 @@
+import { parseReleaseWorkspace, parseReleaseResult, validReleaseCommand } from './station-delivery-release';
+import type { ReleaseCommand } from './station-delivery-release';
+import type { AssignmentLoad } from './delivery-assignments';
 import { parseEligibilityPage, parseEligibilityDetail } from './destination-delivery-eligibility';
 import { assignmentUuid, parseAssignmentPage, parseAssignmentLoad, parseAssignmentCandidates, parseAssignmentResult, validAssignmentCommand } from './delivery-assignments';
 import type { AssignmentCommand } from './delivery-assignments';
@@ -56,6 +59,16 @@ const station: StationOperationsClient = {
 };
 session.subscribe(() => { if (session.getSnapshot().status !== 'authenticated') sites.clear(); });
 export const operationsClient = {
+  readDeliveryRelease: (code: string, assignment: AssignmentLoad) => {
+    const site = sites.get(code);if (!site || site !== assignment.assignment.siteId || !assignmentUuid(assignment.assignment.id)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.deliveryReleaseRequest(path(code, '/delivery-assignments/' + assignment.assignment.id + '/release'), value => parseReleaseWorkspace(value, assignment));
+  },
+  writeDeliveryRelease: (code: string, assignment: AssignmentLoad, command: ReleaseCommand, key: string) => {
+    const site = sites.get(code);if (!site || site !== assignment.assignment.siteId || !assignmentUuid(key) || !validReleaseCommand(command, assignment)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const suffix = '/delivery-assignments/' + command.reference.assignmentId + '/release/' + (command.operation === 'SCAN' ? 'scans' : 'confirm');
+    const body = command.operation === 'SCAN' ? command.scan : { loadChecked: command.loadChecked };
+    return session.deliveryReleaseRequest(path(code, suffix), value => parseReleaseResult(value, assignment, key, command), 'POST', body, key, command.reference.assignmentVersion);
+  },
   listAssignmentSites: async () => (await siteDirectory()).filter(s => s.type === 'STATION' && s.capabilities.includes('LINEHAUL_RECEIVING')).map(s => ({ code: s.code })),
   listDeliveryAssignments: (code: string, after?: string, limit = 25) => {
     const site = sites.get(code); if (!site || after !== undefined && !assignmentUuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
