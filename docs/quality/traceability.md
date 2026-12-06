@@ -5330,3 +5330,26 @@ only the affected current Task is reopened TESTING on the feature branch.
 CUS-05.f Notification storage fixture correction — 06/12/2026. The existing rollback-clone INSERT read `clock_timestamp()` twice for `next_attempt_at` and `created_at`, although frozen V63 requires next >= created. A read-only PG18 expression probe observed 1886/100000 violating pairs. Use the same transaction-stable `CURRENT_TIMESTAMP` for both fields; an explicit earlier-next negative still requires SQLSTATE23514. The original rollback/concurrency/ACL/immutable/state/replay assertions and timeouts are preserved. Production, migrations, IAM/DBACL, workflows, sanitization and frozen JUnit names are unchanged.
 
 Failed PR119 e2 artifact15950799283 is digest-qualified:1827PASS/1ERROR/5allowed, all1833 identities, wrapper `shipmentNoticeFreshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency`; original exception is sanitized/UNCLASSIFIED. One unmodified local PG18 run PASS, one corrected run PASS; both selected five-stage lifecycle, credential-log and resource-absence audits PASS. This proves a fixture defect, not the exact original CI causal linkage or full runtime/M3/M4 acceptance. Current branch required CI/legal merge pending. Evidence and superseding named19443/public/postmerge qualification are in the [existing Nam handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7437755022).
+
+### DEV-01 — PostgreSQL CI resource budget, 06/12/2026
+
+Hoang; REMEDIATION_REQUIRED for the finite CI job budget only. Actual develop
+`a30cc2e9e7e4d5d96cb8a577b4c5a9c888c35be9`, run47576200581/job145850772096
+was cancelled with GitHub annotation `JOB_EXECUTION_TIME_LIMIT` at the configured
+90-minute cap. Digest-qualified artifact15958999148
+(`fe2ada2a74a4102ceb64e00f4e2bbb4456597e4ce6f50738be6a5da258b4ba32`)
+contains1436PASS/0failure/0error/0skip and357missing of1793frozen cases; not PASS.
+Performance metadata reports86.893minutes for completed suites. Remaining suites
+from qualified identical-source0ef project88.256minutes suite-only, excluding
+setup/report/upload/cleanup. These timings justify finite110minutes capacity,
+about22% above the former cap, without a blind retry of the cancelled revision.
+
+Only the existing PostgreSQL matrix job budget and its exact guard expectation
+change; test methods, assertions, business/SQL/transaction timeouts, catalogs,
+allowlisted skips, report sanitization, check names, permissions and cleanup stay
+unchanged. No product/schema/ACL/Compose/bootstrap change; UI/business runtime
+mutation is N/A for this CI-only delta. Existing compatible product/runtime
+proof is retained. Required automatic current-head CI and normal merge/postmerge
+remain pending; parentDEV01 and sharedM3/M4 are not DONE. Original cancelled run
+and earlier qualified0ef/4b evidence remain separate in the
+[existing handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/127#issuecomment-7446591958).
