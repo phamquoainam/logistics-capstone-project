@@ -6361,6 +6361,7 @@ are not inferred. Proof: released-delivery-proof-qualified-safe.json in checkpoi
 No Delivered/POD fact or invented recipient custody from this physical read.
 
 
+
 OPS-09.b canonical V73 (2026-12-06): exact accepted release components promoted to forward Flyway migration; historical69SQL unchanged; separate genuine PG1fresh/upgrade+2Courier/Merchant+2latestCandidate/release proof PASS0skip,23sourceguards and CustomerbuildPASS. Qualified source/evidence and remaining same-target/CI/merge DoD: [release contract](../../contracts/station-delivery-release/README.md#canonical-v73-forward-migration-qualification-2026-12-06). No target/schema/grant/window activation.
 
 
@@ -6382,9 +6383,36 @@ Three-table writer/forward assembly, actual Platform inspection/retention, PG ra
 full requiredCI and named same-target Native/HTTPS/PG acceptance remain required.
 
 
+### Orders Delivery persistence SOURCE/TEST continuation
+
+CanonicalV73/5f289938 normally integrated (no named target apply). Exact new
+three-table SQL assembly and unregistered JdbcCourierDeliveryCompletions implement
+original lookup, reserve/replay, committed short object permit, opaque-inspection
+acceptance and atomic attempt+terminal append. [Boundaries and actual tests](../../specs/006-order-shipment-parcel-contract/design.md#three-table-storage-and-jdbc-source-continuation).
+One actual scopedPG storage/ACL case PASS17.219s/0skip; source1072unchanged,
+selected five-stage/credential/owned-resource absence auditPASS. Class-init RED
+is retained and not called a product failure. Final48Java admission/API/reader/
+Customer/architecturePASS, positive writer/realAV/Native tests remain unfinished.
+Inventory now1303H2/1968PG with17/5allowed skips, Identity560; all parent methods
+retained. No canonicalV74/fullsuite/runtime/producer-ready/DONE claim.
+
+
 Platform/CUR-04 support: [opaque POD inspection/defaultOFF wiring](../../contracts/station-delivery-release/README.md#opaque-pod-inspection-and-default-off-wiring-2026-12-06), corrected Nam9e1 original permit bridge,57scopedJavaPASS0skip/3guards; actual ClamAV/native/writer/due processor/shared acceptance remain. No target/authority activation.
 
 DEV-01.b/PR135 pre-report H2 support06/12: exact44 H2 job146076116889, artifact15987007048 digest7c47183d1ee2f27cd230e9506ae656c85397a96290bcf5c70433901e905ae346 confirms0cases, old failure root cause UNCLASSIFIED. Bounded private maven.log reader supplies closed pre-report build-phase/error/transport marker vocabulary only, no messages/URLs/coordinates/PII. Unknown stays unknown; observed markers are not root-cause or retry authority. Existing four CLI records/exit/tests/skip/ACL/workflow/cache/timeouts/trust remain.51classifier/privacy tests PASS including5new meaningful pre-report cases. Final consumer source/CI remains, no blind rerun.
 
 
 Platform POD crash-orphan remediation: [dedicated staging recovery](../../contracts/station-delivery-release/README.md#dedicated-pod-crash-staging-recovery-and-orphan-correction). Actual child-JVM crash RED left49KiB random orphan despite falseABSENT. Original server-UUID-derived private stage/exclusive lock/exact-prefix resume and due cleanup implemented only in dedicated POD path;64unit/port/storage/architecturePASS0skip+3guards,2actual crash recovery/purgeGREEN,4mandatory IDs additive. Initial Windows hardlinkFAIL preserved/fixed. No API/schema/IAM/provider/RuntimeEXECUTE/target delta; genuine due issuer/native/POD acceptance remains.
+
+### CUS-05.e genuine released-cohort JDBC component continuation
+
+Actual Personal upstream Browser→two-leg Receiving→Assignment→two-party Release
+then Orders reserve/lookup/opaque fixture acceptance/terminal2/retained event/
+replay/rollback PASS1PG273.524s,1591inputs unchanged and selected cleanup/privacy
+PASS. First reader-outside-original-TX helper RED retained; guard unchanged.
+Union Platform134/725 application88d consumed normally,60Java/0skip. Business
+concurrent same-key case PASS1PG273.803s, same production/DDL inputs,1591 frozen
+inputs unchanged and selected five-stage/credential/resourceabsence auditPASS. [Current scope and exclusions](../../specs/006-order-shipment-parcel-contract/design.md#genuine-released-cohort-writer-component-verification--2026-12-06).
+This is SOURCE/TEST component evidence, not actual AV/camera/POD/shared runtime
+or canonicalV74/fullCI/merge/DoD. No named target/window/grant action. All old
+source/test identities preserved; new totals1315H2/1982PG include17/5allowed.

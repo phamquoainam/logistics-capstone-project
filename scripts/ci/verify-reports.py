@@ -1753,6 +1753,18 @@ REQUIRED[BASE + 'orders.api.CourierDeliveryCompletionsContractTests'] = [
     'nativeProjectionCannotSerializeServerObjectContentOrOpaqueCapabilities',
 ]
 
+REQUIRED[IDENTITY_GRANTS] += ['courierCompletionThreeTableStoragePreservesAclAndV71InitialHistory']
+
+REQUIRED[BASE + 'orders.internal.infrastructure.CourierDeliveryCompletionAdmissionTests'] = [
+    'inactiveOrUnapprovedEnvironmentCannotReadOrWriteMetadata',
+    'originalWritableReadCommittedTransactionIsRequiredBeforeSourceUse',
+]
+
+REQUIRED[IDENTITY_GRANTS] += [
+    "courierCompletionPersistsFreshPersonalAfterGenuineRelease",
+    "courierCompletionPersistsFreshBusinessAfterGenuineRelease",
+]
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', required=True)

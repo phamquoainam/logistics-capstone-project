@@ -673,3 +673,22 @@ Orders/native authorization or genuine7day/POD acceptance. Actual ClamAV I/O is
 being requalified for the changed filesystem path before its newer evidence is
 claimed. Owning DB-issued due source/processor, writer/Native/same-target CI/
 legalmerge/postmerge remain; no shared window or target was activated.
+
+
+### Actual Nam407 Orders writer integration with dedicated crash fix
+
+Normal union consumes exact407eface JdbcCourierDeliveryCompletions and owning
+three-table storage fragment unchanged; Hoang0a5a deterministic crash staging
+and all old inventory/migrations are retained. 66consolidated Java/consumer/
+storage/inspection/architecture cases PASS0skip/source unchanged,3union guards
+PASS. All4new staging cases retained alongside Nam2admission+3PG identities;
+expected H21302+17/PG1981+5/IG562 are inventory, not fullCI results. Actual AV/
+private-I/O/unavailable-provider evidence was requalified on exact0a5a and the
+owned scanner/network cleanup verified before integration. Actual Nominal Orders
+registration/due issuer/native writer/HTTP and same-target acceptance remain
+owning work. CanonicalV74 is still Nam's reserved outside-Flyway continuation;
+no shared-target/schema/flag/grant/window action. Existing Nam fresh Personal/
+Business writer evidence uses an explicit inspection issuer fixture and keeps
+that boundary. Consumer PostgreSQL on this newer union is next, not yet PASS.
+Private nam407-hoang-union-qualified-safe.json records consumed sources and
+verification. No duplicate scanner bridge, new Runtime EXECUTE or parentDONE.
