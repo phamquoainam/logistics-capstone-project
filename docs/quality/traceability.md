@@ -5583,3 +5583,22 @@ proof is retained. Required automatic current-head CI and normal merge/postmerge
 remain pending; parentDEV01 and sharedM3/M4 are not DONE. Original cancelled run
 and earlier qualified0ef/4b evidence remain separate in the
 [existing handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/127#issuecomment-7446591958).
+
+
+DEV01 CI-budget scoped closure — 06/12/2026: [PR128](https://github.com/phamquoainam/logistics-capstone-project/pull/128)
+source76948bf qualified all6 exact-head checks, normal-merged to actual develop
+d7ee71688f52d28fc8a03b4ee61e2a0a54a15c93 (whole tree equal qualified source).
+Independent postmerge all6 artifacts/checks qualified: PG1788+5/all1793 with8Foundation
+and both fresh Personal/Business component cases; H21123+17/all1140; Architecture24;
+guard245; Mobile36/5suitefiles+Hermes; Portable67frozen sourceCRCs/cold+same-volume
+restart/23browser/PGreadback/privacy/no privileged provisioning. Original a30 job
+limit cancellation and explicit bootstrap429 failures remain separate retained
+records. Only proven failed jobs recovered once after each owning run terminal;
+successful mirrored checks retain original execution times, not claimed reruns.
+No full dispatch, cancellation, assertion/timeout/catalog/skip/security relaxation.
+Product/core/wire/schema/ACL/runtime authority unchanged; no named target activation,
+actor/grant/window or genuine M3/M4 claim. The resource-budget finding is closed;
+parentDEV01 and shared milestones still require owning producers and genuine
+same-target acceptance. Proof `dev01-budget-final-merged-postmerge-qualified-safe.json`
+in the existing Hoang checkpoint; combined OPS09 metadata remains LOCAL_ONLY until
+normal publication/integration. Prior accepted evidence/remaining criteria retained.
