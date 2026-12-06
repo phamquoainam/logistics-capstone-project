@@ -692,3 +692,36 @@ Business writer evidence uses an explicit inspection issuer fixture and keeps
 that boundary. Consumer PostgreSQL on this newer union is next, not yet PASS.
 Private nam407-hoang-union-qualified-safe.json records consumed sources and
 verification. No duplicate scanner bridge, new Runtime EXECUTE or parentDONE.
+
+
+### Actual Orders JDBC plus real private POD inspection consumer verification
+
+Normal source union consumes Nam136/dd6debbe (single independently default-off
+writer/retained-reader configuration and exact Portable V73 count69→70 correction)
+via99d9fd50. Own crash correction0a5a remains byte-identical. New focused consumer
+batch on99d:17PASS0skip/source unchanged =4configuration+2admission+11ArchitectureTests;
+3source guards preserve all parent case identities/skips and canonical migrations.
+Inventory1306H2+17allowed/1985PG+5allowed is not a full-suite execution claim.
+
+Exact37e147f7 isolated PostgreSQL consumer batch3PASS0skip/source unchanged covers
+three-table storage/ACL/history and fresh Personal+Business genuine upstream
+Booking→two legs/Receiving→Assignment→two-sided Release→Orders completion. Its
+inspection issuer is explicitly synthetic. A separate batch on37 plus the test
+incrementd788db62 gives2PASS0skip with the original Orders-issued upload permit,
+actual PNG bytes, actual approved ClamAV INSTREAM and real private create-only
+storage through the existing Workflow bridge, then actual JDBC completion/events.
+Only the optional test I/O provider changes; default cases/assertions and IDs stay.
+Both selected runs have five-stage resource lifecycle, secret-diagnostic audit,
+exact owned PG/Ryuk/volume absence and frozen source/index qualification. Actual
+ClamAV fixture7230da05 container/network are absent after this run, no shared
+volume deletion; all five existing shared services remain healthy. New standalone
+real-provider output extends the prior0a5a component evidence without replacing it.
+
+Photo pixels and delivered attestation remain synthetic test inputs. This does
+not establish Native camera/HTTP, genuine human POD, due policy/7-day retention,
+shared5743/19443 runtime, integrated UAT or full DoD. Owning writer/storage/bridge
+inputs from37 are unchanged by the later wiring-only source union; test payload
+matches its recorded fingerprint and committedd788 source. Nam retains due issuer/
+processor/canonicalV74; Triet retains actual Native/controller/camera integration.
+No target/flag/IAM/window action. Private dd6-real-jdbc-union-qualified-safe.json
+records exact scopes. Final required CI/legal merge/postmerge remain outstanding.

@@ -6431,3 +6431,6 @@ CUS-05.e consumer ACK for Platform0a5a crash-stage fix:44focusedJava/8suites
 PASS0skip+2unionguards, source scopes retained, four case IDs additive. Generic
 stores and owning Orders writer/SQL unchanged. [Evidence/limits](../../specs/006-order-shipment-parcel-contract/design.md#platform-crash-stage-correction-consumption--2026-12-06).
 Not an independent actual AV/crash/device/shared-target certification or DoD.
+
+
+Platform/CUR-04 consumer integration06/12: [actual Orders JDBC plus real private POD inspection](../../contracts/station-delivery-release/README.md#actual-orders-jdbc-plus-real-private-pod-inspection-consumer-verification). Namdd6 consumed normally;17focusedJava+3guardsPASS; separate selected3PG and actualAV/private-bytes2PG PASS, source/lifecycle/privacy/cleanup qualified. Synthetic photo/attestation, no Native/shared-UAT/finalDoD. Both windows closed; owning due/V74 and Native integration remain.
