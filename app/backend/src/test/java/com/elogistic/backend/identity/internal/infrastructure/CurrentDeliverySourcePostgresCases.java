@@ -38,6 +38,9 @@ final class CurrentDeliverySourcePostgresCases {
             before.forEach((key,value)->assertEquals(value,after.get(key),key));
             for(String table:List.of("dispatch.delivery_assignment_source","orders.terminal_delivery_source")) {
                 try(var row=statement.executeQuery("SELECT count(*) FROM "+table)) { assertTrue(row.next());assertEquals(2,row.getInt(1)); }
+                try(var row=statement.executeQuery("SELECT has_table_privilege(current_user,'"+table+"','SELECT'),has_table_privilege(current_user,'"+table+"','INSERT')")) {
+                    assertTrue(row.next());assertTrue(row.getBoolean(1));assertFalse(row.getBoolean(2));
+                }
                 assertEquals("42501",assertThrows(SQLException.class,()->statement.execute("TRUNCATE "+table)).getSQLState());
             }
         }
@@ -58,6 +61,9 @@ final class CurrentDeliverySourcePostgresCases {
         var jdbc = new JdbcTemplate(source);
         var terminal = context.getBean(TerminalDeliveryFacts.class);
         assertNotNull(context.getBean(CurrentDeliveryFacts.class));
+        for (String table : List.of("dispatch.delivery_assignment_source", "orders.terminal_delivery_source")) {
+            assertFalse(jdbc.queryForObject("SELECT has_table_privilege(current_user,?,'INSERT')", Boolean.class, table));
+        }
         var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         var bindings = jdbc.query("SELECT id,shipment_id FROM orders.pilot_parcel WHERE shipment_id IN (?,?) ORDER BY id",

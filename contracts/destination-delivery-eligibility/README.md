@@ -871,3 +871,32 @@ component integration, not V71 Mobile/same-target/fullM3M4 E2E or new-headCI.
 [existing119handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7440970767).
 New owning Nam786/F01 and TrietF02/b777 output is received and must be consumed
 at its own exact source; the results above do not replace its required checks.
+
+Nam review F02 narrows effective V71 runtime privileges to SELECT on the two
+migration-owned source catalogs and SELECT/INSERT on the two revision tables.
+Catalog INSERT is denied by ACL as well as the immutable trigger. Fresh and
+upgrade tests explicitly verify that denial. V71 remains an unmerged candidate
+and has not been applied on a shared target. Historical migrations remain intact.
+
+### Current Nam/Triet source consumption — 06/12
+
+Normal composition now consumes PR123 `b77795c21f27c20ba429e7a127e4867b7978b934`,
+which already normally includes Nam `786cfc1b2eda041d42bd31025e2264a2a0d84921`.
+No duplicate Nam merge or rewritten owning source: F01 policy/environment guards,
+immutable original BookingView/validated DTOs, F02 bounded item checks and V71
+catalog SELECT-only/revision SELECT+INSERT remain exact supplied bytes.
+Clean Maven compilation and85selectedJava cases PASS/0skip/source unchanged,
+including24architecture, owning fresh/upgrade2PG and Nam10boundary cases.
+Five affected catalog guards PASS with the full union: H21195+17allowed/1212,
+PG1862+5allowed/1867, all550IdentityGrant identities. Full new-head requiredCI
+is pending; those expected totals are not a fullCI PASS. The two native physical
+component cases passed against de334 after the explicit testHost fix above;
+the new-head requiredPG must execute them again. Their results are never relabeled
+as b777 CI or genuine shared-target Native acceptance.
+
+Qualified local record: `producer123-b777-consumer-qualified-safe.json` in the
+existing checkpoint. 5743 remains CLOSED0/twoCouriersDISABLED/originalflags and
+PG/volumes preserved; V71 and the current-source flags are not activated there.
+Actual assignments/completeCourierload/release/DeliveryPOD and legal merge,
+postmerge and fresh same-target acceptance remain separate. This unblocks source
+composition; it does not declare the parent tasks or M3/M4 DONE.

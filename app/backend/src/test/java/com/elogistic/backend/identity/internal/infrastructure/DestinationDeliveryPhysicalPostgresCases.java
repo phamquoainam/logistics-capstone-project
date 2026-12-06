@@ -207,7 +207,7 @@ final class DestinationDeliveryPhysicalPostgresCases {
             ops.execute("scoped-issued-ops",UUID.randomUUID(),c->emptyRestrictionAvailability(source,reader,ops,c,hub,true,
                 new DeliveryRestrictionReads.Policy(policy.reference(),"2"),
                 new DeliveryRestrictionReads.SourceUnavailable(DeliveryRestrictionReads.UnavailableReason.POLICY_INCOMPATIBLE)));
-            
+
             if(completeSource){
                 var empty=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->currentEligibility(source,reader,ops,c,hub,true));
                 assertEquals(0,empty.totalHeld());assertTrue(empty.items().isEmpty());

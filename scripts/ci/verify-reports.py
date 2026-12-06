@@ -1052,6 +1052,22 @@ ORDERS_RESTRICTION_PG_REQUIRED = [
     'currentDeliveryReadSourcesInitializeFreshBookingsAndRejectHistoricalBackfill',
     'ordersDeliveryRestrictionV69FreshUpgradePreservesAclAndHistoricalSources',
 ]
+REQUIRED[BASE + 'orders.api.TerminalDeliveryFactsContractTests'] = [
+    'emptyRequestStillRequiresExplicitCurrentSourceAttestation',
+    'exactBindingOrderAndImmutableInputArePreserved',
+    'duplicateParcelCannotMasqueradeAsTwoDifferentShipmentBindings',
+    'boundedBatchCannotBeSilentlyTruncated',
+    'presentAndUnavailableNeverSubstituteForVerifiedAbsence',
+]
+REQUIRED[BASE + 'orders.internal.TerminalDeliveryActivationPolicyTests'] = [
+    'disabledFeaturePreservesExistingBookingWithoutSourceMutation',
+    'requestedSourceWithMissingPolicyCannotSilentlySkipMandatoryInitialization',
+    'requestedSourceRejectsWrongVersionAndOutsideApprovedScope',
+]
+REQUIRED[BASE + 'orders.internal.infrastructure.TerminalDeliveryBookingProofTests'] = [
+    'originalBookingViewKeepsImmutableExactSetAndExpires',
+    'privateCommitCheckSurvivesCallbackExpiryAndRejectsPolicyLoss',
+]
 REQUIRED[BASE + 'orders.internal.infrastructure.DeliveryRestrictionReadsTests'] = [
     'disabledAndMissingPolicyNeverBecomeClearOrQueryStorage',
     'unsupportedPolicyVersionFailsClosedBeforeLockOrStorage',

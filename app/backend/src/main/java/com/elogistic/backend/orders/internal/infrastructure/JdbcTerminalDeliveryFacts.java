@@ -153,7 +153,7 @@ public final class JdbcTerminalDeliveryFacts implements TerminalDeliveryFacts {
         ConnectionHolder holder = joined();
         Thread thread = Thread.currentThread();
         Source catalog = catalog().orElseThrow(JdbcTerminalDeliveryFacts::unavailable);
-        var bindings = fresh(shipment, operation);
+        var bindings = List.copyOf(fresh(shipment, operation));
         if (bindings.isEmpty()) throw unavailable();
         for (var binding : bindings) {
             lock(binding.parcelId(), false);
