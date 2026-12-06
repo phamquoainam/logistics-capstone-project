@@ -1072,6 +1072,7 @@ REQUIRED[BASE + 'orders.internal.TerminalDeliveryActivationPolicyTests'] = [
 REQUIRED[BASE + 'orders.internal.infrastructure.TerminalDeliveryBookingProofTests'] = [
     'originalBookingViewKeepsImmutableExactSetAndExpires',
     'privateCommitCheckSurvivesCallbackExpiryAndRejectsPolicyLoss',
+    'nonInitialNoneRevisionCannotAuthorizeFreshBookingViewOrCommit',
 ]
 REQUIRED[BASE + 'orders.internal.infrastructure.DeliveryRestrictionReadsTests'] = [
     'disabledAndMissingPolicyNeverBecomeClearOrQueryStorage',
