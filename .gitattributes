@@ -42,3 +42,5 @@ app/backend/src/main/resources/db/migration/V66__linehaul_origin_lifecycle_read.
 app/backend/src/main/resources/db/migration/V67__current_held_physical_next_leg.sql -text
 
 app/backend/src/main/resources/db/migration/V68__current_held_physical_leg_validation.sql -text
+app/backend/src/main/resources/db/migration/V69__orders_delivery_restriction_revision.sql -text
+app/backend/src/main/resources/db/migration/V70__destination_delivery_physical_read.sql -text

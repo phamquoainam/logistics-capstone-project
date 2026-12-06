@@ -124,6 +124,30 @@ not recipient authority. No synthetic per-Shipment event ID, private Ops SQL,
 metadata-only readiness claim or empty-success fallback is permitted. Full
 runtime/CI/integration/positive notices and M3/M4 DoD remain incomplete.
 
+### Bounded Business initial-Owner reference proof — 05/12
+
+`RetainedShipmentNotices.process` discovers the initial-Owner account from the
+owning Merchant port before the synchronous Identity callback and verifies that
+same discovery again after the callback. V23 makes the Organization initial-owner
+membership and Membership account/Organization/role immutable; this reference is
+not current membership, permission, eligibility or recipient authorization.
+
+Every Identity References currentness call still verifies the actual retained
+source, current exact Shipment scope, physical transaction resource and thread;
+foreign subjects remain denied. It must not recursively rediscover the immutable
+initial-Owner reference on each nested Identity/Merchant check. This amplified
+EVENT queries until the original10second transaction expired on genuine Business
+composition. No retained source or current authority result is cached.
+
+Actual enqueue/publication still performs current Identity eligibility/security
+version and Merchant initial Owner/active Organization/membership/read permission/
+facility checks using the existing Identity→Merchant locks. Identity beforeCommit
+verification, source/recipient denial, unavailable handling, rollback and replay
+remain mandatory. The post-callback discovery check cannot reuse an expired public
+Identity view. A changed owning reference fails the enclosing transaction; no
+fallback recipient is chosen. Existing5second SQL and10second transaction budgets,
+ACL, issuer, environment activation and disclosure scope remain unchanged.
+
 ### Customer/Merchant inbox consumer boundary
 
 [Exact same-origin API](../../contracts/openapi/shipment-notices.yaml), implemented

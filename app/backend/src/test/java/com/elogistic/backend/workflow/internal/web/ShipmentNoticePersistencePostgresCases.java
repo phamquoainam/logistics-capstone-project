@@ -65,7 +65,7 @@ public final class ShipmentNoticePersistencePostgresCases {
             String old=snapshot(f),before=facts(f);
             String roles=f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.oid)::text,'[]') FROM pg_roles r",String.class);
             String memberships=f.jdbc.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.roleid,r.member)::text,'[]') FROM pg_auth_members r",String.class);
-            assertEquals(7,f.db.flyway("latest",f.REALM).migrate().migrationsExecuted);
+            assertEquals(8,f.db.flyway("latest",f.REALM).migrate().migrationsExecuted);
             assertEquals(before,facts(f));
             // Every pre-existing object keeps its exact owner/ACL/security config.
             assertTrue(f.jdbc.queryForObject("SELECT (?::jsonb->'tables') <@ (?::jsonb->'tables') AND (?::jsonb->'functions') <@ (?::jsonb->'functions')",Boolean.class,old,snapshot(f),old,snapshot(f)));
@@ -113,7 +113,10 @@ public final class ShipmentNoticePersistencePostgresCases {
                  VALUES(?,?,'DELIVERY',?,'BUSINESS',?,?,?,'DELIVERY_COMPLETED','IN_APP','QUEUED',0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
                 """,UUID.randomUUID(),UUID.randomUUID(),business.get("id"),business.get("organization_id"),business.get("facility_id"),business.get("creator_account_id"));
             UUID rollback=UUID.randomUUID();
-            try(var c=f.db.runtimeConnection();var q=c.prepareStatement("INSERT INTO notification.shipment_notice SELECT ?,gen_random_uuid(),source_kind,shipment_id,owner_kind,personal_owner_id,organization_id,facility_id,recipient_account_id,notice_type,channel,'QUEUED',0,clock_timestamp(),NULL,clock_timestamp(),NULL,NULL FROM notification.shipment_notice WHERE id=?")){
+            sqlState("23514",()->execute(f.db,"INSERT INTO notification.shipment_notice SELECT gen_random_uuid(),gen_random_uuid(),source_kind,shipment_id,owner_kind,personal_owner_id,organization_id,facility_id,recipient_account_id,notice_type,channel,'QUEUED',0,CURRENT_TIMESTAMP-interval '1 microsecond',NULL,CURRENT_TIMESTAMP,NULL,NULL FROM notification.shipment_notice WHERE id='"+id+"'"));
+            // One transaction timestamp keeps the valid rollback fixture within
+            // next_attempt_at >= created_at; independent volatile reads do not.
+            try(var c=f.db.runtimeConnection();var q=c.prepareStatement("INSERT INTO notification.shipment_notice SELECT ?,gen_random_uuid(),source_kind,shipment_id,owner_kind,personal_owner_id,organization_id,facility_id,recipient_account_id,notice_type,channel,'QUEUED',0,CURRENT_TIMESTAMP,NULL,CURRENT_TIMESTAMP,NULL,NULL FROM notification.shipment_notice WHERE id=?")){
                 c.setAutoCommit(false);q.setObject(1,rollback);q.setObject(2,id);assertEquals(1,q.executeUpdate());c.rollback();
             }
             assertEquals(0,f.jdbc.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE id=?",Integer.class,rollback));

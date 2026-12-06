@@ -81,6 +81,19 @@ function createMockApi(overrides: Partial<CourierNativeApiClient> = {}): Courier
     getCourierLinehaulCommand: jest.fn(async () => {
       throw new Error('not called');
     }),
+    getCourierTransportTrips: jest.fn(async () => ({ items: [], total: 0, nextAfter: null })),
+    getCourierTransportWorkspace: jest.fn(async () => {
+      throw new Error('not called');
+    }),
+    departCourierTrip: jest.fn(async () => {
+      throw new Error('not called');
+    }),
+    arriveCourierTrip: jest.fn(async () => {
+      throw new Error('not called');
+    }),
+    getCourierTransportCommand: jest.fn(async () => {
+      throw new Error('not called');
+    }),
     ...overrides,
   };
 }

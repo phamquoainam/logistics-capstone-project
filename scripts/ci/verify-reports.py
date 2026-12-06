@@ -952,6 +952,8 @@ SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED = {
         'revokedIdentityOrBusinessReadNeverCreatesANewNoticeOrFallsBackToAnotherRecipient',
         'changedSourceScopeForeignEventAndUnavailableIdentityCannotBecomeNotificationAuthority',
         'escapedOrWrongPhysicalProofAndForgedStoredSourceAreDeniedWithoutHumanImpersonation',
+        'businessIdentityProofCannotMultiplyInitialOwnerDiscovery',
+        'changedInitialOwnerReferenceCannotEscapeTheIdentityCallback',
     ],
     BASE + 'workflow.internal.ShipmentNoticeReconciliationTests': [
         'aBeforeCommitFailureCannotAdvanceTheCursorAndTheSameRetainedEventIsRetried',
@@ -1058,11 +1060,19 @@ REQUIRED[BASE + 'orders.internal.infrastructure.DeliveryRestrictionReadsTests'] 
     'explicitBlockingDimensionsRemainDistinctWithoutActivatingFutureWriters',
     'invalidNullAndUnapprovedNotApplicableNeverBecomeClear',
     'activationIsDefaultOffAndInvalidPolicyOrProductionFailsClosed',
+    'emptyPageAvailabilityAttestsSourcePolicyWithoutInventingHeldBindings',
+    'availabilityDisabledMissingIncompatibleAndUnavailableStorageStayClosed',
+    'availabilityViewRequiresLiveWritableResourceThreadAndCallback',
+    'availabilityRechecksAuthorityAndPolicyBeforeReturning',
+    'availabilityRechecksPolicyAndStorageAtCommitWithoutExpiredPublicAccess',
+    'legacyProviderPresenceCannotAdvertiseAvailability',
 ]
 LINEHAUL_RECEIVING_PG_REQUIRED = [
     'linehaulReceivingV64UpgradePreservesHistoryAndExactlyFourRuntimeExecutes',
     'linehaulTransportAndPartialReceivingRetainActualHoldersAndOpenDiscrepancies',
     'linehaulV64PhysicalCohortUpgradePreservesCustodyReceiptsAndSourceIdentity',
+    'destinationDeliveryFreshPersonalSourceRemainsCompleteThroughBothPhysicalLegs',
+    'destinationDeliveryFreshBusinessSourceRemainsCompleteThroughBothPhysicalLegs',
     'linehaulReceivingDamagedSubsetDifferentKeysRevokeAndFiniteExpiry',
 ]
 _at = len(LINEHAUL_PLANNING_PG_REQUIRED) + 1
@@ -1154,6 +1164,60 @@ REQUIRED[STATION_SORTING_HTTP] = [
     'exactNativeContextKeyAndExpectedVersionReachWorkflowAndReplayReturns200',
     'recoveryAndHistoryKeepExactScopeAndClosedCursor',
     'ownerFailuresKeepConflictScopeAndUnavailableDistinct',
+]
+
+
+DESTINATION_RESTRICTION_CHECKS = BASE + 'workflow.internal.DestinationRestrictionChecksTests'
+DESTINATION_PHYSICAL_UNIT_REQUIRED = {
+    BASE + 'dispatch.internal.infrastructure.DestinationDeliveryFactsTests': [
+        'defaultOffAndOtherEnvironmentsNeverAcquireAConnection',
+        'actualWritableReadCommittedAndSynchronizationCannotBeForged',
+        'missingNativeIdentityAndInvalidQueriesNeverReachOwnerSql',
+        'initialIntakeAndReceivedFactsStayDistinctWithoutEligibilityOrBusinessWrites',
+        'unknownDuplicateTrailingAndMissingJsonCannotBecomeAValidSource',
+        'contradictoryChainReceiptRouteAndVersionMetadataCannotProveHoldings',
+        'exactCurrentBindingsAndCallbackLifetimeCannotBeEscaped',
+        'authorityLostDuringProjectionPreventsReturningAnyFacts',
+        'sourceChangedBeforeCommitCannotValidateTheOldRead',
+        'connectionHolderCannotBeReplacedInsideProjection',
+    ],
+    BASE + 'dispatch.internal.DestinationDeliveryConfigurationTests': [
+        'physicalReadIsDefaultOffAndCannotBypassAnyOwningUpstreamGate',
+        'physicalReadCannotActivateOnWrongEnvironmentOrProductionProfiles',
+    ],
+}
+REQUIRED.update(DESTINATION_PHYSICAL_UNIT_REQUIRED)
+REQUIRED[BASE + 'workflow.internal.DestinationPhysicalChecksTests'] = [
+    'receivedFinalStationMatchesOriginalBookedServiceAcrossHubOrigin',
+    'receivedHubInFinalAreaRemainsIntermediate',
+    'intakeWithoutReceivingCannotProveFinalDestination',
+    'wrongAreaAndRouteKeepEveryBlocker',
+    'persistedAffectedOpenCasesRemainBlocking',
+    'missingOrMalformedOriginalSourceRemainsUnavailable',
+    'foreignOriginalBindingDeniesBeforeProjection',
+    'unboundForeignOrOtherThreadResourceCannotDiscloseFacts',
+    'owningViewLosesAuthorityOrHeldBindingBeforeReturn',
+    'copiedPhysicalMetadataCannotReplaceTheIssuedView',
+    'inconsistentReceiptPathOrCustodyRemainsUnavailable',
+    'originalRoutingAccessExpiresAfterProjection',
+]
+DESTINATION_DELIVERY_PG_REQUIRED = ['destinationDeliveryV68UpgradePreservesOldFactsAndExactlyOneRuntimeExecute']
+_at = REQUIRED[IDENTITY_GRANTS].index('linehaulHandoverV63UpgradePreservesHistoryAndExactlyFiveRuntimeExecutes')
+REQUIRED[IDENTITY_GRANTS][_at:_at] = DESTINATION_DELIVERY_PG_REQUIRED
+# Source-reviewed six closed UnavailableReason values; never infer discovery from XML.
+REQUIRED[DESTINATION_RESTRICTION_CHECKS] = [
+    'completeExactSourceIsOnlyOneVerifiedPredicateInsideLiveCallback',
+    *[f'everyUnavailableReasonStaysUnavailable(UnavailableReason)[{i}]' for i in range(1, 7)],
+    'missingProviderAndPolicyNeverCreateACompleteSource',
+    'allFourIndependentBlockersAreRetained',
+    'policyBlockingPendingCancellationIsNotLost',
+    'incompatibleDimensionCannotBecomeVerified',
+    'foreignBindingDeniesWholeReadBeforeProjection',
+    'otherPolicyOrRevisionCannotClearTheCurrentPolicy',
+    'explicitNotApplicableRequiresTheSameCompletePolicySource',
+    'authorityLostDuringProjectionPreventsReturningTheResult',
+    'holderLostEvenOnUnavailableBranchPreventsReturningTheResult',
+    'unboundOrForeignPhysicalResourceCannotReachProjection',
 ]
 
 

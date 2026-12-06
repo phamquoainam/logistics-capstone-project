@@ -1,0 +1,44 @@
+package com.elogistic.backend.dispatch.api;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Function;
+
+/** Owning physical facts only. A complete Receiving chain is never, on its own,
+ * Delivery eligibility, assignment, release or Delivered/POD authority. */
+public interface DestinationDeliveryFacts {
+    String SCHEMA="DESTINATION_DELIVERY_FACTS_1";
+    /** Native Operations identity only; this reader issues the actual held proof. */
+    interface Access extends LinehaulHandover.OpsAccess {}
+    record Site(UUID id,String code,String type,String areaCode,long version) {}
+    record Receiving(UUID receiptId,UUID movementId,UUID tripId,long tripVersion,
+                     UUID arrivalId,Instant confirmedAt,StationNetworkRoutes.Route route) {}
+    record Discrepancy(UUID id,LinehaulReceiving.DiscrepancyKind kind,Instant recordedAt) {}
+    /** Initial intake can have no receiving/current movement and zero completed
+     * legs. Only exact persisted affected hold bindings appear in discrepancies. */
+    record Held(UUID parcelId,UUID shipmentId,long custodyVersion,UUID currentMovementId,
+                Receiving receiving,long completedLegs,String physicalRevision,
+                List<Discrepancy> discrepancies) {
+        public Held { discrepancies=List.copyOf(discrepancies); }
+    }
+    record Page(String schemaVersion,Site site,List<Held> items,long total,UUID nextAfter) {
+        public Page { items=List.copyOf(items); }
+    }
+    /** Synchronous, thread/resource-bound issued proof, not a retained capability.
+     * Downstream write workflows need their own locked source revalidation;
+     * they cannot retain this read view or infer release from its copied metadata. */
+    interface View {
+        Page page();
+        void requireCurrent(Object physicalTransactionResource);
+        void requireHeld(UUID parcelId,UUID shipmentId);
+    }
+    <T>T list(Access access,UUID siteId,UUID exactParcelId,UUID after,int limit,Function<View,T> projection);
+    <T>T detail(Access access,UUID siteId,UUID parcelId,Function<View,T> projection);
+    enum Code { VALIDATION_FAILED,SESSION_INVALID,AUTHORITY_REQUIRED,RESOURCE_NOT_FOUND,ELIGIBILITY_UNAVAILABLE }
+    final class Failure extends RuntimeException {
+        private final Code code;
+        public Failure(Code code){super(code.name());this.code=code;}
+        public Code code(){return code;}
+    }
+}
