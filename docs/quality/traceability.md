@@ -5871,3 +5871,12 @@ unclosed JSX label compile error); both fixed without changing expected outcomes
 Affected5Browsercases thenPASS, original6eligibilityBrowsercases alsoPASS. These
 are intercepted UI fixtures only; final layout Browser evidence remains separate
 from genuine Web/Mobile/API/PostgreSQL acceptance.
+
+Final Dispatcher layout affected5Browsercases PASS after visual review at1280px
+and390px: compact explicit checkbox, wrapped actions and keyboard-focusable bounded
+scroll region retain all201 labels. New UI cases are mandatory in the PostgreSQL
+workflow alongside the unchanged six eligibility UI cases. Customer buildPASS
+inside the isolated static-server harness; no screenshots/PII uploaded by CI.
+Private final fixture screenshots and results are archived under
+.demo/assignment-dispatcher-ui-final. Original5FAIL+6eligibilityPASS remains
+.demo/assignment-ui-red-first; no full runtime/producer readiness claim follows.

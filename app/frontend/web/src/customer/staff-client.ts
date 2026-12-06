@@ -67,14 +67,22 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     publish({ status: 'authenticated', subject: v as PurposeSubject<P>, error: null });
   }
   async function refresh() { session(await request(prefix + '/refresh', 'POST', undefined, { 'X-CSRF-Token': await csrf() })); await me(); }
-  async function authorized<T>(path: string, parse: (v: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number, intake = false) {
+  async function authorized<T>(path: string, parse: (v: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number, intake = false, assignment = false) {
     if (purpose === 'PRICING' && !path.startsWith('pricing-operations/')) throw new CustomerApiError('AUTHORITY_REQUIRED');
     if (purpose === 'FINANCE' && (!path.startsWith('finance-operations/charges') || method !== 'GET')) throw new CustomerApiError('AUTHORITY_REQUIRED');
     if (!access || access.expires <= ports.now() + 30000) await refresh();
     if (!access) throw new CustomerApiError('SESSION_INVALID');
     const headers: Record<string, string> = { Authorization: 'Bearer ' + access.token };
     if (purpose === 'OPERATIONS' && intake) headers.Accept = 'application/vnd.argopost.station-cargo.v2+json';
-    if (method !== 'GET') { headers['X-CSRF-Token'] = await csrf(); headers['Idempotency-Key'] = requireId(key ?? ''); if ((!intake && purpose !== 'PRICING') || version !== undefined) { if (!Number.isSafeInteger(version) || Number(version) < (intake ? 0 : 1)) throw new CustomerApiError('VALIDATION_FAILED'); headers['If-Match'] = '"' + (intake ? 'i' : 'v') + version + '"'; } }
+    if (method !== 'GET') {
+      headers['X-CSRF-Token'] = await csrf(); headers['Idempotency-Key'] = requireId(key ?? '');
+      if (assignment) {
+        if (version !== undefined) {
+          if (!Number.isSafeInteger(version) || Number(version) < 1) throw new CustomerApiError('VALIDATION_FAILED');
+          headers['If-Match'] = '"' + version + '"';
+        }
+      } else if ((!intake && purpose !== 'PRICING') || version !== undefined) { if (!Number.isSafeInteger(version) || Number(version) < (intake ? 0 : 1)) throw new CustomerApiError('VALIDATION_FAILED'); headers['If-Match'] = '"' + (intake ? 'i' : 'v') + version + '"'; }
+    }
     try { return parse(await request(path, method, body, headers)); } catch (e) { if (e instanceof CustomerApiError) throw e; throw invalid(); }
   }
   return {
@@ -94,6 +102,14 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     operationsRequest: <T>(path: string, parse: (v: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number) => ports.lock(() => {
       if (purpose !== 'OPERATIONS' || !/^ops\/sites(?:\/[a-f0-9-]{36}(?:\/.*)?)?$/.test(path)) throw new CustomerApiError('AUTHORITY_REQUIRED');
       return authorized(path, parse, method, body, key, version, true);
+    }),
+    deliveryAssignmentRequest: <T>(path: string, parse: (v: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number) => ports.lock(() => {
+      const match = /^ops\/sites\/([a-f0-9-]{36})\/(delivery-assignments|delivery-assignment-candidates)(?:\/([a-f0-9-]{36})(?:\/(reassign|revoke))?)?(?:\?([A-Za-z0-9_.:%=&-]+))?$/.exec(path);
+      if (purpose !== 'OPERATIONS' || !match || !id(match[1]) || match[3] !== undefined && !id(match[3])
+        || !['GET', 'POST'].includes(method) || match[2] === 'delivery-assignment-candidates' && (method !== 'GET' || match[3] !== undefined)
+        || method === 'GET' && match[4] !== undefined || method === 'POST' && (match[5] !== undefined || (match[3] !== undefined) !== (match[4] !== undefined))) throw new CustomerApiError('AUTHORITY_REQUIRED');
+      if (method === 'POST' && (match[4] ? !Number.isSafeInteger(version) || Number(version) < 1 : version !== undefined)) throw new CustomerApiError('VALIDATION_FAILED');
+      return authorized(path, parse, method, body, key, version, false, true);
     }),
     operationsLabel: (site: string, shipment: string) => ports.lock(async () => {
       if (purpose !== 'OPERATIONS') throw new CustomerApiError('AUTHORITY_REQUIRED');requireId(site);requireId(shipment);
