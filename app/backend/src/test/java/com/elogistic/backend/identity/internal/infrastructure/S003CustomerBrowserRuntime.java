@@ -109,7 +109,12 @@ final class S003CustomerBrowserRuntime {
     }
     @TestConfiguration(proxyBeanMethods=false)
     @Import({Host.class,com.elogistic.backend.orders.internal.CourierDeliveryCompletionConfiguration.class,
-        com.elogistic.backend.workflow.internal.CustomerDeliveryTrackingConfiguration.class,CustomerLinehaulTrackingHttp.class})
+        com.elogistic.backend.workflow.internal.CustomerDeliveryTrackingConfiguration.class,CustomerLinehaulTrackingHttp.class,
+        com.elogistic.backend.orders.internal.PublicShipmentTrackingConfiguration.class,
+        com.elogistic.backend.workflow.internal.PublicShippingConfiguration.class,
+        com.elogistic.backend.workflow.internal.PublicLinehaulTrackingConfiguration.class,
+        com.elogistic.backend.dispatch.internal.LinehaulOccurrencesConfiguration.class,
+        PublicShipmentTrackingHttp.class,ShipmentTrackingReferenceHttp.class})
     static class DeliveryReadHost {}
     private static ConfigurableApplicationContext host(DataSource source,Map<String,Object> settings){return host(source,settings,Host.class);}
     private static ConfigurableApplicationContext host(DataSource source,Map<String,Object> settings,Class<?> type){
@@ -130,12 +135,24 @@ final class S003CustomerBrowserRuntime {
             try(var smtp=new CustomerSmtpTestInbox(1,false,false,250,null,120000)){
                 settings=properties(web,directory,password,origin,port,smtp.port());
                 settings.put("shipping.pilot.delivery-completed-source-enabled",true);
+                // Reuse canonical retained-source prerequisites in this owned
+                // closed TEST host; no shared target or Network mutation.
+                for(String key:List.of("public-tracking-enabled","public-linehaul-tracking-enabled","public-delivery-tracking-enabled","linehaul-source-enabled","linehaul-lifecycle-source-enabled","station-inventory-enabled","station-sorting-enabled","station-manifest-enabled","linehaul-planning-enabled","linehaul-handover-enabled","linehaul-transport-enabled","linehaul-receiving-enabled"))settings.put("shipping.pilot."+key,true);
+                // Storage-only preflight has no configured Staff realm. Its port
+                // stays unavailable; only genuine completed cohorts admit the
+                // already provisioned TEST Operations source configuration.
+                if(shipment!=null){
+                    settings.put("identity.operations.enabled",true);settings.put("identity.operations.environment","TEST");settings.put("identity.admin-dashboard.environment","TEST");settings.put("merchant.network-coverage-write.enabled",true);
+                    settings.put("identity.admin-dashboard.enabled",true);settings.put("dispatch.network-write.enabled",true);
+                    settings.put("identity.courier-native.enabled",true);settings.put("identity.courier-native.environment","TEST");
+                }
                 settings.put("shipping.pilot.courier-pod-evidence-policy-reference","M4-COURIER-POD-LOCAL-20261206");settings.put("shipping.pilot.courier-pod-evidence-policy-version","1");
                 phase="BOOT";
                 try(var context=host(source,settings,DeliveryReadHost.class);var client=new WorkforceHttpsRuntime.Client(origin,tls,true)){
                     assertEquals(1,context.getBeansOfType(com.elogistic.backend.workflow.internal.CustomerDeliveryTracking.class).size());
                     if(shipment==null){
-                        assertTrue(parcels.isEmpty());assertEquals(401,client.call("GET","/api/v1/customer/shipments/"+UUID.randomUUID()+"/tracking?schemaVersion=PRIVATE_DELIVERY_TRACKING_1",null,null,false,Map.of()).statusCode());return;
+                        assertTrue(parcels.isEmpty());assertEquals(401,client.call("GET","/api/v1/customer/shipments/"+UUID.randomUUID()+"/tracking?schemaVersion=PRIVATE_DELIVERY_TRACKING_1",null,null,false,Map.of()).statusCode());
+                        try(var anonymous=new WorkforceHttpsRuntime.Client(origin,tls,false)){assertEquals(404,anonymous.call("POST","/api/v1/public/tracking/lookup",Map.of("reference","AP-SIM-"+"a".repeat(32)),null,true,Map.of()).statusCode());}return;
                     }
                     phase="LOGIN";var csrf=client.call("GET","/api/v1/customer-auth/csrf",null,null,false,Map.of());assertEquals(200,csrf.statusCode());String challenge=JSON.readTree(csrf.body()).get("challenge").asString();
                     var login=client.call("POST","/api/v1/customer-auth/login",Map.of("email","customer@example.invalid","password","synthetic-session-password"),null,true,Map.of("X-CSRF-Token",challenge));assertEquals(200,login.statusCode());String access=JSON.readTree(login.body()).get("accessToken").asString();
@@ -156,6 +173,22 @@ final class S003CustomerBrowserRuntime {
                     phase="CURRENT_SOURCE";settings.put("shipping.pilot.delivery-completed-source-enabled",false);assertEquals(503,client.call("GET",path,null,access,false,Map.of()).statusCode());settings.put("shipping.pilot.delivery-completed-source-enabled",true);
                     assertEquals(200,client.call("GET",path,null,access,false,Map.of()).statusCode());
                     try(var foreign=new WorkforceHttpsRuntime.Client(origin,tls,true)){assertEquals(401,foreign.call("GET",path,null,null,false,Map.of()).statusCode());}
+                    phase="PUBLIC_REFERENCE";String referencePath=path.substring(0,path.indexOf("/tracking?"))+"/tracking-reference";
+                    var referenceResponse=client.call("GET",referencePath,null,access,false,Map.of());assertEquals(200,referenceResponse.statusCode());
+                    var referenceBody=JSON.readTree(referenceResponse.body());assertEquals(Set.of("reference"),referenceBody.propertyNames());String publicReference=referenceBody.get("reference").asString();assertTrue(publicReference.matches("APT-[0-9a-f]{64}"));
+                    try(var anonymous=new WorkforceHttpsRuntime.Client(origin,tls,false)){
+                        phase="PUBLIC_DELIVERY";var publicResponse=anonymous.call("POST","/api/v1/public/tracking/lookup",Map.of("reference",publicReference),null,true,Map.of());assertEquals(200,publicResponse.statusCode());
+                        var view=JSON.readTree(publicResponse.body());assertEquals(Set.of("schemaVersion","progress","milestones","simulation"),view.propertyNames());assertEquals("PUBLIC_TRACKING_4",view.get("schemaVersion").asString());assertEquals("DELIVERED",view.get("progress").asString());assertTrue(view.get("simulation").asBoolean());
+                        var milestones=view.get("milestones");assertTrue(milestones.size()>=3);assertTrue(milestones.size()<=7);var types=new HashSet<String>();
+                        for(var milestone:milestones){assertEquals(Set.of("type","occurredAt"),milestone.propertyNames());assertTrue(types.add(milestone.get("type").asString()));assertDoesNotThrow(()->java.time.Instant.parse(milestone.get("occurredAt").asString()));}
+                        assertEquals("BOOKING_CONFIRMED",milestones.get(0).get("type").asString());assertEquals("STATION_ACCEPTED",milestones.get(1).get("type").asString());assertEquals("DELIVERY_CONFIRMED",milestones.get(milestones.size()-1).get("type").asString());assertEquals(two.get("completion").get("occurredAt"),milestones.get(milestones.size()-1).get("occurredAt"));
+                        assertFalse(publicResponse.body().contains(shipment.toString()));for(UUID parcel:parcels)assertFalse(publicResponse.body().contains(parcel.toString()));
+                        for(String field:List.of("reference","shipmentId","parcelIds","siteCode","assignmentId","courierId","podId","serverObjectId","price","amountVnd"))assertFalse(publicResponse.body().contains("\""+field+"\""));
+                        assertEquals("no-store",publicResponse.headers().firstValue("Cache-Control").orElseThrow());assertEquals("no-referrer",publicResponse.headers().firstValue("Referrer-Policy").orElseThrow());
+                        assertEquals(view,JSON.readTree(anonymous.call("POST","/api/v1/public/tracking/lookup",Map.of("reference",publicReference),null,true,Map.of()).body()));
+                        assertEquals(404,anonymous.call("POST","/api/v1/public/tracking/lookup",Map.of("reference",shipment.toString()),null,true,Map.of()).statusCode());assertEquals(404,anonymous.call("POST","/api/v1/public/tracking/lookup",Map.of("reference","APT-"+UUID.randomUUID().toString().replace("-","")+UUID.randomUUID().toString().replace("-","")),null,true,Map.of()).statusCode());
+                        settings.put("shipping.pilot.delivery-completed-source-enabled",false);assertEquals(503,anonymous.call("POST","/api/v1/public/tracking/lookup",Map.of("reference",publicReference),null,true,Map.of()).statusCode());settings.put("shipping.pilot.delivery-completed-source-enabled",true);assertEquals(200,anonymous.call("POST","/api/v1/public/tracking/lookup",Map.of("reference",publicReference),null,true,Map.of()).statusCode());
+                    }
                     phase="LOGOUT";var logoutCsrf=client.call("GET","/api/v1/customer-auth/csrf",null,null,false,Map.of());assertEquals(200,logoutCsrf.statusCode());String logoutChallenge=JSON.readTree(logoutCsrf.body()).get("challenge").asString();assertEquals(204,client.call("POST","/api/v1/customer-auth/logout",null,access,true,Map.of("X-CSRF-Token",logoutChallenge)).statusCode());assertEquals(401,client.call("GET",path,null,access,false,Map.of()).statusCode());
                 }
             }
