@@ -62,7 +62,7 @@ final class CourierCompletionWriterPostgresCases {
     private record InspectionInputs(Content content,byte[] fixtureBytes,java.util.function.Function<UploadPermit,InspectedPod> inspect,Runnable cleanup) implements AutoCloseable{
         @Override public void close(){cleanup.run();}
     }
-    private static InspectionInputs inspectionInputs()throws Exception{
+    private static InspectionInputs inspectionInputs(java.nio.file.Path sharedPrivateBase)throws Exception{
         String configured=System.getProperty("test.pod.real-av-port","");
         if(configured.isEmpty()){
             byte[] fixture=Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==");
@@ -71,10 +71,10 @@ final class CourierCompletionWriterPostgresCases {
         }
         int port=Integer.parseInt(configured);if(port<1||port>65535)throw new IllegalArgumentException("OWNED_REAL_AV_PORT_INVALID");
         String owned=System.getenv("TASK_C_PRIVATE_DIRECTORY");if(owned==null||owned.isBlank())throw new IllegalStateException("OWNED_PRIVATE_TEST_ROOT_REQUIRED");
-        var root=java.nio.file.Files.createTempDirectory(java.nio.file.Path.of(owned),"pod-jdbc-real-av-");
+        var root=sharedPrivateBase;assertTrue(root.toAbsolutePath().normalize().startsWith(java.nio.file.Path.of(owned).toAbsolutePath().normalize()));
         var output=new java.io.ByteArrayOutputStream();assertTrue(javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(2,2,java.awt.image.BufferedImage.TYPE_INT_RGB),"png",output));byte[] bytes=output.toByteArray();
         var content=new Content("image/png",bytes.length,HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes)));
-        var env=new HashMap<String,Object>();env.put("customer.rollout","SANDBOX");env.put("shipping.pilot.environment","TEST");env.put("shipping.pilot.courier-pod-evidence-enabled","true");env.put("shipping.pilot.courier-pod-evidence-policy-reference","M4-COURIER-POD-LOCAL-20261206");env.put("shipping.pilot.courier-pod-evidence-policy-version","1");env.put("shipping.pilot.courier-pod-private-root",root.resolve("private").toString());env.put("shipping.pilot.courier-pod-excluded-roots",root.resolve("static").toString());env.put("public.media.local-root",root.resolve("public").toString());env.put("support.claim-evidence.private-root",root.resolve("claims").toString());env.put("shipping.pilot.courier-pod-clamav-host","127.0.0.1");env.put("shipping.pilot.courier-pod-clamav-port",Integer.toString(port));
+        var env=new HashMap<String,Object>();env.put("customer.rollout","SANDBOX");env.put("shipping.pilot.environment","TEST");env.put("shipping.pilot.courier-pod-evidence-enabled","true");env.put("shipping.pilot.courier-pod-evidence-policy-reference","M4-COURIER-POD-LOCAL-20261206");env.put("shipping.pilot.courier-pod-evidence-policy-version","1");env.put("shipping.pilot.courier-pod-private-root",root.resolve("pod").toString());env.put("shipping.pilot.courier-pod-excluded-roots",root.resolve("other").toString());env.put("public.media.local-root",root.resolve("public").toString());env.put("support.claim-evidence.private-root",root.resolve("claims").toString());env.put("shipping.pilot.courier-pod-clamav-host","127.0.0.1");env.put("shipping.pilot.courier-pod-clamav-port",Integer.toString(port));
         var context=new org.springframework.context.annotation.AnnotationConfigApplicationContext();
         try{
             context.getEnvironment().setActiveProfiles("customer","identity","postgres");context.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("owned-real-av-test-only",env));
@@ -93,11 +93,12 @@ final class CourierCompletionWriterPostgresCases {
     }
     static void verify(AdminOnboardingPostgresFixture fixture,DataSource source,JdbcCourierAdmission issuer,
                        JdbcStationDeliveryRelease release,StationDeliveryRelease.Reference reference,List<StationParcelReads.Label> labels)throws Exception{
-        assertEquals(2,labels.size());CourierCompletionStoragePostgresCases.apply(fixture.database());
+        assertEquals(2,labels.size());CourierCompletionStoragePostgresCases.requireInstalled(fixture.database());
         var baseline=unrelated(fixture);var jdbc=new JdbcTemplate(source);
         var writer=new JdbcCourierDeliveryCompletions(source,"TEST",()->true,Clock.systemUTC(),Duration.ofMinutes(5));
         var run=new Runner(issuer,writer,release,reference);var occurrences=new JdbcCompletedDeliveryOccurrences(source,"TEST",()->true);
-        try(var inspection=inspectionInputs()){
+        var privateBase=java.nio.file.Files.createTempDirectory(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")),"expiry-bytes-");
+        try(var inspection=inspectionInputs(privateBase)){
         assertTrue(retained(issuer,()->occurrences.read(0,50)).items().isEmpty());
         var expiryReady=new java.util.concurrent.atomic.AtomicBoolean(true);
         var expiries=new JdbcCourierPodExpiryReads(source,"TEST",expiryReady::get,Clock.systemUTC());
@@ -107,7 +108,6 @@ final class CourierCompletionWriterPostgresCases {
         // Synthetic PNG/private I/O fixture, not Camera or actual AV certification.
         byte[] png=inspection.fixtureBytes();
         String imageHash=HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(png));
-        var privateBase=java.nio.file.Files.createTempDirectory(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")),"expiry-bytes-");
         try(var files=new org.springframework.context.annotation.AnnotationConfigApplicationContext()){
         files.getEnvironment().setActiveProfiles("customer","identity","postgres");
         files.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("ownedExpiryFixture",Map.of(
@@ -135,7 +135,9 @@ final class CourierCompletionWriterPostgresCases {
             var changed=new Content("image/png",33,"43".repeat(32));
             assertEquals(Code.IDEMPOTENCY_CONFLICT,assertThrows(Failure.class,()->run.run(binding,(p,r)->p.reservePod(reserveKey,changed,r))).code());
             UUID replacementKey=UUID.randomUUID();var reserved=run.run(binding,(p,r)->p.reservePod(replacementKey,content,r));
-            acceptedObjects.add(reserved);store.put(reserved.serverObjectId(),new java.io.ByteArrayInputStream(png));
+            acceptedObjects.add(reserved);
+            // Real AV mode must create the accepted file through the original upload permit, in the same store later checked by due retention.
+            if(System.getProperty("test.pod.real-av-port","").isEmpty())store.put(reserved.serverObjectId(),new java.io.ByteArrayInputStream(png));
             assertNotEquals(abandoned.id(),reserved.id());
             var replay=run.run(binding,(p,r)->p.reservePod(reserveKey,content,r));
             assertTrue(replay.receipt().replayed());assertEquals(abandoned.receipt().operationId(),replay.receipt().operationId());assertEquals(abandoned.expiresAt(),replay.expiresAt());
@@ -184,6 +186,9 @@ final class CourierCompletionWriterPostgresCases {
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_attempt",Long.class));
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_pod_evidence WHERE retain_until=accepted_at+INTERVAL '7 days'",Long.class));
         assertEquals(baseline,unrelated(fixture));
+        UUID completedShipment=labels.getFirst().shipmentId();assertTrue(labels.stream().allMatch(l->completedShipment.equals(l.shipmentId())));
+        UUID completedOrganization=jdbc.queryForObject("SELECT organization_id FROM orders.pilot_shipment WHERE id=?",UUID.class,completedShipment);
+        S003CustomerBrowserRuntime.verifyDeliveryTracking(source,completedShipment,completedOrganization,new HashSet<>(labels.stream().map(StationParcelReads.Label::parcelId).toList()));
         String metadataBefore=StationReleaseNativePostgresCases.scalar(fixture,"SELECT md5(jsonb_build_array((SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM orders.delivery_pod_reservation r),(SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM orders.delivery_pod_evidence e),(SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM orders.delivery_attempt a),(SELECT jsonb_agg(to_jsonb(t) ORDER BY parcel_id,revision) FROM orders.terminal_delivery_revision t))::text)");
         var latestExpiry=abandonedObjects.stream().map(Reservation::expiresAt).max(Instant::compareTo).orElseThrow();
         long expiryWait=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(5);

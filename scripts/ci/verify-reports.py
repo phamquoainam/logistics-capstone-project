@@ -980,6 +980,11 @@ REQUIRED[BASE + 'workflow.internal.web.CustomerLinehaulTrackingHttpTests'] = [
     'owningResourceDenialPrecedesSourceAvailabilityAndCursorLookupAndRevocationCannotReturnStaleData',
     'queryIdentifiersBodyAndOriginAreClosedBeforeAnySourceRead',
     'sourceFailuresStayUnavailableAndInvalidCursorNeverTurnsIntoAnEmptySuccessfulTimeline',
+    'deliveryProjectionUsesCurrentPersonalAndBusinessScopeAndClosedMetadataAllowlist',
+    'deliveryProjectionChecksOwningDenialBeforeProviderAndRejectsLateRevocation',
+    'deliveryProjectionKeepsMissingSourceAndForeignCursorDistinctFromAnEmptyTimeline',
+    'partialDeliveryProjectionNeverClaimsWholeShipmentCompletion',
+    'legacyCustomerContextWithoutCompletionProviderStillStartsWithoutDatabaseSideEffects',
 ]
 STATION_ROUTING_UNIT_REQUIRED = {
     BASE + 'orders.internal.infrastructure.StationParcelRoutingReadsTests': [
@@ -1072,7 +1077,9 @@ REQUIRED[BASE + 'orders.internal.TerminalDeliveryActivationPolicyTests'] = [
 REQUIRED[BASE + 'orders.internal.infrastructure.TerminalDeliveryBookingProofTests'] = [
     'originalBookingViewKeepsImmutableExactSetAndExpires',
     'privateCommitCheckSurvivesCallbackExpiryAndRejectsPolicyLoss',
+    'nonInitialNoneRevisionCannotAuthorizeFreshBookingViewOrCommit',
 ]
+
 REQUIRED[BASE + 'orders.internal.infrastructure.DeliveryRestrictionReadsTests'] = [
     'disabledAndMissingPolicyNeverBecomeClearOrQueryStorage',
     'unsupportedPolicyVersionFailsClosedBeforeLockOrStorage',
@@ -1319,6 +1326,13 @@ REQUIRED[BASE + 'workflow.internal.web.DestinationDeliveryEligibilityHttpTests']
 ]
 
 
+REQUIRED[BASE + 'workflow.internal.PublicDeliveryMilestonesTests'] = [
+    'onlyAllImmutableParcelsYieldOneCoarseDeliveryTimeWithoutPrivateMetadata',
+    'partialAndEmptySourcesNeverConfirmWholeDelivery',
+    'wrongBindingDuplicatesUnavailableAndUntrustedTransportCannotInventDelivery',
+    'exactReadOnlyResourceThreadAndLiveActivationAreMandatory',
+    'indexedShipmentPaginationUsesAllParcelsAndNeverScansTheGlobalFeed',
+]
 def expected_suites(mode):
     return {k: v for k, v in REQUIRED.items()
             if (k in FOUNDATION_ONLY if mode == 'foundation' else mode != 'architecture' or '.architecture.' in k)
@@ -1548,6 +1562,8 @@ REQUIRED[BASE + 'orders.internal.infrastructure.PublicShipmentTrackingTests'] = 
     'disabledUnjoinedAndWritableTransactionsCannotReadPublicProjection',
     'referenceDisclosureRequiresExistingOwnerOrBusinessScopeAndRechecks',
     'repeatedReadCannotGenerateReferenceEventCustodyOrFinancialEffects',
+    'deliveryVersionPublishesOnlyWholeSetCoarseFactAndPreservesLegacyVersions',
+    'deliveryVersionRejectsDuplicateNonfinalAndUnavailableFactsWithoutChangingKnownReferenceBehavior',
 ]
 PUBLIC_RETAINED_UNIT_REQUIRED = {
     BASE + 'workflow.internal.PublicLinehaulMilestonesTests': [
@@ -1556,7 +1572,8 @@ PUBLIC_RETAINED_UNIT_REQUIRED = {
         'exactReadOnlyPhysicalResourceIsMandatoryAndNoSnapshotIsolationIsSilentlyDowngraded',
     ],
     BASE + 'workflow.internal.PublicTrackingReadBoundaryTests': [
-        'defaultFoundationBoundaryIsReusedAndRetainedModeNeedsTheExistingSourcePolicy',
+    'defaultFoundationBoundaryIsReusedAndRetainedModeNeedsTheExistingSourcePolicy',
+    'publicDeliveryActivationNeedsAllExistingSourceGatesAndNeverChangesFoundationDefault',
     ],
 }
 REQUIRED.update(PUBLIC_RETAINED_UNIT_REQUIRED)

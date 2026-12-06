@@ -512,3 +512,49 @@ not one sharedM4 E2E. CanonicalV74, final exact-head CI,
 native camera/actual inspection/current scope, seven-day operational recovery,
 legalmerge/postmerge and genuine sharedM4 acceptance remain. Both named windows
 CLOSED; no existing volumes/cohorts or target19443 configuration changed.
+
+
+## Canonical V74 storage integration — 06/12/2026
+
+V74 composes the two accepted frozen components exactly once: the one-action
+`DELIVERY_CONFIRM` native permission fragment and the three-table Orders storage
+fragment. All70 previous migration files remain byte-identical. No new role,
+membership, SECURITY DEFINER signature or runtime EXECUTE is introduced. Existing
+runtime receives only the approved SELECT/INSERT on the three new metadata tables;
+original terminal revision1 NONE, Booking source/history and currentness remain.
+Canonical stream now has71 successful scripts throughV74; the Portable verifier
+and latest-target test metadata require that exact count. Historical V72/V73
+component checks retain their original targets and assertions instead of applying
+accepted fragments twice on the new canonical stream.
+
+Actual storage fresh/upgrade case PASS1/1,0skip,23.539s. It verifies canonical
+V73→V74, freshV74, exact new table/ACL inventory, old ownership/function ACLs/
+roles/memberships, original NONE branch, history/checksums/validate/no-op and
+unchanged pre-existing data digests. The Personal case creates genuine Browser
+Booking/Intake/V69/V71 onV73, upgrades those SAME populated records withV74 and
+continues both physical legs/Receiving/Assignment/two-party Release→completion/
+retained event/DB-issued expiry/private-file cleanup: PASS264.904s. Separate
+Business freshV74 case PASS271.039s; four affected Finance/Workforce/Courier/IAM
+cases also PASS. All1602 snapshotted inputs unchanged for that seven-case run;
+selected five-stage/credential/exact-owned-PG+Ryuk+volume-absence audit PASS.
+
+That seven-case run retains one RED: historical release branch preservation
+compared CRLF from old SQL against LF in the composed V73 function. The two
+normalized function suffixes are byte-identical; observation now normalizes ONLY
+CRLF, preserving the exact original branch assertions and all migration bytes.
+The corrected historical case now PASS1/1,0skip,19.003s. The19 affected
+Identity migration/upgrade cases PASS96.840s and the3 foundation/Public-reference/
+Notification migration cases PASS51.941s:23/23,0skip in the terminal Maven run.
+All1602 inputs stayed unchanged; all three recorded suite lifecycles, generated
+credential audit and exact owned PG/Ryuk/volume absence independently PASS.
+The original RED remains preserved. This adds no new test identity or allowed
+skip; the existing exact1334H2/2001PG catalog remains unchanged.
+
+These are disposable component cohorts with synthetic PNG/attestation/inspection
+inputs, not camera/actual-AV/HTTP/shared-target POD or seven-day elapsed UAT.
+The optional actual-AV consumer fixture from Platform134/1111 is normally composed;
+its existing independent provider evidence retains its own scope. No19443 window,
+flag, grant, migration or business record was activated. Native/controller/camera,
+Customer Delivery Tracking/Notice integration, operational retention scheduling,
+final exact-head CI, legal merge, postmerge and sharedM4 acceptance remain. CUS-05.e
+stays IN_PROGRESS/SYNC_PENDING; no parent or milestone DONE.

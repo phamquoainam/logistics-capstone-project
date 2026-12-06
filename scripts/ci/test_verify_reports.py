@@ -286,8 +286,9 @@ class ReportGuardTests(unittest.TestCase):
         # Preserve all inherited notice/current-source/physical consumer cases
         # and six owning plus thirteen issued empty-page availability cases.
         # Normal union retains both parents, including22Orders and4Platform retention cases.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1317, 17),
-                                      ('postgres', 1996, 5), ('foundation', 5, 0)]:
+        # Six private Delivery and eight Public Delivery cases remain additive.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1331, 17),
+                                      ('postgres', 2010, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2221,7 +2222,7 @@ class CustomerTrackingBoundaryInventoryTests(unittest.TestCase):
         path = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java' / (name.replace('.', '/') + '.java')
         source = path.read_text(encoding='utf-8')
         methods = re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)
-        self.assertEqual(4, len(methods)); self.assertNotIn('@Disabled', source)
+        self.assertEqual(9, len(methods)); self.assertNotIn('@Disabled', source)
         self.assertEqual(methods, reports.REQUIRED[name])
         for mode in ('h2', 'postgres'):
             self.assertEqual(methods, reports.expected_suites(mode)[name])
@@ -2229,11 +2230,11 @@ class CustomerTrackingBoundaryInventoryTests(unittest.TestCase):
                 for state in ('missing', 'skipped', 'failure', 'error'):
                     with tempfile.TemporaryDirectory() as directory:
                         source_dir = Path(directory) / 'source'; source_dir.mkdir()
-                        suite = ET.Element('testsuite', name=name, tests='4', failures='0', errors='0', skipped='0')
+                        suite = ET.Element('testsuite', name=name, tests=str(len(methods)), failures='0', errors='0', skipped='0')
                         for value in methods:
                             case = ET.SubElement(suite, 'testcase', name=value, classname=name)
                             if value != method: continue
-                            if state == 'missing': suite.remove(case); suite.set('tests', '3')
+                            if state == 'missing': suite.remove(case); suite.set('tests', str(len(methods)-1))
                             else:
                                 ET.SubElement(case, state); suite.set({'skipped':'skipped','failure':'failures','error':'errors'}[state], '1')
                         ET.ElementTree(suite).write(source_dir / ('TEST-' + name + '.xml'), encoding='utf-8')
@@ -2476,7 +2477,8 @@ class PublicRetainedInventoryTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
         suites = dict(reports.PUBLIC_RETAINED_UNIT_REQUIRED)
         suites[reports.BASE + 'orders.internal.infrastructure.PublicShipmentTrackingTests'] = reports.REQUIRED[reports.BASE + 'orders.internal.infrastructure.PublicShipmentTrackingTests']
-        self.assertEqual(13, sum(map(len, suites.values())))
+        suites[reports.BASE + 'workflow.internal.PublicDeliveryMilestonesTests'] = reports.REQUIRED[reports.BASE + 'workflow.internal.PublicDeliveryMilestonesTests']
+        self.assertEqual(21, sum(map(len, suites.values())))
         for name, methods in suites.items():
             source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
             self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)); self.assertNotIn('@Disabled', source)
