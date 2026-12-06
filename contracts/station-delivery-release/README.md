@@ -459,3 +459,36 @@ Actual Triet1351b1 source is normally composed, its verified9metadata correction
 from44a31da6 are consumed with four mandatory proof cases added. M3 current-leg
 correction1ae0325d's four tested source files remain byte-identical in this stack.
 No target apply/grant/window/Production action; canonical V73 remains next.
+
+
+### Canonical V73 forward migration qualification (2026-12-06)
+
+V73__station_delivery_release.sql now embeds the exact six accepted source
+components once: two-action IAM compatibility, private storage, native read,
+existing custody extension, native commands and completed detail. All 69 prior
+canonical SQL files remain byte-identical. Exactly two private tables, four
+custody references, 13 owning functions and the original four Runtime entrypoints
+are preserved; no new role, membership or private-table Runtime grant. The separate
+Courier DELIVERY_CONFIRM fragment is NOT in V73; coordinate it once with the
+owning Orders forward continuation. Do not apply the component fragments again
+after V73 or edit historical migrations.
+
+Five genuine disposable PostgreSQL cases PASS/0skip in three explicitly separate
+runs: forward V72→V73 and fresh latest/checksum/no-op/ACL qualification (1), existing
+Courier and Merchant upgrades (2), latest candidate reader and whole two-party
+release/current released proof (2). Every captured source input remained unchanged.
+The V71→V72 candidate upgrade case is explicitly pinned to V72 to retain its exact
+historical object-set assertion; the current candidate path also PASSes on V73.
+Only 27 positive latest-migration counts and the exact Foundation version/table
+inventory were advanced; no case or assertion was removed. 23 source/union guards
+and the pinned Customer build PASS. Existing public fb940 unit55, separate ACL2,
+fresh Personal/Business2 and full report-guard183 PASS evidence is retained with
+its original scope; 264 was the earlier consumer aggregate, not that report-only
+run. The previously published running status is superseded by the actual183 result.
+
+Private qualified evidence: v73-canonical-qualified-safe.json and
+v73-latest-metadata-delta.json in the existing checkpoint. Fresh/upgrade tests here
+do not claim a populated shared-target migration or genuine Web/Mobile/AV/POD UAT.
+Required exact-head CI including environment-bound Foundation, consumer ACK,
+authorized compatible same-target acceptance, legal merge and postmerge remain.
+Both named targets remain closed, with no migration, flag, scope or lease action.

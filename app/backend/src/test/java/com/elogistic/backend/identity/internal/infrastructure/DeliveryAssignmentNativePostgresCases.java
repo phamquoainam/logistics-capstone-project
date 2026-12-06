@@ -94,14 +94,11 @@ final class DeliveryAssignmentNativePostgresCases {
                 q.setObject(1,driver);try(var r=q.executeQuery()){assertTrue(r.next());other=r.getObject(1,UUID.class);otherName=r.getString(2);}
             }
         }
-        // Hoang-owned release read increment is composed only on this disposable
-        // genuine native-assignment fixture, never as a shared-target migration.
+        // Release is canonical V73. Only the separately approved Courier
+        // completion action remains a source-only fragment until Orders integration.
         try(var connection=fixture.database().migrationConnection();var statement=connection.createStatement()) {
             connection.setAutoCommit(false);statement.execute("SET LOCAL ROLE "+fixture.database().owner());
-            for(String path:List.of("../../contracts/identity-access/station-release-native-permissions.sql","../../contracts/identity-access/delivery-confirm-native-permission.sql","../../contracts/station-delivery-release/native-read.sql"))
-                statement.execute(java.nio.file.Files.readString(java.nio.file.Path.of(path)).replace("${runtimeRole}",fixture.database().runtime()));
-            for(String path:List.of("../../contracts/station-delivery-release/private-storage.sql","../../contracts/station-delivery-release/custody-extension.sql","../../contracts/station-delivery-release/native-command.sql","../../contracts/station-delivery-release/native-detail.sql"))
-                statement.execute(java.nio.file.Files.readString(java.nio.file.Path.of(path)).replace("${runtimeRole}",fixture.database().runtime()));
+            statement.execute(java.nio.file.Files.readString(java.nio.file.Path.of("../../contracts/identity-access/delivery-confirm-native-permission.sql")).replace("${runtimeRole}",fixture.database().runtime()));
             connection.commit();
         }
         for(String permission:List.of("DELIVERY_ELIGIBILITY_READ","DELIVERY_ASSIGNMENT_READ","DELIVERY_ASSIGNMENT_WRITE","DELIVERY_RELEASE"))

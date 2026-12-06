@@ -6293,3 +6293,6 @@ security checks never removed.14Webunit/lint/10focusedguardsPASS. Full report gu
 remains live at initial publication, final requiredCI/shared native/AV/POD acceptance
 are not inferred. Proof: released-delivery-proof-qualified-safe.json in checkpoint.
 No Delivered/POD fact or invented recipient custody from this physical read.
+
+
+OPS-09.b canonical V73 (2026-12-06): exact accepted release components promoted to forward Flyway migration; historical69SQL unchanged; separate genuine PG1fresh/upgrade+2Courier/Merchant+2latestCandidate/release proof PASS0skip,23sourceguards and CustomerbuildPASS. Qualified source/evidence and remaining same-target/CI/merge DoD: [release contract](../../contracts/station-delivery-release/README.md#canonical-v73-forward-migration-qualification-2026-12-06). No target/schema/grant/window activation.
