@@ -5354,6 +5354,10 @@ remain pending; parentDEV01 and sharedM3/M4 are not DONE. Original cancelled run
 and earlier qualified0ef/4b evidence remain separate in the
 [existing handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/127#issuecomment-7446591958).
 
+### CURRENT_DELIVERY_FACTS_1 owning Orders source (06/12/2026)
+
+Owner-approved four-table read-source scope is recorded in [Spec006](../../specs/006-order-shipment-parcel-contract/design.md#current-delivery-facts--bounded-owning-source-increment-06122026). The unified Orders `TerminalDeliveryFacts` port preserves both availability and exact 0..50 ordered binding predicates, explicit verified absence versus Unavailable, and short-lived issued resource proofs. Its issued `BookingView` binds the original operation and complete immutable single-Shipment Parcel set; it grants no historical initialization or Delivery/POD write authority. Provisional60a contracts were verified46PASS before supplied22ea adoption; their boundary checks are transferred to the real TerminalDeliveryFacts/configuration and existing PG source cases. No duplicate API/provider remains. This is component evidence only. Triet owns the coordinated V71 migration/Dispatch composition; genuine fresh Booking/provider/consumer/CI/merge/postmerge remain necessary. Current task status stays in Task Directory.
+
 ### DSP-01 current-delivery read-source increment, 2026-12-06
 
 Owner-approved read-source supplement is recorded in the existing
@@ -5369,3 +5373,6 @@ production Booking persistence, explicit absence/history isolation, rollback,
 shared locks, source invalidation and forward schema/ACL preservation. Their
 physical admission fixture is scoped source evidence. Native same-target consumer
 acceptance, actual assignment/release and Delivery/POD events remain pending.
+
+
+Owning adaptation of Triet22ea: F01 explicit requested-on invalid policy rejects activation/mandatory initialization (RED3executed/2FAIL to GREEN3PASS), preserving explicit OFF Booking behavior. The real supplied TerminalDeliveryFacts ABI replaces the unused provisional60a ABI. Its source/order/uniqueness/batch/absence assertions are retained in5actualDTO cases plus3policy cases; the2original-set immutability/lifetime checks now exercise the actual JDBC-issued BookingView, with source/receipt exact-set and rollback additionally retained in the existing2PG cases. Combined54JavaPASS is scoped component verification, not a genuine runtime/producer/M3/M4 claim. Single V71 ownership remains Triet; no historical migration or shared-target changes.

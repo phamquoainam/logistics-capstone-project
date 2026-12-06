@@ -2498,6 +2498,39 @@ class PublicRetainedInventoryTests(unittest.TestCase):
 
 
 class DestinationRestrictionInventoryTests(unittest.TestCase):
+    def test_terminal_source_contract_catalog_is_mandatory_in_h2_and_postgres(self):
+        catalogs = {
+            'orders.api.TerminalDeliveryFactsContractTests': 5,
+            'orders.internal.TerminalDeliveryActivationPolicyTests': 3,
+            'orders.internal.infrastructure.TerminalDeliveryBookingProofTests': 2,
+        }
+        for suffix, count in catalogs.items():
+            name = reports.BASE + suffix
+            methods = reports.REQUIRED[name]
+            root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
+            source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
+            self.assertNotIn('@Disabled', source)
+            self.assertEqual(count, len(methods))
+            self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
+            for mode in ('h2', 'postgres'):
+                self.assertEqual(methods, reports.expected_suites(mode)[name])
+                for method in methods:
+                    for state in ('missing', 'skipped'):
+                        with tempfile.TemporaryDirectory() as directory:
+                            source_dir = Path(directory) / 'source'; source_dir.mkdir()
+                            suite = ET.Element('testsuite', name=name, tests=str(len(methods)), failures='0', errors='0', skipped='0')
+                            for value in methods:
+                                case = ET.SubElement(suite, 'testcase', name=value, classname=name)
+                                if value != method:
+                                    continue
+                                if state == 'missing':
+                                    suite.remove(case); suite.set('tests', str(len(methods)-1))
+                                else:
+                                    ET.SubElement(case, 'skipped'); suite.set('skipped', '1')
+                            ET.ElementTree(suite).write(source_dir / ('TEST-' + name + '.xml'), encoding='utf-8')
+                            with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
+                                self.assertFalse(reports.verify(source_dir, Path(directory) / 'output', mode, 0))
+
     def test_orders_availability_source_methods_and_fail_closed_catalog(self):
         name = reports.BASE + 'orders.internal.infrastructure.DeliveryRestrictionReadsTests'
         methods = reports.REQUIRED[name]
