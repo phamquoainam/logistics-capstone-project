@@ -877,7 +877,7 @@ COURIER_NATIVE_PG_REQUIRED = ['courierNativeFreshUpgradeAndPurposeAcl', 'courier
 REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED)] = COURIER_NATIVE_PG_REQUIRED
 
 REQUIRED[BASE + 'identity.internal.ProductionWorkforceConfigurationTests'] = ['workforceIsDefaultOffAndRequiresEveryExistingPurposeInSameLocalTestBinding']
-WORKFORCE_PG_REQUIRED = ['workforceSystemIamContextIsCurrentAndCommitBound', 'workforceRuntimeInvitationAtomicReplayAndDelivery', 'workforceGenuineHttpsInvitationAndNativeConsumer', 'workforceSiteGrantRevokeAndNativeReadAreAtomic', 'workforceGenuineBrowserLifecycle', 'workforceV52UpgradePreservesCourierEvidenceAndNarrowAcl', 'workforceDeliveryAssignmentCandidatesAreScopedAndCommitBound', 'workforceAssignmentCatalogPurposeAndExistingIdentityTruth']
+WORKFORCE_PG_REQUIRED = ['workforceSystemIamContextIsCurrentAndCommitBound', 'workforceRuntimeInvitationAtomicReplayAndDelivery', 'workforceGenuineHttpsInvitationAndNativeConsumer', 'workforceSiteGrantRevokeAndNativeReadAreAtomic', 'workforceGenuineBrowserLifecycle', 'workforceV52UpgradePreservesCourierEvidenceAndNarrowAcl', 'workforceDeliveryAssignmentCandidatesAreScopedAndCommitBound', 'stationReleasePrivateEvidenceFragmentPreservesExistingAuthorityAndHistory', 'workforceStationReleasePermissionsRemainNativeScopedAndPreserveAcl', 'workforceAssignmentCatalogPurposeAndExistingIdentityTruth']
 REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED)] = WORKFORCE_PG_REQUIRED
 REQUIRED[BASE + 'identity.internal.ProductionNetworkRequirementsTests'] = ['networkWritesAreDefaultOffAndRequireTheAcceptedLocalTestBindings']
 NETWORK_PG_REQUIRED = ['networkExplicitCurrentAuthorityIsPhysicalAndCommitBound', 'networkRegistryMutationsAreVersionedAtomicAndReplaySafe', 'networkGenuineHttpsRegistryLifecycle']
@@ -1665,6 +1665,32 @@ DELIVERY_ASSIGNMENT_UNIT_REQUIRED[BASE + 'dispatch.internal.infrastructure.Deliv
     'cursorMustNameLastItemOfCompleteBoundedPage',
 ]
 REQUIRED.update(DELIVERY_ASSIGNMENT_UNIT_REQUIRED)
+
+STATION_RELEASE_CONTRACT_REQUIRED = { BASE + 'dispatch.api.StationDeliveryReleaseContractTests': [
+    'completeIssuedLoadKeepsTwoHundredAndOneBindingsWithoutTruncation',
+    'scanAndManualConfirmationAreSeparateClosedCommands',
+    'onePartyConfirmationNeverRepresentsCompletedCustody',
+    'exactScannedSetAndCourierConfirmationGateFinalOpsAction',
+    'receiptMustKeepExactAssignmentVersionAndCannotAuthorizeLaterWork',
+    'invalidOrOverflowingReferenceAndForeignLocatorsAreRejected',
+] }
+STATION_RELEASE_WORKFLOW_REQUIRED = { BASE + 'workflow.internal.StationDeliveryReleaseCommandsTests': [
+    'fullTwoHundredAndOneLoadUsesOriginalPortsAndClosesHeldViewsBeforeMutation',
+    'nativeCourierUsesOwnAssignmentReaderWithoutImpersonatingOps',
+    'originalInputRecoveryReturnsReceiptWithoutRepeatingSourceWork',
+    'unavailableTerminalCannotBecomeNoneOrEligible',
+    'deliveredTerminalAndBlockingRestrictionPreventAnyWrite',
+    'wrongDestinationCannotReachAssignmentOrCustody',
+    'staleVersionOrWrongSiteAreRejectedBeforePhysicalLookup',
+    'incompleteOrChangedAssignmentAndLabelsCannotAuthorizeRelease',
+    'canonicalLabelMustMatchTheActualScanBeforeWrite',
+    'changedPhysicalCustodyVersionCannotReuseAssignmentTimeObservation',
+    'physicalPageFromAnotherSiteCannotAuthorizeTheRelease',
+    'authorityLossAndResourceSubstitutionDenyTheWholeCommand',
+] }
+REQUIRED.update(STATION_RELEASE_WORKFLOW_REQUIRED)
+REQUIRED.update(STATION_RELEASE_CONTRACT_REQUIRED)
+
 
 
 DELIVERY_ASSIGNMENT_CANDIDATE_UNIT_REQUIRED = {BASE + 'dispatch.internal.infrastructure.DeliveryAssignmentCandidatesTests': ['disabledAndUnsupportedEnvironmentNeverAcquireConnection', 'originalPhysicalConnectionAndResourceRemainMandatoryThroughCommit', 'privateCommitDoesNotCallExpiredPublicNativeContextAndPolicyLossDenies', 'changedPagePrivacyFieldsAndInvalidCursorCannotBecomeAcceptedProjection', 'privateCommitCannotMoveToAnotherThread']}

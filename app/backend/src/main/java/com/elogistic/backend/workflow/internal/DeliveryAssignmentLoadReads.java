@@ -27,7 +27,7 @@ public final class DeliveryAssignmentLoadReads {
     public Load courier(DeliveryAssignments.CourierAccess access, UUID assignment) {
         return assignments.courierDetail(access,assignment,this::project);
     }
-    private Load project(DeliveryAssignments.View view) {
+    Load project(DeliveryAssignments.View view) {
         var full=view.assignment();
         var bindings=full.items().stream().map(DeliveryAssignments.Item::binding).toList();
         var result=new ArrayList<StationParcelReads.Label>(bindings.size());
