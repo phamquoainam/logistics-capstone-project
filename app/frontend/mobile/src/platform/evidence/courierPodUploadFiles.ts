@@ -7,7 +7,7 @@ export interface CourierPodUploadFiles {
   save(id: string, photo: CapturedPodPhoto): Promise<void>;
   withBytes<T>(id: string, expected: PodPhotoMetadata, scope: PodPhotoScope, work: (bytes: Uint8Array) => Promise<T>): Promise<T>;
   remove(id: string): void;
-  cleanupExcept(id: string | null): void;
+  cleanupExcept(ids: string | readonly string[] | null): void;
 }
 /** Disposable private app cache, separate from the camera/linehaul/other evidence.
  * Only an original journal UUID selects a file; caller paths never enter this store. */
@@ -39,12 +39,17 @@ export class ExpoCourierPodUploadFiles implements CourierPodUploadFiles {
     } finally { bytes.fill(0); }
   }
   remove(id: string): void { const file = this.file(id); if (file.exists) file.delete(); }
-  cleanupExcept(id: string | null): void {
-    if (id !== null && !deliveryUuid(id)) throw new Error('POD_LOCAL_FILE_INVALID');
+  cleanupExcept(ids: string | readonly string[] | null): void {
+    // A replacement must retain both originals until the server commits the
+    // superseding reservation. This is local retention, never upload authority.
+    const protectedIds = ids === null ? [] : typeof ids === 'string' ? [ids] : ids;
+    if (!Array.isArray(protectedIds) || protectedIds.length > 2 || protectedIds.some(id => !deliveryUuid(id))
+      || new Set(protectedIds).size !== protectedIds.length) throw new Error('POD_LOCAL_FILE_INVALID');
+    const protectedNames = new Set(protectedIds.map(id => id+'.pod'));
     const root = this.root(); if (!root.exists) return;
     let deleted = 0;
     for (const item of root.list()) {
-      if (!(item instanceof File) || !/^[a-f0-9-]{36}\.pod$/.test(item.name) || !deliveryUuid(item.name.slice(0,-4)) || item.name === id+'.pod') continue;
+      if (!(item instanceof File) || !/^[a-f0-9-]{36}\.pod$/.test(item.name) || !deliveryUuid(item.name.slice(0,-4)) || protectedNames.has(item.name)) continue;
       if (item.uri !== this.file(item.name.slice(0,-4)).uri) throw new Error('POD_LOCAL_FILE_INVALID');
       item.delete(); if (++deleted === 50) break;
     }
