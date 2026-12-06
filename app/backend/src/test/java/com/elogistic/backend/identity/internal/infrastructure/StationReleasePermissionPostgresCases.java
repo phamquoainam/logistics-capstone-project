@@ -21,14 +21,15 @@ final class StationReleasePermissionPostgresCases {
     static void verify(PostgreSQLContainer container)throws Exception {
         UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
         try(var fixture=new AdminOnboardingPostgresFixture(container,realm,false)) {
-            var db=fixture.database();db.flyway("latest",realm).migrate();fixture.staffOperator();
+            var db=fixture.database();// Historical component compatibility: apply both accepted fragments once on V72.
+            db.flyway("72",realm).migrate();fixture.staffOperator();
             DataSource source=new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());var jdbc=new JdbcTemplate(source);
             try(var pending=fixture.pendingToken(fixture.rootAccount())) {
                 byte[] raw=pending.token();try { new LocalAdminInvitationActivation(source,fixture.protection(),Clock.systemUTC(),"TEST",true).accept(pending.proof(),raw,password,UUID.randomUUID(),UUID.randomUUID()); }
                 finally { Arrays.fill(raw,(byte)0); }
             }
             fixture.roots().activate(new LocalRealmBootstrapProvisioner.OfflineRealmCommand(UUID.randomUUID(),realm,"Owned release compatibility"));
-            var history=Arrays.stream(db.flyway("latest",realm).info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
+            var history=Arrays.stream(db.flyway("72",realm).info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
             String inventory="SELECT coalesce(jsonb_agg(to_jsonb(v) ORDER BY kind,object_id)::text,'[]') FROM ("
                 +"SELECT 'r' kind,c.oid object_id,c.relowner owner,coalesce(c.relacl::text,'') acl FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN('identity','dispatch','orders') "
                 +"UNION ALL SELECT 'f',p.oid,p.proowner,coalesce(p.proacl::text,'') FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN('identity','dispatch','orders'))v";
@@ -38,8 +39,8 @@ final class StationReleasePermissionPostgresCases {
                 connection.setAutoCommit(false);q.execute("SET LOCAL ROLE "+db.owner());q.execute(sql);connection.commit();
             }
             assertEquals(before,jdbc.queryForObject(inventory,String.class));
-            assertEquals(history,Arrays.stream(db.flyway("latest",realm).info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList());
-            assertTrue(db.flyway("latest",realm).validateWithResult().validationSuccessful);
+            assertEquals(history,Arrays.stream(db.flyway("72",realm).info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList());
+            assertTrue(db.flyway("72",realm).validateWithResult().validationSuccessful);
             assertFalse(jdbc.queryForObject("SELECT has_function_privilege(current_user,'identity.linehaul_driver_snapshot(uuid,text)','EXECUTE') OR pg_has_role(current_user,'identity_staff_writer','MEMBER') OR pg_has_role(current_user,'dispatch_network_writer','MEMBER')",Boolean.class));
             var sessions=new IdentitySessions(new JdbcIdentitySessionStore(source),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
             String rootName=jdbc.queryForObject("SELECT username FROM identity.user_account WHERE id=?",String.class,fixture.rootAccount());

@@ -635,6 +635,11 @@ REQUIRED['com.elogistic.backend.identity.internal.infrastructure.StaffInvitation
 REQUIRED['com.elogistic.backend.identity.internal.web.ProductionStaffGuardTests'] = ['disabledBoundaryFailsClosedBeforeAuthenticationOrController', 'invitationAcceptRequiresTlsOriginStaffCsrfExactBodyAndRequestKey', 'runtimeEnvironmentFailureDoesNotIssueCsrfOrReadTokens']
 REQUIRED['com.elogistic.backend.orders.internal.domain.ClaimIntakePolicyTests'] = ['allegationsAndDocumentReviewNeverBecomeAnAwardOrCarrierState', 'textIsMeasuredInUnicodeCodePointsAndDoesNotSilentlyTruncate']
 REQUIRED['com.elogistic.backend.platform.internal.infrastructure.ReservedEvidenceBlobTests'] = ['serverReservationCreatesOnceAndExactRetryDoesNotOverwrite', 'reservationRejectsInvalidSizeKeyAndNonProgressingInput']
+REQUIRED['com.elogistic.backend.platform.internal.infrastructure.PrivateEvidenceRetentionTests'] = ['exactDueObjectIsPurgedOnceWhileOtherObjectsAndFeatureStoresRemain', 'futureDeadlineWrongMetadataAndActiveTransactionNeverDelete', 'revokedChangedAndReplacedCapabilitiesCannotDeleteOrClaimAbsence', 'concurrentExactCleanupHasOneDeletionAndAuthorizedAbsence']
+REQUIRED['com.elogistic.backend.platform.internal.infrastructure.PodEvidenceStagingTests'] = ['exactPartialStageResumesAfterRestartWithoutOverwritingDifferentPrefix', 'dueCleanupFindsOnlyExactPartialStageAndKeepsOtherNamespacesAndObjects', 'interruptedFinalHardlinkCanRecoverOrPurgeWithoutChangingCompletedBytes', 'activeStagingLockDeniesCleanupAndCompetingUploadWithoutDeletingPartialData']
+REQUIRED['com.elogistic.backend.platform.internal.infrastructure.PodPrivateEvidenceInspectionTests'] = ['actualBytesAreStoredOnceAndOpaqueProofRequiresOriginalCurrentPermit', 'mismatchedBytesTypeAndScannerFailureNeverIssueEvidence', 'revocationDuringExternalIoAndExpiredLeaseNeverBecomeAcceptedMetadata', 'dbTransactionMissingDedicatedConfigurationAndUnpersistedMetadataFailClosed']
+REQUIRED['com.elogistic.backend.workflow.internal.CourierPodInspectionTests'] = ['ordersOpaqueResultRetainsOriginalPermitAndActualPlatformObservation', 'unavailablePlatformNeverConstructsAnOrdersInspectionFromClientMetadata']
+REQUIRED['com.elogistic.backend.platform.internal.infrastructure.PodPrivateEvidenceConfigurationTests'] = ['disabledDefaultsNeverCreateFilesOrEnableExistingFeatureAuthority', 'independentPolicyAndDisjointNamespaceGatesAreRequiredBeforeActivation']
 REQUIRED['com.elogistic.backend.platform.internal.infrastructure.S3PrivateEvidenceStoreTests'] = ['privateReservedUploadUsesConditionalSseWriteAndIntegrityCheckedRead', 'exactConditionalRetryReadsExistingContentButNeverOverwritesDifferentContent', 'wrongContentEncryptionMetadataOrLengthFailsClosed']
 REQUIRED['com.elogistic.backend.platform.internal.infrastructure.ClamAvEvidenceScreeningTests'] = ['realClamInstreamProtocolAndMimeValidationAreFailClosed', 'mismatchedPolyglotAndActivePdfNeverReachScanner']
 REQUIRED['com.elogistic.backend.platform.internal.infrastructure.S3PrivateEvidenceHttpTests'] = ['sdkPerformsPrivateConditionalWriteAndIntegrityReadOverHttp']
@@ -975,6 +980,11 @@ REQUIRED[BASE + 'workflow.internal.web.CustomerLinehaulTrackingHttpTests'] = [
     'owningResourceDenialPrecedesSourceAvailabilityAndCursorLookupAndRevocationCannotReturnStaleData',
     'queryIdentifiersBodyAndOriginAreClosedBeforeAnySourceRead',
     'sourceFailuresStayUnavailableAndInvalidCursorNeverTurnsIntoAnEmptySuccessfulTimeline',
+    'deliveryProjectionUsesCurrentPersonalAndBusinessScopeAndClosedMetadataAllowlist',
+    'deliveryProjectionChecksOwningDenialBeforeProviderAndRejectsLateRevocation',
+    'deliveryProjectionKeepsMissingSourceAndForeignCursorDistinctFromAnEmptyTimeline',
+    'partialDeliveryProjectionNeverClaimsWholeShipmentCompletion',
+    'legacyCustomerContextWithoutCompletionProviderStillStartsWithoutDatabaseSideEffects',
 ]
 STATION_ROUTING_UNIT_REQUIRED = {
     BASE + 'orders.internal.infrastructure.StationParcelRoutingReadsTests': [
@@ -1067,7 +1077,9 @@ REQUIRED[BASE + 'orders.internal.TerminalDeliveryActivationPolicyTests'] = [
 REQUIRED[BASE + 'orders.internal.infrastructure.TerminalDeliveryBookingProofTests'] = [
     'originalBookingViewKeepsImmutableExactSetAndExpires',
     'privateCommitCheckSurvivesCallbackExpiryAndRejectsPolicyLoss',
+    'nonInitialNoneRevisionCannotAuthorizeFreshBookingViewOrCommit',
 ]
+
 REQUIRED[BASE + 'orders.internal.infrastructure.DeliveryRestrictionReadsTests'] = [
     'disabledAndMissingPolicyNeverBecomeClearOrQueryStorage',
     'unsupportedPolicyVersionFailsClosedBeforeLockOrStorage',
@@ -1746,6 +1758,48 @@ REQUIRED[BASE + 'workflow.internal.CustomerDeliveryTrackingTests'] = [
 REQUIRED[BASE + 'orders.api.CourierDeliveryCompletionsContractTests'] = [
     'serverReceiptsRejectOriginalKeyWrongTargetAndWrongCommandVersion',
     'nativeProjectionCannotSerializeServerObjectContentOrOpaqueCapabilities',
+]
+
+REQUIRED[IDENTITY_GRANTS] += ['courierCompletionThreeTableStoragePreservesAclAndV71InitialHistory']
+
+REQUIRED[BASE + 'orders.internal.infrastructure.CourierDeliveryCompletionAdmissionTests'] = [
+    'inactiveOrUnapprovedEnvironmentCannotReadOrWriteMetadata',
+    'originalWritableReadCommittedTransactionIsRequiredBeforeSourceUse',
+]
+
+REQUIRED[IDENTITY_GRANTS] += [
+    "courierCompletionPersistsFreshPersonalAfterGenuineRelease",
+    "courierCompletionPersistsFreshBusinessAfterGenuineRelease",
+]
+
+REQUIRED[BASE + 'orders.internal.CourierDeliveryCompletionConfigurationTests'] = [
+    'defaultOffContextRegistersSingleUnavailablePortsWithoutExternalEffects',
+    'retainedReadActivationIsIndependentFromStoppedPhysicalWrites',
+    'unsupportedEnvironmentPolicyAndExpiredActivationFailBeforeDatabaseUse',
+    'reservationLifetimeIsBoundedAndNoReaderActivationCanAuthorizeWrites',
+]
+
+REQUIRED[BASE+'orders.api.CourierPodExpiryReadsContractTests'] = [
+    'cursorRequiresServerMetadataAndNeverPrintsObjectIdentity',
+    'pageIsImmutableBoundedAndCannotAdvanceFromAnEmptySource',
+]
+REQUIRED[BASE+'orders.internal.infrastructure.CourierPodExpiryAdmissionTests'] = [
+    'disabledProductionAndInvalidLimitsNeverOpenAConnection',
+    'businessTransactionsCannotIssueOrReauthorizeCleanupCapabilities',
+]
+REQUIRED[BASE+'workflow.internal.CourierPodRetentionTests'] = [
+    'exactOwningObjectsMapToExistingRetentionWithoutDeletingHistory',
+    'failedCurrentnessReturnsNoAdvancedCursorAndReplayUsesIdempotentSink',
+    'unavailableSourceOrActiveBusinessTransactionNeverCallsFilesystem',
+]
+REQUIRED[BASE+'orders.internal.CourierDeliveryCompletionConfigurationTests'] += [
+    'expiryMetadataActivationIsIndependentAndNeverCreatesWorkerAuthorityByDefault',
+]
+
+REQUIRED[BASE+'orders.internal.infrastructure.CourierPodExpiryReadsTests'] = [
+    'acceptedRetentionUsesItsOwnDeadlineInsteadOfExpiredReservation',
+    'boundedCursorAndOriginalRowCurrentnessFailClosed',
+    'emptySourceStillRequiresCurrentPolicyAndUnavailableSchemaNeverBecomesEmpty',
 ]
 
 if __name__ == '__main__':

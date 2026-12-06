@@ -13,8 +13,8 @@ import javax.sql.DataSource;
 import org.springframework.jdbc.datasource.ConnectionHolder;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Owning-source composition only. Unregistered until the genuine completion
- * producer is ready. It creates no lifecycle facts, notice, custody or authority. */
+/** Owning-source composition only; retained-source activation remains independently
+ * default-off. It creates no lifecycle facts, notice, custody or authority. */
 public final class CustomerDeliveryTracking {
     public record Milestone(UUID id, String type, Instant occurredAt, List<UUID> parcelIds) {
         public Milestone { parcelIds = List.copyOf(parcelIds); }

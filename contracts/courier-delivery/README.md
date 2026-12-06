@@ -187,3 +187,29 @@ and all three owned resources absent after a successful daemon query qualified.
 This is source/component integration, not an actual device or shared target.
 Native writes still need an original-intent recovery service and mounted UI;
 server routes/provider registration and genuine Delivery writes remain pending.
+
+
+## Actual owning Orders source continuation — 2026-12-06
+
+Nam PR136 supplies CourierDeliveryCompletions + unregistered
+JdbcCourierDeliveryCompletions, exact three-table INVOKER assembly and retained
+DELIVERY_COMPLETED_1 query. [Actual ABI and component verification](../../specs/006-order-shipment-parcel-contract/design.md#genuine-released-cohort-writer-component-verification--2026-12-06).
+Normal Platform134/725 consumption includes CourierPodInspection for the original
+opaque permit; reuse it rather than constructing CLEAN metadata. Personal and
+Business genuine upstream + JDBC component cases PASS separately, inspection
+issuer explicitly a fixture. CanonicalV74/bean/due issuer/native/private-I/O/
+current-headCI/legalmerge/postmerge remain; SOURCE_READY within that scope,
+not genuine POD PRODUCER_READY or parentDONE. Both named windows remain CLOSED.
+
+
+## Owning expiry metadata output — 2026-12-06
+
+CourierPodExpiryReads.due(Cursor,limit1..50) supplies opaque original DueObject
+(server UUID/content/notBefore/requireCurrent) under current policy and actual
+DB due time. CourierPodRetention.purgeBatch calls only existing Platform exact-
+object retention outside business TX; source/processor are defaultOFF and no
+scheduler/HTTP/target activation is introduced. [Contract and actual scoped proof](../../specs/006-order-shipment-parcel-contract/design.md#authoritative-pod-expiry-source-and-bounded-processor--2026-12-06).
+Personal and Business genuine fresh-reservation→actual DB lease→private-file
+consumer cases PASS separately; accepted seven-day objects/sibling/history stay.
+Synthetic accepted-past-deadline unit fixtures and PNG/inspection inputs retain
+that scope. No actual camera/AV/elapsed-seven-day/sharedUAT or fullDoD inferred.

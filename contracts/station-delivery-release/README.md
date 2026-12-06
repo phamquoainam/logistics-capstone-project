@@ -459,3 +459,278 @@ Actual Triet1351b1 source is normally composed, its verified9metadata correction
 from44a31da6 are consumed with four mandatory proof cases added. M3 current-leg
 correction1ae0325d's four tested source files remain byte-identical in this stack.
 No target apply/grant/window/Production action; canonical V73 remains next.
+
+
+### Canonical V73 forward migration qualification (2026-12-06)
+
+V73__station_delivery_release.sql now embeds the exact six accepted source
+components once: two-action IAM compatibility, private storage, native read,
+existing custody extension, native commands and completed detail. All 69 prior
+canonical SQL files remain byte-identical. Exactly two private tables, four
+custody references, 13 owning functions and the original four Runtime entrypoints
+are preserved; no new role, membership or private-table Runtime grant. The separate
+Courier DELIVERY_CONFIRM fragment is NOT in V73; coordinate it once with the
+owning Orders forward continuation. Do not apply the component fragments again
+after V73 or edit historical migrations.
+
+Five genuine disposable PostgreSQL cases PASS/0skip in three explicitly separate
+runs: forward V72→V73 and fresh latest/checksum/no-op/ACL qualification (1), existing
+Courier and Merchant upgrades (2), latest candidate reader and whole two-party
+release/current released proof (2). Every captured source input remained unchanged.
+The V71→V72 candidate upgrade case is explicitly pinned to V72 to retain its exact
+historical object-set assertion; the current candidate path also PASSes on V73.
+Only 27 positive latest-migration counts and the exact Foundation version/table
+inventory were advanced; no case or assertion was removed. 23 source/union guards
+and the pinned Customer build PASS. Existing public fb940 unit55, separate ACL2,
+fresh Personal/Business2 and full report-guard183 PASS evidence is retained with
+its original scope; 264 was the earlier consumer aggregate, not that report-only
+run. The previously published running status is superseded by the actual183 result.
+
+Private qualified evidence: v73-canonical-qualified-safe.json and
+v73-latest-metadata-delta.json in the existing checkpoint. Fresh/upgrade tests here
+do not claim a populated shared-target migration or genuine Web/Mobile/AV/POD UAT.
+Required exact-head CI including environment-bound Foundation, consumer ACK,
+authorized compatible same-target acceptance, legal merge and postmerge remain.
+Both named targets remain closed, with no migration, flag, scope or lease action.
+
+
+### Dedicated POD exact-object retention primitive (2026-12-06)
+
+Accepted policy/source delta: Triet PR132/e485, Spec015 seven-day JPEG/PNG photo
+policy and approved three-table Orders continuation. Platform now supplies
+PrivateEvidenceRetention: purge(DueBlob), with expected server Blob, immutable
+notBefore and callback requireCurrent. Platform checks the server clock itself,
+the original capability before I/O and immediately before deletion, immutable
+metadata/deadline, exact private-root identity/owner/permissions, regular-file
+identity and bounded actual bytes/hash. Work runs OUTSIDE DB transactions. Only
+the exact UUID child is deleted; there is no path input, directory enumeration,
+glob, recursion, arbitrary orphan discovery or domain-history mutation.
+
+Existing PrivateEvidenceStore.retention() remains unavailable by default.
+Existing Claim/Merchant and S3 configuration is unchanged and cannot purge.
+Only explicit FileSystemPrivateEvidenceStore.withDedicatedRetention(root,
+excludedRoots) can issue the primitive; wiring must list EVERY public and other
+feature private namespace and keep the POD root disjoint. Both directions of
+overlap are denied. PURGED and actual ENOENT/ALREADY_ABSENT are distinct results;
+identity/permission/I/O errors are unavailable and never reported as absence.
+
+Four new mandatory cases plus existing private-store/config/S3/architecture
+regression =24PASS/0skip/source unchanged; three affected report/source guards
+PASS. Coverage includes exact expiry boundary, future denial, wrong digest/size,
+active-TX denial, revoked/changed capability, replacement root, preservation of
+other POD/Claim files, original stores still disabled and concurrent idempotent
+purge. All filesystem mutations were limited to owned JUnit TempDir fixtures.
+Evidence: pod-retention-qualified-safe.json in the existing checkpoint. Catalog
+adds exactly four cases, retaining all old IDs: H2 expected1266+17, PG1942+5;
+these totals describe the inventory, not a full-suite result.
+
+This is the safe deletion primitive, NOT yet actual runtime retention. Owning
+Orders must issue DueBlob from exact persisted POD object/content and the server
+deadline (acceptedAt+7days or expired original unaccepted reservation), preserve
+append-only Attempt/event history, bound the due batch and close discovery TX
+before file I/O. A copied reservation/request DTO is not a due capability. Source
+activation must bind only a dedicated POD namespace and accepted environment/
+feature policy. Actual expiry/orphan processor and real filesystem/AV/same-target
+acceptance remain; neither shared target nor a feature/lease was activated.
+Nam's corrected actual PR136/9e1dbf73 supplies guarded UploadPermit.serverObjectId
+and opaque InspectedPod; Platform inspection must bind the ORIGINAL issued
+permit, real scanner/bytes/object, never construct authority from metadata alone.
+
+
+### Actual Orders ABI/reader consumption (PR136/9e1dbf73)
+
+Normal integration retains Nam9e1 and Hoang ebdedcd6 histories, current V73 and
+all mandatory identities/frozen SQL from both parents. Only additive report totals
+and V73 latest counts were resolved; both traceability histories and the actual
+Hoang release state are retained. 41scopedJava PASS/0skip/source unchanged:
+22owning Orders ABI/reader/Customer Tracking,4Platform retention,4released proof
+and11ArchitectureTests; this is not the full24architecture gate. Three affected
+report/source guards PASS. Expected H21288+17 / PG1964+5 are catalog totals only.
+Evidence: nam9e1-hoang-union-qualified-safe.json in the existing checkpoint.
+
+Receipt.operationId is a distinct persisted server UUID, not the original key;
+RESERVE/ACCEPT target stable podId/version1, COMPLETE targets Parcel/version2.
+Original reservationBinding is an authorized short discovery transaction, then
+fresh pending/released authorization. Guarded INTERNAL UploadPermit.serverObjectId
+stays outside Native DTOs. InspectedPod is opaque and binds original permit,
+not a constructed metadata/claimed CLEAN record. New-key unaccepted replacement
+does not restore old-key/old-permit currentness. Nam reserves V74 for exactly the
+three owning tables/terminal/one-action IAM integration after public V73; there
+is no competing reservation or shared-target apply. Actual writer, Platform
+inspection/due processor, consumer registration/runtime, fresh same-target UAT
+and exact finalCI/legalmerge/postmerge remain. No parent/task DONE is claimed.
+
+
+### Opaque POD inspection and default-OFF wiring (2026-12-06)
+
+PodPrivateEvidenceInspection now composes existing PrivateEvidenceBytes,
+PrivateEvidenceScreening/ClamAvEvidenceScreening and private create-only storage;
+there is no second scanner/storage engine. It requires the ORIGINAL current
+upload permit, exact server object/content/expiry, JPEG/PNG only, <=5MiB, actual
+byte count/digest, successful scanner MIME result, create-only matched metadata
+and integrity-checked private persistence. External I/O is denied in a DB TX.
+Private buffers are wiped. Late revocation, expiry, changed metadata or live
+policy loss fails closed. A stored-but-not-accepted object remains private for
+the exact owning due cleanup, never an accepted POD.
+
+The opaque issuer result retains original permit identity and observed server
+metadata; a copied Observation cannot issue it. Verification performs only
+memory/lease/policy checks, so fresh owning metadata acceptance may use it inside
+its transaction without running scanner/file I/O there. CourierPodInspection in
+workflow bridges only the public Platform and corrected Nam9e1 Orders APIs; it
+issues Orders.InspectedPod.requireOriginal/metadata bound to that exact original
+Orders permit. Server object/inspection capabilities are not Native DTOs, and no
+HTTP route/Delivered/Attempt/receipt/custody effect was added here.
+
+PodPrivateEvidenceConfiguration supplies distinct qualified courierPodEvidenceStore,
+courierPodEvidenceScreening, courierPodEvidencePolicy and courierPodEvidenceRetention.
+shipping.pilot.courier-pod-evidence-enabled defaults false. The technical policy
+reference M4-COURIER-POD-LOCAL-20261206/version1 names the already accepted Spec015
+JPEG/PNG/5MiB/7day policy; it adds no business or Production authority. Enabled
+wiring requires customer+identity+postgres, LOCAL/TEST, SANDBOX, exact policy and
+explicit absolute dedicated private-root plus every excluded public/other-feature
+namespace. Existing Claim/Merchant private-root is automatically excluded when
+configured, and is required when those features are active. Production/prod/demo/
+migration and overlapping namespaces deny. Existing Claim/Merchant/S3 features,
+grants and providers are unchanged. Inspector and retention recheck the live flag/
+policy; no scheduler or shared target is activated by this source increment.
+
+57focused Java tests PASS/0skip/source unchanged: real private-file tests, opaque
+original/revoke/expiry/flag/active-TX checks, defaultOFF/isolation configuration,
+existing scanner protocol/MIME negatives, released-proof and Nam ABI/reader/Tracking
+plus11ArchitectureTests. Scanner transport/unit fixtures are explicit; this does
+NOT certify actual ClamAV, camera, AV→Orders acceptance or shared-target runtime.
+Three report/source guards PASS, all parent IDs/frozen migrations retained;
+eight mandatory cases additive, expected H21296+17/PG1972+5 are inventory only.
+Evidence: pod-inspection-qualified-safe.json. Actual owning due-object issuer/
+bounded processor, Orders V74/writer, native upload/accept/complete, genuine
+same-target Personal/Business Web/Mobile/ClamAV/API/PG, exact finalCI/legalmerge/
+postmerge remain. Both named windows stay closed with no target/grant/flag action.
+
+
+### Post-union PostgreSQL and Platform CI diagnostic follow-up
+
+On actual source88d9c06b, three affected PostgreSQL cases PASS/0skip/source
+unchanged: Finance V56→latestV73 (17forward), Workforce V52→latestV73
+(20forward), genuine fresh Personal Booking/twolegs/native assignment/whole
+two-party release/current issued proof. All original ACL/history/session and
+commercial/custody/currentness assertions remain. This is disposable component
+acceptance, not a physical shared window. Actual default-OFF Spring bean chain
+also starts correctly with no private-root creation/scanner/DB request.
+Qualified pod-union-pg3-qualified-safe.json and pod-default-context-qualified-safe.json
+are retained in the existing private checkpoint. App inputs remain identical;
+the later merge adds only CI diagnostics/docs.
+
+Triet PR135 exact44 H2job146076116889/artifact15987007048/digest7c47183d
+executed0cases; private Maven content is not published, so root cause remains
+UNCLASSIFIED. Platform support96559465 adds only a bounded pre-report observation
+inside existing SAFE_MAVEN_PROGRESS: closed build-phase/failure/transport enums,
+no raw message/URL/coordinate/credential. Existing four CLI records/exit/report
+inventory/workflows/trust/caches/timeouts/retry behavior are unchanged. All48
+exact44 classifier case IDs retained; normal union53PASS including5new privacy/
+phase/unknown/bounds cases. Markers are not root-cause proof or retry authority.
+No old job was rerun/cancelled and no product/CI-PASS claim is inferred.
+
+
+### Actual ClamAV and filesystem component evidence (2026-12-06)
+
+The unchanged source0aa674ea/app88d now has actual provider I/O evidence, beyond scanner protocol fixtures. A dedicated labelled container used approved clamav/clamav@sha256:64e30c0bf976198024deb3dc6d5cfe2485fb969c0f73549ba0fdb364b9469614 and the existing definition data mounted READ-ONLY. Actual engine1.5.5/database28202 passed PING/VERSION and independently rejected the harmless standard EICAR test marker. The real Spring configuration/inspection/workflow bridge processed actual generated PNG and JPEG bytes through ClamAV INSTREAM, create-only private filesystem persistence, integrity read-back, exact retry, opaque original-permit checks, wrong-MIME/oversize/live-flag denial and exact fixture-file cleanup. After authoritative container cleanup, the actual unavailable endpoint also denied without storing a POD file.
+
+These are explicit synthetic upload/due authority fixtures, not Orders-issued reservations or current released-assignment/native proof. No Orders/POD/Delivered event, receipt, database mutation, Actor scope, shared flag, target activation or lease was created. No seven-day expiry, real Mobile camera or genuine POD acceptance is claimed. Actual DB-issued due source/processor and real Orders acceptance remain necessary. The initial internal-only Docker network did not allocate HostPort; the confirmed-live scanner was attached to a dedicated bridge with loopback-only publication, not restarted. Both owned networks and the exact owned scanner were removed by recorded ID+execution label;0volumes deleted, five shared services remained healthy. Private versioned component/probe logs and pod-real-av-component-qualified-safe.json retain actual observations and limits. No application/scanner-policy/provider implementation changed for this evidence.
+
+
+### Dedicated POD crash staging recovery and orphan correction
+
+Actual process-termination RED on source725 left49KiB under a random staging UUID;
+purge by the persisted object returned ALREADY_ABSENT while those bytes remained.
+The accepted orphan cleanup contract therefore had a verified Platform gap.
+Dedicated-POD storage now derives exactly one private .pod-stage-<server UUID>
+from the existing persisted object ID. Nonblocking exclusive file locks coordinate
+writers/recovery/purge. Exact persisted byte prefixes resume after restart;
+different prefixes deny and completed objects are never overwritten or truncated.
+Atomic hardlink publication and its interrupted second-link state recover safely.
+Due cleanup targets only the exact derived stage plus final UUID, including an
+incomplete unpublished stage without a full digest. Stage root/owner/type/size/
+file identity and live immutable due capability are checked; full final-blob
+digest/integrity checks remain. Active writers deny cleanup, and any actual stage
+deletion is PURGED rather than false ALREADY_ABSENT. No directory scan/glob/path
+input or public filename is introduced. Existing Claim/Merchant reserved-write
+body and S3 configuration are unchanged; only the dedicated retention factory
+uses this staging path. API, IAM, table, role, Runtime EXECUTE and deployment
+authority remain unchanged.
+
+64consolidated Java/port/storage/config/architecture tests PASS0skip/source
+unchanged, including4new mandatory staging cases. Initial37PASS/1Windows
+interrupted-handoff assertionFAIL retained and fixed without weakening assertions.
+Three inventory/report guards PASS; all old IDs/migrations retained, expected
+H21300+17/PG1976+5 are catalog totals only. Two actual owned child-JVM crash
+cases recover or purge unpublished5MiB stages and verify both paths absent after
+authorized fixture cleanup. Constructed partial-prefix/changed-prefix/active-lock/
+hardlink/other-object cases separately prove those states. The RED49KiB real
+orphan evidence is preserved. Private pod-stage-fix-qualified-safe.json records
+exact sources/cases and limits. These capabilities are explicit fixtures, not
+Orders/native authorization or genuine7day/POD acceptance. Actual ClamAV I/O is
+being requalified for the changed filesystem path before its newer evidence is
+claimed. Owning DB-issued due source/processor, writer/Native/same-target CI/
+legalmerge/postmerge remain; no shared window or target was activated.
+
+
+### Actual Nam407 Orders writer integration with dedicated crash fix
+
+Normal union consumes exact407eface JdbcCourierDeliveryCompletions and owning
+three-table storage fragment unchanged; Hoang0a5a deterministic crash staging
+and all old inventory/migrations are retained. 66consolidated Java/consumer/
+storage/inspection/architecture cases PASS0skip/source unchanged,3union guards
+PASS. All4new staging cases retained alongside Nam2admission+3PG identities;
+expected H21302+17/PG1981+5/IG562 are inventory, not fullCI results. Actual AV/
+private-I/O/unavailable-provider evidence was requalified on exact0a5a and the
+owned scanner/network cleanup verified before integration. Actual Nominal Orders
+registration/due issuer/native writer/HTTP and same-target acceptance remain
+owning work. CanonicalV74 is still Nam's reserved outside-Flyway continuation;
+no shared-target/schema/flag/grant/window action. Existing Nam fresh Personal/
+Business writer evidence uses an explicit inspection issuer fixture and keeps
+that boundary. Consumer PostgreSQL on this newer union is next, not yet PASS.
+Private nam407-hoang-union-qualified-safe.json records consumed sources and
+verification. No duplicate scanner bridge, new Runtime EXECUTE or parentDONE.
+
+
+### Actual Orders JDBC plus real private POD inspection consumer verification
+
+Normal source union consumes Nam136/dd6debbe (single independently default-off
+writer/retained-reader configuration and exact Portable V73 count69→70 correction)
+via99d9fd50. Own crash correction0a5a remains byte-identical. New focused consumer
+batch on99d:17PASS0skip/source unchanged =4configuration+2admission+11ArchitectureTests;
+3source guards preserve all parent case identities/skips and canonical migrations.
+Inventory1306H2+17allowed/1985PG+5allowed is not a full-suite execution claim.
+
+Exact37e147f7 isolated PostgreSQL consumer batch3PASS0skip/source unchanged covers
+three-table storage/ACL/history and fresh Personal+Business genuine upstream
+Booking→two legs/Receiving→Assignment→two-sided Release→Orders completion. Its
+inspection issuer is explicitly synthetic. A separate batch on37 plus the test
+incrementd788db62 gives2PASS0skip with the original Orders-issued upload permit,
+actual PNG bytes, actual approved ClamAV INSTREAM and real private create-only
+storage through the existing Workflow bridge, then actual JDBC completion/events.
+Only the optional test I/O provider changes; default cases/assertions and IDs stay.
+Both selected runs have five-stage resource lifecycle, secret-diagnostic audit,
+exact owned PG/Ryuk/volume absence and frozen source/index qualification. Actual
+ClamAV fixture7230da05 container/network are absent after this run, no shared
+volume deletion; all five existing shared services remain healthy. New standalone
+real-provider output extends the prior0a5a component evidence without replacing it.
+
+Photo pixels and delivered attestation remain synthetic test inputs. This does
+not establish Native camera/HTTP, genuine human POD, due policy/7-day retention,
+shared5743/19443 runtime, integrated UAT or full DoD. Owning writer/storage/bridge
+inputs from37 are unchanged by the later wiring-only source union; test payload
+matches its recorded fingerprint and committedd788 source. Nam retains due issuer/
+processor/canonicalV74; Triet retains actual Native/controller/camera integration.
+No target/flag/IAM/window action. Private dd6-real-jdbc-union-qualified-safe.json
+records exact scopes. Final required CI/legal merge/postmerge remain outstanding.
+
+
+Combined default-off wiring qualification on publishedddd65f46 uses actual
+Orders+Platform+Workflow Spring context: exactly one writer, one retained reader,
+one private inspection provider; all calls deny while disabled, zero DataSource
+interactions and no configured private root creation. Compiled application inputs
+are from99d9fd50 and unchanged through later test/docs-only commits. This is a
+combined component context, not full Boot/Compose/Native runtime acceptance.
+Private orders-pod-default-context-qualified-safe.json preserves exact scope.

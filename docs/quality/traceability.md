@@ -6404,6 +6404,12 @@ are not inferred. Proof: released-delivery-proof-qualified-safe.json in checkpoi
 No Delivered/POD fact or invented recipient custody from this physical read.
 
 
+
+OPS-09.b canonical V73 (2026-12-06): exact accepted release components promoted to forward Flyway migration; historical69SQL unchanged; separate genuine PG1fresh/upgrade+2Courier/Merchant+2latestCandidate/release proof PASS0skip,23sourceguards and CustomerbuildPASS. Qualified source/evidence and remaining same-target/CI/merge DoD: [release contract](../../contracts/station-delivery-release/README.md#canonical-v73-forward-migration-qualification-2026-12-06). No target/schema/grant/window activation.
+
+
+Platform support for OPS-09.b/CUR-04: [dedicated POD exact-object retention](../../contracts/station-delivery-release/README.md#dedicated-pod-exact-object-retention-primitive-2026-12-06), approved132/e485 source/test policy, 24regression PASS0skip and3guards. Existing feature stores remain unable to purge; actual owning due issuer/runtime processor/AV/acceptance pending. No target/window action.
+
 ### Orders native ABI feedback and released source integration
 
 Normal fb940 source union retains both119/1ae and the peer's equivalent813cdf
@@ -6418,3 +6424,100 @@ Current union inventory1301H2/1965PG discovered with17/5allowed skips,0removed
 parent case. No table/ACL/flag/window/target mutation or genuine POD acceptance.
 Three-table writer/forward assembly, actual Platform inspection/retention, PG races,
 full requiredCI and named same-target Native/HTTPS/PG acceptance remain required.
+
+
+### Orders Delivery persistence SOURCE/TEST continuation
+
+CanonicalV73/5f289938 normally integrated (no named target apply). Exact new
+three-table SQL assembly and unregistered JdbcCourierDeliveryCompletions implement
+original lookup, reserve/replay, committed short object permit, opaque-inspection
+acceptance and atomic attempt+terminal append. [Boundaries and actual tests](../../specs/006-order-shipment-parcel-contract/design.md#three-table-storage-and-jdbc-source-continuation).
+One actual scopedPG storage/ACL case PASS17.219s/0skip; source1072unchanged,
+selected five-stage/credential/owned-resource absence auditPASS. Class-init RED
+is retained and not called a product failure. Final48Java admission/API/reader/
+Customer/architecturePASS, positive writer/realAV/Native tests remain unfinished.
+Inventory now1303H2/1968PG with17/5allowed skips, Identity560; all parent methods
+retained. No canonicalV74/fullsuite/runtime/producer-ready/DONE claim.
+
+
+Platform/CUR-04 support: [opaque POD inspection/defaultOFF wiring](../../contracts/station-delivery-release/README.md#opaque-pod-inspection-and-default-off-wiring-2026-12-06), corrected Nam9e1 original permit bridge,57scopedJavaPASS0skip/3guards; actual ClamAV/native/writer/due processor/shared acceptance remain. No target/authority activation.
+
+DEV-01.b/PR135 pre-report H2 support06/12: exact44 H2 job146076116889, artifact15987007048 digest7c47183d1ee2f27cd230e9506ae656c85397a96290bcf5c70433901e905ae346 confirms0cases, old failure root cause UNCLASSIFIED. Bounded private maven.log reader supplies closed pre-report build-phase/error/transport marker vocabulary only, no messages/URLs/coordinates/PII. Unknown stays unknown; observed markers are not root-cause or retry authority. Existing four CLI records/exit/tests/skip/ACL/workflow/cache/timeouts/trust remain.51classifier/privacy tests PASS including5new meaningful pre-report cases. Final consumer source/CI remains, no blind rerun.
+
+
+Platform POD crash-orphan remediation: [dedicated staging recovery](../../contracts/station-delivery-release/README.md#dedicated-pod-crash-staging-recovery-and-orphan-correction). Actual child-JVM crash RED left49KiB random orphan despite falseABSENT. Original server-UUID-derived private stage/exclusive lock/exact-prefix resume and due cleanup implemented only in dedicated POD path;64unit/port/storage/architecturePASS0skip+3guards,2actual crash recovery/purgeGREEN,4mandatory IDs additive. Initial Windows hardlinkFAIL preserved/fixed. No API/schema/IAM/provider/RuntimeEXECUTE/target delta; genuine due issuer/native/POD acceptance remains.
+
+### CUS-05.e genuine released-cohort JDBC component continuation
+
+Actual Personal upstream Browser→two-leg Receiving→Assignment→two-party Release
+then Orders reserve/lookup/opaque fixture acceptance/terminal2/retained event/
+replay/rollback PASS1PG273.524s,1591inputs unchanged and selected cleanup/privacy
+PASS. First reader-outside-original-TX helper RED retained; guard unchanged.
+Union Platform134/725 application88d consumed normally,60Java/0skip. Business
+concurrent same-key case PASS1PG273.803s, same production/DDL inputs,1591 frozen
+inputs unchanged and selected five-stage/credential/resourceabsence auditPASS. [Current scope and exclusions](../../specs/006-order-shipment-parcel-contract/design.md#genuine-released-cohort-writer-component-verification--2026-12-06).
+This is SOURCE/TEST component evidence, not actual AV/camera/POD/shared runtime
+or canonicalV74/fullCI/merge/DoD. No named target/window/grant action. All old
+source/test identities preserved; new totals1315H2/1982PG include17/5allowed.
+
+
+Orders CUS-05.e default-off wiring:30affected JavaPASS0skip (4new configuration,
+2admission,24architecture), actual isolated Spring single public beans/zeroDB
+interactions; independent retained reads and owning writes under original accepted
+POD policy. [Scope](../../specs/006-order-shipment-parcel-contract/design.md#default-off-orders-completion-port-wiring--2026-12-06).
+Existing provider/DDL PG inputs unchanged, no target/window or fullDoD claim.
+
+Platform POD crash-orphan remediation: [dedicated staging recovery](../../contracts/station-delivery-release/README.md#dedicated-pod-crash-staging-recovery-and-orphan-correction). Actual child-JVM crash RED left49KiB random orphan despite falseABSENT. Original server-UUID-derived private stage/exclusive lock/exact-prefix resume and due cleanup implemented only in dedicated POD path;64unit/port/storage/architecturePASS0skip+3guards,2actual crash recovery/purgeGREEN,4mandatory IDs additive. Initial Windows hardlinkFAIL preserved/fixed. No API/schema/IAM/provider/RuntimeEXECUTE/target delta; genuine due issuer/native/POD acceptance remains.
+
+
+CUS-05.e consumer ACK for Platform0a5a crash-stage fix:44focusedJava/8suites
+PASS0skip+2unionguards, source scopes retained, four case IDs additive. Generic
+stores and owning Orders writer/SQL unchanged. [Evidence/limits](../../specs/006-order-shipment-parcel-contract/design.md#platform-crash-stage-correction-consumption--2026-12-06).
+Not an independent actual AV/crash/device/shared-target certification or DoD.
+
+
+CUS-05.e bounded expiry source:11new required cases additive;36focused Java plus
+3synthetic SQL PASS,2guards; actual Personal fresh-native-reservation→DB due lease
+→existing private-store purge selectedPG1PASS281.465s/1600unchanged inputs and
+selected lifecycle/credentials/resourceabsence auditPASS. Accepted/sibling files
+and all domain/history digests preserved; Business case PASS1PG281.172s with
+1601inputs unchanged and selected lifecycle/credential/resourceabsence auditPASS. [Exact source and
+boundaries](../../specs/006-order-shipment-parcel-contract/design.md#authoritative-pod-expiry-source-and-bounded-processor--2026-12-06).
+No schema/ACL/role/scheduler/HTTP/target delta, no realAV/camera/fullM4 acceptance.
+
+Platform/CUR-04 consumer integration06/12: [actual Orders JDBC plus real private POD inspection](../../contracts/station-delivery-release/README.md#actual-orders-jdbc-plus-real-private-pod-inspection-consumer-verification). Namdd6 consumed normally;17focusedJava+3guardsPASS; separate selected3PG and actualAV/private-bytes2PG PASS, source/lifecycle/privacy/cleanup qualified. Synthetic photo/attestation, no Native/shared-UAT/finalDoD. Both windows closed; owning due/V74 and Native integration remain.
+
+
+CUS-05.e canonical V74: [exact storage/permission composition and current proof](../../specs/006-order-shipment-parcel-contract/design.md#canonical-v74-storage-integration--06122026).
+70 old SQL files unchanged; fresh/upgrade storage1PG PASS23.539s, genuine Personal
+populatedV73→V74 then completion/expiry PASS264.904s and separate BusinessfreshV74
+PASS271.039s; four affected consumers PASS. One historical CRLF/LF comparison RED
+retained; exact-normalization rerun1PASS,19affected Identity upgrades+3foundation
+casesPASS (23/23,0skip),1602inputs unchanged and all recorded lifecycle/privacy/
+owned-resource cleanupPASS. No source IDs,
+assertions, target authority or fullDoD claim removed; selected lifecycle/privacy/
+owned-resource cleanup PASS. Canonical scoped regression qualified; finalCI/native/shared acceptance
+remain. Synchronization pending normal merge; both target windows CLOSED.
+
+
+CUS-05.e private Delivery HTTP/UX: [source binding and scoped verification](../../specs/009-tracking-event-core-public-lookup/design.md#private-delivery-http-and-customer-presentation--06122026).
+Explicit Delivery selection reuses existing private GET and current owner/org
+admission; original Linehaul schemas/menus preserved.52focusedJavaPASS0skip,
+16Webunit+16browserfixtures/typecheck/lint/buildPASS, genuine V74 HTTPS-host
+preflight1PGPASS32.832s/1612frozen inputs/selected cleanup/privacy auditPASS.
+Actual completed P/B Customer HTTPS reads PASS2/2 (Personal264.987s, Business276.008s),
+1627inputs including builtWeb unchanged; genuine login/paging/allowlist/source
+deactivation/logout-revocation checked and selected lifecycle/privacy/resources
+auditPASS. Synthetic inspection/photo/attestation, not fullPOD/sharedUAT.
+No new endpoint/permission/ACL or named target activation; source flags defaultOFF.
+
+PR136/f9 H2 CI RCA: exact run47668606111/job146146938850, artifact15996471201
+SHA256e1f06563643865bf08814f193d39fcfe5e53202fea1d880c2242c9fe7f4e4ccd.
+All1334identities present/17allowed skips,1315PASS/2ERROR in both original Booking
+proof methods. Fixture mocked NONE but omitted getLong(2), yielding revision0;
+production correctly requires original NONE1 and failed closed. Local2ERROR
+reproduced. Fixture now supplies revision1; added0/2-negative commit-currentness
+case, production decoder/guards unchanged.55affectedJavaPASS0skip, source1612inputs
+unchanged. Current catalog1340H2/2007PG adds6mandatory cases, no old ID/skip removed.
+Exact two-file fix4b7f202a is published on136; production/V74 bytes unchanged.
+Current-head CI is still required; no remote recovery or merge is inferred.
