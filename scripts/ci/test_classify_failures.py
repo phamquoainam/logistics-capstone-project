@@ -678,5 +678,44 @@ class MavenProgressDiagnosticTests(unittest.TestCase):
             self.assertNotIn('SAFE_MAVEN_PROGRESS', run.stdout)
 
 
+
+class MavenPreReportObservationTests(unittest.TestCase):
+    def observe(self, data):
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary).resolve();(root/'maven.log').write_bytes(data)
+            return module.maven_progress(root, {'known.Suite': ['case']})
+
+    def test_compile_and_test_compile_headers_are_closed_phase_markers(self):
+        for plugin, goal, phase in [('compiler','compile','MAIN_COMPILE'),('maven-compiler-plugin','testCompile','TEST_COMPILE'),('surefire','test','UNIT_TEST_BOOTSTRAP'),('resources','testResources','TEST_RESOURCES')]:
+            data=f'[INFO] --- {plugin}:3.15.0:{goal} (default-goal) @ backend ---\n[ERROR] COMPILATION ERROR :\n'.encode()
+            result=self.observe(data);observation=result['buildObservation']
+            self.assertEqual('NO_KNOWN_MARKERS',result['reason']);self.assertEqual(0,result['observedStarts'])
+            self.assertEqual(phase,observation['lastObservedPhase']);self.assertEqual(['COMPILATION_FAILURE'],observation['failureMarkers'])
+            self.assertFalse(observation['rootCauseEstablished'])
+
+    def test_private_dependency_error_only_emits_closed_categories(self):
+        canaries=['https://user:secret@private.invalid/repo','Bearer-private-token','private@example.invalid','C:/private/filename','+84901234567']
+        data=('[ERROR] Could not resolve dependencies '+ ' '.join(canaries)+' status code: 429, reason phrase: private\n').encode()
+        result=self.observe(data);serialized=json.dumps(result);observation=result['buildObservation']
+        self.assertEqual(['DEPENDENCY_RESOLUTION'],observation['failureMarkers']);self.assertEqual(['HTTP_RATE_LIMITED'],observation['transportMarkers'])
+        for canary in canaries:self.assertNotIn(canary,serialized)
+        self.assertNotIn('retry',serialized.lower());self.assertFalse(observation['rootCauseEstablished'])
+
+    def test_unknown_incomplete_oversize_and_non_maven_text_never_infer_cause(self):
+        for data in [b'',b'[INFO] Could not transfer artifact status code: 429\n',b'[ERROR] private unknown failure\n',b'[ERROR] COMPILATION ERROR',b'[ERROR] '+b'x'*module.MAVEN_MAX_LINE_BYTES+b' COMPILATION ERROR\n',b'\xff[ERROR] COMPILATION ERROR\n']:
+            observation=self.observe(data)['buildObservation']
+            self.assertEqual('UNKNOWN',observation['lastObservedPhase']);self.assertEqual([],observation['failureMarkers']);self.assertEqual([],observation['transportMarkers'])
+
+    def test_suite_progress_keeps_existing_schema_and_does_not_claim_pre_report_failure(self):
+        result=self.observe(b'[INFO] --- compiler:3.15.0:testCompile (default-goal) @ backend ---\n[INFO] Running known.Suite\n')
+        self.assertEqual('OBSERVED',result['reason']);self.assertEqual('known.Suite',result['lastStartedSuite']);self.assertNotIn('buildObservation',result)
+
+    def test_ansi_crlf_and_multiple_error_markers_remain_bounded_observations(self):
+        data=b'\x1b[31m[INFO] --- maven-compiler-plugin:3.15.0:testCompile (default-goal) @ backend ---\x1b[0m\r\n[ERROR] Failed to execute goal: Compilation failure\n[ERROR] Could not transfer artifact: PKIX path building failed\n'
+        result=self.observe(data);observation=result['buildObservation']
+        self.assertEqual('TEST_COMPILE',observation['lastObservedPhase']);self.assertEqual(['COMPILATION_FAILURE','DEPENDENCY_RESOLUTION','PLUGIN_EXECUTION'],observation['failureMarkers']);self.assertEqual(['TLS_FAILURE'],observation['transportMarkers'])
+        self.assertLessEqual(len(json.dumps(result).encode()),module.MAVEN_MAX_OUTPUT_BYTES)
+
+
 if __name__ == '__main__':
     unittest.main()
