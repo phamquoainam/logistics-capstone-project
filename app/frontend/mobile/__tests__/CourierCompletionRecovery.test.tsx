@@ -28,6 +28,19 @@ function fixture(){
  return{api,store,files,events,load,photo,build,service:build(),detail,receipt,options,set:(value:CourierAuthSnapshot)=>{snapshot=value;listeners.forEach(fn=>fn(value));},snapshot:()=>snapshot,accept:()=>{accepted=true;},delivered:()=>{accepted=true;delivered=true;}};
 }
 beforeEach(()=>{mockSecure.clear();jest.clearAllMocks();});
+it('keeps the ambiguous old request inside the replacement journal across restart until a new reservation is acknowledged',async()=>{
+ const f=fixture();f.api.reserveCourierPod.mockRejectedValueOnce(new Error('old reply lost'));
+ await expect(f.service.sendPhoto(f.load,binding,f.photo)).rejects.toThrow();const old=(await f.store.getPending())!;
+ f.api.reserveCourierPod.mockRejectedValueOnce(new Error('new reply lost'));
+ await expect(f.service.replacePhoto(f.load,binding,f.photo)).rejects.toThrow('new reply lost');
+ const replacement=(await f.store.getPending())!;expect(replacement.kind).toBe('RESERVE');expect(replacement.prior).toEqual({kind:old.kind,idempotencyKey:old.idempotencyKey,input:old.input});expect(replacement.idempotencyKey).not.toBe(old.idempotencyKey);
+ expect(f.files.cleanupExcept).toHaveBeenLastCalledWith([expect.any(String),expect.any(String)]);expect(f.files.remove).not.toHaveBeenCalled();f.service.dispose();const restored=f.build();expect(await restored.pending()).toEqual(replacement);restored.dispose();
+});
+it('restores the exact original request if replacement staging fails and the unsent replacement is discarded',async()=>{
+ const f=fixture();f.api.reserveCourierPod.mockRejectedValueOnce(new Error('old reply lost'));await expect(f.service.sendPhoto(f.load,binding,f.photo)).rejects.toThrow();const old=(await f.store.getPending())!;
+ f.files.save.mockRejectedValueOnce(new Error('cache failed'));await expect(f.service.replacePhoto(f.load,binding,f.photo)).rejects.toThrow('cache failed');expect((await f.store.getPending())?.kind).toBe('STAGING');
+ await f.service.discardStaged();expect(await f.store.getPending()).toEqual(old);expect(f.api.reserveCourierPod).toHaveBeenCalledTimes(1);f.service.dispose();
+});
 it('rejects a late reservation across logout and same-account relogin without uploading or erasing the original request',async()=>{
  const f=fixture();let entered!:()=>void,finish!:(value:{podId:string;expiresAt:string;receipt:ReturnType<typeof f.receipt>})=>void;
  const started=new Promise<void>(resolve=>{entered=resolve;});const reply=new Promise<{podId:string;expiresAt:string;receipt:ReturnType<typeof f.receipt>}>(resolve=>{finish=resolve;});
