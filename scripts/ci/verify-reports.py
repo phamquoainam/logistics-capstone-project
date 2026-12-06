@@ -1627,6 +1627,8 @@ position = REQUIRED[IDENTITY_GRANTS].index('currentDeliveryReadSourceV71UpgradeP
 REQUIRED[IDENTITY_GRANTS][position:position] = DELIVERY_ASSIGNMENT_PG_REQUIRED
 position = REQUIRED[IDENTITY_GRANTS].index('deliveryAssignmentV72UpgradePreservesExistingAclAndChecksums')
 REQUIRED[IDENTITY_GRANTS].insert(position, 'stationDeliveryReleaseUsesNativeTwoPartyExactSetAndPreservesReceipts')
+position = REQUIRED[IDENTITY_GRANTS].index('deliveryAssignmentV72UpgradePreservesExistingAclAndChecksums')
+REQUIRED[IDENTITY_GRANTS].insert(position, 'stationDeliveryReleaseWorkflowRetainsOriginalNativeResourceAndExpectedNewCustody')
 DELIVERY_ASSIGNMENT_UNIT_REQUIRED = {
     BASE + 'dispatch.internal.infrastructure.CurrentAssignmentSourceReadsTests': [
         'baselineIsAuthoritativeOnlyWithExplicitExactInitialRow',
@@ -1697,6 +1699,11 @@ STATION_RELEASE_WORKFLOW_REQUIRED = { BASE + 'workflow.internal.StationDeliveryR
 ] }
 REQUIRED.update(STATION_RELEASE_WORKFLOW_REQUIRED)
 REQUIRED.update(STATION_RELEASE_CONTRACT_REQUIRED)
+STATION_RELEASE_ADAPTER_REQUIRED = {
+    'com.elogistic.backend.dispatch.internal.StationDeliveryReleaseConfigurationTests': ['defaultOffDeniesReadWriteAndRecoveryBeforeAnyConnectionOrNativeAccess', 'requestedOnRequiresEveryAcceptedPolicyAndNeverProduction', 'livePolicyOrEnvironmentLossCannotReachTheDatabase'],
+    'com.elogistic.backend.workflow.internal.web.StationDeliveryReleaseHttpTests': ['opsScanDelegatesExactBindingWithinOriginalNativeContextAndExpiresAccess', 'courierConfirmationUsesOwnAudienceAndCannotRepresentCompletedCustody', 'malformedForgedDuplicateTrailingAndOversizedBodiesNeverReachCommands', 'originalKeyAndStrongNumericIfMatchAreRequiredAndUnambiguous', 'readPathsUseSeparateOriginalAudiencesAndRejectBodiesOrQueryAuthority', 'deniedAdmissionPrecedesParsingAndUnavailableNeverBecomesSuccessfulEmpty']
+}
+REQUIRED.update(STATION_RELEASE_ADAPTER_REQUIRED)
 
 
 

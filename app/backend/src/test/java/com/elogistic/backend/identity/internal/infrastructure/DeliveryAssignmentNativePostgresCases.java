@@ -39,6 +39,20 @@ final class DeliveryAssignmentNativePostgresCases {
             public void requireCurrent(Object actual){issuer.requireCurrent(c,actual);}
         };
     }
+    private static StationDeliveryRelease.OpsAccess releaseOps(JdbcOperationalStaffAdmission issuer,OperationalStaffAdmission.Context c){return new StationDeliveryRelease.OpsAccess(){
+        public UUID accountId(){issuer.requireCurrent(c);return c.actor().accountId();}
+        public UUID sessionId(){issuer.requireCurrent(c);return c.sessionId();}
+        public long securityVersion(){issuer.requireCurrent(c);return c.actor().securityVersion();}
+        public UUID requestId(){issuer.requireCurrent(c);return c.requestId();}
+        public void requireCurrent(Object resource){issuer.requireCurrent(c,resource);}
+    };}
+    private static StationDeliveryRelease.CourierAccess releaseCourier(JdbcCourierAdmission issuer,CourierAdmission.Context c){return new StationDeliveryRelease.CourierAccess(){
+        public UUID accountId(){issuer.requireCurrent(c);return c.actor().accountId();}
+        public UUID sessionId(){issuer.requireCurrent(c);return c.sessionId();}
+        public long securityVersion(){issuer.requireCurrent(c);return c.actor().securityVersion();}
+        public UUID requestId(){issuer.requireCurrent(c);return c.requestId();}
+        public void requireCurrent(Object resource){issuer.requireCurrent(c,resource);}
+    };}
     private static JdbcCourierAdmission admission(DataSource source,IdentitySessionCommands.AccessGrant grant){
         return new JdbcCourierAdmission(source,token->{
             assertEquals("assignment-courier",token);
@@ -59,6 +73,11 @@ final class DeliveryAssignmentNativePostgresCases {
     }
     static void verify(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
             UUID driver,String driverName,UUID site,CurrentLegCommandPostgresCases.Scope scope,List<StationParcelReads.Label> labels,boolean release)throws Exception{
+        verify(fixture,source,password,staff,staffName,driver,driverName,site,scope,labels,release?1:0);
+    }
+    static void verify(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
+            UUID driver,String driverName,UUID site,CurrentLegCommandPostgresCases.Scope scope,List<StationParcelReads.Label> labels,int releaseVariant)throws Exception{
+        boolean release=releaseVariant!=0;
         UUID other;String otherName;
         try(var c=fixture.database().migrationConnection();var s=c.createStatement()){
             s.execute("SET ROLE "+fixture.database().owner());
@@ -167,6 +186,23 @@ final class DeliveryAssignmentNativePostgresCases {
                 "SELECT dispatch.delivery_release_ops_read(?,?,?,'TEST',?,'DETAIL',?::jsonb)::text",String.class,c.actor().accountId(),c.sessionId(),c.actor().securityVersion(),site,
                 "{\"assignmentId\":\""+id+"\",\"actorId\":\""+driver+"\"}")));
 
+            if(releaseVariant==2) {
+                var enabled=new java.util.concurrent.atomic.AtomicBoolean(true);var terminalEnabled=new java.util.concurrent.atomic.AtomicBoolean(true);
+                var releasePort=new JdbcStationDeliveryRelease(source,"TEST",enabled::get);
+                var releaseFlow=new StationDeliveryReleaseCommands(releasePort,assignments,parcels,
+                    new JdbcStationParcelRoutingReads(source,parcels,new JdbcHistoricalTariffServices(source,true),true),
+                    new JdbcDeliveryRestrictionReads(source,true,()->Optional.of(policy)),policy,new JdbcTerminalDeliveryFacts(source,"TEST",terminalEnabled::get));
+                StationReleaseWorkflowPostgresCases.Call opsCall=(operationKey,command,afterWrite)->issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->{
+                    var result=releaseFlow.ops(releaseOps(issuer,c),site,operationKey,command);if(afterWrite!=null)afterWrite.run();return result;
+                });
+                StationReleaseWorkflowPostgresCases.Call courierCall=(operationKey,command,afterWrite)->first.execute("assignment-courier",UUID.randomUUID(),c->{
+                    var result=releaseFlow.courier(releaseCourier(first,c),operationKey,command);if(afterWrite!=null)afterWrite.run();return result;
+                });
+                StationReleaseWorkflowPostgresCases.Read opsRead=projection->issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->releasePort.opsDetail(releaseOps(issuer,c),site,id,projection));
+                StationReleaseWorkflowPostgresCases.Read courierRead=projection->first.execute("assignment-courier",UUID.randomUUID(),c->releasePort.courierDetail(releaseCourier(first,c),id,projection));
+                StationReleaseWorkflowPostgresCases.verify(fixture,labels,enabled,terminalEnabled,opsCall,courierCall,opsRead,courierRead);
+                return;
+            }
             if(release) {
                 StationReleaseNativePostgresCases.Call opsCall=(operationKey,operation,input,afterWrite)->issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->{
                     issuer.requireCurrent(c);

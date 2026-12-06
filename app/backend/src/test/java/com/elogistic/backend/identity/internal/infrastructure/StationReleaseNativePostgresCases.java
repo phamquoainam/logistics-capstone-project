@@ -21,12 +21,12 @@ final class StationReleaseNativePostgresCases {
         values.put("shipmentId",label==null?null:label.shipmentId());values.put("loadChecked",checked);
         return JSON.writeValueAsString(values);
     }
-    private static String scalar(AdminOnboardingPostgresFixture fixture,String sql)throws Exception {
+    static String scalar(AdminOnboardingPostgresFixture fixture,String sql)throws Exception {
         try(var c=fixture.database().migrationConnection();var s=c.createStatement()) {
             s.execute("SET ROLE "+fixture.database().owner());try(var row=s.executeQuery(sql)){assertTrue(row.next());return row.getString(1);}
         }
     }
-    private static Map<String,String> immutable(AdminOnboardingPostgresFixture fixture)throws Exception {
+    static Map<String,String> immutable(AdminOnboardingPostgresFixture fixture)throws Exception {
         var result=new TreeMap<String,String>();
         for(String table:List.of("pricing.pilot_quote","orders.pilot_shipment","orders.pilot_parcel","orders.pilot_tracking_event","orders.pilot_parcel_event",
             "finance.pilot_shipping_obligation","dispatch.station_manifest","dispatch.station_manifest_revision","dispatch.station_manifest_item","dispatch.station_manifest_seal",
@@ -39,7 +39,7 @@ final class StationReleaseNativePostgresCases {
         result.put("priorAudit",scalar(fixture,"SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY id)::text) FROM dispatch.station_command_audit t WHERE operation NOT LIKE 'RELEASE_%'"));
         return result;
     }
-    private static String mutableDigest(AdminOnboardingPostgresFixture fixture)throws Exception {
+    static String mutableDigest(AdminOnboardingPostgresFixture fixture)throws Exception {
         var values=new TreeMap<String,String>();
         for(String table:List.of("dispatch.pilot_custody","dispatch.custody_movement","dispatch.custody_movement_item","dispatch.delivery_release_scan","dispatch.delivery_release_confirmation","dispatch.station_command_receipt","dispatch.station_command_audit"))
             values.put(table,scalar(fixture,"SELECT coalesce(md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text),'EMPTY') FROM "+table+" t"));

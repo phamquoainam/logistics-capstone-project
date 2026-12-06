@@ -2898,5 +2898,36 @@ class StationReleaseContractInventoryTests(unittest.TestCase):
 
 
 
+class StationReleaseAdapterInventoryTests(unittest.TestCase):
+    def test_native_adapter_policy_and_wire_cases_match_exact_frozen_source(self):
+        root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
+        self.assertEqual(9, sum(map(len, reports.STATION_RELEASE_ADAPTER_REQUIRED.values())))
+        for name, methods in reports.STATION_RELEASE_ADAPTER_REQUIRED.items():
+            source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
+            self.assertNotIn('@Disabled', source)
+            self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
+            for mode in ('h2', 'postgres'): self.assertEqual(methods, reports.expected_suites(mode)[name])
+            for mode in ('architecture', 'foundation'): self.assertNotIn(name, reports.expected_suites(mode))
+
+    def test_missing_renamed_failed_errored_or_skipped_adapter_cases_deny(self):
+        for name, methods in reports.STATION_RELEASE_ADAPTER_REQUIRED.items():
+            for mode in ('h2', 'postgres'):
+                for method in methods:
+                    for state in ('passed', 'missing', 'renamed', 'failure', 'error', 'skipped'):
+                        with tempfile.TemporaryDirectory() as directory:
+                            source = Path(directory) / 'source'; source.mkdir()
+                            suite = ET.Element('testsuite', name=name, tests=str(len(methods)), failures='0', errors='0', skipped='0')
+                            for value in methods:
+                                case = ET.SubElement(suite, 'testcase', name=value, classname=name)
+                                if value != method: continue
+                                if state == 'missing': suite.remove(case); suite.set('tests', str(len(methods)-1))
+                                elif state == 'renamed': case.set('name', 'unapprovedReleaseAdapterCase')
+                                elif state != 'passed':
+                                    ET.SubElement(case, state); suite.set({'failure':'failures','error':'errors','skipped':'skipped'}[state], '1')
+                            ET.ElementTree(suite).write(source / ('TEST-' + name + '.xml'), encoding='utf-8')
+                            with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
+                                self.assertEqual(state == 'passed', reports.verify(source, Path(directory) / 'output', mode, 0), (mode, method, state))
+
+
 if __name__ == '__main__':
     unittest.main()
