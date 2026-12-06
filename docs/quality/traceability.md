@@ -5560,3 +5560,26 @@ Documentation/source inspection only: no new contract authority, API/DDL/permiss
 provider implementation or runtime acceptance. OPS09.a remains independent/first;
 M4 release requires owning complete-load/currentness input and an exact authorized
 write delta. Status is only the Task Directory; synchronization pending publication.
+
+### DEV-01 — PostgreSQL CI resource budget, 06/12/2026
+
+Hoang; REMEDIATION_REQUIRED for the finite CI job budget only. Actual develop
+`a30cc2e9e7e4d5d96cb8a577b4c5a9c888c35be9`, run47576200581/job145850772096
+was cancelled with GitHub annotation `JOB_EXECUTION_TIME_LIMIT` at the configured
+90-minute cap. Digest-qualified artifact15958999148
+(`fe2ada2a74a4102ceb64e00f4e2bbb4456597e4ce6f50738be6a5da258b4ba32`)
+contains1436PASS/0failure/0error/0skip and357missing of1793frozen cases; not PASS.
+Performance metadata reports86.893minutes for completed suites. Remaining suites
+from qualified identical-source0ef project88.256minutes suite-only, excluding
+setup/report/upload/cleanup. These timings justify finite110minutes capacity,
+about22% above the former cap, without a blind retry of the cancelled revision.
+
+Only the existing PostgreSQL matrix job budget and its exact guard expectation
+change; test methods, assertions, business/SQL/transaction timeouts, catalogs,
+allowlisted skips, report sanitization, check names, permissions and cleanup stay
+unchanged. No product/schema/ACL/Compose/bootstrap change; UI/business runtime
+mutation is N/A for this CI-only delta. Existing compatible product/runtime
+proof is retained. Required automatic current-head CI and normal merge/postmerge
+remain pending; parentDEV01 and sharedM3/M4 are not DONE. Original cancelled run
+and earlier qualified0ef/4b evidence remain separate in the
+[existing handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/127#issuecomment-7446591958).

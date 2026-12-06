@@ -46,10 +46,10 @@ jobs:
             timeout_minutes: 30
           - mode: postgres
             name: Backend PostgreSQL 18
-            # Run47280839202 hit the confirmed60m ceiling with775/1656 reports.
-            # B adds two genuine multi-portal cases measured at~4m each locally;
-            # retain a finite90m job cap and every case/assertion/test timeout.
-            timeout_minutes: 90
+            # Run47576200581 hit the confirmed90m job limit:1436/1793 reports.
+            # Suite timings project~88.3m before setup/evidence/cleanup; allow
+            # finite110m capacity, preserving all case/SQL/transaction timeouts.
+            timeout_minutes: 110
     steps:
       - name: Require successful report guards
         env:
