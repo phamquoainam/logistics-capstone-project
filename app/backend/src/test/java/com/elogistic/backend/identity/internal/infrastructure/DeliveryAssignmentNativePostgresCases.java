@@ -130,7 +130,26 @@ final class DeliveryAssignmentNativePostgresCases {
             assertEquals(1,snapshot.get("load").get("reference").get("assignmentVersion").asInt());
             assertEquals(driver.toString(),snapshot.get("load").get("courierId").asString());
             assertEquals(2,snapshot.get("load").get("items").size());assertEquals(2,snapshot.get("physical").size());
+            assertNull(snapshot.get("authority"));
+            assertTrue(snapshot.get("authorityFingerprint").asString().matches("[0-9a-f]{64}"));
+            String courierPage=first.execute("assignment-courier",UUID.randomUUID(),c->{
+                first.requireCurrent(c);
+                return jdbc.queryForObject("SELECT dispatch.delivery_release_courier_read(?,?,?,'TEST','DETAIL',?::jsonb)::text",String.class,
+                    c.actor().accountId(),c.sessionId(),c.actor().securityVersion(),"{\"assignmentId\":\""+id+"\"}");
+            });
+            assertEquals(snapshot.get("load"),kernel.readTree(courierPage).get("load"));
+            assertNull(kernel.readTree(courierPage).get("authority"));
+            assertThrows(org.springframework.dao.DataAccessException.class,()->second.execute("assignment-courier",UUID.randomUUID(),c->jdbc.queryForObject(
+                "SELECT dispatch.delivery_release_courier_read(?,?,?,'TEST','DETAIL',?::jsonb)::text",String.class,
+                c.actor().accountId(),c.sessionId(),c.actor().securityVersion(),"{\"assignmentId\":\""+id+"\"}")));
+            assertThrows(org.springframework.dao.DataAccessException.class,()->issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->jdbc.queryForObject(
+                "SELECT dispatch.delivery_release_courier_read(?,?,?,'TEST','DETAIL',?::jsonb)::text",String.class,
+                c.actor().accountId(),c.sessionId(),c.actor().securityVersion(),"{\"assignmentId\":\""+id+"\"}")));
+            assertThrows(org.springframework.dao.DataAccessException.class,()->first.execute("assignment-courier",UUID.randomUUID(),c->jdbc.queryForObject(
+                "SELECT dispatch.delivery_release_courier_read(?,?,?,'TEST','DETAIL',?::jsonb)::text",String.class,
+                c.actor().accountId(),c.sessionId(),c.actor().securityVersion(),"{\"assignmentId\":\""+id+"\",\"siteId\":\""+site+"\"}")));
             for(var page:snapshot.get("physical")) {
+                assertEquals(1,page.get("total").asInt());assertTrue(page.get("nextAfter").isNull());
                 assertEquals(site.toString(),page.get("site").get("id").asString());
                 assertEquals(5,page.get("items").get(0).get("custodyVersion").asInt());
                 assertEquals(0,page.get("items").get(0).get("discrepancies").size());

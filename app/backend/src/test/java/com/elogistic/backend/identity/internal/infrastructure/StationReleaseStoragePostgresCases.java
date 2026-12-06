@@ -9,7 +9,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Fragment compatibility only: no native scans, confirmations or custody writes. */
+/** Fragment compatibility including typed-cause guards: no synthetic confirmations or custody writes. */
 final class StationReleaseStoragePostgresCases {
     private static Map<String,String> inventory(Connection c)throws Exception {
         var result=new TreeMap<String,String>();
@@ -31,13 +31,49 @@ final class StationReleaseStoragePostgresCases {
         var jdbc=new JdbcTemplate(new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword()));
         try(var c=db.migrationConnection();var s=c.createStatement()) {
             s.execute("SET ROLE "+db.owner());var before=inventory(c);
+            Map<String,String> oldBodies=new TreeMap<>();
+            for(String function:List.of("guard_linehaul_current_holder()","check_linehaul_handover_rows()","network_site_has_open_custody(uuid,uuid,bigint,uuid,text,text)")) {
+                try(var rows=s.executeQuery("SELECT prosrc FROM pg_proc WHERE oid='dispatch."+function+"'::regprocedure")) {
+                    assertTrue(rows.next());oldBodies.put(function,rows.getString(1));
+                }
+            }
             Set<String> tables=new TreeSet<>();
             try(var rows=s.executeQuery("SELECT tablename FROM pg_tables WHERE schemaname='dispatch'")) { while(rows.next())tables.add(rows.getString(1)); }
             c.setAutoCommit(false);
             s.execute(Files.readString(Path.of("../../contracts/station-delivery-release/private-storage.sql")).replace("${runtimeRole}",db.runtime()));
+            s.execute(Files.readString(Path.of("../../contracts/station-delivery-release/native-read.sql")).replace("${runtimeRole}",db.runtime()));
+            s.execute(Files.readString(Path.of("../../contracts/station-delivery-release/custody-extension.sql")).replace("${runtimeRole}",db.runtime()));
             c.commit();var after=inventory(c);
             before.forEach((key,value)->assertEquals(value,after.get(key),key));
-            assertEquals(before.keySet().stream().filter(k->k.startsWith("f:")||k.startsWith("n:")).toList(),after.keySet().stream().filter(k->k.startsWith("f:")||k.startsWith("n:")).toList());
+            assertTrue(after.keySet().containsAll(before.keySet()));
+            try(var rows=s.executeQuery("SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='dispatch' AND p.proname IN('station_release_admit','station_release_pending_snapshot','station_release_require_movement','delivery_release_ops_read','delivery_release_courier_read')")) {
+                assertTrue(rows.next());assertEquals(5,rows.getInt(1));
+            }
+            for(var entry:oldBodies.entrySet()) {
+                String body;
+                try(var rows=s.executeQuery("SELECT prosrc FROM pg_proc WHERE oid='dispatch."+entry.getKey()+"'::regprocedure")) {
+                    assertTrue(rows.next());body=rows.getString(1);
+                }
+                if(entry.getKey().startsWith("guard_linehaul"))
+                    assertTrue(body.endsWith(entry.getValue().substring(entry.getValue().indexOf(" IF TG_OP='DELETE'"))),"ORIGINAL_CURRENT_HOLDER_BRANCHES_RETAINED");
+                else if(entry.getKey().startsWith("check_linehaul"))
+                    assertTrue(body.endsWith(entry.getValue().substring(entry.getValue().indexOf(" IF TG_TABLE_NAME='linehaul_shipment_occurrence'"))),"ORIGINAL_COMPLETION_BRANCHES_RETAINED");
+                else {
+                    assertTrue(body.contains("IF NOT identity.network_actor_bound"));
+                    assertTrue(body.contains("LOCK TABLE dispatch.pilot_custody IN SHARE MODE"));
+                    assertTrue(body.contains(entry.getValue().substring(entry.getValue().indexOf(" RETURN EXISTS"),entry.getValue().lastIndexOf(";"))));
+                }
+            }
+            assertFalse(jdbc.queryForObject("SELECT has_function_privilege(current_user,'dispatch.station_release_require_movement(uuid,boolean)','EXECUTE')",Boolean.class));
+            try(var rows=s.executeQuery("SELECT count(*) FROM pg_attribute WHERE attrelid='dispatch.custody_movement'::regclass AND attname IN('delivery_assignment_id','delivery_assignment_version','release_ops_confirmation_id','release_courier_confirmation_id') AND NOT attisdropped")) {
+                assertTrue(rows.next());assertEquals(4,rows.getInt(1));
+            }
+            try(var rows=s.executeQuery("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='dispatch.custody_movement'::regclass AND conname='custody_movement_typed_cause'")) {
+                assertTrue(rows.next());String definition=rows.getString(1);
+                for(String column:List.of("trip_id","trip_version","assignment_id","ops_confirmation_id","driver_confirmation_id","delivery_assignment_version"))
+                    assertTrue(definition.contains(column+" IS NOT NULL"),column);
+                assertTrue(definition.contains("STATION_DELIVERY_RELEASE"));
+            }
             Set<String> added=new TreeSet<>();
             try(var rows=s.executeQuery("SELECT tablename FROM pg_tables WHERE schemaname='dispatch'")) { while(rows.next())if(!tables.contains(rows.getString(1)))added.add(rows.getString(1)); }
             assertEquals(Set.of("delivery_release_scan","delivery_release_confirmation"),added);

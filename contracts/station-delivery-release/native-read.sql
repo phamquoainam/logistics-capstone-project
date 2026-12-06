@@ -1,5 +1,5 @@
 -- OPS09.b approved source/test LOCAL/TEST. Assembly OUTSIDE Flyway, after V72.
--- First of exactly FOUR approved Runtime EXECUTEs. No write/custody action here.
+-- First TWO of exactly FOUR approved Runtime EXECUTEs. No write/custody action here.
 DO $$ DECLARE owner_name NAME;BEGIN
  SELECT pg_get_userbyid(nspowner) INTO owner_name FROM pg_namespace WHERE nspname='dispatch';
  IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=owner_name AND NOT rolcanlogin AND NOT rolsuper
@@ -73,18 +73,29 @@ BEGIN
   SELECT coalesce(jsonb_agg(jsonb_build_object('id',d.id,'kind',d.kind,'recordedAt',d.recorded_at) ORDER BY d.id),'[]'::JSONB)
   INTO cases FROM dispatch.linehaul_receiving_discrepancy d WHERE d.environment=p_environment AND d.state='OPEN'
    AND d.held_parcel_ids @> ARRAY[item.parcel_id]::UUID[];
-  page:=jsonb_set(jsonb_set(page,'{site}',admission->'site'),'{items,0,discrepancies}',cases);
+  page:=jsonb_set(jsonb_set(jsonb_set(jsonb_set(page,'{site}',admission->'site'),'{items,0,discrepancies}',cases),'{total}','1'::JSONB),'{nextAfter}','null'::JSONB);
   pages:=pages||jsonb_build_array(page);
   items:=items||jsonb_build_array(jsonb_build_object('binding',jsonb_build_object('parcelId',item.parcel_id,'shipmentId',item.shipment_id),'custodyVersion',item.custody_version));
  END LOOP;
  IF jsonb_array_length(items)=0 THEN RAISE EXCEPTION 'RELEASE_UNAVAILABLE' USING ERRCODE='23514';END IF;
+ -- Repeat the assignee's native truth and finite grants at the end as well:
+ -- wall-clock expiry can change while building a large complete load.
+ IF courier_truth IS DISTINCT FROM identity.linehaul_driver_snapshot(header.courier_id,p_environment)
+  OR courier_grants IS DISTINCT FROM(SELECT jsonb_agg(jsonb_build_array(a.id,a.permission,a.version,a.effective_from,a.effective_to) ORDER BY a.permission,a.id)
+   FROM dispatch.operational_site_assignment a WHERE a.account_id=header.courier_id AND a.site_id=p_site
+    AND a.state='ACTIVE' AND a.permission IN('SITE_READ','DELIVERY_ASSIGNMENT_READ','DELIVERY_LOAD_CONFIRM')
+    AND a.effective_from<=clock_timestamp() AND a.effective_to>clock_timestamp()) THEN
+  RAISE EXCEPTION 'AUTHORITY_REQUIRED' USING ERRCODE='42501';END IF;
  again:=dispatch.station_release_admit(p_actor,p_session,p_auth,p_environment,p_site,p_side);
  IF admission IS DISTINCT FROM again OR header.version IS DISTINCT FROM(SELECT max(a.version) FROM dispatch.delivery_assignment a WHERE a.id=header.id)
   THEN RAISE EXCEPTION 'PRECONDITION_STALE' USING ERRCODE='23514';END IF;
  authority:=jsonb_build_object('native',admission,'courierGrants',courier_grants,'courierTruth',courier_truth,
   'source',jsonb_build_object('reference',source.reference,'revision',source.revision));
  RETURN jsonb_build_object('load',jsonb_build_object('reference',jsonb_build_object('assignmentId',header.id,'assignmentVersion',header.version),
-  'siteId',header.site_id,'courierId',header.courier_id,'items',items),'physical',pages,'authority',authority);
+  'siteId',header.site_id,'courierId',header.courier_id,'items',items),'physical',pages,
+  'authorityFingerprint',encode(sha256(convert_to(authority::TEXT,'UTF8')),'hex'));
+ -- Fingerprint detects a changed native/source snapshot; it is not a bearer
+ -- capability. Raw credential/principal/grant metadata never leaves this function.
 END $$;
 REVOKE ALL ON FUNCTION dispatch.station_release_pending_snapshot(UUID,UUID,BIGINT,TEXT,UUID,TEXT,UUID) FROM PUBLIC,"${runtimeRole}";
 
@@ -123,3 +134,50 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION dispatch.delivery_release_ops_read(UUID,UUID,BIGINT,TEXT,UUID,TEXT,JSONB) FROM PUBLIC,"${runtimeRole}";
 GRANT EXECUTE ON FUNCTION dispatch.delivery_release_ops_read(UUID,UUID,BIGINT,TEXT,UUID,TEXT,JSONB) TO "${runtimeRole}";
+
+-- Own-Courier only: discover the Site from the real current assignment or own
+-- committed original-key receipt after native authentication, never user input.
+CREATE FUNCTION dispatch.delivery_release_courier_read(p_actor UUID,p_session UUID,p_auth BIGINT,p_environment TEXT,p_mode TEXT,p_input JSONB)
+RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE key UUID;assignment UUID;site UUID;receipt dispatch.station_command_receipt;
+BEGIN
+ PERFORM pg_advisory_xact_lock(5279420865908921433);
+ IF p_environment IS NULL OR p_environment NOT IN('LOCAL','TEST')
+  OR NOT coalesce(identity.linehaul_courier_session_bound(p_actor,p_session,p_auth,p_environment),FALSE) THEN
+  RAISE EXCEPTION 'SESSION_INVALID' USING ERRCODE='42501';END IF;
+ IF p_mode IS NULL OR p_mode NOT IN('DETAIL','COMMAND','REPLAY') OR jsonb_typeof(p_input) IS DISTINCT FROM 'object' OR pg_column_size(p_input)>65536 THEN
+  RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
+ BEGIN
+  IF p_mode='DETAIL' THEN
+   IF(SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(p_input)k) IS DISTINCT FROM ARRAY['assignmentId']::TEXT[]
+    OR jsonb_typeof(p_input->'assignmentId') IS DISTINCT FROM 'string' THEN RAISE EXCEPTION 'INVALID_INPUT';END IF;
+   assignment:=(p_input->>'assignmentId')::UUID;
+   IF assignment::TEXT IS DISTINCT FROM p_input->>'assignmentId' OR assignment='00000000-0000-0000-0000-000000000000'::UUID THEN RAISE EXCEPTION 'INVALID_INPUT';END IF;
+  ELSE
+   IF(SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(p_input)k) IS DISTINCT FROM
+    (CASE p_mode WHEN 'COMMAND' THEN ARRAY['key']::TEXT[] ELSE ARRAY['command','key','operation']::TEXT[] END)
+    OR jsonb_typeof(p_input->'key') IS DISTINCT FROM 'string' THEN RAISE EXCEPTION 'INVALID_INPUT';END IF;
+   key:=(p_input->>'key')::UUID;
+   IF key::TEXT IS DISTINCT FROM p_input->>'key' OR key='00000000-0000-0000-0000-000000000000'::UUID THEN RAISE EXCEPTION 'INVALID_INPUT';END IF;
+   IF p_mode='REPLAY' AND(jsonb_typeof(p_input->'command') IS DISTINCT FROM 'object' OR p_input->>'operation' IS NULL
+    OR p_input->>'operation' NOT IN('SCAN','CONFIRM')) THEN RAISE EXCEPTION 'INVALID_INPUT';END IF;
+  END IF;
+ EXCEPTION WHEN OTHERS THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END;
+ IF p_mode='DETAIL' THEN
+  SELECT a.site_id INTO site FROM dispatch.delivery_assignment a WHERE a.id=assignment AND a.environment=p_environment
+   AND a.courier_id=p_actor AND a.state='ASSIGNED' AND a.version=(SELECT max(current_row.version) FROM dispatch.delivery_assignment current_row WHERE current_row.id=a.id);
+  IF site IS NULL THEN RAISE EXCEPTION 'RESOURCE_NOT_FOUND' USING ERRCODE='23514';END IF;
+  RETURN dispatch.station_release_pending_snapshot(p_actor,p_session,p_auth,p_environment,site,'COURIER',assignment);
+ END IF;
+ SELECT * INTO receipt FROM dispatch.station_command_receipt r WHERE r.actor_id=p_actor AND r.operation_key=key
+  AND r.environment=p_environment AND r.operation IN('RELEASE_COURIER_SCAN','RELEASE_COURIER_CONFIRM');
+ IF receipt.operation_key IS NULL THEN
+  IF p_mode='REPLAY' THEN RETURN jsonb_build_object('result',NULL);END IF;
+  RAISE EXCEPTION 'RESOURCE_NOT_FOUND' USING ERRCODE='23514';END IF;
+ PERFORM dispatch.station_release_admit(p_actor,p_session,p_auth,p_environment,receipt.site_id,'COURIER');
+ IF p_mode='REPLAY' AND(receipt.operation<>'RELEASE_COURIER_'||(p_input->>'operation') OR receipt.facts->'command' IS DISTINCT FROM p_input->'command') THEN
+  RAISE EXCEPTION 'IDEMPOTENCY_CONFLICT' USING ERRCODE='23514';END IF;
+ RETURN jsonb_build_object('result',jsonb_set(receipt.result,'{receipt,replayed}','true'::JSONB));
+END $$;
+REVOKE ALL ON FUNCTION dispatch.delivery_release_courier_read(UUID,UUID,BIGINT,TEXT,TEXT,JSONB) FROM PUBLIC,"${runtimeRole}";
+GRANT EXECUTE ON FUNCTION dispatch.delivery_release_courier_read(UUID,UUID,BIGINT,TEXT,TEXT,JSONB) TO "${runtimeRole}";

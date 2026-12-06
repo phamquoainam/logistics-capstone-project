@@ -1,7 +1,7 @@
 # OPS-09.b actual Station release — accepted source/test LOCAL/TEST
 
 Owner Hoang explicitly approved this exact bounded delta in chat on 2026-12-06: “Chốt source/test LOCAL/TEST đúng delta”. Approval is source/test only; shared-target deployment, grants and windows remain excluded. Migration ordering is coordinated in the existing PR124/131 comments, not inferred from this contract.
-Base: M3 PR119/82d7b9c9 + assignment PR131/ea9a0ca4, keeping V71 and V72 separately coordinated.
+Base: M3 PR119/82d7b9c9 + actual single-provider assignment/Dispatcher PR131/19499bd0, keeping V71 and V72 separately coordinated.
 
 ## Existing facts retained
 
@@ -144,3 +144,39 @@ completed Workspace/JDBC/HTTP implementation. No shared-target schema/grants/fla
 window action occurred. The other three release entrypoints, typed custody final
 write/completion, JDBC/policy and actual portals remain required. Unverified typed
 custody extension is preserved separately as WIP until scoped preservation tests.
+
+
+## Current composed source and native Courier read
+
+Normal source composition5ecc3d28 consumes owning19499bd0 (one original candidate
+provider/strict decoder, supplied SQL byte-exact and embedded once). Clean77PASS:
+73Java/architecture +4genuinePG,0skip/source+index+HEAD unchanged;9affectedguards
+and currentWebbuild PASS. Both parent mandatory inventories retained; expected
+combined totals H21249+17allowed/PG1922+5allowed/IG556 are catalog expectations,
+not a final-head fullCI result. Earlier incompatible candidate dispositions and
+catalog totals above are historical, superseded by this composition.
+
+Native assembly now implements TWO of the FOUR approved Runtime functions:
+Ops read plus `delivery_release_courier_read(UUID,UUID,BIGINT,TEXT,TEXT,JSONB)`.
+Courier Site is derived from the genuine latest assignment or its own original
+receipt, after native purpose/session authentication. Foreign Courier, Ops purpose
+on the Courier function and caller-supplied Site metadata fail closed. Returned
+pending metadata contains a SHA256 change detector instead of raw credential,
+principal or finite-grant snapshots; this fingerprint is not a bearer capability.
+Each exact physical detail has total1/no cursor, avoiding unrelated Site counts.
+Assignee Identity truth and expiring finite grants are checked again after building
+the full immutable load. Future JDBC must retain private checks through commit;
+this SQL statement alone does not claim that complete writer boundary.
+
+Affected genuinePG2PASS/0skip/source unchanged: existing full fresh native assignment
+case exercises both reads/negative cases and every prior assignment assertion;
+private storage/custody assembly case verifies oldACL/owners/history/checksums,
+exact2newprivate tables/4custody references and the original Handover/Receiving
+guard suffixes unchanged. Network open-custody protection only gains a blocking
+path for a real last-mile Courier holder. No actual release movement was written.
+
+`custody-extension.sql` is source/test preservation-verified OUTSIDE Flyway.
+Its new typed-cause positive/two-party/race/rollback path still needs the actual
+closed command writer and completion receipts before deployment or producer-ready.
+The other TWO Runtime command functions, JDBC/policy/active HTTP, actual Ops panel
+and native/shared-target acceptance remain pending. No shared target was changed.

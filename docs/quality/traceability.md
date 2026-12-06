@@ -6000,3 +6000,14 @@ assertions/privacy relaxation or fake Booking source. Private final PG evidence
 .demo/transfer-focused-ad04b9cd69344dc2a42647149e9cf128; both failures preserved.
 This is native issued-source/component evidence, not release/camera/sharedtarget
 or fullDoD. Full write kernel/custody/JDBC/HTTP/actual portals remain pending.
+
+
+OPS-09.b native Courier read / typed-custody preservation continuation (06/12):
+normal19499→5ecc single-provider composition77PASS/9guards/currentWebbuild retained.
+Affected genuinePG2PASS/0skip/source unchanged verifies assigned-Courier pending
+read, purpose/foreign/input denial, minimal authority fingerprint/detail pagination,
+old ACL/owners/checksums and exact original Handover/Receiving branches. Exactly
+2of4 approved SQLentrypoints; typed custody extension OUTSIDE Flyway, no actual
+Release write/command/JDBC/HTTP/Web/Mobile/fullCI/runtime claim or shared activation.
+Task remains IN_PROGRESS/SYNC_PENDING; actual two-sided writer and genuine acceptance
+are the next executable work, no additional approval gate for approved source/test.
