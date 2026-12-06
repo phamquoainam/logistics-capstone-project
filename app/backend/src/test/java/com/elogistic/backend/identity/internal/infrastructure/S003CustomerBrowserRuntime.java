@@ -69,7 +69,7 @@ final class S003CustomerBrowserRuntime {
             };
         }
         @Bean WebMvcConfigurer customerAssets(){return new WebMvcConfigurer(){
-            public void addViewControllers(ViewControllerRegistry routes){for(String path:List.of("/ops","/ops/login","/ops/activate","/ops/station","/finance","/finance/support","/staff/login","/staff/activate","/staff/cases","/","/services","/tracking","/quote","/coverage","/stations","/news","/faq","/about","/support","/privacy","/terms","/shipping-policy","/organization-invitations/{id}","/login","/register","/verify-email","/recover","/recover/confirm","/personal","/personal/overview","/personal/overview/shipments","/personal/overview/status","/personal/overview/services","/personal/overview/routes","/personal/overview/fees","/personal/overview/parcels","/personal/profile","/personal/addresses","/personal/create","/personal/shipments","/personal/shipments/{id}","/personal/drafts/{id}","/personal/lookup","/personal/labels","/personal/action-required","/personal/reports","/personal/billing","/personal/security","/personal/settings","/personal/support","/operations/station","/operations/support","/personal/applications","/personal/applications/{id}","/merchant","/merchant/{org}/overview","/merchant/{org}/lookup","/merchant/{org}/labels","/merchant/{org}/support","/merchant/{org}/team","/merchant/{org}/contacts","/merchant/{org}/facilities","/merchant/{org}/facilities/{id}","/merchant/{org}/create","/merchant/{org}/preparations","/merchant/{org}/imports","/merchant/{org}/shipments","/merchant/{org}/shipments/{id}"))routes.addViewController(path).setViewName("forward:/index.html");}
+            public void addViewControllers(ViewControllerRegistry routes){for(String path:List.of("/ops","/ops/login","/ops/activate","/ops/station","/finance","/finance/support","/staff/login","/staff/activate","/staff/cases","/","/services","/tracking","/quote","/coverage","/stations","/news","/faq","/about","/support","/privacy","/terms","/shipping-policy","/organization-invitations/{id}","/login","/register","/verify-email","/recover","/recover/confirm","/personal","/personal/overview","/personal/overview/shipments","/personal/overview/status","/personal/overview/services","/personal/overview/routes","/personal/overview/fees","/personal/overview/parcels","/personal/profile","/personal/addresses","/personal/create","/personal/shipments","/personal/shipments/{id}","/personal/drafts/{id}","/personal/notifications","/personal/lookup","/personal/labels","/personal/action-required","/personal/reports","/personal/billing","/personal/security","/personal/settings","/personal/support","/operations/station","/operations/support","/personal/applications","/personal/applications/{id}","/merchant","/merchant/{org}/overview","/merchant/{org}/notifications","/merchant/{org}/lookup","/merchant/{org}/labels","/merchant/{org}/support","/merchant/{org}/team","/merchant/{org}/contacts","/merchant/{org}/facilities","/merchant/{org}/facilities/{id}","/merchant/{org}/create","/merchant/{org}/preparations","/merchant/{org}/imports","/merchant/{org}/shipments","/merchant/{org}/shipments/{id}"))routes.addViewController(path).setViewName("forward:/index.html");}
             public void addInterceptors(InterceptorRegistry interceptors){interceptors.addInterceptor(new HandlerInterceptor(){
                 public boolean preHandle(jakarta.servlet.http.HttpServletRequest request,jakarta.servlet.http.HttpServletResponse response,Object handler){response.setHeader("Cache-Control","no-store");response.setHeader("Referrer-Policy","no-referrer");response.setHeader("X-Content-Type-Options","nosniff");return true;}
             });}
@@ -109,7 +109,7 @@ final class S003CustomerBrowserRuntime {
     }
     @TestConfiguration(proxyBeanMethods=false)
     @Import({Host.class,com.elogistic.backend.orders.internal.CourierDeliveryCompletionConfiguration.class,
-        com.elogistic.backend.workflow.internal.CustomerDeliveryTrackingConfiguration.class,CustomerLinehaulTrackingHttp.class,
+        com.elogistic.backend.workflow.internal.CustomerDeliveryTrackingConfiguration.class,com.elogistic.backend.workflow.internal.CustomerLinehaulTrackingConfiguration.class,CustomerLinehaulTrackingHttp.class,
         com.elogistic.backend.orders.internal.PublicShipmentTrackingConfiguration.class,
         com.elogistic.backend.workflow.internal.PublicShippingConfiguration.class,
         com.elogistic.backend.workflow.internal.PublicLinehaulTrackingConfiguration.class,
@@ -133,7 +133,7 @@ final class S003CustomerBrowserRuntime {
         Path directory=Files.createTempDirectory(Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY"))),"delivery-customer-read-");
         Map<String,Object> settings=new HashMap<>();String phase="CERTIFICATE";
         try{
-            String password=randomKey();var cert=certificate(directory,password);int port=freeLoopbackPort();String origin="https://127.0.0.1:"+port;
+            String password=randomKey();var cert=certificate(directory,password);String pin=Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(cert.getPublicKey().getEncoded()));int port=freeLoopbackPort();String origin="https://127.0.0.1:"+port;
             var trust=KeyStore.getInstance(KeyStore.getDefaultType());trust.load(null,null);trust.setCertificateEntry("owned-delivery-customer",cert);
             var manager=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());manager.init(trust);var tls=SSLContext.getInstance("TLS");tls.init(null,manager.getTrustManagers(),new SecureRandom());
             try(var smtp=new CustomerSmtpTestInbox(1,false,false,250,null,120000)){
@@ -185,6 +185,16 @@ final class S003CustomerBrowserRuntime {
                     for(var item:inboxBody.get("notices").get("items"))if(item.get("type").asString().equals("DELIVERY_COMPLETED")&&item.get("shipmentId").asString().equals(shipment.toString()))deliveryNotices.add(item);
                     assertEquals(1,deliveryNotices.size());var deliveredNotice=deliveryNotices.getFirst();assertTrue(deliveredNotice.get("readAt").isNull());
                     assertEquals(Set.of("id","shipmentId","type","publishedAt","readAt"),deliveredNotice.propertyNames());
+                    // Actual built Customer UI consumes these exact completed records.
+                    // Keep the original API/PG assertions; the UI marks the same notice,
+                    // then the original HTTP assertion verifies idempotent read persistence.
+                    phase="CUSTOMER_BROWSER";
+                    try(var control=new InboxControl(smtp,origin,"customer@example.invalid",false)){
+                        node(web,directory,origin,control,pin,"playwright-delivery-runtime.config.ts",organization,shipment,parcels);
+                        var browser=JSON.readTree(Files.readAllBytes(directory.resolve("safe-browser-results.json")));
+                        assertEquals("passed",browser.get("status").asString());assertEquals(1,browser.get("passed").asInt());assertEquals(0,browser.get("failed").asInt());
+                    }
+                    phase="DELIVERY_NOTICE";
                     var noticeCsrf=client.call("GET","/api/v1/customer-auth/csrf",null,null,false,Map.of());String noticeChallenge=JSON.readTree(noticeCsrf.body()).get("challenge").asString();
                     var marked=client.call("POST",inboxPath+"/"+deliveredNotice.get("id").asString()+"/read",null,access,true,Map.of("X-CSRF-Token",noticeChallenge));assertEquals(200,marked.statusCode());
                     var markedNotice=JSON.readTree(marked.body()).get("notice");assertFalse(markedNotice.get("readAt").isNull());
@@ -247,6 +257,9 @@ final class S003CustomerBrowserRuntime {
         node(web,directory,origin,inbox,pin,config,null);
     }
     private static void node(Path web,Path directory,String origin,InboxControl inbox,String pin,String config,UUID organization)throws Exception{
+        node(web,directory,origin,inbox,pin,config,organization,null,Set.of());
+    }
+    private static void node(Path web,Path directory,String origin,InboxControl inbox,String pin,String config,UUID organization,UUID shipment,Set<UUID> parcels)throws Exception{
         if(System.getenv("NODE_OPTIONS")!=null && !System.getenv("NODE_OPTIONS").isBlank())throw new IllegalStateException("UNTRUSTED_NODE_OPTIONS");
         Process check=new ProcessBuilder("node","--version").redirectErrorStream(true).start();try{String version=new String(check.getInputStream().readNBytes(128),StandardCharsets.UTF_8).strip();assertTrue(check.waitFor(10,TimeUnit.SECONDS));assertEquals("v24.13.0",version,"PINNED_BROWSER_NODE_REQUIRED");}finally{finishOwned(check);}
         var command=new ProcessBuilder("node",web.resolve("node_modules/@playwright/test/cli.js").toString(),"test","--config",web.resolve(config).toString()).directory(web.toFile()).redirectErrorStream(true).redirectOutput(directory.resolve("browser-private.log").toFile());
@@ -254,6 +267,11 @@ final class S003CustomerBrowserRuntime {
         env.put("S003_BROWSER_ORIGIN",origin);env.put("S003_BROWSER_INBOX",inbox.origin());env.put("S003_BROWSER_INBOX_NONCE",inbox.nonce);env.put("S003_BROWSER_CERT",directory.resolve("server-cert.pem").toString());env.put("S003_BROWSER_SPKI",pin);env.put("S003_BROWSER_PRIVATE_DIRECTORY",directory.toString());env.put("NODE_EXTRA_CA_CERTS",directory.resolve("server-cert.pem").toString());env.put("C04_SAFE_REPORT",directory.resolve("safe-browser-results.json").toString());
         env.remove("S003_OPERATIONS_BUSINESS_ORGANIZATION");
         if(organization!=null)env.put("S003_OPERATIONS_BUSINESS_ORGANIZATION",organization.toString());
+        env.remove("S003_DELIVERY_SHIPMENT");env.remove("S003_DELIVERY_PARCELS");
+        if(shipment!=null){
+            if(!config.equals("playwright-delivery-runtime.config.ts")||parcels.size()!=2)throw new IllegalArgumentException("OWNED_DELIVERY_BROWSER_BINDING_REQUIRED");
+            env.put("S003_DELIVERY_SHIPMENT",shipment.toString());env.put("S003_DELIVERY_PARCELS",parcels.stream().map(UUID::toString).sorted().collect(java.util.stream.Collectors.joining(",")));
+        }
         Process process=command.start();try{assertTrue(process.waitFor(180,TimeUnit.SECONDS),"OWNED_BROWSER_TIMEOUT");assertEquals(0,process.exitValue(),"CUSTOMER_BROWSER_RUNTIME_FAILED");}finally{finishOwned(process);}
     }
     /** Explicit allowlisted checkpoints, independent of source-line shifts; never publish private errors or values. */
