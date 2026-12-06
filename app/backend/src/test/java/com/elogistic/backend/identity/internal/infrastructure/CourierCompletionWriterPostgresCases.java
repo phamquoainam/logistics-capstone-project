@@ -101,6 +101,16 @@ final class CourierCompletionWriterPostgresCases {
         var baseline=unrelated(fixture);var jdbc=new JdbcTemplate(source);
         var writer=new JdbcCourierDeliveryCompletions(source,"TEST",()->true,Clock.systemUTC(),Duration.ofMinutes(5));
         var run=new Runner(issuer,writer,release,reference);var occurrences=new JdbcCompletedDeliveryOccurrences(source,"TEST",()->true);
+        var noticeStorage=new com.elogistic.backend.notifications.internal.infrastructure.JdbcShipmentNotices(source,Clock.systemUTC());
+        var transportSource=new com.elogistic.backend.dispatch.internal.infrastructure.JdbcLinehaulOccurrences(source,true,"TEST",true);
+        var noticeComposition=new com.elogistic.backend.workflow.internal.RetainedShipmentNotices(source,transportSource,
+            new JdbcShipmentNoticeBindings(source,true),new com.elogistic.backend.merchant.internal.infrastructure.JdbcShipmentNoticeRecipients(source,
+                new com.elogistic.backend.merchant.internal.infrastructure.JdbcBusinessWorkspaces(source,true,"TEST"),true,"TEST"),
+            new JdbcCustomerRecipientEligibility(source),noticeStorage,true,()->occurrences);
+        var noticeManager=new org.springframework.jdbc.datasource.DataSourceTransactionManager(source);
+        var noticeTx=new org.springframework.transaction.support.TransactionTemplate(noticeManager);noticeTx.setIsolationLevel(java.sql.Connection.TRANSACTION_READ_COMMITTED);noticeTx.setTimeout(10);
+        long deliveryNotices=jdbc.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE source_kind='DELIVERY'",Long.class);
+
         try(var inspection=inspectionInputs()){
         assertTrue(retained(issuer,()->occurrences.read(0,50)).items().isEmpty());
         var expiryReady=new java.util.concurrent.atomic.AtomicBoolean(true);
@@ -191,6 +201,14 @@ final class CourierCompletionWriterPostgresCases {
             assertEquals(++last,event.position());assertEquals(binding,event.binding());assertEquals(ref,event.assignment());assertEquals(detail.deliveredAt(),event.occurredAt());
             assertEquals(event,retained(issuer,()->occurrences.find(event.id())).orElseThrow());
             assertEquals(last,jdbc.queryForObject("SELECT count(*) FROM orders.terminal_delivery_revision WHERE revision=2",Long.class));
+            if(last==2){
+                assertThrows(IllegalStateException.class,()->noticeTx.executeWithoutResult(status->{noticeComposition.processDelivery(event.id());throw new IllegalStateException("OWNED_DELIVERY_NOTICE_ROLLBACK");}));
+                assertEquals(deliveryNotices,jdbc.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE source_kind='DELIVERY'",Long.class));
+            }
+            var noticeOutcome=noticeTx.execute(status->noticeComposition.processDelivery(event.id()));
+            assertEquals(last==1?com.elogistic.backend.notifications.api.ShipmentNotices.Outcome.NO_WORK:com.elogistic.backend.notifications.api.ShipmentNotices.Outcome.PUBLISHED,noticeOutcome);
+            assertEquals(deliveryNotices+(last==2?1:0),jdbc.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE source_kind='DELIVERY'",Long.class));
+
             assertEquals(baseline,unrelated(fixture));
         }
         assertEquals(2,retained(issuer,()->occurrences.read(0,50)).items().size());
@@ -198,6 +216,13 @@ final class CourierCompletionWriterPostgresCases {
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_pod_evidence WHERE retain_until=accepted_at+INTERVAL '7 days'",Long.class));
         assertEquals(baseline,unrelated(fixture));
         UUID completedShipment=labels.getFirst().shipmentId();assertTrue(labels.stream().allMatch(l->completedShipment.equals(l.shipmentId())));
+        var replayWorker=new com.elogistic.backend.workflow.internal.ShipmentNoticeReconciliation(noticeManager,transportSource,noticeComposition,Clock.systemUTC(),true,()->occurrences);
+        replayWorker.reconcile();replayWorker.reconcile();
+        new com.elogistic.backend.workflow.internal.ShipmentNoticeReconciliation(noticeManager,transportSource,noticeComposition,Clock.systemUTC(),true,()->occurrences).reconcile();
+        var finalOccurrence=retained(issuer,()->occurrences.forShipment(completedShipment,0,50)).items().getLast();
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE source_kind='DELIVERY' AND shipment_id=? AND source_event_id=? AND notice_type='DELIVERY_COMPLETED' AND state='PUBLISHED' AND attempts=1 AND read_at IS NULL",Integer.class,completedShipment,finalOccurrence.id()));
+        assertEquals(baseline,unrelated(fixture));
+
         UUID completedOrganization=jdbc.queryForObject("SELECT organization_id FROM orders.pilot_shipment WHERE id=?",UUID.class,completedShipment);
         S003CustomerBrowserRuntime.verifyDeliveryTracking(source,completedShipment,completedOrganization,new HashSet<>(labels.stream().map(StationParcelReads.Label::parcelId).toList()));
         String metadataBefore=StationReleaseNativePostgresCases.scalar(fixture,"SELECT md5(jsonb_build_array((SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM orders.delivery_pod_reservation r),(SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM orders.delivery_pod_evidence e),(SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM orders.delivery_attempt a),(SELECT jsonb_agg(to_jsonb(t) ORDER BY parcel_id,revision) FROM orders.terminal_delivery_revision t))::text)");

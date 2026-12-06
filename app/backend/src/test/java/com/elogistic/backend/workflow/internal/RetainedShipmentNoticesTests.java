@@ -5,6 +5,9 @@ import com.elogistic.backend.identity.api.customer.CustomerRecipientEligibility;
 import com.elogistic.backend.merchant.api.customer.ShipmentNoticeRecipients;
 import com.elogistic.backend.notifications.api.ShipmentNotices;
 import com.elogistic.backend.orders.api.ShipmentNoticeBindings;
+import com.elogistic.backend.orders.api.CompletedDeliveryOccurrences;
+import com.elogistic.backend.orders.api.CourierDeliveryCompletions;
+import com.elogistic.backend.orders.api.StationParcelReads;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
@@ -149,4 +152,59 @@ class RetainedShipmentNoticesTests {
         assertEquals(owner,last.get().recipientId());
     }
 
+
+    CompletedDeliveryOccurrences delivery;List<CompletedDeliveryOccurrences.Event> completed;Set<UUID> wholeParcels;
+    final UUID otherParcel=UUID.randomUUID(),finalEvent=UUID.randomUUID();
+    CompletedDeliveryOccurrences.Event deliveryEvent(UUID id,long position,UUID parcel){
+        return new CompletedDeliveryOccurrences.Event(id,position,UUID.randomUUID(),new StationParcelReads.Binding(parcel,shipment),
+            new CourierDeliveryCompletions.Reference(UUID.randomUUID(),1),UUID.randomUUID(),UUID.randomUUID(),event.occurredAt());
+    }
+    void delivery(){
+        delivery=mock(CompletedDeliveryOccurrences.class);var first=deliveryEvent(eventId,7,parcel);var last=deliveryEvent(finalEvent,8,otherParcel);
+        completed=new ArrayList<>(List.of(first,last));wholeParcels=Set.of(parcel,otherParcel);
+        when(delivery.find(any())).thenAnswer(i->completed.stream().filter(e->e.id().equals(i.getArgument(0))).findFirst());
+        when(delivery.forShipment(eq(shipment),anyLong(),eq(50))).thenAnswer(i->{long after=i.getArgument(1);var found=completed.stream().filter(e->e.position()>after).toList();return new CompletedDeliveryOccurrences.Page(found,found.isEmpty()?after:found.getLast().position());});
+        when(shipments.read(any(),eq(shipment),anySet())).thenAnswer(i->{((ShipmentNoticeBindings.Access)i.getArgument(0)).requireCurrent(resource(),shipment,i.getArgument(2));return scope;});
+        when(shipments.whole(any(),eq(shipment),anySet())).thenAnswer(i->{((ShipmentNoticeBindings.Access)i.getArgument(0)).requireCurrent(resource(),shipment,i.getArgument(2));return new ShipmentNoticeBindings.Shipment(scope,wholeParcels,event.occurredAt().minusSeconds(60));});
+        composition=new RetainedShipmentNotices(source,occurrences,shipments,recipients,identity,notices,true,()->delivery);
+    }
+    ShipmentNotices.Outcome deliver(UUID id){return tx.execute(s->composition.processDelivery(id));}
+    @Test void deliveryNoticeUsesOnlyTheFinalGenuineEventAfterEveryImmutableParcelHasCompleted(){
+        delivery();var last=completed.removeLast();assertEquals(ShipmentNotices.Outcome.NO_WORK,deliver(eventId));verifyNoInteractions(notices);
+        completed.add(last);assertEquals(ShipmentNotices.Outcome.NO_WORK,deliver(eventId));verifyNoInteractions(notices);
+        assertEquals(ShipmentNotices.Outcome.PUBLISHED,deliver(finalEvent));var source=last();
+        assertEquals(finalEvent,source.eventId());assertEquals(ShipmentNotices.Type.DELIVERY_COMPLETED,source.type());assertEquals(ShipmentNotices.SourceKind.DELIVERY,source.kind());assertEquals(owner,source.recipientId());
+        tx.executeWithoutResult(s->composition.requireSourceCurrent(source));
+        var first=new ShipmentNotices.Source(eventId,source.kind(),shipment,source.ownerKind(),owner,null,null,owner,source.type());
+        assertThrows(ShipmentNotices.Failure.class,()->tx.executeWithoutResult(s->composition.requireSourceCurrent(first)));
+        verifyNoInteractions(recipients);
+    }
+    ShipmentNotices.Source last(){return last.get();}
+    @Test void deliveryRecipientRevocationAndBusinessReadDenialNeverChooseAnotherOwner(){
+        delivery();business();member=false;assertEquals(ShipmentNotices.Outcome.BLOCKED,deliver(finalEvent));verify(notices,never()).enqueue(any(),any());
+        member=true;eligible=false;assertEquals(ShipmentNotices.Outcome.BLOCKED,deliver(finalEvent));verify(notices,never()).enqueue(any(),any());
+        eligible=true;assertEquals(ShipmentNotices.Outcome.PUBLISHED,deliver(finalEvent));assertEquals(org,last().organizationId());assertEquals(owner,last().recipientId());
+        assertTrue(order.indexOf("IDENTITY_LOCKED")<order.indexOf("MERCHANT_CURRENT"));
+    }
+    @Test void deliveryMissingForeignOrChangingWholeBindingCannotBecomeNoticeAuthority(){
+        delivery();wholeParcels=Set.of(parcel);assertThrows(ShipmentNotices.Failure.class,()->deliver(finalEvent));verifyNoInteractions(notices);
+        wholeParcels=Set.of(parcel,otherParcel);completed.clear();assertThrows(ShipmentNotices.Failure.class,()->deliver(finalEvent));verifyNoInteractions(notices);
+        delivery();doAnswer(i->{wholeParcels=Set.of(parcel);((ShipmentNotices.SourceAdmission)i.getArgument(0)).requireCurrent();return UUID.randomUUID();}).when(notices).enqueue(any(),any());
+        assertThrows(ShipmentNotices.Failure.class,()->deliver(finalEvent));verify(notices,never()).publish(any(),any());
+        delivery();clearInvocations(notices);
+        doAnswer(i->{
+            ((ShipmentNoticeBindings.Access)i.getArgument(0)).requireCurrent(resource(),shipment,i.getArgument(2));
+            doReturn(Optional.empty()).when(delivery).find(finalEvent);
+            return new ShipmentNoticeBindings.Shipment(scope,wholeParcels,event.occurredAt().minusSeconds(60));
+        }).when(shipments).whole(any(),eq(shipment),anySet());
+        assertThrows(ShipmentNotices.Failure.class,()->deliver(finalEvent));verifyNoInteractions(notices);
+    }
+    @Test void deliveryReadinessRequiresALiveSourceEvenOnAnEmptyFeedAndEscapedProofIsInvalid(){
+        delivery();when(occurrences.readLifecycle(0,1)).thenReturn(new LinehaulOccurrences.LifecyclePage(List.of(),null));
+        when(delivery.read(0,1)).thenThrow(new CompletedDeliveryOccurrences.Unavailable());assertThrows(ShipmentNotices.Failure.class,()->tx.executeWithoutResult(s->composition.requireSourcesAvailable()));
+        doReturn(new CompletedDeliveryOccurrences.Page(List.of(),0)).when(delivery).read(0,1);tx.executeWithoutResult(s->composition.requireSourcesAvailable());
+        assertEquals(ShipmentNotices.Outcome.PUBLISHED,deliver(finalEvent));assertThrows(ShipmentNotices.Failure.class,()->tx.executeWithoutResult(s->escaped.get().requireCurrent()));
+        doThrow(new CompletedDeliveryOccurrences.Unavailable()).when(delivery).find(finalEvent);
+        assertThrows(ShipmentNotices.Failure.class,()->tx.executeWithoutResult(s->composition.requireSourceCurrent(last())));
+    }
 }

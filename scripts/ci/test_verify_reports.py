@@ -287,8 +287,8 @@ class ReportGuardTests(unittest.TestCase):
         # and six owning plus thirteen issued empty-page availability cases.
         # Normal union retains both parents, including22Orders and4Platform retention cases.
         # Six private Delivery and eight Public Delivery cases remain additive.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1348, 17),
-                                      ('postgres', 2027, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1357, 17),
+                                      ('postgres', 2036, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2449,7 +2449,7 @@ class CustomerRecipientEligibilityInventoryTests(unittest.TestCase):
 class ShipmentNoticeConsumerInventoryTests(unittest.TestCase):
     def test_consumer_cases_match_source_and_cannot_be_missing_or_skipped(self):
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
-        self.assertEqual(13, sum(map(len, reports.SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED.values())))
+        self.assertEqual(21, sum(map(len, reports.SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED.values())))
         for name, methods in reports.SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED.items():
             source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
             self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)); self.assertNotIn('@Disabled', source)
