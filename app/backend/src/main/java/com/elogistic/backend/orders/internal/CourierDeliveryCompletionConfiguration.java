@@ -15,7 +15,10 @@ public class CourierDeliveryCompletionConfiguration {
     private static final String WRITER="shipping.pilot.courier-delivery-completions-enabled";
     private static final String SOURCE="shipping.pilot.delivery-completed-source-enabled";
     static boolean active(Environment env,String captured,boolean writer){
-        if(!env.getProperty(writer?WRITER:SOURCE,Boolean.class,false))return false;
+        return activated(env,captured,writer?WRITER:SOURCE,writer);
+    }
+    private static boolean activated(Environment env,String captured,String flag,boolean writer){
+        if(!env.getProperty(flag,Boolean.class,false))return false;
         var profiles=Set.of(env.getActiveProfiles());
         if(!profiles.containsAll(Set.of("customer","identity","postgres"))
             ||profiles.stream().anyMatch(p->Set.of("production","prod","demo","migration").contains(p.toLowerCase(Locale.ROOT)))
@@ -37,6 +40,12 @@ public class CourierDeliveryCompletionConfiguration {
     }
     private static BooleanSupplier live(Environment env,String captured,boolean writer){
         return ()->{try{return active(env,captured,writer);}catch(IllegalStateException invalid){return false;}};
+    }
+    @Bean JdbcCourierPodExpiryReads courierPodExpiryReads(DataSource source,Environment env){
+        String environment=env.getProperty("shipping.pilot.environment","DISABLED");
+        String flag="shipping.pilot.courier-pod-retention-source-enabled";activated(env,environment,flag,false);
+        BooleanSupplier live=()->{try{return activated(env,environment,flag,false);}catch(IllegalStateException invalid){return false;}};
+        return new JdbcCourierPodExpiryReads(source,environment,live,Clock.systemUTC());
     }
     @Bean JdbcCourierDeliveryCompletions courierDeliveryCompletions(DataSource source,Environment env){
         String environment=env.getProperty("shipping.pilot.environment","DISABLED");active(env,environment,true);

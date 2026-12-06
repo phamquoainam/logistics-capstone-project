@@ -6429,3 +6429,13 @@ CUS-05.e consumer ACK for Platform0a5a crash-stage fix:44focusedJava/8suites
 PASS0skip+2unionguards, source scopes retained, four case IDs additive. Generic
 stores and owning Orders writer/SQL unchanged. [Evidence/limits](../../specs/006-order-shipment-parcel-contract/design.md#platform-crash-stage-correction-consumption--2026-12-06).
 Not an independent actual AV/crash/device/shared-target certification or DoD.
+
+
+CUS-05.e bounded expiry source:11new required cases additive;36focused Java plus
+3synthetic SQL PASS,2guards; actual Personal fresh-native-reservation→DB due lease
+→existing private-store purge selectedPG1PASS281.465s/1600unchanged inputs and
+selected lifecycle/credentials/resourceabsence auditPASS. Accepted/sibling files
+and all domain/history digests preserved; Business case PASS1PG281.172s with
+1601inputs unchanged and selected lifecycle/credential/resourceabsence auditPASS. [Exact source and
+boundaries](../../specs/006-order-shipment-parcel-contract/design.md#authoritative-pod-expiry-source-and-bounded-processor--2026-12-06).
+No schema/ACL/role/scheduler/HTTP/target delta, no realAV/camera/fullM4 acceptance.

@@ -1772,6 +1772,29 @@ REQUIRED[BASE + 'orders.internal.CourierDeliveryCompletionConfigurationTests'] =
     'reservationLifetimeIsBoundedAndNoReaderActivationCanAuthorizeWrites',
 ]
 
+REQUIRED[BASE+'orders.api.CourierPodExpiryReadsContractTests'] = [
+    'cursorRequiresServerMetadataAndNeverPrintsObjectIdentity',
+    'pageIsImmutableBoundedAndCannotAdvanceFromAnEmptySource',
+]
+REQUIRED[BASE+'orders.internal.infrastructure.CourierPodExpiryAdmissionTests'] = [
+    'disabledProductionAndInvalidLimitsNeverOpenAConnection',
+    'businessTransactionsCannotIssueOrReauthorizeCleanupCapabilities',
+]
+REQUIRED[BASE+'workflow.internal.CourierPodRetentionTests'] = [
+    'exactOwningObjectsMapToExistingRetentionWithoutDeletingHistory',
+    'failedCurrentnessReturnsNoAdvancedCursorAndReplayUsesIdempotentSink',
+    'unavailableSourceOrActiveBusinessTransactionNeverCallsFilesystem',
+]
+REQUIRED[BASE+'orders.internal.CourierDeliveryCompletionConfigurationTests'] += [
+    'expiryMetadataActivationIsIndependentAndNeverCreatesWorkerAuthorityByDefault',
+]
+
+REQUIRED[BASE+'orders.internal.infrastructure.CourierPodExpiryReadsTests'] = [
+    'acceptedRetentionUsesItsOwnDeadlineInsteadOfExpiredReservation',
+    'boundedCursorAndOriginalRowCurrentnessFailClosed',
+    'emptySourceStillRequiresCurrentPolicyAndUnavailableSchemaNeverBecomesEmpty',
+]
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', required=True)

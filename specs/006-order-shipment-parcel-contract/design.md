@@ -452,3 +452,63 @@ now1323H2/1990PG includes unchanged17/5allowed skips. Orders provider/SQL and
 Personal/Business behavioral evidence remain unchanged; no redundant PG rerun.
 DB-issued due-object source/processor, native/actualPOD/requiredCI/legalmerge/
 postmerge/fullM4 remain unfinished. No shared target/window/flag action.
+
+
+### Authoritative POD expiry source and bounded processor — 2026-12-06
+
+The existing accepted one-photo/7day policy now has an owning worker-only source:
+CourierPodExpiryReads.due(Cursor,limit1..50) returns Page of opaque DueObject
+(serverObjectId,content,notBefore,requireCurrent) and a stable internal next cursor.
+This is not an HTTP/customer/native DTO, another lifecycle engine or a Courier
+grant. JdbcCourierPodExpiryReads uses ONLY existing SELECT on the approved three
+Orders metadata tables and current terminal-source policy. It creates no storage,
+role/member/EXECUTE, writer, event, history update or filename-derived source.
+
+Original unaccepted reservations become due at their immutable DB expiry; accepted
+POD uses acceptedAt+7days even when its original reservation expired earlier.
+Current database transaction time, not caller/app clock, bounds both indexed
+query branches. Stable deadline/object ordering and original row rechecks bind
+metadata-only RC discovery. Discovery closes before I/O. The issued capability
+is current-policy/environment/original-row/thread-bound and expires within30sec
+by both wall and monotonic time. Every purge phase rechecks a short closed
+metadata transaction; an existing business transaction is rejected. The cleanup
+policy outlives the original human lease, so this introduces no renewed Courier
+or SYSTEM authority. Missing schema/policy is UNAVAILABLE even with zero results.
+
+CourierPodRetention is a callable workflow bridge to the existing qualified
+PrivateEvidenceRetention. It forwards only original DB-issued UUID/content/
+deadline, never accepts a path or arbitrary object from a request. A failed batch
+returns no advanced cursor; replay uses exact-object idempotency, and a fresh
+processing pass restarts discovery. No scheduler, HTTP endpoint, target flag or
+background activation is registered. The owning source bean and activation
+shipping.pilot.courier-pod-retention-source-enabled defaultOFF under the existing
+LOCAL/TEST/SANDBOX/PODpolicy gates. Actual worker scheduling/operational acceptance
+remains unfinished. Domain metadata, receipts/events and seven-day history remain.
+
+Actual focused verification:36Java/0skip for config/contracts/admission/processor/
+architecture, plus3synthetic metadata SQL cases PASS after using actual stored DB
+timestamp precision (not a clock-rounding assumption);2affected guardsPASS.
+All11new case identities are additive; exact catalog1334H2/2001PG includes17/5
+unchanged allowed skips. Synthetic accepted-deadline and policy/missing-schema
+fixtures do not establish canonical migration, PG ACL or elapsed7day acceptance.
+
+Genuine Personal upstream/Orders/expiry→actual private filesystem selectedPG case
+PASS1/1,0skip,281.465s with1600inputs unchanged. Canonical selected lifecycle/
+credential/owned PG+Ryuk+volume absence auditPASS. Two original2second abandoned
+reservations were issued via the genuine owning Native writer after Booking/two
+Receiving legs/Assignment/two-party Release. DB-issued bounded pages and original
+capabilities drove actual exact-object deletion through the existing private
+store; replay returned ALREADY_ABSENT. Accepted PNG objects still within7days and
+an unrelated sibling remained; all metadata/terminal/custody/commercial/financial
+digests were unchanged. Future app clock(+8days) could not make accepted objects
+due before database time. Wrong thread, disabled source and business-TX use denied.
+
+The PNG/private-I/O/inspection inputs in this PG case are explicit component
+fixtures, not camera/actualAV/POD UAT. Business on identical production/DDL/expiry
+inputs PASS1/1,0skip,281.172s;1601inputs unchanged (only added synthetic source
+tests/catalog differ from Personal). Selected five-stage/credential/owned-resource
+absence auditPASS. Both runs are separate disposable component cohorts; they are
+not one sharedM4 E2E. CanonicalV74, final exact-head CI,
+native camera/actual inspection/current scope, seven-day operational recovery,
+legalmerge/postmerge and genuine sharedM4 acceptance remain. Both named windows
+CLOSED; no existing volumes/cohorts or target19443 configuration changed.

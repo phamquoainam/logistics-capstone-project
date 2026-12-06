@@ -72,17 +72,43 @@ final class CourierCompletionWriterPostgresCases {
         var writer=new JdbcCourierDeliveryCompletions(source,"TEST",()->true,Clock.systemUTC(),Duration.ofMinutes(5));
         var run=new Runner(issuer,writer,release,reference);var occurrences=new JdbcCompletedDeliveryOccurrences(source,"TEST",()->true);
         assertTrue(retained(issuer,()->occurrences.read(0,50)).items().isEmpty());
+        var expiryReady=new java.util.concurrent.atomic.AtomicBoolean(true);
+        var expiries=new JdbcCourierPodExpiryReads(source,"TEST",expiryReady::get,Clock.systemUTC());
+        assertTrue(expiries.due(null,50).items().isEmpty());
+        var orphanRun=new Runner(issuer,new JdbcCourierDeliveryCompletions(source,"TEST",()->true,Clock.systemUTC(),Duration.ofSeconds(2)),release,reference);
+        var abandonedObjects=new ArrayList<Reservation>();var acceptedObjects=new ArrayList<Reservation>();
+        // Synthetic PNG/private I/O fixture, not Camera or actual AV certification.
+        byte[] png=Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==");
+        String imageHash=HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(png));
+        var privateBase=java.nio.file.Files.createTempDirectory(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")),"expiry-bytes-");
+        try(var files=new org.springframework.context.annotation.AnnotationConfigApplicationContext()){
+        files.getEnvironment().setActiveProfiles("customer","identity","postgres");
+        files.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("ownedExpiryFixture",Map.of(
+            "customer.rollout","SANDBOX","shipping.pilot.environment","TEST",
+            "shipping.pilot.courier-pod-evidence-enabled","true",
+            "shipping.pilot.courier-pod-evidence-policy-reference","M4-COURIER-POD-LOCAL-20261206",
+            "shipping.pilot.courier-pod-evidence-policy-version","1",
+            "shipping.pilot.courier-pod-private-root",privateBase.resolve("pod").toString(),
+            "shipping.pilot.courier-pod-excluded-roots",privateBase.resolve("other").toString(),
+            "public.media.local-root",privateBase.resolve("public").toString(),
+            "support.claim-evidence.private-root",privateBase.resolve("claims").toString())));
+        files.register(com.elogistic.backend.platform.internal.infrastructure.PodPrivateEvidenceConfiguration.class);files.refresh();
+        var store=files.getBean("courierPodEvidenceStore",com.elogistic.backend.platform.api.PrivateEvidenceStore.class);
+        var sink=files.getBean("courierPodEvidenceRetention",com.elogistic.backend.platform.api.PrivateEvidenceRetention.class);
+        var sibling=store.put(new java.io.ByteArrayInputStream(png));
         long last=0;
         for(var label:labels){
             var binding=new StationParcelReads.Binding(label.parcelId(),label.shipmentId());
             var ref=new Reference(reference.assignmentId(),reference.assignmentVersion());
             assertEquals(1,run.run(binding,(pending,released)->pending.detail()).completionVersion());
-            var content=new Content("image/png",32,"42".repeat(32));UUID reserveKey=UUID.randomUUID();
-            var abandoned=run.run(binding,(pending,released)->pending.reservePod(reserveKey,content,released));
+            var content=new Content("image/png",png.length,imageHash);UUID reserveKey=UUID.randomUUID();
+            var abandoned=orphanRun.run(binding,(pending,released)->pending.reservePod(reserveKey,content,released));
+            abandonedObjects.add(abandoned);store.put(abandoned.serverObjectId(),new java.io.ByteArrayInputStream(png));
             abandoned.receipt().requireBinding(Operation.RESERVE,reserveKey,abandoned.id(),binding.parcelId());
             var changed=new Content("image/png",33,"43".repeat(32));
             assertEquals(Code.IDEMPOTENCY_CONFLICT,assertThrows(Failure.class,()->run.run(binding,(p,r)->p.reservePod(reserveKey,changed,r))).code());
             UUID replacementKey=UUID.randomUUID();var reserved=run.run(binding,(p,r)->p.reservePod(replacementKey,content,r));
+            acceptedObjects.add(reserved);store.put(reserved.serverObjectId(),new java.io.ByteArrayInputStream(png));
             assertNotEquals(abandoned.id(),reserved.id());
             var replay=run.run(binding,(p,r)->p.reservePod(reserveKey,content,r));
             assertTrue(replay.receipt().replayed());assertEquals(abandoned.receipt().operationId(),replay.receipt().operationId());assertEquals(abandoned.expiresAt(),replay.expiresAt());
@@ -131,5 +157,34 @@ final class CourierCompletionWriterPostgresCases {
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_attempt",Long.class));
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_pod_evidence WHERE retain_until=accepted_at+INTERVAL '7 days'",Long.class));
         assertEquals(baseline,unrelated(fixture));
+        String metadataBefore=StationReleaseNativePostgresCases.scalar(fixture,"SELECT md5(jsonb_build_array((SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM orders.delivery_pod_reservation r),(SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM orders.delivery_pod_evidence e),(SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM orders.delivery_attempt a),(SELECT jsonb_agg(to_jsonb(t) ORDER BY parcel_id,revision) FROM orders.terminal_delivery_revision t))::text)");
+        var latestExpiry=abandonedObjects.stream().map(Reservation::expiresAt).max(Instant::compareTo).orElseThrow();
+        long expiryWait=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+        while(!Instant.now().isAfter(latestExpiry.plusMillis(50))){assertTrue(System.nanoTime()<expiryWait);Thread.sleep(20);}
+        var dueFirst=expiries.due(null,1);assertEquals(1,dueFirst.items().size());assertNotNull(dueFirst.next());
+        var dueSecond=expiries.due(dueFirst.next(),1);assertEquals(1,dueSecond.items().size());assertNull(dueSecond.next());
+        Set<UUID> expectedDue=new HashSet<>(abandonedObjects.stream().map(Reservation::serverObjectId).toList());
+        assertEquals(expectedDue,Set.of(dueFirst.items().getFirst().serverObjectId(),dueSecond.items().getFirst().serverObjectId()));
+        for(var due:List.of(dueFirst.items().getFirst(),dueSecond.items().getFirst())){
+            due.requireCurrent();assertEquals(new Content("image/png",png.length,imageHash),due.content());
+            assertTrue(abandonedObjects.stream().anyMatch(r->r.serverObjectId().equals(due.serverObjectId())&&r.expiresAt().equals(due.notBefore())));
+        }
+        var futureHost=new JdbcCourierPodExpiryReads(source,"TEST",()->true,Clock.offset(Clock.systemUTC(),Duration.ofDays(8)));
+        assertEquals(expectedDue,new HashSet<>(futureHost.due(null,50).items().stream().map(CourierPodExpiryReads.DueObject::serverObjectId).toList()),"Caller/app clock cannot make accepted seven-day files due before DB time");
+        expiryReady.set(false);assertThrows(CourierPodExpiryReads.Unavailable.class,dueFirst.items().getFirst()::requireCurrent);expiryReady.set(true);
+        assertThrows(CourierPodExpiryReads.Unavailable.class,()->issuer.execute("assignment-courier",UUID.randomUUID(),c->expiries.due(null,1)));
+        try(var pool=java.util.concurrent.Executors.newSingleThreadExecutor()){
+            var wrongThread=pool.submit(()->assertThrows(CourierPodExpiryReads.Unavailable.class,dueFirst.items().getFirst()::requireCurrent));wrongThread.get(5,java.util.concurrent.TimeUnit.SECONDS);
+        }
+        var processor=new com.elogistic.backend.workflow.internal.CourierPodRetention(expiries,sink);
+        var firstPurge=processor.purgeBatch(null,1);assertEquals(1,firstPurge.purged());assertNotNull(firstPurge.next());
+        var secondPurge=processor.purgeBatch(firstPurge.next(),1);assertEquals(1,secondPurge.purged());assertNull(secondPurge.next());
+        var repeatPurge=processor.purgeBatch(null,50);assertEquals(0,repeatPurge.purged());assertEquals(2,repeatPurge.alreadyAbsent());
+        for(var row:abandonedObjects)assertThrows(com.elogistic.backend.platform.api.PrivateEvidenceStore.Unavailable.class,()->store.read(new com.elogistic.backend.platform.api.PrivateEvidenceStore.Blob(row.serverObjectId(),png.length,imageHash)));
+        for(var row:acceptedObjects)try(var bytes=store.read(new com.elogistic.backend.platform.api.PrivateEvidenceStore.Blob(row.serverObjectId(),png.length,imageHash))){assertArrayEquals(png,bytes.bytes());}
+        try(var bytes=store.read(sibling)){assertArrayEquals(png,bytes.bytes());}
+        assertEquals(metadataBefore,StationReleaseNativePostgresCases.scalar(fixture,"SELECT md5(jsonb_build_array((SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM orders.delivery_pod_reservation r),(SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM orders.delivery_pod_evidence e),(SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM orders.delivery_attempt a),(SELECT jsonb_agg(to_jsonb(t) ORDER BY parcel_id,revision) FROM orders.terminal_delivery_revision t))::text)"));
+        assertEquals(baseline,unrelated(fixture));
+        }finally{Arrays.fill(png,(byte)0);}
     }
 }
