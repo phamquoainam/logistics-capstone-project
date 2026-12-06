@@ -6541,3 +6541,15 @@ original resource/thread/lifetime and isolated defaultOFF single-bean registrati
 24architecture cases PASS.41scoped tests0skip; owning upstream74Java and Mobile74
 are separately qualified at540ada0c. Same-target real camera/AV/POD and finalCI/
 legalmerge/postmerge remain required; no source-only producer-ready/fullDoD claim.
+
+
+### CUR-04 mounted producer consumer ? 2026-12-07
+
+Native Home full assignment/selected Parcel mounts actual camera/POD detail,
+preview/upload and separate explicit delivery. Dedicated bounded original-intent
+journal/private UUID cache survive remount/service restart and protect late auth
+scope/results; only actual server DTOs establish accepted/DELIVERED facts.
+Final91Mobile/12suites PASS0skip/lint/typecheck/Hermes643 PASS;17new recovery/file/UI
+cases retain prior74. Full90oldAuth2failures and newpanel diagnostics retained;
+no timeout relaxation or claimed hardware/target/AV acceptance. Source-only gaps
+and exact CI269 inherited count correction are in courier-delivery contract.
