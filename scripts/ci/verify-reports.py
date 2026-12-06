@@ -1237,6 +1237,17 @@ REQUIRED[DESTINATION_RESTRICTION_CHECKS] = [
     'holderLostEvenOnUnavailableBranchPreventsReturningTheResult',
     'unboundOrForeignPhysicalResourceCannotReachProjection',
 ]
+DESTINATION_RESTRICTION_AVAILABILITY = BASE + 'workflow.internal.DestinationRestrictionAvailabilityChecksTests'
+REQUIRED[DESTINATION_RESTRICTION_AVAILABILITY] = [
+    'emptyIssuedPageAttestsSourceWithoutInventingAHeldBinding',
+    *[f'everyUnavailableReasonRemainsUnavailable(UnavailableReason)[{i}]' for i in range(1, 7)],
+    'missingProviderPolicyAndLegacyImplementationNeverAssertAvailability',
+    'otherPolicyAndNullResultCannotAttestTheRequestedPolicy',
+    'unboundForeignAndReplacedPhysicalResourcesDenyBeforeProjection',
+    'revokedAuthorityPreventsReturningAvailableAndUnavailableResults',
+    'sourceInvalidationDuringProjectionPreventsReturningTheResult',
+    'availabilityProviderCannotInventABindingOrChangeThread',
+]
 CURRENT_DELIVERY_FACTS = BASE + 'dispatch.api.CurrentDeliveryFactsTests'
 REQUIRED[CURRENT_DELIVERY_FACTS] = [
     'emptyPageStillCarriesBothAuthoritativeSourceAttestations',
@@ -1244,6 +1255,62 @@ REQUIRED[CURRENT_DELIVERY_FACTS] = [
     'availableNoneIsDistinctFromUnavailable',
     'snapshotRejectsDuplicateBindingsAndMissingSourceRevision',
     'presentTerminalDeliveryRequiresGenuineAttemptAndEventMetadata',
+]
+CURRENT_DELIVERY_POOL_ELIGIBILITY = BASE + 'dispatch.api.CurrentDeliveryPoolEligibilityTests'
+REQUIRED[CURRENT_DELIVERY_POOL_ELIGIBILITY] = [
+    'onlyVerifiedNoneForExactBindingIsEligible',
+    'activeAssignmentBlocksPoolEligibility',
+    'terminalDeliveryBlocksPoolEligibility',
+    'bothAssignmentAndDeliveryBlockersAreRetained',
+    'unavailableFactsNeverBecomeEligible',
+    'availableSnapshotMustMatchTheExactRequestedBindings',
+]
+DESTINATION_CURRENT_DELIVERY = BASE + 'workflow.internal.DestinationCurrentDeliveryChecksTests'
+REQUIRED[DESTINATION_CURRENT_DELIVERY] = [
+    'authoritativeNoneIsOnlyOneVerifiedPredicate',
+    'allAssignmentAndTerminalBlockersAreRetained',
+    'missingProviderKeepsNonemptyAndEmptyPagesUnavailable',
+    'emptyPageStillRequiresBothOwningSourceAttestations',
+    'everyUnavailableReasonAndNullResultStayUnavailable',
+    'foreignSiteAndMismatchedBindingsAreDenied',
+    'callbackBeforeIssuedResourceValidationIsDenied',
+    'foreignTransactionResourceIsDenied',
+    'foreignThreadCannotEnterProjection',
+    'lateAuthorityOrHolderLossDeniesEvenUnavailableResults',
+    'sourceOrPhysicalPageChangesCannotEscapeProjection',
+    'escapedIssuedAccessExpiresWithTheRead',
+    'duplicatePhysicalParcelIsDeniedBeforeCallingSource',
+    'providerMustInvokeTheProjectionExactlyOnce',
+    'detailUsesTheSameIssuedNativeCallerAndExactBinding',
+    'missingSourceViewCannotReachProjection',
+]
+
+
+REQUIRED[BASE + 'workflow.internal.DestinationDeliveryEligibilityWorkflowTests'] = [
+    'onlyCompleteClearPredicatesProduceEligibleWithoutAnotherPhysicalRead',
+    'assignmentAndTerminalBlockersAreBothRetained',
+    'initialHubDiscrepancyAndEveryOrdersBlockerCannotEnterThePool',
+    'immutableBookedDestinationAndPhysicalLegMismatchRemainBlocked',
+    'missingHistoricalRowIsUnknownRatherThanClear',
+    'knownDiscrepancyIsRetainedAlongsideMissingBookedRouting',
+    'emptyReadRequiresBothCurrentAndOrdersSourceAvailabilityWithoutFakeBindings',
+    'missingCurrentProviderIsNeverAnEmptySuccessfulPool',
+    'globalSourceOrPolicyLossFailsTheWholePageRatherThanInventingRows',
+    'sourceUnavailableAfterGlobalAttestationStillCannotBecomeRowClear',
+    'foreignOrMissingLabelsDenyTheWholeRead',
+    'foreignRestrictionBindingIsNotReturnedAsAnotherShipmentsUnknownRow',
+    'authorityLossDuringAProjectionDeniesTheEntireResponse',
+    'physicalPageMutationCannotEscapeTheNestedSourceProjections',
+    'detailUsesTheSameReadAndContainsOnlyOneExactParcel',
+    'invalidOrCombinedCursorInputsAreRejectedBeforeAnySourceRead',
+]
+REQUIRED[BASE + 'workflow.internal.web.DestinationDeliveryEligibilityHttpTests'] = [
+    'unknownDuplicateAndBodyAuthorityInputsNeverReachTheReader',
+    'pageSizesCanonicalIdentifiersAndExactLookupCannotBeCombinedWithCursor',
+    'nativeAdmissionOccursBeforeParameterOrResourceDisclosure',
+    'currentIssuedNativeAccessAndExplicitPagingArePassedWithoutActorInput',
+    'detailHasNoQueryBodyOrClientAuthorityAndUsesExactNativeScope',
+    'finiteFailuresKeepUnavailableDistinctFromAValidEmptyResponse',
 ]
 
 
