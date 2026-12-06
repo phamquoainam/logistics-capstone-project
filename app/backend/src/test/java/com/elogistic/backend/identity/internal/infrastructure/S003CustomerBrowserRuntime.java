@@ -69,7 +69,7 @@ final class S003CustomerBrowserRuntime {
             };
         }
         @Bean WebMvcConfigurer customerAssets(){return new WebMvcConfigurer(){
-            public void addViewControllers(ViewControllerRegistry routes){for(String path:List.of("/ops","/ops/login","/ops/activate","/ops/station","/finance","/finance/support","/staff/login","/staff/activate","/staff/cases","/","/services","/tracking","/quote","/coverage","/stations","/news","/faq","/about","/support","/privacy","/terms","/shipping-policy","/organization-invitations/{id}","/login","/register","/verify-email","/recover","/recover/confirm","/personal","/personal/overview","/personal/overview/shipments","/personal/overview/status","/personal/overview/services","/personal/overview/routes","/personal/overview/fees","/personal/overview/parcels","/personal/profile","/personal/addresses","/personal/create","/personal/shipments","/personal/shipments/{id}","/personal/drafts/{id}","/personal/lookup","/personal/labels","/personal/action-required","/personal/reports","/personal/billing","/personal/security","/personal/settings","/personal/support","/operations/station","/operations/support","/personal/applications","/personal/applications/{id}","/merchant","/merchant/{org}/overview","/merchant/{org}/lookup","/merchant/{org}/labels","/merchant/{org}/support","/merchant/{org}/team","/merchant/{org}/contacts","/merchant/{org}/facilities","/merchant/{org}/facilities/{id}","/merchant/{org}/create","/merchant/{org}/preparations","/merchant/{org}/imports","/merchant/{org}/shipments","/merchant/{org}/shipments/{id}"))routes.addViewController(path).setViewName("forward:/index.html");}
+            public void addViewControllers(ViewControllerRegistry routes){for(String path:List.of("/ops","/ops/login","/ops/activate","/ops/station","/finance","/finance/support","/staff/login","/staff/activate","/staff/cases","/","/services","/tracking","/quote","/coverage","/stations","/news","/faq","/about","/support","/privacy","/terms","/shipping-policy","/organization-invitations/{id}","/login","/register","/verify-email","/recover","/recover/confirm","/personal","/personal/overview","/personal/overview/shipments","/personal/overview/status","/personal/overview/services","/personal/overview/routes","/personal/overview/fees","/personal/overview/parcels","/personal/profile","/personal/addresses","/personal/create","/personal/shipments","/personal/shipments/{id}","/personal/drafts/{id}","/personal/notifications","/personal/lookup","/personal/labels","/personal/action-required","/personal/reports","/personal/billing","/personal/security","/personal/settings","/personal/support","/operations/station","/operations/support","/personal/applications","/personal/applications/{id}","/merchant","/merchant/{org}/overview","/merchant/{org}/notifications","/merchant/{org}/lookup","/merchant/{org}/labels","/merchant/{org}/support","/merchant/{org}/team","/merchant/{org}/contacts","/merchant/{org}/facilities","/merchant/{org}/facilities/{id}","/merchant/{org}/create","/merchant/{org}/preparations","/merchant/{org}/imports","/merchant/{org}/shipments","/merchant/{org}/shipments/{id}"))routes.addViewController(path).setViewName("forward:/index.html");}
             public void addInterceptors(InterceptorRegistry interceptors){interceptors.addInterceptor(new HandlerInterceptor(){
                 public boolean preHandle(jakarta.servlet.http.HttpServletRequest request,jakarta.servlet.http.HttpServletResponse response,Object handler){response.setHeader("Cache-Control","no-store");response.setHeader("Referrer-Policy","no-referrer");response.setHeader("X-Content-Type-Options","nosniff");return true;}
             });}
@@ -109,13 +109,42 @@ final class S003CustomerBrowserRuntime {
     }
     @TestConfiguration(proxyBeanMethods=false)
     @Import({Host.class,com.elogistic.backend.orders.internal.CourierDeliveryCompletionConfiguration.class,
-        com.elogistic.backend.workflow.internal.CustomerDeliveryTrackingConfiguration.class,CustomerLinehaulTrackingHttp.class,
+        com.elogistic.backend.workflow.internal.CustomerDeliveryTrackingConfiguration.class,com.elogistic.backend.workflow.internal.CustomerLinehaulTrackingConfiguration.class,CustomerLinehaulTrackingHttp.class,
         com.elogistic.backend.orders.internal.PublicShipmentTrackingConfiguration.class,
         com.elogistic.backend.workflow.internal.PublicShippingConfiguration.class,
         com.elogistic.backend.workflow.internal.PublicLinehaulTrackingConfiguration.class,
         com.elogistic.backend.dispatch.internal.LinehaulOccurrencesConfiguration.class,
-        PublicShipmentTrackingHttp.class,ShipmentTrackingReferenceHttp.class})
-    static class DeliveryReadHost {}
+        PublicShipmentTrackingHttp.class,ShipmentTrackingReferenceHttp.class,
+        com.elogistic.backend.notifications.internal.ShipmentNoticeStorageConfiguration.class,
+        com.elogistic.backend.orders.internal.ShipmentNoticeBindingsConfiguration.class,
+        com.elogistic.backend.merchant.internal.ShipmentNoticeRecipientsConfiguration.class,
+        com.elogistic.backend.workflow.internal.ShipmentNoticeConsumerConfiguration.class,ShipmentNoticesHttp.class})
+    static class DeliveryReadHost {
+        /** Passive test-only observation before the unchanged real resolver.
+         * Always returns null; never changes workers, admission, response or deadlines. */
+        @Bean WebMvcConfigurer deliveryFailureObservation(org.springframework.core.env.Environment environment){
+            Path directory=Path.of(environment.getRequiredProperty("owned.delivery-diagnostics-directory")).toAbsolutePath().normalize();
+            Path owned=Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY"))).toAbsolutePath().normalize();
+            if(!owned.equals(directory.getParent()))throw new IllegalStateException("OWNED_DELIVERY_DIAGNOSTIC_DIRECTORY_REQUIRED");
+            return new WebMvcConfigurer(){
+                private int observed;
+                @Override public void extendHandlerExceptionResolvers(List<HandlerExceptionResolver> resolvers){
+                    resolvers.add(0,(request,response,handler,failure)->{
+                        synchronized(this){
+                            if(observed++<32)try{
+                                var stack=new StringWriter();failure.printStackTrace(new PrintWriter(stack));
+                                String text=stack.toString();
+                                Files.writeString(directory.resolve("delivery-http-exceptions-private.log"),
+                                    "OBSERVATION_"+observed+"\n"+text.substring(0,Math.min(text.length(),32768))+"\n",
+                                    StandardCharsets.UTF_8,StandardOpenOption.CREATE,StandardOpenOption.APPEND);
+                            }catch(IOException ignored){/* Observation must not replace the owning resolver. */}
+                        }
+                        return null;
+                    });
+                }
+            };
+        }
+    }
     private static ConfigurableApplicationContext host(DataSource source,Map<String,Object> settings){return host(source,settings,Host.class);}
     private static ConfigurableApplicationContext host(DataSource source,Map<String,Object> settings,Class<?> type){
         var environment=new StandardServletEnvironment();environment.getPropertySources().remove("systemEnvironment");environment.getPropertySources().addFirst(new MapPropertySource("owned-spec003-runtime",settings));environment.setActiveProfiles("identity","postgres","customer");
@@ -129,11 +158,12 @@ final class S003CustomerBrowserRuntime {
         Path directory=Files.createTempDirectory(Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY"))),"delivery-customer-read-");
         Map<String,Object> settings=new HashMap<>();String phase="CERTIFICATE";
         try{
-            String password=randomKey();var cert=certificate(directory,password);int port=freeLoopbackPort();String origin="https://127.0.0.1:"+port;
+            String password=randomKey();var cert=certificate(directory,password);String pin=Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(cert.getPublicKey().getEncoded()));int port=freeLoopbackPort();String origin="https://127.0.0.1:"+port;
             var trust=KeyStore.getInstance(KeyStore.getDefaultType());trust.load(null,null);trust.setCertificateEntry("owned-delivery-customer",cert);
             var manager=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());manager.init(trust);var tls=SSLContext.getInstance("TLS");tls.init(null,manager.getTrustManagers(),new SecureRandom());
             try(var smtp=new CustomerSmtpTestInbox(1,false,false,250,null,120000)){
                 settings=properties(web,directory,password,origin,port,smtp.port());
+                settings.put("owned.delivery-diagnostics-directory",directory.toString());
                 settings.put("shipping.pilot.delivery-completed-source-enabled",true);
                 // Reuse canonical retained-source prerequisites in this owned
                 // closed TEST host; no shared target or Network mutation.
@@ -142,6 +172,7 @@ final class S003CustomerBrowserRuntime {
                 // stays unavailable; only genuine completed cohorts admit the
                 // already provisioned TEST Operations source configuration.
                 if(shipment!=null){
+                    settings.put("shipping.pilot.shipment-notices-enabled",true);settings.put("shipping.pilot.delivery-shipment-notices-enabled",true);
                     settings.put("identity.operations.enabled",true);settings.put("identity.operations.environment","TEST");settings.put("identity.admin-dashboard.environment","TEST");settings.put("merchant.network-coverage-write.enabled",true);
                     settings.put("identity.admin-dashboard.enabled",true);settings.put("dispatch.network-write.enabled",true);
                     settings.put("identity.courier-native.enabled",true);settings.put("identity.courier-native.environment","TEST");
@@ -157,7 +188,11 @@ final class S003CustomerBrowserRuntime {
                     phase="LOGIN";var csrf=client.call("GET","/api/v1/customer-auth/csrf",null,null,false,Map.of());assertEquals(200,csrf.statusCode());String challenge=JSON.readTree(csrf.body()).get("challenge").asString();
                     var login=client.call("POST","/api/v1/customer-auth/login",Map.of("email","customer@example.invalid","password","synthetic-session-password"),null,true,Map.of("X-CSRF-Token",challenge));assertEquals(200,login.statusCode());String access=JSON.readTree(login.body()).get("accessToken").asString();
                     String path=(organization==null?"/api/v1/customer":"/api/v1/merchant-organizations/"+organization)+"/shipments/"+shipment+"/tracking?schemaVersion=PRIVATE_DELIVERY_TRACKING_1&limit=1";
-                    phase="READ";var first=client.call("GET",path,null,access,false,Map.of());assertEquals(200,first.statusCode());var one=JSON.readTree(first.body());
+                    phase="READ";long firstStarted=System.nanoTime();var first=client.call("GET",path,null,access,false,Map.of());
+                    if(first.statusCode()!=200)Files.writeString(directory.resolve("first-read-failure-private.json"),JSON.writeValueAsString(Map.of(
+                        "status",first.statusCode(),"elapsedMillis",(System.nanoTime()-firstStarted)/1_000_000,
+                        "body",first.body().substring(0,Math.min(first.body().length(),16384)))),StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
+                    assertEquals(200,first.statusCode());var one=JSON.readTree(first.body());
                     assertEquals(Set.of("schemaVersion","shipmentId","events","nextEventId","completion"),one.propertyNames());assertEquals(shipment.toString(),one.get("shipmentId").asString());assertTrue(one.get("completion").get("complete").asBoolean());assertEquals(1,one.get("events").size());
                     UUID firstId=UUID.fromString(one.get("events").get(0).get("id").asString());assertEquals(firstId.toString(),one.get("nextEventId").asString());
                     var second=client.call("GET",path+"&afterEvent="+firstId,null,access,false,Map.of());assertEquals(200,second.statusCode());var two=JSON.readTree(second.body());assertEquals(1,two.get("events").size());assertTrue(two.get("nextEventId").isNull());
@@ -173,6 +208,31 @@ final class S003CustomerBrowserRuntime {
                     phase="CURRENT_SOURCE";settings.put("shipping.pilot.delivery-completed-source-enabled",false);assertEquals(503,client.call("GET",path,null,access,false,Map.of()).statusCode());settings.put("shipping.pilot.delivery-completed-source-enabled",true);
                     assertEquals(200,client.call("GET",path,null,access,false,Map.of()).statusCode());
                     try(var foreign=new WorkforceHttpsRuntime.Client(origin,tls,true)){assertEquals(401,foreign.call("GET",path,null,null,false,Map.of()).statusCode());}
+                    phase="DELIVERY_NOTICE";
+                    String inboxPath=organization==null?"/api/v1/customer/shipment-notices":"/api/v1/merchant-organizations/"+organization+"/shipment-notices";
+                    var inbox=client.call("GET",inboxPath,null,access,false,Map.of());assertEquals(200,inbox.statusCode());
+                    var inboxBody=JSON.readTree(inbox.body());var deliveryNotices=new ArrayList<tools.jackson.databind.JsonNode>();
+                    for(var item:inboxBody.get("notices").get("items"))if(item.get("type").asString().equals("DELIVERY_COMPLETED")&&item.get("shipmentId").asString().equals(shipment.toString()))deliveryNotices.add(item);
+                    assertEquals(1,deliveryNotices.size());var deliveredNotice=deliveryNotices.getFirst();assertTrue(deliveredNotice.get("readAt").isNull());
+                    assertEquals(Set.of("id","shipmentId","type","publishedAt","readAt"),deliveredNotice.propertyNames());
+                    // Actual built Customer UI consumes these exact completed records.
+                    // Keep the original API/PG assertions; the UI marks the same notice,
+                    // then the original HTTP assertion verifies idempotent read persistence.
+                    phase="CUSTOMER_BROWSER";
+                    try(var control=new InboxControl(smtp,origin,"customer@example.invalid",false)){
+                        node(web,directory,origin,control,pin,"playwright-delivery-runtime.config.ts",organization,shipment,parcels);
+                        var browser=JSON.readTree(Files.readAllBytes(directory.resolve("safe-browser-results.json")));
+                        assertEquals("passed",browser.get("status").asString());assertEquals(1,browser.get("passed").asInt());assertEquals(0,browser.get("failed").asInt());
+                    }
+                    phase="DELIVERY_NOTICE";
+                    var noticeCsrf=client.call("GET","/api/v1/customer-auth/csrf",null,null,false,Map.of());String noticeChallenge=JSON.readTree(noticeCsrf.body()).get("challenge").asString();
+                    var marked=client.call("POST",inboxPath+"/"+deliveredNotice.get("id").asString()+"/read",null,access,true,Map.of("X-CSRF-Token",noticeChallenge));assertEquals(200,marked.statusCode());
+                    var markedNotice=JSON.readTree(marked.body()).get("notice");assertFalse(markedNotice.get("readAt").isNull());
+                    assertEquals(markedNotice,JSON.readTree(client.call("POST",inboxPath+"/"+deliveredNotice.get("id").asString()+"/read",null,access,true,Map.of("X-CSRF-Token",noticeChallenge)).body()).get("notice"));
+                    assertEquals(200,client.call("GET",inboxPath+"/unread-count",null,access,false,Map.of()).statusCode());
+                    try(var unauthorized=new WorkforceHttpsRuntime.Client(origin,tls,true)){assertEquals(401,unauthorized.call("GET",inboxPath,null,null,false,Map.of()).statusCode());}
+                    settings.put("shipping.pilot.delivery-completed-source-enabled",false);assertEquals(503,client.call("GET",inboxPath,null,access,false,Map.of()).statusCode());settings.put("shipping.pilot.delivery-completed-source-enabled",true);
+                    assertEquals(200,client.call("GET",inboxPath,null,access,false,Map.of()).statusCode());
                     phase="PUBLIC_REFERENCE";String referencePath=path.substring(0,path.indexOf("/tracking?"))+"/tracking-reference";
                     var referenceResponse=client.call("GET",referencePath,null,access,false,Map.of());assertEquals(200,referenceResponse.statusCode());
                     var referenceBody=JSON.readTree(referenceResponse.body());assertEquals(Set.of("reference"),referenceBody.propertyNames());String publicReference=referenceBody.get("reference").asString();assertTrue(publicReference.matches("APT-[0-9a-f]{64}"));
@@ -227,6 +287,9 @@ final class S003CustomerBrowserRuntime {
         node(web,directory,origin,inbox,pin,config,null);
     }
     private static void node(Path web,Path directory,String origin,InboxControl inbox,String pin,String config,UUID organization)throws Exception{
+        node(web,directory,origin,inbox,pin,config,organization,null,Set.of());
+    }
+    private static void node(Path web,Path directory,String origin,InboxControl inbox,String pin,String config,UUID organization,UUID shipment,Set<UUID> parcels)throws Exception{
         if(System.getenv("NODE_OPTIONS")!=null && !System.getenv("NODE_OPTIONS").isBlank())throw new IllegalStateException("UNTRUSTED_NODE_OPTIONS");
         Process check=new ProcessBuilder("node","--version").redirectErrorStream(true).start();try{String version=new String(check.getInputStream().readNBytes(128),StandardCharsets.UTF_8).strip();assertTrue(check.waitFor(10,TimeUnit.SECONDS));assertEquals("v24.13.0",version,"PINNED_BROWSER_NODE_REQUIRED");}finally{finishOwned(check);}
         var command=new ProcessBuilder("node",web.resolve("node_modules/@playwright/test/cli.js").toString(),"test","--config",web.resolve(config).toString()).directory(web.toFile()).redirectErrorStream(true).redirectOutput(directory.resolve("browser-private.log").toFile());
@@ -234,6 +297,11 @@ final class S003CustomerBrowserRuntime {
         env.put("S003_BROWSER_ORIGIN",origin);env.put("S003_BROWSER_INBOX",inbox.origin());env.put("S003_BROWSER_INBOX_NONCE",inbox.nonce);env.put("S003_BROWSER_CERT",directory.resolve("server-cert.pem").toString());env.put("S003_BROWSER_SPKI",pin);env.put("S003_BROWSER_PRIVATE_DIRECTORY",directory.toString());env.put("NODE_EXTRA_CA_CERTS",directory.resolve("server-cert.pem").toString());env.put("C04_SAFE_REPORT",directory.resolve("safe-browser-results.json").toString());
         env.remove("S003_OPERATIONS_BUSINESS_ORGANIZATION");
         if(organization!=null)env.put("S003_OPERATIONS_BUSINESS_ORGANIZATION",organization.toString());
+        env.remove("S003_DELIVERY_SHIPMENT");env.remove("S003_DELIVERY_PARCELS");
+        if(shipment!=null){
+            if(!config.equals("playwright-delivery-runtime.config.ts")||parcels.size()!=2)throw new IllegalArgumentException("OWNED_DELIVERY_BROWSER_BINDING_REQUIRED");
+            env.put("S003_DELIVERY_SHIPMENT",shipment.toString());env.put("S003_DELIVERY_PARCELS",parcels.stream().map(UUID::toString).sorted().collect(java.util.stream.Collectors.joining(",")));
+        }
         Process process=command.start();try{assertTrue(process.waitFor(180,TimeUnit.SECONDS),"OWNED_BROWSER_TIMEOUT");assertEquals(0,process.exitValue(),"CUSTOMER_BROWSER_RUNTIME_FAILED");}finally{finishOwned(process);}
     }
     /** Explicit allowlisted checkpoints, independent of source-line shifts; never publish private errors or values. */

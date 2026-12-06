@@ -43,6 +43,11 @@ final class CurrentLegCommandPostgresCases {
     static void complete(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
         UUID driver,String driverName,UUID hub,UUID destination,Scope scope,WorkforceSiteAssignments.Grant originalTransport,
         List<StationParcelReads.Label> labels,boolean freshRestrictions,boolean cleanAssignment,int releaseVariant)throws Exception{
+        complete(fixture,source,password,staff,staffName,driver,driverName,hub,destination,scope,originalTransport,labels,freshRestrictions,cleanAssignment,releaseVariant,ReleasedCompletionCohortConsumer.DEFAULT);
+    }
+    static void complete(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
+        UUID driver,String driverName,UUID hub,UUID destination,Scope scope,WorkforceSiteAssignments.Grant originalTransport,
+        List<StationParcelReads.Label> labels,boolean freshRestrictions,boolean cleanAssignment,int releaseVariant,ReleasedCompletionCohortConsumer completionConsumer)throws Exception{
         // Retire the completed first-leg origin action before adding the third
         // endpoint: same Driver, at most11 current scopes, never a new principal.
         scope.administration().execute(scope.request(),driver,c->{
@@ -114,7 +119,7 @@ final class CurrentLegCommandPostgresCases {
             var original=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->handovers.detailLifecycle(c,hub,tripId));
             assertEquals("RECEIVED",original.trip().state());assertEquals(assigned+1,original.handover().tripVersion());
         }
-        if(cleanAssignment)DeliveryAssignmentNativePostgresCases.verify(fixture,source,password,staff,staffName,driver,driverName,destination,scope,labels,releaseVariant);
+        if(cleanAssignment)DeliveryAssignmentNativePostgresCases.verify(fixture,source,password,staff,staffName,driver,driverName,destination,scope,labels,releaseVariant,completionConsumer);
         else DestinationDeliveryPhysicalPostgresCases.atDestination(fixture,source,password,staff,staffName,hub,destination,scope,labels,freshRestrictions);
     }
 }

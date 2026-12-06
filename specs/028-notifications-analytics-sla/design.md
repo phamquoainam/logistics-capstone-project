@@ -480,3 +480,104 @@ integration, not named-target Web/Mobile or full Business runtime acceptance.
 Positive named-target inbox, actual same-target retry/restart, required current-HEAD
 CI/legal merge/postmerge and fresh M4-06 remain mandatory. No milestone is inferred
 from assignment, Seal, arrival or a successful command.
+
+
+<a id="retained-completed-delivery-notices"></a>
+### Retained completed-Delivery inbox composition — 07/12/2026
+
+The accepted V63 DELIVERY/DELIVERY_COMPLETED catalog now consumes the existing
+Orders CompletedDeliveryOccurrences provider; no new event, storage, ACL, recipient
+or Notification engine. ShipmentNoticeBindings.whole is an additive internal owning
+read of the confirmed Shipment scope, immutable whole Parcel set and creation time.
+Its proof is the exact genuine source subset on the original READ_COMMITTED holder,
+connection and thread, before/after the read. Existing SELECT authority suffices;
+no PII, commercial snapshot or additional HTTP disclosure is returned.
+
+RetainedShipmentNotices retains the original Transfer/lifecycle constructors and
+validation. Delivery must match its own genuine indexed event and source policy,
+then every immutable Parcel must have one retained success. Partial success and
+non-anchor earlier events do no work. Only the actual final committed Parcel event
+anchors one whole-Shipment notice. No synthetic aggregate UUID or inferred delivery.
+Current source/scope and immutable whole-set checks precede and surround the same
+existing Identity eligibility and Business initial-Owner/current-read admission.
+No fallback recipient, authority cache or public callback reused after expiry.
+
+The existing reconciliation worker adds a separate volatile Delivery cursor and
+backoff. Each event/dedup effect commits before advancing that cursor. Dispatch
+and Orders position namespaces never mix; one source outage does not acknowledge
+or suppress the other. Restart and periodic retained replay recover durable V63
+publication retries without another table, queue or exactly-once transport claim.
+The source-bound inbox rechecks its configured real sources even when empty and
+revalidates genuine final-event/whole-set binding on list, unread and mark-read.
+
+ARGOPOST_DELIVERY_SHIPMENT_NOTICES_ENABLED defaults false independently of the
+existing M3 inbox. Opt-in requires the existing retained Delivery source and
+accepted M4 POD policy; losing policy/source fails closed instead of returning an
+empty successful inbox. This does not activate any target, grant or window.
+
+59 focused Java cases in9suites PASS0skip: owning whole-binding, Transfer and
+Delivery composition, current recipients, replay/commit/cursor/config/HTTP and
+architecture. Nine additive mandatory method identities retain every old case and
+17H2/5PG allowed skips. The initial58PASS/1FAIL was a new Mockito fixture restub
+invoking the old transaction-only Answer outside a transaction; doThrow corrects
+only setup, preserving the guard and denial assertions. Historical RED retained.
+Actual fresh P/B PostgreSQL composition/HTTPS notification readback, full CI guard
+command and hosted current-HEAD CI remain pending. Native photo/inspection and
+Business provisioning in those fixtures retain their explicit component scope;
+no camera/NativeHTTP/shared-target/fullM4 acceptance or DONE is inferred.
+
+
+First actual paired PG/HTTPS run retained: Personal PASS312.037s including one
+whole-Delivery notice, actual inbox/read/unread/replay/source-off checks; Business
+FAIL279.538s at the existing10second notice transaction deadline before enqueue.
+All2186source/built-Web inputs frozen, total604.195s. The same canonical selected
+five-stage/credential/owned-resource audit eventually PASS after asynchronous
+Ryuk exit; the initial immediate resource-absence failure is retained separately.
+No shared volume/target mutation. This partial run is not full P/B acceptance.
+
+Smallest causal correction removes duplicated nested Delivery source probes while
+retaining the actual source/policy lookup immediately before/after each owning
+Scope/whole read. Nested source callbacks still verify the original live physical
+holder/connection/thread and exact binding. whole() already validates Scope and
+source subset before/after SQL, so Delivery current() no longer repeats the separate
+subset query as well. Every current() still rereads and compares the whole binding;
+Identity/initial-Owner/current permissions and all enqueue/publication checks remain.
+An added negative assertion withdraws the genuine source during the owning callback
+and requires denial before any notice effect. No raised timeout, cached current
+authority, missing-source fallback or assertion weakening. Corrected scoped Java,
+full guard and actual P/B verification are pending on this final source.
+
+Local full guards before that correction PASS269/269,0skip112.450s with2171inputs
+frozen and exact owned container removal. Original earlier17failures retained:
+16POSIX wrapper fixture attempts could not execute on an accidentally noexec local
+tmpfs; one secondary notice-catalog count13lagged21after8additive cases. Explicit
+owned tmpfs exec preflight and count21correct those test prerequisites only;
+wrapper source, TLS/checksum/security, assertions and deadlines remain unchanged.
+
+
+Corrected-source qualification completed:59Java/9suites PASS0skip,1095backend
+inputs unchanged, including the callback source-withdrawal negative. Full exact
+Linux CI guard command269/269PASS0skip120.038s,2171inputs frozen; executable-temp
+preflight PASS and exact owned container removed. No deadline/assertion/skip change.
+
+Actual corrected Personal/Business pair PASS2/2,0skip: Business355.673s,
+Personal309.775s; Maven677.689s. All2186source/built-Web inputs unchanged; selected
+five lifecycle stages, generated-credential diagnostic audit and exact owned
+PG/Ryuk/volume absence PASS. Same genuine Booking/two legs/assignment/two-party
+Release -> production Commands/JDBC terminal -> actual retained Delivery notice
+with genuine Identity/current initial-Owner/read checks -> current Customer inbox
+HTTPS, read/unread and idempotent mark-read -> PostgreSQL persisted readback.
+Partial delivery creates no completed notice; the final genuine source event
+creates exactly one, rollback leaves none, replay/restart preserve one publication
+attempt. Existing current Customer + anonymous Public Delivery readback, metadata
+expiry, custody, commercial snapshots and UNPAID invariants remain PASS. Source-off
+inbox503/restore200 and anonymous401 are verified. Both cases retain the exact
+10second notice transaction deadline. The earlier Business timeout remains RED
+history, not reclassified flaky or hidden by a larger timeout.
+
+These are qualified production-path upstream/workflow/JDBC/Customer-HTTPS
+component results. Photo/inspection/token-verifier/Business provisioning inputs
+retain their explicit fixture boundaries; actual camera/NativeHTTPS/realAV in
+this same case, shared-target fullM4, final hosted exact-head CI, legal merge and
+postmerge remain separate. Named19443/5743 stay CLOSED/untouched. CUS-05.e/f remain
+IN_PROGRESS and synchronization awaits normal integration; no fullDoD claim.

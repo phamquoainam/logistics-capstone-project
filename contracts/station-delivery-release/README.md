@@ -826,3 +826,155 @@ This is a mounted-source component/build result, not hardware camera, actual
 Native HTTPS/device/shared-target UAT, final requiredCI/legalmerge/postmerge or
 fullM4 DoD. Both named windows stay CLOSED; no target/schema/grant/flag/role/
 EXECUTE/volume action. Existing rolling132 handoff records actual ACK scope.
+
+### Test-only released-cohort callback for the owning Native HTTPS consumer
+
+`ReleasedCompletionCohortConsumer` is package-private test infrastructure in
+`com.elogistic.backend.identity.internal.infrastructure`, not a production port.
+Use the existing constructor and genuine cohort; do not build a second Booking,
+Receiving, assignment or release engine:
+
+```java
+new NetworkRegistryPostgresCases(POSTGRES,
+    (fixture, source, originalIssuer, release, reference, labels,
+     courierLogin, syntheticPassword) -> {
+        // Invoke the owning Native HTTPS acceptance helper here.
+        // Close its HTTP host and sessions before returning.
+    }).genuineCourierCompletionFromFreshCleanReceiving(business);
+```
+
+The synchronous callback is reached only after genuine Customer Booking, both
+physical legs, final Receiving, assignment and two-party Station release, with
+canonical V74 installed and no active business transaction. It receives the
+original fixture/DataSource, original JdbcCourierAdmission, actual release port
+and reference, an immutable copy of the original two Parcel labels and existing
+synthetic Courier credentials. The fixture retains teardown ownership. Do not log
+credentials or carry this context beyond the callback. It issues no new account,
+permission, session, provider, target activation or production endpoint.
+
+A Native HTTP consumer must exercise its actual owning registration, login and
+HTTPS requests, preserve fresh authority/resource/transaction checks, and leave
+canonical terminal revision2 for each original Parcel before returning. The
+existing caller checks that postcondition; a no-op callback fails. The default
+consumer still invokes CourierCompletionWriterPostgresCases with actual
+CourierDeliveryCompletionCommands and explicit inspection/physical fixtures.
+Neither supplying this context nor passing the default consumer proves camera,
+Native HTTPS, same-target Mobile UAT, or full M4 acceptance.
+
+The existing Personal case checks one callback, immutable labels, nonblank test
+credentials and no active transaction, then delegates to that same default.
+Business and all other callers retain the default path. No case ID, catalog,
+production implementation, SQL, permissions or timeout changes.
+
+On base68ce5a42 plus these six test-only Java changes, actual selected Personal
+PostgreSQL PASS344.001s/0skip with frozen source and index. All five selected
+Task-C lifecycle stages and registered-credential diagnostic audit are qualified;
+exact owned PostgreSQL/Ryuk/volume are absent. Architecture11 and three source
+inventory guards PASS; all parent case IDs and migration bytes remain unchanged.
+Default inspection is explicitly a fixture in this callback verification; existing
+compatible realAV evidence above is reused separately, not claimed for this run.
+Private pod-current-released-callback-pg-qualified-safe.json records fingerprints
+and exact scoped results. No shared5743/19443 action or finalUAT/DoD claim.
+
+
+### Delivery Notice consumer and passive Business Tracking diagnostics
+
+Normal support05fc3211 integrates Nam13a7bd11 with the original Hoang3b released
+cohort hook. Owning main/config/SQL match13a and later e031; both Native fixture
+histories, actual original-issuer commands, optional same-root realAV handling,
+whole-Parcel Notice/rollback/replay/HTTPS assertions and all old IDs/SQL remain.
+Four affected inventory guards PASS;1374H2/2041PG are catalogue totals, not new CI.
+
+Actual combined61-case consumer batch:59Java/architecture and Personal PG326.431s
+PASS; Business434.266s FAIL at its first private Customer Tracking GET (phaseREAD,
+HTTP503 versus200), after terminal and one committed Notice assertions and before
+its Notice HTTP phase. Source/index frozen,0skip; exact identities, selected five
+lifecycle stages, credential diagnostics and ownedPG/Ryuk/volume absence qualified.
+The immutable05fc RED reproducer is public; it is not the earlier Notice enqueue
+deadline failure and its cause is UNDETERMINED.
+
+The test host now adds a passive, bounded private exception observation before
+the same real HTTP resolver and always returns null. Unexpected first-read status,
+elapsed time and bounded body remain only in the owned private test directory;
+no worker, source policy, admission, response, timeout or assertion is changed.
+Affected Business alone PASS386.427s/0skip on05fc+that recorded test-only
+change; source/index, selected lifecycle, credential and exact owned-resource
+cleanup qualified. It observes the intended negative responses; the unexpected
+first-read503 did not recur. There is no production correction or verified RCA.
+
+These are explicitly separate compatible runs, not one61GREEN result. Preserve
+the first RED and diagnostic for future failure evidence; no repeated unchanged
+full suite merely to erase it. Private notice13a-first-red-qualified-safe.json,
+pod-current-notice-business-diagnostic-pg-qualified-safe.json and
+notice-business-diagnostic-observation-safe.json retain exact cases/fingerprints.
+Default photo/inspection/attestation/Business setup remain component fixtures;
+existing realAV evidence is reused separately. NativeHTTPS/camera/shared-target,
+new exact-head requiredCI/legal integration/postmerge/fullM4 remain outstanding.
+Both named targets remain CLOSED; no grants/flags/migration/window action.
+
+Nam normal-consumer integration of support3b785d26 on7December retains the
+original paired parent histories and all Notice assertions from13a7bd11. The
+single original-issuer Commands adapter retains native detail/reservation/accept/
+completion replay checks; the real-AV producer's shared private-root/create-only
+path and accepted-photo-is-not-Delivered guard are preserved. Production Backend,
+Web/Mobile and canonical V74 have zero byte delta from qualified13a.
+
+Actual integration41Java/5suites PASS0skip (registered native Commands/HTTP/single
+Spring registration and24architecture),1096backend inputs frozen;4affected source/
+count/mandatory-case guards PASS3.971s. Catalog1374H2/2041PG retains every parent ID
+and17/5allowed skips. Existing qualified13a Personal/Business Notice/HTTPS/PG proof
+is retained in its scope; no redundant PG run solely for this additive test hook.
+The helper owner3b Personal1PG proof retains its separate scope. This is compiled
+source integration, not execution of Triet's owning NativeHTTPS callback, device/
+camera/AV/shared-target acceptance or fullDoD. Triet remains the actual native
+consumer owner; callback credentials stay private and fixture teardown owns all
+resources. Both named targets remain CLOSED, no new source/DB/actor/window authority.
+
+
+### Exact-head CI capacity and migration-history fixture correction on 7 December
+
+Exact PR134 `68ce5a420acd94a23db3cfc20975c68fcd8b1ac8` PostgreSQL run
+47682861073/job146188365192 reached the actual110minute job limit. Digest-verified
+artifact16006636325 (`d7a45ee949c56496b0bbe4fc27b4224903dccf069163c71904f5365f70794f4d`)
+is partial:847reported identities,846PASS/1FAIL/0skip,1185required identities
+unreported. It is FAIL/CANCELLED; five other exact68 checks remain separately
+qualified. No old or peer HEAD evidence replaces the current required checks.
+
+The actual assertion is the explicit IdentityMigration cold-start history list
+endingV72 instead of canonicalV74. Nam producer `60de34513a517b345f1773b3d577f958abd35128`
+is normally integrated with its one-line correction and same-record Customer
+browser harness, preserving all71SQL blobs, checksum/rerun/account-data and V2
+upgrade assertions. Hoang's independent unchanged-method RED5.917s and corrected
+cold-start/rerun4.861s +V2upgrade6.524s (2PASS/0skip) remain historical evidence;
+selected lifecycle/credentials/exact-owned-resource cleanup qualified. The local
+matching WIP was preserved before consuming the equivalent owning Nam commit.
+
+Public capacity commit `9410ad4f84f79a7e719ecf42e9b2e74bff675fce` changes only the
+PostgreSQL job limit110→150 and its exact guard expectation. All commands, pins,
+permissions, required names, skip/report policy and test/SQL/transaction deadlines
+are unchanged. Full269Linux guards PASS0skip/209.745s on frozen inputs. Qualified
+full3c reports show548IdentityGrant methods79.528min/all suites84.956min;14new
+methods have compatible passing scoped timings totaling2137.431s. The resulting
+120.580min estimate precedes setup/evidence/cleanup, justifying finite150capacity.
+It is a capacity estimate across separate runs, not a combined E2E PASS or proof
+of which method was running when the old job stopped. Nam independently verified
+and ACKed the baseline. No additional timing-listener framework is published.
+
+Normal support integration `da4a0beb249ac7bf1f001226c0a560d2d467e77a` retains exact
+9410+60de parents, both inventories and all migration bytes;4affected source/count
+guards PASS. Main/SQL/Mobile equal the owning qualified producer. Nam reports
+actual Personal same-record Customer browser317.916s PASS (original c3f2 source,
+runtime inputs equal60de); Business owning browser remains pending at the last
+verified handoff. Those records use genuine Commands/JDBC/retained source/Notice,
+real login/Timeline/reload/read persistence/Public disclosure. Photo/attestation
+and Business provisioning remain component fixtures; actual NativeHTTPS/camera,
+shared-target Personal+Business integration, new exact-head CI/legal merge/postmerge
+and fullM3/M4 DoD remain outstanding. Earlier Business first-read503 stays
+UNDETERMINED/NOT_REPRODUCED; no causal production fix is claimed.
+
+Exact0a Backend candidate is built/content-qualified after one bounded Wrapper
+network/timeout recovery; all71migration raw bytes match Git and Notice/retention
+are packaged defaultOFF. Its compatible68Web build inputs match0a. Neither image
+has been deployed; both named windows remain CLOSED and retained five services/
+eightvolumes are unchanged. No migration/flag/grant/session/cap reservation or
+Production authority follows. See the [existing producer/consumer handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7457076688).

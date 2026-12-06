@@ -1,0 +1,88 @@
+import { test, expect } from '@playwright/test';
+
+/** No API fulfilment or seeded business outcomes: the owning Java fixture supplies
+ * exact records created by genuine Booking -> Operations -> Commands -> Notice. */
+test('completed Customer shipment and notice persist through the real browser with private and public disclosure separated', async ({ browser, page, context }) => {
+  const origin = new URL(process.env.S003_BROWSER_ORIGIN ?? '').origin;
+  const shipment = process.env.S003_DELIVERY_SHIPMENT ?? '';
+  const organization = process.env.S003_OPERATIONS_BUSINESS_ORGANIZATION;
+  const parcels = (process.env.S003_DELIVERY_PARCELS ?? '').split(',').sort();
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  if (!uuid.test(shipment) || organization && !uuid.test(organization) || parcels.length !== 2 || new Set(parcels).size !== 2 || parcels.some(p => !uuid.test(p))) throw new Error('OWNED_COMPLETED_BROWSER_BINDING_REQUIRED');
+  const workspace = organization ? '/merchant/' + organization : '/personal';
+  const api = organization ? '/api/v1/merchant-organizations/' + organization : '/api/v1/customer';
+  const tracking = api + '/shipments/' + shipment + '/tracking';
+  const detail = workspace + '/shipments/' + shipment + '?tab=tracking';
+
+  await page.goto('/login');
+  await page.getByLabel('Email đã xác minh').fill('customer@example.invalid');
+  await page.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-session-password');
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+  await expect(page).toHaveURL(/\/personal/);
+  const cookies = await context.cookies();
+  expect(cookies.some(c => c.name.includes('customer.refresh') && c.secure && c.httpOnly && c.sameSite === 'Strict')).toBe(true);
+  expect(cookies.some(c => c.name.includes('ops.refresh') || c.name.includes('system.refresh'))).toBe(false);
+
+  const response = page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).origin === origin && new URL(r.url()).pathname === tracking && new URL(r.url()).searchParams.get('schemaVersion') === 'PRIVATE_DELIVERY_TRACKING_1');
+  await page.goto(detail);
+  await expect(page.getByRole('heading', { name: organization ? 'Chi tiết vận đơn doanh nghiệp' : 'Chi tiết vận đơn', exact: true })).toBeVisible();
+  const delivery = await response; expect(delivery.status()).toBe(200);
+  const projection = await delivery.json() as { events: { parcelIds: string[] }[]; completion: { complete: boolean } };
+  expect(projection.completion.complete).toBe(true);
+  expect(projection.events.flatMap(e => e.parcelIds).sort()).toEqual(parcels);
+  const result = page.getByRole('region', { name: 'Xác nhận giao hàng đã ghi nhận' });
+  await expect(result.locator('ol>li')).toHaveCount(2);
+  await expect(result.getByRole('status')).toContainText('giao đủ tất cả 2 kiện');
+  for (const number of [1, 2]) await expect(result.getByText('Kiện ' + number + ' · Đã ghi nhận giao thành công', { exact: true })).toBeVisible();
+  const journey = page.getByRole('region', { name: 'Hành trình vận chuyển đã ghi nhận' });
+  await expect(journey.locator('ol>li')).not.toHaveCount(0);
+  await expect(journey.getByRole('alert')).toHaveCount(0);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(result.getByRole('status')).toContainText('giao đủ tất cả 2 kiện');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await page.reload(); await expect(result.locator('ol>li')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Lấy mã tra cứu công khai', exact: true }).click();
+  const reference = await page.getByLabel('Mã tra cứu', { exact: true }).inputValue();
+  expect(reference).toMatch(/^APT-[0-9a-f]{64}$/);
+  const share = await page.getByLabel('Liên kết chia sẻ', { exact: true }).inputValue();
+  expect(share).toBe(origin + '/tracking#' + reference);
+
+  await page.getByRole('link', { name: /^Thông báo vận đơn,/ }).click();
+  await expect(page.getByRole('heading', { name: 'Thông báo vận đơn', exact: true })).toBeVisible();
+  const notice = page.locator('.sn-list>li').filter({ has: page.getByRole('heading', { name: 'Đã xác nhận giao hàng thành công', exact: true }) });
+  await expect(notice).toHaveCount(1); await expect(notice.getByText('Chưa đọc', { exact: true })).toBeVisible();
+  const unread = Number((await page.locator('.sn-unread strong').innerText()).replaceAll('.', ''));
+  expect(unread).toBeGreaterThan(0);
+  await notice.getByRole('button', { name: 'Đánh dấu đã đọc', exact: true }).click();
+  await expect(notice.getByText('Đã đọc', { exact: true })).toBeVisible();
+  await expect(page.locator('.sn-unread strong')).toHaveText((unread - 1).toLocaleString('vi-VN'));
+  await page.reload(); await expect(notice.getByText('Đã đọc', { exact: true })).toBeVisible();
+  await expect(notice.getByRole('button', { name: 'Đánh dấu đã đọc', exact: true })).toHaveCount(0);
+  await notice.getByRole('link', { name: 'Xem hành trình', exact: true }).click();
+  await expect(page).toHaveURL(origin + detail); await expect(result.locator('ol>li')).toHaveCount(2);
+
+  const anonymous = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: false });
+  try {
+    const publicPage = await anonymous.newPage();
+    const publicRead = publicPage.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/public/tracking/lookup');
+    await publicPage.goto(share); const raw = await publicRead; expect(raw.status()).toBe(200);
+    const publicBody = await raw.json() as { schemaVersion: string; progress: string; milestones: { type: string; occurredAt: string }[]; simulation: boolean };
+    expect(Object.keys(publicBody).sort()).toEqual(['milestones', 'progress', 'schemaVersion', 'simulation']);
+    expect(publicBody.progress).toBe('DELIVERED');
+    expect(publicBody.milestones.at(-1)?.type).toBe('DELIVERY_CONFIRMED');
+    for (const event of publicBody.milestones) expect(Object.keys(event).sort()).toEqual(['occurredAt', 'type']);
+    const wire = JSON.stringify(publicBody);
+    for (const id of [shipment, ...parcels]) expect(wire).not.toContain(id);
+    for (const field of ['siteCode', 'parcelIds', 'assignmentId', 'podId', 'serverObjectId', 'price', 'amountVnd']) expect(wire).not.toContain('"' + field + '"');
+    await expect(publicPage.getByRole('heading', { name: 'Đã ghi nhận giao hàng thành công', exact: true })).toBeVisible();
+    await expect(publicPage.getByText('Nguồn vận hành đã xác nhận giao thành công cho toàn bộ kiện của vận đơn.', { exact: true })).toBeVisible();
+    expect((await anonymous.request.get(tracking + '?schemaVersion=PRIVATE_DELIVERY_TRACKING_1')).status()).toBe(401);
+    expect((await anonymous.cookies()).some(c => c.name.includes('customer.refresh'))).toBe(false);
+    await publicPage.getByLabel('Mã tra cứu công khai', { exact: true }).fill('AP-SIM-' + shipment.replaceAll('-', ''));
+    await publicPage.getByRole('button', { name: 'Tra cứu', exact: true }).click();
+    await expect(publicPage.getByRole('status')).toContainText('Mã tra cứu không hợp lệ');
+    await expect(publicPage.getByRole('heading', { name: 'Đã ghi nhận giao hàng thành công', exact: true })).toHaveCount(0);
+  } finally { await anonymous.close(); }
+});

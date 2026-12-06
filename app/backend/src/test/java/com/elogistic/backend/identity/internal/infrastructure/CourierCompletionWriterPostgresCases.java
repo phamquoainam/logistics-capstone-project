@@ -9,6 +9,7 @@ import java.time.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
+import com.elogistic.backend.workflow.internal.CourierDeliveryCompletionCommands;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import static com.elogistic.backend.orders.api.CourierDeliveryCompletions.*;
@@ -19,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * test.pod.real-av-port composes actual Platform private bytes/ClamAV instead.
  * Both modes use synthetic photo/attestation inputs, not Native camera/HTTP UAT. */
 final class CourierCompletionWriterPostgresCases {
-    private static Access ordersAccess(JdbcCourierAdmission issuer,CourierAdmission.Context c){return new Access(){
+    private static CourierDeliveryCompletionCommands.Access ordersAccess(JdbcCourierAdmission issuer,CourierAdmission.Context c){return new CourierDeliveryCompletionCommands.Access(){
         public void requireCurrent(Object resource){issuer.requireCurrent(c,resource);}
         public UUID accountId(){issuer.requireCurrent(c);return c.actor().accountId();}
         public UUID sessionId(){issuer.requireCurrent(c);return c.sessionId();}
@@ -43,6 +44,9 @@ final class CourierCompletionWriterPostgresCases {
         public long currentCustodyVersion(){return original.snapshot().items().stream().filter(i->i.binding().equals(binding)).findFirst().orElseThrow().custodyVersion();}
     };}
     private record Runner(JdbcCourierAdmission issuer,JdbcCourierDeliveryCompletions writer,JdbcStationDeliveryRelease release,StationDeliveryRelease.Reference reference){
+        <T>T command(BiFunction<CourierDeliveryCompletionCommands,CourierDeliveryCompletionCommands.Access,T> operation){
+            return issuer.execute("assignment-courier",UUID.randomUUID(),c->operation.apply(new CourierDeliveryCompletionCommands(writer,release),ordersAccess(issuer,c)));
+        }
         <T>T run(StationParcelReads.Binding binding,BiFunction<Pending,ReleasedProof,T> operation){
             var ref=new Reference(reference.assignmentId(),reference.assignmentVersion());
             return issuer.execute("assignment-courier",UUID.randomUUID(),c->writer.withPending(ordersAccess(issuer,c),ref,binding,1,
@@ -108,6 +112,16 @@ final class CourierCompletionWriterPostgresCases {
         var baseline=unrelated(fixture);var jdbc=new JdbcTemplate(source);
         var writer=new JdbcCourierDeliveryCompletions(source,"TEST",()->true,Clock.systemUTC(),Duration.ofMinutes(5));
         var run=new Runner(issuer,writer,release,reference);var occurrences=new JdbcCompletedDeliveryOccurrences(source,"TEST",()->true);
+        var noticeStorage=new com.elogistic.backend.notifications.internal.infrastructure.JdbcShipmentNotices(source,Clock.systemUTC());
+        var transportSource=new com.elogistic.backend.dispatch.internal.infrastructure.JdbcLinehaulOccurrences(source,true,"TEST",true);
+        var noticeComposition=new com.elogistic.backend.workflow.internal.RetainedShipmentNotices(source,transportSource,
+            new JdbcShipmentNoticeBindings(source,true),new com.elogistic.backend.merchant.internal.infrastructure.JdbcShipmentNoticeRecipients(source,
+                new com.elogistic.backend.merchant.internal.infrastructure.JdbcBusinessWorkspaces(source,true,"TEST"),true,"TEST"),
+            new JdbcCustomerRecipientEligibility(source),noticeStorage,true,()->occurrences);
+        var noticeManager=new org.springframework.jdbc.datasource.DataSourceTransactionManager(source);
+        var noticeTx=new org.springframework.transaction.support.TransactionTemplate(noticeManager);noticeTx.setIsolationLevel(java.sql.Connection.TRANSACTION_READ_COMMITTED);noticeTx.setTimeout(10);
+        long deliveryNotices=jdbc.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE source_kind='DELIVERY'",Long.class);
+
         var nativeCommands=new com.elogistic.backend.workflow.internal.CourierDeliveryCompletionCommands(writer,release);
         System.out.println("POD_GENUINE_NATIVE_COMMAND_ADAPTER_WITH_ORIGINAL_ISSUER_AND_RELEASED_PROOF");
         var privateBase=java.nio.file.Files.createTempDirectory(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")),"expiry-bytes-");
@@ -168,7 +182,7 @@ final class CourierCompletionWriterPostgresCases {
                 return writer.withPending(ordersAccess(issuer,c),ref,binding,1,p->p.detail());
             })).code());
             long reservations=jdbc.queryForObject("SELECT count(*) FROM orders.delivery_pod_reservation",Long.class);
-            assertThrows(IllegalStateException.class,()->run.run(binding,(p,r)->{p.reservePod(UUID.randomUUID(),content,r);throw new IllegalStateException("OWNED_AFTER_RESERVATION_ROLLBACK");}));
+            assertThrows(IllegalStateException.class,()->run.command((commands,access)->{commands.reserve(access,ref,binding,1,UUID.randomUUID(),content);throw new IllegalStateException("OWNED_AFTER_RESERVATION_ROLLBACK");}));
             assertEquals(reservations,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_pod_reservation",Long.class));
             var escaped=new AtomicReference<Pending>();run.run(binding,(p,r)->{escaped.set(p);return p.detail();});assertThrows(Failure.class,()->escaped.get().detail());
             var permit=nativeCall(issuer,a->nativeCommands.uploadPermit(a,discovered,1));
@@ -179,11 +193,11 @@ final class CourierCompletionWriterPostgresCases {
             assertTrue(accepted.replayed());assertEquals(accepted.operationId(),nativeAccepted.receipt().operationId());assertEquals(reserved.id(),nativeAccepted.podId());assertEquals(1,nativeAccepted.completionVersion());
             assertEquals(TerminalDeliveryFacts.State.NONE,nativeCall(issuer,a->nativeCommands.detail(a,ref,binding)).state(),"Accepted photo alone is not Delivered");
             accepted.requireBinding(Operation.ACCEPT,acceptKey,reserved.id(),binding.parcelId());
-            var acceptedReplay=run.run(binding,(p,r)->p.acceptCleanPod(acceptKey,permit,inspected,r));
+            var acceptedReplay=run.command((commands,access)->commands.accept(access,discovered,1,acceptKey,permit,inspected)).receipt();
             assertTrue(acceptedReplay.replayed());assertEquals(accepted.operationId(),acceptedReplay.operationId());assertEquals(accepted.recordedAt(),acceptedReplay.recordedAt());
             assertEquals(reserved.id(),run.run(binding,(p,r)->p.detail()).acceptedPodId());
             UUID completionKey=UUID.randomUUID();assertEquals(Code.VALIDATION_FAILED,assertThrows(Failure.class,()->run.run(binding,(p,r)->p.complete(completionKey,reserved.id(),false,r))).code());
-            assertThrows(IllegalStateException.class,()->run.run(binding,(p,r)->{p.complete(completionKey,reserved.id(),true,r);throw new IllegalStateException("OWNED_AFTER_COMPLETION_ROLLBACK");}));
+            assertThrows(IllegalStateException.class,()->run.command((commands,access)->{commands.complete(access,ref,binding,1,completionKey,reserved.id(),true);throw new IllegalStateException("OWNED_AFTER_COMPLETION_ROLLBACK");}));
             assertEquals(last,retained(issuer,()->occurrences.read(0,50)).items().size());assertEquals(TerminalDeliveryFacts.State.NONE,run.run(binding,(p,r)->p.detail()).state());
             Receipt completed;
             try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)){
@@ -195,7 +209,7 @@ final class CourierCompletionWriterPostgresCases {
                 completed=replies.stream().filter(r->!r.replayed()).findFirst().orElseThrow();
             }
             completed.requireBinding(Operation.COMPLETE,completionKey,reserved.id(),binding.parcelId());
-            var completeReplay=run.run(binding,(p,r)->p.complete(completionKey,reserved.id(),true,r));
+            var completeReplay=run.command((commands,access)->commands.complete(access,ref,binding,1,completionKey,reserved.id(),true)).receipt();
             assertTrue(completeReplay.replayed());assertEquals(completed.operationId(),completeReplay.operationId());assertEquals(completed.recordedAt(),completeReplay.recordedAt());
             var detail=run.run(binding,(p,r)->p.detail());
             assertEquals(NativeDetail.from(detail),nativeCall(issuer,a->nativeCommands.detail(a,ref,binding)));
@@ -205,6 +219,14 @@ final class CourierCompletionWriterPostgresCases {
             assertEquals(++last,event.position());assertEquals(binding,event.binding());assertEquals(ref,event.assignment());assertEquals(detail.deliveredAt(),event.occurredAt());
             assertEquals(event,retained(issuer,()->occurrences.find(event.id())).orElseThrow());
             assertEquals(last,jdbc.queryForObject("SELECT count(*) FROM orders.terminal_delivery_revision WHERE revision=2",Long.class));
+            if(last==2){
+                assertThrows(IllegalStateException.class,()->noticeTx.executeWithoutResult(status->{noticeComposition.processDelivery(event.id());throw new IllegalStateException("OWNED_DELIVERY_NOTICE_ROLLBACK");}));
+                assertEquals(deliveryNotices,jdbc.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE source_kind='DELIVERY'",Long.class));
+            }
+            var noticeOutcome=noticeTx.execute(status->noticeComposition.processDelivery(event.id()));
+            assertEquals(last==1?com.elogistic.backend.notifications.api.ShipmentNotices.Outcome.NO_WORK:com.elogistic.backend.notifications.api.ShipmentNotices.Outcome.PUBLISHED,noticeOutcome);
+            assertEquals(deliveryNotices+(last==2?1:0),jdbc.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE source_kind='DELIVERY'",Long.class));
+
             assertEquals(baseline,unrelated(fixture));
         }
         assertEquals(2,retained(issuer,()->occurrences.read(0,50)).items().size());
@@ -212,6 +234,13 @@ final class CourierCompletionWriterPostgresCases {
         assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_pod_evidence WHERE retain_until=accepted_at+INTERVAL '7 days'",Long.class));
         assertEquals(baseline,unrelated(fixture));
         UUID completedShipment=labels.getFirst().shipmentId();assertTrue(labels.stream().allMatch(l->completedShipment.equals(l.shipmentId())));
+        var replayWorker=new com.elogistic.backend.workflow.internal.ShipmentNoticeReconciliation(noticeManager,transportSource,noticeComposition,Clock.systemUTC(),true,()->occurrences);
+        replayWorker.reconcile();replayWorker.reconcile();
+        new com.elogistic.backend.workflow.internal.ShipmentNoticeReconciliation(noticeManager,transportSource,noticeComposition,Clock.systemUTC(),true,()->occurrences).reconcile();
+        var finalOccurrence=retained(issuer,()->occurrences.forShipment(completedShipment,0,50)).items().getLast();
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE source_kind='DELIVERY' AND shipment_id=? AND source_event_id=? AND notice_type='DELIVERY_COMPLETED' AND state='PUBLISHED' AND attempts=1 AND read_at IS NULL",Integer.class,completedShipment,finalOccurrence.id()));
+        assertEquals(baseline,unrelated(fixture));
+
         UUID completedOrganization=jdbc.queryForObject("SELECT organization_id FROM orders.pilot_shipment WHERE id=?",UUID.class,completedShipment);
         S003CustomerBrowserRuntime.verifyDeliveryTracking(source,completedShipment,completedOrganization,new HashSet<>(labels.stream().map(StationParcelReads.Label::parcelId).toList()));
         String metadataBefore=StationReleaseNativePostgresCases.scalar(fixture,"SELECT md5(jsonb_build_array((SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM orders.delivery_pod_reservation r),(SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM orders.delivery_pod_evidence e),(SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM orders.delivery_attempt a),(SELECT jsonb_agg(to_jsonb(t) ORDER BY parcel_id,revision) FROM orders.terminal_delivery_revision t))::text)");
