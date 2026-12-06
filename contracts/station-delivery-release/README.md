@@ -725,3 +725,12 @@ matches its recorded fingerprint and committedd788 source. Nam retains due issue
 processor/canonicalV74; Triet retains actual Native/controller/camera integration.
 No target/flag/IAM/window action. Private dd6-real-jdbc-union-qualified-safe.json
 records exact scopes. Final required CI/legal merge/postmerge remain outstanding.
+
+
+Combined default-off wiring qualification on publishedddd65f46 uses actual
+Orders+Platform+Workflow Spring context: exactly one writer, one retained reader,
+one private inspection provider; all calls deny while disabled, zero DataSource
+interactions and no configured private root creation. Compiled application inputs
+are from99d9fd50 and unchanged through later test/docs-only commits. This is a
+combined component context, not full Boot/Compose/Native runtime acceptance.
+Private orders-pod-default-context-qualified-safe.json preserves exact scope.
