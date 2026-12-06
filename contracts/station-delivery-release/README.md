@@ -803,3 +803,26 @@ or shared5743/19443 finalM4 acceptance. Both named windows CLOSED; no target fla
 grant/schema/role/EXECUTE/volume action. Exact tests/hashes/compatible sources and
 first RED are in private genuine-native-command-consumer-qualified-safe.json.
 Final exact CI/legal integration/postmerge/genuine shared UAT remain outstanding.
+
+
+### Replacement recovery Mobile98 consumer verification on 7 December
+
+Normal support fa8ba25f consumes Triet132/25bdd535; main Hoang normalc03540a9
+retains exact tested109a29f0 Backend/test inputs and exact Mobile25 source. New
+consumer98PASS/12exact frozen suitefiles/0skip, lint/typecheck and Android export
+643modules/1805935bytes PASS. Three both-parent inventory/migration guards and the
+corrected TerminalProof source predicate PASS. All previous91 identities remain,
+seven additive replacement/recovery cases are present, timeout15000 unchanged;
+host uses relative same12suite glob after the recorded Windows rootDir issue.
+Backend/SQL0delta means compatible genuine Personal/Business NativeCommands and
+canonicalV74 realAV/due/HTTPS evidence above is reused, no redundant PG rerun.
+Private native25-mobile-consumer-qualified-safe.json captures exact source, every
+case, bundle SHA and actual result. Earlier paragraph's25verification-pending
+status is now superseded only for scoped consumer verification.
+
+Explicit replacement retains original ambiguous intent/files until validated new
+reservation or reconciled actual accepted old POD; no silent upload/completion.
+This is a mounted-source component/build result, not hardware camera, actual
+Native HTTPS/device/shared-target UAT, final requiredCI/legalmerge/postmerge or
+fullM4 DoD. Both named windows stay CLOSED; no target/schema/grant/flag/role/
+EXECUTE/volume action. Existing rolling132 handoff records actual ACK scope.
