@@ -1048,7 +1048,25 @@ LINEHAUL_HANDOVER_PG_REQUIRED = [
 REQUIRED[IDENTITY_GRANTS][len(LINEHAUL_PLANNING_PG_REQUIRED):len(LINEHAUL_PLANNING_PG_REQUIRED)] = LINEHAUL_HANDOVER_PG_REQUIRED
 ORDERS_RESTRICTION_PG_REQUIRED = [
     'ordersDeliveryRestrictionsInitializeFreshPersonalBusinessOnlyAndRollbackAtomically',
+    'currentDeliveryReadSourceV71UpgradePreservesExistingAclAndChecksums',
+    'currentDeliveryReadSourcesInitializeFreshBookingsAndRejectHistoricalBackfill',
     'ordersDeliveryRestrictionV69FreshUpgradePreservesAclAndHistoricalSources',
+]
+REQUIRED[BASE + 'orders.api.TerminalDeliveryFactsContractTests'] = [
+    'emptyRequestStillRequiresExplicitCurrentSourceAttestation',
+    'exactBindingOrderAndImmutableInputArePreserved',
+    'duplicateParcelCannotMasqueradeAsTwoDifferentShipmentBindings',
+    'boundedBatchCannotBeSilentlyTruncated',
+    'presentAndUnavailableNeverSubstituteForVerifiedAbsence',
+]
+REQUIRED[BASE + 'orders.internal.TerminalDeliveryActivationPolicyTests'] = [
+    'disabledFeaturePreservesExistingBookingWithoutSourceMutation',
+    'requestedSourceWithMissingPolicyCannotSilentlySkipMandatoryInitialization',
+    'requestedSourceRejectsWrongVersionAndOutsideApprovedScope',
+]
+REQUIRED[BASE + 'orders.internal.infrastructure.TerminalDeliveryBookingProofTests'] = [
+    'originalBookingViewKeepsImmutableExactSetAndExpires',
+    'privateCommitCheckSurvivesCallbackExpiryAndRejectsPolicyLoss',
 ]
 REQUIRED[BASE + 'orders.internal.infrastructure.DeliveryRestrictionReadsTests'] = [
     'disabledAndMissingPolicyNeverBecomeClearOrQueryStorage',
@@ -1218,6 +1236,81 @@ REQUIRED[DESTINATION_RESTRICTION_CHECKS] = [
     'authorityLostDuringProjectionPreventsReturningTheResult',
     'holderLostEvenOnUnavailableBranchPreventsReturningTheResult',
     'unboundOrForeignPhysicalResourceCannotReachProjection',
+]
+DESTINATION_RESTRICTION_AVAILABILITY = BASE + 'workflow.internal.DestinationRestrictionAvailabilityChecksTests'
+REQUIRED[DESTINATION_RESTRICTION_AVAILABILITY] = [
+    'emptyIssuedPageAttestsSourceWithoutInventingAHeldBinding',
+    *[f'everyUnavailableReasonRemainsUnavailable(UnavailableReason)[{i}]' for i in range(1, 7)],
+    'missingProviderPolicyAndLegacyImplementationNeverAssertAvailability',
+    'otherPolicyAndNullResultCannotAttestTheRequestedPolicy',
+    'unboundForeignAndReplacedPhysicalResourcesDenyBeforeProjection',
+    'revokedAuthorityPreventsReturningAvailableAndUnavailableResults',
+    'sourceInvalidationDuringProjectionPreventsReturningTheResult',
+    'availabilityProviderCannotInventABindingOrChangeThread',
+]
+CURRENT_DELIVERY_FACTS = BASE + 'dispatch.api.CurrentDeliveryFactsTests'
+REQUIRED[CURRENT_DELIVERY_FACTS] = [
+    'emptyPageStillCarriesBothAuthoritativeSourceAttestations',
+    'snapshotMustMatchTheExactRequestedSiteAndBindingOrder',
+    'availableNoneIsDistinctFromUnavailable',
+    'snapshotRejectsDuplicateBindingsAndMissingSourceRevision',
+    'presentTerminalDeliveryRequiresGenuineAttemptAndEventMetadata',
+]
+CURRENT_DELIVERY_POOL_ELIGIBILITY = BASE + 'dispatch.api.CurrentDeliveryPoolEligibilityTests'
+REQUIRED[CURRENT_DELIVERY_POOL_ELIGIBILITY] = [
+    'onlyVerifiedNoneForExactBindingIsEligible',
+    'activeAssignmentBlocksPoolEligibility',
+    'terminalDeliveryBlocksPoolEligibility',
+    'bothAssignmentAndDeliveryBlockersAreRetained',
+    'unavailableFactsNeverBecomeEligible',
+    'availableSnapshotMustMatchTheExactRequestedBindings',
+]
+DESTINATION_CURRENT_DELIVERY = BASE + 'workflow.internal.DestinationCurrentDeliveryChecksTests'
+REQUIRED[DESTINATION_CURRENT_DELIVERY] = [
+    'authoritativeNoneIsOnlyOneVerifiedPredicate',
+    'allAssignmentAndTerminalBlockersAreRetained',
+    'missingProviderKeepsNonemptyAndEmptyPagesUnavailable',
+    'emptyPageStillRequiresBothOwningSourceAttestations',
+    'everyUnavailableReasonAndNullResultStayUnavailable',
+    'foreignSiteAndMismatchedBindingsAreDenied',
+    'callbackBeforeIssuedResourceValidationIsDenied',
+    'foreignTransactionResourceIsDenied',
+    'foreignThreadCannotEnterProjection',
+    'lateAuthorityOrHolderLossDeniesEvenUnavailableResults',
+    'sourceOrPhysicalPageChangesCannotEscapeProjection',
+    'escapedIssuedAccessExpiresWithTheRead',
+    'duplicatePhysicalParcelIsDeniedBeforeCallingSource',
+    'providerMustInvokeTheProjectionExactlyOnce',
+    'detailUsesTheSameIssuedNativeCallerAndExactBinding',
+    'missingSourceViewCannotReachProjection',
+]
+
+
+REQUIRED[BASE + 'workflow.internal.DestinationDeliveryEligibilityWorkflowTests'] = [
+    'onlyCompleteClearPredicatesProduceEligibleWithoutAnotherPhysicalRead',
+    'assignmentAndTerminalBlockersAreBothRetained',
+    'initialHubDiscrepancyAndEveryOrdersBlockerCannotEnterThePool',
+    'immutableBookedDestinationAndPhysicalLegMismatchRemainBlocked',
+    'missingHistoricalRowIsUnknownRatherThanClear',
+    'knownDiscrepancyIsRetainedAlongsideMissingBookedRouting',
+    'emptyReadRequiresBothCurrentAndOrdersSourceAvailabilityWithoutFakeBindings',
+    'missingCurrentProviderIsNeverAnEmptySuccessfulPool',
+    'globalSourceOrPolicyLossFailsTheWholePageRatherThanInventingRows',
+    'sourceUnavailableAfterGlobalAttestationStillCannotBecomeRowClear',
+    'foreignOrMissingLabelsDenyTheWholeRead',
+    'foreignRestrictionBindingIsNotReturnedAsAnotherShipmentsUnknownRow',
+    'authorityLossDuringAProjectionDeniesTheEntireResponse',
+    'physicalPageMutationCannotEscapeTheNestedSourceProjections',
+    'detailUsesTheSameReadAndContainsOnlyOneExactParcel',
+    'invalidOrCombinedCursorInputsAreRejectedBeforeAnySourceRead',
+]
+REQUIRED[BASE + 'workflow.internal.web.DestinationDeliveryEligibilityHttpTests'] = [
+    'unknownDuplicateAndBodyAuthorityInputsNeverReachTheReader',
+    'pageSizesCanonicalIdentifiersAndExactLookupCannotBeCombinedWithCursor',
+    'nativeAdmissionOccursBeforeParameterOrResourceDisclosure',
+    'currentIssuedNativeAccessAndExplicitPagingArePassedWithoutActorInput',
+    'detailHasNoQueryBodyOrClientAuthorityAndUsesExactNativeScope',
+    'finiteFailuresKeepUnavailableDistinctFromAValidEmptyResponse',
 ]
 
 
