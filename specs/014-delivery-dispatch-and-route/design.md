@@ -243,3 +243,23 @@ permission compatibility or the owning eligible-Courier source fails closed and
 is reported as a bounded dependency. The genuine provider and registration, source
 constraints, races/replay/rollback, native caller/API/DB checks and actual UI remain
 required before the assignment increment or parent Task can be accepted.
+### Owner-approved candidate-read supplement, 2026-12-06
+
+Triet explicitly approved in the active session the exact LOCAL/TEST read bridge
+proposed by Hoang at PR124 comment7443208777:
+`dispatch.delivery_assignment_candidates(UUID,UUID,BIGINT,TEXT,UUID,UUID,INTEGER)`.
+Arguments are native Ops account/session/security version/environment, exact Site,
+after UUID and bounded limit1..50. The existing Dispatch NOLOGIN owner owns its
+SECURITY DEFINER body; grant exactly one runtime EXECUTE and deny PUBLIC.
+No new table, role, membership, login or permission code is approved here.
+
+The bridge derives current native Ops and active receiving Site/environment,
+finite actor SITE_READ plus DELIVERY_ASSIGNMENT_READ, candidate same-Site
+SITE_READ plus DELIVERY_ASSIGNMENT_READ, and actual private Identity truth.
+Filter eligibility before pagination and expose only Courier ID/displayName with
+cursor. The Java consumer pins the original native resource/physical connection/
+thread, expires public views and privately rechecks through commit. It stays
+default OFF. It performs no assignment/custody writes or target activation and
+must not enter the independently approved V71-only19443 window. Triet remains
+the single coordinated V72 migration integrator; reuse existing V61 truth rather
+than exposing that private helper directly to runtime.

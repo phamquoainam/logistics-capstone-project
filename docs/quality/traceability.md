@@ -5773,3 +5773,21 @@ assignment-owner-check-67f87d9e-bc50-4d09-9350-c2711eb16975. Both final
 qualified-final-safe.json records use BOM-aware registered-credential scans,
 strict complete lifecycle stages and successful-daemon owned-resource absence
 checks. Focused rerun selects only its two new XML reports, excluding stale XML.
+
+### DSP-01 native Courier assignment consumer source, 2026-12-06
+
+Home now calls actual native own-current assignment list/detail through the existing
+HTTPS Bearer client/session manager. Closed response parsing verifies exact
+Courier/Site, version/state and every immutable Parcel+Shipment/label binding.
+The complete201-item load is retained, with progressive rendering. Auth/scope
+changes or disposal discard late results; unavailable is never empty/NONE.
+Delivery READ denial stays local to this feature, preserving a valid linehaul
+session; actual401/revocation retains the unchanged refresh/credential clearing
+path. No release/scan/POD action is inferred from an assignment.
+
+Pinned Node24.13.0/npm11.6.2: Mobile lint and typecheck PASS; all45Jest tests in
+six suites PASS/0skip, including nine assignment parser/native transport/session
+and UI tests. Android Hermes export PASS,614modules. This is source/component
+verification, not emulator/device/backend/shared-target acceptance. Existing
+CUR01/CUR06 evidence and all prior36tests remain. Dispatcher picker and real
+load/release/runtime integration remain required; parent status stays IN_PROGRESS.

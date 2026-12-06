@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { CourierDeliveryAssignmentsPanel } from '../delivery/CourierDeliveryAssignmentsPanel';
+import type { CourierDeliveryAssignmentService } from '../delivery/courierDeliveryAssignmentService';
 import {
   ActivityIndicator,
   Pressable,
@@ -16,9 +18,11 @@ interface HomeScreenProps {
   sessionManager: CourierAuthSessionManager;
   subject: CourierSubject | null;
   sites: CourierSite[];
+  deliveryAssignments?: CourierDeliveryAssignmentService;
 }
 
-export function HomeScreen({ sessionManager, subject, sites }: HomeScreenProps) {
+export function HomeScreen({ sessionManager, subject, sites, deliveryAssignments }: HomeScreenProps) {
+  const [refreshSequence, setRefreshSequence] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -28,6 +32,7 @@ export function HomeScreen({ sessionManager, subject, sites }: HomeScreenProps) 
     setErrorMessage(null);
     try {
       await sessionManager.reloadContext();
+      setRefreshSequence(value => value + 1);
     } catch (error) {
       setErrorMessage(formatCourierAuthError(error));
     } finally {
@@ -83,12 +88,8 @@ export function HomeScreen({ sessionManager, subject, sites }: HomeScreenProps) 
         )}
       </View>
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Danh sách nhiệm vụ</Text>
-        <Text testID="home-tasks-empty" style={styles.emptyText}>
-          Chưa có nhiệm vụ được giao.
-        </Text>
-      </View>
+      <CourierDeliveryAssignmentsPanel service={deliveryAssignments} accountId={subject?.accountId ?? null}
+        securityVersion={subject?.securityVersion ?? null} sites={sites} refreshSequence={refreshSequence} />
     </ScrollView>
   );
 }
