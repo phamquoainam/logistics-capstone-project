@@ -225,3 +225,230 @@ Business Booking, exact multi-Parcel set, rollback/replay, history denial,
 current source/policy/authorization/through-commit races, both-source empty
 attestation, consumer verification, required CI, legal merge and applicable
 post-merge verification.
+
+
+## Courier completion source/test increment — 06/12/2026
+
+The [authenticated three-table bounded approval](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7456650645)
+supplies SOURCE/TEST LOCAL/TEST authority for `orders.delivery_pod_reservation`,
+`orders.delivery_pod_evidence`, `orders.delivery_attempt`, necessary SELECT/INSERT,
+and the forward terminal revision extension. It does not activate a named target,
+new EXECUTE/role, grant window, Production, failed attempts or financial effects.
+The earlier SDEF/owner bridge proposal is not selected. Existing Runtime-approved
+Courier reader's closed RELEASED mode is the owning proof dependency; no private
+Dispatch query or copied receipt establishes authority.
+
+Actual additive owning interfaces are
+[CourierDeliveryCompletions](../../app/backend/src/main/java/com/elogistic/backend/orders/api/CourierDeliveryCompletions.java)
+and [CompletedDeliveryOccurrences](../../app/backend/src/main/java/com/elogistic/backend/orders/api/CompletedDeliveryOccurrences.java).
+`withPending` joins the original native READ_COMMITTED transaction; acquire
+Orders/terminal locks before `ReleasedDeliveryAssignments.withCurrent`, then use
+only the original released proof in reserve/accept/complete callbacks. Public
+views expire on return. A private expected-NEW completion guard survives through
+commit; do not capture the old NONE reader across its own write. Real image I/O,
+MIME/hash/ClamAV/private create-only storage is outside that transaction. An
+opaque subject/reservation-bound short UploadPermit is not an escaped DB View;
+acceptance always obtains fresh native admission and current released proof.
+Plain InspectedPod/Content records, request UUIDs and claimed CLEAN are not proof.
+
+The initial retained SELECT reader is implemented but deliberately not registered
+as a bean: it requires compatible storage, the exact V71 source/policy catalog,
+original physical RC connection/thread and source readiness, even for an empty
+page. FEED/SHIPMENT pages are bounded to50; EVENT resolves one persisted event.
+Each result joins exact reservation, accepted CLEAN evidence, attempt and terminal
+revision2 DELIVERED with matching Parcel/Shipment/actor/environment/assignment,
+object/content and server times. Broken provenance returns unavailable, not a
+silently empty successful page. Seven-day file expiry does not erase retained
+terminal facts. It writes no event, source row, checkpoint or recipient.
+
+The column ABI consumed by this reader (not yet a migration) is:
+
+- reservation: id/server_object_id/actor_id/environment/assignment_id/
+  assignment_version/parcel_id/shipment_id/declared_mime/declared_bytes/declared_sha256;
+- evidence: id/reservation_id/server_object_id/actor_id/environment/assignment_id/
+  assignment_version/parcel_id/shipment_id/actual_mime/actual_bytes/actual_sha256/
+  screening_status/screened_at/accepted_at/retain_until;
+- attempt: id/event_id/source_position/source_schema/actor_id/assignment_id/
+  assignment_version/release_movement_id/parcel_id/shipment_id/accepted_pod_id/
+  result_version/outcome/occurred_at/environment;
+- terminal revision forward extension: attempt_id/event_id/occurred_at, preserving
+  original Parcel/Shipment/revision/source_reference/booking_operation_key.
+
+The writer must add the approved immutable request/receipt/audit envelopes to
+these same three tables, exact FKs/unique/INVOKER guards, no extra outbox/table.
+`source_position` is allocated after an owning transaction lock retained through
+commit, using persisted max+1 in the same attempt table; a sequence or server
+clock alone cannot establish commit-safe order. No cursor-completeness claim is
+made before concurrent PostgreSQL writer verification. Storage/migration owner
+and version must be coordinated against actual develop/active V72/V73 work.
+No migration is reserved/applied by this reader increment.
+
+The compatible terminal decoder preserves V71-only NONE revision1 without any
+new table/column probe. Historical missing rows stay UNAVAILABLE, with no reader
+initialization/backfill. DELIVERED revision2 requires an exact retained attempt/
+event binding. All-Parcel aggregation and the genuine last committed Parcel
+event anchor remain mandatory before whole-Shipment Delivered/notice. Existing
+Custody's last genuine COURIER observation and UNPAID facts stay unchanged.
+
+Verification:12 H2 synthetic metadata/decoder fixtures plus unchanged affected
+Station readers/architecture. H2 advisory syntax shims in two decoder fixtures
+are explicitly not PostgreSQL locking/concurrency evidence. No genuine released
+assignment, accepted photo/AV, completion writer, fresh/upgrade migration, exact
+ACL, Native/HTTPS/named-target or full M4 acceptance is inferred. Required CI,
+real PostgreSQL writer/proof integration, legal merge and postmerge remain.
+
+
+The next source union normally consumes actual released issuer fb940e8. The four
+Reassignment functional/test blobs are byte-identical to119/1ae even though fb940
+has its own equivalent813cdf commit; the merge preserves BOTH ancestries. All
+required parent case identities survive the union. No named-target state changes.
+Receipt/discovery/object-capability and stable-pod corrections are specified in
+[the native seam](../015-lastmile-attempt-pod/design.md#native-adapter-corrections-after-eae8-abi-feedback).
+The selected writer remains approved SELECT/INSERT + INVOKER guards calling the
+existing Courier reader RELEASED mode. No new EXECUTE/owner bridge is selected.
+
+
+### Three-table storage and JDBC source continuation
+
+Actual source now lives in [the bounded assembly](../../contracts/courier-delivery/orders-storage.sql)
+and [JdbcCourierDeliveryCompletions](../../app/backend/src/main/java/com/elogistic/backend/orders/internal/infrastructure/JdbcCourierDeliveryCompletions.java).
+Assembly stays OUTSIDE Flyway in the coordinated V74 slot, after actual canonical
+V73; do not apply components twice or to a named target. Exactly three tables,
+SELECT/INSERT only, no SDEF/Runtime EXECUTE/role/member delta. Immutable inline
+receipt/audit metadata binds original key and server operation ID. INVOKER guards
+call the existing six-argument Courier RELEASED query, enforce actual exact
+Courier/site/assignment/movement/current holder, genuine V69 completeness/CLEAR,
+V71 baseline and current policy. Missing source fails closed. Ordered restriction/
+terminal/assignment locks and private currentness survive callback expiry.
+
+Reservation expiry is a bounded technical maximum5minutes; the caller receives
+its actual server deadline. Original-operation replay retains the old row and
+cannot restore a superseded reservation. One stable podId spans reservation and
+accepted evidence. Actual inspection provenance is an opaque Platform result, not
+metadata or client CLEAN. Private object I/O is outside business transactions.
+A committed short upload permit can reauthorize through a separate SHORT native
+SQL probe only outside a business callback; inside fresh acceptance it joins that
+original resource. It never opens REQUIRES_NEW or publishes an escaped View.
+Discovery metadata is not authority; the provider marks its transaction and
+rejects using that same transaction to open a later pending writer.
+
+COMPLETE appends the real attempt, explicit attestation and terminal revision2
+atomically, retaining the original Booking operation/source and all immutable
+NONE1 rules. The old terminal function OID/owner/ACL and exact original initial
+branch are preserved. New sourcePosition is allocated by persisted max+1 after
+the fixed owning lock and retained to COMMIT; source/receipt/audit rollback stays
+atomic. Native/Private Currentness is checked with saved original native IDs by
+the already-approved SQL issuer at commit, not an expired public callback or old
+NONE snapshot. No custody, Tracking, financial or other domain fact is changed.
+
+Scoped actual evidence: one isolated PostgreSQL18 case PASS17.219s/0skip for
+storage on fresh and existingV73 schemas, old ACL/owners/memberships/defaultACL/
+functionOID+initial branch preservation, exact new Runtime DML and denial of
+unauthorized/default writes. Original harness class-init RED (missing explicit
+execution ID) was corrected before any container/SQL; retained separately.
+1072 source inputs unchanged through the successful run; all five selected suite
+stages/owned PG+Ryuk+volume absence/registered-credential audit PASS. These are
+NOT canonical V74 migration or positive completion/AV/Native acceptance.
+
+The actual provider compiles. Final48 unit/contract/architecture cases PASS0skip,
+including two new fail-closed admission cases. Provider remains UNREGISTERED.
+Positive genuine released-cohort reserve/accept/complete/replay/currentness/races,
+actual private filesystem/ClamAV, retention worker, real Mobile/HTTPS, required
+CI/legal merge/postmerge and authorized same-target acceptance remain mandatory.
+Do not label this partial source/DDL proof PRODUCER_READY or full M4 acceptance.
+
+
+### Genuine released-cohort writer component verification — 2026-12-06
+
+Normal source union1190d08f consumes Platform134/72560831 (application88d),
+including original-permit opaque inspection, default-off dedicated namespace and
+exact-object retention primitive. Actual union60Java/10suites PASS0skip. All old
+required case IDs and17H2/5PG allowed skips remain; the three new mandatory PG
+wrappers are additive. Exact totals are1315H2 identities (1298passed+17allowed)
+and1982PG (1977passed+5allowed), Identity562; totals describe the catalog, not a
+full CI run. Four affected report/source guards PASS; classifier51PASS/2existing
+platform skips. Frozen historical migrations are retained.
+
+First genuine Personal upstream run reached actual Browser Booking/Intake,
+two-leg Receiving, owning Assignment and two-party Station Release. Its new
+helper then called the retained reader outside an original active transaction;
+the guard correctly rejected it BEFORE any POD write. This orchestration RED is
+retained. The helper now invokes every retained read in a fresh original native
+RC callback, preserving the existing reader guard and assertions.
+
+Corrected Personal selectedPG case PASS1/1,0skip,273.524s: actual Orders JDBC
+reservation, same-version abandoned supersession, immutable old-key replay,
+changed-input conflict, exact original lookup and discovery transaction closure,
+committed short permit, acceptance, explicit completionVersion1→2, immutable
+receipt/event lookup, rollback, exact two-Parcel retained feed and unrelated
+commercial/custody/initial-NONE digest preservation. All1591 execution inputs
+unchanged. Existing selected lifecycle auditor PASS: five stages, exact owned
+PostgreSQL/Ryuk/volume absence and generated credentials absent from the raw log.
+Private qualified-safe.json under orders-writer-pg-a5358ea4 retains this scope.
+Business selectedPG PASS1/1,0skip,273.803s on the same production implementation,
+with added same-key concurrent completion: two original native transactions,
+exactly one mutation and one replay with the identical operationId. All1591
+inputs unchanged; selected five-stage/credential/owned-resource auditPASS.
+Personal and Business are separate disposable component cohorts; not one shared
+M4 E2E. Personal predates only the additional test race, all production/DDL
+inputs are identical. Private orders-writer-pg-b6844e75/qualified-safe.json.
+
+The inspection issuer in these JDBC tests is an EXPLICIT COMPONENT FIXTURE.
+The tests establish owning persistence/currentness/transaction behavior after
+genuine upstream workflows; they do NOT establish camera, actual AV/accepted
+private photo, native HTTP, seven-day scheduled retention or same-target M4 UAT.
+Platform separately supplied actual ClamAV/private I/O component evidence with
+fixture capabilities; its newly reported crash-stage orphan gap is owned by
+Hoang and still open. No duplicate filesystem remediation is introduced here.
+
+V74 remains coordinated OUTSIDE Flyway until integration qualification; no
+shared target/source deployment or lease activation. Default-off Orders bean,
+actual due-object issuer/processor, Native adapter, final requiredCI, legalmerge,
+postmerge and full Personal/Business acceptance remain mandatory. Keep CUS-05.e
+IN_PROGRESS and M4 unfinished. Synchronization to develop is pending PR136.
+
+
+### Default-off Orders completion port wiring — 2026-12-06
+
+This continuation supersedes only the earlier UNREGISTERED writer/retained-port
+statement. CourierDeliveryCompletionConfiguration now registers single
+CourierDeliveryCompletions and CompletedDeliveryOccurrences public-port beans
+under customer+identity. Both activations defaultFALSE and perform no DB/file/
+scanner/provisioning operation on registration. Native HTTP and the private
+Customer Tracking consumer remain separate unfinished integration.
+
+New shipping.pilot.courier-delivery-completions-enabled controls new owning
+mutations; shipping.pilot.delivery-completed-source-enabled independently controls
+retained reads. Both require customer+identity+postgres, accepted LOCAL/TEST
+captured environment, SANDBOX and existing M4-COURIER-POD-LOCAL-20261206/version1
+policy configuration. Writes also require the existing accepted release/current-
+facts/restriction policy activation. Stopped physical writes do not automatically
+hide retained source history. Live deactivation/environment drift fails closed.
+Reservation TTL is1second..5minutes, default5minutes, never a caller timestamp.
+No new authority, route or target activation follows from bean registration.
+
+Actual4new security/config cases +2admission +24architecture =30PASS/0skip,
+including a real isolated Spring context with one bean per public port and zero
+DataSource interactions by default. Existing Personal/Business JDBC production
+and DDL blobs remain unchanged; the configuration proof is separate, not an
+unchanged PG rerun. Four case IDs are additive; exact catalog1319H2/1986PG still
+contains17/5allowed skips. FinalCI/native/private I/O/due issuer/canonicalV74/
+legalmerge/postmerge/full acceptance remain required. Both named windows CLOSED.
+
+
+### Platform crash-stage correction consumption — 2026-12-06
+
+Nam normally consumes exact Hoang134/0a5a571490c9d43ddcb42a1f629d1c53f315348d.
+Dedicated POD stages are now addressed by original persisted object UUID;
+nonblocking file locks, exact-prefix recovery and bounded due-object purge cover
+unpublished partial and hardlink handoff. The generic existing feature path and
+public API/DB/role/provider boundary are preserved. The authoritative owning
+crash/real-AV evidence remains Hoang's scope, not an independent Nam certification.
+
+Actual consumer batch44Java/8suites PASS0skip: staging, retention, opaque
+inspection, Platform+Orders default-off configuration and24architecture. Two
+union source/report guards PASS, four Platform case IDs additive; exact catalog
+now1323H2/1990PG includes unchanged17/5allowed skips. Orders provider/SQL and
+Personal/Business behavioral evidence remain unchanged; no redundant PG rerun.
+DB-issued due-object source/processor, native/actualPOD/requiredCI/legalmerge/
+postmerge/fullM4 remain unfinished. No shared target/window/flag action.

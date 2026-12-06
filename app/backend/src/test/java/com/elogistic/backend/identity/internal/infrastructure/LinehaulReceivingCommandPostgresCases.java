@@ -114,6 +114,14 @@ final class LinehaulReceivingCommandPostgresCases {
     }
     void exercise(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID origin,UUID destination,
                   AdminCommandAdmission network,CarrierNetworkCommands registry,UUID networkRequest,boolean negatives,boolean nextLeg,boolean freshRestrictions,boolean cleanAssignment)throws Exception{
+        exercise(fixture,source,password,origin,destination,network,registry,networkRequest,negatives,nextLeg,freshRestrictions,cleanAssignment,false);
+    }
+    void exercise(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID origin,UUID destination,
+                  AdminCommandAdmission network,CarrierNetworkCommands registry,UUID networkRequest,boolean negatives,boolean nextLeg,boolean freshRestrictions,boolean cleanAssignment,boolean release)throws Exception{
+        exercise(fixture,source,password,origin,destination,network,registry,networkRequest,negatives,nextLeg,freshRestrictions,cleanAssignment,release?1:0);
+    }
+    void exercise(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID origin,UUID destination,
+                  AdminCommandAdmission network,CarrierNetworkCommands registry,UUID networkRequest,boolean negatives,boolean nextLeg,boolean freshRestrictions,boolean cleanAssignment,int releaseVariant)throws Exception{
         UUID trip,driver,staff;long initialVersion;
         try(var c=fixture.database().migrationConnection();var s=c.createStatement()){
             s.execute("SET ROLE "+fixture.database().owner());
@@ -200,7 +208,7 @@ final class LinehaulReceivingCommandPostgresCases {
                     for(String permission:List.of("STATION_SORT_WRITE","DELIVERY_ELIGIBILITY_READ"))
                         LinehaulPlanningCommandPostgresCases.grant(source,request,staff,destination,permission,until,administration,workforce,assignments);
                     CurrentLegCommandPostgresCases.complete(fixture,source,password,staff,username(fixture,staff),driver,username(fixture,driver),destination,leg.destination(),
-                        new CurrentLegCommandPostgresCases.Scope(administration,workforce,assignments,request,until),transportGrants.get(origin),labels,true,true);
+                        new CurrentLegCommandPostgresCases.Scope(administration,workforce,assignments,request,until),transportGrants.get(origin),labels,true,true,releaseVariant);
                     return;
                 }
                 if(negatives){

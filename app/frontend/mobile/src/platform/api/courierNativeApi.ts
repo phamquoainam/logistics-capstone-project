@@ -2,6 +2,8 @@ import {
   deliveryUuid, parseCourierDeliveryLoad, parseCourierDeliveryPage,
   type CourierDeliveryLoad, type CourierDeliveryPage,
 } from '../../features/delivery/courierDeliveryAssignments';
+import { parseCourierReleaseWorkspace, parseCourierReleaseResult, releaseVersion, validReleaseInput,
+  type CourierReleaseWorkspace, type CourierReleaseResult, type CourierReleaseReference, type CourierReleaseInput } from '../../features/delivery/courierDeliveryRelease';
 
 export type CourierApiErrorCode =
   | 'VALIDATION_FAILED'
@@ -247,6 +249,8 @@ export class CourierApiError extends Error {
 }
 
 export interface CourierNativeApiClient {
+  getCourierDeliveryRelease?(accessToken: string, assignmentId: string): Promise<CourierReleaseWorkspace>;
+  commandCourierDeliveryRelease?(accessToken: string, reference: CourierReleaseReference, key: string, input: CourierReleaseInput): Promise<CourierReleaseResult>;
   getCourierDeliveryAssignments?(accessToken: string, params?: { after?: string; limit?: number }): Promise<CourierDeliveryPage>;
   getCourierDeliveryLoad?(accessToken: string, assignmentId: string): Promise<CourierDeliveryLoad>;
   activate(body: ProofPasswordRequest): Promise<void>;
@@ -519,6 +523,21 @@ export function createCourierNativeApiClient(config: {
     requestRecovery: (body) => postJson<void>('/api/v1/courier-auth/recovery', body, 202),
     confirmRecovery: (body) => postJson<void>('/api/v1/courier-auth/recovery/confirm', body, 204),
     getSites: (accessToken) => getWithBearer<CourierSitesResponse>('/api/v1/courier/sites', accessToken),
+    getCourierDeliveryRelease: async (accessToken, assignmentId) => {
+      if (!deliveryUuid(assignmentId)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      const value = await getWithBearer<unknown>(`/api/v1/courier/delivery-assignments/${assignmentId}/release`, accessToken);
+      try { return parseCourierReleaseWorkspace(value, assignmentId); }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+    },
+    commandCourierDeliveryRelease: async (accessToken, reference, key, input) => {
+      if (!deliveryUuid(reference.assignmentId) || !releaseVersion(reference.assignmentVersion) || !deliveryUuid(key) || !validReleaseInput(input)) {
+        throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      }
+      const path = `/api/v1/courier/delivery-assignments/${reference.assignmentId}/release/${input.operation === 'SCAN' ? 'scans' : 'confirm'}`;
+      const value = await postCourierCommand<unknown>(path, accessToken, key, `"${reference.assignmentVersion}"`, input.body);
+      try { return parseCourierReleaseResult(value, reference, key, input); }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+    },
     getCourierDeliveryAssignments: async (accessToken, params) => {
       const limit = params?.limit ?? 25;
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50 || params?.after !== undefined && !deliveryUuid(params.after)) {

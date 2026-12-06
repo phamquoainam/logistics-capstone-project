@@ -111,12 +111,19 @@ public final class LinehaulPlanningWorkflow {
         return new LinehaulPlanning.Result(result.trip().labels(items),result.receipt());
     }
     public LinehaulPlanning.Result command(OperationalStaffAdmission.Context c,UUID site,UUID key,String operation,LinehaulPlanning.Command command){
-        return within(c,site,(a,v)->{var result=trips.command(a,site,key,operation,command,route->{
-            var producer=manifestWorkflow();if(producer==null)return currentCoverage(v,route);
-            var bindings=command.manifestId()!=null?producer.bindings(c,v,site,command.manifestId())
-                :trips.detail(a,site,command.tripId()).items().stream().map(i->new StationParcelReads.Binding(i.parcelId(),i.shipmentId())).toList();
-            return producer.currentLegCoverage(c,v,site,route,bindings);
-        },this::recorded);ops.meaningfulAction(c);return result;});
+        return within(c,site,(a,v)->{
+            var producer=manifestWorkflow();LinehaulPlanning.Result result;
+            if(producer!=null&&"REASSIGN".equals(operation))result=trips.reassignWithSource(a,site,key,command,source->{
+                var trip=source.trip();var bindings=trip.items().stream().map(i->new StationParcelReads.Binding(i.parcelId(),i.shipmentId())).toList();
+                return producer.currentLegCoverage(c,v,site,trip.route(),bindings);
+            },this::recorded);
+            else result=trips.command(a,site,key,operation,command,route->{
+                if(producer==null)return currentCoverage(v,route);
+                var bindings=producer.bindings(c,v,site,command.manifestId());
+                return producer.currentLegCoverage(c,v,site,route,bindings);
+            },this::recorded);
+            ops.meaningfulAction(c);return result;
+        });
     }
     public LinehaulPlanning.Result recover(OperationalStaffAdmission.Context c,UUID site,UUID key){return within(c,site,(a,v)->trips.recover(a,site,key,this::recorded));}
     private LinehaulPlanning.CourierAccess access(CourierAdmission.Context c){return new LinehaulPlanning.CourierAccess(){

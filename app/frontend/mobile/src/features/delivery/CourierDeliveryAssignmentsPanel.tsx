@@ -3,6 +3,8 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { CourierApiError, type CourierSite } from '../../platform/api/courierNativeApi';
 import type { CourierDeliveryAssignmentService } from './courierDeliveryAssignmentService';
 import type { CourierDeliveryLoad, CourierDeliverySummary } from './courierDeliveryAssignments';
+import type { CourierDeliveryReleaseService } from './courierDeliveryReleaseService';
+import { CourierDeliveryReleasePanel, CourierDeliveryReleaseRecovery } from './CourierDeliveryReleasePanel';
 
 function message(error: unknown): string {
   if (error instanceof CourierApiError) {
@@ -16,6 +18,7 @@ function message(error: unknown): string {
 
 interface Props {
   service?: CourierDeliveryAssignmentService;
+  releaseService?: CourierDeliveryReleaseService;
   accountId: string | null;
   securityVersion: number | null;
   sites: CourierSite[];
@@ -23,13 +26,13 @@ interface Props {
 }
 
 /** Expand current assignment details in Home; this is not a release/scan action. */
-export function CourierDeliveryAssignmentsPanel({ service, accountId, securityVersion, sites, refreshSequence }: Props) {
+export function CourierDeliveryAssignmentsPanel({ service, releaseService, accountId, securityVersion, sites, refreshSequence }: Props) {
   const scopeKey = JSON.stringify([accountId, securityVersion, sites.map(site => [site.id, site.version]).sort()]);
-  return <AssignmentPanel key={JSON.stringify([scopeKey, refreshSequence])} service={service} sites={sites} />;
+  return <AssignmentPanel key={JSON.stringify([scopeKey, refreshSequence])} service={service} releaseService={releaseService} sites={sites} />;
 }
 
 /** A changed account/security/Site context remounts before old records can render. */
-function AssignmentPanel({ service, sites }: Pick<Props, 'service' | 'sites'>) {
+function AssignmentPanel({ service, releaseService, sites }: Pick<Props, 'service' | 'releaseService' | 'sites'>) {
   const [rows, setRows] = useState<CourierDeliverySummary[]>([]);
   const rowsRef = useRef<CourierDeliverySummary[]>([]);
   const [nextAfter, setNextAfter] = useState<string | null>(null);
@@ -91,6 +94,7 @@ function AssignmentPanel({ service, sites }: Pick<Props, 'service' | 'sites'>) {
 
   return <View style={styles.section}>
     <Text style={styles.title} accessibilityRole="header">Nhiệm vụ giao hàng</Text>
+    {releaseService && <CourierDeliveryReleaseRecovery service={releaseService} />}
     <Text style={styles.caption}>Phân công chưa xác nhận việc nhận hàng.</Text>
     {busy ? <ActivityIndicator testID="delivery-list-loading" size="small" color="#0f52ba" /> : null}
     {error ? <View accessibilityRole="alert"><Text style={styles.error}>{error}</Text>
@@ -109,6 +113,7 @@ function AssignmentPanel({ service, sites }: Pick<Props, 'service' | 'sites'>) {
       {expanded === row.id && detailError ? <Text accessibilityRole="alert" style={styles.error}>{detailError}</Text> : null}
       {expanded === row.id && detail ? <View testID="delivery-full-load">
         <Text style={styles.rowTitle}>{detail.labels.length} kiện trong phân công</Text>
+        {releaseService && <CourierDeliveryReleasePanel key={detail.assignment.id + ':' + detail.assignment.version} assignmentId={detail.assignment.id} service={releaseService} />}
         <Text style={styles.caption}>Cập nhật {new Date(detail.assignment.updatedAt).toLocaleString('vi-VN')}</Text>
         {detail.labels.slice(0, visible).map((label, index) => <View key={label.parcelId} style={styles.parcel}>
           <Text style={styles.caption}>Kiện {index + 1}</Text><Text selectable style={styles.barcode}>{label.barcode}</Text>
