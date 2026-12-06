@@ -613,6 +613,89 @@
           }
         }
       }
+    },
+    "/api/v1/ops/sites/{siteId}/delivery-assignment-candidates": {
+      "get": {
+        "tags": [
+          "Delivery assignments"
+        ],
+        "operationId": "listDeliveryAssignmentCandidates",
+        "summary": "Discover current eligible Couriers at an exact Site",
+        "description": "Native OPS with exact finite SITE_READ plus DELIVERY_ASSIGNMENT_READ. Current eligible COURIER Identity truth and candidate same-Site READ grants are filtered before pagination. Exposes only ID/displayName and cursor. Discovery never writes an assignment or establishes custody, release or future command authority. Original transaction/resource/connection/thread and private currentness remain checked through commit. LOCAL/TEST, default OFF.",
+        "security": [
+          {
+            "operationsBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "siteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exact current owning projection. No custody or release effect.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Private response.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidatesPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: malformed or unsupported request."
+          },
+          "401": {
+            "description": "SESSION_INVALID: current native audience required."
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED: exact finite Site scope required."
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: absent or foreign current resource."
+          },
+          "503": {
+            "description": "ASSIGNMENT_UNAVAILABLE: actual source/schema/policy unavailable."
+          },
+          "412": {
+            "description": "PRECONDITION_STALE: selected candidate page changed or expired; reload current discovery."
+          }
+        }
+      }
     }
   },
   "components": {
@@ -952,6 +1035,51 @@
         "additionalProperties": false,
         "required": [],
         "properties": {}
+      },
+      "Candidate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "displayName"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          }
+        }
+      },
+      "CandidatesPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "nextAfter"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/Candidate"
+            }
+          },
+          "nextAfter": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       }
     }
   }

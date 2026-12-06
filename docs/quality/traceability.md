@@ -5791,3 +5791,32 @@ and UI tests. Android Hermes export PASS,614modules. This is source/component
 verification, not emulator/device/backend/shared-target acceptance. Existing
 CUR01/CUR06 evidence and all prior36tests remain. Dispatcher picker and real
 load/release/runtime integration remain required; parent status stays IN_PROGRESS.
+
+### DSP-01 approved candidate-read source, 2026-12-06
+
+The user-approved Spec014 candidate supplement is implemented inside the single
+unactivated forward V72. One scoped runtime EXECUTE exposes only Courier
+ID/displayName plus cursor, with existing Dispatch NOLOGIN SECURITY DEFINER owner,
+fixed pg_catalog path/PUBLIC denied/private V61 helpers still runtime denied.
+Current native Ops, Station/environment and finite actor/candidate Site grants
+are filtered before paging. CandidatesView pins original resource/connection/
+thread, expires after callback and retains private source/session/page checks
+through commit under the canonical Identity-to-registry prefix. Discovery never
+writes assignments/custody and does not authorize future writes by copied ID.
+
+Actual isolated PG source+V72 upgrade cases2PASS, architecture24PASS, assignment
+unit/nativeHTTP20PASS, no skips. Genuine native-issued workflow verifies two
+Couriers across limit1 pages (Ops excluded), foreign/no-Site denial, forged raw
+session rejection, escaped view/resource denial, genuine Workforce revocation
+filtering and actual grant expiry before private commit rejection. Prior actual
+assignment create/reassign/revoke/replay/rollback/race/custody assertions remain.
+Upgrade verifies new function owner/security/search_path/PUBLIC denial, private
+Identity denial and inherited ACL/checksums. StrictOpenAPI and three affected
+inventory/aggregate guards PASS; totals H21221+17allowed/PG1891+5allowed include
+two new mandatory candidateHTTP identities. Required final LinuxCI remains pending.
+
+Private PG evidence: app/backend/.demo/assignment-candidate-c5cf5975-257a-4287-87a1-cfa48652fce0/qualified-safe.json,
+26total/0skip,5strict lifecycle stages/3owned resources absent after successful
+Docker-daemon check/BOM-aware registered-credential auditPASS. Explicit token and
+scan component-fixture limits remain; not native Mobile/shared-target acceptance.
+Dispatcher UI/transport WIP remains separate until its scoped checks pass.

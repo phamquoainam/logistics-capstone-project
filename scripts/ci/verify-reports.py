@@ -1653,6 +1653,10 @@ DELIVERY_ASSIGNMENT_UNIT_REQUIRED[BASE + 'workflow.internal.web.DeliveryAssignme
     'versionedReassignmentAndRevocationNeverAcceptActorOrParcelReplacement',
     'admissionAndFiniteErrorsStayDistinctFromUnavailableSources',
 ]
+DELIVERY_ASSIGNMENT_UNIT_REQUIRED[BASE + 'workflow.internal.web.DeliveryAssignmentCandidatesHttpTests'] = [
+    'candidateReadUsesOnlyOriginalOpsIdentityAndExactSitePaging',
+    'closedCandidateRequestsAndUnavailableNeverBecomeAnEmptyDirectory',
+]
 REQUIRED.update(DELIVERY_ASSIGNMENT_UNIT_REQUIRED)
 
 
