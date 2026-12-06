@@ -5679,3 +5679,16 @@ PG/volumes preserved; V71 and the current-source flags are not activated there.
 Actual assignments/completeCourierload/release/DeliveryPOD and legal merge,
 postmerge and fresh same-target acceptance remain separate. This unblocks source
 composition; it does not declare the parent tasks or M3/M4 DONE.
+
+### Owning immutable Delivery Assignment labels, 06/12/2026
+
+[Spec009 scoped contract](../../specs/009-tracking-event-core-public-lookup/design.md#delivery-assignment-immutable-labels--06122026)
+binds the additive `StationParcelReads.deliveryAssignmentLabels` response to
+Triet's DSP01/CUR03 request7452445139. Existing immutable label query/renderer and
+three-field DTO are reused with a distinct issued assignment proof; no held/Trip
+capability, SQL privilege or custody transition is repurposed. Six new cases
+reproduced the missing provider RED, then PASS alongside20existing Parcel/routing
+and24architecture cases (50total/0skip). Report guards require all six cases in
+H2 and PostgreSQL and reject each missing/renamed/failed/error/skipped identity.
+Source preparation is unwired; genuine Assignment issuer/current native consumer,
+PG integration/CI/legal merge/postmerge are not claimed by component tests.
