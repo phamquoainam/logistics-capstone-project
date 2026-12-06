@@ -297,3 +297,30 @@ sets before deleting anything. Six focused file tests PASS, lint/typecheck PASS.
 Existing single-file calls remain valid. This is a local retention capability;
 the journal/service/UI replacement protocol is still pending. No reservation,
 accepted POD, upload authority or delivery can be inferred from retaining a file.
+
+### Explicit native photo replacement
+
+The selected-Parcel UI now permits an explicit replacement only for its own
+unaccepted RESERVE/UPLOAD intent. The service re-reads authoritative current
+detail, retains one bounded prior original in the same account/origin/reference
+journal, stages the new file before sending, and protects both files until a
+validated new reservation ACK. A known old podId cannot masquerade as the new
+reservation. Only then does the journal advance to the new upload and remove the
+superseded local file. Unknown replies preserve both originals across restart;
+discarding unsent replacement STAGING restores the exact previous intent. No
+nested third replacement is allowed while the prior outcome is unresolved.
+
+If the original upload is accepted during replacement, a fresh server detail
+matching that immutable old podId reconciles the original upload and cleans the
+replacement without another acceptance/completion. Local expiry/cache loss never
+proves NONE or authorizes writes. All replacements still use the owning serialized
+reservation API, current released proof, real server inspection and fresh native
+admission; no new server schema/IAM/provider/config authority is introduced.
+
+Final full98Mobile/12suites PASS0skip, lint/typecheck and mounted Hermes export
+PASS. Seven additive tests over91 cover bounded dual-file retention, ambiguous
+replacement/restart, staging restoration, cache eviction, accepted-old race and
+explicit UI replacement. Backend/SQL inputs remain unchanged from the67Java
+checkpoint. These are component/file fixtures, not real camera/NativeHTTPS/AV/POD
+target acceptance. Conflicting or unresolved prior requests remain saved; no
+automatic replacement, dropped ambiguous key or inferred Delivered is permitted.

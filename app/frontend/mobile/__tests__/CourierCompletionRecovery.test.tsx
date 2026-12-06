@@ -14,10 +14,10 @@ const reference={assignmentId:ASSIGNMENT,assignmentVersion:3,parcelId:PARCEL,shi
 const content:PodPhotoMetadata={mime:'image/png',bytes:8,sha256:'a'.repeat(64)};
 function fixture(){
  let snapshot:CourierAuthSnapshot={status:'AUTHENTICATED',accountId:ACCOUNT,subject:{accountId:ACCOUNT,displayName:'Fixture Courier',securityVersion:1},sites:[{id:SITE,code:'DEST',name:'Destination',type:'STATION',version:1}],notice:null};
- const listeners=new Set<(value:CourierAuthSnapshot)=>void>();const events:string[]=[],bytes=new Uint8Array([137,80,78,71,13,10,26,10]);let file=false,accepted=false,delivered=false,counter=0;
+ const listeners=new Set<(value:CourierAuthSnapshot)=>void>();const events:string[]=[],bytes=new Uint8Array([137,80,78,71,13,10,26,10]);const fileIds=new Set<string>();let accepted=false,delivered=false,counter=0;
  const session={getSnapshot:()=>snapshot,subscribe:(fn:(value:CourierAuthSnapshot)=>void)=>{listeners.add(fn);return()=>{listeners.delete(fn);};},runAuthenticated:<T,>(fn:(token:string)=>Promise<T>)=>fn('native')};
  const store=new ExpoCourierCompletionStore();
- const files={save:jest.fn(async()=>{events.push('SAVE');file=true;}),withBytes:jest.fn(async<T,>(_id:string,_meta:PodPhotoMetadata,scope:{requireCurrent():void},work:(value:Uint8Array)=>Promise<T>)=>{if(!file)throw new Error('POD_LOCAL_FILE_UNAVAILABLE');scope.requireCurrent();const copy=new Uint8Array(bytes);try{return await work(copy);}finally{copy.fill(0);}}),remove:jest.fn(()=>{events.push('REMOVE');file=false;}),cleanupExcept:jest.fn()};
+ const files={save:jest.fn(async(id:string)=>{events.push('SAVE');fileIds.add(id);}),withBytes:jest.fn(async<T,>(_id:string,_meta:PodPhotoMetadata,scope:{requireCurrent():void},work:(value:Uint8Array)=>Promise<T>)=>{if(!fileIds.has(_id))throw new Error('POD_LOCAL_FILE_UNAVAILABLE');scope.requireCurrent();const copy=new Uint8Array(bytes);try{return await work(copy);}finally{copy.fill(0);}}),remove:jest.fn((id:string)=>{events.push('REMOVE');fileIds.delete(id);}),cleanupExcept:jest.fn()};
  const receipt=(targetId:string,committedVersion:number,replayed=false)=>({operationId:OP,targetId,committedVersion,replayed,recordedAt:'2026-12-06T12:00:00Z'});
  const detail=()=>({...reference,completionVersion:delivered?2:1,state:delivered?'DELIVERED':'NONE',acceptedPodId:accepted?POD:null,deliveredAt:delivered?'2026-12-06T12:01:00Z':null});
  const api={getCourierDeliveryCompletion:jest.fn(async()=>detail()),reserveCourierPod:jest.fn(async()=>{expect((await store.getPending())?.kind).toBe('RESERVE');events.push('RESERVE');return{podId:POD,expiresAt:'2026-12-06T12:05:00Z',receipt:receipt(POD,1)};}),uploadCourierPod:jest.fn(async()=>{expect((await store.getPending())?.kind).toBe('UPLOAD');events.push('UPLOAD');accepted=true;return{podId:POD,completionVersion:1,acceptedAt:'2026-12-06T12:00:00Z',receipt:receipt(POD,1)};}),completeCourierDelivery:jest.fn(async()=>{expect((await store.getPending())?.kind).toBe('COMPLETE');events.push('COMPLETE');delivered=true;return{detail:detail(),receipt:receipt(PARCEL,2)};})};
@@ -25,9 +25,21 @@ function fixture(){
  const build=()=>new CourierDeliveryCompletionService(api as unknown as CourierNativeApiClient,session,options);
  const load:CourierDeliveryLoad={assignment:{id:ASSIGNMENT,siteId:SITE,courierId:ACCOUNT,version:3,state:'ASSIGNED',items:[{binding,custodyVersion:5}],createdAt:'2026-12-06T00:00:00Z',updatedAt:'2026-12-06T00:00:00Z'},labels:[{...binding,barcode:'AP-P-'+PARCEL.replace(/-/g,'')}]};
  const photo={metadata:()=>content} as CapturedPodPhoto;
- return{api,store,files,events,load,photo,build,service:build(),detail,receipt,options,set:(value:CourierAuthSnapshot)=>{snapshot=value;listeners.forEach(fn=>fn(value));},snapshot:()=>snapshot,accept:()=>{accepted=true;},delivered:()=>{accepted=true;delivered=true;}};
+ return{api,store,files,fileIds,events,load,photo,build,service:build(),detail,receipt,options,set:(value:CourierAuthSnapshot)=>{snapshot=value;listeners.forEach(fn=>fn(value));},snapshot:()=>snapshot,accept:()=>{accepted=true;},delivered:()=>{accepted=true;delivered=true;}};
 }
 beforeEach(()=>{mockSecure.clear();jest.clearAllMocks();});
+it('replaces an evicted unaccepted upload only after a distinct server reservation ACK, keeping delivery nonterminal',async()=>{
+ const f=fixture(),nextPod='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';f.api.uploadCourierPod.mockRejectedValueOnce(new CourierApiError({status:412,code:'PRECONDITION_STALE'}));
+ await expect(f.service.sendPhoto(f.load,binding,f.photo)).rejects.toThrow();const old=(await f.store.getPending())!;if(old.kind!=='UPLOAD')throw new Error('fixture');f.fileIds.delete(old.input.fileId);
+ f.api.reserveCourierPod.mockImplementationOnce(async()=>{expect((await f.store.getPending())?.prior?.idempotencyKey).toBe(old.idempotencyKey);expect(f.files.remove).not.toHaveBeenCalled();return{podId:nextPod,expiresAt:'2026-12-06T12:05:00Z',receipt:f.receipt(nextPod,1)};});
+ f.api.uploadCourierPod.mockImplementationOnce(async()=>{const saved=(await f.store.getPending())!;expect(saved.prior).toBeUndefined();f.api.getCourierDeliveryCompletion.mockResolvedValue({...f.detail(),acceptedPodId:nextPod});return{podId:nextPod,completionVersion:1,acceptedAt:'2026-12-06T12:00:00Z',receipt:f.receipt(nextPod,1)};});
+ const result=await f.service.replacePhoto(f.load,binding,f.photo);expect(result.state).toBe('NONE');expect(result.acceptedPodId).toBe(nextPod);expect(await f.store.getPending()).toBeNull();expect(f.files.remove).toHaveBeenCalledWith(old.input.fileId);expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();f.service.dispose();
+});
+it('reconciles an old upload accepted during replacement without accepting or completing the replacement',async()=>{
+ const f=fixture();f.api.uploadCourierPod.mockRejectedValueOnce(new Error('old reply lost'));await expect(f.service.sendPhoto(f.load,binding,f.photo)).rejects.toThrow();
+ f.api.reserveCourierPod.mockImplementationOnce(async()=>{f.accept();throw new CourierApiError({status:409,code:'STATE_CONFLICT'});});await expect(f.service.replacePhoto(f.load,binding,f.photo)).rejects.toMatchObject({status:409});expect((await f.store.getPending())?.prior?.kind).toBe('UPLOAD');
+ expect((await f.service.reconcile()).acceptedPodId).toBe(POD);expect(await f.store.getPending()).toBeNull();expect(f.fileIds.size).toBe(0);expect(f.api.uploadCourierPod).toHaveBeenCalledTimes(1);expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();f.service.dispose();
+});
 it('keeps the ambiguous old request inside the replacement journal across restart until a new reservation is acknowledged',async()=>{
  const f=fixture();f.api.reserveCourierPod.mockRejectedValueOnce(new Error('old reply lost'));
  await expect(f.service.sendPhoto(f.load,binding,f.photo)).rejects.toThrow();const old=(await f.store.getPending())!;

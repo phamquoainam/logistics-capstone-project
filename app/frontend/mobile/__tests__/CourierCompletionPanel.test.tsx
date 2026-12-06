@@ -26,6 +26,12 @@ it('captures and previews a photo, waits for actual accepted POD and requires se
  await fireEvent.press(ui.getByText('Gửi ảnh POD này'));const checkbox=await ui.findByRole('checkbox');expect(f.service.sendPhoto).toHaveBeenCalledWith(f.load,f.binding,expect.any(CapturedPodPhoto));expect(f.service.complete).not.toHaveBeenCalled();
  await fireEvent.press(ui.getByText('Xác nhận đã giao kiện'));expect(f.service.complete).not.toHaveBeenCalled();await fireEvent.press(checkbox);await fireEvent.press(ui.getByText('Xác nhận đã giao kiện'));await ui.findByText(/Máy chủ đã ghi nhận giao kiện lúc/);expect(f.service.complete).toHaveBeenCalledWith(f.load,f.binding,expect.objectContaining({state:'NONE',acceptedPodId:POD}),true);expect(ui.queryByTestId('delivery-pod-camera')).toBeNull();expect(ui.queryByTestId('delivery-pod-preview')).toBeNull();
 });
+it('offers explicit photo replacement for the same unaccepted Parcel and uses the replacement service',async()=>{
+ const f=fixture();(f.service.pending as jest.Mock).mockResolvedValue({kind:'UPLOAD',reference:{assignmentId:ASSIGNMENT,assignmentVersion:3,...f.binding},input:{podId:POD}});
+ const replacement=jest.fn(async()=>{(f.service.pending as jest.Mock).mockResolvedValue(null);return{assignmentId:ASSIGNMENT,assignmentVersion:3,...f.binding,completionVersion:1,state:'NONE',acceptedPodId:POD,deliveredAt:null};});Object.assign(f.service,{replacePhoto:replacement});
+ const ui=await render(<CourierDeliveryCompletionPanel service={f.typed} load={f.load} binding={f.binding} onClose={()=>undefined} captureFactory={f.captureFactory}/>);
+ await fireEvent.press(await ui.findByText('Mở camera chụp ảnh POD'));await fireEvent(await ui.findByTestId('delivery-pod-camera'),'cameraReady');await fireEvent.press(ui.getByText('Chụp ảnh POD'));await ui.findByTestId('delivery-pod-preview');await fireEvent.press(ui.getByText('Gửi ảnh thay thế'));await ui.findByRole('checkbox');expect(replacement).toHaveBeenCalledWith(f.load,f.binding,expect.any(CapturedPodPhoto));expect(f.service.sendPhoto).not.toHaveBeenCalled();expect(f.service.complete).not.toHaveBeenCalled();
+});
 it('restores pending work on Home without fabricating delivery or automatically submitting it',async()=>{
  const f=fixture();(f.service.pending as jest.Mock).mockResolvedValue({kind:'UPLOAD',input:{podId:POD}});
  const ui=await render(<CourierDeliveryCompletionRecovery service={f.typed}/>);await ui.findByText('Có yêu cầu giao hàng cần kiểm tra kết quả.');expect(f.service.retry).not.toHaveBeenCalled();expect(f.service.complete).not.toHaveBeenCalled();

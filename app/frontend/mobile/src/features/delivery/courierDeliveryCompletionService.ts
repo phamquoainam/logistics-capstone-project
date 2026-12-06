@@ -123,6 +123,15 @@ export class CourierDeliveryCompletionService {
     return this.exclusive(async () => {
       const original = this.guard(), pending = await this.pending(); if (!pending) throw new Error('COMPLETION_NO_PENDING');
       const detail = await this.read(pending.reference,original);
+      if (pending.prior?.kind==='UPLOAD' && detail.acceptedPodId===pending.prior.input.podId && pending.kind!=='COMPLETE') {
+        // Accepted evidence is immutable: the replacement can no longer supersede
+        // this original. Keep the original upload key until cleanup is journaled.
+        const {prior,...base}=pending;
+        const cleanup: PendingCourierCompletion={...base,kind:'CLEANUP',idempotencyKey:prior.idempotencyKey,input:prior.input};
+        await this.configured().store.setPending(cleanup);original.requireCurrent();
+        this.configured().files.remove(pending.input.fileId);this.configured().files.remove(prior.input.fileId);
+        await this.configured().store.clearPending();original.requireCurrent();
+      }
       if (pending.kind === 'UPLOAD' && detail.acceptedPodId === pending.input.podId) {
         const cleanup: PendingCourierCompletion = {...pending,kind:'CLEANUP'}; await this.configured().store.setPending(cleanup); original.requireCurrent();
         this.configured().files.remove(cleanup.input.fileId); await this.configured().store.clearPending(); original.requireCurrent();
