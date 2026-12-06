@@ -1,3 +1,4 @@
+import type { CourierDeliveryCompletionService } from '../delivery/courierDeliveryCompletionService';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -21,6 +22,7 @@ interface CourierShellProps {
   scanEvidenceService?: CourierScanEvidenceService;
   deliveryAssignments?: CourierDeliveryAssignmentService;
   deliveryRelease?: CourierDeliveryReleaseService;
+  deliveryCompletion?: CourierDeliveryCompletionService;
 }
 
 export function CourierShell({
@@ -30,6 +32,7 @@ export function CourierShell({
   scanEvidenceService,
   deliveryAssignments,
   deliveryRelease,
+  deliveryCompletion,
 }: CourierShellProps) {
   const [activeTab, setActiveTab] = useState<CourierTab>('HOME');
 
@@ -57,6 +60,7 @@ export function CourierShell({
             sites={snapshot.sites}
             deliveryAssignments={deliveryAssignments}
             deliveryRelease={deliveryRelease}
+            deliveryCompletion={deliveryCompletion}
           />
         ) : activeTab === 'SCAN' ? (
           <ScannerEvidenceScreen

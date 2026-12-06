@@ -2531,7 +2531,7 @@ class DestinationRestrictionInventoryTests(unittest.TestCase):
         catalogs = {
             'orders.api.TerminalDeliveryFactsContractTests': 5,
             'orders.internal.TerminalDeliveryActivationPolicyTests': 3,
-            'orders.internal.infrastructure.TerminalDeliveryBookingProofTests': 2,
+            'orders.internal.infrastructure.TerminalDeliveryBookingProofTests': 3,
         }
         for suffix, count in catalogs.items():
             name = reports.BASE + suffix

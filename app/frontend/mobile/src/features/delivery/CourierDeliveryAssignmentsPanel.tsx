@@ -1,3 +1,5 @@
+import type { CourierDeliveryCompletionService } from './courierDeliveryCompletionService';
+import { CourierDeliveryCompletionPanel, CourierDeliveryCompletionRecovery } from './CourierDeliveryCompletionPanel';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CourierApiError, type CourierSite } from '../../platform/api/courierNativeApi';
@@ -19,6 +21,7 @@ function message(error: unknown): string {
 interface Props {
   service?: CourierDeliveryAssignmentService;
   releaseService?: CourierDeliveryReleaseService;
+  completionService?: CourierDeliveryCompletionService;
   accountId: string | null;
   securityVersion: number | null;
   sites: CourierSite[];
@@ -26,13 +29,13 @@ interface Props {
 }
 
 /** Expand current assignment details in Home; this is not a release/scan action. */
-export function CourierDeliveryAssignmentsPanel({ service, releaseService, accountId, securityVersion, sites, refreshSequence }: Props) {
+export function CourierDeliveryAssignmentsPanel({ service, releaseService, completionService, accountId, securityVersion, sites, refreshSequence }: Props) {
   const scopeKey = JSON.stringify([accountId, securityVersion, sites.map(site => [site.id, site.version]).sort()]);
-  return <AssignmentPanel key={JSON.stringify([scopeKey, refreshSequence])} service={service} releaseService={releaseService} sites={sites} />;
+  return <AssignmentPanel key={JSON.stringify([scopeKey, refreshSequence])} service={service} releaseService={releaseService} completionService={completionService} sites={sites} />;
 }
 
 /** A changed account/security/Site context remounts before old records can render. */
-function AssignmentPanel({ service, releaseService, sites }: Pick<Props, 'service' | 'releaseService' | 'sites'>) {
+function AssignmentPanel({ service, releaseService, completionService, sites }: Pick<Props, 'service' | 'releaseService' | 'completionService' | 'sites'>) {
   const [rows, setRows] = useState<CourierDeliverySummary[]>([]);
   const rowsRef = useRef<CourierDeliverySummary[]>([]);
   const [nextAfter, setNextAfter] = useState<string | null>(null);
@@ -43,6 +46,7 @@ function AssignmentPanel({ service, releaseService, sites }: Pick<Props, 'servic
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailBusy, setDetailBusy] = useState(false);
   const [visible, setVisible] = useState(25);
+  const [selectedParcel, setSelectedParcel] = useState<string | null>(null);
   const listRequest = useRef(0), detailRequest = useRef(0);
 
   const readPage = useCallback(async (after?: string) => {
@@ -68,16 +72,16 @@ function AssignmentPanel({ service, releaseService, sites }: Pick<Props, 'servic
   }, [readPage, invalidate]);
 
   function startRead(after?: string) {
-    detailRequest.current++; setExpanded(null); setDetail(null); setDetailError(null); setDetailBusy(false);
+    detailRequest.current++; setExpanded(null); setSelectedParcel(null); setDetail(null); setDetailError(null); setDetailBusy(false);
     setBusy(true); setError(null);
     if (!after) { rowsRef.current = []; setRows([]); setNextAfter(null); }
     void readPage(after);
   }
 
   async function toggle(id: string) {
-    if (expanded === id) { detailRequest.current++; setExpanded(null); setDetail(null); setDetailError(null); setDetailBusy(false); return; }
+    if (expanded === id) { detailRequest.current++; setExpanded(null); setSelectedParcel(null); setDetail(null); setDetailError(null); setDetailBusy(false); return; }
     const request = ++detailRequest.current;
-    setExpanded(id); setDetail(null); setDetailError(null); setDetailBusy(true); setVisible(25);
+    setExpanded(id); setSelectedParcel(null); setDetail(null); setDetailError(null); setDetailBusy(true); setVisible(25);
     try {
       if (!service) throw new CourierApiError({ status: 503, code: 'ASSIGNMENT_UNAVAILABLE' });
       const load = await service.detail(id);
@@ -95,6 +99,7 @@ function AssignmentPanel({ service, releaseService, sites }: Pick<Props, 'servic
   return <View style={styles.section}>
     <Text style={styles.title} accessibilityRole="header">Nhiệm vụ giao hàng</Text>
     {releaseService && <CourierDeliveryReleaseRecovery service={releaseService} />}
+    {completionService && <CourierDeliveryCompletionRecovery service={completionService} />}
     <Text style={styles.caption}>Phân công chưa xác nhận việc nhận hàng.</Text>
     {busy ? <ActivityIndicator testID="delivery-list-loading" size="small" color="#0f52ba" /> : null}
     {error ? <View accessibilityRole="alert"><Text style={styles.error}>{error}</Text>
@@ -113,12 +118,14 @@ function AssignmentPanel({ service, releaseService, sites }: Pick<Props, 'servic
       {expanded === row.id && detailError ? <Text accessibilityRole="alert" style={styles.error}>{detailError}</Text> : null}
       {expanded === row.id && detail ? <View testID="delivery-full-load">
         <Text style={styles.rowTitle}>{detail.labels.length} kiện trong phân công</Text>
-        {releaseService && <CourierDeliveryReleasePanel key={detail.assignment.id + ':' + detail.assignment.version} assignmentId={detail.assignment.id} service={releaseService} />}
+        {releaseService && !selectedParcel && <CourierDeliveryReleasePanel key={detail.assignment.id + ':' + detail.assignment.version} assignmentId={detail.assignment.id} service={releaseService} />}
         <Text style={styles.caption}>Cập nhật {new Date(detail.assignment.updatedAt).toLocaleString('vi-VN')}</Text>
-        {detail.labels.slice(0, visible).map((label, index) => <View key={label.parcelId} style={styles.parcel}>
+        {completionService && selectedParcel && detail.assignment.items.find(item => item.binding.parcelId === selectedParcel) && <CourierDeliveryCompletionPanel key={selectedParcel} service={completionService} load={detail} binding={detail.assignment.items.find(item => item.binding.parcelId === selectedParcel)!.binding} onClose={() => setSelectedParcel(null)} />}
+        {!selectedParcel && detail.labels.slice(0, visible).map((label, index) => <View key={label.parcelId} style={styles.parcel}>
           <Text style={styles.caption}>Kiện {index + 1}</Text><Text selectable style={styles.barcode}>{label.barcode}</Text>
+          {completionService && <Pressable accessibilityRole="button" style={styles.button} onPress={() => setSelectedParcel(label.parcelId)}><Text style={styles.buttonText}>Giao kiện {index + 1}</Text></Pressable>}
         </View>)}
-        {visible < detail.labels.length ? <Pressable accessibilityRole="button" style={styles.button}
+        {!selectedParcel && visible < detail.labels.length ? <Pressable accessibilityRole="button" style={styles.button}
           onPress={() => setVisible(value => Math.min(value + 25, detail.labels.length))}>
           <Text style={styles.buttonText}>Hiển thị thêm kiện ({Math.min(visible, detail.labels.length)}/{detail.labels.length})</Text>
         </Pressable> : null}
