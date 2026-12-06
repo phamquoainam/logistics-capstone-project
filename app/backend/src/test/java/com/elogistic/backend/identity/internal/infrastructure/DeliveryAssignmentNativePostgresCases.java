@@ -94,13 +94,10 @@ final class DeliveryAssignmentNativePostgresCases {
                 q.setObject(1,driver);try(var r=q.executeQuery()){assertTrue(r.next());other=r.getObject(1,UUID.class);otherName=r.getString(2);}
             }
         }
-        // Release is canonical V73. Only the separately approved Courier
-        // completion action remains a source-only fragment until Orders integration.
-        try(var connection=fixture.database().migrationConnection();var statement=connection.createStatement()) {
-            connection.setAutoCommit(false);statement.execute("SET LOCAL ROLE "+fixture.database().owner());
-            statement.execute(java.nio.file.Files.readString(java.nio.file.Path.of("../../contracts/identity-access/delivery-confirm-native-permission.sql")).replace("${runtimeRole}",fixture.database().runtime()));
-            connection.commit();
-        }
+        // Both approved actions and Orders storage arrive canonically through V74.
+        // Never reapply historical component fragments on an integrated schema.
+        assertTrue(fixture.database().flyway("74").validateWithResult().validationSuccessful);
+        assertEquals("74",fixture.database().flyway("74").info().current().getVersion().toString());
         for(String permission:List.of("DELIVERY_ELIGIBILITY_READ","DELIVERY_ASSIGNMENT_READ","DELIVERY_ASSIGNMENT_WRITE","DELIVERY_RELEASE"))
             LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),staff,site,permission,scope.until(),scope.administration(),scope.workforce(),scope.assignments());
         for(UUID account:List.of(driver,other)){

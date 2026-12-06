@@ -6443,3 +6443,15 @@ boundaries](../../specs/006-order-shipment-parcel-contract/design.md#authoritati
 No schema/ACL/role/scheduler/HTTP/target delta, no realAV/camera/fullM4 acceptance.
 
 Platform/CUR-04 consumer integration06/12: [actual Orders JDBC plus real private POD inspection](../../contracts/station-delivery-release/README.md#actual-orders-jdbc-plus-real-private-pod-inspection-consumer-verification). Namdd6 consumed normally;17focusedJava+3guardsPASS; separate selected3PG and actualAV/private-bytes2PG PASS, source/lifecycle/privacy/cleanup qualified. Synthetic photo/attestation, no Native/shared-UAT/finalDoD. Both windows closed; owning due/V74 and Native integration remain.
+
+
+CUS-05.e canonical V74: [exact storage/permission composition and current proof](../../specs/006-order-shipment-parcel-contract/design.md#canonical-v74-storage-integration--06122026).
+70 old SQL files unchanged; fresh/upgrade storage1PG PASS23.539s, genuine Personal
+populatedV73→V74 then completion/expiry PASS264.904s and separate BusinessfreshV74
+PASS271.039s; four affected consumers PASS. One historical CRLF/LF comparison RED
+retained; exact-normalization rerun1PASS,19affected Identity upgrades+3foundation
+casesPASS (23/23,0skip),1602inputs unchanged and all recorded lifecycle/privacy/
+owned-resource cleanupPASS. No source IDs,
+assertions, target authority or fullDoD claim removed; selected lifecycle/privacy/
+owned-resource cleanup PASS. Canonical scoped regression qualified; finalCI/native/shared acceptance
+remain. Synchronization pending normal merge; both target windows CLOSED.

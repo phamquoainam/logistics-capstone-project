@@ -93,7 +93,7 @@ final class CourierCompletionWriterPostgresCases {
     }
     static void verify(AdminOnboardingPostgresFixture fixture,DataSource source,JdbcCourierAdmission issuer,
                        JdbcStationDeliveryRelease release,StationDeliveryRelease.Reference reference,List<StationParcelReads.Label> labels)throws Exception{
-        assertEquals(2,labels.size());CourierCompletionStoragePostgresCases.apply(fixture.database());
+        assertEquals(2,labels.size());CourierCompletionStoragePostgresCases.requireInstalled(fixture.database());
         var baseline=unrelated(fixture);var jdbc=new JdbcTemplate(source);
         var writer=new JdbcCourierDeliveryCompletions(source,"TEST",()->true,Clock.systemUTC(),Duration.ofMinutes(5));
         var run=new Runner(issuer,writer,release,reference);var occurrences=new JdbcCompletedDeliveryOccurrences(source,"TEST",()->true);
