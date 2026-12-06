@@ -28,6 +28,23 @@ final class StationReleaseNativePostgresCases {
     }
     static Map<String,String> immutable(AdminOnboardingPostgresFixture fixture)throws Exception {
         var result=new TreeMap<String,String>();
+        // Include all genuine Business quote/contract/organization/obligation
+        // tables as well as Personal facts, using catalog names only. No write.
+        try(var c=fixture.database().migrationConnection();var s=c.createStatement()) {
+            s.execute("SET ROLE "+fixture.database().owner());var tables=new ArrayList<String[]>();
+            try(var rows=s.executeQuery("SELECT quote_ident(n.nspname)||'.'||quote_ident(t.relname),quote_ident(owner.rolname),owner.rolcanlogin FROM pg_class t JOIN pg_namespace n ON n.oid=t.relnamespace JOIN pg_roles owner ON owner.oid=t.relowner WHERE n.nspname IN('orders','pricing','finance','merchant') AND t.relkind IN('r','p') ORDER BY n.nspname,t.relname")) {
+                while(rows.next()){assertFalse(rows.getBoolean(3));tables.add(new String[]{rows.getString(1),rows.getString(2)});}
+            }
+            for(var table:tables) {
+                // Existing migration-owned observer only: adopt the exact
+                // existing NOLOGIN table owner. Never grant Runtime access.
+                s.execute("SET ROLE "+table[1]);
+                try(var rows=s.executeQuery("SELECT coalesce(md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text),'EMPTY') FROM "+table[0]+" t")) {
+                    assertTrue(rows.next());result.put("commercial:"+table[0],rows.getString(1));
+                }
+            }
+            s.execute("SET ROLE "+fixture.database().owner());
+        }
         for(String table:List.of("pricing.pilot_quote","orders.pilot_shipment","orders.pilot_parcel","orders.pilot_tracking_event","orders.pilot_parcel_event",
             "finance.pilot_shipping_obligation","dispatch.station_manifest","dispatch.station_manifest_revision","dispatch.station_manifest_item","dispatch.station_manifest_seal",
             "dispatch.linehaul_trip","dispatch.linehaul_trip_revision","dispatch.linehaul_trip_assignment","dispatch.linehaul_shipment_occurrence","orders.terminal_delivery_revision","dispatch.delivery_assignment","dispatch.delivery_assignment_item","dispatch.delivery_assignment_revision"))

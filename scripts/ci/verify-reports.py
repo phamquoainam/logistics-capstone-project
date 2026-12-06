@@ -1629,6 +1629,8 @@ position = REQUIRED[IDENTITY_GRANTS].index('deliveryAssignmentV72UpgradePreserve
 REQUIRED[IDENTITY_GRANTS].insert(position, 'stationDeliveryReleaseUsesNativeTwoPartyExactSetAndPreservesReceipts')
 position = REQUIRED[IDENTITY_GRANTS].index('deliveryAssignmentV72UpgradePreservesExistingAclAndChecksums')
 REQUIRED[IDENTITY_GRANTS].insert(position, 'stationDeliveryReleaseWorkflowRetainsOriginalNativeResourceAndExpectedNewCustody')
+position = REQUIRED[IDENTITY_GRANTS].index('deliveryAssignmentV72UpgradePreservesExistingAclAndChecksums')
+REQUIRED[IDENTITY_GRANTS].insert(position, 'stationDeliveryReleaseWorkflowSupportsFreshBusinessWithoutChangingCommercialFacts')
 DELIVERY_ASSIGNMENT_UNIT_REQUIRED = {
     BASE + 'dispatch.internal.infrastructure.CurrentAssignmentSourceReadsTests': [
         'baselineIsAuthoritativeOnlyWithExplicitExactInitialRow',
