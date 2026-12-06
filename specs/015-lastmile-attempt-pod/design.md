@@ -88,3 +88,62 @@ Các obligation ở spec phải có contract tests/DB assertions tương ứng; 
 ## DES-AB-RECIPIENT
 
 Trace REQ-AB-RECIPIENT. Verified scoped delivery response/Courier/CS; BE/application: Notify/limited tracking, POD/OTP when policy, requested reschedule/instructions/alternate receiver/refusal/address change request; no forced IAM; authorized workflow owns final change. Data DML giữ domain owner theo từng BC và cross-module contract, không duplicate master/projection authority. Contract result/errors/paging/version/key/permission reviewed before implement; wire/DB names not invented. Tests assert Token cannot cancel/alter COD/final shipment facts or grant Merchant authority; expired/replayed verification denied; approved request produces separate attempt/event with evidence; current guard và failure/replay/recovery, no mock-only success.
+
+
+## POD non-COD LOCAL/TEST evidence policy, approved 2026-12-06
+
+Triết explicitly approved this bounded DEC-15/16 proposal in the active session.
+The Courier completes delivery on its current exact assignment only after the
+genuine release prerequisite has been verified. One JPEG or PNG photo is required,
+with a maximum size of 5 MiB and a CLEAN ClamAV result. The Courier explicitly
+confirms delivery. The server records the authoritative timestamp.
+
+Reuse the existing `platform.api.PrivateEvidenceStore` and
+`platform.api.PrivateEvidenceScreening` with private filesystem storage. POD
+bytes use a separate server-owned reservation/resource namespace and remain
+private. Retain the photo for seven days under this LOCAL/TEST policy. Access,
+upload/read, digest, quota, screening and cleanup must remain resource-scoped.
+Client paths, public storage URLs or a claimed CLEAN status cannot confer proof.
+
+This decision supplies the bounded evidence/storage policy for non-COD delivery.
+It does not activate a target, create an IAM action/grant, expand old-table ACL,
+write an assignment/release/DeliveryAttempt or create a terminal event. The exact
+owning write/schema contracts remain to be coordinated with Nam and Hoàng.
+DEC-16 retry/failed-delivery/return cutoffs retain their existing unresolved scope.
+Production, COD and external recipient channels remain outside this decision.
+Genuine native evidence and source/consumer runtime acceptance remain necessary.
+
+## Non-COD Delivery/POD source/test delta, approved 2026-12-06
+
+Triet explicitly approved: "Duy?t delta Delivery/POD SOURCE/TEST LOCAL/TEST".
+This supplements the accepted one-photo evidence policy above. Exact authority:
+three append-only Orders tables `delivery_pod_reservation`,
+`delivery_pod_evidence`, `delivery_attempt`, bounded Runtime SELECT/INSERT on
+those new tables; a forward extension of terminal revision for genuine
+attempt/event/server timestamp/DELIVERED; and one exact-Site COURIER permission
+`DELIVERY_CONFIRM`, retaining SITE_READ, DELIVERY_ASSIGNMENT_READ and the current
+actually released assignment. Mandatory audit/receipt/replay/currentness,
+concurrency and accepted CLEAN POD remain required. No new Runtime EXECUTE,
+role/login, target grant or target/window activation is authorized.
+
+Nam owns Orders Attempt/POD/terminal/event implementation. Hoang owns native IAM,
+private current release/custody proof and Platform adapter integration. Triet
+owns workflow and genuine native evidence/action/consumer. Reuse existing
+engines/public ports. The concrete starting ABI and implementation handoff are
+[PR132 comment7456650645](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7456650645)
+and [bounded contract](../../contracts/courier-delivery/README.md). Ordinary
+technical refinements within this exact scope do not require another approval.
+An actual additional ACL/EXECUTE/business-policy delta must be named rather than
+silently added, while independent approved work continues.
+
+This is effective SOURCE/TEST LOCAL/TEST authority, not a delivered event or
+acceptance. Genuine released proof must be issued on the original native
+resource/connection/thread and retained privately through commit. Orders must
+append terminal plus Attempt/event/audit/receipt atomically and retain expected
+NEW terminal state, rather than a pre-write NONE guard that self-invalidates.
+Fresh Booking explicit NONE is preserved; missing source/NULL stays UNAVAILABLE.
+Only genuine complete Parcel outcomes may support a whole-Shipment conclusion.
+Public tracking/notification do not receive private photo paths, bytes or keys.
+COD, failed delivery/return/recipient verification and Production remain outside
+this bounded delta. Source authority is no longer the CUR04 blocker; actual
+owning writer/proof/IAM and compatible runtime integration are still required.

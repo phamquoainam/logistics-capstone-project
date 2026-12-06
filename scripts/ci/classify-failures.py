@@ -113,6 +113,32 @@ _NETWORK_SOURCES = {
 }
 
 
+
+def notice_failure_context(suite, method, text, stack):
+    """Bounded context for the observed storage case; never raw diagnostics.
+
+    An unavailable classification locates the failed observation, not its cause.
+    It cannot change the report verifier's failed result or authorize a retry.
+    """
+    if (suite != 'com.elogistic.backend.demo.PostgresTestcontainersTests' or
+            method != 'shipmentNoticeFreshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency'):
+        return {}
+    result = {}
+    if re.search(r'(?<![A-Z_])NOTICE_SOURCE_UNAVAILABLE(?![A-Z_])', text):
+        result['kind'] = 'NOTICE_SOURCE_UNAVAILABLE'
+    allowed = frozenset(('freshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency',
+        'scopedCommands', 'noticeOwnerBindings', 'initialOwnerReadScope', 'retainedConsumerSqlBindings'))
+    pattern = (r'at com\.elogistic\.backend\.workflow\.internal\.web\.'
+        r'ShipmentNoticePersistencePostgresCases\.([A-Za-z]+)'
+        r'\(ShipmentNoticePersistencePostgresCases\.java:([0-9]{1,3})\)')
+    for line in stack.splitlines():
+        match = re.fullmatch(pattern, line.strip())
+        if match is not None and match[1] in allowed and 0 < int(match[2]) <= 450:
+            result['location'] = {'source': 'ShipmentNoticePersistencePostgresCases.java', 'line': int(match[2])}
+            break
+    return result
+
+
 def operations_failure_locations(directory):
     """Read only fixed failure enums and allowlisted owning source locations."""
     result = {'cases': [], 'unavailable': 0}
@@ -335,6 +361,7 @@ def classify(source, inventory, max_file_bytes=32 * 1024 * 1024):
                 location = network_failure_location(name, method, error.text or '')
                 if location is not None:
                     entry['location'] = location
+                entry.update(notice_failure_context(name, method, text, error.text or ''))
                 result['cases'].append(entry)
         except (OSError, ValueError, ET.ParseError):
             result['unavailable_reports'] += 1

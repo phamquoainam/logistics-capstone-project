@@ -82,7 +82,13 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     for (let i = 0; i < 2; i++) await creator.locator('#parcel-description-' + i).fill('Synthetic ordinary parcel ' + (i + 1));
     await creator.getByRole('button', { name: organization ? 'Xem lại thông tin' : 'Tiếp tục báo giá →', exact: true }).click(); await expect(creator.getByRole('heading', { name: organization ? 'Xác nhận thông tin doanh nghiệp' : 'Xác nhận thông tin & báo giá', exact: true })).toBeVisible();
     await creator.locator('#pilot-origin').selectOption('SIM-A1'); await creator.locator('#pilot-destination').selectOption('SIM-A2'); await creator.getByLabel('Tôi xác nhận chỉ khai hàng thông thường', { exact: false }).check(); await creator.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await expect(creator.locator('.pb-total')).toContainText('53.000');
-    await creator.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await expect(creator.getByRole('heading', { name: organization ? 'Chi tiết vận đơn doanh nghiệp' : 'Chi tiết vận đơn', exact: true })).toBeVisible();
+    // Preserve the original UI assertion/timeout; retain only existing private
+    // protocol metadata if fresh Booking fails before the Operations/native flow.
+    const bookingResponse = creator.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).origin === origin && new URL(response.url()).pathname.endsWith('/bookings'));
+    await creator.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click();
+    const booking = await bookingResponse; await observe(booking); saveTrace('BOOKING_RESPONSE');
+    expect([200, 201], 'GENUINE_BOOKING_HTTP_SUCCESS').toContain(booking.status());
+    await expect(creator.getByRole('heading', { name: organization ? 'Chi tiết vận đơn doanh nghiệp' : 'Chi tiết vận đơn', exact: true })).toBeVisible();
       await creator.getByRole('tab', { name: 'Kiện hàng', exact: true }).click();const parcelCodes = creator.getByRole('tabpanel').locator(organization ? 'code.om-parcel-code' : 'code.sl-code');await expect(parcelCodes).toHaveCount(2);const codes = await parcelCodes.allTextContents();return { id: new URL(creator.url()).pathname.split('/').at(-1)!, codes };
     }
     const booked = await createBooking(sender), codes = booked.codes;

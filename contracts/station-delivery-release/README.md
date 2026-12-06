@@ -1,0 +1,385 @@
+# OPS-09.b actual Station release — accepted source/test LOCAL/TEST
+
+Owner Hoang explicitly approved this exact bounded delta in chat on 2026-12-06: “Chốt source/test LOCAL/TEST đúng delta”. Approval is source/test only; shared-target deployment, grants and windows remain excluded. Migration ordering is coordinated in the existing PR124/131 comments, not inferred from this contract.
+Base: M3 PR119/82d7b9c9 + actual single-provider assignment/Dispatcher PR131/19499bd0, keeping V71 and V72 separately coordinated.
+
+## Existing facts retained
+
+Hoang owns actual release/custody; Triet owns Dispatcher/Native UI and Delivery assignment.
+The existing DeliveryAssignments detail/courierDetail issues the whole immutable assignment ID/version/Site/Courier/Parcel+Shipment set. Orders owns immutable labels and restriction/terminal facts. Candidate discovery is not release authority.
+Existing pilot_custody, custody_movement/items and station_command_receipt/audit stay the only custody/history/receipt stores. No fake Trip, Seal, second holder table or mutable copied assignment.
+
+## Accepted authorization increment
+
+Policy reference M4-STATION-DELIVERY-RELEASE-LOCAL-20261206/version1. Two finite exact-Site action codes: DELIVERY_RELEASE for native OPERATIONS; DELIVERY_LOAD_CONFIRM for native COURIER. Both still require SITE_READ and DELIVERY_ASSIGNMENT_READ at that Station. Courier must be the current assigned Courier; Ops and Courier are distinct current native actors, original purpose/session/credential version/environment. No role label implies a grant.
+Source/test LOCAL/TEST only, default OFF, current accepted assignment/source policies and current approved environment required. No principal/role/login/membership or shared-target grant, migration application, flag/window activation, Production, Finance, attempt/POD mutation.
+
+## Accepted storage increment
+
+Two new private append-only Dispatch tables: delivery_release_scan and delivery_release_confirmation. Each carries genuine assignment ID/version, Site/environment, exact actor/session/security version, command key/receipt/audit provenance. Scans bind Parcel+Shipment/current custody version and canonical original barcode. Confirmation binds the complete current assignment set, exact own scan IDs and actual side; Courier gives its explicit load-confirmed attestation. No partial release.
+
+Extend existing custody_movement with four nullable typed-cause columns: delivery_assignment_id, delivery_assignment_version, release_ops_confirmation_id, release_courier_confirmation_id. Add movement_kind STATION_DELIVERY_RELEASE. Only this cause may have NULL trip_id/trip_version/linehaul assignment_id/linehaul confirmation IDs; all existing linehaul rows/causes keep their original NOT-NULL-equivalent checks/FKs and semantics. New cause references current genuine delivery assignment and the two release confirmations, one complete movement per assignment version, same Site/Courier. Reuse custody_movement_item and its previous+1 version/unique-current-holder keys. No new pilot_custody columns.
+
+Forward-only extension of existing typed-cause/current-holder/deferred completion guards and receipt operation-to-permission checks. Preserve the old OUTBOUND_HANDOVER and DESTINATION_RECEIVING branches byte-for-byte semantically and every applied migration checksum/old ACL. Runtime gets no direct access to the two new private tables or existing custody private DML. No existing private-table grant or cross-domain private read added.
+
+## Exact four proposed Runtime EXECUTEs
+
+All SECURITY DEFINER under the existing Dispatch NOLOGIN owner, fixed pg_catalog search_path, PUBLIC denied. Reuse existing private Identity native Ops/Courier session-bound helpers and driver truth; no new Identity bridge or grant.
+
+- dispatch.delivery_release_ops_read(UUID,UUID,BIGINT,TEXT,UUID,TEXT,JSONB)
+- dispatch.delivery_release_courier_read(UUID,UUID,BIGINT,TEXT,TEXT,JSONB)
+- dispatch.delivery_release_ops_command(UUID,UUID,BIGINT,UUID,TEXT,UUID,UUID,TEXT,JSONB)
+- dispatch.delivery_release_courier_command(UUID,UUID,BIGINT,UUID,TEXT,UUID,TEXT,JSONB)
+
+Read modes are closed DETAIL/COMMAND/REPLAY, with required assignment reference for DETAIL and exact original-key/input recovery. Command operations are closed SCAN/CONFIRM. Native IDs come exclusively from admission. Closed fields, typed bounded body, canonical hash and exact idempotency key; no generic arbitrary action/SQL/session setter.
+Only Ops CONFIRM may finalize after its current exact scans plus an already committed current assigned-Courier confirmation and all revalidation. Courier confirmation alone never moves custody. On finalization write the movement/items, update existing holder, persist one original receipt/audit atomically. Confirm response/reload exposes actual movement ID and whole released set, not an inferred delivery status.
+
+## Java/HTTP and source/currentness
+
+Dispatch StationDeliveryRelease is the public write/read port. Workflow coordinates existing public Orders routing/restriction/terminal/immutable-label and DeliveryAssignments capabilities. Discover the assignment reference first, then revalidate the whole unchanged reference under original native transaction: Identity -> registry/physical/Orders -> terminal -> assignment Site/ID/per-Parcel locks. No physical/terminal locks acquired inside an already issued assignment read callback.
+
+Introduce a write-owned pending physical capability retaining the expected new state after its own release. Do not retain the old DestinationDeliveryFacts current-held view through an intentional custody transition or weaken that read contract. All source/session/grants, connection/holder/thread and assignment expected version stay current through private commit; unavailable source stays unavailable and delivered/conflicting assignment denies all writes.
+
+Proposed closed HTTP: GET/POST scans/POST confirm on /api/v1/ops/sites/{siteId}/delivery-assignments/{assignmentId}/release and equivalent own-current /api/v1/courier/delivery-assignments/{assignmentId}/release. Command endpoints require original Idempotency-Key and current assignment version. Hoang supplies genuine Ops panel; Triet consumes public wire in Native camera/manual confirmation. Nothing starts Delivery or emits POD from assignment/release alone.
+
+## Required verification before runtime readiness
+
+Fresh Personal+Business same-target loads; 1-of-N/extra/wrong/duplicate scans; same-party/incomplete confirmations; expired/revoked/disabled/foreign-Site/native purpose; stale/reassigned/revoked assignment and custody changes; unavailable/terminal source; resource/connection/thread substitution and callback expiry; real expiry through commit; original retry/response-loss recovery and changed-key payload; concurrent finalization/assignment mutation; audit failure rollback; fresh+upgrade old ACL/checksums/causes preserved; exactly four new runtime EXECUTEs and zero new private Runtime DML. Genuine Web/Native/HTTPS/PG release and receipt reload, required exact-HEAD CI, legal merge/postmerge remain mandatory later under a separately approved target/window.
+
+## Readiness
+
+CONTRACT_READY / implementation in progress on feature/ops-09-release. The separate release approval covers exactly this write delta. Scoped source tests, genuine integration, exact-HEAD CI, ordinary merge and postmerge remain required; no runtime-ready or parent-DONE claim. A forward compatibility fragment outside Flyway may be verified on isolated disposable PostgreSQL before the coordinated complete release migration is assembled. No shared-target schema/grant/flag/window action is authorized.
+
+
+## First verified bounded output
+
+`contracts/identity-access/station-release-native-permissions.sql` extends only
+the existing Workforce/Network engine with the two accepted codes. It remains
+outside Flyway until the single coordinated forward release migration is ready.
+Java public ABI: `dispatch.api.StationDeliveryRelease`; planned HTTP schema:
+[`station-delivery-release.yaml`](../openapi/station-delivery-release.yaml).
+31 scoped Java/real-IAM-PG/architecture cases PASS, source unchanged, zero skips.
+This verifies IAM compatibility/contract boundaries only. Actual release SQL,
+JDBC/workflow, Web/Native and same-target acceptance remain unimplemented here.
+
+
+## Workflow source continuation
+
+`workflow.internal.StationDeliveryReleaseCommands` now composes only public owning
+Orders routing/restriction/terminal and genuine DeliveryAssignments capabilities.
+The pending writer's locked before-snapshot must match current Station, exact
+Parcel+Shipment and assignment-observed custody version. Physical routing checks
+reuse DestinationPhysicalChecks; labels reuse the existing complete-load projection
+inside the real issued assignment callback. No copied DTO/ETag grants a write.
+
+Order is pending native/physical -> original Orders routing/restrictions -> terminal
+batches<=50 -> actual assignment proof/full immutable labels in existing100 batches.
+The entire201 load is preserved. Orders public callbacks close before custody
+mutation; each owning provider must retain its private original resource/connection/
+thread/policy/source checks through commit independently. No expired public source
+callback or old current-held read View is retained by the writer. The pending writer
+must retain and revalidate the expected NEW custody state after its own write.
+
+Workflow/contract/unchanged physical/load readers/architecture: clean58scopedJava
+PASS/0skip/source unchanged. Twelve workflow cases include complete201, Courier
+own reader, original receipt recovery, terminal unavailable/delivered, blocking
+restriction, wrong route, stale assignment/foreignSite, incomplete labels/scan,
+current physical-version/Site mismatch and authority/resource loss. These use
+explicit issued-port fixtures, not an actual SQL writer or camera acceptance.
+Original first workflow run52PASS/4fixtureFAIL and subsequent56PASS are preserved;
+fixture correction initializes Mockito stubs once rather than invoking an old
+callback during restubbing. No production assertion or business check was removed.
+
+`private-storage.sql` is the next assembly fragment for the two accepted private
+append-only evidence tables; no Runtime table SELECT/DML or new EXECUTE. It is NOT
+a separately deployable migration. Full typed-cause/current-holder/receipt guards,
+four native functions, JDBC/policy, HTTP/actual Web/Mobile and integration remain
+required before assembling forwardV73 or claiming SOURCE/PRODUCER_READY for release.
+
+
+Private evidence fragment verification: isolated genuine PostgreSQL1PASS/0skip,
+source unchanged. Exactly two new tables; Runtime SELECT/INSERT and every table
+privilege denied; zero custody movement; immutable update/delete triggers and
+original deferred receipt FKs present. All prior relation/function/schema owners
+and ACLs, all old functions, and Flyway history/checksums remain unchanged.
+This is fragment compatibility, not a FlywayV73 migration, native evidence or
+actual handover. New12workflow/6contract/2PG identities are mandatory; owning
+baseline union now expects H21244+17allowed/PG1916+5allowed/IG555. Seven affected
+source/catalog guards PASS; strict planned OpenAPI lint PASS. Do not substitute
+these expected totals/scoped cases for required exact-final-head CI.
+
+
+## Native pending-read kernel continuation
+
+`native-read.sql` implements private native admission/pending snapshot and the
+approved `dispatch.delivery_release_ops_read(UUID,UUID,BIGINT,TEXT,UUID,TEXT,JSONB)`
+entrypoint (one of the four approved release EXECUTEs). No mutation exists here.
+Actor original native purpose/session/credential/environment, current Station and
+three finite Site actions remain mandatory. The current assigned Courier needs
+its real Identity truth and finite READ/LOAD_CONFIRM grants. Original immutable
+V72-generated V70 path facts are reused only after checking exact current held
+Site, custody version/movement, full assignment version/set and current affected
+OPEN discrepancies; current Manifest allocation prevents conflicting release.
+Unknown metadata/unsupported sources never become a successful empty load.
+
+The actual owning PG case now runs this function inside its original native Ops
+transaction AFTER genuine fresh Booking and two physical Receiving legs and
+assignment. Full2-Parcels/current custody5/load/version projection, Runtime
+private-helper denial, wrong native purpose and closed input denial PASS. All
+original assignment/reassign/revoke/replay/rollback/race/source/expiry/custody
+assertions remain in the mandatory PG case. This is not actual HTTP/Mobile or
+physical-window acceptance; token/scan component-fixture limits remain.
+
+Original kernel run failed on an ambiguous PL/pgSQL permission variable; only
+that local identifier was corrected. The next run failed earlier in the Browser
+Booking heading assertion before the new SQL ran (root cause UNDETERMINED).
+A narrow test-only Booking HTTP response/status trace was added to the existing
+private protocol, keeping original UI assertions, timeouts, TLS, flow and privacy.
+Final affected PG case1PASS/0skip/source unchanged; both fresh Bookings returned201,
+original intake/labels/receipt/customer read-back passed. This does not claim a
+product Booking remediation or erase the earlier Browser failure.
+
+This remains an assembly fragment OUTSIDE Flyway, not a deployable release or
+completed Workspace/JDBC/HTTP implementation. No shared-target schema/grants/flags/
+window action occurred. The other three release entrypoints, typed custody final
+write/completion, JDBC/policy and actual portals remain required. Unverified typed
+custody extension is preserved separately as WIP until scoped preservation tests.
+
+
+## Current composed source and native Courier read
+
+Normal source composition5ecc3d28 consumes owning19499bd0 (one original candidate
+provider/strict decoder, supplied SQL byte-exact and embedded once). Clean77PASS:
+73Java/architecture +4genuinePG,0skip/source+index+HEAD unchanged;9affectedguards
+and currentWebbuild PASS. Both parent mandatory inventories retained; expected
+combined totals H21249+17allowed/PG1922+5allowed/IG556 are catalog expectations,
+not a final-head fullCI result. Earlier incompatible candidate dispositions and
+catalog totals above are historical, superseded by this composition.
+
+Native assembly now implements TWO of the FOUR approved Runtime functions:
+Ops read plus `delivery_release_courier_read(UUID,UUID,BIGINT,TEXT,TEXT,JSONB)`.
+Courier Site is derived from the genuine latest assignment or its own original
+receipt, after native purpose/session authentication. Foreign Courier, Ops purpose
+on the Courier function and caller-supplied Site metadata fail closed. Returned
+pending metadata contains a SHA256 change detector instead of raw credential,
+principal or finite-grant snapshots; this fingerprint is not a bearer capability.
+Each exact physical detail has total1/no cursor, avoiding unrelated Site counts.
+Assignee Identity truth and expiring finite grants are checked again after building
+the full immutable load. Future JDBC must retain private checks through commit;
+this SQL statement alone does not claim that complete writer boundary.
+
+Affected genuinePG2PASS/0skip/source unchanged: existing full fresh native assignment
+case exercises both reads/negative cases and every prior assignment assertion;
+private storage/custody assembly case verifies oldACL/owners/history/checksums,
+exact2newprivate tables/4custody references and the original Handover/Receiving
+guard suffixes unchanged. Network open-custody protection only gains a blocking
+path for a real last-mile Courier holder. No actual release movement was written.
+
+`custody-extension.sql` is source/test preservation-verified OUTSIDE Flyway.
+Its new typed-cause positive/two-party/race/rollback path still needs the actual
+closed command writer and completion receipts before deployment or producer-ready.
+The other TWO Runtime command functions, JDBC/policy/active HTTP, actual Ops panel
+and native/shared-target acceptance remain pending. No shared target was changed.
+
+
+## Closed native command kernel — scoped genuine PostgreSQL output
+
+`native-command.sql` now supplies the other TWO exact approved Runtime EXECUTEs,
+so all FOUR SQL entrypoints exist in the source/test assembly. Closed canonical
+SCAN/CONFIRM bodies, current original native purpose/session/credential/Site,
+current immutable assignment and full held set, original-key digest/replay,
+existing receipt/audit and current two-party exact-set checks are mandatory.
+Only final Ops CONFIRM after an already committed assigned-Courier confirmation
+writes STATION_DELIVERY_RELEASE/items and moves the whole current holder set.
+Courier confirm/partial scans never move custody. Commands remain OUTSIDE Flyway.
+
+Genuine native/storage PostgreSQL2PASS/0skip/source unchanged: fresh genuine
+Booking→two physical Receiving legs→actual assignment→two-sided exact2Parcel
+release, current holder versions5→6, one typed movement/two items, no fakeTrip or
+Delivered/POD. Missing/partial set, foreign Courier, wrong barcode, duplicate scan,
+missing Courier confirm and false manual attestation deny. Same-key replay leaves
+all records unchanged; a changed body conflicts. Injected mandatory audit failure
+and a forced after-write exception roll back all movement/holder/evidence/receipt
+effects. Two independent finalization transactions produce exactly one success.
+Original Booking/Pricing/financial UNPAID, Intake provenance, Manifest/Trip and
+assignment records remain immutable. All prior case identities remain mandatory;
+new owning case `stationDeliveryReleaseUsesNativeTwoPartyExactSetAndPreservesReceipts`
+is also mandatory (expected PG1923+5allowed/IG557; H21249+17 unchanged, not fullCI).
+
+Storage preservation includes the intentionally extended original Courier-key
+unique index: exact logical index/keys, old four operations plus the two release
+operations, owner and ACL retained. All other old OIDs/ACL/owners/history and
+original Handover/Receiving branches remain. Initial command CASE syntax ERROR
+and the old index-OID expectation FAIL are retained; only the syntax and the exact
+metadata comparison for the approved index replacement changed. No assertion on
+old business behavior, ACL, checksums or original key uniqueness was removed.
+
+Native token verification and scan/manual observations in this test are explicit
+component fixtures, not actual HTTP/Camera/Mobile/shared-target acceptance. The
+JDBC pending writer must still orchestrate original Orders/terminal/labels and
+retain expected NEW state/current authority privately through commit. Completed
+read/reload, active HTTP/Ops panel/native integration, full final CI, legal merge
+and postmerge remain pending. No target/grant/flag/window or Production authority
+was activated. This is a scoped SQL producer output, not full SOURCE/PRODUCER_READY
+for the end-user Release workflow or parent task DONE.
+
+
+## Completed movement read/reload and exact ABI authority
+
+`native-detail.sql` (after native-command) supplies the private pending/completed
+read projection used by both existing approved read entrypoints. Pending reads
+retain the current Station-held before-snapshot; completed reads instead verify
+the actual original typed movement, whole current Courier-held set and genuine
+two-party receipt/audit. No old held proof survives the intentional move. Both
+sides reload the same real movement/whole immutable assignment, with canConfirm
+false; no fake Station-held page is returned after release. Raw credential/grant
+metadata stays private. The original Courier confirmation's earlier receipt is
+still the original waiting result on replay, not authority for a later action.
+
+Clean affected PostgreSQL3PASS/0skip/source+HEAD/index unchanged verifies the
+original assignment/reassign/revoke/race/expiry regression, actual two-party SQL
+release plus both completed reloads, and private storage/ACL preservation. Exactly
+FOUR runtime EXECUTEs/13owner functions, PUBLIC denied on all13 and private helpers
+unavailable to Runtime; all owners/fixed search_path checked. Audit-failure test
+now verifies the actual injected constraint; old movement/items/receipts/audit,
+terminal revisions and operational source events remain unchanged. Custody guard
+also requires the Courier confirmation to be from an already committed transaction.
+
+Complete source/test assembly order: private-storage→native-read→custody-extension
+→native-command→native-detail, after the accepted IAM permission fragment and V72.
+These fragments are interdependent, OUTSIDE Flyway and not a shared-target release.
+Write-owned JDBC/private beforeCommit proof, active HTTP/OpsWeb/native integration,
+final required CI/legal merge/postmerge remain pending. No named target changed.
+
+
+## JDBC/native HTTP source continuation
+
+`JdbcStationDeliveryRelease` now joins the original native RC transaction,
+ConnectionHolder/physical Connection/thread/synchronization and live policy. It
+uses ONLY the four accepted closed SQL functions. Public View/Pending capabilities
+expire with their callback. Private beforeCommit re-reads native admission/source
+and the expected NEW workspace/movement after its own write; no old held view or
+expired public Orders/assignment callback is retained. Whole immutable assignment
+and physical page projection, original-key replay and unknown/foreign source fail
+closed. `StationDeliveryReleaseCommands` retains the original public Orders routing,
+restriction/terminal and full immutable-label/assignment pipeline.
+
+`StationDeliveryReleaseConfiguration` is default OFF; requested ON requires the
+accepted release/assignment/current-source/restriction policies, same LOCAL/TEST
+environment and SANDBOX rollout, rejecting Production profiles. Live gate loss is
+rechecked. Workflow registration and `StationDeliveryReleaseHttp` implement the
+six agreed native GET/scans/confirm paths with separate original Ops/Courier
+admission. Closed64KiB bodies, duplicate/trailing/unknown fields, strong numeric
+If-Match, unambiguous original Idempotency-Key, no-store/ETag and finite error
+codes are enforced. No new recovery endpoint or actor/session input was added.
+These are implemented source endpoints, NOT a shared runtime activation claim.
+
+Separate compatible verification: focused51JavaPASS/0skip (24architecture,
+18existingcontract/workflow and9newpolicy/wire cases); all relevant behavioral
+file hashes match. Genuine current JDBC/workflow PostgreSQL1PASS/0skip/source
+unchanged after actual freshBooking/twoReceivinglegs/nativeassignment. It exercises
+both original native audiences, full2Parcel Orders/terminal/labels checks,
+unavailable terminal denying a write, foreign/escaped resource denial, policy loss
+after public callback before private commit, stale reference, partial/missing
+Courier denial, original-key replay, audit-failure and after-write rollback,
+concurrent finalization one success and both actual completed movement reloads.
+Original historical movements/receipts/audit/operational events, terminal revisions,
+Booking/Pricing/UNPAID/Intake/Manifest/assignment remain unchanged. Token verifier
+and manual scan/check observations remain component inputs, not real Camera UAT.
+Prior native SQL3PG and earlier77composed proofs remain separately bound, not
+combined into a fabricated single run or substituted for final CI/runtime.
+
+Web IAM gap found and fixed within the approved two codes: Workforce parser now
+accepts DELIVERY_RELEASE (Ops only) and DELIVERY_LOAD_CONFIRM (Courier only).
+Existing SYSTEM/finite-Site transport and server authority are unchanged. Six
+affected Web units/customer build PASS. Ten affected exact source/catalog guards
+PASS; new mandatory catalogs1258+17H2/1933+5PG/IG558 are expected inventories,
+not fullCI results. Every old case remains mandatory and V72 is byte-exact owning19499.
+
+Remaining: Ops Release panel, genuine native HTTPS/device acceptance/fresh Business
+Release coverage, required final exact-head six CI checks, complete coordinated
+forward migration, legal merge/postmerge and same-target integrated acceptance.
+All SQL remains outside Flyway at this checkpoint; no shared schema/actor/grant/
+flag/window/Production action occurred. Full task remains IN_PROGRESS/SYNC_PENDING.
+
+
+Fresh Business source/component continuation: the existing genuine Business
+Booking/two-leg fixture now exercises the SAME native JDBC release/Orders/terminal/
+labels pipeline as Personal, with no second implementation. Business1PGPASS/0skip/
+source unchanged. It retains the complete two-party/unknown-source/private-commit/
+replay/audit-failure/rollback/race/completed-reload assertions. All actual tables
+in Orders/Pricing/Finance/Merchant are digest-compared before/after, including
+Business quote/contract/organization/obligation records; all remain unchanged.
+The first run hit an observer-only private Network audit SELECT denial, preserved
+as fe379ERROR. Observer now adopts each table's EXISTING NOLOGIN owner through
+the existing migration test connection; no new role, membership, ACL or Runtime
+privilege. No application logic, business assertion or table was skipped.
+
+Mandatory catalog now1258+17H2/1934+5PG/IG559, expected not fullCI results. Personal
+and Business are separately qualified disposable component cohorts, NOT a stitched
+same-target Web/Mobile E2E. Current bounded Backend source has all4SQL/sixnativeHTTP/
+write-owned JDBC and defaultOFF policy; Ops panel/canonicalV73/finalCI/legalmerge/
+postmerge and genuine same-target native acceptance remain pending. Both named
+targets stay untouched/closed. Task remains IN_PROGRESS/SYNC_PENDING.
+
+
+Ops Web continuation: existing `/ops/delivery-assignments` now opens an explicit
+Release panel using the SAME three native Ops paths. Complete immutable labels,
+per-actor persisted scan progress, waiting for Courier, manual whole-load check,
+actual completed movement/reload and original immutable-key retry across same-tab
+remount are wired. No credential/attestation is persisted in browser storage.
+Principal replacement hides old DTOs synchronously and refetches native directory;
+lost Release authority independently rechecks Assignment READ before retaining
+labels. Unknown/503 never becomes an empty authorized load. The complete201 table
+scrolls at desktop/390px rather than hiding/truncating items.
+
+14 focused Web units PASS; first10 browser fixtures PASS (old5 Dispatcher + new5
+Release), final5 affected Release fixtures PASS after bounded scrolling change;
+all7 affected TypeScript files lint PASS, pinned customer typecheck/build PASS,
+10 union catalog guards PASS. Browser API interception is explicit component
+evidence, NOT actual Backend/PG/device acceptance. Mandatory catalogs unchanged
+1258+17H2/1934+5PG/IG559 (expected). Private proof: release-ops-panel-qualified-safe.json.
+Actual Nam cc13 bounded source review and Triet local b44e composition ACK received;
+no genuine shared-target ACK_INTEGRATED inferred. Canonical forward migration,
+final exact-head required CI, genuine same-target Web/Mobile acceptance, legal
+merge and postmerge remain. Source/test only; named targets remain untouched.
+
+## CUR03 consumer composition ? 2026-12-06
+
+Triet PR135 normally consumes owning PR134/014907fb (cc13 JDBC/native HTTP,
+b3c9 Business and Ops panel); functional source60d94ca1 contains9b89f9db's
+three default-OFF Release env/property/Compose mappings and four exact V72
+migration inventory assertion corrections. Six native endpoints/four owning SQL
+functions/one writer are retained. Native still uses the three agreed Courier
+paths and original POST recovery; Ops panel uses the existing assignment route.
+Neither copied immutable assignment custodyVersion nor Courier confirmation is
+new possession or Delivered authority. Owning private commit guards retain the
+expected NEW holder/movement on the original resource/connection/thread.
+
+Integrated56Java/PG PASS/0failure/0error/0skip =51Java/architecture +5actual PG
+cases906.4s: two preserved V72 upgrade cases and genuine Personal/Business
+Booking/twolegs/native assignment/two-sided release, including replay, unknown
+source, auditfailure/rollback/race and actual holder5->6/one movement. Local
+2upgradeRED (19vs20,23vs24) is retained before correction; the separate old db161
+CI135 artifact remains1899PASS/3ASSERTION_FAIL/5allowed. Foundation's exact V72
+list is statically verified against all69 canonical files; its environment-bound
+runtime still requires final CI. No ACL/checksum assertion was removed and
+V71/V72 bytes are unchanged. Seven exact current XML files, five lifecycle stages,
+successful daemon plus three owned resources ABSENT and BOM-aware registered/
+URI credential audit PASS are private under cur03-release-final-green-c2483dda.
+All1049 captured backend/config inputs remain byte-identical through completion.
+
+Web14units/10browserfixtures/lint/typecheck/customerbuild PASS; visual1280/390,
+full201 and owned-nonce server cleanup verified. Mobile remains byte-identical
+to db161; its56Jest/lint/typecheck/Hermes618 evidence is reused. These are scoped
+source/component results with explicit token/scan and intercepted UI fixtures,
+not a stitched genuine shared-target E2E. Twelve union guards PASS; expected
+catalog1258+17H2/1934+5PG/IG559 is an inventory, not a fullCI result.
+
+Readiness is SOURCE_READY / ACK_INTEGRATED_SCOPED_SOURCE. CanonicalV73,
+exact-head sixCI, target authority/readiness, genuine Web+Mobile/camera/API/PG,
+legal merge/postmerge remain pending. Both named windows stay closed; no target
+schema/grant/flag/window, terminal/POD or invented custody was produced. CUR04's
+newly approved three-Orders-table/terminal/oneCourier-permission SOURCE/TEST
+delta is coordinated separately in PR132 comment7456650645; its actual writer/
+event source remains next. No parent/milestone DONE is claimed.
