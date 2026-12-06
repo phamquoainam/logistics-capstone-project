@@ -5820,3 +5820,19 @@ Private PG evidence: app/backend/.demo/assignment-candidate-c5cf5975-257a-4287-8
 Docker-daemon check/BOM-aware registered-credential auditPASS. Explicit token and
 scan component-fixture limits remain; not native Mobile/shared-target acceptance.
 Dispatcher UI/transport WIP remains separate until its scoped checks pass.
+
+
+### Bounded same-Site Courier picker producer — 2026-12-06
+
+Owner Hoàng accepted exactly one read function/runtime EXECUTE, source/test only.
+IAM02 support → DSP01 Dispatcher picker: DeliveryAssignmentCandidates API,
+JdbcDeliveryAssignmentCandidates and existing default-OFF assignment configuration;
+[exact contract/fragment](../../contracts/identity-access/README.md#owner-approved-site-courier-candidates--2026-12-06).
+Reuses private V61 Identity eligibility and native/registry prefix, no new directory
+or assignment/custody engine. Runtime/PUBLIC boundaries, same-Site finite grants,
+filter-before-pagination, original connection/thread/private commit and expiry
+are mandatory. Mandatory inventory adds five unit cases and one genuine-producer
+PG case workforceDeliveryAssignmentCandidatesAreScopedAndCommitBound, preserving
+all source identities/skips/union. Consumer HTTP/UI and actual same-target runtime
+remain Triết-owned and separate. No shared migration/window activation or parent
+DONE implied; synchronization pending on feature/iam-assignment-candidates.
