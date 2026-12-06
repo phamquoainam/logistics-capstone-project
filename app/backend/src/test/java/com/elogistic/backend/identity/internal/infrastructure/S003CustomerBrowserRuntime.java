@@ -114,7 +114,11 @@ final class S003CustomerBrowserRuntime {
         com.elogistic.backend.workflow.internal.PublicShippingConfiguration.class,
         com.elogistic.backend.workflow.internal.PublicLinehaulTrackingConfiguration.class,
         com.elogistic.backend.dispatch.internal.LinehaulOccurrencesConfiguration.class,
-        PublicShipmentTrackingHttp.class,ShipmentTrackingReferenceHttp.class})
+        PublicShipmentTrackingHttp.class,ShipmentTrackingReferenceHttp.class,
+        com.elogistic.backend.notifications.internal.ShipmentNoticeStorageConfiguration.class,
+        com.elogistic.backend.orders.internal.ShipmentNoticeBindingsConfiguration.class,
+        com.elogistic.backend.merchant.internal.ShipmentNoticeRecipientsConfiguration.class,
+        com.elogistic.backend.workflow.internal.ShipmentNoticeConsumerConfiguration.class,ShipmentNoticesHttp.class})
     static class DeliveryReadHost {}
     private static ConfigurableApplicationContext host(DataSource source,Map<String,Object> settings){return host(source,settings,Host.class);}
     private static ConfigurableApplicationContext host(DataSource source,Map<String,Object> settings,Class<?> type){
@@ -142,6 +146,7 @@ final class S003CustomerBrowserRuntime {
                 // stays unavailable; only genuine completed cohorts admit the
                 // already provisioned TEST Operations source configuration.
                 if(shipment!=null){
+                    settings.put("shipping.pilot.shipment-notices-enabled",true);settings.put("shipping.pilot.delivery-shipment-notices-enabled",true);
                     settings.put("identity.operations.enabled",true);settings.put("identity.operations.environment","TEST");settings.put("identity.admin-dashboard.environment","TEST");settings.put("merchant.network-coverage-write.enabled",true);
                     settings.put("identity.admin-dashboard.enabled",true);settings.put("dispatch.network-write.enabled",true);
                     settings.put("identity.courier-native.enabled",true);settings.put("identity.courier-native.environment","TEST");
@@ -173,6 +178,21 @@ final class S003CustomerBrowserRuntime {
                     phase="CURRENT_SOURCE";settings.put("shipping.pilot.delivery-completed-source-enabled",false);assertEquals(503,client.call("GET",path,null,access,false,Map.of()).statusCode());settings.put("shipping.pilot.delivery-completed-source-enabled",true);
                     assertEquals(200,client.call("GET",path,null,access,false,Map.of()).statusCode());
                     try(var foreign=new WorkforceHttpsRuntime.Client(origin,tls,true)){assertEquals(401,foreign.call("GET",path,null,null,false,Map.of()).statusCode());}
+                    phase="DELIVERY_NOTICE";
+                    String inboxPath=organization==null?"/api/v1/customer/shipment-notices":"/api/v1/merchant-organizations/"+organization+"/shipment-notices";
+                    var inbox=client.call("GET",inboxPath,null,access,false,Map.of());assertEquals(200,inbox.statusCode());
+                    var inboxBody=JSON.readTree(inbox.body());var deliveryNotices=new ArrayList<tools.jackson.databind.JsonNode>();
+                    for(var item:inboxBody.get("notices").get("items"))if(item.get("type").asString().equals("DELIVERY_COMPLETED")&&item.get("shipmentId").asString().equals(shipment.toString()))deliveryNotices.add(item);
+                    assertEquals(1,deliveryNotices.size());var deliveredNotice=deliveryNotices.getFirst();assertTrue(deliveredNotice.get("readAt").isNull());
+                    assertEquals(Set.of("id","shipmentId","type","publishedAt","readAt"),deliveredNotice.propertyNames());
+                    var noticeCsrf=client.call("GET","/api/v1/customer-auth/csrf",null,null,false,Map.of());String noticeChallenge=JSON.readTree(noticeCsrf.body()).get("challenge").asString();
+                    var marked=client.call("POST",inboxPath+"/"+deliveredNotice.get("id").asString()+"/read",null,access,true,Map.of("X-CSRF-Token",noticeChallenge));assertEquals(200,marked.statusCode());
+                    var markedNotice=JSON.readTree(marked.body()).get("notice");assertFalse(markedNotice.get("readAt").isNull());
+                    assertEquals(markedNotice,JSON.readTree(client.call("POST",inboxPath+"/"+deliveredNotice.get("id").asString()+"/read",null,access,true,Map.of("X-CSRF-Token",noticeChallenge)).body()).get("notice"));
+                    assertEquals(200,client.call("GET",inboxPath+"/unread-count",null,access,false,Map.of()).statusCode());
+                    try(var unauthorized=new WorkforceHttpsRuntime.Client(origin,tls,true)){assertEquals(401,unauthorized.call("GET",inboxPath,null,null,false,Map.of()).statusCode());}
+                    settings.put("shipping.pilot.delivery-completed-source-enabled",false);assertEquals(503,client.call("GET",inboxPath,null,access,false,Map.of()).statusCode());settings.put("shipping.pilot.delivery-completed-source-enabled",true);
+                    assertEquals(200,client.call("GET",inboxPath,null,access,false,Map.of()).statusCode());
                     phase="PUBLIC_REFERENCE";String referencePath=path.substring(0,path.indexOf("/tracking?"))+"/tracking-reference";
                     var referenceResponse=client.call("GET",referencePath,null,access,false,Map.of());assertEquals(200,referenceResponse.statusCode());
                     var referenceBody=JSON.readTree(referenceResponse.body());assertEquals(Set.of("reference"),referenceBody.propertyNames());String publicReference=referenceBody.get("reference").asString();assertTrue(publicReference.matches("APT-[0-9a-f]{64}"));

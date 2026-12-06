@@ -942,6 +942,7 @@ REQUIRED[BASE + 'orders.internal.infrastructure.StationParcelReadsTests'] = [
 REQUIRED[BASE + 'orders.internal.infrastructure.ShipmentNoticeBindingsTests'] = [
     'personalBusinessBindingsReturnOnlyConfirmedGenuineScopeAndExactSourceSubset',
     'currentPhysicalSourceProofAndWholeBindingValidationFailClosed',
+    'wholeShipmentMetadataRequiresTheOriginalSourceSubsetAndReturnsAllImmutableParcelsOnly',
 ]
 REQUIRED[BASE + 'workflow.internal.CustomerLinehaulTrackingTests'] = [
     'fullTerminalPageWithoutLookaheadIsValidAndCannotInventAnotherPage',
@@ -959,15 +960,23 @@ SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED = {
         'escapedOrWrongPhysicalProofAndForgedStoredSourceAreDeniedWithoutHumanImpersonation',
         'businessIdentityProofCannotMultiplyInitialOwnerDiscovery',
         'changedInitialOwnerReferenceCannotEscapeTheIdentityCallback',
+        'deliveryNoticeUsesOnlyTheFinalGenuineEventAfterEveryImmutableParcelHasCompleted',
+        'deliveryRecipientRevocationAndBusinessReadDenialNeverChooseAnotherOwner',
+        'deliveryMissingForeignOrChangingWholeBindingCannotBecomeNoticeAuthority',
+        'deliveryReadinessRequiresALiveSourceEvenOnAnEmptyFeedAndEscapedProofIsInvalid',
     ],
     BASE + 'workflow.internal.ShipmentNoticeReconciliationTests': [
         'aBeforeCommitFailureCannotAdvanceTheCursorAndTheSameRetainedEventIsRetried',
         'restartReplaysFromRetainedZeroAndPollingContinuesWithoutLookahead',
         'malformedFeedAndCallerOwnedTransactionCannotAcknowledgeOrPublishAnything',
+        'deliveryCursorCommitsIndependentlyAndRestartsAtZeroWithoutLosingTheOriginalEvent',
+        'deliveryFeedValidationAndDispatchOutageCannotAcknowledgeOrSuppressTheOtherNamespace',
     ],
     BASE + 'workflow.internal.ShipmentNoticeConsumerConfigurationTests': [
         'defaultOffAndProductionProfilesCannotCreateTheConsumerOrReconciliationWorker',
         'enabledPolicyStillRequiresALiveSourceProbeAndSelectsOnlyTheSourceBoundInbox',
+        'deliveryNoticeIsIndependentlyDefaultOffAndCannotActivateWithoutItsOwningSourcePolicy',
+        'enabledDeliverySourceIsProbedEvenForEmptyInboxesAndLivePolicyRemovalFailsClosed',
     ],
     BASE + 'merchant.internal.infrastructure.ShipmentNoticeRecipientsTests': [
         'immutableInitialOwnerDiscoverySurvivesRevocationButCannotAuthorizeCurrentBusinessRead',
