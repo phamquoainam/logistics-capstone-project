@@ -35,6 +35,14 @@ public interface LinehaulPlanning {
     interface TripView {
         Trip trip(); void requireCurrent(Object physicalTransactionResource); void requireHeld(UUID parcelId,UUID shipmentId);
     }
+    /** Pre-write REASSIGN facts issued only inside the original native command.
+     * Closes before mutation; recorded proof and owner SQL retain post-write checks. */
+    interface ReassignmentView {
+        Trip trip();
+        void requireCurrent(Object physicalTransactionResource);
+    }
+    default <T>T reassignWithSource(OpsAccess access,UUID site,UUID key,Command input,
+        Function<ReassignmentView,StationSorting.CoverageWindow> coverage,Function<RecordedView,T> work){throw new Failure(Code.TRANSFER_UNAVAILABLE);}
     /** Live own original-key receipt proof, independent of present possession. */
     interface RecordedView {
         Result result();

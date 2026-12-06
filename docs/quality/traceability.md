@@ -6150,3 +6150,20 @@ same-target Web/Mobile E2E. Current bounded Backend source has all4SQL/sixnative
 write-owned JDBC and defaultOFF policy; Ops panel/canonicalV73/finalCI/legalmerge/
 postmerge and genuine same-target native acceptance remain pending. Both named
 targets stay untouched/closed. Task remains IN_PROGRESS/SYNC_PENDING.
+
+#### OPS-07.a current-leg REASSIGN regression — 2026-12-06
+
+Nam genuine19443e31 reported403/rolled-back assignment. The original mandatory
+Planning fixture used the legacy constructor and missed the current-leg branch.
+Retain CREATE assertions and wire the actual producer for REASSIGN: 776ed49
+reproduces AUTHORITY_REQUIRED at JdbcLinehaulPlanning.beforeCommit; first
+fixture-only failure0ed63 remains retained. Scoped pre-write ReassignmentView
+closes before mutation; ordinary DETAIL and native/private post-write guards
+remain. Expanded same mandatory case covers proof lifetime/resource/thread,
+changed source, replay, stale/revoked/expiry and audit/postwrite rollback.
+Qualified evidence: planning-reassignment-currentness-qualified-safe.json;
+source inventory: planning-currentness-source-inventory-safe.json. Both are
+private existing checkpoint artifacts. All mandatory case IDs and69 SQL files
+unchanged; no target/IAM/schema/HTTP delta. See OPS-07.a for actual scoped totals
+and remaining exact-head CI/shared runtime/merge/postmerge. Old acceptance and
+all physical cohorts/volumes are preserved, no full M3/M4 readiness inferred.

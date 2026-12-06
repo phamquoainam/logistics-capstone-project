@@ -1394,3 +1394,29 @@ readiness and component/source CI are not PRODUCER_READY or MilestoneDONE, and n
 new activation/authority or lease is implied. Current evidence and exact requests
 remain in the existing shared handoff; Task Directory publication is SYNC_PENDING
 until normal develop integration.
+
+
+### 2026-12-06 current-leg REASSIGN currentness correction
+
+Nam genuine e31 on11982 exposed a pre-command immutable DETAIL check that
+self-invalidates after a legitimate assignment/version update. The existing
+mandatory Planning test now exercises the actual current-leg producer for
+REASSIGN; all old CREATE assertions and runtime history remain retained.
+See the current OPS-07.a Task Directory evidence for scoped RED/GREEN and DoD.
+
+New owning Java source ABI only: LinehaulPlanning.reassignWithSource(OpsAccess,
+UUID site, UUID key, Command, Function<ReassignmentView,CoverageWindow>,
+Function<RecordedView,T>). Default unavailable. The actual JDBC owner issues the
+view only after original-key replay admission and actual current Trip/version/
+route read. Its trip()/requireCurrent(resource) deny another holder, physical
+Connection, thread, changed source or escaped callback. It closes BEFORE mutation.
+Original SQL still locks/validates expected version, sealed set, current native
+Ops/Driver/route/coverage at write/deferred commit; original receipt proof remains
+privately checked on the same physical transaction. No caller-supplied route or
+bindings and no global read-guard removal, schema, EXECUTE or IAM change.
+
+PR121 notification/currentness, PR125 Orders availability and PR126 Network
+Receiving are normal-merged ancestors of develop d7ee7168. Reuse their existing
+outputs/evidence. V71 initial NONE remains read-only, never Delivery/POD.
+Both named physical windows remain CLOSED; this source correction grants no
+target activation, regrant, renewal or runtime acceptance exemption.
