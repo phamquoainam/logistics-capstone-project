@@ -70,6 +70,16 @@ public final class DeliveryAssignmentReadsHttp {
             });
         });
     }
+    @GetMapping("/api/v1/ops/sites/{siteId}/delivery-assignment-candidates")
+    public ResponseEntity<DeliveryAssignments.CandidatesPage> candidates(@PathVariable String siteId,HttpServletRequest http){
+        return safe(()->{
+            var request=opsRequests.current();return ops.execute(request.encodedAccess(),request.requestId(),context->{
+                closed(http,Set.of("after","limit"));
+                return assignments.candidates(access(context),uuid(siteId),optional(http.getParameter("after")),
+                    limit(http.getParameter("limit")),DeliveryAssignments.CandidatesView::page);
+            });
+        });
+    }
     @GetMapping("/api/v1/courier/delivery-assignments")
     public ResponseEntity<DeliveryAssignments.Page> courierList(HttpServletRequest http){
         return safe(()->{

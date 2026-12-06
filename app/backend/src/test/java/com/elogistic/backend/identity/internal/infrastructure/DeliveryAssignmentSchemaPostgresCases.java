@@ -31,6 +31,18 @@ final class DeliveryAssignmentSchemaPostgresCases {
             for(String function:List.of("dispatch.guard_delivery_assignment()","dispatch.guard_delivery_assignment_item()","dispatch.require_complete_delivery_assignment()")){
                 try(var r=s.executeQuery("SELECT has_function_privilege(current_user,'"+function+"','EXECUTE')")){assertTrue(r.next());assertFalse(r.getBoolean(1));}
             }
+            try(var r=s.executeQuery("""
+                SELECT p.proowner=n.nspowner,p.prosecdef,p.proconfig=ARRAY['search_path=pg_catalog'],
+                 has_function_privilege(current_user,p.oid,'EXECUTE'),NOT o.rolcanlogin,
+                 NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE')
+                FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_roles o ON o.oid=p.proowner
+                WHERE p.oid='dispatch.delivery_assignment_candidates(uuid,uuid,bigint,text,uuid,uuid,integer)'::regprocedure
+                """)){
+                assertTrue(r.next());for(int i=1;i<=6;i++)assertTrue(r.getBoolean(i));assertFalse(r.next());
+            }
+            try(var r=s.executeQuery("SELECT has_function_privilege(current_user,'identity.linehaul_driver_snapshot(uuid,text)','EXECUTE')")){
+                assertTrue(r.next());assertFalse(r.getBoolean(1));
+            }
             for(String table:List.of("dispatch.delivery_assignment_source","orders.terminal_delivery_source")){
                 try(var r=s.executeQuery("SELECT count(*) FROM "+table)){assertTrue(r.next());assertEquals(2,r.getLong(1));}
                 try(var r=s.executeQuery("SELECT has_table_privilege(current_user,'"+table+"','INSERT')")){assertTrue(r.next());assertFalse(r.getBoolean(1));}

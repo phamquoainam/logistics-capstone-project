@@ -26,8 +26,10 @@ once, retaining the original sixteen codes and adding only assignment READ/WRITE
 It creates exactly two append-only Dispatch tables: `delivery_assignment` and
 `delivery_assignment_item`. Header versions carry immutable command/receipt/audit
 provenance and the complete versioned set. Runtime has SELECT/INSERT on these new
-tables, with no new runtime function EXECUTE. Existing table/function ACL and
-historical migration bytes remain protected by fresh/upgrade checks.
+tables. The writer adds no runtime function EXECUTE. The separately approved
+candidate-read supplement adds exactly one scoped read EXECUTE, described below.
+Existing table/function ACL and historical migration bytes remain protected by
+fresh/upgrade checks.
 
 The original V61 Identity snapshot is reused inside the new owning trigger kernel.
 It verifies the actual current Courier account/principal/environment/credential,
@@ -49,6 +51,7 @@ assignment. Courier WRITE has no endpoint or allowed permission.
 
 | Method and path | Request | Result |
 | --- | --- | --- |
+| GET `/api/v1/ops/sites/{siteId}/delivery-assignment-candidates` | Optional after/limit1..50 | Minimal current eligible Courier ID/displayName and nextAfter |
 | GET `/api/v1/ops/sites/{siteId}/delivery-assignments` | Optional canonical `after` UUID and `limit` 1..50, default25 | Current summaries and nextAfter |
 | GET `/api/v1/ops/sites/{siteId}/delivery-assignments/{assignmentId}` | No query/body | Complete Assignment and ordered immutable labels |
 | POST `/api/v1/ops/sites/{siteId}/delivery-assignments` | Idempotency-Key, JSON `{courierId,items:[{parcelId,shipmentId,custodyVersion}]}` | 201 Assignment + immutable receipt, ETag |
@@ -67,6 +70,31 @@ match the actual owning physical proof. They do not establish custody.
 Failures retain400 validation,401 session,403 authority,404 absent/foreign own
 resource,409 state/idempotency conflict,412 stale version and503 unavailable.
 No unavailable source is represented by a successful empty assignment list.
+
+## Current candidate discovery
+
+The explicitly user-approved Spec014 supplement implements exactly
+`dispatch.delivery_assignment_candidates(UUID,UUID,BIGINT,TEXT,UUID,UUID,INTEGER)`.
+The existing Dispatch NOLOGIN owner owns its SECURITY DEFINER body with fixed
+pg_catalog search_path. PUBLIC remains denied; runtime receives this one EXECUTE,
+while private Identity snapshot/credential helpers remain inaccessible. No extra
+role, membership, table, login, permission code or target provisioning is added.
+
+Original native Ops account/session/security version/environment, active receiving
+Station and exact finite actor SITE_READ plus DELIVERY_ASSIGNMENT_READ are mandatory.
+Candidate same-Site grants and actual private V61 COURIER Identity truth are filtered
+before bounded UUID-text pagination. Only ID/displayName and cursor leave SQL.
+Ops staff, foreign environment, missing/expired/revoked grants and incompatible
+Identity truth cannot become candidates.
+
+`candidates` issues an expiring resource/connection/thread-bound CandidatesView.
+Native Identity population then registry locks remain held; private original
+session/actor/source and selected eligible page are checked through commit,
+including real grant expiry after the public view closes. Empty current pages
+are distinct from unavailable/forbidden. Discovery has no assignment/custody effect
+and copied IDs never authorize a future command. The writer revalidates actual
+current candidate truth and all physical/Orders/terminal/assignment predicates.
+The assignment feature/policy remains default OFF.
 
 ## Version, replay and currentness
 
