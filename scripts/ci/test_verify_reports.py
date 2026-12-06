@@ -285,8 +285,9 @@ class ReportGuardTests(unittest.TestCase):
             self.assertEqual(len(methods), len(set(methods)), name)
         # Preserve all inherited notice/current-source/physical consumer cases
         # and six owning plus thirteen issued empty-page availability cases.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1195, 17),
-                                      ('postgres', 1862, 5), ('foundation', 5, 0)]:
+        # Add12 Delivery metadata/decoder +8 current Customer consumer cases.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1215, 17),
+                                      ('postgres', 1882, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))

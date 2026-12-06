@@ -5771,3 +5771,12 @@ Public/Notice activation or source-position/Operational/POD leakage. Required
 H2/PostgreSQL catalogs now1232/1887 discovered (+20vs119/1ae), architecture24;
 zero old case/allowed skip removed. [Canonical composition](../../specs/009-tracking-event-core-public-lookup/design.md#retained-delivery-composition--06122026)
 records remaining genuine producer/PG/Native/runtime/CI/integration limitations.
+
+
+The local174-method report-guard run retained two expected-total subtest failures
+(+12 after the first metadata increment) and one missing sparse browser fixture.
+Only the two totals are updated for all20 new cases: H21215PASS+17allowed skips,
+PostgreSQL1882PASS+5allowed skips; old case and skip sets are unchanged. The browser
+fixture is restored by sparse checkout, not changed. All three affected guard
+methods now PASS; the174-method whole run is not retrospectively relabeled GREEN.
+Actual final-head automatic CI guard remains the required independent result.
