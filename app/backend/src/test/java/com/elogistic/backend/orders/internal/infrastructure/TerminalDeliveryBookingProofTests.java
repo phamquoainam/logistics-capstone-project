@@ -53,7 +53,7 @@ class TerminalDeliveryBookingProofTests {
                 var index=new AtomicInteger(-1);when(row.next()).thenAnswer(unused->index.incrementAndGet()<BINDINGS.size());
                 when(row.getObject(anyInt(),eq(UUID.class))).thenAnswer(call->call.<Integer>getArgument(0)==1?BINDINGS.get(index.get()).parcelId():SHIPMENT);return row;
             }
-            if(sql.startsWith("SELECT observation")){when(row.next()).thenReturn(true,false);when(row.getString(1)).thenReturn("NONE");return row;}
+            if(sql.startsWith("SELECT observation")){when(row.next()).thenReturn(true,false);when(row.getString(1)).thenReturn("NONE");when(row.getLong(2)).thenReturn(1L);return row;}
             if(sql.contains("pg_advisory_xact_lock")){when(row.next()).thenReturn(true,false);return row;}
             throw new AssertionError("Unexpected fixture SQL shape");
         }

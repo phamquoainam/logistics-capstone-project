@@ -160,3 +160,30 @@ Android Hermes App export618modules PASS with unchanged8ec8e013 bundle: the new
 capture adapter is not yet mounted, so this export does not prove its native
 execution. Actual App registration, process-restart/orphan recovery and real
 camera/AV/private-storage/same-target acceptance remain before producer-ready.
+
+## Native completion consumer checkpoint
+
+Consumed owning Orders eae8ddcaf60eba2f0ea56e0d93110429c021ca3b and the
+9e1dbf73c5b2c68cc14eb561805278b9e142d1ea wire refinements: closed eight-field
+NativeDetail, distinct server receipt operationId, stable reservation/evidence
+POD ID, reserve/accept target POD/version1 and complete target Parcel/version2.
+Native GET uses exactly shipmentId and assignmentVersion queries; writes use
+original UUID key and numeric completion If-Match1; PUT sends bounded raw image
+bytes on the podId path without invented binding queries. Upload copies are
+zeroed after success or failure. Explicit delivered:true is mandatory and an
+accepted photo remains NONE until the owning completion commits. Source missing
+is503, malformed successful DTO is502; neither becomes authoritative NONE.
+Own-Courier/Site/Parcel/Shipment checks and auth-generation late-result rejection
+also apply to the read service. These local checks are not server authority.
+
+Ten new completion tests and full74Mobile/9suites PASS/0skip, lint/typecheck PASS.
+Earlier full70 had69PASS/1old auth UI timeout; retained without an inferred RCA.
+Backend composition at444b00c7 plus legacy mock revision1 fix:58PASS/0skip,
+including12 owning retained-reader tests,24architecture and one genuine fresh
+Booking/two-leg/assignment/Station Release PostgreSQL case. Initial55PASS/1FAIL/
+2ERROR retained: missing prerequisite Web build and old mock revision0 were
+corrected. Exact XML, BOM-aware registered/URI-secret scan, five lifecycle stages
+and all three owned resources absent after a successful daemon query qualified.
+This is source/component integration, not an actual device or shared target.
+Native writes still need an original-intent recovery service and mounted UI;
+server routes/provider registration and genuine Delivery writes remain pending.
