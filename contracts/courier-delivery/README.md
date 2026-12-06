@@ -213,3 +213,34 @@ Personal and Business genuine fresh-reservation→actual DB lease→private-file
 consumer cases PASS separately; accepted seven-day objects/sibling/history stay.
 Synthetic accepted-past-deadline unit fixtures and PNG/inspection inputs retain
 that scope. No actual camera/AV/elapsed-seven-day/sharedUAT or fullDoD inferred.
+
+## Registered native completion workflow ? 2026-12-07
+
+CourierDeliveryCompletionCommands and CourierDeliveryCompletionHttp are actual
+Spring components on customer+identity, consuming SINGLE owning
+CourierDeliveryCompletions / ReleasedDeliveryAssignments ports and the existing
+CourierPodInspection. Four routes described above are now implemented: GET exact
+two-query binding, POST closed reservation body, PUT bounded raw JPEG/PNG on the
+original podId path, POST explicit delivered:true. Original UUID key + numeric
+completion If-Match apply to writes; Native DTO allowlists exclude server objects,
+content metadata, private path and issued proofs. Source/config unavailable is503,
+current native denial401/403, missing404, stale412, conflict409, rejected photo422.
+
+Each command enters original native admission. Orders withPending takes original
+physical/Orders/sorted terminal locks BEFORE Dispatch withCurrent. The adapter
+uses current released item custodyVersion (not assignment observation), exact
+Parcel+Shipment/reference/Courier, same resource/thread and callback lifetime;
+owning expected-NEW/private beforeCommit checks remain. No new Runtime EXECUTE.
+PUT closes original reservation discovery TX, separately commits current released
+upload permit, calls opaque inspection outside all business TX, then reenters
+fresh native/pending/released admission for acceptance. Actual acceptedAt comes
+from owning receipt. Accepted photo is not delivered; only genuine committed
+completion projects terminal2/event. No physical recipient custody is fabricated.
+
+Default-OFF owning writer/source/expiry and existing Platform policy/config are
+unchanged; canonical V74 is consumed without history edits. Runtime activation,
+actual Native HTTPS/camera/AV/private-I/O end-to-end and named targets remain
+closed/pending.41Java PASS/0skip =8command+8HTTP+1actual isolated Spring registration
+and24architecture. First39/40PASS/1fixtureFAIL retained: Mockito restubbing invoked
+the old live-only Answer outside its fixture callback; corrected with doReturn.
+Current source catalogs retain every old identity and add17 mandatory cases.

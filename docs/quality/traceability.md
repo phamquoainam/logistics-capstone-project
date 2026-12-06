@@ -6521,3 +6521,14 @@ case, production decoder/guards unchanged.55affectedJavaPASS0skip, source1612inp
 unchanged. Current catalog1340H2/2007PG adds6mandatory cases, no old ID/skip removed.
 Exact two-file fix4b7f202a is published on136; production/V74 bytes unchanged.
 Current-head CI is still required; no remote recovery or merge is inferred.
+
+
+### CUR-04 native completion registration ? 2026-12-07
+
+Actual four-route CourierDeliveryCompletionHttp and public-port
+CourierDeliveryCompletionCommands consume PR136/e935 and PR134/1111.17mandatory
+new cases prove closed wire/native phase boundaries, Orders-before-Dispatch proof,
+original resource/thread/lifetime and isolated defaultOFF single-bean registration;
+24architecture cases PASS.41scoped tests0skip; owning upstream74Java and Mobile74
+are separately qualified at540ada0c. Same-target real camera/AV/POD and finalCI/
+legalmerge/postmerge remain required; no source-only producer-ready/fullDoD claim.
