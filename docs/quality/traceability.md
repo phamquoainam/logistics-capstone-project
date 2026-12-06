@@ -6596,3 +6596,16 @@ Native/sharedM4/fullDoD/currentCI/merge/postmerge claim.
 
 
 CUS-05.e/f build qualification, 07/12: exact136/4159 Portable47690287894/job146210969584 failed during Docker dependency:go-offline with official Maven Central429 for Spring Boot parent4.1.1, before any product/runtime test. Original failure retained (log SHA256 fd0af73e63c2c17a857977658a78ba9c8bf8476139ffce66c259b2f6c4a5159c). Existing Docker COPY includes new app/backend/.mvn/maven.config: only Central transport4retries,15/30/45/60s fallback and60s maximum server Retry-After; upstream status policy/TLS/checksums/tests unchanged. Actual pinned Maven3.10.0/Resolver2.0.24 loopback qualification8/8 expected outcomes: old default exhausts, configured fourth-retry recovery, persistent429 exhausted,403 no retry, excessive Retry-After denied, advertised wait obeyed, default503 preserved and measured15s fallback. Actual Backend offline validate PASS; first PowerShell argument-splitting invocation error retained, corrected via literal argument array. No domain/SQL/workflow/target change, full feature/runtime evidence reused only within its original scope. New exact-head hosted CI/legalmerge/postmerge and genuine Native/sharedM4 remain mandatory. [Coordination](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7457740465).
+
+
+OPS-09.b/DEV-01.b exact-head CI remediation07/12: historical134/68 PG110minute
+cancellation retains partial846PASS/1stale-history FAIL and1185unreported IDs.
+Normal support da4a consumes Nam60de V73/V74 explicit-history correction and
+Customer browser harness; own RED→2PGGREEN/lifecycle/privacy/cleanup preserved.
+Two-file9410 job-only110→150 capacity follows measured84.956+35.624min suite
+projection, Nam independent baseline ACK and full269LinuxguardsPASS0skip; no test,
+SQL/transaction deadline or inventory/skip policy changes. Both-parent inventories/
+71SQL and4affected guardsPASS. No additional diagnostics framework. Personal
+Customer same-record browser317.916s is producer evidence in its original scope;
+Business browser/new exact-head CI/native/sharedM4/legalmerge/postmerge pending.
+[Evidence and boundaries](../../contracts/station-delivery-release/README.md#exact-head-ci-capacity-and-migration-history-fixture-correction-on-7-december).

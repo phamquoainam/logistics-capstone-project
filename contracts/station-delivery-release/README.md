@@ -929,3 +929,52 @@ source integration, not execution of Triet's owning NativeHTTPS callback, device
 camera/AV/shared-target acceptance or fullDoD. Triet remains the actual native
 consumer owner; callback credentials stay private and fixture teardown owns all
 resources. Both named targets remain CLOSED, no new source/DB/actor/window authority.
+
+
+### Exact-head CI capacity and migration-history fixture correction on 7 December
+
+Exact PR134 `68ce5a420acd94a23db3cfc20975c68fcd8b1ac8` PostgreSQL run
+47682861073/job146188365192 reached the actual110minute job limit. Digest-verified
+artifact16006636325 (`d7a45ee949c56496b0bbe4fc27b4224903dccf069163c71904f5365f70794f4d`)
+is partial:847reported identities,846PASS/1FAIL/0skip,1185required identities
+unreported. It is FAIL/CANCELLED; five other exact68 checks remain separately
+qualified. No old or peer HEAD evidence replaces the current required checks.
+
+The actual assertion is the explicit IdentityMigration cold-start history list
+endingV72 instead of canonicalV74. Nam producer `60de34513a517b345f1773b3d577f958abd35128`
+is normally integrated with its one-line correction and same-record Customer
+browser harness, preserving all71SQL blobs, checksum/rerun/account-data and V2
+upgrade assertions. Hoang's independent unchanged-method RED5.917s and corrected
+cold-start/rerun4.861s +V2upgrade6.524s (2PASS/0skip) remain historical evidence;
+selected lifecycle/credentials/exact-owned-resource cleanup qualified. The local
+matching WIP was preserved before consuming the equivalent owning Nam commit.
+
+Public capacity commit `9410ad4f84f79a7e719ecf42e9b2e74bff675fce` changes only the
+PostgreSQL job limit110→150 and its exact guard expectation. All commands, pins,
+permissions, required names, skip/report policy and test/SQL/transaction deadlines
+are unchanged. Full269Linux guards PASS0skip/209.745s on frozen inputs. Qualified
+full3c reports show548IdentityGrant methods79.528min/all suites84.956min;14new
+methods have compatible passing scoped timings totaling2137.431s. The resulting
+120.580min estimate precedes setup/evidence/cleanup, justifying finite150capacity.
+It is a capacity estimate across separate runs, not a combined E2E PASS or proof
+of which method was running when the old job stopped. Nam independently verified
+and ACKed the baseline. No additional timing-listener framework is published.
+
+Normal support integration `da4a0beb249ac7bf1f001226c0a560d2d467e77a` retains exact
+9410+60de parents, both inventories and all migration bytes;4affected source/count
+guards PASS. Main/SQL/Mobile equal the owning qualified producer. Nam reports
+actual Personal same-record Customer browser317.916s PASS (original c3f2 source,
+runtime inputs equal60de); Business owning browser remains pending at the last
+verified handoff. Those records use genuine Commands/JDBC/retained source/Notice,
+real login/Timeline/reload/read persistence/Public disclosure. Photo/attestation
+and Business provisioning remain component fixtures; actual NativeHTTPS/camera,
+shared-target Personal+Business integration, new exact-head CI/legal merge/postmerge
+and fullM3/M4 DoD remain outstanding. Earlier Business first-read503 stays
+UNDETERMINED/NOT_REPRODUCED; no causal production fix is claimed.
+
+Exact0a Backend candidate is built/content-qualified after one bounded Wrapper
+network/timeout recovery; all71migration raw bytes match Git and Notice/retention
+are packaged defaultOFF. Its compatible68Web build inputs match0a. Neither image
+has been deployed; both named windows remain CLOSED and retained five services/
+eightvolumes are unchanged. No migration/flag/grant/session/cap reservation or
+Production authority follows. See the [existing producer/consumer handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7457076688).
