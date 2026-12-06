@@ -6553,3 +6553,6 @@ Final91Mobile/12suites PASS0skip/lint/typecheck/Hermes643 PASS;17new recovery/fi
 cases retain prior74. Full90oldAuth2failures and newpanel diagnostics retained;
 no timeout relaxation or claimed hardware/target/AV acceptance. Source-only gaps
 and exact CI269 inherited count correction are in courier-delivery contract.
+
+
+Hoang07/12 [genuine Native workflow consumer](../../contracts/station-delivery-release/README.md#genuine-native-workflow-consumer-and-affected-personal-retest-on-7-december): original issued admission/released proof→production Commands→realClamAV/private bytes→JDBC/CustomerPublicHTTPS/due, Business1PASS366.065s +affected Personal1PASS340.259s with explicit compatible inputs. Original pre-stage SortingRED preserved; same deadline/boundary/rollback assertions. Prior canonical3PG and Mobile91/export remain scoped. Scanner19f/222 cleaned;0volume/sharedtarget actions. Camera/actualNativeHTTP/sharedM4/fullDoD remain.

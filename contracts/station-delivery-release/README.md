@@ -759,3 +759,47 @@ scheduled worker, Native-camera/actualNativeHTTP/shared-target or fullM4/DoD cla
 Triet132/b2f now supplies owning registered Native routes; consuming that output
 and verifying its real workflow is next. Both named windows remain CLOSED, no
 schema/flag/grant/RuntimeEXECUTE/role/volume action.
+
+
+### Genuine Native workflow consumer and affected Personal retest on 7 December
+
+The existing fresh released-cohort fixture now calls Triet's production
+CourierDeliveryCompletionCommands using original JdbcCourierAdmission on each
+phase. Genuine reserve, closed original-reservation lookup, committed short
+permit, outside-TX opaque actual ClamAV/private upload, fresh accept and concurrent
+complete/replay all use the owning adapter and actual ReleasedDeliveryAssignments.
+Existing provider-focused rollback, stale, original-key, exact-binding, receipt,
+custody/Finance digests, Customer/Public HTTPS and DB-issued due assertions remain.
+No second Booking/Receiving/assignment/custody engine or new case/authority.
+
+Business scoped consumer PASS366.065s on cdefb61c+test fixture. Paired Personal
+RED143.674s was upstream Sorting's staged=false assertion at line178, before any
+Native/POD phase. Raw failure remains. The exact pre-stage denial cause is
+unclassified; no unsupported product/timing RCA is claimed. Prepare login/list
+outside the existing final five-second Coverage staging window; retain real
+producer boundary, two-second active check,90/8second deadlines, required staging,
+deferred ROUTE_STALE and complete rollback checks. Only affected Personal rerun
+PASS340.259s on a049c3f0+recorded fixture changes. No timeout/assertion weakened.
+Original Native consumer test bytes and production main tree match across these
+compatible isolated runs; Business is reused with that explicit scope. Both have
+source/index freeze, selected five lifecycle stages, registered-secret diagnostic
+audit and exact owned PostgreSQL/Ryuk/volume absence qualification. Scanner19f and
+affected-retest scanner222 containers/networks are absent;0volumes deleted and
+five existing shared services remain healthy. Prior separate canonicalV74/realAV
+storage+Personal+Business3PG PASS remains valid in its recorded provider scope.
+
+Mobile80 normal union a049 is independently consumer-verified91PASS/12exact
+suites/0skip+lint/typecheck+Android643module/1800268byte export,3parent source guards
+and the corrected TerminalProof source predicate. Initial missing built APIclient
+and Windows absolute-rootDir glob0test host failures retained; correct API-client
+prerequisite and exact relative same12suite glob executed91, timeout15000 unchanged.
+New Mobile-only replacement25bdd535 is received/integrating on separate support
+checkout; its98test result is not yet claimed.
+
+Photo/attestation and Business provisioning remain explicit synthetic component
+inputs. This is actual Native workflow/ClamAV/JDBC/HTTPS consumer evidence, not
+device camera, actual Native HTTP adapter UAT, elapsed seven days, MerchantApproval
+or shared5743/19443 finalM4 acceptance. Both named windows CLOSED; no target flag,
+grant/schema/role/EXECUTE/volume action. Exact tests/hashes/compatible sources and
+first RED are in private genuine-native-command-consumer-qualified-safe.json.
+Final exact CI/legal integration/postmerge/genuine shared UAT remain outstanding.

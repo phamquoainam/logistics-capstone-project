@@ -52,6 +52,17 @@ final class CourierCompletionWriterPostgresCases {
     private static <T>T retained(JdbcCourierAdmission issuer,java.util.function.Supplier<T> read){
         return issuer.execute("assignment-courier",UUID.randomUUID(),c->{issuer.requireCurrent(c);return read.get();});
     }
+    private static <T>T nativeCall(JdbcCourierAdmission issuer,java.util.function.Function<com.elogistic.backend.workflow.internal.CourierDeliveryCompletionCommands.Access,T> work){
+        return issuer.execute("assignment-courier",UUID.randomUUID(),context->{
+            var original=ordersAccess(issuer,context);
+            return work.apply(new com.elogistic.backend.workflow.internal.CourierDeliveryCompletionCommands.Access(){
+                public void requireCurrent(Object resource){original.requireCurrent(resource);}
+                public UUID accountId(){return original.accountId();}public UUID sessionId(){return original.sessionId();}
+                public long securityVersion(){return original.securityVersion();}public UUID requestId(){return original.requestId();}
+                public String environment(){return original.environment();}
+            });
+        });
+    }
     private static InspectedPod componentInspection(UploadPermit original){
         original.requireCurrent();var observed=new InspectionMetadata(original.serverObjectId(),original.expectedContent(),Instant.now());
         return new InspectedPod(){
@@ -97,6 +108,8 @@ final class CourierCompletionWriterPostgresCases {
         var baseline=unrelated(fixture);var jdbc=new JdbcTemplate(source);
         var writer=new JdbcCourierDeliveryCompletions(source,"TEST",()->true,Clock.systemUTC(),Duration.ofMinutes(5));
         var run=new Runner(issuer,writer,release,reference);var occurrences=new JdbcCompletedDeliveryOccurrences(source,"TEST",()->true);
+        var nativeCommands=new com.elogistic.backend.workflow.internal.CourierDeliveryCompletionCommands(writer,release);
+        System.out.println("POD_GENUINE_NATIVE_COMMAND_ADAPTER_WITH_ORIGINAL_ISSUER_AND_RELEASED_PROOF");
         var privateBase=java.nio.file.Files.createTempDirectory(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")),"expiry-bytes-");
         try(var inspection=inspectionInputs(privateBase)){
         assertTrue(retained(issuer,()->occurrences.read(0,50)).items().isEmpty());
@@ -128,13 +141,19 @@ final class CourierCompletionWriterPostgresCases {
             var binding=new StationParcelReads.Binding(label.parcelId(),label.shipmentId());
             var ref=new Reference(reference.assignmentId(),reference.assignmentVersion());
             assertEquals(1,run.run(binding,(pending,released)->pending.detail()).completionVersion());
+            var initialNative=nativeCall(issuer,a->nativeCommands.detail(a,ref,binding));
+            assertEquals(NativeDetail.from(run.run(binding,(pending,released)->pending.detail())),initialNative);
             var content=inspection.content();assertEquals(new Content("image/png",png.length,imageHash),content);UUID reserveKey=UUID.randomUUID();
             var abandoned=orphanRun.run(binding,(pending,released)->pending.reservePod(reserveKey,content,released));
             abandonedObjects.add(abandoned);store.put(abandoned.serverObjectId(),new java.io.ByteArrayInputStream(png));
             abandoned.receipt().requireBinding(Operation.RESERVE,reserveKey,abandoned.id(),binding.parcelId());
             var changed=new Content("image/png",33,"43".repeat(32));
             assertEquals(Code.IDEMPOTENCY_CONFLICT,assertThrows(Failure.class,()->run.run(binding,(p,r)->p.reservePod(reserveKey,changed,r))).code());
-            UUID replacementKey=UUID.randomUUID();var reserved=run.run(binding,(p,r)->p.reservePod(replacementKey,content,r));
+            UUID replacementKey=UUID.randomUUID();
+            var nativeReserved=nativeCall(issuer,a->nativeCommands.reserve(a,ref,binding,1,replacementKey,content));assertFalse(nativeReserved.receipt().replayed());
+            var reserved=run.run(binding,(p,r)->p.reservePod(replacementKey,content,r));
+            assertTrue(reserved.receipt().replayed());assertEquals(reserved.id(),nativeReserved.podId());assertEquals(reserved.expiresAt(),nativeReserved.expiresAt());assertEquals(reserved.receipt().operationId(),nativeReserved.receipt().operationId());
+            nativeReserved.receipt().requireBinding(Operation.RESERVE,replacementKey,reserved.id(),binding.parcelId());
             acceptedObjects.add(reserved);
             // Real AV mode must create the accepted file through the original upload permit, in the same store later checked by due retention.
             if(System.getProperty("test.pod.real-av-port","").isEmpty())store.put(reserved.serverObjectId(),new java.io.ByteArrayInputStream(png));
@@ -142,7 +161,7 @@ final class CourierCompletionWriterPostgresCases {
             var replay=run.run(binding,(p,r)->p.reservePod(reserveKey,content,r));
             assertTrue(replay.receipt().replayed());assertEquals(abandoned.receipt().operationId(),replay.receipt().operationId());assertEquals(abandoned.expiresAt(),replay.expiresAt());
             assertEquals(Code.PRECONDITION_STALE,assertThrows(Failure.class,()->run.run(binding,(p,r)->p.uploadPermit(abandoned.id(),r))).code());
-            var discovered=issuer.execute("assignment-courier",UUID.randomUUID(),c->writer.reservationBinding(ordersAccess(issuer,c),reference.assignmentId(),binding.parcelId(),reserved.id()));
+            var discovered=nativeCall(issuer,a->nativeCommands.reservationBinding(a,reference.assignmentId(),binding.parcelId(),reserved.id()));
             assertEquals(new ReservationBinding(ref,binding,reserved.id(),1),discovered);
             assertEquals(Code.STATE_CONFLICT,assertThrows(Failure.class,()->issuer.execute("assignment-courier",UUID.randomUUID(),c->{
                 writer.reservationBinding(ordersAccess(issuer,c),reference.assignmentId(),binding.parcelId(),reserved.id());
@@ -152,10 +171,13 @@ final class CourierCompletionWriterPostgresCases {
             assertThrows(IllegalStateException.class,()->run.run(binding,(p,r)->{p.reservePod(UUID.randomUUID(),content,r);throw new IllegalStateException("OWNED_AFTER_RESERVATION_ROLLBACK");}));
             assertEquals(reservations,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_pod_reservation",Long.class));
             var escaped=new AtomicReference<Pending>();run.run(binding,(p,r)->{escaped.set(p);return p.detail();});assertThrows(Failure.class,()->escaped.get().detail());
-            var permit=run.run(binding,(p,r)->p.uploadPermit(reserved.id(),r));
+            var permit=nativeCall(issuer,a->nativeCommands.uploadPermit(a,discovered,1));
             permit.requireCurrent();assertEquals(reserved.id(),permit.reservationId());assertEquals(reserved.serverObjectId(),permit.serverObjectId());
             var inspected=inspection.inspect().apply(permit);UUID acceptKey=UUID.randomUUID();
+            var nativeAccepted=nativeCall(issuer,a->nativeCommands.accept(a,discovered,1,acceptKey,permit,inspected));assertFalse(nativeAccepted.receipt().replayed());
             var accepted=run.run(binding,(p,r)->p.acceptCleanPod(acceptKey,permit,inspected,r));
+            assertTrue(accepted.replayed());assertEquals(accepted.operationId(),nativeAccepted.receipt().operationId());assertEquals(reserved.id(),nativeAccepted.podId());assertEquals(1,nativeAccepted.completionVersion());
+            assertEquals(TerminalDeliveryFacts.State.NONE,nativeCall(issuer,a->nativeCommands.detail(a,ref,binding)).state(),"Accepted photo alone is not Delivered");
             accepted.requireBinding(Operation.ACCEPT,acceptKey,reserved.id(),binding.parcelId());
             var acceptedReplay=run.run(binding,(p,r)->p.acceptCleanPod(acceptKey,permit,inspected,r));
             assertTrue(acceptedReplay.replayed());assertEquals(accepted.operationId(),acceptedReplay.operationId());assertEquals(accepted.recordedAt(),acceptedReplay.recordedAt());
@@ -165,7 +187,7 @@ final class CourierCompletionWriterPostgresCases {
             assertEquals(last,retained(issuer,()->occurrences.read(0,50)).items().size());assertEquals(TerminalDeliveryFacts.State.NONE,run.run(binding,(p,r)->p.detail()).state());
             Receipt completed;
             try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)){
-                java.util.concurrent.Callable<Receipt> action=()->run.run(binding,(p,r)->p.complete(completionKey,reserved.id(),true,r));
+                java.util.concurrent.Callable<Receipt> action=()->nativeCall(issuer,a->nativeCommands.complete(a,ref,binding,1,completionKey,reserved.id(),true)).receipt();
                 var first=pool.submit(action);var second=pool.submit(action);
                 var replies=List.of(first.get(30,java.util.concurrent.TimeUnit.SECONDS),second.get(30,java.util.concurrent.TimeUnit.SECONDS));
                 assertEquals(1,replies.stream().filter(Receipt::replayed).count());
@@ -175,7 +197,10 @@ final class CourierCompletionWriterPostgresCases {
             completed.requireBinding(Operation.COMPLETE,completionKey,reserved.id(),binding.parcelId());
             var completeReplay=run.run(binding,(p,r)->p.complete(completionKey,reserved.id(),true,r));
             assertTrue(completeReplay.replayed());assertEquals(completed.operationId(),completeReplay.operationId());assertEquals(completed.recordedAt(),completeReplay.recordedAt());
-            var detail=run.run(binding,(p,r)->p.detail());assertEquals(2,detail.completionVersion());assertEquals(TerminalDeliveryFacts.State.DELIVERED,detail.state());assertEquals(reserved.id(),detail.acceptedPodId());
+            var detail=run.run(binding,(p,r)->p.detail());
+            assertEquals(NativeDetail.from(detail),nativeCall(issuer,a->nativeCommands.detail(a,ref,binding)));
+            var nativeReplay=nativeCall(issuer,a->nativeCommands.complete(a,ref,binding,1,completionKey,reserved.id(),true));assertTrue(nativeReplay.receipt().replayed());assertEquals(completed.operationId(),nativeReplay.receipt().operationId());assertEquals(NativeDetail.from(detail),nativeReplay.detail());
+            assertEquals(2,detail.completionVersion());assertEquals(TerminalDeliveryFacts.State.DELIVERED,detail.state());assertEquals(reserved.id(),detail.acceptedPodId());
             long afterPosition=last;var page=retained(issuer,()->occurrences.forShipment(binding.shipmentId(),afterPosition,50));assertEquals(1,page.items().size());var event=page.items().getFirst();
             assertEquals(++last,event.position());assertEquals(binding,event.binding());assertEquals(ref,event.assignment());assertEquals(detail.deliveredAt(),event.occurredAt());
             assertEquals(event,retained(issuer,()->occurrences.find(event.id())).orElseThrow());
