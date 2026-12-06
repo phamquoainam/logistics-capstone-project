@@ -1,4 +1,6 @@
 import { parseEligibilityPage, parseEligibilityDetail } from './destination-delivery-eligibility';
+import { assignmentUuid, parseAssignmentPage, parseAssignmentLoad, parseAssignmentCandidates, parseAssignmentResult, validAssignmentCommand } from './delivery-assignments';
+import type { AssignmentCommand } from './delivery-assignments';
 import { parseTrip, parseLifecycleTripPage, parseTripEligible, parseTripDrivers, parseTripResult, parseLifecycleHandoverPage } from './linehaul-planning';
 import type { TripCommand, TripOperation, TripFilters } from './linehaul-planning';
 import { parseLifecycleHandoverWorkspace, parseHandoverResult, validHandoverCommand } from './linehaul-handover';
@@ -54,6 +56,27 @@ const station: StationOperationsClient = {
 };
 session.subscribe(() => { if (session.getSnapshot().status !== 'authenticated') sites.clear(); });
 export const operationsClient = {
+  listAssignmentSites: async () => (await siteDirectory()).filter(s => s.type === 'STATION' && s.capabilities.includes('LINEHAUL_RECEIVING')).map(s => ({ code: s.code })),
+  listDeliveryAssignments: (code: string, after?: string, limit = 25) => {
+    const site = sites.get(code); if (!site || after !== undefined && !assignmentUuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const query = new URLSearchParams({ limit: String(limit) }); if (after) query.set('after', after);
+    return session.deliveryAssignmentRequest(path(code, '/delivery-assignments?' + query), value => parseAssignmentPage(value, site, limit, after));
+  },
+  readDeliveryAssignment: (code: string, id: string) => {
+    const site = sites.get(code); if (!site || !assignmentUuid(id)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.deliveryAssignmentRequest(path(code, '/delivery-assignments/' + id), value => parseAssignmentLoad(value, site, id));
+  },
+  deliveryAssignmentCandidates: (code: string, after?: string, limit = 25) => {
+    if (!sites.has(code) || after !== undefined && !assignmentUuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const query = new URLSearchParams({ limit: String(limit) }); if (after) query.set('after', after);
+    return session.deliveryAssignmentRequest(path(code, '/delivery-assignment-candidates?' + query), value => parseAssignmentCandidates(value, limit, after));
+  },
+  writeDeliveryAssignment: (code: string, command: AssignmentCommand, key: string) => {
+    const site = sites.get(code); if (!site || !assignmentUuid(key) || !validAssignmentCommand(command)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const suffix = command.operation === 'CREATE' ? '/delivery-assignments' : '/delivery-assignments/' + command.assignmentId + (command.operation === 'REASSIGN' ? '/reassign' : '/revoke');
+    const body = command.operation === 'CREATE' ? { courierId: command.courierId, items: command.items.map(item => ({ ...item.binding, custodyVersion: item.custodyVersion })) } : command.operation === 'REASSIGN' ? { courierId: command.courierId } : {};
+    return session.deliveryAssignmentRequest(path(code, suffix), value => parseAssignmentResult(value, site, key, command), 'POST', body, key, command.operation === 'CREATE' ? undefined : command.expectedVersion);
+  },
   listEligibilitySites: async () => (await siteDirectory()).filter(s => s.capabilities.includes('LINEHAUL_RECEIVING')).map(s => ({ code: s.code })),
   listEligibility: (code: string, parcel?: string, after?: string, limit = 25) => {
     const site = sites.get(code);

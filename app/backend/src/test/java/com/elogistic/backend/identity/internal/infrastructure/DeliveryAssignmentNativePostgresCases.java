@@ -94,22 +94,21 @@ final class DeliveryAssignmentNativePostgresCases {
             var otherLogin=courierSessions.loginIdentity(new IdentitySessionCommands.Login(otherName,password,UUID.randomUUID()))){
             var issuer=StationSortingCommandPostgresCases.admission(source,login.access());
             var first=admission(source,firstLogin.access());var second=admission(source,otherLogin.access());
-            var escapedCandidates=new java.util.concurrent.atomic.AtomicReference<DeliveryAssignments.CandidatesView>();
-            var candidates=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->assignments.candidates(ops(issuer,c),site,null,1,v->{
-                escapedCandidates.set(v);
-                assertEquals(DeliveryAssignments.Code.AUTHORITY_REQUIRED,assertThrows(DeliveryAssignments.Failure.class,()->v.requireCurrent(new Object())).code());
-                return v.page();
-            }));
+            var candidateReader=new JdbcDeliveryAssignmentCandidates(source,"TEST",()->true);
+            var escapedOps=new java.util.concurrent.atomic.AtomicReference<DeliveryAssignments.OpsAccess>();
+            var candidates=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->{
+                var access=ops(issuer,c);escapedOps.set(access);return candidateReader.list(access,site,null,1);
+            });
             assertEquals(1,candidates.items().size());assertNotNull(candidates.nextAfter());
-            assertEquals(DeliveryAssignments.Code.AUTHORITY_REQUIRED,assertThrows(DeliveryAssignments.Failure.class,()->escapedCandidates.get().page()).code());
-            var remainder=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->assignments.candidates(ops(issuer,c),site,candidates.nextAfter(),1,DeliveryAssignments.CandidatesView::page));
+            assertThrows(RuntimeException.class,()->escapedOps.get().requireCurrent(new Object()));
+            var remainder=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->candidateReader.list(ops(issuer,c),site,candidates.nextAfter(),1));
             assertEquals(1,remainder.items().size());assertNull(remainder.nextAfter());
-            assertEquals(Set.of(driver,other),Set.of(candidates.items().getFirst().id(),remainder.items().getFirst().id()));
+            assertEquals(Set.of(driver,other),Set.of(candidates.items().getFirst().accountId(),remainder.items().getFirst().accountId()));
             assertFalse(candidates.items().getFirst().displayName().isBlank());
             assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.queryForObject(
                 "SELECT dispatch.delivery_assignment_candidates(?,?,?,'TEST',?,NULL,1)::text",String.class,staff,UUID.randomUUID(),login.access().authVersion(),site));
             assertEquals(DeliveryAssignments.Code.AUTHORITY_REQUIRED,assertThrows(DeliveryAssignments.Failure.class,
-                ()->issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->assignments.candidates(ops(issuer,c),UUID.randomUUID(),null,25,DeliveryAssignments.CandidatesView::page))).code());
+                ()->issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->candidateReader.list(ops(issuer,c),UUID.randomUUID(),null,25))).code());
             var items=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->physical.list(ops(issuer,c),site,null,null,50,v->v.page().items().stream()
                 .map(i->new DeliveryAssignments.Item(new StationParcelReads.Binding(i.parcelId(),i.shipmentId()),i.custodyVersion())).toList()));
             assertEquals(2,items.size());UUID key=UUID.randomUUID();var create=new DeliveryAssignments.Create(driver,items);
@@ -191,12 +190,12 @@ final class DeliveryAssignmentNativePostgresCases {
                 var plan=scope.workforce().prepareScope(c,UUID.randomUUID(),new WorkforceCommands.ScopeMutation(other,1,"REVOKE_SITE",null,grant,null,null,null,"Owned candidate filtering verification"));
                 return scope.assignments().revoke(StationSortingCommandPostgresCases.grantAccess(c,plan),1);
             });
-            var remaining=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->assignments.candidates(ops(issuer,c),site,null,1,DeliveryAssignments.CandidatesView::page));
-            assertEquals(List.of(driver),remaining.items().stream().map(DeliveryAssignments.Candidate::id).toList());assertNull(remaining.nextAfter());
+            var remaining=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->candidateReader.list(ops(issuer,c),site,null,1));
+            assertEquals(List.of(driver),remaining.items().stream().map(DeliveryAssignmentCandidates.Candidate::accountId).toList());assertNull(remaining.nextAfter());
             var ends=java.time.Instant.now().plusSeconds(8);
             LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),other,site,"DELIVERY_ASSIGNMENT_READ",ends,scope.administration(),scope.workforce(),scope.assignments());
             var expired=assertThrows(DeliveryAssignments.Failure.class,()->issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->{
-                var page=assignments.candidates(ops(issuer,c),site,null,50,DeliveryAssignments.CandidatesView::page);
+                var page=candidateReader.list(ops(issuer,c),site,null,50);
                 assertEquals(2,page.items().size());
                 org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization(){
                     @Override public int getOrder(){return Integer.MIN_VALUE;}
@@ -208,7 +207,7 @@ final class DeliveryAssignmentNativePostgresCases {
                         }
                     }
                 });return page;
-            }));assertEquals(DeliveryAssignments.Code.PRECONDITION_STALE,expired.code());
+            }));assertEquals(DeliveryAssignments.Code.AUTHORITY_REQUIRED,expired.code());
         }
         assertEquals(before,custody(fixture));
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM orders.terminal_delivery_revision WHERE observation<>'NONE'",Integer.class));
