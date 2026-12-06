@@ -48,7 +48,7 @@ class IdentityGrantApplicationTests {
         // through frozen V68 and the approved V69 Orders source supplement.
         var schema = org.flywaydb.core.Flyway.configure()
             .configuration(db.flyway("latest", SCOPE).getConfiguration()).group(true).load();
-        assertEquals(68,schema.migrate().migrationsExecuted);
+        assertEquals(69,schema.migrate().migrationsExecuted);
         account(A, "ACTIVE", List.of(ADMIN)); account(B, "ACTIVE", List.of(ADMIN)); account(T, "ACTIVE", List.of(GX));
         session(S, A); session(AS, B); session(TS, T);
         execute("INSERT INTO identity.refresh_token(id,session_id,token_hash,issued_at,expires_at) VALUES ('" + id(20) + "','" + TS + "',decode(repeat('01',32),'hex'),TIMESTAMPTZ '2026-10-21 00:00:00Z',TIMESTAMPTZ '2026-10-21 08:00:00Z')");
@@ -109,6 +109,21 @@ class IdentityGrantApplicationTests {
             DeliveryRestrictionSourcePostgresProbe.verify(context.getBean(javax.sql.DataSource.class),context.getBean(com.elogistic.backend.orders.api.DeliveryRestrictionReads.class),List.of(UUID.fromString(fresh),UUID.fromString(business)),UUID.fromString(historical),context.getEnvironment());
             DeliveryRestrictionSourcePostgresProbe.verifyAvailability(context.getBean(javax.sql.DataSource.class),context.getBean(com.elogistic.backend.orders.api.DeliveryRestrictionReads.class),context.getEnvironment());
         }
+    }
+    @Test void deliveryAssignmentsUseGenuineNativeFreshDestinationAndPreserveCustody() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES).genuineDeliveryAssignmentFromFreshCleanReceiving();
+    }
+    @Test void stationDeliveryReleaseUsesNativeTwoPartyExactSetAndPreservesReceipts() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES).genuineStationReleaseFromFreshCleanReceiving();
+    }
+    @Test void stationDeliveryReleaseWorkflowRetainsOriginalNativeResourceAndExpectedNewCustody() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES).genuineStationReleaseWorkflowFromFreshCleanReceiving();
+    }
+    @Test void stationDeliveryReleaseWorkflowSupportsFreshBusinessWithoutChangingCommercialFacts() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES).genuineBusinessStationReleaseWorkflowFromFreshCleanReceiving();
+    }
+    @Test void deliveryAssignmentV72UpgradePreservesExistingAclAndChecksums() throws Exception {
+        DeliveryAssignmentSchemaPostgresCases.upgrade(POSTGRES);
     }
     @Test void currentDeliveryReadSourceV71UpgradePreservesExistingAclAndChecksums() throws Exception {
         CurrentDeliverySourcePostgresCases.upgrade(POSTGRES);
@@ -180,6 +195,10 @@ class IdentityGrantApplicationTests {
     @Test void workforceSiteGrantRevokeAndNativeReadAreAtomic()throws Exception{new WorkforceSiteScopePostgresCases(POSTGRES).grantRevokeAndNativeReadAreAtomic();}
     @Test void workforceGenuineBrowserLifecycle()throws Exception{new WorkforceAdministrationPostgresCases(POSTGRES).genuineBrowserLifecycle();}
     @Test void workforceV52UpgradePreservesCourierEvidenceAndNarrowAcl()throws Exception{new WorkforceSiteScopePostgresCases(POSTGRES).v52UpgradePreservesCourierEvidenceAndNarrowAcl();}
+    @Test void workforceDeliveryAssignmentCandidatesAreScopedAndCommitBound()throws Exception{new DeliveryAssignmentCandidatesPostgresCases(POSTGRES).nativeScopedReadAndExpiryAreCommitBound();}
+    @Test void stationReleasePrivateEvidenceFragmentPreservesExistingAuthorityAndHistory()throws Exception{StationReleaseStoragePostgresCases.verify(POSTGRES);}
+    @Test void workforceStationReleasePermissionsRemainNativeScopedAndPreserveAcl()throws Exception{StationReleasePermissionPostgresCases.verify(POSTGRES);}
+    @Test void workforceAssignmentCatalogPurposeAndExistingIdentityTruth()throws Exception{new AssignmentPermissionCompatibilityPostgresCases(POSTGRES).forwardCatalogPurposeAndExistingIdentityTruth();}
     @Test void networkExplicitCurrentAuthorityIsPhysicalAndCommitBound()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).explicitCurrentNetworkAuthorityIsPhysicalAndCommitBound();}
     @Test void networkRegistryMutationsAreVersionedAtomicAndReplaySafe()throws Exception{var cases=new NetworkRegistryPostgresCases(POSTGRES);cases.mutationsAreVersionedAtomicAndReplaySafe();cases.genuineOpenBookingAndCustodyRejectNetworkChanges();}
     @Test void networkGenuineHttpsRegistryLifecycle()throws Exception{new NetworkAdministrationPostgresCases(POSTGRES).genuineHttpsRegistryLifecycle();}

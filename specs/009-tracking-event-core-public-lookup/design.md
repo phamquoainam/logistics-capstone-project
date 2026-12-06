@@ -550,6 +550,48 @@ retry/privacy states and responsive layout. Browser/source fixtures are scoped
 component evidence; genuine same-target public progression and complete M3/M4
 acceptance remain mandatory.
 
+## Delivery Assignment immutable labels — 06/12/2026
+
+Owning response to [Triet's exact request](https://github.com/phamquoainam/logistics-capstone-project/pull/124#issuecomment-7452445139)
+supports the separately accepted native Assignment READ scope in
+[Spec014](../014-delivery-dispatch-and-route/design.md#owner-approved-localtest-assignment-increment-2026-12-06).
+This is source preparation, not a new caller activation or extension of the
+four-table source amendment into Assignment/Release/Delivery writes.
+
+`StationParcelReads.deliveryAssignmentLabels(DeliveryAssignmentAccess, List<Binding>)`
+uses a distinct current-assignment proof and the existing immutable three-field
+`Label` DTO: parcel ID, Shipment ID and canonical barcode. Reuse the owning
+confirmed-Booking identity query and existing SELECT authority. No new schema,
+ACL, permission, endpoint, principal, PDF/PII/POD or custody/financial change.
+Existing held/receipt/origin/expected-Trip APIs retain their own proof families.
+Legacy providers default to unavailable; never fall back to another proof.
+
+The native issuer must enforce Ops exact-Site Assignment READ, or current assigned
+Courier READ plus SITE_READ, current environment/session/security version and
+finite grants. It issues exact assignment identity/version/Site/Courier/full-load
+membership on the original resource/thread/transaction; client IDs or a role label
+cannot issue that proof. The Orders adapter checks a synchronized actual
+READ_COMMITTED connection, exact resource/connection/thread, current proof and
+every assigned binding before and after its immutable query. Reads may join the
+existing writable workflow or its admitted read transaction; they perform no DML.
+The issuer retains private currentness checks through commit without calling an
+expired public callback. Reassign/revoke must invalidate old native proof.
+
+Batches contain 0..100 distinct exact Parcel/Shipment pairs, preserve input order
+and reject malformed, duplicate, foreign, missing or unconfirmed records as a
+whole. Empty input still needs current native admission. A returned batch is NOT
+the complete assignment attestation: the owning consumer must obtain the entire
+canonical load first and batch without truncation. No S1/current-custody state is
+inferred from immutable labels. This adapter does not create an Assignment View,
+register a native caller or bypass the producer's remaining acceptance.
+
+Six component cases cover privacy/order/purity, whole-batch denials, exact100 and
+invalid bounds, physical transaction/thread/isolation, reassignment/revocation
+and private issuer commit responsibility, plus legacy fallback denial. Native
+Assignment source/caller, scoped PG consumer integration, required CI, legal merge
+and applicable postmerge verification remain necessary; these fixtures never
+establish genuine Assignment or Delivery/POD/M4 acceptance.
+
 
 ## Retained Delivery composition — 06/12/2026
 

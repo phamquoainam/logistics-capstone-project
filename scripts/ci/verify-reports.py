@@ -877,7 +877,7 @@ COURIER_NATIVE_PG_REQUIRED = ['courierNativeFreshUpgradeAndPurposeAcl', 'courier
 REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED)] = COURIER_NATIVE_PG_REQUIRED
 
 REQUIRED[BASE + 'identity.internal.ProductionWorkforceConfigurationTests'] = ['workforceIsDefaultOffAndRequiresEveryExistingPurposeInSameLocalTestBinding']
-WORKFORCE_PG_REQUIRED = ['workforceSystemIamContextIsCurrentAndCommitBound', 'workforceRuntimeInvitationAtomicReplayAndDelivery', 'workforceGenuineHttpsInvitationAndNativeConsumer', 'workforceSiteGrantRevokeAndNativeReadAreAtomic', 'workforceGenuineBrowserLifecycle', 'workforceV52UpgradePreservesCourierEvidenceAndNarrowAcl']
+WORKFORCE_PG_REQUIRED = ['workforceSystemIamContextIsCurrentAndCommitBound', 'workforceRuntimeInvitationAtomicReplayAndDelivery', 'workforceGenuineHttpsInvitationAndNativeConsumer', 'workforceSiteGrantRevokeAndNativeReadAreAtomic', 'workforceGenuineBrowserLifecycle', 'workforceV52UpgradePreservesCourierEvidenceAndNarrowAcl', 'workforceDeliveryAssignmentCandidatesAreScopedAndCommitBound', 'stationReleasePrivateEvidenceFragmentPreservesExistingAuthorityAndHistory', 'workforceStationReleasePermissionsRemainNativeScopedAndPreserveAcl', 'workforceAssignmentCatalogPurposeAndExistingIdentityTruth']
 REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED)] = WORKFORCE_PG_REQUIRED
 REQUIRED[BASE + 'identity.internal.ProductionNetworkRequirementsTests'] = ['networkWritesAreDefaultOffAndRequireTheAcceptedLocalTestBindings']
 NETWORK_PG_REQUIRED = ['networkExplicitCurrentAuthorityIsPhysicalAndCommitBound', 'networkRegistryMutationsAreVersionedAtomicAndReplaySafe', 'networkGenuineHttpsRegistryLifecycle']
@@ -1610,6 +1610,110 @@ LINEHAUL_RECEIVING_UNIT_REQUIRED = {
     ],
 }
 REQUIRED.update(LINEHAUL_RECEIVING_UNIT_REQUIRED)
+
+REQUIRED[BASE + 'orders.internal.infrastructure.DeliveryAssignmentLabelReadsTests'] = [
+    'immutablePersonalBusinessLabelsPreserveOrderPrivacyAndRecords',
+    'foreignMissingUnconfirmedAndDuplicateBindingsDenyWholeBatch',
+    'exactHundredIsNotTruncatedAndMalformedOrOversizedBatchesAreRejected',
+    'unjoinedWrongIsolationDisabledAndForeignThreadCannotRead',
+    'reassignedOrRevokedProofFailsBeforeReturnAndPrivateIssuerChecksCommit',
+    'legacyProviderFailsClosedInsteadOfReusingOtherProofFamilies',
+]
+
+
+DELIVERY_ASSIGNMENT_PG_REQUIRED = ['deliveryAssignmentsUseGenuineNativeFreshDestinationAndPreserveCustody', 'deliveryAssignmentV72UpgradePreservesExistingAclAndChecksums']
+# Keep the frozen Java source order, including every inherited case.
+position = REQUIRED[IDENTITY_GRANTS].index('currentDeliveryReadSourceV71UpgradePreservesExistingAclAndChecksums')
+REQUIRED[IDENTITY_GRANTS][position:position] = DELIVERY_ASSIGNMENT_PG_REQUIRED
+position = REQUIRED[IDENTITY_GRANTS].index('deliveryAssignmentV72UpgradePreservesExistingAclAndChecksums')
+REQUIRED[IDENTITY_GRANTS].insert(position, 'stationDeliveryReleaseUsesNativeTwoPartyExactSetAndPreservesReceipts')
+position = REQUIRED[IDENTITY_GRANTS].index('deliveryAssignmentV72UpgradePreservesExistingAclAndChecksums')
+REQUIRED[IDENTITY_GRANTS].insert(position, 'stationDeliveryReleaseWorkflowRetainsOriginalNativeResourceAndExpectedNewCustody')
+position = REQUIRED[IDENTITY_GRANTS].index('deliveryAssignmentV72UpgradePreservesExistingAclAndChecksums')
+REQUIRED[IDENTITY_GRANTS].insert(position, 'stationDeliveryReleaseWorkflowSupportsFreshBusinessWithoutChangingCommercialFacts')
+DELIVERY_ASSIGNMENT_UNIT_REQUIRED = {
+    BASE + 'dispatch.internal.infrastructure.CurrentAssignmentSourceReadsTests': [
+        'baselineIsAuthoritativeOnlyWithExplicitExactInitialRow',
+        'activeAndReassignedFactsComeFromLatestOwningAssignment',
+        'staleForeignMissingMembershipAndNullOwnerNeverBecomeNone',
+        'revokedNoneRequiresCurrentGenuineRevocationVersion',
+        'emptyReadAttestsActualCatalogAndCannotInitialize',
+        'escapedViewAndChangedSourceOrConnectionFailThroughCommit',
+    ],
+    BASE + 'dispatch.internal.DeliveryAssignmentConfigurationTests': [
+        'defaultOffCannotAcquireAConnectionOrAuthorizeARead',
+        'requestedOnInvalidPolicyOrProductionProfileFailsAtRegistration',
+        'livePolicyAndEnvironmentLossFailBeforeDatabaseAccess',
+    ],
+    BASE + 'workflow.internal.DeliveryAssignmentLoadReadsTests': [
+        'wholeCanonicalLoadIsRenderedAcrossEveryHundredItemBatch',
+        'courierUsesItsOwnIssuedProofAndDoesNotFallBackToOpsOrHeldReads',
+        'missingForeignReorderedOrMalformedLabelsDenyTheWholeLoad',
+        'staleAssignmentOrRevokedCurrentnessCannotReturnPartialLabels',
+    ],
+}
+DELIVERY_ASSIGNMENT_UNIT_REQUIRED[BASE + 'workflow.internal.web.DeliveryAssignmentWritesHttpTests'] = [
+    'createDelegatesOnlyExactInputInsideTheOriginalNativeContext',
+    'forgedUnknownDuplicateTrailingAndOversizedBodiesCannotReachTheWriter',
+    'missingKeysAndStaleVersionLocatorsUseClosedHttpPreconditions',
+    'versionedReassignmentAndRevocationNeverAcceptActorOrParcelReplacement',
+    'admissionAndFiniteErrorsStayDistinctFromUnavailableSources',
+]
+DELIVERY_ASSIGNMENT_UNIT_REQUIRED[BASE + 'workflow.internal.web.DeliveryAssignmentCandidatesHttpTests'] = [
+    'candidateReadUsesOnlyOriginalOpsIdentityAndExactSitePaging',
+    'closedCandidateRequestsAndUnavailableNeverBecomeAnEmptyDirectory',
+]
+DELIVERY_ASSIGNMENT_UNIT_REQUIRED[BASE + 'dispatch.internal.infrastructure.DeliveryAssignmentCandidateProjectionTests'] = [
+    'closedMinimalAndEmptyCandidatePagesRemainAvailable',
+    'extraFieldsAtEitherLevelAndTrailingDocumentsAreUnavailable',
+    'missingRequiredFieldsAndInvalidCandidateIdentityAreUnavailable',
+    'duplicateUnorderedAndOversizedPagesAreUnavailable',
+    'cursorMustNameLastItemOfCompleteBoundedPage',
+]
+REQUIRED.update(DELIVERY_ASSIGNMENT_UNIT_REQUIRED)
+
+
+DELIVERY_ASSIGNMENT_CANDIDATE_UNIT_REQUIRED = {BASE + 'dispatch.internal.infrastructure.DeliveryAssignmentCandidatesTests': ['disabledAndUnsupportedEnvironmentNeverAcquireConnection', 'originalPhysicalConnectionAndResourceRemainMandatoryThroughCommit', 'privateCommitDoesNotCallExpiredPublicNativeContextAndPolicyLossDenies', 'changedPagePrivacyFieldsAndInvalidCursorCannotBecomeAcceptedProjection', 'privateCommitCannotMoveToAnotherThread']}
+REQUIRED.update(DELIVERY_ASSIGNMENT_CANDIDATE_UNIT_REQUIRED)
+
+
+STATION_RELEASE_CONTRACT_REQUIRED = { BASE + 'dispatch.api.StationDeliveryReleaseContractTests': [
+    'completeIssuedLoadKeepsTwoHundredAndOneBindingsWithoutTruncation',
+    'scanAndManualConfirmationAreSeparateClosedCommands',
+    'onePartyConfirmationNeverRepresentsCompletedCustody',
+    'exactScannedSetAndCourierConfirmationGateFinalOpsAction',
+    'receiptMustKeepExactAssignmentVersionAndCannotAuthorizeLaterWork',
+    'invalidOrOverflowingReferenceAndForeignLocatorsAreRejected',
+] }
+STATION_RELEASE_WORKFLOW_REQUIRED = { BASE + 'workflow.internal.StationDeliveryReleaseCommandsTests': [
+    'fullTwoHundredAndOneLoadUsesOriginalPortsAndClosesHeldViewsBeforeMutation',
+    'nativeCourierUsesOwnAssignmentReaderWithoutImpersonatingOps',
+    'originalInputRecoveryReturnsReceiptWithoutRepeatingSourceWork',
+    'unavailableTerminalCannotBecomeNoneOrEligible',
+    'deliveredTerminalAndBlockingRestrictionPreventAnyWrite',
+    'wrongDestinationCannotReachAssignmentOrCustody',
+    'staleVersionOrWrongSiteAreRejectedBeforePhysicalLookup',
+    'incompleteOrChangedAssignmentAndLabelsCannotAuthorizeRelease',
+    'canonicalLabelMustMatchTheActualScanBeforeWrite',
+    'changedPhysicalCustodyVersionCannotReuseAssignmentTimeObservation',
+    'physicalPageFromAnotherSiteCannotAuthorizeTheRelease',
+    'authorityLossAndResourceSubstitutionDenyTheWholeCommand',
+] }
+REQUIRED.update(STATION_RELEASE_WORKFLOW_REQUIRED)
+STATION_RELEASE_CONTRACT_REQUIRED[BASE + 'dispatch.api.ReleasedDeliveryAssignmentsContractTests'] = [
+    'completeCurrentVersionsAreImmutableAndCannotBeAnAssignmentTimeObservation',
+    'defaultOffProofCannotOpenConnectionOrNativeDisclosure',
+    'immutableSnapshotNeverContainsTerminalOrPodWriteAuthority',
+    'issuedProofRejectsAnotherThreadAndEscapedCallbackBeforeAnyNewQuery',
+]
+REQUIRED.update(STATION_RELEASE_CONTRACT_REQUIRED)
+STATION_RELEASE_ADAPTER_REQUIRED = {
+    'com.elogistic.backend.dispatch.internal.StationDeliveryReleaseConfigurationTests': ['defaultOffDeniesReadWriteAndRecoveryBeforeAnyConnectionOrNativeAccess', 'requestedOnRequiresEveryAcceptedPolicyAndNeverProduction', 'livePolicyOrEnvironmentLossCannotReachTheDatabase'],
+    'com.elogistic.backend.workflow.internal.web.StationDeliveryReleaseHttpTests': ['opsScanDelegatesExactBindingWithinOriginalNativeContextAndExpiresAccess', 'courierConfirmationUsesOwnAudienceAndCannotRepresentCompletedCustody', 'malformedForgedDuplicateTrailingAndOversizedBodiesNeverReachCommands', 'originalKeyAndStrongNumericIfMatchAreRequiredAndUnambiguous', 'readPathsUseSeparateOriginalAudiencesAndRejectBodiesOrQueryAuthority', 'deniedAdmissionPrecedesParsingAndUnavailableNeverBecomesSuccessfulEmpty']
+}
+REQUIRED.update(STATION_RELEASE_ADAPTER_REQUIRED)
+
+
 
 
 # Bounded Delivery/POD source/test read projection; fixtures are not genuine completion acceptance.
