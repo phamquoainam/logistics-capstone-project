@@ -629,3 +629,25 @@ integration targets remain CLOSED; no grant/schema/flag/window activation occurr
 records both original failures and subsequent scoped results. CUS-05.e/f and the
 parent remain IN_PROGRESS; required Native/shared integration, exact-head CI,
 legal merge and integrated post-merge verification still apply.
+
+<a id="delivery-customer-foreign-owner-20261207"></a>
+#### Authenticated foreign-owner qualification — 07/12/2026
+
+The next actual paired batch uses base `b8c8fa47` plus the qualified test-only
+`S003CustomerBrowserRuntime` blob `56824cb4e3b0a1805d9b7786bd352b1657784ac9`. Execution
+`6533ce7e-e019-4917-83f4-ba9ab91d8627`: Personal308.959s and Business370.914s,
+2PG PASS/0skip, Maven693.055s/exit0; each actual Customer browser1PASS.
+All2192 source/build inputs were frozen with zero changes; selected owner five
+lifecycle stages, credential diagnostics and exact PG/Ryuk/volume absence PASS.
+A second verified Customer is created through genuine enrollment/SMTP/verification
+before the read host starts, then logs in through actual HTTPS. Wrong-owner
+Tracking/reference and Notice mark-read return404 without Shipment/Parcel/notice
+IDs. Personal foreign inbox is empty/unread0; foreign Business scope returns404.
+PG confirms the denied request leaves the owner's notice unread. Genuine logout
+invalidates that foreign session (me401); the original owner's browser, replay,
+source-off/restore, exact-Parcel, custody and UNPAID assertions remain intact.
+No production API, grant, migration, permission, recipient or fixture deadline
+changed. Original photo/inspection/attestation/Business-provisioning boundaries,
+NativeHTTPS/camera/realAV same-case, shared UAT, exact-head CI, merge and postmerge
+remain separate requirements. Both named integration windows remain CLOSED.
+[Current scoped evidence/handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/136#issuecomment-7464469800).
