@@ -343,3 +343,43 @@ Actual Nam cc13 bounded source review and Triet local b44e composition ACK recei
 no genuine shared-target ACK_INTEGRATED inferred. Canonical forward migration,
 final exact-head required CI, genuine same-target Web/Mobile acceptance, legal
 merge and postmerge remain. Source/test only; named targets remain untouched.
+
+## CUR03 consumer composition ? 2026-12-06
+
+Triet PR135 normally consumes owning PR134/014907fb (cc13 JDBC/native HTTP,
+b3c9 Business and Ops panel); functional source60d94ca1 contains9b89f9db's
+three default-OFF Release env/property/Compose mappings and four exact V72
+migration inventory assertion corrections. Six native endpoints/four owning SQL
+functions/one writer are retained. Native still uses the three agreed Courier
+paths and original POST recovery; Ops panel uses the existing assignment route.
+Neither copied immutable assignment custodyVersion nor Courier confirmation is
+new possession or Delivered authority. Owning private commit guards retain the
+expected NEW holder/movement on the original resource/connection/thread.
+
+Integrated56Java/PG PASS/0failure/0error/0skip =51Java/architecture +5actual PG
+cases906.4s: two preserved V72 upgrade cases and genuine Personal/Business
+Booking/twolegs/native assignment/two-sided release, including replay, unknown
+source, auditfailure/rollback/race and actual holder5->6/one movement. Local
+2upgradeRED (19vs20,23vs24) is retained before correction; the separate old db161
+CI135 artifact remains1899PASS/3ASSERTION_FAIL/5allowed. Foundation's exact V72
+list is statically verified against all69 canonical files; its environment-bound
+runtime still requires final CI. No ACL/checksum assertion was removed and
+V71/V72 bytes are unchanged. Seven exact current XML files, five lifecycle stages,
+successful daemon plus three owned resources ABSENT and BOM-aware registered/
+URI credential audit PASS are private under cur03-release-final-green-c2483dda.
+All1049 captured backend/config inputs remain byte-identical through completion.
+
+Web14units/10browserfixtures/lint/typecheck/customerbuild PASS; visual1280/390,
+full201 and owned-nonce server cleanup verified. Mobile remains byte-identical
+to db161; its56Jest/lint/typecheck/Hermes618 evidence is reused. These are scoped
+source/component results with explicit token/scan and intercepted UI fixtures,
+not a stitched genuine shared-target E2E. Twelve union guards PASS; expected
+catalog1258+17H2/1934+5PG/IG559 is an inventory, not a fullCI result.
+
+Readiness is SOURCE_READY / ACK_INTEGRATED_SCOPED_SOURCE. CanonicalV73,
+exact-head sixCI, target authority/readiness, genuine Web+Mobile/camera/API/PG,
+legal merge/postmerge remain pending. Both named windows stay closed; no target
+schema/grant/flag/window, terminal/POD or invented custody was produced. CUR04's
+newly approved three-Orders-table/terminal/oneCourier-permission SOURCE/TEST
+delta is coordinated separately in PR132 comment7456650645; its actual writer/
+event source remains next. No parent/milestone DONE is claimed.
