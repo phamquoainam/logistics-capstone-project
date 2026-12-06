@@ -39,6 +39,20 @@ final class DeliveryAssignmentNativePostgresCases {
             public void requireCurrent(Object actual){issuer.requireCurrent(c,actual);}
         };
     }
+    private static StationDeliveryRelease.OpsAccess releaseOps(JdbcOperationalStaffAdmission issuer,OperationalStaffAdmission.Context c){return new StationDeliveryRelease.OpsAccess(){
+        public UUID accountId(){issuer.requireCurrent(c);return c.actor().accountId();}
+        public UUID sessionId(){issuer.requireCurrent(c);return c.sessionId();}
+        public long securityVersion(){issuer.requireCurrent(c);return c.actor().securityVersion();}
+        public UUID requestId(){issuer.requireCurrent(c);return c.requestId();}
+        public void requireCurrent(Object resource){issuer.requireCurrent(c,resource);}
+    };}
+    private static StationDeliveryRelease.CourierAccess releaseCourier(JdbcCourierAdmission issuer,CourierAdmission.Context c){return new StationDeliveryRelease.CourierAccess(){
+        public UUID accountId(){issuer.requireCurrent(c);return c.actor().accountId();}
+        public UUID sessionId(){issuer.requireCurrent(c);return c.sessionId();}
+        public long securityVersion(){issuer.requireCurrent(c);return c.actor().securityVersion();}
+        public UUID requestId(){issuer.requireCurrent(c);return c.requestId();}
+        public void requireCurrent(Object resource){issuer.requireCurrent(c,resource);}
+    };}
     private static JdbcCourierAdmission admission(DataSource source,IdentitySessionCommands.AccessGrant grant){
         return new JdbcCourierAdmission(source,token->{
             assertEquals("assignment-courier",token);
@@ -55,6 +69,15 @@ final class DeliveryAssignmentNativePostgresCases {
     }
     static void verify(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
             UUID driver,String driverName,UUID site,CurrentLegCommandPostgresCases.Scope scope,List<StationParcelReads.Label> labels)throws Exception{
+        verify(fixture,source,password,staff,staffName,driver,driverName,site,scope,labels,false);
+    }
+    static void verify(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
+            UUID driver,String driverName,UUID site,CurrentLegCommandPostgresCases.Scope scope,List<StationParcelReads.Label> labels,boolean release)throws Exception{
+        verify(fixture,source,password,staff,staffName,driver,driverName,site,scope,labels,release?1:0);
+    }
+    static void verify(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
+            UUID driver,String driverName,UUID site,CurrentLegCommandPostgresCases.Scope scope,List<StationParcelReads.Label> labels,int releaseVariant)throws Exception{
+        boolean release=releaseVariant!=0;
         UUID other;String otherName;
         try(var c=fixture.database().migrationConnection();var s=c.createStatement()){
             s.execute("SET ROLE "+fixture.database().owner());
@@ -67,6 +90,8 @@ final class DeliveryAssignmentNativePostgresCases {
         try(var connection=fixture.database().migrationConnection();var statement=connection.createStatement()) {
             connection.setAutoCommit(false);statement.execute("SET LOCAL ROLE "+fixture.database().owner());
             for(String path:List.of("../../contracts/identity-access/station-release-native-permissions.sql","../../contracts/station-delivery-release/native-read.sql"))
+                statement.execute(java.nio.file.Files.readString(java.nio.file.Path.of(path)).replace("${runtimeRole}",fixture.database().runtime()));
+            for(String path:List.of("../../contracts/station-delivery-release/private-storage.sql","../../contracts/station-delivery-release/custody-extension.sql","../../contracts/station-delivery-release/native-command.sql","../../contracts/station-delivery-release/native-detail.sql"))
                 statement.execute(java.nio.file.Files.readString(java.nio.file.Path.of(path)).replace("${runtimeRole}",fixture.database().runtime()));
             connection.commit();
         }
@@ -130,7 +155,26 @@ final class DeliveryAssignmentNativePostgresCases {
             assertEquals(1,snapshot.get("load").get("reference").get("assignmentVersion").asInt());
             assertEquals(driver.toString(),snapshot.get("load").get("courierId").asString());
             assertEquals(2,snapshot.get("load").get("items").size());assertEquals(2,snapshot.get("physical").size());
+            assertNull(snapshot.get("authority"));
+            assertTrue(snapshot.get("authorityFingerprint").asString().matches("[0-9a-f]{64}"));
+            String courierPage=first.execute("assignment-courier",UUID.randomUUID(),c->{
+                first.requireCurrent(c);
+                return jdbc.queryForObject("SELECT dispatch.delivery_release_courier_read(?,?,?,'TEST','DETAIL',?::jsonb)::text",String.class,
+                    c.actor().accountId(),c.sessionId(),c.actor().securityVersion(),"{\"assignmentId\":\""+id+"\"}");
+            });
+            assertEquals(snapshot.get("load"),kernel.readTree(courierPage).get("load"));
+            assertNull(kernel.readTree(courierPage).get("authority"));
+            assertThrows(org.springframework.dao.DataAccessException.class,()->second.execute("assignment-courier",UUID.randomUUID(),c->jdbc.queryForObject(
+                "SELECT dispatch.delivery_release_courier_read(?,?,?,'TEST','DETAIL',?::jsonb)::text",String.class,
+                c.actor().accountId(),c.sessionId(),c.actor().securityVersion(),"{\"assignmentId\":\""+id+"\"}")));
+            assertThrows(org.springframework.dao.DataAccessException.class,()->issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->jdbc.queryForObject(
+                "SELECT dispatch.delivery_release_courier_read(?,?,?,'TEST','DETAIL',?::jsonb)::text",String.class,
+                c.actor().accountId(),c.sessionId(),c.actor().securityVersion(),"{\"assignmentId\":\""+id+"\"}")));
+            assertThrows(org.springframework.dao.DataAccessException.class,()->first.execute("assignment-courier",UUID.randomUUID(),c->jdbc.queryForObject(
+                "SELECT dispatch.delivery_release_courier_read(?,?,?,'TEST','DETAIL',?::jsonb)::text",String.class,
+                c.actor().accountId(),c.sessionId(),c.actor().securityVersion(),"{\"assignmentId\":\""+id+"\",\"siteId\":\""+site+"\"}")));
             for(var page:snapshot.get("physical")) {
+                assertEquals(1,page.get("total").asInt());assertTrue(page.get("nextAfter").isNull());
                 assertEquals(site.toString(),page.get("site").get("id").asString());
                 assertEquals(5,page.get("items").get(0).get("custodyVersion").asInt());
                 assertEquals(0,page.get("items").get(0).get("discrepancies").size());
@@ -142,6 +186,61 @@ final class DeliveryAssignmentNativePostgresCases {
                 "SELECT dispatch.delivery_release_ops_read(?,?,?,'TEST',?,'DETAIL',?::jsonb)::text",String.class,c.actor().accountId(),c.sessionId(),c.actor().securityVersion(),site,
                 "{\"assignmentId\":\""+id+"\",\"actorId\":\""+driver+"\"}")));
 
+            if(releaseVariant==2) {
+                var enabled=new java.util.concurrent.atomic.AtomicBoolean(true);var terminalEnabled=new java.util.concurrent.atomic.AtomicBoolean(true);
+                var releasePort=new JdbcStationDeliveryRelease(source,"TEST",enabled::get);
+                var releaseFlow=new StationDeliveryReleaseCommands(releasePort,assignments,parcels,
+                    new JdbcStationParcelRoutingReads(source,parcels,new JdbcHistoricalTariffServices(source,true),true),
+                    new JdbcDeliveryRestrictionReads(source,true,()->Optional.of(policy)),policy,new JdbcTerminalDeliveryFacts(source,"TEST",terminalEnabled::get));
+                StationReleaseWorkflowPostgresCases.Call opsCall=(operationKey,command,afterWrite)->issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->{
+                    var result=releaseFlow.ops(releaseOps(issuer,c),site,operationKey,command);if(afterWrite!=null)afterWrite.run();return result;
+                });
+                StationReleaseWorkflowPostgresCases.Call courierCall=(operationKey,command,afterWrite)->first.execute("assignment-courier",UUID.randomUUID(),c->{
+                    var result=releaseFlow.courier(releaseCourier(first,c),operationKey,command);if(afterWrite!=null)afterWrite.run();return result;
+                });
+                StationReleaseWorkflowPostgresCases.Read opsRead=projection->issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->releasePort.opsDetail(releaseOps(issuer,c),site,id,projection));
+                StationReleaseWorkflowPostgresCases.Read courierRead=projection->first.execute("assignment-courier",UUID.randomUUID(),c->releasePort.courierDetail(releaseCourier(first,c),id,projection));
+                StationReleaseWorkflowPostgresCases.verify(fixture,labels,enabled,terminalEnabled,opsCall,courierCall,opsRead,courierRead);
+                return;
+            }
+            if(release) {
+                StationReleaseNativePostgresCases.Call opsCall=(operationKey,operation,input,afterWrite)->issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->{
+                    issuer.requireCurrent(c);
+                    String result=jdbc.queryForObject("SELECT dispatch.delivery_release_ops_command(?,?,?,?,'TEST',?,?,?,?::jsonb)::text",String.class,
+                        c.actor().accountId(),c.sessionId(),c.actor().securityVersion(),c.requestId(),site,operationKey,operation,input);
+                    if(afterWrite!=null)afterWrite.run();return result;
+                });
+                StationReleaseNativePostgresCases.Call courierCall=(operationKey,operation,input,afterWrite)->first.execute("assignment-courier",UUID.randomUUID(),c->{
+                    first.requireCurrent(c);
+                    String result=jdbc.queryForObject("SELECT dispatch.delivery_release_courier_command(?,?,?,?,'TEST',?,?,?::jsonb)::text",String.class,
+                        c.actor().accountId(),c.sessionId(),c.actor().securityVersion(),c.requestId(),operationKey,operation,input);
+                    if(afterWrite!=null)afterWrite.run();return result;
+                });
+                StationReleaseNativePostgresCases.Call foreignCall=(operationKey,operation,input,afterWrite)->second.execute("assignment-courier",UUID.randomUUID(),c->{
+                    second.requireCurrent(c);
+                    String result=jdbc.queryForObject("SELECT dispatch.delivery_release_courier_command(?,?,?,?,'TEST',?,?,?::jsonb)::text",String.class,
+                        c.actor().accountId(),c.sessionId(),c.actor().securityVersion(),c.requestId(),operationKey,operation,input);
+                    if(afterWrite!=null)afterWrite.run();return result;
+                });
+                StationReleaseNativePostgresCases.verify(fixture,jdbc,id,driver,labels,opsCall,courierCall,foreignCall);
+                String opsCompleted=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->jdbc.queryForObject(
+                    "SELECT dispatch.delivery_release_ops_read(?,?,?,'TEST',?,'DETAIL',?::jsonb)::text",String.class,
+                    c.actor().accountId(),c.sessionId(),c.actor().securityVersion(),site,"{\"assignmentId\":\""+id+"\"}"));
+                String courierCompleted=first.execute("assignment-courier",UUID.randomUUID(),c->jdbc.queryForObject(
+                    "SELECT dispatch.delivery_release_courier_read(?,?,?,'TEST','DETAIL',?::jsonb)::text",String.class,
+                    c.actor().accountId(),c.sessionId(),c.actor().securityVersion(),"{\"assignmentId\":\""+id+"\"}"));
+                var opsSnapshot=kernel.readTree(opsCompleted);var courierSnapshot=kernel.readTree(courierCompleted);
+                assertEquals(opsSnapshot.get("load"),courierSnapshot.get("load"));
+                assertEquals(opsSnapshot.get("workspace").get("completed"),courierSnapshot.get("workspace").get("completed"));
+                for(var completed:List.of(opsSnapshot,courierSnapshot)) {
+                    assertEquals(2,completed.get("load").get("items").size());
+                    assertEquals(0,completed.get("physical").size());assertNull(completed.get("authority"));
+                    assertTrue(completed.get("authorityFingerprint").asString().matches("[0-9a-f]{64}"));
+                    assertTrue(completed.get("workspace").get("opsConfirmed").asBoolean());
+                    assertFalse(completed.get("workspace").get("canConfirm").asBoolean());
+                }
+                return;
+            }
             var own=first.execute("assignment-courier",UUID.randomUUID(),c->loads.courier(courier(first,c),id));
             assertEquals(created.assignment(),own.assignment());assertEquals(new HashSet<>(labels),new HashSet<>(own.labels()));
             assertEquals(DeliveryAssignments.Code.RESOURCE_NOT_FOUND,assertThrows(DeliveryAssignments.Failure.class,

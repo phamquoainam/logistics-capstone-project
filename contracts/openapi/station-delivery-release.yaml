@@ -3,7 +3,7 @@
   "info": {
     "title": "ArgoPost actual Station-to-Courier release",
     "version": "1.0.0",
-    "description": "Owner-approved source/test LOCAL/TEST bounded OPS09.b, default OFF. Six planned native HTTP operations over exactly four closed DB Runtime EXECUTEs. This wire contract is not a claim that endpoints/runtime exist."
+    "description": "Owner-approved source/test LOCAL/TEST bounded OPS09.b, default OFF. Six implemented native HTTP source operations over exactly four closed DB Runtime EXECUTEs. Source/component verification does not activate a shared target or claim genuine Web/Mobile acceptance."
   },
   "servers": [
     {

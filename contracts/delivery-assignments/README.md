@@ -147,12 +147,9 @@ DeliveryAssignments.candidates implementation is removed. V72 embeds the exact
 forward fragment once; private function invocation remains denied to runtime.
 
 
-### Historical owning support branch evidence before single-provider reconciliation
+## Superseded supporting-source history
 
-The following source layout records the preserved cb5d/ca0 branch checkpoint.
-Current composition retains the single supplied standalone reader per19b8;
-the additional strict decoder regressions remain on that surviving provider.
-
+The following describes the earlier ca0 revision only. Current candidate engine is the single supplied provider integrated on19499; its adapted five strict projection identities are retained. Do not restore a competing reader from the historical paragraph.
 
 ### Candidate projection compatibility correction — Hoang support, 2026-12-06
 

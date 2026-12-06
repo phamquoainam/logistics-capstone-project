@@ -1625,6 +1625,10 @@ DELIVERY_ASSIGNMENT_PG_REQUIRED = ['deliveryAssignmentsUseGenuineNativeFreshDest
 # Keep the frozen Java source order, including every inherited case.
 position = REQUIRED[IDENTITY_GRANTS].index('currentDeliveryReadSourceV71UpgradePreservesExistingAclAndChecksums')
 REQUIRED[IDENTITY_GRANTS][position:position] = DELIVERY_ASSIGNMENT_PG_REQUIRED
+position = REQUIRED[IDENTITY_GRANTS].index('deliveryAssignmentV72UpgradePreservesExistingAclAndChecksums')
+REQUIRED[IDENTITY_GRANTS].insert(position, 'stationDeliveryReleaseUsesNativeTwoPartyExactSetAndPreservesReceipts')
+position = REQUIRED[IDENTITY_GRANTS].index('deliveryAssignmentV72UpgradePreservesExistingAclAndChecksums')
+REQUIRED[IDENTITY_GRANTS].insert(position, 'stationDeliveryReleaseWorkflowRetainsOriginalNativeResourceAndExpectedNewCustody')
 DELIVERY_ASSIGNMENT_UNIT_REQUIRED = {
     BASE + 'dispatch.internal.infrastructure.CurrentAssignmentSourceReadsTests': [
         'baselineIsAuthoritativeOnlyWithExplicitExactInitialRow',
@@ -1666,6 +1670,11 @@ DELIVERY_ASSIGNMENT_UNIT_REQUIRED[BASE + 'dispatch.internal.infrastructure.Deliv
 ]
 REQUIRED.update(DELIVERY_ASSIGNMENT_UNIT_REQUIRED)
 
+
+DELIVERY_ASSIGNMENT_CANDIDATE_UNIT_REQUIRED = {BASE + 'dispatch.internal.infrastructure.DeliveryAssignmentCandidatesTests': ['disabledAndUnsupportedEnvironmentNeverAcquireConnection', 'originalPhysicalConnectionAndResourceRemainMandatoryThroughCommit', 'privateCommitDoesNotCallExpiredPublicNativeContextAndPolicyLossDenies', 'changedPagePrivacyFieldsAndInvalidCursorCannotBecomeAcceptedProjection', 'privateCommitCannotMoveToAnotherThread']}
+REQUIRED.update(DELIVERY_ASSIGNMENT_CANDIDATE_UNIT_REQUIRED)
+
+
 STATION_RELEASE_CONTRACT_REQUIRED = { BASE + 'dispatch.api.StationDeliveryReleaseContractTests': [
     'completeIssuedLoadKeepsTwoHundredAndOneBindingsWithoutTruncation',
     'scanAndManualConfirmationAreSeparateClosedCommands',
@@ -1690,11 +1699,13 @@ STATION_RELEASE_WORKFLOW_REQUIRED = { BASE + 'workflow.internal.StationDeliveryR
 ] }
 REQUIRED.update(STATION_RELEASE_WORKFLOW_REQUIRED)
 REQUIRED.update(STATION_RELEASE_CONTRACT_REQUIRED)
+STATION_RELEASE_ADAPTER_REQUIRED = {
+    'com.elogistic.backend.dispatch.internal.StationDeliveryReleaseConfigurationTests': ['defaultOffDeniesReadWriteAndRecoveryBeforeAnyConnectionOrNativeAccess', 'requestedOnRequiresEveryAcceptedPolicyAndNeverProduction', 'livePolicyOrEnvironmentLossCannotReachTheDatabase'],
+    'com.elogistic.backend.workflow.internal.web.StationDeliveryReleaseHttpTests': ['opsScanDelegatesExactBindingWithinOriginalNativeContextAndExpiresAccess', 'courierConfirmationUsesOwnAudienceAndCannotRepresentCompletedCustody', 'malformedForgedDuplicateTrailingAndOversizedBodiesNeverReachCommands', 'originalKeyAndStrongNumericIfMatchAreRequiredAndUnambiguous', 'readPathsUseSeparateOriginalAudiencesAndRejectBodiesOrQueryAuthority', 'deniedAdmissionPrecedesParsingAndUnavailableNeverBecomesSuccessfulEmpty']
+}
+REQUIRED.update(STATION_RELEASE_ADAPTER_REQUIRED)
 
 
-
-DELIVERY_ASSIGNMENT_CANDIDATE_UNIT_REQUIRED = {BASE + 'dispatch.internal.infrastructure.DeliveryAssignmentCandidatesTests': ['disabledAndUnsupportedEnvironmentNeverAcquireConnection', 'originalPhysicalConnectionAndResourceRemainMandatoryThroughCommit', 'privateCommitDoesNotCallExpiredPublicNativeContextAndPolicyLossDenies', 'changedPagePrivacyFieldsAndInvalidCursorCannotBecomeAcceptedProjection', 'privateCommitCannotMoveToAnotherThread']}
-REQUIRED.update(DELIVERY_ASSIGNMENT_CANDIDATE_UNIT_REQUIRED)
 
 
 if __name__ == '__main__':

@@ -113,6 +113,12 @@ class IdentityGrantApplicationTests {
     @Test void deliveryAssignmentsUseGenuineNativeFreshDestinationAndPreserveCustody() throws Exception {
         new NetworkRegistryPostgresCases(POSTGRES).genuineDeliveryAssignmentFromFreshCleanReceiving();
     }
+    @Test void stationDeliveryReleaseUsesNativeTwoPartyExactSetAndPreservesReceipts() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES).genuineStationReleaseFromFreshCleanReceiving();
+    }
+    @Test void stationDeliveryReleaseWorkflowRetainsOriginalNativeResourceAndExpectedNewCustody() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES).genuineStationReleaseWorkflowFromFreshCleanReceiving();
+    }
     @Test void deliveryAssignmentV72UpgradePreservesExistingAclAndChecksums() throws Exception {
         DeliveryAssignmentSchemaPostgresCases.upgrade(POSTGRES);
     }
