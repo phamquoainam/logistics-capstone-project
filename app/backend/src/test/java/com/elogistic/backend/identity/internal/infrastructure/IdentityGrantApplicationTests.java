@@ -4655,7 +4655,15 @@ class IdentityGrantApplicationTests {
     }
 
     @Test void courierCompletionPersistsFreshPersonalAfterGenuineRelease() throws Exception {
-        new NetworkRegistryPostgresCases(POSTGRES).genuineCourierCompletionFromFreshCleanReceiving(false);
+        var callbacks=new java.util.concurrent.atomic.AtomicInteger();
+        new NetworkRegistryPostgresCases(POSTGRES,(fixture,source,issuer,release,reference,labels,login,password)->{
+            assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            assertEquals(2,labels.size());assertFalse(login.isBlank());assertFalse(password.isBlank());
+            assertThrows(UnsupportedOperationException.class,()->labels.removeFirst());
+            assertEquals(0,callbacks.getAndIncrement());
+            ReleasedCompletionCohortConsumer.DEFAULT.accept(fixture,source,issuer,release,reference,labels,login,password);
+        }).genuineCourierCompletionFromFreshCleanReceiving(false);
+        assertEquals(1,callbacks.get());
     }
     @Test void courierCompletionPersistsFreshBusinessAfterGenuineRelease() throws Exception {
         new NetworkRegistryPostgresCases(POSTGRES).genuineCourierCompletionFromFreshCleanReceiving(true);

@@ -826,3 +826,52 @@ This is a mounted-source component/build result, not hardware camera, actual
 Native HTTPS/device/shared-target UAT, final requiredCI/legalmerge/postmerge or
 fullM4 DoD. Both named windows stay CLOSED; no target/schema/grant/flag/role/
 EXECUTE/volume action. Existing rolling132 handoff records actual ACK scope.
+
+### Test-only released-cohort callback for the owning Native HTTPS consumer
+
+`ReleasedCompletionCohortConsumer` is package-private test infrastructure in
+`com.elogistic.backend.identity.internal.infrastructure`, not a production port.
+Use the existing constructor and genuine cohort; do not build a second Booking,
+Receiving, assignment or release engine:
+
+```java
+new NetworkRegistryPostgresCases(POSTGRES,
+    (fixture, source, originalIssuer, release, reference, labels,
+     courierLogin, syntheticPassword) -> {
+        // Invoke the owning Native HTTPS acceptance helper here.
+        // Close its HTTP host and sessions before returning.
+    }).genuineCourierCompletionFromFreshCleanReceiving(business);
+```
+
+The synchronous callback is reached only after genuine Customer Booking, both
+physical legs, final Receiving, assignment and two-party Station release, with
+canonical V74 installed and no active business transaction. It receives the
+original fixture/DataSource, original JdbcCourierAdmission, actual release port
+and reference, an immutable copy of the original two Parcel labels and existing
+synthetic Courier credentials. The fixture retains teardown ownership. Do not log
+credentials or carry this context beyond the callback. It issues no new account,
+permission, session, provider, target activation or production endpoint.
+
+A Native HTTP consumer must exercise its actual owning registration, login and
+HTTPS requests, preserve fresh authority/resource/transaction checks, and leave
+canonical terminal revision2 for each original Parcel before returning. The
+existing caller checks that postcondition; a no-op callback fails. The default
+consumer still invokes CourierCompletionWriterPostgresCases with actual
+CourierDeliveryCompletionCommands and explicit inspection/physical fixtures.
+Neither supplying this context nor passing the default consumer proves camera,
+Native HTTPS, same-target Mobile UAT, or full M4 acceptance.
+
+The existing Personal case checks one callback, immutable labels, nonblank test
+credentials and no active transaction, then delegates to that same default.
+Business and all other callers retain the default path. No case ID, catalog,
+production implementation, SQL, permissions or timeout changes.
+
+On base68ce5a42 plus these six test-only Java changes, actual selected Personal
+PostgreSQL PASS344.001s/0skip with frozen source and index. All five selected
+Task-C lifecycle stages and registered-credential diagnostic audit are qualified;
+exact owned PostgreSQL/Ryuk/volume are absent. Architecture11 and three source
+inventory guards PASS; all parent case IDs and migration bytes remain unchanged.
+Default inspection is explicitly a fixture in this callback verification; existing
+compatible realAV evidence above is reused separately, not claimed for this run.
+Private pod-current-released-callback-pg-qualified-safe.json records fingerprints
+and exact scoped results. No shared5743/19443 action or finalUAT/DoD claim.
