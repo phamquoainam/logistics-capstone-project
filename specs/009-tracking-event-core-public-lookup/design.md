@@ -549,3 +549,143 @@ explicit no-transit/arrival/delivery inference, same loading/invalid/unavailable
 retry/privacy states and responsive layout. Browser/source fixtures are scoped
 component evidence; genuine same-target public progression and complete M3/M4
 acceptance remain mandatory.
+
+## Delivery Assignment immutable labels — 06/12/2026
+
+Owning response to [Triet's exact request](https://github.com/phamquoainam/logistics-capstone-project/pull/124#issuecomment-7452445139)
+supports the separately accepted native Assignment READ scope in
+[Spec014](../014-delivery-dispatch-and-route/design.md#owner-approved-localtest-assignment-increment-2026-12-06).
+This is source preparation, not a new caller activation or extension of the
+four-table source amendment into Assignment/Release/Delivery writes.
+
+`StationParcelReads.deliveryAssignmentLabels(DeliveryAssignmentAccess, List<Binding>)`
+uses a distinct current-assignment proof and the existing immutable three-field
+`Label` DTO: parcel ID, Shipment ID and canonical barcode. Reuse the owning
+confirmed-Booking identity query and existing SELECT authority. No new schema,
+ACL, permission, endpoint, principal, PDF/PII/POD or custody/financial change.
+Existing held/receipt/origin/expected-Trip APIs retain their own proof families.
+Legacy providers default to unavailable; never fall back to another proof.
+
+The native issuer must enforce Ops exact-Site Assignment READ, or current assigned
+Courier READ plus SITE_READ, current environment/session/security version and
+finite grants. It issues exact assignment identity/version/Site/Courier/full-load
+membership on the original resource/thread/transaction; client IDs or a role label
+cannot issue that proof. The Orders adapter checks a synchronized actual
+READ_COMMITTED connection, exact resource/connection/thread, current proof and
+every assigned binding before and after its immutable query. Reads may join the
+existing writable workflow or its admitted read transaction; they perform no DML.
+The issuer retains private currentness checks through commit without calling an
+expired public callback. Reassign/revoke must invalidate old native proof.
+
+Batches contain 0..100 distinct exact Parcel/Shipment pairs, preserve input order
+and reject malformed, duplicate, foreign, missing or unconfirmed records as a
+whole. Empty input still needs current native admission. A returned batch is NOT
+the complete assignment attestation: the owning consumer must obtain the entire
+canonical load first and batch without truncation. No S1/current-custody state is
+inferred from immutable labels. This adapter does not create an Assignment View,
+register a native caller or bypass the producer's remaining acceptance.
+
+Six component cases cover privacy/order/purity, whole-batch denials, exact100 and
+invalid bounds, physical transaction/thread/isolation, reassignment/revocation
+and private issuer commit responsibility, plus legacy fallback denial. Native
+Assignment source/caller, scoped PG consumer integration, required CI, legal merge
+and applicable postmerge verification remain necessary; these fixtures never
+establish genuine Assignment or Delivery/POD/M4 acceptance.
+
+
+## Retained Delivery composition — 06/12/2026
+
+[CUS-05.e owning source](../006-order-shipment-parcel-contract/design.md#courier-completion-sourcetest-increment--06122026)
+initially fed the unregistered CustomerDeliveryTracking component; current registration is
+documented in [Private Delivery HTTP](#private-delivery-http-and-customer-presentation--06122026). Existing
+PilotHandling.self/businessSelf performs current exact Personal/Business resource
+admission before any retained event/cursor lookup. The same original RC holder,
+Connection/thread and exact authorized Parcel set are rechecked before return.
+Only indexed per-Shipment pages are used, bounded to the existing maximum200
+Parcels; no global scan, private Operational SQL or direct Terminal reader is used
+as Customer authority. Source unavailable is not an empty successful timeline.
+
+Private events disclose only actual event ID, DELIVERED type, server time and the
+exact authorized Parcel ID. Assignment/Courier/release/attempt/POD/content/storage/
+Finance fields and internal source positions are absent. Paging exposes only a
+previous authorized event UUID; a foreign/unknown/other-source cursor fails closed.
+The adapter does not write Tracking, notification, custody or financial facts.
+
+Whole-Shipment completion requires one genuine retained success for EVERY exact
+immutable Parcel. Missing events remain partial. Duplicate Parcel/event, foreign
+binding, invalid cause/order or source/ownership change fails closed. Summary
+anchor is the actual final event by committed source position, even under clock
+skew, never a new aggregate event or maximum timestamp. The projection may be
+reused by the approved notification recipient/dedup path once producer-ready;
+no Notice is published by this component and no Public projection is activated.
+
+Eight consumer fixtures PASS/0skip cover Personal/Business/privacy/currentness,
+partial/all-Parcel completion, stable replay, event cursor, unavailable/foreign/
+revoked sources, original RC transaction and101Parcel indexed pagination. Twelve
+metadata reader fixtures and six unchanged Linehaul consumer tests also PASS;
+these are scoped source fixtures, not genuine Delivery/Native/AV acceptance.
+Required owning writer/PG/ACL, current released proof, current-head CI, genuine
+same-target Browser/Mobile/API/PG, legal merge and postmerge remain mandatory.
+
+
+## Private Delivery HTTP and Customer presentation — 06/12/2026
+
+The existing Personal/Business `/shipments/{shipmentId}/tracking` GET accepts
+explicit `schemaVersion=PRIVATE_DELIVERY_TRACKING_1`. Omitted/V1/V2 Linehaul
+semantics and cursor spaces remain unchanged. This selection returns the existing
+retained Delivery composition: exact `schemaVersion`, `shipmentId`, `events`,
+`nextEventId`, `completion`; each event has only `id`, `type=DELIVERED`, `occurredAt`
+and one authorized Parcel ID. Completion is false with null anchor/time, or true
+with the actual final committed Parcel event/time after ALL immutable Parcels have
+genuine success. It is not a new aggregate event, maximum wall clock, custody
+transition or a POD/photo read capability. [Canonical OpenAPI](../../contracts/openapi/public-tracking.yaml)
+defines both existing and additive closed projections.
+
+`CustomerDeliveryTrackingConfiguration` registers read composition independently
+of Linehaul. Owning `CompletedDeliveryOccurrences` retains its default-off policy;
+absent source in legacy closed Customer contexts does not break startup or cause
+DB access. Source absence/disabled/currentness failure remains503 AFTER current
+owning Personal/Business admission. Foreign/missing resource is denied first;
+cursor is an already disclosed event UUID in the selected source, not numeric
+position or authority. Current source, original RC holder/connection/thread and
+ownership are rechecked before return; no meaningful write action is provided.
+
+Existing Personal and Business Tracking tabs preserve Station/Linehaul history
+and add a separate Delivery region. It displays genuine retained Parcel success
+and server-verified whole-set completion without re-sorting causal facts by time.
+Pagination, reload, loading/empty/error/retry and revoked/foreign-data clearing
+are explicit. No private POD/object/hash/Assignment/Courier/price is displayed or
+stored locally. Existing menus, routes, labels and original Parcel identity remain.
+Source unavailable is not a successful empty timeline or whole delivery.
+
+Actual source verification: four new HTTP cases initially RED400 (old schema
+rejection), old four PASS. Initial50PASS/one fixture restub ERROR retained; use
+Mockito doThrow when replacing an already throwing stub, no product guard changed.
+An additional real Spring legacy-context/no-DataSource startup case is mandatory.
+Final focused52JavaPASS0skip, followed by55affectedJavaPASS0skip including the
+corrected Terminal Booking fixture/mandatory0-NONE2 commit negative. All original
+test identities retained; the6 additive cases yield1340H2/2007PG with17/5 allowed
+skips unchanged. Twelve affected report guards PASS.16Web units and16real-browser presentation fixturesPASS (including four
+new Personal/Business desktop1280/mobile390 cases), typecheck/lint/customer build
+PASS. These are intercepted presentation/transport fixtures, not genuine POD UAT.
+
+Preflight canonical V74 storage/HTTPS host case1PG PASS32.832s,1612unchanged inputs;
+actual unauthenticated401 and recorded five-stage/credential/exact-owned-resource
+absence auditPASS. New selected actual Personal/Business upstream→completion→fresh Customer
+HTTPS reads on the SAME disposable records PASS2/2,0skip,546.875s total: Personal
+264.987s (populatedV73→V74) and Business276.008s (freshV74). Actual verified Customer
+login/current Business scope, two event-UUID pages/exact Parcel set, whole-set
+summary even with limit1, stable reread, unknown cursor400, missing resource404,
+unauthenticated401, live source deactivation503/reactivation200 and genuine fresh
+CSRF/logout204 followed by revoked-token401 PASS. The closed host imports actual
+production source/config/controller and reuses original Customer engines with an
+owned certificate-only trust store; no trust-all/TLS or authentication substitute.
+All1627 inputs including the actual built Customer bundle remained unchanged.
+Selected five lifecycle stages, generated-credential audit and exact owned PG/
+Ryuk/volume absence PASS. These remain two independent disposable component cases;
+synthetic photo/inspection/attestation and isolated Business policy prerequisites
+are not camera/actualAV/Merchant-approval/shared-UAT or fullM4 acceptance. Public Delivery projection,
+Delivery Notice source integration, full original Native/camera/actual inspection,
+operational retention, final current CI/legalmerge/postmerge/sharedM4 remain.
+Both named windows CLOSED; no19443 migration/grant/flag/source refresh or existing
+volume/data mutation. CUS-05.e remains IN_PROGRESS/SYNC_PENDING.

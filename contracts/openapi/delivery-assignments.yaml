@@ -1,0 +1,1086 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ArgoPost Native Delivery Assignments",
+    "version": "1.0.0",
+    "description": "Bounded LOCAL/TEST assignment and complete-load contract. Default-off owning registration, current native audience and finite Site scope. No target provisioning, actual release, custody or Delivery/POD authority. Source/runtime acceptance remains separately evidenced."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Current deployment origin; isolated target configuration supplies host and port."
+    }
+  ],
+  "tags": [
+    {
+      "name": "Delivery assignments",
+      "description": "Versioned assignment and whole current load, without custody inference."
+    }
+  ],
+  "paths": {
+    "/api/v1/ops/sites/{siteId}/delivery-assignments": {
+      "get": {
+        "tags": [
+          "Delivery assignments"
+        ],
+        "operationId": "listDeliveryAssignments",
+        "summary": "List current Site assignments",
+        "description": "Native OPS. Exact current receiving-capable Site and SITE_READ plus DELIVERY_ASSIGNMENT_READ are mandatory. No query/body outside the declared paging keys. Actual schema/policy/catalog availability is mandatory even for an empty list. Full detail contains the complete canonical set and every immutable label, without a fifty-row truncation. ",
+        "security": [
+          {
+            "operationsBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "siteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exact current owning projection. No custody or release effect.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Private response.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: malformed or unsupported request."
+          },
+          "401": {
+            "description": "SESSION_INVALID: current native audience required."
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED: exact finite Site scope required."
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: absent or foreign current resource."
+          },
+          "503": {
+            "description": "ASSIGNMENT_UNAVAILABLE: actual source/schema/policy unavailable."
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Delivery assignments"
+        ],
+        "operationId": "createDeliveryAssignment",
+        "summary": "Assign an exact eligible Parcel set",
+        "description": "Native OPS. Exact current receiving-capable Site and SITE_READ plus DELIVERY_ASSIGNMENT_WRITE are mandatory. The original native command revalidates the whole exact Parcel set, V70 physical path and unchanged custody version, immutable booked route, V69 restrictions, terminal NONE and current owning assignment revisions. Existing physical read permissions and policy gates remain necessary. Reassignment/revocation only while the whole set remains valid before release. Assignment changes no custody, Delivery or POD. Closed JSON, duplicate keys/trailing tokens rejected, maximum64KiB. ",
+        "security": [
+          {
+            "operationsBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "siteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Exact current owning projection. No custody or release effect.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Private response.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "ETag": {
+                "description": "Quoted current assignment version.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\"[1-9][0-9]{0,15}\"$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: malformed or unsupported request."
+          },
+          "401": {
+            "description": "SESSION_INVALID: current native audience required."
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED: exact finite Site scope required."
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: absent or foreign current resource."
+          },
+          "503": {
+            "description": "ASSIGNMENT_UNAVAILABLE: actual source/schema/policy unavailable."
+          },
+          "409": {
+            "description": "STATE_CONFLICT or IDEMPOTENCY_CONFLICT: no overwrite."
+          },
+          "412": {
+            "description": "PRECONDITION_STALE: expected current version changed."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Create"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/delivery-assignments/{assignmentId}": {
+      "get": {
+        "tags": [
+          "Delivery assignments"
+        ],
+        "operationId": "getDeliveryAssignment",
+        "summary": "Read the complete current Site load",
+        "description": "Native OPS. Exact current receiving-capable Site and SITE_READ plus DELIVERY_ASSIGNMENT_READ are mandatory. No query/body outside the declared paging keys. Actual schema/policy/catalog availability is mandatory even for an empty list. Full detail contains the complete canonical set and every immutable label, without a fifty-row truncation. ",
+        "security": [
+          {
+            "operationsBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "siteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exact current owning projection. No custody or release effect.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Private response.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Load"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: malformed or unsupported request."
+          },
+          "401": {
+            "description": "SESSION_INVALID: current native audience required."
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED: exact finite Site scope required."
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: absent or foreign current resource."
+          },
+          "503": {
+            "description": "ASSIGNMENT_UNAVAILABLE: actual source/schema/policy unavailable."
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/delivery-assignments/{assignmentId}/reassign": {
+      "post": {
+        "tags": [
+          "Delivery assignments"
+        ],
+        "operationId": "reassignDeliveryAssignment",
+        "summary": "Reassign the complete unreleased load",
+        "description": "Native OPS. Exact current receiving-capable Site and SITE_READ plus DELIVERY_ASSIGNMENT_WRITE are mandatory. The original native command revalidates the whole exact Parcel set, V70 physical path and unchanged custody version, immutable booked route, V69 restrictions, terminal NONE and current owning assignment revisions. Existing physical read permissions and policy gates remain necessary. Reassignment/revocation only while the whole set remains valid before release. Assignment changes no custody, Delivery or POD. Closed JSON, duplicate keys/trailing tokens rejected, maximum64KiB. ",
+        "security": [
+          {
+            "operationsBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "siteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\"[1-9][0-9]{0,15}\"$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exact current owning projection. No custody or release effect.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Private response.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "ETag": {
+                "description": "Quoted current assignment version.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\"[1-9][0-9]{0,15}\"$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: malformed or unsupported request."
+          },
+          "401": {
+            "description": "SESSION_INVALID: current native audience required."
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED: exact finite Site scope required."
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: absent or foreign current resource."
+          },
+          "503": {
+            "description": "ASSIGNMENT_UNAVAILABLE: actual source/schema/policy unavailable."
+          },
+          "409": {
+            "description": "STATE_CONFLICT or IDEMPOTENCY_CONFLICT: no overwrite."
+          },
+          "412": {
+            "description": "PRECONDITION_STALE: expected current version changed."
+          },
+          "428": {
+            "description": "PRECONDITION_REQUIRED: If-Match is missing."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reassign"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/delivery-assignments/{assignmentId}/revoke": {
+      "post": {
+        "tags": [
+          "Delivery assignments"
+        ],
+        "operationId": "revokeDeliveryAssignment",
+        "summary": "Revoke the complete unreleased load",
+        "description": "Native OPS. Exact current receiving-capable Site and SITE_READ plus DELIVERY_ASSIGNMENT_WRITE are mandatory. The original native command revalidates the whole exact Parcel set, V70 physical path and unchanged custody version, immutable booked route, V69 restrictions, terminal NONE and current owning assignment revisions. Existing physical read permissions and policy gates remain necessary. Reassignment/revocation only while the whole set remains valid before release. Assignment changes no custody, Delivery or POD. Closed JSON, duplicate keys/trailing tokens rejected, maximum64KiB. ",
+        "security": [
+          {
+            "operationsBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "siteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\"[1-9][0-9]{0,15}\"$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exact current owning projection. No custody or release effect.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Private response.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "ETag": {
+                "description": "Quoted current assignment version.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\"[1-9][0-9]{0,15}\"$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: malformed or unsupported request."
+          },
+          "401": {
+            "description": "SESSION_INVALID: current native audience required."
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED: exact finite Site scope required."
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: absent or foreign current resource."
+          },
+          "503": {
+            "description": "ASSIGNMENT_UNAVAILABLE: actual source/schema/policy unavailable."
+          },
+          "409": {
+            "description": "STATE_CONFLICT or IDEMPOTENCY_CONFLICT: no overwrite."
+          },
+          "412": {
+            "description": "PRECONDITION_STALE: expected current version changed."
+          },
+          "428": {
+            "description": "PRECONDITION_REQUIRED: If-Match is missing."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Revoke"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/courier/delivery-assignments": {
+      "get": {
+        "tags": [
+          "Delivery assignments"
+        ],
+        "operationId": "listOwnDeliveryAssignments",
+        "summary": "List own current delivery assignments",
+        "description": "Native COURIER, own current ASSIGNED resource only. SITE_READ and DELIVERY_ASSIGNMENT_READ at the current receiving-capable Site are mandatory. No query/body outside the declared paging keys. Actual schema/policy/catalog availability is mandatory even for an empty list. Full detail contains the complete canonical set and every immutable label, without a fifty-row truncation. ",
+        "security": [
+          {
+            "courierBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exact current owning projection. No custody or release effect.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Private response.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: malformed or unsupported request."
+          },
+          "401": {
+            "description": "SESSION_INVALID: current native audience required."
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED: exact finite Site scope required."
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: absent or foreign current resource."
+          },
+          "503": {
+            "description": "ASSIGNMENT_UNAVAILABLE: actual source/schema/policy unavailable."
+          }
+        }
+      }
+    },
+    "/api/v1/courier/delivery-assignments/{assignmentId}": {
+      "get": {
+        "tags": [
+          "Delivery assignments"
+        ],
+        "operationId": "getOwnDeliveryAssignment",
+        "summary": "Read own complete current delivery load",
+        "description": "Native COURIER, own current ASSIGNED resource only. SITE_READ and DELIVERY_ASSIGNMENT_READ at the current receiving-capable Site are mandatory. No query/body outside the declared paging keys. Actual schema/policy/catalog availability is mandatory even for an empty list. Full detail contains the complete canonical set and every immutable label, without a fifty-row truncation. ",
+        "security": [
+          {
+            "courierBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exact current owning projection. No custody or release effect.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Private response.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Load"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: malformed or unsupported request."
+          },
+          "401": {
+            "description": "SESSION_INVALID: current native audience required."
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED: exact finite Site scope required."
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: absent or foreign current resource."
+          },
+          "503": {
+            "description": "ASSIGNMENT_UNAVAILABLE: actual source/schema/policy unavailable."
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/delivery-assignment-candidates": {
+      "get": {
+        "tags": [
+          "Delivery assignments"
+        ],
+        "operationId": "listDeliveryAssignmentCandidates",
+        "summary": "Discover current eligible Couriers at an exact Site",
+        "description": "Native OPS with exact finite SITE_READ plus DELIVERY_ASSIGNMENT_READ. Current eligible COURIER Identity truth and candidate same-Site READ grants are filtered before pagination. Exposes only ID/displayName and cursor. Discovery never writes an assignment or establishes custody, release or future command authority. Original transaction/resource/connection/thread and private currentness remain checked through commit. LOCAL/TEST, default OFF.",
+        "security": [
+          {
+            "operationsBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "siteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exact current owning projection. No custody or release effect.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Private response.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidatesPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: malformed or unsupported request."
+          },
+          "401": {
+            "description": "SESSION_INVALID: current native audience required."
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED: exact finite Site scope required."
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: absent or foreign current resource."
+          },
+          "503": {
+            "description": "ASSIGNMENT_UNAVAILABLE: actual source/schema/policy unavailable."
+          },
+          "412": {
+            "description": "PRECONDITION_STALE: selected candidate page changed or expired; reload current discovery."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "operationsBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Existing native OPS audience."
+      },
+      "courierBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Existing native COURIER audience."
+      }
+    },
+    "schemas": {
+      "Uuid": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$",
+        "not": {
+          "const": "00000000-0000-0000-0000-000000000000"
+        }
+      },
+      "Version": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "Binding": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "parcelId",
+          "shipmentId"
+        ],
+        "properties": {
+          "parcelId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "shipmentId": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        }
+      },
+      "Item": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "binding",
+          "custodyVersion"
+        ],
+        "properties": {
+          "binding": {
+            "$ref": "#/components/schemas/Binding"
+          },
+          "custodyVersion": {
+            "$ref": "#/components/schemas/Version"
+          }
+        }
+      },
+      "CreateItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "parcelId",
+          "shipmentId",
+          "custodyVersion"
+        ],
+        "properties": {
+          "parcelId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "shipmentId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "custodyVersion": {
+            "$ref": "#/components/schemas/Version"
+          }
+        }
+      },
+      "State": {
+        "type": "string",
+        "enum": [
+          "ASSIGNED",
+          "REVOKED"
+        ]
+      },
+      "Operation": {
+        "type": "string",
+        "enum": [
+          "CREATE",
+          "REASSIGN",
+          "REVOKE"
+        ]
+      },
+      "Assignment": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "siteId",
+          "courierId",
+          "version",
+          "state",
+          "items",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "siteId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "courierId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "version": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "state": {
+            "$ref": "#/components/schemas/State"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "minItems": 1
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Summary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "siteId",
+          "courierId",
+          "version",
+          "state",
+          "parcelCount",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "siteId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "courierId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "version": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "state": {
+            "$ref": "#/components/schemas/State"
+          },
+          "parcelCount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Page": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "nextAfter"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Summary"
+            },
+            "maxItems": 50
+          },
+          "nextAfter": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Label": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "parcelId",
+          "shipmentId",
+          "barcode"
+        ],
+        "properties": {
+          "parcelId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "shipmentId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "barcode": {
+            "type": "string",
+            "pattern": "^AP-P-[a-f0-9]{32}$"
+          }
+        }
+      },
+      "Load": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "assignment",
+          "labels"
+        ],
+        "properties": {
+          "assignment": {
+            "$ref": "#/components/schemas/Assignment"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Label"
+            },
+            "minItems": 1
+          }
+        }
+      },
+      "Receipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "assignmentId",
+          "operationKey",
+          "operation",
+          "committedVersion",
+          "committedAt",
+          "replayed"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "assignmentId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "operationKey": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "operation": {
+            "$ref": "#/components/schemas/Operation"
+          },
+          "committedVersion": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "committedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Result": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "assignment",
+          "receipt"
+        ],
+        "properties": {
+          "assignment": {
+            "$ref": "#/components/schemas/Assignment"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/Receipt"
+          }
+        }
+      },
+      "Create": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "courierId",
+          "items"
+        ],
+        "properties": {
+          "courierId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreateItem"
+            },
+            "minItems": 1
+          }
+        }
+      },
+      "Reassign": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "courierId"
+        ],
+        "properties": {
+          "courierId": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        }
+      },
+      "Revoke": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {}
+      },
+      "Candidate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "displayName"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          }
+        }
+      },
+      "CandidatesPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "nextAfter"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/Candidate"
+            }
+          },
+          "nextAfter": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

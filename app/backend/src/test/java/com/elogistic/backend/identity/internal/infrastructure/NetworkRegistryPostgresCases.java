@@ -129,12 +129,27 @@ final class NetworkRegistryPostgresCases {
     void genuineFreshBusinessRestrictionSourceThroughReceiving()throws Exception{
         genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,ReceivingCase.FRESH_BUSINESS_SOURCE);
     }
-    private enum ReceivingCase { NONE,CURRENT,HISTORICAL,NEGATIVE,FRESH_SOURCE,FRESH_BUSINESS_SOURCE }
+    void genuineDeliveryAssignmentFromFreshCleanReceiving()throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,ReceivingCase.ASSIGNMENT);
+    }
+    void genuineStationReleaseFromFreshCleanReceiving()throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,ReceivingCase.RELEASE);
+    }
+    void genuineStationReleaseWorkflowFromFreshCleanReceiving()throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,ReceivingCase.RELEASE_WORKFLOW);
+    }
+    void genuineBusinessStationReleaseWorkflowFromFreshCleanReceiving()throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,ReceivingCase.RELEASE_WORKFLOW_BUSINESS);
+    }
+    void genuineCourierCompletionFromFreshCleanReceiving(boolean business)throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,business?ReceivingCase.COMPLETION_BUSINESS:ReceivingCase.COMPLETION);
+    }
+    private enum ReceivingCase { NONE,CURRENT,HISTORICAL,NEGATIVE,FRESH_SOURCE,FRESH_BUSINESS_SOURCE,ASSIGNMENT,RELEASE,RELEASE_WORKFLOW,RELEASE_WORKFLOW_BUSINESS,COMPLETION,COMPLETION_BUSINESS }
     private void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover,boolean sourceOrdering,ReceivingCase mode)throws Exception{
-        boolean receiving=mode!=ReceivingCase.NONE,historicalReceiving=mode==ReceivingCase.HISTORICAL,freshRestrictions=mode==ReceivingCase.FRESH_SOURCE||mode==ReceivingCase.FRESH_BUSINESS_SOURCE;
+        boolean receiving=mode!=ReceivingCase.NONE,historicalReceiving=mode==ReceivingCase.HISTORICAL,freshRestrictions=mode==ReceivingCase.FRESH_SOURCE||mode==ReceivingCase.FRESH_BUSINESS_SOURCE||mode==ReceivingCase.ASSIGNMENT||mode==ReceivingCase.RELEASE||mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS||mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS;
         UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
         try(var fixture=new AdminOnboardingPostgresFixture(container,realm,false)){
-            var database=fixture.database();database.flyway(freshRestrictions?"latest":handover?"63":"latest",realm).migrate();fixture.staffOperator();
+            var database=fixture.database();database.flyway(mode==ReceivingCase.COMPLETION?"73":freshRestrictions?"latest":handover?"63":"latest",realm).migrate();fixture.staffOperator();
             var source=new DriverManagerDataSource(database.url(),database.runtime(),database.runtimePassword());var jdbc=new JdbcTemplate(source);
             try(var pending=fixture.pendingToken(fixture.rootAccount())){byte[] token=pending.token();try{new LocalAdminInvitationActivation(source,fixture.protection(),Clock.systemUTC(),"TEST",true).accept(pending.proof(),token,password,UUID.randomUUID(),UUID.randomUUID());}finally{Arrays.fill(token,(byte)0);}}
             fixture.roots().activate(new LocalRealmBootstrapProvisioner.OfflineRealmCommand(UUID.randomUUID(),realm,"Owned Sorting scope fixture"));
@@ -154,12 +169,17 @@ final class NetworkRegistryPostgresCases {
                 // Reuse the real existing Customer/Operations browser producer; no SQL-created Shipment, grant, scan or custody.
                 S003CustomerBrowserRuntime.registerVerifiedOperationsCustomer(source);
                 UUID organization=null;
-                if(mode==ReceivingCase.FRESH_BUSINESS_SOURCE){
+                if(mode==ReceivingCase.FRESH_BUSINESS_SOURCE||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS||mode==ReceivingCase.COMPLETION_BUSINESS){
                     // Explicit isolated Organization/policy setup, not Merchant approval UAT.
                     organization=UUID.randomUUID();UUID customer=jdbc.queryForObject("SELECT account_id FROM identity.customer_identifier WHERE exact_email='customer@example.invalid' AND status='ACTIVE'",UUID.class);
                     database.ownerExecute("BEGIN; SET LOCAL argopost.operator_environment='TEST'; SELECT merchant.configure_local_workspace('"+UUID.randomUUID()+"','PROVISION','"+organization+"','Owned Business physical composition','"+customer+"','OWNER',ARRAY['dashboard.read','shipment.draft.read','shipment.draft.write','shipment.quote','shipment.book','shipment.label.read'],'Synthetic Business physical composition'); SELECT pricing.configure_local_business_contract('"+UUID.randomUUID()+"','"+organization+"','ACTIVATE',0,'Synthetic Business physical composition'); COMMIT;");
                 }
                 S003CustomerBrowserRuntime.runOperations(source,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization);
+                if(mode==ReceivingCase.COMPLETION){
+                    // Upgrade genuine populated V73 Booking/Intake/V69/V71 history,
+                    // then continue the same records to release/completion on V74.
+                    CourierCompletionStoragePostgresCases.upgrade(database);
+                }
                 if(organization!=null)assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.organization_booking_receipt WHERE organization_id=?",Integer.class,organization));
                 if(freshRestrictions)assertEquals(4,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_restriction_revision WHERE source_kind='BOOKING_BASELINE' AND revision=1",Integer.class));
                 // Operations runtime books an untouched comparison Shipment for wrong-Parcel rejection.
@@ -178,6 +198,7 @@ final class NetworkRegistryPostgresCases {
                 if(receiving&&!historicalReceiving&&!freshRestrictions)LinehaulReceivingSchemaPostgresCases.install(database,realm);
                 var before=new LinkedHashMap<String,String>();
                 for(String table:List.of("pricing.pilot_quote","orders.pilot_shipment","orders.pilot_parcel","orders.pilot_tracking_event","orders.pilot_parcel_event","dispatch.pilot_custody","finance.pilot_shipping_obligation"))before.put(table,jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM "+table+" t",String.class));
+                if(freshRestrictions)for(String table:List.of("dispatch.delivery_assignment_source","dispatch.delivery_assignment_revision","orders.terminal_delivery_source","orders.terminal_delivery_revision"))before.put(table,jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM "+table+" t",String.class));
                 UUID deniedKey=UUID.randomUUID();Instant revisionAt=Instant.now().plusSeconds(60);
                 assertEquals(CarrierNetworkCommands.Code.RESOURCE_IN_USE,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.reviseSite(c,deniedKey,station.targetId(),1,site("Genuine intake Station","SIM-A1","INACTIVE",revisionAt,true),"Owned open-work deactivation denied"))).code());
                 assertEquals(CarrierNetworkCommands.Code.RESOURCE_IN_USE,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.reviseSite(c,UUID.randomUUID(),station.targetId(),1,site("Genuine intake Station","SIM-A1","ACTIVE",revisionAt,false),"Owned open-work capability removal denied"))).code());
@@ -207,7 +228,7 @@ final class NetworkRegistryPostgresCases {
                 for(var entry:before.entrySet())assertEquals(entry.getValue(),jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM "+entry.getKey()+" t",String.class));
                 if(handover){if(sourceOrdering)new LinehaulSourceOrderingPostgresCases().exercise(fixture,source,password,station.targetId());else new LinehaulHandoverCommandPostgresCases().exercise(fixture,source,password,station.targetId());}
                 if(historicalReceiving)LinehaulReceivingSchemaPostgresCases.installAfterPhysicalHandover(database,realm,source);
-                if(receiving)new LinehaulReceivingCommandPostgresCases().exercise(fixture,source,password,station.targetId(),hub.targetId(),authority,registry,request,mode==ReceivingCase.NEGATIVE,historicalReceiving||freshRestrictions,freshRestrictions);
+                if(receiving)new LinehaulReceivingCommandPostgresCases().exercise(fixture,source,password,station.targetId(),hub.targetId(),authority,registry,request,mode==ReceivingCase.NEGATIVE,historicalReceiving||freshRestrictions,freshRestrictions,mode==ReceivingCase.ASSIGNMENT||mode==ReceivingCase.RELEASE||mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS||mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS,(mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS)?3:(mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS)?2:mode==ReceivingCase.RELEASE?1:0);
                 java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")).resolve("network-open-work-safe.txt"),"PASS genuine Customer Booking/Operations SMTP/intake; two custody Parcels; site/capability/link changes denied; original receipts and immutable snapshots preserved; UNPAID unchanged\n");
             }
         }

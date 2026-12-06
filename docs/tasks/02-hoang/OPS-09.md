@@ -150,6 +150,34 @@ release hai phía vẫn còn thiếu. Full consumer/same-target Mobile/Web/API/P
 required CI/legal merge/postmerge bắt buộc; không thay bằng scoped fixture PASS.
 
 
+### Empty-page source consumer — 06/12
+
+- [x] Consume Nam235936e metadata-only availability under the genuine issued Site/resource/thread proof; never invent a held binding or per-Parcel CLEAR.
+- [x] Preserve SOURCE_UNAVAILABLE, missing/legacy source failure, exact policy compatibility and before/after projection currentness.
+- [x] Exact85 related unit/architecture cases PASS (13 new consumer boundaries);4source/count/missing-or-skipped guards PASS.
+- [x] Selected genuine Personal two-leg PG wrapper PASS300.617s: prior Hub empty, current issued V70 Site proof, source-ready/off/missing/incompatible policy and no physical writes;5selected lifecycle stages/resource absence/credential audit PASS. This is not Mobile or empty-page HTTP UAT.
+- [ ] Native zero-binding HTTP/UI acceptance, real assignment/terminal source and full final eligibility remain pending; this helper is one predicate and grants no release authority.
+
+[Scoped evidence](../../quality/traceability.md#ops09-orders-availability-consumer-20261206).
+
+### Final read/UI consumer — local checkpoint 06/12
+
+Earlier missing-own-HTTP/UI statements are superseded by this continuation.
+Closed GET LIST/DETAIL and `/ops/delivery-eligibility` are locally implemented
+under accepted read authority; exact [OpenAPI](../../../contracts/openapi/destination-delivery-eligibility.yaml)
+and [scoped evidence](../../../contracts/destination-delivery-eligibility/README.md#read-consumer-verification--0612).
+80related Java +24Architecture, typecheck/lint/Customer build,8parser/5intercepted
+UI and3catalog guards PASS. No source provider, grant/window, migration or ACL is
+added. Nam Notice/currentness and Orders availability are consumed; actual Triết
+assignment/terminal provider remains missing. Current-head publication/CI, genuine
+same-target acceptance, actual release/POD and legal merge/postmerge remain open;
+this is not Task/increment DONE or runtime acceptance.
+
+Full local H2 continuation:1185PASS+17allowed/1202exact identities, no missing/new
+skip; all447Web unit cases PASS. Component-only directory retry adds the sixth
+current UI case, with typecheck/lint/Customer build PASS; Backend source unchanged.
+These are local results and do not replace required current-head GitHub checks.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

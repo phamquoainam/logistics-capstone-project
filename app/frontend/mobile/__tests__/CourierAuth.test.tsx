@@ -38,6 +38,7 @@ const VALID_SESSION: NativeSession = {
 
 function createMockApi(overrides: Partial<CourierNativeApiClient> = {}): CourierNativeApiClient {
   return {
+    getCourierDeliveryAssignments: jest.fn(async () => ({ items: [], nextAfter: null })),
     activate: jest.fn(async () => {}),
     login: jest.fn(async () => VALID_SESSION),
     refresh: jest.fn(async () => ({
@@ -115,7 +116,7 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
 
     expect(await screen.findByText('Nguyễn Văn Courier')).toBeOnTheScreen();
     expect(screen.getByText('Trạm Quận 1')).toBeOnTheScreen();
-    expect(screen.getByTestId('home-tasks-empty')).toBeOnTheScreen();
+    expect(await screen.findByTestId('home-tasks-empty')).toBeOnTheScreen();
 
     // Password must never be trimmed.
     expect(api.login).toHaveBeenCalledWith({

@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { customerClient, CustomerApiError } from './client';
 import type { BusinessContext } from './business-data';
-import type { LinehaulTimeline } from './shipment-tracking';
+import type { DeliveryTimeline as DeliveryPage, LinehaulTimeline } from './shipment-tracking';
 import { summarizeParcelActivities } from './shipment-tracking';
 import { shipmentDate } from './shipment-management';
 
 type Shipment = { id: string; parcels: readonly { id: string; parcelNumber: number }[] };
 export function PrivateShipmentTimeline({ shipment, context }: { shipment: Shipment; context?: BusinessContext }) {
   const scope = [context?.organizationId, context?.membershipId, context?.authorityVersion, shipment.id].join(':');
-  return <Timeline key={scope} shipment={shipment} context={context} />;
+  return <><Timeline key={scope} shipment={shipment} context={context} /><DeliveryTimeline key={scope + ":delivery"} shipment={shipment} context={context} /></>;
 }
 function Timeline({ shipment, context }: { shipment: Shipment; context?: BusinessContext }) {
   const [page, setPage] = useState<LinehaulTimeline>(), [busy, setBusy] = useState(true), [error, setError] = useState('');
@@ -65,5 +65,44 @@ function Timeline({ shipment, context }: { shipment: Shipment; context?: Busines
     </li>)}</ol> : <p>Chưa có sự kiện vận chuyển được ghi nhận từ nguồn hiện hành.</p>)}
     <div className="sl-actions"><button type="button" className="pw-secondary" disabled={busy} onClick={() => { void load(); }}>Tải lại hành trình</button>
       {page?.nextEventId && <button type="button" className="pw-secondary" disabled={busy} onClick={() => { void load(page); }}>Xem sự kiện tiếp theo</button>}</div>
+  </section>;
+}
+
+
+function DeliveryTimeline({ shipment, context }: { shipment: Shipment; context?: BusinessContext }) {
+  const [page, setPage] = useState<DeliveryPage>(), [busy, setBusy] = useState(true), [error, setError] = useState('');
+  const epoch = useRef({ generation: 0 });
+  const load = useCallback(async (previous?: DeliveryPage) => {
+    const generation = ++epoch.current.generation;
+    setBusy(true); setError(''); setPage(undefined);
+    try {
+      const parcels = shipment.parcels.map(p => p.id), after = previous?.nextEventId ?? undefined;
+      const next = context ? await customerClient.readBusinessDeliveryTracking(context, shipment.id, parcels, after) : await customerClient.readPersonalDeliveryTracking(shipment.id, parcels, after);
+      if (generation !== epoch.current.generation) return;
+      const events = [...(previous?.events ?? []), ...next.events];
+      if (events.length > parcels.length || new Set(events.map(e => e.id)).size !== events.length || new Set(events.map(e => e.parcelIds[0])).size !== events.length
+        || previous?.completion.complete && (!next.completion.complete || previous.completion.anchorEventId !== next.completion.anchorEventId || previous.completion.occurredAt !== next.completion.occurredAt)) throw new CustomerApiError('RESPONSE_INVALID');
+      setPage({ ...next, events });
+    } catch (failure) {
+      if (generation !== epoch.current.generation) return;
+      setPage(undefined);
+      setError(failure instanceof CustomerApiError && failure.status === 401 ? 'Phiên đã hết hiệu lực. Hãy đăng nhập lại.' : failure instanceof CustomerApiError && (failure.status === 403 || failure.status === 404) ? 'Quyền xem kết quả giao hàng không còn hiệu lực.' : 'Chưa đọc được nguồn xác nhận giao hàng. Hãy thử lại; chưa thể xác nhận giao thành công.');
+    } finally { if (generation === epoch.current.generation) setBusy(false); }
+  }, [shipment, context]);
+  useEffect(() => { const state = epoch.current; void load(); return () => { state.generation++; }; }, [load]);
+  return <section aria-label="Xác nhận giao hàng đã ghi nhận" aria-busy={busy}>
+    <h3>Kết quả giao hàng</h3>
+    {busy && <p role="status">Đang đọc xác nhận giao hàng…</p>}
+    {error && <p role="alert">{error}</p>}
+    {page && <>
+      <p role="status">{page.completion.complete ? <>Đã ghi nhận giao đủ tất cả {shipment.parcels.length} kiện.{' '}<time dateTime={page.completion.occurredAt}>{shipmentDate(page.completion.occurredAt)}</time></> : 'Chưa ghi nhận giao thành công cho đủ kiện của vận đơn.'}</p>
+      {page.events.length ? <ol className="sl-timeline">{page.events.map(e => <li key={e.id}>
+        <strong>Kiện {shipment.parcels.find(p => p.id === e.parcelIds[0])!.parcelNumber} · Đã ghi nhận giao thành công</strong>
+        <time dateTime={e.occurredAt}>{shipmentDate(e.occurredAt)}</time>
+      </li>)}</ol> : <p>Chưa có xác nhận giao hàng từ nguồn hiện hành.</p>}
+      {page.nextEventId && <p>Còn xác nhận chưa hiển thị. Mỗi kiện giữ sự kiện gốc; thứ tự không được sắp lại theo đồng hồ.</p>}
+    </>}
+    <div className="sl-actions"><button type="button" className="pw-secondary" disabled={busy} onClick={() => { void load(); }}>Tải lại kết quả giao hàng</button>
+      {page?.nextEventId && <button type="button" className="pw-secondary" disabled={busy} onClick={() => { void load(page); }}>Xem xác nhận tiếp theo</button>}</div>
   </section>;
 }

@@ -28,6 +28,21 @@ final class CurrentLegCommandPostgresCases {
     static void complete(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
         UUID driver,String driverName,UUID hub,UUID destination,Scope scope,WorkforceSiteAssignments.Grant originalTransport,
         List<StationParcelReads.Label> labels,boolean freshRestrictions)throws Exception{
+        complete(fixture,source,password,staff,staffName,driver,driverName,hub,destination,scope,originalTransport,labels,freshRestrictions,false);
+    }
+    static void complete(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
+        UUID driver,String driverName,UUID hub,UUID destination,Scope scope,WorkforceSiteAssignments.Grant originalTransport,
+        List<StationParcelReads.Label> labels,boolean freshRestrictions,boolean cleanAssignment)throws Exception{
+        complete(fixture,source,password,staff,staffName,driver,driverName,hub,destination,scope,originalTransport,labels,freshRestrictions,cleanAssignment,false);
+    }
+    static void complete(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
+        UUID driver,String driverName,UUID hub,UUID destination,Scope scope,WorkforceSiteAssignments.Grant originalTransport,
+        List<StationParcelReads.Label> labels,boolean freshRestrictions,boolean cleanAssignment,boolean release)throws Exception{
+        complete(fixture,source,password,staff,staffName,driver,driverName,hub,destination,scope,originalTransport,labels,freshRestrictions,cleanAssignment,release?1:0);
+    }
+    static void complete(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
+        UUID driver,String driverName,UUID hub,UUID destination,Scope scope,WorkforceSiteAssignments.Grant originalTransport,
+        List<StationParcelReads.Label> labels,boolean freshRestrictions,boolean cleanAssignment,int releaseVariant)throws Exception{
         // Retire the completed first-leg origin action before adding the third
         // endpoint: same Driver, at most11 current scopes, never a new principal.
         scope.administration().execute(scope.request(),driver,c->{
@@ -35,7 +50,7 @@ final class CurrentLegCommandPostgresCases {
             var plan=scope.workforce().prepareScope(c,UUID.randomUUID(),input);
             return scope.assignments().revoke(StationSortingCommandPostgresCases.grantAccess(c,plan),originalTransport.version());
         });
-        DestinationDeliveryPhysicalPostgresCases.atHub(fixture,source,password,staff,staffName,hub,scope,labels,freshRestrictions);
+        if(!cleanAssignment)DestinationDeliveryPhysicalPostgresCases.atHub(fixture,source,password,staff,staffName,hub,scope,labels,freshRestrictions);
         for(String permission:List.of("STATION_MANIFEST_READ","STATION_MANIFEST_WRITE","STATION_MANIFEST_SEAL","TRANSFER_READ","TRANSFER_PREPARE","TRANSFER_HANDOVER"))
             LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),staff,hub,permission,scope.until(),scope.administration(),scope.workforce(),scope.assignments());
         for(String permission:List.of("SITE_READ","STATION_INVENTORY_READ","RECEIVING_READ","RECEIVING_CONFIRM"))
@@ -99,6 +114,7 @@ final class CurrentLegCommandPostgresCases {
             var original=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->handovers.detailLifecycle(c,hub,tripId));
             assertEquals("RECEIVED",original.trip().state());assertEquals(assigned+1,original.handover().tripVersion());
         }
-        DestinationDeliveryPhysicalPostgresCases.atDestination(fixture,source,password,staff,staffName,hub,destination,scope,labels,freshRestrictions);
+        if(cleanAssignment)DeliveryAssignmentNativePostgresCases.verify(fixture,source,password,staff,staffName,driver,driverName,destination,scope,labels,releaseVariant);
+        else DestinationDeliveryPhysicalPostgresCases.atDestination(fixture,source,password,staff,staffName,hub,destination,scope,labels,freshRestrictions);
     }
 }

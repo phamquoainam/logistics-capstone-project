@@ -113,6 +113,32 @@ _NETWORK_SOURCES = {
 }
 
 
+
+def notice_failure_context(suite, method, text, stack):
+    """Bounded context for the observed storage case; never raw diagnostics.
+
+    An unavailable classification locates the failed observation, not its cause.
+    It cannot change the report verifier's failed result or authorize a retry.
+    """
+    if (suite != 'com.elogistic.backend.demo.PostgresTestcontainersTests' or
+            method != 'shipmentNoticeFreshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency'):
+        return {}
+    result = {}
+    if re.search(r'(?<![A-Z_])NOTICE_SOURCE_UNAVAILABLE(?![A-Z_])', text):
+        result['kind'] = 'NOTICE_SOURCE_UNAVAILABLE'
+    allowed = frozenset(('freshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency',
+        'scopedCommands', 'noticeOwnerBindings', 'initialOwnerReadScope', 'retainedConsumerSqlBindings'))
+    pattern = (r'at com\.elogistic\.backend\.workflow\.internal\.web\.'
+        r'ShipmentNoticePersistencePostgresCases\.([A-Za-z]+)'
+        r'\(ShipmentNoticePersistencePostgresCases\.java:([0-9]{1,3})\)')
+    for line in stack.splitlines():
+        match = re.fullmatch(pattern, line.strip())
+        if match is not None and match[1] in allowed and 0 < int(match[2]) <= 450:
+            result['location'] = {'source': 'ShipmentNoticePersistencePostgresCases.java', 'line': int(match[2])}
+            break
+    return result
+
+
 def operations_failure_locations(directory):
     """Read only fixed failure enums and allowlisted owning source locations."""
     result = {'cases': [], 'unavailable': 0}
@@ -335,6 +361,7 @@ def classify(source, inventory, max_file_bytes=32 * 1024 * 1024):
                 location = network_failure_location(name, method, error.text or '')
                 if location is not None:
                     entry['location'] = location
+                entry.update(notice_failure_context(name, method, text, error.text or ''))
                 result['cases'].append(entry)
         except (OSError, ValueError, ET.ParseError):
             result['unavailable_reports'] += 1
@@ -421,6 +448,55 @@ def _read_maven_tail(directory):
     return lines, bool(offset)
 
 
+# Closed vocabulary only; no private line, goal coordinate, path, URL or message is serialized.
+_BUILD_HEADER = re.compile(r"\[INFO\] --- (?:(?:maven-)?(?P<plugin>clean|resources|compiler|surefire|failsafe|jar|spring-boot)(?:-plugin)?):[A-Za-z0-9_.+-]{1,40}:(?P<goal>[A-Za-z-]{1,32}) \([A-Za-z0-9_. -]{1,80}\) @ [A-Za-z0-9_.-]{1,80} ---")
+_BUILD_PHASES = {('clean', 'clean'): 'CLEAN', ('resources', 'resources'): 'MAIN_RESOURCES',
+    ('resources', 'testResources'): 'TEST_RESOURCES', ('compiler', 'compile'): 'MAIN_COMPILE',
+    ('compiler', 'testCompile'): 'TEST_COMPILE', ('surefire', 'test'): 'UNIT_TEST_BOOTSTRAP',
+    ('failsafe', 'integration-test'): 'INTEGRATION_TEST_BOOTSTRAP', ('failsafe', 'verify'): 'INTEGRATION_VERIFY',
+    ('jar', 'jar'): 'PACKAGE', ('spring-boot', 'repackage'): 'PACKAGE'}
+_BUILD_ERRORS = (
+    ('COMPILATION_FAILURE', re.compile(r'COMPILATION ERROR|Compilation failure')),
+    ('DEPENDENCY_RESOLUTION', re.compile(r'Could not resolve dependencies|Could not transfer artifact|Could not find artifact|Failed to collect dependencies')),
+    ('PLUGIN_RESOLUTION', re.compile(r'Plugin .* could not be resolved|No plugin found for prefix|Error resolving version for plugin')),
+    ('PROJECT_MODEL', re.compile(r'Some problems were encountered while processing the POMs|Non-resolvable parent POM|The build could not read')),
+    ('PLUGIN_EXECUTION', re.compile(r'Failed to execute goal')),
+)
+_BUILD_TRANSPORT = (
+    ('HTTP_UNAUTHORIZED', re.compile(r'status code: 401(?:\D|$)')),
+    ('HTTP_FORBIDDEN', re.compile(r'status code: 403(?:\D|$)')),
+    ('HTTP_RATE_LIMITED', re.compile(r'status code: 429(?:\D|$)')),
+    ('HTTP_SERVER_ERROR', re.compile(r'status code: 5[0-9]{2}(?:\D|$)')),
+    ('TLS_FAILURE', re.compile(r'PKIX path building failed|SSLHandshakeException')),
+    ('CONNECTION_FAILURE', re.compile(r'Connection refused|UnknownHostException|Connect timed out|Read timed out')),
+)
+
+
+def _maven_pre_report(lines):
+    """Bounded tail observations, not proof of root cause or authority to retry/change trust."""
+    phase = 'UNKNOWN'
+    failures, transports = set(), set()
+    for raw in lines:
+        if len(raw) > MAVEN_MAX_LINE_BYTES:
+            continue
+        try:
+            line = _MAVEN_SGR.sub('', raw.removesuffix(b'\r').decode('ascii'))
+        except UnicodeDecodeError:
+            continue
+        header = _BUILD_HEADER.fullmatch(line)
+        if header:
+            phase = _BUILD_PHASES.get((header['plugin'], header['goal']), phase)
+        if not line.startswith('[ERROR] '):
+            continue
+        observed = {code for code, pattern in _BUILD_ERRORS if pattern.search(line)}
+        failures.update(observed)
+        if observed:
+            transports.update(code for code, pattern in _BUILD_TRANSPORT if pattern.search(line))
+    return {'scope': 'BOUNDED_PRE_REPORT_MARKERS_ONLY', 'lastObservedPhase': phase,
+            'failureMarkers': sorted(failures), 'transportMarkers': sorted(transports),
+            'rootCauseEstablished': False}
+
+
 def maven_progress(directory, inventory):
     """Observe bounded known-suite markers, not test success, completeness or cause.
 
@@ -470,6 +546,8 @@ def maven_progress(directory, inventory):
         result['pendingTruncated'] = len(pending) > MAVEN_MAX_PENDING
         if result['observedStarts'] or result['observedCompletions']:
             result['reason'] = 'OBSERVED'
+        if not result['observedStarts'] and not result['observedCompletions']:
+            result['buildObservation'] = _maven_pre_report(lines)
         if len(json.dumps(result, sort_keys=True).encode('ascii')) > MAVEN_MAX_OUTPUT_BYTES:
             return _empty_maven_progress('OUTPUT_LIMIT')
         return result
