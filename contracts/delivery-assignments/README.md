@@ -38,6 +38,9 @@ privately and checked again through commit. The workflow additionally composes
 the original booked route, current V69 restrictions and terminal source. Missing
 source or historical revision is unavailable. No missing row/NULL becomes NONE.
 
+[Exact OpenAPI wire schema](../openapi/delivery-assignments.yaml) is validated with
+the repository pinned strict configuration.
+
 ## Native HTTP
 
 All responses use no-store. Ops uses genuine OPS admission and finite exact-Site

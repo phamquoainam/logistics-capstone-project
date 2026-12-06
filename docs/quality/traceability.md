@@ -5726,3 +5726,42 @@ checkpoint. Original CI/RED evidence remains. Two affected inventory guards PASS
 This is the correction of four demonstrated failures, not a full new-head CI or
 native eligibility/M3/M4 acceptance claim. Required automatic exact-head checks
 and compatible consumer integration remain pending.
+
+
+### DSP-01 actual assignment and complete-load source, 2026-12-06
+
+Accepted Spec014 two-table/finite-Site delta now has an owning JDBC producer,
+V72, default-off registration, native Ops write/read and own Courier read HTTP,
+exact [wire contract](../../contracts/openapi/delivery-assignments.yaml) and
+[complete-load consumer contract](../../contracts/delivery-assignments/README.md).
+PR123/a1cbc3f8 (including03d/F03), PR119/0a, PR129/b1e labels and Hoangf84 native
+compatibility are normally composed or exactly cherry-picked on this task branch.
+V72 embeds the supplied permission fragment once, with no new runtime EXECUTE.
+Real current Identity Courier truth and the V70 physical kernel are reused under
+the original native transaction; public Orders route/restriction/terminal checks
+remain live while only the assignment state intentionally changes. Both tables
+are append-only, retain original command/receipt/audit provenance and complete
+versioned sets. ACTIVE and genuine revoke NONE come from exact owning versions.
+
+Scoped48Java/HTTP/architecture checks PASS, including strict body/precondition and
+full201-item label batching. The first genuine clean Booking/two-leg receiving
+producer case PASS275.9s. Its original missing-Web-prerequisite failure is retained;
+pinned Node24.13/npm11.6.2, exact offline installs, SDK build and Web build thenPASS.
+Token verification and scan observations are explicit component fixtures, not
+Mobile UAT. The latest integrated seven selected PG cases PASS348.0s: actual
+assignment create/reassign/revoke/receipt replay/rollback/sameParcel race,
+unchanged custody/terminal NONE, V72 fresh-upgrade+oldACL/checksums/new-table owner,
+current fresh Booking/source2 and supplied IAM compatibility plus Finance/Workforce
+upgrades. Full expanded migration/Demo regression remains in progress. One Demo
+owner-count assertion reproduced205vs207 after the two new tables; its exact
+correction and matching Foundation count await the affected-case rerun. No assertion,
+case, skip or security gate is removed. Strict OpenAPI lint gives0problems.
+
+This is SOURCE_READY for bounded owning-source review/integration, not genuine
+native HTTP/UI/shared-target acceptance, PRODUCER_READY, parent DSP01/CUR03 or
+M4 DONE. Assignment moves no custody. Actual StationRelease/two-sided confirmation,
+Delivery/POD source/events, Dispatcher UI/Courier delivery screen, finalCI/legal
+merge/postmerge and applicable target activation remain separate required work.
+Private records: assignment-native-ready-e1dc7b00-0aad-4c6d-9d1f-52e272566c8f;
+assignment-http-tests-e04fd4ad-2a9d-4783-8401-f085b6b84ac0;
+assignment-final-regression-ab778e42-4466-4598-be60-7571eec672fb (still running).

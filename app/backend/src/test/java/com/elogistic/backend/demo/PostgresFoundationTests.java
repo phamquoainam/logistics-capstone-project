@@ -50,7 +50,7 @@ class PostgresFoundationTests extends DemoTestSupport {
   // Combined V61 adds four private Dispatch tables; V63 adds one notice table; V62 adds no table.
   // V64 adds exactly five handover/custody/source tables; V65 adds five transport/receiving tables.
   // V69 adds one canonical-owner Orders restriction metadata table; V70 adds none.
-  assertEquals(205,jdbc.queryForObject("SELECT count(*) FROM pg_tables WHERE tableowner=? AND schemaname IN ('platform','identity','merchant','orders','pricing','finance','dispatch','notification')",Integer.class,requiredEnv("PG_TEST_OWNER_ROLE")));
+  assertEquals(207,jdbc.queryForObject("SELECT count(*) FROM pg_tables WHERE tableowner=? AND schemaname IN ('platform','identity','merchant','orders','pricing','finance','dispatch','notification')",Integer.class,requiredEnv("PG_TEST_OWNER_ROLE")));
  }
 
  @Test void runtimeCannotDdlAssumeOwnerOrReadHistory() throws Exception {

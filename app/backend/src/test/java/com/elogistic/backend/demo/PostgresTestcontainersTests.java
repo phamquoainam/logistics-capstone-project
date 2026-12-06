@@ -135,7 +135,7 @@ class PostgresTestcontainersTests {
             Map<String,String> expectedOwners=expectedTables.stream().collect(java.util.stream.Collectors.toMap(java.util.function.Function.identity(),table->Set.of("merchant.network_coverage_version","merchant.network_coverage_audit","merchant.network_coverage_receipt").contains(table)?"merchant_coverage_reader":identityWriterTables.contains(table)?"identity_staff_writer":Set.of("dispatch.workforce_assignment_receipt","dispatch.network_command_audit","dispatch.network_command_receipt").contains(table)?"dispatch_network_writer":db.owner()));
             assertEquals(expectedOwners,actualTables,"Every expected table must retain its exact authorized owner");
             // Cross-check the same canonical-owner subset asserted by Foundation.
-            assertEquals(205L,actualTables.values().stream().filter(db.owner()::equals).count());
+            assertEquals(207L,actualTables.values().stream().filter(db.owner()::equals).count());
             Set<String> realmFunctions=new HashSet<>();
             try(ResultSet r=s.executeQuery("SELECT p.proname,pg_get_userbyid(p.proowner),p.prosecdef FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='identity' AND p.proname IN ('bootstrap_system_realm_admin','activate_system_realm')")) {
                 while(r.next()) { assertTrue(realmFunctions.add(r.getString(1)));assertEquals(db.owner(),r.getString(2));assertFalse(r.getBoolean(3)); }
