@@ -630,3 +630,10 @@ inventory/workflows/trust/caches/timeouts/retry behavior are unchanged. All48
 exact44 classifier case IDs retained; normal union53PASS including5new privacy/
 phase/unknown/bounds cases. Markers are not root-cause proof or retry authority.
 No old job was rerun/cancelled and no product/CI-PASS claim is inferred.
+
+
+### Actual ClamAV and filesystem component evidence (2026-12-06)
+
+The unchanged source0aa674ea/app88d now has actual provider I/O evidence, beyond scanner protocol fixtures. A dedicated labelled container used approved clamav/clamav@sha256:64e30c0bf976198024deb3dc6d5cfe2485fb969c0f73549ba0fdb364b9469614 and the existing definition data mounted READ-ONLY. Actual engine1.5.5/database28202 passed PING/VERSION and independently rejected the harmless standard EICAR test marker. The real Spring configuration/inspection/workflow bridge processed actual generated PNG and JPEG bytes through ClamAV INSTREAM, create-only private filesystem persistence, integrity read-back, exact retry, opaque original-permit checks, wrong-MIME/oversize/live-flag denial and exact fixture-file cleanup. After authoritative container cleanup, the actual unavailable endpoint also denied without storing a POD file.
+
+These are explicit synthetic upload/due authority fixtures, not Orders-issued reservations or current released-assignment/native proof. No Orders/POD/Delivered event, receipt, database mutation, Actor scope, shared flag, target activation or lease was created. No seven-day expiry, real Mobile camera or genuine POD acceptance is claimed. Actual DB-issued due source/processor and real Orders acceptance remain necessary. The initial internal-only Docker network did not allocate HostPort; the confirmed-live scanner was attached to a dedicated bridge with loopback-only publication, not restarted. Both owned networks and the exact owned scanner were removed by recorded ID+execution label;0volumes deleted, five shared services remained healthy. Private versioned component/probe logs and pod-real-av-component-qualified-safe.json retain actual observations and limits. No application/scanner-policy/provider implementation changed for this evidence.
