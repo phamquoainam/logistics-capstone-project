@@ -734,3 +734,163 @@ interactions and no configured private root creation. Compiled application input
 are from99d9fd50 and unchanged through later test/docs-only commits. This is a
 combined component context, not full Boot/Compose/Native runtime acceptance.
 Private orders-pod-default-context-qualified-safe.json preserves exact scope.
+
+
+### Canonical V74 due-source and Tracking integration on 7 December
+
+Normal389ad0d5 consumes Nam136/a5bf36b3, including canonicalV74, DB-issued
+CourierPodExpiryReads and callable CourierPodRetention, independent defaultOFF
+ports, Customer/Public Delivery read composition and corrected additive inventory.
+All owning application/Web/SQL blobs equal Nam source; all parent case identities,
+skip policy and historical migration bytes remain. 53focused consumer/expiry/
+retention/staging/inspection/Tracking/architecture cases PASS0skip/source unchanged;
+3source inventory guards PASS. Expected1331H2+17allowed/2010PG+5allowed are catalog
+counts, not a full-suite claim. Private a5-consumer-qualified-safe.json has exact
+sources/cases. The old missing due-source/V74 source blocker is superseded only
+for SOURCE_READY; operational execution and genuine acceptance remain separate.
+
+Test-only optional realAV mode now uses the same owned private root for actual
+opaque upload and due retention; accepted bytes are created through the original
+permit, rather than preseeded in that mode. Default Nam fixture/assertions remain.
+New isolated V74+Personal+Business actualAV/private-bytes/JDBC/Customer-PublicHTTPS/
+due metadata/purge consumer batch is LIVE; no terminalPASS yet. Synthetic photo/
+delivered-attestation and fixture Business prerequisites remain explicit. No
+scheduled worker, Native-camera/actualNativeHTTP/shared-target or fullM4/DoD claim.
+Triet132/b2f now supplies owning registered Native routes; consuming that output
+and verifying its real workflow is next. Both named windows remain CLOSED, no
+schema/flag/grant/RuntimeEXECUTE/role/volume action.
+
+
+### Genuine Native workflow consumer and affected Personal retest on 7 December
+
+The existing fresh released-cohort fixture now calls Triet's production
+CourierDeliveryCompletionCommands using original JdbcCourierAdmission on each
+phase. Genuine reserve, closed original-reservation lookup, committed short
+permit, outside-TX opaque actual ClamAV/private upload, fresh accept and concurrent
+complete/replay all use the owning adapter and actual ReleasedDeliveryAssignments.
+Existing provider-focused rollback, stale, original-key, exact-binding, receipt,
+custody/Finance digests, Customer/Public HTTPS and DB-issued due assertions remain.
+No second Booking/Receiving/assignment/custody engine or new case/authority.
+
+Business scoped consumer PASS366.065s on cdefb61c+test fixture. Paired Personal
+RED143.674s was upstream Sorting's staged=false assertion at line178, before any
+Native/POD phase. Raw failure remains. The exact pre-stage denial cause is
+unclassified; no unsupported product/timing RCA is claimed. Prepare login/list
+outside the existing final five-second Coverage staging window; retain real
+producer boundary, two-second active check,90/8second deadlines, required staging,
+deferred ROUTE_STALE and complete rollback checks. Only affected Personal rerun
+PASS340.259s on a049c3f0+recorded fixture changes. No timeout/assertion weakened.
+Original Native consumer test bytes and production main tree match across these
+compatible isolated runs; Business is reused with that explicit scope. Both have
+source/index freeze, selected five lifecycle stages, registered-secret diagnostic
+audit and exact owned PostgreSQL/Ryuk/volume absence qualification. Scanner19f and
+affected-retest scanner222 containers/networks are absent;0volumes deleted and
+five existing shared services remain healthy. Prior separate canonicalV74/realAV
+storage+Personal+Business3PG PASS remains valid in its recorded provider scope.
+
+Mobile80 normal union a049 is independently consumer-verified91PASS/12exact
+suites/0skip+lint/typecheck+Android643module/1800268byte export,3parent source guards
+and the corrected TerminalProof source predicate. Initial missing built APIclient
+and Windows absolute-rootDir glob0test host failures retained; correct API-client
+prerequisite and exact relative same12suite glob executed91, timeout15000 unchanged.
+New Mobile-only replacement25bdd535 is received/integrating on separate support
+checkout; its98test result is not yet claimed.
+
+Photo/attestation and Business provisioning remain explicit synthetic component
+inputs. This is actual Native workflow/ClamAV/JDBC/HTTPS consumer evidence, not
+device camera, actual Native HTTP adapter UAT, elapsed seven days, MerchantApproval
+or shared5743/19443 finalM4 acceptance. Both named windows CLOSED; no target flag,
+grant/schema/role/EXECUTE/volume action. Exact tests/hashes/compatible sources and
+first RED are in private genuine-native-command-consumer-qualified-safe.json.
+Final exact CI/legal integration/postmerge/genuine shared UAT remain outstanding.
+
+
+### Replacement recovery Mobile98 consumer verification on 7 December
+
+Normal support fa8ba25f consumes Triet132/25bdd535; main Hoang normalc03540a9
+retains exact tested109a29f0 Backend/test inputs and exact Mobile25 source. New
+consumer98PASS/12exact frozen suitefiles/0skip, lint/typecheck and Android export
+643modules/1805935bytes PASS. Three both-parent inventory/migration guards and the
+corrected TerminalProof source predicate PASS. All previous91 identities remain,
+seven additive replacement/recovery cases are present, timeout15000 unchanged;
+host uses relative same12suite glob after the recorded Windows rootDir issue.
+Backend/SQL0delta means compatible genuine Personal/Business NativeCommands and
+canonicalV74 realAV/due/HTTPS evidence above is reused, no redundant PG rerun.
+Private native25-mobile-consumer-qualified-safe.json captures exact source, every
+case, bundle SHA and actual result. Earlier paragraph's25verification-pending
+status is now superseded only for scoped consumer verification.
+
+Explicit replacement retains original ambiguous intent/files until validated new
+reservation or reconciled actual accepted old POD; no silent upload/completion.
+This is a mounted-source component/build result, not hardware camera, actual
+Native HTTPS/device/shared-target UAT, final requiredCI/legalmerge/postmerge or
+fullM4 DoD. Both named windows stay CLOSED; no target/schema/grant/flag/role/
+EXECUTE/volume action. Existing rolling132 handoff records actual ACK scope.
+
+### Test-only released-cohort callback for the owning Native HTTPS consumer
+
+`ReleasedCompletionCohortConsumer` is package-private test infrastructure in
+`com.elogistic.backend.identity.internal.infrastructure`, not a production port.
+Use the existing constructor and genuine cohort; do not build a second Booking,
+Receiving, assignment or release engine:
+
+```java
+new NetworkRegistryPostgresCases(POSTGRES,
+    (fixture, source, originalIssuer, release, reference, labels,
+     courierLogin, syntheticPassword) -> {
+        // Invoke the owning Native HTTPS acceptance helper here.
+        // Close its HTTP host and sessions before returning.
+    }).genuineCourierCompletionFromFreshCleanReceiving(business);
+```
+
+The synchronous callback is reached only after genuine Customer Booking, both
+physical legs, final Receiving, assignment and two-party Station release, with
+canonical V74 installed and no active business transaction. It receives the
+original fixture/DataSource, original JdbcCourierAdmission, actual release port
+and reference, an immutable copy of the original two Parcel labels and existing
+synthetic Courier credentials. The fixture retains teardown ownership. Do not log
+credentials or carry this context beyond the callback. It issues no new account,
+permission, session, provider, target activation or production endpoint.
+
+A Native HTTP consumer must exercise its actual owning registration, login and
+HTTPS requests, preserve fresh authority/resource/transaction checks, and leave
+canonical terminal revision2 for each original Parcel before returning. The
+existing caller checks that postcondition; a no-op callback fails. The default
+consumer still invokes CourierCompletionWriterPostgresCases with actual
+CourierDeliveryCompletionCommands and explicit inspection/physical fixtures.
+Neither supplying this context nor passing the default consumer proves camera,
+Native HTTPS, same-target Mobile UAT, or full M4 acceptance.
+
+The existing Personal case checks one callback, immutable labels, nonblank test
+credentials and no active transaction, then delegates to that same default.
+Business and all other callers retain the default path. No case ID, catalog,
+production implementation, SQL, permissions or timeout changes.
+
+On base68ce5a42 plus these six test-only Java changes, actual selected Personal
+PostgreSQL PASS344.001s/0skip with frozen source and index. All five selected
+Task-C lifecycle stages and registered-credential diagnostic audit are qualified;
+exact owned PostgreSQL/Ryuk/volume are absent. Architecture11 and three source
+inventory guards PASS; all parent case IDs and migration bytes remain unchanged.
+Default inspection is explicitly a fixture in this callback verification; existing
+compatible realAV evidence above is reused separately, not claimed for this run.
+Private pod-current-released-callback-pg-qualified-safe.json records fingerprints
+and exact scoped results. No shared5743/19443 action or finalUAT/DoD claim.
+
+
+Nam normal-consumer integration of support3b785d26 on7December retains the
+original paired parent histories and all Notice assertions from13a7bd11. The
+single original-issuer Commands adapter retains native detail/reservation/accept/
+completion replay checks; the real-AV producer's shared private-root/create-only
+path and accepted-photo-is-not-Delivered guard are preserved. Production Backend,
+Web/Mobile and canonical V74 have zero byte delta from qualified13a.
+
+Actual integration41Java/5suites PASS0skip (registered native Commands/HTTP/single
+Spring registration and24architecture),1096backend inputs frozen;4affected source/
+count/mandatory-case guards PASS3.971s. Catalog1374H2/2041PG retains every parent ID
+and17/5allowed skips. Existing qualified13a Personal/Business Notice/HTTPS/PG proof
+is retained in its scope; no redundant PG run solely for this additive test hook.
+The helper owner3b Personal1PG proof retains its separate scope. This is compiled
+source integration, not execution of Triet's owning NativeHTTPS callback, device/
+camera/AV/shared-target acceptance or fullDoD. Triet remains the actual native
+consumer owner; callback credentials stay private and fixture teardown owns all
+resources. Both named targets remain CLOSED, no new source/DB/actor/window authority.

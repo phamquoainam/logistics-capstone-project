@@ -86,6 +86,10 @@ final class DeliveryAssignmentNativePostgresCases {
     }
     static void verify(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
             UUID driver,String driverName,UUID site,CurrentLegCommandPostgresCases.Scope scope,List<StationParcelReads.Label> labels,int releaseVariant)throws Exception{
+        verify(fixture,source,password,staff,staffName,driver,driverName,site,scope,labels,releaseVariant,ReleasedCompletionCohortConsumer.DEFAULT);
+    }
+    static void verify(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
+            UUID driver,String driverName,UUID site,CurrentLegCommandPostgresCases.Scope scope,List<StationParcelReads.Label> labels,int releaseVariant,ReleasedCompletionCohortConsumer completionConsumer)throws Exception{
         boolean release=releaseVariant!=0;
         UUID other;String otherName;
         try(var c=fixture.database().migrationConnection();var s=c.createStatement()){
@@ -218,7 +222,11 @@ final class DeliveryAssignmentNativePostgresCases {
                 assertEquals(StationDeliveryRelease.Code.STATE_CONFLICT,assertThrows(StationDeliveryRelease.Failure.class,()->released.run(ReleasedDeliveryAssignments.View::snapshot)).code(),"Assignment and one-sided confirmation never prove release");
                 StationReleaseWorkflowPostgresCases.verify(fixture,labels,enabled,terminalEnabled,opsCall,courierCall,opsRead,courierRead);
                 if(releaseVariant==3) {
-                    CourierCompletionWriterPostgresCases.verify(fixture,source,first,releasePort,releaseReference,labels);
+                    assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive(),"Close native/released command transactions before consumer I/O");
+                    Objects.requireNonNull(completionConsumer).accept(fixture,source,first,releasePort,releaseReference,List.copyOf(labels),driverName,password);
+                    // A completion consumer must leave canonical persisted terminal
+                    // facts for every original Parcel, never a successful no-op.
+                    for(var label:labels)assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.terminal_delivery_revision WHERE parcel_id=? AND revision=2",Integer.class,label.parcelId()));
                     return;
                 }
                 ReleasedDeliveryProofPostgresCases.Read foreign=projection->second.execute("assignment-courier",UUID.randomUUID(),c->releasePort.withCurrent(releasedCourier(second,c),releaseReference,selectedBinding,projection));

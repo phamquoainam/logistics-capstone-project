@@ -66,7 +66,7 @@ final class CourierCompletionWriterPostgresCases {
     private record InspectionInputs(Content content,byte[] fixtureBytes,java.util.function.Function<UploadPermit,InspectedPod> inspect,Runnable cleanup) implements AutoCloseable{
         @Override public void close(){cleanup.run();}
     }
-    private static InspectionInputs inspectionInputs()throws Exception{
+    private static InspectionInputs inspectionInputs(java.nio.file.Path sharedPrivateBase)throws Exception{
         String configured=System.getProperty("test.pod.real-av-port","");
         if(configured.isEmpty()){
             byte[] fixture=Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==");
@@ -75,10 +75,10 @@ final class CourierCompletionWriterPostgresCases {
         }
         int port=Integer.parseInt(configured);if(port<1||port>65535)throw new IllegalArgumentException("OWNED_REAL_AV_PORT_INVALID");
         String owned=System.getenv("TASK_C_PRIVATE_DIRECTORY");if(owned==null||owned.isBlank())throw new IllegalStateException("OWNED_PRIVATE_TEST_ROOT_REQUIRED");
-        var root=java.nio.file.Files.createTempDirectory(java.nio.file.Path.of(owned),"pod-jdbc-real-av-");
+        var root=sharedPrivateBase;assertTrue(root.toAbsolutePath().normalize().startsWith(java.nio.file.Path.of(owned).toAbsolutePath().normalize()));
         var output=new java.io.ByteArrayOutputStream();assertTrue(javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(2,2,java.awt.image.BufferedImage.TYPE_INT_RGB),"png",output));byte[] bytes=output.toByteArray();
         var content=new Content("image/png",bytes.length,HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes)));
-        var env=new HashMap<String,Object>();env.put("customer.rollout","SANDBOX");env.put("shipping.pilot.environment","TEST");env.put("shipping.pilot.courier-pod-evidence-enabled","true");env.put("shipping.pilot.courier-pod-evidence-policy-reference","M4-COURIER-POD-LOCAL-20261206");env.put("shipping.pilot.courier-pod-evidence-policy-version","1");env.put("shipping.pilot.courier-pod-private-root",root.resolve("private").toString());env.put("shipping.pilot.courier-pod-excluded-roots",root.resolve("static").toString());env.put("public.media.local-root",root.resolve("public").toString());env.put("support.claim-evidence.private-root",root.resolve("claims").toString());env.put("shipping.pilot.courier-pod-clamav-host","127.0.0.1");env.put("shipping.pilot.courier-pod-clamav-port",Integer.toString(port));
+        var env=new HashMap<String,Object>();env.put("customer.rollout","SANDBOX");env.put("shipping.pilot.environment","TEST");env.put("shipping.pilot.courier-pod-evidence-enabled","true");env.put("shipping.pilot.courier-pod-evidence-policy-reference","M4-COURIER-POD-LOCAL-20261206");env.put("shipping.pilot.courier-pod-evidence-policy-version","1");env.put("shipping.pilot.courier-pod-private-root",root.resolve("pod").toString());env.put("shipping.pilot.courier-pod-excluded-roots",root.resolve("other").toString());env.put("public.media.local-root",root.resolve("public").toString());env.put("support.claim-evidence.private-root",root.resolve("claims").toString());env.put("shipping.pilot.courier-pod-clamav-host","127.0.0.1");env.put("shipping.pilot.courier-pod-clamav-port",Integer.toString(port));
         var context=new org.springframework.context.annotation.AnnotationConfigApplicationContext();
         try{
             context.getEnvironment().setActiveProfiles("customer","identity","postgres");context.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("owned-real-av-test-only",env));
@@ -111,7 +111,9 @@ final class CourierCompletionWriterPostgresCases {
         var noticeTx=new org.springframework.transaction.support.TransactionTemplate(noticeManager);noticeTx.setIsolationLevel(java.sql.Connection.TRANSACTION_READ_COMMITTED);noticeTx.setTimeout(10);
         long deliveryNotices=jdbc.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE source_kind='DELIVERY'",Long.class);
 
-        try(var inspection=inspectionInputs()){
+        System.out.println("POD_GENUINE_NATIVE_COMMAND_ADAPTER_WITH_ORIGINAL_ISSUER_AND_RELEASED_PROOF");
+        var privateBase=java.nio.file.Files.createTempDirectory(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")),"expiry-bytes-");
+        try(var inspection=inspectionInputs(privateBase)){
         assertTrue(retained(issuer,()->occurrences.read(0,50)).items().isEmpty());
         var expiryReady=new java.util.concurrent.atomic.AtomicBoolean(true);
         var expiries=new JdbcCourierPodExpiryReads(source,"TEST",expiryReady::get,Clock.systemUTC());
@@ -121,7 +123,6 @@ final class CourierCompletionWriterPostgresCases {
         // Synthetic PNG/private I/O fixture, not Camera or actual AV certification.
         byte[] png=inspection.fixtureBytes();
         String imageHash=HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(png));
-        var privateBase=java.nio.file.Files.createTempDirectory(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")),"expiry-bytes-");
         try(var files=new org.springframework.context.annotation.AnnotationConfigApplicationContext()){
         files.getEnvironment().setActiveProfiles("customer","identity","postgres");
         files.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("ownedExpiryFixture",Map.of(
@@ -142,6 +143,8 @@ final class CourierCompletionWriterPostgresCases {
             var binding=new StationParcelReads.Binding(label.parcelId(),label.shipmentId());
             var ref=new Reference(reference.assignmentId(),reference.assignmentVersion());
             assertEquals(1,run.run(binding,(pending,released)->pending.detail()).completionVersion());
+            var initialNative=run.command((commands,access)->commands.detail(access,ref,binding));
+            assertEquals(NativeDetail.from(run.run(binding,(pending,released)->pending.detail())),initialNative);
             var content=inspection.content();assertEquals(new Content("image/png",png.length,imageHash),content);UUID reserveKey=UUID.randomUUID();
             var abandoned=orphanRun.run(binding,(pending,released)->pending.reservePod(reserveKey,content,released));
             abandonedObjects.add(abandoned);store.put(abandoned.serverObjectId(),new java.io.ByteArrayInputStream(png));
@@ -156,12 +159,14 @@ final class CourierCompletionWriterPostgresCases {
             nativeReserved.receipt().requireBinding(Operation.RESERVE,replacementKey,nativeReserved.podId(),binding.parcelId());assertFalse(nativeReserved.receipt().replayed());
             var reserved=run.run(binding,(p,r)->p.reservePod(replacementKey,content,r));
             assertTrue(reserved.receipt().replayed());assertEquals(nativeReserved.podId(),reserved.id());assertEquals(nativeReserved.expiresAt(),reserved.expiresAt());assertEquals(nativeReserved.receipt().operationId(),reserved.receipt().operationId());
-            acceptedObjects.add(reserved);store.put(reserved.serverObjectId(),new java.io.ByteArrayInputStream(png));
+            acceptedObjects.add(reserved);
+            // Preserve the real-AV producer's same-root create-only upload path.
+            if(System.getProperty("test.pod.real-av-port","").isEmpty())store.put(reserved.serverObjectId(),new java.io.ByteArrayInputStream(png));
             assertNotEquals(abandoned.id(),reserved.id());
             var replay=run.run(binding,(p,r)->p.reservePod(reserveKey,content,r));
             assertTrue(replay.receipt().replayed());assertEquals(abandoned.receipt().operationId(),replay.receipt().operationId());assertEquals(abandoned.expiresAt(),replay.expiresAt());
             assertEquals(Code.PRECONDITION_STALE,assertThrows(Failure.class,()->run.run(binding,(p,r)->p.uploadPermit(abandoned.id(),r))).code());
-            var discovered=issuer.execute("assignment-courier",UUID.randomUUID(),c->writer.reservationBinding(ordersAccess(issuer,c),reference.assignmentId(),binding.parcelId(),reserved.id()));
+            var discovered=run.command((commands,access)->commands.reservationBinding(access,reference.assignmentId(),binding.parcelId(),reserved.id()));
             assertEquals(new ReservationBinding(ref,binding,reserved.id(),1),discovered);
             assertEquals(Code.STATE_CONFLICT,assertThrows(Failure.class,()->issuer.execute("assignment-courier",UUID.randomUUID(),c->{
                 writer.reservationBinding(ordersAccess(issuer,c),reference.assignmentId(),binding.parcelId(),reserved.id());
@@ -177,6 +182,10 @@ final class CourierCompletionWriterPostgresCases {
             var nativeAccepted=run.command((commands,access)->commands.accept(access,discovered,1,acceptKey,permit,inspected));
             assertEquals(reserved.id(),nativeAccepted.podId());assertEquals(1,nativeAccepted.completionVersion());
             var accepted=nativeAccepted.receipt();
+            assertFalse(nativeAccepted.receipt().replayed());
+            var owningAcceptedReplay=run.run(binding,(pending,released)->pending.acceptCleanPod(acceptKey,permit,inspected,released));
+            assertTrue(owningAcceptedReplay.replayed());assertEquals(nativeAccepted.receipt().operationId(),owningAcceptedReplay.operationId());
+            assertEquals(TerminalDeliveryFacts.State.NONE,run.command((commands,access)->commands.detail(access,ref,binding)).state(),"Accepted photo alone is not Delivered");
             accepted.requireBinding(Operation.ACCEPT,acceptKey,reserved.id(),binding.parcelId());
             var acceptedReplay=run.command((commands,access)->commands.accept(access,discovered,1,acceptKey,permit,inspected)).receipt();
             assertTrue(acceptedReplay.replayed());assertEquals(accepted.operationId(),acceptedReplay.operationId());assertEquals(accepted.recordedAt(),acceptedReplay.recordedAt());
@@ -197,6 +206,8 @@ final class CourierCompletionWriterPostgresCases {
             var completeReplay=run.command((commands,access)->commands.complete(access,ref,binding,1,completionKey,reserved.id(),true)).receipt();
             assertTrue(completeReplay.replayed());assertEquals(completed.operationId(),completeReplay.operationId());assertEquals(completed.recordedAt(),completeReplay.recordedAt());
             var detail=run.run(binding,(p,r)->p.detail());assertEquals(NativeDetail.from(detail),run.command((commands,access)->commands.detail(access,ref,binding)));assertEquals(2,detail.completionVersion());assertEquals(TerminalDeliveryFacts.State.DELIVERED,detail.state());assertEquals(reserved.id(),detail.acceptedPodId());
+            var nativeReplay=run.command((commands,access)->commands.complete(access,ref,binding,1,completionKey,reserved.id(),true));
+            assertTrue(nativeReplay.receipt().replayed());assertEquals(completed.operationId(),nativeReplay.receipt().operationId());assertEquals(NativeDetail.from(detail),nativeReplay.detail());
             long afterPosition=last;var page=retained(issuer,()->occurrences.forShipment(binding.shipmentId(),afterPosition,50));assertEquals(1,page.items().size());var event=page.items().getFirst();
             assertEquals(++last,event.position());assertEquals(binding,event.binding());assertEquals(ref,event.assignment());assertEquals(detail.deliveredAt(),event.occurredAt());
             assertEquals(event,retained(issuer,()->occurrences.find(event.id())).orElseThrow());

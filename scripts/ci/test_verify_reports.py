@@ -286,7 +286,7 @@ class ReportGuardTests(unittest.TestCase):
         # Preserve all inherited notice/current-source/physical consumer cases
         # and six owning plus thirteen issued empty-page availability cases.
         # Normal union retains both parents, including22Orders and4Platform retention cases.
-        # Six private Delivery and eight Public Delivery cases remain additive.
+        # Private/Public Delivery, Native phases and nine Notice cases remain additive.
         for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1357, 17),
                                       ('postgres', 2036, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
