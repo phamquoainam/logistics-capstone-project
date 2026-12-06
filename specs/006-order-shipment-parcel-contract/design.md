@@ -225,3 +225,84 @@ Business Booking, exact multi-Parcel set, rollback/replay, history denial,
 current source/policy/authorization/through-commit races, both-source empty
 attestation, consumer verification, required CI, legal merge and applicable
 post-merge verification.
+
+
+## Courier completion source/test increment — 06/12/2026
+
+The [authenticated three-table bounded approval](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7456650645)
+supplies SOURCE/TEST LOCAL/TEST authority for `orders.delivery_pod_reservation`,
+`orders.delivery_pod_evidence`, `orders.delivery_attempt`, necessary SELECT/INSERT,
+and the forward terminal revision extension. It does not activate a named target,
+new EXECUTE/role, grant window, Production, failed attempts or financial effects.
+The earlier SDEF/owner bridge proposal is not selected. Existing Runtime-approved
+Courier reader's closed RELEASED mode is the owning proof dependency; no private
+Dispatch query or copied receipt establishes authority.
+
+Actual additive owning interfaces are
+[CourierDeliveryCompletions](../../app/backend/src/main/java/com/elogistic/backend/orders/api/CourierDeliveryCompletions.java)
+and [CompletedDeliveryOccurrences](../../app/backend/src/main/java/com/elogistic/backend/orders/api/CompletedDeliveryOccurrences.java).
+`withPending` joins the original native READ_COMMITTED transaction; acquire
+Orders/terminal locks before `ReleasedDeliveryAssignments.withCurrent`, then use
+only the original released proof in reserve/accept/complete callbacks. Public
+views expire on return. A private expected-NEW completion guard survives through
+commit; do not capture the old NONE reader across its own write. Real image I/O,
+MIME/hash/ClamAV/private create-only storage is outside that transaction. An
+opaque subject/reservation-bound short UploadPermit is not an escaped DB View;
+acceptance always obtains fresh native admission and current released proof.
+Plain InspectedPod/Content records, request UUIDs and claimed CLEAN are not proof.
+
+The initial retained SELECT reader is implemented but deliberately not registered
+as a bean: it requires compatible storage, the exact V71 source/policy catalog,
+original physical RC connection/thread and source readiness, even for an empty
+page. FEED/SHIPMENT pages are bounded to50; EVENT resolves one persisted event.
+Each result joins exact reservation, accepted CLEAN evidence, attempt and terminal
+revision2 DELIVERED with matching Parcel/Shipment/actor/environment/assignment,
+object/content and server times. Broken provenance returns unavailable, not a
+silently empty successful page. Seven-day file expiry does not erase retained
+terminal facts. It writes no event, source row, checkpoint or recipient.
+
+The column ABI consumed by this reader (not yet a migration) is:
+
+- reservation: id/server_object_id/actor_id/environment/assignment_id/
+  assignment_version/parcel_id/shipment_id/declared_mime/declared_bytes/declared_sha256;
+- evidence: id/reservation_id/server_object_id/actor_id/environment/assignment_id/
+  assignment_version/parcel_id/shipment_id/actual_mime/actual_bytes/actual_sha256/
+  screening_status/screened_at/accepted_at/retain_until;
+- attempt: id/event_id/source_position/source_schema/actor_id/assignment_id/
+  assignment_version/release_movement_id/parcel_id/shipment_id/accepted_pod_id/
+  result_version/outcome/occurred_at/environment;
+- terminal revision forward extension: attempt_id/event_id/occurred_at, preserving
+  original Parcel/Shipment/revision/source_reference/booking_operation_key.
+
+The writer must add the approved immutable request/receipt/audit envelopes to
+these same three tables, exact FKs/unique/INVOKER guards, no extra outbox/table.
+`source_position` is allocated after an owning transaction lock retained through
+commit, using persisted max+1 in the same attempt table; a sequence or server
+clock alone cannot establish commit-safe order. No cursor-completeness claim is
+made before concurrent PostgreSQL writer verification. Storage/migration owner
+and version must be coordinated against actual develop/active V72/V73 work.
+No migration is reserved/applied by this reader increment.
+
+The compatible terminal decoder preserves V71-only NONE revision1 without any
+new table/column probe. Historical missing rows stay UNAVAILABLE, with no reader
+initialization/backfill. DELIVERED revision2 requires an exact retained attempt/
+event binding. All-Parcel aggregation and the genuine last committed Parcel
+event anchor remain mandatory before whole-Shipment Delivered/notice. Existing
+Custody's last genuine COURIER observation and UNPAID facts stay unchanged.
+
+Verification:12 H2 synthetic metadata/decoder fixtures plus unchanged affected
+Station readers/architecture. H2 advisory syntax shims in two decoder fixtures
+are explicitly not PostgreSQL locking/concurrency evidence. No genuine released
+assignment, accepted photo/AV, completion writer, fresh/upgrade migration, exact
+ACL, Native/HTTPS/named-target or full M4 acceptance is inferred. Required CI,
+real PostgreSQL writer/proof integration, legal merge and postmerge remain.
+
+
+The next source union normally consumes actual released issuer fb940e8. The four
+Reassignment functional/test blobs are byte-identical to119/1ae even though fb940
+has its own equivalent813cdf commit; the merge preserves BOTH ancestries. All
+required parent case identities survive the union. No named-target state changes.
+Receipt/discovery/object-capability and stable-pod corrections are specified in
+[the native seam](../015-lastmile-attempt-pod/design.md#native-adapter-corrections-after-eae8-abi-feedback).
+The selected writer remains approved SELECT/INSERT + INVOKER guards calling the
+existing Courier reader RELEASED mode. No new EXECUTE/owner bridge is selected.

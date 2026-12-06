@@ -71,16 +71,31 @@ public final class JdbcTerminalDeliveryFacts implements TerminalDeliveryFacts {
                 + " FROM orders.terminal_delivery_revision WHERE FALSE", (row, index) -> 0);
             var facts = new ArrayList<Fact>();
             for (var binding : bindings) {
-                var rows = jdbc.query("SELECT observation FROM orders.terminal_delivery_revision"
+                var rows = jdbc.query("SELECT observation,revision FROM orders.terminal_delivery_revision"
                     + " WHERE parcel_id=? AND shipment_id=? AND source_reference=? ORDER BY revision DESC LIMIT 1",
-                    (row, index) -> row.getString(1), binding.parcelId(), binding.shipmentId(), catalog.get().reference());
-                if (rows.size() != 1 || !"NONE".equals(rows.getFirst())) {
-                    return new Unavailable(UnavailableReason.SOURCE_INCOMPLETE);
-                }
-                facts.add(new Fact(binding, State.NONE, null, null, null));
+                    (row, index) -> Map.entry(row.getString(1), row.getLong(2)), binding.parcelId(), binding.shipmentId(), catalog.get().reference());
+                if (rows.size() != 1) return new Unavailable(UnavailableReason.SOURCE_INCOMPLETE);
+                var latest=rows.getFirst();
+                if("NONE".equals(latest.getKey()) && latest.getValue()==1L) {
+                    // V71-only targets do not need completion tables/new columns.
+                    facts.add(new Fact(binding, State.NONE, null, null, null));
+                } else if("DELIVERED".equals(latest.getKey()) && latest.getValue()==2L) {
+                    var delivered=jdbc.query("SELECT attempt_id,event_id,occurred_at FROM orders.terminal_delivery_revision"
+                        + " WHERE parcel_id=? AND shipment_id=? AND source_reference=? AND revision=?",
+                        (row,index)->new Fact(binding,State.DELIVERED,row.getObject(1,UUID.class),row.getObject(2,UUID.class),row.getTimestamp(3).toInstant()),
+                        binding.parcelId(),binding.shipmentId(),catalog.get().reference(),latest.getValue());
+                    if(delivered.size()!=1)return new Unavailable(UnavailableReason.SOURCE_INCOMPLETE);
+                    var fact=delivered.getFirst();
+                    var event=new JdbcCompletedDeliveryOccurrences(source,environment,enabled).find(fact.eventId());
+                    if(event.isEmpty()||!event.get().binding().equals(binding)||!event.get().attemptId().equals(fact.attemptId())
+                        ||!event.get().occurredAt().equals(fact.occurredAt()))return new Unavailable(UnavailableReason.SOURCE_INCOMPLETE);
+                    facts.add(fact);
+                } else return new Unavailable(UnavailableReason.SOURCE_INCOMPLETE);
             }
             return new Available(new Snapshot(catalog.get(), facts));
-        } catch (DataAccessException failure) { return new Unavailable(UnavailableReason.SOURCE_UNAVAILABLE); }
+        } catch (DataAccessException | com.elogistic.backend.orders.api.CompletedDeliveryOccurrences.Unavailable failure) {
+            return new Unavailable(UnavailableReason.SOURCE_UNAVAILABLE);
+        } catch (IllegalArgumentException | NullPointerException invalid) { return new Unavailable(UnavailableReason.SOURCE_INCOMPLETE); }
     }
 
     @Override

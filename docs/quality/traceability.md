@@ -5680,6 +5680,8 @@ Actual assignments/completeCourierload/release/DeliveryPOD and legal merge,
 postmerge and fresh same-target acceptance remain separate. This unblocks source
 composition; it does not declare the parent tasks or M3/M4 DONE.
 
+
+
 ### Owning immutable Delivery Assignment labels, 06/12/2026
 
 [Spec009 scoped contract](../../specs/009-tracking-event-core-public-lookup/design.md#delivery-assignment-immutable-labels--06122026)
@@ -5707,6 +5709,28 @@ upgrade/revoke cases retained, Web admin-workforce purpose/parser regression.
 [Consumption scope and remaining native wrapper/runtime acceptance](../../contracts/identity-access/README.md#localtest-assignment-compatibility--2026-12-06).
 Support source only / synchronization pending; no shared migration, target grant,
 window activation, assignment/custody/POD or parent Task DONE implied.
+
+### F03 original JDBC connection guard consumption — 06/12
+
+Nam/Triet producer03d6a4b64b5676f9e05f936e16fd42b0672b2e11 is normally
+composed after published0a. Only the two supplied Orders implementation/test files
+change application/CI source: the private fresh-Booking proof now pins the original
+physical JDBC connection as well as its holder/resource/thread. Strengthened
+existing cases cover replacement during projection and before commit. Scoped
+consumer/policy/DTO/currentness plus genuine freshBookingPG:43PASS/0skip/source
+unchanged. No ABI, migration, table privilege, permission, flag or skip/count
+change. Previous85clean/173local/5affected and exact0a5CI artifacts remain labeled
+with their actual revisions; they do not replace the new HEAD's6requiredchecks.
+
+New publication is justified by this transaction/resource guard fix. Existing
+workflow concurrency may supersede the old0aPG run; no manual cancel/full rerun
+or old-head recovery is requested. The old0a image/config remains an unactivated
+artifact, not the current runtime candidate. SourceV71/flags/grants/windows are
+still not activated on5743. Nam's actual ACK_RECEIVED of the original5743
+Web/Mobile/Receiving proof is recorded; protected source and owning Customer/
+Public acceptance remain distinct. New PR129assignment labels were received,
+not used as a current-held or complete-load proof. Actual assignment/release/POD
+and same-target freshPersonalBusiness scope remain separate.
 
 
 ### V71 exact-head PostgreSQL inventory correction, 2026-12-06
@@ -6232,6 +6256,48 @@ unchanged; no target/IAM/schema/HTTP delta. See OPS-07.a for actual scoped total
 and remaining exact-head CI/shared runtime/merge/postmerge. Old acceptance and
 all physical cohorts/volumes are preserved, no full M3/M4 readiness inferred.
 
+
+### CUS-05.e Orders retained completion source — 2026-12-06
+
+[Bounded policy and implementation](../../specs/006-order-shipment-parcel-contract/design.md#courier-completion-sourcetest-increment--06122026)
+→ [native DTO contract](../../specs/015-lastmile-attempt-pod/design.md#bounded-non-cod-native-completion-abi--06122026)
+→ CourierDeliveryCompletions/CompletedDeliveryOccurrences/JdbcCompletedDeliveryOccurrences.
+Normally consumes119/1ae and123/7cc; no duplicated Reassignment change or SQL.
+Twelve synthetic H2 metadata/decoder cases PASS, no skips;44 unchanged affected
+Station reader/architecture cases PASS. Both H2/PostgreSQL report catalogs add
+exactly12 identities, zero old identity removed (1224/1879 discovered; allowed skips
+are unchanged). Two decoder fixtures use explicitly test-only H2 advisory syntax,
+not lock/currentness proof. New terminal decoder preserves NONE1 without new
+storage and requires exact retained provenance for DELIVERED2. Historical absence
+stays UNAVAILABLE. No bean/endpoint/storage/writer/ACL/runtime window activation.
+Real released source, genuine photo/storage/AV, commit-safe writer/races, PostgreSQL
+fresh/upgrade/ACL, Native/same-target/current-head CI/merge/postmerge remain; no
+SOURCE_READY/PRODUCER_READY, full CUS05 or M4 acceptance from these fixtures.
+
+
+#### CUS-05.e current private consumer and all-Parcel summary
+
+The next increment normally follows136/eae8ddc: actual CustomerDeliveryTracking
+joins current Personal/Business owning reads and indexed DELIVERY_COMPLETED_1.
+Eight new contract fixtures PASS; final affected batch50PASS =8consumer+12reader+
+6unchanged Linehaul+24architecture.20Station reader cases are unchanged and their
+previous scoped PASS is retained. No fixture is counted as genuine Delivery.
+Exact all-Parcel set, foreign/currentness denial, bounded101Parcel paging and
+last actual committed Parcel event anchoring are verified; no aggregate event,
+Public/Notice activation or source-position/Operational/POD leakage. Required
+H2/PostgreSQL catalogs now1232/1887 discovered (+20vs119/1ae), architecture24;
+zero old case/allowed skip removed. [Canonical composition](../../specs/009-tracking-event-core-public-lookup/design.md#retained-delivery-composition--06122026)
+records remaining genuine producer/PG/Native/runtime/CI/integration limitations.
+
+
+The local174-method report-guard run retained two expected-total subtest failures
+(+12 after the first metadata increment) and one missing sparse browser fixture.
+Only the two totals are updated for all20 new cases: H21215PASS+17allowed skips,
+PostgreSQL1882PASS+5allowed skips; old case and skip sets are unchanged. The browser
+fixture is restored by sparse checkout, not changed. All three affected guard
+methods now PASS; the174-method whole run is not retrospectively relabeled GREEN.
+Actual final-head automatic CI guard remains the required independent result.
+
 ## CUR03 consumer composition ? 2026-12-06
 
 Triet PR135 normally consumes owning PR134/014907fb (cc13 JDBC/native HTTP,
@@ -6299,3 +6365,18 @@ OPS-09.b canonical V73 (2026-12-06): exact accepted release components promoted 
 
 
 Platform support for OPS-09.b/CUR-04: [dedicated POD exact-object retention](../../contracts/station-delivery-release/README.md#dedicated-pod-exact-object-retention-primitive-2026-12-06), approved132/e485 source/test policy, 24regression PASS0skip and3guards. Existing feature stores remain unable to purge; actual owning due issuer/runtime processor/AV/acceptance pending. No target/window action.
+
+### Orders native ABI feedback and released source integration
+
+Normal fb940 source union retains both119/1ae and the peer's equivalent813cdf
+Reassignment commits, all4functional/test blobs identical.63focused consumer/
+Released/labels/config/architecture cases PASS0skip before ABI refinement. Two
+new receipt/real JSON response tests PASS, with12metadata+8Customer cases alsoPASS
+on the corrected ABI. Native operation IDs are distinct server UUIDs; one stable
+podId spans reservation/evidence/attempt; internal original-reservation discovery
+closes before the fresh write transaction. Guarded server object and opaque actual
+inspection are kept out of Native DTOs. [Exact contract and limitations](../../specs/015-lastmile-attempt-pod/design.md#native-adapter-corrections-after-eae8-abi-feedback).
+Current union inventory1301H2/1965PG discovered with17/5allowed skips,0removed
+parent case. No table/ACL/flag/window/target mutation or genuine POD acceptance.
+Three-table writer/forward assembly, actual Platform inspection/retention, PG races,
+full requiredCI and named same-target Native/HTTPS/PG acceptance remain required.

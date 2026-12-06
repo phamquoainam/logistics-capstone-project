@@ -535,3 +535,27 @@ acceptance remain; neither shared target nor a feature/lease was activated.
 Nam's corrected actual PR136/9e1dbf73 supplies guarded UploadPermit.serverObjectId
 and opaque InspectedPod; Platform inspection must bind the ORIGINAL issued
 permit, real scanner/bytes/object, never construct authority from metadata alone.
+
+
+### Actual Orders ABI/reader consumption (PR136/9e1dbf73)
+
+Normal integration retains Nam9e1 and Hoang ebdedcd6 histories, current V73 and
+all mandatory identities/frozen SQL from both parents. Only additive report totals
+and V73 latest counts were resolved; both traceability histories and the actual
+Hoang release state are retained. 41scopedJava PASS/0skip/source unchanged:
+22owning Orders ABI/reader/Customer Tracking,4Platform retention,4released proof
+and11ArchitectureTests; this is not the full24architecture gate. Three affected
+report/source guards PASS. Expected H21288+17 / PG1964+5 are catalog totals only.
+Evidence: nam9e1-hoang-union-qualified-safe.json in the existing checkpoint.
+
+Receipt.operationId is a distinct persisted server UUID, not the original key;
+RESERVE/ACCEPT target stable podId/version1, COMPLETE targets Parcel/version2.
+Original reservationBinding is an authorized short discovery transaction, then
+fresh pending/released authorization. Guarded INTERNAL UploadPermit.serverObjectId
+stays outside Native DTOs. InspectedPod is opaque and binds original permit,
+not a constructed metadata/claimed CLEAN record. New-key unaccepted replacement
+does not restore old-key/old-permit currentness. Nam reserves V74 for exactly the
+three owning tables/terminal/one-action IAM integration after public V73; there
+is no competing reservation or shared-target apply. Actual writer, Platform
+inspection/due processor, consumer registration/runtime, fresh same-target UAT
+and exact finalCI/legalmerge/postmerge remain. No parent/task DONE is claimed.

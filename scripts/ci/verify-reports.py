@@ -1717,6 +1717,38 @@ REQUIRED.update(STATION_RELEASE_ADAPTER_REQUIRED)
 
 
 
+# Bounded Delivery/POD source/test read projection; fixtures are not genuine completion acceptance.
+REQUIRED[BASE + 'orders.internal.infrastructure.CompletedDeliveryOccurrencesTests'] = [
+    'disabledSourceCannotReturnSuccessfulEmptyHistory',
+    'missingSchemaIsUnavailableForEmptyAndExactEventReads',
+    'missingApplicableCatalogIsUnavailableEvenWhenPageIsEmpty',
+    'feedShipmentPagingAndExactFindPreserveRetainedOrderingAndBindings',
+    'brokenPodOrTerminalCausalityFailsClosedInsteadOfSilentlyHidingAttempt',
+    'expiredBlobMetadataDoesNotEraseRecordedTerminalHistory',
+    'matchingButUnsupportedEvidenceMimeCannotBecomeSourceProof',
+    'queryRequiresOriginalReadCommittedTransactionAndRechecksReadiness',
+    'invalidCursorLimitAndSelectorAreRejectedBeforeDatabaseAccess',
+    'originalReadonlyProjectionReloadDoesNotWriteOrChangeEventIdentity',
+    'terminalReaderDecodesRecordedEventAndNeverInitializesMissingBindings',
+    'legacyNoneAndEmptyAttestationDoNotRequireCompletionStorage',
+]
+
+REQUIRED[BASE + 'workflow.internal.CustomerDeliveryTrackingTests'] = [
+    'partialIsNotWholeShipmentAndFinalAnchorUsesCommitOrderIncludingClockSkew',
+    'personalBusinessWireContainsOnlyAuthorizedMilestonesAndReloadIsStable',
+    'wrongOwnerAndForeignMerchantDenyBeforeAnySourceOrCursorLookup',
+    'missingDisabledOrRevokedSourceCannotReturnSuccessfulEmptyProjection',
+    'foreignOrDuplicateParcelAndEventFactsFailClosed',
+    'cursorUsesOwnRetainedEventAndNeverExposesGlobalPosition',
+    'originalReadCommittedTransactionAndUnchangedOwningScopeAreMandatory',
+    'allParcelSummaryUsesBoundedIndexedPagesAndNoReadMutation',
+]
+
+REQUIRED[BASE + 'orders.api.CourierDeliveryCompletionsContractTests'] = [
+    'serverReceiptsRejectOriginalKeyWrongTargetAndWrongCommandVersion',
+    'nativeProjectionCannotSerializeServerObjectContentOrOpaqueCapabilities',
+]
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', required=True)
