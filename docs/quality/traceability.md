@@ -6377,3 +6377,17 @@ Three-table writer/forward assembly, actual Platform inspection/retention, PG ra
 full requiredCI and named same-target Native/HTTPS/PG acceptance remain required.
 
 OPS-09.b canonical V73 (2026-12-06): exact accepted release components promoted to forward Flyway migration; historical69SQL unchanged; separate genuine PG1fresh/upgrade+2Courier/Merchant+2latestCandidate/release proof PASS0skip,23sourceguards and CustomerbuildPASS. Qualified source/evidence and remaining same-target/CI/merge DoD: [release contract](../../contracts/station-delivery-release/README.md#canonical-v73-forward-migration-qualification-2026-12-06). No target/schema/grant/window activation.
+
+
+### Orders Delivery persistence SOURCE/TEST continuation
+
+CanonicalV73/5f289938 normally integrated (no named target apply). Exact new
+three-table SQL assembly and unregistered JdbcCourierDeliveryCompletions implement
+original lookup, reserve/replay, committed short object permit, opaque-inspection
+acceptance and atomic attempt+terminal append. [Boundaries and actual tests](../../specs/006-order-shipment-parcel-contract/design.md#three-table-storage-and-jdbc-source-continuation).
+One actual scopedPG storage/ACL case PASS17.219s/0skip; source1072unchanged,
+selected five-stage/credential/owned-resource absence auditPASS. Class-init RED
+is retained and not called a product failure. Final48Java admission/API/reader/
+Customer/architecturePASS, positive writer/realAV/Native tests remain unfinished.
+Inventory now1303H2/1968PG with17/5allowed skips, Identity560; all parent methods
+retained. No canonicalV74/fullsuite/runtime/producer-ready/DONE claim.

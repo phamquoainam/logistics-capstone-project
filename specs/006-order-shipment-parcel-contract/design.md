@@ -306,3 +306,53 @@ Receipt/discovery/object-capability and stable-pod corrections are specified in
 [the native seam](../015-lastmile-attempt-pod/design.md#native-adapter-corrections-after-eae8-abi-feedback).
 The selected writer remains approved SELECT/INSERT + INVOKER guards calling the
 existing Courier reader RELEASED mode. No new EXECUTE/owner bridge is selected.
+
+
+### Three-table storage and JDBC source continuation
+
+Actual source now lives in [the bounded assembly](../../contracts/courier-delivery/orders-storage.sql)
+and [JdbcCourierDeliveryCompletions](../../app/backend/src/main/java/com/elogistic/backend/orders/internal/infrastructure/JdbcCourierDeliveryCompletions.java).
+Assembly stays OUTSIDE Flyway in the coordinated V74 slot, after actual canonical
+V73; do not apply components twice or to a named target. Exactly three tables,
+SELECT/INSERT only, no SDEF/Runtime EXECUTE/role/member delta. Immutable inline
+receipt/audit metadata binds original key and server operation ID. INVOKER guards
+call the existing six-argument Courier RELEASED query, enforce actual exact
+Courier/site/assignment/movement/current holder, genuine V69 completeness/CLEAR,
+V71 baseline and current policy. Missing source fails closed. Ordered restriction/
+terminal/assignment locks and private currentness survive callback expiry.
+
+Reservation expiry is a bounded technical maximum5minutes; the caller receives
+its actual server deadline. Original-operation replay retains the old row and
+cannot restore a superseded reservation. One stable podId spans reservation and
+accepted evidence. Actual inspection provenance is an opaque Platform result, not
+metadata or client CLEAN. Private object I/O is outside business transactions.
+A committed short upload permit can reauthorize through a separate SHORT native
+SQL probe only outside a business callback; inside fresh acceptance it joins that
+original resource. It never opens REQUIRES_NEW or publishes an escaped View.
+Discovery metadata is not authority; the provider marks its transaction and
+rejects using that same transaction to open a later pending writer.
+
+COMPLETE appends the real attempt, explicit attestation and terminal revision2
+atomically, retaining the original Booking operation/source and all immutable
+NONE1 rules. The old terminal function OID/owner/ACL and exact original initial
+branch are preserved. New sourcePosition is allocated by persisted max+1 after
+the fixed owning lock and retained to COMMIT; source/receipt/audit rollback stays
+atomic. Native/Private Currentness is checked with saved original native IDs by
+the already-approved SQL issuer at commit, not an expired public callback or old
+NONE snapshot. No custody, Tracking, financial or other domain fact is changed.
+
+Scoped actual evidence: one isolated PostgreSQL18 case PASS17.219s/0skip for
+storage on fresh and existingV73 schemas, old ACL/owners/memberships/defaultACL/
+functionOID+initial branch preservation, exact new Runtime DML and denial of
+unauthorized/default writes. Original harness class-init RED (missing explicit
+execution ID) was corrected before any container/SQL; retained separately.
+1072 source inputs unchanged through the successful run; all five selected suite
+stages/owned PG+Ryuk+volume absence/registered-credential audit PASS. These are
+NOT canonical V74 migration or positive completion/AV/Native acceptance.
+
+The actual provider compiles. Final48 unit/contract/architecture cases PASS0skip,
+including two new fail-closed admission cases. Provider remains UNREGISTERED.
+Positive genuine released-cohort reserve/accept/complete/replay/currentness/races,
+actual private filesystem/ClamAV, retention worker, real Mobile/HTTPS, required
+CI/legal merge/postmerge and authorized same-target acceptance remain mandatory.
+Do not label this partial source/DDL proof PRODUCER_READY or full M4 acceptance.

@@ -4649,4 +4649,8 @@ class IdentityGrantApplicationTests {
         assertEquals(0,scalar("SELECT count(*) FROM orders.organization_support_ticket"));
     }
 
+    @Test void courierCompletionThreeTableStoragePreservesAclAndV71InitialHistory() throws Exception {
+        CourierCompletionStoragePostgresCases.verify(POSTGRES,db,SCOPE);
+    }
+
 }
