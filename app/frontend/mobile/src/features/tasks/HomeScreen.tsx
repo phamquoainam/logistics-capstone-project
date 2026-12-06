@@ -1,3 +1,4 @@
+import type { CourierDeliveryCompletionService } from '../delivery/courierDeliveryCompletionService';
 import React, { useState } from 'react';
 import { CourierDeliveryAssignmentsPanel } from '../delivery/CourierDeliveryAssignmentsPanel';
 import type { CourierDeliveryAssignmentService } from '../delivery/courierDeliveryAssignmentService';
@@ -21,9 +22,10 @@ interface HomeScreenProps {
   sites: CourierSite[];
   deliveryAssignments?: CourierDeliveryAssignmentService;
   deliveryRelease?: CourierDeliveryReleaseService;
+  deliveryCompletion?: CourierDeliveryCompletionService;
 }
 
-export function HomeScreen({ sessionManager, subject, sites, deliveryAssignments, deliveryRelease }: HomeScreenProps) {
+export function HomeScreen({ sessionManager, subject, sites, deliveryAssignments, deliveryRelease, deliveryCompletion }: HomeScreenProps) {
   const [refreshSequence, setRefreshSequence] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -90,7 +92,7 @@ export function HomeScreen({ sessionManager, subject, sites, deliveryAssignments
         )}
       </View>
 
-      <CourierDeliveryAssignmentsPanel service={deliveryAssignments} releaseService={deliveryRelease} accountId={subject?.accountId ?? null}
+      <CourierDeliveryAssignmentsPanel service={deliveryAssignments} releaseService={deliveryRelease} completionService={deliveryCompletion} accountId={subject?.accountId ?? null}
         securityVersion={subject?.securityVersion ?? null} sites={sites} refreshSequence={refreshSequence} />
     </ScrollView>
   );

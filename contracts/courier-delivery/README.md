@@ -94,9 +94,9 @@ POST .../pod-reservations {shipmentId,assignmentVersion,mime,bytes,sha256};
 PUT .../pod/{podId} raw accepted image bytes;
 POST .../delivered {shipmentId,assignmentVersion,podId,delivered:true}.
 HTTPS Bearer, no-store, closed finite errors, original UUID idempotency keys and
-plain numeric If-Match. This describes the proposed seam; these routes are not
-implemented/registered at this checkpoint and no mock success may stand in for
-an actual owning source. A consumer must report unavailable until it exists.
+plain numeric If-Match. The four routes are implemented/registered by the workflow checkpoint below.
+A missing/disabled owning provider remains unavailable; no mock response may
+stand in for the actual writer, current release or opaque inspection.
 
 ## Genuine output and retention
 
@@ -118,22 +118,22 @@ No private photo path/key/URL/bytes/recipient PII enters that event.
 Require one genuine JPEG/PNG<=5MiB, actual server ClamAV CLEAN, private existing
 filesystem adapter, explicit Courier delivered attestation and server timestamp.
 Photo read expires at acceptedAt+7days; exact DB-issued orphan/expiry cleanup
-must keep canonical Attempt/event history and avoid cross-feature files. Existing
-PrivateEvidenceStore lacks accepted-blob deletion; its bounded Platform extension
-and exact runtime verification remain an owning dependency, not a fake cleanup
-claim. Native temporary captures are scoped to its app cache and current actor;
+must keep canonical Attempt/event history and avoid cross-feature files. Dedicated PodPrivateEvidenceInspection/retention and owning expiry metadata
+are now consumed from PR134/136. The callable bounded purge processor exists;
+operational scheduling/recovery and actual retention acceptance remain required. Native temporary captures are scoped to its app cache and current actor;
 cleanup must delete only its own captured files and invalidate late work.
 
 ## Readiness
 
 Approved source/test scope and concrete starting contract exist. Actual owning
-Orders writer/event/terminal adapter, Dispatch released proof, IAM compatibility,
-Platform cleanup and native producer integration are in progress/dependent.
+Orders writer/event/terminal adapter, V74, Dispatch released proof and dedicated
+Platform ports are integrated at source level. Native completion routes and
+camera/recovery UI are now mounted; genuine integrated runtime remains pending.
 Canonical forward migration ordering after Station Release V73, exact-head CI,
 actual ClamAV/private storage, genuine same-target Web/Mobile/API/PG and legal
 merge/postmerge are still required. No parent/spec/milestone DONE is implied.
 
-## Native capture seam checkpoint
+## Historical e485 native capture seam checkpoint
 
 CourierPodPhotoCapture and createExpoPodPhotoCapture use actual SDK57 camera,
 private app-cache FileSystem and Crypto. The direct expo-file-system dependency
@@ -244,3 +244,83 @@ closed/pending.41Java PASS/0skip =8command+8HTTP+1actual isolated Spring registr
 and24architecture. First39/40PASS/1fixtureFAIL retained: Mockito restubbing invoked
 the old live-only Answer outside its fixture callback; corrected with doReturn.
 Current source catalogs retain every old identity and add17 mandatory cases.
+
+## Mounted native POD and original-intent recovery ? 2026-12-07
+
+App -> CourierShell -> Home -> full assignment -> exact selected Parcel now mounts
+CourierDeliveryCompletionPanel and the actual Camera/FileSystem/Crypto capture.
+Selecting a Parcel unmounts the release scanner, so only one camera is active.
+Current server detail gates capture; accepted POD gates a separate explicit
+Courier delivered checkbox and command. Account/security/Site remounts and origin
+shell remounts discard private UI. Source/feature errors never infer NONE or
+logout an otherwise valid Courier realm. No new navigation/provider/native deps.
+
+Dedicated bounded SecureStore journal binds account+HTTPS origin+exact reference,
+original key and finite metadata. STAGING is persisted BEFORE writing the private
+owned copy; RESERVE/UPLOAD/COMPLETE intents precede their network writes. Ambiguous
+keys and payloads survive service restart, remount and logout. Explicit retry only;
+no automatic offline delivery. An actual server accepted-POD read may reconcile a
+lost upload response without another upload. Accepted photo cleanup is journaled
+before exact local deletion; failures preserve recovery. Only unsent STAGING can
+be discarded. Credentials/image bytes/private URI/server object never enter the
+journal. The separate owned cache verifies size/MIME/hash/current scope on reuse,
+wipes transient buffers and only removes its own unreferenced UUID files, at most
+50 per pass. Camera cache and other feature paths are never enumerated/deleted.
+
+Final full91Mobile/12suites PASS0skip, lint/typecheck PASS.17new cases =9recovery,
+4private files and4mounted UI; prior74 remain. Initial full90 had88PASS/2oldAuth
+failures (first5000ms timeout, second assertion); both isolatedPASS and final91
+GREEN, no retrospective timing RCA. Earlier panel2/4 then3/4 RED retained: async
+FireEvent calls were awaited per installed14.1 API, and one PowerShell-stdin text
+encoding defect in the new Parcel action was corrected. Guards/timeouts unchanged.
+Actual mounted Hermes export643modules/1.8MB PASS, bundle6c09a9c0d815c635f38db6cc62370d17.
+This proves source bundle inclusion, not native hardware execution.
+
+Remaining: actual device/HTTPS/current IAM/ClamAV/private bytes/Delivery/Tracking/
+Notice acceptance on one target, exact CI and legal merge/postmerge. Evicted local
+bytes or expired unaccepted upload needs bounded explicit supersession recovery;
+current implementation preserves the ambiguous original and reports unavailable
+instead of silently creating a replacement or claiming delivery. No target flags,
+grants, new permissions, cloud/EAS/signing or physical cohort changes are made.
+
+CI47678784273/b2f guard269 had268PASS/1FAIL: inherited terminal Booking proof
+fixture count2 lagged the actual mandatory3 source methods. Three Java jobs were
+blocked at Require successful report guards BEFORE Maven, not Java test failures.
+Corrected exactly count2->3;4affected guardsPASS, all identities retained. Original
+logs remain private; no rerun/bypass/timeout/cache change or missing-case waiver.
+
+### Supersession file retention prerequisite
+
+The private upload-file store can protect exactly two original UUID files during
+replacement preparation. It rejects duplicate, foreign-path or larger protected
+sets before deleting anything. Six focused file tests PASS, lint/typecheck PASS.
+Existing single-file calls remain valid. This is a local retention capability;
+the journal/service/UI replacement protocol is still pending. No reservation,
+accepted POD, upload authority or delivery can be inferred from retaining a file.
+
+### Explicit native photo replacement
+
+The selected-Parcel UI now permits an explicit replacement only for its own
+unaccepted RESERVE/UPLOAD intent. The service re-reads authoritative current
+detail, retains one bounded prior original in the same account/origin/reference
+journal, stages the new file before sending, and protects both files until a
+validated new reservation ACK. A known old podId cannot masquerade as the new
+reservation. Only then does the journal advance to the new upload and remove the
+superseded local file. Unknown replies preserve both originals across restart;
+discarding unsent replacement STAGING restores the exact previous intent. No
+nested third replacement is allowed while the prior outcome is unresolved.
+
+If the original upload is accepted during replacement, a fresh server detail
+matching that immutable old podId reconciles the original upload and cleans the
+replacement without another acceptance/completion. Local expiry/cache loss never
+proves NONE or authorizes writes. All replacements still use the owning serialized
+reservation API, current released proof, real server inspection and fresh native
+admission; no new server schema/IAM/provider/config authority is introduced.
+
+Final full98Mobile/12suites PASS0skip, lint/typecheck and mounted Hermes export
+PASS. Seven additive tests over91 cover bounded dual-file retention, ambiguous
+replacement/restart, staging restoration, cache eviction, accepted-old race and
+explicit UI replacement. Backend/SQL inputs remain unchanged from the67Java
+checkpoint. These are component/file fixtures, not real camera/NativeHTTPS/AV/POD
+target acceptance. Conflicting or unresolved prior requests remain saved; no
+automatic replacement, dropped ambiguous key or inferred Delivered is permitted.

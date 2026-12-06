@@ -628,3 +628,14 @@ recipient integration and operational retention. Current exact-head CI, normal
 legal merge and compatible develop/postmerge/shared acceptance remain required.
 CUS-05.e/f stay IN_PROGRESS; synchronization awaits normal merge. Both named
 windows stay CLOSED, no19443 activation, actor/grant/schema/flag/volume/data action.
+
+Native Mobile consumer follow-up: normal integration of132/25bdd5357f2143097378d44a41a982ef6ac6cadb
+retains the byte-identical production Backend and canonical V74, then consumes
+mounted camera/detail/actions, original-intent journal and explicit bounded
+photo-replacement recovery. Independent current consumer98/98Mobile/12suites
+PASS0skip14.350s, lint/typecheck PASS,117source inputs unchanged. Existing CI
+15000ms per-case limit and full12suite relative discovery are preserved. Canonical
+API client is built locally first; no root WIP/dependency tree is overwritten.
+Mobile bytes match25bdd; qualified producer Hermes643 bundle evidence is retained,
+not rerun unnecessarily. No camera hardware/Native HTTPS/AV/shared-UAT outcome
+is inferred; the above qualified actual Workflow/PB2PG evidence remains compatible.
