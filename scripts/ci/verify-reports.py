@@ -1836,6 +1836,10 @@ REQUIRED[BASE+'workflow.internal.CourierPodRetentionTests'] = [
     'exactOwningObjectsMapToExistingRetentionWithoutDeletingHistory',
     'failedCurrentnessReturnsNoAdvancedCursorAndReplayUsesIdempotentSink',
     'unavailableSourceOrActiveBusinessTransactionNeverCallsFilesystem',
+    'scheduledRetentionRetriesTheSameCursorAfterFailureAndRestartsFromZero',
+    'scheduledRetentionBackoffAndTransactionDenialNeverStartUnauthorizedIo',
+    'retentionScheduleIsDefaultOffAndProductionCannotRegisterItOrTouchPrivateObjects',
+    'retentionScheduleRequiresCurrentOwningPolicyAndDoesNotRequireAHumanSessionOrWriter',
 ]
 REQUIRED[BASE+'orders.internal.CourierDeliveryCompletionConfigurationTests'] += [
     'expiryMetadataActivationIsIndependentAndNeverCreatesWorkerAuthorityByDefault',

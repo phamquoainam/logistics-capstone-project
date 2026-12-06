@@ -6580,3 +6580,11 @@ production Backend/Web/Mobile/V74 zero delta from13a,41Java/5suitesPASS0skip wit
 proof, default original-issuer consumer and both-parent replay/real-AV assertions;
 actual owning NativeHTTPS callback remains Triet's next integration. No new runtime
 acceptance or target authority is inferred from test-helper compilation.
+
+CUS-05.e bounded retention schedule uses existing DB-issued due objects/private sink,
+no new storage/authority. Source defaultsOFF; batch25, original-cursor retry,
+restart replay, current policy and no-business-TX guard.40Java/5suitesPASS0skip,
+1098inputs frozen, full269LinuxguardsPASS0skip118.880s/2174inputs frozen and owned
+container removed.4mandatory cases added/0removed; existing owning DB-time/private
+sink proofs reused for unchanged ports. No named-target activation/elapsed7day/
+Native/sharedM4/fullDoD/currentCI/merge/postmerge claim.
