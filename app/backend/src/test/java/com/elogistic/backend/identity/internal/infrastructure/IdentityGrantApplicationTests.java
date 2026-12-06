@@ -110,6 +110,9 @@ class IdentityGrantApplicationTests {
             DeliveryRestrictionSourcePostgresProbe.verifyAvailability(context.getBean(javax.sql.DataSource.class),context.getBean(com.elogistic.backend.orders.api.DeliveryRestrictionReads.class),context.getEnvironment());
         }
     }
+    @Test void deliveryAssignmentsUseGenuineNativeFreshDestinationAndPreserveCustody() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES).genuineDeliveryAssignmentFromFreshCleanReceiving();
+    }
     @Test void deliveryAssignmentV72UpgradePreservesExistingAclAndChecksums() throws Exception {
         DeliveryAssignmentSchemaPostgresCases.upgrade(POSTGRES);
     }

@@ -78,12 +78,11 @@ public interface DeliveryAssignments {
         @Override public Operation operation() { return Operation.REVOKE; }
     }
 
-    /** Issued by the owning workflow while physical, Orders and Identity proofs
+    /** Issued by the owning workflow while physical and Orders proofs
      * remain live on the original native transaction. It is never an HTTP DTO. */
     interface Eligibility {
         void requireCurrent(Object physicalTransactionResource);
         void requireItem(Item item);
-        void requireCourier(UUID courierId);
     }
 
     /** Writer-selected complete set. Terminal locks precede assignment locks
@@ -94,7 +93,7 @@ public interface DeliveryAssignments {
         List<Item> items();
         Optional<Result> replay();
         void requireCurrent(Object physicalTransactionResource);
-        /** After the owning Identity candidate proof, before physical/Orders locks. */
+        /** Retain the native Identity population prefix before physical/Orders locks. */
         void stabilize();
         Result commit(Eligibility eligibility);
     }

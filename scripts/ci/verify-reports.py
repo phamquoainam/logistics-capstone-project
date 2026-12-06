@@ -1621,6 +1621,41 @@ REQUIRED[BASE + 'orders.internal.infrastructure.DeliveryAssignmentLabelReadsTest
 ]
 
 
+DELIVERY_ASSIGNMENT_PG_REQUIRED = ['deliveryAssignmentsUseGenuineNativeFreshDestinationAndPreserveCustody', 'deliveryAssignmentV72UpgradePreservesExistingAclAndChecksums']
+# Keep the frozen Java source order, including every inherited case.
+position = REQUIRED[IDENTITY_GRANTS].index('currentDeliveryReadSourceV71UpgradePreservesExistingAclAndChecksums')
+REQUIRED[IDENTITY_GRANTS][position:position] = DELIVERY_ASSIGNMENT_PG_REQUIRED
+DELIVERY_ASSIGNMENT_UNIT_REQUIRED = {
+    BASE + 'dispatch.internal.infrastructure.CurrentAssignmentSourceReadsTests': [
+        'baselineIsAuthoritativeOnlyWithExplicitExactInitialRow',
+        'activeAndReassignedFactsComeFromLatestOwningAssignment',
+        'staleForeignMissingMembershipAndNullOwnerNeverBecomeNone',
+        'revokedNoneRequiresCurrentGenuineRevocationVersion',
+        'emptyReadAttestsActualCatalogAndCannotInitialize',
+        'escapedViewAndChangedSourceOrConnectionFailThroughCommit',
+    ],
+    BASE + 'dispatch.internal.DeliveryAssignmentConfigurationTests': [
+        'defaultOffCannotAcquireAConnectionOrAuthorizeARead',
+        'requestedOnInvalidPolicyOrProductionProfileFailsAtRegistration',
+        'livePolicyAndEnvironmentLossFailBeforeDatabaseAccess',
+    ],
+    BASE + 'workflow.internal.DeliveryAssignmentLoadReadsTests': [
+        'wholeCanonicalLoadIsRenderedAcrossEveryHundredItemBatch',
+        'courierUsesItsOwnIssuedProofAndDoesNotFallBackToOpsOrHeldReads',
+        'missingForeignReorderedOrMalformedLabelsDenyTheWholeLoad',
+        'staleAssignmentOrRevokedCurrentnessCannotReturnPartialLabels',
+    ],
+}
+DELIVERY_ASSIGNMENT_UNIT_REQUIRED[BASE + 'workflow.internal.web.DeliveryAssignmentWritesHttpTests'] = [
+    'createDelegatesOnlyExactInputInsideTheOriginalNativeContext',
+    'forgedUnknownDuplicateTrailingAndOversizedBodiesCannotReachTheWriter',
+    'missingKeysAndStaleVersionLocatorsUseClosedHttpPreconditions',
+    'versionedReassignmentAndRevocationNeverAcceptActorOrParcelReplacement',
+    'admissionAndFiniteErrorsStayDistinctFromUnavailableSources',
+]
+REQUIRED.update(DELIVERY_ASSIGNMENT_UNIT_REQUIRED)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', required=True)

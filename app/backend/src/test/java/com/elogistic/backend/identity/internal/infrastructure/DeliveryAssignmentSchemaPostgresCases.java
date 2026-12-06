@@ -21,6 +21,7 @@ final class DeliveryAssignmentSchemaPostgresCases {
             var after=metadata(c,objects);before.forEach((key,value)->assertEquals(value,after.get(key),key));
             for(String table:List.of("dispatch.delivery_assignment","dispatch.delivery_assignment_item")){
                 try(var r=s.executeQuery("SELECT count(*) FROM "+table)){assertTrue(r.next());assertEquals(0,r.getLong(1));}
+                try(var r=s.executeQuery("SELECT pg_get_userbyid(c.relowner)=pg_get_userbyid(n.nspowner) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.oid='"+table+"'::regclass")){assertTrue(r.next());assertTrue(r.getBoolean(1));}
                 for(String privilege:List.of("SELECT","INSERT","UPDATE","DELETE","TRUNCATE","REFERENCES","TRIGGER")){
                     try(var r=s.executeQuery("SELECT has_table_privilege(current_user,'"+table+"','"+privilege+"')")){
                         assertTrue(r.next());assertEquals(Set.of("SELECT","INSERT").contains(privilege),r.getBoolean(1),table+":"+privilege);

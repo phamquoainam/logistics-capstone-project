@@ -33,6 +33,7 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
     private final BooleanSupplier enabled;
 
     private record Physical(ConnectionHolder holder, Connection connection, Thread thread) {}
+    private record Catalog(UUID reference, long revision) {}
     private record Grant(UUID id, UUID siteId, String permission, long version,
                          Instant from, Instant until, long siteVersion) {}
     private record Header(UUID id, long version, UUID site, UUID courier, State state,
@@ -101,13 +102,25 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
               AND a.effective_from<=clock_timestamp() AND a.effective_to>clock_timestamp()
               AND v.version=(SELECT max(x.version) FROM dispatch.carrier_site_version x
                   WHERE x.site_id=s.id AND x.effective_from<=clock_timestamp())
-              AND v.state='ACTIVE' AND 'SITE_READ'=ANY(v.capabilities)
+              AND v.state='ACTIVE' AND v.environment=? AND 'SITE_READ'=ANY(v.capabilities)
+              AND 'LINEHAUL_RECEIVING'=ANY(v.capabilities)
               AND (v.effective_to IS NULL OR v.effective_to>clock_timestamp())
             """ + (site == null ? "" : " AND a.site_id=?") + " ORDER BY a.site_id,a.permission,a.id",
             (row, index) -> new Grant(row.getObject(1, UUID.class), row.getObject(2, UUID.class),
                 row.getString(3), row.getLong(4), row.getTimestamp(5).toInstant(),
                 row.getTimestamp(6).toInstant(), row.getLong(7)),
-            site == null ? new Object[]{account, permission} : new Object[]{account, permission, site});
+            site == null ? new Object[]{account, permission, environment} : new Object[]{account, permission, environment, site});
+    }
+
+    private Catalog catalog() {
+        var rows = jdbc.query("SELECT reference,revision FROM dispatch.delivery_assignment_source WHERE environment=?"
+            + " AND schema_version='DELIVERY_ASSIGNMENT_SOURCE_1' AND policy_reference='M4-CURRENT-DELIVERY-FACTS-20261206' AND policy_version='1'",
+            (row,index) -> new Catalog(row.getObject(1,UUID.class),row.getLong(2)),environment);
+        if (rows.size()!=1 || rows.getFirst().reference()==null || rows.getFirst().revision()!=1) throw fail(ASSIGNMENT_UNAVAILABLE);
+        jdbc.query("SELECT id,version,site_id,courier_id,environment,state,courier_truth FROM dispatch.delivery_assignment WHERE FALSE",(row,index)->0);
+        jdbc.query("SELECT assignment_id,assignment_version,parcel_id,shipment_id,custody_version,physical_source FROM dispatch.delivery_assignment_item WHERE FALSE",(row,index)->0);
+        jdbc.query("SELECT parcel_id,shipment_id,revision,source_reference,assignment_id,assignment_version,observation FROM dispatch.delivery_assignment_revision WHERE FALSE",(row,index)->0);
+        return rows.getFirst();
     }
 
     private static List<UUID> permittedSites(List<Grant> grants, String permission) {
@@ -128,6 +141,7 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
         final UUID site;
         final String permission;
         final List<Grant> captured;
+        final Catalog sourceCatalog;
         boolean stable;
 
         Scope(CourierSites.Access access, UUID site, String permission) {
@@ -138,6 +152,7 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
             id(account);
             this.site = site;
             this.permission = permission;
+            this.sourceCatalog = catalog();
             this.captured = grants(account, site, permission);
             if (permittedSites(captured, permission).isEmpty()) throw fail(AUTHORITY_REQUIRED);
         }
@@ -149,12 +164,14 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
 
         void privateCurrent() {
             same(physical);
+            if (!sourceCatalog.equals(catalog())) throw fail(ASSIGNMENT_UNAVAILABLE);
             if (!captured.equals(grants(account, site, permission))) throw fail(AUTHORITY_REQUIRED);
         }
 
         void stabilize() {
             if (!stable) {
-                // Identity actor/candidate proof precedes the existing registry lock.
+                // Retain the native Identity population prefix before the registry.
+                jdbc.query("SELECT pg_advisory_xact_lock(5279420865908921433)", row -> {});
                 jdbc.query("SELECT pg_advisory_xact_lock_shared(730021,1)", row -> {});
                 current();
                 stable = true;
@@ -289,7 +306,6 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
                     if (!scope.stable || completed[0] || previousReceipt.isPresent()) throw fail(STATE_CONFLICT);
                     Objects.requireNonNull(eligibility).requireCurrent(scope.physical.holder());
                     selected.forEach(eligibility::requireItem);
-                    if (command.operation() != Operation.REVOKE) eligibility.requireCourier(courier);
                     var result = persist(scope, access, site, key, command, previous, courier, selected, digest);
                     eligibility.requireCurrent(scope.physical.holder());
                     completed[0] = true;
@@ -394,6 +410,7 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
     private <T> T project(Scope scope, UUID assignment, boolean ownCourier, Function<View, T> work) {
         scope.stabilize();
         Assignment captured = readLocked(scope, assignment, ownCourier);
+        var members = Set.copyOf(captured.items().stream().map(Item::binding).toList());
         boolean[] live = {true};
         var view = new View() {
             public void requireCurrent(Object resource) {
@@ -403,8 +420,13 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
             }
             public Assignment assignment() { requireCurrent(scope.physical.holder()); return captured; }
             public void requireAssigned(StationParcelReads.Binding binding) {
-                requireCurrent(scope.physical.holder());
-                if (captured.state() != State.ASSIGNED || captured.items().stream().noneMatch(item -> item.binding().equals(binding))) {
+                if (!live[0]) throw fail(AUTHORITY_REQUIRED);
+                same(scope.physical);
+                scope.access.requireCurrent(scope.physical.holder());
+                // Full source checks surround every projection/batch and remain
+                // private through commit under held assignment locks. Avoid
+                // re-reading the entire canonical set once for every label.
+                if (captured.state() != State.ASSIGNED || !members.contains(binding)) {
                     throw fail(RESOURCE_NOT_FOUND);
                 }
             }
