@@ -1612,6 +1612,22 @@ LINEHAUL_RECEIVING_UNIT_REQUIRED = {
 REQUIRED.update(LINEHAUL_RECEIVING_UNIT_REQUIRED)
 
 
+# Bounded Delivery/POD source/test read projection; fixtures are not genuine completion acceptance.
+REQUIRED[BASE + 'orders.internal.infrastructure.CompletedDeliveryOccurrencesTests'] = [
+    'disabledSourceCannotReturnSuccessfulEmptyHistory',
+    'missingSchemaIsUnavailableForEmptyAndExactEventReads',
+    'missingApplicableCatalogIsUnavailableEvenWhenPageIsEmpty',
+    'feedShipmentPagingAndExactFindPreserveRetainedOrderingAndBindings',
+    'brokenPodOrTerminalCausalityFailsClosedInsteadOfSilentlyHidingAttempt',
+    'expiredBlobMetadataDoesNotEraseRecordedTerminalHistory',
+    'matchingButUnsupportedEvidenceMimeCannotBecomeSourceProof',
+    'queryRequiresOriginalReadCommittedTransactionAndRechecksReadiness',
+    'invalidCursorLimitAndSelectorAreRejectedBeforeDatabaseAccess',
+    'originalReadonlyProjectionReloadDoesNotWriteOrChangeEventIdentity',
+    'terminalReaderDecodesRecordedEventAndNeverInitializesMissingBindings',
+    'legacyNoneAndEmptyAttestationDoNotRequireCompletionStorage',
+]
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', required=True)

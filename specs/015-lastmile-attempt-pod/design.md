@@ -88,3 +88,49 @@ Các obligation ở spec phải có contract tests/DB assertions tương ứng; 
 ## DES-AB-RECIPIENT
 
 Trace REQ-AB-RECIPIENT. Verified scoped delivery response/Courier/CS; BE/application: Notify/limited tracking, POD/OTP when policy, requested reschedule/instructions/alternate receiver/refusal/address change request; no forced IAM; authorized workflow owns final change. Data DML giữ domain owner theo từng BC và cross-module contract, không duplicate master/projection authority. Contract result/errors/paging/version/key/permission reviewed before implement; wire/DB names not invented. Tests assert Token cannot cancel/alter COD/final shipment facts or grant Merchant authority; expired/replayed verification denied; approved request produces separate attempt/event with evidence; current guard và failure/replay/recovery, no mock-only success.
+
+
+## Bounded non-COD native completion ABI — 06/12/2026
+
+[PR132 approved three-table SOURCE/TEST scope](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7456650645)
+and [Orders owning implementation/limitations](../006-order-shipment-parcel-contract/design.md#courier-completion-sourcetest-increment--06122026)
+now resolve this subset of the design candidate. Full Spec015 and failed/Recipient/
+Finance scopes remain separate. These shapes are actual Java DTOs in
+`CourierDeliveryCompletions`; routes still need Triet's genuine workflow/HTTP
+adapter, so no working endpoint or accepted POD is claimed by their publication.
+
+Base route agreed with the native consumer:
+`/api/v1/courier/delivery-assignments/{assignmentId}/parcels/{parcelId}`.
+
+| Operation | Request shape | Actual allowlisted response type |
+|---|---|---|
+| GET `/delivery` | exact shipmentId and assignmentVersion query values | NativeDetail: assignmentId, assignmentVersion, parcelId, shipmentId, completionVersion, state, acceptedPodId (nullable), deliveredAt (nullable) |
+| POST `/pod-reservations` | shipmentId, assignmentVersion, mime, bytes, sha256 | NativeReservation: podId, expiresAt, receipt |
+| PUT `/pod/{podId}` | actual JPEG/PNG bytes; binding from original reservation and current native context | NativeAcceptedPod: podId, completionVersion, acceptedAt, receipt; returned only after genuine server CLEAN/metadata commit |
+| POST `/delivered` | shipmentId, assignmentVersion, podId, delivered:true | NativeCompletion: detail (NativeDetail), receipt |
+
+Receipt exact fields: operationId, targetId, committedVersion, replayed, recordedAt
+(server Instant). Never serialize internal Reservation/serverObjectId, UploadPermit,
+released proof, storage path/URL, hash/AV payload, source event or raw audit.
+CompletionVersion1 (NONE, possibly an acceptedPodId) becomes2 only on genuine
+successful completion; reservation/accepted photo alone is not DELIVERED.
+AssignmentVersion is a different current owning version. No client actor, site,
+time, CLEAN, attempt/event identity or source position is accepted.
+
+Native HTTPS/Bearer/no-store and strict fields/duplicate/trailing/size rejection
+follow the existing Courier adapter. Writes require the canonical plain numeric
+If-Match of completionVersion and original UUID idempotency key; changed binding
+conflicts, exact replay rechecks current authority before any receipt disclosure.
+Lost upload/command response retains its original binding/key, no offline Delivered
+queue. Native consumer must not infer success from local capture/upload attempt.
+Finite owning error codes are in CourierDeliveryCompletions.Code; the workflow
+maps them under the existing native error contract and never exposes exceptions.
+
+`Pending.reservePod/uploadPermit/acceptCleanPod/complete` run inside `withPending`
+to enforce Orders-before-Dispatch lock order. Platform inspection uses the issued
+short permit for bounded outside-TX I/O; final acceptance reauthorizes in a fresh
+callback. The required native permissions are SITE_READ + DELIVERY_ASSIGNMENT_READ
++ DELIVERY_CONFIRM, exact-site/finite/current own Courier and actual released
+assignment. DELIVERY_LOAD_CONFIRM is not an implicit prerequisite. Hoang supplies
+the original current released issuer; Triet supplies workflow/native mapping.
+No new Runtime EXECUTE or named-target activation accompanies this ABI.
