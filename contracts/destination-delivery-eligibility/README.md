@@ -464,3 +464,82 @@ Driver/checklist inputs remain componentfixtures. Required candidateCI, legal
 integration, consumerACK and named-target/Mobile/fullM3/M4 remain separate.
 Nam's source handoff provides this verified scoped correction, never supplies Triet's
 missing assignment/terminal/NONE facts or turns restrictionCLEAR intoELIGIBLE.
+
+### Owner-approved read-source supplement, 2026-12-06
+
+Triết explicitly approved the bounded LOCAL/TEST proposal in this session after
+[the concrete dependency disposition](https://github.com/phamquoainam/logistics-capstone-project/pull/124#issuecomment-7451662805).
+This supplements the earlier exclusion of new Dispatch storage only for the
+following four proposed source/revision objects and their immutable INVOKER guards.
+
+- `dispatch.delivery_assignment_source` and `dispatch.delivery_assignment_revision`
+- `orders.terminal_delivery_source` and `orders.terminal_delivery_revision`
+
+Existing runtime SELECT/INSERT is limited to these new objects. Current Identity,
+existing-table ACL, actor/membership, custody, payment and production boundaries
+remain in force. A source catalog carries its own reference/revision, schema,
+environment and policy availability. An exact Parcel+Shipment revision explicitly
+records the initial absence of assignment or terminal Delivery. A missing catalog,
+policy, schema, revision or unsupported history yields Unavailable, including on
+empty authorized pages. Reads cannot initialize a source.
+
+Only a newly committed-through-application Booking transaction can initialize its
+complete new Parcel set, with its original receipt and current resource-bound
+admission. Initialization joins that transaction and rolls back with it. Personal
+and Business normal entry points both need this wiring. Existing cohorts require
+a separately authorized owning reconciliation and receive no historical backfill.
+The two domain owners expose public ports to workflow orchestration and retain
+private currentness checks through commit. The composed reader joins the original
+issued physical resource/thread/transaction and validates exact Site and ordered
+bindings before/after projection. Empty input still verifies both source catalogs.
+
+This supplement permits source initialization/read implementation first. Genuine
+assignment/reassignment/release mutations and terminal Delivery/POD writes still
+need their respective accepted operation authority and policy. DEC-15/16 and
+BC-073 decisions continue to bound the later POD producer. Readiness and runtime
+acceptance must be reported per actual evidence on PR123/124.
+#### V71 implementation and configuration
+
+The bounded initial-absence provider is implemented by
+`JdbcCurrentDeliveryFacts` and the owning `JdbcTerminalDeliveryFacts` public port.
+`CurrentDeliveryConfiguration` and `TerminalDeliveryConfiguration` register them
+under `customer & identity`. `FreshDeliveryBaselineWorkflow` composes both public
+owners inside each genuine first Personal/Business Booking transaction. Replay
+returns its original receipt before initialization. The source registries carry
+separate generated references/revision1 and explicit environment/schema/policy
+metadata. The migration creates no Parcel observation or business event.
+
+Compose forwards these settings, all inactive by default.
+
+- `ARGOPOST_CURRENT_DELIVERY_FACTS_ENABLED=false`
+- `ARGOPOST_CURRENT_DELIVERY_FACTS_POLICY_REFERENCE` requires `M4-CURRENT-DELIVERY-FACTS-20261206`
+- `ARGOPOST_CURRENT_DELIVERY_FACTS_POLICY_VERSION` requires `1`
+
+The environment must also be LOCAL/TEST, customer rollout SANDBOX and free of
+production/prod profiles. Actual physical reads still require the existing native
+DestinationDeliveryFacts gates and finite Site permissions. This source change
+has not activated either shared target or a runtime authority window.
+
+Lock ordering is terminal-source then assignment-source, ascending canonical UUID
+text within each source, for both shared readers and exclusive initialization.
+Locks remain held through commit. The callback view is resource/thread/lifetime
+bound. Each owner privately verifies its source/policy through commit, while the
+physical owner retains native identity and held-resource revalidation. The SQL
+guards require the genuine same-transaction Booking receipt and complete new
+Parcel set. Existing records keep missing history and yield Unavailable.
+
+Supported observations in this approved increment are explicit fresh-Booking
+NONE. Positive assignment or Delivered observations, complete Courier load,
+Station release, DeliveryAttempt/POD and events still require their genuine
+owning mutations and accepted authority. Unsupported state cannot become NONE.
+The registration is a bounded initial-absence source, with native same-target
+consumer acceptance still pending.
+
+Scoped verification uses actual PostgreSQL18, production Booking HTTP/filter and
+Personal/Business persistence. Physical admission in the aggregate source probe
+is a clearly marked fixture, so these tests establish storage/transaction behavior
+and do not establish native Operations eligibility or full Runtime Acceptance.
+The two new mandatory PG cases cover initial absence/replay/history isolation,
+exact binding and Site denial, escaped views, policy invalidation through commit,
+shared locks, atomic rollback/retry, forward V70-to-V71 ACL/checksum preservation.
+Source artifacts and readiness are published in existing PR123/124.

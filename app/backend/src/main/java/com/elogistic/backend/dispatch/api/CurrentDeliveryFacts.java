@@ -80,7 +80,7 @@ public interface CurrentDeliveryFacts {
             Objects.requireNonNull(terminalDeliverySource);
             items = List.copyOf(items);
             if (items.size() > 50
-                || new HashSet<>(items.stream().map(ParcelFact::binding).toList()).size() != items.size()) {
+                || new HashSet<>(items.stream().map(item -> item.binding().parcelId()).toList()).size() != items.size()) {
                 throw new IllegalArgumentException("DELIVERY_FACT_BINDINGS_INVALID");
             }
         }

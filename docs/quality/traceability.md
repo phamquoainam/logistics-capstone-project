@@ -5353,3 +5353,19 @@ proof is retained. Required automatic current-head CI and normal merge/postmerge
 remain pending; parentDEV01 and sharedM3/M4 are not DONE. Original cancelled run
 and earlier qualified0ef/4b evidence remain separate in the
 [existing handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/127#issuecomment-7446591958).
+
+### DSP-01 current-delivery read-source increment, 2026-12-06
+
+Owner-approved read-source supplement is recorded in the existing
+[destination eligibility contract](../../contracts/destination-delivery-eligibility/README.md#owner-approved-read-source-supplement-2026-12-06).
+V71 adds the four bounded source/revision relations. CurrentDeliveryConfiguration,
+TerminalDeliveryConfiguration and FreshDeliveryBaselineWorkflow register and
+compose genuine fresh-Booking initialization with source/currentness guards.
+`CurrentDeliveryFactsTests.snapshotRejectsDuplicateBindingsAndMissingSourceRevision`
+now also rejects one Parcel under two Shipment bindings, reproduced RED before
+its fix. Mandatory PG cases `currentDeliveryReadSourcesInitializeFreshBookingsAndRejectHistoricalBackfill`
+and `currentDeliveryReadSourceV71UpgradePreservesExistingAclAndChecksums` verify
+production Booking persistence, explicit absence/history isolation, rollback,
+shared locks, source invalidation and forward schema/ACL preservation. Their
+physical admission fixture is scoped source evidence. Native same-target consumer
+acceptance, actual assignment/release and Delivery/POD events remain pending.

@@ -1049,6 +1049,8 @@ REQUIRED[IDENTITY_GRANTS][len(LINEHAUL_PLANNING_PG_REQUIRED):len(LINEHAUL_PLANNI
 ORDERS_RESTRICTION_PG_REQUIRED = [
     'ordersDeliveryRestrictionsInitializeFreshPersonalBusinessOnlyAndRollbackAtomically',
     'ordersDeliveryRestrictionV69FreshUpgradePreservesAclAndHistoricalSources',
+    'currentDeliveryReadSourceV71UpgradePreservesExistingAclAndChecksums',
+    'currentDeliveryReadSourcesInitializeFreshBookingsAndRejectHistoricalBackfill',
 ]
 REQUIRED[BASE + 'orders.internal.infrastructure.DeliveryRestrictionReadsTests'] = [
     'disabledAndMissingPolicyNeverBecomeClearOrQueryStorage',
