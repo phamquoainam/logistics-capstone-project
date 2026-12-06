@@ -321,3 +321,25 @@ same-target Web/Mobile E2E. Current bounded Backend source has all4SQL/sixnative
 write-owned JDBC and defaultOFF policy; Ops panel/canonicalV73/finalCI/legalmerge/
 postmerge and genuine same-target native acceptance remain pending. Both named
 targets stay untouched/closed. Task remains IN_PROGRESS/SYNC_PENDING.
+
+
+Ops Web continuation: existing `/ops/delivery-assignments` now opens an explicit
+Release panel using the SAME three native Ops paths. Complete immutable labels,
+per-actor persisted scan progress, waiting for Courier, manual whole-load check,
+actual completed movement/reload and original immutable-key retry across same-tab
+remount are wired. No credential/attestation is persisted in browser storage.
+Principal replacement hides old DTOs synchronously and refetches native directory;
+lost Release authority independently rechecks Assignment READ before retaining
+labels. Unknown/503 never becomes an empty authorized load. The complete201 table
+scrolls at desktop/390px rather than hiding/truncating items.
+
+14 focused Web units PASS; first10 browser fixtures PASS (old5 Dispatcher + new5
+Release), final5 affected Release fixtures PASS after bounded scrolling change;
+all7 affected TypeScript files lint PASS, pinned customer typecheck/build PASS,
+10 union catalog guards PASS. Browser API interception is explicit component
+evidence, NOT actual Backend/PG/device acceptance. Mandatory catalogs unchanged
+1258+17H2/1934+5PG/IG559 (expected). Private proof: release-ops-panel-qualified-safe.json.
+Actual Nam cc13 bounded source review and Triet local b44e composition ACK received;
+no genuine shared-target ACK_INTEGRATED inferred. Canonical forward migration,
+final exact-head required CI, genuine same-target Web/Mobile acceptance, legal
+merge and postmerge remain. Source/test only; named targets remain untouched.
