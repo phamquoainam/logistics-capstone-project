@@ -64,9 +64,9 @@ or business cache/messaging/provider choice is accepted by this approval.
 ### DEC-15/16 bounded Courier POD supplement, 2026-12-06
 
 Triết approved the non-COD LOCAL/TEST evidence/storage policy in the active
-session. One JPEG/PNG image at most5MiB, CLEAN ClamAV, explicit assigned Courier
+session. One JPEG/PNG image at most 5 MiB, CLEAN ClamAV, explicit assigned Courier
 confirmation after genuine release, server timestamp, private filesystem through
-existing adapters, photo retention7days. The exact bounded decision is recorded
+existing adapters, photo retention of seven days. The exact bounded decision is recorded
 in [Spec015 design](../../specs/015-lastmile-attempt-pod/design.md#pod-non-cod-localtest-evidence-policy-approved-2026-12-06).
 IAM/writer/schema and target activation remain independently scoped. Broader
 DEC-15/16 and retry/failed-delivery/return policy are not closed by this supplement.
