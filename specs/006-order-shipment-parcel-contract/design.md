@@ -434,3 +434,21 @@ and DDL blobs remain unchanged; the configuration proof is separate, not an
 unchanged PG rerun. Four case IDs are additive; exact catalog1319H2/1986PG still
 contains17/5allowed skips. FinalCI/native/private I/O/due issuer/canonicalV74/
 legalmerge/postmerge/full acceptance remain required. Both named windows CLOSED.
+
+
+### Platform crash-stage correction consumption — 2026-12-06
+
+Nam normally consumes exact Hoang134/0a5a571490c9d43ddcb42a1f629d1c53f315348d.
+Dedicated POD stages are now addressed by original persisted object UUID;
+nonblocking file locks, exact-prefix recovery and bounded due-object purge cover
+unpublished partial and hardlink handoff. The generic existing feature path and
+public API/DB/role/provider boundary are preserved. The authoritative owning
+crash/real-AV evidence remains Hoang's scope, not an independent Nam certification.
+
+Actual consumer batch44Java/8suites PASS0skip: staging, retention, opaque
+inspection, Platform+Orders default-off configuration and24architecture. Two
+union source/report guards PASS, four Platform case IDs additive; exact catalog
+now1323H2/1990PG includes unchanged17/5allowed skips. Orders provider/SQL and
+Personal/Business behavioral evidence remain unchanged; no redundant PG rerun.
+DB-issued due-object source/processor, native/actualPOD/requiredCI/legalmerge/
+postmerge/fullM4 remain unfinished. No shared target/window/flag action.
