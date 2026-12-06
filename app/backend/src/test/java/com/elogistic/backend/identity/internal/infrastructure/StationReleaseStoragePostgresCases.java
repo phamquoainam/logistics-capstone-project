@@ -39,13 +39,28 @@ final class StationReleaseStoragePostgresCases {
             }
             Set<String> tables=new TreeSet<>();
             try(var rows=s.executeQuery("SELECT tablename FROM pg_tables WHERE schemaname='dispatch'")) { while(rows.next())tables.add(rows.getString(1)); }
+            String oldIndex;String oldIndexDefinition;
+            try(var rows=s.executeQuery("SELECT 'r:'||oid,pg_get_indexdef(oid) FROM pg_class WHERE oid='dispatch.linehaul_courier_operation_key'::regclass")) {
+                assertTrue(rows.next());oldIndex=rows.getString(1);oldIndexDefinition=rows.getString(2);
+            }
             c.setAutoCommit(false);
             s.execute(Files.readString(Path.of("../../contracts/station-delivery-release/private-storage.sql")).replace("${runtimeRole}",db.runtime()));
             s.execute(Files.readString(Path.of("../../contracts/station-delivery-release/native-read.sql")).replace("${runtimeRole}",db.runtime()));
             s.execute(Files.readString(Path.of("../../contracts/station-delivery-release/custody-extension.sql")).replace("${runtimeRole}",db.runtime()));
+            s.execute(Files.readString(Path.of("../../contracts/station-delivery-release/native-command.sql")).replace("${runtimeRole}",db.runtime()));
             c.commit();var after=inventory(c);
-            before.forEach((key,value)->assertEquals(value,after.get(key),key));
-            assertTrue(after.keySet().containsAll(before.keySet()));
+            String newIndex;
+            try(var rows=s.executeQuery("SELECT 'r:'||oid,pg_get_indexdef(oid) FROM pg_class WHERE oid='dispatch.linehaul_courier_operation_key'::regclass")) {
+                assertTrue(rows.next());newIndex=rows.getString(1);String definition=rows.getString(2);
+                assertTrue(oldIndexDefinition.startsWith("CREATE UNIQUE INDEX linehaul_courier_operation_key ON dispatch.station_command_receipt USING btree (actor_id, operation_key)"));
+                assertTrue(definition.startsWith("CREATE UNIQUE INDEX linehaul_courier_operation_key ON dispatch.station_command_receipt USING btree (actor_id, operation_key)"));
+                for(String operation:List.of("HANDOVER_COURIER_SCAN","HANDOVER_COURIER_CONFIRM","TRANSPORT_DEPART","TRANSPORT_ARRIVE")) {
+                    assertTrue(oldIndexDefinition.contains("'"+operation+"'"));assertTrue(definition.contains("'"+operation+"'"));
+                }
+                for(String operation:List.of("RELEASE_COURIER_SCAN","RELEASE_COURIER_CONFIRM"))assertTrue(definition.contains("'"+operation+"'"));
+            }
+            before.forEach((key,value)->assertEquals(value,after.get(key.equals(oldIndex)?newIndex:key),key));
+            var retained=new TreeSet<>(before.keySet());retained.remove(oldIndex);assertTrue(after.keySet().containsAll(retained));
             try(var rows=s.executeQuery("SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='dispatch' AND p.proname IN('station_release_admit','station_release_pending_snapshot','station_release_require_movement','delivery_release_ops_read','delivery_release_courier_read')")) {
                 assertTrue(rows.next());assertEquals(5,rows.getInt(1));
             }

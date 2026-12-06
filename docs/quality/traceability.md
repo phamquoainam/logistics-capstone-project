@@ -6011,3 +6011,43 @@ old ACL/owners/checksums and exact original Handover/Receiving branches. Exactly
 Release write/command/JDBC/HTTP/Web/Mobile/fullCI/runtime claim or shared activation.
 Task remains IN_PROGRESS/SYNC_PENDING; actual two-sided writer and genuine acceptance
 are the next executable work, no additional approval gate for approved source/test.
+
+
+OPS-09.b closed native command source continuation06/12: `native-command.sql` now supplies the other TWO exact approved Runtime EXECUTEs,
+so all FOUR SQL entrypoints exist in the source/test assembly. Closed canonical
+SCAN/CONFIRM bodies, current original native purpose/session/credential/Site,
+current immutable assignment and full held set, original-key digest/replay,
+existing receipt/audit and current two-party exact-set checks are mandatory.
+Only final Ops CONFIRM after an already committed assigned-Courier confirmation
+writes STATION_DELIVERY_RELEASE/items and moves the whole current holder set.
+Courier confirm/partial scans never move custody. Commands remain OUTSIDE Flyway.
+
+Genuine native/storage PostgreSQL2PASS/0skip/source unchanged: fresh genuine
+Booking→two physical Receiving legs→actual assignment→two-sided exact2Parcel
+release, current holder versions5→6, one typed movement/two items, no fakeTrip or
+Delivered/POD. Missing/partial set, foreign Courier, wrong barcode, duplicate scan,
+missing Courier confirm and false manual attestation deny. Same-key replay leaves
+all records unchanged; a changed body conflicts. Injected mandatory audit failure
+and a forced after-write exception roll back all movement/holder/evidence/receipt
+effects. Two independent finalization transactions produce exactly one success.
+Original Booking/Pricing/financial UNPAID, Intake provenance, Manifest/Trip and
+assignment records remain immutable. All prior case identities remain mandatory;
+new owning case `stationDeliveryReleaseUsesNativeTwoPartyExactSetAndPreservesReceipts`
+is also mandatory (expected PG1923+5allowed/IG557; H21249+17 unchanged, not fullCI).
+
+Storage preservation includes the intentionally extended original Courier-key
+unique index: exact logical index/keys, old four operations plus the two release
+operations, owner and ACL retained. All other old OIDs/ACL/owners/history and
+original Handover/Receiving branches remain. Initial command CASE syntax ERROR
+and the old index-OID expectation FAIL are retained; only the syntax and the exact
+metadata comparison for the approved index replacement changed. No assertion on
+old business behavior, ACL, checksums or original key uniqueness was removed.
+
+Native token verification and scan/manual observations in this test are explicit
+component fixtures, not actual HTTP/Camera/Mobile/shared-target acceptance. The
+JDBC pending writer must still orchestrate original Orders/terminal/labels and
+retain expected NEW state/current authority privately through commit. Completed
+read/reload, active HTTP/Ops panel/native integration, full final CI, legal merge
+and postmerge remain pending. No target/grant/flag/window or Production authority
+was activated. This is a scoped SQL producer output, not full SOURCE/PRODUCER_READY
+for the end-user Release workflow or parent task DONE.
