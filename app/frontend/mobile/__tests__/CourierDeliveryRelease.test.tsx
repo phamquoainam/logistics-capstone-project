@@ -1,0 +1,150 @@
+import React from 'react';
+import { fireEvent, render } from '@testing-library/react-native';
+import * as SecureStore from 'expo-secure-store';
+import { CourierApiError, createCourierNativeApiClient, type CourierNativeApiClient } from '../src/platform/api/courierNativeApi';
+import type { CourierAuthSnapshot } from '../src/features/auth/courierAuthSession';
+import { parseCourierReleaseWorkspace, parseCourierReleaseResult, type CourierReleaseWorkspace, type CourierReleaseInput } from '../src/features/delivery/courierDeliveryRelease';
+import { CourierDeliveryReleaseService } from '../src/features/delivery/courierDeliveryReleaseService';
+import { CourierDeliveryReleasePanel, CourierDeliveryReleaseRecovery } from '../src/features/delivery/CourierDeliveryReleasePanel';
+import { ExpoCourierDeliveryReleaseStore, type PendingCourierDeliveryRelease } from '../src/platform/secure-storage/courierDeliveryReleaseStorage';
+
+jest.mock('expo-secure-store', () => {
+  let stored: string | null = null;
+  return { isAvailableAsync: jest.fn(async () => true), getItemAsync: jest.fn(async () => stored), setItemAsync: jest.fn(async (_key: string, value: string) => { stored = value; }), deleteItemAsync: jest.fn(async () => { stored = null; }), WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'THIS_DEVICE' };
+});
+jest.mock('expo-camera', () => {
+  const native = jest.requireActual('react-native') as typeof import('react-native');
+  return { CameraView: native.View, useCameraPermissions: () => [{ granted: false }, async () => ({ granted: false })] };
+});
+
+const ACCOUNT = '11111111-1111-4111-8111-111111111111', SITE = '22222222-2222-4222-8222-222222222222', ID = '33333333-3333-4333-8333-333333333333';
+const SHIPMENT = '44444444-4444-4444-8444-444444444444', KEY = '55555555-5555-4555-8555-555555555555';
+const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+function workspace(count = 2): CourierReleaseWorkspace {
+  const items = Array.from({ length: count }, (_, index) => ({ binding: { parcelId: `00000000-0000-4000-8000-${(index+1).toString(16).padStart(12,'0')}`, shipmentId: SHIPMENT }, custodyVersion: 5 }));
+  return { load: { reference: { assignmentId: ID, assignmentVersion: 1 }, siteId: SITE, courierId: ACCOUNT, items }, side: 'COURIER', scans: { parcelIds: [] }, courierConfirmed: false, opsConfirmed: false, completed: null, canConfirm: false };
+}
+function result(value: CourierReleaseWorkspace, input: CourierReleaseInput, key = KEY) {
+  return { workspace: value, receipt: { operationId: key, assignmentId: ID, operation: input.operation, assignmentVersion: 1, replayed: false } };
+}
+function session() {
+  let snapshot: CourierAuthSnapshot = { status: 'AUTHENTICATED', accountId: ACCOUNT, subject: { accountId: ACCOUNT, displayName: 'Synthetic Courier', securityVersion: 1 }, sites: [{ id: SITE, code: 'DEST', name: 'Destination', type: 'STATION', version: 1 }], notice: null };
+  const listeners = new Set<(value: CourierAuthSnapshot) => void>();
+  return { getSnapshot: () => snapshot, subscribe: (fn: (value: CourierAuthSnapshot) => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; }, runAuthenticated: <T,>(fn: (token: string) => Promise<T>) => fn('native-access'),
+    set: (next: CourierAuthSnapshot) => { snapshot = next; listeners.forEach(fn => fn(next)); } };
+}
+function harness() {
+  let current = workspace(), pending: PendingCourierDeliveryRelease | null = null, keyIndex = 0;
+  const store = { getPending: jest.fn(async () => pending), setPending: jest.fn(async (value: PendingCourierDeliveryRelease) => { pending = copy(value); }), clearPending: jest.fn(async () => { pending = null; }) };
+  const api = {
+    getCourierDeliveryRelease: jest.fn(async () => copy(current)),
+    getCourierDeliveryLoad: jest.fn(async () => ({ assignment: { id: ID, siteId: SITE, courierId: ACCOUNT, version: 1, state: 'ASSIGNED' as const, items: current.load.items, createdAt: '2026-12-06T08:00:00Z', updatedAt: '2026-12-06T08:00:00Z' }, labels: current.load.items.map(item => ({ ...item.binding, barcode: 'AP-P-' + item.binding.parcelId.replace(/-/g,'') })) })),
+    commandCourierDeliveryRelease: jest.fn(async (_token: string, _reference: unknown, key: string, input: CourierReleaseInput) => {
+      if (input.operation === 'SCAN') current.scans.parcelIds.push(input.body.parcelId); else current.courierConfirmed = true;
+      current.canConfirm = current.scans.parcelIds.length === current.load.items.length && !current.courierConfirmed;
+      return copy(result(current,input,key));
+    }),
+  };
+  const manager = session(), service = new CourierDeliveryReleaseService(api as unknown as CourierNativeApiClient, manager, store, () => [KEY, ID, SITE][keyIndex++]);
+  return { service, api, store, manager, current: () => current, pending: () => pending, set: (next: CourierReleaseWorkspace) => { current = next; } };
+}
+
+describe('CUR03 native release consumer — explicit component fixtures', () => {
+  it('retains201 whole-load bindings and rejects inferred custody incomplete confirmation and foreign progress', () => {
+    const full = workspace(201); expect(parseCourierReleaseWorkspace(full,ID).load.items).toHaveLength(201);
+    for (const wrong of [{ ...full, side: 'OPS' }, { ...full, courierConfirmed: true, opsConfirmed: true }, { ...full, canConfirm: true }, { ...full, scans: { parcelIds: [SITE] } }, { ...full, scans: { parcelIds: [full.load.items[0].binding.parcelId,full.load.items[0].binding.parcelId] } }, { ...full, holder: ACCOUNT }, { ...full, load: { ...full.load, items: [full.load.items[0],full.load.items[0]] } }]) expect(() => parseCourierReleaseWorkspace(wrong,ID)).toThrow();
+    const confirmed = { ...full, courierConfirmed: true, scans: { parcelIds: full.load.items.map(item => item.binding.parcelId) } };
+    expect(parseCourierReleaseWorkspace(confirmed,ID).completed).toBeNull();
+  });
+  it('binds receipt to original key operation version and exact submitted scan', () => {
+    const value = workspace(), item = value.load.items[0], input = { operation: 'SCAN' as const, body: { ...item.binding, barcode: 'AP-P-'+item.binding.parcelId.replace(/-/g,'') } };
+    value.scans.parcelIds.push(item.binding.parcelId);
+    expect(parseCourierReleaseResult(result(value,input),value.load.reference,KEY,input).receipt.operationId).toBe(KEY);
+    for (const wrong of [{ ...result(value,input), receipt: { ...result(value,input).receipt, operationId: ID } }, { ...result(value,input), receipt: { ...result(value,input).receipt, assignmentVersion: 2 } }, result(workspace(),input)]) expect(() => parseCourierReleaseResult(wrong,value.load.reference,KEY,input)).toThrow();
+  });
+  it('uses genuine native HTTPS Bearer with exact numeric IfMatch and closed request bodies', async () => {
+    const value = workspace(), item = value.load.items[0], input = { operation: 'SCAN' as const, body: { ...item.binding, barcode: 'AP-P-'+item.binding.parcelId.replace(/-/g,'') } }; value.scans.parcelIds.push(item.binding.parcelId);
+    const fetch = jest.fn(async (_url: unknown, init?: RequestInit) => new Response(JSON.stringify(init?.method === 'POST' ? result(value,input) : value), { status: 200 }));
+    const api = createCourierNativeApiClient({ baseUrl: 'https://localhost:5443', fetchImpl: fetch as typeof globalThis.fetch });
+    await api.getCourierDeliveryRelease!('native-access',ID); await api.commandCourierDeliveryRelease!('native-access',value.load.reference,KEY,input);
+    expect(fetch.mock.calls[1][0]).toBe('https://localhost:5443/api/v1/courier/delivery-assignments/'+ID+'/release/scans');
+    expect(fetch.mock.calls[1][1]).toMatchObject({ credentials: 'omit', method: 'POST', headers: { Authorization: 'Bearer native-access', 'Idempotency-Key': KEY, 'If-Match': '"1"', 'Cache-Control': 'no-store' }, body: JSON.stringify(input.body) });
+    await expect(api.commandCourierDeliveryRelease!('native-access',value.load.reference,KEY,{ operation: 'CONFIRM', body: { loadChecked: false } } as never)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await expect(api.getCourierDeliveryRelease!('native-access','../other')).rejects.toMatchObject({ code: 'VALIDATION_FAILED' }); expect(fetch).toHaveBeenCalledTimes(2);
+  });
+  it('persists the original command before network and restores its exact key across service remount', async () => {
+    const h = harness(), input = { operation: 'CONFIRM' as const, body: { loadChecked: true as const } };
+    const value = workspace(); value.scans.parcelIds = value.load.items.map(item => item.binding.parcelId); value.canConfirm = true; h.set(value);
+    h.api.commandCourierDeliveryRelease.mockImplementationOnce(async () => { expect(h.pending()).not.toBeNull(); throw new TypeError('CONNECTION_LOST'); });
+    await expect(h.service.command(value,input)).rejects.toThrow('CONNECTION_LOST');
+    expect(h.store.clearPending).not.toHaveBeenCalled(); const original = copy(h.pending());
+    await expect(h.service.command(value,input)).rejects.toThrow('MUST_BE_RECOVERED');
+    h.service.dispose(); const next = new CourierDeliveryReleaseService(h.api as unknown as CourierNativeApiClient,h.manager,h.store,() => ID);
+    const answer = await next.retry(); expect(answer.workspace.courierConfirmed).toBe(true); expect(answer.workspace.completed).toBeNull();
+    expect(h.api.commandCourierDeliveryRelease.mock.calls[1]).toEqual(['native-access',original!.reference,KEY,original!.input]); expect(h.pending()).toBeNull(); next.dispose();
+  });
+  it('blocks partial foreign duplicate and already confirmed scans without storing or writing facts', async () => {
+    const h = harness(), value = workspace();
+    await expect(h.service.command(value,{ operation: 'CONFIRM', body: { loadChecked: true } })).rejects.toMatchObject({ code: 'STATE_CONFLICT' });
+    await expect(h.service.command(value,{ operation: 'SCAN', body: { parcelId: SITE, shipmentId: SHIPMENT, barcode: 'AP-P-'+SITE.replace(/-/g,'') } })).rejects.toMatchObject({ code: 'STATE_CONFLICT' });
+    const item = value.load.items[0];value.scans.parcelIds.push(item.binding.parcelId);
+    await expect(h.service.command(value,{ operation: 'SCAN', body: { ...item.binding, barcode: 'AP-P-'+item.binding.parcelId.replace(/-/g,'') } })).rejects.toMatchObject({ code: 'STATE_CONFLICT' });
+    expect(h.store.setPending).not.toHaveBeenCalled(); expect(h.api.commandCourierDeliveryRelease).not.toHaveBeenCalled(); h.service.dispose();
+  });
+  it('keeps unavailable and feature denial distinct from an authoritative load or session invalidation', async () => {
+    const h=harness();
+    h.api.getCourierDeliveryRelease.mockRejectedValueOnce(new CourierApiError({status:503,code:'RELEASE_UNAVAILABLE'}));
+    await expect(h.service.detail(ID)).rejects.toMatchObject({status:503,code:'RELEASE_UNAVAILABLE'});
+    h.api.getCourierDeliveryRelease.mockRejectedValueOnce(new CourierApiError({status:403,code:'AUTHORITY_REQUIRED'}));
+    await expect(h.service.detail(ID)).rejects.toMatchObject({status:403,code:'DELIVERY_RELEASE_FORBIDDEN'});
+    expect(h.manager.getSnapshot().status).toBe('AUTHENTICATED');expect(h.api.commandCourierDeliveryRelease).not.toHaveBeenCalled();h.service.dispose();
+  });
+  it('cannot send saved commands as another account or accept late logout scope or foreign load responses', async () => {
+    const h = harness(); await h.store.setPending({ accountId: SITE,reference: workspace().load.reference,idempotencyKey: KEY,input: { operation:'CONFIRM',body:{ loadChecked:true } } });
+    await expect(h.service.retry()).rejects.toThrow('OTHER_ACCOUNT'); expect(h.api.commandCourierDeliveryRelease).not.toHaveBeenCalled();
+    let resolve!: (value: CourierReleaseWorkspace) => void;
+    h.api.getCourierDeliveryRelease.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+    const read = h.service.detail(ID), initial = h.manager.getSnapshot(); h.manager.set({ ...initial,sites: [] }); resolve(workspace());
+    await expect(read).rejects.toMatchObject({ code:'SESSION_CHANGED' }); h.manager.set(initial);
+    h.api.getCourierDeliveryRelease.mockResolvedValueOnce({ ...workspace(), load: { ...workspace().load,courierId:SITE } });
+    await expect(h.service.detail(ID)).rejects.toMatchObject({ code:'INVALID_RESPONSE' }); h.service.dispose();
+  });
+  it('does not dispatch an old action when logout and login happen while the command is being persisted', async () => {
+    const h=harness(), value=workspace();value.scans.parcelIds=value.load.items.map(item=>item.binding.parcelId);value.canConfirm=true;
+    const save=h.store.setPending.getMockImplementation()!;
+    h.store.setPending.mockImplementationOnce(async operation=>{
+      await save(operation);const original=h.manager.getSnapshot();h.manager.set({...original,status:'UNAUTHENTICATED',accountId:null});h.manager.set(original);
+    });
+    await expect(h.service.command(value,{operation:'CONFIRM',body:{loadChecked:true}})).rejects.toMatchObject({code:'SESSION_CHANGED'});
+    expect(h.api.commandCourierDeliveryRelease).not.toHaveBeenCalled();expect(h.pending()?.idempotencyKey).toBe(KEY);h.service.dispose();
+  });
+  it('secure pending storage retains bounded exact command and fails closed for corruption or unavailable device storage', async () => {
+    const store = new ExpoCourierDeliveryReleaseStore(), pending: PendingCourierDeliveryRelease = { accountId:ACCOUNT,reference:workspace().load.reference,idempotencyKey:KEY,input:{operation:'CONFIRM',body:{loadChecked:true}} };
+    await store.setPending(pending); expect(await store.getPending()).toEqual(pending);
+    expect(SecureStore.setItemAsync).toHaveBeenCalledWith('argopost.courier.delivery-release.pending.v1',JSON.stringify(pending),{keychainAccessible:'THIS_DEVICE'});
+    jest.mocked(SecureStore.getItemAsync).mockResolvedValueOnce(JSON.stringify({ ...pending, actorToken:'private' })); await expect(store.getPending()).rejects.toThrow('CORRUPT');
+    jest.mocked(SecureStore.isAvailableAsync).mockResolvedValueOnce(false); await expect(store.setPending(pending)).rejects.toThrow('SECURE_STORAGE_UNAVAILABLE'); await store.clearPending();
+  });
+  it('UI requires exact scans plus manual load attestation and never calls Courier confirmation a completed release', async () => {
+    const h = harness(), screen = await render(<CourierDeliveryReleasePanel assignmentId={ID} service={h.service} />);
+    await fireEvent.press(screen.getByText('Nhận tải từ Station')); expect(await screen.findByText('Đã đối chiếu 0/2 kiện')).toBeOnTheScreen();
+    expect(screen.getByRole('button',{name:'Xác nhận đã kiểm đủ tải'})).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText('Mã kiện nhận tải'),'AP-P-'+SITE.replace(/-/g,'')); await fireEvent.press(screen.getByText('Đối chiếu mã đã nhập'));
+    expect(await screen.findByText('Mã này không thuộc toàn bộ tải được giao. Chưa gửi quét.')).toBeOnTheScreen(); expect(h.api.commandCourierDeliveryRelease).not.toHaveBeenCalled();
+    for (const [index,item] of workspace().load.items.entries()) {
+      await fireEvent.changeText(screen.getByLabelText('Mã kiện nhận tải'),'AP-P-'+item.binding.parcelId.replace(/-/g,'')); await fireEvent.press(screen.getByText('Đối chiếu mã đã nhập'));
+      expect(await screen.findByText(`Đã đối chiếu ${index+1}/2 kiện`)).toBeOnTheScreen();
+    }
+    expect(await screen.findByText('Đã đối chiếu 2/2 kiện')).toBeOnTheScreen(); expect(screen.getByRole('button',{name:'Xác nhận đã kiểm đủ tải'})).toBeDisabled();
+    await fireEvent.press(screen.getByRole('checkbox')); await fireEvent.press(screen.getByRole('button',{name:'Xác nhận đã kiểm đủ tải'}));
+    expect(await screen.findByText('Đã xác nhận kiểm đủ tải. Đang chờ Station hoàn tất bàn giao.')).toBeOnTheScreen();
+    expect(screen.queryByText('Đã hoàn tất bàn giao tại Station.')).toBeNull(); h.service.dispose();
+  });
+  it('Home recovery remains reachable when the original assignment no longer appears', async () => {
+    const h = harness(), value=workspace();value.scans.parcelIds=value.load.items.map(item=>item.binding.parcelId);value.canConfirm=true;h.set(value);
+    await h.store.setPending({accountId:ACCOUNT,reference:value.load.reference,idempotencyKey:KEY,input:{operation:'CONFIRM',body:{loadChecked:true}}});
+    const screen=await render(<CourierDeliveryReleaseRecovery service={h.service}/>);
+    await fireEvent.press(await screen.findByText('Khôi phục nhận tải đã lưu'));
+    expect(await screen.findByText('Đã khôi phục thao tác nhận tải. Làm mới nhiệm vụ để xem trạng thái hiện hành.')).toBeOnTheScreen();expect(h.pending()).toBeNull();h.service.dispose();
+  });
+});

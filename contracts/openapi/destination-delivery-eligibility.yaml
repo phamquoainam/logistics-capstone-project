@@ -1,0 +1,438 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ArgoPost Destination Delivery Eligibility",
+    "version": "1.0.0",
+    "description": "OPS-09.a consumer implementation of the accepted bounded read policy. Default-off owning sources and LOCAL/TEST provisioning retained. Real current-delivery provider and named-target integrated acceptance remain required; this document does not claim PRODUCER_READY."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Current deployment origin; isolated LOCAL/TEST provisioning chooses host and port."
+    }
+  ],
+  "tags": [
+    {
+      "name": "Destination eligibility",
+      "description": "Read-only assessments for currently held Parcels."
+    }
+  ],
+  "paths": {
+    "/api/v1/ops/sites/{siteId}/delivery-eligibility": {
+      "get": {
+        "tags": [
+          "Destination eligibility"
+        ],
+        "operationId": "listDestinationDeliveryEligibility",
+        "summary": "List held Parcel eligibility assessments",
+        "description": "Read-only native OPERATIONS. Requires SITE_READ, STATION_INVENTORY_READ, RECEIVING_READ and DELIVERY_ELIGIBILITY_READ at the exact active Site. Reject every unsupported or repeated query key and every request body. Current-delivery assignment and terminal sources must both be available, even for zero held rows. Missing source never means NONE. Known blockers produce INELIGIBLE while other per-row gaps are retained; without a blocker incomplete facts produce UNKNOWN. Only complete clear facts produce ELIGIBLE. DSP must revalidate in its own write transaction. No PII, new permission, assignment, release or business event.",
+        "security": [
+          {
+            "operationsBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "siteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$",
+              "not": {
+                "const": "00000000-0000-0000-0000-000000000000"
+              }
+            }
+          },
+          {
+            "name": "parcelId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$",
+              "not": {
+                "const": "00000000-0000-0000-0000-000000000000"
+              }
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$",
+              "not": {
+                "const": "00000000-0000-0000-0000-000000000000"
+              }
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exact held assessment, never assignment or release authority. Physical totalHeld is not an eligible count.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Existing private-read no-store protection."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: malformed locator, unsupported/repeated query, body or exact parcel with cursor."
+          },
+          "401": {
+            "description": "SESSION_INVALID: current native Operations session required."
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED: existing exact Site permissions required."
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: exact held Parcel absent after authority validation."
+          },
+          "503": {
+            "description": "ELIGIBILITY_UNAVAILABLE: global source or policy unavailable; no successful empty fallback."
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/delivery-eligibility/{parcelId}": {
+      "get": {
+        "tags": [
+          "Destination eligibility"
+        ],
+        "operationId": "readDestinationDeliveryEligibility",
+        "summary": "Read exact held Parcel eligibility",
+        "description": "Read-only native OPERATIONS. Requires SITE_READ, STATION_INVENTORY_READ, RECEIVING_READ and DELIVERY_ELIGIBILITY_READ at the exact active Site. Reject every unsupported or repeated query key and every request body. Current-delivery assignment and terminal sources must both be available, even for zero held rows. Missing source never means NONE. Known blockers produce INELIGIBLE while other per-row gaps are retained; without a blocker incomplete facts produce UNKNOWN. Only complete clear facts produce ELIGIBLE. DSP must revalidate in its own write transaction. No PII, new permission, assignment, release or business event.",
+        "security": [
+          {
+            "operationsBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "siteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$",
+              "not": {
+                "const": "00000000-0000-0000-0000-000000000000"
+              }
+            }
+          },
+          {
+            "name": "parcelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$",
+              "not": {
+                "const": "00000000-0000-0000-0000-000000000000"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exact held assessment, never assignment or release authority. Physical totalHeld is not an eligible count.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Existing private-read no-store protection."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: malformed locator, unsupported/repeated query, body or exact parcel with cursor."
+          },
+          "401": {
+            "description": "SESSION_INVALID: current native Operations session required."
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED: existing exact Site permissions required."
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: exact held Parcel absent after authority validation."
+          },
+          "503": {
+            "description": "ELIGIBILITY_UNAVAILABLE: global source or policy unavailable; no successful empty fallback."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "operationsBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Existing native OPERATIONS session; no Customer/Admin/Courier substitution."
+      }
+    },
+    "schemas": {
+      "Site": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "code",
+          "type",
+          "areaCode",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$",
+            "not": {
+              "const": "00000000-0000-0000-0000-000000000000"
+            }
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "STATION",
+              "HUB"
+            ]
+          },
+          "areaCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        }
+      },
+      "BookedRoute": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "serviceCode",
+          "datasetVersion",
+          "destinationAreaCode"
+        ],
+        "properties": {
+          "serviceCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "datasetVersion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "destinationAreaCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          }
+        }
+      },
+      "Assessment": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "parcelId",
+          "shipmentId",
+          "barcode",
+          "custodyVersion",
+          "route",
+          "status",
+          "reasons"
+        ],
+        "properties": {
+          "parcelId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$",
+            "not": {
+              "const": "00000000-0000-0000-0000-000000000000"
+            }
+          },
+          "shipmentId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$",
+            "not": {
+              "const": "00000000-0000-0000-0000-000000000000"
+            }
+          },
+          "barcode": {
+            "type": "string",
+            "pattern": "^AP-P-[0-9a-f]{32}$"
+          },
+          "custodyVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "route": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BookedRoute"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ELIGIBLE",
+              "INELIGIBLE",
+              "UNKNOWN"
+            ]
+          },
+          "reasons": {
+            "type": "array",
+            "maxItems": 19,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "NOT_RECEIVED",
+                "INTERMEDIATE_SITE",
+                "WRONG_DESTINATION",
+                "ROUTE_MISMATCH",
+                "OPEN_DISCREPANCY",
+                "ACTIVE_RESTRICTION",
+                "ACTIVE_HOLD",
+                "EFFECTIVE_CANCELLATION",
+                "BLOCKING_PENDING_CANCELLATION",
+                "ACTIVE_RETURN",
+                "ACTIVE_ASSIGNMENT",
+                "TERMINAL_DELIVERY",
+                "PHYSICAL_SOURCE_INCOMPLETE",
+                "BOOKED_ROUTE_UNAVAILABLE",
+                "BOOKED_ROUTE_INCOMPLETE",
+                "RESTRICTION_SOURCE_INCOMPLETE",
+                "RESTRICTION_POLICY_INCOMPATIBLE",
+                "RESTRICTION_SOURCE_STALE",
+                "RESTRICTION_OUTSIDE_POLICY_SCOPE"
+              ]
+            }
+          }
+        }
+      },
+      "Page": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schemaVersion",
+          "site",
+          "items",
+          "totalHeld",
+          "nextAfter"
+        ],
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "const": "DESTINATION_DELIVERY_ELIGIBILITY_1"
+          },
+          "site": {
+            "$ref": "#/components/schemas/Site"
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/Assessment"
+            }
+          },
+          "totalHeld": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "nextAfter": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$",
+                "not": {
+                  "const": "00000000-0000-0000-0000-000000000000"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Detail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schemaVersion",
+          "site",
+          "item"
+        ],
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "const": "DESTINATION_DELIVERY_ELIGIBILITY_1"
+          },
+          "site": {
+            "$ref": "#/components/schemas/Site"
+          },
+          "item": {
+            "$ref": "#/components/schemas/Assessment"
+          }
+        }
+      }
+    }
+  }
+}
