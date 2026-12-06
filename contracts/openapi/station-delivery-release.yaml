@@ -1,0 +1,836 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ArgoPost actual Station-to-Courier release",
+    "version": "1.0.0",
+    "description": "Owner-approved source/test LOCAL/TEST bounded OPS09.b, default OFF. Six planned native HTTP operations over exactly four closed DB Runtime EXECUTEs. This wire contract is not a claim that endpoints/runtime exist."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Station delivery release",
+      "description": "Actual two-party whole-load handover; never assignment or POD inference."
+    }
+  ],
+  "paths": {
+    "/api/v1/ops/sites/{siteId}/delivery-assignments/{assignmentId}/release": {
+      "get": {
+        "operationId": "opsStationReleaseDetail",
+        "tags": [
+          "Station delivery release"
+        ],
+        "summary": "opsStationReleaseDetail",
+        "description": "Native original purpose/session/credential/environment, exact active receiving Station, SITE_READ and DELIVERY_ASSIGNMENT_READ plus DELIVERY_RELEASE. Courier must be the current assigned Courier. No query keys or body fields beyond contract. Original assignment/source/version/currentness, ordered locks and authority through commit are mandatory. Unavailable is never empty/NONE/eligible. No attempt/OUT_FOR_DELIVERY/POD/Finance effect. Original-input retries return one original receipt; changed input conflicts. Source/test contract; implementation and genuine runtime readiness remain pending.",
+        "security": [
+          {
+            "operationsBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "siteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current owning workspace or original command result; Cache-Control no-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workspace"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED; no partial effect."
+          },
+          "401": {
+            "description": "SESSION_INVALID; no partial effect."
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED; no partial effect."
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND; no partial effect."
+          },
+          "409": {
+            "description": "STATE_CONFLICT or IDEMPOTENCY_CONFLICT; no partial effect."
+          },
+          "412": {
+            "description": "PRECONDITION_STALE; no partial effect."
+          },
+          "503": {
+            "description": "RELEASE_UNAVAILABLE; no partial effect."
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/delivery-assignments/{assignmentId}/release/scans": {
+      "post": {
+        "operationId": "opsStationReleaseScan",
+        "tags": [
+          "Station delivery release"
+        ],
+        "summary": "opsStationReleaseScan",
+        "description": "Native original purpose/session/credential/environment, exact active receiving Station, SITE_READ and DELIVERY_ASSIGNMENT_READ plus DELIVERY_RELEASE. Courier must be the current assigned Courier. No query keys or body fields beyond contract. Original assignment/source/version/currentness, ordered locks and authority through commit are mandatory. Unavailable is never empty/NONE/eligible. No attempt/OUT_FOR_DELIVERY/POD/Finance effect. Original-input retries return one original receipt; changed input conflicts. Source/test contract; implementation and genuine runtime readiness remain pending.",
+        "security": [
+          {
+            "operationsBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "siteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\"[1-9][0-9]{0,15}\"$",
+              "description": "Strong quoted current assignment version, same convention as assignment reassign/revoke."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current owning workspace or original command result; Cache-Control no-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED; no partial effect."
+          },
+          "401": {
+            "description": "SESSION_INVALID; no partial effect."
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED; no partial effect."
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND; no partial effect."
+          },
+          "409": {
+            "description": "STATE_CONFLICT or IDEMPOTENCY_CONFLICT; no partial effect."
+          },
+          "412": {
+            "description": "PRECONDITION_STALE; no partial effect."
+          },
+          "503": {
+            "description": "RELEASE_UNAVAILABLE; no partial effect."
+          },
+          "428": {
+            "description": "PRECONDITION_REQUIRED; no partial effect."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "description": "Closed duplicate-key/trailing-token-free JSON, max64KiB. Native actor/session never come from the body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScanInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ops/sites/{siteId}/delivery-assignments/{assignmentId}/release/confirm": {
+      "post": {
+        "operationId": "opsStationReleaseConfirm",
+        "tags": [
+          "Station delivery release"
+        ],
+        "summary": "opsStationReleaseConfirm",
+        "description": "Native original purpose/session/credential/environment, exact active receiving Station, SITE_READ and DELIVERY_ASSIGNMENT_READ plus DELIVERY_RELEASE. Courier must be the current assigned Courier. No query keys or body fields beyond contract. Only final Ops confirmation after both exact scanned sets and committed current Courier confirmation atomically creates one existing-engine custody movement/receipt/audit. Courier confirmation alone changes no holder. Original assignment/source/version/currentness, ordered locks and authority through commit are mandatory. Unavailable is never empty/NONE/eligible. No attempt/OUT_FOR_DELIVERY/POD/Finance effect. Original-input retries return one original receipt; changed input conflicts. Source/test contract; implementation and genuine runtime readiness remain pending.",
+        "security": [
+          {
+            "operationsBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "siteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\"[1-9][0-9]{0,15}\"$",
+              "description": "Strong quoted current assignment version, same convention as assignment reassign/revoke."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current owning workspace or original command result; Cache-Control no-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED; no partial effect."
+          },
+          "401": {
+            "description": "SESSION_INVALID; no partial effect."
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED; no partial effect."
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND; no partial effect."
+          },
+          "409": {
+            "description": "STATE_CONFLICT or IDEMPOTENCY_CONFLICT; no partial effect."
+          },
+          "412": {
+            "description": "PRECONDITION_STALE; no partial effect."
+          },
+          "503": {
+            "description": "RELEASE_UNAVAILABLE; no partial effect."
+          },
+          "428": {
+            "description": "PRECONDITION_REQUIRED; no partial effect."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "description": "Closed duplicate-key/trailing-token-free JSON, max64KiB. Native actor/session never come from the body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/courier/delivery-assignments/{assignmentId}/release": {
+      "get": {
+        "operationId": "courierStationReleaseDetail",
+        "tags": [
+          "Station delivery release"
+        ],
+        "summary": "courierStationReleaseDetail",
+        "description": "Native original purpose/session/credential/environment, exact active receiving Station, SITE_READ and DELIVERY_ASSIGNMENT_READ plus DELIVERY_LOAD_CONFIRM. Courier must be the current assigned Courier. No query keys or body fields beyond contract. Original assignment/source/version/currentness, ordered locks and authority through commit are mandatory. Unavailable is never empty/NONE/eligible. No attempt/OUT_FOR_DELIVERY/POD/Finance effect. Original-input retries return one original receipt; changed input conflicts. Source/test contract; implementation and genuine runtime readiness remain pending.",
+        "security": [
+          {
+            "courierBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current owning workspace or original command result; Cache-Control no-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workspace"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED; no partial effect."
+          },
+          "401": {
+            "description": "SESSION_INVALID; no partial effect."
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED; no partial effect."
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND; no partial effect."
+          },
+          "409": {
+            "description": "STATE_CONFLICT or IDEMPOTENCY_CONFLICT; no partial effect."
+          },
+          "412": {
+            "description": "PRECONDITION_STALE; no partial effect."
+          },
+          "503": {
+            "description": "RELEASE_UNAVAILABLE; no partial effect."
+          }
+        }
+      }
+    },
+    "/api/v1/courier/delivery-assignments/{assignmentId}/release/scans": {
+      "post": {
+        "operationId": "courierStationReleaseScan",
+        "tags": [
+          "Station delivery release"
+        ],
+        "summary": "courierStationReleaseScan",
+        "description": "Native original purpose/session/credential/environment, exact active receiving Station, SITE_READ and DELIVERY_ASSIGNMENT_READ plus DELIVERY_LOAD_CONFIRM. Courier must be the current assigned Courier. No query keys or body fields beyond contract. Original assignment/source/version/currentness, ordered locks and authority through commit are mandatory. Unavailable is never empty/NONE/eligible. No attempt/OUT_FOR_DELIVERY/POD/Finance effect. Original-input retries return one original receipt; changed input conflicts. Source/test contract; implementation and genuine runtime readiness remain pending.",
+        "security": [
+          {
+            "courierBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\"[1-9][0-9]{0,15}\"$",
+              "description": "Strong quoted current assignment version, same convention as assignment reassign/revoke."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current owning workspace or original command result; Cache-Control no-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED; no partial effect."
+          },
+          "401": {
+            "description": "SESSION_INVALID; no partial effect."
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED; no partial effect."
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND; no partial effect."
+          },
+          "409": {
+            "description": "STATE_CONFLICT or IDEMPOTENCY_CONFLICT; no partial effect."
+          },
+          "412": {
+            "description": "PRECONDITION_STALE; no partial effect."
+          },
+          "503": {
+            "description": "RELEASE_UNAVAILABLE; no partial effect."
+          },
+          "428": {
+            "description": "PRECONDITION_REQUIRED; no partial effect."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "description": "Closed duplicate-key/trailing-token-free JSON, max64KiB. Native actor/session never come from the body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScanInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/courier/delivery-assignments/{assignmentId}/release/confirm": {
+      "post": {
+        "operationId": "courierStationReleaseConfirm",
+        "tags": [
+          "Station delivery release"
+        ],
+        "summary": "courierStationReleaseConfirm",
+        "description": "Native original purpose/session/credential/environment, exact active receiving Station, SITE_READ and DELIVERY_ASSIGNMENT_READ plus DELIVERY_LOAD_CONFIRM. Courier must be the current assigned Courier. No query keys or body fields beyond contract. Only final Ops confirmation after both exact scanned sets and committed current Courier confirmation atomically creates one existing-engine custody movement/receipt/audit. Courier confirmation alone changes no holder. Original assignment/source/version/currentness, ordered locks and authority through commit are mandatory. Unavailable is never empty/NONE/eligible. No attempt/OUT_FOR_DELIVERY/POD/Finance effect. Original-input retries return one original receipt; changed input conflicts. Source/test contract; implementation and genuine runtime readiness remain pending.",
+        "security": [
+          {
+            "courierBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\"[1-9][0-9]{0,15}\"$",
+              "description": "Strong quoted current assignment version, same convention as assignment reassign/revoke."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current owning workspace or original command result; Cache-Control no-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED; no partial effect."
+          },
+          "401": {
+            "description": "SESSION_INVALID; no partial effect."
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED; no partial effect."
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND; no partial effect."
+          },
+          "409": {
+            "description": "STATE_CONFLICT or IDEMPOTENCY_CONFLICT; no partial effect."
+          },
+          "412": {
+            "description": "PRECONDITION_STALE; no partial effect."
+          },
+          "503": {
+            "description": "RELEASE_UNAVAILABLE; no partial effect."
+          },
+          "428": {
+            "description": "PRECONDITION_REQUIRED; no partial effect."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "description": "Closed duplicate-key/trailing-token-free JSON, max64KiB. Native actor/session never come from the body.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmInput"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "operationsBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Existing original operationsBearer purpose and session; no extra issuer/trust."
+      },
+      "courierBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Existing original courierBearer purpose and session; no extra issuer/trust."
+      }
+    },
+    "schemas": {
+      "Uuid": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "Version": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "Binding": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "parcelId",
+          "shipmentId"
+        ],
+        "properties": {
+          "parcelId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "shipmentId": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        }
+      },
+      "Reference": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "assignmentId",
+          "assignmentVersion"
+        ],
+        "properties": {
+          "assignmentId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "assignmentVersion": {
+            "$ref": "#/components/schemas/Version"
+          }
+        }
+      },
+      "Item": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "binding",
+          "custodyVersion"
+        ],
+        "properties": {
+          "binding": {
+            "$ref": "#/components/schemas/Binding"
+          },
+          "custodyVersion": {
+            "$ref": "#/components/schemas/Version"
+          }
+        }
+      },
+      "Load": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reference",
+          "siteId",
+          "courierId",
+          "items"
+        ],
+        "properties": {
+          "reference": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "siteId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "courierId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "description": "Complete canonical assignment set. Not truncated at fifty, one hundred or two hundred rows."
+          }
+        }
+      },
+      "Progress": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "parcelIds"
+        ],
+        "properties": {
+          "parcelIds": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        }
+      },
+      "Completed": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "movementId",
+          "confirmedAt"
+        ],
+        "properties": {
+          "movementId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "confirmedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Receipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "operationId",
+          "assignmentId",
+          "operation",
+          "assignmentVersion",
+          "replayed"
+        ],
+        "properties": {
+          "operationId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "assignmentId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "SCAN",
+              "CONFIRM"
+            ]
+          },
+          "assignmentVersion": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ScanInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "parcelId",
+          "shipmentId",
+          "barcode"
+        ],
+        "properties": {
+          "parcelId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "shipmentId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "barcode": {
+            "type": "string",
+            "pattern": "^AP-P-[0-9a-f]{32}$"
+          }
+        }
+      },
+      "ConfirmInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "loadChecked"
+        ],
+        "properties": {
+          "loadChecked": {
+            "type": "boolean",
+            "const": true
+          }
+        }
+      },
+      "Workspace": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "load",
+          "side",
+          "scans",
+          "courierConfirmed",
+          "opsConfirmed",
+          "completed",
+          "canConfirm"
+        ],
+        "properties": {
+          "load": {
+            "$ref": "#/components/schemas/Load"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "OPS",
+              "COURIER"
+            ]
+          },
+          "scans": {
+            "$ref": "#/components/schemas/Progress"
+          },
+          "courierConfirmed": {
+            "type": "boolean"
+          },
+          "opsConfirmed": {
+            "type": "boolean"
+          },
+          "completed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Completed"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "canConfirm": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Result": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "workspace",
+          "receipt"
+        ],
+        "properties": {
+          "workspace": {
+            "$ref": "#/components/schemas/Workspace"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/Receipt"
+          }
+        }
+      }
+    }
+  }
+}

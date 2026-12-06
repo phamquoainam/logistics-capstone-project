@@ -5843,3 +5843,37 @@ Private `candidate-unified-projection-qualified-safe.json` binds exact source
 fingerprints and all reports. Native token/scan component fixtures remain
 explicit; genuine shared-target Mobile/CI/legal merge/postmerge still pending.
 No existing parent DONE record is reset or newly inferred from this support.
+
+
+### OPS09.b accepted Station release IAM/ABI increment, 2026-12-06
+
+Owner Hoang explicitly accepted the exact source/test LOCAL/TEST write delta in
+chat; [contract](../../contracts/station-delivery-release/README.md) records its
+four closed SQL signatures/two native permissions/two private evidence tables/
+existing custody-engine extension. No shared target or temporary scope/window
+was activated. Native assignment ea9 and privacy correction ca0 are normally
+retained on feature/ops-09-release; no duplicate candidate reader was created.
+
+Smallest first output is `station-release-native-permissions.sql` outside Flyway,
+not a competing V72: two codes only, existing native purpose/Workforce/Network
+engine, zero object/EXECUTE/role/member additions. Real disposable PostgreSQL
+Workforce invitation/activation/grant/revoke verifies Ops RELEASE vs Courier
+LOAD_CONFIRM, both wrong-purpose denials, intake-only capability denial, exact
+auth-version rollback, existing driver kernel Runtime denial, full existing
+relation/function owner+ACL equality and Flyway checksums/history unchanged.
+Runtime private custody SELECT is denied; owner read-back confirms zero movement.
+
+Clean scoped run: 31PASS/0FAIL/0ERROR/0skip/source unchanged (24architecture,
+6contract-boundary,1genuineIAM PG). The first PG run retained an unauthorized
+private-read assertion error and changed-source fingerprint; it is not accepted
+as PASS. Correction moves only its read-back to migration owner and asserts
+Runtime denial. Production assertions/privilege boundaries remain unchanged.
+New six contract identities and one PG identity are mandatory in catalogs:
+baseea9+ca0+this increment = H21232PASS+17allowed/PG1903PASS+5allowed, IG554;
+these are expected requiredCI totals, not a fullCI result.
+
+Public StationDeliveryRelease ABI distinguishes complete assignment load,
+manual scans/two parties, immutable receipt/replay and pending write-owned
+physical proof. Complete201 load is explicitly tested, without arbitrary page
+truncation. Planned native OpenAPI is contract-only; no HTTP endpoint or actual
+custody writer/runtime/DeliveryPOD acceptance is claimed by this increment.
