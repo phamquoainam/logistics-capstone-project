@@ -286,9 +286,10 @@ class ReportGuardTests(unittest.TestCase):
         # Preserve the entire inherited Nam/Hoang catalog and add exactly the
         # seventeen restriction, twelve native physical/configuration and
         # twelve original-booking/final-Station predicate checks, plus six
-        # owning Orders availability/current-policy boundary regressions.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1123, 17),
-                                      ('postgres', 1788, 5), ('foundation', 5, 0)]:
+        # owning Orders availability/current-policy boundary regressions and
+        # six immutable Delivery Assignment label reader checks.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1129, 17),
+                                      ('postgres', 1794, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2550,6 +2551,35 @@ class DestinationRestrictionInventoryTests(unittest.TestCase):
                         ET.ElementTree(suite).write(source_dir / ('TEST-' + name + '.xml'), encoding='utf-8')
                         with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
                             self.assertFalse(reports.verify(source_dir, Path(directory) / 'output', mode, 0), (mode, method, state))
+        for mode in ('architecture', 'foundation'):
+            self.assertNotIn(name, reports.expected_suites(mode))
+
+
+class DeliveryAssignmentLabelInventoryTests(unittest.TestCase):
+    def test_all_assignment_label_cases_are_mandatory_in_both_modes(self):
+        name = reports.BASE + 'orders.internal.infrastructure.DeliveryAssignmentLabelReadsTests'
+        methods = reports.REQUIRED[name]
+        source = (Path(__file__).resolve().parents[2] / 'app/backend/src/test/java' / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
+        self.assertEqual(6, len(methods))
+        self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
+        self.assertNotIn('@Disabled', source)
+        for mode in ('h2', 'postgres'):
+            self.assertEqual(methods, reports.expected_suites(mode)[name])
+            for method in methods:
+                for state in ('passed', 'missing', 'renamed', 'failure', 'error', 'skipped'):
+                    with tempfile.TemporaryDirectory() as directory:
+                        source_dir = Path(directory) / 'source'; source_dir.mkdir()
+                        suite = ET.Element('testsuite', name=name, tests='6', failures='0', errors='0', skipped='0')
+                        for value in methods:
+                            case = ET.SubElement(suite, 'testcase', name=value, classname=name)
+                            if value != method: continue
+                            if state == 'missing': suite.remove(case); suite.set('tests', '5')
+                            elif state == 'renamed': case.set('name', 'unapprovedAssignmentLabelCase')
+                            elif state != 'passed':
+                                ET.SubElement(case, state); suite.set({'failure':'failures','error':'errors','skipped':'skipped'}[state], '1')
+                        ET.ElementTree(suite).write(source_dir / ('TEST-' + name + '.xml'), encoding='utf-8')
+                        with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
+                            self.assertEqual(state == 'passed', reports.verify(source_dir, Path(directory) / 'output', mode, 0), (mode, method, state))
         for mode in ('architecture', 'foundation'):
             self.assertNotIn(name, reports.expected_suites(mode))
 

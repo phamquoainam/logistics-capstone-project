@@ -5353,3 +5353,16 @@ proof is retained. Required automatic current-head CI and normal merge/postmerge
 remain pending; parentDEV01 and sharedM3/M4 are not DONE. Original cancelled run
 and earlier qualified0ef/4b evidence remain separate in the
 [existing handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/127#issuecomment-7446591958).
+
+### Owning immutable Delivery Assignment labels, 06/12/2026
+
+[Spec009 scoped contract](../../specs/009-tracking-event-core-public-lookup/design.md#delivery-assignment-immutable-labels--06122026)
+binds the additive `StationParcelReads.deliveryAssignmentLabels` response to
+Triet's DSP01/CUR03 request7452445139. Existing immutable label query/renderer and
+three-field DTO are reused with a distinct issued assignment proof; no held/Trip
+capability, SQL privilege or custody transition is repurposed. Six new cases
+reproduced the missing provider RED, then PASS alongside20existing Parcel/routing
+and24architecture cases (50total/0skip). Report guards require all six cases in
+H2 and PostgreSQL and reject each missing/renamed/failed/error/skipped identity.
+Source preparation is unwired; genuine Assignment issuer/current native consumer,
+PG integration/CI/legal merge/postmerge are not claimed by component tests.
