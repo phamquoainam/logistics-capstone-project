@@ -17,6 +17,33 @@ spec.loader.exec_module(module)
 
 
 class SafeFailureClassificationTests(unittest.TestCase):
+
+    def test_notice_failure_exposes_only_exact_case_literal_kind_and_allowed_source_line(self):
+        name = 'com.elogistic.backend.demo.PostgresTestcontainersTests'
+        method = 'shipmentNoticeFreshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency'
+        frame = 'at com.elogistic.backend.workflow.internal.web.ShipmentNoticePersistencePostgresCases.retainedConsumerSqlBindings(ShipmentNoticePersistencePostgresCases.java:207)'
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory); suite = ET.Element('testsuite')
+            error = ET.SubElement(ET.SubElement(suite, 'testcase', classname=name, name=method), 'error', message='NOTICE_SOURCE_UNAVAILABLE private@example.invalid Bearer secret')
+            error.text = 'private resource and SQL\n    ' + frame
+            ET.ElementTree(suite).write(source / 'TEST-notice.xml')
+            result = module.classify(source, {name: [method]})
+            self.assertEqual({'suite': name, 'test': method, 'kind': 'NOTICE_SOURCE_UNAVAILABLE',
+                'location': {'source': 'ShipmentNoticePersistencePostgresCases.java', 'line': 207}}, result['cases'][0])
+            for private in ('private', 'example.invalid', 'Bearer', 'secret', 'resource', 'SQL', 'at com.'):
+                self.assertNotIn(private, json.dumps(result))
+
+    def test_notice_context_rejects_foreign_case_frame_or_out_of_range_line(self):
+        name = 'com.elogistic.backend.demo.PostgresTestcontainersTests'
+        method = 'shipmentNoticeFreshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency'
+        frame = 'at com.elogistic.backend.workflow.internal.web.ShipmentNoticePersistencePostgresCases.initialOwnerReadScope(ShipmentNoticePersistencePostgresCases.java:154)'
+        self.assertEqual({}, module.notice_failure_context('foreign.Suite', method, 'NOTICE_SOURCE_UNAVAILABLE', frame))
+        self.assertEqual({}, module.notice_failure_context(name, 'otherCase', 'NOTICE_SOURCE_UNAVAILABLE', frame))
+        for invalid in (frame.replace(':154', ':0'), frame.replace(':154', ':451'), frame.replace('.initialOwnerReadScope(', '.unknown('), frame + ' private@example.invalid', frame.replace('(ShipmentNoticePersistence', '(Foreign')):
+            self.assertEqual({}, module.notice_failure_context(name, method, 'arbitrary-private-message', invalid))
+        self.assertEqual({}, module.notice_failure_context(name, method, 'FOREIGN_NOTICE_SOURCE_UNAVAILABLE_SUFFIX', ''))
+
+
     def test_network_failure_exposes_only_case_bound_owning_source_line(self):
         name = module.BIA_SUITE
         method = 'networkGenuineHttpsRegistryLifecycle'

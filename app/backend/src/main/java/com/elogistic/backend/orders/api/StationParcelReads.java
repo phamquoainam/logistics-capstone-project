@@ -24,6 +24,26 @@ public interface StationParcelReads {
     /** Immutable booked identity only; contains no current custody/lifecycle claim. */
     record Label(UUID parcelId, UUID shipmentId, String barcode) {}
     /**
+     * Distinct genuine current Delivery Assignment proof, never a Trip, receipt
+     * or current-custody claim. The owning native issuer must bind the actual
+     * Ops exact-Site READ or assigned Courier READ/SITE_READ, environment,
+     * session/security version and complete current assignment identity/version.
+     * Its private authority/assignment checks survive public callback expiry
+     * through commit. IDs, role labels and no-op callbacks do not issue a proof.
+     */
+    interface DeliveryAssignmentAccess {
+        void requireCurrent(Object physicalTransactionResource);
+        void requireAssigned(Binding binding);
+    }
+    /**
+     * Immutable three-field labels only, <=100 distinct ordered exact bindings,
+     * whole-read denial. A batch does not attest the assignment's full load;
+     * obtain that genuine source first, then batch without silent truncation.
+     * No custody, PDF, PII, money, POD, new HTTP/ACL or runtime caller is granted.
+     * Legacy providers fail closed until this owning adapter is supplied.
+     */
+    default List<Label> deliveryAssignmentLabels(DeliveryAssignmentAccess access,List<Binding> bindings){throw new IllegalStateException("STATION_PARCEL_SOURCE_UNAVAILABLE");}
+    /**
      * Separate immutable OWN original-key receipt authority, never current custody.
      * Workflow must bind a live issued Dispatch recorded-receipt view: genuine
      * current OPS admission/original action+site, exact original actor/key and
