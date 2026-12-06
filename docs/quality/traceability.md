@@ -6601,3 +6601,17 @@ CUS-05.e/f build qualification, 07/12: exact136/4159 Portable47690287894/job1462
 CUS-05.e/f [same-record Customer browser qualification](../../specs/028-notifications-analytics-sla/design.md#delivery-customer-browser-20261207): production Commands/whole-Parcel source/current Notice -> actual built Customer UI/HTTPS/ownedPG, Personal c3 case317.916s and Business60de case372.654s separatelyPASS0skip; each actualbrowser1PASS,2192inputs unchanged/five-stage/credential/exact owned-resource cleanupPASS. Original API/replay/race/rollback/custody/UNPAID checks retained; real UI Delivery+Linehaul/Notice mark-read+reload/authorized link/anonymous Public privacy/private401/invalidlegacy lookup verified. Production+SQL+UI+fixture+browser fingerprints equal; only unrelated IdentityMigration history list differs. Original05fc Business503 remains RED/not reproduced, not causally fixed. Native/photo/Business-provisioning component boundaries and fullM4/currentCI/merge/postmerge gaps remain.
 
 CI migration recovery60de3451: exact68 PG110m terminal has verified partial846PASS/1FAIL/1185unreported, not only a deadline problem. Exact unchanged IdentityMigrationTests.coldStartValidateAndRerunPreserveHistoryAndIdentityData RED5.136s proved69expected vs71actual versions, missing onlyV73/V74. Append those two canonical versions and retain all prior69/checksum/noop/account-data assertions; actual corrected cold/rerun4.259s +V2upgrade5.664s2PASS0skip,2192source inputs unchanged/owner cleanup+credential auditPASS;4inventoryguardsPASS2.645s. No main/SQL/ACL/assertion relaxation or old-headPASS substitution. Full3c artifact16004450666/digestca757f09 independently verifies1788PASS+5allowed/1793full IDs, IdentityGrant548cases79.528min/all suites84.956min. Current562retainsall548+14new; bounded job capacity is a separate measured Platform change, not permission to extend individual test/SQL/transaction deadlines. [Coordination](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7457740465).
+
+Producer snapshot retained from7e04 (its pending observations below are historical):
+OPS-09.b/DEV-01.b exact-head CI remediation07/12: historical134/68 PG110minute
+cancellation retains partial846PASS/1stale-history FAIL and1185unreported IDs.
+Normal support da4a consumes Nam60de V73/V74 explicit-history correction and
+Customer browser harness; own RED→2PGGREEN/lifecycle/privacy/cleanup preserved.
+Two-file9410 job-only110→150 capacity follows measured84.956+35.624min suite
+projection, Nam independent baseline ACK and full269LinuxguardsPASS0skip; no test,
+SQL/transaction deadline or inventory/skip policy changes. Both-parent inventories/
+71SQL and4affected guardsPASS. No additional diagnostics framework. Personal
+Customer same-record browser317.916s is producer evidence in its original scope;
+Business browser/new exact-head CI/native/sharedM4/legalmerge/postmerge pending.
+[Evidence and boundaries](../../contracts/station-delivery-release/README.md#exact-head-ci-capacity-and-migration-history-fixture-correction-on-7-december).
+Subsequent Nam Business browser372.654s PASS is recorded above; this supersedes only the pending-browser observation, not CI/Native/sharedM4/merge/postmerge gates.
