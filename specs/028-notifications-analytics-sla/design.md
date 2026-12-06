@@ -581,3 +581,51 @@ retain their explicit fixture boundaries; actual camera/NativeHTTPS/realAV in
 this same case, shared-target fullM4, final hosted exact-head CI, legal merge and
 postmerge remain separate. Named19443/5743 stay CLOSED/untouched. CUS-05.e/f remain
 IN_PROGRESS and synchronization awaits normal integration; no fullDoD claim.
+
+
+<a id="delivery-customer-browser-20261207"></a>
+### Same-record Customer browser qualification — 07/12/2026
+
+The existing owning released/completed cohort now invokes
+`playwright-delivery-runtime.config.ts` / `runtime-tests/delivery-customer.spec.ts`
+from `S003CustomerBrowserRuntime.verifyDeliveryTracking`. It serves the actual
+built Customer app and production HTTPS adapters over the same owned PostgreSQL18
+records; no API fulfilment or fabricated Tracking/Notice response is used. The
+registered private Linehaul reader and SPA notification routes are test-host
+composition, not new production APIs or authority. Existing CA/hostname preflight,
+exact SPKI pin, `ignoreHTTPSErrors: false`, retry0 and private-only diagnostics remain.
+The passive HTTP resolver observer always returns null and preserves real failures.
+
+Personal source `c3f2b1d49fb87a62c8673a1e4ae534a64af36264`: one PG case
+PASS317.916s, browser1PASS0failure. Business source
+`60de34513a517b345f1773b3d577f958abd35128`: one PG case PASS372.654s,
+browser1PASS0failure. Each run froze2192 inputs with zero changes and passed the
+selected owner's five lifecycle stages, credential-diagnostic and exact owned
+PG/Ryuk/volume-absence audit. These are two separate one-case runs, not a claimed
+single green batch. Their production/SQL/UI/producer/browser inputs are identical;
+the only fingerprint difference is an unrelated IdentityMigration expected-history
+correction adding canonicalV73/V74.
+
+Each genuine scoped journey verifies verified Customer login, the exact owned
+Shipment/two-Parcel Delivery timeline, existing Linehaul history, desktop/mobile
+layout and reload; actual unread Notice, mark-read, persisted reload and link back
+to Tracking; the authorized independent APT share link and anonymous Public lookup;
+strict coarse Public response keys/no internal Shipment/Parcel/POD/financial fields;
+anonymous private-read401 and legacy AP-SIM invalid-lookup UI. Original HTTPS/API,
+source-off503/restore, receipt/replay/rollback/race, metadata, custody and UNPAID
+assertions remain in the owning case. UI mark-read occurs before the original API
+mark-read, which then verifies idempotent persisted state.
+
+Historical Business first-read503 on Hoang05fc is retained. Its separate diagnostic
+retest386.427s and this Business browser case passed without reproducing that
+failure; no causal production correction or blanket flaky classification is claimed.
+Photo/inspection/attestation and Business provisioning keep their original component
+fixture boundaries. This is scoped Customer browser/HTTPS/PG verification, not
+camera/device/registered NativeHTTP with actual AV in the same case, shared-target
+UAT, fullM4, exact-current CI, legal merge or post-merge acceptance. Both named
+integration targets remain CLOSED; no grant/schema/flag/window activation occurred.
+
+[Current handoff and qualified evidence](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7457740465)
+records both original failures and subsequent scoped results. CUS-05.e/f and the
+parent remain IN_PROGRESS; required Native/shared integration, exact-head CI,
+legal merge and integrated post-merge verification still apply.
