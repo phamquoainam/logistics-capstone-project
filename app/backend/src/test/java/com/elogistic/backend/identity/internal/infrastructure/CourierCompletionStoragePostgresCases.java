@@ -28,7 +28,7 @@ final class CourierCompletionStoragePostgresCases {
     private static List<String> history(PostgresTestcontainersSupport.Database db) {
         return Arrays.stream(db.flyway("latest").info().applied()).map(x->x.getVersion()+":"+x.getChecksum()).toList();
     }
-    private static void apply(PostgresTestcontainersSupport.Database db) throws Exception {
+    static void apply(PostgresTestcontainersSupport.Database db) throws Exception {
         assertTrue(db.runtime().matches("[a-z0-9_]+"));
         String sql=Files.readString(Path.of("../../contracts/courier-delivery/orders-storage.sql")).replace("${runtimeRole}",db.runtime());
         try(var c=db.migrationConnection();var s=c.createStatement()) {

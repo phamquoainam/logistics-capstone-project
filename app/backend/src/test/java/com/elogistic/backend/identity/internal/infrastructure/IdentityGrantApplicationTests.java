@@ -4653,4 +4653,10 @@ class IdentityGrantApplicationTests {
         CourierCompletionStoragePostgresCases.verify(POSTGRES,db,SCOPE);
     }
 
+    @Test void courierCompletionPersistsFreshPersonalAfterGenuineRelease() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES).genuineCourierCompletionFromFreshCleanReceiving(false);
+    }
+    @Test void courierCompletionPersistsFreshBusinessAfterGenuineRelease() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES).genuineCourierCompletionFromFreshCleanReceiving(true);
+    }
 }

@@ -356,3 +356,53 @@ Positive genuine released-cohort reserve/accept/complete/replay/currentness/race
 actual private filesystem/ClamAV, retention worker, real Mobile/HTTPS, required
 CI/legal merge/postmerge and authorized same-target acceptance remain mandatory.
 Do not label this partial source/DDL proof PRODUCER_READY or full M4 acceptance.
+
+
+### Genuine released-cohort writer component verification — 2026-12-06
+
+Normal source union1190d08f consumes Platform134/72560831 (application88d),
+including original-permit opaque inspection, default-off dedicated namespace and
+exact-object retention primitive. Actual union60Java/10suites PASS0skip. All old
+required case IDs and17H2/5PG allowed skips remain; the three new mandatory PG
+wrappers are additive. Exact totals are1315H2 identities (1298passed+17allowed)
+and1982PG (1977passed+5allowed), Identity562; totals describe the catalog, not a
+full CI run. Four affected report/source guards PASS; classifier51PASS/2existing
+platform skips. Frozen historical migrations are retained.
+
+First genuine Personal upstream run reached actual Browser Booking/Intake,
+two-leg Receiving, owning Assignment and two-party Station Release. Its new
+helper then called the retained reader outside an original active transaction;
+the guard correctly rejected it BEFORE any POD write. This orchestration RED is
+retained. The helper now invokes every retained read in a fresh original native
+RC callback, preserving the existing reader guard and assertions.
+
+Corrected Personal selectedPG case PASS1/1,0skip,273.524s: actual Orders JDBC
+reservation, same-version abandoned supersession, immutable old-key replay,
+changed-input conflict, exact original lookup and discovery transaction closure,
+committed short permit, acceptance, explicit completionVersion1→2, immutable
+receipt/event lookup, rollback, exact two-Parcel retained feed and unrelated
+commercial/custody/initial-NONE digest preservation. All1591 execution inputs
+unchanged. Existing selected lifecycle auditor PASS: five stages, exact owned
+PostgreSQL/Ryuk/volume absence and generated credentials absent from the raw log.
+Private qualified-safe.json under orders-writer-pg-a5358ea4 retains this scope.
+Business selectedPG PASS1/1,0skip,273.803s on the same production implementation,
+with added same-key concurrent completion: two original native transactions,
+exactly one mutation and one replay with the identical operationId. All1591
+inputs unchanged; selected five-stage/credential/owned-resource auditPASS.
+Personal and Business are separate disposable component cohorts; not one shared
+M4 E2E. Personal predates only the additional test race, all production/DDL
+inputs are identical. Private orders-writer-pg-b6844e75/qualified-safe.json.
+
+The inspection issuer in these JDBC tests is an EXPLICIT COMPONENT FIXTURE.
+The tests establish owning persistence/currentness/transaction behavior after
+genuine upstream workflows; they do NOT establish camera, actual AV/accepted
+private photo, native HTTP, seven-day scheduled retention or same-target M4 UAT.
+Platform separately supplied actual ClamAV/private I/O component evidence with
+fixture capabilities; its newly reported crash-stage orphan gap is owned by
+Hoang and still open. No duplicate filesystem remediation is introduced here.
+
+V74 remains coordinated OUTSIDE Flyway until integration qualification; no
+shared target/source deployment or lease activation. Default-off Orders bean,
+actual due-object issuer/processor, Native adapter, final requiredCI, legalmerge,
+postmerge and full Personal/Business acceptance remain mandatory. Keep CUS-05.e
+IN_PROGRESS and M4 unfinished. Synchronization to develop is pending PR136.

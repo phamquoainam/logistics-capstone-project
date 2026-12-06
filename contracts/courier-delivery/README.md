@@ -160,3 +160,16 @@ Android Hermes App export618modules PASS with unchanged8ec8e013 bundle: the new
 capture adapter is not yet mounted, so this export does not prove its native
 execution. Actual App registration, process-restart/orphan recovery and real
 camera/AV/private-storage/same-target acceptance remain before producer-ready.
+
+
+## Actual owning Orders source continuation — 2026-12-06
+
+Nam PR136 supplies CourierDeliveryCompletions + unregistered
+JdbcCourierDeliveryCompletions, exact three-table INVOKER assembly and retained
+DELIVERY_COMPLETED_1 query. [Actual ABI and component verification](../../specs/006-order-shipment-parcel-contract/design.md#genuine-released-cohort-writer-component-verification--2026-12-06).
+Normal Platform134/725 consumption includes CourierPodInspection for the original
+opaque permit; reuse it rather than constructing CLEAN metadata. Personal and
+Business genuine upstream + JDBC component cases PASS separately, inspection
+issuer explicitly a fixture. CanonicalV74/bean/due issuer/native/private-I/O/
+current-headCI/legalmerge/postmerge remain; SOURCE_READY within that scope,
+not genuine POD PRODUCER_READY or parentDONE. Both named windows remain CLOSED.

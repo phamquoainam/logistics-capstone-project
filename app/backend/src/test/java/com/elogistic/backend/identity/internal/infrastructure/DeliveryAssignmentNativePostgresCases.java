@@ -120,7 +120,7 @@ final class DeliveryAssignmentNativePostgresCases {
         var opsSessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         var courierSessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.COURIER),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         var jdbc=new JdbcTemplate(source);String before=custody(fixture);
-        var deliveryConfirmGrant=releaseVariant==2?LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),driver,site,"DELIVERY_CONFIRM",scope.until(),scope.administration(),scope.workforce(),scope.assignments()):null;
+        var deliveryConfirmGrant=releaseVariant>=2?LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),driver,site,"DELIVERY_CONFIRM",scope.until(),scope.administration(),scope.workforce(),scope.assignments()):null;
         try(var login=opsSessions.loginIdentity(new IdentitySessionCommands.Login(staffName,password,UUID.randomUUID()));
             var firstLogin=courierSessions.loginIdentity(new IdentitySessionCommands.Login(driverName,password,UUID.randomUUID()));
             var otherLogin=courierSessions.loginIdentity(new IdentitySessionCommands.Login(otherName,password,UUID.randomUUID()))){
@@ -193,7 +193,7 @@ final class DeliveryAssignmentNativePostgresCases {
                 "SELECT dispatch.delivery_release_ops_read(?,?,?,'TEST',?,'DETAIL',?::jsonb)::text",String.class,c.actor().accountId(),c.sessionId(),c.actor().securityVersion(),site,
                 "{\"assignmentId\":\""+id+"\",\"actorId\":\""+driver+"\"}")));
 
-            if(releaseVariant==2) {
+            if(releaseVariant>=2) {
                 var enabled=new java.util.concurrent.atomic.AtomicBoolean(true);var terminalEnabled=new java.util.concurrent.atomic.AtomicBoolean(true);
                 var releasePort=new JdbcStationDeliveryRelease(source,"TEST",enabled::get);
                 var releaseFlow=new StationDeliveryReleaseCommands(releasePort,assignments,parcels,
@@ -220,6 +220,10 @@ final class DeliveryAssignmentNativePostgresCases {
                 };
                 assertEquals(StationDeliveryRelease.Code.STATE_CONFLICT,assertThrows(StationDeliveryRelease.Failure.class,()->released.run(ReleasedDeliveryAssignments.View::snapshot)).code(),"Assignment and one-sided confirmation never prove release");
                 StationReleaseWorkflowPostgresCases.verify(fixture,labels,enabled,terminalEnabled,opsCall,courierCall,opsRead,courierRead);
+                if(releaseVariant==3) {
+                    CourierCompletionWriterPostgresCases.verify(fixture,source,first,releasePort,releaseReference,labels);
+                    return;
+                }
                 ReleasedDeliveryProofPostgresCases.Read foreign=projection->second.execute("assignment-courier",UUID.randomUUID(),c->releasePort.withCurrent(releasedCourier(second,c),releaseReference,selectedBinding,projection));
                 java.util.function.Consumer<UUID> revoke=grant->scope.administration().execute(scope.request(),driver,c->{
                     var plan=scope.workforce().prepareScope(c,UUID.randomUUID(),new WorkforceCommands.ScopeMutation(driver,1,"REVOKE_SITE",null,grant,null,null,null,"Owned released proof exact action test"));

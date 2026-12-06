@@ -6400,3 +6400,17 @@ retained. No canonicalV74/fullsuite/runtime/producer-ready/DONE claim.
 Platform/CUR-04 support: [opaque POD inspection/defaultOFF wiring](../../contracts/station-delivery-release/README.md#opaque-pod-inspection-and-default-off-wiring-2026-12-06), corrected Nam9e1 original permit bridge,57scopedJavaPASS0skip/3guards; actual ClamAV/native/writer/due processor/shared acceptance remain. No target/authority activation.
 
 DEV-01.b/PR135 pre-report H2 support06/12: exact44 H2 job146076116889, artifact15987007048 digest7c47183d1ee2f27cd230e9506ae656c85397a96290bcf5c70433901e905ae346 confirms0cases, old failure root cause UNCLASSIFIED. Bounded private maven.log reader supplies closed pre-report build-phase/error/transport marker vocabulary only, no messages/URLs/coordinates/PII. Unknown stays unknown; observed markers are not root-cause or retry authority. Existing four CLI records/exit/tests/skip/ACL/workflow/cache/timeouts/trust remain.51classifier/privacy tests PASS including5new meaningful pre-report cases. Final consumer source/CI remains, no blind rerun.
+
+
+### CUS-05.e genuine released-cohort JDBC component continuation
+
+Actual Personal upstream Browser→two-leg Receiving→Assignment→two-party Release
+then Orders reserve/lookup/opaque fixture acceptance/terminal2/retained event/
+replay/rollback PASS1PG273.524s,1591inputs unchanged and selected cleanup/privacy
+PASS. First reader-outside-original-TX helper RED retained; guard unchanged.
+Union Platform134/725 application88d consumed normally,60Java/0skip. Business
+concurrent same-key case PASS1PG273.803s, same production/DDL inputs,1591 frozen
+inputs unchanged and selected five-stage/credential/resourceabsence auditPASS. [Current scope and exclusions](../../specs/006-order-shipment-parcel-contract/design.md#genuine-released-cohort-writer-component-verification--2026-12-06).
+This is SOURCE/TEST component evidence, not actual AV/camera/POD/shared runtime
+or canonicalV74/fullCI/merge/DoD. No named target/window/grant action. All old
+source/test identities preserved; new totals1315H2/1982PG include17/5allowed.
