@@ -5881,6 +5881,45 @@ Private final fixture screenshots and results are archived under
 .demo/assignment-dispatcher-ui-final. Original5FAIL+6eligibilityPASS remains
 .demo/assignment-ui-red-first; no full runtime/producer readiness claim follows.
 
+### CUR-03 native release consumer source, 2026-12-06
+
+Scoped feature/cur-03-native-load consumes PR13119499 assignment/full-load source
+and Hoang134 planned native release wire verified against cb5d1bc0. No duplicate
+Operations/Orders/custody producer. Actual Native HTTPS GET detail and POST scan/
+confirm use current Bearer, omitted cookies, numeric assignment IfMatch and one
+original key. Closed parsing verifies full201 binding set, exact own side/Courier/
+Site/version/scanned membership, receipt operation/key and genuine completed
+movement; no assignment or Courier-only attestation becomes release/Delivered.
+
+Dedicated existing ExpoSecureStore adapter persists only the bounded original
+command/account/reference/key, before sending, with this-device-only access.
+Corruption/unavailable storage/other account fail closed. Recovery preserves exact
+input/key across remount, stays reachable on Home after assignment disappearance,
+and never transfers an action across logout/login during storage. Scope changes
+or late responses cannot restore former private data. Existing session refresh/
+revocation stays intact; feature403 remains local. Full immutable labels come
+from the actual assignment label endpoint and must match the entire release set.
+
+Home inline panel uses actual camera barcode callback or explicitly typed printed
+code, rejects foreign/duplicate code locally, disables partial or unattested
+confirmation and reports waiting for Station after Courier confirms. Only server
+completed movement shows release completion. No GPS/sensor/POD/Delivery fake.
+Pinned Node24.13/npm11.6.2: lint/typecheck and56Jest/7suitesPASS, including11new
+negative/transport/secure recovery/session/UI fixtures plus45prior cases. Android
+Hermes export618modulesPASS. These are SOURCE_READY consumer/component proofs,
+not actual camera/device/owningBackend/sharedPG acceptance. Hoang134 source still
+needs Courier/kernel/JDBC/HTTP/final custody completion; source-compatible target
+activation, native Web/Mobile/PG, requiredCI/legalmerge/postmerge remain mandatory.
+Existing M0-M3 evidence/WIP/cohorts/volumes remain; parentCUR03/M4 notDONE.
+
+
+### Historical owning support branch evidence before single-provider reconciliation
+
+The following source layout records the preserved cb5d/ca0 branch checkpoint.
+Current composition retains the single supplied standalone reader per19b8;
+the additional strict decoder regressions remain on that surviving provider.
+
+
 
 ## Hoang retained support/release evidence after owning19499 composition
 
@@ -6000,6 +6039,31 @@ assertions/privacy relaxation or fake Booking source. Private final PG evidence
 .demo/transfer-focused-ad04b9cd69344dc2a42647149e9cf128; both failures preserved.
 This is native issued-source/component evidence, not release/camera/sharedtarget
 or fullDoD. Full write kernel/custody/JDBC/HTTP/actual portals remain pending.
+
+### CUR03 normal composition of owning release cb5d, 2026-12-06
+
+The normal merge retains actual native56Mobile source from db161d55 and owning
+release contract/workflow/native-pending-read/storage/IAM fragments from cb5d.
+Conflicts preserve one supplied candidate provider and strict ca0 tests, all
+three candidate/native/upgrade PG cases and both release PG cases. Union catalog
+is H21249+17allowed/PG1922+5allowed/IG556; source method order is exact. Original
+11guard run10PASS/1method-orderFAIL retained; moving the two release entries to
+their actual Java declaration order gives the affected guardPASS without removing
+identities/assertions. Every inherited owner/ACL/checksum/expiry check remains.
+
+Scoped Java/architecture71PASS/0skip; strict plannedOpenAPIPASS; pinned offline
+Web/APIclient installation and fresh customer buildPASS. Owning PG5PASS/0skip,
+503.225s: genuine Booking/twoReceiving/nativeassignment/candidate+pendingOpsread,
+V72 upgrade, candidate expiry/revocation, release private-storage preservation
+and native finite permission compatibility. These are source/native-issued
+component checks, not actual six HTTP paths/final release/camera/sharedtarget.
+Private .demo/cur03-release-composed-pg-a8594680-9bf4-482f-b68a-98133f1780f5 has
+archived exact5XML/qualified-safe.json,5complete lifecycle stages/3owned resources
+absent after successful-daemon check/BOM-aware registered-credential auditPASS.
+Application backend and native helper bytes match Hoang5ecc3d28 composition;
+newer release cc13 source still requires actual consumption/verification.
+No shared target/actor/grant/window/schema/custody changed; CUR03 remains IN_PROGRESS.
+
 
 
 OPS-09.b native Courier read / typed-custody preservation continuation (06/12):
@@ -6167,3 +6231,43 @@ private existing checkpoint artifacts. All mandatory case IDs and69 SQL files
 unchanged; no target/IAM/schema/HTTP delta. See OPS-07.a for actual scoped totals
 and remaining exact-head CI/shared runtime/merge/postmerge. Old acceptance and
 all physical cohorts/volumes are preserved, no full M3/M4 readiness inferred.
+
+## CUR03 consumer composition ? 2026-12-06
+
+Triet PR135 normally consumes owning PR134/014907fb (cc13 JDBC/native HTTP,
+b3c9 Business and Ops panel); functional source60d94ca1 contains9b89f9db's
+three default-OFF Release env/property/Compose mappings and four exact V72
+migration inventory assertion corrections. Six native endpoints/four owning SQL
+functions/one writer are retained. Native still uses the three agreed Courier
+paths and original POST recovery; Ops panel uses the existing assignment route.
+Neither copied immutable assignment custodyVersion nor Courier confirmation is
+new possession or Delivered authority. Owning private commit guards retain the
+expected NEW holder/movement on the original resource/connection/thread.
+
+Integrated56Java/PG PASS/0failure/0error/0skip =51Java/architecture +5actual PG
+cases906.4s: two preserved V72 upgrade cases and genuine Personal/Business
+Booking/twolegs/native assignment/two-sided release, including replay, unknown
+source, auditfailure/rollback/race and actual holder5->6/one movement. Local
+2upgradeRED (19vs20,23vs24) is retained before correction; the separate old db161
+CI135 artifact remains1899PASS/3ASSERTION_FAIL/5allowed. Foundation's exact V72
+list is statically verified against all69 canonical files; its environment-bound
+runtime still requires final CI. No ACL/checksum assertion was removed and
+V71/V72 bytes are unchanged. Seven exact current XML files, five lifecycle stages,
+successful daemon plus three owned resources ABSENT and BOM-aware registered/
+URI credential audit PASS are private under cur03-release-final-green-c2483dda.
+All1049 captured backend/config inputs remain byte-identical through completion.
+
+Web14units/10browserfixtures/lint/typecheck/customerbuild PASS; visual1280/390,
+full201 and owned-nonce server cleanup verified. Mobile remains byte-identical
+to db161; its56Jest/lint/typecheck/Hermes618 evidence is reused. These are scoped
+source/component results with explicit token/scan and intercepted UI fixtures,
+not a stitched genuine shared-target E2E. Twelve union guards PASS; expected
+catalog1258+17H2/1934+5PG/IG559 is an inventory, not a fullCI result.
+
+Readiness is SOURCE_READY / ACK_INTEGRATED_SCOPED_SOURCE. CanonicalV73,
+exact-head sixCI, target authority/readiness, genuine Web+Mobile/camera/API/PG,
+legal merge/postmerge remain pending. Both named windows stay closed; no target
+schema/grant/flag/window, terminal/POD or invented custody was produced. CUR04's
+newly approved three-Orders-table/terminal/oneCourier-permission SOURCE/TEST
+delta is coordinated separately in PR132 comment7456650645; its actual writer/
+event source remains next. No parent/milestone DONE is claimed.

@@ -9,6 +9,7 @@ import type { CourierScanEvidenceService } from '../scanning/courierScanEvidence
 import { ScannerEvidenceScreen } from '../scanning/ScannerEvidenceScreen';
 import { HomeScreen } from '../tasks/HomeScreen';
 import type { CourierDeliveryAssignmentService } from '../delivery/courierDeliveryAssignmentService';
+import type { CourierDeliveryReleaseService } from '../delivery/courierDeliveryReleaseService';
 import { CourierLinehaulTransportScreen } from '../transport/CourierLinehaulTransportScreen';
 
 type CourierTab = 'HOME' | 'SCAN' | 'HANDOVER' | 'TRANSPORT' | 'PROFILE';
@@ -19,6 +20,7 @@ interface CourierShellProps {
   linehaulHandoverService: CourierLinehaulHandoverService;
   scanEvidenceService?: CourierScanEvidenceService;
   deliveryAssignments?: CourierDeliveryAssignmentService;
+  deliveryRelease?: CourierDeliveryReleaseService;
 }
 
 export function CourierShell({
@@ -27,6 +29,7 @@ export function CourierShell({
   linehaulHandoverService,
   scanEvidenceService,
   deliveryAssignments,
+  deliveryRelease,
 }: CourierShellProps) {
   const [activeTab, setActiveTab] = useState<CourierTab>('HOME');
 
@@ -53,6 +56,7 @@ export function CourierShell({
             subject={snapshot.subject}
             sites={snapshot.sites}
             deliveryAssignments={deliveryAssignments}
+            deliveryRelease={deliveryRelease}
           />
         ) : activeTab === 'SCAN' ? (
           <ScannerEvidenceScreen
