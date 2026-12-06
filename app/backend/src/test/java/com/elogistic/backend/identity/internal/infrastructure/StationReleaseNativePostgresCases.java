@@ -30,9 +30,13 @@ final class StationReleaseNativePostgresCases {
         var result=new TreeMap<String,String>();
         for(String table:List.of("pricing.pilot_quote","orders.pilot_shipment","orders.pilot_parcel","orders.pilot_tracking_event","orders.pilot_parcel_event",
             "finance.pilot_shipping_obligation","dispatch.station_manifest","dispatch.station_manifest_revision","dispatch.station_manifest_item","dispatch.station_manifest_seal",
-            "dispatch.linehaul_trip","dispatch.linehaul_trip_revision","dispatch.linehaul_trip_assignment","dispatch.delivery_assignment","dispatch.delivery_assignment_item","dispatch.delivery_assignment_revision"))
+            "dispatch.linehaul_trip","dispatch.linehaul_trip_revision","dispatch.linehaul_trip_assignment","dispatch.linehaul_shipment_occurrence","orders.terminal_delivery_revision","dispatch.delivery_assignment","dispatch.delivery_assignment_item","dispatch.delivery_assignment_revision"))
             result.put(table,scalar(fixture,"SELECT coalesce(md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text),'EMPTY') FROM "+table+" t"));
         result.put("originalIntake",scalar(fixture,"SELECT md5(jsonb_agg(to_jsonb(t)-ARRAY['current_holder_kind','current_site_code','current_courier_id','custody_version','current_movement_id'] ORDER BY t.parcel_id)::text) FROM dispatch.pilot_custody t"));
+        result.put("priorMovements",scalar(fixture,"SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY id)::text) FROM dispatch.custody_movement t WHERE movement_kind<>'STATION_DELIVERY_RELEASE'"));
+        result.put("priorMovementItems",scalar(fixture,"SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY movement_id,parcel_id)::text) FROM dispatch.custody_movement_item t WHERE movement_id IN(SELECT id FROM dispatch.custody_movement WHERE movement_kind<>'STATION_DELIVERY_RELEASE')"));
+        result.put("priorReceipts",scalar(fixture,"SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY actor_id,site_id,operation_key)::text) FROM dispatch.station_command_receipt t WHERE operation NOT LIKE 'RELEASE_%'"));
+        result.put("priorAudit",scalar(fixture,"SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY id)::text) FROM dispatch.station_command_audit t WHERE operation NOT LIKE 'RELEASE_%'"));
         return result;
     }
     private static String mutableDigest(AdminOnboardingPostgresFixture fixture)throws Exception {
@@ -79,7 +83,10 @@ final class StationReleaseNativePostgresCases {
         assertEquals(movementBefore,Long.parseLong(scalar(fixture,"SELECT count(*) FROM dispatch.custody_movement")));
         String beforeFinal=mutableDigest(fixture);
         fixture.database().ownerExecute("ALTER TABLE dispatch.station_command_audit ADD CONSTRAINT injected_release_audit_failure CHECK(operation<>'RELEASE_OPS_CONFIRM') NOT VALID");
-        try {assertThrows(org.springframework.dao.DataAccessException.class,()->ops.run(UUID.randomUUID(),"CONFIRM",confirm,null));}
+        try {
+            var auditFailure=assertThrows(org.springframework.dao.DataAccessException.class,()->ops.run(UUID.randomUUID(),"CONFIRM",confirm,null));
+            assertTrue(auditFailure.getMostSpecificCause().getMessage().contains("injected_release_audit_failure"));
+        }
         finally {fixture.database().ownerExecute("ALTER TABLE dispatch.station_command_audit DROP CONSTRAINT injected_release_audit_failure");}
         assertEquals(beforeFinal,mutableDigest(fixture));
         var rollback=assertThrows(IllegalStateException.class,()->ops.run(UUID.randomUUID(),"CONFIRM",confirm,()->{throw new IllegalStateException("OWNED_RELEASE_AFTER_WRITE_ROLLBACK");}));

@@ -122,7 +122,7 @@ BEGIN
     OR p_input->>'operation' NOT IN('SCAN','CONFIRM')) THEN RAISE EXCEPTION 'INVALID_INPUT';END IF;
   END IF;
  EXCEPTION WHEN OTHERS THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END;
- IF p_mode='DETAIL' THEN RETURN dispatch.station_release_pending_snapshot(p_actor,p_session,p_auth,p_environment,p_site,'OPS',assignment);END IF;
+ IF p_mode='DETAIL' THEN RETURN dispatch.station_release_read_snapshot(p_actor,p_session,p_auth,p_environment,p_site,'OPS',assignment);END IF;
  SELECT * INTO receipt FROM dispatch.station_command_receipt r WHERE r.actor_id=p_actor AND r.site_id=p_site AND r.operation_key=key;
  IF receipt.operation_key IS NULL THEN
   IF p_mode='REPLAY' THEN RETURN jsonb_build_object('result',NULL);END IF;
@@ -167,7 +167,7 @@ BEGIN
   SELECT a.site_id INTO site FROM dispatch.delivery_assignment a WHERE a.id=assignment AND a.environment=p_environment
    AND a.courier_id=p_actor AND a.state='ASSIGNED' AND a.version=(SELECT max(current_row.version) FROM dispatch.delivery_assignment current_row WHERE current_row.id=a.id);
   IF site IS NULL THEN RAISE EXCEPTION 'RESOURCE_NOT_FOUND' USING ERRCODE='23514';END IF;
-  RETURN dispatch.station_release_pending_snapshot(p_actor,p_session,p_auth,p_environment,site,'COURIER',assignment);
+  RETURN dispatch.station_release_read_snapshot(p_actor,p_session,p_auth,p_environment,site,'COURIER',assignment);
  END IF;
  SELECT * INTO receipt FROM dispatch.station_command_receipt r WHERE r.actor_id=p_actor AND r.operation_key=key
   AND r.environment=p_environment AND r.operation IN('RELEASE_COURIER_SCAN','RELEASE_COURIER_CONFIRM');

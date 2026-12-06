@@ -48,6 +48,7 @@ final class StationReleaseStoragePostgresCases {
             s.execute(Files.readString(Path.of("../../contracts/station-delivery-release/native-read.sql")).replace("${runtimeRole}",db.runtime()));
             s.execute(Files.readString(Path.of("../../contracts/station-delivery-release/custody-extension.sql")).replace("${runtimeRole}",db.runtime()));
             s.execute(Files.readString(Path.of("../../contracts/station-delivery-release/native-command.sql")).replace("${runtimeRole}",db.runtime()));
+            s.execute(Files.readString(Path.of("../../contracts/station-delivery-release/native-detail.sql")).replace("${runtimeRole}",db.runtime()));
             c.commit();var after=inventory(c);
             String newIndex;
             try(var rows=s.executeQuery("SELECT 'r:'||oid,pg_get_indexdef(oid) FROM pg_class WHERE oid='dispatch.linehaul_courier_operation_key'::regclass")) {
@@ -80,6 +81,16 @@ final class StationReleaseStoragePostgresCases {
                 }
             }
             assertFalse(jdbc.queryForObject("SELECT has_function_privilege(current_user,'dispatch.station_release_require_movement(uuid,boolean)','EXECUTE')",Boolean.class));
+            Set<String> exposed=new TreeSet<>();
+            try(var q=c.prepareStatement("SELECT p.oid::regprocedure::text,p.prosecdef,p.proconfig,pg_get_userbyid(p.proowner),has_function_privilege(?,p.oid,'EXECUTE'),EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl WHERE acl.grantee=0 AND acl.privilege_type='EXECUTE') FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='dispatch' AND (p.proname LIKE 'station_release_%' OR p.proname LIKE 'delivery_release_%' OR p.proname='check_station_release_rows')")) {
+                q.setString(1,db.runtime());try(var rows=q.executeQuery()) {int functions=0;while(rows.next()) {
+                    functions++;assertEquals(db.owner(),rows.getString(4));assertFalse(rows.getBoolean(6),rows.getString(1));
+                    assertTrue(rows.getString(3).contains("search_path=pg_catalog"));
+                    if(rows.getBoolean(5)) {assertTrue(rows.getBoolean(2));exposed.add(rows.getString(1));}
+                }assertEquals(13,functions);}
+            }
+            assertEquals(Set.of("dispatch.delivery_release_ops_read(uuid,uuid,bigint,text,uuid,text,jsonb)","dispatch.delivery_release_courier_read(uuid,uuid,bigint,text,text,jsonb)",
+                "dispatch.delivery_release_ops_command(uuid,uuid,bigint,uuid,text,uuid,uuid,text,jsonb)","dispatch.delivery_release_courier_command(uuid,uuid,bigint,uuid,text,uuid,text,jsonb)"),exposed);
             try(var rows=s.executeQuery("SELECT count(*) FROM pg_attribute WHERE attrelid='dispatch.custody_movement'::regclass AND attname IN('delivery_assignment_id','delivery_assignment_version','release_ops_confirmation_id','release_courier_confirmation_id') AND NOT attisdropped")) {
                 assertTrue(rows.next());assertEquals(4,rows.getInt(1));
             }

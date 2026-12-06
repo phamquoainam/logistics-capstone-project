@@ -57,6 +57,7 @@ DECLARE m dispatch.custody_movement;a dispatch.delivery_assignment;o dispatch.de
   OR o.assignment_id<>a.id OR c.assignment_id<>a.id OR o.assignment_version<>a.version OR c.assignment_version<>a.version
   OR o.site_id<>a.site_id OR c.site_id<>a.site_id OR o.environment<>a.environment OR c.environment<>a.environment
   OR c.actor_id<>a.courier_id OR NOT o.load_checked OR NOT c.load_checked
+  OR NOT EXISTS(SELECT 1 FROM dispatch.delivery_release_confirmation committed_row WHERE committed_row.id=c.id AND committed_row.xmin::TEXT<>pg_current_xact_id()::TEXT)
   OR m.occurred_at<>o.confirmed_at OR c.confirmed_at>o.confirmed_at OR o.confirmed_at>clock_timestamp()
   OR NOT EXISTS(SELECT 1 FROM dispatch.delivery_release_confirmation current_row WHERE current_row.id=o.id AND current_row.xmin::TEXT=pg_current_xact_id()::TEXT) THEN RAISE EXCEPTION 'TWO_SIDED_STATION_RELEASE_REQUIRED' USING ERRCODE='23514';END IF;
  PERFORM dispatch.station_release_admit(o.actor_id,o.session_id,o.security_version,o.environment,o.site_id,'OPS');

@@ -72,7 +72,7 @@ final class DeliveryAssignmentNativePostgresCases {
             connection.setAutoCommit(false);statement.execute("SET LOCAL ROLE "+fixture.database().owner());
             for(String path:List.of("../../contracts/identity-access/station-release-native-permissions.sql","../../contracts/station-delivery-release/native-read.sql"))
                 statement.execute(java.nio.file.Files.readString(java.nio.file.Path.of(path)).replace("${runtimeRole}",fixture.database().runtime()));
-            if(release)for(String path:List.of("../../contracts/station-delivery-release/private-storage.sql","../../contracts/station-delivery-release/custody-extension.sql","../../contracts/station-delivery-release/native-command.sql"))
+            for(String path:List.of("../../contracts/station-delivery-release/private-storage.sql","../../contracts/station-delivery-release/custody-extension.sql","../../contracts/station-delivery-release/native-command.sql","../../contracts/station-delivery-release/native-detail.sql"))
                 statement.execute(java.nio.file.Files.readString(java.nio.file.Path.of(path)).replace("${runtimeRole}",fixture.database().runtime()));
             connection.commit();
         }
@@ -187,6 +187,22 @@ final class DeliveryAssignmentNativePostgresCases {
                     if(afterWrite!=null)afterWrite.run();return result;
                 });
                 StationReleaseNativePostgresCases.verify(fixture,jdbc,id,driver,labels,opsCall,courierCall,foreignCall);
+                String opsCompleted=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->jdbc.queryForObject(
+                    "SELECT dispatch.delivery_release_ops_read(?,?,?,'TEST',?,'DETAIL',?::jsonb)::text",String.class,
+                    c.actor().accountId(),c.sessionId(),c.actor().securityVersion(),site,"{\"assignmentId\":\""+id+"\"}"));
+                String courierCompleted=first.execute("assignment-courier",UUID.randomUUID(),c->jdbc.queryForObject(
+                    "SELECT dispatch.delivery_release_courier_read(?,?,?,'TEST','DETAIL',?::jsonb)::text",String.class,
+                    c.actor().accountId(),c.sessionId(),c.actor().securityVersion(),"{\"assignmentId\":\""+id+"\"}"));
+                var opsSnapshot=kernel.readTree(opsCompleted);var courierSnapshot=kernel.readTree(courierCompleted);
+                assertEquals(opsSnapshot.get("load"),courierSnapshot.get("load"));
+                assertEquals(opsSnapshot.get("workspace").get("completed"),courierSnapshot.get("workspace").get("completed"));
+                for(var completed:List.of(opsSnapshot,courierSnapshot)) {
+                    assertEquals(2,completed.get("load").get("items").size());
+                    assertEquals(0,completed.get("physical").size());assertNull(completed.get("authority"));
+                    assertTrue(completed.get("authorityFingerprint").asString().matches("[0-9a-f]{64}"));
+                    assertTrue(completed.get("workspace").get("opsConfirmed").asBoolean());
+                    assertFalse(completed.get("workspace").get("canConfirm").asBoolean());
+                }
                 return;
             }
             var own=first.execute("assignment-courier",UUID.randomUUID(),c->loads.courier(courier(first,c),id));

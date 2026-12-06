@@ -6051,3 +6051,31 @@ read/reload, active HTTP/Ops panel/native integration, full final CI, legal merg
 and postmerge remain pending. No target/grant/flag/window or Production authority
 was activated. This is a scoped SQL producer output, not full SOURCE/PRODUCER_READY
 for the end-user Release workflow or parent task DONE.
+
+
+## Completed movement read/reload and exact ABI authority
+
+`native-detail.sql` (after native-command) supplies the private pending/completed
+read projection used by both existing approved read entrypoints. Pending reads
+retain the current Station-held before-snapshot; completed reads instead verify
+the actual original typed movement, whole current Courier-held set and genuine
+two-party receipt/audit. No old held proof survives the intentional move. Both
+sides reload the same real movement/whole immutable assignment, with canConfirm
+false; no fake Station-held page is returned after release. Raw credential/grant
+metadata stays private. The original Courier confirmation's earlier receipt is
+still the original waiting result on replay, not authority for a later action.
+
+Clean affected PostgreSQL3PASS/0skip/source+HEAD/index unchanged verifies the
+original assignment/reassign/revoke/race/expiry regression, actual two-party SQL
+release plus both completed reloads, and private storage/ACL preservation. Exactly
+FOUR runtime EXECUTEs/13owner functions, PUBLIC denied on all13 and private helpers
+unavailable to Runtime; all owners/fixed search_path checked. Audit-failure test
+now verifies the actual injected constraint; old movement/items/receipts/audit,
+terminal revisions and operational source events remain unchanged. Custody guard
+also requires the Courier confirmation to be from an already committed transaction.
+
+Complete source/test assembly order: private-storage→native-read→custody-extension
+→native-command→native-detail, after the accepted IAM permission fragment and V72.
+These fragments are interdependent, OUTSIDE Flyway and not a shared-target release.
+Write-owned JDBC/private beforeCommit proof, active HTTP/OpsWeb/native integration,
+final required CI/legal merge/postmerge remain pending. No named target changed.
