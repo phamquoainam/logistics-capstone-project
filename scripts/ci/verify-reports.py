@@ -1518,6 +1518,15 @@ LINEHAUL_RECEIVING_UNIT_REQUIRED = {
 }
 REQUIRED.update(LINEHAUL_RECEIVING_UNIT_REQUIRED)
 
+REQUIRED[BASE + 'orders.internal.infrastructure.DeliveryAssignmentLabelReadsTests'] = [
+    'immutablePersonalBusinessLabelsPreserveOrderPrivacyAndRecords',
+    'foreignMissingUnconfirmedAndDuplicateBindingsDenyWholeBatch',
+    'exactHundredIsNotTruncatedAndMalformedOrOversizedBatchesAreRejected',
+    'unjoinedWrongIsolationDisabledAndForeignThreadCannotRead',
+    'reassignedOrRevokedProofFailsBeforeReturnAndPrivateIssuerChecksCommit',
+    'legacyProviderFailsClosedInsteadOfReusingOtherProofFamilies',
+]
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
