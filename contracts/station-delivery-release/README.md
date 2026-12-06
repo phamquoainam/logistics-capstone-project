@@ -559,3 +559,50 @@ three owning tables/terminal/one-action IAM integration after public V73; there
 is no competing reservation or shared-target apply. Actual writer, Platform
 inspection/due processor, consumer registration/runtime, fresh same-target UAT
 and exact finalCI/legalmerge/postmerge remain. No parent/task DONE is claimed.
+
+
+### Opaque POD inspection and default-OFF wiring (2026-12-06)
+
+PodPrivateEvidenceInspection now composes existing PrivateEvidenceBytes,
+PrivateEvidenceScreening/ClamAvEvidenceScreening and private create-only storage;
+there is no second scanner/storage engine. It requires the ORIGINAL current
+upload permit, exact server object/content/expiry, JPEG/PNG only, <=5MiB, actual
+byte count/digest, successful scanner MIME result, create-only matched metadata
+and integrity-checked private persistence. External I/O is denied in a DB TX.
+Private buffers are wiped. Late revocation, expiry, changed metadata or live
+policy loss fails closed. A stored-but-not-accepted object remains private for
+the exact owning due cleanup, never an accepted POD.
+
+The opaque issuer result retains original permit identity and observed server
+metadata; a copied Observation cannot issue it. Verification performs only
+memory/lease/policy checks, so fresh owning metadata acceptance may use it inside
+its transaction without running scanner/file I/O there. CourierPodInspection in
+workflow bridges only the public Platform and corrected Nam9e1 Orders APIs; it
+issues Orders.InspectedPod.requireOriginal/metadata bound to that exact original
+Orders permit. Server object/inspection capabilities are not Native DTOs, and no
+HTTP route/Delivered/Attempt/receipt/custody effect was added here.
+
+PodPrivateEvidenceConfiguration supplies distinct qualified courierPodEvidenceStore,
+courierPodEvidenceScreening, courierPodEvidencePolicy and courierPodEvidenceRetention.
+shipping.pilot.courier-pod-evidence-enabled defaults false. The technical policy
+reference M4-COURIER-POD-LOCAL-20261206/version1 names the already accepted Spec015
+JPEG/PNG/5MiB/7day policy; it adds no business or Production authority. Enabled
+wiring requires customer+identity+postgres, LOCAL/TEST, SANDBOX, exact policy and
+explicit absolute dedicated private-root plus every excluded public/other-feature
+namespace. Existing Claim/Merchant private-root is automatically excluded when
+configured, and is required when those features are active. Production/prod/demo/
+migration and overlapping namespaces deny. Existing Claim/Merchant/S3 features,
+grants and providers are unchanged. Inspector and retention recheck the live flag/
+policy; no scheduler or shared target is activated by this source increment.
+
+57focused Java tests PASS/0skip/source unchanged: real private-file tests, opaque
+original/revoke/expiry/flag/active-TX checks, defaultOFF/isolation configuration,
+existing scanner protocol/MIME negatives, released-proof and Nam ABI/reader/Tracking
+plus11ArchitectureTests. Scanner transport/unit fixtures are explicit; this does
+NOT certify actual ClamAV, camera, AV→Orders acceptance or shared-target runtime.
+Three report/source guards PASS, all parent IDs/frozen migrations retained;
+eight mandatory cases additive, expected H21296+17/PG1972+5 are inventory only.
+Evidence: pod-inspection-qualified-safe.json. Actual owning due-object issuer/
+bounded processor, Orders V74/writer, native upload/accept/complete, genuine
+same-target Personal/Business Web/Mobile/ClamAV/API/PG, exact finalCI/legalmerge/
+postmerge remain. Both named windows stay closed with no target/grant/flag action.

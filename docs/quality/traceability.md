@@ -6380,3 +6380,6 @@ Current union inventory1301H2/1965PG discovered with17/5allowed skips,0removed
 parent case. No table/ACL/flag/window/target mutation or genuine POD acceptance.
 Three-table writer/forward assembly, actual Platform inspection/retention, PG races,
 full requiredCI and named same-target Native/HTTPS/PG acceptance remain required.
+
+
+Platform/CUR-04 support: [opaque POD inspection/defaultOFF wiring](../../contracts/station-delivery-release/README.md#opaque-pod-inspection-and-default-off-wiring-2026-12-06), corrected Nam9e1 original permit bridge,57scopedJavaPASS0skip/3guards; actual ClamAV/native/writer/due processor/shared acceptance remain. No target/authority activation.
