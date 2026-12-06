@@ -877,7 +877,7 @@ COURIER_NATIVE_PG_REQUIRED = ['courierNativeFreshUpgradeAndPurposeAcl', 'courier
 REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED)] = COURIER_NATIVE_PG_REQUIRED
 
 REQUIRED[BASE + 'identity.internal.ProductionWorkforceConfigurationTests'] = ['workforceIsDefaultOffAndRequiresEveryExistingPurposeInSameLocalTestBinding']
-WORKFORCE_PG_REQUIRED = ['workforceSystemIamContextIsCurrentAndCommitBound', 'workforceRuntimeInvitationAtomicReplayAndDelivery', 'workforceGenuineHttpsInvitationAndNativeConsumer', 'workforceSiteGrantRevokeAndNativeReadAreAtomic', 'workforceGenuineBrowserLifecycle', 'workforceV52UpgradePreservesCourierEvidenceAndNarrowAcl', 'workforceAssignmentCatalogPurposeAndExistingIdentityTruth']
+WORKFORCE_PG_REQUIRED = ['workforceSystemIamContextIsCurrentAndCommitBound', 'workforceRuntimeInvitationAtomicReplayAndDelivery', 'workforceGenuineHttpsInvitationAndNativeConsumer', 'workforceSiteGrantRevokeAndNativeReadAreAtomic', 'workforceGenuineBrowserLifecycle', 'workforceV52UpgradePreservesCourierEvidenceAndNarrowAcl', 'workforceDeliveryAssignmentCandidatesAreScopedAndCommitBound', 'workforceAssignmentCatalogPurposeAndExistingIdentityTruth']
 REQUIRED[IDENTITY_GRANTS][len(TARIFF_PUBLISHER_PG_REQUIRED):len(TARIFF_PUBLISHER_PG_REQUIRED)] = WORKFORCE_PG_REQUIRED
 REQUIRED[BASE + 'identity.internal.ProductionNetworkRequirementsTests'] = ['networkWritesAreDefaultOffAndRequireTheAcceptedLocalTestBindings']
 NETWORK_PG_REQUIRED = ['networkExplicitCurrentAuthorityIsPhysicalAndCommitBound', 'networkRegistryMutationsAreVersionedAtomicAndReplaySafe', 'networkGenuineHttpsRegistryLifecycle']
@@ -1654,6 +1654,10 @@ DELIVERY_ASSIGNMENT_UNIT_REQUIRED[BASE + 'workflow.internal.web.DeliveryAssignme
     'admissionAndFiniteErrorsStayDistinctFromUnavailableSources',
 ]
 REQUIRED.update(DELIVERY_ASSIGNMENT_UNIT_REQUIRED)
+
+
+DELIVERY_ASSIGNMENT_CANDIDATE_UNIT_REQUIRED = {BASE + 'dispatch.internal.infrastructure.DeliveryAssignmentCandidatesTests': ['disabledAndUnsupportedEnvironmentNeverAcquireConnection', 'originalPhysicalConnectionAndResourceRemainMandatoryThroughCommit', 'privateCommitDoesNotCallExpiredPublicNativeContextAndPolicyLossDenies', 'changedPagePrivacyFieldsAndInvalidCursorCannotBecomeAcceptedProjection', 'privateCommitCannotMoveToAnotherThread']}
+REQUIRED.update(DELIVERY_ASSIGNMENT_CANDIDATE_UNIT_REQUIRED)
 
 
 if __name__ == '__main__':

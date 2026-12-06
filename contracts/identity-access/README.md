@@ -178,3 +178,69 @@ runtime denial and native Identity lock versus concurrent disable. Existing
 Workforce upgrade/revoke tests remain mandatory. Component test verifier/delivery
 boundaries are explicit; these checks do not replace native HTTP or integrated
 5743 acceptance. No shared target, window, new grant or activation is implied.
+
+
+## Owner-approved Site Courier candidates — 2026-12-06
+
+Owner Hoàng explicitly accepted the bounded LOCAL/TEST source/test delta in the
+active chat. Existing [PR131 producer request](https://github.com/phamquoainam/logistics-capstone-project/pull/131#issuecomment-7453759408).
+This adds exactly one Runtime EXECUTE on
+`dispatch.delivery_assignment_candidates(UUID,UUID,BIGINT,TEXT,UUID,UUID,INTEGER)`.
+The [forward SQL fragment](delivery-assignment-candidates.sql) stays outside
+Flyway for Triết's single coordinated integration after compatible V72. No shared
+target apply, grant/actor/flag/window activation is authorized here. This is
+separate from the V71-only M3 acceptance window.
+
+`dispatch.api.DeliveryAssignmentCandidates.list(DeliveryAssignments.OpsAccess,
+siteId,after,limit)` returns only immutable Candidate(accountId,displayName) items
+and nextAfter. It is registered by the existing DeliveryAssignmentConfiguration
+and uses that exact default-OFF LOCAL/TEST/SANDBOX/current-source policy supplier;
+policy/environment loss fails closed. HTTP/picker composition belongs to Triết's
+native Dispatcher consumer; this increment creates no new login or HTTP endpoint.
+
+The function derives actual native Ops session/security/environment and finite
+current SITE_READ plus DELIVERY_ASSIGNMENT_READ at the selected active receiving
+Site. Candidate must hold its own current same-Site pair and pass the existing
+private V61 Identity snapshot including credential provenance. Truth/scope are
+filtered before pagination. Cursor is an optional canonical nonzero account UUID,
+limit1..50; known admitted empty is allowed, unavailable SQL/policy is not empty.
+No contact, credential, security/principal version or global directory is exposed.
+SYSTEM Workforce and SUPPORT directories are not substituted. SQL NULL means an
+ineligible candidate, never an invented assignment NONE or eligible Parcel.
+
+Identity population lock5279420865908921433 precedes registry shared730021,1,
+retained through commit. Private Identity account/principal/credential mutations
+use that same prefix; the reader never writes those facts. The adapter captures
+original ConnectionHolder, physical Connection and thread; it admits native scope
+before/after the query and privately rechecks enabled policy, exact resource and
+same scoped results at commit, including grant expiry/current session. Identity
+retains its original private native commit check. No escaped public Context is
+called after its callback. A candidate projection confers no future write proof:
+assignment writer must independently revalidate current truth and the whole set.
+
+SECURITY DEFINER owner is the existing Dispatch schema NOLOGIN owner; PUBLIC is
+revoked, exactly the new signature is granted to the existing Runtime role.
+Existing private snapshot/credential helpers remain Runtime-denied. No new role,
+membership, table, permission code, principal, mutation, custody, receipt or event.
+Validation maps to VALIDATION_FAILED; scope/session mismatch to AUTHORITY_REQUIRED;
+missing source, malformed/unknown projection and invalid resource to
+ASSIGNMENT_UNAVAILABLE. No PII-bearing unexpected projection is accepted.
+
+Verification uses existing genuine Identity invitation/activation, Network Site
+and finite Workforce grant/revoke producers on disposable PostgreSQL. It checks
+empty/foreign Site, wrong SYSTEM purpose, filter-before-page, minimal projection,
+disabled/revoked Courier, actual expiry before commit, one-EXECUTE ACL and unchanged
+historical object privileges/checksums with no assignment rows created. Five
+mandatory unit cases separately cover default-off/no connection, original
+connection/resource replacement, private commit without escaped native callbacks,
+policy loss, changed/malformed/extra-field projection and other-thread denial.
+The native token verifier and JDBC unit doubles are explicitly component fixtures,
+not actual Mobile/shared-target Runtime Acceptance. Required current-head CI,
+Triết consumer integration, native UI/runtime and legal/postmerge evidence remain.
+
+Actual scoped result: final33PASS/0FAIL/0ERROR/0skip/sourceUnchanged;11affected
+report guardsPASS. Original29PASS/4unitERROR JDBC fixture metadata and subsequent
+4PASS/1FAIL unknown-field projection are retained. Only fixture metadata was
+completed for the first error; the demonstrated unknown-field failure required
+strict mapper unknown/missing/trailing validation, then all33cases passed on
+the final source. This is not shared-target/HTTP/Mobile or whole-parent acceptance.

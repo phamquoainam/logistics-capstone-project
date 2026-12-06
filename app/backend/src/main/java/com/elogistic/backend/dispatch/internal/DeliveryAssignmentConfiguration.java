@@ -1,6 +1,7 @@
 package com.elogistic.backend.dispatch.internal;
 
 import com.elogistic.backend.dispatch.internal.infrastructure.JdbcDeliveryAssignments;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcDeliveryAssignmentCandidates;
 import java.util.Set;
 import javax.sql.DataSource;
 import org.springframework.context.annotation.Bean;
@@ -27,6 +28,13 @@ public class DeliveryAssignmentConfiguration {
             throw new IllegalStateException("DELIVERY_ASSIGNMENT_POLICY_UNAVAILABLE");
         }
         return true;
+    }
+
+    @Bean
+    JdbcDeliveryAssignmentCandidates deliveryAssignmentCandidates(DataSource source, Environment env) {
+        String environment = env.getProperty("shipping.pilot.environment", "DISABLED");
+        enabled(env, environment);
+        return new JdbcDeliveryAssignmentCandidates(source, environment, () -> enabled(env, environment));
     }
 
     @Bean

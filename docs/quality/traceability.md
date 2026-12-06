@@ -5765,3 +5765,19 @@ merge/postmerge and applicable target activation remain separate required work.
 Private records: assignment-native-ready-e1dc7b00-0aad-4c6d-9d1f-52e272566c8f;
 assignment-http-tests-e04fd4ad-2a9d-4783-8401-f085b6b84ac0;
 assignment-final-regression-ab778e42-4466-4598-be60-7571eec672fb (still running).
+
+
+### Bounded same-Site Courier picker producer — 2026-12-06
+
+Owner Hoàng accepted exactly one read function/runtime EXECUTE, source/test only.
+IAM02 support → DSP01 Dispatcher picker: DeliveryAssignmentCandidates API,
+JdbcDeliveryAssignmentCandidates and existing default-OFF assignment configuration;
+[exact contract/fragment](../../contracts/identity-access/README.md#owner-approved-site-courier-candidates--2026-12-06).
+Reuses private V61 Identity eligibility and native/registry prefix, no new directory
+or assignment/custody engine. Runtime/PUBLIC boundaries, same-Site finite grants,
+filter-before-pagination, original connection/thread/private commit and expiry
+are mandatory. Mandatory inventory adds five unit cases and one genuine-producer
+PG case workforceDeliveryAssignmentCandidatesAreScopedAndCommitBound, preserving
+all source identities/skips/union. Consumer HTTP/UI and actual same-target runtime
+remain Triết-owned and separate. No shared migration/window activation or parent
+DONE implied; synchronization pending on feature/iam-assignment-candidates.
