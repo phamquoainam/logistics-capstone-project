@@ -5248,3 +5248,108 @@ actual93ee/V68 schema/readiness from still-missing genuine Native/same-target
 physical acceptance, preserving historical failures and IN_PROGRESS statuses.
 No application/schema/configuration mutation or repeated runtime suite is needed
 for this documentation correction. [Exact source/runtime/recovery scope](../../contracts/linehaul-transfer/README.md#producer-checkpoint-reconciliation--2026-12-05).
+
+
+05/12 owning Business retained-notice correction: consumer nested immutable
+initial-Owner rediscovery amplified source checks until the original10s transaction
+expired (1752EVENTcalls measured on42, maximum16ms/query). V23 keeps the reference
+immutable; Identity References still checks current retained source/Shipment scope,
+actual physical resource/thread and exact subject on each invocation. Discovery is
+verified before and after the synchronousIdentitycallback; current Identity and
+Merchant admission/locks, source unavailability, revocation, rollback and replay
+are preserved, with no source/admission cache or5sSQL/10sTX increase.
+
+The amplification unit reproduces42discoverycalls againstbudget3 before correction;
+all6consumercases thenPASS, including changed-reference denial. RelatedJava and
+architecture50PASS; fullCIguards244PASS. Same-source/compiled-fingerprint genuine
+Personal+BusinessBrowser/HTTPS/PGcomponent regression2PASS/0skip548.463s
+(`pg-591aba18-4e9d-444b-9f12-a5318bd98a03`), canonical selectedowner five-stage,
+actualresourceabsence/credential auditsPASS. OriginalBusinessERROR and local
+Mockito bootstrapfailure remain distinct evidence. Driver/checklist observations
+are componentfixtures; this is not named19443/Mobile/fullM3/M4 acceptance.
+Canonical semantics: [Notification design](../../specs/028-notifications-analytics-sla/design.md),
+[owning handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/111#issuecomment-7407012152).
+Required exact-candidateCI/legalmerge/postmerge and genuineNative/DeliveryPOD remain.
+
+### CUS-05 / PR121 CustomerEntry runtime display regression — 05/12
+
+Exact1bf PG artifact15927507930/SHA25640648b38a4b3a5ec2bddb2a70c92bd5474ac57abdfe73dbc96f32aefee037169:1781PASS/1FAIL/5allowed. The only failure is IdentityGrantApplicationTests.customerEntryBrowserUsesActualHttpsPostgresAndSmtp, actual Station acceptance/customer visibility case. Local frozen-source RED reproduces customer-entry.spec.ts581:223 expected old Tại Station versus current Đã tiếp nhận tại Station. TEST_FIXTURE_DEFECT: initial-intake label changed deliberately; AT_STATION/filter/business source did not.
+
+One test-only correction asserts the exact .pm-status-AT_STATION text. No product, SQL, ACL, original case/assertion count, timeout or retry policy change. Local GREEN wrapper1PASS/0skip133.368s, all20genuineHTTPS/PG/SMTPBrowsercases and Java PDF/receipt/readbackPASS. RED137.2s and both selected lifecycle/resourceabsence/credential audits retained; typecheck and runtime-filelintPASS. These targeted results do not qualify the new revision requiredCI or fullM3/M4. Named19443c305/V69 fresh Personal/Business baseline and restart proof are linked in PR121; no operational grants/window started. PR12223c32 Native scoped independent36tests/typecheck/lintPASS and owning-boundary clarification: https://github.com/phamquoainam/logistics-capstone-project/pull/122#issuecomment-7436715751; actualMobile/assignment-terminal/DeliveryPOD remain separate.
+
+## OPS-09.a Orders availability for an authorized empty physical page — 05/12
+
+Hoang PR119 comment7440970767 identified an actual public-port gap: registered
+reader presence cannot attest enabled/current Orders policy for zero held rows.
+Nam extends `DeliveryRestrictionReads` with `readAvailability(Access, projection)`
+and separate schema/policy-only availability variants. `JdbcDeliveryRestrictionReads`
+checks existing activation/policy and a prepared zero-row V69 ABI/SELECT probe,
+under the same writable READ_COMMITTED resource/thread and issued native Site
+proof. The callback expires; private source/policy currentness remains through
+commit while the issuer retains its private authority/physical checks. No fake
+binding, per-Parcel CLEAR, reader initialization, new schema/ACL/permission/HTTP
+or business writer. Nonempty exact-held reads and historical UNKNOWN remain.
+
+Evidence:15Orders reader unit cases,17existing restriction-consumer cases,
+24architecture checks PASS; one targeted PG18 original native Booking/source
+wrapper PASS23.442s with new empty-table/no-init, policy/commit and callback
+probes. Exact5lifecycle stages/resource absence/credential audit PASS. Identity,
+Org and Operations Access are explicit fixtures, not named-target native UAT.
+Full requiredCI/legalmerge/postmerge/consumer verification still pending; no
+PRODUCER_READY, OPS-09.a or M3/M4 completion is inferred. See the owning contract
+and PR evidence for the published source revision and later integration results.
+
+<a id="ops01-receiving-capability-consumer-20261206"></a>
+### OPS-01 — Receiving capability consumer compatibility, 05–06/12/2026
+
+Owner Hoàng; classification REMEDIATION_REQUIRED on current common965f. Nam's
+genuine19443 projections establish the accepted third capability, not a new
+capability/authority proposal. CarrierSites rejected that code, history rejected
+more than two/any nonlegacy codes, and NetworkEditor dropped Receiving from a new
+version and treated it as Station intake when deciding destructive confirmation.
+
+The smallest correction shares the accepted three-code validator across current
+list/detail/history, updates the four existing OpenAPI capability arrays, and
+tracks Receiving explicitly in the editor for both Station and Hub. Unrelated
+edits preserve all selected capabilities; removal still requires confirmation.
+Unknown, duplicate and non-string/nested capability values fail closed. Existing
+native Admin admission/WRITE conjunction, current version/key/recovery and owning
+server open-work checks are unchanged; no Backend/policy/schema/ACL/actor/grant.
+
+Scoped evidence: original positive history regression RED1 with RESPONSE_INVALID;
+after correction all11 Network units and13 Carrier/Receiving UI cases PASS,
+typecheck/lint/customer build PASS, Redocly recommended-strict reports0errors/
+warnings/ignored. Existing denied/foreign/stale/retry cases remain executed.
+UI fixtures prove consumer behavior, not genuine Network/PG or fullM0/M3 DoD.
+Evidence is retained in the existing Hoàng checkpoint; [request and ACK](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7440970767).
+Genuine patched-target read/edit preservation, exact-head requiredCI, legal merge
+and postmerge remain pending. Historical accepted M0-v1 closure is preserved;
+only the affected current Task is reopened TESTING on the feature branch.
+
+
+CUS-05.f Notification storage fixture correction — 06/12/2026. The existing rollback-clone INSERT read `clock_timestamp()` twice for `next_attempt_at` and `created_at`, although frozen V63 requires next >= created. A read-only PG18 expression probe observed 1886/100000 violating pairs. Use the same transaction-stable `CURRENT_TIMESTAMP` for both fields; an explicit earlier-next negative still requires SQLSTATE23514. The original rollback/concurrency/ACL/immutable/state/replay assertions and timeouts are preserved. Production, migrations, IAM/DBACL, workflows, sanitization and frozen JUnit names are unchanged.
+
+Failed PR119 e2 artifact15950799283 is digest-qualified:1827PASS/1ERROR/5allowed, all1833 identities, wrapper `shipmentNoticeFreshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency`; original exception is sanitized/UNCLASSIFIED. One unmodified local PG18 run PASS, one corrected run PASS; both selected five-stage lifecycle, credential-log and resource-absence audits PASS. This proves a fixture defect, not the exact original CI causal linkage or full runtime/M3/M4 acceptance. Current branch required CI/legal merge pending. Evidence and superseding named19443/public/postmerge qualification are in the [existing Nam handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7437755022).
+
+### DEV-01 — PostgreSQL CI resource budget, 06/12/2026
+
+Hoang; REMEDIATION_REQUIRED for the finite CI job budget only. Actual develop
+`a30cc2e9e7e4d5d96cb8a577b4c5a9c888c35be9`, run47576200581/job145850772096
+was cancelled with GitHub annotation `JOB_EXECUTION_TIME_LIMIT` at the configured
+90-minute cap. Digest-qualified artifact15958999148
+(`fe2ada2a74a4102ceb64e00f4e2bbb4456597e4ce6f50738be6a5da258b4ba32`)
+contains1436PASS/0failure/0error/0skip and357missing of1793frozen cases; not PASS.
+Performance metadata reports86.893minutes for completed suites. Remaining suites
+from qualified identical-source0ef project88.256minutes suite-only, excluding
+setup/report/upload/cleanup. These timings justify finite110minutes capacity,
+about22% above the former cap, without a blind retry of the cancelled revision.
+
+Only the existing PostgreSQL matrix job budget and its exact guard expectation
+change; test methods, assertions, business/SQL/transaction timeouts, catalogs,
+allowlisted skips, report sanitization, check names, permissions and cleanup stay
+unchanged. No product/schema/ACL/Compose/bootstrap change; UI/business runtime
+mutation is N/A for this CI-only delta. Existing compatible product/runtime
+proof is retained. Required automatic current-head CI and normal merge/postmerge
+remain pending; parentDEV01 and sharedM3/M4 are not DONE. Original cancelled run
+and earlier qualified0ef/4b evidence remain separate in the
+[existing handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/127#issuecomment-7446591958).

@@ -952,6 +952,8 @@ SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED = {
         'revokedIdentityOrBusinessReadNeverCreatesANewNoticeOrFallsBackToAnotherRecipient',
         'changedSourceScopeForeignEventAndUnavailableIdentityCannotBecomeNotificationAuthority',
         'escapedOrWrongPhysicalProofAndForgedStoredSourceAreDeniedWithoutHumanImpersonation',
+        'businessIdentityProofCannotMultiplyInitialOwnerDiscovery',
+        'changedInitialOwnerReferenceCannotEscapeTheIdentityCallback',
     ],
     BASE + 'workflow.internal.ShipmentNoticeReconciliationTests': [
         'aBeforeCommitFailureCannotAdvanceTheCursorAndTheSameRetainedEventIsRetried',
@@ -1058,6 +1060,12 @@ REQUIRED[BASE + 'orders.internal.infrastructure.DeliveryRestrictionReadsTests'] 
     'explicitBlockingDimensionsRemainDistinctWithoutActivatingFutureWriters',
     'invalidNullAndUnapprovedNotApplicableNeverBecomeClear',
     'activationIsDefaultOffAndInvalidPolicyOrProductionFailsClosed',
+    'emptyPageAvailabilityAttestsSourcePolicyWithoutInventingHeldBindings',
+    'availabilityDisabledMissingIncompatibleAndUnavailableStorageStayClosed',
+    'availabilityViewRequiresLiveWritableResourceThreadAndCallback',
+    'availabilityRechecksAuthorityAndPolicyBeforeReturning',
+    'availabilityRechecksPolicyAndStorageAtCommitWithoutExpiredPublicAccess',
+    'legacyProviderPresenceCannotAdvertiseAvailability',
 ]
 LINEHAUL_RECEIVING_PG_REQUIRED = [
     'linehaulReceivingV64UpgradePreservesHistoryAndExactlyFourRuntimeExecutes',

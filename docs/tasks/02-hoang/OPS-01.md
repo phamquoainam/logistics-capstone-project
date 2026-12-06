@@ -198,6 +198,28 @@ Các dòng N là điểm kiểm tra hành vi, cần triển khai test riêng the
 
 Nghiệm thu trong accepted M0-v1 LOCAL/TEST: [current integrated evidence](../README.md#m0-hoang-closure-20261202), actual develop0f99018, full required CI và source-bound Compose/API/PG/browser sau merge. Shared Mobile/ba máy hoặc security purpose tương lai không được suy ra từ checklist này. Trạng thái chỉ ở Task Directory.
 
+### M3 Receiving capability consumer remediation — 05–06/12/2026
+
+Actual common965f includes V65's accepted LINEHAUL_RECEIVING Site capability.
+Nam's genuine19443 setup found the Admin list/detail decoder and history parser
+still limited to the two original capabilities; the editor also reconstructed
+only two values and misclassified Receiving as intake for removal confirmation.
+This material consumer gap affects current Network use; historical M0-v1 closure
+and unchanged Backend/permission/schema evidence remain retained.
+
+- [x] List/detail/history and OpenAPI recognize exactly the three accepted codes,
+  rejecting unknown, duplicate and non-string capability values.
+- [x] Station and Hub name-only edits preserve Receiving; explicit Receiving
+  removal uses the existing impact confirmation and current server enforcement.
+- [x] Reproduced source RED1; related unit11/UI13, typecheck/lint/customer build and
+  strict OpenAPI lint0problems PASS. UI cases are intercepted component fixtures.
+- [ ] Genuine compatible-target Network UI/API/PG acceptance of the patch.
+- [ ] Exact-head required CI, legal integration and postmerge verification.
+
+[Current finding](../../quality/traceability.md#ops01-receiving-capability-consumer-20261206)
+and the Task Directory retain the current status; this checklist adds no authority
+or alternate status board. No Backend, SQL, ACL, role, account or grant changes.
+
 ## 11. Evidence — một record trong PR
 
 Ghi revision, URL/menu/role (không credential), Compose readiness, screenshot/recording nếu có UI, case ID + actual result, API status/request ID, PostgreSQL SELECT/result đã che PII, automated test/CI link và integrated smoke. Mặc định **chưa thực hiện**. Không thêm status register riêng.

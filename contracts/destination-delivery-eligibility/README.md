@@ -446,3 +446,21 @@ terminal source and Native privacy/transport integration, final eligibility
 HTTP/UI, same-target acceptance and exact-head required CI remain incomplete.
 Draft119 is not installation-ready or M3/M4 DONE; publication is SYNC_PENDING
 until normal develop integration and post-merge acceptance.
+
+
+### Owning Business notice correction handoff — Nam, 05/12
+
+The published42Business RED is consumer callback amplification, with genuine
+1752EVENTcalls reaching the unchanged10s transaction deadline. Nam's bounded
+`RetainedShipmentNotices` correction uses the immutable initial-Owner reference
+without recursive discovery during each nestedIdentityproof, while preserving
+current source/scope/resource/thread, Identityeligibility/version/commit and
+MerchantOrg/member/read/facility checks. Discovery is bracketed before/after the
+synchronouscallback; no current authorization/source cache or timeout/SQL/ACL
+change. See the canonical [Notification design](../../specs/028-notifications-analytics-sla/design.md).
+The exact Personal+BusinessBrowser/native-component/PGregression is2PASS/0skip,
+with original custody/receipt/restriction/notice mapping and unchanged fingerprints;
+Driver/checklist inputs remain componentfixtures. Required candidateCI, legal
+integration, consumerACK and named-target/Mobile/fullM3/M4 remain separate.
+Nam's source handoff provides this verified scoped correction, never supplies Triet's
+missing assignment/terminal/NONE facts or turns restrictionCLEAR intoELIGIBLE.

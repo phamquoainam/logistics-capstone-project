@@ -144,10 +144,13 @@ public final class RetainedShipmentNotices {
             var recipient=frame.recipient();if(recipient.isEmpty())return ShipmentNotices.Outcome.NO_WORK;
             UUID account=recipient.get();
             var references=new CustomerRecipientEligibility.References(){
-                public void requireCurrent(Object resource){frame.current();if(resource!=frame.physical.resource()||!frame.recipient().equals(recipient))throw unavailable();}
+                // Identity rechecks the owning source/resource on every call. The
+                // initial-Owner account reference is immutable under V23; its
+                // discovery is not current membership or recipient admission.
+                public void requireCurrent(Object resource){frame.current();if(resource!=frame.physical.resource())throw unavailable();}
                 public void requireReferenced(UUID subject){requireCurrent(frame.physical.resource());if(!account.equals(subject))throw unavailable();}
             };
-            return identity.read(references,List.of(account),view->{
+            var processed=identity.read(references,List.of(account),view->{
                 var event=frame.notice(account);
                 var admission=new ShipmentNotices.SourceAdmission(){
                     public void requireCurrent(){frame.current();view.requireCurrent(frame.physical.resource());}
@@ -163,6 +166,11 @@ public final class RetainedShipmentNotices {
                 if(admission.recipient(event)==ShipmentNotices.Verification.CURRENT)notices.enqueue(admission,event);
                 ShipmentNotices.Outcome outcome=notices.publish(admission,event);admission.requireCurrent();return outcome;
             });
+            // Close the synchronous discovery proof after Identity's public
+            // view expires. Current Identity and Merchant authorization above
+            // still uses its real owning locks/checks; none is cached here.
+            if(!frame.recipient().equals(recipient))throw unavailable();
+            return processed;
         }catch(LinehaulOccurrences.Unavailable|ShipmentNoticeBindings.Unavailable|ShipmentNoticeRecipients.Unavailable|CustomerRecipientEligibility.Unavailable failed){throw unavailable();}
         finally{frame.live=false;}
     }
