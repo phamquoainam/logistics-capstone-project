@@ -911,3 +911,21 @@ Default photo/inspection/attestation/Business setup remain component fixtures;
 existing realAV evidence is reused separately. NativeHTTPS/camera/shared-target,
 new exact-head requiredCI/legal integration/postmerge/fullM4 remain outstanding.
 Both named targets remain CLOSED; no grants/flags/migration/window action.
+
+Nam normal-consumer integration of support3b785d26 on7December retains the
+original paired parent histories and all Notice assertions from13a7bd11. The
+single original-issuer Commands adapter retains native detail/reservation/accept/
+completion replay checks; the real-AV producer's shared private-root/create-only
+path and accepted-photo-is-not-Delivered guard are preserved. Production Backend,
+Web/Mobile and canonical V74 have zero byte delta from qualified13a.
+
+Actual integration41Java/5suites PASS0skip (registered native Commands/HTTP/single
+Spring registration and24architecture),1096backend inputs frozen;4affected source/
+count/mandatory-case guards PASS3.971s. Catalog1374H2/2041PG retains every parent ID
+and17/5allowed skips. Existing qualified13a Personal/Business Notice/HTTPS/PG proof
+is retained in its scope; no redundant PG run solely for this additive test hook.
+The helper owner3b Personal1PG proof retains its separate scope. This is compiled
+source integration, not execution of Triet's owning NativeHTTPS callback, device/
+camera/AV/shared-target acceptance or fullDoD. Triet remains the actual native
+consumer owner; callback credentials stay private and fixture teardown owns all
+resources. Both named targets remain CLOSED, no new source/DB/actor/window authority.

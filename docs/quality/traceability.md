@@ -6530,6 +6530,8 @@ Current-head CI is still required; no remote recovery or merge is inferred.
 CUS-05.f Public Delivery: [closed projection/source binding](../../specs/009-tracking-event-core-public-lookup/design.md#public-delivery-projection-20261206) adds optional PUBLIC_TRACKING_4 to the existing opaque-reference lookup. Every immutable Parcel must have retained success before whole-Delivery summary; final persisted event/time is the anchor. Existing Public/private schemas, auth, source facts and SQL remain unchanged.77affectedJava/13reportguards/30Webunits/28presentationfixtures PASS; storage/HTTPS preflight1PGPASS with selected owned-resource/privacy audit. Corrected genuine P/B same-record Customer/PublicHTTPS2PASS0skip545.139s,1630inputs unchanged and selected cleanup/privacy auditPASS; retained initial2BOOT failures were closed-host canonical Network prerequisites, not a product guard change. Synthetic photo/inspection/attestation remain scoped. Current CI/legalmerge/postmerge/Native/Notice/sharedM4 are not implied.
 
 
+
+
 Hoang consumer07/12: [canonicalV74/due/Tracking source integration](../../contracts/station-delivery-release/README.md#canonical-v74-due-source-and-tracking-integration-on-7-december), Nam a5 exact application/Web/SQL retained;53focused consumerJava/0skip+3guardsPASS. ActualAV/same-root/JDBC+HTTPS+due batch LIVE, no terminal/genuineNative/sharedUAT/DoD claim. Native b2f is next owning integration; both windows CLOSED.
 
 ### CUR-04 native completion registration - 2026-12-07
@@ -6563,6 +6565,7 @@ CUS-05.f Public Delivery: [closed projection/source binding](../../specs/009-tra
 
 
 Hoang07/12 [Mobile25 replacement consumer98](../../contracts/station-delivery-release/README.md#replacement-recovery-mobile98-consumer-verification-on-7-december):98actual cases/12exact suites/0skip, lint/typecheck, Android643modules/1805935bytes,3parentguards+correctedsourcepredicatePASS. Native25 source exact, Backend/test inputs unchanged109; compatible P/B NativeCommands/realAV/due/HTTPS proofs reused. No physical target/window/hardware/UAT/fullDoD.
+
 CUR-04/CUS-05.e native consumer25bdd: all11Mobile changed paths consumed normally,
 98/98 tests in all12suites PASS0skip14.350s plus lint/typecheck,117inputs frozen.
 Production Backend/V74 identical to the qualified actual Workflow/PB2PG source;
@@ -6573,3 +6576,23 @@ CUS-05.f Delivery Notice: [existing retained source/inbox composition](../../spe
 CUS-05.f corrected Delivery Notice qualification:59Java/9suites and full269Linux guardsPASS0skip; actual P/B2PGPASS0skip Business355.673s/Personal309.775s,2186inputs frozen. Existing genuine upstream and production Commands -> retained whole-Parcel final event -> Identity/current initial-Owner -> one V63 notice -> actual Customer HTTPS inbox/read/unread/replay/source-off -> PG readback. Original10sec Business timeout retained; duplicate nested probes removed while actual source/policy before/after and all physical/binding/current recipient checks remain. Selected five-stage/privacy/exact-owned-resource cleanupPASS; no named-target/ACL/schema/recipient delta. Component fixture boundaries, Native/sharedM4/currentCI/legalmerge/postmerge remain explicit in the canonical design.
 
 Hoang [Notice13a consumer and passive503 observation](../../contracts/station-delivery-release/README.md#delivery-notice-consumer-and-passive-business-tracking-diagnostics): normal05fc/59Java+Personal PASS; Business first TrackingGET503 RED retained, affected Business diagnostic1PASS/NOT_REPRODUCED. No production fix/RCA or one61GREEN/Native/sharedUAT/fullDoD inference; original assertions/deadlines/currentness and four inventory guards retained.
+
+
+
+Nam source integration of Hoang3b released-cohort hook: normal parent union,
+production Backend/Web/Mobile/V74 zero delta from13a,41Java/5suitesPASS0skip with
+1096inputs frozen and4source/count guardsPASS3.971s. Retains genuine Notice P/B2PG
+proof, default original-issuer consumer and both-parent replay/real-AV assertions;
+actual owning NativeHTTPS callback remains Triet's next integration. No new runtime
+acceptance or target authority is inferred from test-helper compilation.
+
+CUS-05.e bounded retention schedule uses existing DB-issued due objects/private sink,
+no new storage/authority. Source defaultsOFF; batch25, original-cursor retry,
+restart replay, current policy and no-business-TX guard.40Java/5suitesPASS0skip,
+1098inputs frozen, full269LinuxguardsPASS0skip118.880s/2174inputs frozen and owned
+container removed.4mandatory cases added/0removed; existing owning DB-time/private
+sink proofs reused for unchanged ports. No named-target activation/elapsed7day/
+Native/sharedM4/fullDoD/currentCI/merge/postmerge claim.
+
+
+CUS-05.e/f build qualification, 07/12: exact136/4159 Portable47690287894/job146210969584 failed during Docker dependency:go-offline with official Maven Central429 for Spring Boot parent4.1.1, before any product/runtime test. Original failure retained (log SHA256 fd0af73e63c2c17a857977658a78ba9c8bf8476139ffce66c259b2f6c4a5159c). Existing Docker COPY includes new app/backend/.mvn/maven.config: only Central transport4retries,15/30/45/60s fallback and60s maximum server Retry-After; upstream status policy/TLS/checksums/tests unchanged. Actual pinned Maven3.10.0/Resolver2.0.24 loopback qualification8/8 expected outcomes: old default exhausts, configured fourth-retry recovery, persistent429 exhausted,403 no retry, excessive Retry-After denied, advertised wait obeyed, default503 preserved and measured15s fallback. Actual Backend offline validate PASS; first PowerShell argument-splitting invocation error retained, corrected via literal argument array. No domain/SQL/workflow/target change, full feature/runtime evidence reused only within its original scope. New exact-head hosted CI/legalmerge/postmerge and genuine Native/sharedM4 remain mandatory. [Coordination](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7457740465).

@@ -324,3 +324,44 @@ explicit UI replacement. Backend/SQL inputs remain unchanged from the67Java
 checkpoint. These are component/file fixtures, not real camera/NativeHTTPS/AV/POD
 target acceptance. Conflicting or unresolved prior requests remain saved; no
 automatic replacement, dropped ambiguous key or inferred Delivered is permitted.
+
+
+### Bounded optional retention scheduling — 07/12/2026
+
+CourierPodRetentionSchedule reuses the existing owning CourierPodExpiryReads ->
+CourierPodRetention -> dedicated PrivateEvidenceRetention path. It reads at most25
+due objects per tick, outside business transactions. Actual PostgreSQL time,
+original metadata, exact UUID/content/digest and dedicated namespace remain the
+purge authority. Its application clock controls only30second failure backoff and
+60second replay pacing, never the seven-day/unaccepted expiry decision. No human
+session/grant renewal, role, table, source event, metadata deletion or new queue.
+
+The optimization cursor advances only after a complete successful bounded batch;
+invalid/nonprogressing cursors and failures leave it unchanged. Restart begins at
+zero and exact-object ALREADY_ABSENT replay is safe. No overlapping batches on the
+same worker; source/sink retain their own current-policy checks at every I/O.
+Only a constant sanitized failure warning is emitted. Background scanning cannot
+use caller-selected object IDs or files without the existing original due proof.
+
+ARGOPOST_COURIER_POD_RETENTION_WORKER_ENABLED defaultsfalse. Explicit registration
+requires the accepted LOCAL/TEST SANDBOX POD policy, original retained-expiry source
+and private-store flags/profiles; losing policy stops future batches. The writer
+and original Courier session may remain disabled/expired. Production/demo/migration
+profiles cannot activate this worker. Enabling a flag is not named-target authority;
+all existing source/CI/activation prerequisites and cleanup limits still apply.
+Four new scoped schedule/policy cases are implemented; current automated checks
+are pending. Existing genuine DB-time expiry/real private-sink PG proofs retain
+their scope, not elapsed-seven-day or actual scheduled-target acceptance. No19443/
+5743 flag/grant/window/volume change or fullDoD claim accompanies publication.
+
+
+Schedule qualification:40Java/5suites PASS0skip (all7retention cases,4private sink,
+5owning configuration and24architecture),1098backend inputs frozen. Full exact
+Linux CIguard command269/269PASS0skip118.880s,2174tracked/new source inputs frozen,
+executable-temp preflight and exact-owned-container absence PASS. Four mandatory
+IDs are additive;1378H2/2045PG totals retain17/5old allowed skips. Compose example
+configuration validates. No source object, file, database or named target is touched
+by registration/default-off policy tests. Existing genuine DB-time expiry/private
+sink and13a P/B Notice/HTTPS proofs are reused only for unchanged ports; actual
+scheduled-target/elapsed-seven-day/native camera/sharedM4 and current hostedCI/
+legalmerge/postmerge remain required in their own scope.
