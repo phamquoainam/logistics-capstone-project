@@ -1657,6 +1657,13 @@ DELIVERY_ASSIGNMENT_UNIT_REQUIRED[BASE + 'workflow.internal.web.DeliveryAssignme
     'candidateReadUsesOnlyOriginalOpsIdentityAndExactSitePaging',
     'closedCandidateRequestsAndUnavailableNeverBecomeAnEmptyDirectory',
 ]
+DELIVERY_ASSIGNMENT_UNIT_REQUIRED[BASE + 'dispatch.internal.infrastructure.DeliveryAssignmentCandidateProjectionTests'] = [
+    'closedMinimalAndEmptyCandidatePagesRemainAvailable',
+    'extraFieldsAtEitherLevelAndTrailingDocumentsAreUnavailable',
+    'missingRequiredFieldsAndInvalidCandidateIdentityAreUnavailable',
+    'duplicateUnorderedAndOversizedPagesAreUnavailable',
+    'cursorMustNameLastItemOfCompleteBoundedPage',
+]
 REQUIRED.update(DELIVERY_ASSIGNMENT_UNIT_REQUIRED)
 
 

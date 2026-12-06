@@ -5820,3 +5820,26 @@ Private PG evidence: app/backend/.demo/assignment-candidate-c5cf5975-257a-4287-8
 Docker-daemon check/BOM-aware registered-credential auditPASS. Explicit token and
 scan component-fixture limits remain; not native Mobile/shared-target acceptance.
 Dispatcher UI/transport WIP remains separate until its scoped checks pass.
+
+
+### OPS09/DSP01 unified Courier candidate projection correction, 2026-12-06
+
+Hoang PR133 reconciles the overlapping standalone 0cfc reader with actual owning
+PR131 ea9a0ca4. The owning DeliveryAssignments API/JDBC/native HTTP and single
+unapplied V72 SQL function remain the only candidate engine. No SQL, ACL,
+permission, migration, table or target/window delta accompanies this correction.
+Candidate-only strict response parsing denies unexpected privacy fields, missing
+properties and trailing documents; five mandatory regressions preserve the whole
+inherited catalog (owning ea9 baseline plus5: H21226+17allowed/PG1896+5allowed).
+
+Verification: 34Java/nativeHTTP/config/architecture PASS, affected genuine fresh
+Booking through both physical legs and native-issued candidate/assignment PG
+rerun1PASS, affected catalog guards10PASS, zero skipped. Original projection RED
+3PASS/2FAIL and combined34PASS/one missing-dist-customer prerequisite failure
+remain; the rerun followed pinned offline prerequisite builds, with no test,
+TLS, assertion or timeout relaxation. Evidence is 35 distinct executed PASS
+identities across the verified runs, not one combined35GREEN execution.
+Private `candidate-unified-projection-qualified-safe.json` binds exact source
+fingerprints and all reports. Native token/scan component fixtures remain
+explicit; genuine shared-target Mobile/CI/legal merge/postmerge still pending.
+No existing parent DONE record is reset or newly inferred from this support.

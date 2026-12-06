@@ -20,11 +20,16 @@ import org.springframework.jdbc.datasource.ConnectionHolder;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.DeserializationFeature;
 import static com.elogistic.backend.dispatch.api.DeliveryAssignments.Code.*;
 
 /** Append-only assignment versions and source observations on the native transaction. */
 public final class JdbcDeliveryAssignments implements DeliveryAssignments {
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final JsonMapper CANDIDATE_JSON = JsonMapper.builder()
+        .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES,
+            DeserializationFeature.FAIL_ON_TRAILING_TOKENS,
+            DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES).build();
     private static final String READ = "DELIVERY_ASSIGNMENT_READ";
     private static final String WRITE = "DELIVERY_ASSIGNMENT_WRITE";
     private final DataSource source;
@@ -494,8 +499,12 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
                                          UUID site, UUID after, int limit) {
         String raw = jdbc.queryForObject("SELECT dispatch.delivery_assignment_candidates(?,?,?,?,?,?,?)::text",
             String.class, account, session, securityVersion, environment, site, after, limit);
+        return decodeCandidatesPage(raw, after, limit);
+    }
+
+    static CandidatesPage decodeCandidatesPage(String raw, UUID after, int limit) {
         try {
-            var page = Objects.requireNonNull(JSON.readValue(Objects.requireNonNull(raw), CandidatesPage.class));
+            var page = Objects.requireNonNull(CANDIDATE_JSON.readValue(Objects.requireNonNull(raw), CandidatesPage.class));
             if (page.items().size() > limit) throw fail(ASSIGNMENT_UNAVAILABLE);
             UUID previous = after;
             for (var candidate : page.items()) {

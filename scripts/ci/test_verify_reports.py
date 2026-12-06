@@ -285,8 +285,8 @@ class ReportGuardTests(unittest.TestCase):
             self.assertEqual(len(methods), len(set(methods)), name)
         # Preserve all inherited notice/current-source/physical consumer cases
         # and six owning plus thirteen issued empty-page availability cases.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1221, 17),
-                                      ('postgres', 1891, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1226, 17),
+                                      ('postgres', 1896, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2800,7 +2800,7 @@ class DeliveryAssignmentLabelInventoryTests(unittest.TestCase):
 
 class DeliveryAssignmentInventoryTests(unittest.TestCase):
     def test_every_assignment_case_is_frozen_and_mandatory_in_both_modes(self):
-        self.assertEqual(20, sum(map(len, reports.DELIVERY_ASSIGNMENT_UNIT_REQUIRED.values())))
+        self.assertEqual(25, sum(map(len, reports.DELIVERY_ASSIGNMENT_UNIT_REQUIRED.values())))
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
         for name, methods in reports.DELIVERY_ASSIGNMENT_UNIT_REQUIRED.items():
             source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')

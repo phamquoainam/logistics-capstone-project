@@ -138,3 +138,25 @@ The clean genuine Booking/two-leg/assignment fixture additionally exercises the
 actual producer with native issued Ops/Courier contexts; its token verifier and
 scan observations are component fixtures. None of these tests alone is genuine
 Mobile acceptance or proof that shared M3/M4, release or Delivery/POD is complete.
+
+
+### Candidate projection compatibility correction — Hoang support, 2026-12-06
+
+Hoang PR133 now supports the owning unified `DeliveryAssignments.candidates`
+reader from `ea9a0ca4`; the earlier standalone reader/SQL fragment is retired in
+preserved Git history, not composed as a duplicate engine or extra EXECUTE.
+The existing id/displayName/nextAfter wire, original callback/currentness, SQL,
+V72 and native HTTP remain. A candidate-specific strict JsonMapper rejects
+unknown fields at either level, missing creator properties and trailing JSON;
+invalid/duplicate/unordered/oversized pages and inconsistent cursors remain
+ASSIGNMENT_UNAVAILABLE, while a genuinely current empty page stays successful.
+
+Five projection regressions are mandatory in both database CI catalogs; the
+inherited case union/skips remain. Scoped verification: 34 Java/HTTP/architecture
+PASS plus the affected genuine fresh Booking/two-leg/native-issued assignment PG
+case PASS on its prerequisite-corrected rerun; 10 affected report guards PASS.
+The first five-case run retained two strictness failures. The first combined
+35-case run retained 34PASS/one missing-Web-build prerequisite failure; it is not
+reported as one clean 35-case execution. Original reports and source fingerprints
+are retained privately. This is source/component verification, not Mobile/shared-
+target acceptance, final-head CI, merge/postmerge or parent DSP01/OPS09 DONE.
