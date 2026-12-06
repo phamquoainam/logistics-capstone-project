@@ -288,3 +288,12 @@ fixture count2 lagged the actual mandatory3 source methods. Three Java jobs were
 blocked at Require successful report guards BEFORE Maven, not Java test failures.
 Corrected exactly count2->3;4affected guardsPASS, all identities retained. Original
 logs remain private; no rerun/bypass/timeout/cache change or missing-case waiver.
+
+### Supersession file retention prerequisite
+
+The private upload-file store can protect exactly two original UUID files during
+replacement preparation. It rejects duplicate, foreign-path or larger protected
+sets before deleting anything. Six focused file tests PASS, lint/typecheck PASS.
+Existing single-file calls remain valid. This is a local retention capability;
+the journal/service/UI replacement protocol is still pending. No reservation,
+accepted POD, upload authority or delivery can be inferred from retaining a file.
