@@ -1,6 +1,7 @@
 package com.elogistic.backend.workflow.internal.web;
 
 import com.elogistic.backend.dispatch.api.DeliveryAssignments;
+import com.elogistic.backend.dispatch.api.DeliveryAssignmentCandidates;
 import com.elogistic.backend.identity.api.IdentityCommandFailure;
 import com.elogistic.backend.identity.api.staff.CourierAdmission;
 import com.elogistic.backend.identity.api.staff.OperationalStaffAdmission;
@@ -27,13 +28,15 @@ public final class DeliveryAssignmentReadsHttp {
     private final CourierAdmission courier;
     private final StaffRequestContext opsRequests,courierRequests;
     private final DeliveryAssignments assignments;
+    private final DeliveryAssignmentCandidates candidates;
     private final DeliveryAssignmentLoadReads loads;
     public DeliveryAssignmentReadsHttp(OperationalStaffAdmission ops,CourierAdmission courier,
             @Qualifier("operationsRequests") StaffRequestContext opsRequests,
             @Qualifier("courierRequests") StaffRequestContext courierRequests,
-            DeliveryAssignments assignments,DeliveryAssignmentLoadReads loads){
+            DeliveryAssignments assignments,DeliveryAssignmentLoadReads loads,DeliveryAssignmentCandidates candidates){
         this.ops=ops;this.courier=courier;this.opsRequests=opsRequests;this.courierRequests=courierRequests;
         this.assignments=assignments;this.loads=loads;
+        this.candidates=candidates;
     }
     private DeliveryAssignments.OpsAccess access(OperationalStaffAdmission.Context context){
         return new DeliveryAssignments.OpsAccess(){
@@ -75,8 +78,9 @@ public final class DeliveryAssignmentReadsHttp {
         return safe(()->{
             var request=opsRequests.current();return ops.execute(request.encodedAccess(),request.requestId(),context->{
                 closed(http,Set.of("after","limit"));
-                return assignments.candidates(access(context),uuid(siteId),optional(http.getParameter("after")),
-                    limit(http.getParameter("limit")),DeliveryAssignments.CandidatesView::page);
+                var result=candidates.list(access(context),uuid(siteId),optional(http.getParameter("after")),limit(http.getParameter("limit")));
+                return new DeliveryAssignments.CandidatesPage(result.items().stream()
+                    .map(item->new DeliveryAssignments.Candidate(item.accountId(),item.displayName())).toList(),result.nextAfter());
             });
         });
     }

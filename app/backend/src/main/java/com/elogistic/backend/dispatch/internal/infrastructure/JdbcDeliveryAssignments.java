@@ -490,52 +490,6 @@ public final class JdbcDeliveryAssignments implements DeliveryAssignments {
         catch (DataAccessException failure) { throw translate(failure); }
     }
 
-    private CandidatesPage candidatePage(UUID account, UUID session, long securityVersion,
-                                         UUID site, UUID after, int limit) {
-        String raw = jdbc.queryForObject("SELECT dispatch.delivery_assignment_candidates(?,?,?,?,?,?,?)::text",
-            String.class, account, session, securityVersion, environment, site, after, limit);
-        try {
-            var page = Objects.requireNonNull(JSON.readValue(Objects.requireNonNull(raw), CandidatesPage.class));
-            if (page.items().size() > limit) throw fail(ASSIGNMENT_UNAVAILABLE);
-            UUID previous = after;
-            for (var candidate : page.items()) {
-                if (previous != null && candidate.id().toString().compareTo(previous.toString()) <= 0) throw fail(ASSIGNMENT_UNAVAILABLE);
-                previous = candidate.id();
-            }
-            if (page.nextAfter() != null && (page.items().size() != limit || !page.nextAfter().equals(previous))) throw fail(ASSIGNMENT_UNAVAILABLE);
-            return page;
-        } catch (RuntimeException failure) { throw fail(ASSIGNMENT_UNAVAILABLE); }
-    }
-
-    @Override public <T> T candidates(OpsAccess access, UUID site, UUID after, int limit,
-                                       Function<CandidatesView, T> work) {
-        id(site); if (after != null) id(after);
-        if (limit < 1 || limit > 50) throw fail(VALIDATION_FAILED);
-        try {
-            var scope = new Scope(access, site, READ);
-            UUID session = access.sessionId(); long securityVersion = access.securityVersion();
-            scope.stabilize();
-            var captured = candidatePage(scope.account, session, securityVersion, site, after, limit);
-            // Private recheck never calls an expired public native Context. Both
-            // canonical population locks remain held, including across callbacks.
-            Runnable current = () -> {
-                scope.privateCurrent();
-                if (!captured.equals(candidatePage(scope.account, session, securityVersion, site, after, limit))) throw fail(PRECONDITION_STALE);
-            };
-            retain(current);
-            boolean[] live = {true};
-            var view = new CandidatesView() {
-                public void requireCurrent(Object resource) {
-                    if (!live[0] || resource != scope.physical.holder()) throw fail(AUTHORITY_REQUIRED);
-                    scope.current(); current.run();
-                }
-                public CandidatesPage page() { requireCurrent(scope.physical.holder()); return captured; }
-            };
-            try { T result = work.apply(view); view.requireCurrent(scope.physical.holder()); return result; }
-            finally { live[0] = false; }
-        } catch (DataAccessException failure) { throw translate(failure); }
-    }
-
     @Override public Page courierList(CourierAccess access, UUID after, int limit) {
         try { return page(new Scope(access, null, READ), after, limit, true); }
         catch (DataAccessException failure) { throw translate(failure); }

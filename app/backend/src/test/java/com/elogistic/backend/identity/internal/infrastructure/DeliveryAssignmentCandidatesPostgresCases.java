@@ -38,22 +38,34 @@ final class DeliveryAssignmentCandidatesPostgresCases {
     void nativeScopedReadAndExpiryAreCommitBound()throws Exception{
         UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
         try(var fixture=new AdminOnboardingPostgresFixture(postgres,realm,false)){
-            var db=fixture.database();db.flyway("latest",realm).migrate();fixture.staffOperator();
+            var db=fixture.database();db.flyway("71",realm).migrate();
             DataSource source=new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());var jdbc=new JdbcTemplate(source);
-            try(var proof=fixture.pendingToken(fixture.rootAccount())){byte[] raw=proof.token();try{new LocalAdminInvitationActivation(source,fixture.protection(),Clock.systemUTC(),"TEST",true).accept(proof.proof(),raw,password,UUID.randomUUID(),UUID.randomUUID());}finally{Arrays.fill(raw,(byte)0);}}
-            fixture.roots().activate(new LocalRealmBootstrapProvisioner.OfflineRealmCommand(UUID.randomUUID(),realm,"Owned candidate reader test"));
             String metadataSql="SELECT 'r:'||c.oid,coalesce(c.relacl::text,'')||':'||c.relowner FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN('identity','dispatch') UNION ALL SELECT 'f:'||p.oid,coalesce(p.proacl::text,'')||':'||p.proowner FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN('identity','dispatch')";
             var oldObjects=new TreeMap<String,String>();try(var c=db.migrationConnection();var q=c.createStatement();var r=q.executeQuery(metadataSql)){while(r.next())oldObjects.put(r.getString(1),r.getString(2));}
-            var history=Arrays.stream(db.flyway("latest",realm).info().applied()).map(x->x.getVersion()+":"+x.getChecksum()).toList();
-            String sql=Files.readString(Path.of("../../contracts/identity-access/delivery-assignment-candidates.sql")).replace("${runtimeRole}",db.runtime());
-            try(var c=db.migrationConnection();var q=c.createStatement()){c.setAutoCommit(false);q.execute("SET LOCAL ROLE "+db.owner());q.execute(sql);c.commit();}
+            var history=Arrays.stream(db.flyway("71",realm).info().applied()).map(x->x.getVersion()+":"+x.getChecksum()).toList();
+            String fragment=Files.readString(Path.of("../../contracts/identity-access/delivery-assignment-candidates.sql"));
+            String migration=Files.readString(Path.of("src/main/resources/db/migration/V72__delivery_assignments.sql"));
+            assertTrue(migration.replace("\r\n","\n").contains(fragment.replace("\r\n","\n")),"Canonical V72 must embed the exact supplied owning fragment once");
+            assertEquals(1,db.flyway("latest",realm).migrate().migrationsExecuted);
             var newObjects=new TreeMap<String,String>();try(var c=db.migrationConnection();var q=c.createStatement();var r=q.executeQuery(metadataSql)){while(r.next())newObjects.put(r.getString(1),r.getString(2));}
-            assertTrue(newObjects.entrySet().containsAll(oldObjects.entrySet()));assertEquals(oldObjects.size()+1,newObjects.size());
-            assertEquals(history,Arrays.stream(db.flyway("latest",realm).info().applied()).map(x->x.getVersion()+":"+x.getChecksum()).toList());
+            assertTrue(newObjects.entrySet().containsAll(oldObjects.entrySet()));
+            var added=new TreeSet<>(newObjects.keySet());added.removeAll(oldObjects.keySet());
+            var expected=new TreeSet<String>();
+            try(var c=db.runtimeConnection();var q=c.createStatement();var r=q.executeQuery("""
+                SELECT 'r:'||c.oid FROM pg_class c WHERE c.oid IN('dispatch.delivery_assignment'::regclass,'dispatch.delivery_assignment_item'::regclass,'dispatch.delivery_assignment_revision_command_parcel'::regclass)
+                 OR c.oid IN(SELECT indexrelid FROM pg_index WHERE indrelid IN('dispatch.delivery_assignment'::regclass,'dispatch.delivery_assignment_item'::regclass))
+                UNION ALL SELECT 'f:'||p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='dispatch'
+                 AND p.proname IN('guard_delivery_assignment','guard_delivery_assignment_item','require_complete_delivery_assignment','delivery_assignment_candidates')
+                """)){while(r.next())expected.add(r.getString(1));}
+            assertFalse(expected.isEmpty());assertEquals(expected,added);
+            assertEquals(history,Arrays.stream(db.flyway("latest",realm).info().applied()).limit(history.size()).map(x->x.getVersion()+":"+x.getChecksum()).toList());
             assertTrue(db.flyway("latest",realm).validateWithResult().validationSuccessful);
             assertTrue(jdbc.queryForObject("SELECT has_function_privilege(current_user,'dispatch.delivery_assignment_candidates(uuid,uuid,bigint,text,uuid,uuid,integer)','EXECUTE')",Boolean.class));
             assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM pg_proc p CROSS JOIN LATERAL aclexplode(p.proacl) a WHERE p.oid='dispatch.delivery_assignment_candidates(uuid,uuid,bigint,text,uuid,uuid,integer)'::regprocedure AND a.grantee=0",Integer.class));
             assertFalse(jdbc.queryForObject("SELECT has_function_privilege(current_user,'identity.linehaul_driver_snapshot(uuid,text)','EXECUTE') OR has_function_privilege(current_user,'identity.workforce_credential_version_bound(uuid)','EXECUTE')",Boolean.class));
+            fixture.staffOperator();
+            try(var proof=fixture.pendingToken(fixture.rootAccount())){byte[] raw=proof.token();try{new LocalAdminInvitationActivation(source,fixture.protection(),Clock.systemUTC(),"TEST",true).accept(proof.proof(),raw,password,UUID.randomUUID(),UUID.randomUUID());}finally{Arrays.fill(raw,(byte)0);}}
+            fixture.roots().activate(new LocalRealmBootstrapProvisioner.OfflineRealmCommand(UUID.randomUUID(),realm,"Owned candidate reader test"));
             var system=new IdentitySessions(new JdbcIdentitySessionStore(source),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
             String rootName=jdbc.queryForObject("SELECT username FROM identity.user_account WHERE id=?",String.class,fixture.rootAccount());
             try(var login=system.loginIdentity(new IdentitySessionCommands.Login(rootName,password,UUID.randomUUID()))){

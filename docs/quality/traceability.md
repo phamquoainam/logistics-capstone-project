@@ -5836,3 +5836,38 @@ PG case workforceDeliveryAssignmentCandidatesAreScopedAndCommitBound, preserving
 all source identities/skips/union. Consumer HTTP/UI and actual same-target runtime
 remain Triết-owned and separate. No shared migration/window activation or parent
 DONE implied; synchronization pending on feature/iam-assignment-candidates.
+
+### DSP-01 candidate producer reconciliation and Dispatcher consumer, 2026-12-06
+
+Hoang0cfc is consumed as17642fd6 with union case catalogs/evidence. Final source
+uses exactly DeliveryAssignmentCandidates/JdbcDeliveryAssignmentCandidates and
+embeds the exact owning fragment once in unactivated V72. The overlapping reader
+in DeliveryAssignments/JdbcDeliveryAssignments is removed; native HTTP maps the
+owning minimal accountId to the existing id wire. Supplied ca0 strict-projection
+five case identities are preserved/adapted to this surviving owning decoder,
+including unknown/private/missing/trailing/duplicate/cursor rejection.
+
+Actual integrated run52cases/51PASS/1FAIL/0ERROR/0skip is retained: its exact new
+object expectedset missed delivery_assignment_revision_command_parcel, a genuine
+new unique index on the existing source table. The assertion now includes exactly
+that index, retaining all old object owner/ACL/checksum checks. Focused final
+run55cases/55PASS/0skip combines1affectedPG+30assignment/candidateJava+24architecture.
+The earlier same integrated source2PG cases (native assignment including candidate
+expiry/revocation and V72 upgrade) passed in the52run. This is not a fictitious
+single57GREEN run. Both qualified-safe.json audits have5strict lifecycle stages,
+3owned resources absent after successful-daemon check and BOM-aware registered
+credential privacyPASS. No shared target/fixture business DML was used.
+
+Five affected union/aggregate guards PASS. Final expected catalogs are H21231PASS
+plus17allowed and PG1902PASS plus5allowed, IdentityGrant554. Required finalLinuxCI,
+legalmerge and genuine shared-target/native acceptance remain pending.
+Dispatcher page source uses the existing Ops shell/session, real eligibility and
+candidate API, whole exact assignment/detail, explicit-confirm create/reassign/
+revoke and original-key explicit retry. Common Staff transport gets a closed
+assignment-only path with quoted numeric IfMatch; existing Station iN and all
+other purpose boundaries remain. All Web lint/typecheck and452unitcasesPASS.
+Earlier5BrowserFAIL were exact accessible-label lookup failures (plus one later
+unclosed JSX label compile error); both fixed without changing expected outcomes.
+Affected5Browsercases thenPASS, original6eligibilityBrowsercases alsoPASS. These
+are intercepted UI fixtures only; final layout Browser evidence remains separate
+from genuine Web/Mobile/API/PostgreSQL acceptance.

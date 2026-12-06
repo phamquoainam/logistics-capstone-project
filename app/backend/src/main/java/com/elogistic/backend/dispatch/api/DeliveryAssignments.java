@@ -58,11 +58,6 @@ public interface DeliveryAssignments {
     record CandidatesPage(List<Candidate> items, UUID nextAfter) {
         public CandidatesPage { items = List.copyOf(items); }
     }
-    /** Scoped discovery only. A copied candidate never authorizes an assignment. */
-    interface CandidatesView {
-        CandidatesPage page();
-        void requireCurrent(Object physicalTransactionResource);
-    }
     record Receipt(UUID id, UUID assignmentId, UUID operationKey, Operation operation,
                    long committedVersion, Instant committedAt, boolean replayed) {}
     record Result(Assignment assignment, Receipt receipt) {}
@@ -124,10 +119,6 @@ public interface DeliveryAssignments {
     <T> T command(OpsAccess access, UUID siteId, UUID operationKey, Command command,
                   Function<Pending, T> work);
     Page list(OpsAccess access, UUID siteId, UUID after, int limit);
-    default <T> T candidates(OpsAccess access, UUID siteId, UUID after, int limit,
-                            Function<CandidatesView, T> work) {
-        throw new Failure(Code.ASSIGNMENT_UNAVAILABLE);
-    }
     <T> T detail(OpsAccess access, UUID siteId, UUID assignmentId, Function<View, T> work);
     Page courierList(CourierAccess access, UUID after, int limit);
     <T> T courierDetail(CourierAccess access, UUID assignmentId, Function<View, T> work);

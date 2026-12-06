@@ -87,10 +87,12 @@ before bounded UUID-text pagination. Only ID/displayName and cursor leave SQL.
 Ops staff, foreign environment, missing/expired/revoked grants and incompatible
 Identity truth cannot become candidates.
 
-`candidates` issues an expiring resource/connection/thread-bound CandidatesView.
-Native Identity population then registry locks remain held; private original
-session/actor/source and selected eligible page are checked through commit,
-including real grant expiry after the public view closes. Empty current pages
+`DeliveryAssignmentCandidates.list` is the single owning reader. The HTTP adapter
+projects its minimal accountId to the published id field; no raw Identity truth
+leaves this boundary. Native Identity population then registry locks remain held;
+original resource/physical connection/thread, enabled policy, private session and
+selected eligible page are checked through commit, including real grant expiry
+after the public native callback closes. Empty current pages
 are distinct from unavailable/forbidden. Discovery has no assignment/custody effect
 and copied IDs never authorize a future command. The writer revalidates actual
 current candidate truth and all physical/Orders/terminal/assignment predicates.
@@ -138,3 +140,8 @@ The clean genuine Booking/two-leg/assignment fixture additionally exercises the
 actual producer with native issued Ops/Courier contexts; its token verifier and
 scan observations are component fixtures. None of these tests alone is genuine
 Mobile acceptance or proof that shared M3/M4, release or Delivery/POD is complete.
+
+The independently supplied strict projection regression from ca0bc6d8 is retained
+against the surviving JdbcDeliveryAssignmentCandidates decoder. The overlapping
+DeliveryAssignments.candidates implementation is removed. V72 embeds the exact
+forward fragment once; private function invocation remains denied to runtime.

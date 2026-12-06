@@ -53,14 +53,19 @@ public final class JdbcDeliveryAssignmentCandidates implements DeliveryAssignmen
     private Page query(UUID actor,UUID session,long security,UUID site,UUID after,int limit) {
         try {
             String value=jdbc.queryForObject("SELECT dispatch.delivery_assignment_candidates(?,?,?,?,?,?,?)::text",String.class,actor,session,security,environment,site,after,limit);
-            Page page=JSON.readValue(value,Page.class);
-            if (page.items().size()>limit || page.nextAfter()!=null && page.items().size()!=limit
-                || after!=null && page.items().stream().anyMatch(c->c.accountId().toString().compareTo(after.toString())<=0)) throw fail(ASSIGNMENT_UNAVAILABLE);
-            return page;
+            return decodeCandidatesPage(value,after,limit);
         } catch (DataAccessException failure) {
             String message=Objects.toString(failure.getMostSpecificCause().getMessage(),"");
             throw fail(message.contains("AUTHORITY_REQUIRED")?AUTHORITY_REQUIRED:message.contains("VALIDATION_FAILED")?VALIDATION_FAILED:ASSIGNMENT_UNAVAILABLE);
         } catch (tools.jackson.core.JacksonException | IllegalArgumentException failure) { throw fail(ASSIGNMENT_UNAVAILABLE); }
+    }
+    static Page decodeCandidatesPage(String value,UUID after,int limit) {
+        try {
+            Page page=Objects.requireNonNull(JSON.readValue(Objects.requireNonNull(value),Page.class));
+            if (page.items().size()>limit || page.nextAfter()!=null && page.items().size()!=limit
+                || after!=null && page.items().stream().anyMatch(c->c.accountId().toString().compareTo(after.toString())<=0)) throw fail(ASSIGNMENT_UNAVAILABLE);
+            return page;
+        } catch (tools.jackson.core.JacksonException | IllegalArgumentException | NullPointerException failure) { throw fail(ASSIGNMENT_UNAVAILABLE); }
     }
     @Override public Page list(DeliveryAssignments.OpsAccess access,UUID site,UUID after,int limit) {
         if (access==null || site==null || site.equals(new UUID(0,0)) || after!=null && after.equals(new UUID(0,0)) || limit<1 || limit>50) throw fail(VALIDATION_FAILED);
