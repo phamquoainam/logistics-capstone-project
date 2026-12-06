@@ -134,3 +134,43 @@ callback. The required native permissions are SITE_READ + DELIVERY_ASSIGNMENT_RE
 assignment. DELIVERY_LOAD_CONFIRM is not an implicit prerequisite. Hoang supplies
 the original current released issuer; Triet supplies workflow/native mapping.
 No new Runtime EXECUTE or named-target activation accompanies this ABI.
+
+
+### Native adapter corrections after eae8 ABI feedback
+
+Receipt.operationId is a distinct SERVER-generated persisted UUID, not the original
+Idempotency-Key. It remains identical on replay (including recordedAt/target/version).
+RESERVE and ACCEPT target the same podId with committedVersion1; COMPLETE targets
+the exact Parcel with committedVersion2. Receipt.requireBinding enforces this
+bounded command binding. The immutable original key/canonical payload stays in
+its owning row; request/receipt keys are not interchangeable with Release receipts.
+
+One podId is retained across reservation, accepted evidence and attempt:
+evidence.id = evidence.reservation_id = reservation.id. Native PUT and delivered
+therefore use the original reserved podId, never a client-selected evidence UUID.
+The retained reader now rejects provenance with different evidence/reservation IDs.
+
+PUT's path/raw bytes need no invented query parameter: reservationBinding(access,
+assignmentId,parcelId,podId) resolves only the exact original authenticated actor,
+environment and persisted path binding. It returns internal Reference/Binding/podId/
+originalCompletionVersion, not photo/content or authority. Its short original-native
+RC transaction CLOSES before the fresh withPending/released transaction. The latter
+rechecks current grants, exact reference, current original reservation and precondition
+before any I/O or acceptance. No Native DTO exposes discovery metadata as authority.
+
+UploadPermit.serverObjectId is a guarded INTERNAL server capability; its implementation
+checks the original short lease before returning it. It never enters Native DTOs.
+InspectionMetadata is observation only. InspectedPod is now an opaque Platform-issued
+interface whose requireOriginal(originalPermit) proves the actual server inspection
+against the original permit identity. Orders must additionally match object/content/
+server time and fresh native/released proof; constructed metadata or client CLEAN
+cannot substitute. Existing private create-only store and actual screening are reused.
+
+An abandoned unaccepted reservation may be superseded by a NEW original operation
+key at completionVersion1 under the same serialized Parcel lock. Persist an ordered
+reservation revision; never UPDATE/DELETE the older row. Original-key replay returns
+its ORIGINAL receipt/pod/expiry and never makes it current again. Upload/accept require
+the latest exact live reservation, so an old permit cannot activate a superseded photo.
+An already accepted POD or DELIVERED outcome cannot be silently replaced. This handles
+retaking a lost local photo without replaying a key with changed bytes. No writer or
+runtime PASS is implied until these guards and genuine I/O are implemented/tested.

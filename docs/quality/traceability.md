@@ -6359,3 +6359,19 @@ security checks never removed.14Webunit/lint/10focusedguardsPASS. Full report gu
 remains live at initial publication, final requiredCI/shared native/AV/POD acceptance
 are not inferred. Proof: released-delivery-proof-qualified-safe.json in checkpoint.
 No Delivered/POD fact or invented recipient custody from this physical read.
+
+
+### Orders native ABI feedback and released source integration
+
+Normal fb940 source union retains both119/1ae and the peer's equivalent813cdf
+Reassignment commits, all4functional/test blobs identical.63focused consumer/
+Released/labels/config/architecture cases PASS0skip before ABI refinement. Two
+new receipt/real JSON response tests PASS, with12metadata+8Customer cases alsoPASS
+on the corrected ABI. Native operation IDs are distinct server UUIDs; one stable
+podId spans reservation/evidence/attempt; internal original-reservation discovery
+closes before the fresh write transaction. Guarded server object and opaque actual
+inspection are kept out of Native DTOs. [Exact contract and limitations](../../specs/015-lastmile-attempt-pod/design.md#native-adapter-corrections-after-eae8-abi-feedback).
+Current union inventory1301H2/1965PG discovered with17/5allowed skips,0removed
+parent case. No table/ACL/flag/window/target mutation or genuine POD acceptance.
+Three-table writer/forward assembly, actual Platform inspection/retention, PG races,
+full requiredCI and named same-target Native/HTTPS/PG acceptance remain required.

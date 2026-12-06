@@ -296,3 +296,13 @@ are explicitly not PostgreSQL locking/concurrency evidence. No genuine released
 assignment, accepted photo/AV, completion writer, fresh/upgrade migration, exact
 ACL, Native/HTTPS/named-target or full M4 acceptance is inferred. Required CI,
 real PostgreSQL writer/proof integration, legal merge and postmerge remain.
+
+
+The next source union normally consumes actual released issuer fb940e8. The four
+Reassignment functional/test blobs are byte-identical to119/1ae even though fb940
+has its own equivalent813cdf commit; the merge preserves BOTH ancestries. All
+required parent case identities survive the union. No named-target state changes.
+Receipt/discovery/object-capability and stable-pod corrections are specified in
+[the native seam](../015-lastmile-attempt-pod/design.md#native-adapter-corrections-after-eae8-abi-feedback).
+The selected writer remains approved SELECT/INSERT + INVOKER guards calling the
+existing Courier reader RELEASED mode. No new EXECUTE/owner bridge is selected.

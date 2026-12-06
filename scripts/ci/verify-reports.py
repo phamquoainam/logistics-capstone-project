@@ -1743,6 +1743,11 @@ REQUIRED[BASE + 'workflow.internal.CustomerDeliveryTrackingTests'] = [
     'allParcelSummaryUsesBoundedIndexedPagesAndNoReadMutation',
 ]
 
+REQUIRED[BASE + 'orders.api.CourierDeliveryCompletionsContractTests'] = [
+    'serverReceiptsRejectOriginalKeyWrongTargetAndWrongCommandVersion',
+    'nativeProjectionCannotSerializeServerObjectContentOrOpaqueCapabilities',
+]
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', required=True)
