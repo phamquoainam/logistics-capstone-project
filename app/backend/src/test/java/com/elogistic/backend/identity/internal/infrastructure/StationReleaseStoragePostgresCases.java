@@ -1,7 +1,6 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.testsupport.PostgresTestcontainersSupport;
-import java.nio.file.*;
 import java.sql.*;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -26,7 +25,7 @@ final class StationReleaseStoragePostgresCases {
         return result;
     }
     static void verify(PostgreSQLContainer container)throws Exception {
-        var db=PostgresTestcontainersSupport.database(container);db.flyway("latest").migrate();
+        var db=PostgresTestcontainersSupport.database(container);db.flyway("72").migrate();
         var history=Arrays.stream(db.flyway("latest").info().applied()).map(v->v.getVersion()+":"+v.getChecksum()).toList();
         var jdbc=new JdbcTemplate(new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword()));
         try(var c=db.migrationConnection();var s=c.createStatement()) {
@@ -43,13 +42,8 @@ final class StationReleaseStoragePostgresCases {
             try(var rows=s.executeQuery("SELECT 'r:'||oid,pg_get_indexdef(oid) FROM pg_class WHERE oid='dispatch.linehaul_courier_operation_key'::regclass")) {
                 assertTrue(rows.next());oldIndex=rows.getString(1);oldIndexDefinition=rows.getString(2);
             }
-            c.setAutoCommit(false);
-            s.execute(Files.readString(Path.of("../../contracts/station-delivery-release/private-storage.sql")).replace("${runtimeRole}",db.runtime()));
-            s.execute(Files.readString(Path.of("../../contracts/station-delivery-release/native-read.sql")).replace("${runtimeRole}",db.runtime()));
-            s.execute(Files.readString(Path.of("../../contracts/station-delivery-release/custody-extension.sql")).replace("${runtimeRole}",db.runtime()));
-            s.execute(Files.readString(Path.of("../../contracts/station-delivery-release/native-command.sql")).replace("${runtimeRole}",db.runtime()));
-            s.execute(Files.readString(Path.of("../../contracts/station-delivery-release/native-detail.sql")).replace("${runtimeRole}",db.runtime()));
-            c.commit();var after=inventory(c);
+            assertEquals(1,db.flyway("latest").migrate().migrationsExecuted,"Exactly forward V73, no fragment application or repair");
+            var after=inventory(c);
             String newIndex;
             try(var rows=s.executeQuery("SELECT 'r:'||oid,pg_get_indexdef(oid) FROM pg_class WHERE oid='dispatch.linehaul_courier_operation_key'::regclass")) {
                 assertTrue(rows.next());newIndex=rows.getString(1);String definition=rows.getString(2);
@@ -119,7 +113,16 @@ final class StationReleaseStoragePostgresCases {
             }
             try(var rows=s.executeQuery("SELECT count(*) FROM dispatch.custody_movement")){assertTrue(rows.next());assertEquals(0,rows.getInt(1));}
         }
-        assertEquals(history,Arrays.stream(db.flyway("latest").info().applied()).map(v->v.getVersion()+":"+v.getChecksum()).toList());
-        assertTrue(db.flyway("latest").validateWithResult().validationSuccessful);
+        var upgraded=Arrays.stream(db.flyway("latest").info().applied()).map(v->v.getVersion()+":"+v.getChecksum()).toList();
+        assertEquals(history,upgraded.subList(0,history.size()));assertEquals(history.size()+1,upgraded.size());assertTrue(upgraded.getLast().startsWith("73:"));
+        assertTrue(db.flyway("latest").validateWithResult().validationSuccessful);assertEquals(0,db.flyway("latest").migrate().migrationsExecuted);
+        var fresh=PostgresTestcontainersSupport.database(container);fresh.flyway("latest").migrate();
+        assertEquals(upgraded,Arrays.stream(fresh.flyway("latest").info().applied()).map(v->v.getVersion()+":"+v.getChecksum()).toList());
+        assertTrue(fresh.flyway("latest").validateWithResult().validationSuccessful);assertEquals(0,fresh.flyway("latest").migrate().migrationsExecuted);
+        try(var c=fresh.migrationConnection();var statement=c.createStatement()){
+            statement.execute("SET ROLE "+fresh.owner());
+            for(String table:List.of("delivery_release_scan","delivery_release_confirmation"))try(var row=statement.executeQuery("SELECT count(*) FROM dispatch."+table)){assertTrue(row.next());assertEquals(0,row.getInt(1));}
+            try(var row=statement.executeQuery("SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='dispatch' AND(p.proname LIKE 'station_release_%' OR p.proname LIKE 'delivery_release_%' OR p.proname='check_station_release_rows')")){assertTrue(row.next());assertEquals(13,row.getInt(1));}
+        }
     }
 }

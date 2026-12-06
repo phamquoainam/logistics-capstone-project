@@ -6375,3 +6375,5 @@ Current union inventory1301H2/1965PG discovered with17/5allowed skips,0removed
 parent case. No table/ACL/flag/window/target mutation or genuine POD acceptance.
 Three-table writer/forward assembly, actual Platform inspection/retention, PG races,
 full requiredCI and named same-target Native/HTTPS/PG acceptance remain required.
+
+OPS-09.b canonical V73 (2026-12-06): exact accepted release components promoted to forward Flyway migration; historical69SQL unchanged; separate genuine PG1fresh/upgrade+2Courier/Merchant+2latestCandidate/release proof PASS0skip,23sourceguards and CustomerbuildPASS. Qualified source/evidence and remaining same-target/CI/merge DoD: [release contract](../../contracts/station-delivery-release/README.md#canonical-v73-forward-migration-qualification-2026-12-06). No target/schema/grant/window activation.

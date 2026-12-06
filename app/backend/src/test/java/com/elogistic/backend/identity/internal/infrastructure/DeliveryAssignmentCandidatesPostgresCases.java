@@ -46,7 +46,7 @@ final class DeliveryAssignmentCandidatesPostgresCases {
             String fragment=Files.readString(Path.of("../../contracts/identity-access/delivery-assignment-candidates.sql"));
             String migration=Files.readString(Path.of("src/main/resources/db/migration/V72__delivery_assignments.sql"));
             assertTrue(migration.replace("\r\n","\n").contains(fragment.replace("\r\n","\n")),"Canonical V72 must embed the exact supplied owning fragment once");
-            assertEquals(1,db.flyway("latest",realm).migrate().migrationsExecuted);
+            assertEquals(1,db.flyway("72",realm).migrate().migrationsExecuted);
             var newObjects=new TreeMap<String,String>();try(var c=db.migrationConnection();var q=c.createStatement();var r=q.executeQuery(metadataSql)){while(r.next())newObjects.put(r.getString(1),r.getString(2));}
             assertTrue(newObjects.entrySet().containsAll(oldObjects.entrySet()));
             var added=new TreeSet<>(newObjects.keySet());added.removeAll(oldObjects.keySet());
@@ -58,8 +58,8 @@ final class DeliveryAssignmentCandidatesPostgresCases {
                  AND p.proname IN('guard_delivery_assignment','guard_delivery_assignment_item','require_complete_delivery_assignment','delivery_assignment_candidates')
                 """)){while(r.next())expected.add(r.getString(1));}
             assertFalse(expected.isEmpty());assertEquals(expected,added);
-            assertEquals(history,Arrays.stream(db.flyway("latest",realm).info().applied()).limit(history.size()).map(x->x.getVersion()+":"+x.getChecksum()).toList());
-            assertTrue(db.flyway("latest",realm).validateWithResult().validationSuccessful);
+            assertEquals(history,Arrays.stream(db.flyway("72",realm).info().applied()).limit(history.size()).map(x->x.getVersion()+":"+x.getChecksum()).toList());
+            assertTrue(db.flyway("72",realm).validateWithResult().validationSuccessful);
             assertTrue(jdbc.queryForObject("SELECT has_function_privilege(current_user,'dispatch.delivery_assignment_candidates(uuid,uuid,bigint,text,uuid,uuid,integer)','EXECUTE')",Boolean.class));
             assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM pg_proc p CROSS JOIN LATERAL aclexplode(p.proacl) a WHERE p.oid='dispatch.delivery_assignment_candidates(uuid,uuid,bigint,text,uuid,uuid,integer)'::regprocedure AND a.grantee=0",Integer.class));
             assertFalse(jdbc.queryForObject("SELECT has_function_privilege(current_user,'identity.linehaul_driver_snapshot(uuid,text)','EXECUTE') OR has_function_privilege(current_user,'identity.workforce_credential_version_bound(uuid)','EXECUTE')",Boolean.class));
