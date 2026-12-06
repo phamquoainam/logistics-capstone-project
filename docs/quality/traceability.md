@@ -6414,3 +6414,10 @@ inputs unchanged and selected five-stage/credential/resourceabsence auditPASS. [
 This is SOURCE/TEST component evidence, not actual AV/camera/POD/shared runtime
 or canonicalV74/fullCI/merge/DoD. No named target/window/grant action. All old
 source/test identities preserved; new totals1315H2/1982PG include17/5allowed.
+
+
+Orders CUS-05.e default-off wiring:30affected JavaPASS0skip (4new configuration,
+2admission,24architecture), actual isolated Spring single public beans/zeroDB
+interactions; independent retained reads and owning writes under original accepted
+POD policy. [Scope](../../specs/006-order-shipment-parcel-contract/design.md#default-off-orders-completion-port-wiring--2026-12-06).
+Existing provider/DDL PG inputs unchanged, no target/window or fullDoD claim.
