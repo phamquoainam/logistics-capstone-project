@@ -492,3 +492,46 @@ do not claim a populated shared-target migration or genuine Web/Mobile/AV/POD UA
 Required exact-head CI including environment-bound Foundation, consumer ACK,
 authorized compatible same-target acceptance, legal merge and postmerge remain.
 Both named targets remain closed, with no migration, flag, scope or lease action.
+
+
+### Dedicated POD exact-object retention primitive (2026-12-06)
+
+Accepted policy/source delta: Triet PR132/e485, Spec015 seven-day JPEG/PNG photo
+policy and approved three-table Orders continuation. Platform now supplies
+PrivateEvidenceRetention: purge(DueBlob), with expected server Blob, immutable
+notBefore and callback requireCurrent. Platform checks the server clock itself,
+the original capability before I/O and immediately before deletion, immutable
+metadata/deadline, exact private-root identity/owner/permissions, regular-file
+identity and bounded actual bytes/hash. Work runs OUTSIDE DB transactions. Only
+the exact UUID child is deleted; there is no path input, directory enumeration,
+glob, recursion, arbitrary orphan discovery or domain-history mutation.
+
+Existing PrivateEvidenceStore.retention() remains unavailable by default.
+Existing Claim/Merchant and S3 configuration is unchanged and cannot purge.
+Only explicit FileSystemPrivateEvidenceStore.withDedicatedRetention(root,
+excludedRoots) can issue the primitive; wiring must list EVERY public and other
+feature private namespace and keep the POD root disjoint. Both directions of
+overlap are denied. PURGED and actual ENOENT/ALREADY_ABSENT are distinct results;
+identity/permission/I/O errors are unavailable and never reported as absence.
+
+Four new mandatory cases plus existing private-store/config/S3/architecture
+regression =24PASS/0skip/source unchanged; three affected report/source guards
+PASS. Coverage includes exact expiry boundary, future denial, wrong digest/size,
+active-TX denial, revoked/changed capability, replacement root, preservation of
+other POD/Claim files, original stores still disabled and concurrent idempotent
+purge. All filesystem mutations were limited to owned JUnit TempDir fixtures.
+Evidence: pod-retention-qualified-safe.json in the existing checkpoint. Catalog
+adds exactly four cases, retaining all old IDs: H2 expected1266+17, PG1942+5;
+these totals describe the inventory, not a full-suite result.
+
+This is the safe deletion primitive, NOT yet actual runtime retention. Owning
+Orders must issue DueBlob from exact persisted POD object/content and the server
+deadline (acceptedAt+7days or expired original unaccepted reservation), preserve
+append-only Attempt/event history, bound the due batch and close discovery TX
+before file I/O. A copied reservation/request DTO is not a due capability. Source
+activation must bind only a dedicated POD namespace and accepted environment/
+feature policy. Actual expiry/orphan processor and real filesystem/AV/same-target
+acceptance remain; neither shared target nor a feature/lease was activated.
+Nam's corrected actual PR136/9e1dbf73 supplies guarded UploadPermit.serverObjectId
+and opaque InspectedPod; Platform inspection must bind the ORIGINAL issued
+permit, real scanner/bytes/object, never construct authority from metadata alone.

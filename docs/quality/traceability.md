@@ -6296,3 +6296,6 @@ No Delivered/POD fact or invented recipient custody from this physical read.
 
 
 OPS-09.b canonical V73 (2026-12-06): exact accepted release components promoted to forward Flyway migration; historical69SQL unchanged; separate genuine PG1fresh/upgrade+2Courier/Merchant+2latestCandidate/release proof PASS0skip,23sourceguards and CustomerbuildPASS. Qualified source/evidence and remaining same-target/CI/merge DoD: [release contract](../../contracts/station-delivery-release/README.md#canonical-v73-forward-migration-qualification-2026-12-06). No target/schema/grant/window activation.
+
+
+Platform support for OPS-09.b/CUR-04: [dedicated POD exact-object retention](../../contracts/station-delivery-release/README.md#dedicated-pod-exact-object-retention-primitive-2026-12-06), approved132/e485 source/test policy, 24regression PASS0skip and3guards. Existing feature stores remain unable to purge; actual owning due issuer/runtime processor/AV/acceptance pending. No target/window action.

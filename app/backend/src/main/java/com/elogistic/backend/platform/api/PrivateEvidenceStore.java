@@ -15,6 +15,9 @@ public interface PrivateEvidenceStore {
     default Blob put(UUID reservation,InputStream source){throw new Unavailable();}
     /** Expected metadata comes from the locked server record, never from request body. No public URL/path. */
     Content read(Blob expected);
+    /** Not enabled on existing Claim/Merchant/S3 stores; owning POD policy must bind a dedicated store. */
+    default PrivateEvidenceRetention retention(){return due->{throw new Unavailable();};}
+
     final class Content implements AutoCloseable {
         private final byte[] bytes;private boolean closed;
         public Content(byte[] bytes){this.bytes=bytes.clone();}
