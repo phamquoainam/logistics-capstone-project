@@ -1,0 +1,147 @@
+# Native delivery assignments and complete load
+
+Owner: Triết / Dispatch. Accepted scope is the [LOCAL/TEST assignment
+increment](../../specs/014-delivery-dispatch-and-route/design.md#owner-approved-localtest-assignment-increment-2026-12-06).
+This contract supplies DSP-01 and the assignment predicate for CUR-03/OPS-09.b.
+Actual Station Release, custody movement and Delivery/POD remain separate commands.
+
+## Public source and registration
+
+`dispatch.api.DeliveryAssignments` is the owning command/current-load port.
+`DeliveryAssignmentConfiguration` registers `JdbcDeliveryAssignments` under the
+existing `customer & identity` profile. `DeliveryAssignmentWorkflowConfiguration`
+registers the command composition. `DeliveryAssignmentLoadReads` renders every
+immutable Orders label through the distinct assignment-issued proof supplied by
+PR129, rather than substituting a held/Trip/receipt proof.
+
+Activation defaults OFF. Set all three `ARGOPOST_DELIVERY_ASSIGNMENTS_*` values:
+`ENABLED=true`, `POLICY_REFERENCE=M4-DELIVERY-ASSIGNMENT-LOCAL-20261206`,
+`POLICY_VERSION=1`. Existing LOCAL/TEST environment, SANDBOX rollout, compatible
+current-delivery source policy and actual owning physical/Orders gates are also
+mandatory. Invalid requested activation fails closed. This configuration does
+not provision any actor, permission, target or physical window.
+
+V72 integrates the exact [Hoàng compatibility fragment](../identity-access/assignment-native-permissions.sql)
+once, retaining the original sixteen codes and adding only assignment READ/WRITE.
+It creates exactly two append-only Dispatch tables: `delivery_assignment` and
+`delivery_assignment_item`. Header versions carry immutable command/receipt/audit
+provenance and the complete versioned set. Runtime has SELECT/INSERT on these new
+tables. The writer adds no runtime function EXECUTE. The separately approved
+candidate-read supplement adds exactly one scoped read EXECUTE, described below.
+Existing table/function ACL and historical migration bytes remain protected by
+fresh/upgrade checks.
+
+The original V61 Identity snapshot is reused inside the new owning trigger kernel.
+It verifies the actual current Courier account/principal/environment/credential,
+retains its private versions, and rechecks through commit. Private snapshot fields
+are excluded from API DTOs. V70 supplies the exact current physical path, Site,
+Shipment/Parcel, receiving and custody version; its complete result is retained
+privately and checked again through commit. The workflow additionally composes
+the original booked route, current V69 restrictions and terminal source. Missing
+source or historical revision is unavailable. No missing row/NULL becomes NONE.
+
+[Exact OpenAPI wire schema](../openapi/delivery-assignments.yaml) is validated with
+the repository pinned strict configuration.
+
+## Native HTTP
+
+All responses use no-store. Ops uses genuine OPS admission and finite exact-Site
+scope. Courier uses genuine COURIER admission and can read only its own current
+assignment. Courier WRITE has no endpoint or allowed permission.
+
+| Method and path | Request | Result |
+| --- | --- | --- |
+| GET `/api/v1/ops/sites/{siteId}/delivery-assignment-candidates` | Optional after/limit1..50 | Minimal current eligible Courier ID/displayName and nextAfter |
+| GET `/api/v1/ops/sites/{siteId}/delivery-assignments` | Optional canonical `after` UUID and `limit` 1..50, default25 | Current summaries and nextAfter |
+| GET `/api/v1/ops/sites/{siteId}/delivery-assignments/{assignmentId}` | No query/body | Complete Assignment and ordered immutable labels |
+| POST `/api/v1/ops/sites/{siteId}/delivery-assignments` | Idempotency-Key, JSON `{courierId,items:[{parcelId,shipmentId,custodyVersion}]}` | 201 Assignment + immutable receipt, ETag |
+| POST `.../{assignmentId}/reassign` | Idempotency-Key, If-Match, JSON `{courierId}` | 200 new version + receipt, ETag |
+| POST `.../{assignmentId}/revoke` | Idempotency-Key, If-Match, JSON `{}` | 200 REVOKED version + receipt, ETag |
+| GET `/api/v1/courier/delivery-assignments` | Optional after/limit | Own current ASSIGNED summaries |
+| GET `/api/v1/courier/delivery-assignments/{assignmentId}` | No query/body | Own complete current load and labels |
+
+UUIDs must be canonical, nonzero. If-Match is one quoted positive safe-integer
+version, for example `"2"`; a missing version returns428. Bodies reject unknown
+fields, duplicate JSON keys, trailing tokens and more than64KiB. Actor/session,
+authority, assignment version and replacement Parcel sets are never accepted in
+reassign/revoke bodies. Request custody versions are optimistic locators and must
+match the actual owning physical proof. They do not establish custody.
+
+Failures retain400 validation,401 session,403 authority,404 absent/foreign own
+resource,409 state/idempotency conflict,412 stale version and503 unavailable.
+No unavailable source is represented by a successful empty assignment list.
+
+## Current candidate discovery
+
+The explicitly user-approved Spec014 supplement implements exactly
+`dispatch.delivery_assignment_candidates(UUID,UUID,BIGINT,TEXT,UUID,UUID,INTEGER)`.
+The existing Dispatch NOLOGIN owner owns its SECURITY DEFINER body with fixed
+pg_catalog search_path. PUBLIC remains denied; runtime receives this one EXECUTE,
+while private Identity snapshot/credential helpers remain inaccessible. No extra
+role, membership, table, login, permission code or target provisioning is added.
+
+Original native Ops account/session/security version/environment, active receiving
+Station and exact finite actor SITE_READ plus DELIVERY_ASSIGNMENT_READ are mandatory.
+Candidate same-Site grants and actual private V61 COURIER Identity truth are filtered
+before bounded UUID-text pagination. Only ID/displayName and cursor leave SQL.
+Ops staff, foreign environment, missing/expired/revoked grants and incompatible
+Identity truth cannot become candidates.
+
+`DeliveryAssignmentCandidates.list` is the single owning reader. The HTTP adapter
+projects its minimal accountId to the published id field; no raw Identity truth
+leaves this boundary. Native Identity population then registry locks remain held;
+original resource/physical connection/thread, enabled policy, private session and
+selected eligible page are checked through commit, including real grant expiry
+after the public native callback closes. Empty current pages
+are distinct from unavailable/forbidden. Discovery has no assignment/custody effect
+and copied IDs never authorize a future command. The writer revalidates actual
+current candidate truth and all physical/Orders/terminal/assignment predicates.
+The assignment feature/policy remains default OFF.
+
+## Version, replay and currentness
+
+Create requires explicit authoritative current NONE for every exact binding.
+Reassign/revoke require the expected current ASSIGNED version and the unchanged
+whole set still valid at its Site, before any actual release. All header/items and
+ACTIVE/NONE source revisions commit atomically. Same actor/environment/Site/key
+and canonical payload replay the original receipt without another effect.
+Changed payload conflicts. A historical receipt does not restore old authority.
+
+The original synchronized writable READ_COMMITTED holder, physical connection and
+thread are mandatory. Native Identity population precedes registry/physical/
+Orders predicates, then terminal source, assignment Site/ID and per-Parcel source
+locks in canonical UUID-text order. Public callback proofs expire. Owning private
+checks survive to commit and verify the expected new assignment state rather than
+requiring the intentionally replaced old NONE/current version.
+
+## Complete-load consumers
+
+`detail`/`courierDetail` issue a live `View` over current identity/version, Site,
+assigned Courier and the entire canonical Parcel+Shipment set. List pagination
+never truncates this set. `DeliveryAssignmentLoadReads` renders all labels in
+bounded100-item Orders batches and denies any incomplete/reordered/foreign result.
+An old Courier loses access after reassignment/revocation. Assignment-time custody
+versions are observations, not proof of present release or possession.
+
+A release consumer must first discover the requested load, then revalidate that
+exact reference inside its own original native command after its physical/Orders
+and terminal prefix, before issuing the assignment proof. Do not acquire later
+physical/terminal locks from inside an assignment-read callback or reuse a copied
+DTO/ETag as authority. Two-sided scans/confirmations, actual release/custody and
+their race/rollback/receipt semantics belong to the separate owning release writer.
+
+## Verification boundary
+
+Scoped source/label/policy/load/HTTP and architecture tests cover exact binding,
+explicit absence, latest assignment/revocation, proof expiry/substitution, full201
+load batching, strict bodies and native adapter delegation. V71→V72 preservation
+and the supplied native permission compatibility execute on isolated PostgreSQL.
+The clean genuine Booking/two-leg/assignment fixture additionally exercises the
+actual producer with native issued Ops/Courier contexts; its token verifier and
+scan observations are component fixtures. None of these tests alone is genuine
+Mobile acceptance or proof that shared M3/M4, release or Delivery/POD is complete.
+
+The independently supplied strict projection regression from ca0bc6d8 is retained
+against the surviving JdbcDeliveryAssignmentCandidates decoder. The overlapping
+DeliveryAssignments.candidates implementation is removed. V72 embeds the exact
+forward fragment once; private function invocation remains denied to runtime.

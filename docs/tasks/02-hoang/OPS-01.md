@@ -213,8 +213,10 @@ and unchanged Backend/permission/schema evidence remain retained.
   removal uses the existing impact confirmation and current server enforcement.
 - [x] Reproduced source RED1; related unit11/UI13, typecheck/lint/customer build and
   strict OpenAPI lint0problems PASS. UI cases are intercepted component fixtures.
-- [ ] Genuine compatible-target Network UI/API/PG acceptance of the patch.
-- [ ] Exact-head required CI, legal integration and postmerge verification.
+- [x] Genuine compatible-target Network UI/API/PG acceptance of the patch; name-only v2 preserves all3capabilities, replay201/cold-login/read-onlyPG verified.
+- [x] Exact4fa all6requiredCI SUCCESS; normal merge develop13852969 and scoped genuine postmerge Chrome/PG168unchanged PASS.
+
+[Closure and limitations](../../quality/traceability.md#ops01-receiving-capability-postmerge-20261206): Network consumer only on compatible Web4fa/Backend93 target; no fullM3/M4 or Production claim.
 
 [Current finding](../../quality/traceability.md#ops01-receiving-capability-consumer-20261206)
 and the Task Directory retain the current status; this checklist adds no authority

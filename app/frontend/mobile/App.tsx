@@ -9,6 +9,7 @@ import {
 import { LoginScreen } from './src/features/auth/LoginScreen';
 import { CourierLinehaulHandoverService } from './src/features/handover/courierLinehaulHandoverService';
 import { CourierShell } from './src/features/navigation/CourierShell';
+import { CourierDeliveryAssignmentService } from './src/features/delivery/courierDeliveryAssignmentService';
 import type { CourierScanEvidenceService } from './src/features/scanning/courierScanEvidenceService';
 import {
   createCourierNativeApiClient,
@@ -71,6 +72,11 @@ export default function App({
     [resolvedApi, resolvedLinehaulOperationStore, sessionManager],
   );
 
+  const deliveryAssignments = useMemo(
+    () => new CourierDeliveryAssignmentService(resolvedApi, sessionManager), [resolvedApi, sessionManager],
+  );
+  useEffect(() => () => deliveryAssignments.dispose(), [deliveryAssignments]);
+
   const [snapshot, setSnapshot] = useState<CourierAuthSnapshot>(() =>
     sessionManager.getSnapshot(),
   );
@@ -95,6 +101,7 @@ export default function App({
           snapshot={snapshot}
           linehaulHandoverService={linehaulHandoverService}
           scanEvidenceService={scanEvidenceService}
+          deliveryAssignments={deliveryAssignments}
         />
       ) : (
         <LoginScreen
