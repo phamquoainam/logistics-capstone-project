@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
 final class AssignmentPermissionCompatibilityPostgresCases {
     private final PostgreSQLContainer container;
     AssignmentPermissionCompatibilityPostgresCases(PostgreSQLContainer container){this.container=container;}
-    static UUID activate(DataSource source,AdminOnboardingPostgresFixture fixture,JdbcWorkforceCommands commands,UUID request,String email,String password,WorkforceCommands.Purpose purpose)throws Exception{
+    private static UUID activate(DataSource source,AdminOnboardingPostgresFixture fixture,JdbcWorkforceCommands commands,UUID request,String email,String password,WorkforceCommands.Purpose purpose)throws Exception{
         UUID account=commands.invite(request,UUID.randomUUID(),new WorkforceCommands.Invitation("Synthetic assignment Staff",email,purpose,"Owned compatibility verification")).targetId();
         var policy=new JdbcInvitationOutbox.Policy(3,Duration.ofSeconds(30),Duration.ofSeconds(2));
         var outbox=purpose==WorkforceCommands.Purpose.COURIER?JdbcInvitationOutbox.courier(source,fixture.protection(),policy,Clock.systemUTC()):JdbcInvitationOutbox.operations(source,fixture.protection(),policy,Clock.systemUTC());
@@ -42,7 +42,7 @@ final class AssignmentPermissionCompatibilityPostgresCases {
             }
         }
     }
-    static UUID receivingSite(AdminOnboardingPostgresFixture fixture,DataSource source,String password)throws Exception{
+    private static UUID receivingSite(AdminOnboardingPostgresFixture fixture,DataSource source,String password)throws Exception{
         UUID actor=fixture.admin(Set.of(AdminReadContext.ENTRY,AdminReadContext.NETWORK,AdminReadContext.NETWORK_WRITE),password);
         var policy=new AdminSessionPolicy(source,true,"TEST");var sessions=new IdentitySessions(new JdbcIdentitySessionStore(source,policy),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         String username=new JdbcTemplate(source).queryForObject("SELECT username FROM identity.user_account WHERE id=?",String.class,actor);
