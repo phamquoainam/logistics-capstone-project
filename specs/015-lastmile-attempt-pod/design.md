@@ -112,3 +112,38 @@ owning write/schema contracts remain to be coordinated with Nam and Hoàng.
 DEC-16 retry/failed-delivery/return cutoffs retain their existing unresolved scope.
 Production, COD and external recipient channels remain outside this decision.
 Genuine native evidence and source/consumer runtime acceptance remain necessary.
+
+## Non-COD Delivery/POD source/test delta, approved 2026-12-06
+
+Triet explicitly approved: "Duy?t delta Delivery/POD SOURCE/TEST LOCAL/TEST".
+This supplements the accepted one-photo evidence policy above. Exact authority:
+three append-only Orders tables `delivery_pod_reservation`,
+`delivery_pod_evidence`, `delivery_attempt`, bounded Runtime SELECT/INSERT on
+those new tables; a forward extension of terminal revision for genuine
+attempt/event/server timestamp/DELIVERED; and one exact-Site COURIER permission
+`DELIVERY_CONFIRM`, retaining SITE_READ, DELIVERY_ASSIGNMENT_READ and the current
+actually released assignment. Mandatory audit/receipt/replay/currentness,
+concurrency and accepted CLEAN POD remain required. No new Runtime EXECUTE,
+role/login, target grant or target/window activation is authorized.
+
+Nam owns Orders Attempt/POD/terminal/event implementation. Hoang owns native IAM,
+private current release/custody proof and Platform adapter integration. Triet
+owns workflow and genuine native evidence/action/consumer. Reuse existing
+engines/public ports. The concrete starting ABI and implementation handoff are
+[PR132 comment7456650645](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7456650645)
+and [bounded contract](../../contracts/courier-delivery/README.md). Ordinary
+technical refinements within this exact scope do not require another approval.
+An actual additional ACL/EXECUTE/business-policy delta must be named rather than
+silently added, while independent approved work continues.
+
+This is effective SOURCE/TEST LOCAL/TEST authority, not a delivered event or
+acceptance. Genuine released proof must be issued on the original native
+resource/connection/thread and retained privately through commit. Orders must
+append terminal plus Attempt/event/audit/receipt atomically and retain expected
+NEW terminal state, rather than a pre-write NONE guard that self-invalidates.
+Fresh Booking explicit NONE is preserved; missing source/NULL stays UNAVAILABLE.
+Only genuine complete Parcel outcomes may support a whole-Shipment conclusion.
+Public tracking/notification do not receive private photo paths, bytes or keys.
+COD, failed delivery/return/recipient verification and Production remain outside
+this bounded delta. Source authority is no longer the CUR04 blocker; actual
+owning writer/proof/IAM and compatible runtime integration are still required.
