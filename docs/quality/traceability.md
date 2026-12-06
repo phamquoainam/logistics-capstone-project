@@ -6532,7 +6532,7 @@ CUS-05.f Public Delivery: [closed projection/source binding](../../specs/009-tra
 
 Hoang consumer07/12: [canonicalV74/due/Tracking source integration](../../contracts/station-delivery-release/README.md#canonical-v74-due-source-and-tracking-integration-on-7-december), Nam a5 exact application/Web/SQL retained;53focused consumerJava/0skip+3guardsPASS. ActualAV/same-root/JDBC+HTTPS+due batch LIVE, no terminal/genuineNative/sharedUAT/DoD claim. Native b2f is next owning integration; both windows CLOSED.
 
-### CUR-04 native completion registration ? 2026-12-07
+### CUR-04 native completion registration - 2026-12-07
 
 Actual four-route CourierDeliveryCompletionHttp and public-port
 CourierDeliveryCompletionCommands consume PR136/e935 and PR134/1111.17mandatory
@@ -6543,7 +6543,7 @@ are separately qualified at540ada0c. Same-target real camera/AV/POD and finalCI/
 legalmerge/postmerge remain required; no source-only producer-ready/fullDoD claim.
 
 
-### CUR-04 mounted producer consumer ? 2026-12-07
+### CUR-04 mounted producer consumer - 2026-12-07
 
 Native Home full assignment/selected Parcel mounts actual camera/POD detail,
 preview/upload and separate explicit delivery. Dedicated bounded original-intent
@@ -6556,3 +6556,5 @@ and exact CI269 inherited count correction are in courier-delivery contract.
 
 
 Hoang07/12 [genuine Native workflow consumer](../../contracts/station-delivery-release/README.md#genuine-native-workflow-consumer-and-affected-personal-retest-on-7-december): original issued admission/released proof→production Commands→realClamAV/private bytes→JDBC/CustomerPublicHTTPS/due, Business1PASS366.065s +affected Personal1PASS340.259s with explicit compatible inputs. Original pre-stage SortingRED preserved; same deadline/boundary/rollback assertions. Prior canonical3PG and Mobile91/export remain scoped. Scanner19f/222 cleaned;0volume/sharedtarget actions. Camera/actualNativeHTTP/sharedM4/fullDoD remain.
+
+CUS-05.f Public Delivery: [closed projection/source binding](../../specs/009-tracking-event-core-public-lookup/design.md#public-delivery-projection-20261206) adds optional PUBLIC_TRACKING_4 to the existing opaque-reference lookup. Every immutable Parcel must have retained success before whole-Delivery summary; final persisted event/time is the anchor. Existing Public/private schemas, auth, source facts and SQL remain unchanged.77affectedJava/13reportguards/30Webunits/28presentationfixtures PASS; storage/HTTPS preflight1PGPASS with selected owned-resource/privacy audit. Corrected genuine P/B same-record Customer/PublicHTTPS2PASS0skip545.139s,1630inputs unchanged and selected cleanup/privacy auditPASS; retained initial2BOOT failures were closed-host canonical Network prerequisites, not a product guard change. Synthetic photo/inspection/attestation remain scoped. Current CI/legalmerge/postmerge/Native/Notice/sharedM4 are not implied.

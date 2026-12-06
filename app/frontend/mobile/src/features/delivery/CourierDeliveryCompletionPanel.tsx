@@ -53,16 +53,16 @@ export function CourierDeliveryCompletionRecovery({service,refreshSequence=0,onR
 interface Props {service:CourierDeliveryCompletionService;load:CourierDeliveryLoad;binding:CourierDeliveryItem['binding'];onClose():void;captureFactory?:typeof createExpoPodPhotoCapture}
 /** One selected Parcel replaces the release scanner, keeping only one camera mounted. */
 export function CourierDeliveryCompletionPanel({service,load,binding,onClose,captureFactory=createExpoPodPhotoCapture}:Props) {
-  const [detail,setDetail]=useState<CourierCompletionDetail|null>(null),[pending,setPending]=useState(false),[busy,setBusy]=useState(true),[error,setError]=useState(''),[camera,setCamera]=useState(false),[ready,setReady]=useState(false),[checked,setChecked]=useState(false),[photo,setPhoto]=useState<CapturedPodPhoto|null>(null),[sequence,setSequence]=useState(0);
+  const [detail,setDetail]=useState<CourierCompletionDetail|null>(null),[pending,setPending]=useState<PendingCourierCompletion|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState(''),[camera,setCamera]=useState(false),[ready,setReady]=useState(false),[checked,setChecked]=useState(false),[photo,setPhoto]=useState<CapturedPodPhoto|null>(null),[sequence,setSequence]=useState(0);
   const cameraRef=useRef<CameraView|null>(null),readyRef=useRef(false),live=useRef(true),running=useRef(false);const [permission,requestPermission]=useCameraPermissions();
   const capture=useRef<CourierPodPhotoCapture|null>(null);
   useEffect(()=>{live.current=true;const owned=captureFactory(()=>cameraRef.current,()=>readyRef.current);capture.current=owned;return()=>{live.current=false;readyRef.current=false;capture.current=null;try{owned.clear();}catch{/* No foreign cache paths are removed after a failed exact cleanup. */}};},[captureFactory]);
-  useEffect(()=>{let current=true;void Promise.all([service.detail(load,binding),service.pending()]).then(([value,original])=>{if(current){setDetail(value);setPending(original!==null);}}).catch(failure=>{if(current){setDetail(null);setError(message(failure));}}).finally(()=>{if(current)setBusy(false);});return()=>{current=false;};},[service,load,binding]);
+  useEffect(()=>{let current=true;void Promise.all([service.detail(load,binding),service.pending()]).then(([value,original])=>{if(current){setDetail(value);setPending(original);}}).catch(failure=>{if(current){setDetail(null);setError(message(failure));}}).finally(()=>{if(current)setBusy(false);});return()=>{current=false;};},[service,load,binding]);
   async function run(action:()=>Promise<CourierCompletionDetail>) {
     if(running.current)return;running.current=true;setBusy(true);setError('');setChecked(false);
     try {const value=await action();if(live.current)setDetail(value);}
     catch(failure){if(live.current){setDetail(null);setError(message(failure));}}
-    finally{try{const original=await service.pending();if(live.current){setPending(original!==null);setSequence(value=>value+1);}}catch(failure){if(live.current)setError(message(failure));}running.current=false;if(live.current)setBusy(false);}
+    finally{try{const original=await service.pending();if(live.current){setPending(original);setSequence(value=>value+1);}}catch(failure){if(live.current)setError(message(failure));}running.current=false;if(live.current)setBusy(false);}
   }
   async function openCamera() {
     try {const allowed=permission?.granted|| (await requestPermission()).granted;if(!live.current)return;if(!allowed){setError('Cần quyền camera để chụp ảnh giao hàng.');return;}capture.current?.clear();setPhoto(null);readyRef.current=false;setReady(false);setCamera(true);setError('');}
@@ -74,6 +74,7 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
     catch(failure){if(live.current)setError(message(failure));}
     finally{running.current=false;if(live.current)setBusy(false);}
   }
+  const canReplace=!!pending&&!pending.prior&&(pending.kind==='RESERVE'||pending.kind==='UPLOAD')&&pending.reference.assignmentId===load.assignment.id&&pending.reference.assignmentVersion===load.assignment.version&&pending.reference.parcelId===binding.parcelId&&pending.reference.shipmentId===binding.shipmentId;
   const barcode=load.labels.find(label=>label.parcelId===binding.parcelId&&label.shipmentId===binding.shipmentId)?.barcode;
   return <View style={styles.section} testID="courier-delivery-completion">
     <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={onClose}><Text style={styles.action}>Quay lại danh sách kiện</Text></Pressable>
@@ -82,14 +83,15 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
     {error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}
     <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void run(()=>service.detail(load,binding))}><Text style={styles.action}>Làm mới trạng thái giao kiện</Text></Pressable>
     {detail?<Text accessibilityLiveRegion="polite" style={styles.text}>{fact(detail)}</Text>:null}
-    <CourierDeliveryCompletionRecovery service={service} refreshSequence={sequence} onResolved={value=>{if(value.assignmentId===load.assignment.id&&value.assignmentVersion===load.assignment.version&&value.parcelId===binding.parcelId&&value.shipmentId===binding.shipmentId){setDetail(value);setChecked(false);}void service.pending().then(original=>{if(live.current)setPending(original!==null);}).catch(failure=>{if(live.current)setError(message(failure));});}}/>
-    {detail?.state==='NONE'&&!detail.acceptedPodId&&!pending&&<>
+    <CourierDeliveryCompletionRecovery service={service} refreshSequence={sequence} onResolved={value=>{if(value.assignmentId===load.assignment.id&&value.assignmentVersion===load.assignment.version&&value.parcelId===binding.parcelId&&value.shipmentId===binding.shipmentId){setDetail(value);setChecked(false);}void service.pending().then(original=>{if(live.current)setPending(original);}).catch(failure=>{if(live.current)setError(message(failure));});}}/>
+    {detail?.state==='NONE'&&!detail.acceptedPodId&&(!pending||canReplace)&&<>
+      {canReplace&&<Text style={styles.text}>Ảnh cũ chưa được máy chủ chấp nhận. Bạn có thể chụp ảnh thay thế; yêu cầu cũ được giữ đến khi máy chủ xác nhận.</Text>}
       <Text style={styles.text}>Chụp một ảnh JPEG hoặc PNG tối đa 5 MiB. Ảnh được giữ riêng trong 7 ngày sau khi máy chủ chấp nhận.</Text>
       {!camera&&<Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void openCamera()}><Text style={styles.action}>{photo?'Chụp lại ảnh POD':'Mở camera chụp ảnh POD'}</Text></Pressable>}
       {camera&&<><CameraView ref={cameraRef} facing="back" style={styles.camera} testID="delivery-pod-camera" onCameraReady={()=>{readyRef.current=true;setReady(true);}} onMountError={()=>{readyRef.current=false;setReady(false);setCamera(false);setError('Không mở được camera. Hãy thử lại.');}}/>
         <Pressable accessibilityRole="button" disabled={busy||!ready} style={styles.button} onPress={()=>void takePhoto()}><Text style={styles.action}>Chụp ảnh POD</Text></Pressable></>}
       {photo&&<><Image testID="delivery-pod-preview" source={{uri:photo.previewUri()}} style={styles.photo} accessibilityLabel="Ảnh POD vừa chụp"/>
-        <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void run(async()=>{const value=await service.sendPhoto(load,binding,photo);capture.current?.clear();if(live.current)setPhoto(null);return value;})}><Text style={styles.action}>Gửi ảnh POD này</Text></Pressable></>}
+        <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void run(async()=>{const value=await (canReplace?service.replacePhoto(load,binding,photo):service.sendPhoto(load,binding,photo));capture.current?.clear();if(live.current)setPhoto(null);return value;})}><Text style={styles.action}>{canReplace?'Gửi ảnh thay thế':'Gửi ảnh POD này'}</Text></Pressable></>}
     </>}
     {detail?.state==='NONE'&&detail.acceptedPodId&&!pending&&<>
       <Pressable accessibilityRole="checkbox" accessibilityState={{checked,disabled:busy}} disabled={busy} style={styles.button} onPress={()=>setChecked(value=>!value)}><Text style={styles.text}>{checked?'☑':'☐'} Tôi đã trao kiện này cho người nhận</Text></Pressable>

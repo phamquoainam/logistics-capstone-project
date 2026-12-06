@@ -4,8 +4,10 @@ import { validCompletionReference, validPodContent, type CourierCompletionRefere
 import type { PodPhotoMetadata } from '../../features/delivery/courierPodPhoto';
 
 type PhotoInput = { fileId: string; content: PodPhotoMetadata };
+export type PriorPhotoIntent = { idempotencyKey: string } & ({kind:'RESERVE';input:PhotoInput}|{kind:'UPLOAD';input:PhotoInput & {podId:string}});
 export type PendingCourierCompletion = {
   accountId: string; origin: string; reference: CourierCompletionReference; idempotencyKey: string;
+  prior?: PriorPhotoIntent;
 } & ({ kind: 'STAGING' | 'RESERVE'; input: PhotoInput } | { kind: 'UPLOAD' | 'CLEANUP'; input: PhotoInput & { podId: string } }
   | { kind: 'COMPLETE'; input: { podId: string; delivered: true } });
 export interface CourierCompletionStore {
@@ -21,11 +23,20 @@ export function completionOrigin(value: string): string {
 export function validPendingCompletion(value: unknown): value is PendingCourierCompletion {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const row = value as Record<string, unknown>;
-  if (Object.keys(row).length !== 6 || typeof row.kind !== 'string' || !deliveryUuid(row.accountId) || !deliveryUuid(row.idempotencyKey) || !validCompletionReference(row.reference)
+  const hasPrior = Object.hasOwn(row,'prior');
+  if (Object.keys(row).length !== (hasPrior?7:6) || typeof row.kind !== 'string' || !deliveryUuid(row.accountId) || !deliveryUuid(row.idempotencyKey) || !validCompletionReference(row.reference)
     || typeof row.origin !== 'string' || row.origin.length > 200) return false;
   try { if (completionOrigin(row.origin) !== row.origin) return false; } catch { return false; }
   if (!row.input || typeof row.input !== 'object' || Array.isArray(row.input)) return false;
   const input = row.input as Record<string, unknown>;
+  if (hasPrior) {
+    if (!['STAGING','RESERVE'].includes(row.kind) || !row.prior || typeof row.prior !== 'object' || Array.isArray(row.prior)) return false;
+    const prior = row.prior as Record<string,unknown>, previous = prior.input as Record<string,unknown>;
+    if (Object.keys(prior).length!==3 || !deliveryUuid(prior.idempotencyKey) || prior.idempotencyKey===row.idempotencyKey
+      || typeof prior.kind!=='string' || !['RESERVE','UPLOAD'].includes(prior.kind) || !previous || typeof previous!=='object' || Array.isArray(previous)
+      || Object.keys(previous).length!==(prior.kind==='RESERVE'?2:3) || !deliveryUuid(previous.fileId) || previous.fileId===input.fileId
+      || !validPodContent(previous.content) || prior.kind==='UPLOAD'&&!deliveryUuid(previous.podId)) return false;
+  }
   if (row.kind === 'COMPLETE') return Object.keys(input).length === 2 && deliveryUuid(input.podId) && input.delivered === true;
   const photoOnly = row.kind === 'STAGING' || row.kind === 'RESERVE';
   return ['STAGING','RESERVE','UPLOAD','CLEANUP'].includes(String(row.kind)) && Object.keys(input).length === (photoOnly ? 2 : 3)
