@@ -689,3 +689,102 @@ Delivery Notice source integration, full original Native/camera/actual inspectio
 operational retention, final current CI/legalmerge/postmerge/sharedM4 remain.
 Both named windows CLOSED; no19443 migration/grant/flag/source refresh or existing
 volume/data mutation. CUS-05.e remains IN_PROGRESS/SYNC_PENDING.
+
+
+<a id="public-delivery-projection-20261206"></a>
+## Public Delivery projection and presentation — 07/12/2026
+
+The existing opaque-reference POST lookup adds optional PUBLIC_TRACKING_4.
+V1/V2/V3 schemas, private Tracking schemas, independent reference, Origin/body/
+rate/privacy/cache controls and all HTTP paths remain unchanged. Public Delivery
+uses only progress, genuine type/time milestones and the existing simulation
+marker. No Shipment/Parcel/event/site/Assignment/Courier/POD/object/Finance fields
+are disclosed. The reference is never private authentication or read authority.
+
+PublicDeliveryMilestones composes the existing retained Linehaul projection with
+CompletedDeliveryOccurrences. Shared read-only DeliveryCompletionSummary also
+serves the existing private projection without changing its owning admission or
+cursor. It reads only indexed exact-Shipment pages, validates immutable exact
+Parcel membership and committed causal order, and requires success for EVERY
+Parcel before publishing one DELIVERY_CONFIRMED milestone/DELIVERED summary.
+The timestamp is the actual final committed Parcel event, not the largest clock
+value or a fabricated aggregate event. Missing/partial success preserves known
+coarse activity; unavailable, foreign, duplicate or invalid source fails closed.
+Original physical read-only READ_COMMITTED holder/connection/thread, source
+policy and immutable Orders base/scope are checked before and after composition.
+No persistence, source fact, custody or financial state is created by lookup.
+
+The one existing PublicLinehaulTrackingConfiguration primary port owns this
+optional composition. ARGOPOST_PUBLIC_DELIVERY_TRACKING_ENABLED defaults false;
+explicit activation additionally requires existing public/Linehaul/lifecycle/
+completed-source flags and accepted POD policy. Live source/policy loss yields
+503, not an empty successful result. Existing foundation reads keep their
+repeatable-read snapshot; only explicit retained reads use their accepted RC
+contract. No named target configuration or physical command is enabled here.
+
+Public UI presents verified whole-set Delivery and preserves older partial
+activity wording, loading/error/no-result/retry, reload, responsiveness and
+existing menus/routes. Strict client decoding rejects contradictory completion,
+older-version Delivery injection and extra/private fields. Closed OpenAPI1.4
+adds Public4 partial/full variants; every pre-existing schema remains identical.
+No new lookup credential, endpoint, permission, ACL, table or migration.
+
+Verification: the two new owning Public tests first RED against the old default
+method; original nine PASS. Final focused77JavaPASS0skip includes private/old
+Linehaul/HTTP/configuration/architecture regressions. Thirteen affected report
+guards PASS; eight additive mandatory identities yield1348H2/2015PG, with zero
+old identities removed and17/5 allowed skips unchanged. Typecheck/lint/customer
+build PASS,30Web unitPASS and28desktop/mobile browser presentation fixturesPASS;
+all463Web inputs unchanged. These intercepted fixtures do not prove real POD.
+
+Extended existing S003 owned HTTPS host imports actual Public source/config/
+controller and reuses current Customer admission to obtain the opaque reference.
+Anonymous lookup does not use a Customer cookie/token. Storage-only preflight has
+no configured Staff realm and correctly keeps its operational source unavailable;
+genuine completed cohorts separately admit their existing TEST source. Initial
+test-only missing Instant qualification and isolation/realm failures are retained;
+guards/credentials/assertions were not weakened. Final storage/HTTPS preflight
+1PGPASS30.827s,1630frozen inputs, selected five-stage/generated-secret/exact-owned
+PG/Ryuk/volume-absence auditPASS.
+
+Corrected selected same-record Personal/Business component proof PASS2/2,0skip,
+545.139s total: Personal263.257s (populatedV73 toV74), Business275.422s (freshV74).
+Actual current Customer login/authorized reference GET plus anonymous HTTPS
+Public lookup returns PUBLIC_TRACKING_4/DELIVERED and exact four-key allowlist,
+with only type/time milestones and the same final event time as private Tracking.
+Stable reread, internal-UUID/unknown-reference404, missing source503/restored200,
+current private paging/privacy/logout-revocation and original physical/commercial
+invariants PASS. All1630 source/built-Web inputs stayed unchanged. Recorded five
+lifecycle stages, generated-credential audit and exact owned PG/Ryuk/volume absence
+PASS. Earlier selected2/2 BOOT failures540.275s are retained: closed host omitted
+dispatch.network-write.enabled and identity.admin-dashboard.enabled required by
+the existing retained Linehaul configuration. Only the genuine TEST cohort host
+now supplies those canonical prerequisites; product/security/SQL/assertions and
+timeouts remain unchanged. This is no new target or standing Network authority.
+
+These remain separate owned disposable Personal/Business component cases.
+Synthetic photo/inspection/attestation and isolated Business prerequisites are not
+Native camera, actual AV, Merchant approval UAT or shared M4 acceptance. Delivery
+Notice source/current recipient, operational retention, full Native integration,
+current-head required CI, legal merge and postmerge/shared M4 remain. Named
+windows remain CLOSED; no19443 migration/grant/flag/restart/volume/data action.
+CUS-05.e/f remain IN_PROGRESS; Task Directory synchronization awaits normal merge.
+
+
+Subsequent producer feedback: Triet132/540ada0c explicitly ACK_INTEGRATED the
+three owning upload corrections and actuale935. Nam independently verifies e935
+is its merge-base ancestor and the backend/migration tree has no delta; strict
+Native receipt/detail parsers match the owning ABI. Producer reports74Mobile/
+74Java scoped PASS; Nam did not rerun those suites or claim Native runtime.
+Original intent recovery, mounted UI and four registered server routes remain
+Triet-owned work. No further Nam decision is pending for the three seams.
+
+The same review exposed an inherited CI fixture total assertion still expecting
+1317H2/1996PG passes. e935 adds6 mandatory cases; this Public continuation adds8.
+Exact local RED reproduces only the stale totals. Correct expected passes are
+1331H2/2010PG, plus unchanged17/5 allowed skips =1348/2015 total identities.
+Only those two literals and their explanatory comment are corrected. Final
+14affected report tests PASS44.443s; catalog, cases, skip rules, assertions,
+workflow and runtime bytes do not change. Genuine PG/UI/Java proof above remains
+compatible; it is not rerun or relabeled as full required CI. A new exact-head
+CI result, legal merge and postmerge/shared acceptance remain mandatory.

@@ -99,29 +99,15 @@ public final class CustomerDeliveryTracking {
                     || !shipment.equals(found.get().binding().shipmentId())) throw new InvalidCursor();
                 cursor = found.get(); valid(cursor, scope, shipment); after = cursor.position();
             }
-            var all = new ArrayList<CompletedDeliveryOccurrences.Event>();
-            var eventIds = new HashSet<UUID>(); var parcels = new HashSet<UUID>();
-            long position = 0;
-            while (true) {
-                // Only the indexed exact-Shipment source, never a global feed.
-                var page = deliveries.forShipment(shipment, position, 50); current.run(); same(resource);
-                if (page == null || page.items().size() > 50) throw new Unavailable();
-                for (var event : page.items()) {
-                    valid(event, scope, shipment);
-                    if (event.position() <= position || !eventIds.add(event.id())
-                        || !parcels.add(event.binding().parcelId())) throw new Unavailable();
-                    position = event.position(); all.add(event);
-                }
-                if (page.nextPosition() != position || all.size() > scope.parcels().size()) throw new Unavailable();
-                if (page.items().size() < 50) break;
-            }
+            var summary=DeliveryCompletionSummary.read(deliveries,shipment,scope.parcels(),scope.acceptedAt(),()->{current.run();same(resource);});
+            var all=summary.events();
             if (cursor != null && !all.contains(cursor)) throw new Unavailable();
             var remaining = new ArrayList<CompletedDeliveryOccurrences.Event>();
             for (var event : all) if (event.position() > after) remaining.add(event);
             var selected = remaining.subList(0, Math.min(limit, remaining.size()));
             var projected = selected.stream().map(e -> new Milestone(e.id(), "DELIVERED", e.occurredAt(), List.of(e.binding().parcelId()))).toList();
             UUID next = remaining.size() > selected.size() ? selected.getLast().id() : null;
-            boolean complete = parcels.equals(scope.parcels());
+            boolean complete = summary.complete();
             var anchor = complete ? all.getLast() : null;
             var completion = new Completion(complete, anchor == null ? null : anchor.id(), anchor == null ? null : anchor.occurredAt());
             if (!scope.equals(scope(owned.get(), shipment))) throw new Unavailable(); current.run(); same(resource);

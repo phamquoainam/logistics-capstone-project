@@ -6523,7 +6523,7 @@ Exact two-file fix4b7f202a is published on136; production/V74 bytes unchanged.
 Current-head CI is still required; no remote recovery or merge is inferred.
 
 
-### CUR-04 native completion registration ? 2026-12-07
+### CUR-04 native completion registration - 2026-12-07
 
 Actual four-route CourierDeliveryCompletionHttp and public-port
 CourierDeliveryCompletionCommands consume PR136/e935 and PR134/1111.17mandatory
@@ -6534,7 +6534,7 @@ are separately qualified at540ada0c. Same-target real camera/AV/POD and finalCI/
 legalmerge/postmerge remain required; no source-only producer-ready/fullDoD claim.
 
 
-### CUR-04 mounted producer consumer ? 2026-12-07
+### CUR-04 mounted producer consumer - 2026-12-07
 
 Native Home full assignment/selected Parcel mounts actual camera/POD detail,
 preview/upload and separate explicit delivery. Dedicated bounded original-intent
@@ -6544,3 +6544,5 @@ Final91Mobile/12suites PASS0skip/lint/typecheck/Hermes643 PASS;17new recovery/fi
 cases retain prior74. Full90oldAuth2failures and newpanel diagnostics retained;
 no timeout relaxation or claimed hardware/target/AV acceptance. Source-only gaps
 and exact CI269 inherited count correction are in courier-delivery contract.
+
+CUS-05.f Public Delivery: [closed projection/source binding](../../specs/009-tracking-event-core-public-lookup/design.md#public-delivery-projection-20261206) adds optional PUBLIC_TRACKING_4 to the existing opaque-reference lookup. Every immutable Parcel must have retained success before whole-Delivery summary; final persisted event/time is the anchor. Existing Public/private schemas, auth, source facts and SQL remain unchanged.77affectedJava/13reportguards/30Webunits/28presentationfixtures PASS; storage/HTTPS preflight1PGPASS with selected owned-resource/privacy audit. Corrected genuine P/B same-record Customer/PublicHTTPS2PASS0skip545.139s,1630inputs unchanged and selected cleanup/privacy auditPASS; retained initial2BOOT failures were closed-host canonical Network prerequisites, not a product guard change. Synthetic photo/inspection/attestation remain scoped. Current CI/legalmerge/postmerge/Native/Notice/sharedM4 are not implied.

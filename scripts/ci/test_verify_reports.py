@@ -286,8 +286,9 @@ class ReportGuardTests(unittest.TestCase):
         # Preserve all inherited notice/current-source/physical consumer cases
         # and six owning plus thirteen issued empty-page availability cases.
         # Normal union retains both parents, including22Orders and4Platform retention cases.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1340, 17),
-                                      ('postgres', 2019, 5), ('foundation', 5, 0)]:
+        # Six private Delivery and eight Public Delivery cases remain additive.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1348, 17),
+                                      ('postgres', 2027, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2476,7 +2477,8 @@ class PublicRetainedInventoryTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
         suites = dict(reports.PUBLIC_RETAINED_UNIT_REQUIRED)
         suites[reports.BASE + 'orders.internal.infrastructure.PublicShipmentTrackingTests'] = reports.REQUIRED[reports.BASE + 'orders.internal.infrastructure.PublicShipmentTrackingTests']
-        self.assertEqual(13, sum(map(len, suites.values())))
+        suites[reports.BASE + 'workflow.internal.PublicDeliveryMilestonesTests'] = reports.REQUIRED[reports.BASE + 'workflow.internal.PublicDeliveryMilestonesTests']
+        self.assertEqual(21, sum(map(len, suites.values())))
         for name, methods in suites.items():
             source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
             self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)); self.assertNotIn('@Disabled', source)
