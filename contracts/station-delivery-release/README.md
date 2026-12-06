@@ -107,3 +107,40 @@ actual handover. New12workflow/6contract/2PG identities are mandatory; owning
 baseline union now expects H21244+17allowed/PG1916+5allowed/IG555. Seven affected
 source/catalog guards PASS; strict planned OpenAPI lint PASS. Do not substitute
 these expected totals/scoped cases for required exact-final-head CI.
+
+
+## Native pending-read kernel continuation
+
+`native-read.sql` implements private native admission/pending snapshot and the
+approved `dispatch.delivery_release_ops_read(UUID,UUID,BIGINT,TEXT,UUID,TEXT,JSONB)`
+entrypoint (one of the four approved release EXECUTEs). No mutation exists here.
+Actor original native purpose/session/credential/environment, current Station and
+three finite Site actions remain mandatory. The current assigned Courier needs
+its real Identity truth and finite READ/LOAD_CONFIRM grants. Original immutable
+V72-generated V70 path facts are reused only after checking exact current held
+Site, custody version/movement, full assignment version/set and current affected
+OPEN discrepancies; current Manifest allocation prevents conflicting release.
+Unknown metadata/unsupported sources never become a successful empty load.
+
+The actual owning PG case now runs this function inside its original native Ops
+transaction AFTER genuine fresh Booking and two physical Receiving legs and
+assignment. Full2-Parcels/current custody5/load/version projection, Runtime
+private-helper denial, wrong native purpose and closed input denial PASS. All
+original assignment/reassign/revoke/replay/rollback/race/source/expiry/custody
+assertions remain in the mandatory PG case. This is not actual HTTP/Mobile or
+physical-window acceptance; token/scan component-fixture limits remain.
+
+Original kernel run failed on an ambiguous PL/pgSQL permission variable; only
+that local identifier was corrected. The next run failed earlier in the Browser
+Booking heading assertion before the new SQL ran (root cause UNDETERMINED).
+A narrow test-only Booking HTTP response/status trace was added to the existing
+private protocol, keeping original UI assertions, timeouts, TLS, flow and privacy.
+Final affected PG case1PASS/0skip/source unchanged; both fresh Bookings returned201,
+original intake/labels/receipt/customer read-back passed. This does not claim a
+product Booking remediation or erase the earlier Browser failure.
+
+This remains an assembly fragment OUTSIDE Flyway, not a deployable release or
+completed Workspace/JDBC/HTTP implementation. No shared-target schema/grants/flags/
+window action occurred. The other three release entrypoints, typed custody final
+write/completion, JDBC/policy and actual portals remain required. Unverified typed
+custody extension is preserved separately as WIP until scoped preservation tests.

@@ -5912,3 +5912,27 @@ upgrade or native scan/confirmation acceptance. Seven affected source/catalog
 report guards PASS; strict planned OpenAPI lint PASS. Required final catalog at
 this increment: H21244+17allowed/PG1916+5allowed/IG555 (expected, not fullCI PASS).
 Private storage evidence .demo/transfer-focused-314954e3f5df488e978d80d5fc85627e.
+
+
+### OPS09.b native pending release read, 2026-12-06
+
+Approved Ops release read signature plus two PRIVATE helpers are implemented in
+native-read.sql OUTSIDE Flyway, exactly1of4 approved Runtime release EXECUTEs and
+zero mutation. Current native Ops/assigned Courier truth/finite Site grants,
+original immutable V70 path binding/current Site+version+movement, no Manifest
+conflict, exact whole assignment and OPEN discrepancy facts are required.
+Mandatory genuine fresh Booking→two physical legs→native-issued assignment PG
+case now also executes the read. Final affected case1PASS/0skip/source unchanged,
+original assignment/rollback/replay/reassign/revoke/race/expiry/custody assertions
+retained; private helper Runtime denial, foreign purpose and unknown input deny.
+No new case ID or skip replaces the existing native producer case.
+
+Failure history: original SQLERROR ambiguous permission variable, corrected by
+renaming only; subsequent pre-kernel Browser Booking headingFAIL (cause unknown,
+not a demonstrated product regression). Test-only existing private protocol now
+records real Booking response/status before the unchanged heading assertion;
+final real two Bookings201 and intake/customer read-back PASS. No timeouts/TLS/
+assertions/privacy relaxation or fake Booking source. Private final PG evidence
+.demo/transfer-focused-ad04b9cd69344dc2a42647149e9cf128; both failures preserved.
+This is native issued-source/component evidence, not release/camera/sharedtarget
+or fullDoD. Full write kernel/custody/JDBC/HTTP/actual portals remain pending.

@@ -62,11 +62,20 @@ final class DeliveryAssignmentNativePostgresCases {
                 q.setObject(1,driver);try(var r=q.executeQuery()){assertTrue(r.next());other=r.getObject(1,UUID.class);otherName=r.getString(2);}
             }
         }
-        for(String permission:List.of("DELIVERY_ELIGIBILITY_READ","DELIVERY_ASSIGNMENT_READ","DELIVERY_ASSIGNMENT_WRITE"))
+        // Hoang-owned release read increment is composed only on this disposable
+        // genuine native-assignment fixture, never as a shared-target migration.
+        try(var connection=fixture.database().migrationConnection();var statement=connection.createStatement()) {
+            connection.setAutoCommit(false);statement.execute("SET LOCAL ROLE "+fixture.database().owner());
+            for(String path:List.of("../../contracts/identity-access/station-release-native-permissions.sql","../../contracts/station-delivery-release/native-read.sql"))
+                statement.execute(java.nio.file.Files.readString(java.nio.file.Path.of(path)).replace("${runtimeRole}",fixture.database().runtime()));
+            connection.commit();
+        }
+        for(String permission:List.of("DELIVERY_ELIGIBILITY_READ","DELIVERY_ASSIGNMENT_READ","DELIVERY_ASSIGNMENT_WRITE","DELIVERY_RELEASE"))
             LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),staff,site,permission,scope.until(),scope.administration(),scope.workforce(),scope.assignments());
         for(UUID account:List.of(driver,other)){
             if(account.equals(other))LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),account,site,"SITE_READ",scope.until(),scope.administration(),scope.workforce(),scope.assignments());
             LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),account,site,"DELIVERY_ASSIGNMENT_READ",scope.until(),scope.administration(),scope.workforce(),scope.assignments());
+            LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),account,site,"DELIVERY_LOAD_CONFIRM",scope.until(),scope.administration(),scope.workforce(),scope.assignments());
         }
         var policy=new DeliveryRestrictionReads.Policy("M3-OPS09A-LOCAL-20261204","1");
         var physical=new JdbcDestinationDeliveryFacts(source,true,"TEST");var parcels=new JdbcStationParcelReads(source,true);
@@ -111,6 +120,29 @@ final class DeliveryAssignmentNativePostgresCases {
             assertEquals(DeliveryAssignments.Code.IDEMPOTENCY_CONFLICT,assertThrows(DeliveryAssignments.Failure.class,
                 ()->issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->commands.execute(ops(issuer,c),site,key,new DeliveryAssignments.Create(other,items)))).code());
             UUID id=created.assignment().id();
+            var kernel=tools.jackson.databind.json.JsonMapper.builder().build();
+            String sourcePage=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->{
+                issuer.requireCurrent(c);
+                return jdbc.queryForObject("SELECT dispatch.delivery_release_ops_read(?,?,?,'TEST',?,'DETAIL',?::jsonb)::text",String.class,
+                    c.actor().accountId(),c.sessionId(),c.actor().securityVersion(),site,"{\"assignmentId\":\""+id+"\"}");
+            });
+            var snapshot=kernel.readTree(sourcePage);
+            assertEquals(id.toString(),snapshot.get("load").get("reference").get("assignmentId").asString());
+            assertEquals(1,snapshot.get("load").get("reference").get("assignmentVersion").asInt());
+            assertEquals(driver.toString(),snapshot.get("load").get("courierId").asString());
+            assertEquals(2,snapshot.get("load").get("items").size());assertEquals(2,snapshot.get("physical").size());
+            for(var page:snapshot.get("physical")) {
+                assertEquals(site.toString(),page.get("site").get("id").asString());
+                assertEquals(5,page.get("items").get(0).get("custodyVersion").asInt());
+                assertEquals(0,page.get("items").get(0).get("discrepancies").size());
+            }
+            assertFalse(jdbc.queryForObject("SELECT has_function_privilege(current_user,'dispatch.station_release_admit(uuid,uuid,bigint,text,uuid,text)','EXECUTE') OR has_function_privilege(current_user,'dispatch.station_release_pending_snapshot(uuid,uuid,bigint,text,uuid,text,uuid)','EXECUTE')",Boolean.class));
+            assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.queryForObject("SELECT dispatch.delivery_release_ops_read(?,?,?,'TEST',?,'DETAIL',?::jsonb)::text",String.class,
+                driver,firstLogin.access().sessionId(),firstLogin.access().authVersion(),site,"{\"assignmentId\":\""+id+"\"}"));
+            assertThrows(org.springframework.dao.DataAccessException.class,()->issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->jdbc.queryForObject(
+                "SELECT dispatch.delivery_release_ops_read(?,?,?,'TEST',?,'DETAIL',?::jsonb)::text",String.class,c.actor().accountId(),c.sessionId(),c.actor().securityVersion(),site,
+                "{\"assignmentId\":\""+id+"\",\"actorId\":\""+driver+"\"}")));
+
             var own=first.execute("assignment-courier",UUID.randomUUID(),c->loads.courier(courier(first,c),id));
             assertEquals(created.assignment(),own.assignment());assertEquals(new HashSet<>(labels),new HashSet<>(own.labels()));
             assertEquals(DeliveryAssignments.Code.RESOURCE_NOT_FOUND,assertThrows(DeliveryAssignments.Failure.class,
