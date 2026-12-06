@@ -10,6 +10,8 @@ import { LoginScreen } from './src/features/auth/LoginScreen';
 import { CourierLinehaulHandoverService } from './src/features/handover/courierLinehaulHandoverService';
 import { CourierShell } from './src/features/navigation/CourierShell';
 import { CourierDeliveryAssignmentService } from './src/features/delivery/courierDeliveryAssignmentService';
+import { CourierDeliveryReleaseService } from './src/features/delivery/courierDeliveryReleaseService';
+import { ExpoCourierDeliveryReleaseStore, type CourierDeliveryReleaseStore } from './src/platform/secure-storage/courierDeliveryReleaseStorage';
 import type { CourierScanEvidenceService } from './src/features/scanning/courierScanEvidenceService';
 import {
   createCourierNativeApiClient,
@@ -28,6 +30,7 @@ export interface AppProps {
   api?: CourierNativeApiClient;
   tokenStore?: CourierRefreshTokenStore;
   linehaulOperationStore?: CourierLinehaulOperationStore;
+  deliveryReleaseStore?: CourierDeliveryReleaseStore;
   scanEvidenceService?: CourierScanEvidenceService;
   baseUrl?: string;
 }
@@ -39,6 +42,7 @@ export default function App({
   api,
   tokenStore,
   linehaulOperationStore,
+  deliveryReleaseStore,
   scanEvidenceService,
   baseUrl,
 }: AppProps) {
@@ -76,6 +80,9 @@ export default function App({
     () => new CourierDeliveryAssignmentService(resolvedApi, sessionManager), [resolvedApi, sessionManager],
   );
   useEffect(() => () => deliveryAssignments.dispose(), [deliveryAssignments]);
+  const resolvedReleaseStore = useMemo(() => deliveryReleaseStore ?? new ExpoCourierDeliveryReleaseStore(), [deliveryReleaseStore]);
+  const deliveryRelease = useMemo(() => new CourierDeliveryReleaseService(resolvedApi, sessionManager, resolvedReleaseStore), [resolvedApi, sessionManager, resolvedReleaseStore]);
+  useEffect(() => () => deliveryRelease.dispose(), [deliveryRelease]);
 
   const [snapshot, setSnapshot] = useState<CourierAuthSnapshot>(() =>
     sessionManager.getSnapshot(),
@@ -102,6 +109,7 @@ export default function App({
           linehaulHandoverService={linehaulHandoverService}
           scanEvidenceService={scanEvidenceService}
           deliveryAssignments={deliveryAssignments}
+          deliveryRelease={deliveryRelease}
         />
       ) : (
         <LoginScreen

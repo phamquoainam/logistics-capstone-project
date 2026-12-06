@@ -5880,3 +5880,34 @@ inside the isolated static-server harness; no screenshots/PII uploaded by CI.
 Private final fixture screenshots and results are archived under
 .demo/assignment-dispatcher-ui-final. Original5FAIL+6eligibilityPASS remains
 .demo/assignment-ui-red-first; no full runtime/producer readiness claim follows.
+
+### CUR-03 native release consumer source, 2026-12-06
+
+Scoped feature/cur-03-native-load consumes PR13119499 assignment/full-load source
+and Hoang134 planned native release wire verified against cb5d1bc0. No duplicate
+Operations/Orders/custody producer. Actual Native HTTPS GET detail and POST scan/
+confirm use current Bearer, omitted cookies, numeric assignment IfMatch and one
+original key. Closed parsing verifies full201 binding set, exact own side/Courier/
+Site/version/scanned membership, receipt operation/key and genuine completed
+movement; no assignment or Courier-only attestation becomes release/Delivered.
+
+Dedicated existing ExpoSecureStore adapter persists only the bounded original
+command/account/reference/key, before sending, with this-device-only access.
+Corruption/unavailable storage/other account fail closed. Recovery preserves exact
+input/key across remount, stays reachable on Home after assignment disappearance,
+and never transfers an action across logout/login during storage. Scope changes
+or late responses cannot restore former private data. Existing session refresh/
+revocation stays intact; feature403 remains local. Full immutable labels come
+from the actual assignment label endpoint and must match the entire release set.
+
+Home inline panel uses actual camera barcode callback or explicitly typed printed
+code, rejects foreign/duplicate code locally, disables partial or unattested
+confirmation and reports waiting for Station after Courier confirms. Only server
+completed movement shows release completion. No GPS/sensor/POD/Delivery fake.
+Pinned Node24.13/npm11.6.2: lint/typecheck and56Jest/7suitesPASS, including11new
+negative/transport/secure recovery/session/UI fixtures plus45prior cases. Android
+Hermes export618modulesPASS. These are SOURCE_READY consumer/component proofs,
+not actual camera/device/owningBackend/sharedPG acceptance. Hoang134 source still
+needs Courier/kernel/JDBC/HTTP/final custody completion; source-compatible target
+activation, native Web/Mobile/PG, requiredCI/legalmerge/postmerge remain mandatory.
+Existing M0-M3 evidence/WIP/cohorts/volumes remain; parentCUR03/M4 notDONE.
