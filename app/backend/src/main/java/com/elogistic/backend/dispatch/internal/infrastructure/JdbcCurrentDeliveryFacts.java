@@ -153,8 +153,13 @@ public final class JdbcCurrentDeliveryFacts implements CurrentDeliveryFacts, Del
                 terminalView.requireCurrent(resource);
             }
             public void requireBinding(StationParcelReads.Binding binding) {
-                requireCurrent(holder);
+                if (!live[0] || Thread.currentThread() != thread || joined() != holder
+                    || holder.getConnection() != connection) throw unavailable();
                 if (!bindings.contains(binding)) throw unavailable();
+                // Whole-source checks surround projection and remain registered through
+                // commit. Each item still verifies live native authority and its holder.
+                // Re-reading both full sources for every item would make a page quadratic.
+                access.requireCurrent(holder);
                 access.requireHeld(binding);
             }
         };

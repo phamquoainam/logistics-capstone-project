@@ -18,6 +18,7 @@ public class CurrentDeliveryConfiguration {
         String environment = env.getProperty("shipping.pilot.environment", "DISABLED");
         return new JdbcCurrentDeliveryFacts(source, physical, terminal, environment, () ->
             Set.of("LOCAL", "TEST").contains(environment)
+                && environment.equals(env.getProperty("shipping.pilot.environment", "DISABLED"))
                 && !env.acceptsProfiles(Profiles.of("production", "prod"))
                 && "SANDBOX".equals(env.getProperty("customer.rollout"))
                 && env.getProperty("shipping.pilot.current-delivery-facts-enabled", Boolean.class, false)

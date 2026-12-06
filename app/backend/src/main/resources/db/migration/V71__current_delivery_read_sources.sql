@@ -84,7 +84,8 @@ CREATE CONSTRAINT TRIGGER delivery_assignment_complete_set AFTER INSERT ON dispa
  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION dispatch.require_complete_delivery_assignment_set();
 
 REVOKE ALL ON dispatch.delivery_assignment_source,dispatch.delivery_assignment_revision FROM PUBLIC,"${runtimeRole}";
-GRANT SELECT,INSERT ON dispatch.delivery_assignment_source,dispatch.delivery_assignment_revision TO "${runtimeRole}";
+GRANT SELECT ON dispatch.delivery_assignment_source TO "${runtimeRole}";
+GRANT SELECT,INSERT ON dispatch.delivery_assignment_revision TO "${runtimeRole}";
 
 CREATE TABLE orders.terminal_delivery_source (
  reference UUID PRIMARY KEY CHECK(reference<>'00000000-0000-0000-0000-000000000000'::uuid),
@@ -169,4 +170,5 @@ CREATE CONSTRAINT TRIGGER terminal_delivery_complete_set AFTER INSERT ON orders.
  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION orders.require_complete_terminal_delivery_set();
 
 REVOKE ALL ON orders.terminal_delivery_source,orders.terminal_delivery_revision FROM PUBLIC,"${runtimeRole}";
-GRANT SELECT,INSERT ON orders.terminal_delivery_source,orders.terminal_delivery_revision TO "${runtimeRole}";
+GRANT SELECT ON orders.terminal_delivery_source TO "${runtimeRole}";
+GRANT SELECT,INSERT ON orders.terminal_delivery_revision TO "${runtimeRole}";
