@@ -1420,3 +1420,8 @@ Receiving are normal-merged ancestors of develop d7ee7168. Reuse their existing
 outputs/evidence. V71 initial NONE remains read-only, never Delivery/POD.
 Both named physical windows remain CLOSED; this source correction grants no
 target activation, regrant, renewal or runtime acceptance exemption.
+
+
+### Current Reassignment correction exact-head CI qualification
+
+PR119 source1ae0325d now has all six required checks SUCCESS. Newly terminal PGjob146071669039/run47646062720/artifact15989553872 ZIPsha256fc8e444f44ace9d806a3fc8167cab7e7fd147ed034104b4f88616f1400aa3e8e is independently bound to actual source/job and all1867 frozen identities:1862PASS/5allowed Foundation skips/169suites, no missing/duplicate/unexpected outcomes. Existing exact1ae H21195+17,Architecture24,Portable/Mobile/guard qualification retained. Private planning1ae-postgres-ci-qualified-safe.json stores actual verification. The real non-null current-leg producer RED-to-GREEN36 correction and historical106runtime evidence remain. This proves CI, not fresh shared e31 Reassign/Web-Mobile acceptance or parentDONE. Named windows remain closed; no target/schema/scope/flag/renewal action or old-head rerun. Next executable is owning coordinated same-target Reassign verification once compatible readiness and an already-valid approved window exist; no automatic lease or fabricated physical/custody fact.

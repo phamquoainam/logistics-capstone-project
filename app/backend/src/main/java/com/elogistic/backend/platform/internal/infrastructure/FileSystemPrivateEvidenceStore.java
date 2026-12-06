@@ -1,6 +1,10 @@
 package com.elogistic.backend.platform.internal.infrastructure;
 
 import com.elogistic.backend.platform.api.PrivateEvidenceStore;
+import com.elogistic.backend.platform.api.PrivateEvidenceRetention;
+import java.time.Clock;
+import java.time.Instant;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import java.io.*;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -9,14 +13,21 @@ import java.nio.file.attribute.*;
 import java.security.MessageDigest;
 import java.util.*;
 
-/** Owner-approved SANDBOX filesystem adapter. No HTTP/static handler, scanner verdict or destructive purge. */
+/** Private filesystem bytes. Optional exact-object retention is isolated from existing Claim/Merchant stores. */
 public final class FileSystemPrivateEvidenceStore implements PrivateEvidenceStore {
     private static final Set<PosixFilePermission> DIRECTORY=PosixFilePermissions.fromString("rwx------"),FILE=PosixFilePermissions.fromString("rw-------");
     private static final Set<AclEntryPermission> ACL=EnumSet.allOf(AclEntryPermission.class);
     private final Path root;private final UserPrincipal owner;private final boolean posix;
+    private final boolean retentionEnabled;private final Clock clock;
     private final Object rootKey;private final byte[] rootIdentity;
     private static final String IDENTITY=".private-evidence-identity";
-    public FileSystemPrivateEvidenceStore(Path root,List<Path> publicRoots){
+    public FileSystemPrivateEvidenceStore(Path root,List<Path> publicRoots){this(root,publicRoots,false,Clock.systemUTC());}
+    /** Platform wiring only; excluded roots MUST include all public and other-feature private namespaces. */
+    public static FileSystemPrivateEvidenceStore withDedicatedRetention(Path root,List<Path> excludedRoots){
+        return new FileSystemPrivateEvidenceStore(root,excludedRoots,true,Clock.systemUTC());
+    }
+    FileSystemPrivateEvidenceStore(Path root,List<Path> publicRoots,boolean retentionEnabled,Clock clock){
+        this.retentionEnabled=retentionEnabled;this.clock=Objects.requireNonNull(clock);
         try{
             if(root==null || !root.isAbsolute() || publicRoots==null || publicRoots.isEmpty())throw new IOException();
             this.root=root.normalize();if(this.root.getParent()==null)throw new IOException();
@@ -28,7 +39,8 @@ public final class FileSystemPrivateEvidenceStore implements PrivateEvidenceStor
             for(Path publicRoot:publicRoots){
                 if(publicRoot==null || !publicRoot.isAbsolute())throw new IOException();
                 Path blocked=Files.exists(publicRoot)?publicRoot.toRealPath():publicRoot.normalize();
-                if(this.root.startsWith(publicRoot.normalize()) || canonicalRoot.startsWith(blocked))throw new IOException();
+                if(this.root.startsWith(publicRoot.normalize()) || canonicalRoot.startsWith(blocked)
+                    || retentionEnabled && (publicRoot.normalize().startsWith(this.root) || blocked.startsWith(canonicalRoot)))throw new IOException();
             }
             boolean created=false;
             try{if(posix)Files.createDirectory(this.root,PosixFilePermissions.asFileAttribute(DIRECTORY));else Files.createDirectory(this.root);created=true;}
@@ -161,6 +173,34 @@ public final class FileSystemPrivateEvidenceStore implements PrivateEvidenceStor
                 || !MessageDigest.isEqual(HexFormat.of().parseHex(expected.sha256()),MessageDigest.getInstance("SHA-256").digest(bytes)))throw new IOException();
             return new Content(bytes);
         }catch(Exception unavailable){throw new Unavailable();}finally{if(bytes!=null)Arrays.fill(bytes,(byte)0);}
+    }
+    @Override public PrivateEvidenceRetention retention(){
+        return retentionEnabled?this::purge:PrivateEvidenceStore.super.retention();
+    }
+    private synchronized PrivateEvidenceRetention.Result purge(PrivateEvidenceRetention.DueBlob due){
+        try{
+            if(!retentionEnabled || due==null || TransactionSynchronizationManager.isActualTransactionActive())throw new IOException();
+            due.requireCurrent();Blob expected=due.expected();Instant deadline=due.notBefore();
+            if(expected==null || expected.key().equals(new UUID(0,0)) || deadline==null || clock.instant().isBefore(deadline))throw new IOException();
+            root();Path path=root.resolve(expected.key().toString());BasicFileAttributes before;
+            try{before=file(path);}catch(NoSuchFileException absent){
+                recheck(due,expected,deadline);root();
+                // Only actual ENOENT means absent; permission/identity/I/O failures remain unavailable.
+                try{Files.readAttributes(path,BasicFileAttributes.class,LinkOption.NOFOLLOW_LINKS);throw new IOException();}
+                catch(NoSuchFileException confirmed){return PrivateEvidenceRetention.Result.ALREADY_ABSENT;}
+            }
+            try(var ignored=read(expected)){/* Read verifies bounded bytes, digest and file identity, then wipes its copy. */}
+            recheck(due,expected,deadline);root();var after=file(path);
+            if(!Objects.equals(before.fileKey(),after.fileKey()) || !before.creationTime().equals(after.creationTime())
+                || before.size()!=after.size() || !before.lastModifiedTime().equals(after.lastModifiedTime()))throw new IOException();
+            Files.delete(path); // exact UUID child only; no paths, glob, enumeration or recursion
+            if(posix)try(var directory=FileChannel.open(root,StandardOpenOption.READ)){directory.force(true);}
+            root();return PrivateEvidenceRetention.Result.PURGED;
+        }catch(Exception unavailable){throw new Unavailable();}
+    }
+    private void recheck(PrivateEvidenceRetention.DueBlob due,Blob expected,Instant deadline)throws IOException{
+        due.requireCurrent();
+        if(!expected.equals(due.expected()) || !deadline.equals(due.notBefore()) || clock.instant().isBefore(deadline))throw new IOException();
     }
     @Override public String toString(){return "FileSystemPrivateEvidenceStore[redacted]";}
 }
