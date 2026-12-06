@@ -1048,6 +1048,8 @@ LINEHAUL_HANDOVER_PG_REQUIRED = [
 REQUIRED[IDENTITY_GRANTS][len(LINEHAUL_PLANNING_PG_REQUIRED):len(LINEHAUL_PLANNING_PG_REQUIRED)] = LINEHAUL_HANDOVER_PG_REQUIRED
 ORDERS_RESTRICTION_PG_REQUIRED = [
     'ordersDeliveryRestrictionsInitializeFreshPersonalBusinessOnlyAndRollbackAtomically',
+    'currentDeliveryReadSourceV71UpgradePreservesExistingAclAndChecksums',
+    'currentDeliveryReadSourcesInitializeFreshBookingsAndRejectHistoricalBackfill',
     'ordersDeliveryRestrictionV69FreshUpgradePreservesAclAndHistoricalSources',
 ]
 REQUIRED[BASE + 'orders.internal.infrastructure.DeliveryRestrictionReadsTests'] = [

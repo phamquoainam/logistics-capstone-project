@@ -112,6 +112,31 @@ final class DestinationDeliveryPhysicalPostgresCases {
             return page;
         });
     }
+    /** Real owning V71 sources after genuine Booking and issued native custody.
+     * The surrounding physical command inputs remain component fixtures, not Mobile UAT. */
+    private static DestinationDeliveryEligibility.Page currentEligibility(DataSource source,JdbcDestinationDeliveryFacts reader,
+            JdbcOperationalStaffAdmission ops,OperationalStaffAdmission.Context context,UUID site,boolean enabled){
+        var policy=new DeliveryRestrictionReads.Policy("M3-OPS09A-LOCAL-20261204","1");
+        var labels=new JdbcStationParcelReads(source,true);
+        var routing=new JdbcStationParcelRoutingReads(source,labels,new JdbcHistoricalTariffServices(source,true),true);
+        var terminal=new com.elogistic.backend.orders.internal.infrastructure.JdbcTerminalDeliveryFacts(source,"TEST",()->enabled);
+        var current=new com.elogistic.backend.dispatch.internal.infrastructure.JdbcCurrentDeliveryFacts(source,reader,terminal,"TEST",()->enabled);
+        var reads=new com.elogistic.backend.workflow.internal.DestinationDeliveryEligibilityWorkflow(reader,labels,routing,
+            new JdbcDeliveryRestrictionReads(source,true,()->Optional.of(policy)),policy,current);
+        return reads.list(access(ops,context),site,null,null,25);
+    }
+    private static void verifiedCurrentEligibility(DestinationDeliveryEligibility.Page result,DestinationDeliveryFacts.Page physical){
+        assertEquals(physical.site(),result.site());assertEquals(physical.total(),result.totalHeld());
+        assertEquals(physical.items().stream().map(DestinationDeliveryFacts.Held::parcelId).toList(),result.items().stream().map(DestinationDeliveryEligibility.Item::parcelId).toList());
+        for(var item:result.items()){
+            assertEquals(DestinationDeliveryEligibility.Status.INELIGIBLE,item.status());
+            assertTrue(item.reasons().contains(DestinationDeliveryEligibility.Reason.OPEN_DISCREPANCY));
+            assertFalse(item.reasons().contains(DestinationDeliveryEligibility.Reason.ACTIVE_ASSIGNMENT));
+            assertFalse(item.reasons().contains(DestinationDeliveryEligibility.Reason.TERMINAL_DELIVERY));
+            assertNotNull(item.route());
+            assertEquals("HUB".equals(result.site().type()),item.reasons().contains(DestinationDeliveryEligibility.Reason.INTERMEDIATE_SITE));
+        }
+    }
     private static DestinationDeliveryFacts.Page emptyRestrictionAvailability(DataSource source,JdbcDestinationDeliveryFacts reader,
             JdbcOperationalStaffAdmission ops,OperationalStaffAdmission.Context context,UUID site,
             boolean enabled,DeliveryRestrictionReads.Policy configured,DeliveryRestrictionReads.Availability expected){
@@ -148,6 +173,11 @@ final class DestinationDeliveryPhysicalPostgresCases {
             var ops=StationSortingCommandPostgresCases.admission(source,login.access());var before=physical(fixture);
             var page=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->restrictionComposition(source,reader,ops,c,hub,completeSource));
             assertEquals("HUB",page.site().type());assertEquals(labels.size(),page.total());
+            if(completeSource){
+                verifiedCurrentEligibility(ops.execute("scoped-issued-ops",UUID.randomUUID(),c->currentEligibility(source,reader,ops,c,hub,true)),page);
+                assertEquals(DestinationDeliveryFacts.Code.ELIGIBILITY_UNAVAILABLE,assertThrows(DestinationDeliveryFacts.Failure.class,
+                    ()->ops.execute("scoped-issued-ops",UUID.randomUUID(),c->currentEligibility(source,reader,ops,c,hub,false))).code());
+            }
             assertEquals(new TreeSet<>(labels.stream().map(StationParcelReads.Label::parcelId).toList()),new TreeSet<>(page.items().stream().map(DestinationDeliveryFacts.Held::parcelId).toList()));
             for(var item:page.items()){assertEquals(3,item.custodyVersion());assertEquals(1,item.completedLegs());assertNotNull(item.receiving());assertEquals(hub,item.receiving().route().destinationSiteId());affected(fixture,item);}
             assertEquals(before,physical(fixture));
@@ -177,6 +207,13 @@ final class DestinationDeliveryPhysicalPostgresCases {
             ops.execute("scoped-issued-ops",UUID.randomUUID(),c->emptyRestrictionAvailability(source,reader,ops,c,hub,true,
                 new DeliveryRestrictionReads.Policy(policy.reference(),"2"),
                 new DeliveryRestrictionReads.SourceUnavailable(DeliveryRestrictionReads.UnavailableReason.POLICY_INCOMPATIBLE)));
+            
+            if(completeSource){
+                var empty=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->currentEligibility(source,reader,ops,c,hub,true));
+                assertEquals(0,empty.totalHeld());assertTrue(empty.items().isEmpty());
+                assertEquals(DestinationDeliveryFacts.Code.ELIGIBILITY_UNAVAILABLE,assertThrows(DestinationDeliveryFacts.Failure.class,
+                    ()->ops.execute("scoped-issued-ops",UUID.randomUUID(),c->currentEligibility(source,reader,ops,c,hub,false))).code());
+            }
             assertEquals(beforeEmpty,physical(fixture));
             assertEquals(DestinationDeliveryFacts.Code.AUTHORITY_REQUIRED,assertThrows(DestinationDeliveryFacts.Failure.class,
                 ()->ops.execute("scoped-issued-ops",UUID.randomUUID(),c->reader.list(access(ops,c),destination,null,null,25,DestinationDeliveryFacts.View::page))).code());
@@ -188,6 +225,7 @@ final class DestinationDeliveryPhysicalPostgresCases {
             var ops=StationSortingCommandPostgresCases.admission(source,login.access());var before=physical(fixture);
             var page=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->restrictionComposition(source,reader,ops,c,destination,completeSource));
             assertEquals("STATION",page.site().type());assertEquals(labels.size(),page.total());
+            if(completeSource)verifiedCurrentEligibility(ops.execute("scoped-issued-ops",UUID.randomUUID(),c->currentEligibility(source,reader,ops,c,destination,true)),page);
             for(var item:page.items()){
                 assertEquals(5,item.custodyVersion());assertEquals(2,item.completedLegs());assertEquals(destination,item.receiving().route().destinationSiteId());affected(fixture,item);
                 var detail=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->reader.detail(access(ops,c),destination,item.parcelId(),v->{v.requireHeld(item.parcelId(),item.shipmentId());return v.page();}));

@@ -60,6 +60,8 @@ class CurrentDeliveryFactsTests {
         var fact = fact(new StationParcelReads.Binding(PARCEL, SHIPMENT));
 
         assertThrows(IllegalArgumentException.class, () -> snapshot(List.of(fact, fact)));
+        var conflictingShipment = fact(new StationParcelReads.Binding(PARCEL, UUID.randomUUID()));
+        assertThrows(IllegalArgumentException.class, () -> snapshot(List.of(fact, conflictingShipment)));
         assertThrows(
             IllegalArgumentException.class,
             () -> new CurrentDeliveryFacts.Source(new UUID(0, 0), 1)

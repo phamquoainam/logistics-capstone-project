@@ -5602,3 +5602,42 @@ parentDEV01 and shared milestones still require owning producers and genuine
 same-target acceptance. Proof `dev01-budget-final-merged-postmerge-qualified-safe.json`
 in the existing Hoang checkpoint; combined OPS09 metadata remains LOCAL_ONLY until
 normal publication/integration. Prior accepted evidence/remaining criteria retained.
+
+### DSP-01 current-delivery read-source increment, 2026-12-06
+
+Owner-approved read-source supplement is recorded in the existing
+[destination eligibility contract](../../contracts/destination-delivery-eligibility/README.md#owner-approved-read-source-supplement-2026-12-06).
+V71 adds the four bounded source/revision relations. CurrentDeliveryConfiguration,
+TerminalDeliveryConfiguration and FreshDeliveryBaselineWorkflow register and
+compose genuine fresh-Booking initialization with source/currentness guards.
+`CurrentDeliveryFactsTests.snapshotRejectsDuplicateBindingsAndMissingSourceRevision`
+now also rejects one Parcel under two Shipment bindings, reproduced RED before
+its fix. Mandatory PG cases `currentDeliveryReadSourcesInitializeFreshBookingsAndRejectHistoricalBackfill`
+and `currentDeliveryReadSourceV71UpgradePreservesExistingAclAndChecksums` verify
+production Booking persistence, explicit absence/history isolation, rollback,
+shared locks, source invalidation and forward schema/ACL preservation. Their
+physical admission fixture is scoped source evidence. Native same-target consumer
+acceptance, actual assignment/release and Delivery/POD events remain pending.
+
+### Hoang consumer composition of initial-absence source — 06/12
+
+Pinned producer `de33435429b8f27968b5197e39773c61001862dd` is normally
+composed with public1194b/localdd87833. Scoped run77 gave75PASS+2ERROR/0skip:
+explicit S003 browser testHost had not imported the new registration/Booking
+initializer, so native consumer correctly returned ELIGIBILITY_UNAVAILABLE.
+Only the fixture imports/configuration were completed; genuine Booking must now
+persist4NONE revisions per owning source. No backfill/fallback/producer change,
+permission or deadline relaxation. Both affected fresh Personal/Business native
+component regressions then PASS/0skip/source unchanged. They compose the real
+V71 provider with the consumer at Hub/finalStation/emptyHub, preserving known
+OPEN holds as INELIGIBLE, verified initial absence, disabled-source failure,
+original15s grant expiry, source/commercial fingerprints and real two-leg state.
+The inherited75cases (including owning2PG) remain compatible;173reportguardsPASS.
+
+Private qualified evidence is `producer123-de334-consumer-qualified-safe.json`
+in the existing Hoang checkpoint; the original2ERROR run is retained. This is
+component integration, not V71 Mobile/same-target/fullM3M4 E2E or new-headCI.
+5743 genuine Web/Mobile/Receiving and cap0 evidence is separately published at
+[existing119handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7440970767).
+New owning Nam786/F01 and TrietF02/b777 output is received and must be consumed
+at its own exact source; the results above do not replace its required checks.
