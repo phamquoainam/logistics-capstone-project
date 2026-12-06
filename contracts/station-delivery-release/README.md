@@ -734,3 +734,28 @@ interactions and no configured private root creation. Compiled application input
 are from99d9fd50 and unchanged through later test/docs-only commits. This is a
 combined component context, not full Boot/Compose/Native runtime acceptance.
 Private orders-pod-default-context-qualified-safe.json preserves exact scope.
+
+
+### Canonical V74 due-source and Tracking integration on 7 December
+
+Normal389ad0d5 consumes Nam136/a5bf36b3, including canonicalV74, DB-issued
+CourierPodExpiryReads and callable CourierPodRetention, independent defaultOFF
+ports, Customer/Public Delivery read composition and corrected additive inventory.
+All owning application/Web/SQL blobs equal Nam source; all parent case identities,
+skip policy and historical migration bytes remain. 53focused consumer/expiry/
+retention/staging/inspection/Tracking/architecture cases PASS0skip/source unchanged;
+3source inventory guards PASS. Expected1331H2+17allowed/2010PG+5allowed are catalog
+counts, not a full-suite claim. Private a5-consumer-qualified-safe.json has exact
+sources/cases. The old missing due-source/V74 source blocker is superseded only
+for SOURCE_READY; operational execution and genuine acceptance remain separate.
+
+Test-only optional realAV mode now uses the same owned private root for actual
+opaque upload and due retention; accepted bytes are created through the original
+permit, rather than preseeded in that mode. Default Nam fixture/assertions remain.
+New isolated V74+Personal+Business actualAV/private-bytes/JDBC/Customer-PublicHTTPS/
+due metadata/purge consumer batch is LIVE; no terminalPASS yet. Synthetic photo/
+delivered-attestation and fixture Business prerequisites remain explicit. No
+scheduled worker, Native-camera/actualNativeHTTP/shared-target or fullM4/DoD claim.
+Triet132/b2f now supplies owning registered Native routes; consuming that output
+and verifying its real workflow is next. Both named windows remain CLOSED, no
+schema/flag/grant/RuntimeEXECUTE/role/volume action.
