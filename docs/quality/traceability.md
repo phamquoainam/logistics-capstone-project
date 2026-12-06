@@ -6416,3 +6416,18 @@ inputs unchanged and selected five-stage/credential/resourceabsence auditPASS. [
 This is SOURCE/TEST component evidence, not actual AV/camera/POD/shared runtime
 or canonicalV74/fullCI/merge/DoD. No named target/window/grant action. All old
 source/test identities preserved; new totals1315H2/1982PG include17/5allowed.
+
+
+Orders CUS-05.e default-off wiring:30affected JavaPASS0skip (4new configuration,
+2admission,24architecture), actual isolated Spring single public beans/zeroDB
+interactions; independent retained reads and owning writes under original accepted
+POD policy. [Scope](../../specs/006-order-shipment-parcel-contract/design.md#default-off-orders-completion-port-wiring--2026-12-06).
+Existing provider/DDL PG inputs unchanged, no target/window or fullDoD claim.
+
+Platform POD crash-orphan remediation: [dedicated staging recovery](../../contracts/station-delivery-release/README.md#dedicated-pod-crash-staging-recovery-and-orphan-correction). Actual child-JVM crash RED left49KiB random orphan despite falseABSENT. Original server-UUID-derived private stage/exclusive lock/exact-prefix resume and due cleanup implemented only in dedicated POD path;64unit/port/storage/architecturePASS0skip+3guards,2actual crash recovery/purgeGREEN,4mandatory IDs additive. Initial Windows hardlinkFAIL preserved/fixed. No API/schema/IAM/provider/RuntimeEXECUTE/target delta; genuine due issuer/native/POD acceptance remains.
+
+
+CUS-05.e consumer ACK for Platform0a5a crash-stage fix:44focusedJava/8suites
+PASS0skip+2unionguards, source scopes retained, four case IDs additive. Generic
+stores and owning Orders writer/SQL unchanged. [Evidence/limits](../../specs/006-order-shipment-parcel-contract/design.md#platform-crash-stage-correction-consumption--2026-12-06).
+Not an independent actual AV/crash/device/shared-target certification or DoD.
