@@ -167,3 +167,60 @@ genuine fresh Personal+Business baseline/replay/rollback, missing historical
 source denial, blocked/unknown policy semantics, concurrent source invalidation,
 scoped API/browser/PG/required CI/legal merge/postmerge. Blocking M5 fixtures
 prove source/consumer behavior only, never completed M5 business workflows.
+
+## Current delivery facts — bounded owning source increment (06/12/2026)
+
+Authenticated Owner Nam accepted the bounded four-table read-source amendment
+in the active execution session, following
+[the exact proposal](https://github.com/phamquoainam/logistics-capstone-project/pull/124#issuecomment-7451662805)
+and [owning coordination](https://github.com/phamquoainam/logistics-capstone-project/pull/124#issuecomment-7438297283).
+This supplements the OPS09A read-only policy and V69 exception; it does not
+activate Assignment, Release, DeliveryAttempt, DELIVERED, POD or Production.
+
+Exactly `dispatch.delivery_assignment_source`,
+`dispatch.delivery_assignment_revision`, `orders.terminal_delivery_source` and
+`orders.terminal_delivery_revision` may hold metadata-only versioned evidence.
+Existing runtime receives only necessary SELECT/INSERT on these new objects.
+Immutable INVOKER guards, exact Shipment/Parcel FK binding, source/revision
+uniqueness and existing ordered transaction locks remain mandatory. No
+UPDATE/DELETE/TRUNCATE, SDEF, principal/role/member, old-table privilege, private
+cross-domain SQL, PII/POD payload or duplicate lifecycle engine is authorized.
+
+Triet owns Dispatch assignment source and `CURRENT_DELIVERY_FACTS_1`
+composition. Nam owns Orders terminal source and original Booking integration.
+Triet is the single coordinated migration integration owner, preserving the
+existing V71 reservation; Nam does not create a competing migration. Exact DDL
+and source-policy registry/lock protocol are published through that same
+contract before JDBC wiring. No migration is applied to shared5743/19443 from
+this source preparation. The closed19443 diagnostic is not renewed.
+
+The additive Orders public contracts are
+[`TerminalDeliveryReads`](../../app/backend/src/main/java/com/elogistic/backend/orders/api/TerminalDeliveryReads.java)
+and [`FreshBookingSourceInitialization`](../../app/backend/src/main/java/com/elogistic/backend/orders/api/FreshBookingSourceInitialization.java).
+The reader accepts the existing issued `StationParcelReads.Access` and exactly
+0..50 ordered, distinct Parcel/Shipment bindings. Even empty input needs a
+current source reference/revision and applicable policy; missing schema,
+policy, source, record or completeness is UNAVAILABLE, never NONE. A verified
+terminal predicate is not full Eligibility, a POD disclosure or a later write
+capability. The callback View expires on return; each owner retains its private
+source/policy checks through commit without calling an expired public proof.
+
+Only a genuine new Personal/Business Drop-off non-COD original Booking receipt
+transaction may establish explicit initial absence. The complete immutable
+Parcel set and original operation must bind both owning initializations in the
+same physical transaction with V69, Booking and receipt. Mandatory failure
+rolls back all of them; replay never initializes historical sources. The Orders
+issuer supplies a short-lived original-receipt proof to the workflow hook;
+Dispatch initializes its own objects through its public port. No reader or
+caller-supplied UUID/boolean may establish authority or completeness.
+
+Future authentic Assignment/Terminal writers require their separately accepted
+authority and must append source revisions atomically with genuine owning
+transitions, maintaining the same lock protocol. Existing historical cohorts
+without these new sources remain UNAVAILABLE. New read-source contract tests
+do not prove a genuine Assignment, Delivery/POD, producer-ready or M3/M4 PASS.
+Required acceptance includes fresh/upgrade exact ACL, real fresh Personal and
+Business Booking, exact multi-Parcel set, rollback/replay, history denial,
+current source/policy/authorization/through-commit races, both-source empty
+attestation, consumer verification, required CI, legal merge and applicable
+post-merge verification.

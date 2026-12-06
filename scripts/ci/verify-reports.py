@@ -1050,6 +1050,15 @@ ORDERS_RESTRICTION_PG_REQUIRED = [
     'ordersDeliveryRestrictionsInitializeFreshPersonalBusinessOnlyAndRollbackAtomically',
     'ordersDeliveryRestrictionV69FreshUpgradePreservesAclAndHistoricalSources',
 ]
+REQUIRED[BASE + 'orders.api.TerminalDeliveryReadsContractTests'] = [
+    'emptyRequestStillRequiresSourceAndPolicyAttestation',
+    'exactBindingOrderAndImmutableInputArePreserved',
+    'duplicateParcelCannotMasqueradeAsTwoDifferentShipmentBindings',
+    'boundedBatchCannotBeSilentlyTruncatedOrGivenAnotherSchema',
+    'presentAndUnavailableNeverSubstituteForVerifiedAbsence',
+    'freshBookingRequiresNonemptyExactSingleShipmentParcelSet',
+    'originalBookingSetCannotChangeAfterProofIsIssued',
+]
 REQUIRED[BASE + 'orders.internal.infrastructure.DeliveryRestrictionReadsTests'] = [
     'disabledAndMissingPolicyNeverBecomeClearOrQueryStorage',
     'unsupportedPolicyVersionFailsClosedBeforeLockOrStorage',
