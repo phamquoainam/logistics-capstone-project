@@ -6434,3 +6434,12 @@ Not an independent actual AV/crash/device/shared-target certification or DoD.
 
 
 Platform/CUR-04 consumer integration06/12: [actual Orders JDBC plus real private POD inspection](../../contracts/station-delivery-release/README.md#actual-orders-jdbc-plus-real-private-pod-inspection-consumer-verification). Namdd6 consumed normally;17focusedJava+3guardsPASS; separate selected3PG and actualAV/private-bytes2PG PASS, source/lifecycle/privacy/cleanup qualified. Synthetic photo/attestation, no Native/shared-UAT/finalDoD. Both windows closed; owning due/V74 and Native integration remain.
+
+CUS-05.e bounded expiry source:11new required cases additive;36focused Java plus
+3synthetic SQL PASS,2guards; actual Personal fresh-native-reservation→DB due lease
+→existing private-store purge selectedPG1PASS281.465s/1600unchanged inputs and
+selected lifecycle/credentials/resourceabsence auditPASS. Accepted/sibling files
+and all domain/history digests preserved; Business case PASS1PG281.172s with
+1601inputs unchanged and selected lifecycle/credential/resourceabsence auditPASS. [Exact source and
+boundaries](../../specs/006-order-shipment-parcel-contract/design.md#authoritative-pod-expiry-source-and-bounded-processor--2026-12-06).
+No schema/ACL/role/scheduler/HTTP/target delta, no realAV/camera/fullM4 acceptance.
