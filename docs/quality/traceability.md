@@ -5353,3 +5353,18 @@ proof is retained. Required automatic current-head CI and normal merge/postmerge
 remain pending; parentDEV01 and sharedM3/M4 are not DONE. Original cancelled run
 and earlier qualified0ef/4b evidence remain separate in the
 [existing handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/127#issuecomment-7446591958).
+
+### M4 Workforce assignment compatibility support — 2026-12-06
+
+Spec014 accepted assignment delta → existing Workforce commands/site grants →
+[forward compatibility fragment](../../contracts/identity-access/assignment-native-permissions.sql)
+for Triết's single V72 integration, with original private V61 eligible-Courier
+truth reused. Exactly READ/WRITE catalog delta; Courier READ-only, finite Site,
+existing receiving capability, native admission/environment/credential/currentness
+retained. Web Workforce repairs its missing accepted Transport/Receiving/Eligibility
+codes and limits purpose options. Mandatory PG identity:
+workforceAssignmentCatalogPurposeAndExistingIdentityTruth; existing Workforce
+upgrade/revoke cases retained, Web admin-workforce purpose/parser regression.
+[Consumption scope and remaining native wrapper/runtime acceptance](../../contracts/identity-access/README.md#localtest-assignment-compatibility--2026-12-06).
+Support source only / synchronization pending; no shared migration, target grant,
+window activation, assignment/custody/POD or parent Task DONE implied.

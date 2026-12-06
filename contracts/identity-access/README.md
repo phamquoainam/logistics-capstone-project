@@ -118,3 +118,63 @@ is never RATE_LIMITED or INVALID_CREDENTIALS. Logout503 does not assert server-s
 revocation. Existing consumers must handle this additional non-success result;
 Demo generated SDK is unrelated and unchanged. Exact validator/negative fixtures
 remain mandatory. [Design and limits](../../docs/architecture/decisions/ADR-0013-identity-browser-authentication-limiter.md).
+
+
+## LOCAL/TEST assignment compatibility — 2026-12-06
+
+Accepted [Spec014 assignment increment](../../specs/014-delivery-dispatch-and-route/design.md#owner-approved-localtest-assignment-increment-2026-12-06)
+and [Triết request](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7452341460).
+Hoàng supplies [the forward SQL fragment](assignment-native-permissions.sql)
+plus the two existing Java catalog extensions. Triết integrates the fragment
+once into reserved V72 after the accepted V70/V71 sequence; it is deliberately
+outside Flyway, not a second migration or an independently deployable feature.
+Apply inside the owning migration transaction with the existing runtimeRole
+placeholder. No historical migration changes, new roles/memberships, Identity
+objects, runtime EXECUTEs, directory or provisioning endpoint.
+
+The closed catalog retains all16 codes and adds only DELIVERY_ASSIGNMENT_READ
+and DELIVERY_ASSIGNMENT_WRITE. OPERATIONS may receive either; COURIER only READ.
+Existing SITE_READ remains independently necessary, with native issuer/current
+account, principal, environment, credential/security version, finite exact-Site
+scope and expiry/revocation checks. Last-mile permissions use the existing
+LINEHAUL_RECEIVING-capable Site gate, like DELIVERY_ELIGIBILITY_READ; they do not
+turn an intake-only Site into a delivery destination. The existing Workforce
+prepare/intent/receipt/audit/seal and session-revocation path stays atomic.
+The Web catalog also repairs its omission of the four already accepted transport,
+receiving and eligibility codes. UI purpose options mirror server compatibility;
+UI selection never supplies authority.
+
+### Reuse existing private Identity truth
+
+Immutable V61 already defines identity.linehaul_driver_snapshot(UUID,TEXT).
+Its body contains only Identity account/principal truth, despite the legacy name:
+active COURIER account/principal, LOCAL/TEST environment binding and current
+credential version. It returns accountId/displayName and private
+securityVersion/principalVersion, or SQL NULL if ineligible. It has no Trip,
+route, assignment or two-endpoint requirement. Do not reuse dispatch.linehaul_driver,
+which adds linehaul-specific authority. Runtime/PUBLIC EXECUTE stays denied; the
+existing Dispatch NOLOGIN schema owner already has the narrow EXECUTE.
+
+The assignment owning SECURITY DEFINER kernel may reuse this function for exact
+Dispatcher-selected candidates only after actual native Ops admission and
+exact-Site authority. Dispatch separately validates candidate Site grants. Return
+only ID/displayName; keep security/principal versions private. Original
+JdbcOperationalStaffAdmission takes the existing Identity population advisory
+5279420865908921433 through commit, also used by all Workforce/principal/credential
+mutations. Preserve its original issued resource/thread/physical connection;
+capture/recheck candidate truth and finite grants through commit inside the owning
+callback. Missing identity truth denies the candidate; missing assignment source
+is UNAVAILABLE, never NONE. Do not call an escaped Context from a later callback.
+This producer identification does not claim a new public native directory or a
+finished assignment-issued proof. Triết supplies/tests the actual wrapper,
+full canonical load issuer, write locks, expected-new-state checks, currentness,
+races, APIs and UI before assignment acceptance. Assignment moves no custody.
+
+Scoped verification belongs to workforceAssignmentCatalogPurposeAndExistingIdentityTruth
+in the mandatory PG catalog: genuine invitations/activation, real Network Site,
+finite SYSTEM-issued grants, Ops READ/WRITE versus Courier READ-only, wrong
+Site rollback, old checksum/ACL preservation, existing private snapshot predicates,
+runtime denial and native Identity lock versus concurrent disable. Existing
+Workforce upgrade/revoke tests remain mandatory. Component test verifier/delivery
+boundaries are explicit; these checks do not replace native HTTP or integrated
+5743 acceptance. No shared target, window, new grant or activation is implied.
