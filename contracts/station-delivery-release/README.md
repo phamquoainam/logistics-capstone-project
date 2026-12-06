@@ -877,6 +877,41 @@ Private pod-current-released-callback-pg-qualified-safe.json records fingerprint
 and exact scoped results. No shared5743/19443 action or finalUAT/DoD claim.
 
 
+### Delivery Notice consumer and passive Business Tracking diagnostics
+
+Normal support05fc3211 integrates Nam13a7bd11 with the original Hoang3b released
+cohort hook. Owning main/config/SQL match13a and later e031; both Native fixture
+histories, actual original-issuer commands, optional same-root realAV handling,
+whole-Parcel Notice/rollback/replay/HTTPS assertions and all old IDs/SQL remain.
+Four affected inventory guards PASS;1374H2/2041PG are catalogue totals, not new CI.
+
+Actual combined61-case consumer batch:59Java/architecture and Personal PG326.431s
+PASS; Business434.266s FAIL at its first private Customer Tracking GET (phaseREAD,
+HTTP503 versus200), after terminal and one committed Notice assertions and before
+its Notice HTTP phase. Source/index frozen,0skip; exact identities, selected five
+lifecycle stages, credential diagnostics and ownedPG/Ryuk/volume absence qualified.
+The immutable05fc RED reproducer is public; it is not the earlier Notice enqueue
+deadline failure and its cause is UNDETERMINED.
+
+The test host now adds a passive, bounded private exception observation before
+the same real HTTP resolver and always returns null. Unexpected first-read status,
+elapsed time and bounded body remain only in the owned private test directory;
+no worker, source policy, admission, response, timeout or assertion is changed.
+Affected Business alone PASS386.427s/0skip on05fc+that recorded test-only
+change; source/index, selected lifecycle, credential and exact owned-resource
+cleanup qualified. It observes the intended negative responses; the unexpected
+first-read503 did not recur. There is no production correction or verified RCA.
+
+These are explicitly separate compatible runs, not one61GREEN result. Preserve
+the first RED and diagnostic for future failure evidence; no repeated unchanged
+full suite merely to erase it. Private notice13a-first-red-qualified-safe.json,
+pod-current-notice-business-diagnostic-pg-qualified-safe.json and
+notice-business-diagnostic-observation-safe.json retain exact cases/fingerprints.
+Default photo/inspection/attestation/Business setup remain component fixtures;
+existing realAV evidence is reused separately. NativeHTTPS/camera/shared-target,
+new exact-head requiredCI/legal integration/postmerge/fullM4 remain outstanding.
+Both named targets remain CLOSED; no grants/flags/migration/window action.
+
 Nam normal-consumer integration of support3b785d26 on7December retains the
 original paired parent histories and all Notice assertions from13a7bd11. The
 single original-issuer Commands adapter retains native detail/reservation/accept/
