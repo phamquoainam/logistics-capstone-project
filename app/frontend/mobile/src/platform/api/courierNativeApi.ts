@@ -1,3 +1,8 @@
+import {
+  deliveryUuid, parseCourierDeliveryLoad, parseCourierDeliveryPage,
+  type CourierDeliveryLoad, type CourierDeliveryPage,
+} from '../../features/delivery/courierDeliveryAssignments';
+
 export type CourierApiErrorCode =
   | 'VALIDATION_FAILED'
   | 'NATIVE_TRANSPORT_REQUIRED'
@@ -242,6 +247,8 @@ export class CourierApiError extends Error {
 }
 
 export interface CourierNativeApiClient {
+  getCourierDeliveryAssignments?(accessToken: string, params?: { after?: string; limit?: number }): Promise<CourierDeliveryPage>;
+  getCourierDeliveryLoad?(accessToken: string, assignmentId: string): Promise<CourierDeliveryLoad>;
   activate(body: ProofPasswordRequest): Promise<void>;
   login(body: LoginRequest): Promise<NativeSession>;
   refresh(body: RefreshRequest): Promise<NativeSession>;
@@ -512,6 +519,23 @@ export function createCourierNativeApiClient(config: {
     requestRecovery: (body) => postJson<void>('/api/v1/courier-auth/recovery', body, 202),
     confirmRecovery: (body) => postJson<void>('/api/v1/courier-auth/recovery/confirm', body, 204),
     getSites: (accessToken) => getWithBearer<CourierSitesResponse>('/api/v1/courier/sites', accessToken),
+    getCourierDeliveryAssignments: async (accessToken, params) => {
+      const limit = params?.limit ?? 25;
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50 || params?.after !== undefined && !deliveryUuid(params.after)) {
+        throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      }
+      const query = new URLSearchParams({ limit: String(limit) });
+      if (params?.after) query.set('after', params.after);
+      const body = await getWithBearer<unknown>(`/api/v1/courier/delivery-assignments?${query}`, accessToken);
+      try { return parseCourierDeliveryPage(body, limit, params?.after); }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+    },
+    getCourierDeliveryLoad: async (accessToken, assignmentId) => {
+      if (!deliveryUuid(assignmentId)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      const body = await getWithBearer<unknown>(`/api/v1/courier/delivery-assignments/${assignmentId}`, accessToken);
+      try { return parseCourierDeliveryLoad(body, assignmentId); }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+    },
     getCourierHandovers: (accessToken, params) => {
       const query = new URLSearchParams();
       if (params?.after) query.set('after', params.after);

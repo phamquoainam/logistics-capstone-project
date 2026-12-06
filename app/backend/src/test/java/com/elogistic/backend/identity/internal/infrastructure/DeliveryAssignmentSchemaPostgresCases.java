@@ -28,6 +28,9 @@ final class DeliveryAssignmentSchemaPostgresCases {
                     }
                 }
             }
+            for(String function:List.of("dispatch.guard_delivery_assignment()","dispatch.guard_delivery_assignment_item()","dispatch.require_complete_delivery_assignment()")){
+                try(var r=s.executeQuery("SELECT has_function_privilege(current_user,'"+function+"','EXECUTE')")){assertTrue(r.next());assertFalse(r.getBoolean(1));}
+            }
             for(String table:List.of("dispatch.delivery_assignment_source","orders.terminal_delivery_source")){
                 try(var r=s.executeQuery("SELECT count(*) FROM "+table)){assertTrue(r.next());assertEquals(2,r.getLong(1));}
                 try(var r=s.executeQuery("SELECT has_table_privilege(current_user,'"+table+"','INSERT')")){assertTrue(r.next());assertFalse(r.getBoolean(1));}

@@ -5752,10 +5752,14 @@ Mobile UAT. The latest integrated seven selected PG cases PASS348.0s: actual
 assignment create/reassign/revoke/receipt replay/rollback/sameParcel race,
 unchanged custody/terminal NONE, V72 fresh-upgrade+oldACL/checksums/new-table owner,
 current fresh Booking/source2 and supplied IAM compatibility plus Finance/Workforce
-upgrades. Full expanded migration/Demo regression remains in progress. One Demo
-owner-count assertion reproduced205vs207 after the two new tables; its exact
-correction and matching Foundation count await the affected-case rerun. No assertion,
-case, skip or security gate is removed. Strict OpenAPI lint gives0problems.
+upgrades. Expanded regression completed154executed/153PASS/1FAIL/0ERROR/0skip;
+all87IdentityMigration and7IdentityGrant cases passed. The sole Demo owner-count
+205vs207 failure is retained. Its focused correction rerun passed2PG/0skip,
+including the owner case and strengthened V72 runtime-EXECUTE denial checks.
+This is not a single154GREEN execution. The matching Foundation count is207;
+that external-environment case awaits mandatory CI. Full local Python CI guards
+completed258cases:245PASS/13POSIX-only platform skips on Windows. Original
+case identities/assertions remain. Strict OpenAPI lint gives0problems.
 
 This is SOURCE_READY for bounded owning-source review/integration, not genuine
 native HTTP/UI/shared-target acceptance, PRODUCER_READY, parent DSP01/CUR03 or
@@ -5764,7 +5768,29 @@ Delivery/POD source/events, Dispatcher UI/Courier delivery screen, finalCI/legal
 merge/postmerge and applicable target activation remain separate required work.
 Private records: assignment-native-ready-e1dc7b00-0aad-4c6d-9d1f-52e272566c8f;
 assignment-http-tests-e04fd4ad-2a9d-4783-8401-f085b6b84ac0;
-assignment-final-regression-ab778e42-4466-4598-be60-7571eec672fb (still running).
+assignment-final-regression-ab778e42-4466-4598-be60-7571eec672fb;
+assignment-owner-check-67f87d9e-bc50-4d09-9350-c2711eb16975. Both final
+qualified-final-safe.json records use BOM-aware registered-credential scans,
+strict complete lifecycle stages and successful-daemon owned-resource absence
+checks. Focused rerun selects only its two new XML reports, excluding stale XML.
+
+### DSP-01 native Courier assignment consumer source, 2026-12-06
+
+Home now calls actual native own-current assignment list/detail through the existing
+HTTPS Bearer client/session manager. Closed response parsing verifies exact
+Courier/Site, version/state and every immutable Parcel+Shipment/label binding.
+The complete201-item load is retained, with progressive rendering. Auth/scope
+changes or disposal discard late results; unavailable is never empty/NONE.
+Delivery READ denial stays local to this feature, preserving a valid linehaul
+session; actual401/revocation retains the unchanged refresh/credential clearing
+path. No release/scan/POD action is inferred from an assignment.
+
+Pinned Node24.13.0/npm11.6.2: Mobile lint and typecheck PASS; all45Jest tests in
+six suites PASS/0skip, including nine assignment parser/native transport/session
+and UI tests. Android Hermes export PASS,614modules. This is source/component
+verification, not emulator/device/backend/shared-target acceptance. Existing
+CUR01/CUR06 evidence and all prior36tests remain. Dispatcher picker and real
+load/release/runtime integration remain required; parent status stays IN_PROGRESS.
 
 
 ### Bounded same-Site Courier picker producer — 2026-12-06
