@@ -18,7 +18,7 @@ import static com.elogistic.backend.dispatch.api.StationDeliveryRelease.Code.*;
 /** Original native transaction only. Public capabilities expire with the callback;
  * private synchronization retains native SQL admission and expected NEW custody,
  * never an escaped old held/Orders/assignment capability. */
-public final class JdbcStationDeliveryRelease implements StationDeliveryRelease {
+public final class JdbcStationDeliveryRelease implements StationDeliveryRelease,ReleasedDeliveryAssignments {
     private static final JsonMapper JSON=JsonMapper.builder()
         .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
         .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -31,6 +31,8 @@ public final class JdbcStationDeliveryRelease implements StationDeliveryRelease 
     private record Physical(ConnectionHolder holder,Connection connection,Thread thread) {}
     private record Native(UUID actor,UUID session,long security,UUID request,UUID site,Side side,Consumer<Object> current) {}
     private record AssignmentInput(UUID assignmentId) {}
+    private record ReleasedInput(UUID assignmentId,long assignmentVersion,UUID parcelId,UUID shipmentId) {}
+    private record ReleasedSnapshot(ReleasedDeliveryAssignments.Snapshot snapshot,String authorityFingerprint) {}
     private record FlatCommand(UUID assignmentId,long expectedVersion,String barcode,UUID parcelId,UUID shipmentId,Boolean loadChecked) {}
     private record ReplayInput(UUID key,Operation operation,FlatCommand command) {}
     private record Envelope(Result result) {}
@@ -55,6 +57,7 @@ public final class JdbcStationDeliveryRelease implements StationDeliveryRelease 
         }catch(SQLException failure){throw fail(RELEASE_UNAVAILABLE);}
     }
     private void same(Physical captured) {
+        if(Thread.currentThread()!=captured.thread()||TransactionSynchronizationManager.getResource(source)!=captured.holder())throw fail(AUTHORITY_REQUIRED);
         var now=physical();
         if(now.holder()!=captured.holder()||now.connection()!=captured.connection()||now.thread()!=captured.thread())throw fail(AUTHORITY_REQUIRED);
     }
@@ -62,7 +65,7 @@ public final class JdbcStationDeliveryRelease implements StationDeliveryRelease 
         if(access==null)throw fail(AUTHORITY_REQUIRED);id(site);access.requireCurrent(resource.holder());
         return admitted(new Native(access.accountId(),access.sessionId(),access.securityVersion(),access.requestId(),site,Side.OPS,access::requireCurrent));
     }
-    private Native nativeCourier(CourierAccess access,Physical resource) {
+    private Native nativeCourier(StationDeliveryRelease.CourierAccess access,Physical resource) {
         if(access==null)throw fail(AUTHORITY_REQUIRED);access.requireCurrent(resource.holder());
         return admitted(new Native(access.accountId(),access.sessionId(),access.securityVersion(),access.requestId(),null,Side.COURIER,access::requireCurrent));
     }
@@ -135,21 +138,21 @@ public final class JdbcStationDeliveryRelease implements StationDeliveryRelease 
             @Override public void beforeCommit(boolean readOnly){if(readOnly)throw fail(AUTHORITY_REQUIRED);privateCheck.run();}
         });
     }
-    private <T>T detail(Native actor,Physical resource,UUID assignment,Function<View,T> work) {
+    private <T>T detail(Native actor,Physical resource,UUID assignment,Function<StationDeliveryRelease.View,T> work) {
         id(assignment);Objects.requireNonNull(work);Snapshot captured=snapshot(actor,assignment);boolean[] live={true};
         Runnable privateCheck=()->{same(resource);if(!captured.equals(snapshot(actor,assignment)))throw fail(PRECONDITION_STALE);};
         retain(privateCheck);
-        View view=new View(){
+        StationDeliveryRelease.View view=new StationDeliveryRelease.View(){
             public void requireCurrent(Object actual){if(!live[0]||actual!=resource.holder())throw fail(AUTHORITY_REQUIRED);same(resource);actor.current().accept(actual);privateCheck.run();}
             public Workspace workspace(){requireCurrent(resource.holder());return captured.workspace();}
         };
         try {T value=work.apply(view);view.requireCurrent(resource.holder());return value;}finally{live[0]=false;}
     }
-    private <T>T recover(Native actor,Physical resource,UUID key,Command command,Function<View,T> work) {
+    private <T>T recover(Native actor,Physical resource,UUID key,Command command,Function<StationDeliveryRelease.View,T> work) {
         id(key);Objects.requireNonNull(command);Objects.requireNonNull(work);Result original=replay(actor,key,command);
         if(original==null)throw fail(RESOURCE_NOT_FOUND);boolean[] live={true};
         Runnable privateCheck=()->{same(resource);if(!original.equals(replay(actor,key,command)))throw fail(IDEMPOTENCY_CONFLICT);};retain(privateCheck);
-        View view=new View(){
+        StationDeliveryRelease.View view=new StationDeliveryRelease.View(){
             public void requireCurrent(Object actual){if(!live[0]||actual!=resource.holder())throw fail(AUTHORITY_REQUIRED);same(resource);actor.current().accept(actual);privateCheck.run();}
             public Workspace workspace(){requireCurrent(resource.holder());return original.workspace();}
         };
@@ -195,10 +198,41 @@ public final class JdbcStationDeliveryRelease implements StationDeliveryRelease 
         try {T value=work.apply(pending);pending.requireCurrent(resource.holder());if(original==null&&!written[0])throw fail(STATE_CONFLICT);return value;}
         finally{live[0]=false;}
     }
-    @Override public <T>T opsDetail(OpsAccess access,UUID site,UUID assignment,Function<View,T> work){var resource=physical();return detail(nativeOps(access,site,resource),resource,assignment,work);}
-    @Override public <T>T courierDetail(CourierAccess access,UUID assignment,Function<View,T> work){var resource=physical();return detail(nativeCourier(access,resource),resource,assignment,work);}
-    @Override public <T>T opsRecover(OpsAccess access,UUID site,UUID key,Command command,Function<View,T> work){var resource=physical();return recover(nativeOps(access,site,resource),resource,key,command,work);}
-    @Override public <T>T courierRecover(CourierAccess access,UUID key,Command command,Function<View,T> work){var resource=physical();return recover(nativeCourier(access,resource),resource,key,command,work);}
+    @Override public <T>T withCurrent(ReleasedDeliveryAssignments.CourierAccess access,Reference reference,
+        StationParcelReads.Binding binding,Function<ReleasedDeliveryAssignments.View,T> work){
+        Objects.requireNonNull(reference);Objects.requireNonNull(binding);Objects.requireNonNull(work);
+        id(binding.parcelId());id(binding.shipmentId());var resource=physical();
+        if(access==null)throw fail(AUTHORITY_REQUIRED);access.requireCurrent(resource.holder());
+        Native actor=admitted(new Native(access.accountId(),access.sessionId(),access.securityVersion(),access.requestId(),null,Side.COURIER,access::requireCurrent));
+        var input=new ReleasedInput(reference.assignmentId(),reference.assignmentVersion(),binding.parcelId(),binding.shipmentId());
+        Supplier<ReleasedSnapshot> query=()->{
+            ReleasedSnapshot result=decode(read(actor,"RELEASED",input),ReleasedSnapshot.class);
+            var value=result.snapshot();
+            if(value==null||!value.reference().equals(reference)||!value.courierId().equals(actor.actor())
+                ||value.items().stream().noneMatch(item->item.binding().equals(binding))
+                ||result.authorityFingerprint()==null||!result.authorityFingerprint().matches("[0-9a-f]{64}"))throw fail(RELEASE_UNAVAILABLE);
+            return result;
+        };
+        ReleasedSnapshot captured=query.get();boolean[] live={true};
+        Runnable privateCheck=()->{same(resource);if(!captured.equals(query.get()))throw fail(PRECONDITION_STALE);};
+        retain(privateCheck);
+        var view=new ReleasedDeliveryAssignments.View(){
+            public void requireCurrent(Object actual){
+                if(!live[0]||actual!=resource.holder())throw fail(AUTHORITY_REQUIRED);
+                same(resource);actor.current().accept(actual);privateCheck.run();
+            }
+            public ReleasedDeliveryAssignments.Snapshot snapshot(){requireCurrent(resource.holder());return captured.snapshot();}
+            public StationParcelReads.Binding binding(){requireCurrent(resource.holder());return binding;}
+            public void requireReleased(StationParcelReads.Binding exact){
+                requireCurrent(resource.holder());if(!binding.equals(exact))throw fail(RESOURCE_NOT_FOUND);
+            }
+        };
+        try{T result=work.apply(view);view.requireCurrent(resource.holder());return result;}finally{live[0]=false;}
+    }
+    @Override public <T>T opsDetail(OpsAccess access,UUID site,UUID assignment,Function<StationDeliveryRelease.View,T> work){var resource=physical();return detail(nativeOps(access,site,resource),resource,assignment,work);}
+    @Override public <T>T courierDetail(StationDeliveryRelease.CourierAccess access,UUID assignment,Function<StationDeliveryRelease.View,T> work){var resource=physical();return detail(nativeCourier(access,resource),resource,assignment,work);}
+    @Override public <T>T opsRecover(OpsAccess access,UUID site,UUID key,Command command,Function<StationDeliveryRelease.View,T> work){var resource=physical();return recover(nativeOps(access,site,resource),resource,key,command,work);}
+    @Override public <T>T courierRecover(StationDeliveryRelease.CourierAccess access,UUID key,Command command,Function<StationDeliveryRelease.View,T> work){var resource=physical();return recover(nativeCourier(access,resource),resource,key,command,work);}
     @Override public <T>T opsCommand(OpsAccess access,UUID site,UUID key,Command command,Function<Pending,T> work){var resource=physical();return command(nativeOps(access,site,resource),resource,key,command,work);}
-    @Override public <T>T courierCommand(CourierAccess access,UUID key,Command command,Function<Pending,T> work){var resource=physical();return command(nativeCourier(access,resource),resource,key,command,work);}
+    @Override public <T>T courierCommand(StationDeliveryRelease.CourierAccess access,UUID key,Command command,Function<Pending,T> work){var resource=physical();return command(nativeCourier(access,resource),resource,key,command,work);}
 }

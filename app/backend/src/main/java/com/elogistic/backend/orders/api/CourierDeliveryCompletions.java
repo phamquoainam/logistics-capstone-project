@@ -32,8 +32,31 @@ public interface CourierDeliveryCompletions {
         void requireExact(Reference reference, StationParcelReads.Binding binding);
         UUID courierId(); UUID siteId(); UUID releaseMovementId(); long currentCustodyVersion();
     }
+    enum Operation { RESERVE, ACCEPT, COMPLETE }
+    /** operationId is a DISTINCT server-generated persisted operation UUID, not
+     * the original Idempotency-Key. Replay retains ID, target, version and time.
+     * RESERVE/ACCEPT target the same stable podId at version1; COMPLETE targets
+     * the Parcel at version2. The original key remains bound in the owning row. */
     record Receipt(UUID operationId, UUID targetId, long committedVersion, boolean replayed, Instant recordedAt) {
         public Receipt { id(operationId); id(targetId); positive(committedVersion); if (recordedAt == null) throw new IllegalArgumentException("RECEIPT_TIME_REQUIRED"); }
+        public Receipt requireBinding(Operation operation, UUID originalKey, UUID podId, UUID parcelId) {
+            id(originalKey);
+            if (operation == null) throw new IllegalArgumentException("RECEIPT_BINDING_INVALID");
+            UUID target = operation == Operation.COMPLETE ? parcelId : podId; id(target);
+            long version = operation == Operation.COMPLETE ? 2 : 1;
+            if (operationId.equals(originalKey) || !targetId.equals(target) || committedVersion != version)
+                throw new IllegalArgumentException("RECEIPT_BINDING_INVALID");
+            return this;
+        }
+    }
+    /** Internal original-reservation metadata, NOT released or upload authority.
+     * originalCompletionVersion comes from the persisted reservation/key binding,
+     * not a new request parameter or a current-version shortcut. */
+    record ReservationBinding(Reference reference, StationParcelReads.Binding binding,
+                              UUID podId, long originalCompletionVersion) {
+        public ReservationBinding { id(podId); positive(originalCompletionVersion);
+            if (reference == null || binding == null) throw new IllegalArgumentException("POD_BINDING_REQUIRED");
+            id(binding.parcelId()); id(binding.shipmentId()); }
     }
     record Detail(Reference reference, StationParcelReads.Binding binding, long completionVersion,
                   TerminalDeliveryFacts.State state, UUID acceptedPodId, Instant deliveredAt) {
@@ -52,14 +75,24 @@ public interface CourierDeliveryCompletions {
      * Metadata alone cannot construct a valid permit. */
     interface UploadPermit {
         UUID reservationId(); Content expectedContent(); Instant expiresAt();
+        /** Guarded internal server capability. Implementation invokes its current
+         * lease/binding check before returning it. Never expose in Native DTOs. */
+        UUID serverObjectId();
         void requireCurrent();
     }
     /** Server Platform result after real bounded MIME/hash/AV/private-storage I/O.
      * The implementation must validate original permit identity; a record/claimed
      * CLEAN flag or client object UUID can never establish this provenance. */
-    record InspectedPod(UUID serverObjectId, Content actualContent, Instant screenedAt) {
-        public InspectedPod { id(serverObjectId); if(actualContent==null||screenedAt==null)throw new IllegalArgumentException("POD_INSPECTION_REQUIRED"); }
-        @Override public String toString(){return "InspectedPod[redacted]";}
+    record InspectionMetadata(UUID serverObjectId, Content actualContent, Instant screenedAt) {
+        public InspectionMetadata { id(serverObjectId); if(actualContent==null||screenedAt==null)throw new IllegalArgumentException("POD_INSPECTION_REQUIRED"); }
+        @Override public String toString(){return "PodInspectionMetadata[redacted]";}
+    }
+    /** Opaque Platform-issued result after genuine inspection. Metadata alone
+     * cannot authorize acceptance. Orders must require the ORIGINAL permit and
+     * validate matching object/content and server time under fresh native proof. */
+    interface InspectedPod {
+        void requireOriginal(UploadPermit originalPermit);
+        InspectionMetadata metadata();
     }
     /** Native response allowlist. Internal reservation/object/proof data must not
      * be serialized as a response. The workflow maps only already-authorized facts. */
@@ -89,6 +122,11 @@ public interface CourierDeliveryCompletions {
         Receipt acceptCleanPod(UUID originalKey, UploadPermit permit, InspectedPod serverResult, ReleasedProof released);
         Receipt complete(UUID originalKey, UUID acceptedPodId, boolean delivered, ReleasedProof released);
     }
+    /** Short original native RC discovery transaction: exact authenticated owner,
+     * environment and assignment/Parcel/pod path binding only. No source init,
+     * mutation or I/O. Close it before a fresh withPending/released transaction;
+     * copied metadata cannot bypass current permission or original reservation. */
+    ReservationBinding reservationBinding(Access access, UUID assignmentId, UUID parcelId, UUID podId);
     <T>T detail(Access access, Reference reference, StationParcelReads.Binding binding, Function<View,T> projection);
     <T>T withPending(Access access, Reference reference, StationParcelReads.Binding binding,
                      long expectedCompletionVersion, Function<Pending,T> operation);

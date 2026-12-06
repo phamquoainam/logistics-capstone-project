@@ -51,7 +51,7 @@ public final class JdbcCompletedDeliveryOccurrences implements CompletedDelivery
           a.assignment_id,a.assignment_version,a.release_movement_id,a.actor_id,a.occurred_at,
           e.actual_mime,e.actual_bytes,e.actual_sha256,e.accepted_at,e.retain_until,
           (a.source_schema='DELIVERY_COMPLETED_1' AND a.outcome='DELIVERED' AND e.screening_status='CLEAN' AND a.result_version=2
-           AND e.id IS NOT NULL AND r.id IS NOT NULL AND t.parcel_id IS NOT NULL AND s.reference IS NOT NULL
+           AND e.id IS NOT NULL AND r.id IS NOT NULL AND e.id=r.id AND t.parcel_id IS NOT NULL AND s.reference IS NOT NULL
            AND e.actor_id=a.actor_id AND r.actor_id=a.actor_id AND e.environment=a.environment AND r.environment=a.environment
            AND e.assignment_id=a.assignment_id AND r.assignment_id=a.assignment_id
            AND e.assignment_version=a.assignment_version AND r.assignment_version=a.assignment_version

@@ -1700,6 +1700,12 @@ STATION_RELEASE_WORKFLOW_REQUIRED = { BASE + 'workflow.internal.StationDeliveryR
     'authorityLossAndResourceSubstitutionDenyTheWholeCommand',
 ] }
 REQUIRED.update(STATION_RELEASE_WORKFLOW_REQUIRED)
+STATION_RELEASE_CONTRACT_REQUIRED[BASE + 'dispatch.api.ReleasedDeliveryAssignmentsContractTests'] = [
+    'completeCurrentVersionsAreImmutableAndCannotBeAnAssignmentTimeObservation',
+    'defaultOffProofCannotOpenConnectionOrNativeDisclosure',
+    'immutableSnapshotNeverContainsTerminalOrPodWriteAuthority',
+    'issuedProofRejectsAnotherThreadAndEscapedCallbackBeforeAnyNewQuery',
+]
 REQUIRED.update(STATION_RELEASE_CONTRACT_REQUIRED)
 STATION_RELEASE_ADAPTER_REQUIRED = {
     'com.elogistic.backend.dispatch.internal.StationDeliveryReleaseConfigurationTests': ['defaultOffDeniesReadWriteAndRecoveryBeforeAnyConnectionOrNativeAccess', 'requestedOnRequiresEveryAcceptedPolicyAndNeverProduction', 'livePolicyOrEnvironmentLossCannotReachTheDatabase'],
@@ -1724,6 +1730,22 @@ REQUIRED[BASE + 'orders.internal.infrastructure.CompletedDeliveryOccurrencesTest
     'originalReadonlyProjectionReloadDoesNotWriteOrChangeEventIdentity',
     'terminalReaderDecodesRecordedEventAndNeverInitializesMissingBindings',
     'legacyNoneAndEmptyAttestationDoNotRequireCompletionStorage',
+]
+
+REQUIRED[BASE + 'workflow.internal.CustomerDeliveryTrackingTests'] = [
+    'partialIsNotWholeShipmentAndFinalAnchorUsesCommitOrderIncludingClockSkew',
+    'personalBusinessWireContainsOnlyAuthorizedMilestonesAndReloadIsStable',
+    'wrongOwnerAndForeignMerchantDenyBeforeAnySourceOrCursorLookup',
+    'missingDisabledOrRevokedSourceCannotReturnSuccessfulEmptyProjection',
+    'foreignOrDuplicateParcelAndEventFactsFailClosed',
+    'cursorUsesOwnRetainedEventAndNeverExposesGlobalPosition',
+    'originalReadCommittedTransactionAndUnchangedOwningScopeAreMandatory',
+    'allParcelSummaryUsesBoundedIndexedPagesAndNoReadMutation',
+]
+
+REQUIRED[BASE + 'orders.api.CourierDeliveryCompletionsContractTests'] = [
+    'serverReceiptsRejectOriginalKeyWrongTargetAndWrongCommandVersion',
+    'nativeProjectionCannotSerializeServerObjectContentOrOpaqueCapabilities',
 ]
 
 if __name__ == '__main__':

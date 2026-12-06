@@ -44,7 +44,7 @@ public class CompletedDeliveryOccurrencesTests {
     JdbcCompletedDeliveryOccurrences reader(){return new JdbcCompletedDeliveryOccurrences(ds,"TEST",()->true);}
     record Sample(UUID event,UUID attempt,UUID parcel,UUID shipment,UUID evidence){}
     Sample sample(UUID shipment,long position,Instant at){
-        UUID event=UUID.randomUUID(),attempt=UUID.randomUUID(),parcel=UUID.randomUUID(),evidence=UUID.randomUUID(),reservation=UUID.randomUUID(),object=UUID.randomUUID(),actor=UUID.randomUUID(),assignment=UUID.randomUUID();Instant accepted=at.minusSeconds(1);String hash="a".repeat(64);
+        UUID event=UUID.randomUUID(),attempt=UUID.randomUUID(),parcel=UUID.randomUUID(),evidence=UUID.randomUUID(),reservation=evidence,object=UUID.randomUUID(),actor=UUID.randomUUID(),assignment=UUID.randomUUID();Instant accepted=at.minusSeconds(1);String hash="a".repeat(64);
         jdbc.update("INSERT INTO orders.delivery_pod_reservation VALUES(?,?,?,'TEST',?,1,?,?,'image/png',64,?)",reservation,object,actor,assignment,parcel,shipment,hash);
         jdbc.update("INSERT INTO orders.delivery_pod_evidence VALUES(?,?,?,?,'TEST',?,1,?,?,'image/png',64,?,'CLEAN',?,?,?)",evidence,reservation,object,actor,assignment,parcel,shipment,hash,Timestamp.from(accepted),Timestamp.from(accepted),Timestamp.from(accepted.plus(Duration.ofDays(7))));
         jdbc.update("INSERT INTO orders.delivery_attempt VALUES(?,?,?,'DELIVERY_COMPLETED_1',?,?,1,?,?,?, ?,2,'DELIVERED',?,'TEST')",attempt,event,position,actor,assignment,UUID.randomUUID(),parcel,shipment,evidence,Timestamp.from(at));
@@ -71,6 +71,9 @@ public class CompletedDeliveryOccurrencesTests {
     }
     @Test void brokenPodOrTerminalCausalityFailsClosedInsteadOfSilentlyHidingAttempt(){
         var item=sample(UUID.randomUUID(),1,Instant.now());jdbc.update("UPDATE orders.terminal_delivery_revision SET event_id=? WHERE attempt_id=?",UUID.randomUUID(),item.attempt());assertThrows(CompletedDeliveryOccurrences.Unavailable.class,()->tx.execute(s->reader().read(0,10)));
+        jdbc.update("UPDATE orders.terminal_delivery_revision SET event_id=? WHERE attempt_id=?",item.event(),item.attempt());
+        UUID substituted=UUID.randomUUID();jdbc.update("UPDATE orders.delivery_pod_evidence SET id=? WHERE id=?",substituted,item.evidence());jdbc.update("UPDATE orders.delivery_attempt SET accepted_pod_id=? WHERE id=?",substituted,item.attempt());
+        assertThrows(CompletedDeliveryOccurrences.Unavailable.class,()->tx.execute(s->reader().read(0,10)),"accepted evidence must retain the original reserved podId");
     }
     @Test void expiredBlobMetadataDoesNotEraseRecordedTerminalHistory(){
         var item=sample(UUID.randomUUID(),1,Instant.now().minus(Duration.ofDays(10)));assertEquals(item.event(),tx.execute(s->reader().read(0,10)).items().getFirst().id());

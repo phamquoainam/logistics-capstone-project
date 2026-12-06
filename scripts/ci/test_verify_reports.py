@@ -285,8 +285,9 @@ class ReportGuardTests(unittest.TestCase):
             self.assertEqual(len(methods), len(set(methods)), name)
         # Preserve all inherited notice/current-source/physical consumer cases
         # and six owning plus thirteen issued empty-page availability cases.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1270, 17),
-                                      ('postgres', 1946, 5), ('foundation', 5, 0)]:
+        # Union preserves both reviewed parent catalogs and adds22 Orders/Tracking cases.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1284, 17),
+                                      ('postgres', 1960, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2870,7 +2871,7 @@ class StationReleaseContractInventoryTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
         for name, methods in (reports.STATION_RELEASE_CONTRACT_REQUIRED | reports.STATION_RELEASE_WORKFLOW_REQUIRED).items():
             source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
-            self.assertEqual(12 if name.endswith('StationDeliveryReleaseCommandsTests') else 6, len(methods))
+            self.assertEqual(12 if name.endswith('StationDeliveryReleaseCommandsTests') else 4 if name.endswith('ReleasedDeliveryAssignmentsContractTests') else 6, len(methods))
             self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
             self.assertNotIn('@Disabled', source)
             for mode in ('h2', 'postgres'): self.assertEqual(methods, reports.expected_suites(mode)[name])

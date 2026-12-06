@@ -591,3 +591,37 @@ and private issuer commit responsibility, plus legacy fallback denial. Native
 Assignment source/caller, scoped PG consumer integration, required CI, legal merge
 and applicable postmerge verification remain necessary; these fixtures never
 establish genuine Assignment or Delivery/POD/M4 acceptance.
+
+
+## Retained Delivery composition — 06/12/2026
+
+[CUS-05.e owning source](../006-order-shipment-parcel-contract/design.md#courier-completion-sourcetest-increment--06122026)
+feeds the additive unregistered CustomerDeliveryTracking component. Existing
+PilotHandling.self/businessSelf performs current exact Personal/Business resource
+admission before any retained event/cursor lookup. The same original RC holder,
+Connection/thread and exact authorized Parcel set are rechecked before return.
+Only indexed per-Shipment pages are used, bounded to the existing maximum200
+Parcels; no global scan, private Operational SQL or direct Terminal reader is used
+as Customer authority. Source unavailable is not an empty successful timeline.
+
+Private events disclose only actual event ID, DELIVERED type, server time and the
+exact authorized Parcel ID. Assignment/Courier/release/attempt/POD/content/storage/
+Finance fields and internal source positions are absent. Paging exposes only a
+previous authorized event UUID; a foreign/unknown/other-source cursor fails closed.
+The adapter does not write Tracking, notification, custody or financial facts.
+
+Whole-Shipment completion requires one genuine retained success for EVERY exact
+immutable Parcel. Missing events remain partial. Duplicate Parcel/event, foreign
+binding, invalid cause/order or source/ownership change fails closed. Summary
+anchor is the actual final event by committed source position, even under clock
+skew, never a new aggregate event or maximum timestamp. The projection may be
+reused by the approved notification recipient/dedup path once producer-ready;
+no Notice is published by this component and no Public projection is activated.
+
+Eight consumer fixtures PASS/0skip cover Personal/Business/privacy/currentness,
+partial/all-Parcel completion, stable replay, event cursor, unavailable/foreign/
+revoked sources, original RC transaction and101Parcel indexed pagination. Twelve
+metadata reader fixtures and six unchanged Linehaul consumer tests also PASS;
+these are scoped source fixtures, not genuine Delivery/Native/AV acceptance.
+Required owning writer/PG/ACL, current released proof, current-head CI, genuine
+same-target Browser/Mobile/API/PG, legal merge and postmerge remain mandatory.
