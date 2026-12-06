@@ -606,3 +606,27 @@ Evidence: pod-inspection-qualified-safe.json. Actual owning due-object issuer/
 bounded processor, Orders V74/writer, native upload/accept/complete, genuine
 same-target Personal/Business Web/Mobile/ClamAV/API/PG, exact finalCI/legalmerge/
 postmerge remain. Both named windows stay closed with no target/grant/flag action.
+
+
+### Post-union PostgreSQL and Platform CI diagnostic follow-up
+
+On actual source88d9c06b, three affected PostgreSQL cases PASS/0skip/source
+unchanged: Finance V56→latestV73 (17forward), Workforce V52→latestV73
+(20forward), genuine fresh Personal Booking/twolegs/native assignment/whole
+two-party release/current issued proof. All original ACL/history/session and
+commercial/custody/currentness assertions remain. This is disposable component
+acceptance, not a physical shared window. Actual default-OFF Spring bean chain
+also starts correctly with no private-root creation/scanner/DB request.
+Qualified pod-union-pg3-qualified-safe.json and pod-default-context-qualified-safe.json
+are retained in the existing private checkpoint. App inputs remain identical;
+the later merge adds only CI diagnostics/docs.
+
+Triet PR135 exact44 H2job146076116889/artifact15987007048/digest7c47183d
+executed0cases; private Maven content is not published, so root cause remains
+UNCLASSIFIED. Platform support96559465 adds only a bounded pre-report observation
+inside existing SAFE_MAVEN_PROGRESS: closed build-phase/failure/transport enums,
+no raw message/URL/coordinate/credential. Existing four CLI records/exit/report
+inventory/workflows/trust/caches/timeouts/retry behavior are unchanged. All48
+exact44 classifier case IDs retained; normal union53PASS including5new privacy/
+phase/unknown/bounds cases. Markers are not root-cause proof or retry authority.
+No old job was rerun/cancelled and no product/CI-PASS claim is inferred.
