@@ -637,3 +637,39 @@ No old job was rerun/cancelled and no product/CI-PASS claim is inferred.
 The unchanged source0aa674ea/app88d now has actual provider I/O evidence, beyond scanner protocol fixtures. A dedicated labelled container used approved clamav/clamav@sha256:64e30c0bf976198024deb3dc6d5cfe2485fb969c0f73549ba0fdb364b9469614 and the existing definition data mounted READ-ONLY. Actual engine1.5.5/database28202 passed PING/VERSION and independently rejected the harmless standard EICAR test marker. The real Spring configuration/inspection/workflow bridge processed actual generated PNG and JPEG bytes through ClamAV INSTREAM, create-only private filesystem persistence, integrity read-back, exact retry, opaque original-permit checks, wrong-MIME/oversize/live-flag denial and exact fixture-file cleanup. After authoritative container cleanup, the actual unavailable endpoint also denied without storing a POD file.
 
 These are explicit synthetic upload/due authority fixtures, not Orders-issued reservations or current released-assignment/native proof. No Orders/POD/Delivered event, receipt, database mutation, Actor scope, shared flag, target activation or lease was created. No seven-day expiry, real Mobile camera or genuine POD acceptance is claimed. Actual DB-issued due source/processor and real Orders acceptance remain necessary. The initial internal-only Docker network did not allocate HostPort; the confirmed-live scanner was attached to a dedicated bridge with loopback-only publication, not restarted. Both owned networks and the exact owned scanner were removed by recorded ID+execution label;0volumes deleted, five shared services remained healthy. Private versioned component/probe logs and pod-real-av-component-qualified-safe.json retain actual observations and limits. No application/scanner-policy/provider implementation changed for this evidence.
+
+
+### Dedicated POD crash staging recovery and orphan correction
+
+Actual process-termination RED on source725 left49KiB under a random staging UUID;
+purge by the persisted object returned ALREADY_ABSENT while those bytes remained.
+The accepted orphan cleanup contract therefore had a verified Platform gap.
+Dedicated-POD storage now derives exactly one private .pod-stage-<server UUID>
+from the existing persisted object ID. Nonblocking exclusive file locks coordinate
+writers/recovery/purge. Exact persisted byte prefixes resume after restart;
+different prefixes deny and completed objects are never overwritten or truncated.
+Atomic hardlink publication and its interrupted second-link state recover safely.
+Due cleanup targets only the exact derived stage plus final UUID, including an
+incomplete unpublished stage without a full digest. Stage root/owner/type/size/
+file identity and live immutable due capability are checked; full final-blob
+digest/integrity checks remain. Active writers deny cleanup, and any actual stage
+deletion is PURGED rather than false ALREADY_ABSENT. No directory scan/glob/path
+input or public filename is introduced. Existing Claim/Merchant reserved-write
+body and S3 configuration are unchanged; only the dedicated retention factory
+uses this staging path. API, IAM, table, role, Runtime EXECUTE and deployment
+authority remain unchanged.
+
+64consolidated Java/port/storage/config/architecture tests PASS0skip/source
+unchanged, including4new mandatory staging cases. Initial37PASS/1Windows
+interrupted-handoff assertionFAIL retained and fixed without weakening assertions.
+Three inventory/report guards PASS; all old IDs/migrations retained, expected
+H21300+17/PG1976+5 are catalog totals only. Two actual owned child-JVM crash
+cases recover or purge unpublished5MiB stages and verify both paths absent after
+authorized fixture cleanup. Constructed partial-prefix/changed-prefix/active-lock/
+hardlink/other-object cases separately prove those states. The RED49KiB real
+orphan evidence is preserved. Private pod-stage-fix-qualified-safe.json records
+exact sources/cases and limits. These capabilities are explicit fixtures, not
+Orders/native authorization or genuine7day/POD acceptance. Actual ClamAV I/O is
+being requalified for the changed filesystem path before its newer evidence is
+claimed. Owning DB-issued due source/processor, writer/Native/same-target CI/
+legalmerge/postmerge remain; no shared window or target was activated.

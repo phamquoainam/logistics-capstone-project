@@ -94,12 +94,32 @@ public final class FileSystemPrivateEvidenceStore implements PrivateEvidenceStor
         Path path=root.resolve(IDENTITY);var attributes=file(path);if(attributes.size()!=32)throw new IOException();
         try(var input=Files.newInputStream(path,LinkOption.NOFOLLOW_LINKS)){byte[] value=input.readNBytes(33);if(value.length!=32){Arrays.fill(value,(byte)0);throw new IOException();}return value;}
     }
-    private BasicFileAttributes file(Path path)throws IOException{
+    private BasicFileAttributes privateFile(Path path)throws IOException{
         var attrs=Files.readAttributes(path,BasicFileAttributes.class,LinkOption.NOFOLLOW_LINKS);
         if(!attrs.isRegularFile() || attrs.isSymbolicLink() || attrs.isOther() || attrs.size()>MAX_BYTES)throw new IOException();
-        verifyPermissions(path,false);
+        verifyPermissions(path,false);return attrs;
+    }
+    private BasicFileAttributes file(Path path)throws IOException{
+        var attrs=privateFile(path);
         if(posix && ((Number)Files.getAttribute(path,"unix:nlink",LinkOption.NOFOLLOW_LINKS)).longValue()!=1)throw new IOException();
         return attrs;
+    }
+    private Path pending(UUID object){return root.resolve(".pod-stage-"+object);}
+    private BasicFileAttributes pendingFile(Path path,Path destination)throws IOException{
+        var attrs=privateFile(path);
+        if(posix){
+            long links=((Number)Files.getAttribute(path,"unix:nlink",LinkOption.NOFOLLOW_LINKS)).longValue();
+            if(links!=1){
+                if(links!=2)throw new IOException();
+                // The only permitted second link is the exact unpublished→final handoff for this server object.
+                var target=privateFile(destination);
+                if(!Objects.equals(attrs.fileKey(),target.fileKey()) || !attrs.creationTime().equals(target.creationTime()))throw new IOException();
+            }
+        }
+        return attrs;
+    }
+    private static void sameFile(BasicFileAttributes before,BasicFileAttributes after)throws IOException{
+        if(!Objects.equals(before.fileKey(),after.fileKey()) || !before.creationTime().equals(after.creationTime()))throw new IOException();
     }
     @Override public Blob put(InputStream source){return write(UUID.randomUUID(),source);}
     private Blob write(UUID key,InputStream source){
@@ -132,6 +152,7 @@ public final class FileSystemPrivateEvidenceStore implements PrivateEvidenceStor
     }
     @Override public Blob put(UUID reservation,InputStream source){
         if(reservation==null||reservation.equals(new UUID(0,0))||source==null)throw new Rejected();
+        if(retentionEnabled)return putDedicated(reservation,source);
         byte[] bytes=null;Path staged=null;Object stagedKey=null;FileTime stagedTime=null;
         try{
             bytes=PrivateEvidenceBytes.read(source);var expected=new Blob(reservation,bytes.length,HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)));
@@ -158,6 +179,57 @@ public final class FileSystemPrivateEvidenceStore implements PrivateEvidenceStor
             }catch(Exception retained){/* Private staged orphan remains denied; never delete another object. */}
         }
     }
+    /** POD staging is derivable from the persisted server UUID, locked and resumable after process death. */
+    private Blob putDedicated(UUID reservation,InputStream source){
+        byte[] bytes=null,buffer=new byte[8192];
+        try{
+            bytes=PrivateEvidenceBytes.read(source);var expected=new Blob(reservation,bytes.length,HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)));
+            root();Path destination=root.resolve(reservation.toString()),staged=pending(reservation);
+            if(Files.exists(destination,LinkOption.NOFOLLOW_LINKS) && !Files.exists(staged,LinkOption.NOFOLLOW_LINKS)){
+                try(var ignored=read(expected)){return expected;}
+            }
+            java.nio.channels.FileChannel opened;boolean created=false;
+            var options=Set.<OpenOption>of(StandardOpenOption.CREATE_NEW,StandardOpenOption.READ,StandardOpenOption.WRITE,StandardOpenOption.SYNC,LinkOption.NOFOLLOW_LINKS);
+            try{opened=posix?FileChannel.open(staged,options,PosixFilePermissions.asFileAttribute(FILE)):FileChannel.open(staged,options);created=true;}
+            catch(FileAlreadyExistsException existing){opened=FileChannel.open(staged,StandardOpenOption.READ,StandardOpenOption.WRITE,StandardOpenOption.SYNC,LinkOption.NOFOLLOW_LINKS);}
+            try(var channel=opened){
+                if(created&&!posix)privateAcl(staged,false);root();var openedFile=pendingFile(staged,destination);
+                try(var lock=channel.tryLock()){
+                    if(lock==null)throw new IOException();root();var before=pendingFile(staged,destination);sameFile(openedFile,before);
+                    if(before.size()>bytes.length)throw new IOException();
+                    // Resume only an exact prefix, never replace/truncate private bytes or a completed object.
+                    channel.position(0);long offset=0;int empty=0;
+                    while(offset<before.size()){
+                        var chunk=ByteBuffer.wrap(buffer,0,(int)Math.min(buffer.length,before.size()-offset));int count=channel.read(chunk);
+                        if(count<0 || count==0&&++empty>64)throw new IOException();if(count==0)continue;empty=0;
+                        for(int i=0;i<count;i++)if(buffer[i]!=bytes[(int)offset+i])throw new IOException();offset+=count;
+                    }
+                    channel.position(before.size());var remaining=ByteBuffer.wrap(bytes,(int)before.size(),bytes.length-(int)before.size());
+                    while(remaining.hasRemaining())channel.write(remaining);channel.force(true);
+                    root();var complete=pendingFile(staged,destination);sameFile(before,complete);if(complete.size()!=bytes.length)throw new IOException();
+                    try{Files.createLink(destination,staged);}
+                    catch(FileAlreadyExistsException raced){
+                        var target=privateFile(destination);
+                        if(!Objects.equals(target.fileKey(),complete.fileKey()) || !target.creationTime().equals(complete.creationTime()))try(var ignored=read(expected)){}
+                    }
+                    root();sameFile(complete,pendingFile(staged,destination));Files.delete(staged);
+                }
+            }
+            if(posix)try(var directory=FileChannel.open(root,StandardOpenOption.READ)){directory.force(true);}
+            try(var ignored=read(expected)){return expected;}
+        }catch(Rejected rejected){throw rejected;}catch(Exception unavailable){throw new Unavailable();}
+        finally{if(bytes!=null)Arrays.fill(bytes,(byte)0);Arrays.fill(buffer,(byte)0);}
+    }
+    private boolean purgePending(PrivateEvidenceRetention.DueBlob due,Blob expected,Instant deadline)throws IOException{
+        Path path=pending(expected.key()),destination=root.resolve(expected.key().toString());BasicFileAttributes before;
+        try{before=pendingFile(path,destination);}catch(NoSuchFileException absent){return false;}
+        try(var channel=FileChannel.open(path,StandardOpenOption.READ,StandardOpenOption.WRITE,LinkOption.NOFOLLOW_LINKS);var lock=channel.tryLock()){
+            if(lock==null)throw new IOException();root();sameFile(before,pendingFile(path,destination));recheck(due,expected,deadline);
+            // Partial/unpublished data has no full digest yet. Exact derived UUID, root/owner/type/size/identity and the live due capability bind its deletion.
+            Files.delete(path);
+        }
+        root();if(posix)try(var directory=FileChannel.open(root,StandardOpenOption.READ)){directory.force(true);}return true;
+    }
     @Override public Content read(Blob expected){
         if(expected==null)throw new Unavailable();byte[] bytes=null;
         try{
@@ -182,12 +254,12 @@ public final class FileSystemPrivateEvidenceStore implements PrivateEvidenceStor
             if(!retentionEnabled || due==null || TransactionSynchronizationManager.isActualTransactionActive())throw new IOException();
             due.requireCurrent();Blob expected=due.expected();Instant deadline=due.notBefore();
             if(expected==null || expected.key().equals(new UUID(0,0)) || deadline==null || clock.instant().isBefore(deadline))throw new IOException();
-            root();Path path=root.resolve(expected.key().toString());BasicFileAttributes before;
+            root();boolean pendingPurged=purgePending(due,expected,deadline);Path path=root.resolve(expected.key().toString());BasicFileAttributes before;
             try{before=file(path);}catch(NoSuchFileException absent){
                 recheck(due,expected,deadline);root();
                 // Only actual ENOENT means absent; permission/identity/I/O failures remain unavailable.
                 try{Files.readAttributes(path,BasicFileAttributes.class,LinkOption.NOFOLLOW_LINKS);throw new IOException();}
-                catch(NoSuchFileException confirmed){return PrivateEvidenceRetention.Result.ALREADY_ABSENT;}
+                catch(NoSuchFileException confirmed){return pendingPurged?PrivateEvidenceRetention.Result.PURGED:PrivateEvidenceRetention.Result.ALREADY_ABSENT;}
             }
             try(var ignored=read(expected)){/* Read verifies bounded bytes, digest and file identity, then wipes its copy. */}
             recheck(due,expected,deadline);root();var after=file(path);
