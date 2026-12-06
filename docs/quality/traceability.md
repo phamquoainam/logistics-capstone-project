@@ -6421,3 +6421,5 @@ Orders CUS-05.e default-off wiring:30affected JavaPASS0skip (4new configuration,
 interactions; independent retained reads and owning writes under original accepted
 POD policy. [Scope](../../specs/006-order-shipment-parcel-contract/design.md#default-off-orders-completion-port-wiring--2026-12-06).
 Existing provider/DDL PG inputs unchanged, no target/window or fullDoD claim.
+
+Platform POD crash-orphan remediation: [dedicated staging recovery](../../contracts/station-delivery-release/README.md#dedicated-pod-crash-staging-recovery-and-orphan-correction). Actual child-JVM crash RED left49KiB random orphan despite falseABSENT. Original server-UUID-derived private stage/exclusive lock/exact-prefix resume and due cleanup implemented only in dedicated POD path;64unit/port/storage/architecturePASS0skip+3guards,2actual crash recovery/purgeGREEN,4mandatory IDs additive. Initial Windows hardlinkFAIL preserved/fixed. No API/schema/IAM/provider/RuntimeEXECUTE/target delta; genuine due issuer/native/POD acceptance remains.
