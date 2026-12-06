@@ -5701,3 +5701,22 @@ Web/Mobile/Receiving proof is recorded; protected source and owning Customer/
 Public acceptance remain distinct. New PR129assignment labels were received,
 not used as a current-held or complete-load proof. Actual assignment/release/POD
 and same-target freshPersonalBusiness scope remain separate.
+
+
+### V71 exact-head PostgreSQL inventory correction, 2026-12-06
+
+PR123 source03d full PostgreSQL CI discovered1810/executed1805 with1801PASS,
+4FAIL,0ERROR,5allowed skips. Artifact15976125699 was independently downloaded
+and SHA256-qualified (ceecac612a9bf7ed796ffb27315e6a909b1e68ce150253249bf27ae78e42761f).
+The exact four cases reproduced locally as4FAIL: PublicTrackingReference expected9
+versus10 migrations, ShipmentNotice8versus9, WorkforceV52 17versus18 and
+FinanceV56 14versus15. Four literal expectations now include V71. No test identity,
+ACL/checksum/receipt/rollback assertion, runtime source, migration, policy or
+report total was removed or changed. The corrected four complete cases PASS,
+0errors/0skips; both owned suites have all10 lifecycle stages, all recorded
+containers/volumes absent and registered-credential privacy PASS. Evidence is
+source03d-green4-39ff15ad-e43a-4bec-b936-4120463eae50/qualified-safe.json in the private
+checkpoint. Original CI/RED evidence remains. Two affected inventory guards PASS.
+This is the correction of four demonstrated failures, not a full new-head CI or
+native eligibility/M3/M4 acceptance claim. Required automatic exact-head checks
+and compatible consumer integration remain pending.
