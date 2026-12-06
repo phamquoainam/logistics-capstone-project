@@ -1754,6 +1754,32 @@ REQUIRED[BASE + 'orders.internal.infrastructure.CompletedDeliveryOccurrencesTest
     'legacyNoneAndEmptyAttestationDoNotRequireCompletionStorage',
 ]
 
+REQUIRED[BASE + 'workflow.internal.CourierDeliveryCompletionRegistrationTests'] = [
+    'originalProfileRegistersSingleCommandsAndFourRoutesWhileDefaultOffDoesNoExternalIo',
+]
+
+REQUIRED[BASE + 'workflow.internal.CourierDeliveryCompletionCommandsTests'] = [
+    'ordersLocksPrecedeFullReleasedProofAndUseCurrentCustodyInsteadOfAssignmentObservation',
+    'foreignCourierCannotReadCompletionEvenWithAConstructedReleasedSnapshot',
+    'releasedProofCannotSubstitutePhysicalResourceOrCrossThread',
+    'discoveryIsOnlyOriginalMetadataAndPermitReturnsAfterBothPublicViewsClose',
+    'acceptingOpaqueOriginalPhotoStaysNonterminalAndExposesNoObjectAuthority',
+    'substitutedPermitAndMissingAcceptedPodCannotBecomeAcceptedNativeSuccess',
+    'explicitCompletionProjectsOnlyCommittedTerminalFactAndRetainsServerReplayReceipt',
+    'falseAttestationAndUnavailableOwningSourceNeverInventNoneOrTerminalFacts',
+]
+
+REQUIRED[BASE + 'workflow.internal.web.CourierDeliveryCompletionHttpTests'] = [
+    'getUsesExactTwoQueriesCurrentNativeBindingAndClosedPublicDetail',
+    'reserveAndDeliveredUseExactOriginalKeyVersionAndServerReceipts',
+    'uploadClosesDiscoveryAndPermitTransactionsBeforeInspectionAndReauthorizesAcceptance',
+    'revocationBetweenEachUploadPhasePreventsIoOrAcceptance',
+    'malformedDuplicateTrailingForgedOrOversizedJsonNeverReachesWriter',
+    'ambiguousHeadersQueriesAndInvalidPreconditionsAreRejectedWithinAdmission',
+    'deniedAdmissionPrecedesParsingAndEveryOwningFailureRemainsFinite',
+    'platformRejectionOrUnavailabilityCannotAcceptPhotoOrCreateDelivery',
+]
+
 REQUIRED[BASE + 'workflow.internal.CustomerDeliveryTrackingTests'] = [
     'partialIsNotWholeShipmentAndFinalAnchorUsesCommitOrderIncludingClockSkew',
     'personalBusinessWireContainsOnlyAuthorizedMilestonesAndReloadIsStable',

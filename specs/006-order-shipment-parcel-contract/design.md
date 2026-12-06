@@ -558,3 +558,73 @@ flag, grant, migration or business record was activated. Native/controller/camer
 Customer Delivery Tracking/Notice integration, operational retention scheduling,
 final exact-head CI, legal merge, postmerge and sharedM4 acceptance remain. CUS-05.e
 stays IN_PROGRESS/SYNC_PENDING; no parent or milestone DONE.
+
+
+<a id="native-workflow-consumer-20261207"></a>
+## Actual Native completion workflow consumer — 07/12/2026
+
+Nam normally composes Triet PR132/b2f796648eb7214fd797cf88ef4aed734e399424
+with the preserved Public/Customer source136/a5. This consumes the owning
+CourierDeliveryCompletionCommands and four registered HTTP routes, not a copied
+Orders/Platform engine or a new writer. Existing V74, all historical SQL/ACL and
+Native ABI remain unchanged. Text/EOL/count/evidence merge conflicts retain both
+parents. Every parent Java case identity remains in the union:1365H2/2032PG total,
+with the original17/5allowed skips. Source remains default-off on named targets.
+
+Independent consumer verification:94Java/14suites PASS0skip (17new
+command/HTTP/registration plus77existing Public/private/Linehaul/architecture),
+1620source inputs unchanged;14affected inventory/count tests PASS44.852s.
+Registration proves one writer/command/controller and four route methods under
+the original profiles, default-off/no external I/O. These admission/HTTP fixtures
+are not a genuine Native camera or actual-target acceptance.
+
+The existing Personal/Business released-cohort fixture now executes fresh
+reserve, original-binding upload permit, opaque acceptance, reservation/completion
+rollback, concurrent completion/replay and final detail through the ACTUAL
+Workflow adapter and owning JDBC/ReleasedDeliveryAssignments provider. Internal
+owning reserve replay retrieves metadata needed for unchanged storage/expiry
+assertions; the Native reserve DTO never gains serverObjectId or file authority.
+Provider-focused negative/escaped-view checks remain; no original assertion,
+timeout, business prerequisite, grant/currentness predicate or scope is removed.
+This reuses the existing genuine Browser Booking/Intake, two transport/receiving
+legs, assignment and two-sided release instead of building another cohort engine.
+
+Actual selected Personal (populatedV73 thenV74) and Business (freshV74) PASS2/2,
+0skip,552.088s: Personal269.504s/Business276.293s. Existing genuine current
+Customer and anonymous Public HTTPS readbacks still PASS on the same per-case
+records. Exact Parcel/receipt/event, one-effect race/replay, rollback, original
+NONE/history, custody/commercial/UNPAID and accepted-file/expiry invariants remain.
+All1635source/built-Web inputs unchanged; selected five lifecycle stages,
+generated-credential diagnostic audit and exact owned PG/Ryuk/volume absence PASS.
+Default inspection/photo/attestation and native token-verifier inputs remain
+explicit components; optional actual-AV provider evidence retains its separate
+scope. This is genuine-upstream/actual-workflow/JDBC consumer verification, not
+actual camera/Native HTTPS/device/elapsed-seven-day/shared-M4 acceptance.
+
+Exact public136/a5 CI run47678643152 failed BEFORE Architecture/H2/PG18 Maven:
+guardjob146177541856 ran269tests with one failure,2!=3 in
+DestinationRestrictionInventoryTests.test_terminal_source_contract_catalog_is_mandatory_in_h2_and_postgres.
+The mandatory0/NONE2 Booking-proof negative introduced by4b correctly makes
+TerminalDeliveryBookingProofTests contain3 methods; only this secondary count
+still said2. Exact local single-case RED reproduces it. Smallest correction
+changes only that class-specific count2to3, retaining all3cases and missing/skip
+denial, catalog, policy skips, SQL, workflow and product guards. It is not
+HTTP429 or a PostgreSQL product regression. No remote rerun or old-head CI reuse.
+
+The exact full CI guard command now PASS269/269,0skip,113.621s in an owned
+read-only/network-none Linux Python3.12.16 container (cached image digest
+5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016).
+All1704source inputs unchanged, logSHA256
+ce21294a4e349562f217c106e72dadb6b50b102027b0ca369f6f3e7bc5a70164.
+The exact owned container was removed and absence verified; no DB/socket/shared
+volume access. The earlier Windows attempt was interrupted by Owner pause with
+no terminal result; its partial log/fingerprint is retained, not called PASS or
+product failure. Live-process absence was confirmed before replacement. This
+qualifies the full guard command locally, not the new hosted required CI.
+
+Native original-intent recovery/mounted UI/actual camera and Native HTTPS remain
+Triet-owned output; Nam continues Delivery Notice current-source/whole-set/
+recipient integration and operational retention. Current exact-head CI, normal
+legal merge and compatible develop/postmerge/shared acceptance remain required.
+CUS-05.e/f stay IN_PROGRESS; synchronization awaits normal merge. Both named
+windows stay CLOSED, no19443 activation, actor/grant/schema/flag/volume/data action.

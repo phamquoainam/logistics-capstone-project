@@ -161,6 +161,33 @@ capture adapter is not yet mounted, so this export does not prove its native
 execution. Actual App registration, process-restart/orphan recovery and real
 camera/AV/private-storage/same-target acceptance remain before producer-ready.
 
+## Native completion consumer checkpoint
+
+Consumed owning Orders eae8ddcaf60eba2f0ea56e0d93110429c021ca3b and the
+9e1dbf73c5b2c68cc14eb561805278b9e142d1ea wire refinements: closed eight-field
+NativeDetail, distinct server receipt operationId, stable reservation/evidence
+POD ID, reserve/accept target POD/version1 and complete target Parcel/version2.
+Native GET uses exactly shipmentId and assignmentVersion queries; writes use
+original UUID key and numeric completion If-Match1; PUT sends bounded raw image
+bytes on the podId path without invented binding queries. Upload copies are
+zeroed after success or failure. Explicit delivered:true is mandatory and an
+accepted photo remains NONE until the owning completion commits. Source missing
+is503, malformed successful DTO is502; neither becomes authoritative NONE.
+Own-Courier/Site/Parcel/Shipment checks and auth-generation late-result rejection
+also apply to the read service. These local checks are not server authority.
+
+Ten new completion tests and full74Mobile/9suites PASS/0skip, lint/typecheck PASS.
+Earlier full70 had69PASS/1old auth UI timeout; retained without an inferred RCA.
+Backend composition at444b00c7 plus legacy mock revision1 fix:58PASS/0skip,
+including12 owning retained-reader tests,24architecture and one genuine fresh
+Booking/two-leg/assignment/Station Release PostgreSQL case. Initial55PASS/1FAIL/
+2ERROR retained: missing prerequisite Web build and old mock revision0 were
+corrected. Exact XML, BOM-aware registered/URI-secret scan, five lifecycle stages
+and all three owned resources absent after a successful daemon query qualified.
+This is source/component integration, not an actual device or shared target.
+Native writes still need an original-intent recovery service and mounted UI;
+server routes/provider registration and genuine Delivery writes remain pending.
+
 
 ## Actual owning Orders source continuation — 2026-12-06
 
@@ -186,3 +213,34 @@ Personal and Business genuine fresh-reservation→actual DB lease→private-file
 consumer cases PASS separately; accepted seven-day objects/sibling/history stay.
 Synthetic accepted-past-deadline unit fixtures and PNG/inspection inputs retain
 that scope. No actual camera/AV/elapsed-seven-day/sharedUAT or fullDoD inferred.
+
+## Registered native completion workflow ? 2026-12-07
+
+CourierDeliveryCompletionCommands and CourierDeliveryCompletionHttp are actual
+Spring components on customer+identity, consuming SINGLE owning
+CourierDeliveryCompletions / ReleasedDeliveryAssignments ports and the existing
+CourierPodInspection. Four routes described above are now implemented: GET exact
+two-query binding, POST closed reservation body, PUT bounded raw JPEG/PNG on the
+original podId path, POST explicit delivered:true. Original UUID key + numeric
+completion If-Match apply to writes; Native DTO allowlists exclude server objects,
+content metadata, private path and issued proofs. Source/config unavailable is503,
+current native denial401/403, missing404, stale412, conflict409, rejected photo422.
+
+Each command enters original native admission. Orders withPending takes original
+physical/Orders/sorted terminal locks BEFORE Dispatch withCurrent. The adapter
+uses current released item custodyVersion (not assignment observation), exact
+Parcel+Shipment/reference/Courier, same resource/thread and callback lifetime;
+owning expected-NEW/private beforeCommit checks remain. No new Runtime EXECUTE.
+PUT closes original reservation discovery TX, separately commits current released
+upload permit, calls opaque inspection outside all business TX, then reenters
+fresh native/pending/released admission for acceptance. Actual acceptedAt comes
+from owning receipt. Accepted photo is not delivered; only genuine committed
+completion projects terminal2/event. No physical recipient custody is fabricated.
+
+Default-OFF owning writer/source/expiry and existing Platform policy/config are
+unchanged; canonical V74 is consumed without history edits. Runtime activation,
+actual Native HTTPS/camera/AV/private-I/O end-to-end and named targets remain
+closed/pending.41Java PASS/0skip =8command+8HTTP+1actual isolated Spring registration
+and24architecture. First39/40PASS/1fixtureFAIL retained: Mockito restubbing invoked
+the old live-only Answer outside its fixture callback; corrected with doReturn.
+Current source catalogs retain every old identity and add17 mandatory cases.

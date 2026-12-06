@@ -5710,6 +5710,14 @@ upgrade/revoke cases retained, Web admin-workforce purpose/parser regression.
 Support source only / synchronization pending; no shared migration, target grant,
 window activation, assignment/custody/POD or parent Task DONE implied.
 
+The same private Booking commit check also pins the original physical JDBC
+connection, rather than accepting a reused holder containing another connection.
+The existing two-case issued-proof test was strengthened without removing its
+policy/lifetime assertions: equivalent metadata on a replacement connection
+reproduced one failure, then passed after the identity check. Combined54Java
+again PASS/0skip. This is a scoped proof-substitution regression, not evidence of
+an actual shared-target transaction escape; required PG/consumer/CI gates remain.
+
 ### F03 original JDBC connection guard consumption — 06/12
 
 Nam/Triet producer03d6a4b64b5676f9e05f936e16fd42b0672b2e11 is normally
@@ -6338,6 +6346,41 @@ newly approved three-Orders-table/terminal/oneCourier-permission SOURCE/TEST
 delta is coordinated separately in PR132 comment7456650645; its actual writer/
 event source remains next. No parent/milestone DONE is claimed.
 
+#### OPS-07.a current-leg REASSIGN regression — 2026-12-06
+
+Nam genuine19443e31 reported403/rolled-back assignment. The original mandatory
+Planning fixture used the legacy constructor and missed the current-leg branch.
+Retain CREATE assertions and wire the actual producer for REASSIGN: 776ed49
+reproduces AUTHORITY_REQUIRED at JdbcLinehaulPlanning.beforeCommit; first
+fixture-only failure0ed63 remains retained. Scoped pre-write ReassignmentView
+closes before mutation; ordinary DETAIL and native/private post-write guards
+remain. Expanded same mandatory case covers proof lifetime/resource/thread,
+changed source, replay, stale/revoked/expiry and audit/postwrite rollback.
+Qualified evidence: planning-reassignment-currentness-qualified-safe.json;
+source inventory: planning-currentness-source-inventory-safe.json. Both are
+private existing checkpoint artifacts. All mandatory case IDs and69 SQL files
+unchanged; no target/IAM/schema/HTTP delta. See OPS-07.a for actual scoped totals
+and remaining exact-head CI/shared runtime/merge/postmerge. Old acceptance and
+all physical cohorts/volumes are preserved, no full M3/M4 readiness inferred.
+
+
+### CUS-05.e Orders retained completion source — 2026-12-06
+
+[Bounded policy and implementation](../../specs/006-order-shipment-parcel-contract/design.md#courier-completion-sourcetest-increment--06122026)
+→ [native DTO contract](../../specs/015-lastmile-attempt-pod/design.md#bounded-non-cod-native-completion-abi--06122026)
+→ CourierDeliveryCompletions/CompletedDeliveryOccurrences/JdbcCompletedDeliveryOccurrences.
+Normally consumes119/1ae and123/7cc; no duplicated Reassignment change or SQL.
+Twelve synthetic H2 metadata/decoder cases PASS, no skips;44 unchanged affected
+Station reader/architecture cases PASS. Both H2/PostgreSQL report catalogs add
+exactly12 identities, zero old identity removed (1224/1879 discovered; allowed skips
+are unchanged). Two decoder fixtures use explicitly test-only H2 advisory syntax,
+not lock/currentness proof. New terminal decoder preserves NONE1 without new
+storage and requires exact retained provenance for DELIVERED2. Historical absence
+stays UNAVAILABLE. No bean/endpoint/storage/writer/ACL/runtime window activation.
+Real released source, genuine photo/storage/AV, commit-safe writer/races, PostgreSQL
+fresh/upgrade/ACL, Native/same-target/current-head CI/merge/postmerge remain; no
+SOURCE_READY/PRODUCER_READY, full CUS05 or M4 acceptance from these fixtures.
+
 
 #### Current released-Parcel proof — 2026-12-06
 
@@ -6481,3 +6524,18 @@ Current-head CI is still required; no remote recovery or merge is inferred.
 
 
 CUS-05.f Public Delivery: [closed projection/source binding](../../specs/009-tracking-event-core-public-lookup/design.md#public-delivery-projection-20261206) adds optional PUBLIC_TRACKING_4 to the existing opaque-reference lookup. Every immutable Parcel must have retained success before whole-Delivery summary; final persisted event/time is the anchor. Existing Public/private schemas, auth, source facts and SQL remain unchanged.77affectedJava/13reportguards/30Webunits/28presentationfixtures PASS; storage/HTTPS preflight1PGPASS with selected owned-resource/privacy audit. Corrected genuine P/B same-record Customer/PublicHTTPS2PASS0skip545.139s,1630inputs unchanged and selected cleanup/privacy auditPASS; retained initial2BOOT failures were closed-host canonical Network prerequisites, not a product guard change. Synthetic photo/inspection/attestation remain scoped. Current CI/legalmerge/postmerge/Native/Notice/sharedM4 are not implied.
+
+
+
+### CUR-04 native completion registration ? 2026-12-07
+
+Actual four-route CourierDeliveryCompletionHttp and public-port
+CourierDeliveryCompletionCommands consume PR136/e935 and PR134/1111.17mandatory
+new cases prove closed wire/native phase boundaries, Orders-before-Dispatch proof,
+original resource/thread/lifetime and isolated defaultOFF single-bean registration;
+24architecture cases PASS.41scoped tests0skip; owning upstream74Java and Mobile74
+are separately qualified at540ada0c. Same-target real camera/AV/POD and finalCI/
+legalmerge/postmerge remain required; no source-only producer-ready/fullDoD claim.
+
+
+CUS-05.e actual native Workflow consumer: [source/evidence](../../specs/006-order-shipment-parcel-contract/design.md#native-workflow-consumer-20261207), normal132/b2f source union;94Java/14suitesPASS0skip/14inventoryguardsPASS. Existing genuine fresh P/B upstream→real ReleasedDeliveryAssignments→actual completion Workflow/JDBC→current Customer/PublicHTTPS2PGPASS0skip552.088s,1635inputs unchanged/selected lifecycle/privacy/exact-owned-resource cleanupPASS. Original replay/race/rollback/expiry/custody/price/UNPAID assertions retained; no fixture photo/admission transformed into camera/NativeHTTP/sharedM4 proof. Both-parent1365H2/2032PG catalog preserved,17/5oldallowedskips. Exacta5CIguard269/one stale2vs3secondarycardinality failure beforeMaven; actualsource has3mandatory Booking-proof tests. Minimal fixturecount3 qualified by exactfull269Linux guardcommandPASS0skip113.621s,1704sourceinputs unchanged and exact-owned-container absence verified; interruptedWindowslog retained as incomplete, not PASS. No runtime/SQL/security/workflow change; new hostedCI still required.
