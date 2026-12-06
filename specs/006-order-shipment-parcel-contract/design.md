@@ -195,11 +195,12 @@ contract before JDBC wiring. No migration is applied to shared5743/19443 from
 this source preparation. The closed19443 diagnostic is not renewed.
 
 The additive Orders public contracts are
-[`TerminalDeliveryReads`](../../app/backend/src/main/java/com/elogistic/backend/orders/api/TerminalDeliveryReads.java)
-and [`FreshBookingSourceInitialization`](../../app/backend/src/main/java/com/elogistic/backend/orders/api/FreshBookingSourceInitialization.java).
+[`TerminalDeliveryFacts`](../../app/backend/src/main/java/com/elogistic/backend/orders/api/TerminalDeliveryFacts.java)
+and its issued `BookingView`, composed by
+[`FreshDeliveryBaselineWorkflow`](../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/FreshDeliveryBaselineWorkflow.java).
 The reader accepts the existing issued `StationParcelReads.Access` and exactly
 0..50 ordered, distinct Parcel/Shipment bindings. Even empty input needs a
-current source reference/revision and applicable policy; missing schema,
+current source reference/revision with the separately verified owning policy; missing schema,
 policy, source, record or completeness is UNAVAILABLE, never NONE. A verified
 terminal predicate is not full Eligibility, a POD disclosure or a later write
 capability. The callback View expires on return; each owner retains its private
@@ -210,7 +211,7 @@ transaction may establish explicit initial absence. The complete immutable
 Parcel set and original operation must bind both owning initializations in the
 same physical transaction with V69, Booking and receipt. Mandatory failure
 rolls back all of them; replay never initializes historical sources. The Orders
-issuer supplies a short-lived original-receipt proof to the workflow hook;
+initializer issues the short-lived original-receipt BookingView to the workflow hook;
 Dispatch initializes its own objects through its public port. No reader or
 caller-supplied UUID/boolean may establish authority or completeness.
 

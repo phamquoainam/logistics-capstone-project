@@ -283,12 +283,9 @@ class ReportGuardTests(unittest.TestCase):
         self.assertEqual([20, 38, 17, 34], [len(v) for v in reports.S2_REQUIRED.values()])
         for name, methods in reports.S2_REQUIRED.items():
             self.assertEqual(len(methods), len(set(methods)), name)
-        # Preserve the entire inherited Nam/Hoang catalog and add exactly the
-        # seventeen restriction, twelve native physical/configuration and
-        # twelve original-booking/final-Station predicate checks, plus six
-        # owning Orders availability/current-policy boundary regressions.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1123, 17),
-                                      ('postgres', 1788, 5), ('foundation', 5, 0)]:
+        # Preserve develop's catalog plus all five current-delivery contract cases.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1128, 17),
+                                      ('postgres', 1795, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2502,31 +2499,37 @@ class PublicRetainedInventoryTests(unittest.TestCase):
 
 class DestinationRestrictionInventoryTests(unittest.TestCase):
     def test_terminal_source_contract_catalog_is_mandatory_in_h2_and_postgres(self):
-        name = reports.BASE + 'orders.api.TerminalDeliveryReadsContractTests'
-        methods = reports.REQUIRED[name]
-        root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
-        source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
-        self.assertNotIn('@Disabled', source)
-        self.assertEqual(7, len(methods))
-        self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
-        for mode in ('h2', 'postgres'):
-            self.assertEqual(methods, reports.expected_suites(mode)[name])
-            for method in methods:
-                for state in ('missing', 'skipped'):
-                    with tempfile.TemporaryDirectory() as directory:
-                        source_dir = Path(directory) / 'source'; source_dir.mkdir()
-                        suite = ET.Element('testsuite', name=name, tests=str(len(methods)), failures='0', errors='0', skipped='0')
-                        for value in methods:
-                            case = ET.SubElement(suite, 'testcase', name=value, classname=name)
-                            if value != method:
-                                continue
-                            if state == 'missing':
-                                suite.remove(case); suite.set('tests', str(len(methods)-1))
-                            else:
-                                ET.SubElement(case, 'skipped'); suite.set('skipped', '1')
-                        ET.ElementTree(suite).write(source_dir / ('TEST-' + name + '.xml'), encoding='utf-8')
-                        with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
-                            self.assertFalse(reports.verify(source_dir, Path(directory) / 'output', mode, 0))
+        catalogs = {
+            'orders.api.TerminalDeliveryFactsContractTests': 5,
+            'orders.internal.TerminalDeliveryActivationPolicyTests': 3,
+            'orders.internal.infrastructure.TerminalDeliveryBookingProofTests': 2,
+        }
+        for suffix, count in catalogs.items():
+            name = reports.BASE + suffix
+            methods = reports.REQUIRED[name]
+            root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
+            source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
+            self.assertNotIn('@Disabled', source)
+            self.assertEqual(count, len(methods))
+            self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
+            for mode in ('h2', 'postgres'):
+                self.assertEqual(methods, reports.expected_suites(mode)[name])
+                for method in methods:
+                    for state in ('missing', 'skipped'):
+                        with tempfile.TemporaryDirectory() as directory:
+                            source_dir = Path(directory) / 'source'; source_dir.mkdir()
+                            suite = ET.Element('testsuite', name=name, tests=str(len(methods)), failures='0', errors='0', skipped='0')
+                            for value in methods:
+                                case = ET.SubElement(suite, 'testcase', name=value, classname=name)
+                                if value != method:
+                                    continue
+                                if state == 'missing':
+                                    suite.remove(case); suite.set('tests', str(len(methods)-1))
+                                else:
+                                    ET.SubElement(case, 'skipped'); suite.set('skipped', '1')
+                            ET.ElementTree(suite).write(source_dir / ('TEST-' + name + '.xml'), encoding='utf-8')
+                            with patch.object(reports, 'expected_suites', return_value={name: methods}), contextlib.redirect_stdout(io.StringIO()):
+                                self.assertFalse(reports.verify(source_dir, Path(directory) / 'output', mode, 0))
 
     def test_orders_availability_source_methods_and_fail_closed_catalog(self):
         name = reports.BASE + 'orders.internal.infrastructure.DeliveryRestrictionReadsTests'
@@ -2579,6 +2582,68 @@ class DestinationRestrictionInventoryTests(unittest.TestCase):
                             self.assertFalse(reports.verify(source_dir, Path(directory) / 'output', mode, 0), (mode, method, state))
         for mode in ('architecture', 'foundation'):
             self.assertNotIn(name, reports.expected_suites(mode))
+
+
+class CurrentDeliveryFactsInventoryTests(unittest.TestCase):
+    def test_exact_source_inventory_is_required_for_both_database_modes(self):
+        name = reports.CURRENT_DELIVERY_FACTS
+        methods = [
+            'emptyPageStillCarriesBothAuthoritativeSourceAttestations',
+            'snapshotMustMatchTheExactRequestedSiteAndBindingOrder',
+            'availableNoneIsDistinctFromUnavailable',
+            'snapshotRejectsDuplicateBindingsAndMissingSourceRevision',
+            'presentTerminalDeliveryRequiresGenuineAttemptAndEventMetadata',
+        ]
+        root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
+        source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
+
+        self.assertEqual(methods, reports.REQUIRED[name])
+        self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
+        for mode in ('h2', 'postgres'):
+            self.assertEqual(methods, reports.expected_suites(mode)[name])
+        for mode in ('architecture', 'foundation'):
+            self.assertNotIn(name, reports.expected_suites(mode))
+
+    def test_each_fact_case_must_exist_and_pass(self):
+        name = reports.CURRENT_DELIVERY_FACTS
+        methods = reports.REQUIRED[name]
+        for mode in ('h2', 'postgres'):
+            for method in methods:
+                for state in ('missing', 'skipped'):
+                    with tempfile.TemporaryDirectory() as directory:
+                        source_dir = Path(directory) / 'source'
+                        source_dir.mkdir()
+                        suite = ET.Element(
+                            'testsuite',
+                            name=name,
+                            tests=str(len(methods)),
+                            failures='0',
+                            errors='0',
+                            skipped='0',
+                        )
+                        for value in methods:
+                            case = ET.SubElement(suite, 'testcase', name=value, classname=name)
+                            if value != method:
+                                continue
+                            if state == 'missing':
+                                suite.remove(case)
+                                suite.set('tests', str(len(methods) - 1))
+                            else:
+                                ET.SubElement(case, 'skipped')
+                                suite.set('skipped', '1')
+                        ET.ElementTree(suite).write(
+                            source_dir / ('TEST-' + name + '.xml'),
+                            encoding='utf-8',
+                        )
+                        with patch.object(
+                            reports,
+                            'expected_suites',
+                            return_value={name: methods},
+                        ), contextlib.redirect_stdout(io.StringIO()):
+                            self.assertFalse(
+                                reports.verify(source_dir, Path(directory) / 'output', mode, 0),
+                                (mode, method, state),
+                            )
 
 
 if __name__ == '__main__':
