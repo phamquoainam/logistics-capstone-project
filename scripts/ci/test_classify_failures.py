@@ -236,6 +236,24 @@ class NetworkBrowserObservationTests(unittest.TestCase):
         self.assertEqual(list(range(1, 9)), module._network_observation_lines([{'stack': eight}]))
         self.assertEqual([], module._network_observation_lines([{'stack': eight + chr(10) + 'at /owned/network.spec.ts:9:2'}]))
 
+        helper = 'at /private/network-coverage-recovery.ts:12:3'
+        caller = 'at /private/network.spec.ts:94:2'
+        self.assertEqual([94], module._network_observation_lines([{'stack': helper + chr(10) + caller}]))
+        self.assertEqual([], module._network_observation_lines([{'stack': helper}]))
+        self.assertEqual([], module._network_observation_lines([{'stack': eight + chr(10) + helper}]))
+        for bad in ('at /private/network-coverage-recovery.ts:0:3',
+                    'at /private/network-coverage-recovery.ts:2001:3',
+                    'at /private/network-coverage-recovery.ts:12:0',
+                    'at /private/network-coverage-recovery.ts:12:3 secret-token'):
+            self.assertEqual([], module._network_observation_lines([{'stack': caller + chr(10) + bad}]))
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.fixture(root, next(iter(module._NETWORK_SOURCES)), stack=helper + chr(10) + caller)
+            case = module.browser_failures(root)['cases'][0]
+            self.assertEqual([94], case['observedLines']);self.assertEqual(94, case['line'])
+            for private in ('network-coverage-recovery', '/private', 'private-token', 'example.invalid'):
+                self.assertNotIn(private, json.dumps(case))
+
     def test_network_pass_unknown_title_and_input_files_do_not_create_or_change_outcomes(self):
         known = next(iter(module._NETWORK_SOURCES))
         for name, status, count in ((known, 'passed', 0), ('private-token@example.invalid', 'failed', 0), (known, 'failed', 1)):
