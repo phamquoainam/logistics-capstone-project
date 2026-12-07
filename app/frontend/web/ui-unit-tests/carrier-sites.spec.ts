@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import type { BrowserContext } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { adminContext, adminUser } from './support/admin-data';
+import { coverageReady } from '../runtime-tests/support/network-coverage-recovery';
 
 // Intercepted, synthetic presentation tests; not Backend/PG18 or M0 acceptance.
 const origin = 'https://carrier-sites.example.invalid';
@@ -13,18 +14,33 @@ const site = {
   provenance: 'SIMULATION', outgoing: [],
 };
 
-async function fixture(context: BrowserContext, options: { denied?: boolean; unavailableDetail?: boolean; foreignDetail?: boolean; unavailableList?: boolean; unavailableContext?: boolean } = {}) {
+const coverageBase = '/api/v1/admin/network-coverage';
+const publishedCoverage = {
+  id: '30000000-0000-4000-8000-000000000003', version: 2, state: 'PUBLISHED', provenance: 'LOCAL_TEST',
+  configuration: { datasetVersion: 'ARGO-SIM-COVERAGE-1', serviceCode: 'ROAD_STANDARD', fromAreaCode: 'SIM-A', toAreaCode: 'SIM-B',
+    originSiteId: site.id, destinationSiteId: '30000000-0000-4000-8000-000000000002', linkId: '30000000-0000-4000-8000-000000000004',
+    effectiveFrom: '2026-01-01T00:00:00Z', effectiveTo: null },
+};
+
+async function fixture(context: BrowserContext, options: { denied?: boolean; unavailableDetail?: boolean; foreignDetail?: boolean; unavailableList?: boolean; unavailableContext?: boolean; coverageFailures?: number; coverageDenied?: boolean } = {}) {
   const calls: { method: string; path: string; search: string }[] = [];
-  let detailReads = 0, filteredReads = 0, contextReads = 0;
+  let detailReads = 0, filteredReads = 0, contextReads = 0, coverageReads = 0;
   await context.route(origin + '/**', async route => {
     const request = route.request(), url = new URL(request.url());
     if (!url.pathname.startsWith('/api/')) return route.fulfill({ response: await context.request.get('http://127.0.0.1:5181' + url.pathname) });
     calls.push({ method: request.method(), path: url.pathname, search: url.search });
-    const reply = (value: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify(value) });
+    const reply = (value: unknown, status = 200, headers: Record<string, string> = {}) => route.fulfill({ status, contentType: 'application/json', headers: { 'Cache-Control': 'no-store', ...headers }, body: JSON.stringify(value) });
     if (url.pathname === '/api/v1/auth/csrf') return reply({ csrfToken: 'synthetic-carrier-sites-csrf' });
     if (url.pathname === '/api/v1/auth/refresh') return reply({ accessToken: 'a'.repeat(128), tokenType: 'Bearer', expiresIn: 900, sessionExpiresAt: new Date(Date.now() + 28800000).toISOString(), user: adminUser });
     if (url.pathname === '/api/v1/auth/me') return reply(adminUser);
     if (url.pathname === '/api/v1/admin/dashboard/context') { if (options.unavailableContext && ++contextReads === 1) return reply({ code: 'SERVICE_UNAVAILABLE' }, 503);return reply(adminContext()); }
+    if (url.pathname === coverageBase) return reply({ items: [publishedCoverage], nextCursor: null });
+    if (url.pathname === coverageBase + '/' + publishedCoverage.id) {
+      coverageReads++;
+      if (options.coverageDenied) return reply({ code: 'ACCESS_DENIED' }, 403);
+      if (coverageReads <= (options.coverageFailures ?? 0)) return reply({ code: 'SERVICE_UNAVAILABLE' }, 503);
+      return reply(publishedCoverage, 200, { ETag: '"v2"' });
+    }
     if (url.pathname === base) {
       if (url.searchParams.has('type') && options.unavailableList && ++filteredReads === 1) return reply({ code: 'SERVICE_UNAVAILABLE' }, 503);
       return reply({ items: [site], total: 1, page: Number(url.searchParams.get('page')), size: 20 });
@@ -116,4 +132,42 @@ test('Network screen can explicitly recover a transient current-permission read 
   await expect(page.getByRole('heading', { name: 'Chưa tải được dữ liệu điều hành', exact: true })).toBeVisible();await expect(page.getByRole('table')).toHaveCount(0);
   await page.getByRole('button', { name: 'Thử lại quyền truy cập', exact: true }).click();await expect(page.getByRole('heading', { name: 'Danh mục Station & Hub', exact: true })).toBeVisible();
   expect(calls.filter(call => call.path === '/api/v1/admin/dashboard/context')).toHaveLength(2);expect(calls.filter(call => call.path.startsWith(base)).every(call => call.method === 'GET')).toBe(true);
+});
+
+// Same actual read helper as genuine Network runtime; controlled API errors only.
+test('Carrier coverage recovery reselects the same published detail after a transient read failure', async ({ page, context }) => {
+  const calls = await fixture(context, { coverageFailures: 1 });
+  await page.goto(origin + '/admin/network');await page.getByLabel('Loại cấu hình', { exact: true }).selectOption('coverage');
+  const coverage = page.getByRole('region', { name: 'Cấu hình vùng phục vụ', exact: true });
+  await coverageReady(coverage, coverage.getByRole('table'));
+  const open = coverage.getByRole('button', { name: 'Xem vùng ' + publishedCoverage.id, exact: true });await open.click();
+  await coverageReady(coverage, coverage.getByRole('heading', { name: 'SIM-A → SIM-B · Đã công bố', exact: true }), open);
+  await expect(coverage.getByRole('region', { name: 'Chi tiết vùng phục vụ', exact: true })).toContainText(publishedCoverage.id);
+  expect(calls.filter(call => call.path === coverageBase)).toHaveLength(2);
+  expect(calls.filter(call => call.path === coverageBase + '/' + publishedCoverage.id)).toHaveLength(2);
+  expect(calls.filter(call => call.path.startsWith(coverageBase)).every(call => call.method === 'GET')).toBe(true);
+});
+
+test('Carrier coverage recovery never retries an authorization denial', async ({ page, context }) => {
+  const calls = await fixture(context, { coverageDenied: true });
+  await page.goto(origin + '/admin/network');await page.getByLabel('Loại cấu hình', { exact: true }).selectOption('coverage');
+  const coverage = page.getByRole('region', { name: 'Cấu hình vùng phục vụ', exact: true });await coverageReady(coverage, coverage.getByRole('table'));
+  const open = coverage.getByRole('button', { name: 'Xem vùng ' + publishedCoverage.id, exact: true });await open.click();
+  await expect(coverageReady(coverage, coverage.getByRole('heading', { name: 'SIM-A → SIM-B · Đã công bố', exact: true }), open)).rejects.toThrow();
+  await expect(coverage.getByRole('region', { name: 'Chi tiết vùng phục vụ', exact: true })).toHaveCount(0);
+  expect(calls.filter(call => call.path === coverageBase)).toHaveLength(1);
+  expect(calls.filter(call => call.path === coverageBase + '/' + publishedCoverage.id)).toHaveLength(1);
+  expect(calls.filter(call => call.path.startsWith(coverageBase)).every(call => call.method === 'GET')).toBe(true);
+});
+
+test('Carrier coverage recovery retains the original three-attempt ceiling for persistent unavailability', async ({ page, context }) => {
+  const calls = await fixture(context, { coverageFailures: Number.POSITIVE_INFINITY });
+  await page.goto(origin + '/admin/network');await page.getByLabel('Loại cấu hình', { exact: true }).selectOption('coverage');
+  const coverage = page.getByRole('region', { name: 'Cấu hình vùng phục vụ', exact: true });await coverageReady(coverage, coverage.getByRole('table'));
+  const open = coverage.getByRole('button', { name: 'Xem vùng ' + publishedCoverage.id, exact: true });await open.click();
+  await expect(coverageReady(coverage, coverage.getByRole('heading', { name: 'SIM-A → SIM-B · Đã công bố', exact: true }), open)).rejects.toThrow();
+  await expect(coverage.getByRole('region', { name: 'Chi tiết vùng phục vụ', exact: true })).toHaveCount(0);
+  expect(calls.filter(call => call.path === coverageBase)).toHaveLength(3);
+  expect(calls.filter(call => call.path === coverageBase + '/' + publishedCoverage.id)).toHaveLength(3);
+  expect(calls.filter(call => call.path.startsWith(coverageBase)).every(call => call.method === 'GET')).toBe(true);
 });
