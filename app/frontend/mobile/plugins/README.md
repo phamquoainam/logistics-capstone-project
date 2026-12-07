@@ -17,8 +17,11 @@ old debug outputs. An unrelated trust configuration is rejected, not replaced.
 
 ## Descriptor adapter
 
-The following consumer field names implement the published Host semantics;
-confirm/map them against Nam's actual exporter before claiming integration.
+The following consumer field names match the genuine PREPARED/READY exporter in
+Nam's public `3aeede06`, consumed through `4893fab2` on PR132. The six owning
+`NativeHttpsPreparationTests` pass on the integrated source. Nam's original-cohort
+actual Native Personal/Business evidence is linked above; it is scoped Source/Test
+proof, separate from shared-target activation and acceptance.
 Descriptor and PEM are private local inputs. The public descriptor must not
 contain passwords, tokens, private keys or cohort identifiers.
 

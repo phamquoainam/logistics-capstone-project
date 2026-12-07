@@ -137,6 +137,20 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
     expect(peek()).toBeNull();
   });
 
+  test('authenticated Scan stays unavailable without a registered producer and can return Home', async () => {
+    const api = createMockApi();
+    const { store } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+    const screen = await render(<App api={api} tokenStore={store} />);
+    await screen.findByTestId('home-tasks-empty');
+    await fireEvent.press(screen.getByTestId('tab-scan'));
+    expect(await screen.findByTestId('scan-unavailable')).toBeOnTheScreen();
+    expect(screen.queryByText(/Fixture M0|ASG-M0|PKG-M0|JPG mẫu/)).toBeNull();
+    expect(screen.queryByTestId('request-camera-button')).toBeNull();
+    expect(screen.queryByTestId('upload-evidence-button')).toBeNull();
+    await fireEvent.press(screen.getByTestId('tab-home'));
+    expect(await screen.findByTestId('home-tasks-empty')).toBeOnTheScreen();
+  });
+
   test('keeps email and clears password when non-Courier or invalid credentials are rejected', async () => {
     const api = createMockApi({
       login: jest.fn(async () => {

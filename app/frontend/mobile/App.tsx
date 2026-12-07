@@ -16,7 +16,6 @@ import { ExpoCourierCompletionStore, type CourierCompletionStore } from './src/p
 import { ExpoCourierPodUploadFiles, type CourierPodUploadFiles } from './src/platform/evidence/courierPodUploadFiles';
 import { CourierDeliveryReleaseService } from './src/features/delivery/courierDeliveryReleaseService';
 import { ExpoCourierDeliveryReleaseStore, type CourierDeliveryReleaseStore } from './src/platform/secure-storage/courierDeliveryReleaseStorage';
-import type { CourierScanEvidenceService } from './src/features/scanning/courierScanEvidenceService';
 import {
   createCourierNativeApiClient,
   type CourierNativeApiClient,
@@ -37,7 +36,6 @@ export interface AppProps {
   deliveryReleaseStore?: CourierDeliveryReleaseStore;
   deliveryCompletionStore?: CourierCompletionStore;
   podUploadFiles?: CourierPodUploadFiles;
-  scanEvidenceService?: CourierScanEvidenceService;
   baseUrl?: string;
 }
 
@@ -57,7 +55,6 @@ function CourierApplication({
   deliveryReleaseStore,
   deliveryCompletionStore,
   podUploadFiles,
-  scanEvidenceService,
   baseUrl,
 }: AppProps) {
   const resolvedApi = useMemo(
@@ -127,7 +124,6 @@ function CourierApplication({
           sessionManager={sessionManager}
           snapshot={snapshot}
           linehaulHandoverService={linehaulHandoverService}
-          scanEvidenceService={scanEvidenceService}
           deliveryAssignments={deliveryAssignments}
           deliveryRelease={deliveryRelease}
           deliveryCompletion={deliveryCompletion}

@@ -6,7 +6,6 @@ import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/cou
 import { ProfileScreen } from '../auth/ProfileScreen';
 import { CourierLinehaulHandoverScreen } from '../handover/CourierLinehaulHandoverScreen';
 import type { CourierLinehaulHandoverService } from '../handover/courierLinehaulHandoverService';
-import type { CourierScanEvidenceService } from '../scanning/courierScanEvidenceService';
 import { ScannerEvidenceScreen } from '../scanning/ScannerEvidenceScreen';
 import { HomeScreen } from '../tasks/HomeScreen';
 import type { CourierDeliveryAssignmentService } from '../delivery/courierDeliveryAssignmentService';
@@ -19,7 +18,6 @@ interface CourierShellProps {
   sessionManager: CourierAuthSessionManager;
   snapshot: CourierAuthSnapshot;
   linehaulHandoverService: CourierLinehaulHandoverService;
-  scanEvidenceService?: CourierScanEvidenceService;
   deliveryAssignments?: CourierDeliveryAssignmentService;
   deliveryRelease?: CourierDeliveryReleaseService;
   deliveryCompletion?: CourierDeliveryCompletionService;
@@ -29,7 +27,6 @@ export function CourierShell({
   sessionManager,
   snapshot,
   linehaulHandoverService,
-  scanEvidenceService,
   deliveryAssignments,
   deliveryRelease,
   deliveryCompletion,
@@ -63,10 +60,7 @@ export function CourierShell({
             deliveryCompletion={deliveryCompletion}
           />
         ) : activeTab === 'SCAN' ? (
-          <ScannerEvidenceScreen
-            actorId={snapshot.accountId ?? 'courier-unknown'}
-            service={scanEvidenceService}
-          />
+          <ScannerEvidenceScreen />
         ) : activeTab === 'HANDOVER' ? (
           snapshot.accountId ? (
             <CourierLinehaulHandoverScreen
