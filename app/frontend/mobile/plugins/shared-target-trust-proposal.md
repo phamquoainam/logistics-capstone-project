@@ -108,6 +108,19 @@ chain/serverAuth/key size/expiry, CLOSED/expired authority, source/JAR/build
 mismatch, PREPARED runtime denial, and Release without test trust. Distinguish
 component/handshake evidence from actual Android and shared business acceptance.
 
+The optional `native-shared/AndroidTrustExtensionCases.java` runner uses the
+existing Android SDK javac/D8 and an owned read-only emulator. It runs the same
+seven TLS cases and runtime-binding lifecycle checks on actual Android/Conscrypt,
+then verifies Android's `X509TrustManagerExtensions` ordered chain and rejection
+of same-CA wrong leaf/same-key reissue/wrong host/CLOSED. It is never generated
+into the app. The fixture password can be read from a private fixture file via
+the second runner argument, keeping it out of process arguments/environment.
+API36 actual execution passed; device DEX hash matched the host build, fixture
+keys/password were removed locally and on-device, emulator/isolated ADB exited,
+and the original AVD config hash remained unchanged. This is Android TLS-engine
+component evidence; installed app/provider/OkHttp activation with the actual
+shared CA/leaf and genuine READY still needs authorized runtime verification.
+
 Nam supplies genuine public readiness/exporter bindings and the original finite
 authority under the consolidated target proposal. Hoang supplies Platform/Network
 compatibility feedback. Their technical handoffs do not issue authority.
