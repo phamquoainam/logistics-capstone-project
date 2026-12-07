@@ -1,6 +1,8 @@
-# Proposed bounded shared-target Native trust
+# Bounded shared-target Native trust
 
-Status: proposed contract, not activated. This does not change the existing
+Status: Owner approved the exact SOURCE/TEST LOCAL/TEST TLS delta on 07/12/2026,
+following PR132/5b8e03ec. Implementation and isolated verification are authorized;
+shared-target activation remains separate. This does not change the existing
 SourceTest validator or authorize starting/applying the shared target.
 
 Requested by [Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7480687799),
@@ -9,7 +11,7 @@ The existing SourceTest profile accepts a self-signed one-day leaf with exactly
 two loopback SANs. The existing shared Web uses a CA-issued 90-day leaf with
 additional SANs. Replacing certificates or relaxing SourceTest is unnecessary.
 
-## Exact proposed policy delta
+## Exact approved policy delta
 
 Add a separate, explicit default-OFF `SHARED_TARGET` LOCAL/TEST Android **debug**
 profile. It accepts only the pre-existing verified public target CA and leaf:
@@ -40,7 +42,62 @@ and enforce the **exact leaf DER at the actual TLS connection**, rejecting anoth
 leaf from the same CA, including a reissued certificate using the same leaf key.
 Preserve normal system trust for unrelated hosts and existing Metro policy.
 Main/Release have no added trust anchor, client override, certificate or policy.
-No source generation is enabled until this trust-policy delta is accepted.
+Generation requires the explicit local profile inputs below; it remains OFF by
+default. Source/Test approval creates no genuine runtime READY authority.
+
+## Consumer contract and registration
+
+`app.config.js` registers `withNativeSharedTrust.cjs` alongside the unchanged
+SourceTest plugin. The two profiles cannot be enabled together. No inputs means
+OFF; partial/cloud/unbound configuration denies. `nativeSharedTrust.cjs` exports
+`bindingDigest`, `readBuildDescriptor`, `readReadyDescriptor`, and `runtimePayload`.
+
+The independently verified build `expected` inputs are `origin`, `sourceSha`
+(Backend producer), `clientSourceSha` (Mobile), `helperSha256`, `jarSha256`,
+`caDerSha256`, and `certificateDerSha256`. The descriptor has `schemaVersion:1`,
+`profile:SHARED_TARGET`, `environment:LOCAL|TEST`, `phase:PREPARED|READY`, those
+bindings, `caPemPath`, `certificatePemPath`, actual UTC `certificateNotBefore` /
+`certificateNotAfter`, and `buildBindingSha256:bindingDigest(descriptor)`.
+PREPARED has no `apkSha256`, `authorityReceiptSha256` or `authorityExpiresAt`.
+READY adds the actual APK SHA256, SHA256 of the genuine authority receipt and
+the original authority expiry. Unknown fields (including credentials) deny.
+
+Prebuild environment variables use `ARGOPOST_NATIVE_SHARED_` with suffixes
+`TRUST=1`, `DESCRIPTOR`, `ORIGIN`, `SOURCE_SHA`, `CLIENT_SOURCE_SHA`, `HELPER_SHA256`,
+`JAR_SHA256`, `CA_DER_SHA256`, `LEAF_DER_SHA256`. Run the existing local Expo
+prebuild/development-build flow; EAS/cloud is denied. These inputs generate only
+`src/debug` public CA/leaf/build resources, three Java classes and a nonexported
+provider. Main/Release and system/Metro policy are untouched. Invalid/disabled
+next prebuild removes only this plugin's owned outputs. Foreign policies and
+symlinked material/output paths deny.
+
+After the APK is built and its installed hash independently verified,
+`readReadyDescriptor` also requires the previously captured `buildBindingSha256`,
+`apkSha256`, `installedApkSha256`, `authorityReceiptSha256` and exact
+`authorityExpiresAt` in `expected`. Only its validated result can be passed to
+`runtimePayload`; PREPARED or a hand-constructed object cannot produce a payload.
+The owning controller transfers this **public, seven-field** JSON atomically to
+the authorized debug app's private `files/argopost-native-shared-ready.json` before
+any credential/action step. It contains no PEM paths, business IDs or secrets.
+Never issue READY from this tooling or invent authority/expiry to fill fields.
+
+The generated debug provider initializes React Native's existing OkHttp factory,
+retaining its cookie container/default hostname verifier/system trust. The
+private CA is only used for the exact frozen loopback host/port and exact leaf
+DER; normal PKIX/validity/serverAuth and hostname checks still apply. Each TLS
+handshake and each request/response (including redirects, retries and pooled
+connections) rechecks the private READY file, actual installed single-APK hash,
+immutable build binding and original expiry. Redirects out of the selected
+business origin and coalescing the private leaf to its additional SANs deny.
+Other requests retain normal platform trust and Metro behavior. Split APKs deny
+in this bounded debug profile.
+
+The controller must re-read genuine readiness before each install/connection/
+credential/action step and mirror CLOSED or remove the private READY file at
+closure; the Native gate immediately rejects missing/CLOSED/expired/mismatched
+input. Independently verify installed build/resources and remove the payload at
+cleanup. Neither an installed debug APK nor an old READY file extends IAM/current
+business authority. Shared provisioning and canonical runtime API guards remain.
 
 ## Required verification and owner outputs
 
@@ -55,7 +112,7 @@ Nam supplies genuine public readiness/exporter bindings and the original finite
 authority under the consolidated target proposal. Hoang supplies Platform/Network
 compatibility feedback. Their technical handoffs do not issue authority.
 
-This proposal grants no shared deployment, target start, grant/session/role/login,
+This SOURCE/TEST amendment grants no shared deployment, target start, grant/session/role/login,
 DB ACL/EXECUTE/migration, application feature flag, private-key access or Production
 activation. The separate target proposal retains its own exact scope. Both old
 5743/19443 windows remain CLOSED. Keep existing WIP, shared volumes and data.
