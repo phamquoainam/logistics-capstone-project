@@ -685,3 +685,47 @@ same deployment/DB/migrations/bind receipts over cold/restart,5healthy services,
 zero automatic accounts/grants and23foundation browser cases PASS. It is scoped
 foundation evidence, not Delivery acceptance or a replacement for current required
 Backend checks. [Consumer RED and coordination](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7457076688).
+
+Subsequent matching actualAV execution on source1249,
+`6e41ee01-580d-4e83-b130-3240b24477d4`, is terminal Business391.208s1PG/1actual
+Customer browserPASS0skip (Maven406.062s),2192inputs unchanged/selected owner audit
+PASS. Actual Platform private bytes and pinned ClamAV feed production Commands,
+retained Tracking/Notice and the same-record Customer browser. Return879ms:
+Shipment/Preparation/Management/LinehaulV2/Delivery all200 (67/73/80/83/84ms),
+Delivery2rows/busyfalse/alerts0. Owned scanner/network removal and PG/Ryuk/volume
+absence are verified; existing definitions were mountedREADONLY and no named
+service/volume/actor/grant/window was changed. A prior scanner preflight stopped
+beforePG because an internal-network port was not effective; its owned resources
+were removed. Successful setup uses a private owned bridge with one loopback-only
+listener, nonroot100:101/read-only/no-caps/no-new-privileges. This stronger matching
+result still does not reproduce or causally resolve Hoang's original consumerRED;
+safe original return-leg HTTP/UI evidence is awaited. Photo/attestation/Business
+provisioning and Native camera/HTTP/sharedUAT/fullM4 boundaries remain explicit.
+
+<a id="foundation-v74-fixture-correction-20261207"></a>
+#### Integration CI fixture inventory correction — 07/12/2026
+
+Exact134/c788 PG job146235456692 finished with complete2045identities/200suites:
+2037PASS/3FAIL/5allowed skips. Artifact16012696866 digest
+`597b678afeedfe01ffa2d3182f78200404a71fb73a6e68394b4703ef491200a9`
+identifies only PostgresFoundationTests.nineSchemasAndTablesBelongToOwner,
+.validateAndRerunPreserveDataAndChecksums and
+PostgresTestcontainersTests.schemasAndObjectsBelongToOwner as failures.
+Focused correction `de4ca16dea92b92b5f1545bad360f61702211513` changes only the two
+fixture files: preserve all228prior expected tables, add exactly both V73 release
+and three V74 Orders POD/attempt tables, verify all233exact owners with212canonical
+owner tables, and appendV74 to Foundation's70prior history versions. All existing
+owner mappings, denial/checksum/noop/data assertions, method IDs and SQL/ACL/main/
+CI/deadline/skip policy are unchanged.
+
+Actual untouched inventory method RED4.949s proves228expected/233actual, exactly
+five added names and zero removed;2192inputs unchanged/selected demo-owner cleanup
+PASS. After correction, separate owned TC schema/validate-rerun/V1→V2 batch3PGPASS
+0skip (3.858/4.634/1.653s; Maven34.723s),2192unchanged/demo-owner auditPASS.
+Canonical prepare-postgres.py then supplied a new tmpfs-only5433target: both failed
+Foundation methods plus runtimeDDL/history denial and immutable event/receipt
+checks4PGPASS0skip (batch19.987s including bootstrap),2177tracked sources unchanged,
+credential auditPASS and exact labeled container absent. These are separate3+4
+batches, not a fabricated single runtime acceptance. Four source/inventory guards
+PASS2.566s; all71canonical expected versions match source. New exact-head required
+CI, the separate open Business regression, legalmerge and postmerge still apply.
