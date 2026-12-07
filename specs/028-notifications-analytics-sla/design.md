@@ -939,3 +939,43 @@ This is Source/Test Host interoperability, not actual Android camera/device,
 shared-target M4 acceptance, hosted CI, legal merge or postmerge proof. Named19443
 and5743 windows remain CLOSED; all original WIP, cohorts and volumes are preserved.
 CUS-05.e/f remain IN_PROGRESS/SYNC_PENDING until their full DoD is met.
+
+
+<a id="shared-target-native-preparation-20261207"></a>
+#### Existing shared-target Native build preparation — 07/12/2026
+
+The accepted [bounded shared trust contract](../../app/frontend/mobile/plugins/shared-target-trust-proposal.md)
+is separate from the SourceTest callback above. Nam owns the public preparation
+mapping; Triet owns the debug client and descriptor validator. The default-OFF
+SOURCE/TEST approval does not authorize starting or migrating a shared target.
+
+Use `scripts/runtime/prepare-shared-native.cjs` with explicit `--root`, `--origin`,
+`--source-sha`, `--client-source-sha`, `--jar`, `--jar-sha256`, `--ca`,
+`--ca-der-sha256`, `--leaf`, `--leaf-der-sha256` and a fresh `--output` directory.
+Provide independently qualified source commits, packaged JAR digest and existing
+public CA/leaf DER digests; do not copy expected values from an untrusted descriptor.
+The actual Backend/Mobile source must match those commits. The helper digest is
+SHA256 of the actual preparation script bytes. The existing consumer computes
+`bindingDigest` and validates the exact profile, chain, host, public material and
+frozen build binding. No duplicate TLS policy or authority engine is introduced.
+
+The operator copies public certificates only, never rotates keys/certificates or
+reads private keys. It creates PREPARED plus separate independently captured build
+expectations and a successful preparation record. Existing output is never
+replaced. This command has no READY, APK, receipt, expiry, grant, target-start,
+migration, network-listener or business-operation option. PREPARED is rejected by
+`readReadyDescriptor` and cannot produce `runtimePayload`.
+
+Actual verified shared public CA/leaf plus the qualified image JAR were accepted
+by the owning5e8 consumer at PREPARED; eight wrong-binding/unsupported-authority/
+output-reuse cases denied.29 owning trust tests, lint and typecheck PASS locally.
+These are source/build evidence, not shared Android/HTTPS/business acceptance.
+The independently reproduced Native original-receipt/deadline replacement finding
+at [PR132](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7481986433)
+remains a separate consumer correction; do not infer runtime-gate acceptance.
+
+The future owning target controller must publish READY only from current genuine
+readiness and the original finite authority receipt/deadline, independently verify
+installed APK/build bindings, recheck before credentials/actions, and mirror CLOSED
+at cleanup. Its target activation and original window remain separately controlled.
+No PREPARED material can reopen a CLOSED window or replace current API authority.
