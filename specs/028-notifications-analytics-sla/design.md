@@ -792,3 +792,58 @@ RCA, current hostedCI, legal merge and postmerge remain separate. Both named1944
 CUS-05.e/f and the parent remain IN_PROGRESS/SYNC_PENDING. Triet keeps owning Mobile
 and camera acceptance; Hoang keeps physical/Platform sources. The three upload seams
 remain ACK_INTEGRATED e935→540; no Nam business decision is pending for them.
+
+<a id="retained-binding-currentness-20261207"></a>
+#### Retained binding currentness correction — 07/12/2026
+
+Source `daf80bedcab0e7665cf3a299e6020bd2555fbca1` bounds the synchronous
+ShipmentNoticeBindings.read callback to its owning call. Full retained event/policy
+checks bracket the immutable metadata read; callbacks retain the original live
+ConnectionHolder, physical Connection, thread and exact Shipment/Parcel subset.
+An escaped callback is rejected even in the same transaction. Transfer current()
+removes only the adjacent duplicate pre-probe already present inside readScope.
+Delivery whole/current and final-event aggregation predicates are unchanged.
+Identity admission/population locks, current initial Owner/membership/read checks,
+commit guards, source flags and all deadlines/assertions remain. No authority,
+SQL, ACL, API, UI, schema or recipient delta is introduced.
+
+Three additive mandatory cases preserve every previous ID. On the old source
+the nested-probe regression fails and an escaped metadata callback is accepted;
+the corrected callback regression is RED because the required exception is absent.
+The first candidate batch61PASS/1FAIL was a Mockito restub invoking the pre-existing
+fixture answer during setup, not a product failure. Correct doAnswer preserves the
+new assertion. Final62Java/9suites PASS0skip40.675s includes24architecture and owning
+Orders/Identity/Merchant/readiness/revocation/Delivery cases,2179frozen inputs.
+Full275LinuxguardsPASS0skip120.465s uses read-only/nonroot/network-none source,
+zero changed inputs and exact owned cleanup. The subsequent fixture-only restub
+correction preserves the catalog/method inventory; its affected mandatory-inventory
+guard separatelyPASS. H2 expected1364PASS+17allowed and PG2045PASS+5allowed retain
+all parent identities/skips; these counts do not claim the full new CI has run.
+
+Original affected courierCompletionPersistsFreshBusinessAfterGenuineRelease on
+candidate source: execution a3cd8eb3-7c57-4a34-8b60-9a88c71a6746,
+1PG PASS361.275s/Maven374.109s and actual same-record Customer browser1PASS0skip.
+Registered production Commands, real pinned ClamAV/private bytes, retained inbox,
+foreign-owner/privacy, original replay/race/rollback/expiry and UNPAID invariants
+remain. Business Notice-return892ms, all5GET200, Timeline2rows/busyfalse/noalerts.
+2194source/build inputs frozen; selected five-stage credential/exact-owned
+PG/Ryuk/volume absence and scanner/network cleanupPASS. Shared5healthy services and
+8volumes are identical before/after. The two private optional Full-JAR test files
+were compiled but their Native-only hook was not invoked by this original case.
+This proof is not camera/device/shared-UAT or a complete causal closure of Hoang's
+original503. His50waiter/holder edges establish observed scheduler contention;
+endpoint-request-to-PID linkage and independent affected-consumer closure remain.
+His separate schema-only probe consolidation is not silently included here.
+
+Normal merge c2910dfa consumes Triet0f8a88cb credential-origin correction; exact
+Mobile subtree equals producer0f8. Nam independently verifies12actual-source
+positive/negative/concurrency cases, eight source hashes frozen, OS vault/fetch
+fixtures and real network blocked. Unknown/unbound manager calls correctly throw
+SESSION_CHANGED; initial10PASS/2harness expectation failures are retained separately.
+The producer107Mobile/App/Hermes evidence is reused only at its scoped source level.
+No new issuer, target trust, credential, grant or activation is supplied.
+
+CUS-05.e/f stay IN_PROGRESS/SYNC_PENDING. Current required CI/legal merge/postmerge,
+real Mobile camera and shared M3/M4 acceptance remain. Both named windows stay
+CLOSED. Existing returnRED and all previous CI failures remain historical evidence;
+no flaky label, timeout increase, lock bypass or full-M4 claim is made.
