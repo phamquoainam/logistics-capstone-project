@@ -1,3 +1,4 @@
+import { courierOrigin } from './src/platform/api/courierOrigin';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
@@ -43,7 +44,13 @@ export interface AppProps {
 const DEFAULT_BASE_URL =
   process.env.EXPO_PUBLIC_API_BASE_URL ?? 'https://localhost:5443';
 
-export default function App({
+export default function App(props: AppProps) {
+  const origin=courierOrigin(props.baseUrl ?? DEFAULT_BASE_URL);
+  if(props.api?.origin !== undefined && props.api.origin !== origin) throw new Error('COURIER_ENDPOINT_MISMATCH');
+  return <CourierApplication key={origin} {...props} baseUrl={origin} />;
+}
+
+function CourierApplication({
   api,
   tokenStore,
   linehaulOperationStore,
@@ -58,8 +65,8 @@ export default function App({
     [api, baseUrl],
   );
   const resolvedTokenStore = useMemo(
-    () => tokenStore ?? new ExpoSecureTokenStore(),
-    [tokenStore],
+    () => tokenStore ?? new ExpoSecureTokenStore(courierOrigin(baseUrl ?? DEFAULT_BASE_URL)),
+    [tokenStore, baseUrl],
   );
   const resolvedLinehaulOperationStore = useMemo(
     () => linehaulOperationStore ?? new ExpoCourierLinehaulOperationStore(),
@@ -103,7 +110,7 @@ export default function App({
   useEffect(() => {
     const unsubscribe = sessionManager.subscribe(setSnapshot);
     void sessionManager.restoreSession();
-    return unsubscribe;
+    return () => { unsubscribe(); sessionManager.dispose(); };
   }, [sessionManager]);
 
   return (
