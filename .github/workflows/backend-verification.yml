@@ -30,7 +30,8 @@ jobs:
   verify:
     needs: report_guards
     # Do not let a failed/skipped prerequisite turn required matrix checks into skips.
-    if: ${{ always() }}
+    # Successful old-head verification can stop; cancelled guards still fail closed.
+    if: ${{ !cancelled() || needs.report_guards.result == 'cancelled' }}
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.timeout_minutes }}
@@ -46,10 +47,11 @@ jobs:
             timeout_minutes: 30
           - mode: postgres
             name: Backend PostgreSQL 18
-            # Run47576200581 hit the confirmed90m job limit:1436/1793 reports.
-            # Suite timings project~88.3m before setup/evidence/cleanup; allow
-            # finite110m capacity, preserving all case/SQL/transaction timeouts.
-            timeout_minutes: 110
+            # Exact68 run47682861073 exhausted110m; partial reports are not PASS.
+            # Qualified develop3c suite time84.96m +10/14 additive scoped cases
+            # 34.71m already project119.67m, before four cases/setup/evidence.
+            # Bound job capacity at150m; keep every test/SQL/transaction deadline.
+            timeout_minutes: 150
     steps:
       - name: Require successful report guards
         env:

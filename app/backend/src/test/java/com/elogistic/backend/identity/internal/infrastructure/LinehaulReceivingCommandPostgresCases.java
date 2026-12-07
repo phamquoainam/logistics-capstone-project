@@ -25,6 +25,9 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Existing genuine browser/Booking/Intake/Seal/handover cohort. Native verifier
  * and physical observations below are component fixtures, never Mobile acceptance. */
 final class LinehaulReceivingCommandPostgresCases {
+    private final ReleasedCompletionCohortConsumer completionConsumer;
+    LinehaulReceivingCommandPostgresCases(){this(ReleasedCompletionCohortConsumer.DEFAULT);}
+    LinehaulReceivingCommandPostgresCases(ReleasedCompletionCohortConsumer completionConsumer){this.completionConsumer=Objects.requireNonNull(completionConsumer);}
     private static LinehaulTransport.Access courier(JdbcCourierAdmission issuer,CourierAdmission.Context c){return new LinehaulTransport.Access(){
         public UUID accountId(){issuer.requireCurrent(c);return c.actor().accountId();}
         public UUID sessionId(){issuer.requireCurrent(c);return c.sessionId();}
@@ -208,7 +211,7 @@ final class LinehaulReceivingCommandPostgresCases {
                     for(String permission:List.of("STATION_SORT_WRITE","DELIVERY_ELIGIBILITY_READ"))
                         LinehaulPlanningCommandPostgresCases.grant(source,request,staff,destination,permission,until,administration,workforce,assignments);
                     CurrentLegCommandPostgresCases.complete(fixture,source,password,staff,username(fixture,staff),driver,username(fixture,driver),destination,leg.destination(),
-                        new CurrentLegCommandPostgresCases.Scope(administration,workforce,assignments,request,until),transportGrants.get(origin),labels,true,true,releaseVariant);
+                        new CurrentLegCommandPostgresCases.Scope(administration,workforce,assignments,request,until),transportGrants.get(origin),labels,true,true,releaseVariant,completionConsumer);
                     return;
                 }
                 if(negatives){
