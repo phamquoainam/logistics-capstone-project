@@ -187,6 +187,11 @@ final class NetworkRegistryPostgresCases {
                     // Upgrade genuine populated V73 Booking/Intake/V69/V71 history,
                     // then continue the same records to release/completion on V74.
                     CourierCompletionStoragePostgresCases.upgrade(database);
+                    // Retain the populated V73 -> V74 regression, then exercise the
+                    // same physical cohort on the current V75 composition.
+                    var v74History=Arrays.stream(database.flyway("74",realm).info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
+                    assertEquals(1,database.flyway("75",realm).migrate().migrationsExecuted);
+                    assertEquals(v74History,Arrays.stream(database.flyway("75",realm).info().applied()).limit(v74History.size()).map(m->m.getVersion()+":"+m.getChecksum()).toList());
                 }
                 if(organization!=null)assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.organization_booking_receipt WHERE organization_id=?",Integer.class,organization));
                 if(freshRestrictions)assertEquals(4,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_restriction_revision WHERE source_kind='BOOKING_BASELINE' AND revision=1",Integer.class));

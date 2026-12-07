@@ -56,10 +56,11 @@ final class CourierCompletionStoragePostgresCases {
         var afterData=data(db);beforeData.forEach((table,digest)->assertEquals(digest,afterData.get(table),"OLD_DATA_PRESERVED:"+table));
         assertEquals(new TreeSet<>(TABLES.stream().map(n->"orders."+n).toList()),new TreeSet<>(afterData.keySet().stream().filter(n->!beforeData.containsKey(n)).toList()));
         var afterHistory=history(db);assertEquals(beforeHistory,afterHistory.subList(0,beforeHistory.size()));assertEquals(beforeHistory.size()+1,afterHistory.size());assertTrue(afterHistory.getLast().startsWith("74:"));
-        assertTrue(db.flyway("74").validateWithResult().validationSuccessful);assertEquals(0,db.flyway("74").migrate().migrationsExecuted);requireInstalled(db);
+        assertTrue(db.flyway("74").validateWithResult().validationSuccessful);assertEquals(0,db.flyway("74").migrate().migrationsExecuted);requireInstalled(db,"74");
     }
-    static void requireInstalled(PostgresTestcontainersSupport.Database db)throws Exception {
-        assertEquals("74",db.flyway("74").info().current().getVersion().toString());
+    static void requireInstalled(PostgresTestcontainersSupport.Database db)throws Exception {requireInstalled(db,"75");}
+    private static void requireInstalled(PostgresTestcontainersSupport.Database db,String version)throws Exception {
+        assertEquals(version,db.flyway(version).info().current().getVersion().toString());
         try(var c=db.runtimeConnection();var s=c.createStatement()) {
             try(var r=s.executeQuery("SELECT count(*) FROM pg_proc WHERE pronamespace='orders'::regnamespace AND proname='guard_courier_delivery_metadata' AND NOT prosecdef AND proconfig @> ARRAY['search_path=pg_catalog']::TEXT[]")){assertTrue(r.next());assertEquals(1,r.getInt(1));}
             for(String table:TABLES) {
@@ -120,12 +121,16 @@ final class CourierCompletionStoragePostgresCases {
         assertTrue(tx.execute(s->reader.read(0,10)).items().isEmpty());
     }
     static void verify(PostgreSQLContainer container,PostgresTestcontainersSupport.Database canonical,UUID realm) throws Exception {
-        var originalHistory=history(canonical);requireInstalled(canonical);assertEquals(originalHistory,history(canonical));
+        var originalHistory=history(canonical);requireInstalled(canonical,"75");assertEquals(originalHistory,history(canonical));
+        assertTrue(originalHistory.getLast().startsWith("75:"));
+        // V74 historical fresh/upgrade equality stays exact; V75 is additive.
+        var v74History=originalHistory.subList(0,originalHistory.size()-1);
+        assertTrue(v74History.getLast().startsWith("74:"));
         var upgraded=PostgresTestcontainersSupport.database(container);
         org.flywaydb.core.Flyway.configure().configuration(upgraded.flyway("73",realm).getConfiguration()).group(true).load().migrate();
-        upgrade(upgraded);assertEquals(originalHistory,history(upgraded));
+        upgrade(upgraded);assertEquals(v74History,history(upgraded));
         var fresh=PostgresTestcontainersSupport.database(container);
         assertEquals(71,org.flywaydb.core.Flyway.configure().configuration(fresh.flyway("74",realm).getConfiguration()).group(true).load().migrate().migrationsExecuted);
-        requireInstalled(fresh);verifyEmptySourceReadPrivileges(fresh);assertEquals(originalHistory,history(fresh));assertTrue(fresh.flyway("74").validateWithResult().validationSuccessful);assertEquals(0,fresh.flyway("74").migrate().migrationsExecuted);
+        requireInstalled(fresh,"74");verifyEmptySourceReadPrivileges(fresh);assertEquals(v74History,history(fresh));assertTrue(fresh.flyway("74").validateWithResult().validationSuccessful);assertEquals(0,fresh.flyway("74").migrate().migrationsExecuted);
     }
 }

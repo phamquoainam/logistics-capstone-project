@@ -98,10 +98,10 @@ final class DeliveryAssignmentNativePostgresCases {
                 q.setObject(1,driver);try(var r=q.executeQuery()){assertTrue(r.next());other=r.getObject(1,UUID.class);otherName=r.getString(2);}
             }
         }
-        // Both approved actions and Orders storage arrive canonically through V74.
+        // V74 actions/storage remain installed on the current canonical V75 composition.
         // Never reapply historical component fragments on an integrated schema.
-        assertTrue(fixture.database().flyway("74").validateWithResult().validationSuccessful);
-        assertEquals("74",fixture.database().flyway("74").info().current().getVersion().toString());
+        assertTrue(fixture.database().flyway("latest").validateWithResult().validationSuccessful);
+        assertEquals("75",fixture.database().flyway("latest").info().current().getVersion().toString());
         for(String permission:List.of("DELIVERY_ELIGIBILITY_READ","DELIVERY_ASSIGNMENT_READ","DELIVERY_ASSIGNMENT_WRITE","DELIVERY_RELEASE"))
             LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),staff,site,permission,scope.until(),scope.administration(),scope.workforce(),scope.assignments());
         for(UUID account:List.of(driver,other)){
