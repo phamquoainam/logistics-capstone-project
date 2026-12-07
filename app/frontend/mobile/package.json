@@ -36,6 +36,7 @@
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "jest --runInBand",
+    "test:native-trust": "node --test plugins/nativeTestTrust.test.cjs",
     "android:dev": "expo run:android",
     "start:dev": "expo start --dev-client",
     "start:go": "expo start --go",

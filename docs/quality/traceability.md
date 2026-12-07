@@ -6564,6 +6564,18 @@ Hoang07/12 [genuine Native workflow consumer](../../contracts/station-delivery-r
 CUS-05.f Public Delivery: [closed projection/source binding](../../specs/009-tracking-event-core-public-lookup/design.md#public-delivery-projection-20261206) adds optional PUBLIC_TRACKING_4 to the existing opaque-reference lookup. Every immutable Parcel must have retained success before whole-Delivery summary; final persisted event/time is the anchor. Existing Public/private schemas, auth, source facts and SQL remain unchanged.77affectedJava/13reportguards/30Webunits/28presentationfixtures PASS; storage/HTTPS preflight1PGPASS with selected owned-resource/privacy audit. Corrected genuine P/B same-record Customer/PublicHTTPS2PASS0skip545.139s,1630inputs unchanged and selected cleanup/privacy auditPASS; retained initial2BOOT failures were closed-host canonical Network prerequisites, not a product guard change. Synthetic photo/inspection/attestation remain scoped. Current CI/legalmerge/postmerge/Native/Notice/sharedM4 are not implied.
 
 
+### CUR-01 P0 credential origin isolation
+
+Responds to Nam132/7468991993 and Hoang independent actual-source2RED: global
+legacy credential must never be forwarded to another origin. Shared courierOrigin,
+Native client metadata, scoped closed OS credential envelope, keyed App subtree,
+serialized per-origin storage and lifecycle epoch guards implement the boundary.
+Nine additive actual client/manager/OS-adapter fixture tests; full107Mobile/13suites
+PASS0skip, lint/typecheck/Hermes PASS. Initial104/105PASS retained: legitimate
+storage-write failure classification was restored without weakening stale-result
+checks. No server/schema/IAM/target authority change or hardware acceptance claim.
+Independent peer replay, exact-head CI and full M0-M4 acceptance remain required.
+
 Hoang07/12 [Mobile25 replacement consumer98](../../contracts/station-delivery-release/README.md#replacement-recovery-mobile98-consumer-verification-on-7-december):98actual cases/12exact suites/0skip, lint/typecheck, Android643modules/1805935bytes,3parentguards+correctedsourcepredicatePASS. Native25 source exact, Backend/test inputs unchanged109; compatible P/B NativeCommands/realAV/due/HTTPS proofs reused. No physical target/window/hardware/UAT/fullDoD.
 
 CUR-04/CUS-05.e native consumer25bdd: all11Mobile changed paths consumed normally,
@@ -6626,16 +6638,28 @@ CI focusedde4ca16d [V73/V74 fixture correction](../../specs/028-notifications-an
 
 
 CUS-05.e/f [registered Native HTTPS consumer qualification](../../specs/028-notifications-analytics-sla/design.md#native-https-customer-acceptance-20261207): source5ef5d905 adds two mandatory cases over original released-cohort/Commands proofs; production Native login/reserve/rawPUT/explicitComplete/replay/logout, actual Platform private bytes+ClamAV, same-record Customer/Public browser/Notice/foreign-owner/PG. Separate Personal309.421s and Business348.995s each1PG+1browserPASS0skip,2193inputs unchanged, selected lifecycle/credential/exact resource absence and owned scanner cleanupPASS. Initial host-advice503 and strict JWT-registry failures retained/corrected only in test composition/privacy; no production correction claimed. New Native secrets stay separate from unchanged DB43registry, five privacy guards; first275guard run one additive-count RED, final275LinuxPASS0skip121.272s. CI9ba5842e makes obsolete successful-guard verification cancellable while preserving the strict cancelled-guard POSIX denial and all required suites/deadlines. H2 unchanged, PG expected2042+5allowed; final hostedCI still required. Business return894ms/all5GET200/rows2 does not close Hoang originalRED. Synthetic photo/attestation/Business provisioning, actual camera/device/sharedUAT/merge/postmerge remain explicit boundaries; three upload seams ACK_INTEGRATED, named windows CLOSED, no parent/M4DONE.
-### CUR-01 P0 credential origin isolation
 
-Responds to Nam132/7468991993 and Hoang independent actual-source2RED: global
-legacy credential must never be forwarded to another origin. Shared courierOrigin,
-Native client metadata, scoped closed OS credential envelope, keyed App subtree,
-serialized per-origin storage and lifecycle epoch guards implement the boundary.
-Nine additive actual client/manager/OS-adapter fixture tests; full107Mobile/13suites
-PASS0skip, lint/typecheck/Hermes PASS. Initial104/105PASS retained: legitimate
-storage-write failure classification was restored without weakening stale-result
-checks. No server/schema/IAM/target authority change or hardware acceptance claim.
-Independent peer replay, exact-head CI and full M0-M4 acceptance remain required.
+
+OPS-09.b/DEV-01.b Nam8cdb normal source consumption07/12: original released
+callback now has registered Native HTTPS/realAV/Customer browser producer proof
+(P309.421/B348.995s, separate cases), preserved alongside unchanged main/SQL/Mobile.
+Hoang14affected Linux privacy/inventory/prerequisite guardsPASS0skip;275producer
+guards reused only with exact tree identity. Additive2mandatory Native methods,
+2047PG/1378H2 expected IDs; no old case/skip removed. Focusedde4 corrects the three
+Foundation inventory assertions independently confirmed in fullc788 CI artifact
+16012696866/digest597b678a:2037PASS/3FAIL+5allowed, all2045IDs,0missing/duplicates.
+Own coupled runtime retains Personal330.201PASS/Business423.669Notice-returnRED;
+all owning resource/privacy cleanup qualified.1249bounded collector consumed;
+new affected Business diagnosticLIVE, original RCA remainsOPEN/UNDETERMINED.
+[Evidence and scope](../../contracts/station-delivery-release/README.md#native-https-consumer-and-foundation-recovery--7-december).
+No mounted-camera/sharedM4/newcurrentCI/legalmerge/postmerge/DONE claim.
+
+
+
+Hoang07/12 [origin P0 consumer and Notice contention](../../contracts/station-delivery-release/README.md#courier-origin-isolation-and-observed-notice-contention--7-december): normal Triet0f8 consumption through895bb876, independent identical actual-source harness old14d3 11RED -> owning0f8 11PASS, eight loaded Git hashes frozen/real network blocked/OS vault+fetch synthetic. Producer107/13/lint/types/Hermes remain scoped, not device UAT. Business original case preserved425.342sFAIL/Shipment5035015ms; bounded read-only sampler74polls/36snapshots/0readfail/closed,50actual pg_blocking_pids edges, scheduler retained Delivery holder5.417s/HTTP advisory waiter4.707s. No timeout/assertion/admission/SQL changes; owning composition remediation and new-head CI/native/shared/fullDoD remain. Diagnostics WIP preserved outside source after exact original-blob restoration; selected resources cleaned, shared five services/eightvolumes unchanged.
+
+Hoang07/12 [completion source availability probe candidate](../../contracts/station-delivery-release/README.md#completion-source-availability-probe-candidate--7-december): all51columns/fourrelation privileges/live catalog and ready/physical/event predicates retained in one constant-false LEFT JOIN catalog statement, no caching or policy/timeout/admission/worker change. Separate current candidate23focusedPASS/0skip incl actual PG table and booking-key column SELECT negatives/exact ACL restoration, selected lifecycle/credential/resource audit. Earlier variant browserGREEN5439ms/all5GET200/rows2 but complete422.043caseFAIL at later NoticePOST503 retained; whole-case refinement acceptance still pending, not product/fullDoD. Both named windows CLOSED.
 
 CUS-05.e/f [retained binding currentness](../../specs/028-notifications-analytics-sla/design.md#retained-binding-currentness-20261207), source daf80bed: full retained-source bracket + original live physical/exact-binding callback with bounded lifetime; redundant Transfer pre-probe removed, Delivery whole/current predicate and every Identity/member/commit lock/check unchanged. Three additive mandatory cases; old escaped callback RED, candidate62Java/9suites/24architecture PASS0skip and275LinuxguardsPASS; first Mockito-restub failure preserved/corrected only in fixture, affected exact inventory guardPASS. Original Business Commands+actualAV+Customer case361.275s PASS/Maven374.109s, return892ms/all5GET200/2rows,2194inputs unchanged/lifecycle-credential-owned cleanupPASS/shared5services+8volumes unchanged. Independent Hoang503 causal closure remains open. Normalc291 consumes Triet0f8;12actual-source origin/lifecycle consumerPASS with network blocked, exact Mobile tree compatibility; no camera/sharedUAT/finalCI/legalmerge/postmerge/fullDoD claim, named windows CLOSED.
+
+OPS-09.b/DEV-01.b07/12 [combined currentness consumer](../../contracts/station-delivery-release/README.md#combined-currentness-consumer-and-live-source-probes--7-december): normal5bb/daf80+own89ce→fb576ad9,14PASS0skip incl all13retained and whole genuine originalBusiness379.310sPASS/return879ms/all5GET200/2rows. Real Commands/ClamAV/private bytes/CustomerHTTPS/PG, post-browser Notice/due/expiry and selected credential/lifecycle/owned-resource/shared-baseline auditPASS. Earlier414.036wholePASS and422.043mixedFAIL retained. Reader/ACL23 and Native0f8 evidence reused only with exact byte compatibility; all parentIDs/71SQL preserved, exactly3mandatory additions/H2expected1381/PG2050. Current-head CI, actualMobile/sharedfreshM4/legalmerge/postmerge remain; both windows CLOSED, no authority expansion or DONE.

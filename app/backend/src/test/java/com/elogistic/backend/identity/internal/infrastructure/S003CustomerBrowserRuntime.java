@@ -131,7 +131,7 @@ final class S003CustomerBrowserRuntime {
                 @Override public void extendHandlerExceptionResolvers(List<HandlerExceptionResolver> resolvers){
                     resolvers.add(0,(request,response,handler,failure)->{
                         synchronized(this){
-                            if(observed++<32)try{
+                            if(observed++<64)try{
                                 var stack=new StringWriter();failure.printStackTrace(new PrintWriter(stack));
                                 String text=stack.toString();
                                 Files.writeString(directory.resolve("delivery-http-exceptions-private.log"),
@@ -257,7 +257,10 @@ final class S003CustomerBrowserRuntime {
                     }
                     phase="DELIVERY_NOTICE";
                     var noticeCsrf=client.call("GET","/api/v1/customer-auth/csrf",null,null,false,Map.of());String noticeChallenge=JSON.readTree(noticeCsrf.body()).get("challenge").asString();
-                    var marked=client.call("POST",inboxPath+"/"+deliveredNotice.get("id").asString()+"/read",null,access,true,Map.of("X-CSRF-Token",noticeChallenge));assertEquals(200,marked.statusCode());
+                    long noticeStarted=System.nanoTime();
+                    var marked=client.call("POST",inboxPath+"/"+deliveredNotice.get("id").asString()+"/read",null,access,true,Map.of("X-CSRF-Token",noticeChallenge));
+                    if(marked.statusCode()!=200)Files.writeString(directory.resolve("post-browser-notice-failure-private.json"),JSON.writeValueAsString(Map.of("status",marked.statusCode(),"elapsedMillis",(System.nanoTime()-noticeStarted)/1_000_000,"body",marked.body().substring(0,Math.min(marked.body().length(),16384)))),StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
+                    assertEquals(200,marked.statusCode());
                     var markedNotice=JSON.readTree(marked.body()).get("notice");assertFalse(markedNotice.get("readAt").isNull());
                     assertEquals(markedNotice,JSON.readTree(client.call("POST",inboxPath+"/"+deliveredNotice.get("id").asString()+"/read",null,access,true,Map.of("X-CSRF-Token",noticeChallenge)).body()).get("notice"));
                     assertEquals(200,client.call("GET",inboxPath+"/unread-count",null,access,false,Map.of()).statusCode());
