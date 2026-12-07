@@ -247,4 +247,37 @@ reportId and client original key are distinct. No media/SLA/escalation/reroute
 approval or live target readiness is implied. Actual consumer/runtime/CI/legalmerge/
 postmerge and remaining mandatory cases continue; full CUR-06 is not DONE.
 
-Final affected source batch:20PASS/0skip/source unchanged (11Architecture,2configuration,4HTTP,2actual historical-upgrade cases and1fresh PG18 cold start). The preceding final report/coincidence batch3PASS/0skip remains separately bound. No shared target/window or new-head CI result is implied.
+Final affected source batch:20PASS/0skip/source unchanged (11Architecture,2configuration,4HTTP,2actual historical-upgrade cases and1fresh PG18 cold start). The preceding final report/conflict batch3PASS/0skip remains separately bound. No shared target/window or new-head CI result is implied.
+
+
+## Genuine owned HTTPS/Native API/Ops browser verification — 08/12/2026
+
+The owning same-record PG18 lifecycle case now includes real Spring Native JWT
+login/report/replay/recovery and the actual Operations Web inbox over strict
+loopback HTTPS. Four tests PASS/0skip with source unchanged: the owning cohort
+and three existing production operational-guard tests. Browser report:1PASS,
+0failed/errors; desktop1280/mobile-Web390 screenshots inspected. Native HTTP
+creates the fourth declaration against actual ARRIVED facts; partial RECEIVING
+creates the fifth without custody/business changes. Fully RECEIVED retains all
+five reports/original-key recovery while rejecting a fresh declaration.
+
+The real Ops request exposed a production routing gap: approved incident GET
+paths were absent from ProductionOperationalGuard. Add exactly the two existing
+readonly paths; preserve purpose/session/scope checks and all negative paths.
+The browser verifies actual login/navigation/site+Trip filter/detail/reload,
+wrong-site403, missing-report404, unknown-filter400, wrong-purpose401, no browser
+token storage, actual disabled-source503 clearing (never fake empty), and logout.
+Existing Design System styles now apply at desktop and narrow Web widths.
+
+Evidence: private transfer-focused-06069f32b92043cc8e71c96104b69ce6,
+incident-http-browser-qualified-safe.json; exact source SHA in the existing
+[PR119 handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7490250182).
+The earlier real403 failure and final Receiving count4-vs5 assertion failure
+remain retained, superseded only for these affected cases. Owned PG18 lifecycle
+stop/absence verified; transient private credentials/key removed. No API
+interception, fake business writes, timeout extension or required-CI bypass.
+
+This is SOURCE/TEST isolated runtime, not installed Android/camera or shared
+19443/5743 acceptance. ASSIGNED/reassignment/revocation cases, actual consumer
+ACK_INTEGRATED, exact new-head required CI, legal merge/postmerge and full BC240
+policies remain. V75 stays outside Nam96fb; no target/grant/flag/window/renewal.

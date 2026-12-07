@@ -290,6 +290,49 @@ final class S003CustomerBrowserRuntime {
         finally{settings.clear();Files.deleteIfExists(directory.resolve("server.p12"));}
     }
 
+    @TestConfiguration(proxyBeanMethods=false)
+    @Import({Host.class,ProductionCourierConfiguration.class,
+        com.elogistic.backend.dispatch.internal.LinehaulIncidentReportsConfiguration.class,
+        com.elogistic.backend.workflow.internal.LinehaulIncidentWorkflow.class,
+        com.elogistic.backend.workflow.internal.web.LinehaulIncidentHttp.class})
+    static class IncidentReadHost {
+        @Bean WebMvcConfigurer incidentAssets(){return new WebMvcConfigurer(){
+            public void addViewControllers(ViewControllerRegistry routes){routes.addViewController("/ops/linehaul-incidents").setViewName("forward:/index.html");}
+        };}
+    }
+    /** Real native JWT/API report then Ops browser reads the same owned PG Trip.
+     * This is Source/Test composition, never installed Android/shared acceptance. */
+    static void verifyLinehaulIncidentInbox(DataSource source,String username,String driverUsername,String accountPassword,UUID site,String siteCode,UUID trip,long version,UUID assignment,long assignmentVersion)throws Exception{
+        Path root=Path.of("").toAbsolutePath().normalize().getParent().getParent(),web=root.resolve("app/frontend/web");
+        Path directory=Files.createTempDirectory(Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY"))),"linehaul-incident-browser-");
+        Map<String,Object> settings=new HashMap<>();String phase="CERTIFICATE";var watcher=Executors.newSingleThreadExecutor();
+        try{
+            assertTrue(Files.isRegularFile(web.resolve("dist-customer/index.html")));String password=randomKey();var cert=certificate(directory,password);
+            String pin=Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(cert.getPublicKey().getEncoded()));int port=freeLoopbackPort();String origin="https://127.0.0.1:"+port;
+            try(var smtp=new CustomerSmtpTestInbox(1,false,false,250,null,120000);var control=new InboxControl(smtp,origin)){
+                settings=new ConcurrentHashMap<>(properties(web,directory,password,origin,port,smtp.port()));
+                settings.put("identity.operations.enabled",true);settings.put("identity.operations.environment","TEST");settings.put("identity.admin-dashboard.environment","TEST");settings.put("identity.admin-dashboard.enabled",true);settings.put("dispatch.network-write.enabled",true);
+                settings.put("identity.courier-native.enabled",true);settings.put("identity.courier-native.environment","TEST");settings.put("merchant.network-coverage-write.enabled",true);
+                for(String key:List.of("station-inventory-enabled","station-sorting-enabled","station-manifest-enabled","linehaul-planning-enabled","linehaul-incident-reports-enabled"))settings.put("shipping.pilot."+key,true);
+                Files.writeString(directory.resolve("incident-browser-private.json"),JSON.writeValueAsString(Map.of("email",username,"driverEmail",driverUsername,"password",accountPassword,"siteId",site,"siteCode",siteCode,"tripId",trip,"version",version,"assignmentId",assignment,"assignmentVersion",assignmentVersion)),StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
+                phase="BOOT";try(var context=host(source,settings,IncidentReadHost.class)){
+                    assertEquals(1,context.getBeansOfType(com.elogistic.backend.dispatch.api.LinehaulIncidentReports.class).size());
+                    // Only the new reader flag on this owned TEST host changes;
+                    // no table/grant/network/clock/real target operation.
+                    var live=settings;var disabled=watcher.submit(()->{
+                        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(100);
+                        while(!Files.exists(directory.resolve("incident-disable-request"))){if(System.nanoTime()>deadline)throw new IllegalStateException("OWNED_INCIDENT_FLAG_HANDSHAKE_TIMEOUT");Thread.sleep(25);}
+                        live.put("shipping.pilot.linehaul-incident-reports-enabled",false);
+                        Files.writeString(directory.resolve("incident-disabled-ack"),"DISABLED",StandardCharsets.US_ASCII,StandardOpenOption.CREATE_NEW);return null;
+                    });
+                    phase="BROWSER";node(web,directory,origin,control,pin,"playwright-linehaul-incident-runtime.config.ts");disabled.get(5,TimeUnit.SECONDS);
+                    var result=JSON.readTree(Files.readAllBytes(directory.resolve("safe-browser-results.json")));assertEquals("passed",result.get("status").asString());assertEquals(1,result.get("passed").asInt());assertEquals(0,result.get("failed").asInt());
+                }
+            }
+        }catch(Throwable failure){try(var writer=new PrintWriter(Files.newBufferedWriter(directory.resolve("host-private.log")))){failure.printStackTrace(writer);}throw new AssertionError("INCIDENT_BROWSER_RUNTIME_FAILED_PHASE_"+phase);}
+        finally{watcher.shutdownNow();assertTrue(watcher.awaitTermination(5,TimeUnit.SECONDS));settings.clear();Files.deleteIfExists(directory.resolve("server.p12"));Files.deleteIfExists(directory.resolve("incident-browser-private.json"));}
+    }
+
     static final class InboxControl implements AutoCloseable {
         private final HttpServer server;private final ExecutorService executor=Executors.newSingleThreadExecutor();private final String nonce=UUID.randomUUID().toString();
         InboxControl(CustomerSmtpTestInbox inbox,String origin)throws Exception{this(inbox,origin,EMAIL,false);}

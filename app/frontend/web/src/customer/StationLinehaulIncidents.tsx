@@ -5,6 +5,8 @@ import { incidentTypeLabel } from './linehaul-incidents';
 import type { IncidentInbox, IncidentReport } from './linehaul-incidents';
 import { lifecycleStateLabel, tripUuid } from './linehaul-planning';
 import './station-inventory.css';
+import './station-manifest.css';
+import './station-transfers.css';
 
 const time = (value: string) => new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(value));
 function message(error: unknown): string {
@@ -40,7 +42,7 @@ export default function StationLinehaulIncidents() {
     catch (error) {if (owner.active && turn === generation.current) {setPage(undefined);setError(message(error));}}
     finally {if (owner.active && turn === generation.current) setReading(false);}
   }
-  return <section className="si-page" aria-labelledby="linehaul-incidents-title">
+  return <section className="si-page sm-page st-page" aria-labelledby="linehaul-incidents-title">
     <header><h1 id="linehaul-incidents-title">Báo cáo chuyến</h1><p>Lời báo trễ, sự cố hoặc đề nghị đổi tuyến do tài xế được phân công gửi.</p></header>
     <form className="si-filters" onSubmit={event => {event.preventDefault();const value = tripInput.trim();if (value && !tripUuid(value)) {setError('ID chuyến chưa hợp lệ.');return;}void load(site, value || undefined, [undefined], 0);}}>
       <label>Địa điểm<select value={site} disabled={reading} onChange={event => {setSite(event.target.value);setTripInput('');void load(event.target.value, undefined, [undefined], 0);}}><option value="" disabled>Chọn địa điểm</option>{sites.map(s => <option key={s.code} value={s.code}>{s.code}</option>)}</select></label>

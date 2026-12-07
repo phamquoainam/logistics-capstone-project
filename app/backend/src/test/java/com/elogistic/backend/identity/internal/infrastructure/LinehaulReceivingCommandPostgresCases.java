@@ -307,6 +307,7 @@ final class LinehaulReceivingCommandPostgresCases {
                 assertEquals(StationInventory.Code.RESOURCE_NOT_FOUND,assertThrows(StationInventory.Failure.class,()->oa.execute("scoped-issued-ops",UUID.randomUUID(),c->inventory.detail(c,destination,labels.get(1).parcelId()))).code());
                 assertTrue(partial.workspace().reconciliation().discrepancies().stream().anyMatch(d->d.kind()==LinehaulReceiving.DiscrepancyKind.MISSING));
                 assertTrue(partial.workspace().reconciliation().discrepancies().stream().anyMatch(d->d.kind()==LinehaulReceiving.DiscrepancyKind.EXTRA));
+                if(incident!=null)incident.duringReceiving(ca,partial.workspace().trip().version());
                 assertTrue(openNetworkWork(fixture,networkFacts,origin));
                 String partialHolders=holders(fixture);
                 assertTrue(oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.receivingRecover(c,destination,firstKey)).receipt().replayed());

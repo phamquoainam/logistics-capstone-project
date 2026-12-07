@@ -164,10 +164,20 @@ final class LinehaulIncidentReportPostgresCases {
         assertEquals(arrival,result.report().evidence().arrivalEventId());assertEquals("ARRIVED",result.report().evidence().lifecycleState());assertEquals(before,business());
         var page=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.opsHistory(c,origin,null,null,1));assertEquals(3,page.total());assertNotNull(page.nextAfter());
         var rest=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.opsHistory(c,origin,null,page.nextAfter(),25));assertEquals(2,rest.items().size());assertTrue(rest.items().stream().noneMatch(r->r.reportId().equals(page.items().getFirst().reportId())));
+        String username=scalar("SELECT coalesce(p.exact_email,a.username) FROM identity.user_account a LEFT JOIN identity.local_staff_principal p ON p.account_id=a.id WHERE a.id='"+staff+"'::uuid");
+        String driverName=scalar("SELECT coalesce(p.exact_email,a.username) FROM identity.user_account a LEFT JOIN identity.local_staff_principal p ON p.account_id=a.id WHERE a.id='"+driver+"'::uuid");
+        String code=scalar("SELECT code FROM dispatch.carrier_site WHERE id='"+origin+"'::uuid");
+        S003CustomerBrowserRuntime.verifyLinehaulIncidentInbox(source,username,driverName,password,origin,code,trip,version,assignment,assignmentVersion);
+        assertEquals(4,count("linehaul_incident_report",""));assertEquals(before,business());
+    }
+    void duringReceiving(JdbcCourierAdmission ca,long version)throws Exception{
+        var before=business();var result=write(ca,UUID.randomUUID(),command(version,LinehaulIncidentReports.Type.INCIDENT,"Synthetic declaration during genuine partial Receiving"));
+        assertEquals("RECEIVING",result.report().evidence().lifecycleState());assertNotNull(result.report().evidence().arrivalEventId());
+        assertEquals(5,result.report().reportSequence());assertEquals(before,business());
     }
     void afterReceived(JdbcCourierAdmission ca,JdbcOperationalStaffAdmission oa,long version)throws Exception{
-        var before=business();assertEquals(3,history(ca,null,25).total());assertEquals(first.report(),recover(ca,key).report());assertEquals(first.report(),write(ca,key,original).report());
+        var before=business();assertEquals(5,history(ca,null,25).total());assertEquals(first.report(),recover(ca,key).report());assertEquals(first.report(),write(ca,key,original).report());
         denied(STATE_CONFLICT,()->write(ca,UUID.randomUUID(),command(version,LinehaulIncidentReports.Type.DELAY,"Closed trip declaration rejected")));
-        assertEquals(3,count("linehaul_incident_report",""));assertEquals(before,business());
+        assertEquals(5,count("linehaul_incident_report",""));assertEquals(before,business());
     }
 }
