@@ -1,3 +1,4 @@
+import { courierOrigin } from './courierOrigin';
 import { parseCourierCompletionDetail, validCompletionReference, type CourierCompletionReference, type CourierCompletionDetail, parseCourierPodReservation, parseCourierAcceptedPod, parseCourierCompletedDelivery, validPodContent, type CourierPodReservation, type CourierAcceptedPod, type CourierCompletedDelivery } from '../../features/delivery/courierDeliveryCompletion';
 import { MAX_POD_PHOTO_BYTES, type PodPhotoMetadata } from '../../features/delivery/courierPodPhoto';
 import {
@@ -251,6 +252,7 @@ export class CourierApiError extends Error {
 }
 
 export interface CourierNativeApiClient {
+  readonly origin?: string;
   reserveCourierPod?(accessToken: string, reference: CourierCompletionReference, key: string, completionVersion: 1, content: PodPhotoMetadata): Promise<CourierPodReservation>;
   uploadCourierPod?(accessToken: string, reference: CourierCompletionReference, key: string, completionVersion: 1, podId: string, mime: PodPhotoMetadata['mime'], bytes: Uint8Array): Promise<CourierAcceptedPod>;
   completeCourierDelivery?(accessToken: string, reference: CourierCompletionReference, key: string, completionVersion: 1, input: { podId: string; delivered: true }): Promise<CourierCompletedDelivery>;
@@ -323,11 +325,10 @@ export interface CourierNativeApiClient {
 }
 
 function normalizeBaseUrl(baseUrl: string): string {
-  const normalized = baseUrl.replace(/\/+$/, '');
-  if (new URL(normalized).protocol !== 'https:') {
+  if (new URL(baseUrl).protocol !== 'https:') {
     throw new Error('COURIER_HTTPS_REQUIRED');
   }
-  return normalized;
+  return courierOrigin(baseUrl);
 }
 
 async function parseRejectedError(response: Response): Promise<CourierApiError> {
@@ -522,6 +523,7 @@ export function createCourierNativeApiClient(config: {
   }
 
   return {
+    get origin() { return baseUrl; },
     activate: (body) => postJson<void>('/api/v1/courier-auth/activation', body, 204),
     login: (body) => postJson<NativeSession>('/api/v1/courier-auth/login', body, 200),
     refresh: (body) => postJson<NativeSession>('/api/v1/courier-auth/refresh', body, 200),

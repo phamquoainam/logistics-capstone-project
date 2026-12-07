@@ -523,3 +523,33 @@ expectations, not full CI PASS. The same three container owners/lifecycle, origi
 cases, status/skip/privacy guards and frozen migrations remain. Full exact-head CI,
 normal integration, real owning-source/worker composition and runtime/postmerge
 acceptance remain required; this contribution does not complete CUS-05.f or M3/M4.
+
+
+## Courier credential origin isolation - P0 remediation
+
+Persisted refresh credentials use an origin-scoped SecureStore v2 key and a closed
+{version:2,origin,audience:COURIER,refreshToken} envelope. The configured root HTTPS
+origin is canonicalized once (host/default port); credentials, query, fragment and
+path prefixes are rejected. The Native client exposes its fixed origin; App binds
+the OS store to that same trusted configuration and remounts its full private
+session subtree on endpoint change. A bound client refuses mismatched or unbound
+storage before any credential read/network request. Unbound OS stores cannot read
+or write refresh material. Unknown legacy/global or malformed/mismatched values
+are never forwarded, guessed, migrated or erased. Other origins' valid credentials
+and all release/linehaul/POD journals/photos remain independent.
+
+Per-origin OS operations serialize across store instances. Session lifecycle epochs
+invalidate late restore/refresh/login/logout/context results; App retires the old
+manager without deleting the old origin's credentials. A stale failure cannot clear
+newer credentials, and an old refresh cannot resurrect a logged-out session.
+Same-origin refresh rotation, single-flight refresh and logout remain mandatory;
+access tokens stay memory-only and storage unavailability has no plaintext fallback.
+The existing private in-memory API/store adapter pair remains caller-owned; actual
+Native HTTPS clients always expose origin metadata and require matching storage.
+
+Nine additive actual-client/manager/SecureStore-adapter component cases cover
+same-origin restore/rotation/logout, cross-origin0requests, legacy/malformed scope,
+normalization, in-flight restore/dispose, refresh/logout, old restore/new login,
+in-flight logout/new origin and App endpoint replacement. Synthetic vault/fetch
+only; not real tokens, network, device acceptance or an Identity/IAM/API change.
+New shared helper: app/frontend/mobile/src/platform/api/courierOrigin.ts.
