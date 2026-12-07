@@ -74,6 +74,43 @@ class RetainedShipmentNoticesTests {
         when(occurrences.findLifecycle(eventId)).thenAnswer(i->Optional.of(lifecycleEvent));
         composition=new RetainedShipmentNotices(source,occurrences,shipments,recipients,identity,notices,true);
     }
+    @Test void transferBindingReadUsesOneLiveSourceBracketWithoutNestedRediscovery(){
+        business();lifecycle(LinehaulOccurrences.LifecycleType.RECEIVING_CONFIRMED,LinehaulOccurrences.CauseKind.RECEIVING_RECEIPT);
+        var reads=new java.util.concurrent.atomic.AtomicInteger();
+        when(occurrences.findLifecycle(eventId)).thenAnswer(i->{reads.incrementAndGet();return Optional.of(lifecycleEvent);});
+        when(shipments.read(any(),eq(shipment),eq(Set.of(parcel)))).thenAnswer(i->{
+            var proof=(ShipmentNoticeBindings.Access)i.getArgument(0);int before=reads.get();
+            proof.requireCurrent(resource(),shipment,Set.of(parcel));proof.requireCurrent(resource(),shipment,Set.of(parcel));
+            assertEquals(before,reads.get(),"Bound metadata callbacks must not rediscover the retained event inside the source bracket");
+            return scope;
+        });
+        assertEquals(ShipmentNotices.Outcome.PUBLISHED,process());
+        assertEquals(owner,last.get().recipientId());assertEquals(ShipmentNotices.Type.RECEIVING,last.get().type());
+    }
+    @Test void transferSourceChangeAcrossOwningReadFailsBeforeAnyRecipientEffect(){
+        business();lifecycle(LinehaulOccurrences.LifecycleType.RECEIVING_CONFIRMED,LinehaulOccurrences.CauseKind.RECEIVING_RECEIPT);
+        var available=new java.util.concurrent.atomic.AtomicBoolean(true);
+        when(occurrences.findLifecycle(eventId)).thenAnswer(i->available.get()?Optional.of(lifecycleEvent):Optional.empty());
+        when(shipments.read(any(),eq(shipment),eq(Set.of(parcel)))).thenAnswer(i->{
+            ((ShipmentNoticeBindings.Access)i.getArgument(0)).requireCurrent(resource(),shipment,Set.of(parcel));
+            available.set(false);return scope;
+        });
+        assertThrows(ShipmentNotices.Failure.class,this::process);verifyNoInteractions(notices);
+        assertTrue(order.isEmpty(),"Changed source must fail before Identity or Merchant admission");
+    }
+    @Test void owningBindingCallbackExpiresBeforeNotificationWorkEvenOnSameTransaction(){
+        business();lifecycle(LinehaulOccurrences.LifecycleType.RECEIVING_CONFIRMED,LinehaulOccurrences.CauseKind.RECEIVING_RECEIPT);
+        var saved=new AtomicReference<ShipmentNoticeBindings.Access>();
+        when(shipments.read(any(),eq(shipment),eq(Set.of(parcel)))).thenAnswer(i->{
+            var proof=(ShipmentNoticeBindings.Access)i.getArgument(0);saved.set(proof);proof.requireCurrent(resource(),shipment,Set.of(parcel));return scope;
+        });
+        doAnswer(i->{
+            assertTrue(live);assertNotNull(saved.get());
+            assertThrows(ShipmentNotices.Failure.class,()->saved.get().requireCurrent(resource(),shipment,Set.of(parcel)),"An escaped metadata callback is not an issued live source proof");
+            return UUID.randomUUID();
+        }).when(notices).enqueue(any(),any());
+        assertEquals(ShipmentNotices.Outcome.PUBLISHED,process());
+    }
     @Test void personalAndBusinessUseOwningSourceReferencesAndLiveIdentityBeforeAnyNoticeEffect(){
         assertEquals(ShipmentNotices.Outcome.PUBLISHED,process());assertEquals(owner,last.get().recipientId());assertEquals(ShipmentNotices.OwnerKind.PERSONAL,last.get().ownerKind());
         assertEquals(List.of("IDENTITY_LOCKED","NOTICE_ENQUEUE","NOTICE_PUBLISH"),order);

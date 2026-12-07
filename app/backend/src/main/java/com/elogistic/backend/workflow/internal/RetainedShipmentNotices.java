@@ -121,11 +121,17 @@ public final class RetainedShipmentNotices {
         void retained(){physicalCurrent();if(!event.equals(find(event.id(),event.kind())))throw unavailable();}
         ShipmentNoticeBindings.Scope readScope(){
             retained();
-            var scope=shipments.read((resource,shipment,exact)->{
-                if(event.kind()==ShipmentNotices.SourceKind.DELIVERY)physicalCurrent();else retained();
-                if(resource!=physical.resource()||!event.shipmentId().equals(shipment)||!parcels.equals(exact))throw unavailable();
-            },event.shipmentId(),parcels);
-            retained();if(scope==null)throw unavailable();return scope;
+            // The owning read is bracketed by full source/policy checks. Its
+            // synchronous callback carries only the original live physical and
+            // exact binding proof, and expires before the read can escape.
+            boolean[] reading={true};ShipmentNoticeBindings.Scope found;
+            try{
+                found=shipments.read((resource,shipment,exact)->{
+                    if(!reading[0])throw unavailable();physicalCurrent();
+                    if(resource!=physical.resource()||!event.shipmentId().equals(shipment)||!parcels.equals(exact))throw unavailable();
+                },event.shipmentId(),parcels);
+            }finally{reading[0]=false;}
+            retained();if(found==null)throw unavailable();return found;
         }
         ShipmentNoticeBindings.Shipment readWhole(){
             retained();var value=shipments.whole((resource,shipment,exact)->{
@@ -138,10 +144,10 @@ public final class RetainedShipmentNotices {
             return value;
         }
         void current(){
-            retained();
-            // whole() already revalidates Scope and the source subset before/after
-            // SQL. Repeating the separate subset read adds no predicate.
-            if(whole==null?!scope.equals(readScope()):!whole.equals(readWhole()))throw unavailable();
+            // readScope rechecks the retained source before/after its owning
+            // read, including physical identity and exact Scope equality.
+            if(whole==null){if(!scope.equals(readScope()))throw unavailable();}
+            else{retained();if(!whole.equals(readWhole()))throw unavailable();}
         }
         boolean completeAnchor(){
             if(whole==null)return true;
