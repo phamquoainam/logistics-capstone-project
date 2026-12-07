@@ -6641,3 +6641,17 @@ all owning resource/privacy cleanup qualified.1249bounded collector consumed;
 new affected Business diagnosticLIVE, original RCA remainsOPEN/UNDETERMINED.
 [Evidence and scope](../../contracts/station-delivery-release/README.md#native-https-consumer-and-foundation-recovery--7-december).
 No mounted-camera/sharedM4/newcurrentCI/legalmerge/postmerge/DONE claim.
+
+### CUR-01 P0 credential origin isolation
+
+Responds to Nam132/7468991993 and Hoang independent actual-source2RED: global
+legacy credential must never be forwarded to another origin. Shared courierOrigin,
+Native client metadata, scoped closed OS credential envelope, keyed App subtree,
+serialized per-origin storage and lifecycle epoch guards implement the boundary.
+Nine additive actual client/manager/OS-adapter fixture tests; full107Mobile/13suites
+PASS0skip, lint/typecheck/Hermes PASS. Initial104/105PASS retained: legitimate
+storage-write failure classification was restored without weakening stale-result
+checks. No server/schema/IAM/target authority change or hardware acceptance claim.
+Independent peer replay, exact-head CI and full M0-M4 acceptance remain required.
+
+Hoang07/12 [origin P0 consumer and Notice contention](../../contracts/station-delivery-release/README.md#courier-origin-isolation-and-observed-notice-contention--7-december): normal Triet0f8 consumption through895bb876, independent identical actual-source harness old14d3 11RED -> owning0f8 11PASS, eight loaded Git hashes frozen/real network blocked/OS vault+fetch synthetic. Producer107/13/lint/types/Hermes remain scoped, not device UAT. Business original case preserved425.342sFAIL/Shipment5035015ms; bounded read-only sampler74polls/36snapshots/0readfail/closed,50actual pg_blocking_pids edges, scheduler retained Delivery holder5.417s/HTTP advisory waiter4.707s. No timeout/assertion/admission/SQL changes; owning composition remediation and new-head CI/native/shared/fullDoD remain. Diagnostics WIP preserved outside source after exact original-blob restoration; selected resources cleaned, shared five services/eightvolumes unchanged.

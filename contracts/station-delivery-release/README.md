@@ -1035,3 +1035,49 @@ Both named windows remain CLOSED. No grant/session/flag/schema/volume/Production
 action or task/milestoneDONE follows from this source/test integration. Existing
 [coordination](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7457076688)
 retains actual ACKs, exact source and remaining Native/shared/fullDoD work.
+
+
+## Courier origin isolation and observed Notice contention — 7 December
+
+Owning Triet `0f8a88cb84f0dbcdc8dbb713ee4bf3d8e4ddb00e` is consumed normally
+through support `895bb8766d75f9581d47c5ba30f0a0a01b59843d`. The accepted M0
+COURIER purpose/audience contract is unchanged: trusted normalized HTTPS origin,
+closed version2 scoped OS envelope/key, keyed App subtree and lifecycle epochs.
+Unknown/legacy/mismatched credentials are never forwarded, guessed, migrated or
+erased; other-origin credentials and unrelated operation journals/photos remain.
+Hoang ran the identical independent consumer harness against actual Git snapshots:
+old14d3 **11RED**, owning0f8 **11PASS/zeroFAIL**, eight loaded source hashes frozen,
+real network blocked, OS vault/fetch fixtures only. It covers original legacy
+restore/logout, explicit mismatch restore/refresh/logout, same-origin rotation and
+logout with preservation, failed restore/new login, refresh/logout, disposal and
+strict origin normalization. Initial missing local TypeScript path was a harness
+startup error with zero executed cases; retained separately, not product evidence.
+Producer full107Mobile/13suites/lint/typecheck/Hermes is compatible scoped evidence;
+Hoang does not claim a mounted App/device/camera/shared-UAT result from this harness.
+
+The earlier Business return diagnostic is terminal, not LIVE. Original14d3 case
+424.733sFAIL identified management503/5066ms with Identity population SQLSTATE55P03.
+Two test-only READ ONLY observer runs preserve the same expected2row/12sec path:
+426.624sFAIL and425.342sFAIL, final Shipment503/5021ms and503/5015ms respectively.
+The initial32-snapshot budget ended early; the refined sampler completed74polls,
+36snapshots/zero read failures,50actual pg_blocking_pids edges, below its256 cap,
+and closed cleanly. A scheduler retained-Delivery transaction reached5.417s while
+HTTP admission waited4.707s on the global Identity advisory lock. Actual frames
+include RetainedShipmentNotices.Frame current/readScope/retained, nested Identity
+recipient references and current Merchant checks, with repeated Linehaul and
+CompletedDelivery source/isolation/schema-policy queries. This is observed lock
+contention and an owning composition remediation lead; no causal product fix or
+completed Business acceptance is claimed. No timeout increase, skipped predicate,
+source cache, worker disabling or speculative UI patch is introduced. Nam received
+the exact source paths and observations. Both diagnostic versions/WIP are preserved
+privately; the canonical Java test blob was restored exactly before P0 merging.
+Selected five-stage/credential audit/exact PG-Ryuk-volume/scanner-network absence
+and unchanged shared five services/eightvolumes are verified for terminal runs.
+
+Exact40fd five hosted checks were independently artifact-qualified: H2 1361+17
+allowed/1378, Architecture24, guards275/zero skip, Mobile98/12+Hermes643 and Portable
+71sourceCRC/cold+same-volume restart/23foundationbrowser/ACL/no automatic accounts.
+That is historical compatible evidence once this material P0 source is integrated;
+the new PR HEAD requires its own automatic checks. Both named5743/19443 windows
+stay CLOSED, zero reserved scopes/target actions. Native hardware/shared freshM4,
+Business remediation, legal merge/postmerge and full task DoD remain open.
