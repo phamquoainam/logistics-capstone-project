@@ -2,10 +2,8 @@ import { fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
 
 import { CourierScanEvidenceService } from '../src/features/scanning/courierScanEvidenceService';
-import {
-  ScanEvidenceError,
-  createScopedFixtureEvidenceTransport,
-} from '../src/features/scanning/evidenceTransport';
+import { ScanEvidenceError } from '../src/features/scanning/evidenceTransport';
+import { createScopedFixtureEvidenceTransport } from './fixtures/scopedFixtureEvidenceTransport';
 import { FixtureScannerEvidenceScreen } from './fixtures/FixtureScannerEvidenceScreen';
 import { ScannerEvidenceScreen } from '../src/features/scanning/ScannerEvidenceScreen';
 
