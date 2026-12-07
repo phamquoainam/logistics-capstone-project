@@ -6638,3 +6638,5 @@ PASS0skip, lint/typecheck/Hermes PASS. Initial104/105PASS retained: legitimate
 storage-write failure classification was restored without weakening stale-result
 checks. No server/schema/IAM/target authority change or hardware acceptance claim.
 Independent peer replay, exact-head CI and full M0-M4 acceptance remain required.
+
+Hoang07/12 [completion source availability probe candidate](../../contracts/station-delivery-release/README.md#completion-source-availability-probe-candidate--7-december): all51columns/fourrelation privileges/live catalog and ready/physical/event predicates retained in one constant-false LEFT JOIN catalog statement, no caching or policy/timeout/admission/worker change. Separate current candidate23focusedPASS/0skip incl actual PG table and booking-key column SELECT negatives/exact ACL restoration, selected lifecycle/credential/resource audit. Earlier variant browserGREEN5439ms/all5GET200/rows2 but complete422.043caseFAIL at later NoticePOST503 retained; whole-case refinement acceptance still pending, not product/fullDoD. Both named windows CLOSED.

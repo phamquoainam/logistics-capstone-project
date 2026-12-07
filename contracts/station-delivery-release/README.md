@@ -978,3 +978,37 @@ are packaged defaultOFF. Its compatible68Web build inputs match0a. Neither image
 has been deployed; both named windows remain CLOSED and retained five services/
 eightvolumes are unchanged. No migration/flag/grant/session/cap reservation or
 Production authority follows. See the [existing producer/consumer handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7457076688).
+
+
+## Completion-source availability probe candidate — 7 December
+
+Bounded source/test continuation for the observed Business/Notice advisory-lock
+contention, coordinated on the existing132 thread. JdbcCompletedDeliveryOccurrences
+retains every live source predicate, all51required columns across the original four
+relations, catalog reference/revision/environment/schema/policy binding, before/after
+readiness and exact physical transaction, original event causality/retention/paging.
+Five availability roundtrips become one: the catalog SELECT projects the identical
+schema columns through constant-false LEFT JOINs. Joined rows are always NULL;
+required columns/SELECT privileges must still resolve. No cached availability,
+worker disabling, source/Identity lock removal, timeout/assertion/ACL/API change.
+
+The first four-schema-to-one variant plus separate catalog had23focusedPASS and
+improved the original return to5439ms/all5GET200/rows2/browserPASS, but the complete
+422.043s case still FAILED at the later idempotent Notice POST503. That mixed result
+is retained in probe-candidate-business-partial-qualified-safe.json; no full fix
+or product-ready claim follows. A failure-only bounded private observation records
+the later Notice response if repeated; owning resolver responses remain unchanged.
+
+The refined single-statement candidate separately passes23focused tests/zero skip:
+12projection,10retained currentness and1actual PG storage/migration/ACL case. Empty
+read/exact event deny after each table SELECT revoke and after withholding only the
+schema-only booking_operation_key column. Exact original table/column ACLs restored;
+missing required schema columns, live policy and original integrity/currentness
+negatives remain. Frozen identities/inputs, five selected lifecycle stages,
+registered credential audit and exact PG/Ryuk/volume absence are verified. Static
+semantic proof confirms all51columns, catalog predicate/decoder and all code outside
+available() preserved. Evidence: completed-source-single-query-focused23-qualified-safe.json
+and completed-source-single-query-semantic-qualified-safe.json. No new test IDs/skips.
+Original Business+realClamAV/Customer-browser whole-case regression is next; until it
+passes this is SOURCE/TEST candidate only. Named5743/19443 stay CLOSED; no target,
+scope, account, schema, grant, volume, hardware-UAT or full task DoD action.
