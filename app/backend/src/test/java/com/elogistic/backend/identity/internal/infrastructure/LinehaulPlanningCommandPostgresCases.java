@@ -52,7 +52,7 @@ final class LinehaulPlanningCommandPostgresCases {
         return new LinehaulPlanningWorkflow(ops,courier,new JdbcStationInventory(source,Clock.systemUTC(),true,"TEST"),
             new JdbcLinehaulPlanning(source,true,"TEST"),new JdbcStationParcelReads(source,true),new JdbcOperationsCoverageReads(source,true,"TEST"),courierLabels);
     }
-    private static LinehaulPlanningWorkflow currentLegWorkflow(DataSource source,JdbcOperationalStaffAdmission ops){
+    static LinehaulPlanningWorkflow currentLegWorkflow(DataSource source,JdbcOperationalStaffAdmission ops){
         boolean courierLabels=false;JdbcCourierAdmission courier=null;
         // Match the actual Spring composition: current-leg coverage must be supplied
         // during REASSIGN too, not bypassed by the legacy seven-argument constructor.

@@ -1356,6 +1356,7 @@ REQUIRED[BASE + 'workflow.internal.PublicDeliveryMilestonesTests'] = [
 # Accepted CUR-06 report-only source/test increment. Retain every existing case.
 LINEHAUL_INCIDENT_PG_REQUIRED = [
     'linehaulIncidentReportsUseCurrentNativeAssignmentAndRetainReceivingCustody',
+    'linehaulIncidentAssignmentLossAndRevocationKeepDeclarationsPrivate',
     'linehaulIncidentV74UpgradePreservesHistoryAndExactlyThreeRuntimeExecutes',
 ]
 REQUIRED[IDENTITY_GRANTS][0:0] = LINEHAUL_INCIDENT_PG_REQUIRED

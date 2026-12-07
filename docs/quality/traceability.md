@@ -6776,3 +6776,46 @@ This is SOURCE/TEST isolated runtime, not installed Android/camera or shared
 19443/5743 acceptance. ASSIGNED/reassignment/revocation cases, actual consumer
 ACK_INTEGRATED, exact new-head required CI, legal merge/postmerge and full BC240
 policies remain. V75 stays outside Nam96fb; no target/grant/flag/window/renewal.
+
+
+## Assignment isolation and canonical revoke regression — 08/12/2026
+
+`IdentityGrantApplicationTests#linehaulIncidentAssignmentLossAndRevocationKeepDeclarationsPrivate`
+PASS231.962s/0skip/source unchanged on a separate genuine pre-Handover PG18
+Booking/Intake/Sort/Seal/ASSIGNED cohort. ASSIGNED declarations carry successfully
+checked absent Handover/DEPART/ARRIVE references. Genuine current-leg REASSIGN
+makes old Driver history/report/recovery404; new Driver's checked own-history0
+excludes the previous assignment. Stale assignment412; authorized Ops retains
+original declarations. Returning the same account under another assignment
+cannot recover its old reports. Current assignment report succeeds; exact final
+report/receipt/audit counts4/4/4 and all sealed cargo/custody/Booking/Pricing/Finance
+hashes are unchanged.
+
+Two independent Native actor transactions verify actual pg_blocking_pids:
+reassignment waits on the reporter's owning Native/command locks through report
+commit, then legitimately reassigns; its observed waiting PID is checked inside
+the admitted Ops callback. Do not claim an impossible nested Native transaction
+or specifically a Trip-row lock when admission itself is the earlier gate.
+Existing transaction-purpose ownership denies nested Courier->Ops callbacks and
+rolls back the staged report. No production lock, issuer or timeout was changed.
+Genuine SYSTEM IAM report-action revoke invalidates the old Native session;
+fresh admission without the action cannot history/report/recover (403). Ops
+READ revoke similarly invalidates its session and fresh read403. No direct
+fixture scope/Trip/custody writes are used.
+
+Private qualification: incident-assignment-qualified-safe.json / cohort
+transfer-focused-03747e03f05b45939011a299739ddfea. Earlier two harness failures
+(nested Native admission; observing after an admission lock) remain retained,
+not product regressions or weakened assertions. Owned five-stage PG lifecycle
+cleanup verified. One additive required PG method preserves all old IDs:
+expected PG2062PASS+5allowed/2067; H21378PASS+17allowed/1395 unchanged. Two affected
+inventory guard methods PASS1.622s; not a new full guard-suite or CI claim.
+
+Nam actually ACK_RECEIVED exact6c06814 via existing PR1197490250506; attributed
+source/readback and producer-reported evidence, not ACK_INTEGRATED/Native shared
+runtime. No Orders/Tracking/Notice delta is needed for this increment. Current
+source SHA/feature PR/required checks are published through the existing handoff.
+Remaining: exact feature-head required CI, Triet consumer verification, installed
+Android/shared acceptance, legal merge/postmerge and mandatory full BC240 policy
+work. Nam96fb remains approved-unconsumed/frozen2436/APK2217/V72-V74; V75 stays
+outside it. Hoang5743 CLOSED/0reserved; no target/grant/window/renewal.

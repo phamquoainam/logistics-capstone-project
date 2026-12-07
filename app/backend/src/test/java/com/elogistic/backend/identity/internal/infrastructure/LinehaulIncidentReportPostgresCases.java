@@ -74,10 +74,12 @@ final class LinehaulIncidentReportPostgresCases {
         // The surrounding receiving fixture creates fresh Native logins only
         // after these genuine IAM mutations have committed.
     }
-    private JdbcCourierAdmission admission(IdentitySessionCommands.AccessGrant grant){
-        return new JdbcCourierAdmission(source,token->{assertEquals("scoped-incident-lease",token);return new CustomerAccessVerifier.Claim(grant.sessionId(),grant.accountId(),grant.authVersion(),grant.issuedAt(),grant.expiresAt());},(id,session)->assertEquals(grant.sessionId(),session),Clock.systemUTC());
+    private JdbcCourierAdmission admission(IdentitySessionCommands.AccessGrant grant){return admission(grant,"scoped-incident-lease");}
+    private JdbcCourierAdmission admission(IdentitySessionCommands.AccessGrant grant,String expectedToken){
+        return new JdbcCourierAdmission(source,token->{assertEquals(expectedToken,token);return new CustomerAccessVerifier.Claim(grant.sessionId(),grant.accountId(),grant.authVersion(),grant.issuedAt(),grant.expiresAt());},(id,session)->assertEquals(grant.sessionId(),session),Clock.systemUTC());
     }
-    private String scalar(String sql)throws Exception{
+    private String scalar(String sql)throws Exception{return scalar(fixture,sql);}
+    private static String scalar(AdminOnboardingPostgresFixture fixture,String sql)throws Exception{
         try(var c=fixture.database().migrationConnection();var s=c.createStatement()){
             s.execute("SET ROLE "+fixture.database().owner());try(var r=s.executeQuery(sql)){assertTrue(r.next());return r.getString(1);}
         }
@@ -179,5 +181,122 @@ final class LinehaulIncidentReportPostgresCases {
         var before=business();assertEquals(5,history(ca,null,25).total());assertEquals(first.report(),recover(ca,key).report());assertEquals(first.report(),write(ca,key,original).report());
         denied(STATE_CONFLICT,()->write(ca,UUID.randomUUID(),command(version,LinehaulIncidentReports.Type.DELAY,"Closed trip declaration rejected")));
         assertEquals(5,count("linehaul_incident_report",""));assertEquals(before,business());
+    }
+
+    /** Separate genuine pre-Handover cohort: no SQL-created Trip, assignment or scope. */
+    static void assignedAndReassigned(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID origin,UUID destination)throws Exception{
+        UUID trip=UUID.fromString(scalar(fixture,"SELECT id FROM dispatch.linehaul_trip WHERE state='ASSIGNED'"));
+        UUID driver=UUID.fromString(scalar(fixture,"SELECT a.driver_id FROM dispatch.linehaul_trip t JOIN dispatch.linehaul_trip_assignment a ON a.id=t.assignment_id WHERE t.id='"+trip+"'::uuid"));
+        UUID other=UUID.fromString(scalar(fixture,"SELECT driver_id FROM dispatch.linehaul_trip_assignment WHERE trip_id='"+trip+"'::uuid AND driver_id<>'"+driver+"'::uuid ORDER BY version LIMIT 1"));
+        UUID staff=UUID.fromString(scalar(fixture,"SELECT account_id FROM dispatch.operational_site_assignment WHERE site_id='"+origin+"'::uuid AND permission='TRANSFER_PREPARE' AND state='ACTIVE'"));
+        var old=new LinehaulIncidentReportPostgresCases(fixture,source,password,trip,driver,staff,origin,destination);
+        var next=new LinehaulIncidentReportPostgresCases(fixture,source,password,trip,other,staff,origin,destination);
+        var system=new IdentitySessions(new JdbcIdentitySessionStore(source),new ProtectedSessionCredentials(),(o,r,se,pr)->{},Clock.systemUTC());
+        String rootName=scalar(fixture,"SELECT username FROM identity.user_account WHERE id='"+fixture.rootAccount()+"'::uuid");
+        try(var root=system.loginIdentity(new IdentitySessionCommands.Login(rootName,password,UUID.randomUUID()))){
+            var claim=root.access();UUID request=UUID.randomUUID();
+            CurrentSessionAdmission requests=(op,id)->{if(op!=CurrentSessionAdmission.Operation.CURRENT_SESSION||!request.equals(id))throw new IdentityCommandFailure(IdentityCommandFailure.Code.SESSION_INVALID);return new CurrentSessionAdmission.Context(claim.sessionId(),claim.accountId(),claim.authVersion(),claim.issuedAt(),claim.expiresAt());};
+            var administration=new JdbcStaffAdministration(source,requests,Clock.systemUTC(),"TEST");var workforce=new JdbcWorkforceCommands(source,administration,fixture.protection());var assignments=new JdbcWorkforceSiteAssignments(source);
+            // Planning's earlier real-expiry negative leaves the previous Driver's
+            // destination read lease expired. Revoke/regrant through owning IAM.
+            UUID expired=UUID.fromString(old.scalar("SELECT id FROM dispatch.operational_site_assignment WHERE account_id='"+other+"'::uuid AND site_id='"+destination+"'::uuid AND permission='LINEHAUL_TRIP_READ' AND state='ACTIVE'"));
+            long expiredVersion=Long.parseLong(old.scalar("SELECT version FROM dispatch.operational_site_assignment WHERE id='"+expired+"'::uuid"));
+            revoke(request,other,expired,expiredVersion,administration,workforce,assignments);
+            Instant until=Instant.now().plusSeconds(900);
+            LinehaulPlanningCommandPostgresCases.grant(source,request,other,destination,"LINEHAUL_TRIP_READ",until,administration,workforce,assignments);
+            var reportGrants=new HashMap<UUID,WorkforceSiteAssignments.Grant>();
+            for(UUID account:List.of(driver,other))for(UUID site:List.of(origin,destination)){
+                var grant=LinehaulPlanningCommandPostgresCases.grant(source,request,account,site,"LINEHAUL_INCIDENT_REPORT",until,administration,workforce,assignments);
+                if(account.equals(other))reportGrants.put(site,grant);
+            }
+            var opsRead=LinehaulPlanningCommandPostgresCases.grant(source,request,staff,origin,"TRANSFER_INCIDENT_READ",until,administration,workforce,assignments);
+            var nativeSessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.COURIER),new ProtectedSessionCredentials(),(o,r,se,pr)->{},Clock.systemUTC());
+            var opsSessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS),new ProtectedSessionCredentials(),(o,r,se,pr)->{},Clock.systemUTC());
+            String driverName=old.username(driver),otherName=old.username(other),staffName=old.username(staff);
+            try(var oldLogin=nativeSessions.loginIdentity(new IdentitySessionCommands.Login(driverName,password,UUID.randomUUID()));
+                var nextLogin=nativeSessions.loginIdentity(new IdentitySessionCommands.Login(otherName,password,UUID.randomUUID()));
+                var opsLogin=opsSessions.loginIdentity(new IdentitySessionCommands.Login(staffName,password,UUID.randomUUID()))){
+                var ca=old.admission(oldLogin.access(),"scoped-transport-courier");var cb=next.admission(nextLogin.access(),"scoped-transport-courier");var oa=StationSortingCommandPostgresCases.admission(source,opsLogin.access());
+                old.flow=new LinehaulIncidentWorkflow(oa,ca,old.reports);next.flow=new LinehaulIncidentWorkflow(oa,cb,next.reports);
+                var planning=LinehaulPlanningCommandPostgresCases.currentLegWorkflow(source,oa);
+                old.assignment=UUID.fromString(old.scalar("SELECT assignment_id FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid"));old.assignmentVersion=Long.parseLong(old.scalar("SELECT version FROM dispatch.linehaul_trip_assignment WHERE id='"+old.assignment+"'::uuid"));
+                long version=Long.parseLong(old.scalar("SELECT version FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid"));assertEquals(2,version);
+                var cargo=old.cargo();assertEquals(0,old.history(ca,null,25).total());
+                next.denied(RESOURCE_NOT_FOUND,()->next.history(cb,null,25));
+                UUID key=UUID.randomUUID();var original=old.command(version,LinehaulIncidentReports.Type.INCIDENT,"Synthetic assigned-Trip declaration before Handover");
+                var first=old.write(ca,key,original);assertEquals("ASSIGNED",first.report().evidence().lifecycleState());assertNull(first.report().evidence().handoverId());assertNull(first.report().evidence().departureEventId());assertNull(first.report().evidence().arrivalEventId());assertEquals(cargo,old.cargo());
+                var changed=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->planning.command(c,origin,UUID.randomUUID(),"REASSIGN",new LinehaulPlanning.Command(trip,version,null,0,null,other)));
+                assertEquals(version+1,changed.trip().version());assertEquals(other,changed.trip().assignment().driverId());assertEquals(cargo,old.cargo());
+                old.denied(RESOURCE_NOT_FOUND,()->old.history(ca,null,25));old.denied(RESOURCE_NOT_FOUND,()->old.recover(ca,key));old.denied(RESOURCE_NOT_FOUND,()->old.write(ca,key,original));
+                assertEquals(0,next.history(cb,null,25).total(),"A checked empty history excludes the previous assignment's declaration");next.denied(RESOURCE_NOT_FOUND,()->next.recover(cb,key));
+                next.assignment=changed.trip().assignment().id();next.assignmentVersion=changed.trip().assignment().version();
+                var input=next.command(changed.trip().version(),LinehaulIncidentReports.Type.DELAY,"Synthetic reassigned Driver declaration");UUID nextKey=UUID.randomUUID();var second=next.write(cb,nextKey,input);assertEquals(2,second.report().reportSequence());
+                next.denied(PRECONDITION_STALE,()->next.write(cb,UUID.randomUUID(),new LinehaulIncidentReports.Command(trip,input.expectedVersion(),old.assignment,old.assignmentVersion,input.type(),input.reason())));
+                assertEquals(1,next.history(cb,null,25).total());assertEquals(second.report(),next.recover(cb,nextKey).report());
+                var inbox=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->next.flow.opsHistory(c,origin,trip,null,25));assertEquals(2,inbox.total());assertEquals(Set.of(first.report(),second.report()),new HashSet<>(inbox.items()));
+                var stable=next.business();UUID rejectedKey=UUID.randomUUID();var nestedWrite=new AtomicBoolean();
+                var nested=assertThrows(IllegalStateException.class,()->cb.execute("scoped-transport-courier",UUID.randomUUID(),c->next.reports.report(next.access(cb,c),rejectedKey,input,v->{
+                    oa.execute("scoped-issued-ops",UUID.randomUUID(),o->{nestedWrite.set(true);return null;});return null;
+                })));
+                assertEquals("SESSION_TRANSACTION_OWNERSHIP_REQUIRED",nested.getMessage());assertFalse(nestedWrite.get());assertEquals(stable,next.business());assertEquals(2,next.count("linehaul_incident_report",""));assertEquals(0,next.count("station_command_receipt","WHERE operation_key='"+rejectedKey+"'::uuid"));
+                // Two genuine Native actors use separate owning transactions. The
+                // owning Native/command locks serialize admission through commit;
+                // reassignment cannot pass that gate while the report is staged.
+                UUID raceKey=UUID.randomUUID();var staged=new CountDownLatch(1);var release=new CountDownLatch(1);var opsEntered=new CountDownLatch(1);
+                var reporterPid=new AtomicInteger();var reassignPid=new AtomicInteger();
+                try(var pool=Executors.newFixedThreadPool(2)){
+                    var report=pool.submit(()->cb.execute("scoped-transport-courier",UUID.randomUUID(),c->next.reports.report(next.access(cb,c),raceKey,input,v->{
+                        reporterPid.set(new JdbcTemplate(source).queryForObject("SELECT pg_backend_pid()",Integer.class));staged.countDown();
+                        try{assertTrue(release.await(10,TimeUnit.SECONDS));}catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new AssertionError(interrupted);}return v.snapshot();
+                    })));
+                    Future<LinehaulPlanning.Result> reassign=null;
+                    try{
+                        assertTrue(staged.await(10,TimeUnit.SECONDS));
+                        reassign=pool.submit(()->{
+                            opsEntered.countDown();return oa.execute("scoped-issued-ops",UUID.randomUUID(),o->{
+                                assertEquals(reassignPid.get(),new JdbcTemplate(source).queryForObject("SELECT pg_backend_pid()",Integer.class));
+                                return planning.command(o,origin,UUID.randomUUID(),"REASSIGN",new LinehaulPlanning.Command(trip,input.expectedVersion(),null,0,null,driver));
+                            });
+                        });
+                        assertTrue(opsEntered.await(5,TimeUnit.SECONDS));long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(3);
+                        // Admission itself can wait on the shared owning Identity
+                        // lock before its public callback exists. Observe the real
+                        // waiter externally, then bind its PID inside that callback.
+                        while(System.nanoTime()<deadline){
+                            reassignPid.set(Integer.parseInt(next.scalar("SELECT coalesce((SELECT pid FROM pg_stat_activity WHERE datname=current_database() AND pid<>"+reporterPid.get()+" AND "+reporterPid.get()+"=ANY(pg_blocking_pids(pid)) ORDER BY pid LIMIT 1),0)")));
+                            if(reassignPid.get()>0)break;Thread.sleep(20);
+                        }
+                        assertTrue(reassignPid.get()>0,"Actual pg_blocking_pids must bind the waiting reassigner to this uncommitted reporter");assertFalse(reassign.isDone());
+                    }finally{release.countDown();}
+                    var reported=report.get(20,TimeUnit.SECONDS);assertEquals(3,reported.report().reportSequence());assertFalse(reported.receipt().replayed());
+                    var moved=Objects.requireNonNull(reassign).get(20,TimeUnit.SECONDS);assertEquals(input.expectedVersion()+1,moved.trip().version());assertEquals(driver,moved.trip().assignment().driverId());
+                }
+                next.denied(RESOURCE_NOT_FOUND,()->next.history(cb,null,25));next.denied(RESOURCE_NOT_FOUND,()->next.recover(cb,raceKey));
+                assertEquals(0,old.history(ca,null,25).total(),"Even the earlier Driver cannot read its older assignment's report");
+                var back=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->planning.command(c,origin,UUID.randomUUID(),"REASSIGN",new LinehaulPlanning.Command(trip,input.expectedVersion()+1,null,0,null,other)));
+                next.assignment=back.trip().assignment().id();next.assignmentVersion=back.trip().assignment().version();assertEquals(0,next.history(cb,null,25).total());next.denied(RESOURCE_NOT_FOUND,()->next.recover(cb,nextKey));
+                var activeInput=next.command(back.trip().version(),LinehaulIncidentReports.Type.INCIDENT,"Synthetic declaration on a new current assignment");UUID activeKey=UUID.randomUUID();var activeReport=next.write(cb,activeKey,activeInput);assertEquals(4,activeReport.report().reportSequence());assertEquals(activeReport.report(),next.recover(cb,activeKey).report());assertEquals(cargo,next.cargo());
+                var all=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->next.flow.opsHistory(c,origin,trip,null,25));assertEquals(4,all.total());
+                var grant=reportGrants.get(destination);
+                revoke(request,other,grant.id(),grant.version(),administration,workforce,assignments);
+                assertEquals(IdentityCommandFailure.Code.SESSION_INVALID,assertThrows(IdentityCommandFailure.class,()->next.history(cb,null,25)).code());
+                try(var fresh=nativeSessions.loginIdentity(new IdentitySessionCommands.Login(otherName,password,UUID.randomUUID()))){
+                    var current=next.admission(fresh.access(),"scoped-transport-courier");next.flow=new LinehaulIncidentWorkflow(oa,current,next.reports);
+                    next.denied(AUTHORITY_REQUIRED,()->next.history(current,null,25));next.denied(AUTHORITY_REQUIRED,()->next.recover(current,activeKey));next.denied(AUTHORITY_REQUIRED,()->next.write(current,UUID.randomUUID(),activeInput));
+                }
+                revoke(request,staff,opsRead.id(),opsRead.version(),administration,workforce,assignments);
+                assertEquals(IdentityCommandFailure.Code.SESSION_INVALID,assertThrows(IdentityCommandFailure.class,()->oa.execute("scoped-issued-ops",UUID.randomUUID(),c->next.flow.opsHistory(c,origin,trip,null,25))).code());
+                try(var fresh=opsSessions.loginIdentity(new IdentitySessionCommands.Login(staffName,password,UUID.randomUUID()))){
+                    var current=StationSortingCommandPostgresCases.admission(source,fresh.access());var freshFlow=new LinehaulIncidentWorkflow(current,null,next.reports);
+                    next.denied(AUTHORITY_REQUIRED,()->current.execute("scoped-issued-ops",UUID.randomUUID(),c->freshFlow.opsHistory(c,origin,trip,null,25)));
+                }
+                assertEquals(cargo,next.cargo());assertEquals(4,next.count("linehaul_incident_report",""));assertEquals(4,next.count("station_command_receipt","WHERE operation='LINEHAUL_INCIDENT_REPORT'"));assertEquals(4,next.count("station_command_audit","WHERE operation='LINEHAUL_INCIDENT_REPORT'"));
+            }
+        }
+    }
+    private String username(UUID account)throws Exception{return scalar("SELECT coalesce(p.exact_email,a.username) FROM identity.user_account a LEFT JOIN identity.local_staff_principal p ON p.account_id=a.id WHERE a.id='"+account+"'::uuid");}
+    private Map<String,String> cargo()throws Exception{var values=new TreeMap<>(business());for(String table:List.of("dispatch.linehaul_trip","dispatch.linehaul_trip_revision","dispatch.linehaul_trip_assignment"))values.remove(table);return values;}
+    private static void revoke(UUID request,UUID account,UUID grant,long version,JdbcStaffAdministration administration,JdbcWorkforceCommands workforce,JdbcWorkforceSiteAssignments assignments){
+        administration.execute(request,account,c->{var plan=workforce.prepareScope(c,UUID.randomUUID(),new WorkforceCommands.ScopeMutation(account,version,"REVOKE_SITE",null,grant,null,null,null,"Owned incident authority regression"));return assignments.revoke(StationSortingCommandPostgresCases.grantAccess(c,plan),version);});
     }
 }
