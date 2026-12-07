@@ -1,8 +1,9 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Request } from '@playwright/test';
+import { mkdir, writeFile } from 'node:fs/promises';
 
 /** No API fulfilment or seeded business outcomes: the owning Java fixture supplies
  * exact records created by genuine Booking -> Operations -> Commands -> Notice. */
-test('completed Customer shipment and notice persist through the real browser with private and public disclosure separated', async ({ browser, page, context }) => {
+test('completed Customer shipment and notice persist through the real browser with private and public disclosure separated', async ({ browser, page, context }, testInfo) => {
   const origin = new URL(process.env.S003_BROWSER_ORIGIN ?? '').origin;
   const shipment = process.env.S003_DELIVERY_SHIPMENT ?? '';
   const organization = process.env.S003_OPERATIONS_BUSINESS_ORGANIZATION;
@@ -60,8 +61,38 @@ test('completed Customer shipment and notice persist through the real browser wi
   await expect(page.locator('.sn-unread strong')).toHaveText((unread - 1).toLocaleString('vi-VN'));
   await page.reload(); await expect(notice.getByText('Đã đọc', { exact: true })).toBeVisible();
   await expect(notice.getByRole('button', { name: 'Đánh dấu đã đọc', exact: true })).toHaveCount(0);
-  await notice.getByRole('link', { name: 'Xem hành trình', exact: true }).click();
-  await expect(page).toHaveURL(origin + detail); await expect(result.locator('ol>li')).toHaveCount(2);
+  // Bounded passive return-leg diagnosis: no URLs, IDs, bodies, tokens or images.
+  const returnStarted = performance.now();
+  const requests: { kind: string; startedMs: number; status?: number; elapsedMs?: number; failed?: boolean }[] = [];
+  const pending = new WeakMap<Request, number>();
+  const requested = (request: Request) => {
+    const url = new URL(request.url());
+    if (request.method() !== 'GET' || url.origin !== origin || !url.pathname.startsWith('/api/v1/') || requests.length === 24) return;
+    const schema = url.searchParams.get('schemaVersion');
+    const kind = url.pathname === tracking && ['PRIVATE_DELIVERY_TRACKING_1', 'PRIVATE_LINEHAUL_TRACKING_1', 'PRIVATE_LINEHAUL_TRACKING_2'].includes(schema ?? '') ? schema!
+      : url.pathname === api + '/shipments/' + shipment ? 'SHIPMENT' : url.pathname.startsWith('/api/v1/customer-auth/') ? 'AUTH' : 'OTHER_PRIVATE_READ';
+    pending.set(request, requests.length); requests.push({ kind, startedMs: Math.round(performance.now() - returnStarted) });
+  };
+  const responded = (response: import('@playwright/test').Response) => {
+    const index = pending.get(response.request());
+    if (index !== undefined) { requests[index].status = response.status(); requests[index].elapsedMs = Math.round(performance.now() - returnStarted) - requests[index].startedMs; }
+  };
+  const failed = (request: Request) => { const index = pending.get(request); if (index !== undefined) requests[index].failed = true; };
+  page.on('request', requested); page.on('response', responded); page.on('requestfailed', failed);
+  try {
+    await notice.getByRole('link', { name: 'Xem hành trình', exact: true }).click();
+    await expect(page).toHaveURL(origin + detail); await expect(result.locator('ol>li')).toHaveCount(2);
+  } finally {
+    page.off('request', requested); page.off('response', responded); page.off('requestfailed', failed);
+    try {
+      const ui = await page.evaluate(() => {
+        const section = document.querySelector('[aria-label="Xác nhận giao hàng đã ghi nhận"]');
+        return { present: !!section, busy: section?.getAttribute('aria-busy') ?? null, rows: section?.querySelectorAll('ol>li').length ?? 0, alerts: section?.querySelectorAll('[role="alert"]').length ?? 0 };
+      });
+      await mkdir(testInfo.outputDir, { recursive: true });
+      await writeFile(testInfo.outputPath('delivery-return-safe.json'), JSON.stringify({ scope: organization ? 'BUSINESS' : 'PERSONAL', sameShipmentUrl: page.url() === origin + detail, elapsedMs: Math.round(performance.now() - returnStarted), requests, ui }));
+    } catch { console.warn('DELIVERY_RETURN_SAFE_DIAGNOSTIC_UNAVAILABLE'); }
+  }
 
   const anonymous = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: false });
   try {

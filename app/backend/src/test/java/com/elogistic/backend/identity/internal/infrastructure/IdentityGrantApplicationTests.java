@@ -4668,4 +4668,11 @@ class IdentityGrantApplicationTests {
     @Test void courierCompletionPersistsFreshBusinessAfterGenuineRelease() throws Exception {
         new NetworkRegistryPostgresCases(POSTGRES).genuineCourierCompletionFromFreshCleanReceiving(true);
     }
+
+    @Test void courierCompletionNativeHttpsPersonalConsumerUsesOriginalReleasedRecords() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES,CourierCompletionCustomerNativeHttpsRuntime::verify).genuineCourierCompletionFromFreshCleanReceiving(false);
+    }
+    @Test void courierCompletionNativeHttpsBusinessConsumerUsesOriginalReleasedRecords() throws Exception {
+        new NetworkRegistryPostgresCases(POSTGRES,CourierCompletionCustomerNativeHttpsRuntime::verify).genuineCourierCompletionFromFreshCleanReceiving(true);
+    }
 }
