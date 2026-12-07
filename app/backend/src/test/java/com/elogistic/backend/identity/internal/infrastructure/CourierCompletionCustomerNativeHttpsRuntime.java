@@ -57,20 +57,24 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
         Files.writeString(path,value+"\n",StandardOpenOption.CREATE,StandardOpenOption.APPEND,LinkOption.NOFOLLOW_LINKS);
         if(Files.getFileStore(path).supportsFileAttributeView("posix"))Files.setPosixFilePermissions(path,java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
     }
-    static void verify(AdminOnboardingPostgresFixture fixture,DataSource source,JdbcCourierAdmission originalIssuer,
-                       JdbcStationDeliveryRelease released,StationDeliveryRelease.Reference reference,
-                       List<StationParcelReads.Label> labels,String login,String password)throws Exception {
+    static ReleasedCompletionCohortConsumer consumer(CourierNativeHttpsPreparation prepared,CourierNativeHttpsHost.Consumer consumer){
+        return (ReleasedCompletionCohortConsumer.DeadlineAware)(fixture,source,issuer,released,reference,labels,login,password,until)->
+            withHost(fixture,source,issuer,released,reference,labels,login,password,until,prepared,consumer);
+    }
+    /** Device consumers reuse the original genuine fixture and this one synchronous Host. */
+    static void withHost(AdminOnboardingPostgresFixture fixture,DataSource source,JdbcCourierAdmission originalIssuer,
+                         JdbcStationDeliveryRelease released,StationDeliveryRelease.Reference reference,
+                         List<StationParcelReads.Label> labels,String login,String password,
+                         Instant originalAuthorityUntil,CourierNativeHttpsPreparation prepared,
+                         CourierNativeHttpsHost.Consumer consumer)throws Exception {
         assertEquals(2,labels.size());assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+        assertTrue(Instant.now().isBefore(Objects.requireNonNull(originalAuthorityUntil)),"ORIGINAL_COHORT_AUTHORITY_EXPIRED");
         var baseline=CourierCompletionWriterPostgresCases.unrelated(fixture);
-        Path parent=Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY"))).toRealPath();
-        Path directory=Files.createDirectory(parent.resolve("courier-customer-https-"+UUID.randomUUID()));
-        String storePassword=PostgresTestcontainersSupport.password();var certificate=AdminBrowserRuntime.certificate(directory,storePassword);
-        var trust=KeyStore.getInstance(KeyStore.getDefaultType());trust.load(null,null);trust.setCertificateEntry("owned-native-customer",certificate);
-        var managers=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());managers.init(trust);
-        var tls=SSLContext.getInstance("TLS");tls.init(null,managers.getTrustManagers(),new SecureRandom());
-        int port;try(var listener=new ServerSocket()){listener.bind(new InetSocketAddress("127.0.0.1",0));port=listener.getLocalPort();}
-        String origin="https://127.0.0.1:"+port;
+        Path directory=prepared.directory;String storePassword=prepared.password;var certificate=prepared.certificate;
+        var tls=prepared.tls();int port=prepared.origin.getPort();String origin=prepared.origin.toString();
         String external=System.getProperty("test.pod.real-av-port","");
+        boolean fullApplication=Boolean.getBoolean("test.pod.full-application");
+        if(consumer!=null)assertTrue(fullApplication,"External Native consumers require the real packaged Backend");
         try(var controlled=external.isEmpty()?new ClamAvTestDaemon():null;
             var inbox=new CustomerSmtpTestInbox(0,false,false,250,null,120000)) {
             int avPort=controlled==null?Integer.parseInt(external):controlled.port();assertTrue(avPort>0&&avPort<65536);
@@ -92,12 +96,49 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
             properties.put("shipping.pilot.current-delivery-facts-policy-reference","M4-CURRENT-DELIVERY-FACTS-20261206");properties.put("shipping.pilot.current-delivery-facts-policy-version","1");
             properties.put("shipping.pilot.delivery-restrictions-policy-reference","M3-OPS09A-LOCAL-20261204");properties.put("shipping.pilot.delivery-restrictions-policy-version","1");
             properties.put("shipping.pilot.courier-pod-private-root",directory.resolve("pod").toString());properties.put("shipping.pilot.courier-pod-excluded-roots",directory.resolve("other").toString());properties.put("public.media.local-root",directory.resolve("public").toString());properties.put("support.claim-evidence.private-root",directory.resolve("claims").toString());properties.put("shipping.pilot.courier-pod-clamav-host","127.0.0.1");properties.put("shipping.pilot.courier-pod-clamav-port",avPort);
+            if(fullApplication){
+                properties.put("merchant.customer-profile.receipt-keys",JSON.writeValueAsString(Map.of("m1",Base64.getEncoder().encodeToString(Base64.getUrlDecoder().decode(PostgresTestcontainersSupport.password())))));
+                properties.put("merchant.customer-profile.current-receipt-key","m1");
+                properties.put("identity.security.current-kid","system-test");
+                properties.put("identity.security.origin",origin);
+                properties.put("identity.security.limiter-hmac",Base64.getEncoder().encodeToString(Base64.getUrlDecoder().decode(PostgresTestcontainersSupport.password())));
+                // Normal assignment detail also uses the existing guarded Orders label reader.
+                properties.put("identity.operations.enabled",true);
+                properties.put("identity.operations.environment","TEST");
+                properties.put("shipping.pilot.station-inventory-enabled",true);
+                properties.put("shipping.pilot.delivery-assignments-enabled",true);
+                properties.put("shipping.pilot.delivery-assignments-policy-reference","M4-DELIVERY-ASSIGNMENT-LOCAL-20261206");
+                properties.put("shipping.pilot.delivery-assignments-policy-version","1");
+                properties.put("PG_DB_URL",fixture.database().url());properties.put("PG_RUNTIME_USER",fixture.database().runtime());properties.put("PG_RUNTIME_PASSWORD",fixture.database().runtimePassword());
+            }
             var environment=new StandardServletEnvironment();environment.getPropertySources().remove("systemEnvironment");environment.getPropertySources().addFirst(new MapPropertySource("owned-native-customer-https",properties));environment.setActiveProfiles("identity","postgres","customer","courier-producer-test");
-            try(var host=new SpringApplicationBuilder(Host.class,
-                    Class.forName("com.elogistic.backend.platform.internal.infrastructure.PodPrivateEvidenceConfiguration"),
-                    Class.forName("com.elogistic.backend.platform.internal.infrastructure.ScreenedPodPrivateEvidenceInspection"))
+            Class<?>[] sources=new Class<?>[]{Host.class,
+                Class.forName("com.elogistic.backend.platform.internal.infrastructure.PodPrivateEvidenceConfiguration"),
+                Class.forName("com.elogistic.backend.platform.internal.infrastructure.ScreenedPodPrivateEvidenceInspection")};
+            var issued=new CourierNativeHttpsHost(prepared,reference,labels,login,password);
+            try(issued){
+            try(var full=fullApplication?CourierCompletionFullBackendProcess.start(properties,directory,tls,origin):null;
+                var host=fullApplication?null:new SpringApplicationBuilder(sources)
                     .environment(environment).logStartupInfo(false).initializers(c->{c.getBeanFactory().registerSingleton("dataSource",source);c.getBeanFactory().registerSingleton("identityHttpClock",Clock.systemUTC());c.getBeanFactory().registerSingleton("ownedReleasedDeliveryAssignments",released);}).run();
                 var client=HttpClient.newBuilder().sslContext(tls).connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER).build()) {
+                if(fullApplication)System.out.println("NATIVE_FULL_BACKEND_JAR_MAIN_CLASSES_MATCH_NO_TEST_CLASSPATH_OR_INJECTED_RELEASE_PROVIDER");
+                if(fullApplication)verifyNativeReadiness(client,origin,reference,labels,login,password,originalAuthorityUntil);
+                issued.activate(fullApplication?full::isAlive:host::isActive,originalAuthorityUntil);
+                if(consumer==null)verifyHttp(issued,client);else consumer.accept(issued);
+
+            }
+            }
+            assertThrows(IllegalStateException.class,issued::requireCurrent,"A closed Host is never reusable Native authority");
+            assertEquals(baseline,CourierCompletionWriterPostgresCases.unrelated(fixture));
+            var jdbc=new JdbcTemplate(source);assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_attempt",Integer.class));assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_pod_evidence WHERE retain_until=accepted_at+INTERVAL '7 days'",Integer.class));
+            verifyCustomer(source,labels);
+            assertEquals(baseline,CourierCompletionWriterPostgresCases.unrelated(fixture));
+        }
+    }
+    private static void verifyHttp(CourierNativeHttpsHost issued,HttpClient client)throws Exception {
+        issued.requireCurrent();String origin=issued.origin().toString();var labels=issued.labels();var credentials=issued.credentials();
+        String login=credentials.login(),password=credentials.password();
+        var reference=issued.reference();
                 var authenticated=call(client,origin,"POST","/api/v1/courier-auth/login",json(Map.of("email",login,"password",password)),"application/json",null,null,null);
                 assertEquals(200,authenticated.statusCode(),"GENUINE_EXISTING_COURIER_HTTPS_LOGIN");
                 var session=JSON.readTree(authenticated.body());String token=session.get("accessToken").asString(),refresh=session.get("refreshToken").asString();secret(token);secret(refresh);
@@ -127,12 +168,33 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                     assertEquals(204,call(client,origin,"POST","/api/v1/courier-auth/logout",json(Map.of("refreshToken",refresh)),"application/json",null,null,null).statusCode());
                     assertEquals(401,call(client,origin,"GET","/api/v1/courier-auth/me",null,null,token,null,null).statusCode());
                 }
-            }
-            assertEquals(baseline,CourierCompletionWriterPostgresCases.unrelated(fixture));
-            var jdbc=new JdbcTemplate(source);assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_attempt",Integer.class));assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_pod_evidence WHERE retain_until=accepted_at+INTERVAL '7 days'",Integer.class));
-            verifyCustomer(source,labels);
-            assertEquals(baseline,CourierCompletionWriterPostgresCases.unrelated(fixture));
+    }
+    private static void verifyNativeReadiness(HttpClient client,String origin,StationDeliveryRelease.Reference reference,
+                                              List<StationParcelReads.Label> labels,String login,String password,
+                                              Instant originalAuthorityUntil)throws Exception {
+        assertTrue(Instant.now().isBefore(originalAuthorityUntil),"ORIGINAL_COHORT_AUTHORITY_EXPIRED");
+        var authenticated=call(client,origin,"POST","/api/v1/courier-auth/login",json(Map.of("email",login,"password",password)),"application/json",null,null,null);
+        assertEquals(200,authenticated.statusCode(),"FULL_BACKEND_READINESS_EXISTING_COURIER_LOGIN");
+        var session=JSON.readTree(authenticated.body());String token=session.get("accessToken").asString(),refresh=session.get("refreshToken").asString();secret(token);secret(refresh);
+        try {verifyAssignmentNavigation(client,origin,reference,labels,token);}
+        finally {
+            assertEquals(204,call(client,origin,"POST","/api/v1/courier-auth/logout",json(Map.of("refreshToken",refresh)),"application/json",null,null,null).statusCode());
+            assertEquals(401,call(client,origin,"GET","/api/v1/courier-auth/me",null,null,token,null,null).statusCode());
         }
+        assertTrue(Instant.now().isBefore(originalAuthorityUntil),"ORIGINAL_COHORT_AUTHORITY_EXPIRED");
+    }
+    private static void verifyAssignmentNavigation(HttpClient client,String origin,StationDeliveryRelease.Reference reference,
+                                                   List<StationParcelReads.Label> labels,String token)throws Exception {
+        String id=reference.assignmentId().toString();
+        var sites=call(client,origin,"GET","/api/v1/courier/sites",null,null,token,null,null);assertEquals(200,sites.statusCode());
+        var listed=call(client,origin,"GET","/api/v1/courier/delivery-assignments",null,null,token,null,null);assertEquals(200,listed.statusCode(),"NORMAL_APP_ASSIGNMENT_LIST");
+        boolean found=false;for(var item:JSON.readTree(listed.body()).get("items"))if(id.equals(item.get("id").asString()))found=true;assertTrue(found,"Original current assignment must be discoverable through normal Home navigation");
+        var detailed=call(client,origin,"GET","/api/v1/courier/delivery-assignments/"+id,null,null,token,null,null);assertEquals(200,detailed.statusCode(),"NORMAL_APP_ASSIGNMENT_DETAIL");
+        var detail=JSON.readTree(detailed.body());assertEquals(id,detail.get("assignment").get("id").asString());assertEquals(reference.assignmentVersion(),detail.get("assignment").get("version").asLong());
+        var expected=labels.stream().map(v->v.parcelId()+":"+v.shipmentId()+":"+v.barcode()).collect(java.util.stream.Collectors.toSet());var actual=new HashSet<String>();for(var item:detail.get("labels"))assertTrue(actual.add(item.get("parcelId").asString()+":"+item.get("shipmentId").asString()+":"+item.get("barcode").asString()));assertEquals(expected,actual);
+        var released=call(client,origin,"GET","/api/v1/courier/delivery-assignments/"+id+"/release",null,null,token,null,null);assertEquals(200,released.statusCode(),"NORMAL_APP_RELEASE_WORKSPACE");
+        var load=JSON.readTree(released.body()).get("load");assertEquals(id,load.get("reference").get("assignmentId").asString());assertEquals(reference.assignmentVersion(),load.get("reference").get("assignmentVersion").asLong());assertEquals(labels.size(),load.get("items").size());
+        System.out.println("NATIVE_FULL_BACKEND_NORMAL_ASSIGNMENT_LIST_DETAIL_RELEASE_SAME_COHORT_PASS");
     }
     private static void verifyCustomer(DataSource source,List<StationParcelReads.Label> labels)throws Exception {
         var occurrences=new JdbcCompletedDeliveryOccurrences(source,"TEST",()->true);

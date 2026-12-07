@@ -20,6 +20,24 @@ interface ReleasedCompletionCohortConsumer {
                 StationDeliveryRelease.Reference reference,List<StationParcelReads.Label> labels,
                 String courierLogin,String syntheticPassword)throws Exception;
 
+    /** Original owning finite scope deadline; old consumers remain source-compatible. */
+    default void accept(AdminOnboardingPostgresFixture fixture,DataSource source,
+                        JdbcCourierAdmission issuer,JdbcStationDeliveryRelease release,
+                        StationDeliveryRelease.Reference reference,List<StationParcelReads.Label> labels,
+                        String login,String password,java.time.Instant originalAuthorityUntil)throws Exception {
+        accept(fixture,source,issuer,release,reference,labels,login,password);
+    }
+    @FunctionalInterface interface DeadlineAware extends ReleasedCompletionCohortConsumer {
+        @Override default void accept(AdminOnboardingPostgresFixture fixture,DataSource source,
+                JdbcCourierAdmission issuer,JdbcStationDeliveryRelease release,
+                StationDeliveryRelease.Reference reference,List<StationParcelReads.Label> labels,
+                String login,String password)throws Exception {throw new IllegalStateException("ORIGINAL_COHORT_DEADLINE_REQUIRED");}
+        @Override void accept(AdminOnboardingPostgresFixture fixture,DataSource source,
+                JdbcCourierAdmission issuer,JdbcStationDeliveryRelease release,
+                StationDeliveryRelease.Reference reference,List<StationParcelReads.Label> labels,
+                String login,String password,java.time.Instant originalAuthorityUntil)throws Exception;
+    }
+
     ReleasedCompletionCohortConsumer DEFAULT=(fixture,source,issuer,release,reference,labels,login,password)->
         CourierCompletionWriterPostgresCases.verify(fixture,source,issuer,release,reference,labels);
 }
