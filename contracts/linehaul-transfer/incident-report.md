@@ -324,3 +324,24 @@ Remaining: exact feature-head required CI, Triet consumer verification, installe
 Android/shared acceptance, legal merge/postmerge and mandatory full BC240 policy
 work. Nam96fb remains approved-unconsumed/frozen2436/APK2217/V72-V74; V75 stays
 outside it. Hoang5743 CLOSED/0reserved; no target/grant/window/renewal.
+
+
+### Initial feature CI metadata correction — 08/12/2026
+
+PR138 first exactbb5e80bd CI is retained as FAILED, not substituted by2436 or
+scoped tests. Guard ran279/273PASS/6FAIL: six unchanged inventory assertions
+still pinned566 IdentityGrantApplication methods after the additive567th case.
+Backend matrix failed its prerequisite before product tests; no backend suite
+PASS is implied. Update exactly those six finite assertions to567, preserving
+all method identities/skip rules and every business/security assertion.
+
+Portable47912245403 cold-start artifact16099973358/digest5f18e38f proves all five
+services healthy, actual72 successful migrations with exact source script names,
+strict headers/operator boundary/no automatic accounts. Every existing predicate
+passes except verifier's stale explicit71 pin; update to72 for additiveV75.
+Evaluating the unchanged remaining predicate against that captured actual catalog
+passes with72; this is diagnostic replay, not a fresh Compose/restart/browser
+run. Eight affected inventory guard methods PASS0.940s. Full new-head CI remains
+mandatory; no workflow/timeout/authority/migration SQL changes or old-run retry.
+Hosted Mobile exactbb remains independently content-qualified113tests/13files,
+29trust cases/Hermes642modules, scoped tobb, not installed Android/shared acceptance.
