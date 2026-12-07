@@ -6,6 +6,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 
@@ -87,6 +88,7 @@ function CourierLinehaulHandoverState({
   const [pendingRecovery, setPendingRecovery] = useState(false);
   const [vehicleChecked, setVehicleChecked] = useState(false);
   const [loadChecked, setLoadChecked] = useState(false);
+  const [manualCode, setManualCode] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const processingScan = useRef(false);
@@ -104,6 +106,7 @@ function CourierLinehaulHandoverState({
     setEtag(null);
     setVehicleChecked(false);
     setLoadChecked(false);
+    setManualCode('');
   }, []);
   const beginRead = useCallback(() => {
     const version = ++readVersion.current;
@@ -206,7 +209,7 @@ function CourierLinehaulHandoverState({
     try {
       await requestPermission();
     } catch {
-      setErrorMessage('Không thể yêu cầu quyền camera. Không gửi dữ liệu quét thay thế.');
+      setErrorMessage('Không thể yêu cầu quyền camera. Bạn có thể nhập đúng mã in trên Seal hoặc kiện.');
     }
   }
 
@@ -308,6 +311,7 @@ function CourierLinehaulHandoverState({
         return;
       }
       if (!currentRead(version)) return;
+      setManualCode('');
       setNotice('Lần quét đã được máy chủ ghi nhận; thao tác này chưa chuyển quyền giữ kiện.');
       await reloadWorkspace(version, tripId, 'Máy chủ đã ghi nhận lần quét nhưng không tải lại được trạng thái.');
     } finally {
@@ -315,14 +319,18 @@ function CourierLinehaulHandoverState({
     }
   }
 
-  async function handleBarcodeScanned(event: { data: string }) {
+  async function dispatchScan(value: string) {
     if (processingScan.current || busy || pendingRecovery) return;
     processingScan.current = true;
     try {
-      await submitScan(event.data);
+      await submitScan(value);
     } finally {
       processingScan.current = false;
     }
+  }
+
+  function handleBarcodeScanned(event: { data: string }) {
+    return dispatchScan(event.data);
   }
 
   async function submitDriverConfirmation() {
@@ -504,7 +512,7 @@ function CourierLinehaulHandoverState({
                   ) : (
                     <View style={styles.cameraUnavailable}>
                       <Text style={styles.metaText}>
-                        Cần camera để quét mã thật. Không thể thay bằng mã nhập tay hoặc dữ liệu mẫu.
+                        Camera chưa được cấp quyền. Bạn có thể nhập đúng mã in trên Seal hoặc kiện.
                       </Text>
                       <Pressable
                         testID="handover-request-camera"
@@ -516,6 +524,28 @@ function CourierLinehaulHandoverState({
                         <Text style={styles.secondaryButtonText}>
                           {permission ? 'Cấp quyền camera' : 'Đang kiểm tra camera...'}
                         </Text>
+                      </Pressable>
+                      <TextInput
+                        testID="handover-manual-code"
+                        accessibilityLabel="Mã Seal hoặc kiện"
+                        style={styles.manualInput}
+                        value={manualCode}
+                        onChangeText={setManualCode}
+                        editable={!busy && !pendingRecovery}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        autoComplete="off"
+                        maxLength={37}
+                        placeholder="Nhập đúng mã trên nhãn"
+                      />
+                      <Pressable
+                        testID="handover-manual-submit"
+                        style={styles.secondaryButton}
+                        accessibilityRole="button"
+                        disabled={!manualCode.trim() || busy || pendingRecovery}
+                        onPress={() => void dispatchScan(manualCode.trim())}
+                      >
+                        <Text style={styles.secondaryButtonText}>Đối chiếu mã đã nhập</Text>
                       </Pressable>
                     </View>
                   )}
@@ -673,6 +703,14 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     padding: 10,
     gap: 8,
+  },
+  manualInput: {
+    color: '#12263a',
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#d9e0e6',
+    borderRadius: 8,
+    padding: 12,
   },
   checklist: {
     gap: 10,
