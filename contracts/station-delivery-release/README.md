@@ -978,3 +978,60 @@ are packaged defaultOFF. Its compatible68Web build inputs match0a. Neither image
 has been deployed; both named windows remain CLOSED and retained five services/
 eightvolumes are unchanged. No migration/flag/grant/session/cap reservation or
 Production authority follows. See the [existing producer/consumer handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7457076688).
+
+
+### Native HTTPS consumer and Foundation recovery — 7 December
+
+Nam public `8cdb9ae158ddf8695ef984bdb6ad94f306b0dca0` is normally consumed via support
+`14d3bf5a109f361561e60aa91f39083e4d96a38a`; the app and entire source tree match the
+producer. The existing released-cohort hook now has the owning registered Native
+HTTPS consumer `5ef5d905d7e18109bbecbfb805d5e7214e024b62`, preserving original
+Booking/two-leg Receiving/assignment/two-party Release records, original Native
+login/session/resource, reserve/raw PUT/explicit Complete/receipt replay/logout,
+real private bytes and AV, retained Tracking/Notice and Customer/Public browser.
+Nam's separate actual-AV Personal309.421s and Business348.995s cases each passed
+1PG+1browser, source-frozen with selected lifecycle/privacy/owned-resource absence.
+These are compatible producer proofs, not independently rerun Hoang cases or one
+combined batch. Synthetic photo/attestation/Business provisioning remain fixtures;
+mounted Mobile camera and same-target shared M3/M4 acceptance are still missing.
+See [the owning scope and evidence](../../specs/028-notifications-analytics-sla/design.md#native-https-customer-acceptance-20261207).
+
+The canonical strict43char DB credential registry is unchanged; issued Native
+JWT/refresh diagnostics use a separate bounded private registry and the existing
+credential audit. Five privacy guards and additive two Native HTTPS method IDs are
+retained. Current expected totals:1378H2 (1361+17allowed),2047PG (2042+5allowed),
+24architecture. Full275Linux producer guards are reused only with exact tree
+identity; Hoang independently ran14affected privacy/inventory/prerequisite guards
+on Linux PASS0skip, source/index frozen. No case/skip/SQL/transaction deadline,
+production source, API, ACL, issuer authority or shared activation changed.
+
+Historical exactc788 full PostgreSQL146235456692 completed normally within150min:
+2045frozen identities,2037PASS/3assertionFAIL/5allowed,0missing/duplicates/errors.
+The three failures are strict Foundation owner/table/history expectations, not a
+budget cancellation. Nam focused `de4ca16d` corrects exact V73/V74 table sets,
+owner212 and history71; migrations, runtime ownership and all old assertions stay.
+The full hosted Personal246.797s and Business263.355s cases passed atc788; those
+Linux results do not erase the independent local Windows Business return RED.
+Source `9ba5842e22e37f0dfb92afbc8cf8c917c469f111` makes obsolete successful-guard
+matrix work cancellable while cancelled-guard work still enters the original
+strict deny step; names,150min capacity and always-run cleanup/evidence remain.
+The new integrated HEAD requires its own automatic checks; no old-head CI or
+unchanged workflow rerun substitutes for them.
+
+Hoang currentc788 coupled real-AV/Commands/CustomerBrowser batch is immutable:
+Personal330.201sPASS; Business423.669sFAIL on Notice→same-Shipment Tracking return,
+expected2rows/actual0 within12s. Initial Timeline/reload/Notice read persistence
+passed. Selected five-stage/privacy audit and exact ownedPG/Ryuk/volume/scanner/
+network absence are qualified; retained shared five services/eightvolumes are
+unchanged. Business post-browser expiry assertions were not reached; Personal
+whole-case DB-due purge/replay passed. Raw original return GET timing/UI busy/alert
+state was not captured, so no cause is inferred. Nam collector1249 is consumed
+without reimplementation; its matching actual-AV391.208sPASS/return879ms and later
+NativeHTTPS348.995sPASS/return894ms are NOT_REPRODUCED observations, not a causal
+fix for the original RED. Hoang's affected Business diagnostic with that same
+bounded collector is running on frozen support14d3; no result is inferred yet.
+
+Both named windows remain CLOSED. No grant/session/flag/schema/volume/Production
+action or task/milestoneDONE follows from this source/test integration. Existing
+[coordination](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7457076688)
+retains actual ACKs, exact source and remaining Native/shared/fullDoD work.

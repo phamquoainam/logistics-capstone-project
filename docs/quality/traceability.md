@@ -6626,3 +6626,18 @@ CI focusedde4ca16d [V73/V74 fixture correction](../../specs/028-notifications-an
 
 
 CUS-05.e/f [registered Native HTTPS consumer qualification](../../specs/028-notifications-analytics-sla/design.md#native-https-customer-acceptance-20261207): source5ef5d905 adds two mandatory cases over original released-cohort/Commands proofs; production Native login/reserve/rawPUT/explicitComplete/replay/logout, actual Platform private bytes+ClamAV, same-record Customer/Public browser/Notice/foreign-owner/PG. Separate Personal309.421s and Business348.995s each1PG+1browserPASS0skip,2193inputs unchanged, selected lifecycle/credential/exact resource absence and owned scanner cleanupPASS. Initial host-advice503 and strict JWT-registry failures retained/corrected only in test composition/privacy; no production correction claimed. New Native secrets stay separate from unchanged DB43registry, five privacy guards; first275guard run one additive-count RED, final275LinuxPASS0skip121.272s. CI9ba5842e makes obsolete successful-guard verification cancellable while preserving the strict cancelled-guard POSIX denial and all required suites/deadlines. H2 unchanged, PG expected2042+5allowed; final hostedCI still required. Business return894ms/all5GET200/rows2 does not close Hoang originalRED. Synthetic photo/attestation/Business provisioning, actual camera/device/sharedUAT/merge/postmerge remain explicit boundaries; three upload seams ACK_INTEGRATED, named windows CLOSED, no parent/M4DONE.
+
+
+OPS-09.b/DEV-01.b Nam8cdb normal source consumption07/12: original released
+callback now has registered Native HTTPS/realAV/Customer browser producer proof
+(P309.421/B348.995s, separate cases), preserved alongside unchanged main/SQL/Mobile.
+Hoang14affected Linux privacy/inventory/prerequisite guardsPASS0skip;275producer
+guards reused only with exact tree identity. Additive2mandatory Native methods,
+2047PG/1378H2 expected IDs; no old case/skip removed. Focusedde4 corrects the three
+Foundation inventory assertions independently confirmed in fullc788 CI artifact
+16012696866/digest597b678a:2037PASS/3FAIL+5allowed, all2045IDs,0missing/duplicates.
+Own coupled runtime retains Personal330.201PASS/Business423.669Notice-returnRED;
+all owning resource/privacy cleanup qualified.1249bounded collector consumed;
+new affected Business diagnosticLIVE, original RCA remainsOPEN/UNDETERMINED.
+[Evidence and scope](../../contracts/station-delivery-release/README.md#native-https-consumer-and-foundation-recovery--7-december).
+No mounted-camera/sharedM4/newcurrentCI/legalmerge/postmerge/DONE claim.
