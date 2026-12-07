@@ -6546,3 +6546,16 @@ no timeout relaxation or claimed hardware/target/AV acceptance. Source-only gaps
 and exact CI269 inherited count correction are in courier-delivery contract.
 
 CUS-05.f Public Delivery: [closed projection/source binding](../../specs/009-tracking-event-core-public-lookup/design.md#public-delivery-projection-20261206) adds optional PUBLIC_TRACKING_4 to the existing opaque-reference lookup. Every immutable Parcel must have retained success before whole-Delivery summary; final persisted event/time is the anchor. Existing Public/private schemas, auth, source facts and SQL remain unchanged.77affectedJava/13reportguards/30Webunits/28presentationfixtures PASS; storage/HTTPS preflight1PGPASS with selected owned-resource/privacy audit. Corrected genuine P/B same-record Customer/PublicHTTPS2PASS0skip545.139s,1630inputs unchanged and selected cleanup/privacy auditPASS; retained initial2BOOT failures were closed-host canonical Network prerequisites, not a product guard change. Synthetic photo/inspection/attestation remain scoped. Current CI/legalmerge/postmerge/Native/Notice/sharedM4 are not implied.
+
+
+### CUR-01 P0 credential origin isolation
+
+Responds to Nam132/7468991993 and Hoang independent actual-source2RED: global
+legacy credential must never be forwarded to another origin. Shared courierOrigin,
+Native client metadata, scoped closed OS credential envelope, keyed App subtree,
+serialized per-origin storage and lifecycle epoch guards implement the boundary.
+Nine additive actual client/manager/OS-adapter fixture tests; full107Mobile/13suites
+PASS0skip, lint/typecheck/Hermes PASS. Initial104/105PASS retained: legitimate
+storage-write failure classification was restored without weakening stale-result
+checks. No server/schema/IAM/target authority change or hardware acceptance claim.
+Independent peer replay, exact-head CI and full M0-M4 acceptance remain required.
