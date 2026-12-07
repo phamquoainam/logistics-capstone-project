@@ -954,6 +954,9 @@ REQUIRED[BASE + 'workflow.internal.CustomerLinehaulTrackingTests'] = [
 ]
 SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED = {
     BASE + 'workflow.internal.RetainedShipmentNoticesTests': [
+        'transferBindingReadUsesOneLiveSourceBracketWithoutNestedRediscovery',
+        'transferSourceChangeAcrossOwningReadFailsBeforeAnyRecipientEffect',
+        'owningBindingCallbackExpiresBeforeNotificationWorkEvenOnSameTransaction',
         'personalAndBusinessUseOwningSourceReferencesAndLiveIdentityBeforeAnyNoticeEffect',
         'revokedIdentityOrBusinessReadNeverCreatesANewNoticeOrFallsBackToAnotherRecipient',
         'changedSourceScopeForeignEventAndUnavailableIdentityCannotBecomeNotificationAuthority',

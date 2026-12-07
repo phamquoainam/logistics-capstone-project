@@ -1081,3 +1081,83 @@ That is historical compatible evidence once this material P0 source is integrate
 the new PR HEAD requires its own automatic checks. Both named5743/19443 windows
 stay CLOSED, zero reserved scopes/target actions. Native hardware/shared freshM4,
 Business remediation, legal merge/postmerge and full task DoD remain open.
+
+## Completion-source availability probe candidate — 7 December
+
+Bounded source/test continuation for the observed Business/Notice advisory-lock
+contention, coordinated on the existing132 thread. JdbcCompletedDeliveryOccurrences
+retains every live source predicate, all51required columns across the original four
+relations, catalog reference/revision/environment/schema/policy binding, before/after
+readiness and exact physical transaction, original event causality/retention/paging.
+Five availability roundtrips become one: the catalog SELECT projects the identical
+schema columns through constant-false LEFT JOINs. Joined rows are always NULL;
+required columns/SELECT privileges must still resolve. No cached availability,
+worker disabling, source/Identity lock removal, timeout/assertion/ACL/API change.
+
+The first four-schema-to-one variant plus separate catalog had23focusedPASS and
+improved the original return to5439ms/all5GET200/rows2/browserPASS, but the complete
+422.043s case still FAILED at the later idempotent Notice POST503. That mixed result
+is retained in probe-candidate-business-partial-qualified-safe.json; no full fix
+or product-ready claim follows. A failure-only bounded private observation records
+the later Notice response if repeated; owning resolver responses remain unchanged.
+
+The refined single-statement candidate separately passes23focused tests/zero skip:
+12projection,10retained currentness and1actual PG storage/migration/ACL case. Empty
+read/exact event deny after each table SELECT revoke and after withholding only the
+schema-only booking_operation_key column. Exact original table/column ACLs restored;
+missing required schema columns, live policy and original integrity/currentness
+negatives remain. Frozen identities/inputs, five selected lifecycle stages,
+registered credential audit and exact PG/Ryuk/volume absence are verified. Static
+semantic proof confirms all51columns, catalog predicate/decoder and all code outside
+available() preserved. Evidence: completed-source-single-query-focused23-qualified-safe.json
+and completed-source-single-query-semantic-qualified-safe.json. No new test IDs/skips.
+Original Business+realClamAV/Customer-browser whole-case regression is next; until it
+passes this is SOURCE/TEST candidate only. Named5743/19443 stay CLOSED; no target,
+scope, account, schema, grant, volume, hardware-UAT or full task DoD action.
+
+
+## Combined currentness consumer and live source probes — 7 December
+
+This supersedes the earlier diagnostic LIVE/pending observations above, preserving
+all original REDs and the failed intermediate variant. Public support
+`fb576ad9225253e5013f890d213054ef78af1d98` normally consumes Nam
+`5bb1c53cdb294f73b32efb971dd26bdbe10356fa`/focused`daf80bed`, keeping the non-overlapping
+Orders probe correction from`89ce98a8`. Full retained source/policy checks bracket
+the exact owning metadata read; physical ConnectionHolder/Connection/thread and
+Shipment/Parcel binding remain live, and the synchronous read callback expires
+before later notification work. Three additive mandatory regressions cover nested
+rediscovery, changed source across the read and escaped same-transaction callback.
+No Identity/Merchant/commit lock, worker, timeout, UI, source mutation or authority
+is removed. Delivery whole/final-event predicates remain as the owning producer.
+
+Orders availability retains the live catalog binding and all51required columns of
+four relations in one statement. Constant-false LEFT JOIN columns are always NULL;
+actual PG table/column privilege and missing-source negatives verify fail-closed
+empty/exact reads. No availability is cached. The single-query candidate's original
+whole Business case first PASSED414.036s, return4920ms/all5GET200/rows2; post-browser
+Notice and original due/expiry/replay assertions completed. Earlier422.043s whole
+FAIL after browserGREEN remains retained, not relabeled.
+
+The combined exactfb576ad9 consumer then PASSED14tests/zero skip: all13retained
+currentness tests including the three new mandatory methods, plus original genuine
+Business Commands+actual pinnedClamAV/private bytes+same-record Customer browser,
+HTTPS and PostgreSQL. Whole Business379.310sPASS; Notice→same-Shipment Tracking
+879ms, all5GET200, Timeline present/not busy/2rows/zero alerts. Original12sUI,
+5sSQL/10sTX, source/revoke/privacy/replay/race/rollback/expiry/UNPAID checks remain.
+Selected five lifecycle stages, all registered credentials across private diagnostics,
+exact PG/Ryuk/volume/scanner/network absence and unchanged shared five services/eight
+volumes are verified. Evidence: currentness-union-consumer14-qualified-safe.json.
+The reader/ACL23PASS is reused with exact byte compatibility for its production/test
+inputs; Mobile tree equals owning0f8 and all71historical SQL blobs are unchanged.
+Currentness-union-source-compatibility-safe.json verifies every parent case identity
+and exactly three additions: expected1381H2 (1364+17allowed),2050PG (2045+5allowed),
+24architecture. Mobile remains107/13. These expectations do not claim new full CI.
+
+Business source regression is CLOSED_SCOPED on these exact inputs. Native origin
+independent11PASS and actual0ea hostedMobile107/13+Hermes644 remain compatible scoped
+evidence; old0ea five hosted checks do not qualify the new integration HEAD. New
+automatic required checks, legal merge/postmerge, actual mounted Mobile camera and
+same-target fresh Personal+Business acceptance still remain. Old0a Backend image is
+not this changed Backend revision; existing CustomerWeb bundle remains compatible.
+No shared deploy/migration/activation has occurred. Both5743/19443 windows CLOSED,
+zero reserved cap43, no actor/grant/flag/schema/volume/Production action or taskDONE.
