@@ -1,0 +1,152 @@
+import type { CourierDeliveryCompletionService } from './courierDeliveryCompletionService';
+import { CourierDeliveryCompletionPanel, CourierDeliveryCompletionRecovery } from './CourierDeliveryCompletionPanel';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { CourierApiError, type CourierSite } from '../../platform/api/courierNativeApi';
+import type { CourierDeliveryAssignmentService } from './courierDeliveryAssignmentService';
+import type { CourierDeliveryLoad, CourierDeliverySummary } from './courierDeliveryAssignments';
+import type { CourierDeliveryReleaseService } from './courierDeliveryReleaseService';
+import { CourierDeliveryReleasePanel, CourierDeliveryReleaseRecovery } from './CourierDeliveryReleasePanel';
+
+function message(error: unknown): string {
+  if (error instanceof CourierApiError) {
+    if (error.status === 401) return 'Phiên truy cập đã thay đổi. Vui lòng đăng nhập lại.';
+    if (error.status === 403) return 'Bạn chưa được cấp quyền xem nhiệm vụ giao hàng.';
+    if (error.status === 404) return 'Nhiệm vụ không còn được giao cho bạn. Hãy làm mới danh sách.';
+    if (error.status === 502) return 'Chưa thể xác minh thông tin nhiệm vụ. Hãy thử lại.';
+  }
+  return 'Chưa thể tải nhiệm vụ giao hàng. Hãy thử lại sau.';
+}
+
+interface Props {
+  service?: CourierDeliveryAssignmentService;
+  releaseService?: CourierDeliveryReleaseService;
+  completionService?: CourierDeliveryCompletionService;
+  accountId: string | null;
+  securityVersion: number | null;
+  sites: CourierSite[];
+  refreshSequence: number;
+}
+
+/** Expand current assignment details in Home; this is not a release/scan action. */
+export function CourierDeliveryAssignmentsPanel({ service, releaseService, completionService, accountId, securityVersion, sites, refreshSequence }: Props) {
+  const scopeKey = JSON.stringify([accountId, securityVersion, sites.map(site => [site.id, site.version]).sort()]);
+  return <AssignmentPanel key={JSON.stringify([scopeKey, refreshSequence])} service={service} releaseService={releaseService} completionService={completionService} sites={sites} />;
+}
+
+/** A changed account/security/Site context remounts before old records can render. */
+function AssignmentPanel({ service, releaseService, completionService, sites }: Pick<Props, 'service' | 'releaseService' | 'completionService' | 'sites'>) {
+  const [rows, setRows] = useState<CourierDeliverySummary[]>([]);
+  const rowsRef = useRef<CourierDeliverySummary[]>([]);
+  const [nextAfter, setNextAfter] = useState<string | null>(null);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [detail, setDetail] = useState<CourierDeliveryLoad | null>(null);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [detailBusy, setDetailBusy] = useState(false);
+  const [visible, setVisible] = useState(25);
+  const [selectedParcel, setSelectedParcel] = useState<string | null>(null);
+  const listRequest = useRef(0), detailRequest = useRef(0);
+
+  const readPage = useCallback(async (after?: string) => {
+    const request = ++listRequest.current;
+    try {
+      if (!service) throw new CourierApiError({ status: 503, code: 'ASSIGNMENT_UNAVAILABLE' });
+      const page = await service.list({ after, limit: 25 });
+      if (request !== listRequest.current) return;
+      const combined = after ? [...rowsRef.current, ...page.items] : page.items;
+      if (new Set(combined.map(row => row.id)).size !== combined.length) throw new Error('ASSIGNMENT_PAGE_CHANGED');
+      rowsRef.current = combined; setRows(combined); setNextAfter(page.nextAfter);
+    } catch (failure) {
+      if (request !== listRequest.current) return;
+      rowsRef.current = []; setRows([]); setNextAfter(null); setError(message(failure));
+    } finally { if (request === listRequest.current) setBusy(false); }
+  }, [service]);
+
+  const invalidate = useCallback(() => { listRequest.current++; detailRequest.current++; }, []);
+
+  useEffect(() => {
+    void readPage();
+    return invalidate;
+  }, [readPage, invalidate]);
+
+  function startRead(after?: string) {
+    detailRequest.current++; setExpanded(null); setSelectedParcel(null); setDetail(null); setDetailError(null); setDetailBusy(false);
+    setBusy(true); setError(null);
+    if (!after) { rowsRef.current = []; setRows([]); setNextAfter(null); }
+    void readPage(after);
+  }
+
+  async function toggle(id: string) {
+    if (expanded === id) { detailRequest.current++; setExpanded(null); setSelectedParcel(null); setDetail(null); setDetailError(null); setDetailBusy(false); return; }
+    const request = ++detailRequest.current;
+    setExpanded(id); setSelectedParcel(null); setDetail(null); setDetailError(null); setDetailBusy(true); setVisible(25);
+    try {
+      if (!service) throw new CourierApiError({ status: 503, code: 'ASSIGNMENT_UNAVAILABLE' });
+      const load = await service.detail(id);
+      if (request !== detailRequest.current) return;
+      setDetail(load);
+    } catch (failure) {
+      if (request !== detailRequest.current) return;
+      setDetail(null); setDetailError(message(failure));
+      if (failure instanceof CourierApiError && failure.status === 404) {
+        rowsRef.current = []; setRows([]); setNextAfter(null); setError(message(failure)); setExpanded(null);
+      }
+    } finally { if (request === detailRequest.current) setDetailBusy(false); }
+  }
+
+  return <View style={styles.section}>
+    <Text style={styles.title} accessibilityRole="header">Nhiệm vụ giao hàng</Text>
+    {releaseService && <CourierDeliveryReleaseRecovery service={releaseService} />}
+    {completionService && <CourierDeliveryCompletionRecovery service={completionService} />}
+    <Text style={styles.caption}>Phân công chưa xác nhận việc nhận hàng.</Text>
+    {busy ? <ActivityIndicator testID="delivery-list-loading" size="small" color="#0f52ba" /> : null}
+    {error ? <View accessibilityRole="alert"><Text style={styles.error}>{error}</Text>
+      <Pressable accessibilityRole="button" style={styles.button} disabled={busy} onPress={() => startRead()}><Text style={styles.buttonText}>Thử lại</Text></Pressable>
+    </View> : null}
+    {!busy && !error && rows.length === 0 ? <Text testID="home-tasks-empty" style={styles.caption}>Chưa có nhiệm vụ được giao.</Text> : null}
+    {!error ? rows.map(row => <View key={row.id} style={styles.row}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: expanded === row.id }}
+        accessibilityLabel={`Xem ${row.parcelCount} kiện tại ${sites.find(site => site.id === row.siteId)?.name ?? 'điểm giao nhận'}`}
+        disabled={busy} onPress={() => void toggle(row.id)} testID={`delivery-assignment-${row.id}`} style={styles.assignment}>
+        <Text style={styles.rowTitle}>{sites.find(site => site.id === row.siteId)?.name ?? 'Điểm giao nhận'}</Text>
+        <Text style={styles.caption}>{row.parcelCount} kiện · Mã phân công {row.id.slice(-8)}</Text>
+        <Text style={styles.buttonText}>{expanded === row.id ? 'Thu gọn' : 'Xem danh sách kiện'}</Text>
+      </Pressable>
+      {expanded === row.id && detailBusy ? <ActivityIndicator testID="delivery-detail-loading" size="small" color="#0f52ba" /> : null}
+      {expanded === row.id && detailError ? <Text accessibilityRole="alert" style={styles.error}>{detailError}</Text> : null}
+      {expanded === row.id && detail ? <View testID="delivery-full-load">
+        <Text style={styles.rowTitle}>{detail.labels.length} kiện trong phân công</Text>
+        {releaseService && !selectedParcel && <CourierDeliveryReleasePanel key={detail.assignment.id + ':' + detail.assignment.version} assignmentId={detail.assignment.id} service={releaseService} />}
+        <Text style={styles.caption}>Cập nhật {new Date(detail.assignment.updatedAt).toLocaleString('vi-VN')}</Text>
+        {completionService && selectedParcel && detail.assignment.items.find(item => item.binding.parcelId === selectedParcel) && <CourierDeliveryCompletionPanel key={selectedParcel} service={completionService} load={detail} binding={detail.assignment.items.find(item => item.binding.parcelId === selectedParcel)!.binding} onClose={() => setSelectedParcel(null)} />}
+        {!selectedParcel && detail.labels.slice(0, visible).map((label, index) => <View key={label.parcelId} style={styles.parcel}>
+          <Text style={styles.caption}>Kiện {index + 1}</Text><Text selectable style={styles.barcode}>{label.barcode}</Text>
+          {completionService && <Pressable accessibilityRole="button" style={styles.button} onPress={() => setSelectedParcel(label.parcelId)}><Text style={styles.buttonText}>Giao kiện {index + 1}</Text></Pressable>}
+        </View>)}
+        {!selectedParcel && visible < detail.labels.length ? <Pressable accessibilityRole="button" style={styles.button}
+          onPress={() => setVisible(value => Math.min(value + 25, detail.labels.length))}>
+          <Text style={styles.buttonText}>Hiển thị thêm kiện ({Math.min(visible, detail.labels.length)}/{detail.labels.length})</Text>
+        </Pressable> : null}
+      </View> : null}
+    </View>) : null}
+    {nextAfter && !error ? <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={() => startRead(nextAfter)}>
+      <Text style={styles.buttonText}>Xem thêm nhiệm vụ</Text>
+    </Pressable> : null}
+  </View>;
+}
+
+const styles = StyleSheet.create({
+  section: { backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#d9e0e6', borderRadius: 8, padding: 14, gap: 8 },
+  title: { fontSize: 15, fontWeight: '700', color: '#12263a' },
+  caption: { fontSize: 13, color: '#5c6f82' },
+  row: { borderTopWidth: 1, borderColor: '#edf1f5', paddingTop: 8 },
+  assignment: { minHeight: 60, paddingVertical: 8, gap: 5 },
+  rowTitle: { fontSize: 14, fontWeight: '600', color: '#12263a' },
+  button: { minHeight: 44, justifyContent: 'center', paddingVertical: 8 },
+  buttonText: { fontSize: 14, fontWeight: '600', color: '#0f52ba' },
+  error: { fontSize: 13, color: '#8a1c17' },
+  parcel: { paddingVertical: 8, borderBottomWidth: 1, borderColor: '#edf1f5' },
+  barcode: { fontSize: 13, color: '#12263a', flexShrink: 1 },
+});

@@ -1,4 +1,6 @@
 FROM eclipse-temurin:21-jdk@sha256:98155457fcdbeb0987472e8abf721657b698ede407aad52ac24ae42618c0931c AS build
+# Keep the configured ZIP checksum bound to ZIP even on a minimal JDK image.
+RUN sed -i -e 's|^URIs: http://archive.ubuntu.com/ubuntu/$|URIs: https://archive.ubuntu.com/ubuntu/|' -e 's|^URIs: http://security.ubuntu.com/ubuntu/$|URIs: https://security.ubuntu.com/ubuntu/|' /etc/apt/sources.list.d/ubuntu.sources && apt-get update && apt-get install -y --no-install-recommends unzip && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
 COPY app/backend/.mvn .mvn
 COPY app/backend/mvnw app/backend/pom.xml ./
