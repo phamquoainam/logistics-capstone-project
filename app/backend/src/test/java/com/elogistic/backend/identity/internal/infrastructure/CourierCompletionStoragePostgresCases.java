@@ -78,6 +78,47 @@ final class CourierCompletionStoragePostgresCases {
             try(var r=s.executeQuery("SELECT count(*) FROM pg_trigger WHERE tgrelid IN('orders.delivery_pod_reservation'::regclass,'orders.delivery_pod_evidence'::regclass,'orders.delivery_attempt'::regclass) AND tgdeferrable AND tginitdeferred")){assertTrue(r.next());assertTrue(r.getInt(1)>=3);}
         }
     }
+    /** Owned disposable database only; restore exact pre-existing ACLs after each denial. */
+    private static void verifyEmptySourceReadPrivileges(PostgresTestcontainersSupport.Database db)throws Exception{
+        var source=new org.springframework.jdbc.datasource.DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());
+        var tx=new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(source));
+        tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+        var reader=new com.elogistic.backend.orders.internal.infrastructure.JdbcCompletedDeliveryOccurrences(source,"TEST",()->true);
+        assertTrue(tx.execute(s->reader.read(0,10)).items().isEmpty());
+        for(String table:List.of("delivery_attempt","delivery_pod_evidence","delivery_pod_reservation","terminal_delivery_revision")){
+            Map<String,String> before;try(var c=db.migrationConnection();var statement=c.createStatement()){statement.execute("SET ROLE "+db.owner());before=inventory(c);}
+            db.ownerExecute("REVOKE SELECT ON orders."+table+" FROM "+db.runtime());
+            try{
+                assertThrows(com.elogistic.backend.orders.api.CompletedDeliveryOccurrences.Unavailable.class,()->tx.execute(s->reader.read(0,10)));
+                assertThrows(com.elogistic.backend.orders.api.CompletedDeliveryOccurrences.Unavailable.class,()->tx.execute(s->reader.find(UUID.randomUUID())));
+            }finally{db.ownerExecute("GRANT SELECT ON orders."+table+" TO "+db.runtime());}
+            try(var c=db.migrationConnection();var statement=c.createStatement()){statement.execute("SET ROLE "+db.owner());assertEquals(before,inventory(c),"EXACT_SOURCE_ACL_RESTORED");}
+            assertTrue(tx.execute(s->reader.read(0,10)).items().isEmpty());
+        }
+        // The booking key is required by the source schema probe but not by BASE.
+        // This verifies permission checks survive constant-false join planning.
+        String table="orders.terminal_delivery_revision",columns;
+        try(var c=db.migrationConnection();var statement=c.createStatement()){
+            statement.execute("SET ROLE "+db.owner());
+            try(var rows=statement.executeQuery("SELECT string_agg(quote_ident(attname),',' ORDER BY attnum) FROM pg_attribute WHERE attrelid='orders.terminal_delivery_revision'::regclass AND attnum>0 AND NOT attisdropped AND attname<>'booking_operation_key'")){assertTrue(rows.next());columns=rows.getString(1);}
+            try(var rows=statement.executeQuery("SELECT count(*) FROM pg_attribute WHERE attrelid='orders.terminal_delivery_revision'::regclass AND attnum>0 AND attacl IS NOT NULL")){assertTrue(rows.next());assertEquals(0,rows.getInt(1));}
+        }
+        Map<String,String> before;try(var c=db.migrationConnection();var statement=c.createStatement()){statement.execute("SET ROLE "+db.owner());before=inventory(c);}
+        db.ownerExecute("REVOKE SELECT ON "+table+" FROM "+db.runtime());
+        try{
+            db.ownerExecute("GRANT SELECT ("+columns+") ON "+table+" TO "+db.runtime());
+            assertThrows(com.elogistic.backend.orders.api.CompletedDeliveryOccurrences.Unavailable.class,()->tx.execute(s->reader.read(0,10)));
+            assertThrows(com.elogistic.backend.orders.api.CompletedDeliveryOccurrences.Unavailable.class,()->tx.execute(s->reader.find(UUID.randomUUID())));
+        }finally{
+            db.ownerExecute("REVOKE SELECT ("+columns+") ON "+table+" FROM "+db.runtime());
+            db.ownerExecute("GRANT SELECT ON "+table+" TO "+db.runtime());
+        }
+        try(var c=db.migrationConnection();var statement=c.createStatement()){
+            statement.execute("SET ROLE "+db.owner());assertEquals(before,inventory(c));
+            try(var rows=statement.executeQuery("SELECT count(*) FROM pg_attribute WHERE attrelid='orders.terminal_delivery_revision'::regclass AND attnum>0 AND attacl IS NOT NULL")){assertTrue(rows.next());assertEquals(0,rows.getInt(1));}
+        }
+        assertTrue(tx.execute(s->reader.read(0,10)).items().isEmpty());
+    }
     static void verify(PostgreSQLContainer container,PostgresTestcontainersSupport.Database canonical,UUID realm) throws Exception {
         var originalHistory=history(canonical);requireInstalled(canonical);assertEquals(originalHistory,history(canonical));
         var upgraded=PostgresTestcontainersSupport.database(container);
@@ -85,6 +126,6 @@ final class CourierCompletionStoragePostgresCases {
         upgrade(upgraded);assertEquals(originalHistory,history(upgraded));
         var fresh=PostgresTestcontainersSupport.database(container);
         assertEquals(71,org.flywaydb.core.Flyway.configure().configuration(fresh.flyway("74",realm).getConfiguration()).group(true).load().migrate().migrationsExecuted);
-        requireInstalled(fresh);assertEquals(originalHistory,history(fresh));assertTrue(fresh.flyway("74").validateWithResult().validationSuccessful);assertEquals(0,fresh.flyway("74").migrate().migrationsExecuted);
+        requireInstalled(fresh);verifyEmptySourceReadPrivileges(fresh);assertEquals(originalHistory,history(fresh));assertTrue(fresh.flyway("74").validateWithResult().validationSuccessful);assertEquals(0,fresh.flyway("74").migrate().migrationsExecuted);
     }
 }

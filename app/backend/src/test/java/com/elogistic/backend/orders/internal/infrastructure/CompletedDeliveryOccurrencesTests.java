@@ -58,6 +58,13 @@ public class CompletedDeliveryOccurrencesTests {
     @Test void missingSchemaIsUnavailableForEmptyAndExactEventReads(){
         var empty=new DriverManagerDataSource("jdbc:h2:mem:"+UUID.randomUUID(),"sa","");var t=new TransactionTemplate(new DataSourceTransactionManager(empty));t.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);var r=new JdbcCompletedDeliveryOccurrences(empty,"TEST",()->true);
         assertThrows(CompletedDeliveryOccurrences.Unavailable.class,()->t.execute(s->r.read(0,10)));assertThrows(CompletedDeliveryOccurrences.Unavailable.class,()->t.execute(s->r.find(UUID.randomUUID())));
+        // Every participating relation must still resolve all selected columns,
+        // including the booking key that the event-row projection does not use.
+        for(var missing:Map.of("delivery_attempt","source_schema","delivery_pod_evidence","retain_until","delivery_pod_reservation","declared_sha256","terminal_delivery_revision","booking_operation_key").entrySet()){
+            setup();jdbc.execute("ALTER TABLE orders."+missing.getKey()+" DROP COLUMN "+missing.getValue());
+            assertThrows(CompletedDeliveryOccurrences.Unavailable.class,()->tx.execute(s->reader().read(0,10)));
+            assertThrows(CompletedDeliveryOccurrences.Unavailable.class,()->tx.execute(s->reader().find(UUID.randomUUID())));
+        }
     }
     @Test void missingApplicableCatalogIsUnavailableEvenWhenPageIsEmpty(){
         jdbc.update("UPDATE orders.terminal_delivery_source SET policy_version='incompatible'");assertThrows(CompletedDeliveryOccurrences.Unavailable.class,()->tx.execute(s->reader().read(0,10)));
