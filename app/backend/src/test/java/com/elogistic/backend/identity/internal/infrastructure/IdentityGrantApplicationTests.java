@@ -4670,9 +4670,13 @@ class IdentityGrantApplicationTests {
     }
 
     @Test void courierCompletionNativeHttpsPersonalConsumerUsesOriginalReleasedRecords() throws Exception {
-        new NetworkRegistryPostgresCases(POSTGRES,CourierCompletionCustomerNativeHttpsRuntime::verify).genuineCourierCompletionFromFreshCleanReceiving(false);
+        try(var prepared=CourierNativeHttpsPreparation.forRun()){
+            new NetworkRegistryPostgresCases(POSTGRES,CourierCompletionCustomerNativeHttpsRuntime.consumer(prepared,null)).genuineCourierCompletionFromFreshCleanReceiving(false);
+        }
     }
     @Test void courierCompletionNativeHttpsBusinessConsumerUsesOriginalReleasedRecords() throws Exception {
-        new NetworkRegistryPostgresCases(POSTGRES,CourierCompletionCustomerNativeHttpsRuntime::verify).genuineCourierCompletionFromFreshCleanReceiving(true);
+        try(var prepared=CourierNativeHttpsPreparation.forRun()){
+            new NetworkRegistryPostgresCases(POSTGRES,CourierCompletionCustomerNativeHttpsRuntime.consumer(prepared,null)).genuineCourierCompletionFromFreshCleanReceiving(true);
+        }
     }
 }

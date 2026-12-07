@@ -952,6 +952,14 @@ REQUIRED[BASE + 'workflow.internal.CustomerLinehaulTrackingTests'] = [
     'invalidForeignDuplicateAndUnavailablePagesFailClosedWithoutInventingWholeShipmentState',
     'requiresSameActualReadCommittedTransactionAndNeverActivatesByConstructor',
 ]
+REQUIRED[BASE + 'identity.internal.infrastructure.NativeHttpsPreparationTests'] = [
+    'preparedMaterialHasPublicBindingsButNoAuthorityOrBusinessCredentials',
+    'readyKeepsOriginalDeadlineAndCannotRenewOrSurviveClose',
+    'expiredOriginalScopeCannotBecomeReady',
+    'changedPreparedPublicBindingCannotBeLoadedAsTheOriginal',
+    'legacyConsumerStaysCompatibleAndDeadlineAwareConsumerRejectsMissingDeadline',
+    'escapedOrForeignThreadHostCannotExposeCohortCredentials',
+]
 SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED = {
     BASE + 'workflow.internal.RetainedShipmentNoticesTests': [
         'transferBindingReadUsesOneLiveSourceBracketWithoutNestedRediscovery',

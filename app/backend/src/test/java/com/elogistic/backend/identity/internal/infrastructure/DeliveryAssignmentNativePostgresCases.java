@@ -223,7 +223,7 @@ final class DeliveryAssignmentNativePostgresCases {
                 StationReleaseWorkflowPostgresCases.verify(fixture,labels,enabled,terminalEnabled,opsCall,courierCall,opsRead,courierRead);
                 if(releaseVariant==3) {
                     assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive(),"Close native/released command transactions before consumer I/O");
-                    Objects.requireNonNull(completionConsumer).accept(fixture,source,first,releasePort,releaseReference,List.copyOf(labels),driverName,password);
+                    Objects.requireNonNull(completionConsumer).accept(fixture,source,first,releasePort,releaseReference,List.copyOf(labels),driverName,password,scope.until());
                     // A completion consumer must leave canonical persisted terminal
                     // facts for every original Parcel, never a successful no-op.
                     for(var label:labels)assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.terminal_delivery_revision WHERE parcel_id=? AND revision=2",Integer.class,label.parcelId()));
