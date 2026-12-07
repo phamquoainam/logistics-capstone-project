@@ -40,7 +40,8 @@ public final class ExactLeafHandshakeCases {
     }
   }
   public static void main(String[] args) throws Exception {
-    Path dir = Path.of(args[0]); char[] password = System.getenv("NATIVE_SHARED_FIXTURE_PASSWORD").toCharArray();
+    Path dir = Path.of(args[0]);
+    char[] password = (args.length > 1 ? Files.readString(Path.of(args[1])) : System.getenv("NATIVE_SHARED_FIXTURE_PASSWORD")).toCharArray();
     X509Certificate ca = cert(dir.resolve("ca.pem")), leaf = cert(dir.resolve("leaf.pem"));
     X509Certificate reissue = cert(dir.resolve("reissue.pem")), other = cert(dir.resolve("other.pem"));
     if (!MessageDigest.isEqual(leaf.getPublicKey().getEncoded(), reissue.getPublicKey().getEncoded())

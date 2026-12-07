@@ -92,12 +92,32 @@ business origin and coalescing the private leaf to its additional SANs deny.
 Other requests retain normal platform trust and Metro behavior. Split APKs deny
 in this bounded debug profile.
 
+The first fully valid original receipt+deadline is latched together under the
+Native binding's lock; every subsequent check requires that exact pair, including
+after its expiry. Different receipts, extended **or shortened** expiry cannot
+renew/replace that context. Failed first reads latch nothing. The debug Gate also
+creates `files/argopost-native-shared-original.json` once from that validated
+snapshot, syncs it, and never updates it from READY. Every check loads this
+separate original before the mutable READY payload, so restarting the app restores
+the old issued pair rather than accepting an edited deadline. Malformed/partial,
+foreign/symlinked or expired retained context denies; there is no automatic reset.
+
 The controller must re-read genuine readiness before each install/connection/
 credential/action step and mirror CLOSED or remove the private READY file at
 closure; the Native gate immediately rejects missing/CLOSED/expired/mismatched
 input. Independently verify installed build/resources and remove the payload at
 cleanup. Neither an installed debug APK nor an old READY file extends IAM/current
 business authority. Shared provisioning and canonical runtime API guards remain.
+
+For an explicitly **separately authorized new window**, the owning controller
+must close/revoke the old context, force-stop the app, inspect the bound old
+context, remove the old READY **and** retained-original files through the existing
+authorized debug-app mechanism, and independently verify the new genuine receipt,
+original deadline and build/APK bindings with `readReadyDescriptor` before writing
+its payload and relaunching. A READY edit, receipt substitution or ordinary restart
+does not perform this transition. Cleanup removes both public context files. No
+new issuer/key/HMAC or business privilege is introduced; app-private context
+storage is not proof of independently issued authority.
 
 ## Required verification and owner outputs
 
@@ -107,6 +127,19 @@ inputs, wrong CA/leaf/host, same-CA wrong leaf (including same-key reissue), inv
 chain/serverAuth/key size/expiry, CLOSED/expired authority, source/JAR/build
 mismatch, PREPARED runtime denial, and Release without test trust. Distinguish
 component/handshake evidence from actual Android and shared business acceptance.
+
+The optional `native-shared/AndroidTrustExtensionCases.java` runner uses the
+existing Android SDK javac/D8 and an owned read-only emulator. It runs the same
+seven TLS cases and runtime-binding lifecycle checks on actual Android/Conscrypt,
+then verifies Android's `X509TrustManagerExtensions` ordered chain and rejection
+of same-CA wrong leaf/same-key reissue/wrong host/CLOSED. It is never generated
+into the app. The fixture password can be read from a private fixture file via
+the second runner argument, keeping it out of process arguments/environment.
+API36 actual execution passed; device DEX hash matched the host build, fixture
+keys/password were removed locally and on-device, emulator/isolated ADB exited,
+and the original AVD config hash remained unchanged. This is Android TLS-engine
+component evidence; installed app/provider/OkHttp activation with the actual
+shared CA/leaf and genuine READY still needs authorized runtime verification.
 
 Nam supplies genuine public readiness/exporter bindings and the original finite
 authority under the consolidated target proposal. Hoang supplies Platform/Network
