@@ -107,4 +107,27 @@ class PublicShipmentTrackingTests {
         accepted();var first=lookup();assertEquals(first,lookup());assertEquals(reference,jdbc.queryForObject("SELECT public_tracking_reference FROM orders.pilot_shipment",String.class));
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_tracking_event",Integer.class));assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_parcel_event",Integer.class));verifyNoInteractions(handling);
     }
+
+    @Test void deliveryVersionPublishesOnlyWholeSetCoarseFactAndPreservesLegacyVersions()throws Exception{
+        retainedMode();accepted();var at=booked.plusSeconds(30);
+        var result=read.execute(s->tracking.lookupDelivery(reference,(r,id,parcels,acceptedAt)->{
+            assertEquals(Set.of(p1,p2),parcels);assertEquals(shipment,id);
+            return List.of(new Milestone(MilestoneType.RECEIVING_RECORDED,at.plusSeconds(1)),new Milestone(MilestoneType.DELIVERY_CONFIRMED,at));
+        }));
+        assertEquals("PUBLIC_TRACKING_4",result.schemaVersion());assertEquals(Progress.DELIVERED,result.progress());assertEquals(at,result.milestones().getLast().occurredAt());
+        var json=JsonMapper.builder().build().readTree(JsonMapper.builder().build().writeValueAsString(result));assertEquals(Set.of("schemaVersion","progress","milestones","simulation"),json.propertyNames());
+        for(var event:json.get("milestones"))assertEquals(Set.of("type","occurredAt"),event.propertyNames());
+        for(String value:List.of(shipment.toString(),p1.toString(),p2.toString(),reference,"siteCode","parcelIds","podId","price"))assertFalse(json.toString().contains(value));
+        assertThrows(Failure.class,()->read.execute(s->tracking.lookupLifecycle(reference,(r,id,p,a)->List.of(new Milestone(MilestoneType.DELIVERY_CONFIRMED,at)))));
+    }
+    @Test void deliveryVersionRejectsDuplicateNonfinalAndUnavailableFactsWithoutChangingKnownReferenceBehavior(){
+        retainedMode();accepted();var at=booked.plusSeconds(30);
+        var incomplete=read.execute(s->tracking.lookupDelivery(reference,(r,id,p,a)->List.of(new Milestone(MilestoneType.RECEIVING_RECORDED,at))));
+        assertEquals("PUBLIC_TRACKING_4",incomplete.schemaVersion());assertEquals(Progress.MOVEMENT_RECORDED,incomplete.progress());
+        for(var bad:List.of(List.of(new Milestone(MilestoneType.DELIVERY_CONFIRMED,at),new Milestone(MilestoneType.DELIVERY_CONFIRMED,at)),List.of(new Milestone(MilestoneType.DELIVERY_CONFIRMED,at),new Milestone(MilestoneType.RECEIVING_RECORDED,at))))
+            assertThrows(Failure.class,()->read.execute(s->tracking.lookupDelivery(reference,(r,id,p,a)->bad)));
+        assertThrows(Failure.class,()->read.execute(s->tracking.lookupDelivery(reference,(r,id,p,a)->{throw new Failure(Code.PUBLIC_TRACKING_UNAVAILABLE);})));
+        var calls=new java.util.concurrent.atomic.AtomicInteger();
+        assertEquals(Code.LOOKUP_NOT_FOUND,assertThrows(Failure.class,()->read.execute(s->tracking.lookupDelivery(shipment.toString(),(r,id,p,a)->{calls.incrementAndGet();return List.of();}))).code);assertEquals(0,calls.get());
+    }
 }

@@ -88,3 +88,147 @@ Các obligation ở spec phải có contract tests/DB assertions tương ứng; 
 ## DES-AB-RECIPIENT
 
 Trace REQ-AB-RECIPIENT. Verified scoped delivery response/Courier/CS; BE/application: Notify/limited tracking, POD/OTP when policy, requested reschedule/instructions/alternate receiver/refusal/address change request; no forced IAM; authorized workflow owns final change. Data DML giữ domain owner theo từng BC và cross-module contract, không duplicate master/projection authority. Contract result/errors/paging/version/key/permission reviewed before implement; wire/DB names not invented. Tests assert Token cannot cancel/alter COD/final shipment facts or grant Merchant authority; expired/replayed verification denied; approved request produces separate attempt/event with evidence; current guard và failure/replay/recovery, no mock-only success.
+
+
+## POD non-COD LOCAL/TEST evidence policy, approved 2026-12-06
+
+Triết explicitly approved this bounded DEC-15/16 proposal in the active session.
+The Courier completes delivery on its current exact assignment only after the
+genuine release prerequisite has been verified. One JPEG or PNG photo is required,
+with a maximum size of 5 MiB and a CLEAN ClamAV result. The Courier explicitly
+confirms delivery. The server records the authoritative timestamp.
+
+Reuse the existing `platform.api.PrivateEvidenceStore` and
+`platform.api.PrivateEvidenceScreening` with private filesystem storage. POD
+bytes use a separate server-owned reservation/resource namespace and remain
+private. Retain the photo for seven days under this LOCAL/TEST policy. Access,
+upload/read, digest, quota, screening and cleanup must remain resource-scoped.
+Client paths, public storage URLs or a claimed CLEAN status cannot confer proof.
+
+This decision supplies the bounded evidence/storage policy for non-COD delivery.
+It does not activate a target, create an IAM action/grant, expand old-table ACL,
+write an assignment/release/DeliveryAttempt or create a terminal event. The exact
+owning write/schema contracts remain to be coordinated with Nam and Hoàng.
+DEC-16 retry/failed-delivery/return cutoffs retain their existing unresolved scope.
+Production, COD and external recipient channels remain outside this decision.
+Genuine native evidence and source/consumer runtime acceptance remain necessary.
+
+## Non-COD Delivery/POD source/test delta, approved 2026-12-06
+
+Triet explicitly approved: "Duy?t delta Delivery/POD SOURCE/TEST LOCAL/TEST".
+This supplements the accepted one-photo evidence policy above. Exact authority:
+three append-only Orders tables `delivery_pod_reservation`,
+`delivery_pod_evidence`, `delivery_attempt`, bounded Runtime SELECT/INSERT on
+those new tables; a forward extension of terminal revision for genuine
+attempt/event/server timestamp/DELIVERED; and one exact-Site COURIER permission
+`DELIVERY_CONFIRM`, retaining SITE_READ, DELIVERY_ASSIGNMENT_READ and the current
+actually released assignment. Mandatory audit/receipt/replay/currentness,
+concurrency and accepted CLEAN POD remain required. No new Runtime EXECUTE,
+role/login, target grant or target/window activation is authorized.
+
+Nam owns Orders Attempt/POD/terminal/event implementation. Hoang owns native IAM,
+private current release/custody proof and Platform adapter integration. Triet
+owns workflow and genuine native evidence/action/consumer. Reuse existing
+engines/public ports. The concrete starting ABI and implementation handoff are
+[PR132 comment7456650645](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7456650645)
+and [bounded contract](../../contracts/courier-delivery/README.md). Ordinary
+technical refinements within this exact scope do not require another approval.
+An actual additional ACL/EXECUTE/business-policy delta must be named rather than
+silently added, while independent approved work continues.
+
+This is effective SOURCE/TEST LOCAL/TEST authority, not a delivered event or
+acceptance. Genuine released proof must be issued on the original native
+resource/connection/thread and retained privately through commit. Orders must
+append terminal plus Attempt/event/audit/receipt atomically and retain expected
+NEW terminal state, rather than a pre-write NONE guard that self-invalidates.
+Fresh Booking explicit NONE is preserved; missing source/NULL stays UNAVAILABLE.
+Only genuine complete Parcel outcomes may support a whole-Shipment conclusion.
+Public tracking/notification do not receive private photo paths, bytes or keys.
+COD, failed delivery/return/recipient verification and Production remain outside
+this bounded delta. Source authority is no longer the CUR04 blocker; actual
+owning writer/proof/IAM and compatible runtime integration are still required.
+
+## Bounded non-COD native completion ABI — 06/12/2026
+
+[PR132 approved three-table SOURCE/TEST scope](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7456650645)
+and [Orders owning implementation/limitations](../006-order-shipment-parcel-contract/design.md#courier-completion-sourcetest-increment--06122026)
+now resolve this subset of the design candidate. Full Spec015 and failed/Recipient/
+Finance scopes remain separate. These shapes are actual Java DTOs in
+`CourierDeliveryCompletions`; routes still need Triet's genuine workflow/HTTP
+adapter, so no working endpoint or accepted POD is claimed by their publication.
+
+Base route agreed with the native consumer:
+`/api/v1/courier/delivery-assignments/{assignmentId}/parcels/{parcelId}`.
+
+| Operation | Request shape | Actual allowlisted response type |
+|---|---|---|
+| GET `/delivery` | exact shipmentId and assignmentVersion query values | NativeDetail: assignmentId, assignmentVersion, parcelId, shipmentId, completionVersion, state, acceptedPodId (nullable), deliveredAt (nullable) |
+| POST `/pod-reservations` | shipmentId, assignmentVersion, mime, bytes, sha256 | NativeReservation: podId, expiresAt, receipt |
+| PUT `/pod/{podId}` | actual JPEG/PNG bytes; binding from original reservation and current native context | NativeAcceptedPod: podId, completionVersion, acceptedAt, receipt; returned only after genuine server CLEAN/metadata commit |
+| POST `/delivered` | shipmentId, assignmentVersion, podId, delivered:true | NativeCompletion: detail (NativeDetail), receipt |
+
+Receipt exact fields: operationId, targetId, committedVersion, replayed, recordedAt
+(server Instant). Never serialize internal Reservation/serverObjectId, UploadPermit,
+released proof, storage path/URL, hash/AV payload, source event or raw audit.
+CompletionVersion1 (NONE, possibly an acceptedPodId) becomes2 only on genuine
+successful completion; reservation/accepted photo alone is not DELIVERED.
+AssignmentVersion is a different current owning version. No client actor, site,
+time, CLEAN, attempt/event identity or source position is accepted.
+
+Native HTTPS/Bearer/no-store and strict fields/duplicate/trailing/size rejection
+follow the existing Courier adapter. Writes require the canonical plain numeric
+If-Match of completionVersion and original UUID idempotency key; changed binding
+conflicts, exact replay rechecks current authority before any receipt disclosure.
+Lost upload/command response retains its original binding/key, no offline Delivered
+queue. Native consumer must not infer success from local capture/upload attempt.
+Finite owning error codes are in CourierDeliveryCompletions.Code; the workflow
+maps them under the existing native error contract and never exposes exceptions.
+
+`Pending.reservePod/uploadPermit/acceptCleanPod/complete` run inside `withPending`
+to enforce Orders-before-Dispatch lock order. Platform inspection uses the issued
+short permit for bounded outside-TX I/O; final acceptance reauthorizes in a fresh
+callback. The required native permissions are SITE_READ + DELIVERY_ASSIGNMENT_READ
++ DELIVERY_CONFIRM, exact-site/finite/current own Courier and actual released
+assignment. DELIVERY_LOAD_CONFIRM is not an implicit prerequisite. Hoang supplies
+the original current released issuer; Triet supplies workflow/native mapping.
+No new Runtime EXECUTE or named-target activation accompanies this ABI.
+
+
+### Native adapter corrections after eae8 ABI feedback
+
+Receipt.operationId is a distinct SERVER-generated persisted UUID, not the original
+Idempotency-Key. It remains identical on replay (including recordedAt/target/version).
+RESERVE and ACCEPT target the same podId with committedVersion1; COMPLETE targets
+the exact Parcel with committedVersion2. Receipt.requireBinding enforces this
+bounded command binding. The immutable original key/canonical payload stays in
+its owning row; request/receipt keys are not interchangeable with Release receipts.
+
+One podId is retained across reservation, accepted evidence and attempt:
+evidence.id = evidence.reservation_id = reservation.id. Native PUT and delivered
+therefore use the original reserved podId, never a client-selected evidence UUID.
+The retained reader now rejects provenance with different evidence/reservation IDs.
+
+PUT's path/raw bytes need no invented query parameter: reservationBinding(access,
+assignmentId,parcelId,podId) resolves only the exact original authenticated actor,
+environment and persisted path binding. It returns internal Reference/Binding/podId/
+originalCompletionVersion, not photo/content or authority. Its short original-native
+RC transaction CLOSES before the fresh withPending/released transaction. The latter
+rechecks current grants, exact reference, current original reservation and precondition
+before any I/O or acceptance. No Native DTO exposes discovery metadata as authority.
+
+UploadPermit.serverObjectId is a guarded INTERNAL server capability; its implementation
+checks the original short lease before returning it. It never enters Native DTOs.
+InspectionMetadata is observation only. InspectedPod is now an opaque Platform-issued
+interface whose requireOriginal(originalPermit) proves the actual server inspection
+against the original permit identity. Orders must additionally match object/content/
+server time and fresh native/released proof; constructed metadata or client CLEAN
+cannot substitute. Existing private create-only store and actual screening are reused.
+
+An abandoned unaccepted reservation may be superseded by a NEW original operation
+key at completionVersion1 under the same serialized Parcel lock. Persist an ordered
+reservation revision; never UPDATE/DELETE the older row. Original-key replay returns
+its ORIGINAL receipt/pod/expiry and never makes it current again. Upload/accept require
+the latest exact live reservation, so an old permit cannot activate a superseded photo.
+An already accepted POD or DELIVERED outcome cannot be silently replaced. This handles
+retaking a lost local photo without replaying a key with changed bytes. No writer or
+runtime PASS is implied until these guards and genuine I/O are implemented/tested.

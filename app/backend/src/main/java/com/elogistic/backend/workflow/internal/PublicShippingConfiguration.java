@@ -33,6 +33,7 @@ public class PublicShippingConfiguration {
      * the explicitly enabled retained Tracking adapter joins its published RC
      * source contract and validates immutable base/scope before/after that read. */
     @Bean("publicTrackingReads") PublicShippingReads publicTrackingReads(DataSource source,@Qualifier("publicShippingReads")PublicShippingReads foundation,Environment environment){
+        if(PublicLinehaulTrackingConfiguration.deliveryRequested(environment))PublicLinehaulTrackingConfiguration.deliveryPolicy(environment);
         if(!PublicLinehaulTrackingConfiguration.requested(environment))return foundation;
         PublicLinehaulTrackingConfiguration.policy(environment);
         var manager=new DataSourceTransactionManager(source);manager.setEnforceReadOnly(true);

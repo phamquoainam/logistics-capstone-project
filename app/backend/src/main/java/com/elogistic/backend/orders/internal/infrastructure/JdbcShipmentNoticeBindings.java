@@ -22,6 +22,19 @@ public final class JdbcShipmentNoticeBindings implements ShipmentNoticeBindings 
         catch(SQLException unavailable){throw new Unavailable();}
         return resource;
     }
+    @Override public Shipment whole(Access access,UUID shipmentId,Set<UUID> sourceParcels){
+        var before=read(access,shipmentId,sourceParcels);Object resource=physical(access);
+        var holder=(ConnectionHolder)resource;var connection=holder.getConnection();var thread=Thread.currentThread();
+        try{
+            var parcels=jdbc.query("SELECT id FROM orders.pilot_parcel WHERE shipment_id=? ORDER BY id LIMIT 201",(r,n)->r.getObject(1,UUID.class),shipmentId);
+            var created=jdbc.query("SELECT created_at FROM orders.pilot_shipment WHERE id=?",(r,n)->r.getTimestamp(1)==null?null:r.getTimestamp(1).toInstant(),shipmentId);
+            if(parcels.isEmpty()||parcels.size()>200||parcels.stream().anyMatch(p->!id(p))||new HashSet<>(parcels).size()!=parcels.size()
+                ||!parcels.containsAll(sourceParcels)||created.size()!=1||created.getFirst()==null)throw new Unavailable();
+            var after=read(access,shipmentId,sourceParcels);
+            if(!before.equals(after)||Thread.currentThread()!=thread||physical(access)!=resource||holder.getConnection()!=connection)throw new Unavailable();
+            return new Shipment(before,Set.copyOf(parcels),created.getFirst());
+        }catch(DataAccessException unavailable){throw new Unavailable();}
+    }
     private static boolean id(UUID value){return value!=null&&!value.equals(new UUID(0,0));}
     @Override public Scope read(Access access,UUID shipmentId,Set<UUID> parcelIds){
         Object resource=physical(access);

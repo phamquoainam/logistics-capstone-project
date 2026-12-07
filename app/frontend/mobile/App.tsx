@@ -1,3 +1,4 @@
+import { courierOrigin } from './src/platform/api/courierOrigin';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
@@ -9,7 +10,12 @@ import {
 import { LoginScreen } from './src/features/auth/LoginScreen';
 import { CourierLinehaulHandoverService } from './src/features/handover/courierLinehaulHandoverService';
 import { CourierShell } from './src/features/navigation/CourierShell';
-import type { CourierScanEvidenceService } from './src/features/scanning/courierScanEvidenceService';
+import { CourierDeliveryAssignmentService } from './src/features/delivery/courierDeliveryAssignmentService';
+import { CourierDeliveryCompletionService } from './src/features/delivery/courierDeliveryCompletionService';
+import { ExpoCourierCompletionStore, type CourierCompletionStore } from './src/platform/secure-storage/courierCompletionStorage';
+import { ExpoCourierPodUploadFiles, type CourierPodUploadFiles } from './src/platform/evidence/courierPodUploadFiles';
+import { CourierDeliveryReleaseService } from './src/features/delivery/courierDeliveryReleaseService';
+import { ExpoCourierDeliveryReleaseStore, type CourierDeliveryReleaseStore } from './src/platform/secure-storage/courierDeliveryReleaseStorage';
 import {
   createCourierNativeApiClient,
   type CourierNativeApiClient,
@@ -27,18 +33,28 @@ export interface AppProps {
   api?: CourierNativeApiClient;
   tokenStore?: CourierRefreshTokenStore;
   linehaulOperationStore?: CourierLinehaulOperationStore;
-  scanEvidenceService?: CourierScanEvidenceService;
+  deliveryReleaseStore?: CourierDeliveryReleaseStore;
+  deliveryCompletionStore?: CourierCompletionStore;
+  podUploadFiles?: CourierPodUploadFiles;
   baseUrl?: string;
 }
 
 const DEFAULT_BASE_URL =
   process.env.EXPO_PUBLIC_API_BASE_URL ?? 'https://localhost:5443';
 
-export default function App({
+export default function App(props: AppProps) {
+  const origin=courierOrigin(props.baseUrl ?? DEFAULT_BASE_URL);
+  if(props.api?.origin !== undefined && props.api.origin !== origin) throw new Error('COURIER_ENDPOINT_MISMATCH');
+  return <CourierApplication key={origin} {...props} baseUrl={origin} />;
+}
+
+function CourierApplication({
   api,
   tokenStore,
   linehaulOperationStore,
-  scanEvidenceService,
+  deliveryReleaseStore,
+  deliveryCompletionStore,
+  podUploadFiles,
   baseUrl,
 }: AppProps) {
   const resolvedApi = useMemo(
@@ -46,8 +62,8 @@ export default function App({
     [api, baseUrl],
   );
   const resolvedTokenStore = useMemo(
-    () => tokenStore ?? new ExpoSecureTokenStore(),
-    [tokenStore],
+    () => tokenStore ?? new ExpoSecureTokenStore(courierOrigin(baseUrl ?? DEFAULT_BASE_URL)),
+    [tokenStore, baseUrl],
   );
   const resolvedLinehaulOperationStore = useMemo(
     () => linehaulOperationStore ?? new ExpoCourierLinehaulOperationStore(),
@@ -71,6 +87,19 @@ export default function App({
     [resolvedApi, resolvedLinehaulOperationStore, sessionManager],
   );
 
+  const deliveryAssignments = useMemo(
+    () => new CourierDeliveryAssignmentService(resolvedApi, sessionManager), [resolvedApi, sessionManager],
+  );
+  useEffect(() => () => deliveryAssignments.dispose(), [deliveryAssignments]);
+  const resolvedReleaseStore = useMemo(() => deliveryReleaseStore ?? new ExpoCourierDeliveryReleaseStore(), [deliveryReleaseStore]);
+  const deliveryRelease = useMemo(() => new CourierDeliveryReleaseService(resolvedApi, sessionManager, resolvedReleaseStore), [resolvedApi, sessionManager, resolvedReleaseStore]);
+  useEffect(() => () => deliveryRelease.dispose(), [deliveryRelease]);
+  const completionStore = useMemo(() => deliveryCompletionStore ?? new ExpoCourierCompletionStore(), [deliveryCompletionStore]);
+  const uploadFiles = useMemo(() => podUploadFiles ?? new ExpoCourierPodUploadFiles(), [podUploadFiles]);
+  const deliveryCompletion = useMemo(() => new CourierDeliveryCompletionService(resolvedApi, sessionManager, { store: completionStore, files: uploadFiles, origin: baseUrl ?? DEFAULT_BASE_URL }), [resolvedApi, sessionManager, completionStore, uploadFiles, baseUrl]);
+  useEffect(() => () => deliveryCompletion.dispose(), [deliveryCompletion]);
+
+
   const [snapshot, setSnapshot] = useState<CourierAuthSnapshot>(() =>
     sessionManager.getSnapshot(),
   );
@@ -78,7 +107,7 @@ export default function App({
   useEffect(() => {
     const unsubscribe = sessionManager.subscribe(setSnapshot);
     void sessionManager.restoreSession();
-    return unsubscribe;
+    return () => { unsubscribe(); sessionManager.dispose(); };
   }, [sessionManager]);
 
   return (
@@ -91,10 +120,13 @@ export default function App({
         </View>
       ) : snapshot.status === 'AUTHENTICATED' ? (
         <CourierShell
+          key={baseUrl ?? DEFAULT_BASE_URL}
           sessionManager={sessionManager}
           snapshot={snapshot}
           linehaulHandoverService={linehaulHandoverService}
-          scanEvidenceService={scanEvidenceService}
+          deliveryAssignments={deliveryAssignments}
+          deliveryRelease={deliveryRelease}
+          deliveryCompletion={deliveryCompletion}
         />
       ) : (
         <LoginScreen

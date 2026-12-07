@@ -54,9 +54,15 @@ public final class JdbcLinehaulPlanning implements LinehaulPlanning {
             access.accountId(),access.sessionId(),access.securityVersion(),environment,operation,JSON.writeValueAsString(input));access.requireCurrent(resource);return raw;
     }catch(DataAccessException failure){throw translate(failure);}}
     private static <T>T parse(String raw,Class<T> type){try{if(raw==null)throw fail(TRANSFER_UNAVAILABLE);return JSON.readValue(raw,type);}catch(RuntimeException failure){throw fail(TRANSFER_UNAVAILABLE);}}
-    private void stable(Object resource,String original,Supplier<String> fresh){TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){
-        @Override public void beforeCommit(boolean readOnly){if(TransactionSynchronizationManager.getResource(source)!=resource||!Objects.equals(original,fresh.get()))throw fail(AUTHORITY_REQUIRED);}
-    });}
+    private void same(Object resource,Connection connection,Thread thread){
+        if(Thread.currentThread()!=thread||physical()!=resource||!(resource instanceof ConnectionHolder holder)||holder.getConnection()!=connection)throw fail(AUTHORITY_REQUIRED);
+    }
+    private void stable(Object resource,String original,Supplier<String> fresh){
+        Connection connection=((ConnectionHolder)resource).getConnection();Thread thread=Thread.currentThread();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){
+            @Override public void beforeCommit(boolean readOnly){same(resource,connection,thread);if(!Objects.equals(original,fresh.get()))throw fail(AUTHORITY_REQUIRED);}
+        });
+    }
     // Native admission's opaque callback has ended at beforeCommit. Recheck owner SQL using the
     // originally admitted IDs/resource; do not call a no-longer-live public Access callback there.
     private <T>T readStable(OpsAccess access,UUID site,String op,Object input,Class<T> type){Object resource=ops(access,site);
@@ -93,6 +99,28 @@ public final class JdbcLinehaulPlanning implements LinehaulPlanning {
     @Override public <T>T command(OpsAccess access,UUID site,UUID key,String operation,Command input,
         Function<StationNetworkRoutes.Route,StationSorting.CoverageWindow> coverage,Function<RecordedView,T> work){
         return recorded(access,site,key,command(access,site,key,operation,input,coverage),work);
+    }
+    @Override public <T>T reassignWithSource(OpsAccess access,UUID site,UUID key,Command input,
+        Function<ReassignmentView,StationSorting.CoverageWindow> coverage,Function<RecordedView,T> work){
+        if(coverage==null||work==null)throw fail(VALIDATION_FAILED);
+        return recorded(access,site,key,command(access,site,key,"REASSIGN",input,route->{
+            Object resource=ops(access,site);Connection connection=((ConnectionHolder)resource).getConnection();Thread thread=Thread.currentThread();
+            var query=new DetailInput(input.tripId());String raw=read(access,site,"DETAIL",query);Trip snapshot=parse(raw,Trip.class);
+            if(!input.tripId().equals(snapshot.id())||input.expectedVersion()!=snapshot.version())throw fail(PRECONDITION_STALE);
+            if(!route.equals(snapshot.route()))throw fail(ROUTE_STALE);
+            boolean[] live={true};
+            var view=new ReassignmentView(){
+                public Trip trip(){requireCurrent(resource);return snapshot;}
+                public void requireCurrent(Object actual){
+                    if(!live[0]||actual!=resource)throw fail(AUTHORITY_REQUIRED);same(resource,connection,thread);access.requireCurrent(resource);
+                    if(!raw.equals(read(access,site,"DETAIL",query)))throw fail(PRECONDITION_STALE);
+                }
+            };
+            // This pre-write proof must not retain the old assignment/version as a
+            // transaction-wide DETAIL check after the intended mutation.
+            try{StationSorting.CoverageWindow window=coverage.apply(view);view.requireCurrent(resource);return window;}
+            finally{live[0]=false;}
+        }),work);
     }
     private static void command(String operation,Command c){if(c==null||!Set.of("CREATE","REASSIGN").contains(Objects.toString(operation,""))||!id(c.driverId())||c.expectedVersion()<0||c.expectedVersion()>=9007199254740991L
         ||(operation.equals("CREATE")?(c.tripId()!=null||c.expectedVersion()!=0||!id(c.manifestId())||!id(c.sealId())||c.manifestVersion()<1||c.manifestVersion()>9007199254740991L):(!id(c.tripId())||c.expectedVersion()<1||c.manifestId()!=null||c.sealId()!=null||c.manifestVersion()!=0)))throw fail(VALIDATION_FAILED);}

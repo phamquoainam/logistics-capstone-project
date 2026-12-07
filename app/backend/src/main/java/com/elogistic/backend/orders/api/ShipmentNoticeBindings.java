@@ -1,5 +1,6 @@
 package com.elogistic.backend.orders.api;
 
+import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
 
@@ -17,6 +18,13 @@ public interface ShipmentNoticeBindings {
         @Override public String toString(){return "ShipmentNoticeBinding[redacted]";}
     }
     Scope read(Access access,UUID shipmentId,Set<UUID> parcelIds);
+    /** Immutable whole-Shipment metadata, admitted by a genuine source subset.
+     * This is not recipient authorization and never leaves the internal port. */
+    record Shipment(Scope scope,Set<UUID> parcelIds,Instant createdAt) {
+        public Shipment { parcelIds=Set.copyOf(parcelIds); }
+        @Override public String toString(){return "NoticeShipment[redacted]";}
+    }
+    default Shipment whole(Access access,UUID shipmentId,Set<UUID> sourceParcels){throw new Unavailable();}
     final class Unavailable extends RuntimeException {
         public Unavailable(){super("NOTICE_SHIPMENT_BINDING_UNAVAILABLE");}
     }

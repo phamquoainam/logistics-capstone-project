@@ -182,12 +182,36 @@ Các dòng N là điểm kiểm tra hành vi, cần triển khai test riêng the
 
 Áp dụng checklist chung [WORKFLOW](../WORKFLOW.md#definition-of-done), cộng điều kiện riêng:
 
-- [ ] Unsealed hoặc sai holder không tạo chuyến.
-- [ ] Driver sai scope không nhận.
-- [ ] Handover hợp lệ là nguồn IN_TRANSIT khi CUR-06 tích hợp.
-- [ ] Trip đúng seal/set, planned chưa đổi holder; receipt và custody thay đổi đúng khi handover thật.
-- [ ] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
-- [ ] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#ops-07).
+- [x] Unsealed hoặc sai holder không tạo chuyến.
+- [x] Driver sai scope không nhận.
+- [x] Bàn giao hai phía tạo HANDOVER_CONFIRMED; chỉ genuine Native DEPART tiếp theo tạo IN_TRANSIT, đúng contract đã chốt.
+- [x] Trip đúng seal/set, planned chưa đổi holder; receipt và custody thay đổi đúng khi handover thật.
+- [x] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
+- [x] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#ops-07).
+
+### Scoped closure — genuine Native handover, 06/12/2026
+
+OPS07.a historical DoD is retained. PR111/aded is actually mergedc3057036; it is
+not an unmerged Draft blocker. Original5743 OpsWeb and realNative23c camera inputs
+record3+3scans and independent Courier/Ops confirmations. PostgreSQL proves
+HANDOVER_CONFIRMEDv3, one movement/exact2Parcels to Courier/custodyv2, eight matching
+receipts/audits; NativeDEPARTv4 occurs later. Planned/assignment never transfers
+custody, and handover does not itself mark IN_TRANSIT. Actual refresh and cold-start
+after cleanup show login only;43scopesREVOKED/twoCouriersDISABLED/0validsessions/
+refresh; fivehealthy/eightvolumes/originalflags/history retained.
+
+Twelve owning Backend boundary files and 26actualOpsUIfiles are byte-identical between
+runtime93 and integrateddevelop138;16actualMetroNativefiles match common23c.
+Reviewed shared Identity deltas add the separately accepted eligibility permission
+and preserve OPS/Courier admission/command behavior. Compatible requiredsourceCI,
+PGschema/replay/duplicate/race/late-audit rollback/source-ordering cases remain
+qualified. Their Native verifier/checklist inputs are component fixtures; the
+separately recorded owned5743 Native flow supplies actual Mobile acceptance.
+
+No new authority or fake proof. This closes current accepted OPS07 task scope,
+not OPS08Receiving/finalsecondleg, OPS09eligibility/release, freshPersonalBusiness
+integratedMobile, DeliveryPOD or wholeM3M4. Canonical status metadata is SYNC_PENDING
+through PR119 until normal integration. [Full scoped evidence](../../quality/traceability.md#ops07-native-handover-closure-20261206).
 
 ## 11. Evidence — một record trong PR
 

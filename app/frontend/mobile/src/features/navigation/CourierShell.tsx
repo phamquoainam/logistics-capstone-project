@@ -1,3 +1,4 @@
+import type { CourierDeliveryCompletionService } from '../delivery/courierDeliveryCompletionService';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -5,9 +6,10 @@ import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/cou
 import { ProfileScreen } from '../auth/ProfileScreen';
 import { CourierLinehaulHandoverScreen } from '../handover/CourierLinehaulHandoverScreen';
 import type { CourierLinehaulHandoverService } from '../handover/courierLinehaulHandoverService';
-import type { CourierScanEvidenceService } from '../scanning/courierScanEvidenceService';
 import { ScannerEvidenceScreen } from '../scanning/ScannerEvidenceScreen';
 import { HomeScreen } from '../tasks/HomeScreen';
+import type { CourierDeliveryAssignmentService } from '../delivery/courierDeliveryAssignmentService';
+import type { CourierDeliveryReleaseService } from '../delivery/courierDeliveryReleaseService';
 import { CourierLinehaulTransportScreen } from '../transport/CourierLinehaulTransportScreen';
 
 type CourierTab = 'HOME' | 'SCAN' | 'HANDOVER' | 'TRANSPORT' | 'PROFILE';
@@ -16,14 +18,18 @@ interface CourierShellProps {
   sessionManager: CourierAuthSessionManager;
   snapshot: CourierAuthSnapshot;
   linehaulHandoverService: CourierLinehaulHandoverService;
-  scanEvidenceService?: CourierScanEvidenceService;
+  deliveryAssignments?: CourierDeliveryAssignmentService;
+  deliveryRelease?: CourierDeliveryReleaseService;
+  deliveryCompletion?: CourierDeliveryCompletionService;
 }
 
 export function CourierShell({
   sessionManager,
   snapshot,
   linehaulHandoverService,
-  scanEvidenceService,
+  deliveryAssignments,
+  deliveryRelease,
+  deliveryCompletion,
 }: CourierShellProps) {
   const [activeTab, setActiveTab] = useState<CourierTab>('HOME');
 
@@ -49,12 +55,12 @@ export function CourierShell({
             sessionManager={sessionManager}
             subject={snapshot.subject}
             sites={snapshot.sites}
+            deliveryAssignments={deliveryAssignments}
+            deliveryRelease={deliveryRelease}
+            deliveryCompletion={deliveryCompletion}
           />
         ) : activeTab === 'SCAN' ? (
-          <ScannerEvidenceScreen
-            actorId={snapshot.accountId ?? 'courier-unknown'}
-            service={scanEvidenceService}
-          />
+          <ScannerEvidenceScreen />
         ) : activeTab === 'HANDOVER' ? (
           snapshot.accountId ? (
             <CourierLinehaulHandoverScreen

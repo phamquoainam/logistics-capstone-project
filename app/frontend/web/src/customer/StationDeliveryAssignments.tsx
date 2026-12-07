@@ -1,0 +1,172 @@
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { operationsClient } from './operations-client';
+import { CustomerApiError } from './client';
+import type { AssignmentCandidates, AssignmentCommand, AssignmentItem, AssignmentLoad, AssignmentPage, AssignmentResult } from './delivery-assignments';
+import type { EligibilityItem, EligibilityPage } from './destination-delivery-eligibility';
+import './station-inventory.css';
+import './station-manifest.css';
+import './station-delivery-assignments.css';
+import StationDeliveryReleasePanel from './StationDeliveryReleasePanel';
+
+type Pending = { site: string; key: string; command: AssignmentCommand };
+function message(error: unknown) {
+  if (error instanceof CustomerApiError) {
+    if (error.status === 401) return 'Phiên Operations hết hiệu lực. Vui lòng đăng nhập lại.';
+    if (error.status === 403) return 'Bạn chưa có đủ quyền phân công tại điểm này. Dữ liệu đã được xóa khỏi màn hình.';
+    if (error.status === 404) return 'Không còn tìm thấy phân công hoặc Courier trong phạm vi hiện hành.';
+    if (error.status === 409 || error.status === 412) return 'Kiện, quyền hoặc phân công đã thay đổi. Tải lại nguồn hiện hành trước khi tiếp tục.';
+    if (error.status === 400) return 'Kiểm tra Courier và toàn bộ kiện được chọn trước khi xác nhận.';
+  }
+  return 'Chưa thể đọc nguồn phân công hiện hành. Vui lòng thử lại.';
+}
+
+export default function StationDeliveryAssignments() {
+  const session = useSyncExternalStore(operationsClient.subscribe, operationsClient.getSnapshot);
+  const principal = session.status === 'authenticated' ? JSON.stringify(session.subject) : '';
+  const renderedPrincipal = useRef(principal);
+  const [sites, setSites] = useState<{ code: string }[]>([]), [site, setSite] = useState('');
+  const [page, setPage] = useState<AssignmentPage>(), [load, setLoad] = useState<AssignmentLoad>();
+  const [eligible, setEligible] = useState<EligibilityPage>(), [candidates, setCandidates] = useState<AssignmentCandidates>();
+  const [selection, setSelection] = useState<EligibilityItem[]>([]), [courier, setCourier] = useState('');
+  const [creating, setCreating] = useState(false), [confirmed, setConfirmed] = useState(false);
+  const [reading, setReading] = useState(true), [writing, setWriting] = useState(false), [uncertain, setUncertain] = useState(false);
+  const [error, setError] = useState(''), [receipt, setReceipt] = useState<AssignmentResult['receipt']>();
+  const [directoryAttempt, setDirectoryAttempt] = useState(0);
+  const [showRelease, setShowRelease] = useState(false), [releaseBusy, setReleaseBusy] = useState(false);
+  const lifetime = useRef({ active: true }), generation = useRef(0), running = useRef(false), pending = useRef<Pending | undefined>(undefined);
+  const clear = useCallback(() => {
+    generation.current++; setPage(undefined); setLoad(undefined); setEligible(undefined); setCandidates(undefined);
+    setSelection([]); setCourier(''); setCreating(false); setConfirmed(false); setReceipt(undefined);setShowRelease(false);setReleaseBusy(false);
+  }, []);
+  const report = useCallback((failure: unknown) => { clear(); setError(message(failure)); }, [clear]);
+  const list = useCallback(async (code: string, after?: string) => {
+    const turn = ++generation.current, owner = lifetime.current; setShowRelease(false);setReleaseBusy(false);setReading(true); setError(''); setPage(undefined); setLoad(undefined); setEligible(undefined); setCandidates(undefined); setSelection([]); setCourier(''); setCreating(false); setConfirmed(false);
+    try { const result = await operationsClient.listDeliveryAssignments(code, after); if (owner.active && turn === generation.current) setPage(result); }
+    catch (failure) { if (owner.active && turn === generation.current) report(failure); }
+    finally { if (owner.active) setReading(false); }
+  }, [report]);
+  useEffect(() => {
+    const owner = { active: true }; lifetime.current = owner;
+    clear();setSites([]);setSite('');setReading(true);renderedPrincipal.current = principal;
+    if (!principal) {setReading(false);return () => {owner.active = false;};}
+    void operationsClient.listAssignmentSites().then(result => {
+      if (!owner.active) return; setSites(result); const code = result[0]?.code ?? ''; setSite(code);
+      if (code) void list(code); else setReading(false);
+    }).catch(failure => { if (owner.active) { report(failure); setReading(false); } });
+    return () => { owner.active = false; pending.current = undefined; };
+  }, [principal, clear, list, report, directoryAttempt]);
+  const releaseDenied = useCallback((failure: CustomerApiError) => {
+    if (failure.status === 401 || !load) {report(failure);return;}
+    // A missing Release action is not automatically a loss of Assignment READ.
+    // Recheck that independent native read before retaining its visible labels.
+    const turn = generation.current, owner = lifetime.current;
+    void operationsClient.readDeliveryAssignment(site, load.assignment.id).then(current => {
+      if (!owner.active || turn !== generation.current) return;
+      if (current.assignment.version !== load.assignment.version || current.assignment.courierId !== load.assignment.courierId)
+        report(new CustomerApiError('PRECONDITION_STALE', 412));
+    }).catch(error => {if (owner.active && turn === generation.current) report(error);});
+  }, [site, load, report]);
+  const locked = reading || writing || uncertain || releaseBusy;
+  async function prepare() {
+    const turn = ++generation.current, owner = lifetime.current; setShowRelease(false);setReleaseBusy(false);setReading(true); setError(''); setLoad(undefined); setEligible(undefined); setCandidates(undefined); setSelection([]); setCourier(''); setConfirmed(false); setReceipt(undefined); setCreating(true);
+    try {
+      const [pool, options] = await Promise.all([operationsClient.listEligibility(site), operationsClient.deliveryAssignmentCandidates(site)]);
+      if (owner.active && turn === generation.current) { setEligible(pool); setCandidates(options); }
+    } catch (failure) { if (owner.active && turn === generation.current) report(failure); }
+    finally { if (owner.active) setReading(false); }
+  }
+  async function open(id: string) {
+    const turn = ++generation.current, owner = lifetime.current; setShowRelease(false);setReleaseBusy(false);setReading(true); setError(''); setLoad(undefined); setEligible(undefined); setCandidates(undefined); setCreating(false); setSelection([]); setCourier(''); setConfirmed(false); setReceipt(undefined);
+    try {
+      const result = await operationsClient.readDeliveryAssignment(site, id);
+      const options = result.assignment.state === 'ASSIGNED' ? await operationsClient.deliveryAssignmentCandidates(site) : undefined;
+      if (owner.active && turn === generation.current) { setLoad(result); setCandidates(options); }
+    } catch (failure) { if (owner.active && turn === generation.current) report(failure); }
+    finally { if (owner.active) setReading(false); }
+  }
+  async function more(kind: 'POOL' | 'COURIER') {
+    const after = kind === 'POOL' ? eligible?.nextAfter : candidates?.nextAfter; if (!after) return;
+    const turn = ++generation.current, owner = lifetime.current; setReading(true); setError('');
+    try {
+      if (kind === 'POOL') {
+        const result = await operationsClient.listEligibility(site, undefined, after);
+        if (owner.active && turn === generation.current) setEligible(result);
+      } else {
+        const result = await operationsClient.deliveryAssignmentCandidates(site, after);
+        if (owner.active && turn === generation.current) setCandidates(previous => {
+          const items = [...(previous?.items ?? []), ...result.items];
+          return { items: Array.from(new Map(items.map(item => [item.id, item])).values()), nextAfter: result.nextAfter };
+        });
+      }
+    } catch (failure) { if (owner.active && turn === generation.current) report(failure); }
+    finally { if (owner.active) setReading(false); }
+  }
+  async function submit(operation: AssignmentCommand['operation'], retry = false) {
+    if (running.current) return;
+    if (!retry) {
+      if (!confirmed || operation !== 'REVOKE' && !candidates?.items.some(item => item.id === courier)) return;
+      let command: AssignmentCommand;
+      if (operation === 'CREATE') {
+        if (!selection.length || selection.some(item => item.status !== 'ELIGIBLE')) return;
+        const items: AssignmentItem[] = selection.map(item => ({ binding: { parcelId: item.parcelId, shipmentId: item.shipmentId }, custodyVersion: item.custodyVersion }));
+        command = { operation, courierId: courier, items };
+      } else {
+        if (!load || load.assignment.state !== 'ASSIGNED') return;
+        command = operation === 'REVOKE' ? { operation, assignmentId: load.assignment.id, expectedVersion: load.assignment.version }
+          : { operation, assignmentId: load.assignment.id, expectedVersion: load.assignment.version, courierId: courier };
+      }
+      pending.current = { site, key: crypto.randomUUID(), command };
+    }
+    const original = pending.current; if (!original) return;
+    const turn = ++generation.current, owner = lifetime.current; running.current = true; setWriting(true); setError('');
+    try {
+      const result = await operationsClient.writeDeliveryAssignment(original.site, original.command, original.key);
+      if (!owner.active || turn !== generation.current) return;
+      pending.current = undefined; setUncertain(false); setReceipt(result.receipt); setPage(undefined); setLoad(undefined); setCandidates(undefined); setEligible(undefined); setCreating(false); setSelection([]); setCourier(''); setConfirmed(false);
+      const current = await operationsClient.listDeliveryAssignments(original.site);
+      if (owner.active && turn === generation.current) setPage(current);
+    } catch (failure) {
+      if (owner.active && turn === generation.current) {
+        if (pending.current && (!(failure instanceof CustomerApiError) || failure.status === 0 || failure.status >= 500 || ['OUTCOME_UNKNOWN', 'RESPONSE_INVALID'].includes(failure.code))) {
+          setUncertain(true); setError('Chưa xác định kết quả. Giữ nguyên yêu cầu và thử lại cùng mã để nhận biên nhận gốc.');
+        } else if (!pending.current && !(failure instanceof CustomerApiError && [401,403].includes(failure.status))) {
+          setError('La biên nhận đã xác minh. Chưa thể tải danh sách mới; hãy tải lại.');
+        } else { pending.current = undefined; setUncertain(false); report(failure); }
+      }
+    } finally { running.current = false; if (owner.active) setWriting(false); }
+  }
+  // A refresh may replace the principal in another tab. Suppress the previous
+  // actor's DTOs synchronously, before the reset effect or any new request.
+  if (renderedPrincipal.current !== principal) return <section className="si-page"><h1>Phân công giao hàng</h1><p role="status">Đang xác minh phiên Operations…</p></section>;
+  return <section className="si-page sm-page da-page" aria-labelledby="delivery-assignment-title">
+    <header><h1 id="delivery-assignment-title">Phân công giao hàng</h1><p>Chọn kiện đủ điều kiện và Courier tại cùng Station. Phân công chưa xác nhận bàn giao hoặc thay đổi người đang giữ kiện.</p></header>
+    <div className="si-filters"><label htmlFor="delivery-assignment-site">Station</label><select id="delivery-assignment-site" value={site} disabled={locked} onChange={event => { clear(); setSite(event.target.value); void list(event.target.value); }}><option value="" disabled>Chọn Station</option>{sites.map(item => <option key={item.code} value={item.code}>{item.code}</option>)}</select>
+      <button disabled={locked || !site} onClick={() => void list(site)}>Tải lại</button><button className="cp-primary" disabled={locked || !site} onClick={() => void prepare()}>Phân công mới</button></div>
+    {reading && <p role="status">Đang tải nguồn hiện hành…</p>}{error && <p role="alert">{error}</p>}
+    {!reading && !sites.length && !error && <p>Chưa có Station nhận hàng trong phạm vi được cấp.</p>}
+    {!reading && !sites.length && error && <button onClick={() => { setReading(true); setError(''); setDirectoryAttempt(value => value + 1); }}>Thử lại danh sách Station</button>}
+    {uncertain && <button disabled={writing} onClick={() => void submit(pending.current!.command.operation, true)}>Thử lại đúng yêu cầu</button>}
+    {receipt && <p role="status">Đã lưu phân công phiên bản {receipt.committedVersion}{receipt.replayed ? ' · Biên nhận yêu cầu trước' : ''}. Người giữ kiện không thay đổi.</p>}
+    {page && <><div className="si-table"><table><caption>Phân công tại {site}</caption><thead><tr><th>Mã phân công</th><th>Courier</th><th>Số kiện</th><th>Trạng thái</th><th>Chi tiết</th></tr></thead><tbody>{page.items.map(item => <tr key={item.id}><td>{item.id.slice(-8)}</td><td>{item.courierId.slice(-8)}</td><td>{item.parcelCount}</td><td>{item.state === 'ASSIGNED' ? 'Đã phân công' : 'Đã thu hồi'}</td><td><button disabled={locked} onClick={() => void open(item.id)}>Xem {item.id.slice(-8)}</button></td></tr>)}</tbody></table></div>
+      {!page.items.length && <p>Chưa có phân công tại Station này.</p>}{page.nextAfter && <button disabled={locked} onClick={() => void list(site, page.nextAfter!)}>Trang phân công tiếp</button>}</>}
+    {creating && eligible && <section aria-labelledby="assignment-pool-title"><h2 id="assignment-pool-title">Chọn kiện đủ điều kiện</h2><p>{selection.length} kiện đã chọn. Chỉ các kiện đủ điều kiện hiện hành được chọn; các nguồn còn thiếu sẽ được giữ lại để kiểm tra.</p>
+      <div className="si-table"><table><caption>Kiện tại Station</caption><thead><tr><th>Chọn</th><th>Mã kiện</th><th>Điều kiện phát</th></tr></thead><tbody>{eligible.items.map(item => <tr key={item.parcelId}><td><input type="checkbox" aria-label={'Chọn ' + item.barcode} disabled={locked || item.status !== 'ELIGIBLE'} checked={selection.some(selected => selected.parcelId === item.parcelId)} onChange={event => { setConfirmed(false); setSelection(previous => event.target.checked ? [...previous.filter(selected => selected.parcelId !== item.parcelId), item] : previous.filter(selected => selected.parcelId !== item.parcelId)); }} /></td><td>{item.barcode}</td><td>{item.status === 'ELIGIBLE' ? 'Đủ điều kiện' : item.status === 'UNKNOWN' ? 'Chưa xác minh đủ' : 'Chưa đủ điều kiện'}</td></tr>)}</tbody></table></div>
+      {!eligible.items.length && <p>Không có kiện trong trang đã xác minh.</p>}{eligible.nextAfter && <button disabled={locked} onClick={() => void more('POOL')}>Trang kiện tiếp</button>}
+      {selection.length > 0 && <details><summary>Xem toàn bộ {selection.length} kiện đã chọn</summary><ul>{selection.map(item => <li key={item.parcelId}>{item.barcode} <button disabled={locked} onClick={() => { setSelection(previous => previous.filter(selected => selected.parcelId !== item.parcelId)); setConfirmed(false); }}>Bỏ {item.barcode}</button></li>)}</ul></details>}
+    </section>}
+    {load && <section aria-labelledby="assignment-load-title"><h2 id="assignment-load-title">Toàn bộ {load.labels.length} kiện · phiên bản {load.assignment.version}</h2><p>{load.assignment.state === 'ASSIGNED' ? 'Đã phân công' : 'Đã thu hồi'}</p><ul className="da-labels" tabIndex={0} aria-label="Toàn bộ mã kiện trong phân công">{load.labels.map(label => <li key={label.parcelId}><code>{label.barcode}</code></li>)}</ul></section>}
+    {load?.assignment.state === 'ASSIGNED' && !showRelease && <button disabled={locked} onClick={() => {setConfirmed(false);setShowRelease(true);}}>Bàn giao cho Courier</button>}
+    {load?.assignment.state === 'ASSIGNED' && showRelease && <>
+      <button disabled={releaseBusy} onClick={() => setShowRelease(false)}>Trở về phân công</button>
+      <StationDeliveryReleasePanel site={site} assignment={load} disabled={reading || writing || uncertain} onBusy={setReleaseBusy} onDenied={releaseDenied} />
+    </>}
+    {!showRelease && (creating && eligible || load?.assignment.state === 'ASSIGNED') && candidates && <section className="da-confirm" aria-label="Xác nhận phân công"><label htmlFor="delivery-assignment-courier">Courier đủ quyền</label><select id="delivery-assignment-courier" value={courier} disabled={locked} onChange={event => { setCourier(event.target.value); setConfirmed(false); }}><option value="">Chọn Courier</option>{candidates.items.filter(item => item.id !== load?.assignment.courierId).map(item => <option key={item.id} value={item.id}>{item.displayName}</option>)}</select>
+      {!candidates.items.some(item => item.id !== load?.assignment.courierId) && <p>Chưa có Courier phù hợp trong phạm vi đã kiểm tra.</p>}{candidates.nextAfter && <button disabled={locked} onClick={() => void more('COURIER')}>Tải thêm Courier</button>}
+      <label className="da-check"><input type="checkbox" disabled={locked} checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />Tôi đã kiểm tra Courier và toàn bộ danh sách kiện.</label>
+      <div className="da-actions">
+      <button className="cp-primary" disabled={locked || !confirmed || !courier || creating && !selection.length} onClick={() => void submit(creating ? 'CREATE' : 'REASSIGN')}>{creating ? 'Xác nhận phân công' : 'Lưu Courier mới'}</button>
+      {load?.assignment.state === 'ASSIGNED' && <button disabled={locked || !confirmed} onClick={() => void submit('REVOKE')}>Thu hồi toàn bộ phân công</button>}
+      </div>
+    </section>}
+  </section>;
+}
