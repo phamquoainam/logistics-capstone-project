@@ -131,6 +131,40 @@ installation, first verify its project/container/volume labels, export and test
 a backup, and list the exact local volumes to remove. Never copy a generic
 `down -v`/prune command into routine startup or operate on another team's project.
 
+## Optional dedicated Courier POD storage
+
+The default Compose file does not create or mount Courier POD storage. When the
+exact LOCAL/TEST target has separate activation authority, add the optional
+`infra/compose/courier-pod-storage.yaml` overlay to its existing Compose command.
+It selects the existing filesystem provider at `/app/private-courier-pod`, backed
+by the project-scoped `courier_pod_evidence` named volume. The Backend image creates
+that empty directory as UID/GID10001 with mode0700; Docker initializes a new empty
+volume from those image attributes. There is no root/init container or runtime
+chmod/chown of an existing volume. Wrong existing ownership/mode must fail closed;
+do not repair or reset another feature's data to make startup succeed.
+
+Configuration-only inspection (does not create volumes or start services):
+
+```sh
+docker compose -f compose.yaml -f infra/compose/courier-pod-storage.yaml config --quiet
+```
+
+The overlay sets only `ARGOPOST_COURIER_POD_PRIVATE_ROOT` and
+`ARGOPOST_COURIER_POD_EXCLUDED_ROOTS`. It preserves all eight original volumes,
+Merchant/Claim storage at `/app/private-evidence`, public media, and the existing
+pinned ClamAV/network-namespace wiring. POD remains disjoint from both public and
+other-feature private roots; a nested path such as
+`/app/private-evidence/courier-pod` is rejected by the existing production guard.
+No static/HTTP route exposes the new volume. SourceTest/Native TLS is separate.
+
+This prepares storage only: it does not enable POD/Delivery/retention workers,
+change accepted policies, apply migrations, provision actors/scopes, or open a
+finite business window. Required backend flags, exact target permissions and
+readiness remain independently fail closed. Merely publishing or inspecting this
+overlay authorizes no shared-target create/mount/start, Production use or data
+cleanup. Retain an existing volume on stop/recreate; never use a generic reset or
+volume prune as part of this workflow.
+
 ## Courier/mobile
 
 Mobile is an Expo57 host/device process, not an Android emulator inside Compose.
