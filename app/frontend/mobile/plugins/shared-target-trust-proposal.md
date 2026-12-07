@@ -92,12 +92,32 @@ business origin and coalescing the private leaf to its additional SANs deny.
 Other requests retain normal platform trust and Metro behavior. Split APKs deny
 in this bounded debug profile.
 
+The first fully valid original receipt+deadline is latched together under the
+Native binding's lock; every subsequent check requires that exact pair, including
+after its expiry. Different receipts, extended **or shortened** expiry cannot
+renew/replace that context. Failed first reads latch nothing. The debug Gate also
+creates `files/argopost-native-shared-original.json` once from that validated
+snapshot, syncs it, and never updates it from READY. Every check loads this
+separate original before the mutable READY payload, so restarting the app restores
+the old issued pair rather than accepting an edited deadline. Malformed/partial,
+foreign/symlinked or expired retained context denies; there is no automatic reset.
+
 The controller must re-read genuine readiness before each install/connection/
 credential/action step and mirror CLOSED or remove the private READY file at
 closure; the Native gate immediately rejects missing/CLOSED/expired/mismatched
 input. Independently verify installed build/resources and remove the payload at
 cleanup. Neither an installed debug APK nor an old READY file extends IAM/current
 business authority. Shared provisioning and canonical runtime API guards remain.
+
+For an explicitly **separately authorized new window**, the owning controller
+must close/revoke the old context, force-stop the app, inspect the bound old
+context, remove the old READY **and** retained-original files through the existing
+authorized debug-app mechanism, and independently verify the new genuine receipt,
+original deadline and build/APK bindings with `readReadyDescriptor` before writing
+its payload and relaunching. A READY edit, receipt substitution or ordinary restart
+does not perform this transition. Cleanup removes both public context files. No
+new issuer/key/HMAC or business privilege is introduced; app-private context
+storage is not proof of independently issued authority.
 
 ## Required verification and owner outputs
 

@@ -19,6 +19,7 @@ import org.json.JSONObject;
  * Public build inputs grant no runtime authority; missing READY denies HTTPS. */
 public final class SharedTrustBootstrap extends ContentProvider {
   public static final String READY_FILE = "argopost-native-shared-ready.json";
+  public static final String ORIGINAL_FILE = "argopost-native-shared-original.json";
   private static IOException denied() { return new IOException("NATIVE_SHARED_RUNTIME_DENIED"); }
   private static String hex(byte[] value) {
     StringBuilder out = new StringBuilder(); for (byte b : value) out.append(String.format(java.util.Locale.ROOT, "%02x", b & 255));
@@ -43,22 +44,41 @@ public final class SharedTrustBootstrap extends ContentProvider {
     try (InputStream in = resource(c, name)) { return (X509Certificate)CertificateFactory.getInstance("X.509").generateCertificate(in); }
   }
   private static final class Gate implements ExactLeafTrustManager.Authority {
-    final File ready; final RuntimeBinding binding; final HttpUrl origin;
+    final File ready, original; final RuntimeBinding binding; final HttpUrl origin;
     Gate(Context c, JSONObject build) throws Exception {
       ApplicationInfo app = c.getApplicationInfo();
       if ((app.flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0 || app.splitSourceDirs != null && app.splitSourceDirs.length != 0) throw denied();
       this.origin = HttpUrl.get(build.getString("origin"));
       File base = c.getFilesDir().getCanonicalFile(); this.ready = new File(base, READY_FILE);
+      this.original = new File(base, ORIGINAL_FILE);
       this.binding = new RuntimeBinding(build.getString("buildBindingSha256"), sha(new File(app.sourceDir)),
         build.getLong("certificateNotBeforeEpochMs"), build.getLong("certificateNotAfterEpochMs"));
     }
-    @Override public void check() throws CertificateException {
+    private JSONObject read(File file) throws Exception {
+      if (!file.isFile() || !file.getCanonicalFile().equals(file) || file.length() > 4096) throw denied();
+      return json(new FileInputStream(file));
+    }
+    private java.util.Map<String,Object> values(JSONObject r) throws Exception {
+      java.util.Map<String,Object> values = new java.util.HashMap<>();
+      for (java.util.Iterator<String> keys = r.keys(); keys.hasNext();) { String k = keys.next(); values.put(k, r.get(k)); }
+      return values;
+    }
+    @Override public synchronized void check() throws CertificateException {
       try {
-        if (!ready.isFile() || !ready.getCanonicalFile().equals(ready) || ready.length() > 4096) throw denied();
-        JSONObject r = json(new FileInputStream(ready));
-        java.util.Map<String,Object> values = new java.util.HashMap<>();
-        for (java.util.Iterator<String> keys = r.keys(); keys.hasNext();) { String k = keys.next(); values.put(k, r.get(k)); }
-        binding.check(values, System.currentTimeMillis());
+        JSONObject r = read(ready);
+        if (!original.getCanonicalFile().equals(original)) throw denied();
+        if (!original.exists()) {
+          binding.check(values(r), System.currentTimeMillis());
+          // Create once, never replace from READY. A crash/partial/foreign file
+          // remains fail-closed. The original context survives app restarts.
+          if (original.createNewFile()) {
+            try (FileOutputStream out = new FileOutputStream(original)) {
+              out.write(r.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)); out.getFD().sync();
+            }
+          }
+        }
+        binding.check(values(read(original)), System.currentTimeMillis());
+        binding.check(values(r), System.currentTimeMillis());
       } catch (Exception e) { throw new CertificateException("NATIVE_SHARED_RUNTIME_DENIED"); }
     }
     boolean target(HttpUrl url) throws IOException {
