@@ -111,6 +111,58 @@ Chỉ migration khi cần. Dùng schema thật, FK/unique/check/index thích h�
 
 ## 7. Repository binding (điền lúc bắt đầu task, không thêm gate)
 
+### Current source binding — 07/12
+
+Application baseline: Hoàng `d693bed901b5787f8cd19aac122957818d419125`,
+normally consumed by PR136 `4315bc7e486cf6ced52a9c0e32486d1439c74e5f`;
+entire Git trees match `1fe017cc65d2800a550ee2de23eabed98eae02c9`.
+This section supersedes the historical missing-provider/HTTP/release source
+statements below. It records existing implementation, not a new contract,
+permission, activation or Task Status.
+
+| Mục | Actual repository binding |
+|---|---|
+| Eligibility producer/consumer | [DestinationDeliveryFacts](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/DestinationDeliveryFacts.java), [CurrentDeliveryFacts](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/CurrentDeliveryFacts.java), [JdbcCurrentDeliveryFacts](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcCurrentDeliveryFacts.java) and [DestinationDeliveryEligibilityWorkflow](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/DestinationDeliveryEligibilityWorkflow.java). `CURRENT_DELIVERY_FACTS_1` is implemented and registered by [CurrentDeliveryConfiguration](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/CurrentDeliveryConfiguration.java), with the owning Orders terminal source; no longer waiting for an absent provider. Both availability attestations remain required on empty pages. `None` means verified absence; missing/unavailable source never becomes `NONE`, `CLEAR` or `ELIGIBLE`. |
+| Web/Native consumers | [OperationsApp](../../../app/frontend/web/src/customer/OperationsApp.tsx): `/ops/delivery-eligibility` → [StationDeliveryEligibility](../../../app/frontend/web/src/customer/StationDeliveryEligibility.tsx); `/ops/delivery-assignments` → [StationDeliveryAssignments](../../../app/frontend/web/src/customer/StationDeliveryAssignments.tsx) with [StationDeliveryReleasePanel](../../../app/frontend/web/src/customer/StationDeliveryReleasePanel.tsx). Assignment belongs to DSP-01, not a duplicate action on the eligibility screen. Native [CourierDeliveryReleasePanel](../../../app/frontend/mobile/src/features/delivery/CourierDeliveryReleasePanel.tsx) consumes the same release wire. |
+| Actual HTTP wire | [DestinationDeliveryEligibilityHttp](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/DestinationDeliveryEligibilityHttp.java): GET `/api/v1/ops/sites/{siteId}/delivery-eligibility` and `/{parcelId}`; [eligibility OpenAPI](../../../contracts/openapi/destination-delivery-eligibility.yaml). [StationDeliveryReleaseHttp](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/StationDeliveryReleaseHttp.java): GET detail and POST `/scans`, `/confirm` beneath `/api/v1/ops/sites/{siteId}/delivery-assignments/{assignmentId}/release` and `/api/v1/courier/delivery-assignments/{assignmentId}/release`; [release OpenAPI](../../../contracts/openapi/station-delivery-release.yaml). Release commands require original `Idempotency-Key` and expected version. Errors remain 400 validation, 401 session, 403 authority, 404 resource, 409 state/key conflict, 412 stale version, 503 unavailable as applicable to each contract. |
+| Authority/currentness | Native OPERATIONS eligibility: `SITE_READ`, `STATION_INVENTORY_READ`, `RECEIVING_READ`, `DELIVERY_ELIGIBILITY_READ` at exact Site. Release: Ops `SITE_READ` + `DELIVERY_ASSIGNMENT_READ` + `DELIVERY_RELEASE`; current assigned Courier uses `SITE_READ` + `DELIVERY_ASSIGNMENT_READ` + `DELIVERY_LOAD_CONFIRM`. [StationDeliveryReleaseCommands](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/StationDeliveryReleaseCommands.java) and [JdbcStationDeliveryRelease](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/infrastructure/JdbcStationDeliveryRelease.java) retain original transaction/resource/connection/thread and recheck authority through commit. Only final Ops confirm after both exact sets and Courier attestation moves custody. `DELIVERY_LOAD_CONFIRM` does not imply Delivery/POD `DELIVERY_CONFIRM`. |
+| Persisted source/ABI | Frozen [V70](../../../app/backend/src/main/resources/db/migration/V70__destination_delivery_physical_read.sql), [V71](../../../app/backend/src/main/resources/db/migration/V71__current_delivery_read_sources.sql), [V72](../../../app/backend/src/main/resources/db/migration/V72__delivery_assignments.sql), [V73](../../../app/backend/src/main/resources/db/migration/V73__station_delivery_release.sql); owning [V74](../../../app/backend/src/main/resources/db/migration/V74__courier_delivery_completion.sql) supplies Delivery/POD terminal facts. V73 owns private `delivery_release_scan`/`delivery_release_confirmation`, typed `STATION_DELIVERY_RELEASE` in existing custody movement/items and exactly four closed Runtime entrypoints, listed in the [accepted release contract](../../../contracts/station-delivery-release/README.md#exact-four-proposed-runtime-executes). No private Runtime DML; historical standalone fragments are not additional migrations to apply after V73/V74. |
+| Delivery consumer proof | [ReleasedDeliveryAssignments](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/api/ReleasedDeliveryAssignments.java) issues current released-assignment proof to the owning Delivery/POD workflow; original whole-set movement/current Courier custody is revalidated, not inferred from assignment or eligibility. [Eligibility contract](../../../contracts/destination-delivery-eligibility/README.md) and [release contract](../../../contracts/station-delivery-release/README.md) retain exact provenance and prior failures. |
+| Environment and read-back | [CurrentDeliveryConfiguration](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/CurrentDeliveryConfiguration.java) and [StationDeliveryReleaseConfiguration](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/StationDeliveryReleaseConfiguration.java) remain default OFF, exact accepted LOCAL/TEST policy, SANDBOX and non-Production only. Read-only PG checks use original Site/assignment/Parcel IDs, unchanged holder before final release, one exact-set movement and original receipt after it. URLs/flags/scopes belong to the separately approved target, not hardcoded cohorts in shared code. Both old5743/19443 windows are CLOSED; no new activation follows from this binding. |
+
+**Verified evidence to reuse:** the six exact owning PostgreSQL identities in
+[IdentityGrantApplicationTests](../../../app/backend/src/test/java/com/elogistic/backend/identity/internal/infrastructure/IdentityGrantApplicationTests.java)
+are `deliveryAssignmentsUseGenuineNativeFreshDestinationAndPreserveCustody`,
+`stationDeliveryReleaseUsesNativeTwoPartyExactSetAndPreservesReceipts`,
+`stationDeliveryReleaseWorkflowRetainsOriginalNativeResourceAndExpectedNewCustody`,
+`stationDeliveryReleaseWorkflowSupportsFreshBusinessWithoutChangingCommercialFacts`,
+`courierCompletionPersistsFreshPersonalAfterGenuineRelease` and
+`courierCompletionPersistsFreshBusinessAfterGenuineRelease`.
+All six PASS in the digest-qualified5b8 artifact16066105356; Backend bytes remain
+compatible through4315. [Nam actual reuse ACK](https://github.com/phamquoainam/logistics-capstone-project/pull/136#issuecomment-7483264787)
+does not claim fresh foreign-Courier shared HTTPS or installed Mobile acceptance.
+
+**Current integration evidence:** [Nam actual d693 consumer ACK](https://github.com/phamquoainam/logistics-capstone-project/pull/136#issuecomment-7485038841)
+closes only Network619's bounded8/1 finding with the unchanged nine cases9PASS.
+Exact4315 five required checks are independently qualified: H21370PASS+17allowed,
+Architecture24, guard279, Mobile110/13+29trust and Portable71SQL/cold+restart/23browser.
+PG job146707191624/run47841422546 is still running at this checkpoint; no current
+PG PASS is inferred from the older artifact. [Current producer/CI evidence](https://github.com/phamquoainam/logistics-capstone-project/pull/136#issuecomment-7482427197).
+
+**Remaining full DoD:** fresh same-target Personal AND Business and required M3/M4
+negatives, original Business reassignment recovery, actual Web/Native release and
+POD, API/PG read-back, exact final required CI, legal merge, actual-develop
+postmerge and Task Directory synchronization. Existing source/unit/PG/owned-emulator
+evidence is reused within its scope; no parent/increment DONE or cross-target E2E
+is inferred. Status remains solely in [Task Directory](../README.md#ops-09).
+
+### Historical bindings and scoped checkpoints — retained
+
+The earlier statements below describe their recorded revisions. Current provider,
+HTTP and release source gaps are superseded above; their historical PASS/RED and
+unfulfilled runtime acceptance are retained.
+
+
 Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở bảng dưới:
 - Eligibility reader
 - outbound handoff
