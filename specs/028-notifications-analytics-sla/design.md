@@ -651,3 +651,37 @@ changed. Original photo/inspection/attestation/Business-provisioning boundaries,
 NativeHTTPS/camera/realAV same-case, shared UAT, exact-head CI, merge and postmerge
 remain separate requirements. Both named integration windows remain CLOSED.
 [Current scoped evidence/handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/136#issuecomment-7464469800).
+
+<a id="delivery-business-return-diagnostic-20261207"></a>
+#### Business return-leg consumer regression and passive diagnosis — 07/12/2026
+
+Hoang's actual c788 Commands/ClamAV/private-bytes/Customer browser batch reported
+Business RED: after Notice mark-read/reload and the genuine Xem hành trình link,
+the exact Shipment URL matched but the Delivery region had0 rather than2 rows
+within the unchanged12second assertion. Initial Timeline and Notice stages passed.
+This remains OPEN/RCA_UNDETERMINED, distinct from the historical05fc first-read503.
+No causal production correction or blanket flaky classification is established.
+
+The test-only return collector (blob `88921760a639a21ef793b37880ee0da305160a65`) records at most24 GET observations:
+closed request kind, status, elapsed time and failed boolean; plus same-URL boolean,
+Delivery region presence/busy/row/alert counts. No URL, ID, body, header, token,
+photo or screenshot is persisted. Listeners are removed immediately after the
+original link/URL/two-row assertions; diagnostic errors never replace their result.
+Original test/global/assertion timeouts, retries0 and strict TLS remain unchanged.
+Actual typecheck and scoped lint PASS. Owned Business execution
+`a56cbe26-63d5-4818-9e4d-fdba7f360a54` passed381.105s (Maven394.084s),
+1PG/1actual Customer browser PASS/0skip,2192inputs unchanged and selected five-stage,
+credential and exact owned-resource absence audit PASS. Return completed879ms;
+Shipment/Preparation/Management/Linehaul/Delivery GETs all200 (67/76/81/88/88ms),
+Delivery rows2/busyfalse/alerts0. This run retains component inspection and therefore
+does not close the consumer's actualAV regression or prove Native camera/HTTPS,
+shared UAT, finalCI, legalmerge or postmerge. Consumer safe return-leg status/loading
+and exception evidence is requested before selecting a causal remediation.
+
+Exact78add Portable run47699768318/artifact16009275539 digest
+`c2019754bd9bd2a9aac6585d6a73d5a517c675397f06601d92048353aae8ab4e`
+is independently qualified:71migration checksums match Git,0migration failures,
+same deployment/DB/migrations/bind receipts over cold/restart,5healthy services,
+zero automatic accounts/grants and23foundation browser cases PASS. It is scoped
+foundation evidence, not Delivery acceptance or a replacement for current required
+Backend checks. [Consumer RED and coordination](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7457076688).
