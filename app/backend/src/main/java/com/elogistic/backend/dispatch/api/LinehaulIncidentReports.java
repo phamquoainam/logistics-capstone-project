@@ -8,7 +8,7 @@ import java.util.function.Function;
 /** Current assigned Driver declarations. A report never changes a transport or custody fact. */
 public interface LinehaulIncidentReports {
     interface CourierAccess extends LinehaulPlanning.CourierAccess {}
-    interface OpsAccess extends LinehaulPlanning.OpsAccess {}
+    interface OpsAccess { UUID accountId(); UUID sessionId(); long securityVersion(); UUID requestId(); void requireCurrent(Object physicalTransactionResource); }
     enum Type { DELAY, INCIDENT, ROUTE_CHANGE_REQUEST }
     enum DeclarationKind { DRIVER_REPORTED }
     enum HandlingPolicyStatus { NOT_CONFIGURED }

@@ -6695,3 +6695,51 @@ are a contract, not claimed as executed product tests. Current2436 CI/APK2217 an
 Nam's independently approved V72-V74/43scope window retain their original scope.
 Provider/PG/consumer/runtime/requiredCI/legalmerge/postmerge work continues; unresolved
 evidence/escalation/SLA/actual route-change policy remains mandatory, not waived.
+
+
+### CUR-06 report producer source/test implementation — 08/12/2026
+
+Accepted delta and current exact source SHA are linked through the existing
+[PR119 handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7490250182).
+This supersedes the earlier contract-only implementation observation above;
+it preserves its original11Architecture/34schema evidence and its scope limits.
+
+- Production-path implementation: `JdbcLinehaulIncidentReports`, `LinehaulIncidentWorkflow`,
+  `LinehaulIncidentHttp`, V75; no environment-specific duplicate engine. Exactly2
+  finite actions/1private table/3closed Runtime EXECUTEs. Default-OFF config and
+  exact Native purpose/site/session/credential/expiry/revoke/current assignment
+  checks retained on the original writable READ COMMITTED physical transaction.
+- Actual owned PG18 component3PASS/0skip/source unchanged: existing same-record
+  genuine Booking/Intake/Seal/two-party Handover/Transport/partial+full Receiving,
+  explicit Driver declarations, server facts, two-end action denial, actual SQL
+  INSERT followed by deferred finite-expiry rollback, audit/callback rollback,
+  same-key race/original-input replay/recovery, stale/conflict/foreign denial,
+  closed-trip history/new-report denial, private-view lifetime, cursor scope,
+  report<->Transport key conflict409, unchanged custody/Booking/Pricing/Finance.
+  Native verifier/physical observations are explicit component fixtures, not
+  Android/camera or shared-target acceptance. Prior failures retained: grant
+  validator omitted new actions; new commit callback incorrectly reused closed
+  public Native context; same-site receipt key collision initially returned503.
+  Corrections keep native lifetime/authority/rollback; unrelated unique errors
+  remain unavailable. Diagnostic fixture compile errors retained separately.
+- Compatible owning schema PG1 PASS: V74->V75 and fresh72 migrations, all71 old
+  SQL/checksums/ACL/rows/roles preserved, one private table, exactly3 Runtime
+  EXECUTEs/12new functions total (3Runtime/9private) and no PUBLIC or private-table Runtime DML.
+  Existing latest-only positive upgrade counts gain1; historical targets and
+  no-op zeros stay unchanged, no Flyway repair/out-of-order/destructive reset.
+- HTTP4/closed schema34 PASS; both strict OpenAPI descriptions zero errors,
+  warnings or ignored problems; Compose validates defaultOFF. Ops readonly
+  inbox/navigation source, types/lint/customer build and8Web units PASS.
+  Actual Ops inbox/browser/Mobile incident acceptance still outstanding.
+- Exactly10new required test methods registered; affected9guard methods PASS
+  after exact count/order updates (H21378+17allowed, PG2061+5allowed expected).
+  Earlier188guard run/10metadata assertion failures are retained; do not claim
+  a new full188/279GREEN or use frozen2436 checks for this feature revision.
+
+No shared5743/19443 apply/grants/flags/window/renewal. V75 is outside Nam96fb's
+approved V72-V74 activation and frozen2436/APK2217. Consumer ACK_INTEGRATED,
+remaining report phase/reassignment cases, full source requiredCI, applicable
+runtime/legalmerge/postmerge remain. SLA/escalation/media/actual reroute policies
+are still mandatory unresolved scope, not waived/full CUR-06 or sharedM0-M4DONE.
+
+Final affected source batch:20PASS/0skip/source unchanged (11Architecture,2configuration,4HTTP,2actual historical-upgrade cases and1fresh PG18 cold start). The preceding final report/coincidence batch3PASS/0skip remains separately bound. No shared target/window or new-head CI result is implied.

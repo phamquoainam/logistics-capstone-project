@@ -714,9 +714,34 @@ components:
           enum:
             - SITE_READ
             - STATION_INTAKE
+            - STATION_INVENTORY_READ
+            - STATION_SORT_WRITE
+            - STATION_MANIFEST_READ
+            - STATION_MANIFEST_WRITE
+            - STATION_MANIFEST_SEAL
+            - TRANSFER_READ
+            - TRANSFER_PREPARE
+            - LINEHAUL_TRIP_READ
+            - TRANSFER_HANDOVER
+            - LINEHAUL_HANDOVER
+            - LINEHAUL_TRANSPORT
+            - RECEIVING_READ
+            - RECEIVING_CONFIRM
+            - DELIVERY_ELIGIBILITY_READ
+            - DELIVERY_ASSIGNMENT_READ
+            - DELIVERY_ASSIGNMENT_WRITE
+            - DELIVERY_RELEASE
+            - DELIVERY_LOAD_CONFIRM
+            - DELIVERY_CONFIRM
+            - LINEHAUL_INCIDENT_REPORT
+            - TRANSFER_INCIDENT_READ
           description: >-
-            COURIER permits SITE_READ only. STATION_INTAKE requires OPERATIONS and a compatible
-            Station.
+            Current finite exact-site grants only. COURIER permits SITE_READ, LINEHAUL_TRIP_READ,
+            LINEHAUL_HANDOVER, LINEHAUL_TRANSPORT, DELIVERY_ASSIGNMENT_READ, DELIVERY_LOAD_CONFIRM,
+            DELIVERY_CONFIRM and LINEHAUL_INCIDENT_REPORT. OPERATIONS excludes Courier-only actions;
+            TRANSFER_INCIDENT_READ is read-only Ops authority. Other Staff purposes have no Site grants.
+            Site capability, account state, existing SYSTEM IAM authority and transaction-time checks
+            still apply. Describing an action does not activate its default-OFF feature or a target.
         effectiveFrom:
           type: string
           format: date-time
@@ -754,6 +779,27 @@ components:
           enum:
             - SITE_READ
             - STATION_INTAKE
+            - STATION_INVENTORY_READ
+            - STATION_SORT_WRITE
+            - STATION_MANIFEST_READ
+            - STATION_MANIFEST_WRITE
+            - STATION_MANIFEST_SEAL
+            - TRANSFER_READ
+            - TRANSFER_PREPARE
+            - LINEHAUL_TRIP_READ
+            - TRANSFER_HANDOVER
+            - LINEHAUL_HANDOVER
+            - LINEHAUL_TRANSPORT
+            - RECEIVING_READ
+            - RECEIVING_CONFIRM
+            - DELIVERY_ELIGIBILITY_READ
+            - DELIVERY_ASSIGNMENT_READ
+            - DELIVERY_ASSIGNMENT_WRITE
+            - DELIVERY_RELEASE
+            - DELIVERY_LOAD_CONFIRM
+            - DELIVERY_CONFIRM
+            - LINEHAUL_INCIDENT_REPORT
+            - TRANSFER_INCIDENT_READ
         state:
           type: string
           enum:

@@ -79,6 +79,7 @@ public final class JdbcStationDeliveryRelease implements StationDeliveryRelease,
             scan==null?null:scan.binding().parcelId(),scan==null?null:scan.binding().shipmentId(),command.loadChecked());
     }
     private static Failure translate(DataAccessException failure) {
+        if(failure.getMostSpecificCause() instanceof SQLException sql&&JdbcLinehaulPlanning.courierKeyCollision(sql))return fail(IDEMPOTENCY_CONFLICT);
         String message=Objects.toString(failure.getMostSpecificCause().getMessage(),"");
         for(Code code:Code.values())if(message.contains(code.name()))return fail(code);
         if(message.contains("STATION_RELEASE_EXACT_SET_REQUIRED")||message.contains("COURIER_CONFIRMATION_REQUIRED"))return fail(STATE_CONFLICT);

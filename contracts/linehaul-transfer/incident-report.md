@@ -104,9 +104,7 @@ Runtime table access remain denied. Reuse existing private Identity session and
 scope bridges; no new cross-owner bridge or privilege. If those bridges prove
 insufficient, stop and expose the concrete delta rather than silently add one.
 
-The next forward migration is coordinated **after acceptance**, not reserved or
-applied by this proposal. V75 is only the current apparent next number after V74,
-not a reservation. No change to Nam's approved V72–V74 activation/window.
+V75 is now reserved for this Owner-accepted SOURCE/TEST delta after an actual 15-open-PR HEAD migration inventory (maxV74). Nam acknowledged no collision on [PR119](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7490250506), 07/12 17:39Z. The earlier proposal-stage non-reservation wording is superseded. This is source coordination only: no target application or change to the separately approved Nam V72–V74/43scope activation/window.
 
 ## Accepted wire and public API seam
 
@@ -136,7 +134,7 @@ operation ID is distinct from report ID and original key.
 
 Errors: existing validation400/session401/action403/resource404,
 stale-precondition412, state/idempotency-conflict409 and source-unavailable503.
-Require If-Match (existing header-validation400 if missing/malformed); unknown fields/body facts rejected. Do not
+Require If-Match: the existing canonical header parser returns428 when missing and400 when malformed; unknown fields/body facts rejected. Do not
 disclose foreign Trip/report IDs or free text in denial/receipt/error logs.
 
 ## Transaction/currentness and recovery
@@ -182,7 +180,7 @@ or its explicitly committed previous report; no shared cohort is modified.
 | IR09 | Report insertion followed by forced audit failure inside transaction | No success; full transaction rollback R/C/A +0/+0/+0, no leaked receipt/result |
 | IR10 | Two same-key/input writers; separate changed-scope/reassignment/actual-expiry-before-commit cases | At most one complete R/C/A triplet for the former; no commit for the denied latter; never partial/double effect |
 | IR11 | Authorized Ops origin/destination reader vs unrelated site or missing new read action | Exact same persisted report ID/server evidence for authorized reader; foreign404 or missing-action403, no data/row change |
-| IR12 | Missing header/unknown body field/caller timestamp/photo URI/control-character or oversized reason | 400 validation; R/C/A +0/+0/+0; no raw reason/identity in diagnostic error |
+| IR12 | Missing header/unknown body field/caller timestamp/photo URI/control-character or oversized reason | Missing If-Match428; other invalid wire400; R/C/A +0/+0/+0; no raw reason/identity in diagnostic error |
 
 - Genuine current Driver creates a report; Native reload/original-key recovery,
   exact-site Ops inbox and read-only PG show the same report ID/actor/server time,
@@ -230,3 +228,23 @@ remained unchanged. This is CONTRACT_READY only. The schema is a contract,
 not an executed producer. Native `LinehaulTransport` remains DEPART/ARRIVE only.
 The new policy/provider/HTTP/SQL will be published as SOURCE_READY only after their
 actual scoped verification; no consumer should treat absence as an empty history.
+
+
+## Implementation handoff — source/test, 08/12/2026
+
+The implemented port/JDBC/native HTTP handlers and V75 now accompany this contract
+on `feature/ops-07-incident-report`. [OpenAPI](../openapi/linehaul-incident-reports.yaml)
+has five operations on four distinct paths and references the versioned schema.
+Ops readonly inbox source is `/ops/linehaul-incidents`. The existing
+[PR119 handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7490250182)
+publishes the exact source SHA and current scoped evidence; it is not an authority
+receipt. The owning PG18 component passed same-record declaration/history/replay,
+finite expiry after INSERT, rollback, same-key race, lifecycle binding/closed-trip
+and cross-command key conflict while preserving custody/Booking/Pricing/Finance.
+DefaultOFF, physical/native context and the exact2/1/3 authority limit are unchanged.
+Missing If-Match uses existing canonical428; malformed input400. Server operationId,
+reportId and client original key are distinct. No media/SLA/escalation/reroute
+approval or live target readiness is implied. Actual consumer/runtime/CI/legalmerge/
+postmerge and remaining mandatory cases continue; full CUR-06 is not DONE.
+
+Final affected source batch:20PASS/0skip/source unchanged (11Architecture,2configuration,4HTTP,2actual historical-upgrade cases and1fresh PG18 cold start). The preceding final report/coincidence batch3PASS/0skip remains separately bound. No shared target/window or new-head CI result is implied.

@@ -1,3 +1,4 @@
+import { parseIncidentInbox, parseIncidentReport } from './linehaul-incidents';
 import { parseReleaseWorkspace, parseReleaseResult, validReleaseCommand } from './station-delivery-release';
 import type { ReleaseCommand } from './station-delivery-release';
 import type { AssignmentLoad } from './delivery-assignments';
@@ -59,6 +60,16 @@ const station: StationOperationsClient = {
 };
 session.subscribe(() => { if (session.getSnapshot().status !== 'authenticated') sites.clear(); });
 export const operationsClient = {
+  listIncidentSites: async () => (await siteDirectory()).filter(s => s.capabilities.includes('SITE_READ')).map(s => ({ code: s.code })),
+  listLinehaulIncidents: (code: string, trip?: string, after?: string, limit = 25) => {
+    const site = sites.get(code);if (!site || trip !== undefined && !uuid(trip) || after !== undefined && !uuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const query = new URLSearchParams({ limit: String(limit) });if (trip) query.set('tripId', trip);if (after) query.set('after', after);
+    return session.operationsRequest(path(code, '/linehaul-incidents?' + query), value => parseIncidentInbox(value, site, limit, after, trip));
+  },
+  readLinehaulIncident: (code: string, id: string) => {
+    if (!sites.has(code) || !uuid(id)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.operationsRequest(path(code, '/linehaul-incidents/' + id), value => parseIncidentReport(value, id));
+  },
   readDeliveryRelease: (code: string, assignment: AssignmentLoad) => {
     const site = sites.get(code);if (!site || site !== assignment.assignment.siteId || !assignmentUuid(assignment.assignment.id)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
     return session.deliveryReleaseRequest(path(code, '/delivery-assignments/' + assignment.assignment.id + '/release'), value => parseReleaseWorkspace(value, assignment));

@@ -1353,6 +1353,27 @@ REQUIRED[BASE + 'workflow.internal.PublicDeliveryMilestonesTests'] = [
     'exactReadOnlyResourceThreadAndLiveActivationAreMandatory',
     'indexedShipmentPaginationUsesAllParcelsAndNeverScansTheGlobalFeed',
 ]
+# Accepted CUR-06 report-only source/test increment. Retain every existing case.
+LINEHAUL_INCIDENT_PG_REQUIRED = [
+    'linehaulIncidentReportsUseCurrentNativeAssignmentAndRetainReceivingCustody',
+    'linehaulIncidentV74UpgradePreservesHistoryAndExactlyThreeRuntimeExecutes',
+]
+REQUIRED[IDENTITY_GRANTS][0:0] = LINEHAUL_INCIDENT_PG_REQUIRED
+REQUIRED[BASE + 'dispatch.internal.LinehaulIncidentReportsConfigurationTests'] = [
+    'reportNeedsItsOwnFlagAndCannotInheritTransportOrHandoverActivation',
+    'currentEnvironmentProductionAndUnknownPolicyCannotOpenAConnection',
+]
+REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulIncidentReasonTests'] = [
+    'acceptsOnlyExplicitBoundedDeclarationsAndCountsUnicodeCodepoints',
+    'globalCourierKeyCollisionMapsOnlyItsOwningUniqueIndex',
+]
+REQUIRED[BASE + 'workflow.internal.web.LinehaulIncidentHttpTests'] = [
+    'newReportRequiresOriginalKeyCurrentVersionAndExactlyFourBodyFields',
+    'nativeCommandAndRecoveryBindDriverAssignmentVersionAndOriginalKey',
+    'historyAndInboxRejectUnboundedOrAuthorityFiltersAndBindSeparateOpsContext',
+    'unavailableAndScopeDenialNeverBecomeAnEmptyVerifiedHistory',
+]
+
 def expected_suites(mode):
     return {k: v for k, v in REQUIRED.items()
             if (k in FOUNDATION_ONLY if mode == 'foundation' else mode != 'architecture' or '.architecture.' in k)
