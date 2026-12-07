@@ -1,0 +1,232 @@
+# CUR-06 / BC-240: first incident-report producer increment
+
+Decision: **M3-CUR06-REPORT-SOURCE-TEST-20261208**.
+Disposition: **ACCEPTED SOURCE/TEST LOCAL/TEST; IMPLEMENTATION_IN_PROGRESS, NOT_SOURCE_READY**. Baseline
+`2436c14a98ba1742eddadc69cfb6546a04ba2489`. Owner: Hoang / Dispatch;
+consumer: Triet / CUR-06. Authenticated Owner Hoang accepted the exact bounded SOURCE/TEST delta in the current chat on 08/12/2026: “Chốt SOURCE/TEST đúng delta”. Original reviewed proposal SHA256 `2d9e7c894a9ea8b3d589f9621bdb8824fae7bc989bd374877882cc589ef37628`; [public exact proposal](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7490250182). This accepts only this bounded source/test policy and authority, not target activation or missing full BC-240 policies.
+
+## Verified obligation and existing boundary
+
+Triet's [request on PR119](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7490018910)
+is verified against CUR-06 workflow3/UI01 and Spec013 BC-240. Incident reporting
+is CORE, not DEFER. The actual public `LinehaulTransport.Operation` contains only
+DEPART/ARRIVE; its workspace contains departure/arrival and held-Parcel facts.
+No incident-report API, provider or accepted permission is supplied by those
+commands. Accepted V65 transport receipts authorize exactly those two operations.
+DEC-14 remains OPEN/CONFIG in the canonical decision register. Before this bounded approval, no accepted
+incident-specific reason/evidence/escalation/SLA supplement was found in the
+canonical contract or decision records inspected.
+
+This proposal unblocks the smallest **report-only** producer. It does not close
+full BC-240, CUR-06, M3 or the shared M0–M4 Goal. Explicit remaining obligations
+are listed below. It does not change frozen PR1362436, its running CI, APK2217,
+or Nam's approved one-window proposal96fb (V72–V74/43 scopes). No target, grant,
+volume, READY, clock or migration activation is included.
+
+## Accepted bounded business policy
+
+1. A currently assigned, currently authorized native Driver may record a report
+   against the exact current Trip/assignment/version. Closed report types:
+   `DELAY`, `INCIDENT`, `ROUTE_CHANGE_REQUEST`.
+2. Require an explicitly entered trimmed reason, 1–1000 Unicode characters,
+   without control characters. No sample/default reason. The UI identifies this
+   as the Driver's declaration, not a verified accident, GPS observation, ETA,
+   or proof that any route actually changed. Do not log free text in diagnostics.
+3. The minimum evidence for this increment is the **actual server-bound Trip
+   observation**: Trip/assignment/version, immutable Manifest/Seal references,
+   current lifecycle state and existing handover/departure/arrival references
+   when actually present. A missing reference is allowed only after the owning
+   source was successfully checked; unavailable source fails closed. The report
+   reason remains a declaration, never manufactured sensor/photo evidence.
+4. No media upload, attachment URI, POD reuse, new AV/storage/retention policy or
+   caller-supplied evidence/actor/time is accepted. Physical-photo evidence and
+   external evidence policy remain explicit BC-240 decision work.
+5. Proposed new-report states: ASSIGNED, HANDOVER_CONFIRMED, IN_TRANSIT,
+   ARRIVED, RECEIVING. Fully RECEIVED is closed to new reports. Existing report
+   history remains readable under current authority after closure. Reports never
+   block/authorize departure, arrival, Receiving or Release by themselves.
+6. A route-change **request** records no actual route change or authorization.
+   No custody, Trip state/version, assignment, manifest, Booking/price, financial,
+   Recipient/POD/Delivered, Shipment Tracking or Notification mutation follows.
+7. A persisted report becomes visible in a separate exact-site Operations report
+   inbox at the Trip's actual origin/destination. This proves availability to
+   authorized Ops readers, **not** delivered notification, accepted escalation,
+   acknowledgment or resolution. Those statuses must not be fabricated.
+8. No invented SLA duration, deadline or severity routing. This first output
+   explicitly reports `handlingPolicyStatus=NOT_CONFIGURED`; the UI says the
+   report was recorded and does not promise an acknowledgment deadline.
+   This is an unresolved full-task obligation, not a waiver or DEFER decision.
+9. Retain append-only report/receipt/audit metadata with the existing operational
+   history; no delete, expiry job or silent history rewrite in this increment.
+
+## Exact accepted authority delta — SOURCE/TEST LOCAL/TEST only
+
+Two accepted finite site permissions, provisionable only through existing SYSTEM IAM:
+
+| Subject | Accepted action | Required existing/current checks |
+|---|---|---|
+| Native COURIER | `LINEHAUL_INCIDENT_REPORT` | SITE_READ + LINEHAUL_TRIP_READ + this action at BOTH exact Trip ends; current admitted credential/session/environment and current assignment to this Driver |
+| Native OPERATIONS | `TRANSFER_INCIDENT_READ` | SITE_READ + this action at the selected exact origin/destination; no regional/global or implicit Admin/SYSTEM read |
+
+The Courier action includes only its current-Trip **own-authored** report history,
+report creation and own original-key recovery. It does not disclose another
+Driver's free-text report. Operations readers may read the report declarations
+and minimal reporter account ID/time for their selected Trip end; no email,
+contact, customer/recipient, coordinates or unrelated Staff directory.
+
+Use current principal-purpose restrictions, two-site finite grants, environment
+gates and Native admission. No reuse of LINEHAUL_TRANSPORT as report-write
+authority. No new purpose, account, login, role, membership, Identity issuer,
+private-table Runtime DML, direct sequence access or Production access. Default
+OFF; not enabled by any existing handover/transport/receiving flag.
+
+Exactly **one new private Dispatch append-only table**
+`dispatch.linehaul_incident_report`, owned by the existing Dispatch NOLOGIN
+owner. Store server-issued report ID, per-Trip report sequence, exact Trip and
+assignment snapshot, report type/reason, original actor/session/environment/key,
+server time, server-observed evidence references, receipt/audit references and
+policy version. Unique actor/environment/original-key; unique Trip/report-sequence.
+Reuse existing receipt/audit engines; only additive closed operation/permission
+constraints and existing IAM/site-capability allowlists change as required.
+No alteration of historical applied SQL or other domain facts.
+
+Exactly **three accepted Runtime EXECUTEs**, all existing Native session-bound:
+
+```text
+dispatch.linehaul_incident_courier_read(UUID,UUID,BIGINT,TEXT,TEXT,JSONB)
+dispatch.linehaul_incident_courier_report(UUID,UUID,BIGINT,TEXT,UUID,UUID,JSONB)
+dispatch.linehaul_incident_ops_read(UUID,UUID,BIGINT,TEXT,UUID,TEXT,JSONB)
+```
+
+Only closed modes TRIP / COMMAND for Courier read; SITE / TRIP / REPORT for Ops
+read. The report function has exactly one operation, REPORT. PUBLIC EXECUTE and
+Runtime table access remain denied. Reuse existing private Identity session and
+scope bridges; no new cross-owner bridge or privilege. If those bridges prove
+insufficient, stop and expose the concrete delta rather than silently add one.
+
+The next forward migration is coordinated **after acceptance**, not reserved or
+applied by this proposal. V75 is only the current apparent next number after V74,
+not a reservation. No change to Nam's approved V72–V74 activation/window.
+
+## Accepted wire and public API seam
+
+Closed `/api/v1` JSON, current Native Bearer admission, no-store/security headers.
+Body limit16KiB. Canonical nonzero lowercase UUIDs, positive JS-safe versions.
+
+| Method/path | Input / output |
+|---|---|
+| POST `/api/v1/courier/trips/{tripId}/incidents` | original UUID Idempotency-Key; If-Match `"iN"` = current Trip version; body `{assignmentId,assignmentVersion,type,reason}`; first201/replay200 `{report,receipt}` |
+| GET `/api/v1/courier/trips/{tripId}/incidents` | `afterSequence?,limit?` (1–50); own current-Trip report history, scoped before paging |
+| GET `/api/v1/courier/incident-commands/{originalKey}` | own original result/receipt after current Trip/assignment/site authorization; unknown/foreign cannot return a success or empty attestation |
+| GET `/api/v1/ops/sites/{siteId}/linehaul-incidents` | bounded site inbox, `tripId?,after?,limit?`; authorized before count/paging; snapshot pagination, not a committed-event feed |
+| GET `/api/v1/ops/sites/{siteId}/linehaul-incidents/{reportId}` | exact authorized immutable report and server-observed references |
+
+Application port `dispatch.api.LinehaulIncidentReports` has separate
+`courierHistory`, `report`, `recover`, `opsHistory`, `opsDetail` entrypoints. Issued
+views are callback-only, bound to the original admitted physical transaction,
+Connection/thread/actor/session and current policy. Workflow composes public
+ports; no cross-module `internal` import or second Operations engine.
+
+Report DTO: `schemaVersion=LINEHAUL_INCIDENT_REPORT_1`, `reportId`,
+`tripId`, `tripVersionAtReport`, `assignmentId`, `assignmentVersion`,
+`reportSequence`, `type`, `reason`, `declarationKind=DRIVER_REPORTED`,
+`reporterAccountId`, `reportedAt`, `evidence` (server-observed refs only),
+`handlingPolicyStatus=NOT_CONFIGURED`. Reuse the canonical receipt envelope;
+operation ID is distinct from report ID and original key.
+
+Errors: existing validation400/session401/action403/resource404,
+stale-precondition412, state/idempotency-conflict409 and source-unavailable503.
+Require If-Match (existing header-validation400 if missing/malformed); unknown fields/body facts rejected. Do not
+disclose foreign Trip/report IDs or free text in denial/receipt/error logs.
+
+## Transaction/currentness and recovery
+
+Reauthenticate and validate current purpose, credential/security version,
+environment, both exact sites and current assignment inside the same real
+transaction. Acquire existing canonical Trip lock before checking new-report
+version/state and allocating its per-Trip report sequence; do not update Trip
+version or custody for a report. Keep the existing physical/Orders lock order.
+
+After current authorization, same original actor/environment/key and identical
+canonical input replays the original committed report/receipt even if the Trip
+version later advanced; changed input conflicts. A lost response remains pending
+and reconciles the original key before any retry, not a fresh report/key. Current
+reassignment, revoke, actual expiry or changed scope still denies replay/read.
+Current authority and original snapshot/expected-NEW report proof are rechecked
+through commit; report/receipt/audit append either all commit once or roll back.
+
+Per-Trip history sequence allocation is serialized by the same Trip lock through
+commit; a concurrent reader cannot skip an uncommitted earlier report sequence.
+Site inbox is a bounded snapshot UI query only, never advertised as a lifecycle
+publication cursor or Customer/Notification source. No I/O or arbitrary evidence
+inspection inside the transaction.
+
+## Required consumer acceptance for this increment
+
+The following are **accepted contract fixtures, NOT executed test results**.
+`R/C/A` mean new report / existing-engine command receipt / audit rows. All
+non-report Trip/assignment/manifest/custody/Orders/financial tables retain the
+exact before snapshot. Each scenario starts from an isolated legitimate fixture
+or its explicitly committed previous report; no shared cohort is modified.
+
+| Fixture | Controlled before / operation | Expected HTTP and exact durable delta |
+|---|---|---|
+| IR01 | Current Driver, both sites/all actions, IN_TRANSIT/current versions, original new key | 201; R/C/A +1/+1/+1, immutable server evidence equals the source, handling policy NOT_CONFIGURED |
+| IR02 | IR01 committed, same original key/input; Trip version advances legitimately while current assignment/authority remains | 200 replay or GET200 original result; R/C/A +0/+0/+0; original report and observation unchanged |
+| IR03 | IR01 committed, same key/different reason or assignment input | 409 IDEMPOTENCY_CONFLICT; R/C/A +0/+0/+0 |
+| IR04 | Missing new report action at either end; independently current admission otherwise valid | 403; R/C/A +0/+0/+0; no private report/receipt disclosure |
+| IR05 | Trip assigned to a different Driver, or own report key after assignment leaves this Driver | 404; R/C/A +0/+0/+0; no foreign existence/content disclosure |
+| IR06 | Same Driver still assigned but stale expected Trip or assignment version | 412; R/C/A +0/+0/+0 |
+| IR07 | Fully RECEIVED before a fresh report, otherwise authorized | 409 STATE_CONFLICT; R/C/A +0/+0/+0; existing own history remains readable |
+| IR08 | Successfully checked current Trip/history, no own reports | GET200 empty items/total0; no new rows; source unavailable or provider absent instead503, never fake empty |
+| IR09 | Report insertion followed by forced audit failure inside transaction | No success; full transaction rollback R/C/A +0/+0/+0, no leaked receipt/result |
+| IR10 | Two same-key/input writers; separate changed-scope/reassignment/actual-expiry-before-commit cases | At most one complete R/C/A triplet for the former; no commit for the denied latter; never partial/double effect |
+| IR11 | Authorized Ops origin/destination reader vs unrelated site or missing new read action | Exact same persisted report ID/server evidence for authorized reader; foreign404 or missing-action403, no data/row change |
+| IR12 | Missing header/unknown body field/caller timestamp/photo URI/control-character or oversized reason | 400 validation; R/C/A +0/+0/+0; no raw reason/identity in diagnostic error |
+
+- Genuine current Driver creates a report; Native reload/original-key recovery,
+  exact-site Ops inbox and read-only PG show the same report ID/actor/server time,
+  Trip/assignment/version/Manifest/Seal references; no business/custody changes.
+- Empty source-ready history is verified empty; unavailable/missing provider is
+  unavailable. Foreign site/Driver/report, missing action, stale assignment,
+  changed Trip, revoked session/credential, actual lease expiry and default-OFF
+  deny without private data, report, receipt or audit leakage.
+- Same-key replay once; changed payload conflict; concurrent report/currentness
+  races; reassignment/expiry between callback and commit; late receipt/audit error
+  rolls back everything; original-key ambiguity/reload uses the original result.
+- Explicit reason validation and user declaration label, real loading/empty/error/
+  forbidden/pending/recovery states, private clearing on account/resource changes.
+- Never auto-create a report from a timer/scan fixture; never call recorded report
+  delivered notification, resolved incident, accepted reroute, physical evidence,
+  SLA compliance, custody transfer, Delivered or full BC-240 acceptance.
+
+Full applicable automated tests, exact final-head required CI, genuine authorized
+Web/Native/API/PG, legal merge/postmerge and Task Directory synchronization remain.
+No current2436 checks or APK2217 qualify future changed incident source/client.
+
+## Explicit remaining full BC-240 / CUR-06 work
+
+Owner policy must still define reason/evidence extensions, severity, receiving
+Operations authority, acknowledgment/resolution states, escalation recipient and
+delivery/ack evidence, actual SLA clocks/deadlines/breach handling and any actual
+route-change approval. The first report-only increment is insufficient for those
+obligations. They remain mandatory CORE / POLICY_DEPENDENT, not removed, waived,
+renamed DONE, or silently deferred beyond the Goal. Only affected incident work
+waits on those decisions; currently approved2436 acceptance preparation continues.
+
+Approval granted here is only the exact bounded first increment above, not
+those unspecified future policies or any target activation. This is required by
+[AGENTS8.1](https://github.com/phamquoainam/logistics-capstone-project/blob/2436c14a98ba1742eddadc69cfb6546a04ba2489/AGENTS.md#81-chất-lượng-implementation-và-quyền-kích-hoạt-môi-trường)
+and Goal11: ordinary implementation autonomy does not add business actions, DB
+ACL or disclosure authority. The authenticated Owner reply above accepts this bounded delta; a technical ACK alone does not authorize any further change.
+
+
+## Typed contract slice
+
+`dispatch.api.LinehaulIncidentReports` and [incident-report.schema.json](incident-report.schema.json)
+freeze the typed callback boundary and closed wire shapes. The public API compiled with
+11ArchitectureTests PASS/0skip and34actual Ajv8.20 closed-wire fixtures PASS; input hashes
+remained unchanged. This is CONTRACT_READY only. The schema is a contract,
+not an executed producer. Native `LinehaulTransport` remains DEPART/ARRIVE only.
+The new policy/provider/HTTP/SQL will be published as SOURCE_READY only after their
+actual scoped verification; no consumer should treat absence as an empty history.
