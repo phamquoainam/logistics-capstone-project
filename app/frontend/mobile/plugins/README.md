@@ -25,17 +25,23 @@ contain passwords, tokens, private keys or cohort identifiers.
 | Field | Required value |
 | --- | --- |
 | `schemaVersion` | `1` |
-| `phase` | `READY`; unknown, PREPARED and CLOSED deny |
+| `phase` | `PREPARED` for build only; `READY` for live callback; unknown/CLOSED deny |
 | `environment` | `LOCAL` or `TEST` |
 | `mode` | `SOURCE_TEST` or `FULL_JAR` |
 | `origin` | Exact `https://127.0.0.1:<explicit-port>`, no path or query |
 | `certificatePemPath` | Absolute regular-file path to one public leaf PEM |
 | `certificateDerSha256` | Lowercase hex SHA256 of DER, **not** browser SPKI |
 | `certificateNotBefore`, `certificateNotAfter` | Actual UTC certificate timestamps |
-| `authorityExpiresAt` | Actual callback/cohort grant deadline, no later than certificate expiry |
+| `authorityExpiresAt` | Null/absent for PREPARED; actual callback/cohort grant deadline for READY, no later than certificate expiry |
 | `sourceSha` | Exact producer Git SHA, separately bound by the caller |
 | `helperSha256` | Exact owning Host helper SHA256, separately bound by the caller |
 | `jarSha256` | Required only for FULL_JAR; separately bound by the caller |
+
+Prepare the certificate, frozen origin and debug APK **before** starting the
+genuine cohort. The owning source lease is 900 seconds; a clean build previously
+took 3196 seconds. PREPARED is certificate/build input, never login authority.
+READY must reuse the exact certificate/key, origin and source fingerprints and
+export the original earliest grant deadline. Do not extend or renew that lease.
 
 The certificate must match the existing helper: self-signed RSA3072 serverAuth,
 exact SAN `localhost` + `127.0.0.1`, one-day validity. Time, phase, source/helper,
@@ -46,7 +52,7 @@ Enable only through explicit local environment inputs:
 
 ```text
 ARGOPOST_NATIVE_TEST_TRUST=1
-ARGOPOST_NATIVE_TEST_DESCRIPTOR=<absolute owned READY descriptor path>
+ARGOPOST_NATIVE_TEST_DESCRIPTOR=<absolute owned PREPARED descriptor path>
 ARGOPOST_NATIVE_TEST_SOURCE_SHA=<verified producer Git SHA>
 ARGOPOST_NATIVE_TEST_HELPER_SHA256=<verified owning helper SHA256>
 ARGOPOST_NATIVE_TEST_JAR_SHA256=<verified JAR SHA256, FULL_JAR only>
@@ -60,6 +66,13 @@ from JDK keytool; those tests prove consumer validation and generated-file scope
 not a live Host, actual Android TLS handshake or business acceptance.
 
 ## Runtime boundary
+
+`readBuildDescriptor` accepts PREPARED or still-current READY for build input;
+`readReadyDescriptor` always requires READY and additionally requires the
+previous build's `expected.origin` and `expected.certificateDerSha256`, alongside
+the expected source/helper/JAR values. Capture those public bindings from the
+validated PREPARED result, not a later descriptor. Missing/switched build binding
+denies runtime use. No credential or action is allowed during PREPARED.
 
 The build does **not** prove the Host is alive, and a certificate's one-day
 validity does **not** extend callback/grant lifetime. The device controller must

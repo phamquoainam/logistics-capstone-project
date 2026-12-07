@@ -6,7 +6,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { X509Certificate, createHash, randomBytes } = require('node:crypto');
 const { AndroidConfig } = require('expo/config-plugins');
-const { readReadyDescriptor, environmentOptions, applyDebugTrust, REFERENCE, XML, PEM, MANIFEST } = require('./nativeTestTrust.cjs');
+const { readBuildDescriptor, readReadyDescriptor, environmentOptions, applyDebugTrust, REFERENCE, XML, PEM, MANIFEST } = require('./nativeTestTrust.cjs');
 
 let temporary, descriptor, expected, validPem, invalidSanPem;
 const sha = (value) => createHash('sha256').update(value).digest('hex');
@@ -44,7 +44,7 @@ before(() => {
   validPem = certificate('valid', 'SAN=DNS:localhost,IP:127.0.0.1');
   invalidSanPem = certificate('foreign', 'SAN=DNS:localhost,IP:10.0.2.2');
   const cert = new X509Certificate(fs.readFileSync(validPem));
-  expected = { sourceSha: 'a'.repeat(40), helperSha256: 'b'.repeat(64) };
+  expected = { sourceSha: 'a'.repeat(40), helperSha256: 'b'.repeat(64), origin: 'https://127.0.0.1:21443', certificateDerSha256: sha(cert.raw) };
   descriptor = { schemaVersion: 1, phase: 'READY', environment: 'TEST', mode: 'SOURCE_TEST', origin: 'https://127.0.0.1:21443',
     certificatePemPath: validPem, certificateDerSha256: sha(cert.raw), certificateNotBefore: new Date(cert.validFrom).toISOString(),
     certificateNotAfter: new Date(cert.validTo).toISOString(), authorityExpiresAt: new Date(Date.now() + 300000).toISOString(), ...expected };
@@ -67,6 +67,25 @@ test('READY descriptor binds the exact public DER leaf and exposes only consumer
 test('unknown schema, environment, PREPARED, CLOSED and missing phase fail closed', () => {
   for (const change of [{ schemaVersion: 2 }, { environment: 'PRODUCTION' }, { phase: 'PREPARED' }, { phase: 'CLOSED' }, { phase: undefined }])
     assert.throws(() => readReadyDescriptor(input(mutate(change)), expected), /NATIVE_TEST_TRUST_/);
+});
+
+test('PREPARED builds the same leaf before cohort authority starts but never permits runtime use', async () => {
+  const prepared = mutate({ phase: 'PREPARED', authorityExpiresAt: null });
+  const build = readBuildDescriptor(input(prepared), expected);
+  assert.equal(build.authorityExpiresAt, null);
+  assert.equal(build.certificateDerSha256, descriptor.certificateDerSha256);
+  assert.throws(() => readReadyDescriptor(input(prepared), expected), /_PHASE/);
+  assert.throws(() => readBuildDescriptor(input(mutate({ phase: 'CLOSED' })), expected), /_PHASE/);
+  assert.throws(() => readBuildDescriptor(input(mutate({ phase: 'PREPARED' })), expected), /_PHASE/);
+  const root = android('prepared'); const options = env(); input(prepared);
+  await applyDebugTrust(root, options);
+  assert.equal((await attributes(root))['android:networkSecurityConfig'], REFERENCE);
+});
+
+test('READY cannot switch the previously built origin or certificate binding', () => {
+  assert.throws(() => readReadyDescriptor(input(), { sourceSha: expected.sourceSha, helperSha256: expected.helperSha256 }), /_BUILD_BINDING/);
+  assert.throws(() => readReadyDescriptor(input(mutate({ origin: 'https://127.0.0.1:21444' })), expected), /_BUILD_BINDING/);
+  assert.throws(() => readReadyDescriptor(input(), { ...expected, certificateDerSha256: 'e'.repeat(64) }), /_BUILD_BINDING/);
 });
 
 test('source and helper fingerprints cannot be inferred from an unbound descriptor', () => {

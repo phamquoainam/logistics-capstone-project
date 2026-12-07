@@ -27,13 +27,13 @@ function regularFile(file, maximum) {
   } catch { deny('FILE'); }
 }
 
-function readReadyDescriptor(file, expected, now = Date.now()) {
+function readDescriptor(file, expected, now, buildOnly) {
   if (!Number.isFinite(now)) deny('TIME');
   if (!expected || typeof expected !== 'object') deny('SOURCE');
   let descriptor;
   try { descriptor = JSON.parse(regularFile(file, 16384)); } catch { deny('DESCRIPTOR'); }
   if (!descriptor || Array.isArray(descriptor) || descriptor.schemaVersion !== 1) deny('SCHEMA');
-  if (descriptor.phase !== 'READY') deny('PHASE');
+  if (descriptor.phase !== 'READY' && !(buildOnly && descriptor.phase === 'PREPARED')) deny('PHASE');
   if (!['LOCAL', 'TEST'].includes(descriptor.environment)) deny('ENVIRONMENT');
   if (!['SOURCE_TEST', 'FULL_JAR'].includes(descriptor.mode)) deny('MODE');
   if (!hex(expected.sourceSha, 40) || descriptor.sourceSha !== expected.sourceSha) deny('SOURCE');
@@ -59,11 +59,23 @@ function readReadyDescriptor(file, expected, now = Date.now()) {
       || certificate.checkIP('127.0.0.1') !== '127.0.0.1') deny('SAN');
   const before = instant(descriptor.certificateNotBefore);
   const after = instant(descriptor.certificateNotAfter);
-  const deadline = instant(descriptor.authorityExpiresAt);
+  const deadline = descriptor.phase === 'READY' ? instant(descriptor.authorityExpiresAt) : null;
   if (before !== Date.parse(certificate.validFrom) || after !== Date.parse(certificate.validTo)
-      || after - before !== 86400000 || now < before || now >= after || now >= deadline || deadline > after || deadline <= before) deny('EXPIRED');
+      || after - before !== 86400000 || now < before || now >= after
+      || (deadline != null && (now >= deadline || deadline > after || deadline <= before))) deny('EXPIRED');
+  if (descriptor.phase === 'PREPARED' && descriptor.authorityExpiresAt != null) deny('PHASE');
+  if (!buildOnly && (descriptor.origin !== expected.origin || digest !== expected.certificateDerSha256)) deny('BUILD_BINDING');
   // Return only the public material needed by this consumer; never serialize the descriptor.
   return Object.freeze({ origin: descriptor.origin, pem: certificate.toString(), certificateDerSha256: digest, authorityExpiresAt: deadline });
+}
+
+// PREPARED permits certificate/APK preparation only, before genuine cohort leases
+// start. Runtime use always requires READY, the actual deadline and build binding.
+function readBuildDescriptor(file, expected, now = Date.now()) {
+  return readDescriptor(file, expected, now, true);
+}
+function readReadyDescriptor(file, expected, now = Date.now()) {
+  return readDescriptor(file, expected, now, false);
 }
 
 function environmentOptions(env = process.env) {
@@ -108,7 +120,7 @@ async function applyDebugTrust(androidRoot, env = process.env) {
   const main = await AndroidConfig.Manifest.readAndroidManifestAsync(ownedPath(androidRoot, 'app/src/main/AndroidManifest.xml'));
   const mainApp = main.manifest.application?.[0]?.$;
   if (!mainApp || mainApp['android:networkSecurityConfig']) deny('EXISTING_POLICY');
-  const ready = readReadyDescriptor(options.file, options.expected);
+  const ready = readBuildDescriptor(options.file, options.expected);
   const cleartext = app['android:usesCleartextTraffic'] ?? mainApp['android:usesCleartextTraffic'] ?? 'false';
   if (!['true', 'false'].includes(cleartext)) deny('EXISTING_POLICY');
   // Preserve the existing debug/Metro cleartext policy verbatim. The API client
@@ -131,4 +143,4 @@ async function applyDebugTrust(androidRoot, env = process.env) {
   await AndroidConfig.Manifest.writeAndroidManifestAsync(manifestFile, manifest);
 }
 
-module.exports = { readReadyDescriptor, environmentOptions, applyDebugTrust, REFERENCE, XML, PEM, MANIFEST };
+module.exports = { readBuildDescriptor, readReadyDescriptor, environmentOptions, applyDebugTrust, REFERENCE, XML, PEM, MANIFEST };
