@@ -195,6 +195,7 @@ def _network_observation_lines(errors):
     Foreign/malformed TypeScript frames invalidate the observation set.
     """
     locations = set()
+    frames = set()
     for error in errors:
         stack = error.get('stack', '')
         if not isinstance(stack, str):
@@ -213,11 +214,15 @@ def _network_observation_lines(errors):
                     return []
                 continue
             filename, line, column = match.groups()
-            if filename != 'network.spec.ts' or not 0 < int(line) <= 2000 or int(column) == 0:
+            if filename not in ('network.spec.ts', 'network-coverage-recovery.ts') or not 0 < int(line) <= 2000 or int(column) == 0:
                 return []
-            locations.add(int(line))
-            if len(locations) > 8:
+            frames.add((filename, int(line)))
+            if len(frames) > 8:
                 return []
+            # The exact shared helper is trusted but its coordinates belong to
+            # another file. Emit only owning case coordinates, never helper paths.
+            if filename == 'network.spec.ts':
+                locations.add(int(line))
     return sorted(locations)
 
 
