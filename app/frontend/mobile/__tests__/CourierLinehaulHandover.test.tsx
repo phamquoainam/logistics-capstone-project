@@ -940,7 +940,7 @@ describe('Courier handover API wire', () => {
           ? { sealVerified: true, parcelIds: [] }
           : { ...current.scans, parcelIds: [...current.scans.parcelIds,
             current.trip.items.find(item => item.barcode === body.value)!.parcelId] } };
-        return { ...RESULT, workspace: current, receipt: { ...RESULT.receipt, idempotencyKey: key } };
+        return { ...RESULT, workspace: current, receipt: { ...RESULT.receipt, operationId: key } };
       });
       const confirm = jest.fn(async () => RESULT);
       const api = createApi({
