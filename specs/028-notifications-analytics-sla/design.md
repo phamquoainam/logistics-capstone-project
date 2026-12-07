@@ -729,3 +729,66 @@ credential auditPASS and exact labeled container absent. These are separate3+4
 batches, not a fabricated single runtime acceptance. Four source/inventory guards
 PASS2.566s; all71canonical expected versions match source. New exact-head required
 CI, the separate open Business regression, legalmerge and postmerge still apply.
+
+<a id="native-https-customer-acceptance-20261207"></a>
+#### Registered Native HTTPS to Customer consumer acceptance — 07/12/2026
+
+Source `5ef5d905d7e18109bbecbfb805d5e7214e024b62`, helper blob
+`3ddb8ad34bfb23323daa924641146e35b70b9237`, consumes the existing owning
+released-cohort callback without rebuilding its upstream engines. Two additive
+mandatory IdentityGrant cases preserve both original Commands cases. Actual
+production Native login/JWT admission and registered completion routes perform
+original reserve, raw image PUT, explicit delivered confirmation and same-key
+completion replay over the exact original Personal/Business two-Parcel records.
+Real Platform private-byte inspection uses pinned ClamAV. Customer browser, private
+Tracking/current recipient notice/read-unread persistence, authenticated foreign
+owner and anonymous coarse Public projection then read those same records.
+Client-authored serverObjectId is rejected400; anonymous private access401;
+accepted image alone remains NONE/version1; completion is DELIVERED/version2;
+replay retains one server receipt. Native logout makes the old token401. Existing
+custody, commercial baseline and UNPAID assertions remain unchanged. TLS verifies
+the owned CA and hostname; no redirect, trust-all, cookie or cache-store fallback.
+
+Personal execution `e5dcfd31-c533-423f-98e7-158cddab89a3`: one PG case PASS309.421s,
+Maven322.118s/exit0. Separate Business execution
+`05fd33af-731d-4f58-8e46-77d569ff7b49`: one PG case PASS348.995s,
+Maven361.924s/exit0. Each includes one actual Customer browser PASS0skip;
+2193source/build inputs frozen/zero changed, selected owner's five lifecycle stages,
+credential-diagnostic and exact owned PG/Ryuk/volume absence audit PASS. Both owned
+scanner/network removals PASS; the existing definitions volume was mountedREADONLY,
+with nonroot/read-only/no-caps/no-new-privileges and a loopback-only listener.
+Business Notice-return894ms/all5GET200/rows2/busyfalse/alerts0; Personal262ms/all4GET200.
+These passes do not causally close Hoang's original c788 return-leg RED.
+
+The initial Personal prototype RED261.710s is retained: the test host omitted the
+existing OnboardingHttpErrors advice, yielding503 instead of the asserted400.
+The full application already contains that advice; only the acceptance host was
+corrected. Its initial audit also rejected a JWT put into the strict43character DB
+registry. The correction keeps that registry unchanged and stores issued Native
+JWT/refresh in a separate private registry audited against all existing diagnostic
+and public artifact paths. Five new privacy guards cover malformed/oversize/link
+and token leaks. No real secret is published. The first full275guard run retained
+one stale additive-count assertion39vs41; only the exact two-case count is corrected.
+Final Linux275PASS0skip/121.272s (owned wrapper123.013s), zero changed inputs and
+exact container absence PASS. The required catalog now has2042PG PASS+5allowed
+identities, not a claim that the full2047hosted cases already ran; H2 and every old
+case/skip/deadline/security rule are preserved.
+
+CI correction `9ba5842e22e37f0dfb92afbc8cf8c917c469f111` changes only the matrix
+job condition and its guard: successful-prerequisite obsolete verification can
+cancel, while a cancelled prerequisite still reaches the unchanged strict failure
+step. Full Linux proof includes the real POSIX failed/cancelled/skipped/unknown
+prerequisite checks; required names, suites, concurrency, timeouts and always-on
+cleanup/evidence remain unchanged. Existing old-head47720794040 was cancelled via
+normal then documented force-cancel after its always() job ignored normal cancel;
+no tests were skipped or required check substituted. New-head CI remains required.
+
+This is SOURCE/TEST consumer acceptance with synthetic photo/attestation and the
+existing Business provisioning fixture. CI uses the explicitly labelled controlled
+INSTREAM fixture unless the real-AV test port is supplied; that fixture is not AV
+acceptance. Actual camera/device Mobile, shared-target fullM4, unresolved consumer
+RCA, current hostedCI, legal merge and postmerge remain separate. Both named19443/
+5743 windows stay CLOSED; no principal/grant/flag/migration/volume activation.
+CUS-05.e/f and the parent remain IN_PROGRESS/SYNC_PENDING. Triet keeps owning Mobile
+and camera acceptance; Hoang keeps physical/Platform sources. The three upload seams
+remain ACK_INTEGRATED e935→540; no Nam business decision is pending for them.
