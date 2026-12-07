@@ -30,7 +30,8 @@ jobs:
   verify:
     needs: report_guards
     # Do not let a failed/skipped prerequisite turn required matrix checks into skips.
-    if: ${{ always() }}
+    # Successful old-head verification can stop; cancelled guards still fail closed.
+    if: ${{ !cancelled() || needs.report_guards.result == 'cancelled' }}
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.timeout_minutes }}

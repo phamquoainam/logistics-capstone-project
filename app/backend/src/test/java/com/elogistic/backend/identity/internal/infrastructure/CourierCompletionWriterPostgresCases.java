@@ -99,7 +99,7 @@ final class CourierCompletionWriterPostgresCases {
             return new InspectionInputs(content,bytes,permit->{assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());return bridge.inspect(permit,new java.io.ByteArrayInputStream(bytes));},()->{context.close();Arrays.fill(bytes,(byte)0);});
         }catch(Exception|Error failure){context.close();Arrays.fill(bytes,(byte)0);throw failure;}
     }
-    private static Map<String,String> unrelated(AdminOnboardingPostgresFixture fixture)throws Exception{
+    static Map<String,String> unrelated(AdminOnboardingPostgresFixture fixture)throws Exception{
         var values=new TreeMap<>(StationReleaseNativePostgresCases.immutable(fixture));
         values.keySet().removeIf(k->k.contains("delivery_pod_reservation")||k.contains("delivery_pod_evidence")||k.contains("delivery_attempt")||k.contains("orders.terminal_delivery_revision"));
         values.put("original-terminal-NONE",StationReleaseNativePostgresCases.scalar(fixture,"SELECT md5(jsonb_agg(to_jsonb(r) ORDER BY parcel_id)::text) FROM orders.terminal_delivery_revision r WHERE revision=1"));

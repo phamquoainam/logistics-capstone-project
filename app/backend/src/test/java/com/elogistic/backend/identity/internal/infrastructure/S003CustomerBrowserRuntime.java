@@ -157,7 +157,13 @@ final class S003CustomerBrowserRuntime {
         Path root=Path.of("").toAbsolutePath().normalize().getParent().getParent(),web=root.resolve("app/frontend/web");
         Path directory=Files.createTempDirectory(Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY"))),"delivery-customer-read-");
         Map<String,Object> settings=new HashMap<>();String phase="CERTIFICATE";
+        String foreignEmail="delivery-isolation-"+UUID.randomUUID()+"@example.invalid";
+        String foreignPassword=com.elogistic.backend.testsupport.PostgresTestcontainersSupport.password();
         try{
+            // Enroll before starting the read host: two random-key SMTP workers
+            // must never compete for the same verification outbox.
+            if(shipment!=null){phase="FOREIGN_CUSTOMER_ENROLLMENT";registerVerifiedCustomer(source,foreignEmail,foreignPassword);}
+            phase="CERTIFICATE";
             String password=randomKey();var cert=certificate(directory,password);String pin=Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(cert.getPublicKey().getEncoded()));int port=freeLoopbackPort();String origin="https://127.0.0.1:"+port;
             var trust=KeyStore.getInstance(KeyStore.getDefaultType());trust.load(null,null);trust.setCertificateEntry("owned-delivery-customer",cert);
             var manager=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());manager.init(trust);var tls=SSLContext.getInstance("TLS");tls.init(null,manager.getTrustManagers(),new SecureRandom());
@@ -215,6 +221,31 @@ final class S003CustomerBrowserRuntime {
                     for(var item:inboxBody.get("notices").get("items"))if(item.get("type").asString().equals("DELIVERY_COMPLETED")&&item.get("shipmentId").asString().equals(shipment.toString()))deliveryNotices.add(item);
                     assertEquals(1,deliveryNotices.size());var deliveredNotice=deliveryNotices.getFirst();assertTrue(deliveredNotice.get("readAt").isNull());
                     assertEquals(Set.of("id","shipmentId","type","publishedAt","readAt"),deliveredNotice.propertyNames());
+                    phase="AUTHENTICATED_FOREIGN_OWNER";
+                    try(var foreign=new WorkforceHttpsRuntime.Client(origin,tls,true)){
+                        var foreignCsrf=foreign.call("GET","/api/v1/customer-auth/csrf",null,null,false,Map.of());assertEquals(200,foreignCsrf.statusCode());
+                        String foreignChallenge=JSON.readTree(foreignCsrf.body()).get("challenge").asString();
+                        var foreignLogin=foreign.call("POST","/api/v1/customer-auth/login",Map.of("email",foreignEmail,"password",foreignPassword),null,true,Map.of("X-CSRF-Token",foreignChallenge));assertEquals(200,foreignLogin.statusCode());
+                        String foreignAccess=JSON.readTree(foreignLogin.body()).get("accessToken").asString();
+                        assertEquals(200,foreign.call("GET","/api/v1/customer-auth/me",null,foreignAccess,false,Map.of()).statusCode());
+                        var deniedTracking=foreign.call("GET",path,null,foreignAccess,false,Map.of());assertEquals(404,deniedTracking.statusCode());
+                        String privateReference=path.substring(0,path.indexOf("/tracking?"))+"/tracking-reference";
+                        var deniedReference=foreign.call("GET",privateReference,null,foreignAccess,false,Map.of());assertEquals(404,deniedReference.statusCode());
+                        var foreignInbox=foreign.call("GET",inboxPath,null,foreignAccess,false,Map.of());assertEquals(organization==null?200:404,foreignInbox.statusCode());
+                        var foreignUnread=foreign.call("GET",inboxPath+"/unread-count",null,foreignAccess,false,Map.of());assertEquals(organization==null?200:404,foreignUnread.statusCode());
+                        if(organization==null){assertTrue(JSON.readTree(foreignInbox.body()).get("notices").get("items").isEmpty());assertEquals("0",JSON.readTree(foreignUnread.body()).get("unread").asString());}
+                        var foreignWriteCsrf=foreign.call("GET","/api/v1/customer-auth/csrf",null,null,false,Map.of());assertEquals(200,foreignWriteCsrf.statusCode());
+                        String foreignWriteChallenge=JSON.readTree(foreignWriteCsrf.body()).get("challenge").asString();
+                        var deniedRead=foreign.call("POST",inboxPath+"/"+deliveredNotice.get("id").asString()+"/read",null,foreignAccess,true,Map.of("X-CSRF-Token",foreignWriteChallenge));assertEquals(404,deniedRead.statusCode());
+                        for(var denied:List.of(deniedTracking,deniedReference,deniedRead)){
+                            assertFalse(denied.body().contains(shipment.toString()));assertFalse(denied.body().contains(deliveredNotice.get("id").asString()));
+                            for(UUID parcel:parcels)assertFalse(denied.body().contains(parcel.toString()));
+                        }
+                        assertEquals(1,new org.springframework.jdbc.core.JdbcTemplate(source).queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE id=? AND read_at IS NULL",Integer.class,UUID.fromString(deliveredNotice.get("id").asString())));
+                        var foreignLogoutCsrf=foreign.call("GET","/api/v1/customer-auth/csrf",null,null,false,Map.of());assertEquals(200,foreignLogoutCsrf.statusCode());
+                        assertEquals(204,foreign.call("POST","/api/v1/customer-auth/logout",null,foreignAccess,true,Map.of("X-CSRF-Token",JSON.readTree(foreignLogoutCsrf.body()).get("challenge").asString())).statusCode());
+                        assertEquals(401,foreign.call("GET","/api/v1/customer-auth/me",null,foreignAccess,false,Map.of()).statusCode());
+                    }
                     // Actual built Customer UI consumes these exact completed records.
                     // Keep the original API/PG assertions; the UI marks the same notice,
                     // then the original HTTP assertion verifies idempotent read persistence.
@@ -373,6 +404,10 @@ final class S003CustomerBrowserRuntime {
     }
     /** Explicit prerequisite for Network acceptance; existing fixture-based Ops cohorts are unchanged. */
     static void registerVerifiedOperationsCustomer(DataSource source)throws Exception{
+        registerVerifiedCustomer(source,"customer@example.invalid","synthetic-session-password");
+    }
+    /** Same genuine public enrollment/SMTP/verification, reusable only by owned test cases. */
+    private static void registerVerifiedCustomer(DataSource source,String customerEmail,String customerPassword)throws Exception{
         Path root=Path.of("").toAbsolutePath().normalize().getParent().getParent(),web=root.resolve("app/frontend/web");
         Path directory=Files.createTempDirectory(Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY"))),"network-customer-enrollment-");
         Map<String,Object> settings=new HashMap<>();String password=randomKey();
@@ -384,10 +419,10 @@ final class S003CustomerBrowserRuntime {
                 settings=properties(web,directory,password,origin,port,inbox.port());
                 try(var context=host(source,settings);var browser=new WorkforceHttpsRuntime.Client(origin,tls,true)){
                     var csrf=browser.call("GET","/api/v1/customer-auth/csrf",null,null,false,Map.of());assertEquals(200,csrf.statusCode());String challenge=JSON.readTree(csrf.body()).get("challenge").asString();
-                    var registration=browser.call("POST","/api/v1/customer-auth/enrollments",Map.of("email","customer@example.invalid","password","synthetic-session-password","displayName","Owned Network Customer","consentVersion","S003-2026-10-27"),null,true,Map.of("X-CSRF-Token",challenge,"Idempotency-Key",UUID.randomUUID().toString()));assertEquals(202,registration.statusCode());String proofId=JSON.readTree(registration.body()).get("requestId").asString();
+                    var registration=browser.call("POST","/api/v1/customer-auth/enrollments",Map.of("email",customerEmail,"password",customerPassword,"displayName","Owned Network Customer","consentVersion","S003-2026-10-27"),null,true,Map.of("X-CSRF-Token",challenge,"Idempotency-Key",UUID.randomUUID().toString()));assertEquals(202,registration.statusCode());String proofId=JSON.readTree(registration.body()).get("requestId").asString();
                     long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(20);while(inbox.received().isEmpty()){assertTrue(System.nanoTime()<deadline,"NETWORK_CUSTOMER_GENUINE_SMTP_REQUIRED");Thread.sleep(50);}
                     byte[] bytes=inbox.received().getFirst().clone();String proof;
-                    try{var mime=new jakarta.mail.internet.MimeMessage(jakarta.mail.Session.getInstance(new Properties()),new ByteArrayInputStream(bytes));assertEquals(1,mime.getAllRecipients().length);assertEquals("customer@example.invalid",mime.getAllRecipients()[0].toString());String content=CustomerSmtpTestInbox.plainText(mime);var otp=java.util.regex.Pattern.compile("(?m)^([0-9]{6})\\r?$").matcher(content);assertTrue(otp.find(),"NETWORK_CUSTOMER_OTP_REQUIRED");proof=otp.group(1);}finally{Arrays.fill(bytes,(byte)0);}
+                    try{var mime=new jakarta.mail.internet.MimeMessage(jakarta.mail.Session.getInstance(new Properties()),new ByteArrayInputStream(bytes));assertEquals(1,mime.getAllRecipients().length);assertEquals(customerEmail,mime.getAllRecipients()[0].toString());String content=CustomerSmtpTestInbox.plainText(mime);var otp=java.util.regex.Pattern.compile("(?m)^([0-9]{6})\\r?$").matcher(content);assertTrue(otp.find(),"NETWORK_CUSTOMER_OTP_REQUIRED");proof=otp.group(1);}finally{Arrays.fill(bytes,(byte)0);}
                     var verified=browser.call("POST","/api/v1/customer-auth/verifications",Map.of("proofId",proofId,"proof",proof),null,true,Map.of("X-CSRF-Token",challenge,"Idempotency-Key",UUID.randomUUID().toString()));assertEquals(204,verified.statusCode());
                 }
             }

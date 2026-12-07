@@ -1357,6 +1357,21 @@ def audit_task_c_credentials(credential_file, diagnostics):
         secrets = path.read_text(encoding='utf-8').splitlines()
         if not secrets or any(len(value) != 43 or not all(c.isascii() and (c.isalnum() or c in '-_') for c in value) for value in secrets):
             return False
+        # Native HTTPS tests keep issued JWT/refresh values separate from the
+        # unchanged 43-character database credential registry. Both are audited
+        # against every private diagnostic and sanitized artifact passed here.
+        native = path.with_name('native-http-secrets.txt')
+        if native.exists() or native.is_symlink():
+            if native.is_symlink() or not native.is_file() or native.stat().st_size > 65536:
+                return False
+            issued = native.read_text(encoding='utf-8').splitlines()
+            def native_value(value):
+                opaque = re.fullmatch(r'[A-Za-z0-9_-]{43}', value) is not None
+                jwt_shape = 128 <= len(value) <= 4096 and re.fullmatch(r'[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{64,}', value) is not None
+                return opaque or jwt_shape
+            if not issued or len(issued) > 64 or not all(native_value(value) for value in issued):
+                return False
+            secrets += issued
         paths = list(map(Path, diagnostics))
         if not paths or any(not p.is_file() or p.resolve() == path.resolve() for p in paths):
             return False
@@ -1815,6 +1830,8 @@ REQUIRED[BASE + 'orders.internal.infrastructure.CourierDeliveryCompletionAdmissi
 REQUIRED[IDENTITY_GRANTS] += [
     "courierCompletionPersistsFreshPersonalAfterGenuineRelease",
     "courierCompletionPersistsFreshBusinessAfterGenuineRelease",
+    "courierCompletionNativeHttpsPersonalConsumerUsesOriginalReleasedRecords",
+    "courierCompletionNativeHttpsBusinessConsumerUsesOriginalReleasedRecords",
 ]
 
 REQUIRED[BASE + 'orders.internal.CourierDeliveryCompletionConfigurationTests'] = [
