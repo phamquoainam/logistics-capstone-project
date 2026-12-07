@@ -847,3 +847,95 @@ CUS-05.e/f stay IN_PROGRESS/SYNC_PENDING. Current required CI/legal merge/postme
 real Mobile camera and shared M3/M4 acceptance remain. Both named windows stay
 CLOSED. Existing returnRED and all previous CI failures remain historical evidence;
 no flaky label, timeout increase, lock bypass or full-M4 claim is made.
+
+<a id="native-https-host-exporter-20261207"></a>
+#### Same-cohort Native HTTPS Host/exporter — 07/12/2026
+
+The existing released-cohort seam remains the sole owner of its original records,
+actors, finite grants and teardown. `ReleasedCompletionCohortConsumer` preserves
+its original eight-argument method. An additive deadline-aware callback receives
+that same fixture's `scope.until()`; a missing deadline is rejected, never replaced
+with a new lease. Neither this tooling nor the public descriptor grants authority.
+
+Prepare before creating the cohort or building the debug app. After the current
+Backend/test classes are compiled, invoke the public test-classpath entry point:
+
+```text
+java -cp <qualified-test-classpath> -Dtest.pod.full-application=true   -Dtest.pod.full-application-jar=<matching-backend.jar>   com.elogistic.backend.identity.internal.infrastructure.CourierNativeHttpsPreparation   prepare <new-owner-private-directory>
+```
+
+This creates only owned TLS material, a frozen loopback HTTPS origin and
+`native-host-public-safe.json` in PREPARED state; no database, cohort, actor,
+grant, listener or authority deadline. Preserve its private handle/key locally.
+Only the public leaf/descriptor may be supplied to the debug build. Use Triet's
+`nativeTestTrust.cjs` build validator with independently captured source/helper/JAR
+hashes. Helper SHA256 covers, in order, the four compiled classes
+CourierCompletionCustomerNativeHttpsRuntime, CourierCompletionFullBackendProcess,
+CourierNativeHttpsHost and CourierNativeHttpsPreparation. For each, hash big-endian
+32-bit name length, UTF-8 fully-qualified name, big-endian 32-bit byte length and
+actual class bytes. The descriptor is not its own independent expected value.
+
+Resume the genuine original fixture with
+`-Dtest.pod.native-host-prepared=<same-directory>` and the same FULL_JAR settings.
+`forRun()` verifies the original source/helper/JAR/origin/leaf binding and consumes
+that preparation once. `consumer(prepared, nativeConsumer)` attaches the synchronous
+Native consumer to the original freshly released Personal or Business cohort.
+Its scoped Host supplies the original assignment reference, exact two labels,
+origin, public descriptor/leaf and credentials through private in-process access.
+Keep credentials out of console, public descriptor, GitHub and artifacts.
+The consumer must finish before the original deadline and return in the same
+callback; escaped/foreign-thread/closed Host access is rejected. Existing original
+PostgreSQL, customer browser, receipt, custody and UNPAID postconditions remain.
+
+FULL_JAR uses the actual packaged Backend in its own JVM, exact current main
+class/resource inventory and its own Runtime DataSource; no test classpath or
+injected released provider. Existing accepted LOCAL/TEST configuration enables
+Native completion, Assignment, Operations and the owning immutable Orders label
+reader. Before READY, actual native admission must read Sites, discover the
+original assignment, read its exact labels and genuine release workspace, then
+logout the readiness session. READY retains the earliest original grant deadline
+or certificate expiry. The consumer validates READY against its saved PREPARED
+origin/DER/source/helper/JAR; no new900s, automatic renewal, trust-all, global CA,
+LAN or Production activation. CLOSED retires the private key/handle and the owned
+process; the public historical leaf/descriptor remains non-authorizing evidence.
+
+Source `3aeede068e47226ab4b6a7e2a4297f2500ce8a77` is qualified over candidate
+0f012590 plus the exact compiled helper bundle
+`92d8652f9dc73d05d9f4ce15aef740e440ca6b7e95aa13a013d54f5b5bdee437`;
+full main JAR SHA256
+`22b7598303b54990f45ebc587a6dc23d8b0e9a374df1dada925e8bbf2855158c`.
+Independent Java preparation plus Triet's actual017 build consumer accepts
+PREPARED and rejects it for runtime. The actual READY observer separately accepts
+the captured original source/helper/JAR/origin/DER and original deadline.
+Six additive TLS/lifetime/compatibility cases preserve all previous IDs/skips:
+H2 expected1370PASS+17allowed and PG2051PASS+5allowed, not full-suite execution
+claims. Scoped80Java/11suitesPASS0skip35.686s, full275LinuxguardsPASS0skip
+115.448s wrapper, and subsequent6TLS casesPASS24.371s are retained.
+
+Actual corrected fresh Personal execution `bf811595-0cda-45fa-a630-3875c0b95e86`:
+1PG PASS315.810s, Maven328.614s/exit0, actual same-record Customer browser and
+production Native Sites/list/detail/release/reserve/rawPUT/explicitComplete/replay/
+logout PASS. Real pinned ClamAV inspects private bytes. Initial image acceptance
+remains NONE1, explicit confirmation DELIVERED2; original two-Parcel exact set,
+receipt/custody/retention/UNPAID and current Customer/Public/Notice checks remain.
+2204source/build inputs frozen, zero changed; selected lifecycle/credential/exact
+PG-Ryuk-volume absence and owned scanner/network cleanup PASS. Descriptor CLOSED,
+private key/handle retired; all9 previously stopped shared19443 containers and
+8volumes remain exactly unchanged. Synthetic photo/attestation and existing
+Business provisioning fixture are not actual camera or Merchant UAT.
+
+Preserved earlier exporter attempt:1PG FAIL270.186s/Maven283.081s at normal
+Assignment detail503 after Sites/list PASS. Causal inspection identifies missing
+existing Operations+Inventory activation in the new owned full-JAR test helper;
+the genuine Orders label reader correctly fails closed. Only test settings were
+corrected. READY is now gated after exact normal App reads and readiness logout;
+no product guard, ACL, assertion, timeout or grant was weakened. Earlier full-root
+startup configuration failures and the separate legacy full-root Personal306.548s
+proof remain historical, not substituted for this final exporter case. Business
+full-JAR/exporter and actual device verification remain distinct next steps.
+
+
+This is Source/Test Host interoperability, not actual Android camera/device,
+shared-target M4 acceptance, hosted CI, legal merge or postmerge proof. Named19443
+and5743 windows remain CLOSED; all original WIP, cohorts and volumes are preserved.
+CUS-05.e/f remain IN_PROGRESS/SYNC_PENDING until their full DoD is met.
