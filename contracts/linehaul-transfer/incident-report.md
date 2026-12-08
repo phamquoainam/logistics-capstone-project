@@ -161,6 +161,82 @@ version and state through commit. Never take current Trip version from a report.
 No labels, parcel list, reporter free text, Staff directory, physical side effects
 or extra Transport grants are exposed by this context wire.
 
+### Trip-specific full-main-JAR Source/Test Host
+
+`LinehaulIncidentNativeHttpsRuntime` and `LinehaulIncidentNativeHttpsHost` are
+**test-classpath only**. They reuse the existing TLS preparation, packaged-JAR
+launcher and genuine Booking → Intake → Seal → Planning fixture. They do not
+reuse a Delivery assignment reference/two-Parcel Host shape, inject App Trip data,
+create a duplicate business engine or apply V75 into a named/shared target.
+
+The default `verify` consumer executed on source
+`049917cf00208bcab2abba53493f8f96a8a327a2`: actual BackendApplication/JarLauncher,
+2,276 main class/resource entries byte-compared, no test-class/provider injection;
+JAR SHA256 `b43e5b35b430482b73bd037793a09fa871a12b4bda518b64cde8ffbd501d1c54`
+(73,528,517 bytes), helper SHA256
+`7f556d1a81ef697d169f5e1e6527eb5bd3b4cd18a989b6cbefae2bb267a3c0c7`.
+Actual HTTPS Native login/context200, unauthenticated401, disabled Transport503,
+report201, own history, same original-key report/receipt recovery, logout204 and
+token401 PASS. Owning PG verifies current actor/Trip/assignment, corresponding
+report/receipt/audit counts and unchanged physical/commercial snapshots. The
+current Courier has **zero** Handover/Transport actions and exactly six finite
+SITE_READ/TRIP_READ/REPORT prerequisites across its two ends. Initial fixture is
+ASSIGNED; this is not an installed Native or every-state minimum-role UI claim.
+
+Full application retains the **existing accepted M0 composition gates** for
+Admin/Network/Operations/Planning/Coverage; Handover and Transport flags remain
+OFF. These flags do not replace actor authority or add runtime grants. The first
+standalone attempt was rejected before PG allocation because the JVM lacked the
+explicit Task-C profile flag. The next exposed missing M0 gates before readiness.
+Both failures/cleanup are retained; only the test runner/settings were corrected,
+without changing a guard, product code, authorization, assertion or timeout.
+Final safe proof `incident-trip-host-full-jar-qualified-safe.json` SHA256
+`92e30cfb1861929a235301b6bac07b7046dc8883c1b3c462712780502fc942c6`;
+credential audit, CLOSED descriptor/private-material removal and actual absence
+of the exact owned PG container/volume PASS. No shared19443/5743/window action.
+
+**SDK call and preparation:** build the real main JAR/test classes with the
+existing `testcontainers-postgres` profile and qualified locked dependencies.
+Use `CourierNativeHttpsPreparation` with the existing
+`test.pod.full-application=true`, `test.pod.full-application-jar` and private
+`TASK_C_PRIVATE_DIRECTORY`/`TASK_C_EXECUTION_ID` conventions. A standalone parent
+JVM explicitly receives `task.c.enabled=true` from that accepted profile, with
+all existing immutable-image/Ryuk/checks/reuse/ownership guards retained.
+`LinehaulIncidentNativeHttpsRuntime verify` performs the bounded HTTP/PG
+Source/Test verification; it does **not** attest Native UI behavior.
+
+For a real Native consumer, prepare the exact Source/Test certificate/origin,
+source/JAR/helper/APK binding **before creating the cohort or starting finite
+leases**, then supply `test.pod.native-host-prepared` and a public no-argument
+Consumer class in the owning test package implementing
+`LinehaulIncidentNativeHttpsHost.Consumer`. Pass that class name instead of
+`verify`. This is the existing Source/Test trust model, not a change to the
+shared-target CA/leaf, Main/Release/Metro or Nam's frozen APK/window.
+
+The synchronous callback exposes only `origin()`, `publicDescriptor()`,
+`publicCertificate()`, actual owning-HTTP readiness `context()`, redacted
+`credentials()` and `requireCurrent()`. It supplies no permission issuer or DB
+handle. Context is for assertions/navigation identification; the real App must
+still discover its Trip via the real context API. Keep credentials/token and
+operator artifacts private; never put them in GitHub comments/logs. Callback
+metadata/credentials cannot escape to another thread or survive process/close.
+Consumer must honor the descriptor's fixed original deadline and return for
+cleanup; it must not clear existing app data/cohorts/journals to force a result.
+
+The deadline is the **earliest actual expiry of all six original prerequisites**,
+bounded by the prepared certificate; no lease renewal. PREPARED source/JAR/helper
+bindings and one-shot consumption are checked before cohort use. On return the
+owner verifies genuine report/receipt/audit/unchanged physical facts, revokes its
+two test REPORT grants and closes only its owned disposable fixture. Closed
+TLS preparations cannot be reused. New Source/Test preparation is not a named
+shared physical window or part of Nam's43scope/96fb activation.
+
+Native independent App entry, actual report/history/recovery/unknown404 retry,
+privacy/currentness and installed Android artifacts remain the owning consumer's
+next acceptance. Full CUR-06/BC240 handling-r2, shared M3/M4 acceptance, current
+required CI, legal merge and postmerge remain open. No task is DONE from this
+Source/Test Host proof.
+
 Report DTO: `schemaVersion=LINEHAUL_INCIDENT_REPORT_1`, `reportId`,
 `tripId`, `tripVersionAtReport`, `assignmentId`, `assignmentVersion`,
 `reportSequence`, `type`, `reason`, `declarationKind=DRIVER_REPORTED`,
