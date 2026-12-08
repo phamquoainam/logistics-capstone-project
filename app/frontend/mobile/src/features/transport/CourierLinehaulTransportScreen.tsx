@@ -14,10 +14,13 @@ import {
   type CourierLinehaulTransportWorkspace,
 } from '../../platform/api/courierNativeApi';
 import type { CourierLinehaulHandoverService } from '../handover/courierLinehaulHandoverService';
+import { CourierIncidentPanel } from '../incidents/CourierIncidentPanel';
+import type { CourierIncidentService } from '../incidents/courierIncidentService';
 
 interface CourierLinehaulTransportScreenProps {
   accountId: string;
   service: CourierLinehaulHandoverService;
+  incidents?: CourierIncidentService;
 }
 
 function formatTransportError(error: unknown, pendingOperation = false): string {
@@ -69,6 +72,7 @@ export function CourierLinehaulTransportScreen(props: CourierLinehaulTransportSc
 function CourierLinehaulTransportState({
   accountId,
   service,
+  incidents,
 }: CourierLinehaulTransportScreenProps) {
   const [trips, setTrips] = useState<CourierLinehaulTransportTripSummary[]>([]);
   const [nextAfter, setNextAfter] = useState<string | null>(null);
@@ -384,6 +388,7 @@ function CourierLinehaulTransportState({
               DEPART/ARRIVE chỉ ghi nhận mốc vận chuyển. Chức năng Receiving và Delivery/POD không thuộc màn hình này.
             </Text>
           </View>
+          {incidents && <CourierIncidentPanel service={incidents} trip={workspace.trip} disabled={busy || loading || pendingRecovery}/>}
         </View>
       ) : null}
     </ScrollView>
