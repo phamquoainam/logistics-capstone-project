@@ -457,3 +457,58 @@ run. Eight affected inventory guard methods PASS0.940s. Full new-head CI remains
 mandatory; no workflow/timeout/authority/migration SQL changes or old-run retry.
 Hosted Mobile exactbb remains independently content-qualified113tests/13files,
 29trust cases/Hermes642modules, scoped tobb, not installed Android/shared acceptance.
+
+
+<a id="incident-minimum-role-lifecycle-20261208"></a>
+## Minimum report authority across the committed lifecycle — 08/12/2026
+
+The strengthened existing owning PG lifecycle case now runs its report work at
+HANDOVER_CONFIRMED, IN_TRANSIT, ARRIVED, RECEIVING and RECEIVED with **zero active
+LINEHAUL_HANDOVER/LINEHAUL_TRANSPORT actions and exactly six SITE_READ /
+LINEHAUL_TRIP_READ / LINEHAUL_INCIDENT_REPORT prerequisites at the two ends**.
+This supplements the earlier minimal-role ASSIGNED proof; no new permission,
+function/mode/EXECUTE, migration, main code or named-target activation is added.
+
+The disposable fixture uses genuine existing Workforce revoke/grant commands.
+A pre-revoke Native admission must fail SESSION_INVALID; a real fresh
+IdentitySessions login supplies the next component-verifier claims. Transport
+DETAIL still denies AUTHORITY_REQUIRED. Existing declaration, history, original
+key recovery after actual fixture lifecycle advancement, replay, concurrency,
+audit rollback and closed-trip assertions run inside this minimal authority.
+The fixture then restores physical actions with their exact original expiry,
+without renewing it, and refreshes the physical fixture's real admission before
+its next existing transition. The old assertions remain, including the
+cross-command Transport key collision tested after physical authority returns.
+
+Actual focused run `transfer-focused-fd15d907699c4493a2627203a1356407`: **3 owning
+PG cases PASS / 0 skip**, source unchanged during execution. The five observed
+report deltas are 1/1/2/1/0; received-trip history/recovery remains readable while
+a fresh declaration is denied. The ARRIVED window includes the existing real
+Spring Native HTTPS/JWT and actual Operations browser case, now also with the
+minimum six Courier prerequisites. Credential audit PASS; five strict owned
+Identity lifecycle records and actual PG/Ryuk/volume/run-label absence PASS.
+The full three-suite CI cleanup audit is not relabelled as a focused-run audit.
+Safe proof SHA256 `23e3688edf53541a7a73a05f57a2a14cc3b71c4f3c3753084796da333808ca80`.
+Physical observations and the fixture Native verifier remain component inputs:
+this is **not installed Android or full-main-JAR every-state acceptance**.
+The separate verified049/b43e5b35 full-main-JAR Host remains initially ASSIGNED.
+
+Normal merge `a9a62f60074c4ff4b21eef38e8cbb34cf83cd2e8` consumes Triet's exact
+`02b732b56c9d92fa21e8d4676b5ea981d52e5437` report-only App/context/retry output.
+Own whole150/14 Mobile, lint and types PASS / 0 fail or skip; all135 earlier test
+identities and13 other test files are retained. Two prior incident bodies follow
+the explicit entry/reader; the scalar decoder remains byte-identical. Own proof
+SHA256 `c3dca29ed6c5f3372be3d58a2dd406493a260f56607cd44849fb602ddb9e3115`.
+Owning02b Hermes649 evidence is reused at the identical Mobile tree, not claimed
+as a new export or APK. Keep pre-cohort Native SDK/artifacts explicitly pinned:
+adopting these fixture changes changes helper hashes; never relabel a descriptor
+or APK from an earlier helper. Existing frozen02b preparation may proceed with
+its unchanged producer API/main JAR and original binding.
+
+Exact **ba2** six checks are independently content-qualified, including PG2064
+PASS +5 exact allowed skips /2069 identities,8Foundation, artifact16148930476,
+ZIP SHA256 `ac70b3f4601029a935948fa836a9de2c45afb3c6fa4b7aa0bb8b059211eb591a`.
+This qualifies ba2 only, **not the stronger fixture bodies or newly integrated
+Mobile batch**; the final published HEAD needs its own required CI. No installed
+Native/shared M0–M4, legal merge/postmerge or full BC240/handling-r2 closure is
+implied. [Current source, scoped ACK and remaining acceptance](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7498264659).

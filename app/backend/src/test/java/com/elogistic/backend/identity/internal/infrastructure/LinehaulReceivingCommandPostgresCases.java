@@ -160,7 +160,9 @@ final class LinehaulReceivingCommandPostgresCases {
             var opsSessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
             try(var driverLogin=driverSessions.loginIdentity(new IdentitySessionCommands.Login(username(fixture,driver),password,UUID.randomUUID()));
                 var opsLogin=opsSessions.loginIdentity(new IdentitySessionCommands.Login(username(fixture,staff),password,UUID.randomUUID()))){
-                var grant=driverLogin.access();var ca=new JdbcCourierAdmission(source,token->{assertEquals("scoped-transport-courier",token);return new CustomerAccessVerifier.Claim(grant.sessionId(),grant.accountId(),grant.authVersion(),grant.issuedAt(),grant.expiresAt());},(id,session)->assertEquals(grant.sessionId(),session),Clock.systemUTC());
+                var currentGrant=new java.util.concurrent.atomic.AtomicReference<>(driverLogin.access());
+                var ca=new JdbcCourierAdmission(source,token->{var grant=currentGrant.get();assertEquals("scoped-transport-courier",token);return new CustomerAccessVerifier.Claim(grant.sessionId(),grant.accountId(),grant.authVersion(),grant.issuedAt(),grant.expiresAt());},(id,session)->assertEquals(currentGrant.get().sessionId(),session),Clock.systemUTC());
+                if(incident!=null)incident.minimumRoles(request,administration,workforce,assignments,driverSessions,currentGrant,ca,transportGrants);
                 var oa=StationSortingCommandPostgresCases.admission(source,opsLogin.access());var transports=new JdbcLinehaulTransport(source,true,"TEST");var receipts=new JdbcLinehaulReceiving(source,true,"TEST");var flow=new LinehaulReceivingWorkflow(oa,ca,transports,receipts,new JdbcStationParcelReads(source,true));
                 var inventory=new StationInventoryQueries(oa,new JdbcStationInventory(source,Clock.systemUTC(),true,"TEST"),new JdbcStationParcelReads(source,true));
                 var labels=ca.execute("scoped-transport-courier",UUID.randomUUID(),c->transports.detail(courier(ca,c),trip,v->{

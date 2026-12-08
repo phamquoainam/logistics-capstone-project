@@ -143,81 +143,144 @@ final class LinehaulIncidentReportPostgresCases {
         }
         assertEquals(code,failure.code(),diagnostic);
     }
+    @FunctionalInterface private interface CheckedWork { void run()throws Exception; }
+    @FunctionalInterface private interface MinimumRoles { void run(CheckedWork work)throws Exception; }
+    private MinimumRoles minimumRoles;
+    private record PhysicalScope(UUID id,UUID site,String permission,long version,Instant until){}
+    /** Genuine IAM mutations only on this disposable fixture. Re-admit after each
+     * security-version change; restore exact original expiries, never renew them.
+     * The component Native verifier remains explicitly a fixture, not Android. */
+    void minimumRoles(UUID request,JdbcStaffAdministration administration,JdbcWorkforceCommands workforce,
+        JdbcWorkforceSiteAssignments assignments,IdentitySessions sessions,
+        AtomicReference<IdentitySessionCommands.AccessGrant> current,JdbcCourierAdmission ca,
+        Map<UUID,WorkforceSiteAssignments.Grant> transportGrants){
+        minimumRoles=work->{
+            assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            var physical=new ArrayList<PhysicalScope>();
+            try(var connection=fixture.database().migrationConnection();var statement=connection.createStatement()){
+                statement.execute("SET ROLE "+fixture.database().owner());
+                try(var query=connection.prepareStatement("SELECT id,site_id,permission,version,effective_to FROM dispatch.operational_site_assignment WHERE account_id=? AND permission IN('LINEHAUL_TRANSPORT','LINEHAUL_HANDOVER') AND state='ACTIVE' AND effective_from<=clock_timestamp() AND effective_to>clock_timestamp() ORDER BY site_id,permission")){
+                    query.setObject(1,driver);try(var rows=query.executeQuery()){while(rows.next())physical.add(new PhysicalScope(rows.getObject(1,UUID.class),rows.getObject(2,UUID.class),rows.getString(3),rows.getLong(4),rows.getTimestamp(5).toInstant()));}
+                }
+            }
+            assertTrue(physical.stream().anyMatch(g->g.site().equals(origin)&&g.permission().equals("LINEHAUL_TRANSPORT")));
+            assertTrue(physical.stream().anyMatch(g->g.site().equals(destination)&&g.permission().equals("LINEHAUL_TRANSPORT")));
+            var before=business();var revoked=new ArrayList<PhysicalScope>();Throwable originalFailure=null;
+            try{
+                for(var scope:physical){revoke(request,driver,scope.id(),scope.version(),administration,workforce,assignments);revoked.add(scope);}
+                assertEquals(0,count("operational_site_assignment","WHERE account_id='"+driver+"'::uuid AND permission IN('LINEHAUL_TRANSPORT','LINEHAUL_HANDOVER') AND state='ACTIVE' AND effective_from<=clock_timestamp() AND effective_to>clock_timestamp()"));
+                assertEquals(6,count("operational_site_assignment","WHERE account_id='"+driver+"'::uuid AND site_id IN('"+origin+"'::uuid,'"+destination+"'::uuid) AND permission IN('SITE_READ','LINEHAUL_TRIP_READ','LINEHAUL_INCIDENT_REPORT') AND state='ACTIVE' AND effective_from<=clock_timestamp() AND effective_to>clock_timestamp()"));
+                assertEquals(IdentityCommandFailure.Code.SESSION_INVALID,assertThrows(IdentityCommandFailure.class,()->ca.execute("scoped-transport-courier",UUID.randomUUID(),c->null)).code());
+                long previousSecurity=current.get().authVersion();
+                try(var admitted=sessions.loginIdentity(new IdentitySessionCommands.Login(username(driver),password,UUID.randomUUID()))){
+                    assertTrue(admitted.access().authVersion()>previousSecurity);current.set(admitted.access());
+                    denied(AUTHORITY_REQUIRED,()->ca.execute("scoped-transport-courier",UUID.randomUUID(),c->new JdbcLinehaulTransport(source,true,"TEST").detail(access(ca,c),trip,LinehaulTransport.View::workspace)));
+                    String phase=scalar("SELECT state FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid");
+                    long reportsBefore=count("linehaul_incident_report","");work.run();
+                    assertEquals(before,business(),"Minimal report authority cannot move physical/commercial facts");
+                    var result=Map.of("phase",phase,"physicalActions",0,"reportPrerequisites",6,"freshAdmission",true,"reportDelta",count("linehaul_incident_report","")-reportsBefore,"physicalFactsUnchanged",true,"physicalGrantExpiryRenewed",false,"installedNative",false);
+                    java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")).resolve("incident-minimum-lifecycle-safe.jsonl"),JsonMapper.builder().build().writeValueAsString(result)+"\n",java.nio.file.StandardOpenOption.CREATE,java.nio.file.StandardOpenOption.APPEND);
+                }
+            }catch(Exception|Error failure){originalFailure=failure;throw failure;}
+            finally{
+                var failures=new ArrayList<Throwable>();
+                for(var scope:revoked)try{
+                    assertTrue(Instant.now().isBefore(scope.until()),"Never renew an expired original physical scope");
+                    var restored=LinehaulPlanningCommandPostgresCases.grant(source,request,driver,scope.site(),scope.permission(),scope.until(),administration,workforce,assignments);
+                    if(scope.permission().equals("LINEHAUL_TRANSPORT"))transportGrants.put(scope.site(),restored);
+                }catch(RuntimeException|AssertionError failure){failures.add(failure);}
+                if(originalFailure!=null)for(var failure:failures)originalFailure.addSuppressed(failure);
+                else if(!failures.isEmpty())throw new IllegalStateException("INCIDENT_FIXTURE_ORIGINAL_SCOPE_RESTORE_FAILED",failures.getFirst());
+            }
+            try(var admitted=sessions.loginIdentity(new IdentitySessionCommands.Login(username(driver),password,UUID.randomUUID()))){current.set(admitted.access());}
+        };
+    }
+    private void minimum(CheckedWork work)throws Exception{assertNotNull(minimumRoles);minimumRoles.run(work);}
     void beforeDepart(JdbcCourierAdmission ca,JdbcOperationalStaffAdmission oa,long version)throws Exception{
         flow=new LinehaulIncidentWorkflow(oa,ca,reports);
         assignment=UUID.fromString(scalar("SELECT assignment_id FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid"));
         assignmentVersion=Long.parseLong(scalar("SELECT version FROM dispatch.linehaul_trip_assignment WHERE id='"+assignment+"'::uuid"));
-        context(ca,"HANDOVER_CONFIRMED",version);
-        var before=business();assertEquals(0,history(ca,null,25).total());
-        denied(RESOURCE_NOT_FOUND,()->ca.execute("scoped-transport-courier",UUID.randomUUID(),c->flow.courierHistory(c,UUID.randomUUID(),null,25)));
-        denied(AUTHORITY_REQUIRED,()->oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.opsHistory(c,UUID.randomUUID(),null,null,25)));
-        key=UUID.randomUUID();original=command(version,LinehaulIncidentReports.Type.DELAY,"Synthetic component declaration: vehicle inspection delay");
-        denied(PRECONDITION_STALE,()->write(ca,UUID.randomUUID(),command(version-1,original.type(),original.reason())));
-        denied(VALIDATION_FAILED,()->write(ca,UUID.randomUUID(),command(version,original.type()," padded reason ")));
-        // A late owning audit failure rolls back declaration, receipt and audit atomically.
-        fixture.database().ownerExecute("ALTER TABLE dispatch.station_command_audit ADD CONSTRAINT incident_component_audit_fault CHECK(operation<>'LINEHAUL_INCIDENT_REPORT')");
-        try{denied(TRANSFER_UNAVAILABLE,()->write(ca,key,original));}finally{fixture.database().ownerExecute("ALTER TABLE dispatch.station_command_audit DROP CONSTRAINT incident_component_audit_fault");}
-        assertEquals(0,count("linehaul_incident_report",""));assertEquals(0,count("station_command_receipt","WHERE operation_key='"+key+"'::uuid"));assertEquals(before,business());
-        first=write(ca,key,original);assertFalse(first.receipt().replayed());assertEquals("LINEHAUL_INCIDENT_REPORT",first.receipt().operation());assertEquals(1,first.receipt().committedVersion());
-        assertNotEquals(key,first.receipt().operationId());assertNotEquals(key,first.report().reportId());assertNotEquals(first.report().reportId(),first.receipt().operationId());
-        assertEquals(driver,first.report().reporterAccountId());assertEquals("HANDOVER_CONFIRMED",first.report().evidence().lifecycleState());assertNotNull(first.report().evidence().handoverId());assertNull(first.report().evidence().departureEventId());assertNull(first.report().evidence().arrivalEventId());assertEquals(LinehaulIncidentReports.DeclarationKind.DRIVER_REPORTED,first.report().declarationKind());assertEquals(LinehaulIncidentReports.HandlingPolicyStatus.NOT_CONFIGURED,first.report().handlingPolicyStatus());
-        assertEquals(first.report(),write(ca,key,original).report());assertTrue(write(ca,key,original).receipt().replayed());assertEquals(first.report(),recover(ca,key).report());
+        minimum(()->{
+            context(ca,"HANDOVER_CONFIRMED",version);
+            var before=business();assertEquals(0,history(ca,null,25).total());
+            denied(RESOURCE_NOT_FOUND,()->ca.execute("scoped-transport-courier",UUID.randomUUID(),c->flow.courierHistory(c,UUID.randomUUID(),null,25)));
+            denied(AUTHORITY_REQUIRED,()->oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.opsHistory(c,UUID.randomUUID(),null,null,25)));
+            key=UUID.randomUUID();original=command(version,LinehaulIncidentReports.Type.DELAY,"Synthetic component declaration: vehicle inspection delay");
+            denied(PRECONDITION_STALE,()->write(ca,UUID.randomUUID(),command(version-1,original.type(),original.reason())));
+            denied(VALIDATION_FAILED,()->write(ca,UUID.randomUUID(),command(version,original.type()," padded reason ")));
+            // A late owning audit failure rolls back declaration, receipt and audit atomically.
+            fixture.database().ownerExecute("ALTER TABLE dispatch.station_command_audit ADD CONSTRAINT incident_component_audit_fault CHECK(operation<>'LINEHAUL_INCIDENT_REPORT')");
+            try{denied(TRANSFER_UNAVAILABLE,()->write(ca,key,original));}finally{fixture.database().ownerExecute("ALTER TABLE dispatch.station_command_audit DROP CONSTRAINT incident_component_audit_fault");}
+            assertEquals(0,count("linehaul_incident_report",""));assertEquals(0,count("station_command_receipt","WHERE operation_key='"+key+"'::uuid"));assertEquals(before,business());
+            first=write(ca,key,original);assertFalse(first.receipt().replayed());assertEquals("LINEHAUL_INCIDENT_REPORT",first.receipt().operation());assertEquals(1,first.receipt().committedVersion());
+            assertNotEquals(key,first.receipt().operationId());assertNotEquals(key,first.report().reportId());assertNotEquals(first.report().reportId(),first.receipt().operationId());
+            assertEquals(driver,first.report().reporterAccountId());assertEquals("HANDOVER_CONFIRMED",first.report().evidence().lifecycleState());assertNotNull(first.report().evidence().handoverId());assertNull(first.report().evidence().departureEventId());assertNull(first.report().evidence().arrivalEventId());assertEquals(LinehaulIncidentReports.DeclarationKind.DRIVER_REPORTED,first.report().declarationKind());assertEquals(LinehaulIncidentReports.HandlingPolicyStatus.NOT_CONFIGURED,first.report().handlingPolicyStatus());
+            assertEquals(first.report(),write(ca,key,original).report());assertTrue(write(ca,key,original).receipt().replayed());assertEquals(first.report(),recover(ca,key).report());
+            assertEquals(before,business());
+            denied(IDEMPOTENCY_CONFLICT,()->write(ca,key,command(version,LinehaulIncidentReports.Type.INCIDENT,"Different original intent")));
+            denied(RESOURCE_NOT_FOUND,()->recover(ca,UUID.randomUUID()));
+            assertEquals(1,history(ca,null,25).total());
+            for(UUID site:List.of(origin,destination)){
+                var page=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.opsHistory(c,site,trip,null,25));assertEquals(1,page.total());assertEquals(first.report(),page.items().getFirst());
+                assertEquals(first.report(),oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.opsDetail(c,site,first.report().reportId())));
+            }
+            assertEquals(1,count("linehaul_incident_report",""));assertEquals(1,count("station_command_receipt","WHERE operation='LINEHAUL_INCIDENT_REPORT'"));assertEquals(1,count("station_command_audit","WHERE operation='LINEHAUL_INCIDENT_REPORT'"));assertEquals(before,business());
+            AtomicReference<LinehaulIncidentReports.View<LinehaulIncidentReports.History>> escaped=new AtomicReference<>();
+            ca.execute("scoped-transport-courier",UUID.randomUUID(),c->reports.courierHistory(access(ca,c),trip,null,25,v->{escaped.set(v);return v.snapshot();}));
+            denied(AUTHORITY_REQUIRED,()->escaped.get().snapshot());
+            UUID callbackFailure=UUID.randomUUID();
+            assertThrows(IllegalStateException.class,()->ca.execute("scoped-transport-courier",UUID.randomUUID(),c->reports.report(access(ca,c),callbackFailure,original,v->{throw new IllegalStateException("COMPONENT_CALLBACK_ROLLBACK");})));
+            assertEquals(1,count("linehaul_incident_report",""));assertEquals(0,count("station_command_receipt","WHERE operation_key='"+callbackFailure+"'::uuid"));assertEquals(before,business());
+        });
         denied(IDEMPOTENCY_CONFLICT,()->ca.execute("scoped-transport-courier",UUID.randomUUID(),c->new com.elogistic.backend.dispatch.internal.infrastructure.JdbcLinehaulTransport(source,true,"TEST").command(access(ca,c),key,LinehaulTransport.Operation.DEPART,new LinehaulTransport.Command(trip,version),v->new LinehaulTransport.Result(v.workspace(),v.receipt()))));
-        assertEquals(before,business());
-        denied(IDEMPOTENCY_CONFLICT,()->write(ca,key,command(version,LinehaulIncidentReports.Type.INCIDENT,"Different original intent")));
-        denied(RESOURCE_NOT_FOUND,()->recover(ca,UUID.randomUUID()));
-        assertEquals(1,history(ca,null,25).total());
-        for(UUID site:List.of(origin,destination)){
-            var page=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.opsHistory(c,site,trip,null,25));assertEquals(1,page.total());assertEquals(first.report(),page.items().getFirst());
-            assertEquals(first.report(),oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.opsDetail(c,site,first.report().reportId())));
-        }
-        assertEquals(1,count("linehaul_incident_report",""));assertEquals(1,count("station_command_receipt","WHERE operation='LINEHAUL_INCIDENT_REPORT'"));assertEquals(1,count("station_command_audit","WHERE operation='LINEHAUL_INCIDENT_REPORT'"));assertEquals(before,business());
-        AtomicReference<LinehaulIncidentReports.View<LinehaulIncidentReports.History>> escaped=new AtomicReference<>();
-        ca.execute("scoped-transport-courier",UUID.randomUUID(),c->reports.courierHistory(access(ca,c),trip,null,25,v->{escaped.set(v);return v.snapshot();}));
-        denied(AUTHORITY_REQUIRED,()->escaped.get().snapshot());
-        UUID callbackFailure=UUID.randomUUID();
-        assertThrows(IllegalStateException.class,()->ca.execute("scoped-transport-courier",UUID.randomUUID(),c->reports.report(access(ca,c),callbackFailure,original,v->{throw new IllegalStateException("COMPONENT_CALLBACK_ROLLBACK");})));
-        assertEquals(1,count("linehaul_incident_report",""));assertEquals(0,count("station_command_receipt","WHERE operation_key='"+callbackFailure+"'::uuid"));assertEquals(before,business());
     }
     void afterDepart(JdbcCourierAdmission ca,JdbcOperationalStaffAdmission oa,long version,UUID departure)throws Exception{
-        context(ca,"IN_TRANSIT",version);
-        var before=business();assertEquals(first.report(),recover(ca,key).report());assertEquals(first.report(),write(ca,key,original).report());
-        denied(PRECONDITION_STALE,()->write(ca,UUID.randomUUID(),original));
-        UUID transportKey=UUID.fromString(scalar("SELECT operation_key FROM dispatch.station_command_receipt WHERE actor_id='"+driver+"'::uuid AND target_id='"+trip+"'::uuid AND operation='TRANSPORT_DEPART'"));
-        denied(IDEMPOTENCY_CONFLICT,()->write(ca,transportKey,command(version,LinehaulIncidentReports.Type.INCIDENT,"Cross-command key rejected")));
-        UUID concurrentKey=UUID.randomUUID();var input=command(version,LinehaulIncidentReports.Type.INCIDENT,"Synthetic concurrent declaration");
-        try(var pool=Executors.newFixedThreadPool(2)){
-            var ready=new CountDownLatch(2);var start=new CountDownLatch(1);
-            Callable<LinehaulIncidentReports.Result> task=()->{ready.countDown();assertTrue(start.await(5,TimeUnit.SECONDS));return write(ca,concurrentKey,input);};
-            var a=pool.submit(task);var b=pool.submit(task);assertTrue(ready.await(5,TimeUnit.SECONDS));start.countDown();var x=a.get(20,TimeUnit.SECONDS);var y=b.get(20,TimeUnit.SECONDS);
-            assertEquals(x.report(),y.report());assertNotEquals(x.receipt().replayed(),y.receipt().replayed());assertEquals(departure,x.report().evidence().departureEventId());assertEquals("IN_TRANSIT",x.report().evidence().lifecycleState());assertNull(x.report().evidence().arrivalEventId());
-        }
-        assertEquals(2,count("linehaul_incident_report",""));assertEquals(2,count("station_command_receipt","WHERE operation='LINEHAUL_INCIDENT_REPORT'"));assertEquals(2,count("station_command_audit","WHERE operation='LINEHAUL_INCIDENT_REPORT'"));
-        var page=history(ca,null,1);assertEquals(2,page.total());assertEquals(1L,page.nextAfterSequence());assertEquals(List.of(first.report()),page.items());assertEquals(2,history(ca,page.nextAfterSequence(),1).items().getFirst().reportSequence());assertEquals(before,business());
+        minimum(()->{
+            context(ca,"IN_TRANSIT",version);
+            var before=business();assertEquals(first.report(),recover(ca,key).report());assertEquals(first.report(),write(ca,key,original).report());
+            denied(PRECONDITION_STALE,()->write(ca,UUID.randomUUID(),original));
+            UUID transportKey=UUID.fromString(scalar("SELECT operation_key FROM dispatch.station_command_receipt WHERE actor_id='"+driver+"'::uuid AND target_id='"+trip+"'::uuid AND operation='TRANSPORT_DEPART'"));
+            denied(IDEMPOTENCY_CONFLICT,()->write(ca,transportKey,command(version,LinehaulIncidentReports.Type.INCIDENT,"Cross-command key rejected")));
+            UUID concurrentKey=UUID.randomUUID();var input=command(version,LinehaulIncidentReports.Type.INCIDENT,"Synthetic concurrent declaration");
+            try(var pool=Executors.newFixedThreadPool(2)){
+                var ready=new CountDownLatch(2);var start=new CountDownLatch(1);
+                Callable<LinehaulIncidentReports.Result> task=()->{ready.countDown();assertTrue(start.await(5,TimeUnit.SECONDS));return write(ca,concurrentKey,input);};
+                var a=pool.submit(task);var b=pool.submit(task);assertTrue(ready.await(5,TimeUnit.SECONDS));start.countDown();var x=a.get(20,TimeUnit.SECONDS);var y=b.get(20,TimeUnit.SECONDS);
+                assertEquals(x.report(),y.report());assertNotEquals(x.receipt().replayed(),y.receipt().replayed());assertEquals(departure,x.report().evidence().departureEventId());assertEquals("IN_TRANSIT",x.report().evidence().lifecycleState());assertNull(x.report().evidence().arrivalEventId());
+            }
+            assertEquals(2,count("linehaul_incident_report",""));assertEquals(2,count("station_command_receipt","WHERE operation='LINEHAUL_INCIDENT_REPORT'"));assertEquals(2,count("station_command_audit","WHERE operation='LINEHAUL_INCIDENT_REPORT'"));
+            var page=history(ca,null,1);assertEquals(2,page.total());assertEquals(1L,page.nextAfterSequence());assertEquals(List.of(first.report()),page.items());assertEquals(2,history(ca,page.nextAfterSequence(),1).items().getFirst().reportSequence());assertEquals(before,business());
+        });
     }
     void afterArrive(JdbcCourierAdmission ca,JdbcOperationalStaffAdmission oa,long version,UUID arrival)throws Exception{
-        context(ca,"ARRIVED",version);
-        var before=business();var result=write(ca,UUID.randomUUID(),command(version,LinehaulIncidentReports.Type.ROUTE_CHANGE_REQUEST,"Synthetic route change request; no reroute approved"));
-        assertEquals(arrival,result.report().evidence().arrivalEventId());assertEquals("ARRIVED",result.report().evidence().lifecycleState());assertEquals(before,business());
-        var page=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.opsHistory(c,origin,null,null,1));assertEquals(3,page.total());assertNotNull(page.nextAfter());
-        var rest=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.opsHistory(c,origin,null,page.nextAfter(),25));assertEquals(2,rest.items().size());assertTrue(rest.items().stream().noneMatch(r->r.reportId().equals(page.items().getFirst().reportId())));
-        String username=scalar("SELECT coalesce(p.exact_email,a.username) FROM identity.user_account a LEFT JOIN identity.local_staff_principal p ON p.account_id=a.id WHERE a.id='"+staff+"'::uuid");
-        String driverName=scalar("SELECT coalesce(p.exact_email,a.username) FROM identity.user_account a LEFT JOIN identity.local_staff_principal p ON p.account_id=a.id WHERE a.id='"+driver+"'::uuid");
-        String code=scalar("SELECT code FROM dispatch.carrier_site WHERE id='"+origin+"'::uuid");
-        S003CustomerBrowserRuntime.verifyLinehaulIncidentInbox(source,username,driverName,password,origin,code,trip,version,assignment,assignmentVersion);
-        assertEquals(4,count("linehaul_incident_report",""));assertEquals(before,business());
+        minimum(()->{
+            context(ca,"ARRIVED",version);
+            var before=business();var result=write(ca,UUID.randomUUID(),command(version,LinehaulIncidentReports.Type.ROUTE_CHANGE_REQUEST,"Synthetic route change request; no reroute approved"));
+            assertEquals(arrival,result.report().evidence().arrivalEventId());assertEquals("ARRIVED",result.report().evidence().lifecycleState());assertEquals(before,business());
+            var page=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.opsHistory(c,origin,null,null,1));assertEquals(3,page.total());assertNotNull(page.nextAfter());
+            var rest=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.opsHistory(c,origin,null,page.nextAfter(),25));assertEquals(2,rest.items().size());assertTrue(rest.items().stream().noneMatch(r->r.reportId().equals(page.items().getFirst().reportId())));
+            String username=scalar("SELECT coalesce(p.exact_email,a.username) FROM identity.user_account a LEFT JOIN identity.local_staff_principal p ON p.account_id=a.id WHERE a.id='"+staff+"'::uuid");
+            String driverName=scalar("SELECT coalesce(p.exact_email,a.username) FROM identity.user_account a LEFT JOIN identity.local_staff_principal p ON p.account_id=a.id WHERE a.id='"+driver+"'::uuid");
+            String code=scalar("SELECT code FROM dispatch.carrier_site WHERE id='"+origin+"'::uuid");
+            S003CustomerBrowserRuntime.verifyLinehaulIncidentInbox(source,username,driverName,password,origin,code,trip,version,assignment,assignmentVersion);
+            assertEquals(4,count("linehaul_incident_report",""));assertEquals(before,business());
+        });
     }
     void duringReceiving(JdbcCourierAdmission ca,long version)throws Exception{
-        context(ca,"RECEIVING",version);
-        var before=business();var result=write(ca,UUID.randomUUID(),command(version,LinehaulIncidentReports.Type.INCIDENT,"Synthetic declaration during genuine partial Receiving"));
-        assertEquals("RECEIVING",result.report().evidence().lifecycleState());assertNotNull(result.report().evidence().arrivalEventId());
-        assertEquals(5,result.report().reportSequence());assertEquals(before,business());
+        minimum(()->{
+            context(ca,"RECEIVING",version);
+            var before=business();var result=write(ca,UUID.randomUUID(),command(version,LinehaulIncidentReports.Type.INCIDENT,"Synthetic declaration during genuine partial Receiving"));
+            assertEquals("RECEIVING",result.report().evidence().lifecycleState());assertNotNull(result.report().evidence().arrivalEventId());
+            assertEquals(5,result.report().reportSequence());assertEquals(before,business());
+        });
     }
     void afterReceived(JdbcCourierAdmission ca,JdbcOperationalStaffAdmission oa,long version)throws Exception{
-        context(ca,"RECEIVED",version);
-        var before=business();assertEquals(5,history(ca,null,25).total());assertEquals(first.report(),recover(ca,key).report());assertEquals(first.report(),write(ca,key,original).report());
-        denied(STATE_CONFLICT,()->write(ca,UUID.randomUUID(),command(version,LinehaulIncidentReports.Type.DELAY,"Closed trip declaration rejected")));
-        assertEquals(5,count("linehaul_incident_report",""));assertEquals(before,business());
+        minimum(()->{
+            context(ca,"RECEIVED",version);
+            var before=business();assertEquals(5,history(ca,null,25).total());assertEquals(first.report(),recover(ca,key).report());assertEquals(first.report(),write(ca,key,original).report());
+            denied(STATE_CONFLICT,()->write(ca,UUID.randomUUID(),command(version,LinehaulIncidentReports.Type.DELAY,"Closed trip declaration rejected")));
+            assertEquals(5,count("linehaul_incident_report",""));assertEquals(before,business());
+        });
     }
 
     /** Separate genuine pre-Handover cohort: no SQL-created Trip, assignment or scope. */

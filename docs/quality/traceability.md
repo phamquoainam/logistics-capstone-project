@@ -6872,3 +6872,39 @@ Incident CI inventory synchronization08/12: register the two actual additive Jav
 
 
 CUR06 report-only Native adaptation08/12 (Triet): actual5595c5b9 and normal producerba2 consumption3342ea61 use the explicit13-field INCIDENT_CONTEXT_1 projection. App offers independent workflow selection before any Transport read; preserves canonical403 session invalidation instead of triggering it speculatively for report-only Drivers. Unknown404 retry freshly finds exact own Trip/current assignment with bounded20x50 pages and then replays unchanged key/input/version; missing/unavailable/foreign/reassigned/cyclic/exhausted context never causes another POST. Actual150/14MobilePASS0skip,34incident cases, lint/typesPASS; all135 prior identities and13 other test files retained. Two prior incident bodies explicitly follow the changed entry/reader. Two causalREDs, first20PASS1FAIL session interaction, next32PASS2new fixture errors remain preserved; valid native UUID/text-prefix fixture corrections, no guard/timeout/policy relaxation. [Binding and scope](../tasks/01-triet/CUR-06.md#native-report-only-context). Component API/OS/UUID fixtures only; genuine installed Native/owning HTTPS-PG/Ops, current finalCI/legalmerge/postmerge/fullBC240 remain open. No Root target/grant/flag/window action; frozenNam03a/APK8ea unchanged.
+
+
+<a id="cur06-minimum-role-lifecycle-consumer-20261208"></a>
+### CUR06 minimum-role lifecycle and report-only Native consumer — 08/12/2026
+
+Hoang's existing three owning PG identities remain mandatory and unchanged.
+Only two test fixtures are strengthened: all five post-Handover report phases
+revoke every physical action through genuine IAM, reject the old admission,
+re-admit from an actual fresh session, and preserve all old incident statements
+while running report/history/original recovery/race/rollback/RECEIVED checks
+with precisely six report prerequisites. Physical scopes return at exactly their
+old expiries, with the parent component verifier bound to the fresh issued
+session; the existing actor/session guard is retained. Actual3PG PASS0skip,
+source unchanged, phase deltas1/1/2/1/0, actual ARRIVED Native HTTPS/JWT and1Ops
+browser PASS, credential and scoped owned-resource absence audits PASS.
+Proof23e3688edf53541a7a73a05f57a2a14cc3b71c4f3c3753084796da333808ca80.
+This does not turn the component physical inputs/verifier into installed Android
+or full-main-JAR every-state proof. [Exact scope](../../contracts/linehaul-transfer/incident-report.md#incident-minimum-role-lifecycle-20261208).
+
+Normal mergea9a62f60074c4ff4b21eef38e8cbb34cf83cd2e8 consumes exactTriet02b732b5,
+whose Mobile tree is6782dad0efa9bc12d7b1ff3037d210ced7d515aa. Own150/14 Mobile,
+lint/types PASS0skip, all135 prior identities plus15 new,13other files unchanged;
+two old incident bodies intentionally follow the new independent entry/reader.
+Root scalar guard and Triet current re-admission protections remain. Proof
+c3dca29ed6c5f3372be3d58a2dd406493a260f56607cd44849fb602ddb9e3115. OwningHermes649
+is reused, not rebuilt/APK/Native. Frozen02b SDK preparation stays explicitly
+bound; newer helper fingerprints require their own binding if adopted.
+
+Frozenba2 now6exact checks/content PASS: PG2064+5/2069,8Foundation,
+artifact16148930476/ac70b3f4601029a935948fa836a9de2c45afb3c6fa4b7aa0bb8b059211eb591a;
+Guard279/Architecture24/H21380+17/Mobile135+29trust/Portable72CRCs+23browser remain
+source-specific. Aggregate0159a8d701032056be58b521a134b0de28c91cb3271eece5fcfe712840ccfd85
+explicitly excludes the new local fixture/02b batch. Final HEAD CI, actual Native
+report/HTTP/PG/Ops, same-target shared P/B, handling-r2, lawful merge/postmerge
+and fullM0–M4 stay open. No main/SQL/ABI/Runtime privilege/named target/window
+change, no task status tick. [Actual ACK/current source](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7498264659).
