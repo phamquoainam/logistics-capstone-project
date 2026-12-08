@@ -214,3 +214,16 @@ it('registers the report form through actual App login and Transport navigation 
   expect(screen.getByTestId('transport-state')).toHaveTextContent('Trạng thái: IN_TRANSIT'); expect(screen.queryByText('Xác nhận đã giao kiện')).toBeNull();
   f.service.dispose();
 });
+
+it('rejects non-scalar lifecycle facts without clearing the original incident intent', async () => {
+  const f = fixture(), originalResult = result();
+  f.api.reportCourierIncident.mockResolvedValueOnce({ ...originalResult, report: { ...originalResult.report,
+    evidence: { ...originalResult.report.evidence, lifecycleState: ['IN_TRANSIT'] as unknown as CourierIncidentResult['report']['evidence']['lifecycleState'] } } });
+  const [outcome] = await Promise.allSettled([f.service.report(f.trip, 'INCIDENT', REASON)]);
+  const original = await f.store.getPending();
+  expect({ rejected: outcome.status === 'rejected', originalPreserved: original?.originalKey === KEY }).toEqual({ rejected: true, originalPreserved: true });
+  expect(outcome).toMatchObject({ status: 'rejected', reason: { status: 502, code: 'INVALID_RESPONSE' } });
+  expect(original).toMatchObject({ originalKey: KEY, tripVersion: 4, input: input() });
+  expect(f.api.reportCourierIncident).toHaveBeenCalledTimes(1); expect(f.key).toHaveBeenCalledTimes(1);
+  f.service.dispose();
+});

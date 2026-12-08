@@ -94,7 +94,8 @@ export function parseCourierIncidentReport(value: unknown, binding?: CourierInci
   const evidence = value.evidence;
   exact(evidence, ['manifestId', 'manifestVersion', 'sealId', 'lifecycleState', 'handoverId', 'departureEventId', 'arrivalEventId']);
   if (!deliveryUuid(evidence.manifestId) || !deliveryUuid(evidence.sealId) || !incidentVersion(evidence.manifestVersion)
-    || !['ASSIGNED', 'HANDOVER_CONFIRMED', 'IN_TRANSIT', 'ARRIVED', 'RECEIVING', 'RECEIVED'].includes(String(evidence.lifecycleState))
+    || typeof evidence.lifecycleState !== 'string'
+    || !['ASSIGNED', 'HANDOVER_CONFIRMED', 'IN_TRANSIT', 'ARRIVED', 'RECEIVING', 'RECEIVED'].includes(evidence.lifecycleState)
     || ![evidence.handoverId, evidence.departureEventId, evidence.arrivalEventId].every(id => id === null || deliveryUuid(id))) invalid();
   return value as unknown as CourierIncidentReport;
 }
