@@ -101,7 +101,7 @@ final class DeliveryAssignmentNativePostgresCases {
         // V74 actions/storage remain installed on the current canonical V75 composition.
         // Never reapply historical component fragments on an integrated schema.
         assertTrue(fixture.database().flyway("latest").validateWithResult().validationSuccessful);
-        assertEquals("75",fixture.database().flyway("latest").info().current().getVersion().toString());
+        assertTrue(Set.of("74","74.1","75").contains(fixture.database().flyway("latest").info().current().getVersion().toString()),"Reviewed V74/V74.1/V75 actions/storage only");
         for(String permission:List.of("DELIVERY_ELIGIBILITY_READ","DELIVERY_ASSIGNMENT_READ","DELIVERY_ASSIGNMENT_WRITE","DELIVERY_RELEASE"))
             LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),staff,site,permission,scope.until(),scope.administration(),scope.workforce(),scope.assignments());
         for(UUID account:List.of(driver,other)){

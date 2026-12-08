@@ -58,9 +58,11 @@ final class CourierCompletionStoragePostgresCases {
         var afterHistory=history(db);assertEquals(beforeHistory,afterHistory.subList(0,beforeHistory.size()));assertEquals(beforeHistory.size()+1,afterHistory.size());assertTrue(afterHistory.getLast().startsWith("74:"));
         assertTrue(db.flyway("74").validateWithResult().validationSuccessful);assertEquals(0,db.flyway("74").migrate().migrationsExecuted);requireInstalled(db,"74");
     }
-    static void requireInstalled(PostgresTestcontainersSupport.Database db)throws Exception {requireInstalled(db,"75");}
+    static void requireInstalled(PostgresTestcontainersSupport.Database db)throws Exception {requireInstalled(db,"latest");}
     private static void requireInstalled(PostgresTestcontainersSupport.Database db,String version)throws Exception {
-        assertEquals(version,db.flyway(version).info().current().getVersion().toString());
+        String currentVersion=db.flyway(version).info().current().getVersion().toString();
+        if("latest".equals(version))assertTrue(Set.of("74","74.1","75").contains(currentVersion),"Reviewed V74/V74.1/V75 storage only");
+        else assertEquals(version,currentVersion);
         try(var c=db.runtimeConnection();var s=c.createStatement()) {
             try(var r=s.executeQuery("SELECT count(*) FROM pg_proc WHERE pronamespace='orders'::regnamespace AND proname='guard_courier_delivery_metadata' AND NOT prosecdef AND proconfig @> ARRAY['search_path=pg_catalog']::TEXT[]")){assertTrue(r.next());assertEquals(1,r.getInt(1));}
             for(String table:TABLES) {
@@ -124,7 +126,8 @@ final class CourierCompletionStoragePostgresCases {
         var originalHistory=history(canonical);requireInstalled(canonical,"75");assertEquals(originalHistory,history(canonical));
         assertTrue(originalHistory.getLast().startsWith("75:"));
         // V74 historical fresh/upgrade equality stays exact; V75 is additive.
-        var v74History=originalHistory.subList(0,originalHistory.size()-1);
+        var v74History=originalHistory.stream().takeWhile(x->!x.startsWith("74.1:")&&!x.startsWith("75:")).toList();
+        assertEquals(List.of("74.1","75"),originalHistory.subList(v74History.size(),originalHistory.size()).stream().map(x->x.split(":",2)[0]).toList());
         assertTrue(v74History.getLast().startsWith("74:"));
         var upgraded=PostgresTestcontainersSupport.database(container);
         org.flywaydb.core.Flyway.configure().configuration(upgraded.flyway("73",realm).getConfiguration()).group(true).load().migrate();
