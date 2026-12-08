@@ -56,6 +56,10 @@ class NativeHttpsPreparationTests {
         try(var p=prepare()){
             Path web=root.resolve("web"),assets=web.resolve("dist-customer");Files.createDirectories(assets.resolve("assets"));
             Files.writeString(assets.resolve("index.html"),"<main>Owned Ops UI</main>");Files.writeString(assets.resolve("assets/app.js"),"export const owned=true;");
+            Files.createDirectories(assets.resolve("media"));
+            byte[] logo=Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jwVQAAAAASUVORK5CYII=");
+            Files.write(assets.resolve("media/argopost-logo-primary.png"),logo);
+            Files.writeString(assets.resolve("media/private.txt"),"not an allowed media asset");
             Files.writeString(root.resolve("private.txt"),"not a public asset");
             var hits=new AtomicInteger();var backend=com.sun.net.httpserver.HttpsServer.create(new java.net.InetSocketAddress("127.0.0.1",p.origin.getPort()),0);
             backend.setHttpsConfigurator(new com.sun.net.httpserver.HttpsConfigurator(p.serverTls()));
@@ -69,6 +73,10 @@ class NativeHttpsPreparationTests {
                 };
                 assertEquals("<main>Owned Ops UI</main>",call.apply("GET","/ops/linehaul-incidents").body());assertEquals(0,hits.get());
                 assertEquals(200,call.apply("GET","/assets/app.js").statusCode());assertEquals(404,call.apply("GET","/assets/%2e%2e/%2e%2e/private.txt").statusCode());
+                var media=client.send(java.net.http.HttpRequest.newBuilder(host.origin().resolve("/media/argopost-logo-primary.png")).timeout(java.time.Duration.ofSeconds(5)).GET().build(),java.net.http.HttpResponse.BodyHandlers.ofByteArray());
+                assertEquals(200,media.statusCode());assertEquals("image/png",media.headers().firstValue("Content-Type").orElseThrow());assertArrayEquals(logo,media.body());
+                assertEquals("no-store",media.headers().firstValue("Cache-Control").orElseThrow());assertEquals("nosniff",media.headers().firstValue("X-Content-Type-Options").orElseThrow());assertEquals(0,hits.get());
+                assertEquals(404,call.apply("GET","/media/private.txt").statusCode());assertEquals(404,call.apply("GET","/media/missing.png").statusCode());assertEquals(404,call.apply("GET","/media/%2e%2e/private.txt").statusCode());assertEquals(404,call.apply("POST","/media/argopost-logo-primary.png").statusCode());
                 var api=call.apply("GET","/api/v1/ops/sites");assertEquals(200,api.statusCode());assertEquals("actual upstream bytes",api.body());assertEquals("no-store",api.headers().firstValue("Cache-Control").orElseThrow());assertEquals(1,api.headers().allValues("Set-Cookie").size());assertEquals(1,hits.get());
                 assertEquals(404,call.apply("POST","/api/v1/ops/sites/confirm").statusCode());assertEquals(404,call.apply("GET","/api/v1/system/iam").statusCode());assertEquals(404,call.apply("GET","/api/v1/ops/%2e%2e/system/iam").statusCode());assertEquals(1,hits.get());
                 host.close();assertThrows(IllegalStateException.class,()->call.apply("GET","/api/v1/ops/sites"));

@@ -6922,3 +6922,16 @@ The API-only-JAR404 and server TLS component error are retained/remediated;
 the first upstream reload cause stays OPEN. No Android/every-state/shared
 E2E/handling-r2/fullDoD inference. Public42 full6CI evidence3e99a159 remains
 frozen42 only; new exact-head CI and consumer fresh binding remain required.
+
+
+#### CUR-06 installed report consumer and test Web logo, 8 December
+
+[Scoped current evidence](../../contracts/linehaul-transfer/incident-report.md#native6b-logo-correction-20261208)
+records owning Triet actual Android→report API→same-record Ops/PG on6b/helper85c,
+with closed host/cleanup. Hoang consumes the exact source/runtime handoff with
+owning attribution; original-key pending/recovery did not pass. Nam57f cleanup
+and original FinalReceiving/freshHubReceiving are retained checkpoints, not full
+shared acceptance. Exact primary-logo route regression is causal7PASS/1RED→19PASS,
+no case identities/assertions/timeouts removed, product main/SQL/Mobile unchanged.
+New helper/source bindings and final-head CI remain required, no APK retagging,
+named target activation or fullDoD/DONE claim.

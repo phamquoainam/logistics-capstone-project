@@ -576,3 +576,42 @@ This run used the default HTTP consumer, not installed Android. Initial state
 is ASSIGNED, not every-state Native acceptance; genuine same-target M3/M4,
 handling-r2/full CUR-06, current required CI, legal merge and postmerge remain.
 No named5743/19443 target/window was opened by this increment.
+
+
+<a id="native6b-logo-correction-20261208"></a>
+### Installed Native consumer and bounded logo correction — 8 December
+
+Triet's [actual installed Native handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7510358922)
+consumes exact6b9ab6054e98914a3695ea722ca2e219b3f0ded1/helper85c6d83b,
+APKd99553f8/JAR e744fd7d/leaf e6605ac3. Owning executiona717e5d2 finished16:19:14Z:
+App login/current minimum-role Driver, independent report declaration, history,
+force-stop/restart and logout passed, followed by owning SDK same-report Ops
+browser/PG. One report/receipt/audit and unchanged physical/commercial facts are
+owning-verified, not a second Hoang private-artifact download or device run.
+Safe owning aggregate9d437d0d7278eed38c4d636cb313eb606092b12405024d13f9eef3283b7e84d8;
+[scoped ACK](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7513403774).
+Actual listener removal did not produce pending; original-key interruption/recovery
+and further Native denials remain unaccepted. This closes the missing actual
+Native core report consumer, not fullCUR06/sharedM3M4/legalmerge/postmerge.
+
+The test Web tier omitted the real InternalShell primary logo. The smallest
+correction admits GET only for `/media/argopost-logo-primary.png`, returns exact
+bytes with deterministic image/png, and retains existing realpath/traversal,
+verb/namespace, TLS, deadline and no-store/nosniff guards. The existing test
+identity now checks logo bytes/MIME/headers plus private/missing/traversal/POST
+media denials; no test identity, old assertion or timeout was removed. Causal
+unchanged-host RED7PASS/1FAIL (expected200/actual404), corrected focused
+19PASS/0skip/source unchanged. Safe prooffb3191a3ecf45306733603c9cdebd7a59ed8cb7a63873dc4b61fcb727ae0870d. No main/API/SQL/Mobile/business
+asset or Runtime authority change. New compiled helper is0ef2700d5b65274b6bf61463a02c1714123c7069653bc5d3d4b8f8bd9a4102cf; any future
+preparation adopting it must bind its actual source/helper/cert/APK before cohort,
+without retagging or replaying the completed6b execution. New final-head required
+CI and visual/runtime binding remain distinct from this focused TLS regression.
+
+Nam's [57f cleanup/checkpoint](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7523586060)
+reports43revoke/0temporary grant-session-refresh-liveSession, twoCouriers disabled,
+flags restored/handles closed/reservation released. Original cohorts reached
+Final Receiving; freshPersonal+Business reached Hub Receiving. FreshPersonal has
+Hub Sorting and an empty Manifest Draft, not items/Seal; freshBusiness HubSortSeal
+is unfinished. Preserve committed operations. The HubDraft timeout's exact UI
+substep remains unknown and Nam is adding diagnostics/resume; no producer contract
+or permission mismatch is established. No new target/window authority follows.

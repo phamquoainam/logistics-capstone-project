@@ -55,10 +55,10 @@ final class CourierNativeOpsWebHost implements AutoCloseable {
                 if(path.startsWith("/api/")||!"GET".equals(method)){reply(x,404,new byte[0]);return;}
                 Path file;
                 if(path.startsWith("/ops/")&&!path.contains("."))file=assets.resolve("index.html");
-                else if(path.startsWith("/assets/"))file=assets.resolve(path.substring(1)).normalize();
+                else if(path.startsWith("/assets/")||path.equals("/media/argopost-logo-primary.png"))file=assets.resolve(path.substring(1)).normalize();
                 else{reply(x,404,new byte[0]);return;}
                 if(!file.startsWith(assets)||!Files.isRegularFile(file)||!file.toRealPath().startsWith(assets)){reply(x,404,new byte[0]);return;}
-                String type=Files.probeContentType(file);if(file.toString().endsWith(".css"))type="text/css";else if(file.toString().endsWith(".js"))type="text/javascript";else if(file.toString().endsWith(".html"))type="text/html; charset=utf-8";
+                String type=Files.probeContentType(file);if(file.toString().endsWith(".css"))type="text/css";else if(file.toString().endsWith(".js"))type="text/javascript";else if(file.toString().endsWith(".html"))type="text/html; charset=utf-8";else if(file.toString().endsWith(".png"))type="image/png";
                 x.getResponseHeaders().set("Content-Type",type==null?"application/octet-stream":type);reply(x,200,Files.readAllBytes(file));
             }catch(InterruptedException e){Thread.currentThread().interrupt();reply(x,503,new byte[0]);}
             catch(Exception e){reply(x,503,"OWNED_WEB_UNAVAILABLE".getBytes(StandardCharsets.US_ASCII));}
