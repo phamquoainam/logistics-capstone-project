@@ -1,12 +1,15 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
+import * as Crypto from 'expo-crypto';
 import App from '../App';
 import { CourierApiError, createCourierNativeApiClient, type CourierLinehaulTransportTrip, type CourierNativeApiClient } from '../src/platform/api/courierNativeApi';
 import { ExpoCourierIncidentStore } from '../src/platform/secure-storage/courierIncidentStorage';
 import { ExpoCourierLinehaulOperationStore } from '../src/platform/secure-storage/courierLinehaulOperationStorage';
 import { CourierIncidentService } from '../src/features/incidents/courierIncidentService';
 import { CourierIncidentPanel } from '../src/features/incidents/CourierIncidentPanel';
+import { CourierIncidentScreen } from '../src/features/incidents/CourierIncidentScreen';
+import { parseCourierIncidentContextPage, type CourierIncidentContext, type CourierIncidentContextPage } from '../src/features/incidents/courierIncidentContexts';
 import { incidentReason, parseCourierIncidentHistory, parseCourierIncidentResult, type CourierIncidentResult } from '../src/features/incidents/courierLinehaulIncidents';
 import type { CourierAuthSnapshot } from '../src/features/auth/courierAuthSession';
 
@@ -24,6 +27,12 @@ function trip(): CourierLinehaulTransportTrip {
     assignment: { id: ASSIGNMENT, version: 2, driverId: ACCOUNT, driverDisplayName: 'Fixture Driver' }, seal: { id: SEAL, manifestVersion: 1, sealedAt: WHEN }, items: [{ parcelId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', shipmentId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', barcode: 'AP-P-bbbbbbbbbbbb4bbb8bbbbbbbbbbbbbbb' }], createdAt: WHEN, updatedAt: WHEN, provenance: 'LOCAL_TEST' };
 }
 const input = () => ({ assignmentId: ASSIGNMENT, assignmentVersion: 2, type: 'INCIDENT' as const, reason: REASON });
+const context = () => ({ schemaVersion: 'LINEHAUL_INCIDENT_CONTEXT_1' as const, tripId: TRIP,
+  tripCode: trip().code, tripVersion: 4, lifecycleState: 'IN_TRANSIT' as const, driverId: ACCOUNT,
+  assignmentId: ASSIGNMENT, assignmentVersion: 2, originSiteId: ORIGIN, destinationSiteId: DEST,
+  manifestId: MANIFEST, manifestVersion: 1, sealId: SEAL });
+const contextPage = (items: CourierIncidentContext[] = [context()], nextAfter: string | null = null): CourierIncidentContextPage =>
+  ({ schemaVersion: 'LINEHAUL_INCIDENT_CONTEXT_PAGE_1', availability: 'AVAILABLE', items, nextAfter });
 function result(): CourierIncidentResult {
   return { report: { schemaVersion: 'LINEHAUL_INCIDENT_REPORT_1', reportId: REPORT, tripId: TRIP, tripVersionAtReport: 4, assignmentId: ASSIGNMENT, assignmentVersion: 2, reportSequence: 3, type: 'INCIDENT', reason: REASON, declarationKind: 'DRIVER_REPORTED', reporterAccountId: ACCOUNT, reportedAt: WHEN,
     evidence: { manifestId: MANIFEST, manifestVersion: 1, sealId: SEAL, lifecycleState: 'IN_TRANSIT', handoverId: OP, departureEventId: ORIGIN, arrivalEventId: null }, handlingPolicyStatus: 'NOT_CONFIGURED' },
@@ -37,6 +46,7 @@ function fixture() {
   let reports: CourierIncidentResult['report'][] = [];
   const store = new ExpoCourierIncidentStore(), currentTrip = trip(), key = jest.fn(() => KEY);
   const api = { origin: 'https://localhost:5443',
+    getCourierIncidentTripContexts: jest.fn(async (): Promise<CourierIncidentContextPage> => contextPage()),
     reportCourierIncident: jest.fn(async () => { expect((await store.getPending())?.originalKey).toBe(KEY); reports = [result().report]; return result(); }),
     getCourierIncidentCommand: jest.fn(async () => ({ ...result(), receipt: { ...result().receipt, replayed: true } })),
     getCourierIncidentHistory: jest.fn(async () => ({ schemaVersion: 'LINEHAUL_INCIDENT_HISTORY_1' as const, tripId: TRIP, items: reports, total: reports.length, nextAfterSequence: null })),
@@ -46,6 +56,7 @@ function fixture() {
   return { api, store, trip: currentTrip, session, key, build, service: build(), set: (value: CourierAuthSnapshot) => { snapshot = value; listeners.forEach(fn => fn(value)); } };
 }
 beforeEach(() => { mockSecure.clear(); jest.clearAllMocks(); });
+afterEach(() => { jest.restoreAllMocks(); });
 
 it('decodes report receipts independently from a later Trip version and accepts bounded history sequence gaps', () => {
   expect(parseCourierIncidentResult(result(), KEY, binding, { tripVersion: 4, input: input() }).receipt.committedVersion).toBe(1);
@@ -123,7 +134,7 @@ it('explicit retry reconciles first and repeats only the identical original afte
   await expect(f.service.report(f.trip, 'INCIDENT', REASON)).rejects.toThrow(); const first = f.api.reportCourierIncident.mock.calls[0];
   f.api.getCourierIncidentCommand.mockRejectedValueOnce(new CourierApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' }));
   await f.service.retry(f.trip);
-  expect(f.api.reportCourierIncident.mock.calls[1]).toEqual(first); expect(f.api.getCourierTransportWorkspace).toHaveBeenCalledTimes(1); expect(f.api.getCourierIncidentHistory).toHaveBeenCalledTimes(1);
+  expect(f.api.reportCourierIncident.mock.calls[1]).toEqual(first); expect(f.api.getCourierIncidentTripContexts).toHaveBeenCalledTimes(1); expect(f.api.getCourierTransportWorkspace).not.toHaveBeenCalled(); expect(f.api.getCourierIncidentHistory).toHaveBeenCalledTimes(1);
   expect(f.key).toHaveBeenCalledTimes(1); expect(await f.store.getPending()).toBeNull(); f.service.dispose();
 });
 it.each([409, 412])('keeps the immutable original after %i and denies changed intent or a fresh key', async status => {
@@ -210,6 +221,7 @@ it('registers the report form through actual App login and Transport navigation 
   const screen = await render(<App api={api as unknown as CourierNativeApiClient} tokenStore={{ origin: api.origin, getRefreshToken: async () => null, setRefreshToken: async () => undefined, clearRefreshToken: async () => undefined }} linehaulOperationStore={{ getPending: async () => null, setPending: async () => undefined, clearPending: async () => undefined }} incidentStore={f.store}/>);
   await fireEvent.changeText(await screen.findByTestId('courier-email-input'), 'driver@example.test'); await fireEvent.changeText(screen.getByTestId('courier-password-input'), 'fixture-password'); await fireEvent.press(screen.getByTestId('courier-primary-submit'));
   await fireEvent.press(await screen.findByTestId('tab-transport'));
+  await fireEvent.press(await screen.findByTestId('transport-navigation'));
   await screen.findByTestId('courier-linehaul-incidents'); await screen.findByTestId('incident-history-empty');
   expect(screen.getByTestId('transport-state')).toHaveTextContent('Trạng thái: IN_TRANSIT'); expect(screen.queryByText('Xác nhận đã giao kiện')).toBeNull();
   f.service.dispose();
@@ -226,4 +238,145 @@ it('rejects non-scalar lifecycle facts without clearing the original incident in
   expect(original).toMatchObject({ originalKey: KEY, tripVersion: 4, input: input() });
   expect(f.api.reportCourierIncident).toHaveBeenCalledTimes(1); expect(f.key).toHaveBeenCalledTimes(1);
   f.service.dispose();
+});
+
+it('retries through fresh report-only context without a Transport workspace or action', async () => {
+  const f = fixture(); f.api.reportCourierIncident.mockRejectedValueOnce(new Error('request lost'));
+  await expect(f.service.report(f.trip, 'INCIDENT', REASON)).rejects.toThrow();
+  const original = await f.store.getPending(), first = f.api.reportCourierIncident.mock.calls[0];
+  f.api.getCourierIncidentCommand.mockRejectedValueOnce(new CourierApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' }));
+  f.api.getCourierTransportWorkspace.mockRejectedValue(new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' }));
+  await f.service.retry(f.trip);
+  expect(f.api.getCourierIncidentTripContexts).toHaveBeenCalledWith('native-fixture', { limit: 50 });
+  expect(f.api.getCourierTransportWorkspace).not.toHaveBeenCalled();
+  expect(f.api.reportCourierIncident.mock.calls[1]).toEqual(first);
+  expect(first).toEqual(['native-fixture', TRIP, original!.originalKey, original!.tripVersion, original!.input]);
+  expect(await f.store.getPending()).toBeNull(); expect(f.key).toHaveBeenCalledTimes(1); f.service.dispose();
+});
+
+it('registers report-only App discovery and submission while Transport access is denied', async () => {
+  // Explicit native UUID fixture; the Expo Jest native module does not issue keys.
+  jest.spyOn(Crypto, 'randomUUID').mockReturnValue(KEY);
+  const f = fixture(); const api = { ...f.api,
+    login: jest.fn(async () => ({ accountId: ACCOUNT, accessToken: 'native-fixture', refreshToken: 'fixture-refresh', expiresAt: '2027-01-01T00:00:00Z', absoluteExpiresAt: '2027-01-01T08:00:00Z' })),
+    getMe: jest.fn(async () => f.session.getSnapshot().subject), getSites: jest.fn(async () => ({ items: f.session.getSnapshot().sites })),
+    getCourierDeliveryAssignments: jest.fn(async () => ({ items: [], nextAfter: null })),
+    getCourierTransportTrips: jest.fn(async () => { throw new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' }); }) };
+  const screen = await render(<App api={api as unknown as CourierNativeApiClient} tokenStore={{ origin: api.origin,
+    getRefreshToken: async () => null, setRefreshToken: async () => undefined, clearRefreshToken: async () => undefined }}
+    linehaulOperationStore={{ getPending: async () => null, setPending: async () => undefined, clearPending: async () => undefined }} incidentStore={f.store}/>);
+  await fireEvent.changeText(await screen.findByTestId('courier-email-input'), 'driver@example.test');
+  await fireEvent.changeText(screen.getByTestId('courier-password-input'), 'fixture-password');
+  await fireEvent.press(screen.getByTestId('courier-primary-submit')); await fireEvent.press(await screen.findByTestId('tab-transport'));
+  expect(api.getCourierTransportTrips).not.toHaveBeenCalled();
+  await fireEvent.press(await screen.findByTestId('incident-navigation'));
+  await fireEvent.press(await screen.findByTestId(`incident-trip-${TRIP}`)); await screen.findByTestId('incident-history-empty');
+  expect(screen.queryByTestId('transport-arrive')).toBeNull(); expect(screen.queryByTestId('transport-depart')).toBeNull();
+  await fireEvent.press(screen.getByRole('radio', { name: '○ Báo sự cố' }));
+  await fireEvent.changeText(screen.getByTestId('incident-reason'), REASON); await fireEvent.press(screen.getByTestId('incident-submit'));
+  await screen.findByText(`Mã báo cáo: ${REPORT}`);
+  expect(api.getCourierTransportWorkspace).not.toHaveBeenCalled(); expect(api.getCourierIncidentTripContexts).toHaveBeenCalled();
+  expect(api.reportCourierIncident).toHaveBeenCalledTimes(1); f.service.dispose();
+});
+
+it('uses the closed report-context view and bounded query without cookies or Transport', async () => {
+  const fetcher = jest.fn(async () => new Response(JSON.stringify(contextPage()), { status: 200 }));
+  const api = createCourierNativeApiClient({ baseUrl: 'https://localhost:5443', fetchImpl: fetcher as typeof fetch });
+  await api.getCourierIncidentTripContexts!('native', { limit: 10 });
+  expect(fetcher.mock.calls[0]).toEqual(['https://localhost:5443/api/v1/courier/incident-trip-contexts?view=INCIDENT_CONTEXT_1&limit=10',
+    expect.objectContaining({ method: 'GET', credentials: 'omit', headers: expect.objectContaining({ Authorization: 'Bearer native', 'Cache-Control': 'no-store' }) })]);
+  fetcher.mockImplementationOnce(async () => new Response(JSON.stringify(contextPage([], null)), { status: 200 }));
+  await api.getCourierIncidentTripContexts!('native', { limit: 1, after: TRIP });
+  expect((fetcher.mock.calls[1] as unknown as [string])[0]).toBe(`https://localhost:5443/api/v1/courier/incident-trip-contexts?view=INCIDENT_CONTEXT_1&limit=1&after=${TRIP}`);
+  await expect(api.getCourierIncidentTripContexts!('native', { limit: 0 })).rejects.toMatchObject({ status: 400 });
+  await expect(api.getCourierIncidentTripContexts!('native', { after: '../foreign' })).rejects.toMatchObject({ status: 400 });
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+it('rejects malformed, mixed or nonadvancing context pages instead of fabricating availability', () => {
+  expect(parseCourierIncidentContextPage(contextPage([]), 25).items).toHaveLength(0);
+  for (const bad of [ { ...contextPage(), availability: null }, { ...contextPage(), total: 1 },
+    contextPage([{ ...context(), lifecycleState: ['IN_TRANSIT'] } as never]), contextPage([{ ...context(), driverId: null } as never]),
+    contextPage([{ ...context(), tripCode: '' }]), contextPage([{ ...context(), destinationSiteId: ORIGIN }]),
+    contextPage([{ ...context(), customerEmail: 'private@example.test' } as never]), contextPage([context(), context()]),
+    contextPage([], TRIP), contextPage([context()], '00000001-1111-4111-8111-111111111111'), contextPage([{ ...context(), tripVersion: '4' } as never]) ]) {
+    expect(() => parseCourierIncidentContextPage(bad, 25)).toThrow();
+  }
+  expect(() => parseCourierIncidentContextPage(contextPage(), 25, TRIP)).toThrow();
+});
+
+it.each(['foreign Driver', 'foreign Site'])('rejects the whole context page for %s without hiding it as empty', async kind => {
+  const f = fixture(); f.api.getCourierIncidentTripContexts.mockResolvedValueOnce(contextPage([
+    { ...context(), ...(kind === 'foreign Driver' ? { driverId: DEST } : { originSiteId: KEY }) } ]));
+  await expect(f.service.listContexts()).rejects.toMatchObject({ status: 403 });
+  expect(f.api.reportCourierIncident).not.toHaveBeenCalled(); f.service.dispose();
+});
+
+it('finds the exact current Trip on a later report-context page and still sends the saved version', async () => {
+  const f = fixture(); f.api.reportCourierIncident.mockRejectedValueOnce(new Error('lost'));
+  await expect(f.service.report(f.trip, 'INCIDENT', REASON)).rejects.toThrow();
+  const first = f.api.reportCourierIncident.mock.calls[0];
+  f.api.getCourierIncidentCommand.mockRejectedValueOnce(new CourierApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' }));
+  const earlier = '00000001-1111-4111-8111-111111111111';
+  f.api.getCourierIncidentTripContexts.mockResolvedValueOnce(contextPage([{ ...context(), tripId: earlier, tripCode: `AP-T-${earlier.replace(/-/g, '')}` }], earlier))
+    .mockResolvedValueOnce(contextPage([{ ...context(), tripVersion: 5, lifecycleState: 'ARRIVED' }]));
+  f.api.reportCourierIncident.mockRejectedValueOnce(new CourierApiError({ status: 412, code: 'PRECONDITION_STALE' }));
+  await expect(f.service.retry(f.trip)).rejects.toMatchObject({ status: 412 });
+  expect(f.api.getCourierIncidentTripContexts).toHaveBeenNthCalledWith(2, 'native-fixture', { limit: 50, after: earlier });
+  expect(f.api.reportCourierIncident.mock.calls[1]).toEqual(first); expect((await f.store.getPending())?.tripVersion).toBe(4);
+  expect(f.api.getCourierTransportWorkspace).not.toHaveBeenCalled(); expect(f.key).toHaveBeenCalledTimes(1); f.service.dispose();
+});
+
+it.each(['unavailable', 'missing', 'reassigned', 'cycle', 'budget'])('keeps the original and does zero retry POST for %s current context', async mode => {
+  const f = fixture(); f.api.reportCourierIncident.mockRejectedValueOnce(new Error('lost'));
+  await expect(f.service.report(f.trip, 'INCIDENT', REASON)).rejects.toThrow(); const original = await f.store.getPending();
+  f.api.getCourierIncidentCommand.mockRejectedValueOnce(new CourierApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' }));
+  if (mode === 'unavailable') f.api.getCourierIncidentTripContexts.mockRejectedValueOnce(new CourierApiError({ status: 503, code: 'TRANSFER_UNAVAILABLE' }));
+  if (mode === 'missing') f.api.getCourierIncidentTripContexts.mockResolvedValueOnce(contextPage([]));
+  if (mode === 'reassigned') f.api.getCourierIncidentTripContexts.mockResolvedValueOnce(contextPage([{ ...context(), assignmentId: DEST, assignmentVersion: 3 }]));
+  if (mode === 'cycle') {
+    const id = '00000001-1111-4111-8111-111111111111';
+    f.api.getCourierIncidentTripContexts.mockResolvedValue(contextPage([{ ...context(), tripId: id, tripCode: `AP-T-${id.replace(/-/g, '')}` }], id));
+  }
+  if (mode === 'budget') {
+    let n = 0; f.api.getCourierIncidentTripContexts.mockImplementation(async () => {
+      const id = `${(++n).toString(16).padStart(8, '0')}-1111-4111-8111-111111111111`;
+      return contextPage([{ ...context(), tripId: id, tripCode: `AP-T-${id.replace(/-/g, '')}` }], id);
+    });
+  }
+  await expect(f.service.retry(f.trip)).rejects.toBeDefined();
+  if (mode === 'budget') expect(f.api.getCourierIncidentTripContexts).toHaveBeenCalledTimes(20);
+  expect(f.api.reportCourierIncident).toHaveBeenCalledTimes(1); expect(await f.store.getPending()).toEqual(original);
+  expect(f.key).toHaveBeenCalledTimes(1); expect(f.api.getCourierTransportWorkspace).not.toHaveBeenCalled(); f.service.dispose();
+});
+
+it('keeps unavailable discovery distinct from empty and clears private selected context on denial', async () => {
+  const f = fixture(); f.api.getCourierIncidentTripContexts.mockRejectedValueOnce(new CourierApiError({ status: 503, code: 'TRANSFER_UNAVAILABLE' }));
+  const screen = await render(<CourierIncidentScreen service={f.service} sites={f.session.getSnapshot().sites}/>);
+  await screen.findByTestId('incident-context-error'); expect(screen.queryByTestId('incident-context-empty')).toBeNull();
+  await fireEvent.press(screen.getByTestId('incident-context-refresh')); await fireEvent.press(await screen.findByTestId(`incident-trip-${TRIP}`));
+  await screen.findByTestId('incident-history-empty'); await fireEvent.changeText(screen.getByTestId('incident-reason'), REASON);
+  f.api.getCourierIncidentTripContexts.mockRejectedValueOnce(new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' }));
+  await fireEvent.press(screen.getByTestId('incident-context-refresh')); await screen.findByTestId('incident-context-error');
+  expect(screen.queryByTestId(`incident-trip-${TRIP}`)).toBeNull(); expect(screen.queryByTestId('incident-reason')).toBeNull(); expect(screen.queryByText(REASON)).toBeNull();
+  f.api.getCourierIncidentTripContexts.mockResolvedValueOnce(contextPage([])); await fireEvent.press(screen.getByTestId('incident-context-refresh'));
+  await screen.findByTestId('incident-context-empty'); expect(f.api.reportCourierIncident).not.toHaveBeenCalled(); f.service.dispose();
+});
+
+it('shows RECEIVED context as history-only and denies a new report', async () => {
+  const f = fixture(); f.api.getCourierIncidentTripContexts.mockResolvedValueOnce(contextPage([{ ...context(), lifecycleState: 'RECEIVED', tripVersion: 8 }]));
+  const screen = await render(<CourierIncidentScreen service={f.service} sites={f.session.getSnapshot().sites}/>);
+  await fireEvent.press(await screen.findByTestId(`incident-trip-${TRIP}`)); await screen.findByTestId('incident-history-empty');
+  expect(screen.getByTestId('incident-context-state')).toHaveTextContent('Trạng thái: RECEIVED'); expect(screen.queryByTestId('incident-submit')).toBeNull();
+  await expect(f.service.report({ ...f.trip, state: 'RECEIVED' }, 'INCIDENT', REASON)).rejects.toMatchObject({ status: 409 });
+  expect(f.api.reportCourierIncident).not.toHaveBeenCalled(); f.service.dispose();
+});
+
+it('rejects a late context page after logout without disclosing or writing it', async () => {
+  const f = fixture(); let finish!: (page: CourierIncidentContextPage) => void;
+  f.api.getCourierIncidentTripContexts.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const pending = f.service.listContexts();
+  f.set({ ...f.session.getSnapshot(), status: 'UNAUTHENTICATED' }); finish(contextPage());
+  await expect(pending).rejects.toMatchObject({ status: 401, code: 'SESSION_CHANGED' });
+  expect(f.api.reportCourierIncident).not.toHaveBeenCalled(); f.service.dispose();
 });
