@@ -72,8 +72,10 @@ export class CourierIncidentService {
   async pending(trip: CourierLinehaulTransportTrip): Promise<PendingCourierIncident | null> {
     const binding = this.own(trip), requireCurrent = this.guard(), value = await this.store.getPending(); requireCurrent();
     if (value && !validPendingCourierIncident(value)) throw new Error('INCIDENT_PENDING_CORRUPT');
+    // Saved securityVersion is provenance, not a perpetual grant or a reason to
+    // bypass fresh admission. Every recovery/retry still uses current Native auth.
     if (value && (value.origin !== this.origin || value.accountId !== binding.accountId
-      || value.securityVersion !== this.current().subject!.securityVersion || value.tripId !== trip.id
+      || value.tripId !== trip.id
       || value.input.assignmentId !== binding.assignmentId || value.input.assignmentVersion !== binding.assignmentVersion
       || value.siteIds[0] !== trip.route.originSiteId || value.siteIds[1] !== trip.route.destinationSiteId)) throw new Error('INCIDENT_PENDING_OTHER_CONTEXT');
     return value;

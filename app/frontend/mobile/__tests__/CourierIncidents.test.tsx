@@ -106,6 +106,18 @@ it('recovers a lost report response after restart and legitimate Trip advance wi
   expect(f.api.getCourierIncidentCommand).toHaveBeenCalledWith('native-fixture', KEY); expect(f.api.reportCourierIncident).toHaveBeenCalledTimes(1);
   expect(await f.store.getPending()).toBeNull(); restored.dispose();
 });
+it('recovers an original after authorized re-admission at a newer security version using only the fresh Native session', async () => {
+  const f = fixture(); f.api.reportCourierIncident.mockRejectedValueOnce(new Error('reply lost'));
+  await expect(f.service.report(f.trip, 'INCIDENT', REASON)).rejects.toThrow('reply lost');
+  const original = await f.store.getPending(); expect(original?.securityVersion).toBe(1); f.service.dispose();
+  const previous = f.session.getSnapshot(); f.set({ ...previous, status: 'UNAUTHENTICATED' });
+  f.set({ ...previous, subject: { ...previous.subject!, securityVersion: 2 } });
+  f.session.runAuthenticated = async <T,>(work: (token: string) => Promise<T>) => work('fresh-current-native');
+  const restored = f.build();
+  expect((await restored.reconcile(f.trip)).report.reportId).toBe(REPORT);
+  expect(f.api.getCourierIncidentCommand).toHaveBeenCalledWith('fresh-current-native', KEY);
+  expect(f.api.reportCourierIncident).toHaveBeenCalledTimes(1); expect(await f.store.getPending()).toBeNull(); restored.dispose();
+});
 it('explicit retry reconciles first and repeats only the identical original after current authority verification', async () => {
   const f = fixture(); f.api.reportCourierIncident.mockRejectedValueOnce(new Error('request lost'));
   await expect(f.service.report(f.trip, 'INCIDENT', REASON)).rejects.toThrow(); const first = f.api.reportCourierIncident.mock.calls[0];
@@ -139,7 +151,7 @@ it('retains ambiguous intent on a malformed receipt and on unavailable authority
   await expect(f.service.retry(f.trip)).rejects.toMatchObject({ status: 503 }); expect(await f.store.getPending()).toEqual(original);
   expect(f.api.reportCourierIncident).toHaveBeenCalledTimes(1); f.service.dispose();
 });
-it('retains the original on late logout/relogin and rejects new assignment, origin or security-version contexts', async () => {
+it('retains the original on late logout/relogin and denies foreign contexts or revoked current authority', async () => {
   const f = fixture(); let finish!: (value: CourierIncidentResult) => void;
   f.api.reportCourierIncident.mockImplementationOnce(() => new Promise(done => { finish = done; }));
   const sent = f.service.report(f.trip, 'INCIDENT', REASON);
@@ -147,7 +159,9 @@ it('retains the original on late logout/relogin and rejects new assignment, orig
   const same = f.session.getSnapshot(); f.set({ ...same, status: 'UNAUTHENTICATED' }); f.set(same); finish(result());
   await expect(sent).rejects.toMatchObject({ code: 'SESSION_CHANGED' }); expect(await f.store.getPending()).toEqual(original);
   await expect(f.service.pending({ ...f.trip, assignment: { ...f.trip.assignment, id: DEST, version: 3 } })).rejects.toThrow('INCIDENT_PENDING_OTHER_CONTEXT');
-  f.set({ ...same, subject: { ...same.subject!, securityVersion: 2 } }); await expect(f.service.pending(f.trip)).rejects.toThrow('INCIDENT_PENDING_OTHER_CONTEXT'); f.set(same);
+  f.set({ ...same, subject: { ...same.subject!, securityVersion: 2 } });
+  f.api.getCourierIncidentCommand.mockRejectedValueOnce(new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' }));
+  await expect(f.service.reconcile(f.trip)).rejects.toMatchObject({ status: 403 }); expect(await f.store.getPending()).toEqual(original); f.set(same);
   const foreign = new CourierIncidentService({ ...f.api, origin: 'https://localhost:19443' } as unknown as CourierNativeApiClient, f.session, f.store, 'https://localhost:19443');
   await expect(foreign.pending(f.trip)).rejects.toThrow('INCIDENT_PENDING_OTHER_CONTEXT'); expect(await f.store.getPending()).toEqual(original); foreign.dispose(); f.service.dispose();
 });

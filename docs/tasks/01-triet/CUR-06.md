@@ -205,6 +205,58 @@ reroute vẫn giữ nghĩa vụ đầy đủ theo contract, không được coi 
 CUR06/M3 DONE. Nam frozen03a/APK8ea/96fb giữ riêng; V75 và consumer này chưa thuộc
 target window đó. [Consumer handoff/current SHA](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7490018910).
 
+<a id="native-incident-readmission"></a>
+### 7.4. Current re-admission recovery correction — 08/12/2026
+
+Initial consumer4d9579 ở mục7.3 có một guard quá chặt: coi securityVersion lưu
+lúc gửi là điều kiện vĩnh viễn để đọc lại pending. Cùng Driver/assignment đăng
+nhập lại hợp lệ với securityVersion mới bị chặn trước khi đến owning source.
+V75 `linehaul_incident_courier_read` COMMAND dùng Native session/security hiện
+hành, kiểm own Trip/current assignment và original actor/environment/key; không
+đòi securityVersion hiện hành bằng metadata của report cũ.
+
+Additive re-admission case là causal RED trên source4d9579
+(`INCIDENT_PENDING_OTHER_CONTEXT`). Smallest correction chỉ bỏ so sánh equality
+securityVersion trong local journal-context check; metadata gốc vẫn nguyên và
+không phải grant proof. Origin/account/twoSite/Trip/assignment binding, closed
+journal, in-flight generation/session fences và mọi owning authorization vẫn
+giữ. Reconcile/retry luôn đi qua current `runAuthenticated`; không dùng token hay
+quyền đã lưu. Thay vì test kỳ vọng mọi version mới đều bị chặn cục bộ, negative
+case kiểm fresh current authority bị server403: original vẫn giữ, không có write.
+Late logout/relogin vẫn bị SESSION_CHANGED; re-admission được current server cho
+phép chỉ đọc lại original, không POST thêm hoặc đổi key/input/version.
+
+Whole Mobile134/14 PASS0skip9.112s,18 incident cases; mọi116 danh tính test và13
+file test gốc vẫn nguyên. Full lint/types PASS; Hermes646modules/1,842,879B,
+SHA256 `6099e3d97dec059c5c51574dff8e89a54ee8e3db89a0baf810550e011f2a9aa1`.
+Đây là component proof với API/session/OS fixtures, không phải test đã cấp lại
+quyền thật hay genuine Native/PG. Exact follow-up SHA tại
+[owning handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7505379981).
+Initial133case/Hermesf849 evidence giữ riêng cho4d9579, không relabel thành bản
+sửa này. Genuine re-admission với quyền hiện hành/Trip host, remaining BC240,
+finalCI/legalmerge/postmerge ở trên vẫn còn.
+
+### 7.5. Combined scalar-decoder and re-admission verification
+
+Hoàng consumed4d9579 và cung cấp bounded fixf030/e919: `evidence.lifecycleState`
+phải là scalar string, không dùng String coercion để chấp nhận JSON array.
+Triết normal-consume e919 cùng correction463 trong merge5a61a689; giữ nguyên
+decoder fix và additive malformed-response case của Hoàng, đồng thời giữ fresh
+re-admission/current-server403 cases. Actual combined Mobile135/14 PASS0skip8.357s,
+19incident cases, full lint/types PASS. Decoder/service/receipt/ETag và journal
+không bị fork thành hai implementation; cả invalid scalar response và late/mất
+quyền đều giữ original request. Mọi116 test identities/13 file trước incident
+vẫn nguyên; source thật không đổi Backend/schema/IAM/trust/config/CI.
+
+Hosted Mobile463 đã content/digest-qualified riêng:134tests/14 exact suite files,
+29exact trust titles0skip, lint/types/Hermes646, artifact16135356208/SHA583744bb.
+Đây là source463 trước khi ghép decoder, không thay CI của source kết hợp.
+CI dùng budget15000ms vốn có; local suites dùng5000ms, không đổi timeout.
+Nonverbose CI không công bố từng Jest title; không khẳng định từng title CI
+được độc lập quan sát. Full identities có proof JSON của local run riêng.
+Genuine Native/HTTPS/PG, accepted Trip-host seam, final-source required checks,
+remaining BC240 và legalmerge/postmerge vẫn còn như trên.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
