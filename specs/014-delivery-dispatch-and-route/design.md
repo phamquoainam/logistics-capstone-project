@@ -187,3 +187,79 @@ UI/channel: Internal scoped channel — Điều phối chuyển vùng phát tron
 ## Legacy integration
 
 Các obligation ở spec phải có contract tests/DB assertions tương ứng; bảng ánh xạ lịch sử không tự tạo API/DDL. [Retirement](../../docs/reconciliation/v3/legacy-retirement.md).
+
+## Owner-approved LOCAL/TEST assignment increment, 2026-12-06
+
+Triết explicitly approved the next bounded assignment delta in the active session.
+The owning Dispatch objects are `delivery_assignment` and
+`delivery_assignment_item`. Assignment commands publish genuine ACTIVE/NONE
+revisions into the existing assignment fact source. Ops uses finite exact-Site
+`DELIVERY_ASSIGNMENT_READ` and `DELIVERY_ASSIGNMENT_WRITE` on existing native
+admission. A Courier may receive READ and consume only its own current assignment.
+Courier WRITE is denied. Existing principal, realm, environment, session/security
+version, SITE_READ, expiry/revocation and resource checks remain mandatory.
+Target activation and provisioning, actual release/custody and Delivery/POD
+writes retain their separate authority. V72 is reserved for a coordinated forward
+migration, with Triết integrating the single shared file and Hoàng supplying the
+native permission compatibility fragment. The dependency is recorded in
+[the existing PR119 thread](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7452341460).
+
+### Assignment source and normal entry points
+
+Use existing OPS-09 physical/Orders/terminal predicates under the original native
+transaction. The eligibility read view is not a write capability, since it keeps
+its original assignment state current through commit. The assignment writer owns
+exclusive assignment-source locks and verifies its expected new state through
+commit. Terminal-source locks precede assignment-source locks, with canonical
+UUID-text order inside each source. Assignment never moves custody.
+
+Proposed normal endpoints are scoped under
+`/api/v1/ops/sites/{siteId}/delivery-assignments` for list/create/detail and
+versioned reassignment/revocation, and `/api/v1/courier/delivery-assignments`
+for own-current list/detail. Final wire schemas are bound alongside implementation
+before exposure. Native Ops and Courier use distinct admission adapters. No body
+actor or role is authoritative. Idempotency binds current actor, Site, operation,
+target, canonical exact set and payload. Stale expected versions conflict.
+
+Each assignment retains a versioned current header and an immutable complete
+Parcel+Shipment set. The current header identifies Site, Courier, state and version.
+The existing append-only fact revisions retain command/audit/receipt provenance
+and prior assignment versions. Create/reassign/revoke must atomically persist the
+header and exact source revisions. Reassignment/revocation are allowed only before
+actual release while the whole assigned set is still valid at its Site.
+
+An assignment-issued read proof must expose the entire canonical set with current
+assignment identity/version, Site and assigned Courier, on the same live resource,
+thread and transaction. It expires after the callback and has private currentness
+checks through commit. An eligibility page or user-selected subset cannot stand
+for the full load. The complete-set detail cannot silently truncate to a 50-row
+eligibility page. An old Courier loses current access after reassignment/revocation.
+A copied ID/version/ETag conveys no release or scan authority.
+
+Actual eligible-Courier account/principal facts belong to Identity. Dispatch owns
+finite Site grants and candidate scope. The existing SYSTEM Workforce directory
+and SUPPORT directory cannot be reused as Dispatcher authority. Missing native
+permission compatibility or the owning eligible-Courier source fails closed and
+is reported as a bounded dependency. The genuine provider and registration, source
+constraints, races/replay/rollback, native caller/API/DB checks and actual UI remain
+required before the assignment increment or parent Task can be accepted.
+### Owner-approved candidate-read supplement, 2026-12-06
+
+Triet explicitly approved in the active session the exact LOCAL/TEST read bridge
+proposed by Hoang at PR124 comment7443208777:
+`dispatch.delivery_assignment_candidates(UUID,UUID,BIGINT,TEXT,UUID,UUID,INTEGER)`.
+Arguments are native Ops account/session/security version/environment, exact Site,
+after UUID and bounded limit1..50. The existing Dispatch NOLOGIN owner owns its
+SECURITY DEFINER body; grant exactly one runtime EXECUTE and deny PUBLIC.
+No new table, role, membership, login or permission code is approved here.
+
+The bridge derives current native Ops and active receiving Site/environment,
+finite actor SITE_READ plus DELIVERY_ASSIGNMENT_READ, candidate same-Site
+SITE_READ plus DELIVERY_ASSIGNMENT_READ, and actual private Identity truth.
+Filter eligibility before pagination and expose only Courier ID/displayName with
+cursor. The Java consumer pins the original native resource/physical connection/
+thread, expires public views and privately rechecks through commit. It stays
+default OFF. It performs no assignment/custody writes or target activation and
+must not enter the independently approved V71-only19443 window. Triet remains
+the single coordinated V72 migration integrator; reuse existing V61 truth rather
+than exposing that private helper directly to runtime.

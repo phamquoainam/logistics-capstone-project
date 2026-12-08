@@ -2,10 +2,9 @@ import { fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
 
 import { CourierScanEvidenceService } from '../src/features/scanning/courierScanEvidenceService';
-import {
-  ScanEvidenceError,
-  createScopedFixtureEvidenceTransport,
-} from '../src/features/scanning/evidenceTransport';
+import { ScanEvidenceError } from '../src/features/scanning/evidenceTransport';
+import { createScopedFixtureEvidenceTransport } from './fixtures/scopedFixtureEvidenceTransport';
+import { FixtureScannerEvidenceScreen } from './fixtures/FixtureScannerEvidenceScreen';
 import { ScannerEvidenceScreen } from '../src/features/scanning/ScannerEvidenceScreen';
 
 describe('CUR-02 Barcode Scan & Field Evidence (CUR-02.a scoped)', () => {
@@ -150,9 +149,10 @@ describe('CUR-02 Barcode Scan & Field Evidence (CUR-02.a scoped)', () => {
     const service = new CourierScanEvidenceService(transport);
 
     const screen = await render(
-      <ScannerEvidenceScreen
+      <FixtureScannerEvidenceScreen
         actorId="courier-1"
         service={service}
+        assignmentId="fixture-asg-001"
         initialCameraPermission="PROMPT"
         requestCameraPermission={async () => 'DENIED'}
       />,
@@ -175,5 +175,24 @@ describe('CUR-02 Barcode Scan & Field Evidence (CUR-02.a scoped)', () => {
     await fireEvent.press(screen.getByTestId('upload-evidence-button'));
     expect(await screen.findByText('pod-sample.jpg')).toBeOnTheScreen();
     expect(await service.listEvidence('fixture-asg-001')).toHaveLength(1);
+  });
+
+  test('absent scan producer exposes unavailable without fixture, camera or evidence actions', async () => {
+    const screen = await render(<ScannerEvidenceScreen />);
+    expect(screen.getByTestId('scan-unavailable')).toBeOnTheScreen();
+    expect(screen.queryByText(/Fixture M0|ASG-M0|PKG-M0|JPG mẫu/)).toBeNull();
+    for (const id of ['request-camera-button', 'camera-permission-status', 'manual-barcode-input',
+      'validate-barcode-button', 'attach-valid-photo-button', 'upload-evidence-button', 'scan-result-box']) {
+      expect(screen.queryByTestId(id)).toBeNull();
+    }
+  });
+
+  test('isolated fixture never invents camera permission without an injected result', async () => {
+    const service = new CourierScanEvidenceService(createScopedFixtureEvidenceTransport());
+    const screen = await render(<FixtureScannerEvidenceScreen actorId="courier-1" service={service}
+      assignmentId="fixture-asg-001" />);
+    expect(screen.getByText(/Chưa cấp quyền camera/)).toBeOnTheScreen();
+    expect(screen.queryByTestId('request-camera-button')).toBeNull();
+    expect(screen.queryByText('Camera sẵn sàng quét mã.')).toBeNull();
   });
 });

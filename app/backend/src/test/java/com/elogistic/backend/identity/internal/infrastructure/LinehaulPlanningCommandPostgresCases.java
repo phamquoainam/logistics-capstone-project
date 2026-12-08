@@ -52,6 +52,30 @@ final class LinehaulPlanningCommandPostgresCases {
         return new LinehaulPlanningWorkflow(ops,courier,new JdbcStationInventory(source,Clock.systemUTC(),true,"TEST"),
             new JdbcLinehaulPlanning(source,true,"TEST"),new JdbcStationParcelReads(source,true),new JdbcOperationsCoverageReads(source,true,"TEST"),courierLabels);
     }
+    private static LinehaulPlanningWorkflow currentLegWorkflow(DataSource source,JdbcOperationalStaffAdmission ops){
+        boolean courierLabels=false;JdbcCourierAdmission courier=null;
+        // Match the actual Spring composition: current-leg coverage must be supplied
+        // during REASSIGN too, not bypassed by the legacy seven-argument constructor.
+        var beans=new org.springframework.beans.factory.support.StaticListableBeanFactory();
+        beans.addBean("manifestWorkflow",StationManifestCommandPostgresCases.workflow(source,ops));
+        return new LinehaulPlanningWorkflow(ops,courier,new JdbcStationInventory(source,Clock.systemUTC(),true,"TEST"),
+            new JdbcLinehaulPlanning(source,true,"TEST"),new JdbcStationParcelReads(source,true),new JdbcOperationsCoverageReads(source,true,"TEST"),courierLabels,
+            beans.getBeanProvider(com.elogistic.backend.workflow.internal.StationManifestWorkflow.class));
+    }
+    private static <T>T planningAccess(DataSource source,JdbcOperationalStaffAdmission admission,OperationalStaffAdmission.Context context,UUID site,
+        Function<LinehaulPlanning.OpsAccess,T> work){
+        return new JdbcStationInventory(source,Clock.systemUTC(),true,"TEST").read(new StationInventory.Access(){
+            public UUID accountId(){admission.requireCurrent(context);return context.actor().accountId();}
+            public void requireCurrent(Object resource){admission.requireCurrent(context,resource);}
+        },site,view->work.apply(new LinehaulPlanning.OpsAccess(){
+            public UUID accountId(){admission.requireCurrent(context);return context.actor().accountId();}
+            public UUID sessionId(){admission.requireCurrent(context);return context.sessionId();}
+            public long securityVersion(){admission.requireCurrent(context);return context.actor().securityVersion();}
+            public UUID requestId(){admission.requireCurrent(context);return context.requestId();}
+            public void requireCurrent(Object resource){admission.requireCurrent(context,resource);view.requireCurrent(resource);}
+            public void requireHeld(UUID parcel,UUID shipment){view.requireHeld(parcel,shipment);}
+        }));
+    }
     private static JdbcCourierAdmission courier(DataSource source,IdentitySessionCommands.AccessGrant access){
         return new JdbcCourierAdmission(source,token->{if(!"scoped-issued-courier".equals(token))throw new IdentityCommandFailure(IdentityCommandFailure.Code.SESSION_INVALID);
             return new CustomerAccessVerifier.Claim(access.sessionId(),access.accountId(),access.authVersion(),access.issuedAt(),access.expiresAt());},(request,session)->assertEquals(access.sessionId(),session),Clock.systemUTC());
@@ -108,6 +132,7 @@ final class LinehaulPlanningCommandPostgresCases {
                 assertTrue(ready.await(5,TimeUnit.SECONDS));go.countDown();created=futures.getFirst().get(20,TimeUnit.SECONDS);var duplicate=futures.get(1).get(20,TimeUnit.SECONDS);
                 assertEquals(created.trip(),duplicate.trip());assertNotEquals(created.receipt().replayed(),duplicate.receipt().replayed());
             }
+            var currentLegFlow=currentLegWorkflow(source,ops);
             var trip=created.trip();assertEquals("ASSIGNED",trip.state());assertEquals(1,trip.version());assertEquals(first,trip.assignment().driverId());assertEquals(manifest.seal(),trip.seal());assertEquals(2,trip.items().size());
             assertTrue(trip.items().stream().allMatch(i->i.barcode().equals("AP-P-"+i.parcelId().toString().replace("-",""))));assertEquals(cargo,snapshot(fixture,false),"Planning must not move cargo or mutate its sealed source");
             assertEquals(0,run(ops,c->flow.eligible(c,site,null,25)).total());assertEquals(trip,run(ops,c->flow.detail(c,site,trip.id())));
@@ -135,12 +160,57 @@ final class LinehaulPlanningCommandPostgresCases {
                     for(var item:trip.items())view.requireHeld(item.parcelId(),item.shipmentId());return true;}));
                 assertEquals(AUTHORITY_REQUIRED,assertThrows(LinehaulPlanning.Failure.class,()->escaped.get().trip()).code());
                 var change=new LinehaulPlanning.Command(trip.id(),1,null,0,null,second);UUID fault=UUID.randomUUID();var before=snapshot(fixture,true);
+                // Genuine pre-write proof: original holder/physical connection/thread only;
+                // no copied DTO or escaped callback may authorize a later mutation.
+                var escapedSource=new AtomicReference<LinehaulPlanning.ReassignmentView>();
+                var kernel=new JdbcLinehaulPlanning(source,true,"TEST");
+                var aborted=assertThrows(IllegalStateException.class,()->run(ops,c->planningAccess(source,ops,c,site,a->
+                    kernel.reassignWithSource(a,site,UUID.randomUUID(),change,view->{
+                        escapedSource.set(view);var physical=TransactionSynchronizationManager.getResource(source);
+                        assertEquals(trip.id(),view.trip().id());assertEquals(trip.version(),view.trip().version());
+                        assertEquals(trip.route(),view.trip().route());assertEquals(trip.items().size(),view.trip().items().size());
+                        assertEquals(AUTHORITY_REQUIRED,assertThrows(LinehaulPlanning.Failure.class,()->view.requireCurrent(new Object())).code());
+                        try(var pool=Executors.newSingleThreadExecutor()){
+                            var failure=assertThrows(ExecutionException.class,()->pool.submit(view::trip).get(3,TimeUnit.SECONDS));
+                            assertInstanceOf(LinehaulPlanning.Failure.class,failure.getCause());assertEquals(AUTHORITY_REQUIRED,((LinehaulPlanning.Failure)failure.getCause()).code());
+                        }
+                        var holder=(org.springframework.jdbc.datasource.ConnectionHolder)physical;
+                        TransactionSynchronizationManager.unbindResource(source);
+                        try{
+                            TransactionSynchronizationManager.bindResource(source,new org.springframework.jdbc.datasource.ConnectionHolder(holder.getConnection()));
+                            assertEquals(AUTHORITY_REQUIRED,assertThrows(LinehaulPlanning.Failure.class,view::trip).code());
+                        }finally{TransactionSynchronizationManager.unbindResource(source);TransactionSynchronizationManager.bindResource(source,physical);}
+                        throw new IllegalStateException("OWNED_REASSIGNMENT_PREWRITE_ABORT");
+                    },LinehaulPlanning.RecordedView::result))));
+                assertEquals("OWNED_REASSIGNMENT_PREWRITE_ABORT",aborted.getMessage());
+                assertEquals(AUTHORITY_REQUIRED,assertThrows(LinehaulPlanning.Failure.class,()->escapedSource.get().trip()).code());
+                assertEquals(before,snapshot(fixture,true));
+                UUID nestedKey=UUID.randomUUID();
+                assertEquals(PRECONDITION_STALE,assertThrows(LinehaulPlanning.Failure.class,()->run(ops,c->planningAccess(source,ops,c,site,a->
+                    kernel.reassignWithSource(a,site,UUID.randomUUID(),change,view->{
+                        assertEquals(1,view.trip().version());
+                        flow.command(c,site,nestedKey,"REASSIGN",change);
+                        return null; // Owning adapter rechecks the issued old source BEFORE writing.
+                    },LinehaulPlanning.RecordedView::result)))).code());
+                assertEquals(before,snapshot(fixture,true));
+                assertEquals(RESOURCE_NOT_FOUND,assertThrows(LinehaulPlanning.Failure.class,()->run(ops,c->flow.recover(c,site,nestedKey))).code());
+                // Ordinary read stability remains strict; only the new command-scoped
+                // pre-write proof closes before the legitimate assignment transition.
+                assertEquals(AUTHORITY_REQUIRED,assertThrows(LinehaulPlanning.Failure.class,()->run(ops,c->{
+                    flow.detail(c,site,trip.id());return currentLegFlow.command(c,site,UUID.randomUUID(),"REASSIGN",change);
+                })).code());assertEquals(before,snapshot(fixture,true));
+                UUID rolledKey=UUID.randomUUID();var wrote=new java.util.concurrent.atomic.AtomicBoolean();
+                assertThrows(IllegalStateException.class,()->run(ops,c->{
+                    currentLegFlow.command(c,site,rolledKey,"REASSIGN",change);wrote.set(true);
+                    throw new IllegalStateException("OWNED_AFTER_REASSIGN_WRITE_ROLLBACK");
+                }));assertTrue(wrote.get());assertEquals(before,snapshot(fixture,true));
+                assertEquals(RESOURCE_NOT_FOUND,assertThrows(LinehaulPlanning.Failure.class,()->run(ops,c->flow.recover(c,site,rolledKey))).code());
                 fixture.database().ownerExecute("CREATE FUNCTION dispatch.reject_linehaul_audit_test() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.operation='TRIP_REASSIGN' THEN RAISE EXCEPTION 'OWNED_LINEHAUL_AUDIT_FAILURE';END IF;RETURN NEW;END $$;CREATE TRIGGER reject_linehaul_audit_test BEFORE INSERT ON dispatch.station_command_audit FOR EACH ROW EXECUTE FUNCTION dispatch.reject_linehaul_audit_test()");
-                try{assertThrows(RuntimeException.class,()->run(ops,c->flow.command(c,site,fault,"REASSIGN",change)));}finally{fixture.database().ownerExecute("DROP TRIGGER reject_linehaul_audit_test ON dispatch.station_command_audit;DROP FUNCTION dispatch.reject_linehaul_audit_test()");}
+                try{assertThrows(RuntimeException.class,()->run(ops,c->currentLegFlow.command(c,site,fault,"REASSIGN",change)));}finally{fixture.database().ownerExecute("DROP TRIGGER reject_linehaul_audit_test ON dispatch.station_command_audit;DROP FUNCTION dispatch.reject_linehaul_audit_test()");}
                 assertEquals(before,snapshot(fixture,true));assertEquals(RESOURCE_NOT_FOUND,assertThrows(LinehaulPlanning.Failure.class,()->run(ops,c->flow.recover(c,site,fault))).code());
-                var changed=run(ops,c->flow.command(c,site,fault,"REASSIGN",change));assertEquals(2,changed.trip().version());assertEquals(second,changed.trip().assignment().driverId());
-                assertTrue(run(ops,c->flow.command(c,site,fault,"REASSIGN",change)).receipt().replayed());
-                assertEquals(PRECONDITION_STALE,assertThrows(LinehaulPlanning.Failure.class,()->run(ops,c->flow.command(c,site,UUID.randomUUID(),"REASSIGN",change))).code());
+                var changed=run(ops,c->currentLegFlow.command(c,site,fault,"REASSIGN",change));assertEquals(2,changed.trip().version());assertEquals(second,changed.trip().assignment().driverId());
+                assertTrue(run(ops,c->currentLegFlow.command(c,site,fault,"REASSIGN",change)).receipt().replayed());
+                assertEquals(PRECONDITION_STALE,assertThrows(LinehaulPlanning.Failure.class,()->run(ops,c->currentLegFlow.command(c,site,UUID.randomUUID(),"REASSIGN",change))).code());
                 assertEquals(RESOURCE_NOT_FOUND,assertThrows(LinehaulPlanning.Failure.class,()->d1.execute("scoped-issued-courier",UUID.randomUUID(),c->reads.courierDetail(access(d1,c),trip.id(),LinehaulPlanning.TripView::trip))).code());
                 assertEquals(second,d2.execute("scoped-issued-courier",UUID.randomUUID(),c->reads.courierDetail(access(d2,c),trip.id(),LinehaulPlanning.TripView::trip)).assignment().driverId());
                 assertEquals(RESOURCE_NOT_FOUND,assertThrows(LinehaulPlanning.Failure.class,()->d1.execute("scoped-issued-courier",UUID.randomUUID(),c->firstFlow.courierDetail(c,trip.id()))).code());
@@ -148,9 +218,11 @@ final class LinehaulPlanningCommandPostgresCases {
                 assertEquals(trip,run(ops,c->flow.command(c,site,key,"CREATE",input)).trip(),"Original receipt remains immutable after reassignment");
             }
             UUID oldGrant=Objects.requireNonNull(firstDestination).id();administration.execute(request,first,c->{var plan=workforce.prepareScope(c,UUID.randomUUID(),new WorkforceCommands.ScopeMutation(first,1,"REVOKE_SITE",null,oldGrant,null,null,null,"Owned short Driver grant verification"));return assignments.revoke(StationSortingCommandPostgresCases.grantAccess(c,plan),1);});
+            assertEquals(RESOURCE_NOT_FOUND,assertThrows(LinehaulPlanning.Failure.class,()->run(ops,c->currentLegFlow.command(c,site,UUID.randomUUID(),"REASSIGN",
+                new LinehaulPlanning.Command(trip.id(),2,null,0,null,first)))).code(),"Revoked Driver authority cannot be reused");
             Instant ends=Instant.now().truncatedTo(ChronoUnit.MICROS).plusSeconds(8);grant(source,request,first,destination,"LINEHAUL_TRIP_READ",ends,administration,workforce,assignments);
             UUID lateKey=UUID.randomUUID();var before=snapshot(fixture,true);var staged=new java.util.concurrent.atomic.AtomicBoolean();
-            RuntimeException denied=assertThrows(RuntimeException.class,()->run(ops,c->{var result=flow.command(c,site,lateKey,"REASSIGN",new LinehaulPlanning.Command(trip.id(),2,null,0,null,first));staged.set(true);
+            RuntimeException denied=assertThrows(RuntimeException.class,()->run(ops,c->{var result=currentLegFlow.command(c,site,lateKey,"REASSIGN",new LinehaulPlanning.Command(trip.id(),2,null,0,null,first));staged.set(true);
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){@Override public int getOrder(){return Integer.MIN_VALUE;}@Override public void beforeCommit(boolean readOnly){
                     long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(12);while(Instant.now().isBefore(ends.plusMillis(500))){assertTrue(System.nanoTime()<deadline,"LINEHAUL_REAL_DRIVER_EXPIRY_DEADLINE");try{Thread.sleep(20);}catch(InterruptedException e){Thread.currentThread().interrupt();throw new AssertionError(e);}}
                 }});return result;}));assertTrue(staged.get());boolean classified=false;

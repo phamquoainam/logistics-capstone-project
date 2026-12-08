@@ -24,14 +24,14 @@ class ReportGuardPrerequisiteTests(unittest.TestCase):
         self.assertIn(COMMAND, guard)
         self.assertNotIn(COMMAND, self.verify)
         self.assertRegex(self.verify, r'(?m)^    needs: report_guards$')
-        self.assertRegex(self.verify, r'(?m)^    if: \$\{\{ always\(\) \}\}$')
+        self.assertIn("    if: ${{ !cancelled() || needs.report_guards.result == 'cancelled' }}", self.verify)
         self.assertNotIn('continue-on-error:', guard + self.verify)
 
     def test_required_names_and_explicit_finite_job_limits_are_preserved(self):
         modes = re.findall(r'- mode: (\w+)\n\s+name: ([^\n]+)\n(?:\s+#[^\n]*\n)*\s+timeout_minutes: (\d+)', self.verify)
         self.assertEqual([('architecture', 'Architecture gate', '30'),
                           ('h2', 'Backend default / H2', '30'),
-                          ('postgres', 'Backend PostgreSQL 18', '110')], modes)
+                          ('postgres', 'Backend PostgreSQL 18', '150')], modes)
         self.assertIn('bash scripts/ci/run-backend.sh "$VERIFICATION_MODE"', self.verify)
         self.assertIn('cancel-in-progress: true', self.workflow)
         self.assertIn('contents: read', self.workflow)
@@ -44,6 +44,19 @@ class ReportGuardPrerequisiteTests(unittest.TestCase):
         self.assertIn('persist-credentials: false', guard)
         self.assertNotIn('secrets.', guard)
         self.assertNotIn('upload-artifact', guard)
+
+    def test_obsolete_verification_is_cancellable_without_skipping_a_cancelled_guard(self):
+        line = next(line.strip() for line in self.verify.splitlines() if line.strip().startswith('if:'))
+        expression = line.removeprefix('if: ${{ ').removesuffix(' }}')
+        self.assertEqual("!cancelled() || needs.report_guards.result == 'cancelled'", expression)
+        for cancelled, result, expected in [(False, 'success', True), (False, 'failure', True),
+                                            (False, 'cancelled', True), (False, 'skipped', True),
+                                            (False, '', True), (False, 'unknown', True),
+                                            (True, 'success', False), (True, 'failure', False),
+                                            (True, 'cancelled', True)]:
+            with self.subTest(workflow_cancelled=cancelled, guard_result=result):
+                closed = expression.replace('!cancelled()', str(not cancelled)).replace('needs.report_guards.result', repr(result)).replace('||', 'or')
+                self.assertEqual(expected, eval(closed, {'__builtins__': {}}, {}))
 
     @unittest.skipUnless(os.name == 'posix' and shutil.which('bash'), 'Requires the POSIX CI shell')
     def test_failed_cancelled_skipped_missing_and_unknown_results_fail_closed(self):

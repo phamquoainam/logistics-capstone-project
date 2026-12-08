@@ -198,6 +198,29 @@ const ARRIVED_RESULT: CourierLinehaulTransportResult = {
   },
 };
 
+function handoverPage(workspaces: CourierLinehaulWorkspace[]) {
+  return {
+    items: workspaces.map(({ trip }) => ({
+      id: trip.id, code: trip.code, version: trip.version, state: trip.state,
+      manifestId: trip.manifestId, manifestVersion: trip.manifestVersion,
+      route: trip.route, assignment: trip.assignment, createdAt: trip.createdAt,
+      updatedAt: trip.updatedAt, sealId: trip.seal.id, itemCount: trip.items.length,
+    })),
+    total: workspaces.length,
+    nextAfter: null,
+  };
+}
+
+function denyCamera() {
+  const camera = jest.requireMock('expo-camera') as {
+    useCameraPermissions: () => [{ granted: boolean }, () => Promise<{ granted: boolean }>];
+  };
+  const requestPermission = jest.fn(async () => ({ granted: false }));
+  const permissionSpy = jest.spyOn(camera, 'useCameraPermissions')
+    .mockReturnValue([{ granted: false }, requestPermission]);
+  return { permissionSpy, requestPermission };
+}
+
 function createApi(
   overrides: Partial<CourierNativeApiClient> = {},
 ): CourierNativeApiClient {
@@ -898,5 +921,135 @@ describe('Courier handover API wire', () => {
     expect(await screen.findByText(/chờ xác nhận cuối cùng của Operations/i)).toBeOnTheScreen();
     expect(confirmResult.workspace.trip.state).toBe('ASSIGNED');
     expect(confirmResult.workspace.handover).toBeNull();
+  });
+
+  test('camera-denied handover accepts only explicit current Seal and Parcel input without custody or fabricated camera access', async () => {
+    const { permissionSpy, requestPermission } = denyCamera();
+    try {
+      let current: CourierLinehaulWorkspace = {
+        ...RESULT.workspace,
+        trip: { ...RESULT.workspace.trip, items: [RESULT.workspace.trip.items[0], {
+          ...RESULT.workspace.trip.items[0],
+          parcelId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+          barcode: `AP-P-${'d'.repeat(32)}`,
+        }] },
+      };
+      const scan = jest.fn(async (_access: string, _trip: string, key: string, _etag: string,
+        body: { kind: 'SEAL' | 'PARCEL'; value: string }) => {
+        current = { ...current, scans: body.kind === 'SEAL'
+          ? { sealVerified: true, parcelIds: [] }
+          : { ...current.scans, parcelIds: [...current.scans.parcelIds,
+            current.trip.items.find(item => item.barcode === body.value)!.parcelId] } };
+        return { ...RESULT, workspace: current, receipt: { ...RESULT.receipt, operationId: key } };
+      });
+      const confirm = jest.fn(async () => RESULT);
+      const api = createApi({
+        getCourierHandovers: async () => handoverPage([current]),
+        getCourierHandover: async () => ({ workspace: current, etag: ETAG }),
+        scanCourierHandover: scan, confirmCourierHandover: confirm,
+      });
+      const operationStore = createOperationStore();
+      const keys = [OPERATION_KEY, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'];
+      const createOperationKey = jest.fn().mockReturnValueOnce(keys[0]).mockReturnValueOnce(keys[1]).mockReturnValueOnce(keys[2]);
+      const service = new CourierLinehaulHandoverService({ api,
+        sessionManager: await createSessionManager(api), operationStore: operationStore.store, createOperationKey });
+      const screen = await render(<CourierLinehaulHandoverScreen accountId={ACCOUNT_ID} service={service} />);
+      await screen.findByTestId('handover-manual-code');
+      expect(screen.queryByTestId('handover-camera')).toBeNull();
+      await fireEvent.press(screen.getByTestId('handover-request-camera'));
+      await waitFor(() => expect(requestPermission).toHaveBeenCalledTimes(1));
+      expect(scan).not.toHaveBeenCalled();
+      const enter = async (value: string) => {
+        await fireEvent.changeText(screen.getByTestId('handover-manual-code'), value);
+        await fireEvent.press(screen.getByTestId('handover-manual-submit'));
+      };
+      await enter('not-the-current-seal');
+      expect(await screen.findByText(/Quét đúng mã Seal/i)).toBeOnTheScreen();
+      expect(scan).not.toHaveBeenCalled();
+      await enter(current.trip.seal.id);
+      await waitFor(() => expect(scan).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(screen.getByTestId('handover-manual-code').props.value).toBe(''));
+      await enter(`AP-P-${'e'.repeat(32)}`);
+      expect(await screen.findByText(/không thuộc đúng danh sách kiện/i)).toBeOnTheScreen();
+      expect(scan).toHaveBeenCalledTimes(1);
+      await enter(current.trip.items[0].barcode);
+      await waitFor(() => expect(scan).toHaveBeenCalledTimes(2));
+      await enter(current.trip.items[0].barcode);
+      expect(await screen.findByText(/đã được máy chủ ghi nhận cho lần giao hiện tại/i)).toBeOnTheScreen();
+      expect(scan).toHaveBeenCalledTimes(2);
+      await enter(current.trip.items[1].barcode);
+      await screen.findByTestId('handover-vehicle-check');
+      expect(scan.mock.calls.map(call => call.slice(1))).toEqual([
+        [TRIP_ID, keys[0], ETAG, { kind: 'SEAL', value: current.trip.seal.id }],
+        [TRIP_ID, keys[1], ETAG, { kind: 'PARCEL', value: current.trip.items[0].barcode }],
+        [TRIP_ID, keys[2], ETAG, { kind: 'PARCEL', value: current.trip.items[1].barcode }],
+      ]);
+      expect(createOperationKey).toHaveBeenCalledTimes(3);
+      expect(operationStore.getPending()).toBeNull();
+      expect(confirm).not.toHaveBeenCalled();
+      expect(current.trip.state).toBe('ASSIGNED');
+      expect(current.handover).toBeNull();
+      expect(screen.queryByTestId('handover-camera')).toBeNull();
+    } finally { permissionSpy.mockRestore(); }
+  });
+
+  test('manual handover draft is cleared when a different current Trip is selected or its resource is denied', async () => {
+    const { permissionSpy } = denyCamera();
+    try {
+      const other: CourierLinehaulWorkspace = { ...RESULT.workspace,
+        trip: { ...RESULT.workspace.trip, id: '99999999-9999-4999-8999-999999999999', code: `AP-T-${'b'.repeat(32)}` } };
+      const scan = jest.fn(async () => RESULT);
+      const detail = jest.fn(async (_access: string, tripId: string) => ({
+        workspace: tripId === TRIP_ID ? RESULT.workspace : other, etag: ETAG,
+      }));
+      const api = createApi({ getCourierHandovers: async () => handoverPage([RESULT.workspace, other]),
+        getCourierHandover: detail, scanCourierHandover: scan });
+      const service = new CourierLinehaulHandoverService({ api,
+        sessionManager: await createSessionManager(api), operationStore: createOperationStore().store });
+      const screen = await render(<CourierLinehaulHandoverScreen accountId={ACCOUNT_ID} service={service} />);
+      await screen.findByTestId('handover-manual-code');
+      await fireEvent.changeText(screen.getByTestId('handover-manual-code'), RESULT.workspace.trip.seal.id);
+      await fireEvent.press(screen.getByTestId(`handover-trip-${other.trip.id}`));
+      await waitFor(() => expect(screen.getByTestId('handover-manual-code').props.value).toBe(''));
+      await fireEvent.changeText(screen.getByTestId('handover-manual-code'), other.trip.seal.id);
+      detail.mockRejectedValueOnce(new CourierApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' }));
+      await fireEvent.press(screen.getByTestId('handover-refresh'));
+      await screen.findByTestId('handover-error');
+      expect(screen.queryByTestId('handover-manual-code')).toBeNull();
+      expect(scan).not.toHaveBeenCalled();
+    } finally { permissionSpy.mockRestore(); }
+  });
+
+  test('manual handover and a queued camera callback share one synchronous scan guard across the pending original request', async () => {
+    const { permissionSpy, requestPermission } = denyCamera();
+    permissionSpy.mockReturnValue([{ granted: true }, requestPermission]);
+    let finish!: (value: CourierLinehaulResult) => void;
+    const response = new Promise<CourierLinehaulResult>(resolve => { finish = resolve; });
+    const scanned = { ...RESULT.workspace, scans: { sealVerified: true, parcelIds: [] } };
+    let current = RESULT.workspace;
+    let queuedCamera: Promise<void> | undefined;
+    try {
+      const api = createApi({ getCourierHandovers: async () => handoverPage([current]),
+        getCourierHandover: async () => ({ workspace: current, etag: ETAG }),
+        scanCourierHandover: async () => response });
+      const service = new CourierLinehaulHandoverService({ api,
+        sessionManager: await createSessionManager(api), operationStore: createOperationStore().store,
+        createOperationKey: () => OPERATION_KEY });
+      const scan = jest.spyOn(service, 'scan');
+      const screen = await render(<CourierLinehaulHandoverScreen accountId={ACCOUNT_ID} service={service} />);
+      const camera = await screen.findByTestId('handover-camera');
+      const oldCameraCallback = camera.props.onBarcodeScanned as (event: { data: string }) => Promise<void>;
+      permissionSpy.mockReturnValue([{ granted: false }, requestPermission]);
+      await screen.rerender(<CourierLinehaulHandoverScreen accountId={ACCOUNT_ID} service={service} />);
+      await fireEvent.changeText(screen.getByTestId('handover-manual-code'), current.trip.seal.id);
+      await fireEvent.press(screen.getByTestId('handover-manual-submit'));
+      // Explicit component fixture: a callback queued by the previous camera
+      // render retains its old busy value. This is not device/camera evidence.
+      await act(async () => { queuedCamera = oldCameraCallback({ data: current.trip.seal.id }); });
+      expect(scan).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () => { current = scanned; finish({ ...RESULT, workspace: scanned }); await queuedCamera; });
+      permissionSpy.mockRestore();
+    }
   });
 });

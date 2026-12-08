@@ -19,13 +19,22 @@ async function setup(context: BrowserContext, business = false, multi = false) {
   }
   const handling: PilotHandling = { shipmentId: shipment.id, state: 'AT_STATION', version: 1, parcels: shipment.parcels.map(p => ({ parcelId: p.id, parcelNumber: p.parcelNumber, barcode: 'AP-P-' + p.id.replaceAll('-', ''), state: 'AT_STATION' })), events: [{ id: toolsId(890), type: 'CARRIER_ACCEPTED_AT_STATION', stationCode: shipment.quote.route.dropOffCode, occurredAt: shipment.createdAt, provenance: 'SIMULATION' }], labelAvailable: true, simulation: true };
   const base = business ? '/api/v1/merchant-organizations/' + toolsContext.organizationId : '/api/v1/customer';
-  const state = { status: 200, foreign: false, paged: false, lifecycle: false, legacy: false, lifecycleUnavailable: false, chain: null as 'PARTIAL' | 'NEXT_LEG' | null }, calls: URL[] = [];
+  const state = { delivery: 'UNAVAILABLE' as 'UNAVAILABLE' | 'EMPTY' | 'PARTIAL' | 'COMPLETE', deliveryStatus: 200, deliveryForeign: false, status: 200, foreign: false, paged: false, lifecycle: false, legacy: false, lifecycleUnavailable: false, chain: null as 'PARTIAL' | 'NEXT_LEG' | null }, calls: URL[] = [];
   const event = (n: number, type = 'HANDOVER_CONFIRMED') => ({ id: toolsId(900 + n), type, occurredAt: '2026-12-04T01:00:00Z', siteCode: ['ARRIVED', 'RECEIVING_CONFIRMED'].includes(type) ? 'DEST-HUB' : 'CURRENT-ORIGIN', parcelIds: [state.foreign ? toolsId(9999) : shipment.parcels[0].id] });
   await context.route('**/api/v1/**', async route => {
     const url = new URL(route.request().url()), path = url.pathname;
     const reply = (json: unknown, status = 200, etag?: string) => route.fulfill({ status, json, headers: { 'Cache-Control': 'no-store', ...(etag ? { ETag: etag } : {}) } });
     if (path === base + '/shipments/' + shipment.id + '/tracking') {
-      expect(route.request().method()).toBe('GET'); const schema = url.searchParams.get('schemaVersion') ?? 'PRIVATE_LINEHAUL_TRACKING_1'; expect(['PRIVATE_LINEHAUL_TRACKING_1', 'PRIVATE_LINEHAUL_TRACKING_2']).toContain(schema); calls.push(url);
+      expect(route.request().method()).toBe('GET'); const schema = url.searchParams.get('schemaVersion') ?? 'PRIVATE_LINEHAUL_TRACKING_1';
+      if (schema === 'PRIVATE_DELIVERY_TRACKING_1') {
+        if (state.delivery === 'UNAVAILABLE') return reply({ code: 'TRACKING_SOURCE_UNAVAILABLE' }, 503);
+        if (state.deliveryStatus !== 200) return reply({ code: 'RESOURCE_NOT_FOUND' }, state.deliveryStatus);
+        const selected = state.delivery === 'EMPTY' ? [] : state.delivery === 'PARTIAL' ? shipment.parcels.slice(0, 1) : shipment.parcels;
+        const events = selected.map((p, n) => ({ id: toolsId(9800 + n), type: 'DELIVERED', occurredAt: n === 0 ? '2026-12-06T02:00:00Z' : '2026-12-06T01:59:00Z', parcelIds: [state.deliveryForeign ? toolsId(9999) : p.id] }));
+        const complete = state.delivery === 'COMPLETE';
+        return reply({ schemaVersion: 'PRIVATE_DELIVERY_TRACKING_1', shipmentId: shipment.id, events, nextEventId: null, completion: { complete, anchorEventId: complete ? events.at(-1)!.id : null, occurredAt: complete ? events.at(-1)!.occurredAt : null } });
+      }
+      expect(['PRIVATE_LINEHAUL_TRACKING_1', 'PRIVATE_LINEHAUL_TRACKING_2']).toContain(schema); calls.push(url);
       if (state.status !== 200) return reply({ code: state.status === 404 ? 'RESOURCE_NOT_FOUND' : 'TRACKING_SOURCE_UNAVAILABLE' }, state.status);
       if (state.lifecycleUnavailable && schema === 'PRIVATE_LINEHAUL_TRACKING_2') return reply({ code: 'TRACKING_SOURCE_UNAVAILABLE' }, 503);
       const all = shipment.parcels.map(p => p.id);
@@ -125,4 +134,22 @@ for (const business of [false, true]) for (const width of [1280, 390]) test((bus
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   api.state.status = 404; await timeline.getByRole('button', { name: 'Tải lại hành trình', exact: true }).click();
   await expect(summary).toHaveCount(0); await expect(timeline.getByRole('alert')).toContainText('quyền truy cập');
+});
+
+
+for (const business of [false, true]) for (const width of [1280, 390]) test((business ? 'Business' : 'Personal') + ' Delivery projection preserves partial scope, whole-set completion and denial clearing at ' + width, async ({ page, context }) => {
+  await page.setViewportSize({ width, height: 900 }); const api = await setup(context, business, true); api.state.delivery = 'PARTIAL'; await page.goto(api.path);
+  const result = page.getByRole('region', { name: 'Xác nhận giao hàng đã ghi nhận' });
+  await expect(result.locator('ol>li')).toHaveCount(1); await expect(result.getByRole('status')).toContainText('Chưa ghi nhận giao thành công cho đủ kiện'); await expect(result).not.toContainText('giao đủ tất cả');
+  api.state.delivery = 'COMPLETE'; await result.getByRole('button', { name: 'Tải lại kết quả giao hàng' }).click();
+  await expect(result.locator('ol>li')).toHaveCount(2); await expect(result.getByRole('status')).toContainText('giao đủ tất cả 2 kiện');
+  await expect(result.locator('ol>li').nth(0)).toContainText('Kiện 1'); await expect(result.locator('ol>li').nth(1)).toContainText('Kiện 2');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.reload(); await expect(result.locator('ol>li')).toHaveCount(2);
+  api.state.deliveryStatus = 403; await result.getByRole('button', { name: 'Tải lại kết quả giao hàng' }).click();
+  await expect(result.getByRole('alert')).toContainText('Quyền xem'); await expect(result.locator('ol')).toHaveCount(0); await expect(result).not.toContainText('giao đủ tất cả');
+  api.state.deliveryStatus = 200; api.state.deliveryForeign = true; await result.getByRole('button', { name: 'Tải lại kết quả giao hàng' }).click();
+  await expect(result.getByRole('alert')).toBeVisible(); await expect(result.locator('ol')).toHaveCount(0); await expect(result).not.toContainText(toolsId(9999));
+  api.state.deliveryForeign = false; api.state.delivery = 'UNAVAILABLE'; await result.getByRole('button', { name: 'Tải lại kết quả giao hàng' }).click(); await expect(result.getByRole('alert')).toContainText('Chưa đọc được nguồn');
+  api.state.delivery = 'EMPTY'; await result.getByRole('button', { name: 'Tải lại kết quả giao hàng' }).click(); await expect(result.getByRole('alert')).toHaveCount(0); await expect(result).toContainText('Chưa có xác nhận giao hàng');
 });

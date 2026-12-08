@@ -17,6 +17,33 @@ spec.loader.exec_module(module)
 
 
 class SafeFailureClassificationTests(unittest.TestCase):
+
+    def test_notice_failure_exposes_only_exact_case_literal_kind_and_allowed_source_line(self):
+        name = 'com.elogistic.backend.demo.PostgresTestcontainersTests'
+        method = 'shipmentNoticeFreshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency'
+        frame = 'at com.elogistic.backend.workflow.internal.web.ShipmentNoticePersistencePostgresCases.retainedConsumerSqlBindings(ShipmentNoticePersistencePostgresCases.java:207)'
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory); suite = ET.Element('testsuite')
+            error = ET.SubElement(ET.SubElement(suite, 'testcase', classname=name, name=method), 'error', message='NOTICE_SOURCE_UNAVAILABLE private@example.invalid Bearer secret')
+            error.text = 'private resource and SQL\n    ' + frame
+            ET.ElementTree(suite).write(source / 'TEST-notice.xml')
+            result = module.classify(source, {name: [method]})
+            self.assertEqual({'suite': name, 'test': method, 'kind': 'NOTICE_SOURCE_UNAVAILABLE',
+                'location': {'source': 'ShipmentNoticePersistencePostgresCases.java', 'line': 207}}, result['cases'][0])
+            for private in ('private', 'example.invalid', 'Bearer', 'secret', 'resource', 'SQL', 'at com.'):
+                self.assertNotIn(private, json.dumps(result))
+
+    def test_notice_context_rejects_foreign_case_frame_or_out_of_range_line(self):
+        name = 'com.elogistic.backend.demo.PostgresTestcontainersTests'
+        method = 'shipmentNoticeFreshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency'
+        frame = 'at com.elogistic.backend.workflow.internal.web.ShipmentNoticePersistencePostgresCases.initialOwnerReadScope(ShipmentNoticePersistencePostgresCases.java:154)'
+        self.assertEqual({}, module.notice_failure_context('foreign.Suite', method, 'NOTICE_SOURCE_UNAVAILABLE', frame))
+        self.assertEqual({}, module.notice_failure_context(name, 'otherCase', 'NOTICE_SOURCE_UNAVAILABLE', frame))
+        for invalid in (frame.replace(':154', ':0'), frame.replace(':154', ':451'), frame.replace('.initialOwnerReadScope(', '.unknown('), frame + ' private@example.invalid', frame.replace('(ShipmentNoticePersistence', '(Foreign')):
+            self.assertEqual({}, module.notice_failure_context(name, method, 'arbitrary-private-message', invalid))
+        self.assertEqual({}, module.notice_failure_context(name, method, 'FOREIGN_NOTICE_SOURCE_UNAVAILABLE_SUFFIX', ''))
+
+
     def test_network_failure_exposes_only_case_bound_owning_source_line(self):
         name = module.BIA_SUITE
         method = 'networkGenuineHttpsRegistryLifecycle'
@@ -186,6 +213,86 @@ class PrivateBrowserDiagnosticTests(unittest.TestCase):
             p.write_text('[]', encoding='utf-8');self.assertEqual(1, module.browser_failures(root)['unavailable'])
             p.write_bytes(b'x' * (512 * 1024 + 1));self.assertEqual(1, module.browser_failures(root)['unavailable'])
             self.assertEqual(1, module.browser_failures(root / 'missing')['unavailable'])
+
+
+class NetworkBrowserObservationTests(unittest.TestCase):
+    def fixture(self, root, name, *, status='failed', stack='', message='Bearer private-token secret@example.invalid'):
+        child = root / 'network-https-owned';child.mkdir()
+        report = child / 'safe-browser-results.json'
+        diagnostic = child / 'browser-private-diagnostics.json'
+        report.write_text(json.dumps({'cases': [{'name': name, 'status': status, 'fixture': 'private-identity'}]}), encoding='utf-8')
+        diagnostic.write_text(json.dumps([{'name': name, 'errors': [{'message': message, 'stack': stack, 'snippet': 'private-payload'}]}]), encoding='utf-8')
+        return report, diagnostic
+
+    def test_network_known_scenarios_keep_helper_and_caller_without_private_values(self):
+        expected = ('READ_ONLY', 'WRITER', 'PUBLIC')
+        self.assertEqual(set(module._NETWORK_SOURCES), set(module._NETWORK_SCENARIOS))
+        for name, scenario in zip(module._NETWORK_SOURCES, expected):
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                stack = chr(10).join((r'at save (C:\private\runtime-tests\network.spec.ts:67:2)',
+                                      'at /private/network.spec.ts:94:1'))
+                self.fixture(root, name, stack=stack)
+                result = module.browser_failures(root)
+                case = result['cases'][0]
+                self.assertEqual(scenario, case['scenario'])
+                self.assertEqual([67, 94], case['observedLines'])
+                self.assertIsNone(case['line'])
+                self.assertEqual('ASSERTION_OR_OTHER', case['kind'])
+                for private in (name, 'private-token', 'example.invalid', 'private-identity', 'private-payload', '/private', 'C:'):
+                    self.assertNotIn(private, json.dumps(result))
+
+    def test_network_observation_rejects_foreign_malformed_and_nontext_stacks(self):
+        name = next(iter(module._NETWORK_SOURCES))
+        invalid = ('at /private/foreign.spec.ts:94:2', 'at /private/network.spec.ts:0:2',
+                   'at /private/network.spec.ts:2001:2', 'at /private/network.spec.ts:94:0',
+                   'at /private/network.spec.ts:94:2 injected-value', {'stack': 'private-token'})
+        for stack in invalid:
+            with self.subTest(stack=stack), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                self.fixture(root, name, stack=stack, message='network.spec.ts:123:1 Bearer private-token')
+                case = module.browser_failures(root)['cases'][0]
+                self.assertEqual([], case['observedLines'])
+                self.assertIsNone(case['line'])
+                self.assertNotIn('private-token', json.dumps(case))
+
+    def test_network_observations_are_deduplicated_and_bounded_without_guessing(self):
+        repeated = chr(10).join(('at /owned/network.spec.ts:98:2', 'at /owned/network.spec.ts:98:4'))
+        self.assertEqual([98], module._network_observation_lines([{'stack': repeated}]))
+        eight = chr(10).join('at /owned/network.spec.ts:' + str(line) + ':2' for line in range(1, 9))
+        self.assertEqual(list(range(1, 9)), module._network_observation_lines([{'stack': eight}]))
+        self.assertEqual([], module._network_observation_lines([{'stack': eight + chr(10) + 'at /owned/network.spec.ts:9:2'}]))
+
+        helper = 'at /private/network-coverage-recovery.ts:12:3'
+        caller = 'at /private/network.spec.ts:94:2'
+        self.assertEqual([94], module._network_observation_lines([{'stack': helper + chr(10) + caller}]))
+        self.assertEqual([], module._network_observation_lines([{'stack': helper}]))
+        self.assertEqual([], module._network_observation_lines([{'stack': eight + chr(10) + helper}]))
+        for bad in ('at /private/network-coverage-recovery.ts:0:3',
+                    'at /private/network-coverage-recovery.ts:2001:3',
+                    'at /private/network-coverage-recovery.ts:12:0',
+                    'at /private/network-coverage-recovery.ts:12:3 secret-token'):
+            self.assertEqual([], module._network_observation_lines([{'stack': caller + chr(10) + bad}]))
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.fixture(root, next(iter(module._NETWORK_SOURCES)), stack=helper + chr(10) + caller)
+            case = module.browser_failures(root)['cases'][0]
+            self.assertEqual([94], case['observedLines']);self.assertEqual(94, case['line'])
+            for private in ('network-coverage-recovery', '/private', 'private-token', 'example.invalid'):
+                self.assertNotIn(private, json.dumps(case))
+
+    def test_network_pass_unknown_title_and_input_files_do_not_create_or_change_outcomes(self):
+        known = next(iter(module._NETWORK_SOURCES))
+        for name, status, count in ((known, 'passed', 0), ('private-token@example.invalid', 'failed', 0), (known, 'failed', 1)):
+            with self.subTest(status=status, count=count), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                files = self.fixture(root, name, status=status, stack='at /owned/network.spec.ts:98:2')
+                before = [path.read_bytes() for path in files]
+                result = module.browser_failures(root)
+                self.assertEqual(count, len(result['cases']))
+                if count:
+                    self.assertEqual('failed', result['cases'][0]['status'])
+                self.assertEqual(before, [path.read_bytes() for path in files])
 
 
 class CustomerStationDiagnosticTests(unittest.TestCase):

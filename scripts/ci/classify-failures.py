@@ -113,6 +113,32 @@ _NETWORK_SOURCES = {
 }
 
 
+
+def notice_failure_context(suite, method, text, stack):
+    """Bounded context for the observed storage case; never raw diagnostics.
+
+    An unavailable classification locates the failed observation, not its cause.
+    It cannot change the report verifier's failed result or authorize a retry.
+    """
+    if (suite != 'com.elogistic.backend.demo.PostgresTestcontainersTests' or
+            method != 'shipmentNoticeFreshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency'):
+        return {}
+    result = {}
+    if re.search(r'(?<![A-Z_])NOTICE_SOURCE_UNAVAILABLE(?![A-Z_])', text):
+        result['kind'] = 'NOTICE_SOURCE_UNAVAILABLE'
+    allowed = frozenset(('freshUpgradeExactAclImmutableDedupStateRollbackAndConcurrency',
+        'scopedCommands', 'noticeOwnerBindings', 'initialOwnerReadScope', 'retainedConsumerSqlBindings'))
+    pattern = (r'at com\.elogistic\.backend\.workflow\.internal\.web\.'
+        r'ShipmentNoticePersistencePostgresCases\.([A-Za-z]+)'
+        r'\(ShipmentNoticePersistencePostgresCases\.java:([0-9]{1,3})\)')
+    for line in stack.splitlines():
+        match = re.fullmatch(pattern, line.strip())
+        if match is not None and match[1] in allowed and 0 < int(match[2]) <= 450:
+            result['location'] = {'source': 'ShipmentNoticePersistencePostgresCases.java', 'line': int(match[2])}
+            break
+    return result
+
+
 def operations_failure_locations(directory):
     """Read only fixed failure enums and allowlisted owning source locations."""
     result = {'cases': [], 'unavailable': 0}
@@ -142,6 +168,54 @@ def operations_failure_locations(directory):
     except (OSError, ValueError, UnicodeError):
         result['unavailable'] = 1
     return result
+
+
+# These labels name only the three already-allowlisted owning Network cases.
+# Never derive a public label from a supplied title, message or fixture value.
+_NETWORK_SCENARIOS = {
+    'READ-only Admin can inspect scheduled history and has no Network write actions': 'READ_ONLY',
+    'explicit writer creates Station and Hub, revises latest committed history, and creates directed link through genuine UI': 'WRITER',
+    'guest uses the existing public quotation page to inspect genuine published coverage and station hours': 'PUBLIC',
+}
+
+
+def _network_observation_lines(errors):
+    """Bounded own-source observations, never a culprit or acceptance claim.
+
+    A helper and its caller can both appear in one assertion stack. Keep their
+    permitted coordinates without turning ambiguity into a guessed line.
+    Foreign/malformed TypeScript frames invalidate the observation set.
+    """
+    locations = set()
+    frames = set()
+    for error in errors:
+        stack = error.get('stack', '')
+        if not isinstance(stack, str):
+            return []
+        stack = re.sub(r'\x1b\[[0-9;]*m', '', stack)
+        for frame in stack.splitlines():
+            frame = frame.strip()
+            if not frame.startswith('at '):
+                continue
+            location = frame[3:]
+            if location.endswith(')') and '(' in location:
+                location = location.rsplit('(', 1)[1][:-1]
+            match = re.fullmatch(r'(?:[^\r\n]*[/\\])?([^/\\:]+\.tsx?):([0-9]{1,4}):([0-9]{1,4})', location)
+            if match is None:
+                if re.search(r'\.tsx?\b', location):
+                    return []
+                continue
+            filename, line, column = match.groups()
+            if filename not in ('network.spec.ts', 'network-coverage-recovery.ts') or not 0 < int(line) <= 2000 or int(column) == 0:
+                return []
+            frames.add((filename, int(line)))
+            if len(frames) > 8:
+                return []
+            # The exact shared helper is trusted but its coordinates belong to
+            # another file. Emit only owning case coordinates, never helper paths.
+            if filename == 'network.spec.ts':
+                locations.add(int(line))
+    return sorted(locations)
 
 
 def _customer_station_line(errors):
@@ -263,6 +337,11 @@ def browser_failures(directory):
                     ('ACTION_TIMEOUT', 'TimeoutError'), ('SECURITY_ORIGIN', 'SecurityError')) if needle in text), 'ASSERTION_OR_OTHER')
                 lines = {int(v) for v in re.findall(re.escape(filename) + r':([0-9]{1,4}):[0-9]{1,4}\b', text) if 0 < int(v) <= 2000}
                 entry = {'source': source, 'status': case['status'], 'kind': category, 'line': next(iter(lines)) if len(lines) == 1 else None}
+                if source == 'NETWORK':
+                    observations = _network_observation_lines(errors)
+                    entry['scenario'] = _NETWORK_SCENARIOS[case['name']]
+                    entry['observedLines'] = observations
+                    entry['line'] = observations[0] if len(observations) == 1 else None
                 if customer:
                     entry['line'] = _customer_station_line(errors)
                 codes = {}
@@ -335,6 +414,7 @@ def classify(source, inventory, max_file_bytes=32 * 1024 * 1024):
                 location = network_failure_location(name, method, error.text or '')
                 if location is not None:
                     entry['location'] = location
+                entry.update(notice_failure_context(name, method, text, error.text or ''))
                 result['cases'].append(entry)
         except (OSError, ValueError, ET.ParseError):
             result['unavailable_reports'] += 1

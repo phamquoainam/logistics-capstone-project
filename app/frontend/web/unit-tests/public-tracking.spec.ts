@@ -91,3 +91,24 @@ for (const audience of ['PERSONAL', 'BUSINESS'] as const) {
     } finally { client.dispose(); }
   });
 }
+
+
+const publicDelivery = () => ({ schemaVersion: 'PUBLIC_TRACKING_4', progress: 'DELIVERED', simulation: true, milestones: [
+  { type: 'BOOKING_CONFIRMED', occurredAt: '2026-12-03T01:00:00Z' }, { type: 'STATION_ACCEPTED', occurredAt: '2026-12-03T02:00:00Z' },
+  { type: 'RECEIVING_RECORDED', occurredAt: '2026-12-03T04:00:00Z' }, { type: 'DELIVERY_CONFIRMED', occurredAt: '2026-12-03T03:59:00Z' },
+] });
+test('Public4 supports complete-source Delivery with final causal time without changing old projection semantics', async () => {
+  const value = publicDelivery(); expect(decodePublicTracking(value)).toEqual(value);
+  expect(await lookupPublicTracking(reference, undefined, async () => Response.json(value))).toEqual(value);
+  for (const schemaVersion of ['PUBLIC_TRACKING_1', 'PUBLIC_TRACKING_2', 'PUBLIC_TRACKING_3']) expect(() => decodePublicTracking({ ...value, schemaVersion })).toThrow();
+});
+test('Public4 never claims Delivery from partial transport or inconsistent final milestone/progress', () => {
+  const full = publicDelivery(), partial = { ...full, progress: 'MOVEMENT_RECORDED', milestones: full.milestones.slice(0, 3) }; expect(decodePublicTracking(partial)).toEqual(partial);
+  for (const value of [{ ...partial, progress: 'DELIVERED' }, { ...full, progress: 'MOVEMENT_RECORDED' }, { ...full, milestones: [...full.milestones, full.milestones[2]] }, { ...full, milestones: [...full.milestones.slice(0, 2), full.milestones[3], full.milestones[2]] }]) expect(() => decodePublicTracking(value)).toThrow();
+});
+test('Public4 rejects prohibited identity, Parcel, POD and financial fields in raw success responses', () => {
+  for (const key of ['shipmentId', 'eventId', 'parcelIds', 'siteCode', 'podId', 'podUrl', 'courierId', 'organizationId', 'amountVnd', 'sourcePosition']) {
+    expect(() => decodePublicTracking({ ...publicDelivery(), [key]: 'PRIVATE' })).toThrow();
+    expect(() => decodePublicTracking({ ...publicDelivery(), milestones: publicDelivery().milestones.map(m => ({ ...m, [key]: 'PRIVATE' })) })).toThrow();
+  }
+});

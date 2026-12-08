@@ -25,6 +25,9 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Existing genuine browser/Booking/Intake/Seal/handover cohort. Native verifier
  * and physical observations below are component fixtures, never Mobile acceptance. */
 final class LinehaulReceivingCommandPostgresCases {
+    private final ReleasedCompletionCohortConsumer completionConsumer;
+    LinehaulReceivingCommandPostgresCases(){this(ReleasedCompletionCohortConsumer.DEFAULT);}
+    LinehaulReceivingCommandPostgresCases(ReleasedCompletionCohortConsumer completionConsumer){this.completionConsumer=Objects.requireNonNull(completionConsumer);}
     private static LinehaulTransport.Access courier(JdbcCourierAdmission issuer,CourierAdmission.Context c){return new LinehaulTransport.Access(){
         public UUID accountId(){issuer.requireCurrent(c);return c.actor().accountId();}
         public UUID sessionId(){issuer.requireCurrent(c);return c.sessionId();}
@@ -110,6 +113,18 @@ final class LinehaulReceivingCommandPostgresCases {
     }
     void exercise(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID origin,UUID destination,
                   AdminCommandAdmission network,CarrierNetworkCommands registry,UUID networkRequest,boolean negatives,boolean nextLeg,boolean freshRestrictions)throws Exception{
+        exercise(fixture,source,password,origin,destination,network,registry,networkRequest,negatives,nextLeg,freshRestrictions,false);
+    }
+    void exercise(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID origin,UUID destination,
+                  AdminCommandAdmission network,CarrierNetworkCommands registry,UUID networkRequest,boolean negatives,boolean nextLeg,boolean freshRestrictions,boolean cleanAssignment)throws Exception{
+        exercise(fixture,source,password,origin,destination,network,registry,networkRequest,negatives,nextLeg,freshRestrictions,cleanAssignment,false);
+    }
+    void exercise(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID origin,UUID destination,
+                  AdminCommandAdmission network,CarrierNetworkCommands registry,UUID networkRequest,boolean negatives,boolean nextLeg,boolean freshRestrictions,boolean cleanAssignment,boolean release)throws Exception{
+        exercise(fixture,source,password,origin,destination,network,registry,networkRequest,negatives,nextLeg,freshRestrictions,cleanAssignment,release?1:0);
+    }
+    void exercise(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID origin,UUID destination,
+                  AdminCommandAdmission network,CarrierNetworkCommands registry,UUID networkRequest,boolean negatives,boolean nextLeg,boolean freshRestrictions,boolean cleanAssignment,int releaseVariant)throws Exception{
         UUID trip,driver,staff;long initialVersion;
         try(var c=fixture.database().migrationConnection();var s=c.createStatement()){
             s.execute("SET ROLE "+fixture.database().owner());
@@ -180,6 +195,25 @@ final class LinehaulReceivingCommandPostgresCases {
                     },bindings);
                 }));assertEquals(labels,expectedLabels);
                 assertEquals(LinehaulPlanning.Code.AUTHORITY_REQUIRED,assertThrows(LinehaulPlanning.Failure.class,()->oa.execute("scoped-issued-ops",UUID.randomUUID(),c->receipts.detail(ops(oa,c),origin,trip,LinehaulReceiving.View::workspace))).code());
+                if(cleanAssignment){
+                    // Separate genuine clean journey. Existing cases below keep
+                    // every retained OPEN discrepancy and all denial assertions.
+                    var seal=new LinehaulReceiving.Scan(LinehaulReceiving.ScanKind.SEAL,arrived.workspace().trip().seal().id().toString());
+                    oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.receivingCommand(c,destination,UUID.randomUUID(),LinehaulReceiving.Operation.SCAN,new LinehaulReceiving.Command(trip,version,seal,null,null)));
+                    for(var label:labels)oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.receivingCommand(c,destination,UUID.randomUUID(),LinehaulReceiving.Operation.SCAN,new LinehaulReceiving.Command(trip,version,new LinehaulReceiving.Scan(LinehaulReceiving.ScanKind.PARCEL,label.barcode()),null,null)));
+                    var observed=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.receivingDetail(c,destination,trip));
+                    var references=observed.scans().stream().map(LinehaulReceiving.ObservedScan::id).sorted().toList();
+                    var confirmed=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.receivingCommand(c,destination,UUID.randomUUID(),LinehaulReceiving.Operation.CONFIRM,new LinehaulReceiving.Command(trip,version,null,references,null)));
+                    assertEquals("RECEIVED",confirmed.workspace().trip().state());assertTrue(confirmed.workspace().reconciliation().discrepancies().isEmpty());
+                    var leg=physicalNextLegRegistry(fixture,destination,network,registry,networkRequest,true);
+                    long routeDeadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+                    while(Instant.now().isBefore(leg.effectiveFrom())){assertTrue(System.nanoTime()<routeDeadline);Thread.sleep(25);}
+                    for(String permission:List.of("STATION_SORT_WRITE","DELIVERY_ELIGIBILITY_READ"))
+                        LinehaulPlanningCommandPostgresCases.grant(source,request,staff,destination,permission,until,administration,workforce,assignments);
+                    CurrentLegCommandPostgresCases.complete(fixture,source,password,staff,username(fixture,staff),driver,username(fixture,driver),destination,leg.destination(),
+                        new CurrentLegCommandPostgresCases.Scope(administration,workforce,assignments,request,until),transportGrants.get(origin),labels,true,true,releaseVariant,completionConsumer);
+                    return;
+                }
                 if(negatives){
                     var sealScan=oa.execute("scoped-issued-ops",UUID.randomUUID(),c->flow.receivingCommand(c,destination,UUID.randomUUID(),LinehaulReceiving.Operation.SCAN,new LinehaulReceiving.Command(trip,version,new LinehaulReceiving.Scan(LinehaulReceiving.ScanKind.SEAL,arrived.workspace().trip().seal().id().toString()),null,null)));
                     assertTrue(sealScan.workspace().reconciliation().sealVerified());

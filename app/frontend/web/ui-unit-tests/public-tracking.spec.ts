@@ -70,3 +70,14 @@ test('rate limit is explicit and recovers only after the user retries', async ({
   source.setStatus(200); await page.getByRole('button', { name: 'Thử lại', exact: true }).click();
   await expect(page.locator('.pt-result li')).toHaveCount(2); expect(source.calls()).toBe(2);
 });
+
+
+for (const width of [1280, 390]) test('Public Delivery shows only approved whole-set progress and clears source errors at width ' + width, async ({ page, context }) => {
+  await page.setViewportSize({ width, height: 900 });
+  const source = await api(context, 200, { schemaVersion: 'PUBLIC_TRACKING_4', progress: 'DELIVERED', simulation: true, milestones: [...station.milestones, { type: 'RECEIVING_RECORDED', occurredAt: '2026-12-03T04:00:00Z' }, { type: 'DELIVERY_CONFIRMED', occurredAt: '2026-12-03T03:59:00Z' }] });
+  await page.goto('/tracking#' + reference); await expect(page.getByRole('heading', { name: 'Đã ghi nhận giao hàng thành công', exact: true })).toBeVisible();
+  await expect(page.locator('.pt-result li')).toHaveCount(4); await expect(page.locator('.pt-result')).toContainText('toàn bộ kiện');
+  await expect(page.locator('.pt-result')).not.toContainText(/PRIVATE|parcelIds|siteCode|podId|shipmentId|amountVnd|IN_TRANSIT/);expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.reload();await expect(page.locator('.pt-result li')).toHaveCount(4);
+  source.setStatus(503);await page.getByRole('button', { name: 'Tra cứu', exact: true }).click();await expect(page.getByRole('alert')).toBeVisible();await expect(page.locator('.pt-result')).toHaveCount(0);
+});

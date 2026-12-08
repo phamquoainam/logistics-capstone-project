@@ -38,6 +38,7 @@ const VALID_SESSION: NativeSession = {
 
 function createMockApi(overrides: Partial<CourierNativeApiClient> = {}): CourierNativeApiClient {
   return {
+    getCourierDeliveryAssignments: jest.fn(async () => ({ items: [], nextAfter: null })),
     activate: jest.fn(async () => {}),
     login: jest.fn(async () => VALID_SESSION),
     refresh: jest.fn(async () => ({
@@ -115,7 +116,7 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
 
     expect(await screen.findByText('Nguyễn Văn Courier')).toBeOnTheScreen();
     expect(screen.getByText('Trạm Quận 1')).toBeOnTheScreen();
-    expect(screen.getByTestId('home-tasks-empty')).toBeOnTheScreen();
+    expect(await screen.findByTestId('home-tasks-empty')).toBeOnTheScreen();
 
     // Password must never be trimmed.
     expect(api.login).toHaveBeenCalledWith({
@@ -134,6 +135,20 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
       refreshToken: VALID_SESSION.refreshToken,
     });
     expect(peek()).toBeNull();
+  });
+
+  test('authenticated Scan stays unavailable without a registered producer and can return Home', async () => {
+    const api = createMockApi();
+    const { store } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+    const screen = await render(<App api={api} tokenStore={store} />);
+    await screen.findByTestId('home-tasks-empty');
+    await fireEvent.press(screen.getByTestId('tab-scan'));
+    expect(await screen.findByTestId('scan-unavailable')).toBeOnTheScreen();
+    expect(screen.queryByText(/Fixture M0|ASG-M0|PKG-M0|JPG mẫu/)).toBeNull();
+    expect(screen.queryByTestId('request-camera-button')).toBeNull();
+    expect(screen.queryByTestId('upload-evidence-button')).toBeNull();
+    await fireEvent.press(screen.getByTestId('tab-home'));
+    expect(await screen.findByTestId('home-tasks-empty')).toBeOnTheScreen();
   });
 
   test('keeps email and clears password when non-Courier or invalid credentials are rejected', async () => {
