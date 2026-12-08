@@ -226,6 +226,10 @@ completion If-Match apply to writes; Native DTO allowlists exclude server object
 content metadata, private path and issued proofs. Source/config unavailable is503,
 current native denial401/403, missing404, stale412, conflict409, rejected photo422.
 
+A completion POD identity must be the exact accepted POD for the current Parcel
+binding. The owning writer rejects an unknown/unaccepted POD with
+RESOURCE_NOT_FOUND before the terminal INSERT; immutable DB guards remain.
+
 Each command enters original native admission. Orders withPending takes original
 physical/Orders/sorted terminal locks BEFORE Dispatch withCurrent. The adapter
 uses current released item custodyVersion (not assignment observation), exact

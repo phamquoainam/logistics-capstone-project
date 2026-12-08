@@ -193,6 +193,9 @@ public final class JdbcCourierDeliveryCompletions implements CourierDeliveryComp
                     id(key);id(pod);if(!delivered)throw fail(VALIDATION_FAILED);proof(released);String hash=digest(Operation.COMPLETE,actor,ref,binding,version,pod,true);
                     var prior=attemptKey(actor,key);if(prior.isPresent()){if(!hash.equals(prior.get().digest()))throw fail(IDEMPOTENCY_CONFLICT);return replay(prior.get().receipt());}
                     newWrite();Header baseline=header(binding);
+                    // A caller-selected UUID is not an accepted proof. Reject it
+                    // before SQL; immutable DB guards remain the final backstop.
+                    if(!pod.equals(acceptedPod(binding)))throw fail(RESOURCE_NOT_FOUND);
                     record Written(UUID id,UUID event,Instant occurred,Receipt receipt){}
                     var rows=jdbc.query("INSERT INTO orders.delivery_attempt(original_key,actor_id,session_id,security_version,request_id,environment,site_id,assignment_id,assignment_version,parcel_id,shipment_id,release_movement_id,custody_version,expected_version,accepted_pod_id,result_version,outcome,delivered_attested,source_schema) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,2,'DELIVERED',TRUE,'DELIVERY_COMPLETED_1') RETURNING id,event_id,occurred_at,operation_id,created_at",(r,n)->new Written(r.getObject("id",UUID.class),r.getObject("event_id",UUID.class),instant(r,"occurred_at"),receipt(r,binding.parcelId(),2,false)),
                         key,actor.actor(),actor.session(),actor.security(),actor.request(),environment,admitted.site(),ref.assignmentId(),ref.assignmentVersion(),binding.parcelId(),binding.shipmentId(),admitted.movement(),admitted.custody(),version,pod);

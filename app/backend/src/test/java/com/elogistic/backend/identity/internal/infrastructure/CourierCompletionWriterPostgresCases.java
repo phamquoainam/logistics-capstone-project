@@ -157,6 +157,10 @@ final class CourierCompletionWriterPostgresCases {
             assertEquals(1,run.run(binding,(pending,released)->pending.detail()).completionVersion());
             var initialNative=nativeCall(issuer,a->nativeCommands.detail(a,ref,binding));
             assertEquals(NativeDetail.from(run.run(binding,(pending,released)->pending.detail())),initialNative);
+            var beforeMissingPod=unrelated(fixture);
+            assertEquals(Code.RESOURCE_NOT_FOUND,assertThrows(Failure.class,()->nativeCall(issuer,
+                a->nativeCommands.complete(a,ref,binding,1,UUID.randomUUID(),UUID.randomUUID(),true))).code());
+            assertEquals(beforeMissingPod,unrelated(fixture));
             var content=inspection.content();assertEquals(new Content("image/png",png.length,imageHash),content);UUID reserveKey=UUID.randomUUID();
             var abandoned=orphanRun.run(binding,(pending,released)->pending.reservePod(reserveKey,content,released));
             abandonedObjects.add(abandoned);store.put(abandoned.serverObjectId(),new java.io.ByteArrayInputStream(png));
