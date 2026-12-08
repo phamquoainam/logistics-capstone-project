@@ -6944,3 +6944,6 @@ and all auth/currentness guards. Native mixed held/moved two-leg workflow/PG and
 separate fresh/upgrade schema proof PASS; no post-fix ManifestHTTP/browser/shared
 acceptance or new-headCI/merge/postmerge claim. Existing M2 evidence is retained;
 only current eligibility regression reopens OPS-06 TESTING/SYNC_PENDING.
+
+
+09/12 Hoang report/current-custody Source/Test integration: normal b7f5c508 preserves both1e/baa and559f histories. Both immutable migrations74.1+75 coexist in73-script stream; exact569IdentityGrant methods and2067PG+5/H21381+17 remain mandatory. Same-tree actual4PGPASS covers fresh/upgrade74.1, mixed held/moved, V74→74.1→75/exact3incidentEXECUTEs and cold full-stream history;19SDK/Architecture and12inventoryguards PASS0skip. Selected two-suite five-stage identity/actualDocker absence/registeredcredential audit passed without claiming the global three-suite verifier. Actual helper3bb0034d replaces neither pinned85c nor0ef descriptors; new preparation binds actual source/JAR/helper/cert/APK before cohort. Safe proofSHA 8195a331fd8adf0a09480ba39603e0775337769e3e3e5501a80062ee68bee7c1. No named target/apply/grants/window or new installedNative/shared/fullDoD/merge/postmerge PASS. Prior revision-specific evidence and frozen bytes remain intact.

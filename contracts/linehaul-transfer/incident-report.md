@@ -615,3 +615,22 @@ Hub Sorting and an empty Manifest Draft, not items/Seal; freshBusiness HubSortSe
 is unfinished. Preserve committed operations. The HubDraft timeout's exact UI
 substep remains unknown and Nam is adding diagnostics/resume; no producer contract
 or permission mismatch is established. No new target/window authority follows.
+
+
+### 9 December — compatible current-custody stream, Source/Test only
+
+Normal integration b7f5c508 retains both published75report and74.1 Manifest
+correction bytes, plus Nam baa exact latest-count correction.73scripts,
+569IdentityGrant methods,2067PGPASS+5allowed are reviewed expectations; the
+new exact-head requiredCI is still mandatory. Same tested tree4PGPASS and
+19SDK/Architecture+12inventoryguards do not replace shared Native acceptance.
+Actual freshly compiled `CourierNativeOpsWebHost` SHA256 is
+`3bb0034d7cf6e855bf1a5d02004b6aa98388575593bc51ff991660e5f524279f`;
+record it in a fresh pre-cohort tuple rather than borrowing helper85c/0ef or
+retagging completed6b. MainJava/Mobile/API and75SQL bytes equal559f, while the
+new74.1resource requires its actual source/JAR fingerprint. Source74.1GitLF
+SHA remainsdb5a4b4f/CRC477691195; WindowsCRLF8aaa8fb1 is separately bound.
+Current Nam baa72-script image/readiness is separate: no silent75activation
+on19443, fresh grant, window, business replay or production authority.
+Native pending/original-key recovery, broader denials/fullhandling-r2 and
+genuine sharedM3M4/legalmerge/postmerge remain incomplete.
