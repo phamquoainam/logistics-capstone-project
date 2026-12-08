@@ -1068,7 +1068,9 @@ REQUIRED[IDENTITY_GRANTS] = STATION_INVENTORY_PG_REQUIRED + REQUIRED[IDENTITY_GR
 
 STATION_SORTING_PG_REQUIRED = ['stationSortingV58UpgradePreservesAllOldAclAndNarrowExecute']
 REQUIRED[IDENTITY_GRANTS] = STATION_SORTING_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
-STATION_MANIFEST_PG_REQUIRED = ['stationManifestV59UpgradePreservesAllOldAclAndNarrowExecute']
+STATION_MANIFEST_PG_REQUIRED = ['stationManifestCurrentCustodyForwardUpgradePreservesOwnersAclAndHistory',
+    'stationManifestEligibleFiltersMovedCustodyBeforeCountAndPaging',
+    'stationManifestV59UpgradePreservesAllOldAclAndNarrowExecute']
 REQUIRED[IDENTITY_GRANTS] = STATION_MANIFEST_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]
 LINEHAUL_PLANNING_PG_REQUIRED = ['linehaulV60UpgradePreservesAllOldAclAndExactlyThreeRuntimeExecutes']
 REQUIRED[IDENTITY_GRANTS] = LINEHAUL_PLANNING_PG_REQUIRED + REQUIRED[IDENTITY_GRANTS]

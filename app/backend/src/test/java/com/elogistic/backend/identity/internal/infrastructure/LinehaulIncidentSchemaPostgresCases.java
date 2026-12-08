@@ -44,7 +44,7 @@ final class LinehaulIncidentSchemaPostgresCases {
         try(var c=db.runtimeConnection()){
             beforeFunctions=functions(c);roles=scalar(c,rolesSql);members=scalar(c,membersSql);schemas=scalar(c,schemasSql);
         }
-        assertEquals(1,db.flyway("75").migrate().migrationsExecuted);
+        assertEquals(2,db.flyway("75").migrate().migrationsExecuted);
         assertTrue(db.flyway("75").validateWithResult().validationSuccessful);
         assertEquals(0,db.flyway("75").migrate().migrationsExecuted);
         assertEquals(history,Arrays.stream(db.flyway("75").info().applied()).limit(history.size()).map(m->m.getVersion()+":"+m.getChecksum()).toList());
@@ -75,7 +75,7 @@ final class LinehaulIncidentSchemaPostgresCases {
             }
         }
         var fresh=PostgresTestcontainersSupport.database(postgres);
-        assertEquals(72,fresh.flyway("latest").migrate().migrationsExecuted);
+        assertEquals(73,fresh.flyway("latest").migrate().migrationsExecuted);
         assertTrue(fresh.flyway("latest").validateWithResult().validationSuccessful);
         assertEquals(0,fresh.flyway("latest").migrate().migrationsExecuted);
     }

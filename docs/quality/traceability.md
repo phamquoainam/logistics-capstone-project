@@ -6935,3 +6935,12 @@ shared acceptance. Exact primary-logo route regression is causal7PASS/1RED→19P
 no case identities/assertions/timeouts removed, product main/SQL/Mobile unchanged.
 New helper/source bindings and final-head CI remain required, no APK retagging,
 named target activation or fullDoD/DONE claim.
+
+#### OPS-06 current-custody eligibility, 9 December
+
+[Producer correction and scoped evidence](../tasks/02-hoang/OPS-06.md#0912--current-custody-in-manifest-eligible-p0-correction)
+reuses Nam3482 genuineRED and forward74.1, preserving V1-V74/functionowner-ACL-OID
+and all auth/currentness guards. Native mixed held/moved two-leg workflow/PG and
+separate fresh/upgrade schema proof PASS; no post-fix ManifestHTTP/browser/shared
+acceptance or new-headCI/merge/postmerge claim. Existing M2 evidence is retained;
+only current eligibility regression reopens OPS-06 TESTING/SYNC_PENDING.
