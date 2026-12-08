@@ -236,6 +236,27 @@ Initial133case/Hermesf849 evidence giữ riêng cho4d9579, không relabel thành
 sửa này. Genuine re-admission với quyền hiện hành/Trip host, remaining BC240,
 finalCI/legalmerge/postmerge ở trên vẫn còn.
 
+### 7.5. Combined scalar-decoder and re-admission verification
+
+Hoàng consumed4d9579 và cung cấp bounded fixf030/e919: `evidence.lifecycleState`
+phải là scalar string, không dùng String coercion để chấp nhận JSON array.
+Triết normal-consume e919 cùng correction463 trong merge5a61a689; giữ nguyên
+decoder fix và additive malformed-response case của Hoàng, đồng thời giữ fresh
+re-admission/current-server403 cases. Actual combined Mobile135/14 PASS0skip8.357s,
+19incident cases, full lint/types PASS. Decoder/service/receipt/ETag và journal
+không bị fork thành hai implementation; cả invalid scalar response và late/mất
+quyền đều giữ original request. Mọi116 test identities/13 file trước incident
+vẫn nguyên; source thật không đổi Backend/schema/IAM/trust/config/CI.
+
+Hosted Mobile463 đã content/digest-qualified riêng:134tests/14 exact suite files,
+29exact trust titles0skip, lint/types/Hermes646, artifact16135356208/SHA583744bb.
+Đây là source463 trước khi ghép decoder, không thay CI của source kết hợp.
+CI dùng budget15000ms vốn có; local suites dùng5000ms, không đổi timeout.
+Nonverbose CI không công bố từng Jest title; không khẳng định từng title CI
+được độc lập quan sát. Full identities có proof JSON của local run riêng.
+Genuine Native/HTTPS/PG, accepted Trip-host seam, final-source required checks,
+remaining BC240 và legalmerge/postmerge vẫn còn như trên.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
