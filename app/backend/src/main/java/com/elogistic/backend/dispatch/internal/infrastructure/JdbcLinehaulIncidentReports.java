@@ -29,6 +29,8 @@ public final class JdbcLinehaulIncidentReports implements LinehaulIncidentReport
     private record Physical(Object holder,Connection connection) {}
     private record Native(UUID actor,UUID session,long security,UUID request,boolean courier,Consumer<Object> current) {}
     private record HistoryInput(UUID tripId,Long afterSequence,int limit) {}
+    private record ContextInput(UUID after,int limit) {}
+    private record ContextRead(String fingerprint,ContextPage page) {}
     private record InboxInput(UUID tripId,UUID after,int limit) {}
     private record KeyInput(UUID key) {}
     private record ReportInput(UUID reportId) {}
@@ -112,6 +114,54 @@ public final class JdbcLinehaulIncidentReports implements LinehaulIncidentReport
             ||!"LINEHAUL_INCIDENT_REPORT".equals(r.operation())||r.committedVersion()!=1||!"COMMITTED".equals(r.outcome()))throw fail(TRANSFER_UNAVAILABLE);
     }
     private static Result replayShape(Result value){var r=value.receipt();return new Result(value.report(),new LinehaulPlanning.Receipt(r.operationId(),r.targetId(),r.operation(),r.committedVersion(),r.outcome(),true));}
+    // Reuse the accepted all-state Handover LIST read projection, NOT its writes,
+    // DETAIL possession proof, activation flag or Transport's stronger action.
+    // No new SQL mode, function, grant or private-table access is introduced.
+    private ContextRead contextOwner(Native actor,ContextInput input){
+        String raw;
+        try{raw=jdbc.queryForObject("SELECT CAST(dispatch.courier_linehaul_handover_read(?,?,?,?,?,?::jsonb) AS TEXT)",String.class,
+            actor.actor(),actor.session(),actor.security(),environment,"LIST",JSON.writeValueAsString(input));}
+        catch(DataAccessException failure){throw JdbcLinehaulPlanning.translate(failure);}
+        var page=parse(raw,LinehaulPlanning.CourierPage.class);
+        if(page.items().size()>input.limit()||page.total()<page.items().size()||page.total()>MAX)throw fail(TRANSFER_UNAVAILABLE);
+        var items=new ArrayList<TripContext>();var historyFingerprints=new ArrayList<String>();UUID previous=input.after();
+        for(var t:page.items()){
+            if(t==null||!id(t.id())||previous!=null&&t.id().toString().compareTo(previous.toString())<=0
+                ||t.code()==null||t.code().isBlank()||t.code().length()>80||!version(t.version())||!PHASES.contains(Objects.toString(t.state(),""))
+                ||!id(t.manifestId())||!version(t.manifestVersion())||!id(t.sealId())||t.route()==null
+                ||!id(t.route().originSiteId())||!id(t.route().destinationSiteId())||t.route().originSiteId().equals(t.route().destinationSiteId())
+                ||t.assignment()==null||!id(t.assignment().id())||!version(t.assignment().version())||t.assignment().version()>t.version()
+                ||!actor.actor().equals(t.assignment().driverId()))throw fail(TRANSFER_UNAVAILABLE);
+            // Owning V75 TRIP validates the current assignment and REPORT at BOTH
+            // ends even when there has never been a report. Never infer authority
+            // or a live Trip version from history contents. A denied candidate
+            // fails the page; it must not become a falsely verified empty page.
+            String history=owner(actor,null,"TRIP",new HistoryInput(t.id(),null,1));
+            var h=parse(history,History.class);
+            if(!"LINEHAUL_INCIDENT_HISTORY_1".equals(h.schemaVersion())||!t.id().equals(h.tripId())
+                ||h.items().size()>1||h.total()<h.items().size()||h.total()>MAX)throw fail(TRANSFER_UNAVAILABLE);
+            for(var r:h.items()){
+                reportValid(r);
+                if(!t.id().equals(r.tripId())||!actor.actor().equals(r.reporterAccountId())
+                    ||!t.assignment().id().equals(r.assignmentId())||t.assignment().version()!=r.assignmentVersion())throw fail(TRANSFER_UNAVAILABLE);
+            }
+            historyFingerprints.add(history);
+            items.add(new TripContext("LINEHAUL_INCIDENT_CONTEXT_1",t.id(),t.code(),t.version(),t.state(),t.assignment().driverId(),
+                t.assignment().id(),t.assignment().version(),t.route().originSiteId(),t.route().destinationSiteId(),t.manifestId(),t.manifestVersion(),t.sealId()));
+            previous=t.id();
+        }
+        if(page.nextAfter()!=null&&(items.size()!=input.limit()||!page.nextAfter().equals(previous)))throw fail(TRANSFER_UNAVAILABLE);
+        String fingerprint=JSON.writeValueAsString(List.of(raw,historyFingerprints));
+        return new ContextRead(fingerprint,new ContextPage("LINEHAUL_INCIDENT_CONTEXT_PAGE_1","AVAILABLE",items,page.nextAfter()));
+    }
+    private ContextRead contextRead(Native actor,ContextInput input){
+        var p=physical();actor.current().accept(p.holder());var result=contextOwner(actor,input);same(p);actor.current().accept(p.holder());return result;
+    }
+    @Override public <T>T courierContexts(CourierAccess access,UUID after,int limit,Function<View<ContextPage>,T> work){
+        var actor=courier(access);if(after!=null&&!id(after)||limit<1||limit>50||work==null)throw fail(VALIDATION_FAILED);
+        var input=new ContextInput(after,limit);var result=contextRead(actor,input);
+        return issued(actor,()->contextRead(actor,input).fingerprint(),()->contextOwner(actor,input).fingerprint(),result.fingerprint(),result.page(),work);
+    }
     @Override public <T>T courierHistory(CourierAccess access,UUID trip,Long after,int limit,Function<View<History>,T> work){
         var actor=courier(access);if(!id(trip)||after!=null&&!version(after)||limit<1||limit>50||work==null)throw fail(VALIDATION_FAILED);
         var input=new HistoryInput(trip,after,limit);Supplier<String> current=()->read(actor,null,"TRIP",input);String raw=current.get();var h=parse(raw,History.class);

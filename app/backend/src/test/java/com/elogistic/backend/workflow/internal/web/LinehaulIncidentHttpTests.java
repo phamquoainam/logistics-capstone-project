@@ -56,5 +56,21 @@ class LinehaulIncidentHttpTests {
             when(flow.courierHistory(cc,trip,null,25)).thenThrow(new LinehaulPlanning.Failure(entry.getKey()));status(entry.getValue(),()->http().courierHistory(trip.toString(),new MockHttpServletRequest()));reset(flow);
         }
     }
+    @Test void reportContextHasAnExplicitClosedViewAndNeverConvertsDenialToEmpty(){
+        for(String invalid:List.of("", "TRANSPORT_1", "INCIDENT_CONTEXT_2")){
+            var r=new MockHttpServletRequest();r.addParameter("view",invalid);status(400,()->http().courierContexts(r));
+        }
+        status(400,()->http().courierContexts(new MockHttpServletRequest()));
+        for(String field:List.of("actorId","driverId","tripId","environment","scope")){
+            var r=new MockHttpServletRequest();r.addParameter("view","INCIDENT_CONTEXT_1");r.addParameter(field,"x");status(400,()->http().courierContexts(r));
+        }
+        var duplicated=new MockHttpServletRequest();duplicated.addParameter("view","INCIDENT_CONTEXT_1","INCIDENT_CONTEXT_1");status(400,()->http().courierContexts(duplicated));
+        var r=new MockHttpServletRequest();r.addParameter("view","INCIDENT_CONTEXT_1");r.addParameter("limit","1");
+        var empty=new LinehaulIncidentReports.ContextPage("LINEHAUL_INCIDENT_CONTEXT_PAGE_1","AVAILABLE",List.of(),null);
+        when(flow.courierContexts(cc,null,1)).thenReturn(empty);assertEquals(empty,http().courierContexts(r));
+        for(var entry:Map.of(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE,503,LinehaulPlanning.Code.AUTHORITY_REQUIRED,403).entrySet()){
+            when(flow.courierContexts(cc,null,1)).thenThrow(new LinehaulPlanning.Failure(entry.getKey()));status(entry.getValue(),()->http().courierContexts(r));reset(flow);
+        }
+    }
     private static void status(int expected,org.junit.jupiter.api.function.Executable action){var error=assertThrows(CustomerProfileHttp.HttpProblem.class,action);assertEquals(expected,error.status);}
 }

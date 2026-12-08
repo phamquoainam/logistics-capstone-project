@@ -120,10 +120,46 @@ Body limit16KiB. Canonical nonzero lowercase UUIDs, positive JS-safe versions.
 | GET `/api/v1/ops/sites/{siteId}/linehaul-incidents/{reportId}` | exact authorized immutable report and server-observed references |
 
 Application port `dispatch.api.LinehaulIncidentReports` has separate
-`courierHistory`, `report`, `recover`, `opsHistory`, `opsDetail` entrypoints. Issued
+`courierContexts`, `courierHistory`, `report`, `recover`, `opsHistory`, `opsDetail` entrypoints. Issued
 views are callback-only, bound to the original admitted physical transaction,
 Connection/thread/actor/session and current policy. Workflow composes public
 ports; no cross-module `internal` import or second Operations engine.
+
+### Minimal current own-Trip context (additive source/test read projection)
+
+`GET /api/v1/courier/incident-trip-contexts?view=INCIDENT_CONTEXT_1&limit=25`
+accepts only the required exact view, optional server-issued `after` UUID cursor
+and limit1–50. `LinehaulIncidentReports.courierContexts` returns a callback-only
+`ContextPage`: schema `LINEHAUL_INCIDENT_CONTEXT_PAGE_1`, `availability=AVAILABLE`,
+`items`, nullable `nextAfter`. Each exact `LINEHAUL_INCIDENT_CONTEXT_1` item has
+`tripId`, `tripCode`, `tripVersion`, `lifecycleState`, `driverId`, `assignmentId`,
+`assignmentVersion`, `originSiteId`, `destinationSiteId`, `manifestId`,
+`manifestVersion`, `sealId`. No report/receipt/history-v1 fields change.
+
+This reuses the **existing accepted** V66 Handover `LIST` read projection via
+`courier_linehaul_handover_read(UUID,UUID,BIGINT,TEXT,TEXT,JSONB)`; it is NOT a
+fourth new Runtime EXECUTE. That existing mode enumerates current own assignments
+through all six states, including RECEIVED, with current SITE_READ/TRIP_READ at
+both ends. Do not use Courier Handover DETAIL (possession/state restricted),
+Planning ASSIGNED-only LIST/label enrichment, or Transport's stronger action.
+The adapter additionally invokes the accepted V75 incident `TRIP` read for every
+candidate, checking REPORT at both ends even with **zero** historical reports.
+No new DB mode/function/permission/grant/table/bridge; historical SQL and exact
+three-report-function delta remain unchanged. The report configuration alone
+controls this read; Handover and Transport flags may remain OFF.
+
+Current admission and complete existing-list/history fingerprints are checked
+on the same READ COMMITTED physical connection in the callback and through
+commit. A denied candidate fails the page403, never filtered into a false empty
+result. 401/403/503 propagate. Empty AVAILABLE means a checked page in the
+current scoped own-Trip source, **never** parcel NONE/CLEAR/ELIGIBLE. UUID keyset
+pages are bounded reads, not a cross-page snapshot. Consumer retry must freshly
+locate the exact Trip/current assignment, follow returned cursors and fail closed
+when missing/unavailable/stale or its page budget is exhausted; retain the
+original key/input/version. Report creation still rechecks live assignment,
+version and state through commit. Never take current Trip version from a report.
+No labels, parcel list, reporter free text, Staff directory, physical side effects
+or extra Transport grants are exposed by this context wire.
 
 Report DTO: `schemaVersion=LINEHAUL_INCIDENT_REPORT_1`, `reportId`,
 `tripId`, `tripVersionAtReport`, `assignmentId`, `assignmentVersion`,

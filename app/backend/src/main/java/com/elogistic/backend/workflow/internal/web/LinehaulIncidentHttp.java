@@ -51,6 +51,13 @@ public final class LinehaulIncidentHttp {
         if(value==null)return null;if(!value.matches("[1-9][0-9]{0,15}"))throw problem(400,"VALIDATION_FAILED");
         try{long n=Long.parseLong(value);if(n>MAX)throw problem(400,"VALIDATION_FAILED");return n;}catch(NumberFormatException invalid){throw problem(400,"VALIDATION_FAILED");}
     }
+    @GetMapping("/api/v1/courier/incident-trip-contexts")
+    public LinehaulIncidentReports.ContextPage courierContexts(HttpServletRequest r){
+        closed(r,Set.of("view","after","limit"));
+        if(!"INCIDENT_CONTEXT_1".equals(r.getParameter("view")))throw problem(400,"VALIDATION_FAILED");
+        UUID after=r.getParameter("after")==null?null:uuid(r.getParameter("after"));int size=limit(r.getParameter("limit"));
+        return courier(c->flow.courierContexts(c,after,size));
+    }
     @GetMapping("/api/v1/courier/trips/{tripId}/incidents")
     public LinehaulIncidentReports.History courierHistory(@PathVariable String tripId,HttpServletRequest r){
         closed(r,Set.of("afterSequence","limit"));UUID trip=uuid(tripId);Long after=afterSequence(r.getParameter("afterSequence"));int size=limit(r.getParameter("limit"));

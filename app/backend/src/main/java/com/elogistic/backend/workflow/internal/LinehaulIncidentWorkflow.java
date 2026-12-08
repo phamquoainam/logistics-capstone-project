@@ -27,6 +27,9 @@ public final class LinehaulIncidentWorkflow {
         public UUID requestId(){ops.requireCurrent(c);return c.requestId();}
         public void requireCurrent(Object resource){ops.requireCurrent(c,resource);}
     };}
+    public LinehaulIncidentReports.ContextPage courierContexts(CourierAdmission.Context c,UUID after,int limit){
+        return reports.courierContexts(access(c),after,limit,v->{couriers.requireCurrent(c);return v.snapshot();});
+    }
     public LinehaulIncidentReports.History courierHistory(CourierAdmission.Context c,UUID trip,Long after,int limit){
         return reports.courierHistory(access(c),trip,after,limit,v->{couriers.requireCurrent(c);return v.snapshot();});
     }

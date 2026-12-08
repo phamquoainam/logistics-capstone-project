@@ -27,6 +27,7 @@ class LinehaulIncidentReportsConfigurationTests {
     @Test void currentEnvironmentProductionAndUnknownPolicyCannotOpenAConnection(){
         var source=mock(DataSource.class);var e=env();var bean=new LinehaulIncidentReportsConfiguration().linehaulIncidentReports(source,e);
         assertEquals(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE,assertThrows(LinehaulPlanning.Failure.class,()->bean.courierHistory(null,UUID.randomUUID(),null,1,v->v.snapshot())).code());
+        assertEquals(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE,assertThrows(LinehaulPlanning.Failure.class,()->bean.courierContexts(null,null,1,v->v.snapshot())).code());
         properties(e).put("shipping.pilot.linehaul-incident-reports-enabled",true);properties(e).put("shipping.pilot.environment","LOCAL");properties(e).put("identity.courier-native.environment","LOCAL");properties(e).put("identity.admin-dashboard.environment","LOCAL");
         assertEquals(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE,assertThrows(LinehaulPlanning.Failure.class,()->bean.courierHistory(null,UUID.randomUUID(),null,1,v->v.snapshot())).code());
         for(String profile:List.of("prod","production")){var prod=env();properties(prod).put("shipping.pilot.linehaul-incident-reports-enabled",true);prod.setActiveProfiles("identity","customer","postgres",profile);assertFalse(LinehaulIncidentReportsConfiguration.enabled(prod));}
