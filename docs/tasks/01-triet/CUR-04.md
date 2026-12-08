@@ -138,6 +138,41 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 **Existing source / remaining gap:** Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody.
 
 
+### 7.1. Binding Delivery/POD và khôi phục yêu cầu hiện hành
+
+Binding ban đầu ở trên giữ lịch sử; implementation hiện hành là
+[Assignments panel](../../../app/frontend/mobile/src/features/delivery/CourierDeliveryAssignmentsPanel.tsx),
+[Completion panel/Recovery](../../../app/frontend/mobile/src/features/delivery/CourierDeliveryCompletionPanel.tsx),
+[completion service](../../../app/frontend/mobile/src/features/delivery/courierDeliveryCompletionService.ts),
+[protected journal](../../../app/frontend/mobile/src/platform/secure-storage/courierCompletionStorage.ts)
+và [contract Delivery/POD](../../../contracts/courier-delivery/README.md).
+Home → phân công hiện hành → chọn kiện là luồng thật; chọn kiện thay vùng scanner
+bằng chi tiết POD. Phân công/release/accepted POD không tự xác nhận Delivered.
+
+Follow-up08/12 trên source Nam `69bc8490a09828f553b5cdeea04cc212ac629e05`:
+đã consume bình thường correction Orders kiểm accepted POD trước terminal INSERT,
+giữ nguyên additive regression của Nam. Nam và Hoàng đã có scoped P/B PG evidence
+riêng; đây không phải Triết chạy lại PG hay shared-target acceptance.
+
+Nam phát hiện Home và chi tiết kiện đồng thời mount hai Recovery, mỗi bộ giữ
+pending state riêng. Combined component regression dùng service/journal thật và
+API/file/camera fixtures tái hiện hai lỗi: có hai nút đối soát và journal đã clear
+nhưng chi tiết chưa cho xác nhận. Smallest correction chỉ mount Recovery ngoài
+khi chưa chọn kiện; chi tiết được chọn sở hữu Recovery của mình. Không thêm store,
+subscription, API, permission hay tự động gửi Delivered. Ba additive cases kiểm một
+owner; original UPLOAD → đọc accepted POD → clear đúng ảnh/journal → xác nhận giao
+tường minh → quay lại/mở kiện; và late response sau mất account scope giữ original
+pending, không phục hồi dữ liệu riêng. Giữ nguyên 13 test invocation/callback/
+assertion cũ và tất cả 113 danh tính test trước; final serial Mobile116/13 PASS,
+0skip, lint/types PASS. Initial full run115PASS/1Auth timeout5000ms được giữ riêng,
+exact RCA chưa xác lập; không sửa timeout/assertion để đạt GREEN.
+
+[Handoff và SHA/evidence thực](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7502498620).
+Đây là SOURCE_READY/component verification. N04 actual interruption/restart/server
+readback trên Native đã cài, genuine same-target camera/POD/HTTPS/PG và Customer
+Tracking/Notice, required final-head CI, legal merge/postmerge vẫn còn; không tick
+Task/M4 DONE từ fixture tests hoặc export. Scope96fb và incident/V75 tách riêng.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
