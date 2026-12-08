@@ -59,7 +59,7 @@ final class CourierCompletionStoragePostgresCases {
         assertTrue(db.flyway("74").validateWithResult().validationSuccessful);assertEquals(0,db.flyway("74").migrate().migrationsExecuted);requireInstalled(db);
     }
     static void requireInstalled(PostgresTestcontainersSupport.Database db)throws Exception {
-        assertEquals("74",db.flyway("74").info().current().getVersion().toString());
+        assertTrue(Set.of("74","74.1").contains(db.flyway("74").info().current().getVersion().toString()),"V74 storage or reviewed additive V74.1 only");
         try(var c=db.runtimeConnection();var s=c.createStatement()) {
             try(var r=s.executeQuery("SELECT count(*) FROM pg_proc WHERE pronamespace='orders'::regnamespace AND proname='guard_courier_delivery_metadata' AND NOT prosecdef AND proconfig @> ARRAY['search_path=pg_catalog']::TEXT[]")){assertTrue(r.next());assertEquals(1,r.getInt(1));}
             for(String table:TABLES) {
@@ -121,11 +121,13 @@ final class CourierCompletionStoragePostgresCases {
     }
     static void verify(PostgreSQLContainer container,PostgresTestcontainersSupport.Database canonical,UUID realm) throws Exception {
         var originalHistory=history(canonical);requireInstalled(canonical);assertEquals(originalHistory,history(canonical));
+        // Fresh/upgrade below remain pinned to V74; compare the exact historical checksum prefix.
+        var originalV74History=originalHistory.stream().takeWhile(x->!x.startsWith("74.1:")).toList();
         var upgraded=PostgresTestcontainersSupport.database(container);
         org.flywaydb.core.Flyway.configure().configuration(upgraded.flyway("73",realm).getConfiguration()).group(true).load().migrate();
-        upgrade(upgraded);assertEquals(originalHistory,history(upgraded));
+        upgrade(upgraded);assertEquals(originalV74History,history(upgraded));
         var fresh=PostgresTestcontainersSupport.database(container);
         assertEquals(71,org.flywaydb.core.Flyway.configure().configuration(fresh.flyway("74",realm).getConfiguration()).group(true).load().migrate().migrationsExecuted);
-        requireInstalled(fresh);verifyEmptySourceReadPrivileges(fresh);assertEquals(originalHistory,history(fresh));assertTrue(fresh.flyway("74").validateWithResult().validationSuccessful);assertEquals(0,fresh.flyway("74").migrate().migrationsExecuted);
+        requireInstalled(fresh);verifyEmptySourceReadPrivileges(fresh);assertEquals(originalV74History,history(fresh));assertTrue(fresh.flyway("74").validateWithResult().validationSuccessful);assertEquals(0,fresh.flyway("74").migrate().migrationsExecuted);
     }
 }
