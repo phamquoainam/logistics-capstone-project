@@ -99,7 +99,8 @@ function AssignmentPanel({ service, releaseService, completionService, sites }: 
   return <View style={styles.section}>
     <Text style={styles.title} accessibilityRole="header">Nhiệm vụ giao hàng</Text>
     {releaseService && <CourierDeliveryReleaseRecovery service={releaseService} />}
-    {completionService && <CourierDeliveryCompletionRecovery service={completionService} />}
+    {/* The selected Parcel owns recovery and its pending state until it closes. */}
+    {completionService && !selectedParcel && <CourierDeliveryCompletionRecovery service={completionService} />}
     <Text style={styles.caption}>Phân công chưa xác nhận việc nhận hàng.</Text>
     {busy ? <ActivityIndicator testID="delivery-list-loading" size="small" color="#0f52ba" /> : null}
     {error ? <View accessibilityRole="alert"><Text style={styles.error}>{error}</Text>
