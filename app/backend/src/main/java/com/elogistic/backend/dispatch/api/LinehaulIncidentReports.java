@@ -35,6 +35,16 @@ public interface LinehaulIncidentReports {
                  long total, UUID nextAfter) {
         public Inbox { items = List.copyOf(items); }
     }
+    /** Minimal live own-assignment metadata; never a historical report or custody proof. */
+    record TripContext(String schemaVersion, UUID tripId, String tripCode, long tripVersion,
+                       String lifecycleState, UUID driverId, UUID assignmentId, long assignmentVersion,
+                       UUID originSiteId, UUID destinationSiteId, UUID manifestId,
+                       long manifestVersion, UUID sealId) {}
+    record ContextPage(String schemaVersion, String availability, List<TripContext> items, UUID nextAfter) {
+        public ContextPage { items = List.copyOf(items); }
+    }
+    <T> T courierContexts(CourierAccess access, UUID after, int limit,
+                          Function<View<ContextPage>, T> work);
     /** Issued only during the original Native physical transaction callback.
      * An escaped snapshot is data, never authority. No outer history read is a
      * pre-write command proof; the owning report command checks its own source. */

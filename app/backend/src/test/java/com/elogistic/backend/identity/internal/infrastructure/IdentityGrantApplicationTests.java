@@ -30,6 +30,11 @@ import static org.junit.jupiter.api.Assertions.*;
 @Tag("task-c") @Testcontainers @Execution(ExecutionMode.SAME_THREAD)
 class IdentityGrantApplicationTests {
     @Container static final PostgreSQLContainer POSTGRES = PostgresTestcontainersSupport.container();
+    /** Standalone owned Source/Test entry; required JUnit cases retain their original paths. */
+    static void withLinehaulIncidentNativeHost(LinehaulIncidentReportPostgresCases.NativeConsumer consumer)throws Exception{
+        assertFalse(POSTGRES.isRunning(),"Do not attach the Native runner to an existing test container");
+        try(POSTGRES){POSTGRES.start();new NetworkRegistryPostgresCases(POSTGRES).genuineLinehaulIncidentNativeHost(consumer);}
+    }
     private static final Instant NOW = Instant.parse("2026-10-21T00:05:00Z");
     private static final UUID A = id(1), B = id(2), T = id(3), S = id(4), TS = id(5),
         AS = id(6), SCOPE = id(7), X = id(8), Y = id(9), KEY = id(10), REQUEST = id(11);

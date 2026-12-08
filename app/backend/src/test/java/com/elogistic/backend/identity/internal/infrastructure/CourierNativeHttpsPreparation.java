@@ -25,7 +25,7 @@ public final class CourierNativeHttpsPreparation implements AutoCloseable {
     static String sha(byte[] bytes)throws Exception{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));}
     static String helperHash()throws Exception{
         var digest=MessageDigest.getInstance("SHA-256");
-        for(Class<?> type:List.of(CourierCompletionCustomerNativeHttpsRuntime.class,CourierCompletionFullBackendProcess.class,CourierNativeHttpsHost.class,CourierNativeHttpsPreparation.class)){
+        for(Class<?> type:List.of(CourierCompletionCustomerNativeHttpsRuntime.class,CourierCompletionFullBackendProcess.class,CourierNativeHttpsHost.class,CourierNativeHttpsPreparation.class,LinehaulIncidentNativeHttpsRuntime.class,LinehaulIncidentNativeHttpsHost.class,LinehaulIncidentReportPostgresCases.class,NetworkRegistryPostgresCases.class,S003CustomerBrowserRuntime.class,IdentityGrantApplicationTests.class)){
             byte[] name=type.getName().getBytes(java.nio.charset.StandardCharsets.UTF_8);digest.update(java.nio.ByteBuffer.allocate(4).putInt(name.length).array());digest.update(name);
             try(var in=type.getResourceAsStream(type.getSimpleName()+".class")){assertNotNull(in);byte[] bytes=in.readAllBytes();digest.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.length).array());digest.update(bytes);}
         }

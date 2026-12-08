@@ -39,4 +39,17 @@ class NativeHttpsPreparationTests {
         try(host){host.activate(()->true,Instant.now().plusSeconds(30));assertEquals(ref,host.reference());assertFalse(host.credentials().toString().contains("x".repeat(43)));try(var pool=Executors.newSingleThreadExecutor()){var failure=assertThrows(ExecutionException.class,()->pool.submit(host::credentials).get(5,TimeUnit.SECONDS));assertInstanceOf(IllegalStateException.class,failure.getCause());}}
         assertThrows(IllegalStateException.class,host::credentials);
     }
+    @Test void tripSpecificHostKeepsOriginalDeadlineAndCannotExposeCredentialsAfterProcessOrCallbackEnds()throws Exception{
+        var p=prepare();Instant original=Instant.now().plusSeconds(30);var alive=new AtomicBoolean(true);
+        var t=new com.elogistic.backend.dispatch.api.LinehaulIncidentReports.TripContext("LINEHAUL_INCIDENT_CONTEXT_1",UUID.randomUUID(),"Synthetic Trip",1,"ASSIGNED",UUID.randomUUID(),UUID.randomUUID(),1,UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),1,UUID.randomUUID());
+        var host=new LinehaulIncidentNativeHttpsHost(p,t,"synthetic@example.invalid","x".repeat(43),alive::get,original);
+        try(host){
+            assertSame(t,host.context());assertEquals(original.toString(),json.readTree(Files.readString(p.descriptor)).get("authorityExpiresAt").asString());assertFalse(host.credentials().toString().contains("x".repeat(43)));
+            assertThrows(AssertionError.class,()->new LinehaulIncidentNativeHttpsHost(p,t,"synthetic@example.invalid","x".repeat(43),alive::get,original.plusSeconds(30)));
+            try(var pool=Executors.newSingleThreadExecutor()){var failure=assertThrows(ExecutionException.class,()->pool.submit(host::credentials).get(5,TimeUnit.SECONDS));assertInstanceOf(IllegalStateException.class,failure.getCause());}
+            alive.set(false);assertThrows(IllegalStateException.class,host::credentials);
+        }
+        assertThrows(IllegalStateException.class,host::context);assertFalse(Files.exists(p.directory.resolve("server.p12")));
+    }
+
 }

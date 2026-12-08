@@ -307,6 +307,110 @@
           ]
         }
       }
+    },
+    "TripContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "tripId",
+        "tripCode",
+        "tripVersion",
+        "lifecycleState",
+        "driverId",
+        "assignmentId",
+        "assignmentVersion",
+        "originSiteId",
+        "destinationSiteId",
+        "manifestId",
+        "manifestVersion",
+        "sealId"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "LINEHAUL_INCIDENT_CONTEXT_1"
+        },
+        "tripId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "tripCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "tripVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "lifecycleState": {
+          "enum": [
+            "ASSIGNED",
+            "HANDOVER_CONFIRMED",
+            "IN_TRANSIT",
+            "ARRIVED",
+            "RECEIVING",
+            "RECEIVED"
+          ]
+        },
+        "driverId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "assignmentId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "assignmentVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "originSiteId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "destinationSiteId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "manifestId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "manifestVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "sealId": {
+          "$ref": "#/$defs/Uuid"
+        }
+      }
+    },
+    "ContextPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "availability",
+        "items",
+        "nextAfter"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "LINEHAUL_INCIDENT_CONTEXT_PAGE_1"
+        },
+        "availability": {
+          "const": "AVAILABLE"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/TripContext"
+          }
+        },
+        "nextAfter": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
     }
   }
 }

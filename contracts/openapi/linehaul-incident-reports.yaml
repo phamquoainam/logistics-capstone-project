@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ArgoPost linehaul Driver declarations and Ops incident inbox",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "Owner-accepted M3-CUR06-REPORT-SOURCE-TEST-20261208. SOURCE/TEST LOCAL/TEST only, default OFF, V75 source reservation. Exactly two actions, one private table and three closed DB Runtime EXECUTEs. Does not activate a target, grant scopes or start/renew a window. Broader escalation/SLA/media/reroute policy remains unresolved; full CUR-06 is not DONE."
   },
   "servers": [
@@ -134,7 +134,7 @@
             "description": "Canonical quoted Trip version i1..i9007199254740991, not an assignment version."
           }
         ],
-        "description": "Current Native courier admission and owning physical READ COMMITTED transaction; current credential/session/security version/environment and finite exact-site action checked through commit. Current assigned Driver requires SITE_READ, LINEHAUL_TRIP_READ and LINEHAUL_INCIDENT_REPORT at BOTH Trip endpoints. Only own declarations on the current assignment are readable. Driver declaration is not verified accident, GPS, approved reroute, ETA, escalation or SLA acknowledgement. handlingPolicyStatus is NOT_CONFIGURED. No Trip/assignment/custody/Orders/Finance/POD/Tracking mutation. Unsupported query keys, duplicate parameters and GET bodies are rejected. Unavailable never becomes NONE/empty. Exactly four body fields; 16 KiB maximum. reason is explicit trimmed 1–1000 Unicode code points without Cc controls. ASSIGNED/HANDOVER_CONFIRMED/IN_TRANSIT/ARRIVED/RECEIVING permit a new report; RECEIVED rejects new reports. Server binds Manifest/Seal/current assignment/lifecycle and actual milestone IDs. Same original key and identical original input recover the original report even after a valid Trip version advance; changed input conflicts. Generated operationId, reportId and client key are distinct. Never generate a fresh key for an unknown outcome.",
+        "description": "Current Native courier admission and owning physical READ COMMITTED transaction; current credential/session/security version/environment and finite exact-site action checked through commit. Current assigned Driver requires SITE_READ, LINEHAUL_TRIP_READ and LINEHAUL_INCIDENT_REPORT at BOTH Trip endpoints. Only own declarations on the current assignment are readable. Driver declaration is not verified accident, GPS, approved reroute, ETA, escalation or SLA acknowledgement. handlingPolicyStatus is NOT_CONFIGURED. No Trip/assignment/custody/Orders/Finance/POD/Tracking mutation. Unsupported query keys, duplicate parameters and GET bodies are rejected. Unavailable never becomes NONE/empty. Exactly four body fields; 16 KiB maximum. reason is explicit trimmed 1\u20131000 Unicode code points without Cc controls. ASSIGNED/HANDOVER_CONFIRMED/IN_TRANSIT/ARRIVED/RECEIVING permit a new report; RECEIVED rejects new reports. Server binds Manifest/Seal/current assignment/lifecycle and actual milestone IDs. Same original key and identical original input recover the original report even after a valid Trip version advance; changed input conflicts. Generated operationId, reportId and client key are distinct. Never generate a fresh key for an unknown outcome.",
         "responses": {
           "200": {
             "description": "Original result (replayed=true) on recovery/retry, or current scoped read. No-store.",
@@ -402,6 +402,85 @@
               "application/json": {
                 "schema": {
                   "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Report"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: closed input, UUID/cursor/header/body validation."
+          },
+          "401": {
+            "description": "SESSION_INVALID: current purpose/session/credential/expiry/revoke required."
+          },
+          "403": {
+            "description": "AUTHORITY_REQUIRED: missing exact-site authority or context."
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: absent or outside current assignment/resource scope."
+          },
+          "503": {
+            "description": "TRANSFER_UNAVAILABLE: source/policy/infrastructure unavailable; never verified empty history."
+          }
+        }
+      }
+    },
+    "/api/v1/courier/incident-trip-contexts": {
+      "get": {
+        "operationId": "courierLinehaulIncidentContexts",
+        "tags": [
+          "Linehaul incident reports"
+        ],
+        "summary": "Discover minimal current own-Trip report context independently of Transport",
+        "security": [
+          {
+            "courierBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "const": "INCIDENT_CONTEXT_1"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/Uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          }
+        ],
+        "description": "Reuse accepted Handover LIST all-state current assignment metadata and incident TRIP current REPORT checks at both ends, on the original Native physical transaction through commit. Report flag ON does not enable Handover/Transport writes or require their flags/actions. Exact minimal context schemas; no labels/customer/Staff directory/report free text/custody projection. Denied candidate fails the page, never a verified empty page. AVAILABLE means this page was checked, not eligibility, no assignment or a cross-page snapshot. Follow server keyset cursor; fail closed on missing Trip, stale assignment, page budget exhaustion or source unavailability before retry. Current report command remains authoritative; never use reportVersion as current Trip version. Existing report/history/receipt wires and SQL modes unchanged. Unsupported/duplicate queries and GET bodies rejected.",
+        "responses": {
+          "200": {
+            "description": "Verified bounded current own-Trip metadata page. Empty AVAILABLE is a checked scoped page, never a parcel NONE/CLEAR attestation. No-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../linehaul-transfer/incident-report.schema.json#/$defs/ContextPage"
                 }
               }
             }
