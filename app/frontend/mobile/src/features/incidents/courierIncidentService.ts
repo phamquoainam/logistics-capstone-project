@@ -1,5 +1,6 @@
 import * as Crypto from 'expo-crypto';
-import { CourierApiError, type CourierLinehaulTransportTrip, type CourierNativeApiClient } from '../../platform/api/courierNativeApi';
+import { CourierApiError, type CourierNativeApiClient } from '../../platform/api/courierNativeApi';
+import { incidentTripFromContext, parseCourierIncidentContextPage, type CourierIncidentTrip } from './courierIncidentContexts';
 import { courierOrigin } from '../../platform/api/courierOrigin';
 import { validPendingCourierIncident, type CourierIncidentStore, type PendingCourierIncident } from '../../platform/secure-storage/courierIncidentStorage';
 import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/courierAuthSession';
@@ -38,7 +39,7 @@ export class CourierIncidentService {
       || !incidentVersion(value.subject.securityVersion)) throw new CourierApiError({ status: 401, code: 'SESSION_INVALID' });
     return value;
   }
-  private own(trip: CourierLinehaulTransportTrip): CourierIncidentBinding {
+  private own(trip: CourierIncidentTrip): CourierIncidentBinding {
     const value = this.current();
     if (!deliveryUuid(trip.id) || !incidentVersion(trip.version) || !deliveryUuid(trip.assignment.id)
       || !incidentVersion(trip.assignment.version) || trip.assignment.driverId !== value.accountId
@@ -55,7 +56,33 @@ export class CourierIncidentService {
     const result = await this.session.runAuthenticated(async token => { requireCurrent(); return work(token); });
     requireCurrent(); return result;
   }
-  async history(trip: CourierLinehaulTransportTrip, params: { afterSequence?: number; limit?: number } = {}) {
+  async listContexts(params: { after?: string; limit?: number } = {}) {
+    const limit = params.limit ?? 25;
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50 || params.after !== undefined && !deliveryUuid(params.after)) {
+      throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+    }
+    const value = await this.authorized(token => this.api.getCourierIncidentTripContexts
+      ? this.api.getCourierIncidentTripContexts(token, { ...params, limit }) : Promise.reject(unavailable()));
+    let page;
+    try { page = parseCourierIncidentContextPage(value, limit, params.after); } catch { throw invalid(); }
+    // A denied candidate invalidates the page; never turn it into an empty list.
+    for (const context of page.items) this.own(incidentTripFromContext(context));
+    return page;
+  }
+  private async findCurrentContext(tripId: string, requireCurrent: () => void): Promise<CourierIncidentTrip> {
+    let after: string | undefined;
+    // Finite client work, not a server snapshot or permission attestation.
+    for (let pageNumber = 0; pageNumber < 20; pageNumber++) {
+      requireCurrent();
+      const page = await this.listContexts({ ...(after ? { after } : {}), limit: 50 }); requireCurrent();
+      const context = page.items.find(item => item.tripId === tripId);
+      if (context) return incidentTripFromContext(context);
+      if (page.nextAfter === null) throw new CourierApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' });
+      after = page.nextAfter;
+    }
+    throw new CourierApiError({ status: 503, code: 'INCIDENT_CONTEXT_SEARCH_INCOMPLETE' });
+  }
+  async history(trip: CourierIncidentTrip, params: { afterSequence?: number; limit?: number } = {}) {
     const binding = this.own(trip), limit = params.limit ?? 25;
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50
       || params.afterSequence !== undefined && !incidentVersion(params.afterSequence)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
@@ -69,7 +96,7 @@ export class CourierIncidentService {
     }
     catch { throw invalid(); }
   }
-  async pending(trip: CourierLinehaulTransportTrip): Promise<PendingCourierIncident | null> {
+  async pending(trip: CourierIncidentTrip): Promise<PendingCourierIncident | null> {
     const binding = this.own(trip), requireCurrent = this.guard(), value = await this.store.getPending(); requireCurrent();
     if (value && !validPendingCourierIncident(value)) throw new Error('INCIDENT_PENDING_CORRUPT');
     // Saved securityVersion is provenance, not a perpetual grant or a reason to
@@ -84,7 +111,7 @@ export class CourierIncidentService {
     if (this.writing) throw new Error('INCIDENT_BUSY'); this.writing = true;
     try { return await work(); } finally { this.writing = false; }
   }
-  async report(trip: CourierLinehaulTransportTrip, type: CourierIncidentType, reason: string): Promise<CourierIncidentResult> {
+  async report(trip: CourierIncidentTrip, type: CourierIncidentType, reason: string): Promise<CourierIncidentResult> {
     return this.exclusive(async () => {
       const binding = this.own(trip), requireCurrent = this.guard();
       const input = { assignmentId: binding.assignmentId, assignmentVersion: binding.assignmentVersion, type, reason };
@@ -99,7 +126,7 @@ export class CourierIncidentService {
       return this.send(original, trip, requireCurrent);
     });
   }
-  private result(value: unknown, original: PendingCourierIncident, trip: CourierLinehaulTransportTrip): CourierIncidentResult {
+  private result(value: unknown, original: PendingCourierIncident, trip: CourierIncidentTrip): CourierIncidentResult {
     try {
       const result = parseCourierIncidentResult(value, original.originalKey, this.own(trip), { tripVersion: original.tripVersion, input: original.input });
       if (result.report.evidence.manifestId !== trip.manifestId || result.report.evidence.manifestVersion !== trip.manifestVersion
@@ -107,17 +134,17 @@ export class CourierIncidentService {
       return result;
     } catch (failure) { if (failure instanceof CourierApiError && failure.status !== 502) throw failure; throw invalid(); }
   }
-  private async accepted(value: unknown, original: PendingCourierIncident, trip: CourierLinehaulTransportTrip, requireCurrent: () => void) {
+  private async accepted(value: unknown, original: PendingCourierIncident, trip: CourierIncidentTrip, requireCurrent: () => void) {
     requireCurrent(); const result = this.result(value, original, trip);
     await this.store.clearPending(); requireCurrent(); return result;
   }
-  private async send(original: PendingCourierIncident, trip: CourierLinehaulTransportTrip, requireCurrent: () => void) {
+  private async send(original: PendingCourierIncident, trip: CourierIncidentTrip, requireCurrent: () => void) {
     const value = await this.authorized(token => this.api.reportCourierIncident
       ? this.api.reportCourierIncident(token, original.tripId, original.originalKey, original.tripVersion, original.input) : Promise.reject(unavailable()), requireCurrent);
     return this.accepted(value, original, trip, requireCurrent);
   }
   /** Read the original result only. A missing result never clears the original. */
-  async reconcile(trip: CourierLinehaulTransportTrip): Promise<CourierIncidentResult> {
+  async reconcile(trip: CourierIncidentTrip): Promise<CourierIncidentResult> {
     return this.exclusive(async () => {
       const requireCurrent = this.guard(), original = await this.pending(trip);
       if (!original) throw new Error('INCIDENT_NO_PENDING'); requireCurrent();
@@ -128,7 +155,7 @@ export class CourierIncidentService {
   }
   /** Explicit retry first reconciles; only verified current own authority permits
    * repeating the exact saved key/input/version after an unknown-result404. */
-  async retry(trip: CourierLinehaulTransportTrip): Promise<CourierIncidentResult> {
+  async retry(trip: CourierIncidentTrip): Promise<CourierIncidentResult> {
     return this.exclusive(async () => {
       const requireCurrent = this.guard(), original = await this.pending(trip);
       if (!original) throw new Error('INCIDENT_NO_PENDING'); requireCurrent();
@@ -139,11 +166,10 @@ export class CourierIncidentService {
       } catch (failure) {
         if (!(failure instanceof CourierApiError) || failure.status !== 404) throw failure;
       }
-      const current = await this.authorized(token => this.api.getCourierTransportWorkspace(token, original.tripId), requireCurrent);
-      if (current.workspace.trip.id !== original.tripId || current.etag !== `"i${current.workspace.trip.version}"`) throw invalid();
-      await this.pending(current.workspace.trip); requireCurrent();
-      await this.history(current.workspace.trip); requireCurrent();
-      return this.send(original, current.workspace.trip, requireCurrent);
+      const current = await this.findCurrentContext(original.tripId, requireCurrent);
+      await this.pending(current); requireCurrent();
+      await this.history(current); requireCurrent();
+      return this.send(original, current, requireCurrent);
     });
   }
 }

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { CourierApiError, type CourierLinehaulTransportTrip } from '../../platform/api/courierNativeApi';
+import { CourierApiError } from '../../platform/api/courierNativeApi';
+import type { CourierIncidentTrip } from './courierIncidentContexts';
 import type { PendingCourierIncident } from '../../platform/secure-storage/courierIncidentStorage';
 import type { CourierIncidentService } from './courierIncidentService';
 import { incidentReason, type CourierIncidentHistory, type CourierIncidentResult, type CourierIncidentType } from './courierLinehaulIncidents';
@@ -21,11 +22,11 @@ function message(failure: unknown): string {
   return 'Chưa thể xác minh nguồn báo cáo. Hãy kiểm tra lại; yêu cầu đã gửi được giữ nguyên để khôi phục.';
 }
 export function CourierIncidentPanel({ service, trip, disabled = false }: {
-  service: CourierIncidentService; trip: CourierLinehaulTransportTrip; disabled?: boolean;
+  service: CourierIncidentService; trip: CourierIncidentTrip; disabled?: boolean;
 }) {
   return <IncidentState key={JSON.stringify([trip.id, trip.assignment.id, trip.assignment.version])} service={service} trip={trip} disabled={disabled}/>;
 }
-function IncidentState({ service, trip, disabled }: { service: CourierIncidentService; trip: CourierLinehaulTransportTrip; disabled: boolean }) {
+function IncidentState({ service, trip, disabled }: { service: CourierIncidentService; trip: CourierIncidentTrip; disabled: boolean }) {
   const [page, setPage] = useState<CourierIncidentHistory | null>(null);
   const [pending, setPending] = useState<PendingCourierIncident | null>(null);
   const [type, setType] = useState<CourierIncidentType | null>(null), [reason, setReason] = useState('');
