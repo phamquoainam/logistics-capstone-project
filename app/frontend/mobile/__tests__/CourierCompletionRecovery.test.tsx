@@ -6,6 +6,12 @@ import type { CapturedPodPhoto, PodPhotoMetadata } from '../src/features/deliver
 import type { CourierAuthSnapshot } from '../src/features/auth/courierAuthSession';
 import type { CourierDeliveryLoad } from '../src/features/delivery/courierDeliveryAssignments';
 import * as SecureStore from 'expo-secure-store';
+import React from 'react';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { CourierDeliveryAssignmentsPanel } from '../src/features/delivery/CourierDeliveryAssignmentsPanel';
+import { CourierDeliveryAssignmentService } from '../src/features/delivery/courierDeliveryAssignmentService';
+
+jest.mock('expo-camera',()=>{const native=jest.requireActual('react-native') as typeof import('react-native');return{CameraView:native.View,useCameraPermissions:()=>[{granted:false},async()=>({granted:false})]};});
 
 const mockSecure = new Map<string,string>();
 jest.mock('expo-secure-store',()=>({isAvailableAsync:jest.fn(async()=>true),getItemAsync:jest.fn(async(key:string)=>mockSecure.get(key)??null),setItemAsync:jest.fn(async(key:string,value:string)=>{mockSecure.set(key,value);}),deleteItemAsync:jest.fn(async(key:string)=>{mockSecure.delete(key);}),WHEN_UNLOCKED_THIS_DEVICE_ONLY:'DEVICE_ONLY'}));
@@ -95,4 +101,65 @@ it('keeps a closed bounded SecureStore journal without image bytes paths credent
  expect(validPendingCompletion(pending)).toBe(true);for(const value of [{...pending,actorId:ACCOUNT},{...pending,input:{...pending.input,previewUri:'file:///private/photo.jpg'}},{...pending,origin:'http://localhost:5743'},{...pending,reference:{...pending.reference,siteId:SITE}}])expect(validPendingCompletion(value)).toBe(false);
  const raw=[...mockSecure.values()][0];expect(raw.length).toBeLessThan(1800);expect(raw).not.toMatch(/file:|native-token|serverObject|CLEAN/);expect(SecureStore.setItemAsync).toHaveBeenCalledWith(expect.any(String),expect.any(String),{keychainAccessible:'DEVICE_ONLY'});
  await expect(f.store.setPending({...pending,input:{...pending.input,bytes:[1,2]}} as unknown as PendingCourierCompletion)).rejects.toThrow('COMPLETION_PENDING_INVALID');f.service.dispose();
+});
+
+/** Combined Home/Parcel composition with the actual completion service and journal.
+ * The API/file/camera boundaries are fixtures, not Native or server acceptance. */
+async function interruptedUploadPanel() {
+ const f=fixture();
+ f.api.uploadCourierPod.mockImplementationOnce(async()=>{f.accept();throw new Error('reply lost');});
+ await expect(f.service.sendPhoto(f.load,binding,f.photo)).rejects.toThrow('reply lost');
+ const original=await f.store.getPending();expect(original?.kind).toBe('UPLOAD');if(original?.kind!=='UPLOAD')throw new Error('fixture');
+ const row={...f.load.assignment,parcelCount:1};
+ const assignmentApi={getCourierDeliveryAssignments:jest.fn(async()=>({items:[{id:row.id,siteId:row.siteId,courierId:row.courierId,version:row.version,state:row.state,parcelCount:1,updatedAt:row.updatedAt}],nextAfter:null})),getCourierDeliveryLoad:jest.fn(async()=>f.load)};
+ const assignments=new CourierDeliveryAssignmentService(assignmentApi as unknown as CourierNativeApiClient,{getSnapshot:f.snapshot,subscribe:()=>()=>undefined,runAuthenticated:async<T,>(work:(token:string)=>Promise<T>)=>work('native')});
+ const props={service:assignments,completionService:f.service,accountId:ACCOUNT,securityVersion:1,sites:f.snapshot().sites,refreshSequence:0};
+ const screen=await render(<CourierDeliveryAssignmentsPanel {...props}/>);
+ await fireEvent.press(await screen.findByTestId(`delivery-assignment-${ASSIGNMENT}`));
+ await fireEvent.press(await screen.findByText('Giao kiện 1'));
+ await screen.findByText('Máy chủ đã chấp nhận ảnh POD. Kiện chưa được xác nhận đã giao.');
+ await waitFor(()=>expect(screen.queryByTestId('delivery-completion-loading')).toBeNull());
+ return{...f,screen,props,assignments,assignmentApi,original};
+}
+it('mounts one recovery owner for an interrupted upload in the selected Parcel',async()=>{
+ const f=await interruptedUploadPanel();
+ expect(f.screen.getAllByText('Kiểm tra kết quả giao hàng trên máy chủ')).toHaveLength(1);
+ expect(f.screen.getAllByText('Gửi lại đúng yêu cầu giao hàng đã lưu')).toHaveLength(1);
+ expect(await f.store.getPending()).toEqual(f.original);
+ expect(f.api.uploadCourierPod).toHaveBeenCalledTimes(1);expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();
+ f.service.dispose();f.assignments.dispose();
+});
+it('reconciles the accepted original upload once and unlocks only explicit Delivered across return to list',async()=>{
+ const f=await interruptedUploadPanel();
+ await fireEvent.press(f.screen.getAllByText('Kiểm tra kết quả giao hàng trên máy chủ')[0]);
+ const confirm=await f.screen.findByRole('button',{name:'Xác nhận đã giao kiện'});
+ expect(confirm).toBeDisabled();expect(await f.store.getPending()).toBeNull();
+ expect(f.screen.queryByText('Kiểm tra kết quả giao hàng trên máy chủ')).toBeNull();
+ expect(f.api.uploadCourierPod).toHaveBeenCalledTimes(1);expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();
+ expect(f.files.remove).toHaveBeenCalledWith(f.original.input.fileId);
+ await fireEvent.press(f.screen.getByText('Quay lại danh sách kiện'));
+ expect(f.screen.queryByTestId('courier-delivery-completion')).toBeNull();
+ expect(f.screen.queryByText('Kiểm tra kết quả giao hàng trên máy chủ')).toBeNull();
+ await fireEvent.press(f.screen.getByText('Giao kiện 1'));
+ expect(await f.screen.findByRole('button',{name:'Xác nhận đã giao kiện'})).toBeDisabled();
+ await fireEvent.press(f.screen.getByRole('checkbox'));
+ await fireEvent.press(f.screen.getByRole('button',{name:'Xác nhận đã giao kiện'}));
+ await waitFor(()=>expect(f.api.completeCourierDelivery).toHaveBeenCalledTimes(1));
+ await waitFor(()=>expect(f.screen.queryByRole('checkbox')).toBeNull());
+ expect((await f.service.detail(f.load,binding)).state).toBe('DELIVERED');
+ expect(f.api.uploadCourierPod).toHaveBeenCalledTimes(1);expect(await f.store.getPending()).toBeNull();
+ await fireEvent.press(f.screen.getByText('Quay lại danh sách kiện'));
+ expect(f.screen.queryByText('Kiểm tra kết quả giao hàng trên máy chủ')).toBeNull();
+ f.service.dispose();f.assignments.dispose();
+});
+it('keeps the selected recovery current when an accepted-POD read returns after account scope loss',async()=>{
+ const f=await interruptedUploadPanel();let resolve!:(value:ReturnType<typeof f.detail>)=>void;
+ f.api.getCourierDeliveryCompletion.mockImplementationOnce(()=>new Promise(done=>{resolve=done;}));
+ await fireEvent.press(f.screen.getAllByText('Kiểm tra kết quả giao hàng trên máy chủ')[0]);
+ await act(async()=>{f.set({...f.snapshot(),status:'UNAUTHENTICATED',accountId:null,subject:null,sites:[]});await f.screen.rerender(<CourierDeliveryAssignmentsPanel {...f.props} accountId={null} securityVersion={null} sites={[]}/>);resolve(f.detail());});
+ await waitFor(()=>expect(f.screen.queryByTestId('courier-delivery-completion')).toBeNull());
+ expect(f.screen.queryByText('Xác nhận đã giao kiện')).toBeNull();
+ expect(f.screen.queryByText(f.load.labels[0].barcode)).toBeNull();
+ expect(await f.store.getPending()).toEqual(f.original);expect(f.api.completeCourierDelivery).not.toHaveBeenCalled();
+ f.service.dispose();f.assignments.dispose();
 });
