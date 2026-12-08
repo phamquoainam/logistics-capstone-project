@@ -959,6 +959,7 @@ REQUIRED[BASE + 'identity.internal.infrastructure.NativeHttpsPreparationTests'] 
     'changedPreparedPublicBindingCannotBeLoadedAsTheOriginal',
     'legacyConsumerStaysCompatibleAndDeadlineAwareConsumerRejectsMissingDeadline',
     'escapedOrForeignThreadHostCannotExposeCohortCredentials',
+    'tripSpecificHostKeepsOriginalDeadlineAndCannotExposeCredentialsAfterProcessOrCallbackEnds',
 ]
 SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED = {
     BASE + 'workflow.internal.RetainedShipmentNoticesTests': [
@@ -1373,6 +1374,7 @@ REQUIRED[BASE + 'workflow.internal.web.LinehaulIncidentHttpTests'] = [
     'nativeCommandAndRecoveryBindDriverAssignmentVersionAndOriginalKey',
     'historyAndInboxRejectUnboundedOrAuthorityFiltersAndBindSeparateOpsContext',
     'unavailableAndScopeDenialNeverBecomeAnEmptyVerifiedHistory',
+    'reportContextHasAnExplicitClosedViewAndNeverConvertsDenialToEmpty',
 ]
 
 def expected_suites(mode):

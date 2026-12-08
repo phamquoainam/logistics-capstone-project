@@ -287,8 +287,9 @@ class ReportGuardTests(unittest.TestCase):
         # and six owning plus thirteen issued empty-page availability cases.
         # Normal union retains both parents, including22Orders and4Platform retention cases.
         # Private/Public Delivery, Native phases, nine Notice and four retention cases remain additive.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1378, 17),
-                                      ('postgres', 2062, 5), ('foundation', 5, 0)]:
+        # Add the exact current-context wire and Trip-host lifetime cases; inherited identities/skips stay intact.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1380, 17),
+                                      ('postgres', 2064, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
