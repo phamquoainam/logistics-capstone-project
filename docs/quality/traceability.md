@@ -6908,3 +6908,17 @@ explicitly excludes the new local fixture/02b batch. Final HEAD CI, actual Nativ
 report/HTTP/PG/Ops, same-target shared P/B, handling-r2, lawful merge/postmerge
 and fullM0–M4 stay open. No main/SQL/ABI/Runtime privilege/named target/window
 change, no task status tick. [Actual ACK/current source](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7498264659).
+
+
+#### CUR-06 owning Ops SDK acceptance, 8 December
+
+[Same-record SDK scope](../../contracts/linehaul-transfer/incident-report.md#owning-ops-sdk-20261208)
+binds runtime9e72e5ed10b1d235e5f4239830ec5330ef3a8312 to real Native JWT
+HTTP→same full-main-JAR Ops browser→owning PostgreSQL.19binding/architecture
+and4inventory guards PASS; exact report/receipt/audit/current-assignment and
+physical/commercial invariants, credential/owned-resource cleanup qualified.
+Proofffd3b963e1621cb80e1c96d345bd26b5cef52aba16c30c2cf3c9377a98cf9182.
+The API-only-JAR404 and server TLS component error are retained/remediated;
+the first upstream reload cause stays OPEN. No Android/every-state/shared
+E2E/handling-r2/fullDoD inference. Public42 full6CI evidence3e99a159 remains
+frozen42 only; new exact-head CI and consumer fresh binding remain required.

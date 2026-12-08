@@ -512,3 +512,67 @@ This qualifies ba2 only, **not the stronger fixture bodies or newly integrated
 Mobile batch**; the final published HEAD needs its own required CI. No installed
 Native/shared M0–M4, legal merge/postmerge or full BC240/handling-r2 closure is
 implied. [Current source, scoped ACK and remaining acceptance](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7498264659).
+
+
+<a id="owning-ops-sdk-20261208"></a>
+### Same-record full-main-JAR Ops acceptance — 8 December
+
+The owning Source/Test SDK now provisions only the accepted origin
+TRANSFER_INCIDENT_READ action for its existing upstream Ops actor, reusing
+SITE_READ. Both Ops and Driver prerequisites retain their original expiry;
+the deadline is the earliest relevant expiry, bounded by the existing
+certificate. Driver authority remains exactly six report prerequisites and no
+Handover/Transport actions. All temporary additions are revoked in owning
+cleanup. Native Host.Consumer, product API, SQL, Runtime EXECUTEs and default-off
+policy are unchanged.
+
+After the real Native consumer returns, the owner reads the actual report IDs
+from the same PostgreSQL fixture and verifies Ops list/detail/reload through the
+same real BackendApplication/JarLauncher. Backend is API-only; the test Web tier
+serves built Ops assets and transparently relays only existing Ops reads/auth,
+using the same owned Source/Test leaf/key and strict upstream TLS. Its separate
+loopback Web origin is configured as the existing browser origin; the Native
+origin is unchanged. No business response is fulfilled, report created by the
+browser, issuer added or client TLS validation relaxed. The new frontend
+lifetime is bounded by the original deadline and closes before the Host.
+
+Actual runtime source **9e72e5ed10b1d235e5f4239830ec5330ef3a8312**:
+one real Native-JWT HTTP report, original receipt/history/logout and exact
+same-record Ops browser list/detail/reload PASS. Foreign-site/missing-report/
+malformed-query denials, desktop/390px browser views, owning report/receipt/audit
+actor/current-assignment counts and unchanged physical/commercial snapshots
+PASS. The packaged JAR remains
+b43e5b35b430482b73bd037793a09fa871a12b4bda518b64cde8ffbd501d1c54
+(73,528,517 bytes), all2,276 main entries byte-compared and no test providers.
+Helper fingerprint is
+85c6d83b6eddf98884105902999cfcb9d5c323c550f4bf27a0522c2f06955be6.
+Strict focused five-stage lifecycle, actual PG/Ryuk/volume/run-label absence,
+private input/keystore/handle/settings removal, process cleanup and captured
+Native/Ops credential audit PASS. Safe proof
+incident-owning-ops-sdk-qualified-safe.json SHA256
+ffd3b963e1621cb80e1c96d345bd26b5cef52aba16c30c2cf3c9377a98cf9182.
+
+The19 binding/architecture cases retain all18 prior identities and add a real
+TLS/asset/traversal/foreign-namespace/write-denial/closure regression. Four
+affected inventory guards PASS; future exact-head H2/PG counts are1381/2065,
+with existing17/5 skips unchanged. Frozen public42's full six-check proof
+(2064+5 PG) is retained and does not qualify this SDK revision.
+
+Retained failures:30d upstream Ops reload failed at its original12s assertion;
+cause remains OPEN. Later unchanged-boundary upstream runs passed with actual
+refresh/me/sites200; no product fix or timeout increase is claimed.518 then
+exposed the missing Web tier through real404 at /ops/login. Initial frontend
+component18/19 exposed a client-only SSLContext used as a server; existing-key
+server key managers corrected this, with19/19 thereafter. Both failed JAR runs'
+owned cleanup/privacy audits PASS; their evidence is retained.
+
+Build the existing Customer Web assets and have the pinned browser/Node
+toolchain ready before starting a cohort or finite lease. Prepare a fresh
+source/JAR/helper/certificate/APK tuple for the new helper; do not mutate or
+retag a pinned02b/e744/7f556 preparation. Compatible Mobile source evidence can
+be reused, but installed artifacts retain their actual source/bindings.
+
+This run used the default HTTP consumer, not installed Android. Initial state
+is ASSIGNED, not every-state Native acceptance; genuine same-target M3/M4,
+handling-r2/full CUR-06, current required CI, legal merge and postmerge remain.
+No named5743/19443 target/window was opened by this increment.

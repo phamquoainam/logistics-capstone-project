@@ -1,5 +1,20 @@
 # Danh mục chi tiết công việc — E-Logistics Management Platform
 
+
+**8 December — owning same-record Ops SDK follow-up (SOURCE/TEST, synchronization pending):**
+runtime9e72e5ed verifies actual Native-JWT HTTP report→same full-main-JAR Ops
+browser list/detail/reload→owning PG actor/assignment/receipt/audit and unchanged
+physical/commercial facts;19binding/architecture+4inventory guards PASS,
+privacy/owned-resource cleanup qualified. [Scope, retained failures and binding](../../contracts/linehaul-transfer/incident-report.md#owning-ops-sdk-20261208).
+Frozen public42 has6/6 content-qualified CI (PG2064+5/all2069); it does not cover
+the new SDK. Native interface/Driver6/product API/SQL/privileges unchanged;
+fresh helper/artifact preparation and current exact-head CI remain. Nam12b
+closed/43revoked; Code128 Native Parcel acceptance remains a Triet/Nam
+dependency, with Hoang source/timeline support published at
+[PR132](https://github.com/phamquoainam/logistics-capstone-project/pull/132#issuecomment-7514501951).
+No Task/Increment status or prior DONE/evidence is changed by this scoped output;
+Android, fullCUR06/handling-r2, sharedM0–M4, legalmerge/postmerge remain open.
+
 > **Milestone-first Development — nguồn tiến độ chung sau merge tích hợp vào develop**, theo chỉ thị Owner01/12/2026 và [Lean Workflow](../implementation/v1-team/ArgoPost_V1_Student_Lean_Workflow.md) đã active từ [PR66](https://github.com/phamquoainam/logistics-capstone-project/pull/66). Task, increment và E2E evidence chỉ quản lý tại README này; calendar/checkpoint cũ giữ lịch sử. Không có vòng reviewer/writer/L1/L2/L3/G7 mới.
 >
 > Task Pack tham chiếu Business Operations & Role Handbook; logical API/wireframe không tự promote Proposed Business Baseline thành accepted business/security contract. Đã bind source/canonical specs tại mục7 của48task, giữ ownership có hiệu lực và required CI.
