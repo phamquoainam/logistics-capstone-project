@@ -39,9 +39,10 @@ public final class LinehaulIncidentNativeHttpsRuntime {
         assertTrue(Boolean.getBoolean("test.pod.full-application"),"TRIP_HOST_REQUIRES_FULL_MAIN_JAR");assertNotNull(prepared.jar);
         assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());assertTrue(Instant.now().isBefore(originalUntil));
         Path web=Path.of("../../app/frontend/web").toAbsolutePath().normalize();String origin=prepared.origin.toString();
-        try(var smtp=new CustomerSmtpTestInbox(0,false,false,250,null,120000)){
-            var p=S003CustomerBrowserRuntime.properties(web,prepared.directory,prepared.password,origin,prepared.origin.getPort(),smtp.port());
+        try(var smtp=new CustomerSmtpTestInbox(0,false,false,250,null,120000);var frontend=new CourierNativeOpsWebHost(prepared,web,originalUntil)){
+            var p=S003CustomerBrowserRuntime.properties(web,prepared.directory,prepared.password,frontend.origin().toString(),prepared.origin.getPort(),smtp.port());
             p.putAll(fixture.runtimeSettings());
+            p.put("identity.security.origin",frontend.origin().toString());p.put("customer.security.origin",frontend.origin().toString());
             for(String flag:List.of("support.tickets.enabled","support.tickets.organization-enabled","business.team.enabled","business.workspace.enabled"))p.put(flag,false);
             // Full application retains the accepted M0 Network composition gates; no new authority.
             for(String flag:List.of("identity.admin-dashboard.enabled","dispatch.network-write.enabled","identity.operations.enabled","identity.courier-native.enabled","merchant.network-coverage-write.enabled","shipping.pilot.station-inventory-enabled","shipping.pilot.station-sorting-enabled","shipping.pilot.station-manifest-enabled","shipping.pilot.linehaul-planning-enabled","shipping.pilot.linehaul-incident-reports-enabled"))p.put(flag,true);
@@ -60,6 +61,8 @@ public final class LinehaulIncidentNativeHttpsRuntime {
                     assertEquals(503,call(client,origin,"GET","/api/v1/courier/trips?view=TRANSPORT_1",null,session.access(),null,null).statusCode(),"TRANSPORT_FLAG_MUST_STAY_OFF");
                 }finally{logout(client,origin,session);}
                 try(var issued=new LinehaulIncidentNativeHttpsHost(prepared,context,login,password,process::isAlive,originalUntil)){
+                    frontend.start(process::isAlive);
+                    try{
                     consumer.accept(issued);issued.requireCurrent();
                     var reportIds=new ArrayList<UUID>();
                     try(var connection=fixture.database().migrationConnection()){
@@ -71,8 +74,9 @@ public final class LinehaulIncidentNativeHttpsRuntime {
                     }
                     assertFalse(reportIds.isEmpty(),"Same-record Ops acceptance requires the actual Native-created report");
                     assertTrue(reportIds.size()<=25,"Bounded SDK inbox verification must cover every produced report on its actual first page");
-                    S003CustomerBrowserRuntime.verifyExistingLinehaulIncidentInbox(prepared,smtp,opsActor,opsLogin,password,opsSite,opsSiteCode,trip,reportIds);
+                    S003CustomerBrowserRuntime.verifyExistingLinehaulIncidentInbox(prepared,frontend.origin(),smtp,opsActor,opsLogin,password,opsSite,opsSiteCode,trip,reportIds);
                     issued.requireCurrent();
+                    }finally{frontend.close();}
                 }
             }finally{p.clear();}
         }

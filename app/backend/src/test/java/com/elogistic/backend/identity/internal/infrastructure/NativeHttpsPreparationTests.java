@@ -12,7 +12,7 @@ import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** TLS/descriptor/lifetime component fixtures only; no cohort, grant, listener or device. */
+/** TLS/descriptor/lifetime component fixtures only; no business cohort, grant or device. */
 class NativeHttpsPreparationTests {
     @TempDir Path root;
     final JsonMapper json=JsonMapper.builder().build();
@@ -50,6 +50,30 @@ class NativeHttpsPreparationTests {
             alive.set(false);assertThrows(IllegalStateException.class,host::credentials);
         }
         assertThrows(IllegalStateException.class,host::context);assertFalse(Files.exists(p.directory.resolve("server.p12")));
+    }
+
+    @Test void owningOpsFrontendKeepsBoundAssetsActualTlsRelayAndClosedWriteBoundary()throws Exception{
+        try(var p=prepare()){
+            Path web=root.resolve("web"),assets=web.resolve("dist-customer");Files.createDirectories(assets.resolve("assets"));
+            Files.writeString(assets.resolve("index.html"),"<main>Owned Ops UI</main>");Files.writeString(assets.resolve("assets/app.js"),"export const owned=true;");
+            Files.writeString(root.resolve("private.txt"),"not a public asset");
+            var hits=new AtomicInteger();var backend=com.sun.net.httpserver.HttpsServer.create(new java.net.InetSocketAddress("127.0.0.1",p.origin.getPort()),0);
+            backend.setHttpsConfigurator(new com.sun.net.httpserver.HttpsConfigurator(p.serverTls()));
+            backend.createContext("/",x->{try(x){hits.incrementAndGet();assertEquals("Bearer component-opaque",x.getRequestHeaders().getFirst("Authorization"));byte[] body="actual upstream bytes".getBytes(java.nio.charset.StandardCharsets.UTF_8);x.getResponseHeaders().set("Cache-Control","no-store");x.getResponseHeaders().add("Set-Cookie","__Host-component=x; Path=/; Secure; HttpOnly; SameSite=Strict");x.sendResponseHeaders(200,body.length);x.getResponseBody().write(body);}});backend.start();
+            try(var client=java.net.http.HttpClient.newBuilder().sslContext(p.tls()).followRedirects(java.net.http.HttpClient.Redirect.NEVER).build();
+                var host=new CourierNativeOpsWebHost(p,web,Instant.now().plusSeconds(30))){
+                p.ready(Instant.now().plusSeconds(30));host.start(()->true);
+                java.util.function.BiFunction<String,String,java.net.http.HttpResponse<String>> call=(method,path)->{
+                    try{return client.send(java.net.http.HttpRequest.newBuilder(host.origin().resolve(path)).timeout(java.time.Duration.ofSeconds(5)).header("Authorization","Bearer component-opaque").method(method,java.net.http.HttpRequest.BodyPublishers.noBody()).build(),java.net.http.HttpResponse.BodyHandlers.ofString());}
+                    catch(Exception e){throw new IllegalStateException(e);}
+                };
+                assertEquals("<main>Owned Ops UI</main>",call.apply("GET","/ops/linehaul-incidents").body());assertEquals(0,hits.get());
+                assertEquals(200,call.apply("GET","/assets/app.js").statusCode());assertEquals(404,call.apply("GET","/assets/%2e%2e/%2e%2e/private.txt").statusCode());
+                var api=call.apply("GET","/api/v1/ops/sites");assertEquals(200,api.statusCode());assertEquals("actual upstream bytes",api.body());assertEquals("no-store",api.headers().firstValue("Cache-Control").orElseThrow());assertEquals(1,api.headers().allValues("Set-Cookie").size());assertEquals(1,hits.get());
+                assertEquals(404,call.apply("POST","/api/v1/ops/sites/confirm").statusCode());assertEquals(404,call.apply("GET","/api/v1/system/iam").statusCode());assertEquals(404,call.apply("GET","/api/v1/ops/%2e%2e/system/iam").statusCode());assertEquals(1,hits.get());
+                host.close();assertThrows(IllegalStateException.class,()->call.apply("GET","/api/v1/ops/sites"));
+            }finally{backend.stop(0);}
+        }
     }
 
 }

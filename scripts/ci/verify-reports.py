@@ -960,6 +960,7 @@ REQUIRED[BASE + 'identity.internal.infrastructure.NativeHttpsPreparationTests'] 
     'legacyConsumerStaysCompatibleAndDeadlineAwareConsumerRejectsMissingDeadline',
     'escapedOrForeignThreadHostCannotExposeCohortCredentials',
     'tripSpecificHostKeepsOriginalDeadlineAndCannotExposeCredentialsAfterProcessOrCallbackEnds',
+    'owningOpsFrontendKeepsBoundAssetsActualTlsRelayAndClosedWriteBoundary',
 ]
 SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED = {
     BASE + 'workflow.internal.RetainedShipmentNoticesTests': [

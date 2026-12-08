@@ -335,15 +335,15 @@ final class S003CustomerBrowserRuntime {
 
     /** Existing Native-created IDs, same packaged-JAR origin/TLS/PG; read-only Ops workflow.
      * No substitute Native write, test HTTP composition, private flag mutation or issuer. */
-    static void verifyExistingLinehaulIncidentInbox(CourierNativeHttpsPreparation prepared,CustomerSmtpTestInbox smtp,
+    static void verifyExistingLinehaulIncidentInbox(CourierNativeHttpsPreparation prepared,java.net.URI webOrigin,CustomerSmtpTestInbox smtp,
         UUID actor,String email,String password,UUID site,String siteCode,UUID trip,List<UUID> reportIds)throws Exception{
         prepared.requireCurrent();Path web=Path.of("../../app/frontend/web").toAbsolutePath().normalize();
         Path directory=prepared.directory,input=directory.resolve("incident-existing-private.json");
         assertFalse(reportIds.isEmpty());assertTrue(reportIds.size()<=25);assertEquals(reportIds.size(),new HashSet<>(reportIds).size());
         Files.writeString(input,JSON.writeValueAsString(Map.of("actorId",actor,"email",email,"password",password,"siteId",site,"siteCode",siteCode,"tripId",trip,"reportIds",reportIds)),StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
-        try(var control=new InboxControl(smtp,prepared.origin.toString())){
+        try(var control=new InboxControl(smtp,webOrigin.toString())){
             String pin=Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(prepared.certificate.getPublicKey().getEncoded()));
-            node(web,directory,prepared.origin.toString(),control,pin,"playwright-linehaul-incident-existing-runtime.config.ts");
+            node(web,directory,webOrigin.toString(),control,pin,"playwright-linehaul-incident-existing-runtime.config.ts");
             var result=JSON.readTree(Files.readAllBytes(directory.resolve("safe-browser-results.json")));
             assertEquals("passed",result.get("status").asString());assertEquals(1,result.get("passed").asInt());assertEquals(0,result.get("failed").asInt());
             prepared.requireCurrent();
