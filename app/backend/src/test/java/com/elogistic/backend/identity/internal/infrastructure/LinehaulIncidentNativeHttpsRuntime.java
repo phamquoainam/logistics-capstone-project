@@ -35,7 +35,7 @@ public final class LinehaulIncidentNativeHttpsRuntime {
         assertEquals(401,call(client,origin,"GET","/api/v1/courier-auth/me",null,s.access(),null,null).statusCode());
     }
     static void withHost(AdminOnboardingPostgresFixture fixture,UUID trip,UUID driver,String login,String password,Instant originalUntil,
-        CourierNativeHttpsPreparation prepared,LinehaulIncidentNativeHttpsHost.Consumer consumer)throws Exception{
+        CourierNativeHttpsPreparation prepared,LinehaulIncidentNativeHttpsHost.Consumer consumer,UUID opsActor,UUID opsSite,String opsLogin,String opsSiteCode)throws Exception{
         assertTrue(Boolean.getBoolean("test.pod.full-application"),"TRIP_HOST_REQUIRES_FULL_MAIN_JAR");assertNotNull(prepared.jar);
         assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());assertTrue(Instant.now().isBefore(originalUntil));
         Path web=Path.of("../../app/frontend/web").toAbsolutePath().normalize();String origin=prepared.origin.toString();
@@ -61,6 +61,18 @@ public final class LinehaulIncidentNativeHttpsRuntime {
                 }finally{logout(client,origin,session);}
                 try(var issued=new LinehaulIncidentNativeHttpsHost(prepared,context,login,password,process::isAlive,originalUntil)){
                     consumer.accept(issued);issued.requireCurrent();
+                    var reportIds=new ArrayList<UUID>();
+                    try(var connection=fixture.database().migrationConnection()){
+                        try(var role=connection.createStatement()){role.execute("SET ROLE "+fixture.database().owner());}
+                        try(var statement=connection.prepareStatement("SELECT id FROM dispatch.linehaul_incident_report WHERE trip_id=? AND actor_id=? ORDER BY report_sequence")){
+                            statement.setObject(1,trip);statement.setObject(2,driver);
+                            try(var rows=statement.executeQuery()){while(rows.next())reportIds.add(rows.getObject(1,UUID.class));}
+                        }
+                    }
+                    assertFalse(reportIds.isEmpty(),"Same-record Ops acceptance requires the actual Native-created report");
+                    assertTrue(reportIds.size()<=25,"Bounded SDK inbox verification must cover every produced report on its actual first page");
+                    S003CustomerBrowserRuntime.verifyExistingLinehaulIncidentInbox(prepared,smtp,opsActor,opsLogin,password,opsSite,opsSiteCode,trip,reportIds);
+                    issued.requireCurrent();
                 }
             }finally{p.clear();}
         }
@@ -92,7 +104,7 @@ public final class LinehaulIncidentNativeHttpsRuntime {
             consumer=(LinehaulIncidentNativeHttpsHost.Consumer)Class.forName(args[0]).getDeclaredConstructor().newInstance();
         }
         try(var prepared=CourierNativeHttpsPreparation.forRun()){
-            IdentityGrantApplicationTests.withLinehaulIncidentNativeHost((f,trip,driver,login,password,until)->withHost(f,trip,driver,login,password,until,prepared,consumer));
+            IdentityGrantApplicationTests.withLinehaulIncidentNativeHost((f,trip,driver,login,password,until,opsActor,opsSite,opsLogin,opsSiteCode)->withHost(f,trip,driver,login,password,until,prepared,consumer,opsActor,opsSite,opsLogin,opsSiteCode));
         }
         System.out.println(verification?"LINEHAUL_FULL_MAIN_JAR_HTTPS_PG_SOURCE_TEST_PASS_NOT_INSTALLED_NATIVE":"LINEHAUL_NATIVE_CONSUMER_RETURNED_OWNING_PG_VERIFIED");
     }

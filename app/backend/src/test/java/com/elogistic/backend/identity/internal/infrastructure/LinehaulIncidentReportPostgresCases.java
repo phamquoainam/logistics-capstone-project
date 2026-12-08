@@ -285,14 +285,15 @@ final class LinehaulIncidentReportPostgresCases {
 
     /** Separate genuine pre-Handover cohort: no SQL-created Trip, assignment or scope. */
     @FunctionalInterface interface NativeConsumer {
-        void accept(AdminOnboardingPostgresFixture fixture,UUID trip,UUID driver,String login,String password,Instant originalUntil)throws Exception;
+        void accept(AdminOnboardingPostgresFixture fixture,UUID trip,UUID driver,String login,String password,Instant originalUntil,UUID opsActor,UUID opsSite,String opsLogin,String opsSiteCode)throws Exception;
     }
     /** Reuses genuine upstream Booking/Intake/Seal/Planning records and existing finite IAM.
      * No private business-fact writes, Transport/Handover action, named target or renewed lease. */
     static void nativeAssigned(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID origin,UUID destination,NativeConsumer consumer)throws Exception{
         UUID trip=UUID.fromString(scalar(fixture,"SELECT id FROM dispatch.linehaul_trip WHERE state='ASSIGNED'"));
         UUID driver=UUID.fromString(scalar(fixture,"SELECT a.driver_id FROM dispatch.linehaul_trip t JOIN dispatch.linehaul_trip_assignment a ON a.id=t.assignment_id WHERE t.id='"+trip+"'::uuid"));
-        var owned=new LinehaulIncidentReportPostgresCases(fixture,source,password,trip,driver,fixture.rootAccount(),origin,destination);
+        UUID staff=UUID.fromString(scalar(fixture,"SELECT account_id FROM dispatch.operational_site_assignment WHERE site_id='"+origin+"'::uuid AND permission='TRANSFER_PREPARE' AND state='ACTIVE' AND effective_from<=clock_timestamp() AND effective_to>clock_timestamp() ORDER BY account_id LIMIT 1"));
+        var owned=new LinehaulIncidentReportPostgresCases(fixture,source,password,trip,driver,staff,origin,destination);
         var before=owned.business();assertEquals(0,owned.count("linehaul_incident_report",""));
         assertEquals(0,owned.count("operational_site_assignment","WHERE account_id='"+driver+"'::uuid AND permission IN('LINEHAUL_TRANSPORT','LINEHAUL_HANDOVER') AND state='ACTIVE' AND effective_from<=clock_timestamp() AND effective_to>clock_timestamp()"));
         var system=new IdentitySessions(new JdbcIdentitySessionStore(source),new ProtectedSessionCredentials(),(o,r,se,pr)->{},Clock.systemUTC());
@@ -302,19 +303,30 @@ final class LinehaulIncidentReportPostgresCases {
             CurrentSessionAdmission requests=(op,id)->{if(op!=CurrentSessionAdmission.Operation.CURRENT_SESSION||!request.equals(id))throw new IdentityCommandFailure(IdentityCommandFailure.Code.SESSION_INVALID);return new CurrentSessionAdmission.Context(claim.sessionId(),claim.accountId(),claim.authVersion(),claim.issuedAt(),claim.expiresAt());};
             var administration=new JdbcStaffAdministration(source,requests,Clock.systemUTC(),"TEST");var workforce=new JdbcWorkforceCommands(source,administration,fixture.protection());var assignments=new JdbcWorkforceSiteAssignments(source);
             var grants=new ArrayList<WorkforceSiteAssignments.Grant>();
+            WorkforceSiteAssignments.Grant opsRead=null;
             try{
                 for(UUID site:List.of(origin,destination))grants.add(LinehaulPlanningCommandPostgresCases.grant(source,request,driver,site,"LINEHAUL_INCIDENT_REPORT",Instant.now().plusSeconds(900),administration,workforce,assignments));
                 String scope="WHERE account_id='"+driver+"'::uuid AND site_id IN('"+origin+"'::uuid,'"+destination+"'::uuid) AND permission IN('SITE_READ','LINEHAUL_TRIP_READ','LINEHAUL_INCIDENT_REPORT') AND state='ACTIVE' AND effective_from<=clock_timestamp() AND effective_to>clock_timestamp()";
                 assertEquals(6,owned.count("operational_site_assignment",scope));
                 long seconds=Long.parseLong(owned.scalar("SELECT floor(extract(epoch FROM min(effective_to)))::bigint FROM dispatch.operational_site_assignment "+scope));
                 Instant originalUntil=Instant.ofEpochSecond(seconds);assertTrue(Instant.now().isBefore(originalUntil));
-                consumer.accept(fixture,trip,driver,owned.username(driver),password,originalUntil);
+                // Same-record Ops acceptance uses an existing purpose-separated Staff actor.
+                // Bound both roles by the ORIGINAL earliest finite prerequisites; never renew.
+                long opsSeconds=Long.parseLong(owned.scalar("SELECT floor(extract(epoch FROM min(effective_to)))::bigint FROM dispatch.operational_site_assignment WHERE account_id='"+staff+"'::uuid AND site_id='"+origin+"'::uuid AND permission='SITE_READ' AND state='ACTIVE' AND effective_from<=clock_timestamp() AND effective_to>clock_timestamp()"));
+                Instant opsUntil=Instant.ofEpochSecond(opsSeconds);if(opsUntil.isBefore(originalUntil))originalUntil=opsUntil;
+                opsRead=LinehaulPlanningCommandPostgresCases.grant(source,request,staff,origin,"TRANSFER_INCIDENT_READ",originalUntil,administration,workforce,assignments);
+                assertEquals(6,owned.count("operational_site_assignment",scope),"Ops read must not expand the minimum Driver role");
+                String siteCode=owned.scalar("SELECT code FROM dispatch.carrier_site WHERE id='"+origin+"'::uuid");
+                consumer.accept(fixture,trip,driver,owned.username(driver),password,originalUntil,staff,origin,owned.username(staff),siteCode);
                 long count=owned.count("linehaul_incident_report","");assertTrue(count>0,"Actual Native or explicitly scoped HTTP consumer must produce a report");
                 assertEquals(count,owned.count("linehaul_incident_report","WHERE trip_id='"+trip+"'::uuid AND actor_id='"+driver+"'::uuid AND assignment_id=(SELECT assignment_id FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid)"));
                 assertEquals(count,owned.count("station_command_receipt","WHERE operation='LINEHAUL_INCIDENT_REPORT'"));
                 assertEquals(count,owned.count("station_command_audit","WHERE operation='LINEHAUL_INCIDENT_REPORT'"));
                 assertEquals(before,owned.business(),"Native report must not advance a physical/financial fact");
-            }finally{for(var grant:grants)revoke(request,driver,grant.id(),grant.version(),administration,workforce,assignments);}
+            }finally{
+                try{if(opsRead!=null)revoke(request,staff,opsRead.id(),opsRead.version(),administration,workforce,assignments);}
+                finally{for(var grant:grants)revoke(request,driver,grant.id(),grant.version(),administration,workforce,assignments);}
+            }
         }
     }
     static void assignedAndReassigned(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID origin,UUID destination)throws Exception{

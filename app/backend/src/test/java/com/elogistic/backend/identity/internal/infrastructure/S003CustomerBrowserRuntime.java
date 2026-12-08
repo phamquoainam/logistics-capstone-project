@@ -333,6 +333,23 @@ final class S003CustomerBrowserRuntime {
         finally{watcher.shutdownNow();assertTrue(watcher.awaitTermination(5,TimeUnit.SECONDS));settings.clear();Files.deleteIfExists(directory.resolve("server.p12"));Files.deleteIfExists(directory.resolve("incident-browser-private.json"));}
     }
 
+    /** Existing Native-created IDs, same packaged-JAR origin/TLS/PG; read-only Ops workflow.
+     * No substitute Native write, test HTTP composition, private flag mutation or issuer. */
+    static void verifyExistingLinehaulIncidentInbox(CourierNativeHttpsPreparation prepared,CustomerSmtpTestInbox smtp,
+        UUID actor,String email,String password,UUID site,String siteCode,UUID trip,List<UUID> reportIds)throws Exception{
+        prepared.requireCurrent();Path web=Path.of("../../app/frontend/web").toAbsolutePath().normalize();
+        Path directory=prepared.directory,input=directory.resolve("incident-existing-private.json");
+        assertFalse(reportIds.isEmpty());assertTrue(reportIds.size()<=25);assertEquals(reportIds.size(),new HashSet<>(reportIds).size());
+        Files.writeString(input,JSON.writeValueAsString(Map.of("actorId",actor,"email",email,"password",password,"siteId",site,"siteCode",siteCode,"tripId",trip,"reportIds",reportIds)),StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
+        try(var control=new InboxControl(smtp,prepared.origin.toString())){
+            String pin=Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(prepared.certificate.getPublicKey().getEncoded()));
+            node(web,directory,prepared.origin.toString(),control,pin,"playwright-linehaul-incident-existing-runtime.config.ts");
+            var result=JSON.readTree(Files.readAllBytes(directory.resolve("safe-browser-results.json")));
+            assertEquals("passed",result.get("status").asString());assertEquals(1,result.get("passed").asInt());assertEquals(0,result.get("failed").asInt());
+            prepared.requireCurrent();
+        }finally{Files.deleteIfExists(input);}
+    }
+
     static final class InboxControl implements AutoCloseable {
         private final HttpServer server;private final ExecutorService executor=Executors.newSingleThreadExecutor();private final String nonce=UUID.randomUUID().toString();
         InboxControl(CustomerSmtpTestInbox inbox,String origin)throws Exception{this(inbox,origin,EMAIL,false);}
