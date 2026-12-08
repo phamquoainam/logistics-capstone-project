@@ -257,6 +257,51 @@ Nonverbose CI không công bố từng Jest title; không khẳng định từng
 Genuine Native/HTTPS/PG, accepted Trip-host seam, final-source required checks,
 remaining BC240 và legalmerge/postmerge vẫn còn như trên.
 
+<a id="native-report-only-context"></a>
+### 7.6. Independent report-only Native entry and current-context retry
+
+Normally consumed producer `ba2c98f5eba49fb547dfcabdf042c93548d3e0e1`
+(current-context implementation1a and actual Trip-host source049) in merge
+`3342ea61270e7af714aca271115e0970fad8813b`; owning Mobile correction is
+`5595c5b9a1f13a28b48cdf6a8eb96971c094e796`. Backend/SQL/ACL/contracts and
+test Host remain the owning producer's exact source, not a parallel engine.
+
+- App → CourierShell → existing Transport tab now offers an explicit choice
+  before either read: **Vận chuyển** or **Báo trễ và sự cố**. The latter opens
+  `CourierIncidentScreen` without Transport list/detail or a physical action.
+  An automatic Transport403 used to invalidate the current Native session;
+  preserving existing403 invalidation requires avoiding that unrequested read.
+- `getCourierIncidentTripContexts` uses the published closed
+  `INCIDENT_CONTEXT_1` view, bounded limit/UUID cursor and current Native Bearer.
+  Only the13 actual report-context fields are projected to a minimal report Trip;
+  no labels, Parcel set, custody, action permissions or Transport workspace are
+  invented. Checked AVAILABLE/empty stays distinct from503/denial/malformed data.
+- Unknown-original404 retry freshly finds the exact Trip/current assignment
+  through at most20 pages of50, checks current history, then sends the unchanged
+  saved key/input/Trip version. Missing, foreign/reassigned, unavailable, cyclic
+  or exhausted discovery retains the original with no retry POST. RECEIVED is
+  history-only. Account/security/two-end/generation fences, immutable source
+  references, strict receipt/report IDs and the protected journal remain intact.
+
+Two additive cases reproduce the original204 reachability and retry failures.
+Actual final whole Mobile **150/14PASS0skip**,34incident cases, lint/typesPASS;
+all135 previous identities and13 other test files retained. Two existing incident
+case bodies deliberately follow the new explicit navigation and assert the new
+reader instead of Transport on retry. Initial20PASS/1FAIL exposed the automatic
+Transport403/session interaction; corrected the entry, not authentication.
+Next32PASS/2new fixture failures retained: the App fixture needed an explicit
+valid native UUID and the RECEIVED assertion needed its actual text prefix.
+No timeout, assertion policy, permission or403 guard was relaxed.
+
+This is component/API/OS/native-UUID fixture proof, not installed Native. Hoàng's
+actual full-main-JAR/minimal-six-prerequisite HTTPS/PG proof starts ASSIGNED;
+its all-six-state JDBC proof has broader fixture permissions and does not prove
+every-state minimum-role Native acceptance. Current consumed-head required CI,
+prepared/installed Source/Test APK/Trip Host, genuine report/history/recovery and
+Ops same-record evidence, full BC240 policies, legal merge/postmerge remain.
+The V75 increment stays separate from Nam's frozen03a/APK8ea physical window;
+parent remains IN_PROGRESS/SYNC_PENDING. [Owning handoff and source pins](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7498264659).
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
