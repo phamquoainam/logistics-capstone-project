@@ -634,3 +634,20 @@ Current Nam baa72-script image/readiness is separate: no silent75activation
 on19443, fresh grant, window, business replay or production authority.
 Native pending/original-key recovery, broader denials/fullhandling-r2 and
 genuine sharedM3M4/legalmerge/postmerge remain incomplete.
+
+
+### Final fractional fixture compatibility — 9 December
+
+Normal71f9 consumes exactNamdb2. Seven latest-count expectations and three
+complete version lists match73scripts, including74.1 before75. Existing
+throughV74 checksum/ACL/data snapshots and pinnedV73→V74/fresh74 counts stay
+exact; source-test helpers accept only known74/74.1/75 and deny unknown future.
+The populatedPersonal V74→75 transition applies exactly74.1+75. No Main,SQL,
+API,Mobile,RuntimeEXECUTE or environment authority is added by this fixture batch.
+Actual same-run9PGPASS0skip/sourceunchanged includes both Personal and Business
+component continuations, six upgrade cases and storage.19SDK/ArchitecturePASS
+is separate; actualSpringFoundation, final-headCI and sharedNative remain distinct.
+Actual compiled helperSHA256 `3bb0034d7cf6e855bf1a5d02004b6aa98388575593bc51ff991660e5f524279f`
+must be freshly bound, not retagged from a closed6b/559f preparation.
+Nam72-script named target remains separate and receives no silent75activation.
+Safe consumer proofSHA256 `fb294a0a566f41016f10acf4bde358767854618e7dd09ab937c801c9689d6875`.
