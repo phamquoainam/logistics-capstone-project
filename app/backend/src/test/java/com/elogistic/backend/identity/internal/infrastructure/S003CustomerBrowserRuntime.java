@@ -467,8 +467,10 @@ final class S003CustomerBrowserRuntime {
     }
     /** Explicit prerequisite for Network acceptance; existing fixture-based Ops cohorts are unchanged. */
     static void registerVerifiedOperationsCustomer(DataSource source)throws Exception{
-        registerVerifiedCustomer(source,"customer@example.invalid","synthetic-session-password");
+        var control=operationsCustomerControlCredentials();registerVerifiedCustomer(source,control.login(),control.password());
     }
+    /** Existing fixture input, never a new account or product credential provider. */
+    static CourierNativeHttpsHost.Credentials operationsCustomerControlCredentials(){return new CourierNativeHttpsHost.Credentials("customer@example.invalid","synthetic-session-password");}
     /** Same genuine public enrollment/SMTP/verification, reusable only by owned test cases. */
     private static void registerVerifiedCustomer(DataSource source,String customerEmail,String customerPassword)throws Exception{
         Path root=Path.of("").toAbsolutePath().normalize().getParent().getParent(),web=root.resolve("app/frontend/web");
