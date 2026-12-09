@@ -1181,6 +1181,8 @@ REQUIRED[BASE + 'dispatch.internal.LinehaulOccurrencesConfigurationTests'] = [
     'sourceAndPhysicalFlagsCannotBypassAnyExistingNativePlanningGate',
     'sourceIsUnavailableOutsideTheAcceptedInstallationAndSandbox',
     'lifecycleRequiresItsOwnFlagAndAllReceivingAndNativeSourceGates',
+    'routingRetentionNeedsItsOwnFlagWithoutReenablingPhysicalWriters',
+    'routingRetentionRejectsProductionMismatchedBindingAndMissingPostgres',
 ]
 REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulOccurrencesTests'] = [
     'disabledOrWrongEnvironmentIsUnavailableBeforeAnyConnectionOrQuery',
@@ -1195,6 +1197,14 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulOccurrencesTests'] = [
     'lifecycleRejectsInvalidCauseTypesAndExcessDisclosure',
     'lifecycleRejectsSelectorOrderingBoundsAndBrokenPagination',
     'lifecycleRejectsConnectionReplacementAndDatabaseFailure',
+    'routingDefaultOffAndForeignEnvironmentNeverOpenConnection',
+    'routingRequiresOriginalReadCommittedTransactionAndBoundedSelectors',
+    'routingUsesExistingClosedFunctionAndIndependentRetainedGate',
+    'routingRetainsDistinctShipmentsAndRevisionsWithoutMergingCauses',
+    'routingRejectsMalformedVersionsPhysicalClaimsPrivacyAndIncompleteSets',
+    'routingRejectsDuplicateGroupsWrongSelectorsAndBrokenPagination',
+    'routingRejectsConnectionReplacementLateIsolationAndDatabaseFailure',
+    'legacyImplementationsCannotReportAvailableEmptyRouting',
 ]
 REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulHandoverTests'] = [
     'disabledAndForeignEnvironmentCannotOpenAnyConnection',

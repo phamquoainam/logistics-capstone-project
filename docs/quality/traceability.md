@@ -7023,3 +7023,26 @@ Genuine Dispatch Reroute issuer/Network/PG/Native consumer, current6CI, legal
 integration/postmerge and shared acceptance remain pending; these scoped fixtures
 are not producer/full-M3/Full-DoD evidence. Final-Station policy wording requires
 its real Owner clarification; no named-target activation or authority expansion.
+
+09/12 accepted planned-Final refinement OWNER-ACTUAL-REROUTE-PLANNED-FINAL-20261209
+is now bound in the canonical Reroute contract: unique authoritative original
+continuation/Carrier-planned Final before first approval, exact immutable source
+versions and same Final on all alternatives; booked AREA/service/pricing unchanged.
+Orders ca9 was normally merged137cc6e; actual total-count RED1390/2080→1397/2087
+fixed with additive3guardPASS/proof9976c23d. No duplicate Orders source or new
+approval is pending for this already accepted meaning.
+
+Reroute retained-read adapter extends the existing closed five-argument occurrence
+function with three typed routing modes, separate default-OFF retained flag and
+strict privacy/version/paging/transaction failure. Old constructors/physical streams
+remain.61actual focused Java cases PASS0skip,5catalogue guardsPASS; ten new identities
+are additive (expected H21407+17/PG2097+5, Identity573 unchanged). SQL routing storage/
+modes and genuine current Trip issuer remain unavailable/unimplemented, not a checked
+empty source or full producer acceptance. No migration/shared target action.
+
+Current ba95 afterHandling full-JAR/Web/PG was subsequently executed fresh and PASS:
+same Main fd98f028 bytes independently matched to ba95 and actually executed,
+current17-helper4a3c039a, original owner-thread callback after real Ops UI/current
+RESOLVEDv5. Safe proofa252421fc176871d0db69d3acc652f9e768d50414d4bea9e4d72c0e81da1019d;
+actual five-stage cleanup/privacy PASS. This supersedes the earlier NOT_RUN checkpoint
+only at ba95; installed Native/shared FullDoD remains independently open.

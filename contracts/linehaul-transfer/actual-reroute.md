@@ -21,7 +21,10 @@ Owner-only `configure_local_reroute_policy(TEXT,BIGINT,TEXT,TIMESTAMPTZ)` uses t
 existing NOLOGIN owner/explicit LOCAL/TEST/CAS. Empty/default-OFF. Approved profile
 NETWORK_REROUTE_LOCAL_V1 bounds continuation paths to4links and the exact set to200
 Parcels. No shared migration/policy/grant/window/renewal/cap43/Production action.
-No version is reserved or migration created by this wire increment.
+The wire-only checkpoint reserved no migration. Subsequent actual inventory of167
+remote heads found noV77+; Hoang announced forwardV77 ownership in
+[the existing coordination thread](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7542789738).
+No migration is created or applied by the current retained-reader increment.
 
 Allowed ASSIGNED/HANDOVER_CONFIRMED/IN_TRANSIT before ANY ARRIVE/Receiving scan.
 The genuine current-assignment Driver report is the basis. Same original Trip,
@@ -73,25 +76,65 @@ IDs/versions, full exact sets, path continuity/no cycles, original-final binding
 policy limits/current Network, and whole-source availability. The public values
 are data, not live issued transaction/custody proofs.
 
-## Actual source seams being resolved with Nam
+## Accepted Carrier-planned Final and actual Orders source
 
-[Concrete focused request](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7542789738).
-Existing Orders Routing has booked destination AREA and original origin dropOff;
-no finalStationId is persisted there. An original Hub receiver cannot be called
-that final Station. Clarify/reuse the genuine original carrier plan/final binding
-before validating an alternate continuation; do not invent a booked Station fact.
+Owner Nam explicitly accepted `OWNER-ACTUAL-REROUTE-PLANNED-FINAL-20261209` in
+[PR138/7531370377](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7531370377),
+refining exact accepted bb5 SOURCE/TEST only. Before the FIRST reroute,
+authoritative Network must uniquely verify the Final Station in the immutable
+booked destination AREA through the original continuation. Freeze that genuine
+Carrier-planned Final and exact original source versions in the already-approved
+route proof. Every alternative must lead back to that SAME Final. Missing or
+ambiguous source fails closed. Do not label it Customer-booked Station or rewrite
+booked AREA/service/pricing facts. The original next receiver may be a Hub and
+original dropOff is the origin Station; neither may stand in for Final.
 
-Nam acknowledged this seam and is implementing additive
-`bookedForTrip(TripAccess,List<Binding>)`: the same eight immutable booked routing
-fields, without historical handlingVersion; exact ordered batches of100 with
-whole-read failure and the separate default-OFF reroute gate. Hoang issues the
-actual proof. No source-ready Orders SHA has been handed off yet.
+Nam delivered PR147/ca9b07a9c61d59d30dc5a59c44de5e85c99c4ac1 and it was normally
+consumed at137cc6e. `bookedForTrip(TripAccess,List<Binding>)` returns eight immutable
+booked fields, excluding historical S1 handlingVersion; exact ordered batches of100
+fail as a whole. The complete Seal set must be assembled/verified by the consumer;
+the batch bound never implies a checked complete load. Existing Inventory holding
+semantics and historical-service provider remain unchanged. No duplicate Orders
+reader, no-op requireHeld or expected-transfer label proof is introduced.
 
-Existing StationParcelRoutingReads.get uses current-held-at-Site Inventory proof.
-HANDOVER_CONFIRMED/IN_TRANSIT need a genuine issued current-Trip/exact-set/actual
-holder routing reader, rather than a no-op requireHeld. Reuse delivered immutable
-Routing/booked-service/current-delivery outputs; coordinate only that missing
-caller binding. No private Orders SQL, duplicate engine or permissions expansion.
+The actual issuer remains owning Dispatch: exact OPS TRANSFER_REROUTE and affected
+Site authority, current Trip/assignment/Seal/exact Parcel+Shipment/causal holder,
+ASSIGNED/HANDOVER_CONFIRMED/IN_TRANSIT and no ARRIVE/Receiving. Orders' two methods
+requireCurrent(resource)/requireTripBinding(binding) must bridge that issued live
+proof on the same physical READ_COMMITTED thread/connection. Pre-write callbacks
+expire before legitimate mutation; owning locks/recorded checks survive through
+commit, without comparing the old Trip version against its own intended update.
+Genuine issuer/consumer PG acceptance is still required.
+
+## Retained routing adapter increment
+
+The existing `JdbcLinehaulOccurrences` now implements the three closed routing
+modes through the same existing five-argument function. Its old constructors keep
+routing disabled. Explicit `shipping.pilot.linehaul-routing-source-enabled` defaults
+to false; activation requires matching LOCAL/TEST binding, SANDBOX and actual
+customer/identity/postgres profiles with no prod/production profile. This retained
+read flag is independent of physical writer/Native feature flags: stopping a writer
+cannot erase a committed routing decision. The future owner SQL must verify real
+catalog/accepted retained-source readiness even for an empty page; policy expiry
+blocks new approval without reverting approved history.
+
+Strict routing-only decoding checks the explicit version/type, safe IDs/versions,
+exact distinct nonempty Parcel lists, event/group uniqueness, monotonic positions,
+closed paging and exact EVENT/SHIPMENT selectors. It rejects scalar coercion,
+float-to-integer conversion, missing/null fields, unknown physical or private actor/
+reason fields, duplicate JSON and trailing content. Original physical V1/LifecycleV2
+parser/gates/shapes remain intact. Same joined RC connection/resource and current
+transaction are checked around owner SQL; missing function/schema, replacement,
+late isolation change and database errors are unavailable with no private cause.
+
+Current scoped verification:61Java cases PASS0skip (original physical source,
+new8routing adapter+2configuration, Nam immutable reader/config and Architecture);
+5required-catalogue guards PASS0skip, including missing/renamed/failed/errored/skipped
+denial. Counts are additive:Identity573 unchanged, H21407+17allowed and PG2097+5allowed
+are reviewed expectations, not full fresh suite execution. Four strict schema
+groups/six definitions and Java serialized wire fixtures are reused unchanged.
+The routing modes/storage producer are NOT implemented in SQL yet, so absence
+remains UNAVAILABLE. No genuine routing approval or retained event has been claimed.
 
 ## Remaining acceptance
 
