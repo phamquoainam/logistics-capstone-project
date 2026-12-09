@@ -20,11 +20,16 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Genuine existing browser Booking/Intake/Seal/Planning + native IAM + Orders readers, PG18.
- * No reroute approval, alternate Network, installed Native or named-target acceptance claim. */
+ * Actual original/alternate Network + complete issued source preparation;
+ * no reroute approval, physical movement, installed Native or named-target acceptance claim. */
 final class LinehaulRerouteContextPostgresCases {
     static void verify(PostgreSQLContainer pg)throws Exception{
         new NetworkRegistryPostgresCases(pg).genuineLinehaulRerouteContext((fixture,trip,driver,login,password,until,staff,origin,opsLogin,siteCode,identity)->
             run(fixture,trip,driver,login,password,until,staff,origin,opsLogin));
+    }
+    private static StationNetworkRoutes.LinkReference linkReference(AdminOnboardingPostgresFixture f,UUID from,UUID to)throws Exception{
+        String json=scalar(f,"SELECT jsonb_build_object('linkId',l.link_id,'linkVersion',l.version,'originSiteId',l.from_site_id,'originSiteVersion',o.version,'destinationSiteId',l.to_site_id,'destinationSiteVersion',d.version)::text FROM dispatch.carrier_site_link l JOIN dispatch.carrier_site_version o ON o.site_id=l.from_site_id JOIN dispatch.carrier_site_version d ON d.site_id=l.to_site_id WHERE l.from_site_id='"+from+"'::uuid AND l.to_site_id='"+to+"'::uuid");
+        return tools.jackson.databind.json.JsonMapper.builder().build().readValue(json,StationNetworkRoutes.LinkReference.class);
     }
     private static String scalar(AdminOnboardingPostgresFixture f,String sql)throws Exception{
         try(var c=f.database().migrationConnection();var s=c.createStatement()){
@@ -44,6 +49,8 @@ final class LinehaulRerouteContextPostgresCases {
     private static void run(AdminOnboardingPostgresFixture f,UUID trip,UUID driver,String login,String password,Instant until,UUID staff,UUID origin,String opsLogin)throws Exception{
         var db=f.database();var source=new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());
         UUID destination=UUID.fromString(scalar(f,"SELECT destination_site_id FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid"));
+        UUID finalSite=UUID.fromString(scalar(f,"SELECT id FROM dispatch.carrier_site WHERE code='REROUTE-FINAL-A2'"));
+        UUID alternate=UUID.fromString(scalar(f,"SELECT id FROM dispatch.carrier_site WHERE code='REROUTE-ALT-HUB-A2'"));
         var before=physical(f);var nativeReports=new JdbcLinehaulIncidentReports(source,()->true,"TEST");UUID reportId;
         try(var courier=sessions(source,IdentitySessionStorage.COURIER).loginIdentity(new IdentitySessionCommands.Login(login,password,UUID.randomUUID()))){
             var claim=courier.access();var nativeAdmission=new JdbcCourierAdmission(source,token->new CustomerAccessVerifier.Claim(claim.sessionId(),claim.accountId(),claim.authVersion(),claim.issuedAt(),claim.expiresAt()),(request,session)->assertEquals(claim.sessionId(),session),Clock.systemUTC());
@@ -72,7 +79,7 @@ final class LinehaulRerouteContextPostgresCases {
             };
             var administration=new JdbcStaffAdministration(source,requests,Clock.systemUTC(),"TEST");var workforce=new JdbcWorkforceCommands(source,administration,f.protection());var assignments=new JdbcWorkforceSiteAssignments(source);
             try{
-                for(UUID site:List.of(origin,destination))for(String permission:List.of("SITE_READ","TRANSFER_READ","TRANSFER_REROUTE")){
+                for(UUID site:List.of(origin,destination,finalSite,alternate))for(String permission:List.of("SITE_READ","TRANSFER_READ","TRANSFER_REROUTE")){
                     String count=scalar(f,"SELECT count(*) FROM dispatch.operational_site_assignment WHERE account_id='"+staff+"'::uuid AND site_id='"+site+"'::uuid AND permission='"+permission+"' AND state='ACTIVE' AND effective_from<=clock_timestamp() AND effective_to>clock_timestamp()");
                     if(count.equals("0"))added.add(LinehaulPlanningCommandPostgresCases.grant(source,request,staff,site,permission,until,administration,workforce,assignments));
                 }
@@ -85,7 +92,7 @@ final class LinehaulRerouteContextPostgresCases {
                     var reader=new JdbcLinehaulReroutes(source,true,"TEST");
                     var routing=new JdbcStationParcelRoutingReads(source,new JdbcStationParcelReads(source,false),new JdbcHistoricalTariffServices(source,true),false,true);
                     var restrictions=new JdbcDeliveryRestrictionReads(source,true,()->Optional.of(new DeliveryRestrictionReads.Policy("M3-OPS09A-LOCAL-20261204","1")));
-                    var workflow=new LinehaulRerouteSources(ops,reader,routing,restrictions);
+                    var workflow=new LinehaulRerouteSources(ops,reader,routing,restrictions,new JdbcStationNetworkRoutes(source,Clock.systemUTC(),false,"TEST",true));
                     var snapshot=ops.execute("reroute-context-component",UUID.randomUUID(),c->workflow.read(c,origin,trip,reportId));
                     assertEquals(trip,snapshot.context().trip().id());assertEquals("ASSIGNED",snapshot.context().trip().state());
                     assertEquals(2,snapshot.context().cargo().size());assertEquals(2,snapshot.parcels().size());assertEquals(LinehaulEffectiveRoute.RouteKind.ORIGINAL,snapshot.context().effectiveRoute().routeKind());
@@ -95,7 +102,21 @@ final class LinehaulRerouteContextPostgresCases {
                         assertEquals(1,parcel.restrictions().revision());assertEquals(DeliveryRestrictionReads.Disposition.CLEAR,parcel.restrictions().restriction().disposition());
                     }
                     assertTrue(snapshot.context().cargo().stream().allMatch(c->c.holderKind()==LinehaulReroutes.HolderKind.SITE&&c.custodyVersion()==1&&c.movementId()==null));
-                    var unavailable=new LinehaulRerouteSources(ops,reader,routing,new JdbcDeliveryRestrictionReads(source,true,Optional::empty));
+                    var selected=List.of(linkReference(f,origin,alternate),linkReference(f,alternate,finalSite));
+                    var selections=snapshot.parcels().stream().map(p->p.booked().shipmentId()).distinct().map(id->new LinehaulRerouteSources.Selection(id,selected)).toList();
+                    var plan=ops.execute("reroute-network-source-component",UUID.randomUUID(),c->workflow.plan(c,origin,trip,reportId,selections));
+                    assertEquals(alternate,plan.effectiveLeg().destinationSiteId());assertEquals(2,plan.source().parcels().size());
+                    assertEquals(2,plan.shipments().stream().flatMap(p->p.parcelIds().stream()).distinct().count());
+                    for(var shipment:plan.shipments()){
+                        assertEquals(finalSite,shipment.originalFinal().finalSiteId());assertNotEquals(destination,shipment.originalFinal().finalSiteId());
+                        assertEquals(1,shipment.originalFinal().originalContinuation().size());assertEquals(destination,shipment.originalFinal().originalContinuation().getFirst().originSiteId());
+                        assertEquals(finalSite,shipment.originalFinal().originalContinuation().getLast().destinationSiteId());
+                        assertEquals(2,shipment.alternate().hops().size());assertEquals(finalSite,shipment.alternate().finalSiteId());
+                    }
+                    var stale=selected.getFirst();var staleLinks=List.of(new StationNetworkRoutes.LinkReference(stale.linkId(),stale.linkVersion()+1,stale.originSiteId(),stale.originSiteVersion(),stale.destinationSiteId(),stale.destinationSiteVersion()),selected.getLast());
+                    var staleSelections=selections.stream().map(p->new LinehaulRerouteSources.Selection(p.shipmentId(),staleLinks)).toList();
+                    denied(LinehaulReroutes.Code.ROUTE_STALE,()->ops.execute("reroute-network-source-component",UUID.randomUUID(),c->workflow.plan(c,origin,trip,reportId,staleSelections)));
+                    var unavailable=new LinehaulRerouteSources(ops,reader,routing,new JdbcDeliveryRestrictionReads(source,true,Optional::empty),new JdbcStationNetworkRoutes(source,Clock.systemUTC(),false,"TEST",true));
                     denied(LinehaulReroutes.Code.TRANSFER_UNAVAILABLE,()->ops.execute("reroute-context-component",UUID.randomUUID(),c->unavailable.read(c,origin,trip,reportId)));
                     denied(LinehaulReroutes.Code.RESOURCE_NOT_FOUND,()->ops.execute("reroute-context-component",UUID.randomUUID(),c->workflow.read(c,origin,trip,UUID.randomUUID())));
                     denied(LinehaulReroutes.Code.RESOURCE_NOT_FOUND,()->ops.execute("reroute-context-component",UUID.randomUUID(),c->workflow.read(c,destination,trip,reportId)));

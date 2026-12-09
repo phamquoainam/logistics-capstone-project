@@ -249,3 +249,57 @@ revoke/expiry, approval-vs-ARRIVE/Receiving and competing approval races; late
 source/audit rollback; original-key recovery/replay; real Ops/Native/API/PG,
 required changed-head CI/protected merge/postmerge. Wire compilation/fixtures
 alone are not SOURCE_READY producer or FullDoD. No target action follows.
+
+<a id="whole-load-network-plan-20261209"></a>
+## Whole-load current Network source preparation
+
+The existing LinehaulRerouteSources now joins the actual Network source in the
+same issued Trip callback. plan(...) reuses Ops native admission/context, all
+immutable bookedForTrip batches and every owning restriction result; it returns
+read-only Plan/ShipmentPlan data, never approval or custody authority. Selections
+must cover every Shipment exactly once and every Parcel is verified. All booked
+routing values within one Shipment must agree before any Network representative
+can be accepted. The actual provider is called for each Parcel, not one assumed
+representative for an unchecked load.
+
+Before first reroute, originalContinuation uniquely verifies the Carrier-planned
+Final in the booked AREA; exact original Site/link versions are retained. Every
+explicit alternate must reach that same Final, match every selected link/version,
+remain connected without revisiting physical history, and use ONE common new
+effective direct leg for the whole sealed load. A no-op destination is denied.
+Later plans retain the previously frozen Final and historical original witness
+verbatim; the current alternate must still validate to that same Site. Current
+Network facts do not overwrite the old witness. Missing/inconsistent source or
+late Trip change denies the whole plan; no partial result/empty/CLEAR fallback.
+All Network access delegates the genuine original Trip resource/Parcel/Site proof.
+
+Actual evidence: eight additive source-unit cases, including complete200-Parcels,
+second-Parcel unavailability, inconsistent booked/Final data, stale/disconnected
+selection, differing direct legs, retained history and late Trip change.11source
+cases PASS0skip;33 unchanged component/Architecture cases retain their compatible
+PASS, exact44identity union across two executions, not one new44case run. Original
+mock-setup failures remain retained. Qualification SHA256
+0e2710058ca449328d3e47b08613b1abd1f50c533f37b64d9a61e6cc83cb8545.
+
+One genuine PG18 case PASS0skip/257.677s on the SAME Customer HTTPS Booking/Intake
+then Sort/Seal/ASSIGNED Trip. Real Admin Network commands create original Hub to
+Final and origin to alternate Hub to the SAME Final after the original Trip;
+no direct business DML. Actual Ops+Orders+Network source composition verifies all
+two original Site-held Parcels, current exact-site access, original Hub distinct
+from Final, immutable versions and selected stale-link denial. All19physical/
+commercial digests stay unchanged, zero reroute approval/item rows. Exact stages,
+actual owned PG/Ryuk/volume/run-label absence and credential privacy PASS; proof
+264c6cbdef841ea11287e1a50e879bbfa66e94d697bd6a1ed55c249363ede5cb.
+
+Normal SDKfeee consumption retains both independently added PG cases: composed
+Identity575, H21441+17allowed/PG2133+5allowed. The first full287Linux guard run
+reported281PASS/6count failures after the merge (both parents independently used
+574); change only those six expected counts to575, then all11affected inventory/
+total guards PASS. Other source inputs are byte-identical. This is compatible
+reused coverage, not a new full287GREEN execution or weakened identity/skip rule.
+
+No migration, function/EXECUTE, action, scope, policy or target delta in this
+preparation. Frozen77/78bytes remain exact. ApprovalRPC2, atomic recorded completion,
+Driver new-end phase prerequisites, route-aware actual physical consumers/routing
+feed, Ops/Native UI, full scope/required current CI/legalmerge/postmerge remain.
+Named19443/5743 remain CLOSED/cap43 unchanged. No full Reroute/CUR06/M3/M4 claim.

@@ -7275,3 +7275,17 @@ artifact, so a new runtime mutation/rebuild is N/A for this docs batch; required
 CI and normal merge still apply. DONE publication is SYNC_PENDING on its branch/PR
 until this update is present on actual origin/develop. This is full CUS-02 scope,
 not full M5, current shared M3–M4 or Production readiness.
+
+<a id="whole-load-network-plan-20261209"></a>
+09/12 OPS07 Actual Reroute source preparation: existing workflow uses actual
+Ops/Trip/Orders/restriction/Network ports, verifies every Parcel and exact Shipment
+selection, original unique Carrier-planned Final/current alternate to same Final,
+one whole-load direct leg and immutable prior witness; no approval/movement.
+11source cases PASS0skip +33byte-compatible component/Architecture cases (two-run
+44identity union), proof0e2710058ca449328d3e47b08613b1abd1f50c533f37b64d9a61e6cc83cb8545.
+Actual same-cohort PG18 PASS257.677s, genuine Network commands, two original Parcels,
+19unchanged business digests, five-stage actual cleanup/privacy proof264c6cbdef841ea11287e1a50e879bbfa66e94d697bd6a1ed55c249363ede5cb.
+Normal SDK composition keeps both PG cases (Identity575); six merged574count
+expectations corrected,11affected guards PASS; first287run281PASS/6FAIL retained,
+not relabeled as fresh fullGREEN. Frozen77/78/authority unchanged. ApprovalRPC2,
+physical/Native/shared/CI/legalmerge/postmerge remain; see [contract](../../contracts/linehaul-transfer/actual-reroute.md#whole-load-network-plan-20261209).

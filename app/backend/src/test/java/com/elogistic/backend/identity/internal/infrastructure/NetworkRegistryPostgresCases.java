@@ -261,6 +261,21 @@ final class NetworkRegistryPostgresCases {
                 if(mode==ReceivingCase.INCIDENT){database.flyway("latest",realm).migrate();database.flyway("latest",realm).validate();}
                 if(mode==ReceivingCase.INCIDENT_ASSIGNMENT||mode==ReceivingCase.REROUTE_CONTEXT){
                     if(nativeConsumer==null)LinehaulIncidentReportPostgresCases.assignedAndReassigned(fixture,source,password,station.targetId(),hub.targetId());
+                    else if(mode==ReceivingCase.REROUTE_CONTEXT)LinehaulIncidentReportPostgresCases.nativeAssigned(fixture,source,password,station.targetId(),hub.targetId(),(f,t,d,l,p,u,a,s,ol,sc,identity)->{
+                        // Genuine Network commands AFTER the original Trip exists: adding
+                        // an alternative never changes the original Sorting/Seal/Trip route.
+                        Instant at=Instant.now().plusSeconds(2);
+                        var receivingConfig=new CarrierNetworkCommands.SiteConfiguration("Reroute receiving Site","Owned synthetic location","SIM-A2",null,null,"Asia/Ho_Chi_Minh",Map.of(),List.of("SITE_READ","LINEHAUL_RECEIVING"),"ACTIVE",at,null);
+                        var finalSite=authority.executeNetwork(request,c->registry.createSite(c,UUID.randomUUID(),new CarrierNetworkCommands.SiteInput("REROUTE-FINAL-A2","STATION",receivingConfig),"Owned original Carrier-planned Final"));
+                        var alternate=authority.executeNetwork(request,c->registry.createSite(c,UUID.randomUUID(),new CarrierNetworkCommands.SiteInput("REROUTE-ALT-HUB-A2","HUB",receivingConfig),"Owned alternate receiving Hub"));
+                        for(UUID[] ends:List.of(new UUID[]{hub.targetId(),finalSite.targetId()},new UUID[]{station.targetId(),alternate.targetId()},new UUID[]{alternate.targetId(),finalSite.targetId()})){
+                            var candidate=new CarrierNetworkCommands.LinkInput(ends[0],ends[1],"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",at.plusSeconds(1),null);
+                            authority.executeNetwork(request,c->registry.createLink(c,UUID.randomUUID(),candidate,"Owned actual reroute source link"));
+                        }
+                        long ready=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
+                        while(Instant.now().isBefore(at.plusSeconds(1))){assertTrue(System.nanoTime()<ready,"REROUTE_NETWORK_SOURCE_EFFECTIVE_DEADLINE");Thread.sleep(25);}
+                        nativeConsumer.accept(f,t,d,l,p,u,a,s,ol,sc,identity);
+                    });
                     else LinehaulIncidentReportPostgresCases.nativeAssigned(fixture,source,password,station.targetId(),hub.targetId(),nativeConsumer);
                 }
                 if(receiving)new LinehaulReceivingCommandPostgresCases(completionConsumer,mode==ReceivingCase.INCIDENT).exercise(fixture,source,password,station.targetId(),hub.targetId(),authority,registry,request,mode==ReceivingCase.NEGATIVE,historicalReceiving||freshRestrictions,freshRestrictions||mode==ReceivingCase.INCIDENT,mode==ReceivingCase.ASSIGNMENT||mode==ReceivingCase.RELEASE||mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS||mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS||mode==ReceivingCase.MANIFEST_CUSTODY,mode==ReceivingCase.MANIFEST_CUSTODY?4:(mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS)?3:(mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS)?2:mode==ReceivingCase.RELEASE?1:0);
