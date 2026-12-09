@@ -303,3 +303,30 @@ preparation. Frozen77/78bytes remain exact. ApprovalRPC2, atomic recorded comple
 Driver new-end phase prerequisites, route-aware actual physical consumers/routing
 feed, Ops/Native UI, full scope/required current CI/legalmerge/postmerge remain.
 Named19443/5743 remain CLOSED/cap43 unchanged. No full Reroute/CUR06/M3/M4 claim.
+
+<a id="nam151-consumer-integrated-20261209"></a>
+### Nam151 integrated Personal completion on V77/V78
+
+Normally consumed exact46dd337db6d0e9286674986f6a045256518e06f7 atb9e41210.
+Keep genuine V73-to-V74-to-V75 upgrades/checksum prefixes, then require pending
+exactly[76,77,78]/three canonical resources and unchanged latest validation.
+Storage/action guards add only reviewed77/78; pinnedV74/fresh71script equality,
+every old ACL/data/checksum/currentness/physical/replay assertion remain exact.
+
+Actual composed-source PG18: Personal completion339.727s, original released-record
+Source/Test TLS HTTP consumer301.413s and canonical storage/history19.870s -- all
+3PASS0skip. Both genuine browser upstreams PASS. Exact five-stage lifecycle,
+actual owned PG/Ryuk/volume/run-label absence, all registered credential audits,
+consumed preparation and private key/settings/handle retirement PASS. Qualified
+consumer proof SHA256 b4342ec24807eeb02fd0660636b5f7302b8242f2571a6244c3275711e13a7b10.
+Main/SQL/Web/API-client/CI bytes equal tested Network increment8926. This is Root
+consumer verification, distinct from Nam's two-case proof661b101a; not a full Main
+JAR/installed Android/shared-target acceptance. No further Nam Personal producer
+or duplicate implementation/Owner approval is missing.
+
+Owning PR138 now publishes the SAME46 source; Root independently content-qualified
+its actual5/6 hosted checks: H21390+17allowed,Architecture24,287guards,Mobile150+
+29trust,Portable74CRCs/restart/23browser. Proofd2212f844863e48465657dac0adeb9b1fab47a988fc830b2a3de204285c696da;
+remaining exact46 PG is separate. Old reroute000595 CI remains only for000595,
+never current-result proof. ApprovalRPC2/physical/Native/fullscope/current-head
+requiredCI/legalmerge/postmerge remain. Named5743/19443 CLOSED/cap43 unchanged.

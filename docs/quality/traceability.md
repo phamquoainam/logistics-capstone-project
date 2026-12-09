@@ -7319,3 +7319,15 @@ develop/postmerge Full DoD remain pending. A consumer on an additional reviewed
 V77/V78 stream must reconcile that exact pending list and supported-version
 fixture assertions without removing historical checks or admitting unknown SQL.
 [Coordination and current evidence](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7531370377).
+
+<a id="nam151-consumer-integrated-20261209"></a>
+09/12 OPS07/DEV01 ACK_INTEGRATED_SCOPED Nam151 on actualb9e41210: normal46 source,
+exact pending76/77/78 and bounded storage/action guards; all pinnedV74/fresh71script
+equality and old ACL/data/checksum/business assertions preserved. Original Personal
+completion339.727s/HTTPS original-record consumer301.413s/storage19.870s,3PGPASS0skip,
+two genuine browser upstreams, actual lifecycle/resource absence/privacy/private
+preparation retirement PASS. Proofb4342ec24807eeb02fd0660636b5f7302b8242f2571a6244c3275711e13a7b10.
+Main/SQL/Web/API/CI unchanged from verified Network8926; no missing Nam Personal
+producer. Actual46 five-content-qualified proofd2212f84 and old000595CI retain
+their source attribution. ApprovalRPC2/physical/Native/shared/currentCI/legalmerge/
+postmerge remain; no DONE or new shared authority.
