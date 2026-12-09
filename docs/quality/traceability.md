@@ -7489,3 +7489,17 @@ permission/RuntimeEXECUTE/ingress/purpose/flag. 32Java and9guards PASS0skip; act
 source hashes and owned guard-container absence qualified, proof95998e103a70df3051315a5159f9288175bb6a1427864378445721779503f5cf.
 Full Main HTTPS/PG, installed Native, physical reroute, finalCI/merge/postmerge remain;
 source-ready only, task status unchanged/SYNC_PENDING through Draft146.
+
+<a id="ops07-routing2-genuine-main-read-20261209"></a>
+09/12 genuine source9df route-aware Native READ producer: actual packaged Main
+JAR0ff18570/2392exact Main entries,17helper4ce7144f plus3new compiled consumer classes,
+fresh exact leaf04576142. Same real upstream/Trip/approval records; actual native
+login/JWT/HTTPS/list/detail/ETag/whole Orders labels, original/effective route split,
+unknown404/duplicate400/legacy503, genuine IAM revoke401/fresh-login endpoint403 even
+past cursor and logout PASS. Owning approval1PGPASS0skip269.199s; original deadline
+retained, descriptorCLOSED, Main process/settings/keystore/handle retired; exact
+5stage/actual PG-Ryuk-volume-run-label absence/allregistered credentialaudit PASS.
+[Source, tuple and limits](../../contracts/linehaul-transfer/actual-reroute.md#genuine-main-httpsjwtpg-read-acceptance--2026-12-09).
+Proof19b816d357328528cd0395c532da9f9b0f0a831df939b44a065b1f54850c5cf9.
+PRODUCER_READY_SCOPED for READ only; targetCLOSED. InstalledNative/physical reroute/
+fullCUR06/M3M4/currentCI/merge/postmerge remain; task status unchanged/SYNC_PENDING.

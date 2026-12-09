@@ -566,3 +566,39 @@ container actually absent; source frozen. Proof95998e103a70df3051315a5159f928817
 This is CONTRACT_READY/SOURCE_READY_SCOPED; genuine full Main JAR HTTPS/PG read
 consumer and installed Native remain to qualify. Physical route-aware actions,
 new-head requiredCI/legalmerge/postmerge and full Actual Reroute remain open.
+
+### Genuine Main HTTPS/JWT/PG read acceptance — 2026-12-09
+
+Actual runtime source9dfc7cb8ce545ecdfadf9b3469fa19b580b5ac2a qualifies the above
+ROUTING_2 read contract beyond component evidence. Main JAR0ff18570454b7a580785e5769efc3b01dbce6f5f45a7378cdd9c1eb21bb67ed7
+was packaged from37f8; the9df delta is two test-helper files only, no Main/POM/SQL
+change. All2392actual Main class/resource entries match the JAR exactly, no test
+classes or replacement beans. Existing17-helper hash4ce7144f18a34a1ece5c0e566dcd685d253da422893ef3487c6a1dc7e9bd7df7
+and the new3compiled consumer classes are bound in the proof; exact fresh leaf045761424779f11a2418696aa68276b74097c3d0a407e54d5b71a309bd61aaa9.
+
+Fresh1owning genuine approval case PASS0skip269.199s, same real Booking/Intake/
+Manifest/Seal/Trip/assignment/report/approval records. Actual packaged Main native
+login/JWT/HTTPS requests return route-aware detail/list and original Trip ETag,
+immutable original route, current effective leg and every expected Parcel/Orders
+barcode. Unknown Trip404, duplicate selector400 and legacy/disabled Transport503
+are verified. Genuine IAM new-endpoint revoke yields old-token401, then fresh-login
+current-token403 for detail and list even with a cursor past the Trip. Actual logout
+revokes that fresh session. Approval/physical writer flags stayOFF in this read Host;
+retained approved metadata remains available after approval-policy shutdown.
+
+TLS/JAR preparation precedes the genuine cohort. The original finite deadline is
+retained exactly; descriptorCLOSED and actual owned Main process absent. Private
+settings, keystore and preparation handle are retired. Selected exact five-stage
+lifecycle, actual PG/Ryuk/volume/run-label absence, all registered DB/Native credential
+audits and the Backend's own protected-key diagnostic check PASS. Source inputs
+unchanged; no named19443/5743 policy/migration/grant/window/renewal/cap43 action.
+Qualified proof `19b816d357328528cd0395c532da9f9b0f0a831df939b44a065b1f54850c5cf9`;
+lifecycle/privacy proofc36e420ec6e63df3d1d91a21d2f5c4e2839b3a0e57812c686c97a8f42fcd2129.
+
+PRODUCER_READY_SCOPED applies only to the Native route-aware READ contract in this
+owned disposable Source/Test target, nowCLOSED. It is not an available shared runtime,
+installed Android/camera proof, route-aware physical Handover/Transport/Receiving/
+incident producer or full Actual Reroute/CUR06/M3/M4 acceptance. Those actions and
+onward arrival at the frozen Carrier-planned Final remain required, alongside
+changed-head requiredCI/legalmerge/postmerge. Subsequent documentation-only source
+may reuse these exact Main/SQL/CI bytes; it must not relabel the runtime execution.
