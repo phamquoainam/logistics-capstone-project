@@ -166,7 +166,7 @@ def _customer_station_line(errors):
                     return None
                 continue
             filename, line, column = match.groups()
-            if filename != 'customer-entry.spec.ts' or not 520 <= int(line) <= 582 or int(column) == 0:
+            if filename != 'customer-entry.spec.ts' or not 581 <= int(line) <= 643 or int(column) == 0:
                 return None
             locations.add(int(line))
     return next(iter(locations)) if len(locations) == 1 else None
