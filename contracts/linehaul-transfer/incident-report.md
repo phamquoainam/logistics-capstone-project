@@ -1027,3 +1027,44 @@ This is SOURCE/TEST collector verification, not new installed-Android/full-JAR
 handling/shared acceptance. Exact revised-head required CI, full scope, legal
 merge and postmerge still apply. Named5743/19443 remain CLOSED/cap43 unchanged;
 no target migration, scope, policy, account, window or Production action.
+
+<a id="incident-professional-experience-20261210"></a>
+### Owning incident handling UX retrospective — genuine scoped acceptance, 10/12
+
+Canonical UX/UI Standards at develop b7c1257a are consumed normally. Source
+`e7b8adb6ce9ce4172fd6d5ee2cf12511e494959e` remediates the actual retained Browser usability/design gaps:
+existing shared orange-selected tabs, readable responsive case facts, separate
+current case versus original immutable receipt, receipt-specific lookup error,
+progressive technical detail and keyboard-focusable queue table. Existing shared
+ArgoPost components/palette, genuine controls, versions, keys, privacy and business
+invariants remain; Public Website has no source/style consumer change.
+
+Fresh actual packaged Main HTTPS plus two real Browser consumers and the same
+owned PG cohort PASS: genuine upstream records, Native report comparator and Ops
+ACK→ESCALATE→receiver ACK→RESOLVE (four POSTs, versions2/3/4/5). Original receipt v2
+remains distinct from current resolved v5 after reload/recovery. Five case events,
+four receipts/audits and all18 physical/commercial table hashes are verified;
+stale412/unknown404/wrong-site403/privacy/logout still deny. Actual served15 Web
+artifacts, source/JAR/helper/leaf/original finite deadline are bound; real Main,
+PG/Ryuk/volume/run-label absence and all registered credential audits PASS.
+
+Actual screenshots at1440×900,1024×768,390×844 were viewed and hashes matched:
+readable hierarchy/facts, wrapping keys, orange focus, responsive shell and scoped
+receipt state. Runtime proof22676b1c6f5d61dc58e4c90a328e7bd632ceb22b83c94ea6b95e94409428d68b;
+final visual/runtime qualification `d04f8bbce0ed2fb271339731f286a239f85571271287c2d219419c9ab4caf9b5`. Main JAR remains
+9484205a20f94299e00ccc340641e12e8a6b8caa3a27e20184de5e0146f0eeef/2410 exact entries,
+Main/SQL/POM identical5d7; this is owning Browser acceptance, not installed Android.
+
+The first genuine keyboard failure is retained05f6e5a3329bc11ebe6be10780c39b60bb729e946aade4d251fcc54efbb6f863:
+initial asynchronous READ disabled the focused mode button. The causal product fix
+keeps navigation available during guarded reads, but locked during WRITE/unknown;
+the original focus assertion is strengthened, not bypassed. Separate four UI
+regressions PASS6e492bd2 (intercepted fixtures, not genuine PG) and nine preparation
+Java cases PASS; current typecheck/affected lint/served build PASS.
+
+This closes the identified incident-screen gaps only. Other owned Operations/Admin
+screens, actual installed Native, final five-platform UX, routed Receiving/incident/
+onward Final, exact-head required CI, legal merge and postmerge remain. Personal
+V83 completion fixture correction awaits its separate genuine regression. No full
+task/Milestone/Goal DONE claim. Named5743/19443 CLOSED, cap43 unchanged, no target
+migration/grants/policy/window/renewal or Production action.

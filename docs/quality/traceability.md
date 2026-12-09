@@ -7669,3 +7669,16 @@ Fresh affected genuine Browser+API/PG/responsive/keyboard verification remains;
 these retained screenshots are not a new runtime or all-screen UX acceptance.
 Prioritize those workflow clarity gaps and current Receiving producer ahead of
 nonblocking polish; preserve valid screens/evidence and do not reset Task states.
+
+### Incident handling retrospective closure — 10/12
+
+Actual e7b8adb6 Browser/Main/PG remediation closes the specific unstyled-mode,
+current-vs-receipt hierarchy and keyboard READ-focus defects above. Fresh real
+four-command same-case flow and screenshots1440/1024/390, immutable v2 receipt vs
+current v5, five events/four receipts-audits,18 unchanged physical/commercial hashes,
+source/JAR/helper binding and genuine cleanup/privacy PASS. Qualified proof
+`d04f8bbce0ed2fb271339731f286a239f85571271287c2d219419c9ab4caf9b5`; causal first failure05f6e5a3 retained. Four separate intercepted
+regressions and nine Java preparation cases have their own attribution.
+[Exact scope and remaining acceptance](../../contracts/linehaul-transfer/incident-report.md#incident-professional-experience-20261210).
+This is one owned screen, not all M0–M6/Native/five-platform compliance. Shared
+Design System reused, Public Website excluded, P0 routed Receiving continues.
