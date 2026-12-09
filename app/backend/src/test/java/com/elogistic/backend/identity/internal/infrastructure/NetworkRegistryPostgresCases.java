@@ -173,7 +173,7 @@ final class NetworkRegistryPostgresCases {
         boolean receiving=mode!=ReceivingCase.NONE&&mode!=ReceivingCase.INCIDENT_ASSIGNMENT&&!reroute,historicalReceiving=mode==ReceivingCase.HISTORICAL,freshRestrictions=reroute||mode==ReceivingCase.FRESH_SOURCE||mode==ReceivingCase.FRESH_BUSINESS_SOURCE||mode==ReceivingCase.ASSIGNMENT||mode==ReceivingCase.RELEASE||mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS||mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS||mode==ReceivingCase.MANIFEST_CUSTODY;
         UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
         try(var fixture=new AdminOnboardingPostgresFixture(container,realm,false)){
-            var database=fixture.database();database.flyway(mode==ReceivingCase.COMPLETION?"73":freshRestrictions?"latest":handover?"63":"latest",realm).migrate();fixture.staffOperator();
+            var database=fixture.database();database.flyway(mode==ReceivingCase.REROUTE_APPROVAL?"79":mode==ReceivingCase.COMPLETION?"73":freshRestrictions?"latest":handover?"63":"latest",realm).migrate();fixture.staffOperator();
             var source=new DriverManagerDataSource(database.url(),database.runtime(),database.runtimePassword());var jdbc=new JdbcTemplate(source);
             try(var pending=fixture.pendingToken(fixture.rootAccount())){byte[] token=pending.token();try{new LocalAdminInvitationActivation(source,fixture.protection(),Clock.systemUTC(),"TEST",true).accept(pending.proof(),token,password,UUID.randomUUID(),UUID.randomUUID());}finally{Arrays.fill(token,(byte)0);}}
             fixture.roots().activate(new LocalRealmBootstrapProvisioner.OfflineRealmCommand(UUID.randomUUID(),realm,"Owned Sorting scope fixture"));
@@ -217,8 +217,8 @@ final class NetworkRegistryPostgresCases {
                     // reviewed current V78 stream before latest-schema validation.
                     var v75History=Arrays.stream(database.flyway("75",realm).info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
                     var current=database.flyway("latest",realm);
-                    assertEquals(List.of("76","77","78","79"),Arrays.stream(current.info().pending()).map(m->m.getVersion().toString()).toList());
-                    assertEquals(4,current.migrate().migrationsExecuted);
+                    assertEquals(List.of("76","77","78","79","80"),Arrays.stream(current.info().pending()).map(m->m.getVersion().toString()).toList());
+                    assertEquals(5,current.migrate().migrationsExecuted);
                     assertEquals(v75History,Arrays.stream(current.info().applied()).limit(v75History.size()).map(m->m.getVersion()+":"+m.getChecksum()).toList());
                     assertTrue(current.validateWithResult().validationSuccessful);
                 }
@@ -286,6 +286,7 @@ final class NetworkRegistryPostgresCases {
                         }
                         long ready=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
                         while(Instant.now().isBefore(at.plusSeconds(1))){assertTrue(System.nanoTime()<ready,"REROUTE_NETWORK_SOURCE_EFFECTIVE_DEADLINE");Thread.sleep(25);}
+                        if(mode==ReceivingCase.REROUTE_APPROVAL)LinehaulRoutedReadPostgresCases.upgrade(f.database(),realm);
                         nativeConsumer.accept(f,t,d,l,p,u,a,s,ol,sc,identity);
                         if(mode==ReceivingCase.REROUTE_APPROVAL){
                             var stop=new CarrierNetworkCommands.SiteConfiguration(receivingConfig.name(),receivingConfig.locationText(),receivingConfig.areaCode(),receivingConfig.latitude(),receivingConfig.longitude(),receivingConfig.timezone(),receivingConfig.operatingHours(),receivingConfig.capabilities(),"INACTIVE",Instant.now().plusSeconds(30),null);

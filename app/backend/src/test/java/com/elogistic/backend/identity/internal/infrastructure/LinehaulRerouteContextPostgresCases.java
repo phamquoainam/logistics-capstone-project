@@ -59,9 +59,10 @@ final class LinehaulRerouteContextPostgresCases {
         UUID destination=UUID.fromString(scalar(f,"SELECT destination_site_id FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid"));
         UUID finalSite=UUID.fromString(scalar(f,"SELECT id FROM dispatch.carrier_site WHERE code='REROUTE-FINAL-A2'"));
         UUID alternate=UUID.fromString(scalar(f,"SELECT id FROM dispatch.carrier_site WHERE code='REROUTE-ALT-HUB-A2'"));
-        var before=physical(f);var nativeReports=new JdbcLinehaulIncidentReports(source,()->true,"TEST");UUID reportId;
+        var before=physical(f);var nativeReports=new JdbcLinehaulIncidentReports(source,()->true,"TEST");UUID reportId;LinehaulPlanning.RoutedTrip originalNative;
         try(var courier=sessions(source,IdentitySessionStorage.COURIER).loginIdentity(new IdentitySessionCommands.Login(login,password,UUID.randomUUID()))){
             var claim=courier.access();var nativeAdmission=new JdbcCourierAdmission(source,token->new CustomerAccessVerifier.Claim(claim.sessionId(),claim.accountId(),claim.authVersion(),claim.issuedAt(),claim.expiresAt()),(request,session)->assertEquals(claim.sessionId(),session),Clock.systemUTC());
+            originalNative=LinehaulRoutedReadPostgresCases.verify(source,nativeAdmission,trip,destination,null);
             java.util.function.Function<CourierAdmission.Context,LinehaulIncidentReports.CourierAccess> bind=c->new LinehaulIncidentReports.CourierAccess(){
                 public UUID accountId(){nativeAdmission.requireCurrent(c);return c.actor().accountId();}
                 public UUID sessionId(){nativeAdmission.requireCurrent(c);return c.sessionId();}
@@ -130,6 +131,22 @@ final class LinehaulRerouteContextPostgresCases {
                     denied(LinehaulReroutes.Code.RESOURCE_NOT_FOUND,()->ops.execute("reroute-context-component",UUID.randomUUID(),c->workflow.read(c,origin,trip,UUID.randomUUID())));
                     denied(LinehaulReroutes.Code.RESOURCE_NOT_FOUND,()->ops.execute("reroute-context-component",UUID.randomUUID(),c->workflow.read(c,destination,trip,reportId)));
                     if(approval)new LinehaulRerouteApprovalPostgresCases().exercise(new LinehaulRerouteApprovalPostgresCases.Scope(f,source,ops,workflow,snapshot,selections,driver,until,request,administration,workforce,assignments,added));
+                    if(approval){
+                        try(var current=sessions(source,IdentitySessionStorage.COURIER).loginIdentity(new IdentitySessionCommands.Login(login,password,UUID.randomUUID()))){
+                            var nativeClaim=current.access();var nativeAdmission=new JdbcCourierAdmission(source,token->new CustomerAccessVerifier.Claim(nativeClaim.sessionId(),nativeClaim.accountId(),nativeClaim.authVersion(),nativeClaim.issuedAt(),nativeClaim.expiresAt()),(id,session)->assertEquals(nativeClaim.sessionId(),session),Clock.systemUTC());
+                            LinehaulRoutedReadPostgresCases.verify(source,nativeAdmission,trip,alternate,originalNative);
+                        }
+                        // Revoke the genuine new endpoint grant, then log in again so
+                        // this is a current site denial rather than a stale session test.
+                        var missing=added.stream().filter(g->g.accountId().equals(driver)&&g.siteId().equals(alternate)&&g.permission().equals("LINEHAUL_TRIP_READ")).findFirst().orElseThrow();
+                        administration.execute(request,driver,c->{var revokePlan=workforce.prepareScope(c,UUID.randomUUID(),new WorkforceCommands.ScopeMutation(driver,missing.version(),"REVOKE_SITE",null,missing.id(),null,null,null,"Owned endpoint denial verification"));return assignments.revoke(StationSortingCommandPostgresCases.grantAccess(c,revokePlan),missing.version());});
+                        added.remove(missing);
+                        try(var current=sessions(source,IdentitySessionStorage.COURIER).loginIdentity(new IdentitySessionCommands.Login(login,password,UUID.randomUUID()))){
+                            var nativeClaim=current.access();var nativeAdmission=new JdbcCourierAdmission(source,token->new CustomerAccessVerifier.Claim(nativeClaim.sessionId(),nativeClaim.accountId(),nativeClaim.authVersion(),nativeClaim.issuedAt(),nativeClaim.expiresAt()),(id,session)->assertEquals(nativeClaim.sessionId(),session),Clock.systemUTC());
+                            LinehaulRoutedReadPostgresCases.missingEndpoint(source,nativeAdmission,trip);
+                        }
+                    }
+
                 }
                 if(!approval){assertEquals(before,physical(f));assertEquals("0",scalar(f,"SELECT count(*) FROM dispatch.linehaul_reroute_revision"));assertEquals("0",scalar(f,"SELECT count(*) FROM dispatch.linehaul_reroute_item"));}
                 else{

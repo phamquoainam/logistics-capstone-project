@@ -7462,3 +7462,20 @@ final4catalogue/negative guards PASS0skip. All original identities/assertions re
 no relabelled all-green full run. Current-head CI/owning integration/postmerge and
 fulltask/sharedDoD remain open. Named19443/5743 CLOSED/cap43 unchanged.
 Final source/test binding `1752247029bc9edf319ab576aa07b286da07b248ba7852d0c45c3a915296cdfd`.
+
+
+<a id="ops07-v80-native-route-read-20261209"></a>
+09/12 OPS07/CUR06 approved actual-reroute V80 read producer: existing six-argument
+Native RPC gains LIST_ROUTING_2/DETAIL_ROUTING_2 with strict original/effective
+projections; exact current Courier/assignment/both endpoints, whole-list validation
+before pagination and private transaction-currentness checks retained. No extra
+RuntimeEXECUTE/table/IAM/policy activation or physical mutation. V77/V78/V79 frozen.
+Genuine Native admission + Orders expected labels/context/approval closure2PGPASS
+0skip; original schema2PASS reused from retained4run2PASS2fixtureERROR. Test-only
+Orders enable flag corrected; no product safeguard weakened. Populated79to80
+OID/ACL/owner/role/data/checksum preservation and seven inventory guards qualified.
+Actual selected five-stage/owned PG-Ryuk-volume-run-label absence/allcredentialaudit
+PASS. [Contract/current limits](../../contracts/linehaul-transfer/actual-reroute.md#v80-explicit-native-read-sql-producer--2026-12-09).
+Source/test only; HTTP/physical/installedNative/currentCI/merge/postmerge/fullDoD
+remain. Task statuses unchanged, SYNC_PENDING via Draft146; named windows CLOSED.
+Evidence `f2304e3eeaec670a82992ee7159c9cfb7b483e05735f2814ed8caf3e26e9a6b9`.

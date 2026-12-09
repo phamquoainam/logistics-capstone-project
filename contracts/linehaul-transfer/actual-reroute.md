@@ -482,3 +482,56 @@ adds ONLY79 to its supported74/74.1/75/76/77/78 boundary; actual full genuine
 NativeHTTPS Personal Release/POD/Customer Tracking1PGPASS341.582s/0skip on ORIGINAL
 ProtectedSessionCredentials, proof8411835b. Five-stage/ownedcleanup/credential and
 private recording audit qualified. Installed Native/shared FullDoD remain separate.
+
+
+### V80: explicit native read SQL producer — 2026-12-09
+
+This supersedes only the preceding component-checkpoint statement that SQL modes
+were missing. `V80__native_linehaul_explicit_route_reads.sql` replaces the SAME
+six-argument `dispatch.courier_linehaul_trip_read` in place: `LIST_ROUTING_2` and
+`DETAIL_ROUTING_2` now return the strict `LINEHAUL_TRIP_PAGE_ROUTING_2` /
+`LINEHAUL_TRIP_ROUTING_2` DTOs. Original sealed Trip route and current effective route
+stay separate. No additional function, EXECUTE, table, policy seed, IAM/purpose,
+account or environment flag is introduced. V77/V78/V79 remain frozen.
+
+The admitted current COURIER and actual assignment are mandatory, together with
+SITE_READ + LINEHAUL_TRIP_READ at both actual endpoints. IAM/Network locks and the
+existing physical writable READ_COMMITTED transaction are retained. Whole-list
+candidate validation precedes cursor/limit; loss of the new endpoint permission
+cannot become a checked empty page. Missing/foreign detail is not inferred as NONE.
+Original/approved route proof binds the current Trip revision, assignment,
+Manifest/Seal and exact expected set. Before handover the real source must still
+hold the whole set at origin; later lifecycle reads use existing current remaining
+Courier holdings plus actual received membership. Historical receiving never
+asserts current holdings. No custody or physical state is mutated by this reader.
+Approved metadata remains readable after approval-policy shutdown; every read and
+private precommit recheck still requires current native account/session/grants and
+active endpoint resources. Old unrepresentable views retain UNAVAILABLE semantics.
+
+Genuine same-cohort current Native admission / PG18 / existing Orders immutable
+expected-transfer-label consumer: ORIGINAL and approved REROUTED detail/list,
+original route/Seal/assignment/exact Parcel preservation, expired public view,
+foreign404, cursor behavior, legacy503, retained reads after policy shutdown,
+and genuine new-endpoint IAM revocation followed by fresh-login403 PASS. Existing
+approval receipt/replay/conflict/history/source/currentness assertions all retained.
+Canonical method identities unchanged; owning context and approval cases2PASS0skip,
+proof `f2304e3eeaec670a82992ee7159c9cfb7b483e05735f2814ed8caf3e26e9a6b9`.
+
+Schema evidence is reused from the preceding frozen4case run: freshV80 and populated
+V78-toV80 history/checksum-marker checks2PASS0skip. That run also retained2Native
+fixture ERRORs: its new Orders adapter had been explicitly disabled. The only
+closure delta enabled that adapter in the test fixture; SQL/Main/guards were not
+weakened. Populated genuine V79-toV80 upgrade additionally compares exact function
+OIDs/owner/ACL/security/search_path, role/membership/default privileges and business
+rows before/after, including replay-zero and all historical checksums. Seven current
+source/Portable inventory guards PASS0skip, source frozen/read-only network-none
+container actually absent, proof1b65c9be837d187152386dfe57fbc6a74a9070806a3b9e83016374140bc564e6.
+Both actual selected lifecycle sets and owned PG/Ryuk/volume/run-label absence plus
+all registered credential audits are qualified. First4run2PASS2ERROR proofba2f425b
+is retained; do not call this a new single4case green run.
+
+SOURCE_READY is limited to the existing closed Native JDBC read producer. HTTP
+version mapping/SDK integration, route-aware physical Handover/Transport/Receiving/
+incident actions, actual alternate receiving/onward Final completion and installed
+Android remain open, alongside changed-head requiredCI/legal merge/postmerge/fullDoD.
+No named19443/5743 migration/policy/grant/window/renewal/cap43/Production action.
