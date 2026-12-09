@@ -47,7 +47,7 @@ test('genuine Ops handles original v2 Native reports through both actual queues 
     await page.goto('/ops/login');await page.getByLabel('Email nhân viên').fill(input.email);await page.getByLabel('Mật khẩu', { exact: true }).fill(input.password);await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Tiếp nhận tại Station', exact: true })).toBeVisible();await expect.poll(() => ops.length > 100).toBe(true);
     await page.getByRole('link', { name: 'Báo cáo chuyến', exact: true }).click();await page.getByRole('button', { name: 'Xử lý báo cáo', exact: true }).click();await expect(heading).toBeVisible();
-    const mode = page.getByRole('button', { name: 'Xử lý báo cáo', exact: true });await expect(mode).toHaveAttribute('aria-pressed', 'true');await expect(mode).toHaveCSS('border-bottom-color', 'rgb(255, 122, 0)');await expect(reload).toBeEnabled();await mode.focus();await page.keyboard.press('Tab');await expect(page.getByRole('combobox', { name: /^Địa điểm xử lý/ })).toBeFocused();
+    const mode = page.getByRole('button', { name: 'Xử lý báo cáo', exact: true });await expect(mode).toHaveAttribute('aria-pressed', 'true');await expect(mode).toHaveCSS('border-bottom-color', 'rgb(255, 122, 0)');await expect(reload).toBeEnabled();await expect(mode).toBeEnabled();await mode.focus();await expect(mode).toBeFocused();await page.keyboard.press('Tab');await expect(page.getByRole('combobox', { name: /^Địa điểm xử lý/ })).toBeFocused();
     let firstAck: CaseResult | undefined;
     for (const id of input.reportIds) {
       await selectSite(input.originId, input.originCode);const original = await open(id);expect(original.case.state).toBe('NEW');expect(original.case.version).toBe(1);

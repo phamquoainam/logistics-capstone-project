@@ -74,7 +74,9 @@ export default function LinehaulIncidentHandlingPanel({ onBusy }: { onBusy: (bus
     setUncertain(!![...pendingRequests.values()].find(p => p.actor === actor && p.site === site));setReceipt(undefined);setReason(undefined);setKey(undefined);
     if (actor && site && scopedSites.some(s => s.code === site)) void load(site, binding, [undefined], 0);
   }, [actor, authority, site, scopedSites, binding, load]);
-  useEffect(() => {onBusy(reading || writing || uncertain);return () => onBusy(false);}, [reading, writing, uncertain, onBusy]);
+  // Read-only navigation may discard its own guarded read without losing a command.
+  // Keep the focused mode control available; writes/unknown outcomes still lock it.
+  useEffect(() => {onBusy(writing || uncertain);return () => onBusy(false);}, [writing, uncertain, onBusy]);
   async function open(id: string, b = binding) {
     const turn = ++generation.current;setReading(true);setError('');setDetail(undefined);setReason(undefined);
     try {
