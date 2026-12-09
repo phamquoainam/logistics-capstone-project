@@ -5432,3 +5432,47 @@ and local failures remain retained. Product/Java/Web bytes and the earlier17PG
 plus actual20-browser evidence remain unchanged; this is not a new Backend run.
 A normal follow-up push requires new exact-HEAD hosted checks; no remote rerun,
 old-green transfer, protected merge or full CUS-02/M5 acceptance is claimed here.
+
+
+### CUS-02 full Task acceptance — 2026-12-09
+
+[PR143](https://github.com/phamquoainam/logistics-capstone-project/pull/143)
+reuses the existing Profile/Address implementation, accepted owner policy and
+V11/V18. Exact candidate6d4372e passed6/6 content-qualified checks: Architecture24;
+H2 1123passed/17catalog-allowed skips; PG18 attempt2 1788passed/5allowed skips,
+1793exact identities and20genuine browser cases;250report guards; Mobile36;
+Portable same-volume67migrations/23browser cases. Wrapper429 before tests remains
+retained; one bounded failed-job recovery succeeded without changing assertions.
+Normal protected merge produced actual develop4d3c7a0e, byte-equal source tree.
+
+Premerge own Compose on25443 covered genuine verified Customers, Profile save and
+reload, Address empty/field validation/two-address default displacement/edit,
+foreign-owner read/write404, invalid400, explicit archive cancellation/confirmation,
+reload and390/desktop layouts. Read-only PG confirms owner/version/history/receipt/
+default/archive correctness before/after same-volume restart. The compatible
+same-Booking genuine20-browser/PG journey separately verifies editing/archiving
+its actual used source Address preserves the complete old Shipment/Quote/exact
+Parcel/UNPAID snapshots. It is not a Booking created on this own Compose target
+or a joined cross-database shipment E2E. Combined premerge proofa5396ce8 retains
+exact component hashes and the reused5999c1ff source-bound evidence.
+
+Actual-develop postmerge: canonical rebuild/refresh, exact retained database and
+deployment, same two original Customers,5healthy services,67source-matching
+migrations, unchanged effective ACL/header fences, actual Main JARb1ebb6f0.
+7/7genuine browser groups PASS: canonical same-account recovery/SMTP/login,
+Profile persisted state/reload, Address/default/archive persistence,390width,
+wrong-owner read/write404 without change, invalid400 without write, logout.
+Read-only PG business facts exactly match premerge, including Profilev2/history1,
+Address2/active1/default0/history6/receipts5,0foreign addresses,0liveCustomer
+sessions and0SYSTEM grants/sessions. No new accounts/Addresses/Bookings/grants.
+Postmerge proof `9571b4328f67e5a1d8ee4fc8a0db10ec4ea2d4e2def32665c29e8253e3238117`;
+[full record and screenshots](https://github.com/phamquoainam/logistics-capstone-project/pull/143).
+Own stack STOPPED;8own and9existing19443volumes preserved. No19443 activation.
+
+CUS-02 U01/UI01/D01/R01/N01–N03 meet their scoped requirements using compatible
+genuine evidence. No new schema/ACL: fresh/upgrade delta N/A; no new Mobile flow:
+native N/A. Docs synchronization changes no product behavior/config or source
+artifact, so a new runtime mutation/rebuild is N/A for this docs batch; required
+CI and normal merge still apply. DONE publication is SYNC_PENDING on its branch/PR
+until this update is present on actual origin/develop. This is full CUS-02 scope,
+not full M5, current shared M3–M4 or Production readiness.

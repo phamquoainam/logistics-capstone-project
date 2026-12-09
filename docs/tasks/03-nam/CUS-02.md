@@ -124,7 +124,7 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 
 **Existing source / remaining gap:** Assessment 09/12/2026 reuses existing self Profile `GET/PUT /api/v1/customer/profile` at `/personal/profile` and Address CRUD/archive/receipts at `/personal/addresses`; accepted [Address contract](../../implementation/personal-address-book-contract.md), BC-135/136, V11/V18 and current Customer admission remain unchanged. There is no new business API/schema/permission or provider in this work. Existing [browser/PG evidence](../../implementation/action-address-review.md) proves a bounded subset; it does not establish full current Task DoD.
 
-The existing real HTTPS/PG browser Booking journey is extended to edit and archive its actual sender Address **after** Booking, compare newly fetched complete Shipment/Quote/Parcel/UNPAID responses, and verify the immutable booked address in PG. Seventeen Profile/Address PG regressions are verified, and the corrected browser parent PASSes all20 real browser cases in143.746s; post-Booking edit/archive and exact PG assertions PASS. Combined evidence `5999c1ffe89b67bfde7d608d2c935d859390f674c5d79db78f4933aa67fe7d94` reuses unchanged1504 source inputs; it is not one newly executed18-case run. Excess full-document navigation reproduced actual refresh HTTP429, so the added hops use existing SPA menu/links while original reload tests, server limits and all assertions stay unchanged. See [current scoped verification](../../quality/traceability.md#cus-02-booked-address-snapshot-verification--2026-12-09). Remaining acceptance includes complete Task U/UI/N criteria on compatible Compose, responsive/owner-isolation evidence, required CI, valid merge and postmerge; no DONE claim.
+The existing real HTTPS/PG browser Booking journey is extended to edit and archive its actual sender Address **after** Booking, compare newly fetched complete Shipment/Quote/Parcel/UNPAID responses, and verify the immutable booked address in PG. Seventeen Profile/Address PG regressions are verified, and the corrected browser parent PASSes all20 real browser cases in143.746s; post-Booking edit/archive and exact PG assertions PASS. Combined evidence `5999c1ffe89b67bfde7d608d2c935d859390f674c5d79db78f4933aa67fe7d94` reuses unchanged1504 source inputs; it is not one newly executed18-case run. Excess full-document navigation reproduced actual refresh HTTP429, so the added hops use existing SPA menu/links while original reload tests, server limits and all assertions stay unchanged. See [current scoped verification](../../quality/traceability.md#cus-02-booked-address-snapshot-verification--2026-12-09). Subsequent complete Task acceptance uses genuine own Compose Profile/Address/UI/HTTPS/PG and compatible same-Booking snapshot evidence. PR143 passed all six exact-head checks, merged normally into develop `4d3c7a0e`, and genuine same-two-Customer postmerge verification passed. See [full measured evidence](../../quality/traceability.md#cus-02-full-task-acceptance--2026-12-09); full M5 integrated scope remains separate.
 
 
 ## 8. Implementation plan & Docker Compose
@@ -157,12 +157,12 @@ Các dòng N là điểm kiểm tra hành vi, cần triển khai test riêng the
 
 Áp dụng checklist chung [WORKFLOW](../WORKFLOW.md#definition-of-done), cộng điều kiện riêng:
 
-- [ ] Không xem/sửa địa chỉ người khác.
-- [ ] Sửa sổ địa chỉ không sửa Booking cũ.
-- [ ] Form xử lý lỗi và empty state.
-- [ ] Address thuộc đúng owner, default nhất quán, booking snapshot không bị sửa.
-- [ ] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
-- [ ] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#cus-02).
+- [x] Không xem/sửa địa chỉ người khác.
+- [x] Sửa sổ địa chỉ không sửa Booking cũ.
+- [x] Form xử lý lỗi và empty state.
+- [x] Address thuộc đúng owner, default nhất quán, booking snapshot không bị sửa.
+- [x] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
+- [x] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#cus-02).
 
 ## 11. Evidence — một record trong PR
 
