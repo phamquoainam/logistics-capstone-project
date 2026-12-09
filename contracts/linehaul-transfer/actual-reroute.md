@@ -458,3 +458,27 @@ attempt2 qualified. PG remains a separate required result. These checks are boun
 to4f, not silently relabelled onto this changed test revision. New-head required CI,
 route-aware physical implementation, genuine acceptance/merge/postmerge and fullDoD
 remain open. No shared target, policy, grants, window, cap43 or Production change.
+
+### Route-aware native read component checkpoint
+
+LinehaulPlanning now defines RoutedTrip/RoutedSummary/RoutedPage and a closed live
+RoutedTripView. Original Trip/Summary route remains immutable; current effective
+route is separate. New JDBC methods use LIST_ROUTING_2/DETAIL_ROUTING_2 on the SAME
+existing six-argument Courier reader. Missing function/unsupported old catalogue
+remains UNAVAILABLE, never a checked empty feed or caller validation result. Strict
+projection checks exact Trip/assignment/Manifest/Seal/current route IDs, path/final
+continuity, whole-page/cursor shape and no unowned Driver rows. Same writable PG/RC
+ConnectionHolder/thread/native metadata are checked; public proof expires, private
+captured native/owner-SQL currentness survives through commit. This is a component
+checkpoint: existing SQL does NOT implement these modes and HTTP/UI is not wired.
+No new EXECUTE/table/IAM/flag or runtime activation; V80 has not been created.
+
+Original34Java PASS (8read/14reroute/1planning/11architecture) and6affected catalogue
+guards qualified. Latest mode-readiness correction8run retained7PASS/1Mockito
+restubERROR; test-only doThrow correction and exact1case closure PASS, preserving
+all8required IDs and assertions. Do not relabel this as a fresh34run. Prior26other
+Java bodies/dependencies remain unchanged. A separately reviewed Native fixture
+adds ONLY79 to its supported74/74.1/75/76/77/78 boundary; actual full genuine
+NativeHTTPS Personal Release/POD/Customer Tracking1PGPASS341.582s/0skip on ORIGINAL
+ProtectedSessionCredentials, proof8411835b. Five-stage/ownedcleanup/credential and
+private recording audit qualified. Installed Native/shared FullDoD remain separate.

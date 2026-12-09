@@ -7399,3 +7399,15 @@ invented all-green full rerun. Final source proofca30d247; closure proofef9bb96d
 Existing4f5/6content-qualified checks remain attributed to4f and PG stays separate;
 new-head CI/route-aware physical/Native/legal merge/postmerge/fullDoD remain open.
 Task Directory status unchanged, synchronization pending normal develop integration.
+
+<a id="actual-reroute-native-read-component-20261209"></a>
+09/12 OPS07/CUR06 typed route-aware Native read component: separate immutable Trip
+and effective-route projection, default-unavailable ports, same existing6arg closed
+reader, strict complete data/cursor validation and native physical/thread/private
+commit fences. Unsupported old SQL mode fails UNAVAILABLE. Initial34Java+6guards
+qualified; latest8run7PASS/1Mockito restubERROR retained, exact1closurePASS after
+test-only restub fix. SQL mode producer/HTTP/UI/physical V80 still PENDING; no new
+EXECUTE/storage/IAM/target/window. Separately fix only reviewedNative schema set
+through79, full genuine original-route Release/POD/CustomerTracking1PGPASS341.582s
+0skip proof8411835b, originalProtectedSessionCredentials still used. Required
+new-head CI/normal integration/postmerge/fullreroute/sharedDoD remain open.

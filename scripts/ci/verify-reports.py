@@ -2025,6 +2025,8 @@ REQUIRED[IDENTITY_GRANTS][REQUIRED[IDENTITY_GRANTS].index('linehaulIncidentHandl
 
 REQUIRED[BASE + 'workflow.internal.LinehaulRerouteSourcesTests'] = ['completeTwoHundredParcelLoadUsesBoundedBatchesAndUnsignedPgLockOrder', 'incompleteForeignOrReorderedBookedProjectionCannotStandForWholeSeal', 'unavailableForeignAndBlockingRestrictionDeniesCompletePreparation', 'wholeLoadNetworkPlanChecksEveryParcelAndFreezesOriginalFinal', 'networkSelectionMustMatchEveryShipmentExactlyOnce', 'inconsistentBookedFactsWithinOneShipmentDenyBeforeAnyNetworkRead', 'missingSecondParcelNetworkOrChangedOriginalFinalCannotProducePartialPlan', 'laterRerouteKeepsOriginalFinalAndHistoricalWitnessWithoutRecapturing', 'returnedNetworkMustMatchSelectedLinksContinuityAndFrozenFinal', 'allShipmentsMustUseOneNewEffectiveDirectLeg', 'networkAccessDelegatesOriginalProofAndLateTripChangeDeniesPreparation']
 
+REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulRoutedReadsTests'] = ['originalAndReroutedProjectionNeverReplaceOriginalTripRoute', 'malformedForeignCoercedAndIncompleteRouteProofsStayUnavailable', 'wholePageProofAndCursorValidationNeverDropMalformedMembers', 'disabledForeignAndUnsupportedPhysicalReadsNeverQuery', 'nativeDetailUsesClosedModeExactSetAndExpiresPublicCallback', 'lateSourceChangeAndRevokeRemainPrivateCommitDenials', 'changedPrincipalThreadAndPhysicalResourceCannotRetainExpectedProof', 'missingOwnerFunctionAndForeignDriverNeverBecomeCheckedEmpty']
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', required=True)
