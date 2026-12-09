@@ -674,3 +674,32 @@ Current exact source/evidence and readiness are published in the
 Scoped runner/API/component evidence is not installed Native U01/D01/N01/N02/N03,
 fullM0, hosted CI, protected merge or postmerge PASS. Historical a98 hooks/6b Native
 success and failed CLOSED preparations retain their original source/binding.
+
+
+<a id="support-own-receipt-admission-20261209"></a>
+### Existing SUPPORT own-command receipt transport
+
+Nam request/contract b88d00d6978f620794d728d93ac9bfbce3831df0 extends the already
+accepted scoped receipt recovery transport. Identity adds only the existing
+SUPPORT chain matcher `/api/v1/support-operations/receipts/*/*` and closed GET
+`/receipts/(ASSIGN|TRANSITION)/[0-9a-f-]{36}`. No method, operation, purpose,
+issuer, session, grant, role, schema, DB ACL, target or activation authority is added.
+Defaults remain disabled and the same current Staff SUPPORT admission runs before
+any handler. Unsupported methods/operations stay denied; Customer/other-purpose
+credentials do not fall back into Staff admission.
+
+Nam owns the original-actor-only Orders receipt reader, HTTP key/query validation,
+client/UI and genuine business consumer acceptance. ASSIGN still needs current
+SUPPORT_TRIAGE; TRANSITION needs current SUPPORT_HANDLE and the exact current
+assignment. Immutable own receipt metadata never grants current Ticket visibility
+or proves assignment currentness. See the [accepted transport clarification](https://github.com/phamquoainam/logistics-capstone-project/blob/b88d00d6978f620794d728d93ac9bfbce3831df0/docs/implementation/personal-support-ticket-contract.proposed.md#staff-receipt-transport-correction--sup-01-2026-12-09)
+in Nam's b88 source; it is an owning dependency reference, not a new decision gate.
+
+Verification: unchanged Main reproduced the missing-path regression RED; corrected
+source passes 61 guard/configuration/security/Architecture cases, 0skip, including
+an actual Spring FilterChainProxy built from ProductionStaffWebConfiguration that
+routes both receipt paths to the existing default-off SUPPORT guard before any
+handler. The closed GET allowlist rejects other operations/methods and malformed
+paths. No full Orders receipt, installed Native, shared-target or FullDoD claim;
+Nam's current filter-chain PG/consumer verification and final required CI/legal
+merge/postmerge remain independently required. All named windows stay CLOSED.

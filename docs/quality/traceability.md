@@ -7249,3 +7249,58 @@ policy and genuine evidence. Current-head required CI, normal owning integration
 develop merge and postmerge verification remain pending. Canonical status note is
 synchronization pending until merged; existing historical evidence is preserved.
 [Current dependency handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7531370377).
+
+
+<a id="identity-support-receipt-hook-20261209"></a>
+09/12 IAM shared SUPPORT receipt correction for Nam SUP-01 (request b88): existing
+Staff chain gains only the exact own-command receipt path and GET ASSIGN/TRANSITION
+predicate, retaining all issuer/session/purpose/default-off and currentness controls.
+No Orders writer/reader, DB permission, authority, target, grant or window change.
+Canonical own-command access and key/query checks remain in Nam's owning handler.
+RED on unchanged predicate; 61/61 Java guard/configuration/security/Architecture
+PASS0skip after correction, including actual production Spring matcher/default-off
+before-controller behavior. One finite guard case is added to H2/PG inventories;
+all inherited IDs and declared skips remain. Source/Test handoff only, not full
+SUP-01/IAM-02/M0 or shared runtime/CI/merge/postmerge completion.
+
+<a id="dev01-credential-audit-read-once-20261209"></a>
+09/12 DEV01 Platform bounded CI-auditor I/O remediation: retain every database,
+issued Native and Customer-control credential parser/deny rule; pre-encode all
+accepted values and read each completed diagnostic once, keeping one file in memory.
+Causal512DB+1Native+1Customer regression observed514reads EACH of2files; new source
+reads each once and still rejects first/last DB, Native/Customer secrets in the later
+file plus read errors. Focused4PASS; full289Linux guards PASS0skip217.335s, all287old
+identities plus2new tests, source frozen and actual owned container absent. No Main,
+SQL/IAM, workflow, test skip, deadline, timeout or gate change. Source proof below is
+scoped I/O evidence, not proof that post-Maven Python caused the reported8812s Maven
+or140.227m Identity testcase tail. Genuine-case profiling remains independent;
+new-head CI/normal integration/postmerge remain open. Named targets CLOSED/cap43.
+Evidence SHA256 `90897d3f56f3bf6d946ddab08e9c56770746b3a320f5ae186051792fab5fcfc9`.
+
+<a id="dev01-process-dummy-bcrypt-20261209"></a>
+09/12 DEV01/IAM owning Main performance remediation from actual private JFR:
+main test-thread1073ExecutionSamples included893BCrypt.key leaves;357owning frames
+ProtectedSessionCredentials constructor,448verify,95invitationhash. SocketRead4.622s.
+First genuine case258.305s failed at an unreviewedV79 Native fixture, not auth; full
+current79 fixture closure later341.582sPASS with ORIGINAL Main, proof8411835b. These
+are different failed/completed paths and not a controlled latency comparison.
+
+ProtectedSessionCredentials now derives one process-random non-authenticating dummy
+BCrypt12 verifier. Every valid stored-verifier comparison and unusable-verifier
+BCrypt12 attempt remains; return still requires usable verifier. No password/success/
+permission/session cache, enrollment-round reduction, token entropy, admission,
+DB/IAM/timeout/skip/workflow or environment-activation delta. Causal constructor RED
+observed unnecessary encode; missing-verifier full-cost denial alreadyPASS. NewMain
+81Java PASS0skip (26session/44production-security/11architecture), genuine3PG PASS
+wrong-password quota/disabled-realm denial/native SDK original-scope revoke; actual
+5stage/PG-Ryuk-volume-run-label absence/allcredentialaudit qualified (f1ee6207).
+
+Full289guard run retained288PASS/1finite catalogue-orderFAIL; after order correction,
+4affected guards exposed the separate old24-unit literal. Correct only24to26 and
+final4catalogue/negative guards PASS0skip. All original identities/assertions retained;
+no relabelled all-green full run. Current-head CI/owning integration/postmerge and
+fulltask/sharedDoD remain open. Named19443/5743 CLOSED/cap43 unchanged.
+Final source/test binding `1752247029bc9edf319ab576aa07b286da07b248ba7852d0c45c3a915296cdfd`.
+
+
+09/12 Triet resume: actual PR138 advanced to b2c3985b; normal composition now includes private multi-cohort collector8ed6, standalone Nam b962/PR150, populated V75→V76 Personal fixture46dd (peer2/2PASS/proof661b101a, original RED DeliveryAssignmentNativePostgresCases:103), and standalone process-local non-authenticating BCrypt12 dummy062. Legacy real password comparison/currentness/realm/receipt checks remain; original Mobile tree equals a256/b1. Unused a256 source/JAR17helper/leaf/APK preparation is SDK-CLOSED with authorityExpiresAt=null, no cohort-consumed marker/DB/principal/listener; p12/private handle retired and all artifacts preserved. No old tuple is retagged or reopened. N01/781 installed coverage already has peer ACK_INTEGRATED_SCOPED2ca39833. Final composition tests/currentCI/new exact Native tuple/legalmerge/postmerge/fullM0–M6 remain open.

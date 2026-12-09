@@ -1,11 +1,21 @@
 # Danh mục chi tiết công việc — E-Logistics Management Platform
 
+**9 December — revised producer composition / SOURCE integration in progress.**
+Normal integration consumes PR138 b2c3985b (multi-cohort private credential audit,
+Nam PR150 b962 and populated Personal V76 fixture correction46dd) plus standalone
+Identity062bf7dc (one process-local non-authenticating BCrypt12 dummy; real
+password checks retained). Original Mobile consumer176-case tree stays unchanged.
+Unused a256 preparation was closed by its owning SDK with null authority/no
+cohort; APK/JAR/evidence retained, never retagged. Fresh final-source tuple and
+current CI are required. N01/781 installed criteria below remain already ACKed.
+
 **9 December — actual installed Native M0 auth criteria / SCOPED / SYNC_PENDING.**
 Source b1b0eb11: [N01 genuine live revoke → next Native /me denial/private-clear](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7546266400)
 PASS, execution27bf46fc, proof366996bc; exact original6grants, only selected grant
 revoked, same session/refresh family closed. Exit0/CLOSED,5stage actual resource
 absence/private retirement/13text credential audit PASS. Reuse [781 recovery/logout/
 N03/N02 subset](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7544693077) and [owning scoped ACK](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7530625253); no duplicate run needed.
+N01 has owning ACK_INTEGRATED_SCOPED, integration proof2ca39833.
 Admin Web provisioning/cross-principal actual business task visibility, installed
 incident pending/unknown404/handling-v2, current required Backend CI/legal merge/
 postmerge and fullCUR01/M0/sharedFullDoD remain open. Every task status stays
