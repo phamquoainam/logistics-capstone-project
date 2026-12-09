@@ -707,3 +707,44 @@ Named19443/5743 remain CLOSED/cap43 unchanged; no target apply, policy, grants,
 window, renewal or Production activation is included.
 
 Owning private-candidate genuine typed PG PASS0skip proof `3d3c570fc0d361d56f7ff493d61603e1bbe618d0040d8c795ee05d3267738f31`; tested SQL and V82 are byte-identical SHA256 `7df0c59e4cf06a50a70253520ac7a962c097830370ca821795c7ef1357a1a8a6`.34Java/HTTP/Architecture PASS0skip proof `cdf2d711529ce22b0d12b7d638abab8e71256d6390e14c34c871029bcd03568e`. Canonical owning default case now PASS0skip (287.766s), including an early schema preflight and genuine populated V81→V82 upgrade: exact existing OIDs/owner/ACL/schema/roles/membership/default privileges,14private helpers with no PUBLIC/Runtime EXECUTE,only3existing function bodies and2revision-bound unique keys; old79migration bytes/history and business facts preserved. Qualified proof `699b682b37351811ac1b42b8b622a2ee0828bf7470b3cf8dc3adf4abb126b843`. The actual XML duration is authoritative if rounded here. Two fresh/populated-upgrade generic schema PASS are reused from the preceding2PASS1metadata-helperERROR run because every Main/SQL/POM/testsupport/Demo-suite input is unchanged; that failed run remains proof5168441b, not relabelled as one3caseGREEN run. The test-only snapshot CHAR cast is corrected and runs before the expensive cohort. Nine final source/inventory/negative guards PASS0skip/read-only network-none/nonroot; actual guard and owned PG/Ryuk/volume/run-label absence plus all registered credential audits qualified. Packaged Main HTTPS/Ops/installedNative, remaining route-aware phases, final-headCI/legalmerge/postmerge/fullActualReroute still remain. No Task DONE transition.
+
+<a id="ops07-main-handover-web-routing2-20261210"></a>
+### Scoped packaged Main Handover and owning Web consumer — 2026-12-10
+
+Main consumer source `e00fb0dbfa2e057f879c8d9d67c9a17a6716b32c`
+(implementation6ca, test-only follow-ups) now has genuine HTTPS Native JWT + Ops
+cookie/Origin/CSRF + PG18 Handover **1PASS0skip298.181s**. Exact immutable JAR
+`db306582ab3b821824fca268e7cc83de75dac68269a73ba39199048685707ce8`,2403Main
+entries; fresh source/helper/new consumer/leaf and unchanged original expiry,
+CLOSED/private settings+p12+handle retired/Main+PG+Ryuk+volume+run-label absent,
+allregistered credential audit qualified. Proof
+`e3f0ecb9c355bc03b306b798511f703f304ed668c199e811ffffa457e3f31067`.
+Exactly2Courier-held/1movement/8receipt-audit pairs after both confirmations;
+no premature move or replay duplication; stale412/legacy503/duplicate400/unknown404/
+purpose401/missingCSRF403/prematureOps409/current post-read/IAMrevoke401/fresh
+endpoint403 beforecursor/logout401. Original route/Manifest/Seal/assignment/exact
+labels preserved. First causal Main failure retained1c991541: Java CookieManager
+RFC2965 quoted/version1 wire, corrected consumer-only to browserRFC6265 version0;
+productCSRF/auth unchanged. Not actual Android/browser UI/vehicle inspection.
+
+The existing Operations Handover screen now uses ROUTING_2 for list/detail/scan/
+confirm/own-key recovery. It shows current effective destination and immutable
+original route separately. Strict shared route projection binds Trip/assignment/
+Manifest/Seal/revision, typed versions, complete continuous noncyclic continuation
+and original destination; absent/legacy/inconsistent source fails closed. Current
+workspace captures routeVersion/routeRevisionId with the original key and Trip
+If-Match; retry/recovery never silently substitutes a newer route. Legacy parsers
+retain their original exact clocks. Current facts are refreshed separately from
+immutable receipts, and revoked-site reads clear private screen state.
+
+Owning Web source evidence: TypeScript/affectedESLint PASS;15parser/legacy cases
+and6realEdge presentation-fixture cases PASS0skip (22.191s), including independent
+Driver confirmation, lost-response recovery/current-source503, revoke clearing,
+390px layout, historical Receiving and approved alternate destination/proof.
+All app/scripts inputs frozen; actual own5181server absent. Served output is the
+actual dist-customer tree with per-artifact hashes, not a default-dist manifest.
+Web proof `f5cbb908b3ed8f6d24059989ecd97ccd73ccc8f7534ae92eaf0cc3aea5965ef8`. These intercepted UI units do not prove genuine
+browser/Main/PG or installed Native acceptance. No new backend/SQL/IAM/flags or
+activation authority. Transport/Receiving/incident/onward frozen Carrier-planned
+Final, remainingRR01–07, genuine affected Web/Native/currentCI/legalmerge/postmerge
+and fullActualReroute/M3M4 remain open. Named19443/5743 CLOSED/cap43 unchanged.

@@ -7539,3 +7539,15 @@ Actual5stage/ownedPG-Ryuk-volume-run-label absence/allcredentialaudit qualified.
 MainHTTPS/Ops/installedNative and route-aware Transport/Receiving/incident/onward
 frozenFinal, finalCI/legalmerge/postmerge/fullDoD remain. No DONE tick; parent status
 unchanged/SYNC_PENDING via Draft146. Named19443/5743 CLOSED/cap43 unchanged.
+
+<a id="ops07-main-handover-web-routing2-20261210"></a>
+10/12 route-aware Handover packagedMain consumer sourcee00/JARdb306 now genuine
+NativeJWT+Opscookie/CSRF/HTTPS/PG1PASS0skip298.181s, proofe3f0ecb9; exact physical
+custody/receipt/replay/denial/revoke/cleanup verified at that original tuple only.
+Owning Ops Web ROUTING_2 source adds current/original destination separation,
+captured original-command route proof and strict projection/currentness rejection;
+TypeScript/ESLint,15parser/legacy +6Edge presentation fixtures PASS0skip,
+prooff5cbb908b3ed8f6d24059989ecd97ccd73ccc8f7534ae92eaf0cc3aea5965ef8. [Evidence and remaining fullDoD](../../contracts/linehaul-transfer/actual-reroute.md#ops07-main-handover-web-routing2-20261210).
+No genuine browser/Main/PG or installed Native claim from intercepted fixtures;
+route-aware Transport/Receiving/incident/onward Final and finalCI/merge/postmerge
+remain. Parent IN_PROGRESS/SYNC_PENDING preserved, no shared target authority.
