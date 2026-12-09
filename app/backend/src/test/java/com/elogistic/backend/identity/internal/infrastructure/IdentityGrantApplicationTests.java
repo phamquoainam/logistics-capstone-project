@@ -4254,10 +4254,14 @@ class IdentityGrantApplicationTests {
             long receipts=scalar("SELECT count(*) FROM orders.support_command_receipt"),messages=scalar("SELECT count(*) FROM orders.personal_support_message"),audits=scalar("SELECT count(*) FROM orders.support_business_audit");
             String originalPath=SUPPORT_STAFF+"/receipts/ASSIGN/"+assignmentKey;var original=httpRead(mvc,originalPath,handler.access());assertEquals(200,original.getStatus());var staffReceipt=intakeJson(original);assertEquals("ASSIGN",staffReceipt.get("operationId").asString());assertEquals(target,staffReceipt.get("targetId").asString());assertEquals("COMMITTED",staffReceipt.get("outcome").asString());assertEquals(3,staffReceipt.get("version").asInt());
             assertEquals(404,httpRead(mvc,SUPPORT_STAFF+"/receipts/ASSIGN/"+UUID.randomUUID(),handler.access()).getStatus());
+            assertEquals(audits,scalar("SELECT count(*) FROM orders.support_business_audit"));
             UUID foreignId=provisionReceiptStaff();assertNotEquals(staffFixtureId(),foreignId);var foreign=supportStaffBrowser(mvc,"receipt-staff@example.invalid");
-            assertEquals(404,httpRead(mvc,originalPath,foreign.access()).getStatus());
-            supportOperator(staffFixtureId(),"SUPPORT_TRIAGE","REVOKE");assertEquals(403,httpRead(mvc,originalPath,handler.access()).getStatus());
-            assertEquals(receipts,scalar("SELECT count(*) FROM orders.support_command_receipt"));assertEquals(messages,scalar("SELECT count(*) FROM orders.personal_support_message"));assertEquals(audits,scalar("SELECT count(*) FROM orders.support_business_audit"));assertEquals(0,scalar("SELECT count(*) FROM orders.pilot_tracking_event"));assertEquals(0,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation"));
+            // V37 legitimately audits each operator grant/revoke; receipt reads must add none.
+            long afterForeignGrant=scalar("SELECT count(*) FROM orders.support_business_audit");assertEquals(audits+1,afterForeignGrant);
+            assertEquals(404,httpRead(mvc,originalPath,foreign.access()).getStatus());assertEquals(afterForeignGrant,scalar("SELECT count(*) FROM orders.support_business_audit"));
+            supportOperator(staffFixtureId(),"SUPPORT_TRIAGE","REVOKE");long afterRevoke=scalar("SELECT count(*) FROM orders.support_business_audit");assertEquals(afterForeignGrant+1,afterRevoke);
+            assertEquals(403,httpRead(mvc,originalPath,handler.access()).getStatus());
+            assertEquals(receipts,scalar("SELECT count(*) FROM orders.support_command_receipt"));assertEquals(messages,scalar("SELECT count(*) FROM orders.personal_support_message"));assertEquals(afterRevoke,scalar("SELECT count(*) FROM orders.support_business_audit"));assertEquals(0,scalar("SELECT count(*) FROM orders.pilot_tracking_event"));assertEquals(0,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation"));
         }
     }
     @Test void supportTicketStaffRevocationAssignmentAndHttpBoundaryDeny()throws Exception{

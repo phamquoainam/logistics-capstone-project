@@ -7252,3 +7252,44 @@ as successful execution. No new JUnit catalogue IDs, table/migration/ACL/permiss
 issuer, principal provisioning on shared targets or activation. Current PR152/eed
 CI stays separate/frozen. Full SLA/attachments/Agent scope, required CI, legal
 integration/develop merge/postmerge remain mandatory. Task synchronization pending.
+
+<a id="identity-support-receipt-hook-20261209"></a>
+09/12 IAM shared SUPPORT receipt correction for Nam SUP-01 (request b88): existing
+Staff chain gains only the exact own-command receipt path and GET ASSIGN/TRANSITION
+predicate, retaining all issuer/session/purpose/default-off and currentness controls.
+No Orders writer/reader, DB permission, authority, target, grant or window change.
+Canonical own-command access and key/query checks remain in Nam's owning handler.
+RED on unchanged predicate; 61/61 Java guard/configuration/security/Architecture
+PASS0skip after correction, including actual production Spring matcher/default-off
+before-controller behavior. One finite guard case is added to H2/PG inventories;
+all inherited IDs and declared skips remain. Source/Test handoff only, not full
+SUP-01/IAM-02/M0 or shared runtime/CI/merge/postmerge completion.
+
+
+### SUP-01 receipt consumer integration — 2026-12-09
+
+Normally consumed Hoang PR154 exact549676391418b61b047336aab6d1b7955b40a5de
+on Nam receipt153/677fa561, preserving both source/test inventories and traceability.
+Existing SUPPORT matcher and closed GET stay owning Identity code; Orders reads
+existing immutable own receipts with current TRIAGE or HANDLE/exact assignment.
+No schema/ACL/permission/provider/target activation change.
+
+Actual current-filter-chain/PG18 consumer2/2 PASS0skip: original ASSIGN/TRANSITION
+receipt/version retained after closure; wrong Customer/Staff, unknown key,
+unsupported operation/query and current revoked permission denied; no read-side
+receipt/message/business-audit/Tracking/Finance effect. Initial run1PASS/1FAIL is
+retained: the new audit assertion included two genuine operator GRANT/REVOKE
+writes. V37 proves one business audit per write; corrected test asserts exactly
+one for each authorized write and zero within every receipt-read boundary. No
+production/status/auth assertion or historical test removed.
+
+All1691 source inputs unchanged during the successful run, selected Identity
+five-stage lifecycle and actual owned PG/Ryuk/volume/run-label/bootstrap absence,
+canonical all-credential audit and nine named volumes verified. This is scoped
+actual Staff filter-chain/PG, not full Staff onboarding, installed Native, genuine
+Browser-to-PG Workbench or shared-target acceptance. Current merged24Architecture
+PASS; unchanged477Web/4actualEdge response-fixture cases/typecheck/lint reused
+with source hash equality. Required CI/legal develop integration/postmerge and
+full SUP-01 remain open. Synchronization pending.
+
+Combined source/consumer proof `274dd98c72c73142eae0b7c5566637277d888611322b8affded2e93a471ed556`.
