@@ -7682,3 +7682,8 @@ regressions and nine Java preparation cases have their own attribution.
 [Exact scope and remaining acceptance](../../contracts/linehaul-transfer/incident-report.md#incident-professional-experience-20261210).
 This is one owned screen, not all M0–M6/Native/five-platform compliance. Shared
 Design System reused, Public Website excluded, P0 routed Receiving continues.
+
+Genuine Personal V83 fixture regression separately closes at30346788,1PASS0skip
+331.299s/all1780inputs frozen/actualcleanup+credential auditPASS;
+proofbf0ba439c7885327f42b222b56c18d642c8206c60e2301319903d4b095aa26f3. First old82allowlist failure0dc10a6e retained, smallest reviewed-set
+fix/no MainSQLPOM change. [Exact scope](../../contracts/linehaul-transfer/actual-reroute.md#personal-reviewed-v83-regression-20261210); not camera/Native/fullM4.

@@ -865,3 +865,22 @@ POM/product UI/workflows remain byte-identical, so the above runtime keeps6b70
 as its consumed SHA. It is not relabelled a new-head execution. Final changed-head
 CI/legalmerge/postmerge/fullActualReroute/Receiving/incident/onwardFinal/genuine
 Web/Native/M3M4 and full professional UX/UI acceptance remain required.
+
+<a id="personal-reviewed-v83-regression-20261210"></a>
+### Genuine Personal completion fixture compatibility at V83 — 10/12
+
+Source `30346788945e7a814622df03021c44e2922621b9` corrects the explicit reviewed DeliveryAssignment test schema
+set82→83; latest Flyway validation and all original workflow/security assertions
+remain. First actual Personal failure at a080 is retained0dc10a6e: current V83
+schema validated, but this older reviewed set rejected83 before new Delivery
+grants/writes. No Main/SQL/POM change and no reapplication of historical fragments.
+
+The SAME existing `courierCompletionPersistsFreshPersonalAfterGenuineRelease` now
+PASS1/0skip/331.299s: genuine Booking/Intake/two Receiving legs/current
+Assignment/two-sided Release and owning Orders terminal persistence. All1780
+app/CI inputs unchanged; actual owned PG/Ryuk/volume/run-label absence and all
+registered credential audit PASS. Qualified `bf0ba439c7885327f42b222b56c18d642c8206c60e2301319903d4b095aa26f3`, lifecycle ae4133de.
+Inspection/photo are scoped component inputs; this is not actual camera,
+installed Native, full packaged-Main shared E2E or full M4 acceptance. Other prior
+source/runtime evidence keeps its own source binding; no Business rerun inferred.
+Named5743/19443 CLOSED/cap43 unchanged; no target action or Task DONE transition.
