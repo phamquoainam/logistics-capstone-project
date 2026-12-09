@@ -29,7 +29,7 @@ final class LinehaulRerouteContextPostgresCases {
     }
     static void verifyApproval(PostgreSQLContainer pg)throws Exception{
         LinehaulRerouteApprovalPostgresCases.candidateCurrent();
-        try(var prepared=Boolean.getBoolean("test.reroute.routing-full-main")?CourierNativeHttpsPreparation.forRun():null){
+        try(var prepared=(Boolean.getBoolean("test.reroute.routing-full-main")||Boolean.getBoolean("test.reroute.handover-full-main"))?CourierNativeHttpsPreparation.forRun():null){
             try{new NetworkRegistryPostgresCases(pg).genuineLinehaulRerouteApproval((fixture,trip,driver,login,password,until,staff,origin,opsLogin,siteCode,identity)->{
                 LinehaulRerouteApprovalPostgresCases.installCandidate(fixture);
                 run(fixture,trip,driver,login,password,until,staff,origin,opsLogin,true,prepared);
@@ -140,7 +140,7 @@ final class LinehaulRerouteContextPostgresCases {
                             var nativeClaim=current.access();var nativeAdmission=new JdbcCourierAdmission(source,token->new CustomerAccessVerifier.Claim(nativeClaim.sessionId(),nativeClaim.accountId(),nativeClaim.authVersion(),nativeClaim.issuedAt(),nativeClaim.expiresAt()),(id,session)->assertEquals(nativeClaim.sessionId(),session),Clock.systemUTC());
                             LinehaulRoutedReadPostgresCases.verify(source,nativeAdmission,trip,alternate,originalNative);
                             LinehaulRoutedReadPostgresCases.legacyListsNeverHideReroutes(source,nativeAdmission,ops,trip,origin,destination,alternate);
-                            if(!Boolean.getBoolean("test.reroute.routing-full-main"))LinehaulRoutedHandoverPostgresCases.verify(f,source,nativeAdmission,ops,trip,origin,snapshot);
+                            if(!Boolean.getBoolean("test.reroute.routing-full-main")&&!Boolean.getBoolean("test.reroute.handover-full-main"))LinehaulRoutedHandoverPostgresCases.verify(f,source,nativeAdmission,ops,trip,origin,snapshot);
                         }
                         // Revoke the genuine new endpoint grant, then log in again so
                         // this is a current site denial rather than a stale session test.
@@ -150,6 +150,7 @@ final class LinehaulRerouteContextPostgresCases {
                             added.remove(missing);
                         };
                         if(prepared==null)revoke.revoke();
+                        else if(Boolean.getBoolean("test.reroute.handover-full-main"))LinehaulRoutedHandoverMainHttpsPostgresCases.verify(f,prepared,login,opsLogin,password,until,originalNative,origin,alternate,revoke);
                         else LinehaulRoutedReadMainHttpsPostgresCases.verify(f,prepared,login,password,until,originalNative,alternate,revoke);
                         try(var current=sessions(source,IdentitySessionStorage.COURIER).loginIdentity(new IdentitySessionCommands.Login(login,password,UUID.randomUUID()))){
                             var nativeClaim=current.access();var nativeAdmission=new JdbcCourierAdmission(source,token->new CustomerAccessVerifier.Claim(nativeClaim.sessionId(),nativeClaim.accountId(),nativeClaim.authVersion(),nativeClaim.issuedAt(),nativeClaim.expiresAt()),(id,session)->assertEquals(nativeClaim.sessionId(),session),Clock.systemUTC());
