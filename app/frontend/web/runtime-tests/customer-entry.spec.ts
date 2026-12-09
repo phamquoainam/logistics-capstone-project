@@ -115,8 +115,46 @@ test('personal support ticket uses real staff assignment conversation review and
   const staff = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: false }), staffPage = await staff.newPage();
   try {
     await staffPage.goto('/staff/login'); await staffPage.getByLabel('Email nhân viên').fill('dedicated-staff@example.invalid'); await staffPage.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-session-password'); await staffPage.getByRole('button', { name: 'Đăng nhập', exact: true }).click(); await expect(staffPage.getByRole('heading', { name: 'Hỗ trợ doanh nghiệp', exact: true })).toBeVisible();
-    await staffPage.goto('/staff/cases?scope=personal'); await staffPage.getByRole('button', { name: 'Nhận xử lý', exact: true }).click(); await expect(staffPage.locator('.su-conversation')).toContainText('Synthetic customer question');
+    // Drop only real committed responses. Receipt reads must recover without a second POST.
+    const staffWrites: { operation: string; key: string | undefined; version: string | undefined }[] = [];
+    const staffReceiptReads: string[] = [];
+    staffPage.on('request', request => {
+      const path = new URL(request.url()).pathname;
+      if (request.method() === 'GET' && path.startsWith('/api/v1/support-operations/receipts/')) staffReceiptReads.push(path);
+    });
+    const assignmentPath = '/api/v1/support-operations/cases/' + target + '/assignments';
+    await staffPage.route('**' + assignmentPath, async route => {
+      const request = route.request(); if (request.method() !== 'POST') { await route.continue(); return; }
+      staffWrites.push({ operation: 'ASSIGN', key: request.headers()['idempotency-key'], version: request.headers()['if-match'] });
+      const committed = await route.fetch({ maxRetries: 0, timeout: 15000 }); expect(committed.status()).toBe(200); await route.abort('failed');
+    });
+    await staffPage.goto('/staff/cases?scope=personal'); await staffPage.getByRole('button', { name: 'Nhận xử lý', exact: true }).click();
+    await expect(staffPage.getByRole('alert')).toContainText('Chưa xác định'); expect(staffWrites).toHaveLength(1);
+    expect(staffWrites[0].key).toMatch(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/); expect(staffWrites[0].version).toBe('"v1"');
+    await staffPage.getByRole('button', { name: 'Kiểm tra kết quả gửi', exact: true }).click();
+    await expect(staffPage.locator('.su-conversation')).toContainText('Synthetic customer question');
+    await expect(staffPage.getByRole('status').filter({ hasText: 'Thao tác ban đầu đã được ghi nhận' })).toContainText('phiên bản 2');
+    expect(staffWrites).toHaveLength(1); expect(staffReceiptReads).toEqual(['/api/v1/support-operations/receipts/ASSIGN/' + staffWrites[0].key]);
+    await staffPage.unroute('**' + assignmentPath);
+    const transitionPath = '/api/v1/support-operations/cases/' + target + '/transitions';
+    await staffPage.route('**' + transitionPath, async route => {
+      const request = route.request(); if (request.method() !== 'POST') { await route.continue(); return; }
+      expect(request.postDataJSON().action).toBe('START');
+      staffWrites.push({ operation: 'TRANSITION', key: request.headers()['idempotency-key'], version: request.headers()['if-match'] });
+      const committed = await route.fetch({ maxRetries: 0, timeout: 15000 }); expect(committed.status()).toBe(200); await route.abort('failed');
+    });
     await staffPage.getByLabel('Nội dung công khai cho khách hàng').fill('Synthetic investigation started'); await staffPage.getByRole('button', { name: 'Bắt đầu xử lý', exact: true }).click();
+    await expect(staffPage.getByRole('alert')).toContainText('Chưa xác định');
+    await expect(staffPage.getByLabel('Nội dung công khai cho khách hàng')).toBeDisabled();
+    expect(staffWrites).toHaveLength(2); expect(staffWrites[1].key).toMatch(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+    expect(staffWrites[1].key).not.toBe(staffWrites[0].key); expect(staffWrites[1].version).toBe('"v2"');
+    await staffPage.getByRole('button', { name: 'Kiểm tra kết quả gửi', exact: true }).click();
+    await expect(staffPage.getByRole('status').filter({ hasText: 'Thao tác ban đầu đã được ghi nhận' })).toContainText('phiên bản 3');
+    await expect(staffPage.locator('.su-metadata')).toContainText('Đang xử lý');
+    await expect(staffPage.getByLabel('Nội dung công khai cho khách hàng')).toHaveValue('');
+    expect(staffWrites).toHaveLength(2);
+    expect(staffReceiptReads).toEqual(['/api/v1/support-operations/receipts/ASSIGN/' + staffWrites[0].key, '/api/v1/support-operations/receipts/TRANSITION/' + staffWrites[1].key]);
+    await staffPage.unroute('**' + transitionPath);
     await staffPage.getByLabel('Nội dung công khai cho khách hàng').fill('Synthetic information requested'); await staffPage.getByRole('button', { name: 'Yêu cầu bổ sung', exact: true }).click(); await expect(staffPage.locator('.su-metadata')).toContainText('Cần bổ sung');
     await page.getByRole('button', { name: 'Cập nhật hội thoại', exact: true }).click(); await expect(page.locator('.su-metadata')).toContainText('Cần bổ sung'); await page.getByLabel('Nội dung phản hồi').fill('Synthetic customer clarification'); await page.getByRole('button', { name: 'Gửi phản hồi', exact: true }).click(); await expect(page.locator('.su-metadata')).toContainText('Đang xử lý');
     await staffPage.getByRole('button', { name: 'Tải lại dữ liệu hỗ trợ', exact: true }).click(); await expect(staffPage.locator('.su-conversation')).toContainText('Synthetic customer clarification'); await staffPage.getByLabel('Nội dung công khai cho khách hàng').fill('Synthetic first resolution'); await staffPage.getByRole('button', { name: 'Gửi kết quả giải quyết', exact: true }).click(); await expect(staffPage.locator('.su-metadata')).toContainText('Đã giải quyết');

@@ -7293,3 +7293,43 @@ with source hash equality. Required CI/legal develop integration/postmerge and
 full SUP-01 remain open. Synchronization pending.
 
 Combined source/consumer proof `274dd98c72c73142eae0b7c5566637277d888611322b8affded2e93a471ed556`.
+
+### SUP-01 genuine Browser receipt recovery — 2026-12-09
+
+Follow-up on frozen PR153/753fa3e, branch `codex/sup01-browser-receipts`.
+The existing real Personal Support case now drops the actual committed ASSIGN
+and START HTTP200 responses. Explicit GET of the original actor/operation/key
+receipt verifies v2/v3, then a separate current authorized case read refreshes
+state. Exactly one POST per operation, distinct original keys and exact v1/v2
+If-Match, locked uncertain input, cleared successful input and all original
+conversation/review/closure assertions are retained. No mocked committed result,
+new permission, Main/API/schema/ACL or shared-target operation.
+
+Actual owned PostgreSQL18/HTTPS/SMTP Browser consumer:1PG plus all20original
+Browser identities PASS0skip. All1691source inputs and13built Web artifacts
+unchanged during execution0693cd27-0f99-4b1c-ac40-9bb456ba55cc; original PG
+postconditions preserve exact10messages/receipt counts and commercial/custody
+invariants. Selected Identity five-stage lifecycle, actual ownedPG/Ryuk/volume/
+run-label/bootstrap absence and canonical all-credential audit qualified; nine
+named volumes remain intact. Proof26c08f6242f51c29876f4c1bc6c03c5ceb33a20917999418ad9d8b9f80fb61b2.
+
+First run1PGFAIL is retained, with5BrowserPASS/1FAIL/14unrun: the new generic
+status locator matched both the genuine committed receipt and legitimate loading
+of the separate current case. Only two new selectors were narrowed to the receipt
+status; no timeout, response, authorization or business assertion was relaxed.
+Failed-run cleanup/privacy proofce6586d429cfec81be3825c25288408444930e7be7aa33bade1689ab0d9e9550.
+
+The inserted assertions shift the unchanged Station case. Reproduced the known
+static diagnostic-fence RED and reused the exact e227 semantic fence functions
+and Station test class, preserving this branch's newer unrelated classifiers and
+all287original guard identities plus2new cases. Affected Station diagnostics PASS.
+Full Linux289/289guards PASS0skip, all original287identities retained plus2.
+Read-only/network-none owned container absent;2522archived inputs unchanged.
+Only two diagnostic files differ after genuine Browser acceptance; all other1691
+runtime inputs and13built Web artifacts remain compatible. Combined proof58c0ab52415724075e859c52091ceb8239d105e6dc4ba5eec37d710116e6741a.
+Current receipt CI on753 is separate and must not be retagged as this follow-up's
+final-head CI.
+
+This closes the scoped genuine Workbench receipt-consumer gap, not full SUP-01
+Agent/SLA/attachments or shared M5 E2E. Required final-head CI, legal integration
+and postmerge verification remain. Task Directory synchronization pending merge.
