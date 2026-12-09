@@ -7626,3 +7626,46 @@ HTTP tests remain byte-identical, so prior3PG/20actual HTTPS-browser/PDF accepta
 is reused, not rerun or retagged. Compatibility `050743bb41b623213344ccbe9eda9557f46962ab1926a7255517e820979e4f44`.
 Required suites, assertions, timeout and security/disclosure stay unchanged. Current
 headCI/normal develop/postmerge still required; Task remains TESTING/sync pending.
+
+
+<a id="ops07-v83-main-transport-20261210"></a>
+### OPS07/CUR06 genuine Main routed Transport and canonical integration
+
+Main5d7/consumer6b70/JAR9484205a,2410exact entries; one same-record genuine
+Handover→DEPART→ARRIVE HTTPS NativeJWT/OpsCSRF/PG casePASS286.693s/0skip,
+2events+2Transport receipt-audit pairs/unchanged2Courier-held/1movement/0Receiving.
+Original key/history/currentness/revoke/denials/privacy/actual cleanup PASS,
+proof96fa7a10d43bd53bb15d7f635f46b80832a7ec89f9a2b89b50eb5772369c095d.
+First failed Main cohort lacked83; retainedff3c736d, fixed fixture only. Normal
+canonicalb7 mergeeb92 preserves both histories/guards and actual68LinuxPASSaa003d4b.
+[Exact binding, limitations and remaining FullDoD](../../contracts/linehaul-transfer/actual-reroute.md#ops07-v83-main-transport-20261210).
+
+<a id="professional-experience-owner-amendment-20261210"></a>
+### Professional Product Experience — Owner Master Goal amendment, 10/12
+
+Owner explicitly retains fullM0–M6/Accelerated Execution/FullDoD and adds retroactive
+actual Browser/Native UX+UI review for every owned actor-facing screen, including
+DONE, plus remainingM5M6 and final five-platform acceptance. Canonical AGENTS and
+full UX/UI Standards at actualdevelopb7 are normally consumed ineb92; no Public
+Website change, new authority, milestone/governance or unsupported compliance claim.
+
+Owning Operations routes are actual OperationsApp /ops/login,activate,station,
+inventory,sorting,manifests,transfers,handovers,receiving,linehaul-incidents,
+delivery-eligibility and delivery-assignments/release; Administration routes use
+AdminApp/PersonnelSecurity/Network/Workforce/owning dashboard. Inspect actual current
+role/resource states and genuine integration before declaring each reviewed scope
+compliant. Nam/Triet retain their owning Customer/Finance/Native responsibilities;
+shared internal patterns reuse existing iw-orange#ff7a00/iw-navy#0b2d5b foundations.
+
+First evidence-based retrospective: actual genuine88 Browser desktop+narrow
+handling screenshots e3560fb3/19aea998 match the qualified original runtime; current
+handling panels/internal shell/CSS remain byte-identical. They reveal a
+DESIGN_INCONSISTENCY: report/history mode switches use unstyled default buttons;
+and a USABILITY_DEFECT to address: historical command/recovery status and current
+resolved case/queue compete in one hierarchy with prominent full technical keys.
+Preserve every original result/key/required field, clarify current vs original
+receipt, use existing internal action/tab patterns and progressive disclosure.
+Fresh affected genuine Browser+API/PG/responsive/keyboard verification remains;
+these retained screenshots are not a new runtime or all-screen UX acceptance.
+Prioritize those workflow clarity gaps and current Receiving producer ahead of
+nonblocking polish; preserve valid screens/evidence and do not reset Task states.

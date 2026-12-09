@@ -824,3 +824,44 @@ Receiving/current receiver/exact partial set, incident/current context, onward f
 Carrier-planned Final, genuine Main/Web/installed Native, RR01–07 Personal/Business,
 finalCI/legalmerge/postmerge/fullActualReroute/M3M4 remain open. Named19443/5743
 CLOSED/cap43 unchanged;0shared apply/policy/grant/flag/window/renewal/Production.
+
+<a id="ops07-v83-main-transport-20261210"></a>
+### Genuine packaged Main Handover-to-Transport — 2026-12-10
+
+Main implementation5d7a72b3 is now PRODUCER_READY_SCOPED for explicit routed
+Transport on an owned disposable Source/Test target. Actual consumer source
+`6b70e65cb4974c77071eb8e594cbe8a8199a3a0d`, original JAR
+`9484205a20f94299e00ccc340641e12e8a6b8caa3a27e20184de5e0146f0eeef` packaged at7ac64bc8,2410exact
+Main entries/no test classes or replacement beans. The6b70delta is test-only;
+Main/resources/POM/SQL unchanged. Fresh source/17helper/consumer/leaf tuple retains
+original deadline `2026-12-09T19:46:49Z`, now CLOSED.
+
+Same genuine Booking/Intake/sort/seal/Trip/assignment/approved-reroute/Handover
+records pass native JWT and Ops cookie/Origin/CSRF over HTTPS/PG18,
+**1PASS0skip286.693s**. Real Main ROUTING_2 detail and distinct
+TRANSPORT_ROUTING_2 list, DEPART/ARRIVE commits, original-key replay/conflict,
+original departure recovery after arrival and current arrival refresh are verified.
+Planning remains ASSIGNED-only. TwoTransport events/two own receipt-audit pairs;
+unchanged exact2Courier-held/one genuine Handover/0Receiving, original route/Seal/
+assignment/labels preserved. Stale412/unknown404/legacy503 before cursor/duplicate400/
+wrong-purpose401/current endpoint403 and actual IAM revoke+logout401 are observed.
+No installed Android, actual browser UI or vehicle inspection is claimed.
+
+Qualified proof `96fa7a10d43bd53bb15d7f635f46b80832a7ec89f9a2b89b50eb5772369c095d`;
+lifecycle/privacy proof8cbcbe24. Exact5stage, actual Main+PG+Ryuk+volume+run-label
+absence/private settings+p12+handle retirement/allregistered credential audit PASS.
+First actual Main failure284.775s/detail400 remains proof ff3c736d: the fixture
+upgraded only through82 while the test Host deliberately disables Flyway.6b70
+canonically upgrades THIS populated cohort82to83, proving unchanged metadata/
+ACL/history/facts, and asserts actual83 before Main. No product rule or frozen SQL
+was changed to make that run pass; no observation-timeout restart occurred.
+
+Canonical developb7c1257a normal integration follows at safe checkpointeb92a216.
+Three conflicts preserve both traceability histories, incoming MER04TESTING and
+own SUP01IN_PROGRESS, and both source-bound Station/Network diagnostic guards.
+Actual68Linux privacy/catalogue guards PASS0skip, source frozen/actual container
+absent, proofaa003d4b. Incoming MER04 changes only existing tests/docs; Main/SQL/
+POM/product UI/workflows remain byte-identical, so the above runtime keeps6b70
+as its consumed SHA. It is not relabelled a new-head execution. Final changed-head
+CI/legalmerge/postmerge/fullActualReroute/Receiving/incident/onwardFinal/genuine
+Web/Native/M3M4 and full professional UX/UI acceptance remain required.
