@@ -696,3 +696,36 @@ exact source versions in the approved route proof. Every alternate path retains
 that same Final. Missing/ambiguous source fails closed; never call it Customer-booked
 Station, rewrite Booking, or infer extra storage/ACL/activation authority. This
 reader remains an immutable source only; Dispatch owns the genuine planned proof.
+
+<a id="orders-trip-restriction-read"></a>
+### Orders restrictions under current Reroute Trip proof
+
+Hoang's [Trip caller request](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7542789738)
+reuses accepted Actual Reroute SOURCE/TEST authority and existing authoritative
+`ORDERS_DELIVERY_RESTRICTIONS_1` facts. Additive
+`DeliveryRestrictionReads.readForTrip(StationParcelRoutingReads.TripAccess,Binding,projection)`
+returns the same `View`/`Result`/source revision and dispositions. Legacy providers
+fail unavailable. Old exact-held `read` and metadata-only `readAvailability` stay
+unchanged; availability never supplies a Parcel snapshot or CLEAR.
+
+A genuine Dispatch issuer binds current OPS TRANSFER_REROUTE, finite exact-Site
+scope, Trip/assignment/Seal/full exact Parcel+Shipment set and actual causal holder
+in accepted ASSIGNED/HANDOVER_CONFIRMED/IN_TRANSIT states before ARRIVE/Receiving.
+The holder can be Station or Courier. Never fabricate `requireHeld`, reuse
+historical intake handling, or trust client IDs/no-op callbacks. Both owning reads
+join the actual writable READ_COMMITTED Connection/resource/thread. Recheck issued
+proof and exact binding before/after source reads and projection. The issuer keeps
+private Trip/authority/holder locks/checks through commit; Orders retains private
+source/policy checks without reusing expired public TripAccess. Returned revisions
+are immutable evidence, never subsequent mutation authority.
+
+Reuse the existing exact-Parcel shared advisory transaction lock, stored parser,
+source/policy semantics, query budget and private commit check. Batch consumers
+acquire distinct Parcel locks in PostgreSQL UUID order, retain locks to completion
+and evaluate the complete immutable Seal set. Missing/incomplete/incompatible or
+inaccessible source stays unavailable, including historical missing revisions and
+policy-incompatible N/A. No read-side initialization/CLEAR facts, schema, migration,
+ACL, permission, HTTP, writer, policy or target activation is added. Existing
+default-off LOCAL/TEST restriction configuration and genuine Reroute admission
+remain mandatory. This read dependency does not implement or accept the actual
+Trip issuer/SQL/Native Reroute workflow.
