@@ -866,3 +866,29 @@ Native v2, Web handling UI/browser, current6CI, named/shared target, protected
 merge/postmerge or full CUR-06/M0–M6 DONE is inferred. Consumers may implement
 against these typed inputs without waiting for the owning Web UI; each later
 runtime must bind its actual source/JAR/helper/certificate/APK and authority.
+
+
+### Additional genuine currentness/race verification
+
+The same genuine upstream/IAM/PG fixture now also passes concurrent identical
+report keys and concurrent ACK keys (one durable effect and original replay),
+changed-intent409/unknown-key404, actual finite HANDLE revocation invalidating
+old admission, an8-second HANDLE expiry and a3-second explicit policy expiry
+**after SQL writes and before commit**. Actual deferred SQL guards reject with
+42501 AUTHORITY_REQUIRED or23514 TRANSFER_UNAVAILABLE; report/case/receipt/audit
+changes roll back. No timestamps/grants/physical facts are directly edited.
+Policy expiry cannot fall back to a fresh report-only write. Separate actual
+Spring selector dispatch proves strict v1 and explicit v2 handlers coexist;
+five old HTTP fixtures remain mandatory and pass. This is a controller fixture,
+not a full filter-chain/JAR/device claim.
+
+Source-frozen batch11/11PASS0skip; safe proofSHA256
+`ed95ff7311a5d27b5c63715225571af11d944f159e11449a8654bb1dc53980aa`
+includes canonical credential audit, exact selected-suite lifecycle/actual owned
+resource absence and73old SQL unchanged. Main/API/SQL/SDK/Mobile/Web bytes remain
+those of public8b0d5c1; only test/CI catalog coverage advances. Two inventory guards
+PASS with the newly mandatory selector (H21389+17allowed/PG2078+5 expected identities,
+not executed full-suite totals). Remaining: full HTTP filter-chain/packaged v2 SDK,
+Ops Web handling/browser, Native v2, all6current CI, valid merge/postmerge and shared
+Full DoD. Actual reroute is a separate proposed policy delta, never inferred from
+these handling checks.

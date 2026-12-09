@@ -98,6 +98,7 @@ final class LinehaulIncidentHandlingPostgresCases {
                     assertEquals(List.of(),detail(origin,first.report().reportId()).allowedActions());
                     denied(AUTHORITY_REQUIRED,()->command(origin,UUID.randomUUID(),first.report().reportId(),1,LinehaulIncidentHandling.Action.ACKNOWLEDGE,"No HANDLE grant"));
                     exerciseWithHandle(request,admin,workforce,assignments,grants,courier.access(),first,key);
+                    exerciseExpiredHandleAndPolicy(request,admin,workforce,assignments,grants,courier.access());
                 }
             }finally{
                 // Genuine IAM cleanup; every finite added scope is original, never renewed.
@@ -134,8 +135,66 @@ final class LinehaulIncidentHandlingPostgresCases {
             var overdue=detail(origin,shortId);assertTrue(overdue.ackOverdue());assertTrue(overdue.resolutionOverdue());assertEquals(first.report().handlingAtReport().resolutionDueAt(),detail(destination,r).incidentCase().resolutionDueAt());
             command(origin,UUID.randomUUID(),shortId,1,LinehaulIncidentHandling.Action.ACKNOWLEDGE,"Real overdue ACK");var after=detail(origin,shortId);assertFalse(after.ackOverdue());assertTrue(after.resolutionOverdue());
             command(origin,UUID.randomUUID(),shortId,2,LinehaulIncidentHandling.Action.RESOLVE,"Real overdue resolution");assertFalse(detail(origin,shortId).resolutionOverdue());
+            exerciseConcurrentCommands();
             UUID callbackKey=UUID.randomUUID();long reports=count("linehaul_incident_report"),cases=count("linehaul_incident_case"),events=count("linehaul_incident_case_event");
             assertThrows(IllegalStateException.class,()->nativeRun(c->handling.report(access(c),callbackKey,input,v->{throw new IllegalStateException("OWNED_R2_CALLBACK_ROLLBACK");})));assertEquals(reports,count("linehaul_incident_report"));assertEquals(cases,count("linehaul_incident_case"));assertEquals(events,count("linehaul_incident_case_event"));
         }
     }
+    private void exerciseConcurrentCommands()throws Exception{
+        UUID reportKey=UUID.randomUUID();
+        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)){
+            var ready=new java.util.concurrent.CountDownLatch(2);var start=new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.Callable<LinehaulIncidentHandling.Result> task=()->{ready.countDown();assertTrue(start.await(5,java.util.concurrent.TimeUnit.SECONDS));return report(reportKey);};
+            var a=pool.submit(task);var b=pool.submit(task);assertTrue(ready.await(5,java.util.concurrent.TimeUnit.SECONDS));start.countDown();var x=a.get(25,java.util.concurrent.TimeUnit.SECONDS);var y=b.get(25,java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(x.report(),y.report());assertNotEquals(x.receipt().replayed(),y.receipt().replayed());
+            UUID id=x.report().reportId(),key=UUID.randomUUID();
+            var readyAck=new java.util.concurrent.CountDownLatch(2);var startAck=new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.Callable<LinehaulIncidentHandling.CaseResult> ack=()->{readyAck.countDown();assertTrue(startAck.await(5,java.util.concurrent.TimeUnit.SECONDS));return command(origin,key,id,1,LinehaulIncidentHandling.Action.ACKNOWLEDGE,"Concurrent identical original handling intent");};
+            var c=pool.submit(ack);var d=pool.submit(ack);assertTrue(readyAck.await(5,java.util.concurrent.TimeUnit.SECONDS));startAck.countDown();var first=c.get(25,java.util.concurrent.TimeUnit.SECONDS);var replay=d.get(25,java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(first.incidentCase(),replay.incidentCase());assertNotEquals(first.receipt().replayed(),replay.receipt().replayed());assertEquals(2,detail(origin,id).incidentCase().version());
+            denied(IDEMPOTENCY_CONFLICT,()->command(origin,key,id,1,LinehaulIncidentHandling.Action.ACKNOWLEDGE,"Changed original handling reason"));
+            denied(RESOURCE_NOT_FOUND,()->opsRun(ctx->flow.recoverCommand(ctx,origin,UUID.randomUUID())));
+            assertEquals("1",scalar("SELECT count(*) FROM dispatch.station_command_receipt WHERE operation_key='"+key+"'::uuid"));assertEquals("1",scalar("SELECT count(*) FROM dispatch.station_command_audit WHERE operation_key='"+key+"'::uuid"));
+        }
+    }
+    private void revoke(UUID request,WorkforceSiteAssignments.Grant g,JdbcStaffAdministration admin,JdbcWorkforceCommands workforce,JdbcWorkforceSiteAssignments assignments){
+        admin.execute(request,staff,c->{var plan=workforce.prepareScope(c,UUID.randomUUID(),new WorkforceCommands.ScopeMutation(staff,g.version(),"REVOKE_SITE",null,g.id(),null,null,null,"Owned r2 currentness criterion"));return assignments.revoke(StationSortingCommandPostgresCases.grantAccess(c,plan),g.version());});
+    }
+    private static void elapsed(Instant expiry)throws InterruptedException{
+        long limit=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(12);
+        while(!Instant.now().isAfter(expiry)){assertTrue(System.nanoTime()<limit,"OWNED_R2_REAL_EXPIRY_DEADLINE");Thread.sleep(25);}
+    }
+    private static void sqlFailure(String state,String code,RuntimeException failure){
+        boolean found=false;for(Throwable e=failure;e!=null;e=e.getCause())if(e instanceof java.sql.SQLException sql&&state.equals(sql.getSQLState())&&Objects.toString(sql.getMessage(),"").startsWith("ERROR: "+code))found=true;
+        assertTrue(found,"OWNING_DEFERRED_"+code+"_REQUIRED");
+    }
+    private void exerciseExpiredHandleAndPolicy(UUID request,JdbcStaffAdministration admin,JdbcWorkforceCommands workforce,JdbcWorkforceSiteAssignments assignments,List<WorkforceSiteAssignments.Grant> grants,IdentitySessionCommands.AccessGrant courier)throws Exception{
+        var original=grants.stream().filter(g->g.siteId().equals(origin)&&g.permission().equals("TRANSFER_INCIDENT_HANDLE")).findFirst().orElseThrow();
+        // Genuine revocation invalidates the old Ops admission; no credential/grant rows are edited.
+        revoke(request,original,admin,workforce,assignments);grants.remove(original);
+        assertEquals(IdentityCommandFailure.Code.SESSION_INVALID,assertThrows(IdentityCommandFailure.class,()->opsRun(c->flow.detail(c,origin,UUID.randomUUID()))).code());
+        var pending=report(UUID.randomUUID());UUID reportId=pending.report().reportId();Instant expiry=Instant.now().plusSeconds(8);
+        var finite=LinehaulPlanningCommandPostgresCases.grant(source,request,staff,origin,"TRANSFER_INCIDENT_HANDLE",expiry,admin,workforce,assignments);grants.add(finite);
+        try(var ops=sessions(IdentitySessionStorage.OPS).loginIdentity(new IdentitySessionCommands.Login(opsLogin,password,UUID.randomUUID()))){
+            admissions(courier,ops.access());assertTrue(detail(origin,reportId).allowedActions().contains(LinehaulIncidentHandling.Action.ACKNOWLEDGE));
+            UUID key=UUID.randomUUID();boolean[] staged={false},waited={false};
+            var failure=assertThrows(RuntimeException.class,()->opsRun(c->{
+                var json=tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(Map.of("reportId",reportId,"expectedVersion",1,"reason","Actual finite HANDLE expiration before commit","requestId",c.requestId()));
+                var raw=new org.springframework.jdbc.core.JdbcTemplate(source).queryForObject("SELECT CAST(dispatch.linehaul_incident_case_command(?,?,?,?,?,?,?,?::jsonb) AS TEXT)",String.class,c.actor().accountId(),c.sessionId(),c.actor().securityVersion(),"TEST",origin,key,"ACKNOWLEDGE",json);
+                assertNotNull(raw);assertTrue(raw.contains("ACKNOWLEDGED"));staged[0]=true;try{elapsed(expiry);waited[0]=true;}catch(InterruptedException e){Thread.currentThread().interrupt();throw new IllegalStateException(e);}return null;
+            }));assertTrue(staged[0]);assertTrue(waited[0]);sqlFailure("42501","AUTHORITY_REQUIRED",failure);
+            assertEquals(1,detail(origin,reportId).incidentCase().version());assertEquals(List.of(),detail(origin,reportId).allowedActions());
+            assertEquals("0",scalar("SELECT count(*) FROM dispatch.station_command_receipt WHERE operation_key='"+key+"'::uuid"));assertEquals("0",scalar("SELECT count(*) FROM dispatch.station_command_audit WHERE operation_key='"+key+"'::uuid"));
+        }
+        // Expiration of the explicit policy is independently checked by the SQL completion guard.
+        Instant policyExpiry=Instant.now().plusSeconds(3);configure("CUR06_COMPONENT_V1","2 seconds","5 seconds",policyExpiry);UUID key=UUID.randomUUID();long before=count("linehaul_incident_report");boolean[] staged={false},waited={false};
+        var failure=assertThrows(RuntimeException.class,()->nativeRun(c->{
+            var json=tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(Map.of("protocol","INCIDENT_HANDLING_2","tripId",input.tripId(),"expectedVersion",input.expectedVersion(),"assignmentId",input.assignmentId(),"assignmentVersion",input.assignmentVersion(),"type",input.type(),"reason",input.reason()));
+            var raw=new org.springframework.jdbc.core.JdbcTemplate(source).queryForObject("SELECT CAST(dispatch.linehaul_incident_courier_report(?,?,?,?,?,?,?::jsonb) AS TEXT)",String.class,c.actor().accountId(),c.sessionId(),c.actor().securityVersion(),"TEST",key,c.requestId(),json);
+            assertNotNull(raw);assertTrue(raw.contains("LINEHAUL_INCIDENT_REPORT_2"));staged[0]=true;try{elapsed(policyExpiry);waited[0]=true;}catch(InterruptedException e){Thread.currentThread().interrupt();throw new IllegalStateException(e);}return null;
+        }));assertTrue(staged[0]);assertTrue(waited[0]);sqlFailure("23514","TRANSFER_UNAVAILABLE",failure);assertEquals(before,count("linehaul_incident_report"));
+        assertEquals("0",scalar("SELECT count(*) FROM dispatch.station_command_receipt WHERE operation_key='"+key+"'::uuid"));denied(TRANSFER_UNAVAILABLE,()->report(UUID.randomUUID()));
+        denied(TRANSFER_UNAVAILABLE,()->nativeRun(c->v1.report(access(c),UUID.randomUUID(),input,LinehaulIncidentReports.View::snapshot)));
+    }
+
 }
