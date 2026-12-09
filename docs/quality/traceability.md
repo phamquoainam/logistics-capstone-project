@@ -5355,3 +5355,54 @@ and earlier qualified0ef/4b evidence remain separate in the
 [existing handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/127#issuecomment-7446591958).
 
 DEV-01.b/PR135 pre-report H2 support06/12: exact44 H2 job146076116889, artifact15987007048 digest7c47183d1ee2f27cd230e9506ae656c85397a96290bcf5c70433901e905ae346 confirms0cases, old failure root cause UNCLASSIFIED. Bounded private maven.log reader supplies closed pre-report build-phase/error/transport marker vocabulary only, no messages/URLs/coordinates/PII. Unknown stays unknown; observed markers are not root-cause or retry authority. Existing four CLI records/exit/tests/skip/ACL/workflow/cache/timeouts/trust remain.51classifier/privacy tests PASS including5new meaningful pre-report cases. Final consumer source/CI remains, no blind rerun.
+
+
+## CUS-02 booked address snapshot verification — 2026-12-09
+
+`feature/cus-02` starts from actual develop `3c164686e2704ab13b1dc4001f101c4927b2676c`.
+Focused Brownfield assessment reuses BC-135 self Profile, BC-136 Personal Address,
+existing V11/V18 persistence, Customer admission and approved Address contract.
+Main/API/schema/ACL/policies are unchanged. Parent CUS-02 is TESTING, not DONE;
+publication is SYNC_PENDING until a normal develop merge contains this update.
+
+The existing genuine Customer enrollment → SMTP verification → Profile/Address →
+Quote/Booking HTTPS/browser parent now edits and archives the sender contact after
+Booking. Every comparison reads the actual authorized complete Shipment, Quote,
+exact two Parcels and UNPAID obligation anew; PG separately requires the changed
+archived source, original booked sender/address and unchanged 53,000 VND obligation.
+Original Address CRUD/default/replay/revocation/rollback assertions remain. The
+parent now expects exactly eight Address versions/receipts for the original five
+plus the booked source's create/edit/archive, preserving the exact version-five
+original contact and zero active defaults.
+
+Executed source-bound isolated PG18 subset: 17 Profile/Address regressions PASS,
+0 skipped; the browser parent initially FAILed at its final return-to-list check.
+Its earlier whole-snapshot comparisons after edit/archive passed, but this does
+not close the parent case. Actual read-only route and HTTP-status diagnostics
+then reproduced Customer refresh HTTP429. Extra full-document loads in the new
+journey consumed the unchanged 30-per-300-second session allowance. The correction
+uses genuine existing SPA menu/detail links for added hops; original reload tests,
+Backend limits, TLS/auth, timeouts, result comparisons and downstream cases remain.
+Actual corrected browser parent PASSes in143.746s, all20 browser cases PASS with
+zero non-pass; the subsequent PG parent verifies exact eight versions/receipts,
+archived changed source and immutable booked sender/53,000 VND UNPAID facts.
+Combined proofSHA256 `5999c1ffe89b67bfde7d608d2c935d859390f674c5d79db78f4933aa67fe7d94`
+reuses the17 already-PASS PG methods because all1504 other source inputs are byte
+identical; this is not mislabeled as one new18-case execution. Current browser
+reportSHA256 `bb03d3c26868c72c3fddcd67751ce6ffac6b714683ca5ad3ada13ed7ecb62bd7`;
+actual run proof `0092cdcb1605c72dbd77489c75e4a00163dc985a68ef915192f89cb20239356a`.
+All failed attempts remain historical; correction did not alter Main/security or
+required CI. Current private credential audit and exact selected-suite cleanup PASS.
+
+Typecheck, lint, both Web bundles and Java21 Backend/test compilation PASS. Existing
+owned failures and private diagnostics are retained. Source snapshots are fixed
+per execution, generated credentials are audited, and exact five-stage selected
+suite lifecycle plus actual PG/Ryuk/volume/run-label absence is independently
+checked. A selected suite is not mislabeled as the full CI cleanup suite. Existing
+nine named19443 volumes/container are preserved; no shared migration, grant,
+window, actor or business transition is performed by this work.
+
+Remaining Full DoD: finish runtime case evidence (including applicable responsive,
+owner-isolation and default-switch paths on compatible Compose), required exact-HEAD
+CI, valid protected merge and postmerge verification. Fixture/isolated source-test
+results do not imply full CUS-02, M5 or platform acceptance.
