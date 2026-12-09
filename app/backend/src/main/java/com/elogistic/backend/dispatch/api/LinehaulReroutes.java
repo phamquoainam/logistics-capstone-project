@@ -37,6 +37,31 @@ public interface LinehaulReroutes {
         void requireSite(UUID siteId);
     }
     <T>T context(OpsAccess access,UUID siteId,UUID tripId,UUID reportId,Function<TripView,T> projection);
+    record Selection(UUID shipmentId,List<StationNetworkRoutes.LinkReference> links){public Selection{links=List.copyOf(links);}}
+    /** Exact original intent only. Source/currentness/actor/request metadata are never HTTP claims. */
+    record Command(UUID tripId,UUID reportId,long expectedVersion,UUID assignmentId,long assignmentVersion,
+                   UUID manifestId,long manifestVersion,UUID sealId,long routeVersion,UUID routeRevisionId,
+                   String cargoRevision,String reason,List<Selection> selections){public Command{selections=List.copyOf(selections);}}
+    /** Metadata snapshots from owning public sources, assembled inside the genuine pre-write callback. */
+    record ParcelSource(UUID parcelId,UUID shipmentId,String serviceCode,String datasetVersion,String originCode,
+                        String destinationCode,String classification,String dropOffCode,UUID restrictionSource,
+                        long restrictionRevision,String policyReference,String policyVersion,String restriction,
+                        String hold,String cancellation,String returnDisposition) {}
+    record ShipmentSource(UUID shipmentId,List<UUID> parcelIds,OriginalFinal originalFinal,StationNetworkRoutes.ReroutePath alternate){public ShipmentSource{parcelIds=List.copyOf(parcelIds);}}
+    record Preparation(long policyVersion,String cargoRevision,StationNetworkRoutes.Route effectiveLeg,
+                       List<ShipmentSource> shipments,List<ParcelSource> parcels){public Preparation{shipments=List.copyOf(shipments);parcels=List.copyOf(parcels);}}
+    record Revision(UUID id,UUID tripId,long tripVersion,long routeVersion,UUID previousRevisionId,UUID basisReportId,Instant approvedAt,Policy policy) {}
+    /** Ops-only immutable receipt. Courier projects only effectiveRoute, never this reason/command. */
+    record Result(Command command,LinehaulPlanning.Trip trip,LinehaulEffectiveRoute effectiveRoute,
+                  Revision revision,LinehaulPlanning.Receipt receipt) {}
+    record History(List<Result> items,Long nextRouteVersion){public History{items=List.copyOf(items);}}
+    interface RecordedView {
+        Result result();void requireCurrent(Object physicalTransactionResource);void requireRecorded(UUID parcelId,UUID shipmentId);
+    }
+    default <T>T approve(OpsAccess access,UUID site,UUID originalKey,Command command,
+                         Function<TripView,Preparation> source,Function<RecordedView,T> work){throw new Failure(Code.TRANSFER_UNAVAILABLE);}
+    default <T>T recover(OpsAccess access,UUID site,UUID originalKey,Function<RecordedView,T> work){throw new Failure(Code.TRANSFER_UNAVAILABLE);}
+    default History history(OpsAccess access,UUID site,UUID trip,long afterRouteVersion,int limit){throw new Failure(Code.TRANSFER_UNAVAILABLE);}
     enum Code { VALIDATION_FAILED,SESSION_INVALID,AUTHORITY_REQUIRED,RESOURCE_NOT_FOUND,STATE_CONFLICT,
         IDEMPOTENCY_CONFLICT,ROUTE_STALE,PRECONDITION_STALE,TRANSFER_UNAVAILABLE }
     final class Failure extends RuntimeException {

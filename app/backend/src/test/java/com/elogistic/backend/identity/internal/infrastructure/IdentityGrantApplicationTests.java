@@ -55,10 +55,10 @@ class IdentityGrantApplicationTests {
         db = PostgresTestcontainersSupport.database(POSTGRES);
         // Build each fresh application fixture atomically; migration/upgrade suites still
         // exercise normal per-version transactions. Preserve all frozen migrations;
-        // the current forward composition includes V77 foundation and V78 context.
+        // the current forward composition includes V77 foundation, V78 context and V79 approval.
         var schema = org.flywaydb.core.Flyway.configure()
             .configuration(db.flyway("latest", SCOPE).getConfiguration()).group(true).load();
-        assertEquals(76,schema.migrate().migrationsExecuted);
+        assertEquals(77,schema.migrate().migrationsExecuted);
         account(A, "ACTIVE", List.of(ADMIN)); account(B, "ACTIVE", List.of(ADMIN)); account(T, "ACTIVE", List.of(GX));
         session(S, A); session(AS, B); session(TS, T);
         execute("INSERT INTO identity.refresh_token(id,session_id,token_hash,issued_at,expires_at) VALUES ('" + id(20) + "','" + TS + "',decode(repeat('01',32),'hex'),TIMESTAMPTZ '2026-10-21 00:00:00Z',TIMESTAMPTZ '2026-10-21 08:00:00Z')");
@@ -115,6 +115,9 @@ class IdentityGrantApplicationTests {
     @Test void linehaulIncidentReportsUseCurrentNativeAssignmentAndRetainReceivingCustody()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineLinehaulIncidentReportsThroughReceiving();}
     @Test void linehaulIncidentAssignmentLossAndRevocationKeepDeclarationsPrivate()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineLinehaulIncidentAssignmentCurrentness();}
     @Test void linehaulRerouteContextUsesGenuineTripCustodyAndOrdersSources()throws Exception{LinehaulRerouteContextPostgresCases.verify(POSTGRES);}
+    @Test void linehaulRerouteApprovalUsesGenuineTripSourcesAndAtomicRecordedReceipts() throws Exception {
+        LinehaulRerouteContextPostgresCases.verifyApproval(POSTGRES);
+    }
     @Test void linehaulIncidentHandlingUsesGenuineIamImmutablePolicyQueueAndAtomicReceipts()throws Exception{LinehaulIncidentHandlingPostgresCases.verify(POSTGRES);}
     @Test void linehaulIncidentHandlingV75UpgradeAddsOnlyTwoRuntimeExecutesAndPrivatePolicy()throws Exception{new LinehaulIncidentHandlingSchemaPostgresCases(POSTGRES).upgradeAndFresh();}
     @Test void linehaulIncidentV74UpgradePreservesHistoryAndExactlyThreeRuntimeExecutes()throws Exception{new LinehaulIncidentSchemaPostgresCases(POSTGRES).upgradeAndFresh();}

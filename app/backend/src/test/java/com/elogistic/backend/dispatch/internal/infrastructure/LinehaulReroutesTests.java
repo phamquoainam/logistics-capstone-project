@@ -138,4 +138,103 @@ class LinehaulReroutesTests {
         raw.set(json().replace("\"custodyVersion\":1","\"custodyVersion\":2"));
         denied(PRECONDITION_STALE,()->guards.forEach(g->g.beforeCommit(false)));assertEquals(calls,accessCalls.get());
     }
+
+    private static StationNetworkRoutes.Route approvalLeg(UUID from,long fv,UUID to,long tv,int link){return new StationNetworkRoutes.Route(from,fv,to,"SITE-"+link,tv,id(link),1,"NETWORK-1","ROAD","AREA-A","AREA-B",TIME.minusSeconds(60),TIME.plusSeconds(7200));}
+    private static StationNetworkRoutes.LinkReference approvalRef(StationNetworkRoutes.Route x){return new StationNetworkRoutes.LinkReference(x.linkId(),x.linkVersion(),x.originSiteId(),x.originSiteVersion(),x.destinationSiteId(),x.destinationSiteVersion());}
+    private static LinehaulReroutes.Command approvalCommand(){
+        var c=valid();return new LinehaulReroutes.Command(id(20),id(40),1,id(23),1,id(21),2,id(22),0,null,c.cargoRevision(),"Explicit source-tested diversion",
+            List.of(new LinehaulReroutes.Selection(id(31),List.of(approvalRef(approvalLeg(id(10),1,id(14),1,51)),approvalRef(approvalLeg(id(14),1,id(15),1,52))))));
+    }
+    private static LinehaulReroutes.Preparation preparation(){
+        var direct=approvalLeg(id(10),1,id(14),1,51);var end=approvalLeg(id(14),1,id(15),1,52);
+        return new LinehaulReroutes.Preparation(1,"a".repeat(64),direct,List.of(new LinehaulReroutes.ShipmentSource(id(31),List.of(id(30)),
+            new LinehaulReroutes.OriginalFinal(id(31),id(15),1,List.of(approvalLeg(id(11),2,id(15),1,53))),new StationNetworkRoutes.ReroutePath(id(15),1,List.of(direct,end)))),
+            List.of(new LinehaulReroutes.ParcelSource(id(30),id(31),"ROAD","NETWORK-1","AREA-A","AREA-B","INTER","ST-01",id(70),1,"POLICY","1","CLEAR","CLEAR","CLEAR","CLEAR")));
+    }
+    private static LinehaulReroutes.Result approved(boolean replayed){
+        var old=valid().trip();var trip=new LinehaulPlanning.Trip(old.id(),old.code(),2,old.state(),old.manifestId(),old.manifestVersion(),old.seal(),old.route(),old.assignment(),old.items(),old.createdAt(),TIME.plusSeconds(60),old.provenance());
+        var effective=new LinehaulEffectiveRoute("LINEHAUL_EFFECTIVE_ROUTE_2",id(20),2,id(23),1,id(21),2,id(22),LinehaulEffectiveRoute.RouteKind.REROUTED,1,id(50),id(11),
+            preparation().effectiveLeg(),LinehaulEffectiveRoute.ContinuationStatus.APPROVED,List.of(new LinehaulEffectiveRoute.Continuation(id(15),List.of(approvalLeg(id(14),1,id(15),1,52)))));
+        return new LinehaulReroutes.Result(approvalCommand(),trip,effective,new LinehaulReroutes.Revision(id(50),id(20),2,1,null,id(40),TIME.plusSeconds(60),valid().policy()),new LinehaulPlanning.Receipt(id(60),id(20),"LINEHAUL_REROUTE_APPROVE",2,"APPROVED",replayed));
+    }
+    private static class ApprovalSql {
+        final AtomicReference<String> context=new AtomicReference<>(json()),recorded=new AtomicReference<>(JsonMapper.builder().build().writeValueAsString(approved(true))),writeResult=new AtomicReference<>(JsonMapper.builder().build().writeValueAsString(approved(false)));
+        final AtomicReference<LinehaulReroutes.TripView> prewrite=new AtomicReference<>();
+        final AtomicInteger writes=new AtomicInteger(),lateContextReads=new AtomicInteger();final List<String> modes=new ArrayList<>();boolean existing;boolean denyRecorded;
+        String history=JsonMapper.builder().build().writeValueAsString(new LinehaulReroutes.History(List.of(approved(false)),null));
+    }
+    private ApprovalSql approvalSql(Connection c,boolean existing)throws Exception{
+        var aborted=new AtomicBoolean();var probe=mock(Savepoint.class);when(c.setSavepoint()).thenReturn(probe);
+        doAnswer(call->{assertSame(probe,call.getArgument(0));aborted.set(false);return null;}).when(c).rollback(any(Savepoint.class));
+        var state=new ApprovalSql();state.existing=existing;var metadata=mock(DatabaseMetaData.class);when(c.getMetaData()).thenReturn(metadata);when(metadata.getDatabaseProductName()).thenReturn("PostgreSQL");when(metadata.getDriverName()).thenReturn("PostgreSQL JDBC Driver");
+        when(c.prepareStatement(anyString())).thenAnswer(call->{
+            String sql=call.getArgument(0);var args=new HashMap<Integer,Object>();var statement=mock(PreparedStatement.class);when(statement.getConnection()).thenReturn(c);
+            doAnswer(x->{args.put(x.getArgument(0),x.getArgument(1));return null;}).when(statement).setObject(anyInt(),any());
+            doAnswer(x->{args.put(x.getArgument(0),x.getArgument(1));return null;}).when(statement).setString(anyInt(),any());
+            when(statement.executeQuery()).thenAnswer(x->{String raw;
+                if(aborted.get())throw new SQLException("ERROR: current transaction is aborted","25P02");
+                if(sql.contains("linehaul_reroute_command(")){
+                    if(state.prewrite.get()!=null)denied(AUTHORITY_REQUIRED,()->state.prewrite.get().context());
+                    state.writes.incrementAndGet();state.context.set("null");raw=state.writeResult.get();
+                }else{
+                    String mode=Objects.toString(args.get(6));state.modes.add(mode);
+                    if(mode.equals("CONTEXT")){if(state.writes.get()>0)state.lateContextReads.incrementAndGet();raw=state.context.get();}
+                    else if(mode.equals("HISTORY"))raw=state.history;
+                    else{
+                        if(state.denyRecorded)throw new SQLException("ERROR: AUTHORITY_REQUIRED","42501");
+                        if(!state.existing&&state.writes.get()==0){aborted.set(true);throw new SQLException("ERROR: RESOURCE_NOT_FOUND","23514");}raw=state.recorded.get();
+                    }
+                }
+                var rows=mock(ResultSet.class);var rm=mock(ResultSetMetaData.class);when(rows.getMetaData()).thenReturn(rm);when(rm.getColumnCount()).thenReturn(1);when(rows.next()).thenReturn(true,false);when(rows.getString(1)).thenReturn(raw);return rows;
+            });return statement;
+        });return state;
+    }
+    private void commit(){for(var guard:TransactionSynchronizationManager.getSynchronizations())guard.beforeCommit(false);}
+    @Test void approvalClosesPrewriteAndRecordedCapabilitiesWhileRetainingPrivateCommitChecks()throws Exception{
+        var c=bound();var sql=approvalSql(c,false);var recorded=new AtomicReference<LinehaulReroutes.RecordedView>();
+        var x=reader().approve(access,id(10),id(60),approvalCommand(),v->{sql.prewrite.set(v);v.requireParcel(id(30),id(31));return preparation();},v->{recorded.set(v);v.requireRecorded(id(30),id(31));return v.result();});
+        assertEquals(approved(false),x);assertEquals(1,sql.writes.get());denied(AUTHORITY_REQUIRED,()->recorded.get().result());
+        commit();assertEquals(0,sql.lateContextReads.get());assertTrue(sql.modes.stream().filter("COMMAND"::equals).count()>=4);verify(c).rollback(any(Savepoint.class));verify(c).releaseSavepoint(any(Savepoint.class));
+    }
+    @Test void approvalOriginalKeyReplayDoesNotRereadOrMutateBusinessSources()throws Exception{
+        var c=bound();var sql=approvalSql(c,true);var x=reader().approve(access,id(10),id(60),approvalCommand(),v->{fail("No source discovery on replay");return null;},LinehaulReroutes.RecordedView::result);
+        assertEquals(approved(true),x);assertEquals(0,sql.writes.get());assertFalse(sql.modes.contains("CONTEXT"));commit();
+        var a=approvalCommand();var changed=new LinehaulReroutes.Command(a.tripId(),a.reportId(),a.expectedVersion(),a.assignmentId(),a.assignmentVersion(),a.manifestId(),a.manifestVersion(),a.sealId(),a.routeVersion(),a.routeRevisionId(),a.cargoRevision(),"Changed intent",a.selections());
+        denied(IDEMPOTENCY_CONFLICT,()->reader().approve(access,id(10),id(60),changed,v->preparation(),v->null));assertEquals(0,sql.writes.get());
+    }
+    @Test void approvalExpectedSourceMismatchAndMissingWholePreparationNeverWrite()throws Exception{
+        var c=bound();var sql=approvalSql(c,false);var a=approvalCommand();var stale=new LinehaulReroutes.Command(a.tripId(),a.reportId(),2,a.assignmentId(),a.assignmentVersion(),a.manifestId(),a.manifestVersion(),a.sealId(),a.routeVersion(),a.routeRevisionId(),a.cargoRevision(),a.reason(),a.selections());
+        denied(PRECONDITION_STALE,()->reader().approve(access,id(10),id(60),stale,v->{fail("stale source");return null;},v->null));
+        denied(TRANSFER_UNAVAILABLE,()->reader().approve(access,id(10),id(60),a,v->null,v->null));
+        var p=preparation();denied(TRANSFER_UNAVAILABLE,()->reader().approve(access,id(10),id(60),a,v->new LinehaulReroutes.Preparation(p.policyVersion(),p.cargoRevision(),p.effectiveLeg(),p.shipments(),List.of()),v->null));assertEquals(0,sql.writes.get());
+    }
+    @Test void approvalDeniesActorRequestAndPhysicalChangesDuringPreparation()throws Exception{
+        var c=bound();var sql=approvalSql(c,false);
+        denied(AUTHORITY_REQUIRED,()->reader().approve(access,id(10),id(60),approvalCommand(),v->{when(access.requestId()).thenReturn(id(99));return preparation();},v->null));
+        when(access.requestId()).thenReturn(id(3));denied(AUTHORITY_REQUIRED,()->reader().approve(access,id(10),id(60),approvalCommand(),v->{when(access.accountId()).thenReturn(id(98));return preparation();},v->null));
+        when(access.accountId()).thenReturn(id(1));denied(TRANSFER_UNAVAILABLE,()->reader().approve(access,id(10),id(60),approvalCommand(),v->{TransactionSynchronizationManager.setCurrentTransactionReadOnly(true);return preparation();},v->null));assertEquals(0,sql.writes.get());
+    }
+    @Test void approvalRecordedCallbacksRejectWrongThreadEscapeAndLateNativeRevoke()throws Exception{
+        var c=bound();var sql=approvalSql(c,true);var escaped=new AtomicReference<LinehaulReroutes.RecordedView>();var failure=new AtomicReference<Throwable>();
+        reader().recover(access,id(10),id(60),v->{escaped.set(v);var thread=new Thread(()->{try{v.result();}catch(Throwable x){failure.set(x);}});thread.start();try{thread.join();}catch(InterruptedException x){throw new RuntimeException(x);}return v.result();});
+        assertEquals(AUTHORITY_REQUIRED,((LinehaulReroutes.Failure)failure.get()).code());denied(AUTHORITY_REQUIRED,()->escaped.get().result());sql.denyRecorded=true;denied(AUTHORITY_REQUIRED,this::commit);
+    }
+    @Test void approvalMalformedOrForeignReceiptNeverReachesConsumer()throws Exception{
+        var c=bound();var sql=approvalSql(c,true);String good=sql.recorded.get();
+        for(String bad:List.of("null",good+" {}",good.replace("\"revision\":","\"privateExtra\":true,\"revision\":"),good.replace("\"committedVersion\":2","\"committedVersion\":3"),good.replace("LINEHAUL_REROUTE_APPROVE","TRIP_REASSIGN"))){
+            sql.recorded.set(bad);denied(TRANSFER_UNAVAILABLE,()->reader().recover(access,id(10),id(60),v->{fail("unverified receipt");return null;}));
+        }assertEquals(0,sql.writes.get());
+    }
+    @Test void approvalHistoryRemainsStrictAndRetainsPrivatePageCurrentness()throws Exception{
+        var c=bound();var sql=approvalSql(c,true);var page=reader().history(access,id(10),id(20),0,10);assertEquals(List.of(approved(false)),page.items());commit();
+        sql.history=sql.history.replace("\"nextRouteVersion\":null","\"nextRouteVersion\":999");denied(PRECONDITION_STALE,this::commit);
+        denied(TRANSFER_UNAVAILABLE,()->reader().history(access,id(10),id(20),0,10));
+    }
+    @Test void approvalDisabledInvalidAndMissingNativeSourcesNeverBecomeSuccess()throws Exception{
+        denied(TRANSFER_UNAVAILABLE,()->new JdbcLinehaulReroutes(source,false,"TEST").recover(access,id(10),id(60),v->null));
+        denied(TRANSFER_UNAVAILABLE,()->new JdbcLinehaulReroutes(source,true,"PRODUCTION").approve(access,id(10),id(60),approvalCommand(),v->preparation(),v->null));
+        var c=bound();var sql=approvalSql(c,false);denied(RESOURCE_NOT_FOUND,()->reader().recover(access,id(10),id(60),v->null));
+        denied(VALIDATION_FAILED,()->reader().approve(access,id(10),new UUID(0,0),approvalCommand(),v->preparation(),v->null));
+        denied(VALIDATION_FAILED,()->reader().history(access,id(10),id(20),-1,10));assertEquals(0,sql.writes.get());
+    }
 }

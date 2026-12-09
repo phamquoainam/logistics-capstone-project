@@ -290,11 +290,16 @@ final class LinehaulIncidentReportPostgresCases {
     /** Reuses genuine upstream Booking/Intake/Seal/Planning records and existing finite IAM.
      * No private business-fact writes, Transport/Handover action, named target or renewed lease. */
     static void nativeAssigned(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID origin,UUID destination,NativeConsumer consumer)throws Exception{
+        nativeAssigned(fixture,source,password,origin,destination,false,consumer);
+    }
+    static void nativeAssigned(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID origin,UUID destination,boolean approvedReroute,NativeConsumer consumer)throws Exception{
         UUID trip=UUID.fromString(scalar(fixture,"SELECT id FROM dispatch.linehaul_trip WHERE state='ASSIGNED'"));
         UUID driver=UUID.fromString(scalar(fixture,"SELECT a.driver_id FROM dispatch.linehaul_trip t JOIN dispatch.linehaul_trip_assignment a ON a.id=t.assignment_id WHERE t.id='"+trip+"'::uuid"));
         UUID staff=UUID.fromString(scalar(fixture,"SELECT account_id FROM dispatch.operational_site_assignment WHERE site_id='"+origin+"'::uuid AND permission='TRANSFER_PREPARE' AND state='ACTIVE' AND effective_from<=clock_timestamp() AND effective_to>clock_timestamp() ORDER BY account_id LIMIT 1"));
         var owned=new LinehaulIncidentReportPostgresCases(fixture,source,password,trip,driver,staff,origin,destination);
         var before=owned.business();assertEquals(0,owned.count("linehaul_incident_report",""));
+        String immutableTrip=approvedReroute?owned.scalar("SELECT md5((to_jsonb(t)-ARRAY['version','revision_id','current_reroute_revision_id','updated_by','updated_at'])::text) FROM dispatch.linehaul_trip t WHERE id='"+trip+"'::uuid"):null;
+        long originalTripVersion=Long.parseLong(owned.scalar("SELECT version FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid"));
         assertEquals(0,owned.count("operational_site_assignment","WHERE account_id='"+driver+"'::uuid AND permission IN('LINEHAUL_TRANSPORT','LINEHAUL_HANDOVER') AND state='ACTIVE' AND effective_from<=clock_timestamp() AND effective_to>clock_timestamp()"));
         var system=new IdentitySessions(new JdbcIdentitySessionStore(source),new ProtectedSessionCredentials(),(o,r,se,pr)->{},Clock.systemUTC());
         String rootName=scalar(fixture,"SELECT username FROM identity.user_account WHERE id='"+fixture.rootAccount()+"'::uuid");
@@ -329,7 +334,13 @@ final class LinehaulIncidentReportPostgresCases {
                 assertEquals(count,owned.count("linehaul_incident_report","WHERE trip_id='"+trip+"'::uuid AND actor_id='"+driver+"'::uuid AND assignment_id=(SELECT assignment_id FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid)"));
                 assertEquals(count,owned.count("station_command_receipt","WHERE operation='LINEHAUL_INCIDENT_REPORT'"));
                 assertEquals(count,owned.count("station_command_audit","WHERE operation='LINEHAUL_INCIDENT_REPORT'"));
-                assertEquals(before,owned.business(),"Native report must not advance a physical/financial fact");
+                if(!approvedReroute)assertEquals(before,owned.business(),"Native report must not advance a physical/financial fact");
+                else{
+                    var after=owned.business();for(var entry:before.entrySet())if(!Set.of("dispatch.linehaul_trip","dispatch.linehaul_trip_revision").contains(entry.getKey()))assertEquals(entry.getValue(),after.get(entry.getKey()));
+                    assertEquals(immutableTrip,owned.scalar("SELECT md5((to_jsonb(t)-ARRAY['version','revision_id','current_reroute_revision_id','updated_by','updated_at'])::text) FROM dispatch.linehaul_trip t WHERE id='"+trip+"'::uuid"));
+                    assertEquals(originalTripVersion+1,Long.parseLong(owned.scalar("SELECT version FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid")));
+                    assertEquals(1,owned.count("linehaul_reroute_revision","WHERE trip_id='"+trip+"'::uuid"));
+                }
             }finally{
                 try{if(opsRead!=null)revoke(request,staff,opsRead.id(),opsRead.version(),administration,workforce,assignments);}
                 finally{for(var grant:grants){

@@ -7367,3 +7367,22 @@ policy and genuine evidence. Current-head required CI, normal owning integration
 develop merge and postmerge verification remain pending. Canonical status note is
 synchronization pending until merged; existing historical evidence is preserved.
 [Current dependency handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7531370377).
+
+
+<a id="actual-reroute-rpc2-v79-producer-20261209"></a>
+09/12 OPS07/CUR06 accepted bb5 Actual Reroute producer: V79 adds only RPC2 and
+retained metadata/open-work extensions over frozen77/78, exactly2Runtime reroute
+EXECUTEs, no new storage/ref/role/ACL/window authority. Native original-key probe
+savepoint and read-only validation exception block keep the actual root-XID
+receipt/audit/commit proof; public pre-write and recorded lifetimes remain closed.
+Whole-load actual Orders/Network preparation preserves immutable booked AREA,
+Carrier-planned Final/witness, original Trip/Manifest/Seal/assignment and custody.
+36Java PASS0skip (14adapter+11workflow+11Architecture), canonical schema4PG proof
+88a83b63 and same-cohort canonicalV79 genuine approval258.543s/1PGPASS proofb552c61f,
+actual5stage/owned resource absence/credential audit qualified. Expiry rollback,
+replay/recovery/history/routing-after-commit and genuine Network open-work denials
+are verified. Full287Linux result remains283PASS/4finitefixtureFAIL; exact4affected
+inventory fixtures corrected/rerunPASS, all old denial/assertions preserved.
+Source-ready RPC2/metadata increment only; route-aware physical/incident/HTTP/UI,
+Courier-held/new-report/race/alternate Receiving, Native, changed-head requiredCI,
+legal merge/postmerge and fulltask/sharedDoD remain explicit. NamedtargetsCLOSED.

@@ -83,8 +83,8 @@ class PostgresTestcontainersTests {
         Database db=PostgresTestcontainersSupport.database(POSTGRES);
         Flyway flyway=db.flyway("latest");assertEquals(0,flyway.info().applied().length);
         // Retain the report-policy method identity and assert the complete current stream.
-        assertEquals(76,flyway.migrate().migrationsExecuted);assertTrue(flyway.validateWithResult().validationSuccessful);
-        assertEquals(List.of("1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32","34","35","36","37","38","39","40","41","42","43","44","45","46","47","48","49","50","52","53","55","56","57","58","59","60","61","62","63","64","65","66","67","68","69","70","71","72","73","74","74.1","75","76","77","78"),Arrays.stream(flyway.info().applied()).map(m->m.getVersion().toString()).toList());
+        assertEquals(77,flyway.migrate().migrationsExecuted);assertTrue(flyway.validateWithResult().validationSuccessful);
+        assertEquals(List.of("1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32","34","35","36","37","38","39","40","41","42","43","44","45","46","47","48","49","50","52","53","55","56","57","58","59","60","61","62","63","64","65","66","67","68","69","70","71","72","73","74","74.1","75","76","77","78","79"),Arrays.stream(flyway.info().applied()).map(m->m.getVersion().toString()).toList());
     }
 
     private List<String> checksums(Flyway flyway) { return Arrays.stream(flyway.info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList(); }
@@ -101,9 +101,24 @@ class PostgresTestcontainersTests {
     }
 
     @Test void validateAndRerunPreserveDataAndChecksums() throws Exception {
-        Database db=PostgresTestcontainersSupport.database(POSTGRES);Flyway flyway=db.flyway("latest");flyway.migrate();marker(db);
+        Database db=PostgresTestcontainersSupport.database(POSTGRES);Flyway prior=db.flyway("78");prior.migrate();marker(db);
+        var oldHistory=checksums(prior);Flyway flyway=db.flyway("latest");
+        assertEquals(List.of("79"),Arrays.stream(flyway.info().pending()).map(m->m.getVersion().toString()).toList());
+        assertEquals(1,flyway.migrate().migrationsExecuted);
+        assertEquals(oldHistory,checksums(flyway).subList(0,oldHistory.size()));assertMarker(db);
         var before=checksums(flyway);flyway.validate();assertEquals(0,flyway.migrate().migrationsExecuted);
         assertEquals(before,checksums(flyway));assertMarker(db);
+        try(var c=db.runtimeConnection();var q=c.createStatement()){
+            try(var rows=q.executeQuery("SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='dispatch' AND p.proname LIKE 'linehaul_reroute_%' AND has_function_privilege(current_user,p.oid,'EXECUTE')")){assertTrue(rows.next());assertEquals(2,rows.getInt(1));}
+            for(String table:List.of("linehaul_reroute_policy","linehaul_reroute_revision","linehaul_reroute_item")){
+                try(var rows=q.executeQuery("SELECT has_table_privilege(current_user,'dispatch."+table+"','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')")){assertTrue(rows.next());assertFalse(rows.getBoolean(1));}
+            }
+            assertEquals("42501",assertThrows(SQLException.class,()->q.execute("SELECT dispatch.configure_local_reroute_policy('TEST',0,'NETWORK_REROUTE_LOCAL_V1',clock_timestamp())")).getSQLState());
+        }
+        try(var c=db.migrationConnection();var q=c.createStatement()){
+            q.execute("SET ROLE "+db.owner());
+            for(String table:List.of("linehaul_reroute_policy","linehaul_reroute_revision","linehaul_reroute_item"))try(var rows=q.executeQuery("SELECT count(*) FROM dispatch."+table)){assertTrue(rows.next());assertEquals(0,rows.getInt(1),"No policy seed or business rows from forward migration");}
+        }
     }
 
     @Test void upgradeV1ToV2PreservesExistingData() throws Exception {

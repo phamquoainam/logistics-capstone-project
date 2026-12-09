@@ -330,3 +330,104 @@ its actual5/6 hosted checks: H21390+17allowed,Architecture24,287guards,Mobile150
 remaining exact46 PG is separate. Old reroute000595 CI remains only for000595,
 never current-result proof. ApprovalRPC2/physical/Native/fullscope/current-head
 requiredCI/legalmerge/postmerge remain. Named5743/19443 CLOSED/cap43 unchanged.
+
+
+<a id="approval-rpc2-canonical-v79-20261209"></a>
+## Approval RPC2 and retained routing producer — 2026-12-09
+
+This increment supplies the accepted second closed Runtime RPC, using the existing
+three private V77 tables, seven proof references and four generated destination
+bindings. V79 adds no table, column, role, membership, account or private Runtime
+DML. Its runtime SQL statements are byte-identical after the first comment and trailing
+empty-line normalization to qualified
+candidate e78de674ed7728a0165cb1ecbb632ff910350e29e3542b45aaba9ce4122285a9.
+Canonical V79 SHA256 is
+`f7634964a6c3ba9343173c4e2148c3c305dd47a6f3d6883d536b509145a70246`.
+Frozen V77/V78 bytes remain unchanged. Fresh inventory is exactly77 migration
+resources through79; pinned historical streams remain pinned.
+
+The existing public `LinehaulReroutes` port now has approve/recover/history and the
+owning workflow has `approve`. Command carries exact Trip/report/assignment/
+Manifest/Seal/routing/cargo expected versions, a reason and selected links for
+EVERY Shipment. The original key is a separate method argument. Actor/session/
+security/request metadata comes only from issued admission. Preparation is built
+inside the genuine native pre-write callback from actual Orders booked/restriction
+and whole-load Network source, never from HTTP-supplied currentness claims.
+
+`dispatch.linehaul_reroute_command(UUID,UUID,BIGINT,TEXT,UUID,UUID,TEXT,JSONB)` has
+exactly APPROVE; the envelope contains requestId/command/preparation. Existing
+seven-argument read RPC keeps CONTEXT/HISTORY/COMMAND. There are exactly TWO
+Runtime EXECUTEs across reroute functions. All helpers and the existing owner-only
+policy configurator remain unavailable to Runtime. No policy is seeded by V79;
+default flags/environment admission stay closed.
+
+A successful Ops Result contains command, immutable-original Trip projection,
+explicit effectiveRoute, revision and receipt. Revision includes its immutable
+Policy snapshot/version/expiry. Trip and route versions advance once; original
+Manifest, Seal, assignment, booked AREA/service/pricing, Carrier-planned Final,
+original witness, custody, physical events and original report/SLA remain intact.
+Approval requires real new-end Driver read AND phase permission; ASSIGNED needs
+LINEHAUL_HANDOVER, HANDOVER_CONFIRMED/IN_TRANSIT need LINEHAUL_TRANSPORT. It never
+grants permissions or transfers custody. Current native source must still have no
+ARRIVE/Receiving. The complete selected alternate reaches the same frozen Final.
+
+The pre-write capability closes before mutation; old Trip snapshots never become
+post-write completion guards. Native recorded proof is scoped to the same physical
+READ_COMMITTED transaction, owner thread, actor/session/security/request and original
+key, expires after its callback, and keeps private checks through commit. Original
+key lookup uses a bounded JDBC savepoint for the expected SQL404, so absence does
+not leave PostgreSQL in an aborted transaction. Other failures never become absence.
+SQL read/validation alone uses an EXCEPTION subtransaction; all business rows use
+the actual root transaction XID. Mandatory receipt/audit/deferred xmin/source/policy
+completion checks are retained. Replay skips new preparation, rejects changed
+original intent, and original actor/affected-Site current authority is rechecked.
+
+After commit, existing five-argument occurrence RPC supports the already published
+FEED_ROUTING/SHIPMENT_ROUTING/EVENT_ROUTING modes. It returns only the strict11field
+LINEHAUL_ROUTING_OCCURRENCE_1 metadata, stable per-Shipment event/position and exact
+Parcel set; excludes the caller's own uncommitted row; uses indexed selectors and
+one-statement lookahead. Environment/catalog/accepted retained-source readiness is
+required even for an empty page. Expired approval policy blocks new approval but
+never removes retained receipt/history/routing metadata. No movement, money, POD,
+Actor or reason is emitted. The existing admitted Network open-work bridge retains
+its owner/signature/ACL/old predicates and also protects current reroute receiver/
+continuation Sites while the Trip is open, including after policy shutdown.
+
+Actual verification:14native adapter +11workflow source +11Architecture cases PASS
+(36total,0skip); canonical fresh/78-to79 upgrade/checksum-marker/owners/Runtime ACL
+4PG PASS (proof88a83b633ce58454e32a8a1ed88a94a30d2e4b18ea4c32474ddb1a9dedf73c08).
+Genuine same-cohort Booking/Intake/Sort/Seal/ASSIGNED Trip/Ops/Orders/Network canonical
+Flyway V79 approval PASS1/1,0skip,258.543s, proof
+`b552c61f5c375ef1b23c670a7850975da556cf2eb10ab92fd643e1e7187224fa`.
+It verifies real missing Driver phase and stale-source denials, staged-before-commit
+policy expiry rollback with zero partial rows, original-deadline retry/approval,
+unchanged custody/Seal/assignment/commercial facts, replay/conflict/recovery/history,
+uncommitted/committed routing metadata and retained reads after shutdown. Genuine
+Admin deactivation of receiver/Final and continuation revision are denied while the
+Trip stays open. All5stages, actual owned PG/Ryuk/volume/run-label absence and all
+registered credential auditing PASS. Candidate genuine256.802s/proof53a0046e is
+retained separately; neither is an installed Native or packaged Main-JAR run.
+
+Linux full287 guards retained283PASS +4finite migration-fixture failures76!=77;
+only those4fixtures were corrected and rerun PASS0skip, preserving prior counts,
+renamed/duplicate/failed-script, privilege/owner/environment/header denials and
+adding the correct unknown-future78 denial. This is explicitly compatible scoped
+evidence, not a relabelled all-green full run. Final changed-head required CI must
+still pass.
+
+SOURCE_READY for approved RPC2/recorded completion/routing metadata only. Ops HTTP/UI,
+explicit versioned route-aware Handover/Transport/Receiving/incident consumers,
+Courier-held/new-Report/second-approval/race and alternate Receiving cases,
+installed Native, full Actual Reroute, required CI/legal merge/postmerge remain.
+Legacy projections that cannot represent approved routing must stay unavailable;
+no missing source is NONE/CLEAR and no historical receipt grants current custody.
+No named5743/19443 apply/policy/grant/window/renewal/cap43/Production action follows.
+
+
+The unpublished V79 resource had one extra empty line at EOF; git diff --check
+caught it before the first source commit. Final formatting removes only that
+outside-statement newline. Both qualified pre-format source and its original
+raw SHA2027a793 remain preserved; SQL statement bytes and all bound operations
+are identical. No shared/applied target or history row was touched. Current-head
+CI still verifies the exact final source; historical runtime evidence is reused
+for this whitespace-only delta rather than relabelled as a new execution.

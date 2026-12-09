@@ -50,6 +50,23 @@ public final class LinehaulRerouteSources {
         };
         return trips.context(access,site,trip,report,v->prepare(v,selections));
     }
+    public LinehaulReroutes.Result approve(OperationalStaffAdmission.Context c,UUID site,UUID key,LinehaulReroutes.Command command){
+        var access=new LinehaulReroutes.OpsAccess(){
+            public UUID accountId(){ops.requireCurrent(c);return c.actor().accountId();}
+            public UUID sessionId(){ops.requireCurrent(c);return c.sessionId();}
+            public long securityVersion(){ops.requireCurrent(c);return c.actor().securityVersion();}
+            public UUID requestId(){ops.requireCurrent(c);return c.requestId();}
+            public void requireCurrent(Object resource){ops.requireCurrent(c,resource);}
+        };
+        return trips.approve(access,site,key,command,view->{
+            Plan p=prepare(view,command.selections().stream().map(s->new Selection(s.shipmentId(),s.links())).toList());
+            var parcels=p.source().parcels().stream().map(f->{var b=f.booked();var x=f.restrictions();
+                return new LinehaulReroutes.ParcelSource(b.parcelId(),b.shipmentId(),b.serviceCode(),b.datasetVersion(),b.originCode(),b.destinationCode(),b.classification(),b.dropOffCode(),
+                    x.sourceReference(),x.revision(),x.policy().reference(),x.policy().version(),x.restriction().disposition().name(),x.hold().disposition().name(),x.cancellation().disposition().name(),x.returnDisposition().disposition().name());}).toList();
+            return new LinehaulReroutes.Preparation(p.source().context().policy().version(),p.source().context().cargoRevision(),p.effectiveLeg(),
+                p.shipments().stream().map(s->new LinehaulReroutes.ShipmentSource(s.shipmentId(),s.parcelIds(),s.originalFinal(),s.alternate())).toList(),parcels);
+        },LinehaulReroutes.RecordedView::result);
+    }
     /** For the approval's pre-write source phase only, inside its actual native callback. */
     Snapshot resolve(LinehaulReroutes.TripView view){
         var context=view.context();

@@ -25,7 +25,14 @@ import static org.junit.jupiter.api.Assertions.*;
 final class LinehaulRerouteContextPostgresCases {
     static void verify(PostgreSQLContainer pg)throws Exception{
         new NetworkRegistryPostgresCases(pg).genuineLinehaulRerouteContext((fixture,trip,driver,login,password,until,staff,origin,opsLogin,siteCode,identity)->
-            run(fixture,trip,driver,login,password,until,staff,origin,opsLogin));
+            run(fixture,trip,driver,login,password,until,staff,origin,opsLogin,false));
+    }
+    static void verifyApproval(PostgreSQLContainer pg)throws Exception{
+        LinehaulRerouteApprovalPostgresCases.candidateCurrent();
+        try{new NetworkRegistryPostgresCases(pg).genuineLinehaulRerouteApproval((fixture,trip,driver,login,password,until,staff,origin,opsLogin,siteCode,identity)->{
+            LinehaulRerouteApprovalPostgresCases.installCandidate(fixture);
+            run(fixture,trip,driver,login,password,until,staff,origin,opsLogin,true);
+        });}finally{LinehaulRerouteApprovalPostgresCases.candidateCurrent();}
     }
     private static StationNetworkRoutes.LinkReference linkReference(AdminOnboardingPostgresFixture f,UUID from,UUID to)throws Exception{
         String json=scalar(f,"SELECT jsonb_build_object('linkId',l.link_id,'linkVersion',l.version,'originSiteId',l.from_site_id,'originSiteVersion',o.version,'destinationSiteId',l.to_site_id,'destinationSiteVersion',d.version)::text FROM dispatch.carrier_site_link l JOIN dispatch.carrier_site_version o ON o.site_id=l.from_site_id JOIN dispatch.carrier_site_version d ON d.site_id=l.to_site_id WHERE l.from_site_id='"+from+"'::uuid AND l.to_site_id='"+to+"'::uuid");
@@ -46,8 +53,9 @@ final class LinehaulRerouteContextPostgresCases {
         return IdentitySessions.staff(new JdbcIdentitySessionStore(source,storage),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
     }
     private static void denied(LinehaulReroutes.Code code,org.junit.jupiter.api.function.Executable work){assertEquals(code,assertThrows(LinehaulReroutes.Failure.class,work).code());}
-    private static void run(AdminOnboardingPostgresFixture f,UUID trip,UUID driver,String login,String password,Instant until,UUID staff,UUID origin,String opsLogin)throws Exception{
-        var db=f.database();var source=new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());
+    private static void run(AdminOnboardingPostgresFixture f,UUID trip,UUID driver,String login,String password,Instant until,UUID staff,UUID origin,String opsLogin,boolean approval)throws Exception{
+        var db=f.database();DataSource rawSource=new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());
+        final DataSource source=approval?LinehaulRerouteApprovalPostgresCases.observedSource(rawSource):rawSource;
         UUID destination=UUID.fromString(scalar(f,"SELECT destination_site_id FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid"));
         UUID finalSite=UUID.fromString(scalar(f,"SELECT id FROM dispatch.carrier_site WHERE code='REROUTE-FINAL-A2'"));
         UUID alternate=UUID.fromString(scalar(f,"SELECT id FROM dispatch.carrier_site WHERE code='REROUTE-ALT-HUB-A2'"));
@@ -78,6 +86,7 @@ final class LinehaulRerouteContextPostgresCases {
                 return new CurrentSessionAdmission.Context(rootClaim.sessionId(),rootClaim.accountId(),rootClaim.authVersion(),rootClaim.issuedAt(),rootClaim.expiresAt());
             };
             var administration=new JdbcStaffAdministration(source,requests,Clock.systemUTC(),"TEST");var workforce=new JdbcWorkforceCommands(source,administration,f.protection());var assignments=new JdbcWorkforceSiteAssignments(source);
+            Throwable primary=null;
             try{
                 for(UUID site:List.of(origin,destination,finalSite,alternate))for(String permission:List.of("SITE_READ","TRANSFER_READ","TRANSFER_REROUTE")){
                     String count=scalar(f,"SELECT count(*) FROM dispatch.operational_site_assignment WHERE account_id='"+staff+"'::uuid AND site_id='"+site+"'::uuid AND permission='"+permission+"' AND state='ACTIVE' AND effective_from<=clock_timestamp() AND effective_to>clock_timestamp()");
@@ -120,10 +129,20 @@ final class LinehaulRerouteContextPostgresCases {
                     denied(LinehaulReroutes.Code.TRANSFER_UNAVAILABLE,()->ops.execute("reroute-context-component",UUID.randomUUID(),c->unavailable.read(c,origin,trip,reportId)));
                     denied(LinehaulReroutes.Code.RESOURCE_NOT_FOUND,()->ops.execute("reroute-context-component",UUID.randomUUID(),c->workflow.read(c,origin,trip,UUID.randomUUID())));
                     denied(LinehaulReroutes.Code.RESOURCE_NOT_FOUND,()->ops.execute("reroute-context-component",UUID.randomUUID(),c->workflow.read(c,destination,trip,reportId)));
+                    if(approval)new LinehaulRerouteApprovalPostgresCases().exercise(new LinehaulRerouteApprovalPostgresCases.Scope(f,source,ops,workflow,snapshot,selections,driver,until,request,administration,workforce,assignments,added));
                 }
-                assertEquals(before,physical(f));assertEquals("0",scalar(f,"SELECT count(*) FROM dispatch.linehaul_reroute_revision"));assertEquals("0",scalar(f,"SELECT count(*) FROM dispatch.linehaul_reroute_item"));
-            }finally{
-                for(var grant:added)administration.execute(request,staff,c->{var plan=workforce.prepareScope(c,UUID.randomUUID(),new WorkforceCommands.ScopeMutation(staff,grant.version(),"REVOKE_SITE",null,grant.id(),null,null,null,"Owned reroute context fixture cleanup"));return assignments.revoke(StationSortingCommandPostgresCases.grantAccess(c,plan),grant.version());});
+                if(!approval){assertEquals(before,physical(f));assertEquals("0",scalar(f,"SELECT count(*) FROM dispatch.linehaul_reroute_revision"));assertEquals("0",scalar(f,"SELECT count(*) FROM dispatch.linehaul_reroute_item"));}
+                else{
+                    var after=physical(f);for(var entry:before.entrySet())if(!Set.of("dispatch.linehaul_trip","dispatch.linehaul_trip_revision").contains(entry.getKey()))assertEquals(entry.getValue(),after.get(entry.getKey()));
+                    assertEquals("1",scalar(f,"SELECT count(*) FROM dispatch.linehaul_reroute_revision"));assertEquals("1",scalar(f,"SELECT count(*) FROM dispatch.linehaul_reroute_item"));
+                }
+            }catch(Exception|Error failure){primary=failure;throw failure;}
+            finally{
+                Throwable cleanup=null;
+                for(var grant:added)try{
+                    administration.execute(request,grant.accountId(),c->{var plan=workforce.prepareScope(c,UUID.randomUUID(),new WorkforceCommands.ScopeMutation(grant.accountId(),grant.version(),"REVOKE_SITE",null,grant.id(),null,null,null,"Owned reroute context fixture cleanup"));return assignments.revoke(StationSortingCommandPostgresCases.grantAccess(c,plan),grant.version());});
+                }catch(RuntimeException|Error failure){if(primary!=null)primary.addSuppressed(failure);else if(cleanup==null)cleanup=failure;else cleanup.addSuppressed(failure);}
+                if(primary==null){if(cleanup instanceof RuntimeException failure)throw failure;if(cleanup instanceof Error failure)throw failure;}
             }
         }
     }
