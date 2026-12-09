@@ -43,13 +43,60 @@ final class CourierNativeIdentityControl implements AutoCloseable {
             // Existing Customer passwords are not JWTs or 43-character generated
             // values. Keep both existing registries strict; use a distinct typed
             // private input whose exact shape is validated by the same CI audit.
-            Path audit=privateDir.resolve("native-customer-control-secrets.json");
-            byte[] bytes=tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsBytes(new CustomerSecret(1,"COURIER_M0_CUSTOMER_CONTROL",customer,credentials.login(),credentials.password()));
-            if(Files.exists(audit,LinkOption.NOFOLLOW_LINKS)){
-                if(!Files.isRegularFile(audit,LinkOption.NOFOLLOW_LINKS)||Files.isSymbolicLink(audit)||Files.size(audit)>16384||!Arrays.equals(bytes,Files.readAllBytes(audit)))throw new IllegalStateException("CUSTOMER_CONTROL_AUDIT_IDENTITY_CHANGED");
-            }else Files.write(audit,bytes,StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE,LinkOption.NOFOLLOW_LINKS);
+            rememberCustomer(privateDir,new CustomerSecret(1,"COURIER_M0_CUSTOMER_CONTROL",customer,credentials.login(),credentials.password()));
             return new CustomerInput(customer,credentials);
         },revoker);
+    }
+    private static final tools.jackson.databind.json.JsonMapper AUDIT=tools.jackson.databind.json.JsonMapper.builder()
+        .enable(tools.jackson.core.StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+        .enable(tools.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
+    private static IllegalStateException badAudit(){return new IllegalStateException("CUSTOMER_CONTROL_AUDIT_INVALID");}
+    private static boolean privateText(String value,int min,int max){
+        if(value==null||value.length()<min||value.length()>max)return false;
+        int first=value.codePointAt(0),last=value.codePointBefore(value.length());
+        return !Character.isWhitespace(first)&&!Character.isSpaceChar(first)&&!Character.isWhitespace(last)&&!Character.isSpaceChar(last)
+            &&value.codePoints().noneMatch(c->c<32||c>=127&&c<=159);
+    }
+    private static CustomerSecret customerSecret(tools.jackson.databind.JsonNode value){
+        if(value==null||!value.isObject()||!value.propertyNames().equals(Set.of("schemaVersion","kind","accountId","login","password"))
+            ||!value.path("schemaVersion").isIntegralNumber()||value.path("schemaVersion").asLong()!=1
+            ||!value.path("kind").isString()||!value.path("kind").asString().equals("COURIER_M0_CUSTOMER_CONTROL")
+            ||!value.path("accountId").isString()||!value.path("accountId").asString().matches("[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}")
+            ||!value.path("login").isString()||!value.path("password").isString())throw badAudit();
+        UUID id=UUID.fromString(value.path("accountId").asString());String login=value.path("login").asString(),password=value.path("password").asString();
+        if(id.equals(new UUID(0,0))||!privateText(login,3,254)||!login.contains("@")||!privateText(password,12,256))throw badAudit();
+        return new CustomerSecret(1,"COURIER_M0_CUSTOMER_CONTROL",id,login,password);
+    }
+    /** Private audit input only. Keep all prior cohort credentials for the same
+     * canonical leak scanner; a new cohort never overwrites an older identity. */
+    private static synchronized void rememberCustomer(Path directory,CustomerSecret incoming)throws Exception{
+        Path audit=directory.resolve("native-customer-control-secrets.json");var controls=new LinkedHashMap<UUID,CustomerSecret>();
+        CustomerSecret next=customerSecret(AUDIT.valueToTree(incoming));
+        if(Files.exists(audit,LinkOption.NOFOLLOW_LINKS)){
+            if(!Files.isRegularFile(audit,LinkOption.NOFOLLOW_LINKS)||Files.isSymbolicLink(audit)||Files.size(audit)>65536)throw badAudit();
+            var tree=AUDIT.readTree(Files.readAllBytes(audit));List<tools.jackson.databind.JsonNode> records;
+            if(tree!=null&&tree.isObject()&&tree.path("schemaVersion").isIntegralNumber()&&tree.path("schemaVersion").asLong()==1){
+                if(Files.size(audit)>16384)throw badAudit();records=List.of(tree);
+            }else{
+                if(tree==null||!tree.isObject()||!tree.propertyNames().equals(Set.of("schemaVersion","kind","controls"))
+                    ||!tree.path("schemaVersion").isIntegralNumber()||tree.path("schemaVersion").asLong()!=2
+                    ||!tree.path("kind").isString()||!tree.path("kind").asString().equals("COURIER_M0_CUSTOMER_CONTROLS")
+                    ||!tree.path("controls").isArray()||tree.path("controls").size()<1||tree.path("controls").size()>64)throw badAudit();
+                records=java.util.stream.StreamSupport.stream(tree.path("controls").spliterator(),false).toList();
+            }
+            for(var record:records){var value=customerSecret(record);if(controls.putIfAbsent(value.accountId(),value)!=null)throw badAudit();}
+        }
+        CustomerSecret previous=controls.get(next.accountId());
+        if(previous!=null){if(!previous.equals(next))throw new IllegalStateException("CUSTOMER_CONTROL_AUDIT_IDENTITY_CHANGED");return;}
+        if(controls.size()>=64)throw badAudit();controls.put(next.accountId(),next);
+        // Preserve legacy v1 bytes/shape for a single cohort. v2 is only the
+        // bounded multi-cohort private registry; no Native/API wire changes.
+        byte[] bytes=controls.size()==1?AUDIT.writeValueAsBytes(next):AUDIT.writeValueAsBytes(Map.of("schemaVersion",2,"kind","COURIER_M0_CUSTOMER_CONTROLS","controls",List.copyOf(controls.values())));
+        if(bytes.length>65536)throw badAudit();
+        Path temporary=Files.createTempFile(directory,"native-customer-audit-",".tmp");
+        try{Files.write(temporary,bytes,StandardOpenOption.WRITE,StandardOpenOption.TRUNCATE_EXISTING,LinkOption.NOFOLLOW_LINKS);
+            Files.move(temporary,audit,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+        }finally{Files.deleteIfExists(temporary);}
     }
     private void current(){if(closed||Thread.currentThread()!=owner||!Instant.now().isBefore(originalUntil))throw new IllegalStateException("NATIVE_IDENTITY_CONTROL_CLOSED");}
     CustomerInput customer()throws Exception{current();CustomerInput c=customer.read();current();if(c==null||c.accountId()==null||c.accountId().equals(driver)||c.credentials()==null)throw new IllegalStateException("CUSTOMER_CONTROL_UNAVAILABLE");return c;}

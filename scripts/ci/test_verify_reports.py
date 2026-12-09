@@ -306,7 +306,7 @@ class ReportGuardTests(unittest.TestCase):
         # Private/Public Delivery, Native phases, nine Notice and four retention cases remain additive.
         # Add the exact current-context wire and Trip-host lifetime cases; inherited identities/skips stay intact.
         for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1390, 17),
-                                      ('postgres', 2080, 5), ('foundation', 5, 0)]:
+                                      ('postgres', 2081, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -1628,7 +1628,7 @@ class IdentityActivationInventoryTests(unittest.TestCase):
         self.assertEqual(list(ACTIVATION_UNIT_METHODS), reports.REQUIRED[reports.IDENTITY_ACTIVATION_UNIT])
         self.assertEqual(list(ACTIVATION_PG_METHODS), reports.IDENTITY_ACTIVATION_PG_REQUIRED)
         self.assertEqual(12, len(ACTIVATION_UNIT_METHODS)); self.assertEqual(20, len(ACTIVATION_PG_METHODS))
-        self.assertEqual(573, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(574, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
         self.assertEqual(3, len(reports.TASK_C_SUITES))
         self.assertNotIn(reports.IDENTITY_GRANTS, reports.expected_suites('h2'))
         for mode in ('h2', 'postgres'): self.assertIn(reports.IDENTITY_ACTIVATION_UNIT, reports.expected_suites(mode))
@@ -1678,7 +1678,7 @@ class IdentitySessionInventoryTests(unittest.TestCase):
         self.assertEqual(re.findall(r'@Test\s+void\s+(session\w+)\s*\(', pg), reports.IDENTITY_SESSION_PG_REQUIRED)
         self.assertEqual(24, len(reports.IDENTITY_SESSION_UNIT_REQUIRED))
         self.assertEqual(23, len(reports.IDENTITY_SESSION_PG_REQUIRED))
-        self.assertEqual(573, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(574, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
         self.assertEqual(3, len(reports.TASK_C_SUITES))
         for mode in ('h2', 'postgres'): self.assertIn(reports.IDENTITY_SESSION_UNIT, reports.expected_suites(mode))
         self.assertNotIn(reports.IDENTITY_SESSION_UNIT, reports.expected_suites('architecture'))
@@ -1733,7 +1733,7 @@ class IdentityCurrentSessionInventoryTests(unittest.TestCase):
         self.assertEqual(re.findall(r'@Test\s+void\s+(currentSession\w+)\s*\(', pg), reports.IDENTITY_CURRENT_SESSION_PG_REQUIRED)
         self.assertEqual(21, len(reports.IDENTITY_CURRENT_SESSION_UNIT_REQUIRED))
         self.assertEqual(14, len(reports.IDENTITY_CURRENT_SESSION_PG_REQUIRED))
-        self.assertEqual(573, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(574, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
         self.assertEqual(3, len(reports.TASK_C_SUITES))
         self.assertNotIn('@Disabled', unit)
         for mode in ('h2', 'postgres'): self.assertIn(reports.IDENTITY_CURRENT_SESSION_UNIT, reports.expected_suites(mode))
@@ -1785,7 +1785,7 @@ class IdentityAdministrationInventoryTests(unittest.TestCase):
                          + reports.IDENTITY_ADMIN_PG_REQUIRED)
         self.assertEqual(36, len(reports.IDENTITY_ADMIN_UNIT_REQUIRED))
         self.assertEqual(34, len(reports.IDENTITY_ADMIN_PG_REQUIRED))
-        self.assertEqual(573, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(574, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
         self.assertEqual(3, len(reports.TASK_C_SUITES))
         composition = (root / 'app/backend/src/main/java/com/elogistic/backend/identity/internal/infrastructure/ProductionIdentityAdministrationComposition.java').read_text(encoding='utf-8')
         self.assertNotRegex(composition, r'@(Bean|Component|Configuration|Controller|RestController)\b')
@@ -1831,7 +1831,7 @@ class ProductionIdentityHttpInventoryTests(unittest.TestCase):
         self.assertEqual(re.findall(r'@Test\s+void\s+(\w+)\s*\(',unit),reports.IDENTITY_HTTP_UNIT_REQUIRED)
         self.assertEqual(re.findall(r'@Test\s+void\s+(httpRead\w+)\s*\(',pg),reports.IDENTITY_HTTP_PG_REQUIRED)
         self.assertEqual(44,len(reports.IDENTITY_HTTP_UNIT_REQUIRED));self.assertEqual(18,len(reports.IDENTITY_HTTP_PG_REQUIRED))
-        self.assertEqual(573,len(reports.REQUIRED[reports.IDENTITY_GRANTS]));self.assertEqual(3,len(reports.TASK_C_SUITES))
+        self.assertEqual(574,len(reports.REQUIRED[reports.IDENTITY_GRANTS]));self.assertEqual(3,len(reports.TASK_C_SUITES))
         self.assertNotIn('@Disabled',unit)
 
     def test_each_http_security_case_must_execute_and_cannot_be_skipped(self):
@@ -2144,7 +2144,7 @@ class AdminNotificationsInventoryTests(unittest.TestCase):
         self.assertEqual(14, sum(map(len, reports.ADMIN_NOTIFICATIONS_UNIT_REQUIRED.values())))
         self.assertEqual(5, len(reports.ADMIN_NOTIFICATIONS_PG_REQUIRED))
         self.assertTrue(set(reports.ADMIN_NOTIFICATIONS_PG_REQUIRED).issubset(reports.REQUIRED[reports.IDENTITY_GRANTS]))
-        self.assertEqual(573, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(574, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
         self.assertEqual(3, len(reports.TASK_C_SUITES))
 class BaselineSourceInventoryTests(unittest.TestCase):
     def test_new_baseline_unit_sources_and_modes_are_explicit(self):
@@ -2984,6 +2984,38 @@ class NativeHttpCredentialPrivacyTests(unittest.TestCase):
         with unittest.mock.patch.object(Path,'is_symlink',lambda p:p.name=='native-customer-control-secrets.json'):
             self.assertFalse(reports.audit_task_c_credentials(self.db,[self.log]))
         self.native.write_text(record['password']+'\n',encoding='utf-8')
+        self.assertFalse(reports.audit_task_c_credentials(self.db,[self.log]))
+
+    def test_multiple_customer_cohorts_keep_all_passwords_under_the_same_strict_scanner(self):
+        control=self.root/'native-customer-control-secrets.json'
+        first={'schemaVersion':1,'kind':'COURIER_M0_CUSTOMER_CONTROL','accountId':'10000000-0000-4000-8000-000000000001','login':'first@example.invalid','password':'first-synthetic-control-password'}
+        second=first|{'accountId':'20000000-0000-4000-8000-000000000002','login':'second@example.invalid','password':'second-synthetic-control-password'}
+        control.write_text(json.dumps({'schemaVersion':2,'kind':'COURIER_M0_CUSTOMER_CONTROLS','controls':[first,second]}),encoding='utf-8')
+        self.native.write_text(self.jwt+'\n'+'r'*43+'\n',encoding='utf-8')
+        self.assertTrue(reports.audit_task_c_credentials(self.db,[self.log]))
+        for secret in (first['password'],second['password'],'d'*43,self.jwt,'r'*43):
+            self.log.write_text('prefix '+secret+' suffix',encoding='utf-8')
+            self.assertFalse(reports.audit_task_c_credentials(self.db,[self.log]))
+        self.log.write_text('safe',encoding='utf-8')
+        self.assertFalse(reports.audit_task_c_credentials(self.db,[control]))
+
+    def test_multicohort_registry_rejects_unknown_duplicate_incomplete_and_oversized_inputs(self):
+        control=self.root/'native-customer-control-secrets.json'
+        record={'schemaVersion':1,'kind':'COURIER_M0_CUSTOMER_CONTROL','accountId':'10000000-0000-4000-8000-000000000001','login':'first@example.invalid','password':'first-synthetic-control-password'}
+        good={'schemaVersion':2,'kind':'COURIER_M0_CUSTOMER_CONTROLS','controls':[record]}
+        bad=[good|{'schemaVersion':True},good|{'schemaVersion':3},good|{'kind':'STAFF'},good|{'extra':True},
+             good|{'controls':None},good|{'controls':[]},good|{'controls':[record,record]},good|{'controls':[record]*65}]
+        for change in ({'schemaVersion':True},{'accountId':'00000000-0000-0000-0000-000000000000'},{'password':''},{'password':'bad\n'+'p'*20},{'kind':'STAFF'},{'extra':True}):
+            bad.append(good|{'controls':[record|change]})
+        for value in bad:
+            control.write_text(json.dumps(value),encoding='utf-8')
+            self.assertFalse(reports.audit_task_c_credentials(self.db,[self.log]))
+        control.write_text(json.dumps(good).replace('"controls":','"controls":[],"controls":'),encoding='utf-8')
+        self.assertFalse(reports.audit_task_c_credentials(self.db,[self.log]))
+        control.write_text(json.dumps(good),encoding='utf-8')
+        with unittest.mock.patch.object(Path,'is_symlink',lambda f:f.name=='native-customer-control-secrets.json'):
+            self.assertFalse(reports.audit_task_c_credentials(self.db,[self.log]))
+        control.write_text(' '*65537,encoding='utf-8')
         self.assertFalse(reports.audit_task_c_credentials(self.db,[self.log]))
 
     def test_existing_database_registry_remains_strict_and_optional_native_is_absent(self):

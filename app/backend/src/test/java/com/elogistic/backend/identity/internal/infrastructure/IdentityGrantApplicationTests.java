@@ -72,6 +72,29 @@ class IdentityGrantApplicationTests {
     }
     @AfterAll static void verifyPolicy() throws Exception { PostgresTestcontainersSupport.verifyRuntime(POSTGRES); }
     @Test void courierNativeIdentitySdkReusesCustomerAndRevokesOnlyOriginalFiniteGrant()throws Exception{CourierNativeIdentityControlPostgresCases.verify(POSTGRES);}
+    @Test void courierNativeCustomerAuditRetainsMultipleGenuineCohortsInOneExecution()throws Exception{
+        var file=java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")).resolve("native-customer-control-secrets.json");
+        var json=tools.jackson.databind.json.JsonMapper.builder().build();
+        java.util.function.Function<tools.jackson.databind.JsonNode,Map<String,String>> entries=tree->{
+            var rows=new LinkedHashMap<String,String>();
+            var records=tree.path("schemaVersion").asInt()==1?List.of(tree):java.util.stream.StreamSupport.stream(tree.path("controls").spliterator(),false).toList();
+            for(var row:records)assertNull(rows.put(row.path("accountId").asString(),row.toString()),"Customer audit identities must be distinct");
+            return rows;
+        };
+        var before=java.nio.file.Files.exists(file)?entries.apply(json.readTree(java.nio.file.Files.readAllBytes(file))):Map.<String,String>of();
+        var observed=new ArrayList<UUID>();
+        for(int cohort=0;cohort<2;cohort++)CourierNativeAuthOnlyFixture.run(POSTGRES,(f,driver,email,password,until,control)->{
+            CourierNativeAuthOnlyFixture.emptyBusiness(f);
+            var first=control.customer();assertNotEquals(driver,first.accountId());
+            assertEquals(first.accountId(),control.customer().accountId());observed.add(first.accountId());
+        });
+        assertEquals(2,new HashSet<>(observed).size());
+        var tree=json.readTree(java.nio.file.Files.readAllBytes(file));assertEquals(2,tree.path("schemaVersion").asInt());
+        assertEquals("COURIER_M0_CUSTOMER_CONTROLS",tree.path("kind").asString());
+        var after=entries.apply(tree);assertEquals(before.size()+2,after.size());
+        for(var previous:before.entrySet())assertTrue(Objects.equals(previous.getValue(),after.get(previous.getKey())),"Every previous private audit entry must stay unchanged");
+        for(UUID id:observed)assertTrue(after.containsKey(id.toString()));
+    }
     @Test void courierNativeAuthOnlySdkHasNoBusinessPrerequisiteAndCleansAfterConsumerFailure()throws Exception{
         var originalFailure=new IllegalStateException("OWNED_AUTH_ONLY_CONSUMER_ABORT");
         var actual=assertThrows(IllegalStateException.class,()->CourierNativeAuthOnlyFixture.run(POSTGRES,(f,driver,email,password,until,identity)->{
@@ -2861,8 +2884,11 @@ class IdentityGrantApplicationTests {
         assertEquals(3,scalar("SELECT count(*) FROM orders.pilot_shipment WHERE booking_state='CONFIRMED' AND carrier_state='NOT_ACCEPTED'"));assertEquals(5,scalar("SELECT count(*) FROM orders.pilot_parcel"));assertEquals(1,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID' AND amount_vnd=53000"));assertEquals(3,scalar("SELECT count(*) FROM pricing.pilot_quote WHERE consumed_by IS NOT NULL"));assertEquals(1,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE owner_type='BUSINESS' AND state='UNPAID' AND amount_vnd=25000"));assertEquals(2,scalar("SELECT count(*) FROM orders.organization_booking_receipt"));
         assertEquals(1,scalar("SELECT count(*) FROM merchant.facility WHERE code='BROWSER-WH-1' AND sender_contact IS NOT NULL AND return_contact IS NOT NULL AND operating_hours IS NOT NULL"));
         assertEquals(1,scalar("SELECT count(*) FROM orders.merchant_parcel_preparation WHERE state='READY_TO_HANDOVER' AND version=5"));assertEquals(2,scalar("SELECT count(*) FROM orders.merchant_preparation_check WHERE result='OK'"));assertEquals(1,scalar("SELECT count(*) FROM orders.merchant_handover_preparation WHERE state='READY' AND version=4"));assertEquals(2,scalar("SELECT count(*) FROM orders.merchant_handover_check WHERE result='PRESENT'"));assertEquals(9,scalar("SELECT count(*) FROM orders.merchant_facility_work_event"));assertEquals(9,scalar("SELECT count(*) FROM orders.merchant_facility_work_receipt"));
-        // Create/edit, clear-default, default-shortcut, archive: five versions; next sender adds one.
-        assertEquals(1,scalar("SELECT count(*) FROM merchant.customer_address WHERE archived_at IS NOT NULL AND NOT is_default AND version=5"));assertEquals(6,scalar("SELECT count(*) FROM merchant.customer_address_version"));assertEquals(6,scalar("SELECT count(*) FROM merchant.command_receipt WHERE target_type='CUSTOMER_ADDRESS'"));assertEquals(0,scalar("SELECT count(*) FROM merchant.customer_address WHERE is_default AND archived_at IS NULL"));
+        // Original CRUD keeps its five versions. The actual booked sender is
+        // created, edited after Booking, then archived through the same browser.
+        assertEquals(1,scalar("SELECT count(*) FROM merchant.customer_address WHERE archived_at IS NOT NULL AND NOT is_default AND version=5"));assertEquals(8,scalar("SELECT count(*) FROM merchant.customer_address_version"));assertEquals(8,scalar("SELECT count(*) FROM merchant.command_receipt WHERE target_type='CUSTOMER_ADDRESS'"));assertEquals(0,scalar("SELECT count(*) FROM merchant.customer_address WHERE is_default AND archived_at IS NULL"));
+        assertEquals(1,scalar("SELECT count(*) FROM merchant.customer_address WHERE archived_at IS NOT NULL AND version=3 AND contact_name='Source contact changed after Booking' AND address_line='Source street changed after Booking'"));
+        assertEquals(1,scalar("SELECT count(*) FROM orders.pilot_shipment s JOIN finance.pilot_shipping_obligation o ON o.shipment_id=s.id WHERE s.owner_type='PERSONAL' AND s.draft_snapshot#>>'{sender,name}'='Synthetic draft sender' AND s.draft_snapshot#>>'{sender,address,addressLine}'='Synthetic draft street' AND s.draft_snapshot->>'reference'='Pilot booking browser' AND o.state='UNPAID' AND o.amount_vnd=53000"));
         assertEquals(accounts+1,scalar("SELECT count(*) FROM identity.user_account"));assertEquals(1,scalar("SELECT count(*) FROM identity.user_account WHERE email='"+S003CustomerBrowserRuntime.EMAIL+"' AND status='ACTIVE' AND email_verified AND auth_version=2 AND version=2"));
         assertEquals(1,scalar("SELECT count(*) FROM identity.customer_identifier WHERE exact_email='"+S003CustomerBrowserRuntime.EMAIL+"' AND status='ACTIVE'"));assertEquals(0,scalar("SELECT count(*) FROM identity.account_grant WHERE account_id IN (SELECT id FROM identity.user_account WHERE email='"+S003CustomerBrowserRuntime.EMAIL+"')"));
         assertEquals(1,scalar("SELECT count(*) FROM merchant.customer_profile WHERE version=2"));assertEquals(1,scalar("SELECT count(*) FROM merchant.customer_profile_version"));

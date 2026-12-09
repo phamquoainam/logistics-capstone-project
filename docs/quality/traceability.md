@@ -7026,3 +7026,226 @@ Additive Native follow-up seam after88: Consumer.afterHandling(host) defaults em
 
 
 09/12 Triet actual installed Native N01 b1b0eb11 PASS/CLOSED: execution27bf46fc/APK4a5fa9d5/JAR01228dc9/16-helperdf9179b9/leaf082a98c6; original expiry09:30:26.014381Z retained, closed09:16:31.6533274Z. Exact original6grants, genuine selected original scope revoke only, other5records/all dates unchanged, account/security version+1, same session/refresh family revoked; next real Native Home /me refresh denies and clears private context. Exact5stage/actual PG-Ryuk-volume-run-label absence/private input+settings+keystore retirement/credential audit13files PASS. Proof366996bcf1fd6f4dc856f4d7c8b0df42586510a84e83836ecda50a02c21b3dd4; [published handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7546266400), scoped ACK requested. Combine with already ACKed781/af78 R01/Logout/N03/N02 without rerun. All prior failed executions retained; fullM0/current-all6/legalmerge/postmerge/business incident pending/unknown404/sharedFullDoD remain unclaimed. Host RAM work preserved original AVD/base/userdata, all user apps/WIP/cohorts/volumes; actual emulator RAM clamped2048/resolution540x1200/density210, guest preflight PASS before authority.
+
+<a id="v76-pg-fixture-reconciliation-20261209"></a>
+### V76 PostgreSQL fixture reconciliation — 09/12/2026
+
+Triet oldf2 run48238682232/artifact16262066016 reports nine assertions. Nam
+reproduced seven inventory/upgrade wrappers on exact1c97 using owned pinned PG18:
+six-case Testcontainers run plus separate canonical Foundation bootstrap. Numeric
+REDs are73/74 migrations,213/216 owner tables,14/15Notice,15/16public-reference,
+23/24Workforce and24/25Courier; exact owner-table set omits only the three accepted
+V76 handling tables. [Coordinated ownership/evidence](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7531370377).
+
+Reconcile only these reviewed fixture literals/set with frozen V76; keep every old
+table, checksum, owner/ACL, role/membership, immutable fact, replay/race/rollback
+assertion. No migration/Main/permission/policy change or new test identity/skip.
+The later Courier V50-to-latest expectation25 was already correct and remains25.
+Actual GREEN and lifecycle/privacy evidence is recorded in the correction PR.
+The two Personal completion failures remain separate unresolved RCA, owned by
+Triet with Nam/Hoang producer support; these fixes do not establish Delivery/POD,
+Native/shared-target acceptance or fullDoD. Existing live CI heads stay attributed
+to their actual source; do not retry the known-drifting fixtures unchanged.
+
+<a id="sdk-customer-multicohort-20261209"></a>
+09/12 DEV-01.b/CUR01 SDK private collector remediation: actual full-ba95 PG error
+and new two-genuine-cohort RED reproduce CUSTOMER_CONTROL_AUDIT_IDENTITY_CHANGED.
+Preserve legacy single-account v1, add bounded atomic multi-account private v2
+without overwriting earlier credentials; strict canonical auditor scans every
+retained password with all old DB/JWT/refresh rules unchanged. New PG case stays
+mandatory; Identity574/PG2081+5allowed on the owning V76 stream. Actual13Java
+PASS0skip/three controlled Customers, five-stage cleanup/resource absence/privacy
+qualified proof664e9692ad4c8a13605dd7170d2eac6503e03fb429779bf5092d540ad22241d5;
+287Linux guards PASS0skip/216.771s, log30e549bc1b54c8fb906aa834dbcde3116e8124a341a70447724bed3fb13973da.
+Interrupted predecessor remains non-PASS. Normally consume Nam b962 standalone
+six-fixture V76 correction; eightPG/285guard evidence remains Nam-attributed
+(b5e0c4a1d8d792a7df0f2ddff7c0a89679968ec405675e641fac7b214c813927).
+No Main/SQL/API/IAM/trust/runtime authority delta; no old Native/JAR tuple retag.
+Next fresh helper binding/current-head CI and actual Native/handling/shared
+FullDoD/legalmerge/postmerge remain. See [private audit contract](../../contracts/linehaul-transfer/incident-report.md#sdk-customer-multicohort-20261209).
+## CUS-02 booked address snapshot verification — 2026-12-09
+
+`feature/cus-02` starts from actual develop `3c164686e2704ab13b1dc4001f101c4927b2676c`.
+Focused Brownfield assessment reuses BC-135 self Profile, BC-136 Personal Address,
+existing V11/V18 persistence, Customer admission and approved Address contract.
+Main/API/schema/ACL/policies are unchanged. Parent CUS-02 is TESTING, not DONE;
+publication is SYNC_PENDING until a normal develop merge contains this update.
+
+The existing genuine Customer enrollment → SMTP verification → Profile/Address →
+Quote/Booking HTTPS/browser parent now edits and archives the sender contact after
+Booking. Every comparison reads the actual authorized complete Shipment, Quote,
+exact two Parcels and UNPAID obligation anew; PG separately requires the changed
+archived source, original booked sender/address and unchanged 53,000 VND obligation.
+Original Address CRUD/default/replay/revocation/rollback assertions remain. The
+parent now expects exactly eight Address versions/receipts for the original five
+plus the booked source's create/edit/archive, preserving the exact version-five
+original contact and zero active defaults.
+
+Executed source-bound isolated PG18 subset: 17 Profile/Address regressions PASS,
+0 skipped; the browser parent initially FAILed at its final return-to-list check.
+Its earlier whole-snapshot comparisons after edit/archive passed, but this does
+not close the parent case. Actual read-only route and HTTP-status diagnostics
+then reproduced Customer refresh HTTP429. Extra full-document loads in the new
+journey consumed the unchanged 30-per-300-second session allowance. The correction
+uses genuine existing SPA menu/detail links for added hops; original reload tests,
+Backend limits, TLS/auth, timeouts, result comparisons and downstream cases remain.
+Actual corrected browser parent PASSes in143.746s, all20 browser cases PASS with
+zero non-pass; the subsequent PG parent verifies exact eight versions/receipts,
+archived changed source and immutable booked sender/53,000 VND UNPAID facts.
+Combined proofSHA256 `5999c1ffe89b67bfde7d608d2c935d859390f674c5d79db78f4933aa67fe7d94`
+reuses the17 already-PASS PG methods because all1504 other source inputs are byte
+identical; this is not mislabeled as one new18-case execution. Current browser
+reportSHA256 `bb03d3c26868c72c3fddcd67751ce6ffac6b714683ca5ad3ada13ed7ecb62bd7`;
+actual run proof `0092cdcb1605c72dbd77489c75e4a00163dc985a68ef915192f89cb20239356a`.
+All failed attempts remain historical; correction did not alter Main/security or
+required CI. Current private credential audit and exact selected-suite cleanup PASS.
+
+Typecheck, lint, both Web bundles and Java21 Backend/test compilation PASS. Existing
+owned failures and private diagnostics are retained. Source snapshots are fixed
+per execution, generated credentials are audited, and exact five-stage selected
+suite lifecycle plus actual PG/Ryuk/volume/run-label absence is independently
+checked. A selected suite is not mislabeled as the full CI cleanup suite. Existing
+nine named19443 volumes/container are preserved; no shared migration, grant,
+window, actor or business transition is performed by this work.
+
+Remaining Full DoD: finish runtime case evidence (including applicable responsive,
+owner-isolation and default-switch paths on compatible Compose), required exact-HEAD
+CI, valid protected merge and postmerge verification. Fixture/isolated source-test
+results do not imply full CUS-02, M5 or platform acceptance.
+
+
+### PR143 diagnostic line fence follow-up
+
+Exact c6346573 CI guards executed250 tests with one stale source-fence failure;
+Architecture/H2/PG18 stopped at their required prerequisite, before Maven/tests.
+The added Customer coverage moves the unchanged Station case from520–582 to581–643.
+Body SHA256 `6244a25fae1f2b37e20791749b5fd3ae1836b64c08f5a3f9fee00235fe9b8882`
+is identical to actual develop, and the allowlisted range remains exactly63 lines.
+Only the literal classifier fence and its own boundary/privacy fixtures shift61;
+foreign/ambiguous/out-of-range frames still return null, and Customer diagnostics
+still disclose neither raw messages nor HTTP comparisons. No assertion, test
+identity, required check or skip policy is removed.
+
+Causal local source-fence test RED reproduced, then relevant Windows checks11PASS
+with one host-denied symlink skip retained. The exact CI discover command on Linux
+then PASSes250/250, zero skips, 83.721s; all2270 source inputs are unchanged,
+owned container absence verified. ProofSHA256 `edfe404a6a5168b853f14554934f96d76e577fe00567a7fa487c4fd3ad038eea`.
+The first local Linux harness had wrapper-fixture failures because its temporary
+mount was noexec; an actual isolated RED/GREEN execution probe diagnosed this.
+Only the owned fixture tmpfs was corrected, retaining network-none/read-only
+source/cap-drop/no-new-privileges; no product/host security change. Original CI
+and local failures remain retained. Product/Java/Web bytes and the earlier17PG
+plus actual20-browser evidence remain unchanged; this is not a new Backend run.
+A normal follow-up push requires new exact-HEAD hosted checks; no remote rerun,
+old-green transfer, protected merge or full CUS-02/M5 acceptance is claimed here.
+
+
+### CUS-02 full Task acceptance — 2026-12-09
+
+[PR143](https://github.com/phamquoainam/logistics-capstone-project/pull/143)
+reuses the existing Profile/Address implementation, accepted owner policy and
+V11/V18. Exact candidate6d4372e passed6/6 content-qualified checks: Architecture24;
+H2 1123passed/17catalog-allowed skips; PG18 attempt2 1788passed/5allowed skips,
+1793exact identities and20genuine browser cases;250report guards; Mobile36;
+Portable same-volume67migrations/23browser cases. Wrapper429 before tests remains
+retained; one bounded failed-job recovery succeeded without changing assertions.
+Normal protected merge produced actual develop4d3c7a0e, byte-equal source tree.
+
+Premerge own Compose on25443 covered genuine verified Customers, Profile save and
+reload, Address empty/field validation/two-address default displacement/edit,
+foreign-owner read/write404, invalid400, explicit archive cancellation/confirmation,
+reload and390/desktop layouts. Read-only PG confirms owner/version/history/receipt/
+default/archive correctness before/after same-volume restart. The compatible
+same-Booking genuine20-browser/PG journey separately verifies editing/archiving
+its actual used source Address preserves the complete old Shipment/Quote/exact
+Parcel/UNPAID snapshots. It is not a Booking created on this own Compose target
+or a joined cross-database shipment E2E. Combined premerge proofa5396ce8 retains
+exact component hashes and the reused5999c1ff source-bound evidence.
+
+Actual-develop postmerge: canonical rebuild/refresh, exact retained database and
+deployment, same two original Customers,5healthy services,67source-matching
+migrations, unchanged effective ACL/header fences, actual Main JARb1ebb6f0.
+7/7genuine browser groups PASS: canonical same-account recovery/SMTP/login,
+Profile persisted state/reload, Address/default/archive persistence,390width,
+wrong-owner read/write404 without change, invalid400 without write, logout.
+Read-only PG business facts exactly match premerge, including Profilev2/history1,
+Address2/active1/default0/history6/receipts5,0foreign addresses,0liveCustomer
+sessions and0SYSTEM grants/sessions. No new accounts/Addresses/Bookings/grants.
+Postmerge proof `9571b4328f67e5a1d8ee4fc8a0db10ec4ea2d4e2def32665c29e8253e3238117`;
+[full record and screenshots](https://github.com/phamquoainam/logistics-capstone-project/pull/143).
+Own stack STOPPED;8own and9existing19443volumes preserved. No19443 activation.
+
+CUS-02 U01/UI01/D01/R01/N01–N03 meet their scoped requirements using compatible
+genuine evidence. No new schema/ACL: fresh/upgrade delta N/A; no new Mobile flow:
+native N/A. Docs synchronization changes no product behavior/config or source
+artifact, so a new runtime mutation/rebuild is N/A for this docs batch; required
+CI and normal merge still apply. DONE publication is SYNC_PENDING on its branch/PR
+until this update is present on actual origin/develop. This is full CUS-02 scope,
+not full M5, current shared M3–M4 or Production readiness.
+
+### Personal completion — populated V75 to current V76 fixture reconciliation
+
+09/12/2026, dependency-first support for CUS-05.e and the two existing Personal
+completion regressions. Exact unchanged b962 / owned PG18 / fresh Web reproduces
+one failure at `DeliveryAssignmentNativePostgresCases.java:103`: the populated
+Personal path preserves V73 -> V74 -> V75 but calls latest validation while V76
+is resolved and unapplied. RED proof `46cc42e156fb66e903c682e7936eecc2e293510ce76fcce7f33f3d75782b4ff7`
+retains the failure after genuine Final Receiving and before Assignment.
+
+Eight fixture-only lines retain both historical upgrade counts and checksum
+prefixes, assert pending exactly V76, canonically migrate exactly one resource,
+verify the whole prior applied history unchanged and retain latest validation.
+Both existing Personal cases now PASS (2/2, zero failures/errors/skips), including
+the original-record Source/Test TLS HTTP consumer. Qualification
+`661b101ae24bcefb17b43ab6ed4b8f48d6125e3deb72d846ea9711343ab0c85a`
+binds base b962 plus the exact fixture hash, all 2270 inputs unchanged during
+execution, selected Identity five-stage lifecycle, actual owned PG/Ryuk/volume/
+run-label/bootstrap absence, all credential audits and retired Native preparation
+handles. The full canonical three-suite audit, installed Android and full Main
+JAR/shared-target acceptance are not claimed by this selected run.
+
+The correction is carried unchanged onto owning `feee0963` (normal SDK collector,
+Nam b962 and canonical develop integration). Main/SQL/IAM/ACL/policy/catalog/skip
+changes are none; nine named volumes and all shared cohorts remain untouched.
+The six earlier inventory fixtures and their separately qualified eight-case
+proof remain unchanged. Current-head required CI, normal integration and eventual
+develop/postmerge Full DoD remain pending. A consumer on an additional reviewed
+V77/V78 stream must reconcile that exact pending list and supported-version
+fixture assertions without removing historical checks or admitting unknown SQL.
+[Coordination and current evidence](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7531370377).
+
+
+### Staff command response recovery — 2026-12-09
+
+SUP-01 / affected Staff Web mutations in M3–M4. Focused assessment on owning
+producer46dd identifies a critical retry-integrity gap: HTTP success with an
+invalid DTO becomes RESPONSE_INVALID, so the workbench clears its pending key
+although the original command may have committed. The unchanged source regression
+reproduces RED; no new permission, API, Backend, SQL, policy or Native contract.
+
+The shared Staff client now separates transport/HTTP rejection from successful
+response parsing. Unusable successful writes yield OUTCOME_UNKNOWN; known HTTP
+code/status and existing GET failures remain unchanged. It never retries itself.
+The Personal workbench keeps the exact-case submitted input disabled and labels
+it explicitly as the pre-command snapshot, rather than hiding it or claiming a
+current outcome. Explicit retry retains the original key, version and payload.
+
+Actual verification: all473 Web unit identities PASS0skip, including malformed
+write, unchanged read denial and explicit403 semantics; final typecheck/lint PASS.
+Actual Edge390px response-fault UI PASS confirms locked retained input, the
+pre-command snapshot notice, no automatic second write and equal original retry
+binding. A subsequent403 retry hides prior private detail and retains the same
+pending binding for later authorized verification, without claiming the first
+command did not commit. This browser uses intercepted transport fixtures, not genuine business
+or PostgreSQL E2E. Initial incomplete-history fixture failure and the later actual
+unknown-form RED are retained separately; no parser guard or assertion was removed.
+Source/Test proof `ba1d0c54676ac6289528c4e1b3054296a3ef4b76aa9b48176082ec6874a3f7a4` binds exact source inputs and owned
+loopback server absence. UI/Backend/schema/runtime-policy mutations on19443/5743
+are none; nine retained volumes/cohorts remain untouched.
+
+This small corrective output does not close full SUP-01, IAM-02, M3 or M4.
+Attachments/SLA and full Support/owning workflows still require their applicable
+policy and genuine evidence. Current-head required CI, normal owning integration,
+develop merge and postmerge verification remain pending. Canonical status note is
+synchronization pending until merged; existing historical evidence is preserved.
+[Current dependency handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7531370377).

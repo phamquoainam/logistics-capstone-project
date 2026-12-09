@@ -1001,3 +1001,47 @@ privacy in this callback; it need not race process shutdown or escape a Host
 capability to another thread. Existing accept-only/v1/auth-only consumers retain
 their contracts. A callback failure still closes the same process/preparation and
 runs every owning cleanup; this adds no command, grant or lease authority.
+
+<a id="sdk-customer-multicohort-20261209"></a>
+### Private Customer audit input across SDK cohorts — 09/12/2026
+
+The full ba95 PostgreSQL job exposed a test-SDK collector defect: different
+genuine M0/Trip Customers share one execution-private audit input, while its
+original single-record writer rejected the second account. A new genuine paired
+auth-only cohort regression first reproduced CUSTOMER_CONTROL_AUDIT_IDENTITY_CHANGED
+on that unchanged writer; an isolated single-cohort PASS was not causal evidence.
+
+The same private file keeps legacy v1 for a single account. Only a second distinct
+account upgrades it to schemaVersion2 / COURIER_M0_CUSTOMER_CONTROLS, containing
+the complete ordered list of strict v1 records. Previous records are retained;
+same-account identical registration is idempotent and changed credentials still
+fail closed. Bounds are64 unique accounts/65536bytes (legacy v1 remains16384),
+strict duplicate-key/schema/UUID/text validation, no symlink/nonregular input,
+and an atomic replace whose owned temporary input is retired in finally.
+The canonical credential auditor validates both forms and scans EVERY retained
+password alongside the unchanged DB and Native JWT/refresh registries. These are
+private credential inputs, never diagnostic evidence or an API payload.
+
+Actual owning verification:13Java PASS0skip (two genuine M0 SDK flows plus11
+Architecture), three distinct controlled Customers in one registry, retained
+prior records, original-grant-only/failure cleanup, exact five-stage lifecycle,
+actual owned PG/Ryuk/volume/run-label absence and all registered credential scans.
+Qualified RED/GREEN proof SHA256
+664e9692ad4c8a13605dd7170d2eac6503e03fb429779bf5092d540ad22241d5.
+All287 Linux guards PASS0skip/216.771s; raw log SHA256
+30e549bc1b54c8fb906aa834dbcde3116e8124a341a70447724bed3fb13973da.
+The interrupted earlier execution has no PASS claim; its owned resources were
+independently confirmed absent. All old cases/skips remain mandatory; the new
+paired-cohort PG case is additive (Identity574, owning PG2081+5allowed).
+
+Nam's standalone V76 fixture correction b962e3a4dadf4be36cc3e8445418e36b62cef288
+was normally consumed without Main/SQL/API/IAM/trust changes. Its eight actual PG
+cases are attributed to Nam, not rerun or reimplemented here. Two Personal
+completion failures remain separate RCA, not proved fixed by either correction.
+Public Native/Host contracts,17-helper family count and single-cohort v1 remain
+compatible, but compiled helper bytes change: bind the NEXT fresh execution at a
+CLOSED checkpoint; never relabel/reopen prior installed or full-JAR tuples.
+This is SOURCE/TEST collector verification, not new installed-Android/full-JAR
+handling/shared acceptance. Exact revised-head required CI, full scope, legal
+merge and postmerge still apply. Named5743/19443 remain CLOSED/cap43 unchanged;
+no target migration, scope, policy, account, window or Production action.
