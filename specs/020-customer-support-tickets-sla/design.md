@@ -272,3 +272,74 @@ Các obligation ở spec phải có contract tests/DB assertions tương ứng; 
 ## DES-AB-SUPPORT
 
 Trace REQ-AB-SUPPORT. Guest contact; personal/Merchant tickets; verified Recipient channel; BE/application: Guest anti-spam contact, customer-owned ticket history/SLA/escalation; Merchant shipment recipient via Merchant Support or authorized carrier CS, Retail recipient direct carrier CS; address/contact change request not direct state patch. Data DML giữ domain owner theo từng BC và cross-module contract, không duplicate master/projection authority. Contract result/errors/paging/version/key/permission reviewed before implement; wire/DB names not invented. Tests assert Identity/Shipment ownership verified; cross-tenant/case denied; external support channel no mandatory Recipient account; no ticket auto refunds/POD mutation; current guard và failure/replay/recovery, no mock-only success.
+
+## SUP-01 SLA policy candidate — 2026-12-09
+
+**PROPOSED — OWNER BUSINESS DECISION REQUIRED.** This is a concrete policy
+candidate, not accepted policy, schema/API permission or target activation.
+The accepted [Personal Ticket V1](../../docs/implementation/personal-support-ticket-contract.proposed.md)
+requires NORMAL priority and null responseDueAt until a later policy is accepted.
+Current JdbcSupportTickets deliberately returns that unpublished-SLA result.
+Do not replace it with a guessed promise or infer SLA completion from assignment.
+Existing Ticket/Staff grants, recipient catalog and state machines remain binding.
+
+### Recommended LOCAL/TEST rule set
+
+Proposed reference `SUPPORT-SLA-LOCAL-V1`, version `1.0.0`:
+
+- Apply prospectively to fresh Personal and Organization tickets only through
+  their already authorized owning workflows. Keep their separate Customer,
+  Merchant and Carrier Staff contexts; no authority union, new Guest intake,
+  Recipient account, cross-case access or new support channel.
+- Priority remains NORMAL. First substantive public response target:24elapsed
+  hours from genuine Ticket creation. Resolution target:72elapsed hours from
+  creation. Use continuous UTC time, including weekends; no new business-day
+  calendar, timezone conversion or holiday service is assumed.
+- A genuine authorized human-authored START, REQUEST_INFORMATION or RESOLVE
+  public message counts as the first response. Assignment, automated routing,
+  internal notes, Customer messages and HTTP success alone do not count.
+- NEEDS_INFORMATION does not pause or reset either target. Customer reply,
+  reassignment, retry, process restart and a later policy publication do not
+  restart a clock. Missing facts/policy are unavailable, never on-time/complete.
+- A genuine RESOLVE satisfies that resolution cycle; it does not auto-close
+  the case or replace Customer acknowledgement. A review request does not
+  auto-reopen. If the existing owning workflow authorizes REOPEN, retain the
+  original completed cycle and establish a new72-hour resolution cycle from
+  that genuine REOPEN event under the Ticket's pinned policy; preserve the
+  original first-response history. No private-note or assignment event may
+  fabricate a public response or resolution.
+- Persist/version the applicable policy and clock provenance before displaying
+  deadlines. Publish policy changes for new tickets; do not recompute or
+  backfill promises for historical null/unpublished cases. Historical tickets
+  keep their actual evidence and unavailable SLA unless a separate, explicit
+  prospective amendment later authorizes a different migration treatment.
+- Present factual due/response/resolution information only within existing
+  authorized Ticket/queue reads. This is an internal LOCAL/TEST operational
+  target, not a commercial guarantee. No automatic close, escalation, reminder,
+  new notification recipient/channel, compensation, refund or financial effect.
+
+### Authority and implementation boundary
+
+An Owner decision on this candidate settles the business timing rules only.
+It does **not** authorize new storage, columns, ACLs, runtime privileges, role,
+login/membership, operator provisioning, integration window or Production.
+Before implementation, reuse actual persistence where possible and publish the
+smallest exact technical delta if a new persistence/authority boundary is needed.
+No migration or runtime configuration is created/applied by this candidate.
+Existing default-off/environment safeguards and accepted V1 behavior continue.
+Do not call a policy decision full SUP-01/M5 acceptance.
+
+### Required verification after valid implementation authority
+
+Fresh Personal/Business exact source bindings; policy active/missing/incompatible;
+first response versus assignment/internal note; before/at/after24h and72h;
+NEEDS_INFORMATION without clock reset; real RESOLVE/Customer acknowledgement/
+authorized REOPEN history; no historical backfill; immutable policy snapshot;
+wrong actor/owner/Organization, stale/revoked authority; atomic create/event/
+clock/receipt rollback and same-key replay; restart persistence; real Browser/
+HTTPS/PostgreSQL and current requiredCI/legalmerge/postmerge. Keep all original
+Support conversation, privacy, grant, custody and financial assertions.
+
+Owner may approve the proposed24h/72h continuous-UTC values or specify exact
+replacement durations/rules. Until then this section stays PROPOSED; continue
+independent M0–M6 work and do not implement guessed SLA behavior.
