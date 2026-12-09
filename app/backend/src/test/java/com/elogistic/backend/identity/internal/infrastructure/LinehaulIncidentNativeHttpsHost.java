@@ -14,9 +14,14 @@ final class LinehaulIncidentNativeHttpsHost implements AutoCloseable {
     private final CourierNativeHttpsPreparation prepared;
     private final LinehaulIncidentReports.TripContext context;
     private final BooleanSupplier alive;
-    private String login,password;private boolean closed;
+    private String login,password;private boolean closed;private final CourierNativeIdentityControl identity;
     LinehaulIncidentNativeHttpsHost(CourierNativeHttpsPreparation prepared,LinehaulIncidentReports.TripContext context,
         String login,String password,BooleanSupplier alive,Instant originalUntil)throws Exception {
+        this(prepared,context,login,password,alive,originalUntil,null);
+    }
+    LinehaulIncidentNativeHttpsHost(CourierNativeHttpsPreparation prepared,LinehaulIncidentReports.TripContext context,
+        String login,String password,BooleanSupplier alive,Instant originalUntil,CourierNativeIdentityControl identity)throws Exception {
+        this.identity=identity;
         this.prepared=Objects.requireNonNull(prepared);this.context=Objects.requireNonNull(context);
         this.login=Objects.requireNonNull(login);this.password=Objects.requireNonNull(password);this.alive=Objects.requireNonNull(alive);
         if(!alive.getAsBoolean())throw new IllegalStateException("TRIP_NATIVE_MAIN_PROCESS_REQUIRED");
@@ -30,6 +35,9 @@ final class LinehaulIncidentNativeHttpsHost implements AutoCloseable {
     /** Owning HTTP-read readiness metadata, never authority or a fabricated App workspace. */
     LinehaulIncidentReports.TripContext context(){requireCurrent();return context;}
     CourierNativeHttpsHost.Credentials credentials(){requireCurrent();return new CourierNativeHttpsHost.Credentials(login,password);}
+    CourierNativeIdentityControl.CustomerInput customerControl()throws Exception{requireCurrent();if(identity==null)throw new IllegalStateException("NATIVE_IDENTITY_CONTROL_UNAVAILABLE");return identity.customer();}
+    CourierNativeIdentityControl.Snapshot identitySnapshot()throws Exception{requireCurrent();if(identity==null)throw new IllegalStateException("NATIVE_IDENTITY_CONTROL_UNAVAILABLE");return identity.snapshot();}
+    CourierNativeIdentityControl.Revocation revokeAdmission()throws Exception{requireCurrent();if(identity==null)throw new IllegalStateException("NATIVE_IDENTITY_CONTROL_UNAVAILABLE");return identity.revoke();}
     @Override public String toString(){return "LinehaulIncidentNativeHttpsHost[redacted]";}
-    @Override public void close()throws Exception{if(closed)return;closed=true;login=null;password=null;prepared.close();}
+    @Override public void close()throws Exception{if(closed)return;closed=true;login=null;password=null;try{if(identity!=null)identity.close();}finally{prepared.close();}}
 }

@@ -35,7 +35,7 @@ public final class LinehaulIncidentNativeHttpsRuntime {
         assertEquals(401,call(client,origin,"GET","/api/v1/courier-auth/me",null,s.access(),null,null).statusCode());
     }
     static void withHost(AdminOnboardingPostgresFixture fixture,UUID trip,UUID driver,String login,String password,Instant originalUntil,
-        CourierNativeHttpsPreparation prepared,LinehaulIncidentNativeHttpsHost.Consumer consumer,UUID opsActor,UUID opsSite,String opsLogin,String opsSiteCode)throws Exception{
+        CourierNativeHttpsPreparation prepared,LinehaulIncidentNativeHttpsHost.Consumer consumer,UUID opsActor,UUID opsSite,String opsLogin,String opsSiteCode,CourierNativeIdentityControl identity)throws Exception{
         assertTrue(Boolean.getBoolean("test.pod.full-application"),"TRIP_HOST_REQUIRES_FULL_MAIN_JAR");assertNotNull(prepared.jar);
         assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());assertTrue(Instant.now().isBefore(originalUntil));
         Path web=Path.of("../../app/frontend/web").toAbsolutePath().normalize();String origin=prepared.origin.toString();
@@ -60,7 +60,7 @@ public final class LinehaulIncidentNativeHttpsRuntime {
                     context=page.items().stream().filter(t->t.tripId().equals(trip)).findFirst().orElseThrow();assertEquals(driver,context.driverId());assertTrue(context.tripVersion()>0);
                     assertEquals(503,call(client,origin,"GET","/api/v1/courier/trips?view=TRANSPORT_1",null,session.access(),null,null).statusCode(),"TRANSPORT_FLAG_MUST_STAY_OFF");
                 }finally{logout(client,origin,session);}
-                try(var issued=new LinehaulIncidentNativeHttpsHost(prepared,context,login,password,process::isAlive,originalUntil)){
+                try(var issued=new LinehaulIncidentNativeHttpsHost(prepared,context,login,password,process::isAlive,originalUntil,identity)){
                     frontend.start(process::isAlive);
                     try{
                     consumer.accept(issued);issued.requireCurrent();
@@ -108,7 +108,7 @@ public final class LinehaulIncidentNativeHttpsRuntime {
             consumer=(LinehaulIncidentNativeHttpsHost.Consumer)Class.forName(args[0]).getDeclaredConstructor().newInstance();
         }
         try(var prepared=CourierNativeHttpsPreparation.forRun()){
-            IdentityGrantApplicationTests.withLinehaulIncidentNativeHost((f,trip,driver,login,password,until,opsActor,opsSite,opsLogin,opsSiteCode)->withHost(f,trip,driver,login,password,until,prepared,consumer,opsActor,opsSite,opsLogin,opsSiteCode));
+            IdentityGrantApplicationTests.withLinehaulIncidentNativeHost((f,trip,driver,login,password,until,opsActor,opsSite,opsLogin,opsSiteCode,identity)->withHost(f,trip,driver,login,password,until,prepared,consumer,opsActor,opsSite,opsLogin,opsSiteCode,identity));
         }
         System.out.println(verification?"LINEHAUL_FULL_MAIN_JAR_HTTPS_PG_SOURCE_TEST_PASS_NOT_INSTALLED_NATIVE":"LINEHAUL_NATIVE_CONSUMER_RETURNED_OWNING_PG_VERIFIED");
     }

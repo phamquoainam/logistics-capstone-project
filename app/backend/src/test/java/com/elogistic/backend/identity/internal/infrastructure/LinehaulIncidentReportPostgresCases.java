@@ -285,7 +285,7 @@ final class LinehaulIncidentReportPostgresCases {
 
     /** Separate genuine pre-Handover cohort: no SQL-created Trip, assignment or scope. */
     @FunctionalInterface interface NativeConsumer {
-        void accept(AdminOnboardingPostgresFixture fixture,UUID trip,UUID driver,String login,String password,Instant originalUntil,UUID opsActor,UUID opsSite,String opsLogin,String opsSiteCode)throws Exception;
+        void accept(AdminOnboardingPostgresFixture fixture,UUID trip,UUID driver,String login,String password,Instant originalUntil,UUID opsActor,UUID opsSite,String opsLogin,String opsSiteCode,CourierNativeIdentityControl identity)throws Exception;
     }
     /** Reuses genuine upstream Booking/Intake/Seal/Planning records and existing finite IAM.
      * No private business-fact writes, Transport/Handover action, named target or renewed lease. */
@@ -317,7 +317,14 @@ final class LinehaulIncidentReportPostgresCases {
                 opsRead=LinehaulPlanningCommandPostgresCases.grant(source,request,staff,origin,"TRANSFER_INCIDENT_READ",originalUntil,administration,workforce,assignments);
                 assertEquals(6,owned.count("operational_site_assignment",scope),"Ops read must not expand the minimum Driver role");
                 String siteCode=owned.scalar("SELECT code FROM dispatch.carrier_site WHERE id='"+origin+"'::uuid");
-                consumer.accept(fixture,trip,driver,owned.username(driver),password,originalUntil,staff,origin,owned.username(staff),siteCode);
+                var originalGrant=grants.getFirst();
+                try(var identity=CourierNativeIdentityControl.owned(fixture,driver,originalGrant.id(),originalUntil,()->{
+                    UUID operation=UUID.randomUUID();
+                    administration.execute(request,driver,c->{var plan=workforce.prepareScope(c,operation,new WorkforceCommands.ScopeMutation(driver,originalGrant.version(),"REVOKE_SITE",null,originalGrant.id(),null,null,null,"Owned Native admission revocation criterion"));return assignments.revoke(StationSortingCommandPostgresCases.grantAccess(c,plan),originalGrant.version());});
+                    return operation;
+                })){
+                    consumer.accept(fixture,trip,driver,owned.username(driver),password,originalUntil,staff,origin,owned.username(staff),siteCode,identity);
+                }
                 long count=owned.count("linehaul_incident_report","");assertTrue(count>0,"Actual Native or explicitly scoped HTTP consumer must produce a report");
                 assertEquals(count,owned.count("linehaul_incident_report","WHERE trip_id='"+trip+"'::uuid AND actor_id='"+driver+"'::uuid AND assignment_id=(SELECT assignment_id FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid)"));
                 assertEquals(count,owned.count("station_command_receipt","WHERE operation='LINEHAUL_INCIDENT_REPORT'"));
@@ -325,7 +332,13 @@ final class LinehaulIncidentReportPostgresCases {
                 assertEquals(before,owned.business(),"Native report must not advance a physical/financial fact");
             }finally{
                 try{if(opsRead!=null)revoke(request,staff,opsRead.id(),opsRead.version(),administration,workforce,assignments);}
-                finally{for(var grant:grants)revoke(request,driver,grant.id(),grant.version(),administration,workforce,assignments);}
+                finally{for(var grant:grants){
+                    String current=owned.scalar("SELECT state FROM dispatch.operational_site_assignment WHERE id='"+grant.id()+"'::uuid");
+                    if("REVOKED".equals(current)){
+                        assertEquals(grants.getFirst().id(),grant.id(),"Only the bounded admission hook may revoke ahead of cleanup");
+                        assertEquals(Long.toString(grant.version()+1),owned.scalar("SELECT version FROM dispatch.operational_site_assignment WHERE id='"+grant.id()+"'::uuid"));
+                    }else revoke(request,driver,grant.id(),grant.version(),administration,workforce,assignments);
+                }}
             }
         }
     }
