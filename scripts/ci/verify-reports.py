@@ -1387,7 +1387,8 @@ REQUIRED[CUR01_IDENTITY_HOOK_UNIT] = [
     'unavailableOrWrongPrincipalAndNoOpenNativeSessionNeverCauseARevocation',
 ]
 CUR01_IDENTITY_HOOK_PG = 'courierNativeIdentitySdkReusesCustomerAndRevokesOnlyOriginalFiniteGrant'
-REQUIRED[IDENTITY_GRANTS][0:0] = [CUR01_IDENTITY_HOOK_PG]
+CUR01_IDENTITY_HOOK_PG_REQUIRED = [CUR01_IDENTITY_HOOK_PG]
+REQUIRED[IDENTITY_GRANTS][0:0] = CUR01_IDENTITY_HOOK_PG_REQUIRED
 
 def expected_suites(mode):
     return {k: v for k, v in REQUIRED.items()
