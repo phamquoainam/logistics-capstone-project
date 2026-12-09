@@ -58,7 +58,7 @@ class IdentityGrantApplicationTests {
         // the current forward composition includes V77 foundation, V78 context and V79 approval.
         var schema = org.flywaydb.core.Flyway.configure()
             .configuration(db.flyway("latest", SCOPE).getConfiguration()).group(true).load();
-        assertEquals(81,schema.migrate().migrationsExecuted);
+        assertEquals(82,schema.migrate().migrationsExecuted);
         account(A, "ACTIVE", List.of(ADMIN)); account(B, "ACTIVE", List.of(ADMIN)); account(T, "ACTIVE", List.of(GX));
         session(S, A); session(AS, B); session(TS, T);
         execute("INSERT INTO identity.refresh_token(id,session_id,token_hash,issued_at,expires_at) VALUES ('" + id(20) + "','" + TS + "',decode(repeat('01',32),'hex'),TIMESTAMPTZ '2026-10-21 00:00:00Z',TIMESTAMPTZ '2026-10-21 08:00:00Z')");
@@ -124,6 +124,8 @@ class IdentityGrantApplicationTests {
         LinehaulRoutedTransportSchemaPostgresCases.upgrade(schemaProbe,SCOPE);
         LinehaulRerouteContextPostgresCases.verifyApproval(POSTGRES);
     }
+    @Test void linehaulRoutedReceivingUsesCurrentEndpointAndExactPartialCustody()throws Exception{LinehaulRerouteContextPostgresCases.verifyRoutedReceiving(POSTGRES);}
+    @Test void linehaulRoutedReceivingV83UpgradePreservesAllOldFactsAndNoRuntimeAuthority()throws Exception{LinehaulRoutedReceivingSchemaPostgresCases.preflight(POSTGRES);}
     @Test void linehaulIncidentHandlingUsesGenuineIamImmutablePolicyQueueAndAtomicReceipts()throws Exception{LinehaulIncidentHandlingPostgresCases.verify(POSTGRES);}
     @Test void linehaulIncidentHandlingV75UpgradeAddsOnlyTwoRuntimeExecutesAndPrivatePolicy()throws Exception{new LinehaulIncidentHandlingSchemaPostgresCases(POSTGRES).upgradeAndFresh();}
     @Test void linehaulIncidentV74UpgradePreservesHistoryAndExactlyThreeRuntimeExecutes()throws Exception{new LinehaulIncidentSchemaPostgresCases(POSTGRES).upgradeAndFresh();}

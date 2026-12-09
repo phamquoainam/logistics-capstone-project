@@ -934,3 +934,60 @@ column/constraint. V77–V83 frozen, no shared apply. Genuine partial alternate
 receiving/current held set, DB schema/upgrades/replay/currentness/race/rollback,
 Web/Native/current route UI, onward frozen Final, exact-head CI/legal merge/
 postmerge/full scope remain mandatory; Task stays IN_PROGRESS/SYNC_PENDING.
+
+<a id="receiving-v84-genuine-partial-20261210"></a>
+### V84 route-bound Receiving — PRODUCER_READY_SCOPED SOURCE/TEST, 10/12
+
+V84__version_bound_linehaul_receiving.sql, LF SHA256
+`87dc7744bb7d2e59732e500078c3d733331c836020c0ee52744933a74703471f`, implements the above API through the existing two Runtime wrappers
+and one shared versioned physical core. Seven helpers are private/invoker-owned;
+three existing bodies are replaced. Zero new Runtime EXECUTE, IAM action, table,
+column, constraint, role/membership, activation flag or policy seed. All old SQL
+stays frozen. Actual83→84 schema/fact/ACL/owner/defaults/roles/columns/constraints/
+function-identity checks pass on fresh and the genuine populated pre-Receiving
+cohort; schema proof91982808f85b1a947132860dbea1abd06a21a8f2f7c34097d046352cce429dec, original binding retained/838
+relevant inputs unchanged. This is not a populated old-Receiving-history upgrade.
+
+Actual same-record Booking/Intake/sort/Seal/original two-sided Handover/DEPART →
+approved IN_TRANSIT reroute → actual ARRIVE → exact partial Receiving passes the
+mandatory `linehaulRoutedReceivingUsesCurrentEndpointAndExactPartialCustody`,
+**1PASS0skip270.431s**, proof `c30c468cc034a7203d318f0d0dd35a20a1a2dc2a72c01d54fe37b885696a494f`,
+lifecycle1cda971711ec5db37fa329e47b42cec8e525e25d83ca2e04ab74ca7aa6615ff5. Native admission/public workflows and PG are genuine;
+Native token verifier/physical observations are explicit Source/Test components,
+not installed Android/camera or actual Receiving Browser/JAR acceptance.
+
+Current new receiver list/detail/cursor and checked empty old receiver, foreign404,
+legacy503-beforecursor, stale/wrong route, unknown-key404, staged rollback,
+original-key replay/recovery and original seal receipt versus current partial
+workspace are verified. Exactly one original Parcel is now SITE-held at the
+approved receiver/version3 and the other remains held by the SAME Courier/version2;
+one Receiving receipt/item/movement and OPEN MISSING, four receipt/audit pairs.
+Original Trip.route/Seal/assignment/exact cargo/captured arrival stay immutable;
+current holdings and historical receipt membership remain separate issued proofs.
+Commercial/immutable parent digests and still-open future Network guards remain.
+Actual owned PG/Ryuk/volume/run-label absence and all registered credential audits
+PASS. No SQL-created custody or completed fake source is used to obtain PASS.
+
+Failures remain scoped history: stale fresh-script count81→82 (02ec588b), unknown
+test operation names rejected by existing IAM (8080976d), then the old outer
+Native-report zero-Receiving contract (d63c3e29). The dedicated new partial path
+now requires exact1Site/1Courier/one receipt-item-movement/one MISSING/four audits;
+every old consumer defaults to its original zero-Receiving assertions. Fixture
+uses ONLY existing RECEIVING_CONFIRM at the same Site/original deadline; IAM/
+product allowlists were not expanded. Actual SQL has not changed after87dc7744.
+
+Nine Linux source-inventory/negative guards PASS0skip, network-none/nonroot/read-only
+and actual owned-container absence. First guard failure9a57263d incorrectly tested
+new valid82 as unknown future; current82positive and all old invalid counts plus
+stale81/future83 are now explicit. H21473+17/PG2168+5 are reviewed expectations,
+not full CI totals. The single post-PG-run delta is that guard metadata; every
+Java/SQL/POM and actual case assertion is unchanged.42previous affected components
+keep their source-only attribution, not a relabeled full current-head execution.
+
+Current Web Receiving still uses legacy endpoint/destination/exact arrival-clock
+parsers and must consume the explicit routed contract; no fallback or destination
+substitution is allowed. Remaining: Personal current84 regression, complete/onward
+frozen Final/current-leg Eligibility/incident, actual same-record Receiving Web/
+Native/UX, current required CI/legal merge/postmerge/fullRR01–07/full Goal.
+Named5743/19443 CLOSED, cap43 unchanged, zero shared apply/grants/flags/policy/window/
+renewal or Production action. This scoped producer does not mark OPS08/M3/M4 DONE.

@@ -168,7 +168,15 @@ final class NetworkRegistryPostgresCases {
     private void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover,boolean sourceOrdering,ReceivingCase mode)throws Exception{
         genuineOpenBookingAndCustodyRejectNetworkChanges(handover,sourceOrdering,mode,null);
     }
+    void genuineLinehaulReroutePartialReceiving(LinehaulIncidentReportPostgresCases.NativeConsumer consumer)throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(false,false,ReceivingCase.REROUTE_APPROVAL,Objects.requireNonNull(consumer),true);
+    }
     private void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover,boolean sourceOrdering,ReceivingCase mode,LinehaulIncidentReportPostgresCases.NativeConsumer nativeConsumer)throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(handover,sourceOrdering,mode,nativeConsumer,false);
+    }
+    private void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover,boolean sourceOrdering,ReceivingCase mode,LinehaulIncidentReportPostgresCases.NativeConsumer nativeConsumer,boolean partialReceiving)throws Exception{
+        if(partialReceiving)assertEquals(ReceivingCase.REROUTE_APPROVAL,mode);
+
         boolean reroute=mode==ReceivingCase.REROUTE_CONTEXT||mode==ReceivingCase.REROUTE_APPROVAL;
         boolean receiving=mode!=ReceivingCase.NONE&&mode!=ReceivingCase.INCIDENT_ASSIGNMENT&&!reroute,historicalReceiving=mode==ReceivingCase.HISTORICAL,freshRestrictions=reroute||mode==ReceivingCase.FRESH_SOURCE||mode==ReceivingCase.FRESH_BUSINESS_SOURCE||mode==ReceivingCase.ASSIGNMENT||mode==ReceivingCase.RELEASE||mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS||mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS||mode==ReceivingCase.MANIFEST_CUSTODY;
         UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
@@ -214,11 +222,11 @@ final class NetworkRegistryPostgresCases {
                     assertEquals(2,database.flyway("75",realm).migrate().migrationsExecuted);
                     assertEquals(v74History,Arrays.stream(database.flyway("75",realm).info().applied()).limit(v74History.size()).map(m->m.getVersion()+":"+m.getChecksum()).toList());
                     // Preserve the populated historical upgrades, then reach the
-                    // reviewed current V83 stream before latest-schema validation.
+                    // reviewed current V84 stream before latest-schema validation.
                     var v75History=Arrays.stream(database.flyway("75",realm).info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
                     var current=database.flyway("latest",realm);
-                    assertEquals(List.of("76","77","78","79","80","81","82","83"),Arrays.stream(current.info().pending()).map(m->m.getVersion().toString()).toList());
-                    assertEquals(8,current.migrate().migrationsExecuted);
+                    assertEquals(List.of("76","77","78","79","80","81","82","83","84"),Arrays.stream(current.info().pending()).map(m->m.getVersion().toString()).toList());
+                    assertEquals(9,current.migrate().migrationsExecuted);
                     assertEquals(v75History,Arrays.stream(current.info().applied()).limit(v75History.size()).map(m->m.getVersion()+":"+m.getChecksum()).toList());
                     assertTrue(current.validateWithResult().validationSuccessful);
                 }
@@ -273,7 +281,7 @@ final class NetworkRegistryPostgresCases {
                 if(mode==ReceivingCase.INCIDENT){database.flyway("latest",realm).migrate();database.flyway("latest",realm).validate();}
                 if(mode==ReceivingCase.INCIDENT_ASSIGNMENT||reroute){
                     if(nativeConsumer==null)LinehaulIncidentReportPostgresCases.assignedAndReassigned(fixture,source,password,station.targetId(),hub.targetId());
-                    else if(reroute)LinehaulIncidentReportPostgresCases.nativeAssigned(fixture,source,password,station.targetId(),hub.targetId(),mode==ReceivingCase.REROUTE_APPROVAL,(f,t,d,l,p,u,a,s,ol,sc,identity)->{
+                    else if(reroute)LinehaulIncidentReportPostgresCases.nativeAssigned(fixture,source,password,station.targetId(),hub.targetId(),mode==ReceivingCase.REROUTE_APPROVAL,partialReceiving,(f,t,d,l,p,u,a,s,ol,sc,identity)->{
                         // Genuine Network commands AFTER the original Trip exists: adding
                         // an alternative never changes the original Sorting/Seal/Trip route.
                         Instant at=Instant.now().plusSeconds(2);

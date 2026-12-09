@@ -346,7 +346,7 @@ class ReportGuardTests(unittest.TestCase):
         # Three explicit routed Transport wire/selector cases are additive; all old cases/skips remain.
         # Six route-aware Receiving native/wire cases are additive; old identities/skips remain.
         for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1473, 17),
-                                      ('postgres', 2166, 5), ('foundation', 5, 0)]:
+                                      ('postgres', 2168, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))

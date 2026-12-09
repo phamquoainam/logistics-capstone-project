@@ -7696,3 +7696,16 @@ captured arrival/original-key history without replacing the physical engine.
 9Linux inventory/negative guardsPASS/1b75b6a2829a42e733df4a50a4b0cb894316551994c02d982611a6c0e6268788, actualcontainer absent and old
 identities/skips retained. No SQL/runtime producer claim; coordinated V84 candidate
 is private/unapplied. [Contract and remaining acceptance](../../contracts/linehaul-transfer/actual-reroute.md#receiving-routing2-api-component-20261210).
+
+### OPS08 V84 genuine route-aware partial Receiving producer — 10/12
+
+Same actual Booking→Handover→DEPART→IN_TRANSIT reroute→ARRIVE→partial Receiving,
+1PASS0skip270.431s, one new Site-held/one same Courier-held, replay/recovery/stale/
+wrongroute/unknown404/rollback/immutable parents and actual cleanup/privacy PASS.
+Qualifiedc30c468cc034a7203d318f0d0dd35a20a1a2dc2a72c01d54fe37b885696a494f; fresh+genuine83→84 schema91982808, unchanged SQL87dc7744,
+seven private helpers/three old bodies/zero new authority or table/column/constraint.
+Dedicated exact partial expectations preserve old zero-Receiving consumers and
+every first failure. Nine Linux negative/inventory guards PASS after one metadata
+boundary correction. [Source/readiness/remaining acceptance](../../contracts/linehaul-transfer/actual-reroute.md#receiving-v84-genuine-partial-20261210).
+API/SQL producer readiness is scoped; actual Receiving Web/Native, onward frozen
+Final/Eligibility, currentCI/legalmerge/postmerge/fullGoal/professionalUX remain.
