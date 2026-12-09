@@ -275,17 +275,19 @@ Trace REQ-AB-SUPPORT. Guest contact; personal/Merchant tickets; verified Recipie
 
 ## SUP-01 SLA policy candidate — 2026-12-09
 
-**PROPOSED — OWNER BUSINESS DECISION REQUIRED.** This is a concrete policy
-candidate, not accepted policy, schema/API permission or target activation.
+**OWNER_ACCEPTED_BUSINESS_RULES_LOCAL_TEST — 2026-12-09.** Owner Nam explicitly
+answered “Chấp thuận SLA 24h/72h” to the exact candidate at commit
+`fddfdc60b940eef8b4e4509401b9158f01137d6f`. The timing rules below are accepted;
+this is not schema/API permission, runtime activation or full-task acceptance.
 The accepted [Personal Ticket V1](../../docs/implementation/personal-support-ticket-contract.proposed.md)
 requires NORMAL priority and null responseDueAt until a later policy is accepted.
 Current JdbcSupportTickets deliberately returns that unpublished-SLA result.
 Do not replace it with a guessed promise or infer SLA completion from assignment.
 Existing Ticket/Staff grants, recipient catalog and state machines remain binding.
 
-### Recommended LOCAL/TEST rule set
+### Accepted LOCAL/TEST rule set
 
-Proposed reference `SUPPORT-SLA-LOCAL-V1`, version `1.0.0`:
+Policy reference `SUPPORT-SLA-LOCAL-V1`, version `1.0.0`:
 
 - Apply prospectively to fresh Personal and Organization tickets only through
   their already authorized owning workflows. Keep their separate Customer,
@@ -340,6 +342,8 @@ clock/receipt rollback and same-key replay; restart persistence; real Browser/
 HTTPS/PostgreSQL and current requiredCI/legalmerge/postmerge. Keep all original
 Support conversation, privacy, grant, custody and financial assertions.
 
-Owner may approve the proposed24h/72h continuous-UTC values or specify exact
-replacement durations/rules. Until then this section stays PROPOSED; continue
-independent M0–M6 work and do not implement guessed SLA behavior.
+Owner approved the exact24h/72h continuous-UTC business rules above. Do not
+request the same business approval again. Continue authorized core Source/Test
+implementation and independent M0–M6 work; persistence/ACL/target authority still
+requires the exact applicable approved scope before use. Existing V1 runtime
+continues to expose unpublished/null SLA until lawful implementation activation.
