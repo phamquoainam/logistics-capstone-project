@@ -7128,3 +7128,14 @@ The two Personal completion failures remain separate unresolved RCA, owned by
 Triet with Nam/Hoang producer support; these fixes do not establish Delivery/POD,
 Native/shared-target acceptance or fullDoD. Existing live CI heads stay attributed
 to their actual source; do not retry the known-drifting fixtures unchanged.
+
+Nam PG76 fixture reconciliation2e4b86dc is normally consumed on the Reroute branch.
+Its approved current inventories are preserved, with exactly two own frozen V77/
+V78 resources added to four latest-upgrade counts. Actual four wrappers PASS0skip
+(Courier Native purpose/ACL + Workforce historical evidence + public tracking
+backfill/privacy + Notice immutability/dedup/race/rollback); proof9023b90b, both owned
+five-stage/actual cleanup/canonical audit PASS. The already qualified current cold
+schema/full table-owner map remains76scripts/219owner tables. Main/resources/Web/
+API-client/CI bytes equal tested6717; these are consumer fixture compatibility
+changes, not another runtime acceptance. All earlier assertions/case identities
+remain. No duplicate Nam producer or named target action. SYNC_PENDING.
