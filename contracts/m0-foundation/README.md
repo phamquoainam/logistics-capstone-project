@@ -610,3 +610,67 @@ catalog adds only these three new Java identities; all old identities/skips stay
 These are scoped source/component results, not installed-device or full hosted
 CI/merge/postmerge PASS. Current guard-run disposition and exact source remain in
 the existing handoff linked above.
+
+<a id="native-auth-only-m0-runner"></a>
+## Independent auth-only M0 runner — SOURCE/TEST, 09/12/2026
+
+[Triet's concrete request](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7541090428)
+needs the three existing Identity controls without an upstream Booking/Intake/Seal
+browser prerequisite. This test-only increment reuses those controls unchanged;
+it does not remove full business/Native CUR-06 acceptance or infer that the
+reported Operations receipt timeout is a product defect.
+
+Entrypoint:
+`com.elogistic.backend.identity.internal.infrastructure.CourierNativeAuthOnlyHttpsRuntime`
+from **the exact owning `app/backend` working directory**, after Java21 compilation
+and Main packaging. Required properties remain `task.c.enabled=true`,
+`demo.test.database=postgres`, `test.pod.full-application=true` and the actual
+`test.pod.full-application-jar`. Task-C private directory/execution ID, pinned
+PG18/Ryuk isolation, opt-in and canonical privacy/cleanup policy are unchanged.
+`verify` runs actual HTTPS/JWT/profile/logout/revoke/refresh Source/Test checks;
+an owning test consumer class is the alternate sole argument.
+
+External consumer implements package-local
+`CourierNativeAuthOnlyHttpsHost.Consumer.accept(CourierNativeAuthOnlyHttpsHost host)`.
+It additionally requires `test.pod.native-host-prepared` from the existing PREPARED
+TLS/source/compiled-helper/JAR descriptor **before** any cohort creation/APK build.
+Bind the actual fresh APK to that exact tuple. There is no dummy or nullable Trip
+context, fake task, report ID, transport action or report prerequisite. The Host
+exposes `origin()`, `publicDescriptor()`, `publicCertificate()`, `tls()`, transient
+redacted `credentials()` and the SAME `customerControl()`, `identitySnapshot()`,
+`revokeAdmission()` controls. It never exposes a DataSource, owner role or generic
+IAM command. All calls require the original owner thread, actual live Main process,
+original finite deadline and current descriptor. Closure retires secrets/controls
+and the one-shot preparation; it cannot renew or reopen the original lease.
+
+The isolated fixture uses existing Root/Admin onboarding, public verified Customer
+enrollment, existing genuine Network Site commands and SYSTEM Workforce invitation
+plus actual SMTP proof activation. It supplies only the original six finite
+Source/Test prerequisites: SITE_READ, LINEHAUL_TRIP_READ and LINEHAUL_INCIDENT_REPORT
+at two actual Sites, one original 900-second expiry. There are no additional named
+principals, shared-target scopes/windows, grants, API/schema/SQL/Runtime privileges
+or trust authority. The disposable cohort's ephemeral fixture identities are new
+owned test inputs, never installed onto named19443/5743. Preparation/build precedes
+the fixed grant clock; there is no automatic renewal.
+
+The actual protected `/api/v1/courier-auth/me` read is sufficient to observe
+next-request invalidation after the existing selected REPORT grant revoke.
+No Booking, Quote, Parcel, obligation, custody movement, Manifest, Trip or incident
+report is created: owning private read-back verifies all nine commercial/physical
+tables remain empty before/after the callback and cleanup. Business gates are OFF.
+The existing Customer input is checked before use; a Customer cannot gain Courier
+admission. Existing full incident/report SDK acceptance remains independent.
+
+Cleanup walks **all** original grants even if a consumer fails. An already-revoked
+selected grant is checked against exact original account/Site/action/dates,
+version+1 and its actual original Workforce revoke receipt; it is not revoked
+twice. Remaining grants use the existing genuine IAM engine. Zero ACTIVE Driver
+grants and zero unrevoked COURIER sessions/refreshes plus empty business facts are
+verified before releasing the owned DB. Canonical five-stage and actual PG/Ryuk/
+volume/run-label absence plus credential audit remain required qualification.
+
+Current exact source/evidence and readiness are published in the
+[existing M0 handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7530625253).
+Scoped runner/API/component evidence is not installed Native U01/D01/N01/N02/N03,
+fullM0, hosted CI, protected merge or postmerge PASS. Historical a98 hooks/6b Native
+success and failed CLOSED preparations retain their original source/binding.
