@@ -16,6 +16,14 @@ class LinehaulIncidentReportsConfigurationTests {
         p.put("shipping.pilot.environment","TEST");p.put("identity.admin-dashboard.environment","TEST");p.put("identity.courier-native.environment","TEST");p.put("customer.rollout","SANDBOX");e.getPropertySources().addFirst(new MapPropertySource("owned",p));return e;
     }
     private static Map<String,Object> properties(MockEnvironment env){return ((MapPropertySource)env.getPropertySources().get("owned")).getSource();}
+    @Test void handlingRequiresItsOwnDefaultOffFlagAndNeverOpensAnUnavailableConnection(){
+        var e=env();properties(e).put("shipping.pilot.linehaul-incident-reports-enabled",true);
+        assertTrue(LinehaulIncidentReportsConfiguration.enabled(e));assertFalse(LinehaulIncidentReportsConfiguration.handlingEnabled(e));
+        var source=mock(DataSource.class);var handling=new LinehaulIncidentReportsConfiguration().linehaulIncidentHandling(source,e);
+        assertEquals(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE,assertThrows(LinehaulPlanning.Failure.class,()->handling.inbox(null,UUID.randomUUID(),null,25,v->null)).code());verifyNoInteractions(source);
+        properties(e).put("shipping.pilot.linehaul-incident-handling-enabled",true);assertTrue(LinehaulIncidentReportsConfiguration.handlingEnabled(e));
+        properties(e).remove("shipping.pilot.linehaul-incident-reports-enabled");assertFalse(LinehaulIncidentReportsConfiguration.handlingEnabled(e));verifyNoInteractions(source);
+    }
     @Test void reportNeedsItsOwnFlagAndCannotInheritTransportOrHandoverActivation(){
         var e=env();properties(e).put("shipping.pilot.linehaul-handover-enabled",true);properties(e).put("shipping.pilot.linehaul-transport-enabled",true);
         assertFalse(LinehaulIncidentReportsConfiguration.enabled(e));properties(e).put("shipping.pilot.linehaul-incident-reports-enabled",true);assertTrue(LinehaulIncidentReportsConfiguration.enabled(e));

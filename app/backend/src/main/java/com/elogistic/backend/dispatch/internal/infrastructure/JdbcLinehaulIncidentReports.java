@@ -25,6 +25,7 @@ public final class JdbcLinehaulIncidentReports implements LinehaulIncidentReport
     private final DataSource source;
     private final JdbcTemplate jdbc;
     private final BooleanSupplier enabled;
+    private final BooleanSupplier handling;
     private final String environment;
     private record Physical(Object holder,Connection connection) {}
     private record Native(UUID actor,UUID session,long security,UUID request,boolean courier,Consumer<Object> current) {}
@@ -35,8 +36,9 @@ public final class JdbcLinehaulIncidentReports implements LinehaulIncidentReport
     private record KeyInput(UUID key) {}
     private record ReportInput(UUID reportId) {}
 
-    public JdbcLinehaulIncidentReports(DataSource source,BooleanSupplier enabled,String environment){
-        this.source=Objects.requireNonNull(source);this.enabled=Objects.requireNonNull(enabled);this.environment=environment;
+    public JdbcLinehaulIncidentReports(DataSource source,BooleanSupplier enabled,String environment){this(source,enabled,()->false,environment);}
+    public JdbcLinehaulIncidentReports(DataSource source,BooleanSupplier enabled,BooleanSupplier handling,String environment){
+        this.source=Objects.requireNonNull(source);this.enabled=Objects.requireNonNull(enabled);this.handling=Objects.requireNonNull(handling);this.environment=environment;
         jdbc=new JdbcTemplate(source);jdbc.setQueryTimeout(5);
     }
     private static LinehaulPlanning.Failure fail(LinehaulPlanning.Code code){return new LinehaulPlanning.Failure(code);}
@@ -136,7 +138,17 @@ public final class JdbcLinehaulIncidentReports implements LinehaulIncidentReport
             // ends even when there has never been a report. Never infer authority
             // or a live Trip version from history contents. A denied candidate
             // fails the page; it must not become a falsely verified empty page.
-            String history=owner(actor,null,"TRIP",new HistoryInput(t.id(),null,1));
+            String history;
+            if(handling.getAsBoolean()){
+                history=owner(actor,null,"TRIP_V2",new HistoryInput(t.id(),null,1));
+                var h=parse(history,com.elogistic.backend.dispatch.api.LinehaulIncidentHandling.History.class);
+                if(!"LINEHAUL_INCIDENT_HISTORY_2".equals(h.schemaVersion())||!t.id().equals(h.tripId())||h.items().size()>1||h.total()<h.items().size()||h.total()>MAX)throw fail(TRANSFER_UNAVAILABLE);
+                for(var r:h.items()){
+                    JdbcLinehaulIncidentHandling.reportValid(r);
+                    if(!t.id().equals(r.tripId())||!actor.actor().equals(r.reporterAccountId())||!t.assignment().id().equals(r.assignmentId())||t.assignment().version()!=r.assignmentVersion())throw fail(TRANSFER_UNAVAILABLE);
+                }
+            }else{
+                history=owner(actor,null,"TRIP",new HistoryInput(t.id(),null,1));
             var h=parse(history,History.class);
             if(!"LINEHAUL_INCIDENT_HISTORY_1".equals(h.schemaVersion())||!t.id().equals(h.tripId())
                 ||h.items().size()>1||h.total()<h.items().size()||h.total()>MAX)throw fail(TRANSFER_UNAVAILABLE);
@@ -144,6 +156,7 @@ public final class JdbcLinehaulIncidentReports implements LinehaulIncidentReport
                 reportValid(r);
                 if(!t.id().equals(r.tripId())||!actor.actor().equals(r.reporterAccountId())
                     ||!t.assignment().id().equals(r.assignmentId())||t.assignment().version()!=r.assignmentVersion())throw fail(TRANSFER_UNAVAILABLE);
+            }
             }
             historyFingerprints.add(history);
             items.add(new TripContext("LINEHAUL_INCIDENT_CONTEXT_1",t.id(),t.code(),t.version(),t.state(),t.assignment().driverId(),

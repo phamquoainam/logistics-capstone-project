@@ -75,8 +75,8 @@ final class LinehaulIncidentSchemaPostgresCases {
             }
         }
         var fresh=PostgresTestcontainersSupport.database(postgres);
-        assertEquals(73,fresh.flyway("latest").migrate().migrationsExecuted);
-        assertTrue(fresh.flyway("latest").validateWithResult().validationSuccessful);
-        assertEquals(0,fresh.flyway("latest").migrate().migrationsExecuted);
+        assertEquals(73,fresh.flyway("75").migrate().migrationsExecuted);
+        assertTrue(fresh.flyway("75").validateWithResult().validationSuccessful);
+        assertEquals(0,fresh.flyway("75").migrate().migrationsExecuted);
     }
 }
