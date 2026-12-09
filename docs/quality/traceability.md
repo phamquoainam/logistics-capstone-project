@@ -7230,3 +7230,17 @@ PASS0skip after correction, including actual production Spring matcher/default-o
 before-controller behavior. One finite guard case is added to H2/PG inventories;
 all inherited IDs and declared skips remain. Source/Test handoff only, not full
 SUP-01/IAM-02/M0 or shared runtime/CI/merge/postmerge completion.
+
+<a id="dev01-credential-audit-read-once-20261209"></a>
+09/12 DEV01 Platform bounded CI-auditor I/O remediation: retain every database,
+issued Native and Customer-control credential parser/deny rule; pre-encode all
+accepted values and read each completed diagnostic once, keeping one file in memory.
+Causal512DB+1Native+1Customer regression observed514reads EACH of2files; new source
+reads each once and still rejects first/last DB, Native/Customer secrets in the later
+file plus read errors. Focused4PASS; full289Linux guards PASS0skip217.335s, all287old
+identities plus2new tests, source frozen and actual owned container absent. No Main,
+SQL/IAM, workflow, test skip, deadline, timeout or gate change. Source proof below is
+scoped I/O evidence, not proof that post-Maven Python caused the reported8812s Maven
+or140.227m Identity testcase tail. Genuine-case profiling remains independent;
+new-head CI/normal integration/postmerge remain open. Named targets CLOSED/cap43.
+Evidence SHA256 `90897d3f56f3bf6d946ddab08e9c56770746b3a320f5ae186051792fab5fcfc9`.

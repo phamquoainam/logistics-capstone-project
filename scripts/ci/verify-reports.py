@@ -1488,7 +1488,14 @@ def audit_task_c_credentials(credential_file, diagnostics):
         paths = list(map(Path, diagnostics))
         if not paths or any(not p.is_file() or p.resolve() == path.resolve() for p in paths):
             return False
-        return not any(value.encode() in p.read_bytes() for p in paths for value in secrets)
+        # Preserve every registered credential check; load each completed diagnostic
+        # once rather than once per credential, keeping only one file in memory.
+        encoded = tuple(value.encode() for value in secrets)
+        for diagnostic in paths:
+            content = diagnostic.read_bytes()
+            if any(value in content for value in encoded):
+                return False
+        return True
     except (OSError, ValueError, UnicodeError):
         return False
 

@@ -154,6 +154,44 @@ class ReportGuardTests(unittest.TestCase):
         log.write_text('unsafe: ' + secret)
         self.assertFalse(reports.audit_task_c_credentials(path, [log]))
 
+    def test_large_registry_reads_each_diagnostic_once_without_reducing_coverage(self):
+        credentials = self.source / 'task-c-secrets.txt'
+        credentials.write_text('\n'.join(str(n).zfill(43) for n in range(512))+'\n')
+        native = 'n' * 43
+        (self.source / 'native-http-secrets.txt').write_text(native+'\n')
+        password = 'synthetic-customer-control-secret'
+        (self.source / 'native-customer-control-secrets.json').write_text(json.dumps({
+            'schemaVersion':1,'kind':'COURIER_M0_CUSTOMER_CONTROL',
+            'accountId':'10000000-0000-4000-8000-000000000001',
+            'login':'audit@example.invalid','password':password}))
+        logs = [self.source / 'first-diagnostic.txt', self.source / 'second-diagnostic.txt']
+        for log in logs: log.write_text('safe diagnostic')
+        calls = {log:0 for log in logs}
+        original = Path.read_bytes
+        def counted(path):
+            if path in calls: calls[path] += 1
+            return original(path)
+        with patch.object(Path,'read_bytes',counted):
+            self.assertTrue(reports.audit_task_c_credentials(credentials,logs))
+        self.assertEqual([1,1],list(calls.values()))
+        # First/last database, separately issued Native and Customer-control inputs
+        # all remain prohibited in the later file, not only the first file/secret.
+        for secret in (str(0).zfill(43),str(511).zfill(43),native,password):
+            logs[1].write_text('unsafe: '+secret)
+            self.assertFalse(reports.audit_task_c_credentials(credentials,logs))
+
+    def test_late_diagnostic_read_failure_still_denies_credential_audit(self):
+        credentials=self.source/'task-c-secrets.txt'
+        credentials.write_text('x'*43+'\n')
+        logs=[self.source/'first-diagnostic.txt',self.source/'late-diagnostic.txt']
+        for log in logs:log.write_text('safe')
+        original=Path.read_bytes
+        def unreadable(path):
+            if path==logs[1]:raise OSError('Synthetic diagnostic read failure')
+            return original(path)
+        with patch.object(Path,'read_bytes',unreadable):
+            self.assertFalse(reports.audit_task_c_credentials(credentials,logs))
+
     def test_missing_empty_or_malformed_credential_evidence_fails_closed(self):
         path = self.source / 'missing-private.txt'
         log = self.source / 'diagnostic.txt'
