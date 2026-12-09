@@ -6994,3 +6994,19 @@ Scoped actual checks:11TLS/descriptor/owner/process/control unit cases PASS0skip
 09/12 actual handling-v2 owning runtime88abe7c1 PASS: full packaged Main JARfd98f028/73,621,258B/all2318Main entries independently matched, actual17-class helperef35dfa2, sourceHEAD/tree frozen. Genuine original Booking/Intake/Seal/Planning → Native HTTPS/JWT v2 report → same-ID Ops browser ACK/escalate/other-endACK/resolve → Driver minimal current RESOLVEDv5 PASS. Original Driver report/policy/deadlines and original ACK receiptv2 remain immutable after currentv5/reload; actual stale412/unknown404/wrongSite403/private storage/logout/390viewport checks PASS. Owning PG verifies1case/5events/4handle receipts+audits and all18physical/commercial table hashes unchanged. Both actual browser journeys PASS; desktop/narrow images inspected. Exact five-stage owned resource absence/private input+settings+key retirement/canonical credential audit PASS; safe proof4f9e2a531dbfc99c29b852f400e18717117f39df6e8ff5077bf7b66bce18e1ca. Original Ops receipt90s failure did not recur here; no product RCA or timeout/assertion relaxation is claimed. Compatible17component and prior ed95 security/race/commit-expiry evidence retain their exact scopes. Not installed Android/shared target/fullCUR06/currentCI/legalmerge/postmerge.
 
 Additive Native follow-up seam after88: Consumer.afterHandling(host) defaults empty for original SAM/source compatibility; explicit r2 invokes it on the original owner thread after actual Ops UI and before closing Main/Host/deadline. This lets installed Native observe real current state without racing closure or moving Host authority across threads. Current11TLS/lifetime/control checks PASS0skip, including old SAM compatibility and guarded callback lifetime (7e449986). Full exact new-source after-callback runtime remains NOT_RUN;88proof is retained, never retagged. No Main/SQL/Web/ACL/grant/lease authority delta in this follow-up.
+
+
+### Orders Trip-routing immutable reader — 2026-12-09
+
+Hoang dependency7542789738 / accepted Actual Reroute bb5: additive eight-field
+`StationParcelRoutingReads.bookedForTrip` with distinct current-Trip proof;
+[contract and limits](../../specs/006-order-shipment-parcel-contract/design.md#orders-trip-routing-read).
+Legacy Inventory semantics remain. Same physical READ_COMMITTED resource and
+current authority/bindings before/after owner reads, exact ordered whole batch,
+immutable historical service, no SQL writes or new schema/ACL/HTTP. Independent
+default-off matching LOCAL/TEST gate does not enable Sorting/Inventory.
+12unit/H2 cases and3report guards PASS0skip; scoped proof `c9be1bf3392320af24f15e65616b24cb585b8fccb714162c7a4786d99c3e3951`.
+Genuine Dispatch Reroute issuer/Network/PG/Native consumer, current6CI, legal
+integration/postmerge and shared acceptance remain pending; these scoped fixtures
+are not producer/full-M3/Full-DoD evidence. Final-Station policy wording requires
+its real Owner clarification; no named-target activation or authority expansion.

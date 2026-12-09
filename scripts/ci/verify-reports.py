@@ -1016,6 +1016,13 @@ STATION_ROUTING_UNIT_REQUIRED = {
         'currentAuthorityHoldingAndHandlingAreRecheckedAcrossBothOwnerReads',
         'malformedSnapshotFailsClosedWithoutInventingCurrentRouteEligibility',
         'ownerLocalBeanExposesRoutingOnlyWithinMatchingSortingSandbox',
+        'tripRoutingIsImmutableOrderedPrivateAndSeparateFromHistoricalIntake',
+        'tripRoutingRequiresExactActiveReadCommittedResource',
+        'tripRoutingRejectsWholeBatchForInvalidMissingAndForeignBindings',
+        'tripRoutingRechecksRevocationAndEveryBindingAfterPricing',
+        'tripRoutingRejectsChangedImmutableSnapshotOrTariff',
+        'tripRoutingRejectsMalformedSnapshotWithoutPhysicalEffects',
+        'tripRoutingDefaultAndIndependentBeanGatesStayFailClosed',
     ],
     BASE + 'pricing.internal.infrastructure.HistoricalTariffServicesTests': [
         'exactHistoricalServiceSurvivesExpiryAndNewPublicationWithoutRepricing',
