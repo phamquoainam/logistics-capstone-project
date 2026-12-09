@@ -7217,3 +7217,38 @@ policy and genuine evidence. Current-head required CI, normal owning integration
 develop merge and postmerge verification remain pending. Canonical status note is
 synchronization pending until merged; existing historical evidence is preserved.
 [Current dependency handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7531370377).
+
+
+### SUP-01 original Staff receipt recovery — 2026-12-09
+
+Accepted Ticket V1 requires unknown writes to resolve through scoped receipts.
+Contract-only b88d00d6 specifies the additive original-actor Staff metadata read;
+Nam owns Orders/HTTP/client, Hoang owns the existing SUPPORT transport match.
+Baseline actual PG/current-filter-chain RED20fa512c reaches expected200/actual401:
+unsupported Staff path is correctly denied before handler. All1452source inputs,
+selected Identity five-stage/actual owned PG-Ryuk-bootstrap absence and credential
+privacy were verified. This is not a reason to manufacture a request context.
+
+Own implementation reuses existing Receipt rows/DTO/SELECT, current issued Staff
+admission, Support lock and current TRIAGE or HANDLE+exact assignment. It reads
+only actor/operation/key-bound original metadata, never current Ticket data or
+write authority. Customer routes and original snapshots/ACLs stay unchanged.
+Client/UI verifies exact operation/target/result version with GET, loads current
+case separately, and cannot infer noncommit from404 or create a replacement key.
+Known denial hides private cached data; no automatic write retry.
+
+Actual local477unit identities and4Edge response-fault/receipt cases PASS0skip;
+current own Main24Architecture PASS reused unchanged, full typecheck/lint PASS and
+final Java test compilation PASS (build only). Browser cases use intercepted API
+fixtures; genuine new HTTP/PG positive and full SUP-01 are NOT claimed. Consumer
+PG tests keep actual Staff guard/context and all prior assertions; they must be
+run against Hoang's real additive matcher, with wrong actor/current permission,
+immutable receipt and no read-side business effects. No default/mock/escaped
+context or Customer fallback substitutes for that dependency.
+
+Own-source proof `f9e2f6e72f34582dd7670535955808c4936f2047523405dfcab7dab2048da57e`. Existing test-lock harness
+failure and duplicate test-local compile error are retained/corrected, not hidden
+as successful execution. No new JUnit catalogue IDs, table/migration/ACL/permission,
+issuer, principal provisioning on shared targets or activation. Current PR152/eed
+CI stays separate/frozen. Full SLA/attachments/Agent scope, required CI, legal
+integration/develop merge/postmerge remain mandatory. Task synchronization pending.
