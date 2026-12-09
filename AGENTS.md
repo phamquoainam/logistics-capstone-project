@@ -14,6 +14,16 @@ Dự án đồ án 3 thành viên, phát triển theo SDD và Milestone-first Ta
 
 Đọc [Task Directory](docs/tasks/README.md), [Workflow](docs/tasks/WORKFLOW.md), [UX/UI Standards](docs/tasks/UX-UI-STANDARDS.md), [Runtime Testing](docs/tasks/RUNTIME-TESTING.md), [Contracts](docs/tasks/CONTRACTS.md), [Task Mapping](docs/tasks/TASK-MAPPING.md) và toàn bộ file task tương ứng trước khi triển khai. Khi resume, đối chiếu các thay đổi tài liệu và checkpoint; không audit lại phần không đổi.
 
+**MASTER UX/UI QUALITY LOCK — bắt buộc cho Nam, Hoàng và Triết:** tuân thủ đầy đủ
+[UX/UI Standards](docs/tasks/UX-UI-STANDARDS.md) cho Customer (Personal/Business),
+Carrier Operations, Carrier Business & Finance, Administration Console và Courier
+Mobile; áp dụng hồi tố M0–M6, kể cả chức năng đã DONE, theo gap và ownership thực tế.
+Giữ brand cam–xanh, actual Design System, Accelerated Execution Strategy và Full DoD;
+không tạo governance/approval mới hoặc redesign phần đã đạt. **Public Website bị loại
+trừ hoàn toàn khỏi Quality Lock này:** giữ nguyên giao diện/behavior, kiểm Public
+consumers khi sửa shared styles/components. Source canonical của chi tiết là UX/UI
+Standards; chỉ reopen affected scope khi material gap làm mất DoD.
+
 ArgoPost là Brownfield. Trước khi bắt đầu, tiếp tục hoặc chọn Task/Increment/Milestone, bắt buộc làm [assessment có trọng tâm](docs/tasks/WORKFLOW.md#brownfield-assessment): đối chiếu từng acceptance criterion với actual develop/branch/worktree, Repository Binding, canonical specs, dependencies, source/UI/API/migrations và evidence hiện có. Xác định phần đạt, gap, blocker và trạng thái thực tế trước khi chọn hành động; TODO không đồng nghĩa chưa có code, TESTING không phải lệnh triển khai lại. Không audit toàn repository nếu delta không đòi hỏi.
 
 - `Triển khai Task [TASK-ID].` (cũng nhận `Triển khai TASK-ID`): tra đúng ID, owner, priority, dependency, đặc tả và branch; kiểm tra `docs/codex/definition-of-ready.md` theo policy hiện hành. Thực hiện đúng task được yêu cầu, không mặc định task đầu tiên chưa tick.
