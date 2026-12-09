@@ -7021,8 +7021,26 @@ default-off matching LOCAL/TEST gate does not enable Sorting/Inventory.
 12unit/H2 cases and3report guards PASS0skip; scoped proof `c9be1bf3392320af24f15e65616b24cb585b8fccb714162c7a4786d99c3e3951`.
 Genuine Dispatch Reroute issuer/Network/PG/Native consumer, current6CI, legal
 integration/postmerge and shared acceptance remain pending; these scoped fixtures
-are not producer/full-M3/Full-DoD evidence. Final-Station policy wording requires
-its real Owner clarification; no named-target activation or authority expansion.
+are not producer/full-M3/Full-DoD evidence. The real Owner planned-Final clarification is accepted and recorded in the linked
+contract; no named-target activation or authority expansion.
+
+Hoang consumed ca9 normally at137cc6e / composed6fd12626 and verified exact reader
+files. Hosted ca9 guard failure was deterministic reviewed-total drift, not a
+PostgreSQL/runtime defect: seven new methods require H21390→1397 and PG2080→2087,
+with unchanged17/5allowed skips and all source identities. The exact count test
+was reproduced RED locally; only those two literals are corrected. New-source
+full guard/CI evidence follows separately; no blind retry or old-green transfer.
+
+Full corrected-source guard command subsequently PASS285/285,0skip,116.263s in
+cached Linux Python3.12.16 with read-only source/rootfs, no network/named volumes;
+all2270tracked inputs unchanged during execution and owned container absent.
+Proof `b7f9c14caf997bc57a96a56067f3b864df6421cc77e78e19ee7ea0ff51553f1b`; unchanged Main/test Java retains the12case
+H2 source evidence above. An initial local runner used noexec on ephemeral /tmp,
+which denied existing offline Maven downloader shims and produced16fixture-only
+failures. That failure log is retained; correcting only the isolated runner /tmp
+execution mount restored the full standard command without source/assertion,
+network, DB, grant or named-target changes. Hosted exact-new-head CI remains
+required; old ca9 failed run is not retried or labelled green.
 
 09/12 accepted planned-Final refinement OWNER-ACTUAL-REROUTE-PLANNED-FINAL-20261209
 is now bound in the canonical Reroute contract: unique authoritative original
