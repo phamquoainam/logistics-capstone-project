@@ -35,6 +35,11 @@ class IdentityGrantApplicationTests {
         assertFalse(POSTGRES.isRunning(),"Do not attach the Native runner to an existing test container");
         try(POSTGRES){POSTGRES.start();new NetworkRegistryPostgresCases(POSTGRES).genuineLinehaulIncidentNativeHost(consumer);}
     }
+    /** Independent M0 uses no Booking/Intake/Seal/Planning or fabricated task context. */
+    static void withCourierNativeAuthOnlyHost(CourierNativeAuthOnlyFixture.Consumer consumer)throws Exception{
+        assertFalse(POSTGRES.isRunning(),"Do not attach the M0 runner to an existing test container");
+        try(POSTGRES){POSTGRES.start();CourierNativeAuthOnlyFixture.run(POSTGRES,consumer);}
+    }
     private static final Instant NOW = Instant.parse("2026-10-21T00:05:00Z");
     private static final UUID A = id(1), B = id(2), T = id(3), S = id(4), TS = id(5),
         AS = id(6), SCOPE = id(7), X = id(8), Y = id(9), KEY = id(10), REQUEST = id(11);
@@ -67,6 +72,23 @@ class IdentityGrantApplicationTests {
     }
     @AfterAll static void verifyPolicy() throws Exception { PostgresTestcontainersSupport.verifyRuntime(POSTGRES); }
     @Test void courierNativeIdentitySdkReusesCustomerAndRevokesOnlyOriginalFiniteGrant()throws Exception{CourierNativeIdentityControlPostgresCases.verify(POSTGRES);}
+    @Test void courierNativeAuthOnlySdkHasNoBusinessPrerequisiteAndCleansAfterConsumerFailure()throws Exception{
+        var originalFailure=new IllegalStateException("OWNED_AUTH_ONLY_CONSUMER_ABORT");
+        var actual=assertThrows(IllegalStateException.class,()->CourierNativeAuthOnlyFixture.run(POSTGRES,(f,driver,email,password,until,identity)->{
+            var source=new DriverManagerDataSource(f.database().url(),f.database().runtime(),f.database().runtimePassword());
+            var nativeSessions=com.elogistic.backend.identity.internal.application.IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.COURIER),new ProtectedSessionCredentials(),(o,r,se,pr)->{},Clock.systemUTC());
+            var before=identity.snapshot();var customer=identity.customer();assertNotEquals(driver,customer.accountId());
+            assertEquals(6,before.grants().size());assertTrue(before.sessions().isEmpty());CourierNativeAuthOnlyFixture.emptyBusiness(f);
+            try(var login=nativeSessions.loginIdentity(new com.elogistic.backend.identity.api.IdentitySessionCommands.Login(email,password,UUID.randomUUID()))){
+                assertTrue(identity.snapshot().sessions().stream().anyMatch(se->se.id().equals(login.access().sessionId())&&se.revokedAt()==null));
+                var revoked=identity.revoke();assertSame(revoked,identity.revoke());assertNotNull(revoked.operationKey());
+                assertEquals(1,revoked.after().grants().stream().filter(g->g.state().equals("REVOKED")).count());
+                throw originalFailure;
+            }
+        }));
+        // The SAME abort survives only when all remaining original scopes/sessions clean up successfully.
+        assertSame(originalFailure,actual);
+    }
     @Test void linehaulIncidentReportsUseCurrentNativeAssignmentAndRetainReceivingCustody()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineLinehaulIncidentReportsThroughReceiving();}
     @Test void linehaulIncidentAssignmentLossAndRevocationKeepDeclarationsPrivate()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineLinehaulIncidentAssignmentCurrentness();}
     @Test void linehaulIncidentV74UpgradePreservesHistoryAndExactlyThreeRuntimeExecutes()throws Exception{new LinehaulIncidentSchemaPostgresCases(POSTGRES).upgradeAndFresh();}
