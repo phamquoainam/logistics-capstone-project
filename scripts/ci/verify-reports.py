@@ -1390,6 +1390,23 @@ CUR01_IDENTITY_HOOK_PG = 'courierNativeIdentitySdkReusesCustomerAndRevokesOnlyOr
 CUR01_IDENTITY_HOOK_PG_REQUIRED = [CUR01_IDENTITY_HOOK_PG]
 REQUIRED[IDENTITY_GRANTS][0:0] = CUR01_IDENTITY_HOOK_PG_REQUIRED
 
+# Owner-accepted handling-r2: every added schema/lifecycle/HTTP/config identity is mandatory.
+LINEHAUL_INCIDENT_HANDLING_PG_REQUIRED = [
+    'linehaulIncidentHandlingUsesGenuineIamImmutablePolicyQueueAndAtomicReceipts',
+    'linehaulIncidentHandlingV75UpgradeAddsOnlyTwoRuntimeExecutesAndPrivatePolicy',
+]
+_incident_schema_index = REQUIRED[IDENTITY_GRANTS].index('linehaulIncidentV74UpgradePreservesHistoryAndExactlyThreeRuntimeExecutes')
+REQUIRED[IDENTITY_GRANTS][_incident_schema_index:_incident_schema_index] = LINEHAUL_INCIDENT_HANDLING_PG_REQUIRED
+LINEHAUL_INCIDENT_HANDLING_HTTP = BASE + 'workflow.internal.web.LinehaulIncidentHandlingHttpTests'
+REQUIRED[LINEHAUL_INCIDENT_HANDLING_HTTP] = [
+    'explicitV2KeepsExactlyFourDriverFieldsAndOriginalOperation',
+    'handlingMutationCannotAcceptActorPolicyDeadlineOrUnboundedState',
+    'ownStatusIsExplicitAndCannotSelectForeignActorOrOpsNotes',
+    'sourceOrAuthorityFailureCannotBecomeEmptyInboxOrAnAcknowledgement',
+]
+REQUIRED[BASE + 'dispatch.internal.LinehaulIncidentReportsConfigurationTests'].append(
+    'handlingRequiresItsOwnDefaultOffFlagAndNeverOpensAnUnavailableConnection')
+
 def expected_suites(mode):
     return {k: v for k, v in REQUIRED.items()
             if (k in FOUNDATION_ONLY if mode == 'foundation' else mode != 'architecture' or '.architecture.' in k)

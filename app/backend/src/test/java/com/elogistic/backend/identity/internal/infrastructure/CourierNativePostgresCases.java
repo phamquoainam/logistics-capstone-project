@@ -76,7 +76,7 @@ final class CourierNativePostgresCases {
         }
         var db=PostgresTestcontainersSupport.database(container);assertEquals(49,db.flyway("50").migrate().migrationsExecuted);
         var before=Arrays.stream(db.flyway("50").info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
-        assertEquals(24,db.flyway("latest").migrate().migrationsExecuted);db.flyway("latest").validate();
+        assertEquals(25,db.flyway("latest").migrate().migrationsExecuted);db.flyway("latest").validate();
         assertEquals(before,Arrays.stream(db.flyway("latest").info().applied()).limit(49).map(m->m.getVersion()+":"+m.getChecksum()).toList());assertEquals(0,db.flyway("latest").migrate().migrationsExecuted);
         try(var c=db.runtimeConnection();var q=c.createStatement();var r=q.executeQuery("SELECT pg_has_role(current_user,'elogistics_local_courier_operator','MEMBER'),has_function_privilege(current_user,'identity.provision_local_courier_staff(uuid,text,text,text)','EXECUTE'),has_function_privilege(current_user,'identity.accept_local_courier_staff_invitation(uuid,uuid,bytea,text,uuid)','EXECUTE')")){
             assertTrue(r.next());assertFalse(r.getBoolean(1));assertFalse(r.getBoolean(2));assertTrue(r.getBoolean(3));

@@ -69,6 +69,7 @@ class IdentityGrantApplicationTests {
     @Test void courierNativeIdentitySdkReusesCustomerAndRevokesOnlyOriginalFiniteGrant()throws Exception{CourierNativeIdentityControlPostgresCases.verify(POSTGRES);}
     @Test void linehaulIncidentReportsUseCurrentNativeAssignmentAndRetainReceivingCustody()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineLinehaulIncidentReportsThroughReceiving();}
     @Test void linehaulIncidentAssignmentLossAndRevocationKeepDeclarationsPrivate()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineLinehaulIncidentAssignmentCurrentness();}
+    @Test void linehaulIncidentHandlingUsesGenuineIamImmutablePolicyQueueAndAtomicReceipts()throws Exception{LinehaulIncidentHandlingPostgresCases.verify(POSTGRES);}
     @Test void linehaulIncidentHandlingV75UpgradeAddsOnlyTwoRuntimeExecutesAndPrivatePolicy()throws Exception{new LinehaulIncidentHandlingSchemaPostgresCases(POSTGRES).upgradeAndFresh();}
     @Test void linehaulIncidentV74UpgradePreservesHistoryAndExactlyThreeRuntimeExecutes()throws Exception{new LinehaulIncidentSchemaPostgresCases(POSTGRES).upgradeAndFresh();}
     @Test void linehaulV60UpgradePreservesAllOldAclAndExactlyThreeRuntimeExecutes()throws Exception{new LinehaulPlanningSchemaPostgresCases(POSTGRES).upgrade();}

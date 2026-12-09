@@ -88,6 +88,8 @@ Source: BC-239/R23/M09, CORE; [matrix](../../docs/business-references/E_Logistic
 
 ### REQ-V3-BC-240 — Báo trễ, sự cố hoặc thay đổi hành trình
 
+Accepted bounded supplements: [report-v1 and handling-r2](../../contracts/linehaul-transfer/incident-report.md#handling-r2-accepted-20261209), Owner decision7538698386/proposalf92d8ca1. SOURCE/TEST LOCAL/TEST only; versioned origin/other-end queue, explicit ACK/escalate/resolve and immutable15m/120m deadlines. This resolves only the named report/handling permission and policy delta; full BC-240 evidence/media/severity/external routing and physical reroute are not implicitly approved. No task-DONE or target/window authority.
+
 Source: BC-240/R23/M09, CORE; [matrix](../../docs/business-references/E_Logistics_Role_Module_Business_Capability_Matrix_GroupEF_Full.md). Guard: Lý do/evidence, escalation, SLA; permission code DECISION_REQUIRED (no runtime allowlist expansion). Scope: ASSIGNMENT_STATION_HUB_REGION_CASE. Owner `dispatch`.
 
 - **AC-BC-240-SUCCESS:** Given current subject và resource đúng ASSIGNMENT_STATION_HUB_REGION_CASE; When Báo trễ, sự cố hoặc thay đổi hành trình; Then outcome lưu/đọc đúng trip/seal/manifest/custody, giữ guard «Lý do/evidence, escalation, SLA»; reload/API/PG assertion; TEST-V3-BC-240-FLOW.

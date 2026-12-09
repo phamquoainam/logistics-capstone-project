@@ -676,6 +676,9 @@ RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE c dispatch.linehaul_incident_case;r dispatch.linehaul_incident_report;e dispatch.linehaul_incident_case_event;
  receipt dispatch.station_command_receipt;stamp TIMESTAMPTZ;hash BYTEA;request UUID;previous JSONB;result JSONB;BEGIN
  PERFORM dispatch.linehaul_incident_ops_handle_admit(p_actor,p_session,p_auth,p_environment,p_site);
+ -- Keep cast-error translation in a read-only validation subtransaction.
+ -- Durable rows must retain the owning top transaction ID for completion guards.
+ BEGIN
  IF p_key IS NULL OR p_key='00000000-0000-0000-0000-000000000000' OR p_action IS NULL OR p_action NOT IN('ACKNOWLEDGE','ESCALATE','RESOLVE')
   OR jsonb_typeof(p_input) IS DISTINCT FROM 'object'
   OR(SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(p_input)k) IS DISTINCT FROM ARRAY['expectedVersion','reason','reportId','requestId']::TEXT[]
@@ -686,6 +689,8 @@ DECLARE c dispatch.linehaul_incident_case;r dispatch.linehaul_incident_report;e 
   OR NOT dispatch.linehaul_incident_reason_valid(p_input->>'reason')
  THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';END IF;
  request:=(p_input->>'requestId')::UUID;
+ EXCEPTION WHEN invalid_text_representation OR numeric_value_out_of_range THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';
+ END;
  hash:=sha256(convert_to(jsonb_build_array('LINEHAUL_INCIDENT_HANDLE_2',p_actor,p_environment,p_site,p_action,p_input-'requestId')::TEXT,'UTF8'));
  SELECT * INTO receipt FROM dispatch.station_command_receipt WHERE actor_id=p_actor AND site_id=p_site AND operation_key=p_key;
  IF receipt.operation_key IS NOT NULL THEN
@@ -717,7 +722,6 @@ DECLARE c dispatch.linehaul_incident_case;r dispatch.linehaul_incident_report;e 
   'TRANSFER_INCIDENT_HANDLE',hash,c.id,c.version,result,jsonb_build_object('action',p_action,'input',p_input,'eventId',e.id,'previous',previous),e.audit_id,stamp);
  INSERT INTO dispatch.station_command_audit VALUES(e.audit_id,p_actor,p_site,p_key,p_session,p_auth,request,'LINEHAUL_INCIDENT_HANDLE',c.id,c.version,hash,stamp);
  RETURN result;
-EXCEPTION WHEN invalid_text_representation OR numeric_value_out_of_range THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='23514';
 END $$;
 
 CREATE FUNCTION dispatch.linehaul_incident_case_complete(p_receipt dispatch.station_command_receipt) RETURNS VOID

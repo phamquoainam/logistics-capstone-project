@@ -693,7 +693,7 @@ The installed6b/APKd995 evidence keeps its original source/binary/signature;
 tracked Mobile tree6782dad0 is equal at4347. Reuse its genuine happy/history/
 completed-restart/logout subset, while true pending/original-key/404-retry,
 denial/currentness and M0 private-clear cases still need owning Native evidence.
-Full handling-r2 remains PROPOSED/Owner question pending; named19443/5743 stay
+At that checkpoint handling-r2 was PROPOSED; the accepted source/test amendment below now controls. Named19443/5743 stay
 CLOSED/cap43, with no74.1/75/policy/grant/window activation. Prospective46/49
 scope calculations do not authorize them. Strict up-to-date develop rules and
 PR association must be reconciled before any valid final integration merge;
@@ -701,3 +701,168 @@ empty stacked-PR rollup is not missing CI and does not justify a duplicate run.
 Full shared freshPersonal+Business, legalmerge/postmerge and task synchronization
 remain incomplete. This documentation change creates no new runtime evidence,
 authority, implementation or task-DONE record.
+
+
+<a id="handling-r2-accepted-20261209"></a>
+## Accepted handling-r2 — 9 December 2026
+
+**ACCEPTED SOURCE/TEST LOCAL/TEST; implementation/verification in progress.**
+The authenticated Owner accepted the exact proposal at PR119 in the current chat:
+“Chốt handling-r2 SOURCE/TEST LOCAL/TEST đúng đề nghị tại PR119.”
+[Published Owner decision](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7538698386)
+binds proposal SHA256 `f92d8ca172f0b98cd27ba7af246efd2cad48bc42241d995097d4922238dfb8fc`.
+This supersedes the earlier pending decision **only within the following delta**.
+It does not accept full BC-240, full CUR-06, shared-target policy installation,
+5743/19443 activation, new certificate/APK trust, Production or a physical window.
+Current shared cap43 and CLOSED windows remain unchanged; prospective46/49
+inventories are not grants. The report-only V75 history/receipts stay immutable.
+
+### Policy, state and transaction contract
+
+- A new explicit v2 report creates its report, case, initial REPORTED event,
+  existing-engine receipt and audit in one current physical transaction. Original
+  report ID/key/input/version and `handlingAtReport` never change after commit.
+- Queue starts at the Trip's actual origin. States are NEW → ACKNOWLEDGED →
+  RESOLVED; NEW/ACKNOWLEDGED may ESCALATE to the **other actual Trip end**;
+  ESCALATED requires a new receiving-queue ACK before resolution. No arbitrary
+  recipient, region, external channel or synthetic notification is introduced.
+- Every ACKNOWLEDGE/ESCALATE/RESOLVE requires an entered, trimmed, control-free
+  reason of1–1000 Unicode characters, current case version and original UUID key.
+  First ACK time, policy snapshot and both deadlines survive escalation unchanged.
+  Queue ACK resets only on escalation. Queue availability is not receiver ACK.
+- Accepted profile `CUR06_LOCAL_V1`: ACK deadline = reportedAt +15 minutes;
+  resolution deadline = reportedAt +120 minutes. UTC server times; immutable
+  per-case snapshot. Overdue status is a read-time fact, not a fabricated event,
+  timer-generated acknowledgment or proof of delivered notification.
+- `CUR06_COMPONENT_V1` (2 seconds /5 seconds) is only an explicitly provisioned,
+  isolated component clock-boundary test policy. Use actual elapsed time; never
+  backdate report/policy timestamps or configure this as a shared/production SLA.
+- Forward V76 adds private `linehaul_incident_policy`, `linehaul_incident_case`,
+  `linehaul_incident_case_event` and nullable report `handling_case_id`. Historical
+  v1 NULLs remain NULL; no backfill, receipt rewrite or implicit handling case.
+  Policy/event versions are append-only. Case updates have optimistic version,
+  transition/immutable-field guards and deferred receipt/audit/authority checks.
+- The policy table is empty after migration. No startup seed or HTTP provisioner.
+  Existing Dispatch NOLOGIN owner alone may explicitly call
+  `dispatch.configure_local_incident_policy(TEXT,BIGINT,TEXT,INTERVAL,INTERVAL,TEXT,TIMESTAMPTZ)`
+  in an original-authority operator transaction with matching SET LOCAL
+  `argopost.operator_environment=LOCAL|TEST`. Expected policy version is CAS;
+  latest state must be ACTIVE and its explicit expiry current for v2 admission.
+  Runtime/PUBLIC cannot execute it. Missing/inactive/expired policy is503, not
+  NOT_CONFIGURED, empty, a default SLA or a new permission to renew policy.
+- No physical reroute, custody, Trip/assignment, Receiving, Release, Orders,
+  finance, Delivery/POD, Customer Tracking/Notification, media or GPS mutation.
+  RESOLVED means only the accepted operational handling record was concluded.
+
+### Exact additional authority and closed entrypoints
+
+Exactly one new finite Operations site permission `TRANSFER_INCIDENT_HANDLE`.
+Read requires current SITE_READ + TRANSFER_INCIDENT_READ at the selected actual
+Trip end. Mutation additionally requires HANDLE at the current queue; escalation
+requires all three current permissions at **both** ends. Purpose/session/credential,
+expiry/revoke and environment are checked in the same admitted transaction and
+through commit. Read-only Ops receives no allowed actions. No implicit Admin or
+SYSTEM business read/write; no new role/account/membership/private-table DML or
+Identity bridge. Independent flag
+`shipping.pilot.linehaul-incident-handling-enabled=false`; existing flags do not
+activate it. Existing report/native/planning composition gates remain mandatory.
+
+Exactly two **additional** Runtime EXECUTEs (the original three remain unchanged):
+
+```text
+dispatch.linehaul_incident_case_read(UUID,UUID,BIGINT,TEXT,UUID,TEXT,JSONB)
+dispatch.linehaul_incident_case_command(UUID,UUID,BIGINT,TEXT,UUID,UUID,TEXT,JSONB)
+```
+
+Read modes INBOX/DETAIL/HISTORY/COMMAND, commands ACKNOWLEDGE/ESCALATE/RESOLVE.
+All helpers and the three private tables remain Runtime/PUBLIC-denied.
+Reuse existing receipt/audit with closed operation `LINEHAUL_INCIDENT_HANDLE`.
+Public port `dispatch.api.LinehaulIncidentHandling`; workflow composes current
+Identity and Dispatch public ports, with callback-only physical-transaction views.
+
+### Closed v2 HTTP ABI and compatibility
+
+Existing report/history/recovery endpoints opt in with exactly
+`view=INCIDENT_HANDLING_2`. Driver POST body remains exactly four fields
+`{assignmentId,assignmentVersion,type,reason}`, with original Idempotency-Key and
+If-Match `"iN"` for current Trip version. No caller policy/actor/evidence/time.
+V2 report schema adds **only** `handlingAtReport` to the existing report fields;
+status is CONFIGURED with `{caseId,policyVersion,policyProfile,ackDueAt,
+resolutionDueAt,initialQueueSiteId}` for a new report. Projection of a checked
+legacy report uses NOT_CONFIGURED and null; its stored row/receipt are untouched.
+
+Original v1 own-record recovery is retained for a representable legacy result.
+Active handling cannot be bypassed by a fresh v1 write. Mixed v2 data makes a
+v1 history/read fail503 across the entire scoped source before paging, instead
+of filtering into fake empty or allowing an old strict parser to drop fields.
+V2 own original-key recovery returns the original immutable report/receipt even
+after Ops actions. Mutable status is a separate, minimal own-Driver projection.
+
+| Method/path under `/api/v1` | Closed input/output |
+|---|---|
+| GET `/courier/trips/{tripId}/incidents/{reportId}/handling` | required view=INCIDENT_HANDLING_2; `LINEHAUL_INCIDENT_OWN_HANDLING_2`: reportId/caseId/policyVersion/state/version/deadlines/firstAcknowledgedAt/updatedAt only; no Ops reason/actor/event history |
+| GET `/ops/sites/{siteId}/linehaul-incident-cases` | after?,limit1–50; current queue scoped before count/paging; `LINEHAUL_INCIDENT_CASE_INBOX_2` with observedAt, case snapshots and overdue flags |
+| GET `/ops/sites/{siteId}/linehaul-incidents/{reportId}/handling` | `LINEHAUL_INCIDENT_CASE_DETAIL_2`: case, observedAt, overdue flags, currently authorized allowedActions; action hints confer no authority |
+| GET `/ops/sites/{siteId}/linehaul-incidents/{reportId}/handling/history` | afterVersion?,limit1–50; immutable event snapshots with scoped reason/actor/time; total and nextAfterVersion |
+| POST `/ops/sites/{siteId}/linehaul-incidents/{reportId}/handling/commands` | exact `{action,reason}`; original Idempotency-Key, If-Match `"iN"` = case version; first201/replay200 + case/event/receipt, ETag current committed version |
+| GET `/ops/sites/{siteId}/incident-case-commands/{originalKey}` | same original actor/site/current authority; original case/event/receipt, not the later mutable case |
+
+All responses no-store; existing Bearer/browser admission and CSRF preserved.
+Unknown fields/modes/body/query400, missing precondition428, invalid session401,
+missing scope/wrong queue403, foreign/missing resource404, state/key conflict409,
+stale version412, default-OFF/policy/source unavailable503. Unknown command404
+never proves rollback; preserve original key/input and revalidate current scope
+before an explicit retry. Concurrent identical keys commit at most once; different
+intent conflicts. Late audit/receipt/callback/currentness failure rolls back all
+rows. Read snapshots and current allowed actions are rechecked before commit.
+
+### Required acceptance and remaining scope
+
+Closed DTO/API/SQL source is in progress, **not** a completed producer/runtime
+handoff. Required verification includes fresh/upgrade V75→76 and exact2 new
+EXECUTEs/no ACL expansion; real standard deadlines and actual short-profile
+clock boundaries; origin ACK→escalate→receiver ACK→resolve; preserved first ACK,
+policy/deadlines/original replay; no-HANDLE/foreign/wrong queue/stale/revoke/expiry;
+late failure rollback, concurrency and same-record physical/commercial invariants.
+Ops must have genuine responsive Inbox/Detail/History/actions and pending/recovery;
+Triet consumes v2 on Native only after exact source/ABI/evidence handoff. Existing
+v1 Native recovery/M0 work remains independent. Required final-head CI,
+authorized runtime, legal merge/postmerge and canonical synchronization remain.
+Severity, external escalation delivery, media and actual reroute retain their
+explicit unaccepted boundaries; do not claim full BC-240 from this increment.
+
+
+### Scoped source/test verification — handling-r2 producer increment
+
+Actual source-frozen genuine upstream/IAM/PG18 lifecycle passed243.077s; same
+execution11ArchitectureTests PASS (12 total,0skip). Original legacy report remains
+unchanged, v2 report creates its case atomically, origin ACK → other-end escalation
+→ receiver ACK → resolve passes with immutable original replay/deadlines/first ACK.
+Standard15m/120m snapshot and real2s/5s overdue boundary, read-only/wrong-queue/stale
+denial, late audit/callback rollback and unchanged physical/commercial snapshots
+are covered. Full before/after currentness/revoke/race and actual HTTP filter-chain
+composition still need additional verification; this is not full producer readiness.
+
+Earlier compatible same-SQL batch504ac0 had8PASS: fresh/V75→76 exact2 additional
+Runtime EXECUTEs/private ownership/no policy auto-seed, three config/default-OFF
+cases and four closed HTTP/admission cases. Its lifecycle fault fixture was RED
+because adding a check validated old successful audit rows; NOT VALID now injects
+failure only into new rows, retaining enforcement. An earlier genuine ACK RED
+exposed a PL/pgSQL exception subtransaction changing xmin; validation is isolated
+before durable writes, preserving the owning top-transaction completion guards.
+The successful lifecycle retains both failures; no security/audit assertion was
+removed to obtain PASS. The unrelated Docker-daemon absence was corrected by
+starting the already-authorized desktop, with no reset/prune/volume deletion.
+
+Safe lifecycle proofSHA256
+`ee21266ece5f3836b312709063c97a3e1a65098e1c54b58ea17cd5a7c33e5da4`:
+exact five-stage single-suite identity, actual owned PG/Ryuk/volume/run-label
+absence, canonical registered-credential audit and73 frozen earlier SQL files.
+This is a scoped selected-suite audit, not the global three-suite CI verifier.
+Closed [v2 schema](incident-handling.schema.json) has18 compiled definitions and
+144 strict Ajv wire fixtures PASS; the [OpenAPI](../openapi/linehaul-incident-reports.yaml)
+retains original operation IDs/v1 shapes and adds six closed paths. No actual
+Native v2, Web handling UI/browser, current6CI, named/shared target, protected
+merge/postmerge or full CUR-06/M0–M6 DONE is inferred. Consumers may implement
+against these typed inputs without waiting for the owning Web UI; each later
+runtime must bind its actual source/JAR/helper/certificate/APK and authority.
