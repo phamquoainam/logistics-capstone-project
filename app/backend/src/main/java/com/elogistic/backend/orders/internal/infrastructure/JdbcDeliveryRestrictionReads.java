@@ -2,6 +2,7 @@ package com.elogistic.backend.orders.internal.infrastructure;
 
 import com.elogistic.backend.orders.api.DeliveryRestrictionReads;
 import com.elogistic.backend.orders.api.StationParcelReads;
+import com.elogistic.backend.orders.api.StationParcelRoutingReads;
 import java.sql.Connection;
 import java.util.*;
 import java.util.function.Function;
@@ -118,19 +119,28 @@ public final class JdbcDeliveryRestrictionReads implements DeliveryRestrictionRe
         catch(IllegalArgumentException|NullPointerException failure){return new Unavailable(UnavailableReason.SOURCE_INCOMPLETE);}
     }
     @Override public <T>T read(StationParcelReads.Access access,StationParcelReads.Binding b,Function<View,T> projection){
-        binding(b);Objects.requireNonNull(access);Objects.requireNonNull(projection);ConnectionHolder holder=joined();Connection connection=holder.getConnection();Thread thread=Thread.currentThread();
-        access.requireCurrent(holder);access.requireHeld(b);
+        Objects.requireNonNull(access);
+        return readBound(b,projection,holder->{access.requireCurrent(holder);access.requireHeld(b);});
+    }
+    @Override public <T>T readForTrip(StationParcelRoutingReads.TripAccess access,StationParcelReads.Binding b,Function<View,T> projection){
+        Objects.requireNonNull(access);
+        return readBound(b,projection,holder->{access.requireCurrent(holder);access.requireTripBinding(b);});
+    }
+    private <T>T readBound(StationParcelReads.Binding b,Function<View,T> projection,java.util.function.Consumer<ConnectionHolder> authority){
+        binding(b);Objects.requireNonNull(projection);ConnectionHolder holder=joined();Connection connection=holder.getConnection();Thread thread=Thread.currentThread();
+        Runnable physical=()->{if(Thread.currentThread()!=thread||joined()!=holder||holder.getConnection()!=connection)throw unavailable();};
+        Runnable admitted=()->{physical.run();authority.accept(holder);physical.run();};
+        admitted.run();
         Optional<Policy> active=enabled?policy():Optional.empty();
         Result result;
         if(!enabled)result=new Unavailable(UnavailableReason.SOURCE_UNAVAILABLE);
         else if(active.isEmpty())result=new Unavailable(UnavailableReason.POLICY_UNAVAILABLE);
-        else{lock(b.parcelId(),true);access.requireCurrent(holder);access.requireHeld(b);result=stored(b,active.orElseThrow());}
+        else{lock(b.parcelId(),true);admitted.run();result=stored(b,active.orElseThrow());}
         Result captured=result;boolean[] live={true};
-        Runnable physical=()->{if(Thread.currentThread()!=thread||joined()!=holder||holder.getConnection()!=connection)throw unavailable();};
         Runnable sourceCurrent=()->{physical.run();if(captured instanceof Available&&!Objects.equals(active,policy()))throw unavailable();
             if(captured instanceof Available&&!captured.equals(stored(b,active.orElseThrow())))throw unavailable();};
         View view=new View(){
-            private void current(){if(!live[0])throw unavailable();physical.run();access.requireCurrent(holder);access.requireHeld(b);}
+            private void current(){if(!live[0])throw unavailable();admitted.run();}
             public Result result(){current();return captured;}
             public void requireCurrent(Object resource){current();if(resource!=holder&&resource!=connection)throw unavailable();sourceCurrent.run();}
         };
