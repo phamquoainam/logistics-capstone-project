@@ -83,7 +83,13 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
         }
       } else if ((!intake && purpose !== 'PRICING') || version !== undefined) { if (!Number.isSafeInteger(version) || Number(version) < (intake ? 0 : 1)) throw new CustomerApiError('VALIDATION_FAILED'); headers['If-Match'] = '"' + (intake ? 'i' : 'v') + version + '"'; }
     }
-    try { return parse(await request(path, method, body, headers)); } catch (e) { if (e instanceof CustomerApiError) throw e; throw invalid(); }
+    const value = await request(path, method, body, headers);
+    try { return parse(value); } catch (e) {
+      // A successful write may already be committed even when its DTO is unusable.
+      if (method !== 'GET') throw new CustomerApiError('OUTCOME_UNKNOWN');
+      if (e instanceof CustomerApiError) throw e;
+      throw invalid();
+    }
   }
   return {
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; }, getSnapshot: () => state,
