@@ -121,6 +121,7 @@ final class LinehaulRerouteApprovalPostgresCases {
         denied(AUTHORITY_REQUIRED,()->s.ops().execute("reroute-approval-component",UUID.randomUUID(),c->s.workflow().approve(c,origin,UUID.randomUUID(),original)));
         assertEquals(0,ownerCount(s,"dispatch.linehaul_reroute_revision"));
         s.grant(destination,"SITE_READ");s.grant(destination,"LINEHAUL_TRIP_READ");s.grant(origin,"LINEHAUL_HANDOVER");s.grant(destination,"LINEHAUL_HANDOVER");
+        for(UUID endpoint:List.of(origin,trip.route().destinationSiteId(),destination))s.grant(endpoint,"LINEHAUL_TRANSPORT");
         var a=original;var stale=new LinehaulReroutes.Command(a.tripId(),a.reportId(),a.expectedVersion()+1,a.assignmentId(),a.assignmentVersion(),a.manifestId(),a.manifestVersion(),a.sealId(),a.routeVersion(),a.routeRevisionId(),a.cargoRevision(),a.reason(),a.selections());
         denied(PRECONDITION_STALE,()->s.ops().execute("reroute-approval-component",UUID.randomUUID(),c->s.workflow().approve(c,origin,UUID.randomUUID(),stale)));
         assertEquals(0,ownerCount(s,"dispatch.linehaul_reroute_revision"));

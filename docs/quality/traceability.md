@@ -7503,3 +7503,19 @@ retained, descriptorCLOSED, Main process/settings/keystore/handle retired; exact
 Proof19b816d357328528cd0395c532da9f9b0f0a831df939b44a065b1f54850c5cf9.
 PRODUCER_READY_SCOPED for READ only; targetCLOSED. InstalledNative/physical reroute/
 fullCUR06/M3M4/currentCI/merge/postmerge remain; task status unchanged/SYNC_PENDING.
+
+<a id="ops07-v81-legacy-reroute-paging-20261209"></a>
+09/12 owning CUR06/OPS07 actual-reroute REMEDIATION_REQUIRED: enabled legacy
+Handover(Courier/Ops), Transport and Receiving(old/newSite) lists could return
+unrepresentable/checked-empty data past cursor. Genuine5assertionRED1FAIL0ERROR
+0skip262.065s retained. ForwardV81 only3existing reader bodies, current native/Site/
+phase admission then existing reroute guard before count/paging; same OIDs/ACLs,
+no new Runtime authority/schema facts/custody. Fresh81/populated78to81 and genuine
+approval/Native5denials3PGPASS0skip; populated79to80to81 role/ACL/rows/checksums and
+zero-rerun preserved. Nine guardsPASS0skip; actual owned resources absent/credential
+audit qualified. [Evidence/limits](../../contracts/linehaul-transfer/actual-reroute.md#v81-legacy-phase-list-integrity-remediation--2026-12-09).
+GREENf8cb10c966e7b6e4242b01e56cff4a1900e38d9a489e6476191604646b9037a9;
+RED54efa6d5aa3ac9e25320a1805a20e837763c068e55251e6eb771d337037f34f6.
+19b read-v2 Main proof remains its own tuple; not proof of physical/Android/fullDoD.
+Versioned physical producers/finalCI/merge/postmerge remain, task status unchanged,
+SYNC_PENDING through Draft146; namedwindowsCLOSED/cap43 unchanged.

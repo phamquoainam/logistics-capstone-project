@@ -602,3 +602,48 @@ incident producer or full Actual Reroute/CUR06/M3/M4 acceptance. Those actions a
 onward arrival at the frozen Carrier-planned Final remain required, alongside
 changed-head requiredCI/legalmerge/postmerge. Subsequent documentation-only source
 may reuse these exact Main/SQL/CI bytes; it must not relabel the runtime execution.
+
+### V81 legacy phase-list integrity remediation — 2026-12-09
+
+Focused physical-port assessment found an actual gap in the preceding claim that
+all unrepresentable legacy projections fail before paging. The earlier19b Main
+proof remains valid for ROUTING_2 and the tested legacy detail/disabled Transport;
+it did not prove every enabled old phase list. V66 Handover LIST (Courier/Ops) and
+V65 Transport/Receiving LIST could return an original-route summary or checked
+empty page after an approved reroute. Native incident context consumes that same
+Handover page; absence cannot be used as proof of no current Trip.
+
+Causal RED used the same genuine approved Trip/current native roles, with every
+existing phase-read prerequisite explicitly granted only in the owned fixture and
+the original finite deadline. All5assertions failed because no denial was thrown:
+Courier Handover, Courier Transport, origin Ops Handover, old receiver and approved
+receiver, each with a cursor past the Trip. No authority/infrastructure error;
+1FAIL0ERROR0skip262.065s, source frozen and owned cleanup/privacy qualified,
+proof54efa6d5aa3ac9e25320a1805a20e837763c068e55251e6eb771d337037f34f6.
+
+Forward V81 replaces only the SAME3existing reader functions, retaining all original
+algorithms/keys/recovery/detail behavior. Existing native admission, exact Site and
+phase-grant checks precede the route availability check. Then the existing
+linehaul_reroute_legacy_guard runs before iteration/count/cursor/limit can conceal
+or misproject a diverted Trip. No new function/RuntimeEXECUTE/table/column/permission/
+purpose/account/policy/flag or custody mutation; V77–V80 remain frozen. Existing
+checksums/historical targets/zero-rerun and negative gates are preserved; only exact
+current latest/upgrade inventories advance to79resources through81.
+
+Actual GREEN:3PGPASS0skip — fresh81, populated78to81 marker/checksum preservation,
+and the same genuine approval/context/Native route-read flow with all5denials.
+The populated79to80to81 path additionally compares all function OIDs/owner/ACL/
+security/search_path, schemas/roles/members/default privileges and business rows
+before/after, preserving every historical checksum and zero-rerun. Proof
+`f8cb10c966e7b6e4242b01e56cff4a1900e38d9a489e6476191604646b9037a9`.
+Nine source/Portable/catalogue/negative guards PASS0skip; all inputs frozen, actual
+owned guard container absent, proofcfcae87763d332c8f7e763bef4a4f056dafe18359518ca2e05a57133dbd78780.
+Selected5stage/actual PG-Ryuk-volume-run-label absence and allregistered credential
+audit qualified for RED and GREEN. The correction preserves19b's own source/tuple;
+it is not a retagged new Main JAR/installed Android execution.
+
+REMEDIATION_SOURCE_READY for legacy availability only. Explicit route-aware physical
+Handover/Transport/Receiving/incident and onward frozen-Final workflow, genuine
+Native/Ops/current-JAR/integrated target, final changed-headCI/legalmerge/postmerge/
+fullCUR06/M3M4 remain required. Named19443/5743 CLOSED/cap43 unchanged. No shared
+migration/policy/grant/window/renewal or Production action. No task DONE transition.

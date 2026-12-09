@@ -1,8 +1,8 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.*;
-import com.elogistic.backend.dispatch.internal.infrastructure.JdbcLinehaulPlanning;
-import com.elogistic.backend.identity.api.staff.CourierAdmission;
+import com.elogistic.backend.dispatch.internal.infrastructure.*;
+import com.elogistic.backend.identity.api.staff.*;
 import com.elogistic.backend.orders.api.StationParcelReads;
 import com.elogistic.backend.orders.internal.infrastructure.JdbcStationParcelReads;
 import com.elogistic.backend.testsupport.PostgresTestcontainersSupport;
@@ -29,6 +29,14 @@ final class LinehaulRoutedReadPostgresCases {
         try(var c=db.migrationConnection();var s=c.createStatement()){
             s.execute("SET ROLE "+db.owner());assertEquals(authority,authority(c),"Exact OIDs/owners/ACLs/security/search_path/roles/memberships preserved");
             assertEquals(facts,facts(c),"Populated Booking/Trip/Manifest/Seal/Assignment/custody facts preserved");
+        }
+        var v80History=Arrays.stream(forward.info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
+        var guarded=db.flyway("81",realm);assertEquals(List.of("81"),Arrays.stream(guarded.info().pending()).map(m->m.getVersion().toString()).toList());
+        assertEquals(1,guarded.migrate().migrationsExecuted);guarded.validate();assertEquals(0,guarded.migrate().migrationsExecuted);
+        assertEquals(v80History,Arrays.stream(guarded.info().applied()).limit(v80History.size()).map(m->m.getVersion()+":"+m.getChecksum()).toList());
+        try(var c=db.migrationConnection();var s=c.createStatement()){
+            s.execute("SET ROLE "+db.owner());assertEquals(authority,authority(c),"V81 exact existing OIDs/owner/ACL/roles preserved");
+            assertEquals(facts,facts(c),"V81 changes no populated business facts");
         }
     }
     private static Map<String,String> authority(Connection c)throws Exception{
@@ -93,6 +101,32 @@ final class LinehaulRoutedReadPostgresCases {
         var reader=new JdbcLinehaulPlanning(source,true,"TEST");
         denied(AUTHORITY_REQUIRED,()->admission.execute("native-routed-denial-component",UUID.randomUUID(),c->reader.courierRoutedDetail(access(admission,c),trip,v->v.routedTrip())));
         denied(AUTHORITY_REQUIRED,()->admission.execute("native-routed-denial-component",UUID.randomUUID(),c->reader.courierRoutedList(access(admission,c),trip,1)));
+    }
+    private interface LegacyCourierAccess extends LinehaulHandover.CourierAccess,LinehaulTransport.Access {}
+    private static LegacyCourierAccess legacyAccess(CourierAdmission admission,CourierAdmission.Context c){
+        var current=access(admission,c);return new LegacyCourierAccess(){
+            public UUID accountId(){return current.accountId();}public UUID sessionId(){return current.sessionId();}
+            public long securityVersion(){return current.securityVersion();}public UUID requestId(){return current.requestId();}
+            public void requireCurrent(Object resource){current.requireCurrent(resource);}
+        };
+    }
+    private static LinehaulReceiving.Access opsAccess(OperationalStaffAdmission admission,OperationalStaffAdmission.Context c){return new LinehaulReceiving.Access(){
+        public UUID accountId(){admission.requireCurrent(c);return c.actor().accountId();}
+        public UUID sessionId(){admission.requireCurrent(c);return c.sessionId();}
+        public long securityVersion(){admission.requireCurrent(c);return c.actor().securityVersion();}
+        public UUID requestId(){admission.requireCurrent(c);return c.requestId();}
+        public void requireCurrent(Object resource){admission.requireCurrent(c,resource);}
+    };}
+    static void legacyListsNeverHideReroutes(DataSource source,CourierAdmission courier,OperationalStaffAdmission ops,UUID trip,UUID origin,UUID oldDestination,UUID destination){
+        var handovers=new JdbcLinehaulHandover(source,true,"TEST");var transport=new JdbcLinehaulTransport(source,true,"TEST");var receiving=new JdbcLinehaulReceiving(source,true,"TEST");
+        // Real current native roles include every existing phase READ prerequisite.
+        // A cursor after the diverted Trip must not conceal an unrepresentable row.
+        assertAll("LEGACY_REROUTE_BEFORE_PAGINATION",
+            ()->denied(TRANSFER_UNAVAILABLE,()->courier.execute("legacy-reroute-guard",UUID.randomUUID(),c->handovers.courierList(legacyAccess(courier,c),trip,1))),
+            ()->denied(TRANSFER_UNAVAILABLE,()->courier.execute("legacy-reroute-guard",UUID.randomUUID(),c->transport.list(legacyAccess(courier,c),trip,1))),
+            ()->denied(TRANSFER_UNAVAILABLE,()->ops.execute("legacy-reroute-guard",UUID.randomUUID(),c->handovers.list(opsAccess(ops,c),origin,trip,1))),
+            ()->denied(TRANSFER_UNAVAILABLE,()->ops.execute("legacy-reroute-guard",UUID.randomUUID(),c->receiving.list(opsAccess(ops,c),oldDestination,trip,1))),
+            ()->denied(TRANSFER_UNAVAILABLE,()->ops.execute("legacy-reroute-guard",UUID.randomUUID(),c->receiving.list(opsAccess(ops,c),destination,trip,1))));
     }
     private LinehaulRoutedReadPostgresCases(){}
 }

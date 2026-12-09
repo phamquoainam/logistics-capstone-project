@@ -95,6 +95,7 @@ final class LinehaulRerouteContextPostgresCases {
                     String count=scalar(f,"SELECT count(*) FROM dispatch.operational_site_assignment WHERE account_id='"+staff+"'::uuid AND site_id='"+site+"'::uuid AND permission='"+permission+"' AND state='ACTIVE' AND effective_from<=clock_timestamp() AND effective_to>clock_timestamp()");
                     if(count.equals("0"))added.add(LinehaulPlanningCommandPostgresCases.grant(source,request,staff,site,permission,until,administration,workforce,assignments));
                 }
+                if(approval)for(UUID receiver:List.of(destination,alternate))added.add(LinehaulPlanningCommandPostgresCases.grant(source,request,staff,receiver,"RECEIVING_READ",until,administration,workforce,assignments));
                 try(var c=db.migrationConnection();var statement=c.createStatement()){
                     c.setAutoCommit(false);statement.execute("SET LOCAL ROLE "+db.owner());statement.execute("SET LOCAL argopost.operator_environment='TEST'");
                     try(var q=c.prepareStatement("SELECT dispatch.configure_local_reroute_policy('TEST',0,'NETWORK_REROUTE_LOCAL_V1',?)")){q.setTimestamp(1,Timestamp.from(until));assertTrue(q.executeQuery().next());}c.commit();
@@ -137,6 +138,7 @@ final class LinehaulRerouteContextPostgresCases {
                         try(var current=sessions(source,IdentitySessionStorage.COURIER).loginIdentity(new IdentitySessionCommands.Login(login,password,UUID.randomUUID()))){
                             var nativeClaim=current.access();var nativeAdmission=new JdbcCourierAdmission(source,token->new CustomerAccessVerifier.Claim(nativeClaim.sessionId(),nativeClaim.accountId(),nativeClaim.authVersion(),nativeClaim.issuedAt(),nativeClaim.expiresAt()),(id,session)->assertEquals(nativeClaim.sessionId(),session),Clock.systemUTC());
                             LinehaulRoutedReadPostgresCases.verify(source,nativeAdmission,trip,alternate,originalNative);
+                            LinehaulRoutedReadPostgresCases.legacyListsNeverHideReroutes(source,nativeAdmission,ops,trip,origin,destination,alternate);
                         }
                         // Revoke the genuine new endpoint grant, then log in again so
                         // this is a current site denial rather than a stale session test.
