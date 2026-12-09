@@ -347,3 +347,106 @@ request the same business approval again. Continue authorized core Source/Test
 implementation and independent M0–M6 work; persistence/ACL/target authority still
 requires the exact applicable approved scope before use. Existing V1 runtime
 continues to expose unpublished/null SLA until lawful implementation activation.
+
+<a id="sup-01-sla-persistence-delta"></a>
+## SUP-01 SLA persistence delta — PROPOSED, SOURCE/TEST only
+
+**Not authorized or applied.** The Owner accepted SUPPORT-SLA-LOCAL-V1 timing;
+that business decision explicitly did not authorize new columns/storage. This
+section proposes the smallest verified persistence delta, not another timing
+approval, a new SLA engine or shared-target activation.
+
+### Existing source reused
+
+V22 `orders.personal_support_ticket` and V35
+`orders.organization_support_ticket` already contain immutable Ticket identity,
+created_at, exact Customer/Organization/Shipment binding and version. Their
+append-only message/receipt/audit streams contain genuine CREATE, public human
+response, RESOLVE and authorized REOPEN facts. Reuse those streams and existing
+transaction locks; do not duplicate clocks, events, receipts or history.
+
+Neither Ticket table has a pinned SLA policy/duration field. V22:118 and V35:424
+already grant the existing runtime SELECT/INSERT/UPDATE on these exact tables;
+adding columns therefore extends the effective column reach of those existing
+table grants even without a GRANT statement. This storage/column delta needs
+explicit authority. Generic audit/receipt rows have no compatible policy payload;
+do not overload subject/message text, receipt keys or lifecycle labels as storage.
+
+### Exact proposed storage and effective privilege scope
+
+Add these four nullable, no-default columns to EACH of the two existing Ticket
+tables (eight columns total):
+
+| Column | Proposed type | Immutable meaning |
+|---|---|---|
+| `sla_policy_reference` | VARCHAR(128) | Accepted applicable SLA reference |
+| `sla_policy_version` | VARCHAR(64) | Exact pinned policy version |
+| `sla_response_target_seconds` | BIGINT | Positive elapsed response target |
+| `sla_resolution_target_seconds` | BIGINT | Elapsed resolution target, at least response target |
+
+Use an all-NULL-or-all-present CHECK, bounded nonblank reference/version strings,
+positive integral targets and resolution >= response. Non-null snapshots require
+finite created_at and representable derived timestamps. No default, UPDATE,
+backfill or promise is assigned to historical rows. Existing IDs/FKs/version,
+created_at, lifecycle/audit evidence and all old migration bytes remain intact.
+
+One narrow trigger function `orders.guard_support_sla_binding()` is proposed,
+SECURITY INVOKER with pg_catalog-only search_path, no table reads/writes and no
+dynamic SQL. Two BEFORE INSERT OR UPDATE triggers, one on each Ticket table,
+validate snapshots and reject every change to the four fields after INSERT,
+including NULL-to-published changes on historical rows. Keep existing lifecycle,
+receipt and deferred evidence triggers; do not replace or weaken them. Revoke
+PUBLIC EXECUTE on the new trigger function; do not grant runtime callable EXECUTE.
+Verify trigger operation with the actual existing runtime/owner effective ACL.
+
+No new table, SDEF, DB login/role/membership, new runtime GRANT, generic function,
+operator authority, private cross-domain access, IAM permission or Production.
+The existing SELECT/INSERT reach covers new snapshots; existing UPDATE must be
+made ineffective for these new immutable fields by the guard. Preserve every
+old direct/inherited/PUBLIC/default privilege and object owner.
+
+### Owning source and application integration
+
+Default-off LOCAL/TEST configuration selects the accepted versioned policy for
+new Tickets; use the existing Support/Customer rollout safeguards and production
+denial. Core durations/reference remain configurable. Enabled missing/invalid/
+incompatible policy fails unavailable; it must not silently create an SLA promise.
+
+On a genuine new Personal/Organization Ticket create, pin the selected snapshot
+atomically with existing CREATE message, receipt and audit in the original
+transaction. Failure rolls back the whole operation. Original-key replay reads
+its original Ticket; it neither initializes nor changes a snapshot, including
+historical keys. Readers never initialize storage. No client-authored policy,
+deadline, elapsed time, response or resolution assertion is accepted.
+
+Derive first response from the first genuine SUPPORT-authored public START,
+REQUEST_INFORMATION or RESOLVE event; assignment/internal/customer events do
+not count. Initial resolution starts at created_at; each authorized REOPEN
+starts its next cycle from that retained event while preserving original response
+origin, policy and all prior cycles. NEEDS_INFORMATION, reply/reassignment/retry
+and policy publication do not reset clocks. Existing per-Ticket version indexes
+and bounded scoped reads support history; add no speculative global index.
+
+Expose factual SLA deadlines/status/history only through existing authorized
+Ticket/queue APIs and UX, with compatible DTO/client updates. Historical all-NULL
+snapshots stay UNPUBLISHED; malformed/incomplete/unverifiable source is unavailable,
+never MET/complete. Later active-policy changes do not rewrite pinned promises.
+No escalation, auto-close, reminder/new recipient/channel or financial side effect.
+
+### Verification and activation boundaries
+
+After exact technical approval: coordinate the first free forward version with
+Hoang/Triet against actual develop/active PRs (V79 frozen, V80 not claimed here).
+Fresh/upgrade PG18; exact eight-column/one-INVOKER/two-trigger inventory; NULL and
+duration/bounds negatives; unchanged historical rows/old ACL/owner/memberships;
+no new callable EXECUTE; trigger denial of runtime updates/backfill; atomic
+Personal/Business CREATE/receipt/snapshot rollback, original-key replay and race;
+policy disabled/missing/incompatible and historical UNPUBLISHED; first public
+response24h and resolution72h boundary/reopen history; revoked/wrong owner/tenant/
+Staff scope; no tracking/custody/finance mutation; genuine browser/HTTPS/PG,
+required exact-head CI, normal merge and applicable postmerge verification.
+
+Approval requested is SOURCE/TEST on authorized disposable targets only. No
+migration/policy installation, flags, grants, actors or window on19443/5743,
+no lease renewal and no shared-target or Production activation. Preserve frozen
+PR156/272 CI, all current WIP/cohorts/volumes and mandatory P0 acceptance.
