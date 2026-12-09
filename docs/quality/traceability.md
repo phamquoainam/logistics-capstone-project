@@ -7217,3 +7217,16 @@ policy and genuine evidence. Current-head required CI, normal owning integration
 develop merge and postmerge verification remain pending. Canonical status note is
 synchronization pending until merged; existing historical evidence is preserved.
 [Current dependency handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7531370377).
+
+
+<a id="identity-support-receipt-hook-20261209"></a>
+09/12 IAM shared SUPPORT receipt correction for Nam SUP-01 (request b88): existing
+Staff chain gains only the exact own-command receipt path and GET ASSIGN/TRANSITION
+predicate, retaining all issuer/session/purpose/default-off and currentness controls.
+No Orders writer/reader, DB permission, authority, target, grant or window change.
+Canonical own-command access and key/query checks remain in Nam's owning handler.
+RED on unchanged predicate; 61/61 Java guard/configuration/security/Architecture
+PASS0skip after correction, including actual production Spring matcher/default-off
+before-controller behavior. One finite guard case is added to H2/PG inventories;
+all inherited IDs and declared skips remain. Source/Test handoff only, not full
+SUP-01/IAM-02/M0 or shared runtime/CI/merge/postmerge completion.
