@@ -40,7 +40,12 @@ final class LinehaulRoutedHandoverMainHttpsPostgresCases {
     }
     private static HttpResponse<String> nativeRead(HttpClient client,String origin,String path,NativeSession session)throws Exception{return request(client,origin,"GET",path,null,session.access(),null,null,null,false);}
     private static HttpResponse<String> ops(Browser browser,String origin,String method,String path,Object body,Long version,UUID key,boolean csrf)throws Exception{
-        var result=request(browser.client,origin,method,path,body,browser.access,csrf?browser.csrf:null,version,key,true);for(var cookie:browser.cookies.getCookieStore().getCookies())protect(cookie.getValue());return result;
+        var result=request(browser.client,origin,method,path,body,browser.access,csrf?browser.csrf:null,version,key,true);for(var cookie:browser.cookies.getCookieStore().getCookies()){
+            protect(cookie.getValue());
+            // CookieManager parses Max-Age as RFC 2965 version 1. Real browsers
+            // send RFC 6265 name=value, without quotes/$Version/$Path/$Domain.
+            cookie.setVersion(0);
+        }return result;
     }
     private static Browser loginOps(CourierNativeHttpsPreparation prepared,String email,String password)throws Exception{
         var b=new Browser(prepared);String origin=prepared.origin.toString();var challenge=ops(b,origin,"GET","/api/v1/ops-auth/csrf",null,null,null,false);status(200,challenge,"OPS_CSRF_CHALLENGE");b.csrf=JSON.readTree(challenge.body()).get("csrfToken").asString();protect(b.csrf);
