@@ -72,6 +72,29 @@ class IdentityGrantApplicationTests {
     }
     @AfterAll static void verifyPolicy() throws Exception { PostgresTestcontainersSupport.verifyRuntime(POSTGRES); }
     @Test void courierNativeIdentitySdkReusesCustomerAndRevokesOnlyOriginalFiniteGrant()throws Exception{CourierNativeIdentityControlPostgresCases.verify(POSTGRES);}
+    @Test void courierNativeCustomerAuditRetainsMultipleGenuineCohortsInOneExecution()throws Exception{
+        var file=java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")).resolve("native-customer-control-secrets.json");
+        var json=tools.jackson.databind.json.JsonMapper.builder().build();
+        java.util.function.Function<tools.jackson.databind.JsonNode,Map<String,String>> entries=tree->{
+            var rows=new LinkedHashMap<String,String>();
+            var records=tree.path("schemaVersion").asInt()==1?List.of(tree):java.util.stream.StreamSupport.stream(tree.path("controls").spliterator(),false).toList();
+            for(var row:records)assertNull(rows.put(row.path("accountId").asString(),row.toString()),"Customer audit identities must be distinct");
+            return rows;
+        };
+        var before=java.nio.file.Files.exists(file)?entries.apply(json.readTree(java.nio.file.Files.readAllBytes(file))):Map.<String,String>of();
+        var observed=new ArrayList<UUID>();
+        for(int cohort=0;cohort<2;cohort++)CourierNativeAuthOnlyFixture.run(POSTGRES,(f,driver,email,password,until,control)->{
+            CourierNativeAuthOnlyFixture.emptyBusiness(f);
+            var first=control.customer();assertNotEquals(driver,first.accountId());
+            assertEquals(first.accountId(),control.customer().accountId());observed.add(first.accountId());
+        });
+        assertEquals(2,new HashSet<>(observed).size());
+        var tree=json.readTree(java.nio.file.Files.readAllBytes(file));assertEquals(2,tree.path("schemaVersion").asInt());
+        assertEquals("COURIER_M0_CUSTOMER_CONTROLS",tree.path("kind").asString());
+        var after=entries.apply(tree);assertEquals(before.size()+2,after.size());
+        for(var previous:before.entrySet())assertTrue(Objects.equals(previous.getValue(),after.get(previous.getKey())),"Every previous private audit entry must stay unchanged");
+        for(UUID id:observed)assertTrue(after.containsKey(id.toString()));
+    }
     @Test void courierNativeAuthOnlySdkHasNoBusinessPrerequisiteAndCleansAfterConsumerFailure()throws Exception{
         var originalFailure=new IllegalStateException("OWNED_AUTH_ONLY_CONSUMER_ABORT");
         var actual=assertThrows(IllegalStateException.class,()->CourierNativeAuthOnlyFixture.run(POSTGRES,(f,driver,email,password,until,identity)->{

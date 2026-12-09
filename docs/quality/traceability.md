@@ -7140,6 +7140,22 @@ API-client/CI bytes equal tested6717; these are consumer fixture compatibility
 changes, not another runtime acceptance. All earlier assertions/case identities
 remain. No duplicate Nam producer or named target action. SYNC_PENDING.
 
+<a id="sdk-customer-multicohort-20261209"></a>
+09/12 DEV-01.b/CUR01 SDK private collector remediation: actual full-ba95 PG error
+and new two-genuine-cohort RED reproduce CUSTOMER_CONTROL_AUDIT_IDENTITY_CHANGED.
+Preserve legacy single-account v1, add bounded atomic multi-account private v2
+without overwriting earlier credentials; strict canonical auditor scans every
+retained password with all old DB/JWT/refresh rules unchanged. New PG case stays
+mandatory; Identity574/PG2081+5allowed on the owning V76 stream. Actual13Java
+PASS0skip/three controlled Customers, five-stage cleanup/resource absence/privacy
+qualified proof664e9692ad4c8a13605dd7170d2eac6503e03fb429779bf5092d540ad22241d5;
+287Linux guards PASS0skip/216.771s, log30e549bc1b54c8fb906aa834dbcde3116e8124a341a70447724bed3fb13973da.
+Interrupted predecessor remains non-PASS. Normally consume Nam b962 standalone
+six-fixture V76 correction; eightPG/285guard evidence remains Nam-attributed
+(b5e0c4a1d8d792a7df0f2ddff7c0a89679968ec405675e641fac7b214c813927).
+No Main/SQL/API/IAM/trust/runtime authority delta; no old Native/JAR tuple retag.
+Next fresh helper binding/current-head CI and actual Native/handling/shared
+FullDoD/legalmerge/postmerge remain. See [private audit contract](../../contracts/linehaul-transfer/incident-report.md#sdk-customer-multicohort-20261209).
 ## CUS-02 booked address snapshot verification — 2026-12-09
 
 `feature/cus-02` starts from actual develop `3c164686e2704ab13b1dc4001f101c4927b2676c`.

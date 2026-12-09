@@ -306,7 +306,7 @@ class ReportGuardTests(unittest.TestCase):
         # Private/Public Delivery, Native phases, nine Notice and four retention cases remain additive.
         # Add the exact current-context wire and Trip-host lifetime cases; inherited identities/skips stay intact.
         for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1433, 17),
-                                      ('postgres', 2124, 5), ('foundation', 5, 0)]:
+                                      ('postgres', 2125, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2984,6 +2984,38 @@ class NativeHttpCredentialPrivacyTests(unittest.TestCase):
         with unittest.mock.patch.object(Path,'is_symlink',lambda p:p.name=='native-customer-control-secrets.json'):
             self.assertFalse(reports.audit_task_c_credentials(self.db,[self.log]))
         self.native.write_text(record['password']+'\n',encoding='utf-8')
+        self.assertFalse(reports.audit_task_c_credentials(self.db,[self.log]))
+
+    def test_multiple_customer_cohorts_keep_all_passwords_under_the_same_strict_scanner(self):
+        control=self.root/'native-customer-control-secrets.json'
+        first={'schemaVersion':1,'kind':'COURIER_M0_CUSTOMER_CONTROL','accountId':'10000000-0000-4000-8000-000000000001','login':'first@example.invalid','password':'first-synthetic-control-password'}
+        second=first|{'accountId':'20000000-0000-4000-8000-000000000002','login':'second@example.invalid','password':'second-synthetic-control-password'}
+        control.write_text(json.dumps({'schemaVersion':2,'kind':'COURIER_M0_CUSTOMER_CONTROLS','controls':[first,second]}),encoding='utf-8')
+        self.native.write_text(self.jwt+'\n'+'r'*43+'\n',encoding='utf-8')
+        self.assertTrue(reports.audit_task_c_credentials(self.db,[self.log]))
+        for secret in (first['password'],second['password'],'d'*43,self.jwt,'r'*43):
+            self.log.write_text('prefix '+secret+' suffix',encoding='utf-8')
+            self.assertFalse(reports.audit_task_c_credentials(self.db,[self.log]))
+        self.log.write_text('safe',encoding='utf-8')
+        self.assertFalse(reports.audit_task_c_credentials(self.db,[control]))
+
+    def test_multicohort_registry_rejects_unknown_duplicate_incomplete_and_oversized_inputs(self):
+        control=self.root/'native-customer-control-secrets.json'
+        record={'schemaVersion':1,'kind':'COURIER_M0_CUSTOMER_CONTROL','accountId':'10000000-0000-4000-8000-000000000001','login':'first@example.invalid','password':'first-synthetic-control-password'}
+        good={'schemaVersion':2,'kind':'COURIER_M0_CUSTOMER_CONTROLS','controls':[record]}
+        bad=[good|{'schemaVersion':True},good|{'schemaVersion':3},good|{'kind':'STAFF'},good|{'extra':True},
+             good|{'controls':None},good|{'controls':[]},good|{'controls':[record,record]},good|{'controls':[record]*65}]
+        for change in ({'schemaVersion':True},{'accountId':'00000000-0000-0000-0000-000000000000'},{'password':''},{'password':'bad\n'+'p'*20},{'kind':'STAFF'},{'extra':True}):
+            bad.append(good|{'controls':[record|change]})
+        for value in bad:
+            control.write_text(json.dumps(value),encoding='utf-8')
+            self.assertFalse(reports.audit_task_c_credentials(self.db,[self.log]))
+        control.write_text(json.dumps(good).replace('"controls":','"controls":[],"controls":'),encoding='utf-8')
+        self.assertFalse(reports.audit_task_c_credentials(self.db,[self.log]))
+        control.write_text(json.dumps(good),encoding='utf-8')
+        with unittest.mock.patch.object(Path,'is_symlink',lambda f:f.name=='native-customer-control-secrets.json'):
+            self.assertFalse(reports.audit_task_c_credentials(self.db,[self.log]))
+        control.write_text(' '*65537,encoding='utf-8')
         self.assertFalse(reports.audit_task_c_credentials(self.db,[self.log]))
 
     def test_existing_database_registry_remains_strict_and_optional_native_is_absent(self):
