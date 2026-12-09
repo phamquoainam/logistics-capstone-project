@@ -1,0 +1,76 @@
+package com.elogistic.backend.identity.internal.web;
+
+import com.elogistic.backend.identity.api.IdentityCommandFailure;
+import com.elogistic.backend.identity.api.staff.*;
+import com.elogistic.backend.identity.internal.application.port.*;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.http.Cookie;
+import java.time.Instant;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.*;
+import org.springframework.security.core.context.SecurityContextHolder;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+/** Filter boundary units with mocked JWT/DB admission; real TLS/request/CSRF scope remains in use.
+ * Genuine native HTTP/PG acceptance is separate from these namespace tests. */
+final class ProductionOperationalGuardTests {
+    private static final String ORIGIN="https://127.0.0.1:5173",TOKEN="scoped-unit-ops-bearer";
+    private static final String SITE="10000000-0000-4000-8000-000000000001",TRIP="10000000-0000-4000-8000-000000000002";
+    private static final String BASE="/api/v1/ops/sites/"+SITE;
+    private static final class Fixture {
+        final ProductionAccessTokens tokens=mock(ProductionAccessTokens.class);
+        final IdentityBrowserState browser=mock(IdentityBrowserState.class);
+        final OperationalStaffAdmission staff=mock(OperationalStaffAdmission.class);
+        final ProductionStaffRequestAdmission requests=new ProductionStaffRequestAdmission(browser,ORIGIN,true);
+        final UUID session=UUID.randomUUID();
+        final ProductionOperationalGuard guard;
+        Fixture(boolean available){
+            SecurityContextHolder.clearContext();
+            var now=Instant.now();when(tokens.verify(TOKEN)).thenReturn(new CurrentSessionAdmission.Context(session,UUID.randomUUID(),1,now,now.plusSeconds(300)));
+            guard=new ProductionOperationalGuard(tokens,requests,staff,mock(ProductionAuthenticationHttp.class),mock(StaffInvitationActivation.class),browser,mock(IdentityRateLimiter.class),ORIGIN,"TEST",()->available);
+        }
+        MockHttpServletRequest request(String method,String path){
+            var r=new MockHttpServletRequest(method,path);r.setSecure(true);r.setScheme("https");r.addHeader("Authorization","Bearer "+TOKEN);
+            if(!method.equals("GET")){r.addHeader("Origin",ORIGIN);r.addHeader("X-CSRF-Token","synthetic-challenge");r.setCookies(new Cookie("__Host-argopost.ops.csrf","synthetic-cookie"));}
+            return r;
+        }
+    }
+    @Test void acceptedPlanningRoutesUseNativeAdmissionAndClearRequestAndSecurityContext()throws Exception{
+        for(var route:List.of(new String[]{"GET",BASE+"/transfers"},new String[]{"GET",BASE+"/transfers/eligible-manifests"},
+            new String[]{"GET",BASE+"/transfers/drivers"},new String[]{"GET",BASE+"/transfers/"+TRIP},
+            new String[]{"GET",BASE+"/transfer-commands/"+TRIP},new String[]{"POST",BASE+"/transfers"},new String[]{"POST",BASE+"/transfers/"+TRIP+"/assignment"},
+            new String[]{"GET",BASE+"/handovers"},new String[]{"GET",BASE+"/handover-commands/"+TRIP},new String[]{"GET",BASE+"/transfers/"+TRIP+"/handover"},
+            new String[]{"POST",BASE+"/transfers/"+TRIP+"/handover/scans"},new String[]{"POST",BASE+"/transfers/"+TRIP+"/handover/confirmations"},
+            new String[]{"GET",BASE+"/incoming-trips"},new String[]{"GET",BASE+"/receiving-commands/"+TRIP},
+            new String[]{"GET",BASE+"/transfers/"+TRIP+"/receiving"},new String[]{"POST",BASE+"/transfers/"+TRIP+"/receiving/scans"},
+            new String[]{"POST",BASE+"/transfers/"+TRIP+"/receiving/reconciliations"},new String[]{"POST",BASE+"/transfers/"+TRIP+"/receiving/confirmations"})){
+            var f=new Fixture(true);var response=new MockHttpServletResponse();var calls=new java.util.concurrent.atomic.AtomicInteger();
+            FilterChain chain=(request,output)->{calls.incrementAndGet();var nativeRequest=f.requests.current();assertEquals(TOKEN,nativeRequest.encodedAccess());
+                assertEquals(nativeRequest,SecurityContextHolder.getContext().getAuthentication().getPrincipal());assertTrue(SecurityContextHolder.getContext().getAuthentication().isAuthenticated());
+                verify(f.staff).execute(eq(TOKEN),eq(nativeRequest.requestId()),any());};
+            f.guard.doFilter(f.request(route[0],route[1]),response,chain);assertEquals(1,calls.get(),Arrays.toString(route));assertEquals(200,response.getStatus());assertEquals("no-store",response.getHeader("Cache-Control"));
+            if(route[0].equals("POST"))verify(f.browser).verify("synthetic-cookie","synthetic-challenge",f.session,false);else verifyNoInteractions(f.browser);
+            assertThrows(IdentityCommandFailure.class,f.requests::current);assertNull(SecurityContextHolder.getContext().getAuthentication());
+        }
+    }
+    @Test void unapprovedTransportOtherPortalAndUnsupportedVerbsCannotReachController()throws Exception{
+        for(var route:List.of(new String[]{"POST",BASE+"/transfers/"+TRIP+"/handover"},new String[]{"POST",BASE+"/transfers/"+TRIP+"/depart"},
+            new String[]{"POST",BASE+"/transfers/"+TRIP+"/arrival"},new String[]{"DELETE",BASE+"/transfers/"+TRIP},
+            new String[]{"GET",BASE+"/transfers/drivers/"+TRIP},new String[]{"GET","/api/v1/courier/trips"},new String[]{"GET","/api/v1/admin/workforce"})){
+            var f=new Fixture(true);var response=new MockHttpServletResponse();var chain=new MockFilterChain();
+            f.guard.doFilter(f.request(route[0],route[1]),response,chain);assertEquals(403,response.getStatus(),Arrays.toString(route));assertNull(chain.getRequest());verifyNoInteractions(f.staff);
+            assertThrows(IdentityCommandFailure.class,f.requests::current);assertNull(SecurityContextHolder.getContext().getAuthentication());
+        }
+    }
+    @Test void disabledMissingBearerAndRevokedNativeSessionRemainDenied()throws Exception{
+        var disabled=new Fixture(false);var response=new MockHttpServletResponse();var chain=new MockFilterChain();disabled.guard.doFilter(disabled.request("GET",BASE+"/transfers"),response,chain);
+        assertEquals(503,response.getStatus());assertNull(chain.getRequest());verifyNoInteractions(disabled.tokens,disabled.staff,disabled.browser);
+        var missing=new Fixture(true);var r=missing.request("GET",BASE+"/transfers");r.removeHeader("Authorization");response=new MockHttpServletResponse();chain=new MockFilterChain();missing.guard.doFilter(r,response,chain);
+        assertEquals(401,response.getStatus());assertNull(chain.getRequest());verifyNoInteractions(missing.tokens,missing.staff,missing.browser);
+        var revoked=new Fixture(true);doThrow(new IdentityCommandFailure(IdentityCommandFailure.Code.SESSION_INVALID)).when(revoked.staff).execute(anyString(),any(UUID.class),any());
+        response=new MockHttpServletResponse();chain=new MockFilterChain();revoked.guard.doFilter(revoked.request("GET",BASE+"/transfers"),response,chain);
+        assertEquals(401,response.getStatus());assertNull(chain.getRequest());assertThrows(IdentityCommandFailure.class,revoked.requests::current);assertNull(SecurityContextHolder.getContext().getAuthentication());
+    }
+}

@@ -180,6 +180,58 @@ public final class SmtpCustomerDelivery implements CustomerDeliveryTransport, co
         }catch(RuntimeException invalid){return outcome(CustomerDeliveryTransport.Kind.BLOCKED);}
         finally{Arrays.fill(token,(byte)0);}
     }
+    /** Native activation uses a locator/secret envelope, never a browser cookie or orphan portal URL. */
+    public CustomerDeliveryTransport.Outcome sendCourierInvitation(JdbcInvitationOutbox.Delivery delivery){
+        return sendCourierProof(delivery,false);
+    }
+    public CustomerDeliveryTransport.Outcome sendCourierRecovery(JdbcInvitationOutbox.Delivery delivery){return sendCourierProof(delivery,true);}
+    private CustomerDeliveryTransport.Outcome sendCourierProof(JdbcInvitationOutbox.Delivery delivery,boolean recovery){
+        if(delivery==null||delivery.purpose()!=(recovery?ActionProof.Purpose.RECOVERY:ActionProof.Purpose.STAFF_INV)||wireLoggingEnabled())return outcome(CustomerDeliveryTransport.Kind.BLOCKED);
+        byte[] token=delivery.token().clone();
+        try{
+            new CustomerEmail(delivery.destination());
+            String envelope=com.elogistic.backend.identity.internal.application.port.CourierProofEnvelope.format(delivery.proofId(),token);
+            return sendPrepared(delivery.messageId(),delivery.destination(),message->{
+                message.setSubject(recovery?"ArgoPost — Khôi phục mật khẩu Courier (LOCAL/TEST)":"ArgoPost — Kích hoạt tài khoản Courier (LOCAL/TEST)","UTF-8");message.setSentDate(Date.from(clock.instant()));
+                message.setText((recovery?"Đặt lại mật khẩu bằng ứng dụng Courier LOCAL/TEST được cấu hình.":"Xác minh email và đặt mật khẩu bằng ứng dụng Courier LOCAL/TEST được cấu hình.")+"\n\nToken: "+envelope+"\n\nMã có hiệu lực "+(recovery?"15 phút":"24 giờ")+", chỉ dùng một lần. Không chia sẻ mã. Nếu không yêu cầu thao tác này, hãy bỏ qua email này.","UTF-8");
+            });
+        }catch(RuntimeException invalid){return outcome(CustomerDeliveryTransport.Kind.BLOCKED);}
+        finally{Arrays.fill(token,(byte)0);}
+    }
+    /** Private proof for the configured LOCAL/TEST Pricing API client. */
+    public CustomerDeliveryTransport.Outcome sendPricingInvitation(JdbcInvitationOutbox.Delivery delivery){
+        if(delivery==null||delivery.purpose()!=ActionProof.Purpose.STAFF_INV||wireLoggingEnabled())return outcome(CustomerDeliveryTransport.Kind.BLOCKED);
+        byte[] token=delivery.token().clone();
+        try{
+            byte[] decoded=Base64.getUrlDecoder().decode(token);
+            try{if(decoded.length!=32||!Arrays.equals(token,Base64.getUrlEncoder().withoutPadding().encode(decoded)))return outcome(CustomerDeliveryTransport.Kind.BLOCKED);}
+            finally{Arrays.fill(decoded,(byte)0);}
+            new CustomerEmail(delivery.destination());
+            String proof="proofId="+delivery.proofId()+"\ntoken="+new String(token,StandardCharsets.US_ASCII);
+            return sendPrepared(delivery.messageId(),delivery.destination(),message->{
+                message.setSubject("ArgoPost — Pricing invitation (LOCAL/TEST)","UTF-8");message.setSentDate(Date.from(clock.instant()));
+                message.setText("Activate using your configured LOCAL/TEST Pricing client. Verify this email and choose your password.\n\n"+proof+"\n\nThis proof expires after 24 hours. Do not share it. Ignore an unexpected invitation.","UTF-8");
+            });
+        }catch(RuntimeException invalid){return outcome(CustomerDeliveryTransport.Kind.BLOCKED);}
+        finally{Arrays.fill(token,(byte)0);}
+    }
+    /** Same protected Staff proof and configured sandbox transport, fixed Finance purpose. */
+    public CustomerDeliveryTransport.Outcome sendFinanceInvitation(JdbcInvitationOutbox.Delivery delivery){
+        if(delivery==null||delivery.purpose()!=ActionProof.Purpose.STAFF_INV||wireLoggingEnabled())return outcome(CustomerDeliveryTransport.Kind.BLOCKED);
+        byte[] token=delivery.token().clone();
+        try{
+            byte[] decoded=Base64.getUrlDecoder().decode(token);
+            try{if(decoded.length!=32||!Arrays.equals(token,Base64.getUrlEncoder().withoutPadding().encode(decoded)))return outcome(CustomerDeliveryTransport.Kind.BLOCKED);}
+            finally{Arrays.fill(decoded,(byte)0);}
+            new CustomerEmail(delivery.destination());
+            String link=settings.portalOrigin()+"/finance/charges/activate#proofId="+delivery.proofId()+"&token="+new String(token,StandardCharsets.US_ASCII);
+            return sendPrepared(delivery.messageId(),delivery.destination(),message->{
+                message.setSubject("ArgoPost — Finance invitation (LOCAL/TEST)","UTF-8");message.setSentDate(Date.from(clock.instant()));
+                message.setText("Open your LOCAL/TEST Finance invitation to verify this email and choose your password.\n\n"+link+"\n\nThis proof expires after 24 hours. Do not share it. Ignore an unexpected invitation.","UTF-8");
+            });
+        }catch(RuntimeException invalid){return outcome(CustomerDeliveryTransport.Kind.BLOCKED);}
+        finally{Arrays.fill(token,(byte)0);}
+    }
     /** AON protected format1 invitation. Generated login appears only in this private email. */
     public CustomerDeliveryTransport.Outcome sendAdminInvitation(JdbcInvitationOutbox.Delivery delivery){
         if(delivery==null||delivery.purpose()!=ActionProof.Purpose.INVITATION||wireLoggingEnabled())return outcome(CustomerDeliveryTransport.Kind.BLOCKED);

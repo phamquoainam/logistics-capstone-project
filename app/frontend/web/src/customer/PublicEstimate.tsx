@@ -1,0 +1,106 @@
+import { useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import PublicNetworkLookup from './PublicNetworkLookup';
+
+type Parcel = { weightGrams: string; lengthMm: string; widthMm: string; heightMm: string };
+type Area = { code: string; label: string };
+type Catalog = { coverage: { areas: Area[]; routes: { originCode: string; destinationCode: string }[] }; tariff: { maxParcels: number; maxActualGrams: number; maxDimensionMm: number; maxGirthMm: number } };
+type Estimate = { kind: 'PUBLIC_ESTIMATE'; tariffVersion: string; totalVnd: number; currency: 'VND'; bookingAllowed: false; taxTreatment: 'SIMULATION_NOT_TAX_INVOICE'; serverTime: string; expiresAt: string; feeLines: { parcelNumber: number; actualGrams: number; chargeableGrams: number; feeVnd: number }[] };
+const emptyParcel = (): Parcel => ({ weightGrams: '', lengthMm: '', widthMm: '', heightMm: '' });
+const money = (amount: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
+const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const integer = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+function catalogResponse(value: unknown): value is Catalog {
+  if (!record(value) || value.kind !== 'PUBLIC_SIMULATION_CATALOG' || value.simulation !== true || value.bookingAllowed !== false || !record(value.coverage) || !record(value.tariff)) return false;
+  const { coverage, tariff } = value;
+  return Array.isArray(coverage.areas) && coverage.areas.length > 0 && coverage.areas.every(a => record(a) && typeof a.code === 'string' && typeof a.label === 'string')
+    && Array.isArray(coverage.routes) && coverage.routes.every(r => record(r) && typeof r.originCode === 'string' && typeof r.destinationCode === 'string')
+    && ['maxParcels', 'maxActualGrams', 'maxDimensionMm', 'maxGirthMm'].every(k => integer(tariff[k]));
+}
+function estimateResponse(value: unknown): value is Estimate {
+  if (!record(value) || value.kind !== 'PUBLIC_ESTIMATE' || value.currency !== 'VND' || value.bookingAllowed !== false
+    || value.taxTreatment !== 'SIMULATION_NOT_TAX_INVOICE' || typeof value.tariffVersion !== 'string' || !integer(value.totalVnd)
+    || typeof value.serverTime !== 'string' || typeof value.expiresAt !== 'string'
+    || !Number.isFinite(Date.parse(value.serverTime)) || !Number.isFinite(Date.parse(value.expiresAt)) || Date.parse(value.expiresAt) <= Date.parse(value.serverTime)
+    || !Array.isArray(value.feeLines) || value.feeLines.length === 0) return false;
+  return value.feeLines.every(l => record(l) && ['parcelNumber', 'actualGrams', 'chargeableGrams', 'feeVnd'].every(k => integer(l[k])))
+    && value.feeLines.reduce((sum, line) => sum + line.feeVnd, 0) === value.totalVnd;
+}
+async function request(path: 'catalog' | 'estimates', signal: AbortSignal, body?: unknown): Promise<unknown> {
+  const response = await fetch('/api/v1/public/shipping/' + path, { method: body ? 'POST' : 'GET', credentials: 'omit', cache: 'no-store', redirect: 'error', signal,
+    ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
+  if (!response.ok) {
+    if (response.status === 400 || response.status === 409) throw Error('Thông tin tuyến hoặc kiện chưa hợp lệ. Hãy kiểm tra lại điều kiện dịch vụ.');
+    throw Error('Chưa lấy được bảng giá mô phỏng. Vui lòng thử lại.');
+  }
+  if (response.headers.get('Content-Type')?.split(';')[0] !== 'application/json') throw Error('Phản hồi chưa hợp lệ. Vui lòng thử lại.');
+  return response.json();
+}
+
+export default function PublicEstimate() {
+  const [catalog, setCatalog] = useState<Catalog>(), [revision, setRevision] = useState(0);
+  const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [from, setFrom] = useState(''), [to, setTo] = useState(''), [ordinary, setOrdinary] = useState(false);
+  const [parcels, setParcels] = useState<Parcel[]>([emptyParcel()]), [estimate, setEstimate] = useState<Estimate>();
+  const [remaining, setRemaining] = useState(0), pending = useRef<AbortController | undefined>(undefined), running = useRef(false);
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController(); const timer = window.setTimeout(() => controller.abort(), 15000);
+    setLoading(true); setCatalog(undefined); setError('');
+    void request('catalog', controller.signal).then(value => {
+      if (!catalogResponse(value)) throw Error('Dữ liệu dịch vụ chưa hợp lệ. Vui lòng thử lại.');
+      if (!controller.signal.aborted) setCatalog(value);
+    }).catch(() => { if (active) setError('Chưa lấy được bảng giá mô phỏng. Vui lòng thử lại.'); })
+      .finally(() => { window.clearTimeout(timer); if (active) setLoading(false); });
+    return () => { active = false; window.clearTimeout(timer); controller.abort(); };
+  }, [revision]);
+  useEffect(() => () => pending.current?.abort(), []);
+  useEffect(() => {
+    if (!estimate) return;
+    const duration = Date.parse(estimate.expiresAt) - Date.parse(estimate.serverTime);
+    const deadline = performance.now() + duration;
+    const tick = () => setRemaining(Math.min(Math.ceil(duration / 1000), Math.max(0, Math.ceil((deadline - performance.now()) / 1000))));
+    tick(); const timer = window.setInterval(tick, 1000); return () => window.clearInterval(timer);
+  }, [estimate]);
+  const destinations = catalog?.coverage.areas.filter(a => catalog.coverage.routes.some(r => r.originCode === from && r.destinationCode === a.code)) ?? [];
+  function changed() { setEstimate(undefined); setError(''); }
+  function update(index: number, field: keyof Parcel, value: string) { changed(); setParcels(values => values.map((p, n) => n === index ? { ...p, [field]: value } : p)); }
+  async function submit(event: FormEvent) {
+    event.preventDefault(); if (running.current || !catalog) return;
+    const facts = parcels.map(p => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, Number(v)])));
+    if (facts.some(p => Object.values(p).some(v => !Number.isSafeInteger(v) || v < 1))) { setError('Nhập số nguyên dương theo đơn vị g và mm.'); return; }
+    running.current = true; setBusy(true); changed();
+    const controller = new AbortController(); pending.current = controller;
+    const timer = window.setTimeout(() => controller.abort(), 15000);
+    try {
+      const value = await request('estimates', controller.signal, { originCode: from, destinationCode: to, ordinaryGoodsConfirmed: ordinary, parcels: facts });
+      if (!estimateResponse(value) || value.feeLines.length !== parcels.length) throw Error('Kết quả ước tính chưa hợp lệ. Vui lòng thử lại.');
+      if (!controller.signal.aborted) setEstimate(value);
+    } catch (failure) { if (pending.current === controller) setError(controller.signal.aborted ? 'Kết nối quá thời gian chờ. Vui lòng tính lại.' : failure instanceof Error ? failure.message : 'Không thể tính cước lúc này.'); }
+    finally { window.clearTimeout(timer); running.current = false; setBusy(false); }
+  }
+  return <section className="ps-inner-page ps-container ps-estimate"><span className="ps-eyebrow">ƯỚC TÍNH CÔNG KHAI</span><h1>Ước tính cước phí</h1>
+    <p className="ps-inner-lead">Đường bộ · Tuyến mô phỏng dành cho thử nghiệm. Không phải vùng phục vụ hoặc cam kết thương mại thực tế.</p>
+    <p>Không nhập địa chỉ hoặc thông tin cá nhân. Kết quả chưa phải Báo giá để tạo đơn; đăng nhập để nhận Báo giá gắn với tài khoản.</p>
+    {loading && <p role="status">Đang tải dịch vụ và tuyến mô phỏng…</p>}
+    {error && <p className="pe-error" role="alert">{error}</p>}
+    {!loading && !catalog && <button className="ps-button ps-button-dark" type="button" onClick={() => setRevision(n => n + 1)}>Tải lại bảng giá</button>}
+    {catalog && <form onSubmit={event => { void submit(event); }}><fieldset disabled={busy}><legend>Tuyến và kiện hàng</legend>
+      <div className="pe-route"><label htmlFor="estimate-origin">Khu vực gửi (mô phỏng)<select id="estimate-origin" required value={from} onChange={e => { changed(); setFrom(e.target.value); setTo(''); }}><option value="">Chọn khu vực gửi</option>{catalog.coverage.areas.map(a => <option key={a.code} value={a.code}>{a.label}</option>)}</select></label>
+        <label htmlFor="estimate-destination">Khu vực nhận (mô phỏng)<select id="estimate-destination" required disabled={!from} value={to} onChange={e => { changed(); setTo(e.target.value); }}><option value="">Chọn khu vực nhận</option>{destinations.map(a => <option key={a.code} value={a.code}>{a.label}</option>)}</select></label></div>
+      <p>Tối đa {catalog.tariff.maxParcels} kiện; {catalog.tariff.maxActualGrams.toLocaleString('vi-VN')}g/kiện; mỗi chiều ≤{catalog.tariff.maxDimensionMm}mm; dài + 2 × (rộng + cao) ≤{catalog.tariff.maxGirthMm}mm.</p>
+      {parcels.map((p, index) => <fieldset className="pe-parcel" key={index}><legend>Kiện {index + 1}</legend><div className="pe-parcel-grid">{([
+        ['weightGrams', 'Khối lượng (g)', catalog.tariff.maxActualGrams], ['lengthMm', 'Dài (mm)', catalog.tariff.maxDimensionMm], ['widthMm', 'Rộng (mm)', catalog.tariff.maxDimensionMm], ['heightMm', 'Cao (mm)', catalog.tariff.maxDimensionMm],
+      ] as const).map(([field, label, maximum]) => <label key={field} htmlFor={`estimate-${index}-${field}`}>{label}<input id={`estimate-${index}-${field}`} type="number" inputMode="numeric" min="1" max={maximum} step="1" required value={p[field]} onChange={e => update(index, field, e.target.value)} /></label>)}</div>
+        {parcels.length > 1 && <button className="pe-secondary" type="button" onClick={() => { changed(); setParcels(values => values.filter((_, n) => n !== index)); }}>Xóa kiện {index + 1}</button>}</fieldset>)}
+      {parcels.length < catalog.tariff.maxParcels && <button className="pe-secondary" type="button" onClick={() => { changed(); setParcels(values => [...values, emptyParcel()]); }}>Thêm kiện</button>}
+      <label className="pe-check"><input type="checkbox" required checked={ordinary} onChange={e => { changed(); setOrdinary(e.target.checked); }} />Tôi chỉ gửi hàng thông thường, không thuộc hàng cấm/nguy hiểm/dễ hỏng hoặc cần xử lý đặc biệt.</label>
+      <button className="ps-button ps-button-dark" type="submit" disabled={busy}>{busy ? 'Đang tính cước…' : 'Tính cước mô phỏng'}</button>
+    </fieldset></form>}
+    {estimate && <section className="pe-result" aria-label="Kết quả ước tính" aria-live="polite"><h2>{remaining > 0 ? money(estimate.totalVnd) : 'Ước tính đã hết hiệu lực'}</h2>
+      {remaining > 0 ? <><p>Cước mô phỏng; không phải hóa đơn thuế, biên nhận thanh toán hoặc Báo giá dùng tạo đơn.</p><ul>{estimate.feeLines.map(line => <li key={line.parcelNumber}>Kiện {line.parcelNumber}: khối lượng tính cước {line.chargeableGrams.toLocaleString('vi-VN')}g · {money(line.feeVnd)}</li>)}</ul><p>Còn {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')} · Phiên bản {estimate.tariffVersion}</p><Link className="ps-text-link" to="/login">Đăng nhập để tạo đơn bằng Báo giá của tài khoản</Link></> : <p>Chọn “Tính cước mô phỏng” để lấy kết quả mới. Giá cũ không được dùng tạo đơn.</p>}
+    </section>}
+    <PublicNetworkLookup areas={catalog?.coverage.areas} />
+  </section>;
+}

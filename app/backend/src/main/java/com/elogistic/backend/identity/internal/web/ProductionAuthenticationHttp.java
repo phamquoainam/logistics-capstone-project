@@ -12,7 +12,7 @@ import tools.jackson.core.StreamReadFeature;
 
 /** Four exact accepted browser operations, isolated from Bearer-only administration. */
 public final class ProductionAuthenticationHttp {
-    public enum Transport {SYSTEM,CUSTOMER,STAFF,OPS}
+    public enum Transport {SYSTEM,CUSTOMER,STAFF,OPS,PRICING,FINANCE}
     private final String csrfCookie,refreshCookie,prefix,identifierField,limiterPrefix;
     private final boolean customer;
     private final boolean staff;
@@ -25,10 +25,10 @@ public final class ProductionAuthenticationHttp {
     }
     public ProductionAuthenticationHttp(IdentitySessionCommands sessions,ProductionSessionAdmission admission,IdentityBrowserState browser,IdentityRateLimiter limiter,ProductionAccessTokens tokens,String origin,Clock clock,Transport transport){
         this.sessions=sessions;this.admission=admission;this.browser=browser;this.limiter=limiter;this.tokens=tokens;this.origin=transport!=Transport.SYSTEM?ProductionCustomerRequestAdmission.requireOrigin(origin):origin;this.clock=clock;
-        limiterPrefix=transport==Transport.OPS?"OPS:":transport==Transport.STAFF?"STAFF:":"";
-        customer=Objects.requireNonNull(transport)==Transport.CUSTOMER;staff=transport==Transport.STAFF||transport==Transport.OPS;prefix=transport==Transport.OPS?"/api/v1/ops-auth":staff?"/api/v1/staff-auth":customer?"/api/v1/customer-auth":"/api/v1/auth";
-        csrfCookie=transport==Transport.OPS?"__Host-argopost.ops.csrf":staff?"__Host-argopost.staff.csrf":customer?"__Host-elogistics.customer.csrf":"__Host-elogistics.csrf";
-        refreshCookie=transport==Transport.OPS?"__Host-argopost.ops.refresh":staff?"__Host-argopost.staff.refresh":customer?"__Host-elogistics.customer.refresh":"__Host-elogistics.refresh";identifierField=customer||staff?"email":"username";
+        limiterPrefix=transport==Transport.FINANCE?"FINANCE:":transport==Transport.PRICING?"PRICING:":transport==Transport.OPS?"OPS:":transport==Transport.STAFF?"STAFF:":"";
+        customer=Objects.requireNonNull(transport)==Transport.CUSTOMER;staff=transport==Transport.STAFF||transport==Transport.OPS||transport==Transport.PRICING||transport==Transport.FINANCE;prefix=transport==Transport.FINANCE?"/api/v1/finance-auth":transport==Transport.PRICING?"/api/v1/pricing-auth":transport==Transport.OPS?"/api/v1/ops-auth":staff?"/api/v1/staff-auth":customer?"/api/v1/customer-auth":"/api/v1/auth";
+        csrfCookie=transport==Transport.FINANCE?"__Host-argopost.finance.csrf":transport==Transport.PRICING?"__Host-argopost.pricing.csrf":transport==Transport.OPS?"__Host-argopost.ops.csrf":staff?"__Host-argopost.staff.csrf":customer?"__Host-elogistics.customer.csrf":"__Host-elogistics.csrf";
+        refreshCookie=transport==Transport.FINANCE?"__Host-argopost.finance.refresh":transport==Transport.PRICING?"__Host-argopost.pricing.refresh":transport==Transport.OPS?"__Host-argopost.ops.refresh":staff?"__Host-argopost.staff.refresh":customer?"__Host-elogistics.customer.refresh":"__Host-elogistics.refresh";identifierField=customer||staff?"email":"username";
     }
     public boolean matches(HttpServletRequest r){String p=r.getRequestURI().substring(r.getContextPath().length());return (r.getMethod().equals("GET")&&p.equals(prefix+"/csrf"))||(r.getMethod().equals("POST")&&Set.of(prefix+"/login",prefix+"/refresh",prefix+"/logout").contains(p));}
     public void handle(HttpServletRequest request,HttpServletResponse response)throws IOException {

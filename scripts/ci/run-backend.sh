@@ -22,13 +22,17 @@ trap 'rm -f -- "$bootstrap_log" 2>/dev/null' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
+phase_started=$SECONDS
 if bash ./mvnw --version > "$bootstrap_log" 2>&1; then
   :
 else
   bootstrap_rc=$?
+  printf 'CI_PHASE_TIMING phase=WRAPPER_BOOTSTRAP elapsed_seconds=%d exit_code=%d\n' "$((SECONDS - phase_started))" "$bootstrap_rc"
   if ! python3 - "$bootstrap_log" "$bootstrap_rc" 2>/dev/null <<'BOOTSTRAP_DIAGNOSTIC'
 import os, re, sys
 category = 'UNKNOWN'
+downloads = set()
+http_statuses = set()
 try:
     with open(sys.argv[1], 'rb') as source:
         captured = source.read(65537)
@@ -48,6 +52,11 @@ try:
                    if any(re.fullmatch(pattern, line) for pattern in patterns for line in lines)}
         if len(matches) == 1:
             category = matches.pop()
+        downloads = {match.groups() for line in lines
+                     if (match := re.fullmatch(r'MVNW_DOWNLOAD_FAILURE client=(WGET|CURL) exit_code=([1-9][0-9]{0,2})', line))
+                     and int(match.group(2)) <= 255}
+        http_statuses = {match.group(1) for line in lines
+                         if (match := re.fullmatch(r'MVNW_DOWNLOAD_HTTP_STATUS client=CURL status=([45][0-9]{2})', line))}
 except (OSError, ValueError):
     pass
 runner_os = os.environ.get('RUNNER_OS', 'UNKNOWN')
@@ -56,12 +65,33 @@ runner_os = runner_os if runner_os in {'Linux', 'Windows', 'macOS'} else 'UNKNOW
 runner_arch = runner_arch if runner_arch in {'X64', 'X86', 'ARM', 'ARM64'} else 'UNKNOWN'
 print('MAVEN_BOOTSTRAP_DIAGNOSTIC stage=WRAPPER_VERSION exit_code=' + str(int(sys.argv[2]))
       + ' category=' + category + ' runner_os=' + runner_os + ' runner_arch=' + runner_arch)
+# Fixed labels/numbers only; no raw client messages, endpoints or credentials.
+if category == 'DOWNLOAD_FAILED' and 0 < len(downloads) <= 2 and len({v[0] for v in downloads}) == len(downloads):
+    kinds = {
+        'WGET': {2: 'ARGUMENT_FAILED', 3: 'FILESYSTEM_FAILED', 4: 'NETWORK_FAILURE',
+                 5: 'TLS_VALIDATION_FAILED', 6: 'AUTHENTICATION_FAILED',
+                 7: 'PROTOCOL_ERROR', 8: 'SERVER_RESPONSE_ERROR'},
+        'CURL': {3: 'ARGUMENT_FAILED', 5: 'PROXY_RESOLUTION_FAILED', 6: 'DNS_FAILED',
+                 7: 'CONNECT_FAILED', 22: 'HTTP_ERROR', 23: 'FILESYSTEM_FAILED',
+                 28: 'TRANSFER_TIMEOUT', 35: 'TLS_HANDSHAKE_FAILED',
+                 47: 'REDIRECT_LIMIT', 51: 'TLS_VALIDATION_FAILED', 60: 'TLS_VALIDATION_FAILED'},
+    }
+    for client, code in sorted(downloads):
+        print('MAVEN_DOWNLOAD_DIAGNOSTIC client=' + client + ' exit_code=' + code
+              + ' category=' + kinds[client].get(int(code), 'OTHER_FAILURE'))
+    if ('CURL', '22') in downloads and len(http_statuses) == 1:
+        status = next(iter(http_statuses))
+        kind = {401: 'AUTHENTICATION_REQUIRED', 403: 'FORBIDDEN', 404: 'NOT_FOUND',
+                408: 'REQUEST_TIMEOUT', 429: 'RATE_LIMITED'}.get(int(status),
+                'SERVER_ERROR' if status.startswith('5') else 'OTHER_HTTP_ERROR')
+        print('MAVEN_HTTP_DIAGNOSTIC client=CURL status_code=' + status + ' category=' + kind)
 BOOTSTRAP_DIAGNOSTIC
   then
     printf 'MAVEN_BOOTSTRAP_DIAGNOSTIC stage=WRAPPER_VERSION exit_code=%s category=UNKNOWN runner_os=UNKNOWN runner_arch=UNKNOWN\n' "$bootstrap_rc"
   fi
   exit "$bootstrap_rc"
 fi
+printf 'CI_PHASE_TIMING phase=WRAPPER_BOOTSTRAP elapsed_seconds=%d exit_code=0\n' "$((SECONDS - phase_started))"
 grep -q 'Apache Maven 3.10.0' "$bootstrap_log" || { echo 'FAIL: Maven 3.10.0 required'; exit 1; }
 rm -f -- "$bootstrap_log"
 trap - EXIT HUP INT TERM
@@ -81,7 +111,10 @@ case "$mode" in
     ;;
 esac
 code=0
+phase_started=$SECONDS
 if bash ./mvnw "${args[@]}" clean verify > "$private/maven.log" 2>&1; then code=0; else code=$?; fi
+printf 'CI_PHASE_TIMING phase=MAVEN_CLEAN_VERIFY elapsed_seconds=%d exit_code=%d\n' "$((SECONDS - phase_started))" "$code"
+phase_started=$SECONDS
 # MockMvc failure diagnostics can contain bearer tokens. Never stream or upload raw logs/XML.
 if ! python3 "$root/scripts/ci/verify-reports.py" --source target/surefire-reports \
   --output "$public" --mode "$mode" --maven-exit "$code"; then code=1; fi
@@ -113,4 +146,5 @@ PY
   then code=1; fi
 fi
 if [[ "$code" != 0 ]]; then echo 'FAIL: private Maven diagnostics retained on runner; raw logs are not artifacts'; fi
+printf 'CI_PHASE_TIMING phase=REPORT_PRIVACY_CLEANUP_AUDITS elapsed_seconds=%d exit_code=%d\n' "$((SECONDS - phase_started))" "$code"
 exit "$code"

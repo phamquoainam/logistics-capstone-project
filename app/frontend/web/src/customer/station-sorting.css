@@ -1,0 +1,12 @@
+.ss-page .ss-caption { text-align: left; padding: .65rem; font-weight: 600; }
+.ss-readiness { display: inline-block; padding: .2rem .45rem; border-radius: .25rem; background: var(--cp-surface-muted, #edf1f5); }
+.ss-ready, .ss-success { color: #165b36; }
+.ss-stale, .ss-unknown { color: #7b3b09; }
+.ss-unknown { border: 1px solid currentColor; padding: 1rem; margin-top: 1rem; }
+.ss-unknown button { margin: .3rem .6rem .3rem 0; }
+.ss-detail form { max-width: 42rem; margin: 1rem 0; }
+.ss-detail textarea { min-height: 5rem; width: 100%; box-sizing: border-box; }
+.ss-history { padding-left: 1.5rem; }
+.ss-history li { padding: .75rem 0; border-bottom: 1px solid var(--cp-border, #dce2e9); }
+.ss-history span { display: block; margin-top: .25rem; }
+.ss-history p { overflow-wrap: anywhere; margin-bottom: .25rem; }

@@ -1,0 +1,61 @@
+# Handoff contracts & dependency scheduling
+
+Các interface ở mức logic, cần bind OpenAPI/schema thật trước khi triển khai. Một nguồn sự thật cho Shipment, Custody, Assignment, Tracking, Ledger; không tự nhân bản engine. Dependency là output kỹ thuật/nghiệp vụ, không phải approval chain.
+
+## Ranh giới contract tối thiểu
+
+| Contract | Producer | Consumer | Nội dung cần chốt |
+|---|---|---|---|
+| Identity | IAM-01/02 | Mọi module | principal, audience, role, scope, revoke |
+| Coverage/Route | OPS-01 | PRC-01/02, CUS-03, OPS-05 | facility, route, active, policy version |
+| Quote/BookedCargo | PRC-02, CUS-03/04 | FIN-01, OPS-03 | owner, exact Parcel IDs, quote snapshot, station, label, obligation |
+| Custody | OPS-02 | OPS-03/07/08/09/10/11, Courier | holder, exact set, actor, proof, version, idempotency |
+| Sealed Manifest/Transfer | OPS-06/07 | CUR-06, OPS-08 | manifest/version, exact set, route, seal, origin/dest, assignment |
+| Dispatch Ready | OPS-09 | DSP-01, CUR-03 | actual receive, hold, eligible set, scope, version |
+| Pickup Request | CUS-06 | DSP-02, CUR-05, OPS-10 | request, time window, exact set, origin |
+| Tracking events | Network/Courier | CUS-05 | event ID, type, source, timestamp, visibility, no fake milestone |
+| Money facts | FIN-01–06 | Customer/Merchant, Ops, Courier | exact obligations, receipt, collection/remittance/reconcile/settlement states |
+
+## Increment tránh vòng nghiệm thu
+
+| Task | Điểm bàn giao / thứ tự |
+|---|---|
+| FIN-01 | FIN-01.a — obligation contract/service + PostgreSQL transaction tests; không cần CUS-03 full DONE. FIN-01.b — Charges UI + Booking read-back từ CUS-03; parent DONE sau cả hai. CUS-03 chỉ cần FIN-01.a đã tích hợp và contract tests PASS. |
+| CUS-03 | CUS-03.a — Personal Booking sau CUS-01, PRC-02 và FIN-01.a; CUS-03.b — Business Booking sau MER-02/grant/tariff. CUS-03 không chờ FIN-01.b. Kiểm từng context độc lập; parent DONE sau cả hai. |
+| CUS-05 | CUS-05.a — tracking foundation/booking; .b — Station Acceptance (OPS-03); .c — sorting/manifest nếu contract cho phép public milestone (OPS-05/06); .d — transfer/hub (OPS-07/CUR-06/OPS-08); .e — delivery/POD (CUR-04); .f — public/privacy/notifications theo event đã có. Từng increment có thể merge sau test; parent DONE sau toàn phạm vi. Producer không chờ parent CUS-05 DONE. |
+| OPS-02 | OPS-02.a — custody service, invariant, transaction test trên PostgreSQL cô lập; OPS-03 có thể dùng .a. OPS-02.b — history/receipt consumer từ OPS-03. Parent nghiệm thu sau integration, không ép OPS-03 chờ OPS-02.b. |
+| OPS-07 | OPS-07.a — tạo trip/assign từ genuine Seal; CUR-06 có thể tiêu thụ .a. OPS-07.b — outbound handover phối hợp CUR-06, dùng proof thật từ test flow; không tạo proof giả. OPS-08 cần handover/arrival thật. |
+| OPS-09 | OPS-09.a — eligibility list/read contract từ OPS-08; DSP-01 cần .a. OPS-09.b — release/handover phối hợp CUR-03; parent DONE sau giao dịch thật. Không yêu cầu DSP-01/CUR-03 chờ .b. |
+| PRC-01 | PRC-01.a — catalog/tariff publish và reader contract test, không chờ PRC-02; .b — quote/booking snapshot read-back sau PRC-02/CUS-03. PRC-02 cần .a; nghiệm thu xuyên module ở milestone. |
+| CUR-02 | CUR-02.a — scanner và evidence service contract/test độc lập với assignment fixture test-only; .b — scan nhãn thật và assignment thật ở CUR-03/CUR-06. Consumer chỉ cần .a; không lấy .a làm full runtime acceptance. |
+| CUS-04 | CUS-04.a — PDF/barcode đúng Parcel, preview/download/print; OPS-03 cần .a. .b — scan nhãn qua Station Intake tại M1. Không ép OPS-03 chờ consumer read-back. |
+| MER-02 | MER-02.a — review/activation/membership và shipping grant theo policy; CUS-03 Business cần .a. .b — quote/booking read-back trong M1; không chờ CUS-03 để xây admission. |
+| PRC-02 | PRC-02.a — quote/coverage/TTL dựa PRC-01.a, gồm UI và DB quote. .b — kiểm Booking snapshot khi CUS-03 có; CUS-03 cần .a, không chờ .b. |
+| IAM-01 | IAM-01.a — identity/session/RBAC/scope nền tảng dùng consumer hiện hữu hoặc harness cô lập. IAM-02, CUS-01 và MER-02 dùng .a. .b — xác nhận context switch/Staff/Merchant thực ở milestone; không yêu cầu các consumer DONE trước foundation. |
+| DEV-01 | DEV-01.a — Compose, build/revision, PG, readiness, cấu hình URL test; các task nền tảng dùng .a. .b — kiểm các portal/role/emulator đã có khi module sẵn sàng; không yêu cầu toàn bộ portal hoàn thành để chạy stack. |
+| CUR-04 | P0 — non-COD POD thành công, tracking integration dùng CUS-05.e khi có; FIN-02 mở rộng COD ở P1, không sửa phạm vi P0 thành thu tiền giả. |
+| ADM-01 | Tách theo output khi cần: .a Dashboard số liệu có nguồn; .b Audit Explorer; .c SLA/Risk theo policy; .d Platform Health. Mỗi increment có nguồn riêng; không dựng placeholder widgets cho producer chưa có. |
+| CUR-08 | Tách .a Team Leader workload/overdue; .b Offline sync và replay/conflict. Hai deliverable không cần chung một branch lớn. |
+| SUP-02 | Tách .a Claim intake/evidence; .b investigation/proposal/decision; .c compensation nếu policy đầy đủ. Không chặn intake vì thiếu compensation policy; parent chưa full DONE nếu phần bắt buộc chưa đạt. |
+
+Mỗi increment mở dependency khi output đã có thực (code + contract + relevant tests + tích hợp khi consumer cần), không đòi parent full DONE trước. Nghiệm thu tích hợp downstream ghi vào milestone; nếu output thật chưa có chỉ scoped tests. CUS-05 parent không chặn producer; CUS-07/INT-01/SUP-02 chỉ cần tracking increment tương ứng với chức năng đang thực hiện, full acceptance theo phạm vi thật. Các dependency khác tra metadata, canonical spec và actual source; V2 chỉ là lịch sử tham khảo. Không tự thay đổi Task ID cũ.
+
+## Ownership và actual source
+
+Pricing M0: [Owner Nam decision2026-12-01](../decisions/shipping-policy-v1-owner-packet.md#m0-pricing-amendment--owner-nam-accepted-2026-12-01) is effective. R28 draft/publish within current granted scope; R29 proposal only; preserve R25/RBAC/SoD. Published tariff values are immutable and UTC effective-dated. New Quotes use the effective version; an unexpired issued Quote retains its historical snapshot with owner, current entitlement, eligibility, draft/contract and TTL checks. Guest estimates expose public data only, cannot be consumed for Booking, and do not reveal Merchant rates. LOCAL/TEST D1/D3/four routes is pilot scope, not a permanent product restriction.
+
+Actual dependency: current Identity SYSTEM admission supports IAM management and dedicated Admin read purposes, not a scoped R28 publisher. Nam must not use `ADMIN_FINANCE_READ`, Customer sessions or a client role label as publication authority. Hoàng owns the genuine IAM capability/provision/revocation producer; absence blocks actual R28 publication acceptance, not historical Quote validation or public-estimate preparation. No new administrative review/approval package is required.
+
+Finance01…06 thuộc Nam; Triết cung cấp Courier collection/POD/fee-trigger facts,
+không ghi thẳng Finance tables hoặc tự tạo payment receipt. OPS-07/08 Trip/Network
+facts thuộc Hoàng; CUR-06 là Driver client/consumer của Triết, không tự thiết lập
+transport proof/issuer/key authority từ wireframe. Named schema/DTO/API trong task
+ở mức logical phải bind source/migration/OpenAPI trước khi dùng, không tự promote
+proposal thành shared contract. Quyết định business/trust thiếu là dependency thật,
+khác với L1/L2/L3/reviewer approval chain đã bị Lean loại bỏ.
+
+Increment scheduler: kiểm bằng source+contract+relevant tests+integrated output khi
+consumer cần. CUS-03.a Personal không đợi MER-02 Business; CUS-05.a/.b không đợi
+Sorting/Hub/POD. Producer không đợi full CUS-05 DONE. Snapshot tested output trong
+TASK-MAPPING/README phải còn compatible; nếu chưa có output thì chuẩn bị contract/
+tests độc lập và ghi gap, không dùng fixture để nhận genuine handoff hoặc parent DONE.

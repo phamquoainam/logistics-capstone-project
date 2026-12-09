@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 650" role="img"><title>OPS-06 Manifest List</title><rect width="100%" height="100%" fill="#f5f7fa"/>
+<rect x="14" y="14" width="1092" height="622" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<rect x="14" y="14" width="182" height="622" rx="5" fill="#edf1f5" stroke="#d4dbe2"/>
+<text x="30" y="48" font-family="Arial,sans-serif" font-size="22" font-weight="700" fill="#23364b">ArgoPost</text>
+<text x="30" y="84" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#526176">Operations</text>
+<text x="34" y="112" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Tổng quan</text>
+<text x="34" y="152" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Station</text>
+<text x="34" y="192" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Inventory</text>
+<text x="34" y="232" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Sorting</text>
+<rect x="24" y="250" width="162" height="33" rx="5" fill="#dce8f7" stroke="#dce8f7"/>
+<text x="34" y="272" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Manifest</text>
+<text x="34" y="312" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Transfer</text>
+<text x="34" y="352" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Receiving</text>
+<text x="220" y="44" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#526176">Operations / Manifest</text>
+<text x="220" y="84" font-family="Arial,sans-serif" font-size="25" font-weight="700" fill="#23364b">Manifest Management</text>
+<rect x="906" y="54" width="170" height="38" rx="5" fill="#2259ad" stroke="#2259ad"/>
+<text x="919" y="78" font-family="Arial,sans-serif" font-size="14" font-weight="700" fill="#fff">Tạo Manifest</text>
+<text x="220" y="126" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#526176">Tìm kiếm</text>
+<rect x="220" y="135" width="246" height="37" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="231" y="159" font-family="Arial,sans-serif" font-size="14" font-weight="400" fill="#23364b">Mã Manifest</text>
+<text x="478" y="126" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#526176">Trạng thái</text>
+<rect x="478" y="135" width="160" height="37" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="489" y="159" font-family="Arial,sans-serif" font-size="14" font-weight="400" fill="#23364b">Tất cả</text>
+<text x="650" y="126" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#526176">Station (nếu đa scope)</text>
+<rect x="650" y="135" width="210" height="37" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="661" y="159" font-family="Arial,sans-serif" font-size="14" font-weight="400" fill="#23364b">Station A</text>
+<text x="872" y="126" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#526176">Tuyến</text>
+<rect x="872" y="135" width="204" height="37" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<text x="883" y="159" font-family="Arial,sans-serif" font-size="14" font-weight="400" fill="#23364b">Tất cả</text>
+<rect x="220" y="194" width="856" height="228" rx="5" fill="#fff" stroke="#d4dbe2"/>
+<rect x="220" y="194" width="856" height="44" rx="0" fill="#e9edf2" stroke="#d4dbe2"/>
+<text x="232" y="222" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#23364b">Mã Manifest</text>
+<text x="442" y="222" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#23364b">Điểm đến</text>
+<text x="642" y="222" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#23364b">Số kiện</text>
+<text x="772" y="222" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#23364b">Trạng thái</text>
+<text x="952" y="222" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#23364b"></text>
+<path d="M220 238 H1076" stroke="#e1e6ec"/>
+<text x="232" y="266" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">MF-001</text>
+<text x="442" y="266" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Hub A</text>
+<text x="642" y="266" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">2</text>
+<text x="772" y="266" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Draft</text>
+<text x="952" y="266" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#2259ad">Chi tiết</text>
+<path d="M220 284 H1076" stroke="#e1e6ec"/>
+<text x="232" y="312" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">MF-002</text>
+<text x="442" y="312" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Hub B</text>
+<text x="642" y="312" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">3</text>
+<text x="772" y="312" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Draft</text>
+<text x="952" y="312" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#2259ad">Chi tiết</text>
+<path d="M220 330 H1076" stroke="#e1e6ec"/>
+<text x="232" y="358" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">MF-003</text>
+<text x="442" y="358" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Hub A</text>
+<text x="642" y="358" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">4</text>
+<text x="772" y="358" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Sealed</text>
+<text x="952" y="358" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#2259ad">Chi tiết</text>
+<path d="M220 376 H1076" stroke="#e1e6ec"/>
+<text x="232" y="404" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">MF-004</text>
+<text x="442" y="404" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Hub B</text>
+<text x="642" y="404" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">5</text>
+<text x="772" y="404" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">Sealed</text>
+<text x="952" y="404" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#2259ad">Chi tiết</text>
+<text x="220" y="450" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#526176">4 kết quả minh họa</text>
+<text x="1000" y="450" font-family="Arial,sans-serif" font-size="13" font-weight="400" fill="#23364b">‹  1  ›</text>
+<text x="220" y="602" font-family="Arial,sans-serif" font-size="12" font-weight="400" fill="#526176">Wireframe • mã, số kiện và trạng thái chỉ là dữ liệu minh họa, không dùng khi nghiệm thu.</text>
+</svg>

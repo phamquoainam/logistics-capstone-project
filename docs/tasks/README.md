@@ -1,0 +1,1878 @@
+# Danh mục chi tiết công việc — E-Logistics Management Platform
+
+> **Milestone-first Development — nguồn tiến độ chung sau merge tích hợp vào develop**, theo chỉ thị Owner01/12/2026 và [Lean Workflow](../implementation/v1-team/ArgoPost_V1_Student_Lean_Workflow.md) đã active từ [PR66](https://github.com/phamquoainam/logistics-capstone-project/pull/66). Task, increment và E2E evidence chỉ quản lý tại README này; calendar/checkpoint cũ giữ lịch sử. Không có vòng reviewer/writer/L1/L2/L3/G7 mới.
+>
+> Task Pack tham chiếu Business Operations & Role Handbook; logical API/wireframe không tự promote Proposed Business Baseline thành accepted business/security contract. Đã bind source/canonical specs tại mục7 của48task, giữ ownership có hiệu lực và required CI.
+
+**Tổng:** 48 task · P0 27 · P1 17 · P2 4.
+
+## Quy ước quản lý
+
+- P0: MVP — đăng ký, Personal/Business Drop-off, Station → Hub/Station đích → Courier → Delivered (không COD), tracking và nghĩa vụ cước cơ bản.
+- P1: mở rộng luồng chính — pickup, COD, nộp quỹ, đối soát/settlement, billing, giao thất bại/hoàn, Merchant staff/import, support/claims.
+- P2: nâng cao — partner, walk-in, enterprise, risk/report, offline/reliability; chỉ làm sau core hoặc khi còn thời gian. Không đồng nghĩa toàn bộ handbook đã được nghiệm thu ở P0.
+- Điểm 3/5 là ước lượng độ phức tạp tương đối, không phải giờ/ngày. Sau audit source hãy chia task lớn thành subtask khi cần, vẫn giữ ID gốc.
+- Năm trạng thái `[ ] TODO`, `IN_PROGRESS`, `TESTING`, `[x] DONE`, `BLOCKED` phản ánh assessment thực tế theo [Workflow](WORKFLOW.md#state-driven-execution), không phải chuỗi bước bắt buộc. Cho phép TODO → TESTING/DONE khi đủ evidence; TESTING chỉ khi implementation đúng scope đã sẵn sàng. Chỉ sửa trạng thái tại README này; file task chứa checklist tiêu chí, không tạo bảng status thứ hai.
+- Mỗi task một owner; người khác có thể hỗ trợ cùng task hoặc subtask/branch riêng đã phối hợp, không cùng sửa file shared tùy tiện.
+- Assessment trước khi tạo branch; chỉ mở/tái sử dụng `feature/<task-id-lowercase>` khi còn work cần thực hiện. DONE với evidence còn hợp lệ không cần branch/implementation/rerun mới. PR, required CI, merge hợp lệ, test tích hợp rồi tick DONE. Không cần reviewer assignment riêng khi chính sách repo cho phép.
+- Tối đa 1–2 task đang làm/người. Ưu tiên task ready giải phóng dependency cho Milestone chưa DONE sớm nhất; không đợi toàn nhóm nếu task độc lập sẵn sàng.
+- Baseline assessment `bbfce11a41056a80d144f6b9915bb037b7fb8f1f`: map đủ100legacy IDs và48task; reuse source/evidence đã kiểm chứng. TODO còn implementation trong scope, không phải lệnh viết lại toàn feature; thiếu acceptance khi implementation sẵn sàng thì TESTING. Ba parent DEV-01, OPS-03, CUS-03 đang đối chiếu nghiệm thu giữ TESTING; CUS-05 parent còn gap implementation .c–.f nên TODO, không suy từ .a/.b đã có. Chỉ DEV-01.a được ghi DONE theo scoped Compose/CI evidence, chưa parent nào DONE. Xem [mapping](TASK-MAPPING.md) và [Brownfield assessment](WORKFLOW.md#brownfield-assessment).
+- Cấu hình branch protection, workflow cũ và ownership chỉ thay đổi bằng quyền/quyết định hợp lệ; không tự bypass. Giữ security runtime, business approvals (Merchant/Finance/Claims), dữ liệu và mandatory tests.
+
+## Hướng dẫn sử dụng
+
+- [WORKFLOW](WORKFLOW.md): quy trình Git, năm trạng thái và DoD.
+- [UX-UI-STANDARDS](UX-UI-STANDARDS.md): design system, wireframe, anti-AI-slop và visual acceptance.
+- [RUNTIME-TESTING](RUNTIME-TESTING.md): bắt buộc Docker Compose, browser/app, API và PostgreSQL; kiểm thử có trọng tâm.
+- [CONTRACTS](CONTRACTS.md): dependency ở cấp output/increment, không chờ parent DONE khi không cần.
+- [TASK-MAPPING](TASK-MAPPING.md): đối chiếu S1–S8 trước khi thực hiện.
+
+Mỗi task giữ đầy đủ wireframe, Full-stack requirements, control, logical API, DB invariant, test cases và DoD. Mục7 đã bind canonical specs/actual source cùng gap;50SVG cho48task (CUS-03 và OPS-06 có màn hình bổ sung). Finance thuộc Nam theo Member assignments hiện hành; Triết cung cấp Courier/POD/collection facts. Mọi trạng thái mới không thay historical PASS hoặc tự mở runtime quyền ghi Finance.
+
+## 1. Milestone Directory — ưu tiên thực thi
+
+M0–M4 = MVP Drop-off không COD; M5 = mở rộng nghiệp vụ; M6 = nâng cao và tích hợp cuối. Đây là thứ tự **ưu tiên nghiệm thu**, không phải waterfall. Bắt đầu task ở mốc sau nếu output phụ thuộc đã sẵn sàng; ưu tiên giải phóng đường găng của mốc chưa DONE sớm nhất. Không tạo một branch lớn cho cả M. Mỗi task/increment có PR nhỏ, owner rõ ràng; WIP 1–2/người. Mốc là kết quả chung, không phải tầng phê duyệt mới.
+
+| Mốc | Mục tiêu | Triết | Hoàng | Nam | Task cha phân bổ chính | E2E / evidence |
+|---|---|---|---|---|---:|---|
+| [M0](#m0) | Foundation | 2 | 5 | 4 | 11 | PENDING / Nam scoped foundation/publisher→Quote snapshot acceptance PASS on developb6adfa0 ([postmerge acceptance](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7338074617)); shared Network/Staff/Courier and full integrated milestone acceptance remain separate |
+| [M1](#m1) | Booking & Station Intake | 0 | 1 | 4 | 5 | PARTIAL / genuine Personal+Business Booking→PDF→Station custody/receipt→AT_STATION on actual374 PASS; Finance Staff Charges producer/consumer remains pending. [Business acceptance](#m1-nam-business-20261203) |
+| [M2](#m2) | Inventory, Sorting & Seal | 0 | 3 | 0 | 3 | [PASS — Station Inventory → Sorting → Seal and Customer visibility](#m2-hoang-postmerge-e0fc8fb) |
+| [M3](#m3) | Transfer & Destination Receiving | 1 | 3 | 0 | 4 | PENDING / — |
+| [M4](#m4) | Delivery & Tracking | 3 | 0 | 1 | 4 | PENDING / — |
+| [M5](#m5) | Pickup, Returns, Finance, Merchant & Support | 3 | 2 | 12 | 17 | PENDING / — |
+| [M6](#m6) | Advanced & Final Integration | 1 | 2 | 1 | 4 | PENDING / — |
+| **Tổng** | | **10** | **16** | **22** | **48** | Full milestone acceptance chưa được suy ra từ scoped evidence |
+
+Số lượng là phân bổ **task cha duy nhất**, không phải số deliverable bắt buộc của mỗi mốc, không phải tiến độ thật. Ví dụ Nam có 0 task cha phân bổ M2 nhưng có CUS-05.c ở M2. Tiến độ task lấy từ bảng Task Directory bên dưới; tiến độ increment lấy từ bảng Increment; không ghi một bản sao status task vào bảng Milestone. Cột E2E chỉ ghi kết quả nghiệm thu tích hợp thực tế (PENDING/PASS/FAIL/BLOCKED + link evidence). Suy ra trạng thái Milestone khi đọc các deliverable bắt buộc: TODO nếu chưa bắt đầu; IN_PROGRESS nếu còn thực thi; TESTING nếu đủ implementation nhưng thiếu acceptance; BLOCKED nếu còn điều kiện bắt buộc không thể thực hiện; DONE khi mọi deliverable đúng phạm vi đạt DoD và E2E PASS trên develop tương thích. Không cộng % task thay cho % mốc. Nếu regression làm mất điều kiện PASS, cập nhật kết quả hiện hành và mở lại task liên quan, giữ lịch sử.
+
+### Quy tắc nghiệm thu chung áp dụng cho tất cả M
+
+- Đọc đặc tả từng task, [WORKFLOW](WORKFLOW.md), [UX/UI](UX-UI-STANDARDS.md), [Runtime](RUNTIME-TESTING.md), [Contracts](CONTRACTS.md). Các mục dưới đây là kịch bản tích hợp bổ sung, không thay thế test riêng của 48 task, canonical specs hay mandatory CI. Task cha DONE chỉ khi đủ toàn scope; increment bàn giao có DoD theo scope của nó và không thay full acceptance. Phân bổ M và tiêu chí là đề xuất cần đối chiếu policy/source; không tự đổi business rules.
+- **Precondition**: dùng actual develop SHA đã merge hợp lệ; xác minh required CI của revision/tree theo chính sách, môi trường Compose cô lập từng member, config/profile/URL/test roles thực tế, migration và readiness. Chạy `docker compose config --quiet`, `docker compose up -d`, `docker compose ps`; rebuild đúng service khi cần, không dùng image cũ hoặc xóa volume để ép PASS. Không chạy production; không lưu password/token/PII thật. Ghi rõ revision thực chạy, không chỉ HEAD worktree.
+- **Dữ liệu**: tạo cohort test qua UI/API được phép (Personal và Business, ưu tiên ít nhất 2 Parcel/Shipment nếu pilot hỗ trợ), mã định danh riêng; có account/organization/facility/assignment đối chứng, Station A và đích B hoạt động, route/tariff hợp lệ. Có thể seed cấu hình/tài khoản test hợp lệ, không seed trạng thái kết thúc cần chứng minh. Mỗi scenario dùng cohort riêng hoặc nối upstream thật; không giả producer, custody, tracking, POD, ledger. Fixture chỉ cho scoped test, không dùng làm bằng chứng E2E.
+- **UX/UI**: thao tác thật trên browser (Playwright hoặc manual có evidence) và emulator/thiết bị test nếu liên quan. Đúng menu, role, scope, wireframe tham khảo, Design System; giao diện phục vụ tác vụ, không AI slop/KPI giả, không cột/filter chưa có nguồn; kiểm loading/empty/error/success/forbidden, validation, keyboard/focus và responsive phù hợp. Lỗi có hướng xử lý, không mất dữ liệu form vô lý; kiểm reload/back/submit lặp. Backend-only dùng consumer/API/DB thật, không tạo UI giả.
+- **Backend & PostgreSQL**: thu API method/path/status/correlation ID và business outcome; kiểm role/scope ở server, transition, idempotency, concurrency/rollback khi áp dụng. Dùng SELECT read-only theo ID trước/sau; kiểm exact set, record counts, FK/unique/invariants, actor/time/version, event history, ledger và dữ liệu tồn tại sau reload. Fresh + upgrade nếu migration thay đổi. Không coi HTTP 200 hoặc container Running là PASS. Race/rollback có thể dùng PG integration tests thay vì cố gây lỗi bằng UI.
+- **Evidence tối thiểu**: một link PR/test run hoặc report hiện có cho từng mốc, gồm SHA + CI, Compose commands/readiness, URL/menu/actor/scope/device, cohort IDs đã che thông tin nhạy cảm, từng case ID expected/actual/PASS/FAIL/SKIP/N/A, screenshot UI thật nếu áp dụng, API/PG read-back và regression result. Không bắt buộc thêm nhiều file/chữ ký. Không đánh dấu PASS nếu thiếu runtime hoặc dependency; N/A chỉ khi tiêu chí thật sự không áp dụng theo contract, có lý do, không dùng để bỏ chức năng bắt buộc. Chạy targeted test trong dev, required CI và regression theo phạm vi mốc/policy; không lặp full suite vô căn cứ.
+
+<a id="m0"></a>
+### M0 — Shared Foundation (P0)
+
+**Mục tiêu:** hệ thống khởi động được, có danh tính và phạm vi quyền, mạng lưới/giá thật, các service nền tảng có thể được consumer sử dụng. Không đợi Booking hoặc Delivery để nghiệm thu output nền tảng.
+
+| Owner | Task cha phân bổ M0 | Deliverable bắt buộc tại M0 | Phần hoàn tất ở mốc sau |
+|---|---|---|---|
+| Triết | CUR-01, CUR-02 | CUR-01, CUR-02.a | CUR-02.b: M3/M4 |
+| Hoàng | DEV-01, IAM-01, IAM-02, OPS-01, OPS-02 | DEV-01.a, IAM-01.a, IAM-02, OPS-01, OPS-02.a | DEV-01.b: kiểm consumer hiện có, mở rộng theo M1–M4; IAM-01.b và OPS-02.b: M1 |
+| Nam | CUS-01, PRC-01, PRC-02, FIN-01 | CUS-01, PRC-01.a, PRC-02.a, FIN-01.a | PRC-01.b, PRC-02.b, FIN-01.b: M1 |
+
+**Thứ tự:** DEV-01.a → IAM-01.a → IAM-02/OPS-01/CUS-01; OPS-01 + IAM-02 → PRC-01.a → PRC-02.a. FIN-01.a và OPS-02.a độc lập khi foundation đủ; CUR-01 → CUR-02.a. Đây là handoff output, không chờ full parent.
+
+| Case | Thao tác thật / precondition | Expected UI, backend và DB |
+|---|---|---|
+| M0-01 | Chạy Compose fresh test và upgrade từ baseline nếu có migration; mở portal đã triển khai | Service readiness, DB kết nối, schema đúng revision; seed lặp không duplicate; không lỗi migration; actual URL vào được |
+| M0-02 | Public → đăng ký Personal → xác minh → login → logout; thử credential sai/token hết hạn | Account/session đúng policy; không tạo Staff/Merchant Owner từ Public; form lỗi rõ; revoke/expired token không dùng được |
+| M0-03 | Admin cấp staff có role/site, kích hoạt và đăng nhập Internal Web/Mobile; thử account sai scope và thu hồi grant | Portal/menu đúng quyền; API chặn sai audience/site/revoked session; audit grant/revoke; không tự cấp role |
+| M0-04 | Admin cấu hình Station/Hub, coverage/route active; Public tìm bưu cục và thử địa chỉ ngoài vùng | Dữ liệu canonical có FK/phạm vi; chỉ tuyến hợp lệ dùng được, inactive bị loại/chặn; không lộ PII |
+| M0-05 | Pricing tạo/publish tariff theo quyền, Customer/Public lấy quote hợp lệ và quote ngoài vùng/hết TTL | Giá tính từ version đã publish, breakdown đúng quy tắc, quote/TTL theo contract; không sửa tariff cũ lặng lẽ; không coi estimate là booking |
+| M0-06 | Chạy service/integration test FIN-01.a, OPS-02.a trên PG test; thử duplicate, unauthorized, rollback | Obligation contract có thể dùng, không ghi tiền giả; đúng invariant một current holder/parcel, transaction atomic, chống replay/race; scoped evidence, không claim booking/custody E2E |
+| M0-07 | Courier login trên emulator, scanner/evidence test với mẫu barcode test hợp lệ và invalid | Mobile shell đúng quyền; scan/permission/upload errors rõ; evidence được bảo vệ; chưa nhận assignment/custody giả |
+
+**Điểm kết thúc:** foundation outputs đã tích hợp, consumer contract tests PASS, UI nền tảng chạy thật; không tick FIN-01, OPS-02, CUR-02 hoặc parent khác nếu phần sau còn thiếu. DEV-01.b chỉ yêu cầu các consumer đã có ở scope, không ép toàn hệ thống sẵn sàng tại M0. E2E foundation không phải E2E vận chuyển.
+
+<a id="m0-hoang-20261201"></a>
+**Checkpoint M0 — Hoàng, 01/12/2026:** assessment trên actual local/origin/develop `2a4b690`; source Backend/Web/Compose/contracts không đổi từ `bbfce11`. Đã xác minh hosted [Backend46627769208](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46627769208) và [Compose46627769189](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46627769189) SUCCESS, gồm Architecture/H2/PG18/report guards và Compose HTTPS. Đây là reuse evidence của nền tảng hiện có; không chứng minh Courier hoặc full M0.
+
+- `feature/ops-01`: sửa consumer `/admin/network` trong phạm vi hai GET hiện hành: xóa bảng khi detail bị deny, giữ mã lỗi quyền, retry đúng query đã áp dụng, bỏ lỗi cũ khi đọc thành công, bind detail đúng site ID và loại response cũ khi đổi filter/rời màn hình. Five Carrier UI regression cases được đưa vào required Backend CI, không bật upload screenshot/trace.
+- Local OPS-01: 320/320 Web unit tests PASS; 11/11 presentation cases PASS (5 Carrier + 6 Merchant regression), lint PASS và `build:customer` gồm typecheck PASS. Presentation fixtures không thay HTTPS/Backend/PG18. Tại assessment đầu, Docker không ở PATH và daemon chưa chạy; follow-up DEV-01 đã tìm đúng custom CLI, khởi động Docker29.6.2 và cài đúng Playwright Chromium1248 trong `.demo/m0-owned-browsers` để chạy test cô lập. Không đổi cấu hình trust/DB dùng chung.
+- Phần độc lập đã có: reuse Identity Customer/SUPPORT/OPS, network directory/version/topology và Station custody/exact-set/receipt cùng source/test cũ. `DEV-01.a` giữ DONE; không xây lại các engine này. `IAM-01.a`, `OPS-02.a` và consumer rộng vẫn cần đối chiếu full acceptance, không tick chỉ theo scoped CI.
+- Dependency thật: ADR-0009 giữ native/mobile transport ngoài browser scope; chưa có Courier purpose/audience/provisioning contract được chấp nhận. ADR-0019 giữ registry/site-assignment writes ở công cụ offline; ADR-0021 không cấp Staff mutation từ UI. Vì vậy chưa thể hoàn tất Courier/Staff/site-resource matrix và màn quản lý Station/Hub/route/coverage của full task. Hoàng phối hợp Triết chốt Courier transport + current grant/scope; Hoàng chốt controlled amendment cho network/Staff mutations (API/permission/DDL/audit/version/replay) trước triển khai phần đó. Không dùng tên role hoặc Task Pack để tự mở authority.
+- Publication OPS-01: [PR71](https://github.com/phamquoainam/logistics-capstone-project/pull/71) đã merge hợp lệ thành `0d98278`; actual local/origin/develop chứa source/test/checkpoint, tree khớp tested PR HEAD `b6407f4` (`53ef56797abb3cb909a62adb9b6b312b02d65e8d`). Publication `SYNCED`; không đồng nghĩa full acceptance. PR [Backend46639693041](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46639693041) và [Compose46639692388](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46639692388) PASS. Sau merge, five Carrier UI cases PASS; [Compose46645430198](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46645430198) attempt1 lỗi tải Maven trước compile, attempt2 PASS sau rerun riêng job; giữ lịch sử FAIL. M0-03 (toàn audience/resource matrix), M0-04 (quản lý/public coverage) và M0-07 (Courier/emulator) chưa PASS. Không sửa phần việc Nam/Triết.
+
+<a id="m0-hoang-dev01-20261201"></a>
+**DEV-01 follow-up:** [Backend46645430279](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46645430279) trên `0d98278`: Architecture/H2/guards PASS, PG18 **FAIL** (1449 discovered, 1444 executed, 1443 PASS, 1 failure, 5 allowed skips). Artifact15492080507 digest `ec54b665e11bea05e7783714124afafe506be7959dae0e0dee10d017487322a8` chỉ ra `customerEntryBrowserUsesActualHttpsPostgresAndSmtp`; safe classifier định vị quan sát ở `customer-entry.spec.ts:565` (logout), không kết luận nguyên nhân chỉ từ dòng này. Không đổi FAIL thành PASS vì PR trước xanh.
+
+- `feature/dev-01`, [PR72](https://github.com/phamquoainam/logistics-capstone-project/pull/72): hai test UI tái hiện logout vẫn enabled/form mở khi server chưa ACK và response Station đến muộn xóa busy; sửa busy/single-flight độc lập với loading cho logout hiện hữu, không đổi auth/API/DB. Runtime Station giữ assertions cũ, thêm chờ đúng logout POST204 và kiểm bearer cũ 200 trước/401 sau logout. Không tăng timeout/retry, không fake response trong genuine runtime. Five-case Carrier regression và whole Station presentation suite **21/21 PASS**, Web units **320/320 PASS**, lint/build/typecheck PASS. Hai regression logout đều đã chạy đỏ trước sửa, xanh sau sửa; presentation fixtures không thay genuine runtime.
+- Lần local đầu chưa có đúng Chromium: fail setup, không tính acceptance. Sau cài browser, lần `41eed4961ace451e9a5827c4d55ec5f0` source không đổi có 15 case PASS (kể cả Station), nhưng safe reporter `timedout` và thiếu năm case: whole test vẫn FAIL. Lần source mới `09abafbd969a4394948bbc061483e311`, fingerprint `aee78395673313f1c7f29afb72b9aab9d9b97999af5c280d18f84b4a45d7ce17`, giữ source ổn định, dùng owned Testcontainers/loopback TLS+SMTP: `nwsScopedIntakeReusesAtomicCustodyAndCurrentAuthority` và `nwsOperationsInvitationAndAudienceIsolation` PASS; browser global120s `timedout` sau 13 case PASS, chưa tới Station, whole test FAIL. Không dùng partial output làm acceptance. Classifier guards 43/43 PASS. Một lần UI chạy sai cwd bị từ chối ghi screenshot ngoài workspace; chạy lại từ đúng thư mục Web đạt21/21, không nới quyền filesystem.
+- Hosted source `8708cb8`: [Compose46657761848](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46657761848), Architecture/H2/guards và presentation PASS. [Backend46657761718](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46657761718) attempt1 PG18 FAIL trước discover test: Maven bootstrap `DOWNLOAD_FAILED`, CURL22/HTTP_ERROR và WGET8/SERVER_RESPONSE_ERROR; artifact15494006015 digest `07fac2d83f7d2cc7930ef858a8457e57b92b2e09efe6666c19537cf37317f959`. Đã rerun riêng job lỗi hạ tầng, giữ FAIL. Khi lập checkpoint PR nháp, publication DEV-01 `SYNC_PENDING`; kết quả required CI/genuine runtime từng revision, merge và integrated verification được cập nhật trong [PR72](https://github.com/phamquoainam/logistics-capstone-project/pull/72). Checkpoint này không tự chứng minh parent/M0 DONE.
+
+<a id="m0-hoang-r28-20261201"></a>
+**Ưu tiên Nam PR74 — Identity producer R28:** xử lý
+[comment7316069141](https://github.com/phamquoainam/logistics-capstone-project/pull/74#issuecomment-7316069141)
+trước khi tiếp tục M0 Courier/network WIP. Owner đã chốt **“Chốt R28 LOCAL/TEST,
+triển khai producer”** cho [contract](../../contracts/pricing-publication-authority/README.md)
+và [ADR-0027](../architecture/decisions/ADR-0027-local-pricing-publication-identity.md).
+PR74 đã merge vào develop `34f92e0`; giữ các quyết định và source Quote của Nam.
+Producer đang triển khai ở `feature/iam-02`/[PR76](https://github.com/phamquoainam/logistics-capstone-project/pull/76):
+PRICING invitation/login/audience riêng, explicit capability theo service/dataset/route,
+callback current authority đến commit, audited grant/revoke và session invalidation.
+Local8/8 PASS trên owned HTTPS/PG18/SMTP (không fake tariff publication),
+source unchanged; fresh tới V50 (49 migrations) + upgradeV49→V50/checksum PASS. Required
+CI/normal merge/integrated verification **chưa hoàn tất**; chưa có tariff
+publication acceptance. Không dùng Customer, Admin READ, role label hoặc IAM thay quyền publish.
+Source native M0 vẫn bảo toàn ở `feature/iam-01`; publication `SYNC_PENDING`.
+Không tick IAM-02/PRC-01.a/M0 DONE từ approval hoặc scoped producer work.
+R28-A03 đã bổ sung và local PASS: capability hết hạn tại beforeCommit khi access
+và session vẫn hợp lệ; callback/audit rollback, self metadata vẫn đọc được nhưng
+protected scope bị từ chối. Audit fault cũng rollback last_activity_at. Contract
+đã ghi [technical scope approval của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/76#issuecomment-7319844795)
+và yêu cầu global tariff phải kiểm toàn bộ affected scopes.
+
+CI đầu `37daec4`/[Backend46707695647](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46707695647)
+đã phát hiện web→JDBC dependency và fixture controller bị scan vào context thường;
+[Compose46707695704](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46707695704)
+healthy/migrate49 PASS nhưng verifier còn expected48 nên FAIL. Đã tái hiện local
+2/2 FAIL/ERROR trước sửa; đang sửa wiring application port, profile của test probe
+và exact migration count49. Local3/3 regression/HTTPS PASS sau sửa, source unchanged.
+Giữ FAIL lịch sử; CI mới phải kiểm đủ source mới.
+
+Checkpoint02/12: Nam đã [ACK source consumer](https://github.com/phamquoainam/logistics-capstone-project/pull/76#issuecomment-7323004462)
+qua PR77; đây chưa thay required producer CI/merge/postmerge. HEAD4090137 có
+Architecture/H2/guards/Compose PASS; PG18 run46718078561 dừng ở job ceiling45m,
+artifact15531760364 SHA256 `3207d8281bb2b70373053826aa3cfcc8969ecafba86aff025402ca6cf926fdbb`
+chỉ có709 PASS và thiếu phần còn lại, không full PASS. Đã sửa finding của Nam:
+foundation latest phải đếm49 scripts đếnV50 và kiểm exact owner bốn bảng V50
+`identity_staff_writer`, mọi bảng cũ giữ nguyên owner. Không sửa migration cũ/ACL.
+Suite foundation10/10 PASS sau sửa nhưng fingerprint thay đổi do chỉnh guard CI;
+hai assertion ảnh hưởng đã chạy lại2/2 PASS, source unchanged, evidence
+`.demo/cskh-focused-5aeca2bd455c404688eecaee90398572/summary.json`. Chỉ tăng finite
+PG job budget45→60m để thu đủ inventory1468; không tăng product/test timeout,
+retry, không bỏ test hay đổi accepted skips. Required checks mới vẫn bắt buộc.
+Hoàng đã [phản hồi trực tiếp](https://github.com/phamquoainam/logistics-capstone-project/pull/76#issuecomment-7323207676):
+V51 thuộc Pricing PR77; Courier chưa phát hành chuyểnV52. Goal M0→M1 cho phép
+tiếp tục phần Courier độc lập trong khi chờ CI; không suy ra producer READY.
+
+
+**R28 latest02/12 — integrated producer READY, scoped LOCAL/TEST:** Nam normal-merged
+PR76 thành `a63c59538a103b64ae8c654a2ff32f24ed5a0606`; tested949a488 và merge cùng
+tree `ef0e83ea44bc26a4ef3400feb117261b626ceea9`. Năm exact-head checks PASS;
+artifact15541646665 digest `76ece06264d62e4751f3af35a080c84d902bde1662e2c05a300347aca0373765`
+đã xác thực:1463 PASS,0 fail/error,5 allowed skips. Hai assertion stale của960
+đã được Nam sửa ở949: Spring Foundation list đếnV50 và V46→latest delta4;
+không đổi product/V50/authority. Postmerge trên đúng actual developa63c595:
+genuine HTTPS/SMTP/PG18 + grant/revoke/receipt rollback + expiry/activity rollback,
+3/3 PASS, source unchanged (`03c818b74a8447488762c694b5d524e4`). Public port
+`PricingPublicationAdmission` đã được giao; consumer ACK source được Nam ghi ở
+[comment7323949733](https://github.com/phamquoainam/logistics-capstone-project/pull/76#issuecomment-7323949733).
+PR77 vẫn chịu CI/merge/postmerge riêng. Full IAM-02/M0/M1 chưa DONE.
+
+<a id="m0-hoang-courier-20261202"></a>
+**Courier producer02/12 — LOCAL/TEST:** Owner đã chốt
+[M0-v1](../../contracts/m0-foundation/README.md)/ADR-0026, thay dependency chưa
+chốt ở checkpoint01/12 trong đúng phạm vi được duyệt. `feature/iam-01` bảo toàn
+WIP, đồng bộ R28/Nam reader và dùng migration **V52 chưa phát hành**; V51 thuộc
+Pricing PR77. Purpose/audience `COURIER`, exact invitation/credential/session engine
+hiện hữu, JSON auth không Cookie/Origin/Set-Cookie, opaque refresh rotation/replay
+và public `CourierAdmission` gắn đúng physical callback transaction đến commit.
+Local3/3 native PG18/SMTP cases PASS, source unchanged (`aa8ef373bb3f495ba5b91f3c57074621`);
+thêm genuine HTTPS/SMTP/PG18 + late activity rollback/expiry, Architecture23 và
+default context:26/26 PASS, source unchanged (`4d5ca939d446429eb0b5b437b5735f0f`).
+Đây chưa phải emulator/OS secure storage acceptance hay đầy đủ M0-C01/C02.
+Recovery15m đang triển khai/kiểm thử; site read/grant, runtime Workforce/internal
+shell, full required CI/normal merge/postmerge và consumer ACK còn thiếu.
+Publication `SYNC_PENDING`; không tick IAM-01.a/IAM-02/M0 DONE từ scoped tests.
+Resume trên actual developa63c595, bảo toàn WIP ở7a4450b rồi normal mergeac49de1.
+V52 giữ V51 của Nam. Local full migration/foundation + native/Ops/Merchant/config:
+104 cases,103 PASS/1 ERROR, source unchanged (`c385ce0e993e419f8e1e9e2cc22bd39b`).
+ERROR ở worker fixture dùng moving clock với các bước virtual+6/+8s; giữ lease5s,
+đổi fixture sang fixed clock và xác nhận cancellation từ chối lease vẫn còn hạn.
+Final affected3/3 PASS, source unchanged (`2b9c7bd5d480466f809d4b023b6376dd`),
+gồm native HTTPS/recovery/sites và JSON duplicate/trailing-root rejection. Không
+đổi ERROR cũ thành full-suite PASS. Inventory10 PASS/1 POSIX-only skip;
+OpenAPI recommended-strict lint PASS. Required CI/normal merge/postmerge còn chờ.
+Source đã publish [PR78](https://github.com/phamquoainam/logistics-capstone-project/pull/78),
+handoff cho Triết ở [comment7332395702](https://github.com/phamquoainam/logistics-capstone-project/pull/68#issuecomment-7332395702).
+CI đầu fe73492 phát hiện subtotal fixture33 chưa trừ cohort6 Courier mới;
+giữ nguyên subtotal33 và mọi case cũ, bổ sung kiểm6 case distinct và phép trừ cohort.
+Hai source-inventory regressions PASS; required full CI source mới còn chờ.
+Runtime Staff invitation/state/site-grant UI và positive Courier site-grant matrix
+thuộc increment Workforce tiếp theo; chưa claim emulator/secure-storage hoặc full M0.
+
+**Courier integrated02/12:** PR78 normal-merged to actual develop
+`9d9c1f8cc87fe5b341f63f98a4880461f327be86`; tested c36e985 and merge have the same
+tree `04dd4dd6af52adb9676716fb68f894dff3a12f8f`. Five exact-head checks PASS;
+verified artifact15565791111 SHA256
+`809ff5a8fe2219e91bafbd4f093184a369fe2f7990aaeca50d2a337cd68157f7`:
+PostgreSQL1470 PASS/5 allowed skips, H2844 PASS/17 allowed skips, Architecture23 PASS,
+Compose HTTPS PASS. Genuine TLS/SMTP/PG18 smoke on the exact merged revision3/3
+PASS, source unchanged (`4e5e962239a44033b0abfba049f0644f`): native lifecycle,
+current-context/activity rollback/expiry and recovery/proof isolation. This supersedes
+the recovery/site-reader implementation gaps in the earlier Courier checkpoint.
+Scoped backend producer handoff is [READY](https://github.com/phamquoainam/logistics-capstone-project/pull/78#issuecomment-7333465423);
+CUR-01 integration ACK requested on PR68; V51/V52 convergence handed to Nam PR77.
+Positive runtime site grants, emulator/OS-store and the full M0 resource matrix are
+still incomplete. Parent IAM-01/IAM-01.a/IAM-02/M0 are not DONE.
+
+<a id="m0-hoang-workforce-20261202"></a>
+**Runtime Workforce02/12 — historical LOCAL/TEST implementation checkpoints:** branch
+`feature/iam-02-workforce`, isolated worktree `hoang-workforce-20261202`, V53
+reserved separately from Nam V51 and Courier V52. Reuse current exact SYSTEM IAM
+session/Realm, existing Staff proof protection, purpose-specific SMTP workers,
+activation and session engines. No runtime operator membership or raw evidence DML.
+New namespace `/admin/workforce` keeps the frozen Staff directory contract.
+Publication: [PR79](https://github.com/phamquoainam/logistics-capstone-project/pull/79),
+source commit `2478fc760c8316a98c3a4acb4b691ff9413cc3de`, based on actual
+develop `9d9c1f8`. Required checks/merge/postmerge are pending; `SYNC_PENDING`.
+Invitation creates pending identity without grants; masked list/detail, scoped
+receipt lookup and opaque actor/Realm/filter/current-snapshot cursors audit in the
+same physical transaction. Empty list has nullable target and a genuine Realm FK.
+Baseline invitation/query component2/2 PASS, source unchanged
+(`6be5531a43bf4efd8b87624332807839`); genuine SYSTEM HTTPS login → runtime invitation
+→ sandbox SMTP → Courier activation/native login plus Architecture/default-off
+checks13/13 PASS, source unchanged (`c86a2a98390646dcb824ec4bd622d83d`).
+Verified Staff disable/reactivate, commit-failure rollback and affected native/R28
+regressions4/4 PASS (`fba137b7d7b842918ad9ac88644a7c04`); genuine HTTPS state cycle
+plus post-cycle recovery1/1 PASS (`29cab279de534a26907e20cff3cc52d0`). Runtime resend/
+cancel component1/1 PASS (`360b1e15a99240448be56eb3a8df522b`); that run's HTTPS case
+exposed a test race against the real scheduler, retained as FAIL. The fixture now
+requires committed SENT read-back plus actual SMTP mail instead of requiring that
+its manual invocation wins the lease; affected HTTPS1/1 PASS, source unchanged
+(`544c1ee4663347e9a785e657837e2303`). Local checkpoints6d9f028/faf693a; merged native
+parent preserved on3defbe8. These are scoped results, not full DoD.
+Site grant/revoke is implemented on canonical Dispatch assignments, with private
+Identity intent and Dispatch completion checked in the same physical transaction.
+An unsealed intent cannot commit; runtime cannot call the completion seal directly.
+Grant/revoke bumps the Staff security version and revokes old sessions atomically.
+Component scope/architecture12/12 PASS (`c80a06545bd544c48a8a9565bd351ef7`);
+genuine HTTPS/SMTP/PG/native scope/state/recovery plus architecture/config13/13 PASS
+(`665495f0e09e40d7900645429db057cc`), source unchanged.
+The Staff & Site tab reuses the existing Internal Shell and private SYSTEM session.
+Genuine browser2/2 PASS (`6d10aeff3640433bb25cde7e68381a4f`): Root invitation,
+native activation/login, site grant/revoke with immediate old-session denial,
+disable/reactivate, reload and PostgreSQL read-back; dedicated Admin READ is denied
+by UI and API. An earlier browser fixture response-status accessor failure is
+retained; no production timeout/assertion was weakened. Final layout inspected at
+1440/1024 in consolidated run `9daff57c0cad4085b4bd0c718cf9f7ba`.
+Web unit325/325, ESLint, typecheck and customer build PASS. Local CI guards221 tests
+PASS with11 existing POSIX/symlink platform skips; Linux required checks remain.
+Closed [Workforce OpenAPI](../../contracts/openapi/workforce-management.yaml)
+passes the existing strict lint configuration. Consolidated PG18 regression110
+cases (`9daff57c0cad4085b4bd0c718cf9f7ba`):108 PASS,2 FAIL from the stale exact
+table/owner and migration-version inventories. All6 Workforce cases, genuine
+browser2/2, V52 upgrade/checksums/ACL, native upgrade, R28 and NWS cases PASS.
+Both inventory assertions were extended with only the exact V53 tables/owners and
+version53; affected2/2 PASS (`ecea3877925345429ed7ee41d342222d`), source unchanged.
+Existing historical targets/checksums, guard members, residual33 and skip rules
+are retained; the finite required cohort adds6 Workforce PG cases and1 config case.
+The checkpoints above predate publication; the integrated record below supersedes
+their pending CI/merge/postmerge status. Consumer ACK/full parent DoD remain open.
+
+**Workforce integrated02/12 — scoped backend producer READY:**
+[PR79](https://github.com/phamquoainam/logistics-capstone-project/pull/79) normal
+merge to actual develop`d09ed73cfd5b4036555d8143475a4a69482a002a`; tested
+head`b96c982` has identical tree`f6a8a3c1ea9c6ea99825c9d76719fb613b00c524`.
+All5 exact-head checks PASS: [Backend46808258510](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46808258510)
+and [Compose46808258419](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46808258419).
+Independently verified PG artifact15572172488 SHA256
+`350d1cd1d740793023f7b2f15002b6a07e77efbb23728d1228c405e57be08169`:
+1477 PASS/5 allowed skips; H2845 PASS/17 skips; Architecture23 PASS. Compose
+cold/restart healthy,51 scripts match source. Architecture attempt1 failed before
+compile on Maven download HTTP errors; its FAIL artifact is retained, isolated
+job rerun attempt2 PASS with unchanged source and no policy/test weakening.
+Exact merged-develop owned PG18/TLS/SMTP checks3/3 PASS, source unchanged
+(`33e07badee1945499f7a07231fca1512`), including genuine browser2/2: Root UI invite,
+mail/native activation/login, site grant/revoke with immediate old-session denial,
+fresh scoped sites, disable/reactivate, persistence and PG read-back; READ Admin
+denied. This proves the scoped producer, not full shared Compose/Mobile M0 acceptance.
+Publication and README synchronization are `SYNCED` via [PR80](https://github.com/phamquoainam/logistics-capstone-project/pull/80),
+normal merge`cb14b612f705f076dbeeaeda01c26a2ab47d06aa`; all5 checks PASS. [READY handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/79#issuecomment-7335626621),
+[Triết consumer](https://github.com/phamquoainam/logistics-capstone-project/pull/68#issuecomment-7335635296),
+[Nam consumer](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7335635757).
+V53 is integrated; all flags remain default-off LOCAL/TEST. Consumer ACK, full
+IAM-01.a/IAM-02 acceptance and shared M0 remain open; no parent DONE is inferred.
+
+<a id="m0-hoang-network-20261202"></a>
+**Network/Coverage02/12 — historical unmerged source checkpoint:**
+[feature/ops-01-network-runtime](https://github.com/phamquoainam/logistics-capstone-project/tree/feature/ops-01-network-runtime),
+candidate`9ff121f`, based on integrated Staff develop`d09ed73`; V54 reserved, not
+merged. Six READ codes stay separate from explicit ENTRY+NETWORK_READ+NETWORK_WRITE.
+Default-off/same physical LOCAL/TEST/HTTPS/SANDBOX gates and issued-context checks
+are implemented with canonical registry version/audit/receipt commands. Component
+core/config/architecture27/27 PASS; combined Network+Workforce/native/fresh+exact
+owner/architecture/config34/34 PASS, source unchanged
+(`55e1dc684470444bb004e3b24302cc80`). These are component/genuine HTTPS regression
+results, not Network HTTP/UI/coverage acceptance. Current candidate stream52 scripts;
+historical targets/checksums and prior cases/skips are preserved. Nam V51 ordering
+after V52/V53 with out-of-order=false is coordinated in
+[PR77](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7334794337);
+do not repair or weaken migration policy. HTTP/UI, Merchant coverage/public producer,
+genuine open-work rejection, full CI/normal merge/postmerge and consumer ACK remain.
+
+Historical Network component record is retained: admission/config/architecture25/25
+PASS (`c0a87f9a77d543448659298b6511e64c`), including protected provisioning,
+physical binding and issued/commit lifetime checks. Initial registry failures in
+V45 function ownership, legacy deferred evidence, custody owner ACL and untyped
+commit wrappers were corrected without weaker assertions. NWS/R28 regressions9/9
+PASS in `ba8d855352d544699d1e4ae8c644afd8` (the new registry case in that run
+failed); affected core2/2 PASS in `1b08fd16a8d74100b454117242f507b2`, followed by
+the consolidated27/27 and34/34 records above. No Network UI/coverage/full DoD is
+inferred from those historical component checkpoints.
+
+**Network registry HTTP/UI checkpoint02/12 — still IN_PROGRESS:** published source
+`1356c8446317a11436c00f847677fed8a751f531` adds guarded create/version/receipt HTTP
+and bounded history including scheduled versions. HTTPS/history cohort28/28 PASS,
+plus trailing-JSON denial1/1. New private SYSTEM transport recognizes explicit
+WRITE separately; original six READ projections remain unchanged. Frozen same-key
+commands survive SPA navigation/relogin in actor-bound memory; no bearer/browser
+storage or automatic mutation retries. Strict [Network OpenAPI](../../contracts/openapi/carrier-network.yaml)
+lint PASS. Web331 unit tests,6 Carrier presentation regressions (including manual
+current-permission retry), lint/typecheck/customer build PASS. These UI fixtures
+are separate from genuine acceptance.
+
+Owned PG18/TLS production-path browser acceptance2/2 PASS under the HTTPS case
+(`09d1d9f3b5ac4eaeabd9896dad5529f4`, source unchanged): READ Admin history/no CTA;
+explicit writer creates Station/Hub, appends site version, creates directed link,
+reads persisted history and PG verifies2 site versions +1 link. Screenshots1440/
+1024 reviewed without horizontal overflow. Earlier attempts remain FAIL: one
+finite503 before browser (cause not established), missing accessible select label,
+wrong expected fixture code and navigation before the current-permission response.
+UI labels, fixture expectation and awaited navigation were corrected; current
+permission errors now have explicit manual retry. No backend timing/lock guard or
+assertion was weakened, and no production cause is claimed for the503.
+
+Nam's latest PR77 `005cedd` reserves V55 and supplies a
+[scoped NAM_R28_COMPATIBILITY_ACK](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7336137054)
+for integrated Staff/V53 with Pricing/V55; this is not full Workforce/Mobile or M0
+acceptance. [Merge-order coordination](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7336737577)
+releases Hoang's unpublished V54 and moves only that candidate to **V56**, SQL bytes
+unchanged, so Pricing55 may integrate first. Existing V1–V53/Nam V55 are untouched;
+out-of-order=false and old volumes/evidence are retained. The first36-case V56
+check had26 PASS/10 migration errors because target/classes retained stale V54;
+SQLSTATE42723 duplicate functions confirmed. Only the verified owned build resource
+was removed; no source/history/data reset. Corrected V56 consolidated cohort36/36
+PASS (`d3116b1c0c3a4eea88cc0831cd1d6b34`, source unchanged), including fresh/history/
+checksum/exact owners, Network authority/registry/HTTPS with browser2/2, Staff/native
+regressions and full architecture/config cases. Local CI guards221 tests PASS with
+11 existing Windows-specific skips. The V56 cohort supersedes the pre-rename runtime
+fingerprint; required exact-head remote CI and publication are still pending.
+
+Merchant coverage/public producer, genuine open-booking/custody use denial, enabled
+Compose acceptance, full exact-head CI, normal merge/postmerge and remaining consumer
+ACKs are still required. [Pricing read handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7336273885)
+keeps missing/unavailable published tariff source unavailable; no fabricated Quote.
+
+
+Coverage command continuation (unmerged V56): `CoverageAdministration` and owning
+narrow SQL functions implement immutable DRAFT/PUBLISHED, shared registry/coverage
+key collision denial, fresh owner/ACL, canonical references, CAS, exact retry before
+stale, non-overlapping/adjacent intervals, race and deferred fault rollback.
+Initial migration27-case run had24 Architecture PASS/3 PG errors due a PL/pgSQL
+CASE expression; parenthesized without dropping its validation. The BEFORE guard
+also reads configuration fields before generated columns are populated. Corrected
+fresh/owner/core3/3 PASS (`b98610b19ae64bb1b326ad751032df04`, source unchanged).
+Actual HTTPS Coverage create/publish/receipt/Origin/READ denial/precondition/replay,
+plus existing genuine Network browser2/2 PASS
+(`078ed7ed99d04129999ece857063784e`, source unchanged). The previous HTTPS attempt
+had24 Architecture PASS/one READ503 before Coverage. A test-only observer now
+records only finite admission code/source lines in private evidence; reproduction
+passed without changing production admission/locks, so503 cause remains unproven.
+Coverage admin/public readers, UI and full task acceptance are still pending.
+
+
+Coverage reader continuation: current unmerged candidate now implements bounded
+Admin list/detail and anonymous redacted stations/coverage. Fresh/exact owner,
+full architecture and real HTTPS/public flows27/27 PASS
+(`a54b6f2d88ea477980f9ec5aa13df068`, source unchanged), retaining genuine Network
+browser2/2. Real configuration creation/publication/effective time precedes the
+public result; DRAFT/scheduled rows stay hidden, compatible current pilot tariff
+makes quoteEligible true and uncovered route false. A controlled Pricing SELECT
+revocation returns503 SOURCE_UNAVAILABLE with no false/zero decision; original ACL
+is restored in finally. Public shape is closed and excludes Staff/grants/reasons.
+Read-only PG snapshot timestamp is shared with the existing owner tariff reader;
+no Quote/Booking or Pricing mutation is created. Additive `rules(capturedAt)` is
+fail-closed for older adapters; no-arg behavior is unchanged. Strict wire lint PASS.
+
+[Pricing read shape ACK](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7337089358)
+is bounded to the interface, not adapter/full task acceptance. Exact canonical
+public dataset/route is verified before owner Pricing reads; a global pilot tariff
+alone cannot enable a new/unmapped Network dataset. The current proof uses the
+approved existing pilot master. [Hold develop merges](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7337014508)
+while Nam's docs-synced PR77/a3623e1 runs exact-head CI; source/evidence stay on this
+feature branch. Pricing V55 combined publication/cutover, Coverage browser UI,
+genuine booking/custody-use rejection, enabled Compose and final publication/full
+acceptance still remain; no parent/M0 DONE is inferred.
+
+
+Combined Pricing55/Network56 continuation02/12: Nam normal-merged PR77 at
+`b6adfa0ab7a8014daab7f6476bf8813580c97337`; [hold released](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7338074617).
+Network feature merge `e3641ca` preserves V1–V53/V55 and includes53 actual scripts,
+all prior required cohorts plus3 Network cases (Identity526), Architecture24,
+H2862/17 and PG1503/5 expected inventory. Local merged report/privacy guards149/149
+PASS; combined Web342/342 unit tests, lint/typecheck/customer build PASS. These
+inventory expectations are not a full-suite execution claim.
+
+Combined PG18/TLS/fresh/owners/V53→V55+V56/publisher/Network/config/architecture
+cohort20 ran at `e3641ca`:19 PASS/1 FAIL, source unchanged, private evidence
+`1764720af9974272afb0d65815c2539c`. Only genuine browser aggregate failed after
+successful Coverage create/publish; the exact current-source browser had READ
+case PASS, writer FAIL and guest NOT_RUN before global timeout. Safe auth metadata
+proves both writer reloads refresh/me/context200. Static admission diagnostic
+confirms one finite SERVICE_UNAVAILABLE at JdbcAdminAdmission:47 (population-lock
+busy); no production lock/admission/timing relaxation. Coverage keeps empty/error
+and an explicit manual refresh. Test continuation `48d304c` exercises that same
+manual read recovery, never retries a mutation/framework case, and adds a genuine
+R28-published tariff cutover read through the anonymous Network composition. That
+current-source acceptance remains pending until the new run completes. Historical
+FAILs remain; no Coverage/browser/full OPS-01 or M0 DONE is inferred.
+
+Current corrected HTTPS acceptance1/1 PASS (`13cd7fc8f0cd4ea0a87df49b163526ac`,
+source snapshot`ab30a442abb5d25a61f2323961ab1df76dcadd501fe89358435050664903bab1`,
+source unchanged). Genuine browser3/3 PASS: READ history/no write CTA; explicit
+Station/Hub/link creation and revision, Coverage draft→publish→reload persistence;
+guest existing `/quote` checks published coverage and operating hours with anonymous
+GETs, no Authorization/Cookie,390px without horizontal overflow. PG owner read-only
+confirms one DRAFT plus one PUBLISHED version for the UI-created site; runtime's
+private-table SELECT denial remains intact. Real R28 publication before/after its
+actual effective time returns old/new exact tariff versions from server PG snapshot;
+unmapped dataset remains unavailable and no Quote is issued by this reader.
+
+Retained intervening failures: `5ec25155582d416a947b648744fac6cc` browser harness
+could not read a transient response body through CDP; bounded manual UI recovery
+replaces that unnecessary body assertion. `6a708adde62e4e7fbfb141f15a96ba41` proved
+real Pricing cutover and two Admin cases, but guest timed out at a selector; explicit
+public control accessible names and non-blocking failure diagnostics corrected the
+test/UI gap. `c24746c4667f4b7f805e2f85d39c8b9e` had browser3/3 and cutover PASS but
+after-browser assertion ERROR because runtime correctly lacked SELECT on the new
+private Merchant table. The corrected read-back uses existing owner role in an
+enforced read-only connection, without changing production grants. Full required CI,
+genuine open-work denial, enabled Compose, normal merge/postmerge and consumer ACK
+remain; no full OPS-01/M0 DONE. Current source/README synchronization is feature-only.
+
+Genuine open-work cohort1/1 PASS (`69fa7da180094705a510bc58dada6049`, source
+snapshot08452d6958244ebe1f92e321576918848ce7cc226ba6144d1f7e9f07d7284fd1,
+unchanged), with real Customer enrollment/SMTP OTP verification, Customer Quote/
+Booking and SMTP-activated site-assigned Operations browser1/1. Two genuine Parcel
+custody facts exist before attempted Station deactivation, capability removal and
+link revision; all RESOURCE_IN_USE, no committed denied receipt, original-key replay
+still works and Quote/Shipment/Parcel/Custody/UNPAID snapshots stay identical.
+Earlier attempts are retained:6c21e961fc344b80be046f4d4ef9a01d failed because the
+reused Ops harness assumed a pre-existing Customer fixture. The new explicit HTTPS
+registration/OTP prerequisite supplies a genuine account without changing old
+fixture cohorts.361a3f070686467a835d97635a43f69c failed test compilation0 cases due
+missing SSL imports; a3859f9b13264becadb3f1833d91b1aa had genuine Ops browser1/1
+PASS then read-back ERROR at test-only state column; corrected to actual booking_state.
+
+Owned portable Compose `argopost-hoang-network-5abbd1d412b4` builds actual artifact,
+starts PG18.6/backend/web/mail/scanner healthy and applies53 scripts without failed
+migration. Default source flags remain off; isolated override enables Network and
+Coverage. Existing canonical offline Realm/Admin producers, actual loopback SMTP
+and HTTPS forms verify Root, READ Admin and explicit WRITE Admin; activation creates
+no session. Root bootstrap/onboarding/delivery flags are disabled again before
+business acceptance. API creates/version registry and publishes coverage. Actual
+existing browser READ and WRITE cases2 PASS; guest initially FAIL because Nginx
+added duplicate nosniff/no-referrer headers to the backend's exact public contract.
+Proxy now hides the upstream duplicates and emits the same fixed protective values;
+guest-only genuine retry1/1 PASS, including credential-free public GET and mobile.
+An intermediate anchored grep selected0 tests; this is not runtime evidence.
+
+SELECT-only owner read-back PASS:53 successful migrations,9 registry receipts/
+audits,5 sites/7 site versions/2 links,4 Coverage versions/2 publications/4 receipts/
+audits. Runtime private-table DML/SELECT and private-role membership remain denied;
+no Quote, Booking, Custody or obligation is fabricated in this configuration-only
+Compose cohort. Repeat migrate validates53 and reports no migration necessary.
+An attempted parallel Docker restart hit a dependent namespace ordering error;
+backend became healthy, then starting Mail/Scanner in dependency order recovered
+all five healthy services without data/volume reset or application policy changes.
+Restart/read-back and exact-source producer boundary follow-up remain pending until
+current checks complete. Full CI, normal merge/postmerge and consumer handoff are
+still required; local evidence does not close full OPS-01/M0.
+
+Post-restart SELECT-only comparison PASS: every recorded checksum/count/ACL field
+is identical before and after migration rerun/restart. Current rebuilt backend/web
+are healthy with bootstrap/onboarding/delivery off; existing READ browser smoke1/1
+PASS without new registry/coverage writes. Exact coordinate producer follow-up
+rejects values just outside90/180 before fixed-scale DB rounding; no migration
+or runtime privilege changed. Core/open-work case PASS in consolidated487c83ef;
+its separate HTTPS case failed a transient history read503, retaining trace at
+JdbcAdminAdmission:47. Explicit existing user read recovery is now exercised at
+history and restored context as well as Coverage, with bounded manual clicks and
+zero mutation/framework retries.
+
+Retained writer harness follow-ups:33d932da had READ+guest2 PASS and a malformed
+native datetime-local value when seconds were00. A separate Edge probe reproduced
+that T17:07:00 normalizes to T17:07 and Playwright rejects the former; canonical
+format helper corrected without changing product time/validation.035fead7 had
+READ+guest2 PASS but context503 after a genuine refresh/me200 on reload; the test
+now uses the already-present manual current-permission recovery while still
+requiring both real reload/persistence assertions. Current full HTTPS result is
+pending the ongoing unchanged-source check. No failure history is removed.
+
+Corrected current HTTPS/Pricing acceptance1/1 PASS (`7129078990d04368a6d554372ae324e7`,
+source snapshoteab114f969cc33d9f2d52117722f6df902781a90f4f6b0bbc1dbc9d5c7ddb5cb,
+unchanged), genuine browser3/3. Combined prior487c83ef core/open-work PASS remains
+compatible with current backend coordinate guard; only the later test UI recovery
+steps changed. Both actual reloads, immutable site/link/Coverage read-back and exact
+R28 effective-time cutover are retained. Web release typecheck/lint,405 changed-doc
+local-link targets and diff checks PASS. OPS-01 moves TESTING on feature branch;
+full exact-head CI/normal merge/postmerge/consumer handoff remain SYNC_PENDING.
+
+New Nam M1 Merchant dependency is answered with the existing integrated SYSTEM
+producer at [PR82 handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/82#issuecomment-7340703330).
+Three separate native Admin actors use explicit ENTRY+MERCHANT_READ, with Merchant
+V42 policy scopes/leases kept in their owning module. SOURCE_AVAILABLE does not
+claim on-target actor IDs or authorize a new Merchant operator DB principal.
+
+PR83 source `e99940bee37c71275b755d2bee0bc178fd9d311a`: verified sanitized
+Architecture24/24 and H2 862 PASS/17 allowed skips. Cold Compose CI is healthy
+with53 successful scripts matching source, exact operator boundary and zero
+automatic accounts/grants; its verifier FAIL is the stale inventory constant52.
+The bounded52→53 correction passes on the owned Compose target without changing
+any health, source, ACL or no-automatic-account assertion. PostgreSQL CI remains
+running; preserve this HEAD until its terminal result before publishing correction.
+
+Additional genuine portable Compose acceptance on the same application source:
+Staff/Courier browser2/2 PASS with SMTP invitation/native activation, SYSTEM site
+grant/revoke, old-session denial, disable/reactivate and READ-only Admin denial.
+SELECT-only read-back8 checks PASS: verified ACTIVE Courier auth version6,5
+workforce command receipts/mutation audits, revoked site grant version2; original
+Network registry receipts remain9. Only the owned LOCAL/TEST override enables
+existing Staff/Operations/Courier/Workforce flags; bootstrap/onboarding stay off.
+
+Personal Station Intake uses a new genuine Customer enrollment/SMTP OTP cohort,
+SYSTEM Workforce Operations invitation and both explicit site grants. The Writer
+creates a directed canonical Station link through Network HTTP, increasing genuine
+registry receipts9→10; prior configuration-only zero-business snapshot is retained
+as a distinct earlier stage. Existing Operations browser1/1 PASS with real Quote/
+Booking/two labels, scans/exact-set acceptance, receipt, reload/history, Customer
+timeline, audience isolation/logout and mobile390; mobile screenshot inspected.
+Private cohort directory: `.demo/network/compose-5abbd1d412b44e44b343e6e224182557/intake-compose`.
+SELECT-only11 checks PASS: two exact Parcel/scan/custody facts, one acceptance/
+tracking event, two parcel events, three intake receipts/audits and one UNPAID53000
+obligation. Eleven API negative/replay cases PASS including a simultaneous original-key
+pair; accepted/negative immutable snapshot MD5 both
+`ed519c15b6d53fc7707c4fc35f0b0d35`. No second custody/receipt/tracking fact is added.
+Initial negative harness attempts used Customer-style CSRF field and a pre-login
+challenge; corrected to native Ops csrfToken fetched after login, with security
+unchanged. These are Personal/foundation acceptance; Business still needs Nam's
+genuine Merchant producer cohort and does not become DONE from this evidence.
+Wrong-site Operations403 and Customer bearer→Operations401 are included. A genuine
+SYSTEM revoke/new-grant continuation also PASS6 checks: old session401, fresh
+session without INTAKE403, new explicit grant invalidates that session401 and fresh
+history200 retains the original event/UNPAID. SELECT-only11 checks after this
+continuation preserve the same business snapshot hash. Historical revoked grant
+is retained; the replacement has its own canonical ID rather than reviving it.
+
+Native Courier portable continuation also PASS4 stages (41 assertions in this
+run): mixed Origin/Cookie/Authorization403, JSON refresh rotation plus replay
+family revoke401, idempotent logout204, genuine SMTP recovery/confirm/original-key
+replay and prior-session denial. No browser cookies; OS secure storage/mobile
+acceptance is not claimed. Recovery is a later legitimate stage than the earlier
+auth-version6 Workforce snapshot and its private credential remains local.
+Recovery SELECT-only9 checks PASS: auth-version7, zero active Courier sessions/live
+refresh tokens after final logout, one consumed15-minute proof, one format3 outbox
+with sealed payload cleared, one reset receipt/audit and unchanged5 Workforce
+receipts/mutation audits for that target.
+
+PR83 PG run46850524837 is now terminal **FAIL**, not pending: all1508 cases
+discovered/1503 executed,1447 PASS,25 failures/31 errors,5 allowed skips. Verified
+artifact15590834591 SHA256fb3aefb5833ed225fabbaab3bc0295271834aa4dff4d5354ed63aaecc037c930
+and finite classifications are retained. Two concrete regressions are addressed:
+ordinary Merchant command callbacks incorrectly invoked Network-specific binding;
+that check is now conditional on the explicit Network operation. Nineteen stale
+upgrade-to-latest expected counts now include V56, preserving historical target
+versions, checksums, row snapshots and ACL assertions. No migration bytes changed.
+All56 failed canonical cases plus3 Network regressions are being checked together
+on frozen source snapshot11b40e07a7f4f213196f4484fb2172a7c1ae59f416c5d882b9bb0d2777074ad6;
+required new-head CI and normal merge remain mandatory after the fixes.
+Portable open-work guard follow-up4 cases PASS on the genuine Intake cohort:
+Station INACTIVE, INTAKE capability removal and canonical link revision409
+RESOURCE_IN_USE, each denied key receipt404; original link-create replay201 returns
+its original version/ID. SELECT-only8 checks preserve registry10 receipts/audits,
+5 sites/7 site versions/3 links and Coverage4 versions/receipts/audits. No configuration
+or business state was changed by these denied commands.
+Frozen regression `d878438305354fcfa4c1c3b7b6d150cd` ends56/59 PASS, source
+unchanged; three failures remain historical. Two old schema-wide zero-FK assertions
+now assert exactly the five accepted Coverage→registry/Identity edges, allowing no
+other cross-module relation. The remaining legacy-key case observed one finite
+SERVICE_UNAVAILABLE; no SQL cause is attributed from that wrapped error. Existing
+bounded SQL observer is reused for that test without changing product timeout,
+authority or retries. Follow-up `78ac1283d93a4e21bd2ec10f059dda62`3/3 PASS on
+unchanged snapshotf67b85f6c5ac8405bda5b6436fac9faa54c4495ad3e2f0b32cd848458b4522f0.
+Compatible56-case evidence is retained; no claim that the earlier59-case run passed.
+Local guard suite225 total:212 executed PASS/13 Windows skips; desktop/mobile Intake screenshots
+inspected. Nam docs-only [PR82](https://github.com/phamquoainam/logistics-capstone-project/pull/82)
+normal-merged develop7296814; correction publication integrates that current base.
+Full corrected-head CI/normal merge/postmerge remain pending before DONE.
+
+Corrected published `59d9b44763534d02ffb602a3130522b5f11c5dec` now has all5 CI
+checks SUCCESS: Architecture24/24, H2862 PASS/17 allowed skips, PG1503 executed
+PASS/5 allowed skips, guard and Portable Compose. PG artifact15598450441 verified
+SHA2562aa2f5619b44829794670ff83134965c8c2dd25ae14bf01a048af3a0767872a1.
+Compose artifact15595004088 verifiedSHA256d49e28ae093cc7eb532d2b7c74c1192ea3700ad034cb805244f3fb3385a3c62a:
+cold/restart53 successful scripts match source, health/operator boundary and zero
+automatic accounts/grants PASS; genuine browser/Customer M0 eleven cases/PG PASS.
+
+Owned Compose backend rebuilt at source-labelled59d (imageae832be55e317d28b2d0394ad0797561fa4f390149f489724ee6d6eb6a554f37),
+all services healthy, bootstrap/onboarding off. Five-stage28-check API/native/public
+smoke and existing READ browser1/1 PASS, retries0; initial anchored selector selected0
+tests and is retained separately. SELECT-only Intake11/Network8/native9 checks
+PASS after restart; business snapshot MD5 remainsed519c15b6d53fc7707c4fc35f0b0d35.
+One naturally expired Ops grant yields history403; explicit SYSTEM revoke/new-grant
+renews both one-hour site leases, old session401/new history200 with original event/
+UNPAID and revoked grant history retained. Subsequent PG11 checks preserve the hash.
+
+Nam [PR85](https://github.com/phamquoainam/logistics-capstone-project/pull/85) was
+prioritized and normal-merged as actual develop5a744aca99bac8d3d9f20eb07093d4823e6bb9ff
+after all5 checks and verified PG1498/5 + Compose52/header/browser PASS. Tested810bbf3
+and merged product trees match; [receipt](https://github.com/phamquoainam/logistics-capstone-project/pull/85#issuecomment-7343746009).
+Exact Nginx hunk matches PR83; its unmodified three-case TLS-header verifier also
+PASS on owned59d/53. Merge resolution retains both responseHeadersPass and inventory53,
+all assertions and both traceability histories. Backend/app/migration source stays
+identical to tested59d; strict protection still requires final merged-head CI.
+
+Nam confirms three genuine native SYSTEM actors, policy scopes and independent Org/
+Owner activation using the integrated producer; V42 operator is revoked/NOLOGIN,
+not a current provisioning blocker. Business shipping-entitlement/contract decision
+remains separate. [Operations handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/82#issuecomment-7343272264)
+provides integrated SYSTEM IAM→Workforce invite/activation/site-grant contract,
+without a new offline Ops DB login when current exact IAM authority exists. Genuine
+registry/site output awaits PR83 integration; no Nam Ops IDs or fake assignment are
+claimed. Native Business context/denial evidence can advance IAM-01.b independently
+of shipping after compatible integration; full OPS-03/Business/M1 is not inferred.
+
+
+
+
+
+**Current integration checkpoint (02/12):** combined PR87 headba2343e
+normal-merges Nam PR88/f83c810 unchanged and retains MER-01 TESTING. All five
+latest checks PASS: PG1506/0fail/errors/5 allowed skips (artifact15614668982,
+SHA2569b7e2911c11f18cba6eff7b7bf4192e36a01fe77acf03e08a20d4ff429266e6a),
+H2865/17 allowed skips after one terminal Maven HTTP429 retry
+(15617210093,57d127d4f769ae529388faa6090d50ee2a99d68082eb22decdedacf885472019),
+Architecture24 (15609772312,57852646550aa9fcf64d9d96cd386cdd260d275bacdfa14d69874bdde1b9502a),
+Compose53 cold/restart/source/ACL/health/headers/zero automatic accounts and genuine
+Customer11+PG (15610967232,0448a806ccd1b36d6cc064f2078686e9a30f2e0e0e9f778b5ed358efd04b8ad0).
+Owned backend/web images labelledba2343e are healthy; genuine API/native/public28
+checks/5 stages, receipt reload browser1/1(retries0) with desktop/mobile inspected,
+and SELECT-only11 preserve original snapshoted519c15b6d53fc7707c4fc35f0b0d35/UNPAID.
+Expired original site grants were renewed only through native SYSTEM IAM; old
+session401/new history200 and original grant/receipt history retained.
+
+Historical26f fullPG retained1502/1503 PASS/one Network HTTPS assertion; Nam f83
+PG retained1505/1506/one same assertion. Three fresh focused JVMs atba and combined
+87/89 fullPG execute that exact case PASS; no claim that the original cause is
+fixed. Separate OPS03/e0fb fullPG fails the Network fixture that reuses its new
+two-Booking runtime; the original strict Acceptance200 remains required while
+its count/503 investigation proceeds on PR89. No failed artifact becomes PASS.
+Local full CI guards213 PASS/13 POSIX skips; diagnostic46/46 PASS, raw output stays
+private and only fixed enums/HTTP codes/allowlisted source lines can leave the
+classifier.
+
+Normal merge ofba was rejected by existing strict develop rules after actual
+develop advanced to925b967 via PR84. PR87 now normal-merges that actual revision
+(47be5bb); Backend/Web/contract trees remain identical toba, while Triet's mobile
+and two Compose lifecycle changes are preserved. Current-head required CI and
+legal merge/postmerge verification remain pending; prior green checks do not
+replace them. [Nam native consumer ACK](https://github.com/phamquoainam/logistics-capstone-project/pull/83#issuecomment-7346605502)
+proves its own Network and Personal Station cohort; genuine Business operator
+execution remains a separate external dependency. Existing Hoang M0 closure below
+is evidence reuse, not a claim that PR87/89 is already merged.
+
+<a id="hoang-postmerge-374c0c6"></a>
+**Hoàng integrated postmerge02/12 — actual develop374c0c6:**
+[PR89](https://github.com/phamquoainam/logistics-capstone-project/pull/89) normal
+protected merge produced `374c0c66f22094f646958e6027481da340780fd9`, preserving
+PR87 own-history and Nam PR88 snapshot correction unchanged. GitHub confirms all
+three PRs legally merged at this revision. Tested top HEAD
+`8fdd21ac8979848b86f832e5e83cfad377764d35` had all5 current checks SUCCESS;
+actual merged app/packages/contracts/scripts/infra/CI/Compose trees match.
+[Backend46914015440](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46914015440)
+attempt2 PG artifact15628624852, SHA256
+`265fd92f0a07460196cc34feb6223c9bd91ca068079034284325266c90be4b62`, verifies
+1511 discovered/1506 executed PASS/0 failure/error/5 allowed skips, including both
+Network HTTPS cases and all3 snapshot serializer regressions. H2=865 PASS/17 skips;
+Architecture24 PASS. [Compose46914015608](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46914015608)
+artifact15624617271, SHA256
+`ecc2e7519c34a54ca698a3d622f6b5933f6f9298641aea09577445ab165f603a`, verifies
+cold/restart53 migrations/source/ACL/health/singular headers/noAutomaticAccounts
+and genuine Customer browser/PG. Historical HTTP429 bootstrap failures and
+Registry Acceptance503 observations below remain failures; no root cause for503
+is claimed. Current acceptance still requires HTTP200 and exactly one POST.
+
+Actual374c0c6 owned Compose `https://localhost:5743` rebuilt/recreated app services
+without volume deletion: healthy source-labelled backend image
+`sha256:b3cc61d1ff4a374b8fd2594dfafe597cb907a10baede26ed4632aa0e4ac3c1c7`, web
+`sha256:1089035661bad226c7cd7fb4872b63ade7406406bd05cd89551c094d05701800`,
+backend init=true, accepted LOCAL/TEST flags, bootstrap/onboarding/delivery OFF.
+API/native/public28 checks across5 stages PASS; verifier53/0 failed migrations,
+source/ACL/health/headers PASS. noAutomaticAccounts=false is expected on this
+populated owned target and is separate from clean CI's zero-account proof.
+Original receipt browser1/1(retries0) PASS: actor/site/time/current holder,
+reload,3 authority/privacy API denials,0 Intake writes; desktop/mobile390 images
+inspected. SELECT-only original11 checks preserve snapshotMD5
+`ed519c15b6d53fc7707c4fc35f0b0d35`. Exact8f's genuine two-Booking control cohort
+also survives actual374 recreation: SELECT-only17 checks preserve snapshotMD5
+`57bfb91f8119b7517bc54cfc234b98ec`; selected Shipment2 Parcels/2 custody/
+1 acceptance/3 receipts/3 audits/1 Tracking/2 Parcel events, comparison2 Parcels/
+0 scans/acceptance/tracking, both UNPAID53000. No existing Booking was reaccepted.
+Original Courier authVersion7 and prior cohorts persist. Genuine native SYSTEM
+IAM renewed only the same actor/site SITE_READ+STATION_INTAKE pair, retaining
+revoked originals; old session401/new original-history200, with no SQL grants or
+business DML.
+
+This completes the CI/integration/postmerge conditions previously pending for
+PR87/89 and publishes the five Hoàng M0 deliverables' DONE rows. M0 foundation
+and IAM-01.b evidence below remains valid; shared Mobile/three-machine DoD is
+separate. OPS-03 and OPS-02.b now have a genuine external Business prerequisite:
+Nam's activated Organization still requires authorized shipping capabilities and
+an active standard contract before genuine Business two-Parcel Booking/labels →
+Station intake → receipt/history/Customer tracking can run. Existing V42 reviewer
+operator authority does not authorize those additional functions. Nam's existing
+bounded Owner decision is pending; Finance purpose remains separate. Reuse current
+producer/source/evidence once those outputs exist; do not create mock authority,
+fake custody/payment or mark full M1 DONE. Nam subsequently completed actual374
+fresh-JVM/private-file hash/privacy/PG verification; [consumer evidence](#m1-nam-postmerge-20261202)
+supports Nam's restored MER-01 DONE row in this same progress batch.
+The earlier integration-pending records below are historical and superseded only
+for the conditions proven above. This documentation batch is SYNC_PENDING until
+its own normal merge; feature source and the existing M0 ticks are already on develop.
+
+<a id="m0-hoang-closure-20261202"></a>
+**Hoàng M0 integrated acceptance02/12 — actual develop0f99018:**
+[PR83](https://github.com/phamquoainam/logistics-capstone-project/pull/83) normal
+protected merge produced `0f9901895f8d6277390a6605f3ff8b2b45d573f3`; relevant merged
+trees equal tested de07. All5 exact-head checks PASS:
+[Backend46871423804](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46871423804),
+[Portable46871423569](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46871423569).
+Verified PG artifact15599814957 SHA2568fa78d37482cbef909cd19559eea73b1125e82581a39cd63f5733384d152bba0:
+1508 discovered/1503 executed PASS,0 failure/error,5 allowed skips. Architecture24;
+H2=862 PASS/17 allowed skips. Verified Compose artifact15599940522
+SHA2562ee3e065be351c0eeb8f6294215f281c528bd569aedab4b9b1b2149f2d42c452:
+cold/restart53 scripts match source, ACL/health/singular security headers, zero
+automatic accounts and genuine Customer browser/PG PASS. Earlier failures remain
+historical; no retries/assertions/permissions or migration history were weakened.
+
+Postmerge owned Compose `https://localhost:5743` rebuilt both backend/web at actual
+0f99018, all services healthy, Root bootstrap/Admin onboarding/delivery disabled.
+Actual5-stage28-check API/native/public smoke and READ browser1/1(retries0) PASS;
+verifier53/source/ACL/headers PASS. This populated cohort has6 genuinely provisioned
+accounts/10 grants/ACTIVE Realm, not zero-account evidence. SELECT-only Intake11,
+Network8 and native9 checks PASS: original2 Parcels/2 custody/1 acceptance/3 receipts/
+3 audits/1 tracking/2 parcel events and UNPAID53000 remain identical, snapshotMD5
+ed519c15b6d53fc7707c4fc35f0b0d35. Registry10 receipts/audits,5 sites/7 versions/3
+links and4 Coverage versions/receipts/audits persist. Courier authVersion7/consumed
+15-minute recovery proof/sealed-outbox clearing/reset receipt+audit and0 live native
+sessions/refresh after logout PASS. Natural scope expiry403; explicit SYSTEM IAM
+replacement grants produce old-session401/new-history200, preserving revoked grants
+and original business facts. No fake assignment, holder, receipt or payment.
+
+These checks complete the five Hoàng M0 deliverables in the accepted M0-v1
+LOCAL/TEST scope: DEV-01.a, IAM-01.a, IAM-02, OPS-01, OPS-02.a. IAM-01.b additionally
+uses genuine Staff/Internal contexts above and Nam's native SYSTEM→independent
+Merchant approval→ACTIVE Owner/Business context/switch/reload/denials on compatible
+integrated5a744ac; source remains unchanged in0f99018. Nam contribution993681 is
+preserved in this acceptance sync. IAM-01/02 and OPS-01 technical DoD checklists are
+supported by the linked current runtime, scoped security/invariant coverage and
+normal integration; no claim that all canonical specs or future purposes are DONE.
+[Producer READY/handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/83#issuecomment-7345223655).
+
+M0-01/02/04/05/06 foundation evidence is compatible and retained above; M0-03 has
+native API/Internal Web scoped PASS. Shared Mobile M0-07 and CUR-01/CUR-02.a remain
+Triết-owned, currently PR86 with consumer single-flight/logout and genuine emulator
+evidence gaps [reported](https://github.com/phamquoainam/logistics-capstone-project/pull/86#issuecomment-7344912330).
+Do not infer shared M0 DONE. DEV-01 parent still needs three-machine/remaining
+consumer scope; OPS-02 parent retains Transfer/Hub/Courier/Return. OPS-03/full M1
+still needs genuine Business shipping entitlement/standard contract and two-Parcel
+Business intake; OPS-02.b receipt consumer PR87 retains its own required CI/merge/
+postmerge conditions. Publication of this acceptance sync is through PR87: the pre-merge branch/PR is
+SYNC_PENDING; its normal merged revision is SYNCED. Older pending checkpoints
+remain historical and are superseded by this current evidence record.
+
+<a id="m1-hoang-history-20261202"></a>
+**OPS-02.b initial-intake history02/12 — feature acceptance pending integration:**
+`feature/ops-02-history`, based on PR83/de07, reuses the existing exact-set Station
+engine and accepted M0-v1 authority. [Contract](../../contracts/m0-foundation/station-intake-history.md)
+and [OpenAPI](../../contracts/openapi/operations-intake-history.yaml) add a current
+own-actor/site/shipment receipt read; the existing Ops screen restores persisted
+receipt, actual actor/site/time and per-parcel Station custody after reload.
+Other actors get no foreign receipt, revoked/current scopes are rechecked, and
+reads create no business audit/receipt/custody/tracking rows. No migration,
+permission, purpose, second engine or direct holder action is added.
+
+Scoped PG authority/privacy/read-purity1/1 PASS (`dc4414c10fb544a39eba7902d696fb38`);
+Business canonical pipeline + genuine HTTPS browser/PG2/2 PASS
+(`d9d7594b46ea4c5390486dadb5f8f9dc`). Final browser wording/reload1/1 PASS
+(`ba642f65e1464339937515b63d2eec71`), Architecture24/24 PASS
+(`f3edb98bf4a44ca4a9f8fdf7813bddf5`); final frozen source fingerprint
+35acd179a080c30914f87e4ef3873d6a0b4e1ba1b67e23f0511702f7d19f9e31 stayed unchanged.
+Web344/344, presentation17/17, full lint/typecheck/customer build and strict OpenAPI
+PASS. Genuine browser uses two actually booked/scanned/accepted Personal parcels;
+scoped Business fixture PASS does not establish genuine Business entitlement.
+Owned Compose at b589e3f now has healthy source-labelled backend/web images and
+genuine browser1/1 PASS on the original two-parcel cohort: receipt reload, own
+actor/site/time, no Intake POST, three API denials, empty browser storage and390px
+layout. SELECT-only11 checks before/after preserve the original snapshotMD5
+ed519c15b6d53fc7707c4fc35f0b0d35. Images and both screenshots inspected locally.
+Exact-head required CI, legal merge/postmerge and full .b DoD remain pending. OPS-03 still requires genuine Business Drop-off. Parent OPS-02 keeps its
+Transfer/Hub/Courier/Return scope; this record cannot mark those transitions DONE.
+
+<a id="m1-hoang-ops03-controls-20261202"></a>
+**OPS-03 remaining control gaps02/12 — feature branch acceptance:**
+
+Current fixture integration correction: PR89/e0fb fullPG artifact15618305009
+(SHA2565380325654c37a7632323cf4606aba24c330d9db387805c44740e71efff4d713)
+retains1505/1506 PASS/one Registry/Operations assertion; the separate Network HTTPS
+case PASS. The reusable Operations runtime now genuinely books a comparison
+Shipment, so the Network open-work test must expect2 Bookings/4 Parcels/2 UNPAID
+obligations while preserving exactly2 custody Parcels, one acceptance and the
+comparison Shipment's0 scan/acceptance/tracking assertions. A focused runba61b429
+also observed Acceptance503 before aggregate assertions; that is a separate
+unresolved observation, not relabelled fixed by correcting counts.
+
+Diagnostic-only wrapper records enum/owning source frames without changing the
+original admission/transaction failure. Strict HTTP200, exactly one Acceptance
+POST and all exact-set/Customer/PG checks remain mandatory. Fresh genuine focused
+Registry runs41fe8c681d6d43f8ae6a29676e739398 and519344c930844a819b679c67fe21a413
+PASS1/1 each, source unchanged (snapshotse79d1a1e58b8874296e4bb2a82c06bf42578fd1c15d9a0f9ccac9d335c0daa0e
+and18c79c0a4d1003dc15497a727a431618c8bf2c3754f54c7644790cc1b80af91c).
+The previous two-case run retains Network HTTPS PASS/Registry FAIL. No test accepts
+503 as success, retries the mutation or omits the untouched comparison shipment.
+Current-head full CI, legal merge/postmerge and genuine Business acceptance remain
+required; OPS03 stays TESTING.
+
+`feature/ops-03-intake-controls`, based on PR87/26fabb3, reuses the existing S1
+production APIs. Scoped assessment found duplicate scans had no explicit reason,
+and another Shipment's barcode silently changed an unfinished intake. Current UI
+keeps that Shipment/expected set, refuses the foreign barcode without a scan POST,
+explains duplicate progress without another POST, and provides explicit navigation
+to another Shipment. AP-SIM lookup uses the existing current-site GET and claims
+no scan; AP-P scan and server exact-set/scoped acceptance contracts stay unchanged.
+
+Web344, presentation20/20, lint/typecheck/customer build PASS. Initial presentation
+run19/20 retained: the old private-label test implicitly switched unfinished
+Shipments; it now explicitly chooses another Shipment while retaining all private
+Blob/label binding assertions. Three new UI cases cover lookup-no-write,
+duplicate-no-write and wrong-Shipment/no-auto-switch/current-inspection reset.
+Genuine HTTPS/PG18 browser1/1 PASS in1e54f80f8209486daf450ca2a06f2d52, frozen snapshot
+9e869f178929e629f541e39f394938a22c17c270c5058e6673462f56ebb20b78 unchanged:
+two real two-Parcel Customer Bookings, Shipment lookup0 scans, first Parcel scan,
+duplicate/foreign Parcel leave progress1/2 with only1 POST, second Parcel completes
+2/2, exactly one acceptance/2 custody rows/receipt and original Customer AT_STATION
+read-back. Second Booking has0 scans/acceptance/tracking,2 Parcels; both obligations
+remain UNPAID. Desktop/mobile390 screenshots inspected. An accessible description
+binds the code-format instructions to the existing field; source behavior is the
+same as this browser proof. Owned Compose d36aac4 backend/web images now healthy;
+genuine browser1/1(retries0) PASS on two newly created two-Parcel Bookings using the
+existing native actors. SELECT-only17 checks PASS: chosen Shipment has exactly2
+scans/custody,1 acceptance/tracking,3 receipts/audits; other Shipment has0 scans/
+acceptance/tracking and2 real Parcels; both UNPAID53000. New scoped snapshotMD5
+91f518d887b4eeb15efb80e08aa9ffe9; original cohort's11 checks preserve snapshotMD5
+ed519c15b6d53fc7707c4fc35f0b0d35. Both Compose screenshots inspected. Required
+current-head CI/normal merge/postmerge remain; Business/full OPS-03/M1 not inferred.
+
+Nam PR88 supersedes the prepared MER-01 DONE contribution after a genuine immutable
+submission digest restart regression on0f99018. PR87 publication is held to reconcile
+that source/status and actual postmerge evidence; [source review/hold](https://github.com/phamquoainam/logistics-capstone-project/pull/88#issuecomment-7346391629).
+Own M0 foundation and successful Business-context evidence remain separately scoped;
+no regression is hidden by a green unrelated check or old DONE row.
+
+Business standard non-COD policy already exists; Nam's exact operator execution
+proposal is [7345276998](https://github.com/phamquoainam/logistics-capstone-project/pull/83#issuecomment-7345276998)
+and source ACK [7345673533](https://github.com/phamquoainam/logistics-capstone-project/pull/83#issuecomment-7345673533).
+It remains pending the existing Owner technical question, not a new administrative
+chain. No V42 operator reuse, new privilege or shipping entitlement is inferred.
+
+<a id="m1"></a>
+### M1 — Booking & Station Acceptance (P0)
+
+**Mục tiêu:** Personal và Business Drop-off thực tế: account/merchant hợp lệ → quote → booking → nhãn → quầy Station scan đủ kiện → receipt và tracking AT_STATION.
+
+| Owner | Task cha phân bổ M1 | Deliverable bắt buộc |
+|---|---|---|
+| Nam | MER-01, MER-02, CUS-03, CUS-04 | MER-01, MER-02.a/b, CUS-03.a/b, CUS-04.a/b; PRC-01.b, PRC-02.b, FIN-01.b, CUS-05.a/b từ task cha khác |
+| Hoàng | OPS-03 | OPS-03, OPS-02.b, IAM-01.b (Staff/Merchant contexts) |
+| Triết | — | Không có deliverable S1 riêng; chuẩn bị Courier foundation trong ownership, không ghi Finance |
+
+**Thứ tự:** MER-02.a trước Business Booking; FIN-01.a/PRC-02.a trước CUS-03; CUS-04.a trước OPS-03; consumer read-back không chặn producer. Nếu CUS-03.a đã sẵn sàng có thể nghiệm thu Personal trước; full M1 cần cả hai.
+
+| Case | Thao tác thật | Expected UI, backend và DB |
+|---|---|---|
+| M1-01 | Customer gửi Merchant application; Business Admin review, yêu cầu bổ sung/resubmit, approve; thử rejected/pending/self-approve | Organization + owner membership atomic khi approve, hồ sơ/version/audit lưu đúng; activation không tự cấp shipping permission; grant/tariff theo policy; sai quyền bị chặn |
+| M1-02 | Personal tạo quote, nhập sender/recipient/parcel, chọn Drop-off/service/site, review/confirm | Form lỗi rõ, price snapshot đúng quote; Shipment + exact Parcel IDs + obligation theo policy; owner PERSONAL, không duplicate khi retry, không nhầm với Merchant |
+| M1-03 | Merchant operator hợp lệ làm tương tự với tổ chức/địa điểm được cấp; đổi context/đơn vị đối chứng | Owner BUSINESS đúng org/facility; giá hợp đồng hợp lệ; không leak chéo context, pending/suspended/không grant không book được |
+| M1-04 | Mở shipment detail, tải/in PDF label, dùng barcode thật để lookup trên Station | Mỗi kiện có identity/label đúng; barcode đọc được, không tráo parcel; API/DB khớp Shipment/Parcel/label; download đúng quyền |
+| M1-05 | Station clerk đúng site scan exact set (ít nhất 2 nếu pilot hỗ trợ), Accept và xem receipt | UI progress chính xác, chỉ accept khi đủ điều kiện; transaction ghi custody/receipt/audit/tracking đúng set, holder là Station, không duplicate event; Customer thấy AT_STATION |
+| M1-06 | Thử thiếu/thừa/duplicate barcode, sai origin/site/owner, revoked operator, stale/version, nghĩa vụ không hợp lệ; retry/race/late rollback | Không partial accept hoặc custody giả; replay đúng semantics; dữ liệu trước/sau chứng minh rollback/no double intake; không có receipt thành công sai |
+| M1-07 | Reload Customer/Merchant, Ops receipt history, Finance Charges; đối chiếu cùng IDs và thay đổi tariff sau booking | Tracking/receipt/fee snapshot nhất quán; UNPAID không thành PAID/revenue; giá booking không đổi; dữ liệu còn đúng sau reload |
+
+**Điểm kết thúc:** hai cohort Personal/Business có receipt Station và genuine custody/Tracking, UI thật + API/PG khớp. Không cần sorting, manifest, pickup hay COD để M1 DONE.
+
+**E2E evidence:** M1-01–M1-07 PASS trong phạm vi LOCAL/TEST Personal/Business Drop-off trên compatible actual develop208. [Original-two-Charges final read-back/current security/CI](#m1-nam-finance-genuine-20261203) hoàn tất phần Finance của M1-07; các luồng Merchant/Booking/Label/Station/Tracking giữ evidence đã xác minh. Không suy ra Pickup, COD, Sorting, Production hoặc full parent/spec acceptance; metadata synchronization pending normal merge.
+
+<a id="m2"></a>
+### M2 — Inventory, Sorting & Manifest (P0)
+
+| Owner | Task cha phân bổ M2 | Deliverable bắt buộc |
+|---|---|---|
+| Hoàng | OPS-04, OPS-05, OPS-06 | Cả 3 task; genuine inventory → sorting → sealed manifest |
+| Nam | — | CUS-05.c: consume event theo visibility contract; nếu không public milestone, xác minh không hiển thị sai/không leak |
+| Triết | — | Không có deliverable riêng tại M2; có thể hỗ trợ hoặc làm CUR-06 foundation hợp lệ |
+
+**Precondition:** kiện M1 đã thực sự Accepted tại Station; route/site active, account Station/Sorting đúng scope. OPS-04 → OPS-05 → OPS-06; không đợi CUS-05 parent.
+
+| Case | Thao tác thật | Expected UI, backend và DB |
+|---|---|---|
+| M2-01 | Mở Station Inventory, tìm barcode, filter/site, mở detail; thử người khác site | Exact cohort đang được Station giữ, count/pagination đúng source; không PII dư, Inventory-first không có preparation/sort/manifest field chưa có nguồn |
+| M2-02 | Scan kiện trong Sorting, chọn/áp dụng route hợp lệ; kiểm quyết định và re-sort nếu policy cho phép | UI báo route/lỗi đúng; decision lưu route/policy version/actor/time; không đổi holder chỉ vì scan/sort |
+| M2-03 | Tạo Manifest Draft, chọn đích/tuyến, thêm/bỏ kiện đủ điều kiện, lưu và reload | Draft exact eligible set, đúng scope/version, không trùng allocation; UI bảng/form rõ, count khớp DB |
+| M2-04 | Seal manifest hợp lệ, mở detail và thử chỉnh sửa sau seal | SEALED immutable exact set, một seal event/actor/time theo contract; edit bị chặn; holder vẫn Station, không IN_TRANSIT |
+| M2-05 | Sai tuyến, foreign parcel/site, hold, duplicate allocation, stale version, simultaneous seal/allocation, forced rollback | Backend reject hoặc idempotent đúng contract; không double allocation, không partial seal, không custody/event giả |
+| M2-06 | Mở Customer Tracking và downstream transfer eligibility read contract | Chỉ genuine events được phép hiển thị, đúng thứ tự/visibility; sealed manifest/version/exact set sẵn sàng cho M3; không giả vận chuyển |
+
+**Điểm kết thúc:** sealed manifest thật từ M1, DB kiểm exact parcel set và holder, consumer có output hợp lệ; không yêu cầu transfer thực trước M3.
+
+<a id="m2-hoang-authority-20261203"></a>
+**Bounded decision03/12, baseline actual develop208:** Owner Nam explicitly
+accepted [NAM-M2-STATION-OPS-LOCAL-20261203](https://github.com/phamquoainam/logistics-capstone-project/pull/95#issuecomment-7364956843).
+The former Inventory and separate Sorting/Manifest policy blockers are resolved.
+[Inventory-first](../../contracts/station-inventory/README.md) requires both
+SITE_READ and STATION_INVENTORY_READ at one current exact Station, across accepting
+Staff. [Sorting/Manifest](../../contracts/station-inventory/sorting-manifest-dependency.md)
+uses distinct explicit sort/read/write/seal permissions, exact eligible sets and
+immutable Seal without custody, Tracking or payment changes. ADR0019/Spec012 are
+amended only within these LOCAL/TEST bounds; no unrelated Hub/Transfer/Production
+scope or new DB login/membership/runtime privilege is authorized.
+
+Implementation branch `feature/ops-04` preserves original Nam Orders port
+`67d95d05b7ec3fbf3b0b188150bffbe213969e6c` / [PR96](https://github.com/phamquoainam/logistics-capstone-project/pull/96).
+Inventory revision `ada01356860c439c0792925233499550f644f89c` joins Dispatch custody,
+the actual issued OPS transaction, minimal Orders projection, explicit Workforce
+grants/applied V58 and Operations UI. Genuine original two M1 parcels are included
+in six held Personal parcels; separate accepting/viewing Staff, future/expired
+grants, search/detail/keyset/reload, desktop/mobile/offline/revoke/private clearing
+and cleanup passed. All196 table hashes remain identical during GET;145 cargo/
+business tables remain unchanged after the explicit IAM lifecycle. Temporary
+viewer DISABLED, all test grants revoked, no session/refresh left. Masked UI was
+visually inspected. [Detailed scoped evidence](../../contracts/station-inventory/README.md#inventory-implementation-binding-and-scoped-runtime-evidence).
+PR98 normal-merged source97ea843 into developf301a28 after all5 current checks
+passed. Its first Compose failure was the stale pre-V58 migration count54;
+the corrected count55 passed a complete new run, with the old failure retained.
+Original Nam histories/PR96 are included. [Actual postmerge evidence](#ops04-postmerge-f301a28)
+now verifies the owned Personal cohort on actual develop. Nam's final original
+Business19443 receipt below closes the remaining consumer gap. Actual-develop CI
+is all5 PASS; OPS-04 closure takes effect with normal PR99 integration after its
+own required CI. No M2 READY/DONE claim.
+OPS-05/06 wait on genuine preceding feature outputs, not another policy approval.
+The implementation/TESTING status is integrated via PR98; this newer evidence
+record is SYNC_PENDING until its normal documentation integration.
+
+<a id="ops04-postmerge-f301a28"></a>
+#### OPS-04 actual-develop postmerge —03/12/2026
+
+[PR98](https://github.com/phamquoainam/logistics-capstone-project/pull/98)
+normal merge `f301a28c0771388f390c11a741303e5f401e5623` preserves original Nam
+Orders/routing/Pricing commits; PR96 is merged by the same revision. Premerge97
+all5 checks PASS: Architecture24, H2902PASS+17allowed skips, PG1553discovered/
+1548PASS+5allowed skips/0failure/error, evidence guard and clean Compose.
+Digest-verified PG artifact15690539802 matches every qualified required case,
+including Inventory scope/revoke/upgrade and the Network HTTPS lifecycle.
+The old Nam2b browser-stage failure remains historical; no unproven cause is claimed.
+
+Owned HTTPS5743/PG18.6 now runs fresh actual-f301 production Backend/Web, without
+test hosts, new actors, migration rerun or privilege changes. The original Staff
+and original two M1 Personal Parcels were reused inside six genuinely held Parcels.
+Native/browser116 checks in4 groups PASS: missing-scope403, genuine finite native
+read grants, closed minimal list/detail/search/keyset, unknown-barcode empty,
+wrong-site/purpose/unsupported input, desktop/detail/back/reload/390px mobile,
+current revoke401/private clearing and fresh-login403. This is Personal postmerge
+proof, not a Business or full M2 result.
+
+All196 tables stayed identical across GET;145 cargo/business table hashes,
+holder/Tracking/UNPAID, all55 migration checksums through frozenV58, function ACLs,
+roles/membership and8 original volumes stayed unchanged across the bounded IAM
+cycle. Final PG:2finite read scopes REVOKED/v2,4assignment receipts,4Workforce
+commands+4mandatory audits,0current scope/session/refresh, original Staff ACTIVE.
+[Detailed source/runtime binding](../../contracts/station-inventory/README.md#actual-develop-postmerge-f301a28).
+Actual-f301 automatic CI is all5 PASS; independently verified PG15693438798 has
+1548PASS+5allowed skips and exact qualified catalog, Portable15691718679 verifies
+cold/restart55/browser/PG. PR99 initial9aa PG bootstrap failed on CURL429 before
+Java tests; retain that failure and require current documentation-head CI.
+Nam's [final Business19443 receipt](https://github.com/phamquoainam/logistics-capstone-project/pull/99#issuecomment-7371668151) verifies actual-f301 fresh
+production Backend/Web with55 source-matching SQL resources, unchanged54old
+checksums/ACLs/memberships,8original volumes and5healthy services. Seven genuine
+Inventory UI/API/PG groups PASS on the original2Business+2Personal cohort inside
+canonical total4: exact-site finite native scopes, old-session401, minimal
+projection/search/detail/keyset/count, empty/negative paths, desktop/reload/
+390px mobile, revoke/private clearing and no durable private cache. All142tables
+are unchanged across GET; after IAM cleanup all140cargo/business fingerprints,
+holder/acceptance/Tracking/UNPAID remain unchanged. Both read scopes REVOKED/v2,
+original Ops ACTIVE,0OPS sessions/refresh. A separate6-group Customer verification
+preserves original AT_STATION/events, owner/Org denial, immutable amount/UNPAID
+and genuine label reprint. These are attributed Nam-target results, not reruns
+on Hoang's5743 target; no new actor/Booking/intake or artificial facts.
+
+OPS-04 technical/runtime/consumer criteria are satisfied on integratedf301.
+The DONE row and this evidence remain SYNC_PENDING until normal PR99 integration
+with all current required checks PASS. PR99 head2d also failed at CURL429 before
+Java; its one bounded PG-only retry was requested after20minutes, before the
+final receipt was read. This closure update supersedes that head; no old result
+substitutes current-head CI. Full M2 still needs genuine Sorting/Seal and E2E.
+
+
+PR99 integration update03/12: heade1d passed all5 checks with digest-verified
+PG15702476300/1548PASS+5allowed skips and exact catalog. PR100 then normal-merged
+as develop46a923b; closure preserves its source and Nam's CUS-05.c TODO evidence,
+and remains four docs only against46a. Current-head CI is required again.
+Inventory and its existing dependencies/frontend/migrations/ACLs are unchanged;
+its genuine original-f301 evidence remains compatible. [Detailed binding](../../contracts/station-inventory/README.md#actual-develop-postmerge-f301a28).
+
+<a id="m2-hoang-postmerge-e0fc8fb"></a>
+#### M2 scoped E2E — actual develop e0fc8fb, 03/12/2026
+
+**Result: PASS for the Station Inventory → Sorting → sealed Manifest endpoint.**
+OPS-04 remains integrated through PR98/99; OPS-05/06 normal-merged through
+[PR103](https://github.com/phamquoainam/logistics-capstone-project/pull/103), which
+also actually merged producer PR102 at `e0fc8fb4080c88f1bd256b097fb7a15d79888597`.
+Its entire repository tree `c3757bfb1a89315bdf5b22d3a2f047feb7b027ee` equals the
+qualified805 head: [all5 current checks](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/47115314384) PASS, including digest-verified
+PG artifact15732610233 (1591discovered/1586PASS/5existing declared skips),
+H2 938PASS/17existing declared skips and Architecture24PASS. Every1581 producer
+case is retained in the combined129-suite inventory. Older failures and original
+producer histories are preserved; no fake green status or gate bypass.
+
+| Case | Actual result | Evidence |
+|---|---|---|
+| M2-01 | PASS — original held Inventory/count/search/detail/site boundaries persist across accepting Staff; no extra PII/preparation fields | OPS-04 original-f301 receipts above; actual-e0fc native smoke and Nam original consumer |
+| M2-02 | PASS — original Personal/Business decisions, required-reason re-sort/history, exact current route/version, holder unchanged | [Genuine consumer](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7380545463); owning-port/late-authority and Coverage-expiry PG cases in full CI |
+| M2-03 | PASS — genuine empty Draft, scan/add/remove/re-add exact eligible set and reload; removed Parcel allocation released | Original5743 native96+116 checks and Nam15 groups; no new actor/Booking/Intake |
+| M2-04 | PASS — original sealed exact pairs, one original Seal event each, reload and immutable actions; holder stays Station | [Actual postmerge](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7381530328) and [Business/Personal cohort](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7380545463) |
+| M2-05 | PASS — wrong site/purpose/route/foreign refs, stale/duplicate/race, audit/finite-grant/Coverage rollback and same-key recovery/replay; no partial allocation/Seal | Full qualified PG plus genuine native negatives; actual-e0fc readonly POST403/no receipt404 |
+| M2-06 | PASS — Customer AT_STATION/UNPAID/amount/PDF and owner/Org privacy unchanged; sealed snapshot/version/exact set available to downstream | [Nam actual-e0fc postmerge](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7381451178):6 genuine Customer UI/API groups plus unchanged151-table/security/cleanup read-back; original cohort IDs reused, no public transport milestone invented |
+
+Owned5743 now runs clean actual-e0fc production images, with the complete Backend
+main/package inputs identical to the verified production JAR originally built813
+and a fresh Web build. All205 tables/full security inventory stayed identical
+across refresh; zero migration rerun,57 source-matching migrations,8 original
+volumes. Actual postmerge75 UI/native checks and READ ONLY PG preserve all145
+old business tables plus all9 M2 tables. Three finite read scopes are REVOKED,
+6native IAM receipts/audits complete,0OPS scope/session/refresh, original Staff
+ACTIVE. Nam's original19443 verified15 groups on2Personal+2Business Parcels:
+2SEALED exact pairs/2events/15receipt-audit pairs;140 old business fingerprints
+unchanged, only2authorized native IAM projections changed; old313function
+security entries/roles/memberships/8volumes preserved and all6temporary grants
+revoked. Nam also refreshed compatible Backend/Web processes after the actual
+e0fc merge:6 genuine Customer UI/API groups and final READ ONLY PG/security
+verification PASS, all151 business-table fingerprints unchanged across refresh
+and Customer reads,0 new grant/migration/business mutation,2 Customer logouts204.
+[Exact Nam postmerge receipt](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7381451178) binds CUS-05.c and M2-06. These are distinct owned-target results with compatible source trees,
+not a recreated cohort or an assertion that one target reran the other's work.
+
+This closes the scoped M2 endpoint; full Spec012, M3 Transfer/Receiving and
+Production readiness remain outside this result. These Task/E2E metadata changes
+become canonical after normal integration of this docs-only closure with its own
+required CI. Runtime mutation for this documentation delta is N/A because
+production code/config/resources are unchanged; actual-e0fc runtime proof above
+is reused by exact source-tree equivalence.
+
+<a id="m3"></a>
+### M3 — Transfer & Destination Receiving (P0)
+
+| Owner | Task cha phân bổ M3 | Deliverable bắt buộc |
+|---|---|---|
+| Hoàng | OPS-07, OPS-08, OPS-09 | OPS-07.a/b, OPS-08, OPS-09.a (eligibility) |
+| Triết | CUR-06 | CUR-06; CUR-02.b phần scan/proof line-haul |
+| Nam | — | CUS-05.d: transfer/hub tracking |
+
+**Thứ tự:** genuine seal M2 → OPS-07.a → CUR-06 / OPS-07.b phối hợp theo contract → OPS-08 → OPS-09.a. Chỉ proof thật hợp lệ mở bước custody, arrival không tự xác nhận receive. OPS-09.b chuyển M4.
+
+| Case | Thao tác thật | Expected UI, backend và DB |
+|---|---|---|
+| M3-01 | Ops chọn sealed manifest, lập trip/đích/driver được phép | Chỉ manifest đủ điều kiện được chọn; assignment, seal version và expected exact set lưu đúng; không cấp trùng trip |
+| M3-02 | Driver nhận trip trên Mobile, scan/đối chiếu seal/kiện, sender và driver xác nhận theo policy | Handover receipt/proof đúng actor/time, holder đổi atomically khi đủ điều kiện; IN_TRANSIT chỉ sau genuine proof; assignment không đồng nghĩa custody |
+| M3-03 | Driver cập nhật hành trình/arrival hợp lệ; Hub clerk mở expected inbound | Đúng trip/đích, trạng thái arrival không đồng nghĩa receive; thông tin tối thiểu, evidence bảo vệ theo scope |
+| M3-04 | Hub scan đủ exact set, xác nhận receive; xem Hub inventory | Transaction inbound receipt/audit, holder đích đúng cho từng parcel; không còn holder cũ đồng thời, manifest gốc được giữ |
+| M3-05 | Cohort sai lệch: thiếu/thừa/sai barcode, sai đích/actor, seal sai, duplicate/stale; thử confirm hoặc reconcile | Discrepancy case rõ, không nhận kiện chưa xác nhận; xử lý đúng policy, không tự xóa lịch sử; rollback/replay không tạo double custody |
+| M3-06 | Mở dispatch eligibility và Customer Tracking | Chỉ parcel thực nhận, đúng site/tuyến/hold, đủ điều kiện được xuất qua OPS-09.a; tracking transfer/arrival từ producer thật, không suy diễn DELIVERED; giá booking bất biến |
+
+**Điểm kết thúc:** custody chain Station → transport actor → Hub/Station đích được truy vết, đúng một holder hiện hành cho mỗi kiện, dispatch-ready thật. Nếu cần chặng Hub → Station khác theo route, lặp transfer/receive đúng policy trước dispatch; không dịch chuyển giả.
+
+<a id="m4"></a>
+### M4 — Delivery & Customer Tracking (P0, MVP)
+
+| Owner | Task cha phân bổ M4 | Deliverable bắt buộc |
+|---|---|---|
+| Triết | DSP-01, CUR-03, CUR-04 | Cả 3 task trong non-COD P0; CUR-02.b scan/evidence delivery |
+| Hoàng | — | OPS-09.b: actual release/handover; DEV-01.b kiểm consumer MVP còn lại |
+| Nam | CUS-05 | CUS-05.e/f và đủ toàn scope P0 của CUS-05 (a–f, .c theo visibility contract) |
+
+**Thứ tự:** OPS-09.a → DSP-01 → CUR-03 phối hợp OPS-09.b → CUR-04 → CUS-05.e/f. Không bắt DSP-01 chờ release. Không coi CUR-04 P0 là COD completion.
+
+| Case | Thao tác thật | Expected UI, backend và DB |
+|---|---|---|
+| M4-01 | Dispatcher mở Delivery Pool, phân công courier active đúng site, thử parcel held/không eligible | Danh sách eligible thật, assignment version/scope đúng; không double assignment, không nhận parcel sai site |
+| M4-02 | Courier xem task đúng assignment trên Mobile, scan nhận tải cùng Station release | Exact set, genuine handover, receipt/custody chuyển đúng; thiếu kiện/sai courier/revoked assignment bị chặn |
+| M4-03 | Courier bắt đầu tuyến, thực hiện giao non-COD, ghi POD theo policy và xác nhận | UI yêu cầu proof hợp lệ; delivery attempt/POD/event/holder và lifecycle đúng, chỉ DELIVERED khi đủ điều kiện; không tạo COD collection giả |
+| M4-04 | Thử thiếu proof, sai assignment/parcel, stale/retry/đồng thời submit | Reject/replay đúng contract, không tạo POD/attempt/terminal event trùng, không tự giao thay courier |
+| M4-05 | Mở Personal/Merchant Shipment Timeline, Public Tracking, thông báo | Genuine event theo thứ tự và visibility, status/read-back khớp DB; public không lộ địa chỉ/điện thoại/POD private; notification retry không tạo sai event |
+| M4-06 | Chạy xuyên suốt M1 → M2 → M3 → M4 trên develop với Personal và Business non-COD mới; kiểm reload và regression | Toàn chain booking/parcel/label/receipt/custody/manifest/trip/assignment/POD/tracking khớp IDs, không fake upstream, không mất/nhân đôi kiện; các portal/app liên quan hoạt động |
+
+**Điểm kết thúc:** MVP có thể demo trọn luồng Drop-off non-COD; mọi deliverable P0 bắt buộc và read-back đã đạt, full scope từng P0 task được đối chiếu trước khi ghi 27/27. Nếu task còn phần ngoài mốc chưa đạt thì không tick parent. M0–M4 acceptance không đồng nghĩa đã có Pickup, COD, Returns hay toàn platform.
+
+<a id="m5"></a>
+### M5 — Extended Business Operations (P1)
+
+17 task cha. Chia thành bốn nhóm nghiệm thu nhỏ dưới đây để chạy song song theo dependency, không tạo task ID mới. M5 DONE khi cả bốn nhóm đạt toàn phạm vi bắt buộc và regression MVP PASS. CUS-07 có thể dùng tracking increment phù hợp; SUP-02.a không chờ toàn Finance DONE; không tự bịa deadline/limit/fee/compensation policy.
+
+| Nhóm | Triết | Hoàng | Nam | Tổng |
+|---|---|---|---|---:|
+| M5.1 Pickup | DSP-02, CUR-05 | OPS-10 | CUS-06 | 4 |
+| M5.2 Failed / Return | CUR-07 | OPS-11 | CUS-07 | 3 |
+| M5.3 COD / Finance | Courier collection/POD facts qua contract | — | FIN-02, FIN-03, FIN-04, FIN-05, FIN-06 | 5 |
+| M5.4 Merchant / Support | — | — | CUS-02, MER-03, MER-04, SUP-01, SUP-02 | 5 |
+
+**M5.1 — Pickup** (CUS-06 → DSP-02 → CUR-05 → OPS-10; phối hợp handoff không chờ consumer full DONE)
+
+| Case | Thao tác thật | Expected UI, backend và DB |
+|---|---|---|
+| M5.1-01 | Customer/Merchant tạo pickup request, warehouse chuẩn bị và scan đúng kiện, chọn địa điểm/time window theo policy | Request liên kết booking/parcel/owner; không tự ghi carrier accepted; lỗi ngoài coverage/time window rõ |
+| M5.1-02 | Dispatcher assign pickup, Courier nhận task, scan/pickup proof; thử sai assignment hoặc thiếu kiện | Assignment đúng phạm vi, pickup receipt/custody chỉ khi đủ proof; thất bại có reason, không chuyển holder giả |
+| M5.1-03 | Courier về Station, clerk đối chiếu và nhận; thử thiếu/thừa/duplicate/wrong site | Exact set, receipt và custody chuyển atomically; discrepancy được xử lý đúng; tracking cập nhật từ fact thật; có thể tiếp tục M2 |
+
+**M5.2 — Failed Delivery, Reattempt & Return** (CUR-07/CUS-07/OPS-11 phối hợp trên cùng lifecycle)
+
+| Case | Thao tác thật | Expected UI, backend và DB |
+|---|---|---|
+| M5.2-01 | Courier ghi failed attempt với lý do/proof, trả kiện chưa giao về Station | Attempt history giữ nguyên, không DELIVERED, Station nhận thực tế; trạng thái COD phản ánh giao dịch thật |
+| M5.2-02 | Customer/CSKH yêu cầu giao lại; dispatcher tạo assignment hợp lệ và courier giao lại | Request không tự tạo POD; attempt mới liên kết shipment, không ghi đè attempt cũ; quyền, lịch và custody đúng |
+| M5.2-03 | Yêu cầu hủy/sửa/return theo policy, staff xử lý quyết định, chuyển ngược qua network, sender/merchant nhận hoàn | Return flow liên kết shipment gốc, reverse custody/receipt thật, phí và nghĩa vụ xử lý đúng policy, không đơn giản reset status |
+| M5.2-04 | Thử hủy quá điều kiện, sai quyền, giữ kiện/hold, retry hoặc return sai đích | Backend reject đúng; hold/release có authority/audit, không mất history, không hoàn tiền/đổi COD tùy ý |
+
+**M5.3 — COD & Finance** (FIN-02 → FIN-03 → FIN-04 → FIN-05; FIN-06 có thể làm song song từ FIN-01.a/PRC-01.a/CUS-03)
+
+| Case | Thao tác thật | Expected UI, backend và DB |
+|---|---|---|
+| M5.3-01 | Tạo Business COD shipment qua booking hợp lệ; giao bằng Courier, thu số tiền đúng và POD | COD snapshot cố định theo policy; collection, proof và ledger đúng amount/currency, không suy từ DELIVERED; retry không thu hai lần |
+| M5.3-02 | Courier xem nghĩa vụ nộp quỹ và nộp, Cashier kiểm đếm/xác nhận đúng hoặc lệch | Tách collected/remitted, receipt đúng actor/amount; thiếu/thừa thành discrepancy, không tự ghi settled; Courier không tự xác nhận nộp |
+| M5.3-03 | Finance đối soát shipment/POD/collection/remittance, xử lý chênh lệch hợp lệ | Bảng kỳ, line items, totals nhất quán, adjustment có audit/authority; closed reconciliation không bị sửa lặng lẽ |
+| M5.3-04 | Tạo settlement đủ điều kiện, approve/execute theo policy trong sandbox, Merchant xem statement | Net payable đúng công thức chính thức, chỉ PAID khi có xác nhận hợp lệ; payout retry không double; statement đúng org, khớp ledger |
+| M5.3-05 | Kiểm Billing/charges/debt, adjustment/refund theo policy, export chứng từ nếu scope có | Cước/fee adjustment có version/reason/authority; invoice/balance đọc từ nguồn chính thức; UNPAID không thành revenue; immutable lịch sử |
+| M5.3-06 | Sai tiền, sai scope, kỳ chưa reconcile, replay, concurrent payout, rollback | Không double money, không mutate closed ledger, không lộ finance cross-org; không tạo giao dịch ngân hàng thật |
+
+**M5.4 — Merchant & Support** (CUS-02, MER-03, MER-04, SUP-01/02 theo dependency)
+
+| Case | Thao tác thật | Expected UI, backend và DB |
+|---|---|---|
+| M5.4-01 | Customer sửa profile/address; reload, thử truy cập của account khác | Validation và ownership đúng, address không sửa lịch sử booking đã chốt |
+| M5.4-02 | Merchant Owner invite Operator/Warehouse/Finance/Support theo quyền, accept và revoke | Membership đúng identity/role/facility; expired/revoked/wrong email/cross-org bị chặn; không tự nâng quyền |
+| M5.4-03 | Import file hợp lệ và file lỗi, preview/confirm, tải nhãn | Báo lỗi từng dòng, xử lý partial/atomic theo contract, chống duplicate retry; thật sự tạo booking/parcel hợp lệ, không tạo row giả |
+| M5.4-04 | Customer/Merchant tạo ticket; CSKH tiếp nhận, phân loại, trao đổi, chuyển bộ phận và đóng | Ticket timeline, assignee, SLA nếu có nguồn, trạng thái và quyền đúng; CSKH không sửa trực tiếp custody/POD/COD |
+| M5.4-05 | Mở claim gắn shipment, thu evidence, điều tra, đề xuất và quyết định theo policy | Claim/evidence immutable theo policy, actor khác nhau khi SoD yêu cầu; không cấp bồi thường nếu chưa có authority; khách xem đúng scope |
+| M5.4-06 | Khi compensation policy/authorization đã chốt, thực hiện giao dịch test hợp lệ, thử duplicate/sai quyền | Ledger và decision liên kết đúng, không chi trả trùng/giả. Nếu thiếu policy, nghiệm thu intake riêng, giữ phần bắt buộc còn lại BLOCKED; không ghi SUP-02/M5 full DONE |
+
+**Điểm kết thúc:** các hành trình Pickup, Failed/Reattempt/Return, COD/Finance, Merchant/Support hoạt động bằng producer thật; kiểm tracking/custody/ledger xuyên mốc và regression M1–M4. Nếu settlement/compensation policy chưa đủ thì chỉ ghi kết quả scoped; báo blocker cụ thể, không hạ scope để tick.
+
+<a id="m6"></a>
+### M6 — Advanced Features & Final Integration (P2 + release readiness)
+
+| Owner | Task cha phân bổ M6 | Deliverable |
+|---|---|---|
+| Triết | CUR-08 | Team Leader + offline sync/replay (chia .a/.b nếu cần) |
+| Hoàng | OPS-12, ADM-01 | Walk-in/Partner theo canonical policy; Dashboard/Audit/SLA/Risk/Health đúng scope và nguồn thật |
+| Nam | INT-01 | API credentials, scoped integration, webhook/retry/revoke |
+
+**Precondition:** những producer liên quan đã sẵn sàng; P2 làm sau core hoặc khi độc lập không cản critical path. Walk-in tại quầy do staff/partner được cấp quyền khác với anonymous online shipment; giữ quyết định account-first, không tự mở Guest Quick Shipment. Chọn scope P2 theo quyết định nhóm, không tự loại bỏ yêu cầu. Full backlog M6 DONE cần cả 4 task đầy đủ và regression toàn scope; nếu chỉ demo scope đã chọn, ghi scoped release PASS và phần deferred rõ ràng, không claim full 48/48 hoặc full handbook.
+
+| Case | Thao tác thật | Expected UI, backend và DB |
+|---|---|---|
+| M6-01 | Team Leader xem workload, nhiệm vụ quá hạn; Courier mất mạng, queue hành động được hỗ trợ, reconnect | Dữ liệu assignment đúng team; offline pending rõ, replay/idempotency/conflict xử lý theo server, không đánh dấu delivered trước xác nhận |
+| M6-02 | Station/Partner thực hiện walk-in theo policy, nhận và cấp receipt; thử khác partner/site | Booking/custody/receipt đúng authority, scope, owner; không mở quyền staff/anonymous trái canonical decision; audit đầy đủ |
+| M6-03 | Admin/Auditor xem dashboard, drill-through, audit, SLA/risk/health theo scope | Metric có source/version/filter/timezone/freshness khi contract yêu cầu; số liệu khớp query; không fake KPI/revenue, kỹ thuật và audit đúng role; hold/release có policy, không tự thay ledger |
+| M6-04 | Merchant tạo API credential test, gọi quote/book/label/tracking, webhook đến receiver test | Client scope riêng, idempotency, signature/retry theo contract, không leak secret; credential revoke chặn request mới; duplicate webhook không duplicate nghiệp vụ |
+| M6-05 | Fresh Compose và upgrade từ baseline được hỗ trợ, kiểm restart/persistence/health, chạy required regression | Build/readiness đúng SHA, migration/data integrity, không mất dữ liệu; health/backup-recovery test theo policy thực tế; không xóa volume để PASS |
+| M6-06 | Demo tích hợp Public, Customer, Admin, Operations, Finance, Courier App theo toàn scope đã thống nhất; chạy negative access và regression xuyên M0–M5 | Các hành trình thật truy vết được; quyền và invariant đúng, no known blocking regressions, evidence cho từng M; demo reproducible với test accounts, không dùng production secrets |
+
+**Điểm kết thúc:** report phạm vi release test, kết quả từng journey, known limitations và evidence. Không đồng nhất release demo với production deployment hoặc full handbook nếu còn gap. Các policy chưa chốt phải ghi rõ, không tự giả định.
+
+### Cách dùng lệnh ngắn
+
+- `Triển khai M2 — Hoàng.` / `Tiếp tục M2 — Hoàng.` — thực hiện phần được giao, theo dependency, từng task branch; không tự lấy ownership người khác.
+- `Triển khai OPS-06.` / `Tiếp tục OPS-06.` — thực hiện đúng task, không mặc định làm toàn M.
+- `Nghiệm thu M2.` — kiểm tất cả deliverable và case M2 trên develop, chỉ sửa khi được yêu cầu/được phép; thiếu output thì ghi blocker.
+- `Kiểm tra tiến độ M0–M6.` — báo tiến độ suy ra từ source/evidence/README, không tự chạy implementation.
+- `Thực hiện Task tiếp theo của Nam.` — chọn task ready giải phóng dependency cho mốc ưu tiên sớm nhất, chỉ mở rộng trong phạm vi được giao.
+
+M1–M4 gần đúng S1–S4 cũ; M5 liên quan S5–S7; M6 hỗ trợ S8. [TASK-MAPPING](TASK-MAPPING.md) là mapping tham khảo, cần bind ID/evidence thực tế trước khi thay đổi trạng thái. Không xóa historical evidence.
+
+## Phân bổ khối lượng dự kiến
+
+| Thành viên | Nhóm | Task | Điểm | P0 | P1 | P2 |
+|---|---|---:|---:|---:|---:|---:|
+| Triết | Courier & Dispatch | 10 | 44 | 6 | 3 | 1 |
+| Hoàng | Network, Operations & Platform | 16 | 74 | 12 | 2 | 2 |
+| Nam | Customer, Merchant, Commercial & Finance | 22 | 96 | 9 | 12 | 1 |
+
+Điểm chưa tính phần đã hoàn thành; cân bằng theo effort còn lại sau source audit, không ép chia đều số task.
+
+## Task Directory — danh sách theo thành viên
+
+### Triết — Courier & Dispatch
+
+| Mã Task | Tên công việc | Mốc chính | Ưu tiên | Mức độ / điểm | Dependency | Trạng thái | File đặc tả | Evidence |
+|---|---|---|---|---|---|---|---|---|
+| <a id="cur-01"></a> **CUR-01** | Đăng nhập Courier và Mobile App Shell | M0 | P0 | TB / 3 | IAM-01.a, IAM-02 | `[ ] TODO` | [CUR-01.md](01-triet/CUR-01.md) | Reuse/gap: Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="cur-02"></a> **CUR-02** | Quét barcode và ghi nhận bằng chứng hiện trường | M0 | P0 | TB / 3 | CUR-01 | `[ ] TODO` | [CUR-02.md](01-triet/CUR-02.md) | Reuse/gap: Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="cur-06"></a> **CUR-06** | Line-haul Driver: nhận chuyến, vận chuyển và đến đích | M3 | P0 | Khó / 5 | OPS-07.a, CUR-02.a | `[ ] TODO` | [CUR-06.md](01-triet/CUR-06.md) | Reuse/gap: Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="dsp-01"></a> **DSP-01** | Delivery Pool và phân công giao hàng | M4 | P0 | Khó / 5 | OPS-09.a, IAM-02 | `[ ] TODO` | [DSP-01.md](01-triet/DSP-01.md) | Reuse/gap: Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="cur-03"></a> **CUR-03** | Nhận tải và bàn giao Hub/Station → Courier | M4 | P0 | Khó / 5 | DSP-01, CUR-02.a, OPS-09.a | `[ ] TODO` | [CUR-03.md](01-triet/CUR-03.md) | Reuse/gap: Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="cur-04"></a> **CUR-04** | Giao hàng thành công và Proof of Delivery | M4 | P0 | Khó / 5 | CUR-03 | `[ ] TODO` | [CUR-04.md](01-triet/CUR-04.md) | Reuse/gap: Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="dsp-02"></a> **DSP-02** | Pickup Pool và phân công lấy hàng | M5 | P1 | TB / 3 | CUS-06, IAM-02 | `[ ] TODO` | [DSP-02.md](01-triet/DSP-02.md) | Reuse/gap: Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="cur-05"></a> **CUR-05** | Thực hiện Pickup và bàn giao về Station | M5 | P1 | Khó / 5 | DSP-02, CUR-02.a, OPS-02.a | `[ ] TODO` | [CUR-05.md](01-triet/CUR-05.md) | Reuse/gap: Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="cur-07"></a> **CUR-07** | Failed Attempt, giao lại và bàn giao kiện chưa giao | M5 | P1 | Khó / 5 | CUR-04, OPS-02.a | `[ ] TODO` | [CUR-07.md](01-triet/CUR-07.md) | Reuse/gap: Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="cur-08"></a> **CUR-08** | Courier Team Leader, offline queue và đồng bộ | M6 | P2 | Khó / 5 | CUR-04, CUR-05, CUR-06, CUR-07 | `[ ] TODO` | [CUR-08.md](01-triet/CUR-08.md) | Reuse/gap: Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+
+### Hoàng — Network, Operations & Platform
+
+| Mã Task | Tên công việc | Mốc chính | Ưu tiên | Mức độ / điểm | Dependency | Trạng thái | File đặc tả | Evidence |
+|---|---|---|---|---|---|---|---|---|
+| <a id="dev-01"></a> **DEV-01** | Môi trường chạy chung, dữ liệu demo và CI nền tảng | M0 | P0 | TB / 3 | — | `[ ] TESTING` | [DEV-01.md](02-hoang/DEV-01.md) | Historical 0d98278 logout FAIL và PR72 follow-up giữ tại [checkpoint](#m0-hoang-dev01-20261201). Current d09ed73 có full CI PG1477/H2845/Architecture23 và Compose cold/restart healthy, [evidence](#m0-hoang-workforce-20261202); DEV-01.a giữ DONE theo increment hiện có. Full ba máy/consumer/Mobile của parent chưa đủ DoD. [Source/legacy mapping](TASK-MAPPING.md). |
+| <a id="iam-01"></a> **IAM-01** | Identity, RBAC và resource scope dùng chung | M0 | P0 | Khó / 5 | DEV-01.a | `[x] DONE` | [IAM-01.md](02-hoang/IAM-01.md) | Accepted M0-v1 LOCAL/TEST foundation and genuine Staff/Merchant contexts meet current task DoD on merged develop0f99018; IAM-01.a/.b verified, [integrated evidence](#m0-hoang-closure-20261202). Future Finance purpose and shared Courier emulator acceptance remain their own dependencies. SYNCED qua PR87/89, normal merge develop374c0c6; [postmerge evidence](#hoang-postmerge-374c0c6).  M3 support contribution on `fix/iam-customer-recipient-read`: [worker-only exact-reference eligibility contract](../../contracts/m0-foundation/README.md#worker-customer-recipient-eligibility),5unit/24architecture/final5PG PASS; no new authority or reopened M0 acceptance. Real source/recipient worker integration and required CI/merge/postmerge remain; SYNC_PENDING. |
+| <a id="iam-02"></a> **IAM-02** | Staff provisioning, Internal Shell và phân quyền địa điểm | M0 | P0 | Khó / 5 | IAM-01.a | `[x] DONE` | [IAM-02.md](02-hoang/IAM-02.md) | Genuine SYSTEM IAM→Staff/Courier invitation/SMTP/native activation/site grant/revoke/internal shell, current-scope denial and preserved history verified; PR76/78/79/83 legally integrated, postmerge0f99018 PASS. [Full task evidence](#m0-hoang-closure-20261202). SYNCED qua PR87/89, normal merge develop374c0c6; [postmerge evidence](#hoang-postmerge-374c0c6). |
+| <a id="ops-01"></a> **OPS-01** | Quản lý Station, Hub, vùng phục vụ và tuyến | M0 | P0 | TB / 3 | IAM-01.a | `[ ] TESTING` | [OPS-01.md](02-hoang/OPS-01.md) | Explicit Writer canonical Station/Hub/link + versioned Coverage and public redaction/real Pricing cutoff meet accepted M0-v1 DoD; PR83 normal merge0f99018/all5 CI + source-bound Compose/browser/API/PG postmerge PASS. [Evidence/handoff](#m0-hoang-closure-20261202). SYNCED qua PR87/89, normal merge develop374c0c6; [postmerge evidence](#hoang-postmerge-374c0c6).  Current M3 Receiving extension reopens only the affected Network consumer path: genuine3-capability rows are rejected and unrelated edits can drop Receiving. Historical accepted M0-v1 evidence above is retained. `feature/ops-01-receiving-capabilities` adds the accepted catalog/control compatibility correction; RED1 then unit11/UI13/typecheck/lint/customer build/OpenAPI0problems PASS (component evidence). Genuine patched Network UI/PG, required CI/legal merge/postmerge remain pending. [Finding/evidence](../quality/traceability.md#ops01-receiving-capability-consumer-20261206), [P1 request/ACK](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7440970767). SYNC_PENDING. |
+| <a id="ops-02"></a> **OPS-02** | Custody Engine và lịch sử bàn giao kiện | M0 | P0 | Khó / 5 | IAM-01.a, OPS-01 | `[ ] TESTING` | [OPS-02.md](02-hoang/OPS-02.md) | Initial Station custody/exact-set engine and OPS-02.b own-actor history now have genuine Personal/Business API/PG/browser, required CI, normal merge and compatible postmerge evidence. [Business/history closure](#m1-hoang-business-intake-20261203). Full parent retains Transfer/Hub/Courier/Return; these later transitions are not inferred from initial Station intake. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="ops-03"></a> **OPS-03** | Station Intake cho Personal và Business Drop-off | M1 | P0 | Khó / 5 | CUS-03, CUS-04.a, OPS-02.a | `[x] DONE` | [OPS-03.md](02-hoang/OPS-03.md) | Genuine Personal/Business two-Parcel Booking/labels → native scoped scans/physical acceptance → own receipt/history → Customer AT_STATION/UNPAID verified. Missing/wrong/duplicate/stale/cross-site/revoke and transaction rollback/race remain covered; source/all5 CI/normal merge/postmerge on develop374c0c6, compatible with docs-only bd54. [Closure and consumer evidence](#m1-hoang-business-intake-20261203). Full M1 remains separate, including Finance Charges. |
+| <a id="ops-04"></a> **OPS-04** | Station Inventory và current location | M2 | P0 | TB / 3 | OPS-03 | `[x] DONE` | [OPS-04.md](02-hoang/OPS-04.md) | PR98 normal merge/runtime f301a28; premerge97 and actual-f301 all5 CI PASS (PG1548PASS+5allowed skips). Hoang original-Personal native/browser/PG postmerge116checks PASS; Nam original2Business+2Personal Inventory7groups plus Customer6groups PASS, final custody/Tracking/UNPAID/read-only/cleanup receipt verified. Cross-Staff/future/expiry/offline/race proofs remain compatible; all temporary grants revoked, no sessions/refresh or new business facts. [Postmerge and attributed Business evidence](#ops04-postmerge-f301a28). Closure SYNC_PENDING via PR99 until current required CI PASS and normal merge; no full M2 DONE claim. |
+| <a id="ops-05"></a> **OPS-05** | Sorting và quyết định tuyến phân loại | M2 | P0 | Khó / 5 | OPS-04, OPS-01 | `[x] DONE` | [OPS-05.md](02-hoang/OPS-05.md) | Normal [PR102/PR103](https://github.com/phamquoainam/logistics-capstone-project/pull/103) integration at actual develop `e0fc8fb`; original Nam wiring/Coverage and producer ancestry retained. Current-source CI: Architecture24, H2 938PASS+17declared skips, PG1586PASS+5declared skips, guard and Portable57 PASS; all1581 producer cases retained. Genuine original Personal/Business initial/re-sort/history, current Coverage/finite-grant commit guards, replay/recovery/race/rollback and allocated/sealed denial verified. [Actual postmerge](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7381530328) PASS75 native UI/API checks,154 old+M2 table fingerprints preserved, same8volumes/57migrations, all temporary scopes revoked/0liveOPS sessions or refresh. [Original Business consumer](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7380545463) PASS15 groups/PG, original quote/custody/Tracking/UNPAID unchanged. Canonical closure takes effect on normal integration of this documentation; no full Spec012/M3 claim. |
+| <a id="ops-06"></a> **OPS-06** | Manifest Draft và Seal | M2 | P0 | Khó / 5 | OPS-05 | `[x] DONE` | [OPS-06.md](02-hoang/OPS-06.md) | Normal [PR103](https://github.com/phamquoainam/logistics-capstone-project/pull/103) integration at actual develop `e0fc8fb`; V59/V60 are published/applied/frozen. Genuine original Personal/Business Draft add/remove/re-add/reload, exact Seal, one event per Manifest, immutable sealed set and original-key response-loss recovery/retry verified; no automatic Transfer/IN_TRANSIT. [Postmerge](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7381530328) PASS75 UI/native checks plus READ ONLY154table/security/IAM cleanup; original sealed pair persists, denied readonly POST has no receipt. [Nam original19443](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7380545463) PASS15 groups: original2Personal+2Business,2sealed exact pairs/2events/15receipt-audit pairs,140 old business hashes unchanged plus2authorizedIAM projections,0currentOPS scope/session/refresh. [Full final CI](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/47115314384) PG1586PASS+5declared skips/H2 938PASS+17/Architecture24/guard/Portable57; no assertion or mandatory case waived. Canonical closure takes effect on normal integration of this documentation; scoped M2 endpoint only. |
+| <a id="ops-07"></a> **OPS-07** | Transfer planning và bàn giao điểm đi | M3 | P0 | Khó / 5 | OPS-06, OPS-02.a, IAM-02 | `[ ] BLOCKED` | [OPS-07.md](02-hoang/OPS-07.md) | OPS-07.a meets scoped DoD on normal-merged developd80c435: exact-head CI5/5, genuine original-cohort browser/native/API/PG and actual-develop postmerge PASS, finite authority cleanup complete. [Evidence](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7388020025); increment row contains traceability. OPS-07.b remains separate: real two-sided Driver/Station proof/current-holder transaction and its bounded policy/authority are not granted by .a; full parent/M3/M4 not DONE. Closure [PR110](https://github.com/phamquoainam/logistics-capstone-project/pull/110) normally merged8938662; .b is now explicitly accepted under its separate LOCAL/TEST5743 contract and in progress on Draft PR111, not implied by .a. Readiness audit05/12: current .b completion is BLOCKED on Triet Native privacy/race correction and genuine same-target two-sided handover proof; .a DONE and qualified sourceCI remain valid. Existing [smallest-output request](https://github.com/phamquoainam/logistics-capstone-project/pull/101#issuecomment-7390289763), no new approval. |
+| <a id="ops-08"></a> **OPS-08** | Hub/Station đích nhận hàng và đối chiếu sai lệch | M3 | P0 | Khó / 5 | OPS-07.a, CUR-06 | `[ ] BLOCKED` | [OPS-08.md](02-hoang/OPS-08.md) | `feature/ops-08`, Draft [PR116](https://github.com/phamquoainam/logistics-capstone-project/pull/116), base qualified B aded595 (5/5CI). Native transport/receiving core+V65/typed retained lifecycle-v2, exact10native routes and additive existing Courier trip-list `view=TRANSPORT_1`, Ops Receiving UI and current Hub Inventory implemented. V65 hash773370a0/frozenV1–V64 unchanged; exactly4new Runtime EXECUTEs/5private relations, old ACL/roles, no target activation. Latest40/40HTTP+architecture+2native-PG cases PASS/source unchanged/0skip (`transfer-focused-864591bb09b6448faff24cc2b24c68a1`): real upstream/persisted native-component V64 physical-cohort upgrade, partial/damaged set, different-key race, revoke/fresh-session/actual lease expiry, current/historical receipt/source continuity and transport-list IN_TRANSIT/ARRIVED/RECEIVED.7source/count guardsPASS; expected H21032+17/PG1690+5/541IG/62scripts; no skip/assertion removed. Compatible frontend16parser,8Receiving/Hub Inventory+4Handover intercepted browser cases/typecheck/lint/both bundles PASS (presentation fixtures, not physical UAT). Prior exacta558 fullPG1677PASS/5FAIL/5allowed skips diagnosed via digest-qualified artifact; five V65 fixture expectations RED→5/5PGGREEN without production/SQL/ACL changes. Exactb5 all5 required checks SUCCESS, digest-qualified PG15850135699/8c7af837:1688PASS+5allowed skips/1693discovered,0fail/0error. Laterd8 Portable47347517782 SUCCESS (qualified15848896240/3da91c24), Backend47349017093 terminal SUCCESS; digest-qualified PG15855589409/22085fe2 has1695discovered=1690PASS+5allowed skips/0failure/error. Each result binds exactd8, not V66/V67/V68. Exact40fc Portable47358707341 SUCCESS, qualified15854525221/676ea270:64cold/restart/exactscript/health/headers/noautomaticaccounts + HTTPSfoundation browserPASS. Compatible original-site `view=LIFECYCLE_2`/V66 candidate now preserves original outbound proof after Receiving without held authority (RED→1PGPASS/source unchanged/0skip;17parser+10intercepted UI/typecheck/lint/both bundlesPASS). Consolidated16/16HTTP+PG physical/fresh/upgrade/ACL PASS/source unchanged/0skip (`transfer-focused-65c35cb72ece4acaa96962d7982037df`),7source guards/176structural checksPASS; publication/new-headCI pending.63script expectations, existing permissions/Runtime EXECUTEs unchanged. [Binding](../../contracts/linehaul-transfer/README.md#ops08-original-site-lifecycle-read-compatibility). Nam30db091 consumed with exact4blobs/-x atf8 after normaldevelop9fc merge;23Coverage/architecturePASS. f8 Portable47353125054 SUCCESS/digest-qualified15850183567/74b50f8a,63cold/restart/exactscript/HTTPSfoundationPASS. V67 registry correction now preserves original booked-service tuple while allowing current receiving-Hub origin: private INVOKER guard+atomic existing-trigger rebind, old OIDs/owners/ACLs/roles/schema privilege unchanged,0new Runtime EXECUTE; schema1+physical1PGPASS/source unchanged/0skip, wrong binding/idempotency/receipt-audit rollback preserved.7source/count guardsPASS,64latest scripts/541IG cases. [Current binding/evidence](../../contracts/linehaul-transfer/README.md#ops08-physical-next-leg-remediation-in-progress). Prepared exactf8 Backend/Web images retain all58 applied5743 resource bytes; NOT activated and notV67. Current-leg V68 now completes actual receiving-Hub Sorting/empty-Draft/replace/Seal/Trip/two-sided Handover/replay/transport/final Receiving through native owner commands in one retained two-Parcel component cohort:47/47PG+HTTP+adapter+architecturePASS/source unchanged/0skip (`transfer-focused-45f023fd94634e5298f6899c27032eb0`). Separate schema/route7PASS,30affected parsers,13existing+4new intercepted browser cases/lint/typecheck/both bundlesPASS. Exactly4existing private function bodies retain ABI/OID/owner/ACL with0new Runtime authority; original global Sorting versions and original booking tuple remain separate from current Hub custody/physical route. Explicit existing-endpoint `view=LEG_2`, documented in [current-leg contract](../../contracts/station-inventory/sorting-manifest-dependency.md#current-held-physical-leg--leg_2-continuation). Fixes nested Planning stable-read self-conflict using owner-supplied pre-command Trip; ordinary read guards retained. Exact new-head requiredCI and actual native integration/readiness remain; actualdevelop9fcf0a5 merged117,118e2 source201/scheme fix does not prove native CA trust. Remaining genuine same-target Mobile/UI/API/PG, Hub sort/next-leg, old B read continuity, full requiredCI/legal integration/postmerge and M3/M4. Accepted5743+19443/shared43scope45min3site cap unchanged; original named targets/cohorts/volumes untouched. No parent/milestone DONE; SYNC_PENDING. Latest published93eedbb supersedes prior V68 WIP CI/readiness observations: qualified canonical Backend47369532944 attempt2/Portable47369538480 SUCCESS; PG1690PASS+5allowed/1695,Architecture24,H21032+17allowed,Portable65migration cold/restart+HTTPS foundationPASS. Actual5743 same93ee images/5containerIDs/8volumes/65migrations throughV68 recovered; full frozen snapshot/strict HTTPS PASS, flagsOFF/no new actors-grants-physical facts. SourceCI is complete at93ee; genuine same-target Native acceptance/required PR association/legal merge/postmerge remain. [Reconciled evidence](../../contracts/linehaul-transfer/README.md#producer-checkpoint-reconciliation--2026-12-05). Readiness audit05/12: BLOCKED on Triet compatible TRANSPORT_1/DEPART/ARRIVE Native consumer and same-target receiving/next-leg Mobile-Web-API-PG proof. Source93ee/qualifiedCI/readiness are retained; no independent source change can substitute those physical confirmations. Existing [request](https://github.com/phamquoainam/logistics-capstone-project/pull/101#issuecomment-7390289763). |
+| <a id="ops-09"></a> **OPS-09** | Destination Dispatch Eligibility và xuất kiện cho Courier | M3 | P0 | Khó / 5 | OPS-08 | `[ ] BLOCKED` | [OPS-09.md](02-hoang/OPS-09.md) | `feature/ops-09`, [Draft PR119](https://github.com/phamquoainam/logistics-capstone-project/pull/119). Accepted policy/read authority V1; V70 owning physical read và typed restriction consumer đã có source; normal merge Nam PR120/eb41867 V69 tại local7a8ea31, giữ nguyên bytes. Schema/ACL preservation PASS; latest54/54 native hai chặng/original-routing/physical+restriction/architecture PASS: Hub cùng vùng đích vẫn intermediate, final Station khớp booked service/dataset/area; OPEN blockers/historical unavailable giữ nguyên. Còn final eligibility HTTP/UI, Triết current assignment/terminal source, actual .b release, same-target Native/Web/API/PG, required CI/legal merge/postmerge. [Contract/evidence](../../contracts/destination-delivery-eligibility/README.md); [coordination](https://github.com/phamquoainam/logistics-capstone-project/pull/111#issuecomment-7402008502). SYNC_PENDING, chưa DONE. Readiness audit05/12: current .a is BLOCKED on Triet authoritative current-assignment/terminal source (genuine NONE distinct from UNAVAILABLE); final read/UI cannot be completed with an invented provider. Actual release .b remains unimplemented and depends on genuine DSP/CUR assignment/confirmation and its separately bounded authority. Existing [dependency contract](../../contracts/destination-delivery-eligibility/README.md) and [handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/111#issuecomment-7402008502). |
+| <a id="ops-10"></a> **OPS-10** | Tiếp nhận hàng Pickup từ Courier về Station | M5 | P1 | Khó / 5 | CUR-05, OPS-02.a | `[ ] TODO` | [OPS-10.md](02-hoang/OPS-10.md) | Reuse/gap: Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="ops-11"></a> **OPS-11** | Return Logistics, hold/release và xử lý ngoại lệ mạng lưới | M5 | P1 | Khó / 5 | CUR-07, OPS-02.a | `[ ] TODO` | [OPS-11.md](02-hoang/OPS-11.md) | Reuse/gap: Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="ops-12"></a> **OPS-12** | Walk-in Counter và Partner Workspace | M6 | P2 | Khó / 5 | OPS-03, OPS-01, PRC-02.a | `[ ] TODO` | [OPS-12.md](02-hoang/OPS-12.md) | Reuse/gap: Station/Orders ports là reuse points, không phải implementation task này. S2/S3/Return/Partner source và genuine producer phải được xác minh trước runtime acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="adm-01"></a> **ADM-01** | Admin Dashboard, Audit, SLA và Platform Health | M6 | P2 | Khó / 5 | IAM-02, OPS-08, FIN-04 | `[ ] TODO` | [ADM-01.md](02-hoang/ADM-01.md) | Reuse/gap: Có Dashboard/Audit/Health reads; từng metric cần nguồn thật. Task Directory ADM-01 không đổi taxonomy9menu/ADM-01…23 của Portal. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+
+### Nam — Customer, Merchant, Commercial & Finance
+
+| Mã Task | Tên công việc | Mốc chính | Ưu tiên | Mức độ / điểm | Dependency | Trạng thái | File đặc tả | Evidence |
+|---|---|---|---|---|---|---|---|---|
+| <a id="fin-01"></a> **FIN-01** | Nghĩa vụ cước và sổ giao dịch tài chính cơ bản | M0 | P0 | Khó / 5 | IAM-01.a | `[ ] TESTING` | [FIN-01.md](03-nam/FIN-01.md) | Assigned M0 .a and M1 .b increments meet their scoped DoD; [genuine Finance/Booking evidence](#m1-nam-finance-genuine-20261203). Preserve parent full scope: broader ledger/payment/collection/billing acceptance is not established by this read-only pilot. No parent/full Spec018 DONE inference. Final .b evidence publication SYNC_PENDING via feature/fin-01. |
+| <a id="fin-02"></a> **FIN-02** | Thu COD và xác nhận bằng chứng thanh toán | M5 | P1 | Khó / 5 | FIN-01.a, CUR-04, CUS-03 | `[ ] TODO` | [FIN-02.md](03-nam/FIN-02.md) | Reuse/gap: Reuse Finance UNPAID obligations/readers; chưa chứng minh full ledger/collection/remittance/reconcile/settlement. Payment/COD/provider policy còn thiếu chỉ chặn increment liên quan; không giả PAID. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="fin-03"></a> **FIN-03** | Nộp COD và Cashier kiểm đếm | M5 | P1 | Khó / 5 | FIN-02 | `[ ] TODO` | [FIN-03.md](03-nam/FIN-03.md) | Reuse/gap: Reuse Finance UNPAID obligations/readers; chưa chứng minh full ledger/collection/remittance/reconcile/settlement. Payment/COD/provider policy còn thiếu chỉ chặn increment liên quan; không giả PAID. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="fin-04"></a> **FIN-04** | Đối soát COD và xử lý chênh lệch | M5 | P1 | Khó / 5 | FIN-03 | `[ ] TODO` | [FIN-04.md](03-nam/FIN-04.md) | Reuse/gap: Reuse Finance UNPAID obligations/readers; chưa chứng minh full ledger/collection/remittance/reconcile/settlement. Payment/COD/provider policy còn thiếu chỉ chặn increment liên quan; không giả PAID. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="fin-05"></a> **FIN-05** | Settlement và Merchant COD Statement | M5 | P1 | Khó / 5 | FIN-04, MER-02.a | `[ ] TODO` | [FIN-05.md](03-nam/FIN-05.md) | Reuse/gap: Reuse Finance UNPAID obligations/readers; chưa chứng minh full ledger/collection/remittance/reconcile/settlement. Payment/COD/provider policy còn thiếu chỉ chặn increment liên quan; không giả PAID. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="fin-06"></a> **FIN-06** | Billing, công nợ và điều chỉnh phí | M5 | P1 | Khó / 5 | FIN-01.a, PRC-01.a, CUS-03 | `[ ] TODO` | [FIN-06.md](03-nam/FIN-06.md) | Reuse/gap: Reuse Finance UNPAID obligations/readers; chưa chứng minh full ledger/collection/remittance/reconcile/settlement. Payment/COD/provider policy còn thiếu chỉ chặn increment liên quan; không giả PAID. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="cus-01"></a> **CUS-01** | Public Website và Customer Authentication UX | M0 | P0 | TB / 3 | IAM-01.a | `[x] DONE` | [CUS-01.md](03-nam/CUS-01.md) | [PR73](https://github.com/phamquoainam/logistics-capstone-project/pull/73) MERGED `fafae52`, exact HEAD `f156310` required CI + Compose PASS; PG1444 PASS/5 allowed skips. Local real lifecycle11/11 + PG readback PASS. Postmerge exact developfafae52 real browser11/11 + scoped PG PASS; tested/merged tree identical `4ae8f144cb5a4014f3ca26d84e8384ccc50dbf39`. Status publication SYNCED via PR77/developb6adfa0; source compatible with current required CI. [Evidence](#m0-nam-20261201). |
+| <a id="mer-01"></a> **MER-01** | Merchant Application và hồ sơ đăng ký | M1 | P0 | TB / 3 | CUS-01 | `[x] DONE` | [MER-01.md](03-nam/MER-01.md) | Full task DoD restored on integrated develop374c0c6 after normal combined PR89/87/88 merge: exact8f all5 CI SUCCESS, independently digest-verified PG1506 PASS/0fail/errors/5 allowed skips, snapshot regressions3/3. Same-cohort postmerge and separate fresh-JVM review-data200/two original private hashes, privacy4 groups/eight denials, context/mobile4 and immutable PG PASS. Earlier 0f99018 restart regression and CI failures remain historical; [actual374 acceptance](#m1-nam-postmerge-20261202). Metadata SYNC_PENDING via existing PR90 batch; MER-02/Business/full M1 remain separate. |
+| <a id="prc-01"></a> **PRC-01** | Service Catalog, Tariff và Contract Rates | M0 | P0 | Khó / 5 | OPS-01, IAM-02 | `[ ] IN_PROGRESS` | [PRC-01.md](03-nam/PRC-01.md) | M0 .a meets scoped DoD on integrated developb6adfa0: genuine R28 publisher/reader, forward V55 least-privilege persistence, exact-head CI and postmerge acceptance PASS. Full service/contract-rate scope and .b M1 remain separate. [postmerge acceptance](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7338074617); [history](#m0-nam-20261201). |
+| <a id="mer-02"></a> **MER-02** | Merchant Review, kích hoạt Organization và quyền gửi hàng | M1 | P0 | Khó / 5 | MER-01, IAM-02, PRC-01.a | `[x] DONE` | [MER-02.md](03-nam/MER-02.md) | Full task scope on actual374: genuine independent review/step-up/one Org+OWNER history retained; Owner-approved canonical operator GRANT exact7 shipping permissions + one ACTIVE standard contract v1, one transaction/local-role reset/original-key replay PASS. Real Business Quote→Booking2Parcels→PDF→native Station/custody/receipt→AT_STATION, privacy and PG PASS; no automatic entitlement from activation. [Business acceptance](#m1-nam-business-20261203). Metadata SYNC_PENDING on feature/mer-02; Finance/full M1 separate. |
+| <a id="prc-02"></a> **PRC-02** | Quote Engine và kiểm tra vùng phục vụ | M0 | P0 | Khó / 5 | PRC-01.a, OPS-01 | `[ ] TESTING` | [PRC-02.md](03-nam/PRC-02.md) | M0 increment PRC-02.a meets scoped DoD on merged developa448dd9: exact-head required CI/Compose PASS and postmerge browser12/12/schema5/5/read-only PG PASS. Parent remains TESTING: .b M1/full scope acceptance separate. [PR75](https://github.com/phamquoainam/logistics-capstone-project/pull/75); [evidence](#m0-nam-20261201), [mapping](TASK-MAPPING.md). Scoped .a status publication SYNCED via PR77/developb6adfa0; parent remains TESTING. |
+| <a id="cus-03"></a> **CUS-03** | Personal và Business Booking, Shipment/Parcel | M1 | P0 | Khó / 5 | Personal: CUS-01, PRC-02.a, FIN-01.a; Business thêm MER-02.a | `[x] DONE` | [CUS-03.md](03-nam/CUS-03.md) | Personal existing DONE + actual374 genuine Business manual UI Draft/reload/standard Quote/one Booking/exact2 Parcels/UNPAID/current owner and Org isolation/original-key replay PASS. Initial WAITING/no custody captured before later authorized physical intake; immutable quote fields unchanged except expected consumedBy=Shipment. Compatible expiry/revocation/race/mandatory rollback PG cases PASS. [Business acceptance](#m1-nam-business-20261203); metadata SYNC_PENDING on feature/mer-02. |
+| <a id="cus-04"></a> **CUS-04** | Nhãn vận chuyển, barcode và in danh sách kiện | M1 | P0 | TB / 3 | CUS-03 | `[x] DONE` | [CUS-04.md](03-nam/CUS-04.md) | Personal and Business genuine authorized label download/reprint/privacy PASS on compatible actual374. Each has2 unique Code128/exact Parcel mapping/100x150mm two-page PDF at300dpi; real native Ops scans match labels and one acceptance per cohort, no duplicate Parcel/custody. Business wrong-owner/missing/anonymous label denial and mobile PASS. [Business acceptance](#m1-nam-business-20261203); metadata SYNC_PENDING on feature/mer-02. |
+| <a id="cus-05"></a> **CUS-05** | Tracking công khai, Personal/Merchant Timeline và thông báo | M4 | P0 | Khó / 5 | .a CUS-03; .b OPS-03; .c OPS-05/06; .d OPS-07/08 + CUR-06; .e CUR-04 | `[-] IN_PROGRESS` | [CUS-05.md](03-nam/CUS-05.md) | Brownfield correction từ TESTING trên bbcccf2: parent còn implementation .c–.f, chưa có full timeline/notifications từ genuine producer. Giữ Booking/AT_STATION source và .a/.b TESTING; không xây lại. [mapping/evidence](TASK-MAPPING.md); missing criteria/contract ở mục7 và DoD của task; branch/commit, publication status và checkpoint tại [PR70](https://github.com/phamquoainam/logistics-capstone-project/pull/70). | M3/M4 resume on develop3968431: [current preparation and dependencies](#m3-m4-nam-20261203); .a–c DONE retained, .d/e/f and full parent not accepted.
+| <a id="cus-06"></a> **CUS-06** | Pickup Request và Merchant Warehouse Preparation | M5 | P1 | TB / 3 | CUS-03, CUS-04.a | `[ ] TODO` | [CUS-06.md](03-nam/CUS-06.md) | Reuse/gap: Có Business preparation; chưa có genuine Personal/Business Pickup Request → Courier → Station hoàn chỉnh. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="cus-02"></a> **CUS-02** | Hồ sơ cá nhân và sổ địa chỉ | M5 | P1 | TB / 3 | CUS-01 | `DONE` | [CUS-02.md](03-nam/CUS-02.md) | [PR143](https://github.com/phamquoainam/logistics-capstone-project/pull/143), exact `6d4372e` 6/6 content-qualified CI; normal merge / actual develop `4d3c7a0e`. Genuine premerge Compose Profile/Address + compatible same-Booking snapshot/20-browser/PG proof `a5396ce8`; actual-develop same-two-Customer UI/HTTPS/PG postmerge 7/7 PASS, read-only business facts unchanged/0 live sessions (`9571b432`). Own stack stopped; all 8 own + 9 retained19443 volumes preserved. No new schema/ACL or full M5 claim. See [current evidence](../quality/traceability.md#cus-02-full-task-acceptance--2026-12-09). |
+| <a id="mer-03"></a> **MER-03** | Merchant Staff Invitation và Facility Membership | M5 | P1 | Khó / 5 | MER-02.a | `[ ] TODO` | [MER-03.md](03-nam/MER-03.md) | Reuse/gap: Có team/facility primitives; full invitation/membership task cần xác minh scope và consumer evidence. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="cus-07"></a> **CUS-07** | Yêu cầu hủy, sửa thông tin, giao lại và hoàn hàng | M5 | P1 | TB / 3 | CUS-03, CUS-05 (increment cần dùng) | `[ ] TODO` | [CUS-07.md](03-nam/CUS-07.md) | Reuse/gap: Có scoped management/actions; không suy ra Return/reattempt producer hoặc quyền sửa snapshot đã có. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="mer-04"></a> **MER-04** | Bulk Shipment Import và quản lý Merchant vận hành | M5 | P1 | Khó / 5 | CUS-03, CUS-04.a, MER-03 | `TESTING` | [MER-04.md](03-nam/MER-04.md) | Reuse/gap: Có importer/worker/preview/draft primitives; [PR58](https://github.com/phamquoainam/logistics-capstone-project/pull/58) resumed on `integrate/nam-bulk-independent`: [3PG/20actual HTTPS-browser/2exact PDF mapping](../implementation/business-bulk-multirow-acceptance.md#current-resume--2026-12-09) PASS, Main unchanged; final-head CI/develop merge/postmerge/full-task verification pending, synchronization pending. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="sup-01"></a> **SUP-01** | CSKH Ticket và hỗ trợ khách hàng | M5 | P1 | TB / 3 | CUS-03, IAM-02 | `[ ] TODO` | [SUP-01.md](03-nam/SUP-01.md) | Reuse/gap: Có Personal/Organization support source; full agent workflow/SLA theo canonical policy vẫn cần acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="sup-02"></a> **SUP-02** | Claims, điều tra và đề xuất bồi thường | M5 | P1 | Khó / 5 | SUP-01, CUS-05 (increment cần dùng), FIN-06 | `[ ] TODO` | [SUP-02.md](03-nam/SUP-02.md) | Reuse/gap: Có V35/V38 intake/evidence; compensation execution còn ngoài scope nếu thiếu business policy thực sự. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+| <a id="int-01"></a> **INT-01** | Enterprise API, Webhooks và quản lý tích hợp | M6 | P2 | Khó / 5 | CUS-03, CUS-04.a, CUS-05 (increment cần dùng), MER-03 | `[ ] TODO` | [INT-01.md](03-nam/INT-01.md) | Reuse/gap: Chưa xác minh enterprise credential issuer/rotation/webhook implementation; không lấy Business REST làm enterprise acceptance. [mapping/evidence](TASK-MAPPING.md); xem mục7 trong task. |
+
+## Increment Directory — nguồn trạng thái chi tiết khi cần handoff
+
+Các mã dưới đây lấy từ CONTRACTS.md; mỗi dòng là một output độc lập, không tính thêm vào 48 task cha. Chỉ cập nhật trạng thái/evidence tại đây cho increment, không đánh dấu parent DONE trước khi đủ phạm vi. Khi increment có nhiều consumer, evidence ghi rõ phần đã đạt; trạng thái chỉ DONE khi đủ scope của increment. Các task khác có thể dùng output hẹp đã kiểm chứng, không đợi parent. Trạng thái hiện tại theo source/evidence/gap tại từng dòng, không mặc định tất cả TODO hoặc ép triển khai lại; khi xác minh thay đổi, [đồng bộ ngay](WORKFLOW.md#status-synchronization).
+
+| Increment | Owner | Mốc nghiệm thu | Output | Status | Evidence |
+|---|---|---|---|---|---|
+| DEV-01.a | Hoàng | M0 | Compose/build/revision, PG, readiness, URL test | `[x] DONE` | Existing scoped DONE retained; current actual0f99018/all5 CI and source-bound Compose53/readiness/restart/postmerge PASS, [evidence](#m0-hoang-closure-20261202). Three-machine/Mobile/remaining consumer parent scope stays separate. |
+| DEV-01.b | Hoàng | M0–M4 | Consumer/portal/emulator theo scope đã có | `[ ] BLOCKED` | Có Customer/Staff/Ops scoped evidence [PR69](https://github.com/phamquoainam/logistics-capstone-project/pull/69); Courier/emulator và consumer còn lại chưa đủ. Scoped DEV01 recovery05/12: immutable pre-V68 physical backup restored offline in same PG18 image/tmpfs/network-none; all209table hashes/catalog,58migrations throughV61,roles/members/schema/functionOID-owner-ACL exactly match frozen baseline. Owned clone cleaned without volume deletion; original5743 SELECT snapshot220tables/65migrations throughV68 and209old hashes/authority unchanged. This is backup recovery, not Mobile/M3 acceptance; [existing handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/111#issuecomment-7402008502). SYNC_PENDING. Readiness audit05/12: BLOCKED for remaining M3-M4 integration on the same Native/assignment/Business producer gaps; completed foundation/readiness/recovery evidence is retained. Resume exact-ID same-target Personal/Business Web-Mobile-API-PG acceptance after compatible producer handoffs, then required CI/legal merge/postmerge; no additional Owner confirmation currently needed. CI resource remediation06/12: postmergea30 PG run47576200581 reached the confirmed90min job limit;1436PASS/357missing, never fullPASS. Finite110min job capacity preserves every test/assertion/SQL/transaction timeout, frozen inventory, skip policy, sanitization and required check. [Diagnostic/handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/127#issuecomment-7446591958); current-head CI/legal merge/postmerge pending on `feature/dev-01-ci-budget-20261206`. No runtime/IAM/DB authority or milestone status change; SYNC_PENDING.  Pre-report CI diagnostic support06/12 for Triet PR135/44: exact H2 job146076116889 and digest-qualified15987007048 have0reports; cause remains UNCLASSIFIED because private Maven content is not in published logs. Existing bounded no-follow Maven reader now emits only closed phase/failure/transport observations under SAFE_MAVEN_PROGRESS when no known suite marker exists. No raw message/URL/credential, exit/check/timeout/cache/trust/inventory/retry change.51classifier privacy tests PASS, five new cases additive. Consumer exact-head verification pending, no fullCI or product-fix claim. SYNC_PENDING. |
+| IAM-01.a | Hoàng | M0 | Identity/session/RBAC/scope | `[x] DONE` | Current accepted identity/session/RBAC/scope foundation meets scoped DoD on integrated0f99018; genuine Customer/Staff/OPS/Courier API + public producer/negative/revoke/recovery/PG/current Compose evidence, [closure](#m0-hoang-closure-20261202). SYNCED qua PR87/89, normal merge develop374c0c6; [postmerge evidence](#hoang-postmerge-374c0c6). |
+| IAM-01.b | Hoàng | M1 | Staff/Merchant context switch thật | `[x] DONE` | Genuine Staff/Internal contexts plus independent native SYSTEM Merchant approval→one ACTIVE Org/Owner→Business context/switch/reload/denials verified on compatible integrated source; [closure](#m0-hoang-closure-20261202). No shipping entitlement inferred. SYNCED qua PR87/89, normal merge develop374c0c6; [postmerge evidence](#hoang-postmerge-374c0c6). |
+| OPS-02.a | Hoàng | M0 | Custody service/invariant/PG tests | `[x] DONE` | Existing initial Station custody/exact-set service, uniqueness, transaction rollback/replay/race/current-scope PG and genuine original2-Parcel Compose persistence/postmerge verified. [Foundation closure](#m0-hoang-closure-20261202); full parent/history/Transfer scope remains separate. SYNCED qua PR87/89, normal merge develop374c0c6; [postmerge evidence](#hoang-postmerge-374c0c6). |
+| OPS-02.b | Hoàng | M1 | History/receipt consumer | `[x] DONE` | Initial own-actor Station history/receipt reload now verified for genuine Personal and Business cohorts, including exact original actor/time/two Parcels, key-free reload, mobile, cross-site/actor/revoke denial and read-only PG preservation. Source/Compose/all5 CI/normal merge/compatible postmerge verified; [closure](#m1-hoang-business-intake-20261203). Parent Transfer/Hub/Courier/Return scope stays separate. |
+| FIN-01.a | Nam | M0 | Obligation contract/service/PG tests | `[x] DONE` | [PR73](https://github.com/phamquoainam/logistics-capstone-project/pull/73) integrated develop `fafae52`, tested tree identical; relevant CI14/14 transaction/negative cases PASS. Postmerge real HTTPS Booking consumer6/6 + scoped PG SELECT PASS (one UNPAID59000VND obligation/two Parcels/replay/owner denial). Existing source reused, no new engine. Status publication SYNCED via PR77/developb6adfa0; FIN-01.b/Charges UI remains M1. [Evidence](#m0-nam-20261201). |
+| FIN-01.b | Nam | M1 | Charges UI/Booking read-back | `[x] DONE` | Genuine native Finance UI/API/PG acceptance on actual208 and the original Personal/Business obligations PASS: exact finite grants, current-scope list/detail/keyset/filter/reload/mobile, immutable snapshots/UNPAID, denial/revoke and27-table preservation. Actor DISABLED/2 grants revoked/0sessions/refresh;4 receipts/4 audits. All5 exact208 checks SUCCESS; digest-verified PG1533discovered/1528PASS/0failure/error/5allowedskips,9 qualified Finance/Booking/price regressions PASS. [Evidence](#m1-nam-finance-genuine-20261203), [handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/93#issuecomment-7364797814). Product source already normally integrated via PR93/94/95; final metadata publication SYNC_PENDING on feature/fin-01. |
+| CUR-02.a | Triết | M0 | Scanner/evidence service scoped | `[ ] TODO` | — |
+| CUR-02.b | Triết | M3–M4 | Scan/proof line-haul và delivery thật | `[ ] TODO` | — |
+| PRC-01.a | Nam | M0 | Tariff publish/reader contract | `[x] DONE` | [PR77](https://github.com/phamquoainam/logistics-capstone-project/pull/77) normal merge `b6adfa0ab7a8014daab7f6476bf8813580c97337`; exact a362 all5 CI PASS (PG1498/5 allowed skips, Architecture23, H2860/17, Compose/guards). Genuine publisher12/12 before merge, current-develop browser/schema/replay/immutable/R29/public desktop-mobile7/7 + readiness52 migrations + SELECT-only PG PASS; six production trees match verified runtime. ActualV53→V55 upgrade/ACL and combined21 cases, guards225 PASS. [postmerge acceptance](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7338074617). Parent/full Pricing/group M0 not inferred DONE. Status publication SYNC_PENDING via feature/prc-01-acceptance. |
+| PRC-01.b | Nam | M1 | Quote/Booking snapshot read-back | `[x] DONE` | M0 publication/old-Quote/Booking proof retained; actual374 Business standard contract v1 Quote/fee lines/route/total snapshot exact through original-key Booking/reprint/AT_STATION, with only consumedBy lifecycle change. Personal snapshots preserved. [Business acceptance](#m1-nam-business-20261203); metadata SYNC_PENDING on feature/mer-02. |
+| PRC-02.a | Nam | M0 | Quote/coverage/TTL | `[x] DONE` | [PR75](https://github.com/phamquoainam/logistics-capstone-project/pull/75) exact3a4 required CI+Compose PASS (PG1455/5 allowed skips; H2842/17); normal merge `a448dd9aac355300d2c535c512cd8f2bd20917c3`, tree identical. Actual develop rebuilt healthy: public browser12/12 + actual HTTPS schema5/5 + read-only PG before=after3Quotes/3Shipments/3UNPAID obligations/1tariff/0contracts PASS. Existing owner-bound Personal/Business Quote/coverage/TTL/contract negatives reused with compatible source and full PG PASS; publisher parent and .b M1 not inferred DONE. Status publication SYNCED via PR77/developb6adfa0. Current published-tariff desktop/mobile consumer and PG snapshot read-back PASS on b6adfa0; [postmerge acceptance](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7338074617). [Evidence](#m0-nam-20261201). |
+| PRC-02.b | Nam | M1 | Booking snapshot check | `[x] DONE` | Actual374 genuine Business Quote organization/preparation/contract binding and exact2 fee lines replay PASS; Booking uses same immutable snapshot/UNPAID and canonical owner isolation. Compatible expiry/revocation/stale/race/rollback PG cases PASS; existing Personal foundation retained. [Business acceptance](#m1-nam-business-20261203); metadata SYNC_PENDING on feature/mer-02. |
+| MER-02.a | Nam | M1 | Review/activation/grant | `[x] DONE` | Actual374 genuine independent review/activation/Owner context history retained; approved existing operators now execute exact7 permissions/standard contract v1 with receipt/audit/original-key replay and no new DB principals/privileges. Fresh genuine Business entitlement/Quote/Booking PASS. [Business acceptance](#m1-nam-business-20261203); metadata SYNC_PENDING on feature/mer-02. |
+| MER-02.b | Nam | M1 | Quote/Booking read-back | `[x] DONE` | Actual374 real Business UI/API standard-contract Quote→one Booking2Parcels/UNPAID; immutable price/contract/route/fee snapshot, original-key replay/read-back and org/Personal isolation PASS. [Business acceptance](#m1-nam-business-20261203); metadata SYNC_PENDING on feature/mer-02. |
+| CUS-03.a | Nam | M1 | Personal Booking | `[x] DONE` | Existing source reused on actual integrated developa448dd9 (PR75 tested3a4 tree identical, required CI/Compose PASS). Genuine Personal UI two-Parcels→Quote59000→Booking; current accountId/physical ownerTypePERSONAL, exact replay, reload/Fee Summary UNPAID and wrong-owner denial7 scoped checks PASS across bounded run+continuation; SELECT-only PG one receipt/obligation/two Parcels/no custody. Expiry/race/mandatory Finance rollback confirmed in digest-verified PG artifact15524490562. [evidence](#m1-nam-20261202). Metadata SYNC_PENDING via PR77, retaining feature/cus-03 ancestry; parent/Business/Station not DONE. |
+| CUS-03.b | Nam | M1 | Business Booking | `[x] DONE` | Actual374 genuine manual Business Draft2Parcels/save/reload/Quote/Booking/PDF PASS; one Shipment/one obligation/one original Booking receipt, before-intake WAITING then genuine AT_STATION, no duplicate after replay. [Business acceptance](#m1-nam-business-20261203); metadata SYNC_PENDING on feature/mer-02. |
+| CUS-04.a | Nam | M1 | PDF/barcode | `[x] DONE` | Personal+Business genuine labels/reprint/privacy PASS; both have2 PDF pages100x150mm and2 unique Code128 decoded at300dpi with exact canonical Parcel mapping. Business authorized HTTP200/wrong-owner404/missing404/anonymous401 and mobile PASS. [Business acceptance](#m1-nam-business-20261203); metadata SYNC_PENDING on feature/mer-02. |
+| CUS-04.b | Nam | M1 | Station scan integration | `[x] DONE` | Both original Personal and new Business exact2-label native scans/physical MATCHED acceptance/custody/receipt/Tracking verified. Business native8 positive/negative/replay cases plus Customer continuation/SELECT-only observer PASS; all temporary exact-site grants revoked, no reacceptance. [Business acceptance](#m1-nam-business-20261203); metadata SYNC_PENDING on feature/mer-02. |
+| CUS-05.a | Nam | M1 | Booking tracking foundation | `[x] DONE` | Both Personal and Business genuine Booking handling and immutable snapshot/UNPAID foundations verified on actual374. Business initial WAITING/version0/events[] saved before genuine intake; current persisted read-back/reload/privacy PASS. [Business acceptance](#m1-nam-business-20261203); metadata SYNC_PENDING on feature/mer-02. |
+| CUS-05.b | Nam | M1 | Station tracking | `[x] DONE` | Personal+Business genuine native one-acceptance/two-custody/one Tracking-event/two Parcel-event read-back on actual374. Business API/UI/reload current one-event timeline and separate Booking history PASS; no Hub/transit/Delivered or financial transition inferred. [Business acceptance](#m1-nam-business-20261203); metadata SYNC_PENDING on feature/mer-02. |
+| CUS-05.c | Nam | M2 | Sorting/manifest visibility theo contract | `[x] DONE` | Approved no-public-Sorting/Seal-milestone contract verified on normal-integrated actual develop `e0fc8fb` ([PR102/103](https://github.com/phamquoainam/logistics-capstone-project/pull/103)); Nam Orders/Pricing/Coverage ancestry retained. [Original Personal/Business native consumer](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7380545463):15 UI/API/PG groups, original2+2 Parcels through Sorting/Draft/add/remove/reload/Seal; Customer AT_STATION/original events/UNPAID/amount/PDF and owner/Org privacy unchanged. [Actual-e0fc postmerge](https://github.com/phamquoainam/logistics-capstone-project/pull/103#issuecomment-7381451178):6 genuine Customer groups after fresh compatible Backend/Web processes, all151 business-table fingerprints unchanged,0 new grants/business mutations, all6 prior temporary grants REVOKED/0 current OPS scope/session/refresh;2 Customer logouts204. All5 exact805 required checks PASS, including qualified PG1586PASS+5existing skips/1591catalog. No unauthorized public IN_TRANSIT/Hub/payment fact or full CUS-05/M3 claim. Canonical synchronization takes effect with normal integration of this closure; earlier [Inventory evidence](https://github.com/phamquoainam/logistics-capstone-project/pull/99#issuecomment-7371668151) and source support are retained. |
+| CUS-05.d | Nam | M3 | Transfer/hub tracking | `[-] IN_PROGRESS` | [PR113](https://github.com/phamquoainam/logistics-capstone-project/pull/113) exacta34 required checks SUCCESS; digest-qualified PG1698PASS+5allowed skips/1703catalog, genuine HTTPS foundation cleanup PASS. Compatible private V2/owning labels/booked-service source is normally composed in [PR115](https://github.com/phamquoainam/logistics-capstone-project/pull/115) candidate d9cc558 with Hoang OPS0893eedbb/V68 and Native118e2 ancestry. Hoang consumed the owning ports; the old current-leg request is superseded by LEG_2 source, not another missing Customer/Pricing API. Integrated99Java/HTTP/architecture,243CIguards,42parser,23presentation/typecheck/lint/bundles PASS; separate2baseline PG and1genuine retained multi-hop component PASS (not actual Mobile). New OPS09 current restriction-source/policy dependency acknowledged [here](https://github.com/phamquoainam/logistics-capstone-project/pull/111#issuecomment-7407012152), no fabricated CLEAR. Native404/stale response, legal integration/exact-new-head CI/postmerge and genuine same-target M3/M4 remain. Historical evidence retained; SYNC_PENDING, no full DoD/DONE. P1 support now prioritizes [Orders restriction policy/port](../../contracts/orders-delivery-eligibility/README.md) on feature/orders-delivery-restrictions after Owner M3-OPS09A approval: Owner-approved V69 metadata persistence + genuine fresh Booking initializer/typed provider now implemented on feature/orders-delivery-restrictions (publication SYNC_PENDING). Fresh/upgrade ACL preservation, native HTTP Personal/Business2-Parcels/replay/historical-no-backfill/rollback/invalid-write and persisted-locking probes PASS;9reader/config unit cases PASS. Identity/Org/issued OPS proofs in scoped tests remain fixtures. No target19443 activation or PRODUCER_READY; required CI/legal merge/native consumer/genuine Browser HTTPS/PG/postmerge remain. Hoang reserves V70; no implicit CLEAR. [PR120](https://github.com/phamquoainam/logistics-capstone-project/pull/120) original eb41867 PG attempt2 retained:1711PASS/25assertionFAIL/5allowed; focused reproduction proved stale V69 upgrade/table catalogs. Test-only correction preserves runtime/migration/ACL/assertion identities:24former failures PASS in grouped run plus1affected Courier retest PASS,243guards plus2final affected guards PASS; not one25GREEN run or required-CI/runtime acceptance. Owner approved19443Origin4 inside shared43/45min; exact conditions/cleanup in owning contract. No grant/target activation; corrected-head CI/legal merge/genuine producer/postmerge remain pending. Subsequent exact2bf PG1735PASS/1NetworkbrowserFAIL/5allowed is retained. Local exact failure reproduced a test-helper read-observation race (503alert disappears on genuine200); test-only observation correction gives NetworkHTTPS/browser/PG wrapper1PASS, all3browsercases/Java checks intact, typecheck/lint and selectedcleanupPASS. No runtime/SQL/ACL/timeout/retry-policy change; corrected-head requiredCI/legalmerge remain. Additive per-Parcel activity summary (ca50899) and truthful initial-intake Business hints are scoped on `feature/cus-05d-parcel-progress`, separate from stable PR115/PR120 heads. RED reproductions preserved;10summary unit cases and12Personal/Business desktop/mobile presentation cases PASS, typecheck/lint PASS. API/menus/routes/UNPAID/source semantics unchanged; these intercepted UI fixtures do not prove genuine Mobile or named-target E2E. Verified UI source `0ea5c2ab1fcb76e8d1cc7ed7593666bd0e76d44b`. Follow-up Personal status labels now describe initial intake instead of current Station custody; original AT_STATION query/filter/API unchanged.1RED reproduced,19Management filter/paging/Back-Forward/tab/privacy/responsive cases PASS, customer build/typecheck and lint PASS. Publication/CI/legal integration/postmerge remain SYNC_PENDING. Actual05/12: PR120 exactfb47058 legally MERGED into developc305703 after all6requiredchecksSUCCESS; digest-qualifiedPG1736PASS+5allowed/1741catalog, originalfailuresretained. PR111/113/114/115 actualMERGED via same integration; PR116 remainsOPEN though93ee source is integrated. Named19443notupgraded/activated; genuineNative/physical/M3 acceptance remains separate. Latest PR121 exact1bf PG terminal1781PASS/1CustomerEntryFAIL/5allowed: stale display assertion at customer-entry.spec.ts581 expected Tại Station, actual approved initial-intake label Đã tiếp nhận tại Station. Exact localRED1FAIL137.2s reproduced; test-only correction targets .pm-status-AT_STATION with current exact text, preserves filter/API/state/20cases/security/timeouts/retry0. GREEN wrapper1PASS/0skip133.368s and all20genuineBrowsercases/PDF/PG/receiptPASS; selected5stage/resourceabsence/credentialauditPASS for both runs, webtypecheck/runtimefilelintPASS. New-head requiredCI/legalmerge still pending, originalfailure retained. Actual19443c305/V69/66migrations/5healthy/8volumes now has genuinefreshPersonalBusiness2+2Parcels/4original-transaction revisions, no historicalbackfill, replay/UNPAID/PDF/privacy/restartPASS; existing PR121 body and PR111handoff hold exact evidence. PR122 Native source23c32c3 independently36componenttests/typecheck/lintPASS, scopedACK at PR122comment7436715751; no actualMobile/Transport/POD acceptance or newgrants inferred. Actual05/12 PR121 exactaf4b200 legally MERGED into develop965f628 after all6requiredchecksSUCCESS; digest-qualifiedPG1782PASS+5allowed/1787catalog. Named19443 now actual965f/V70/67migrations/8originalvolumes with6postmergeBrowsergroupsPASS; original freshPersonal/Business2+2Parcels and4Booking revisions preserved. Genuine bounded Network HTTPS setup persisted Hub receiving capability,1FinalStation/1Link plus3receipts/audits; both temporaryWriters revoked/disabled/0grants/0sessions, oldcredentials and revokedREAD/WRITE401. NetworkUI remainsRED: owning CarrierSites rejects LINEHAUL_RECEIVING and NetworkEditor can drop it; [Hoang handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7437755022). No43grant physical window started. P1 [Hoang empty-page request](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7440970767): additive Orders readAvailability now implemented on feature/orders-delivery-restrictions, metadata-only schema/current-policy attestation inside issued writableREAD_COMMITTED resource/thread/lifetime; no fakeParcel/CLEAR, no schema/ACL/permission/HTTP/writer delta.15reader,17existingconsumer and24architecture checksPASS;1targetedPG nativeBooking/source/empty-table/commit-currentness wrapperPASS with5stage/absence/credential audits. Identity/Org/OperationsAccess remain explicit fixtures. RequiredCI/legalmerge/native zero-binding consumer/postmerge still pending; SOURCE_READY on publication, notPRODUCER_READY orM3DONE. SYNC_PENDING.  06/12 superseding Nam evidence: [PR125](https://github.com/phamquoainam/logistics-capstone-project/pull/125) exacte387 normalmerged actualdevelopb3b91404;6qualifiedSUCCESS/PG1788+5allowed/all1793. Named19443 Backend235/Web126/V70/67SQL/5healthy: same genuinefreshPersonalBusiness2+2Intake/currentOriginSITEcustodyv1/receipt-audit/UNPAID/privacy/TrackingreloadPASS; Personal2Sorting. Firstwindow explicitlyclosed,43REVOKED/2CouriersDISABLED/0effective; noManifest/Nativehandover/Receiving19443. Recoverydecision and genuineassignment-terminalproducer remain; no parent/M3DONE. [Current handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7437755022). This append SYNC_PENDING until normalmerge of current feature/cus-05f-notice-fixture; no extra docs-onlyPR. |
+| CUS-05.e | Nam | M4 | Delivery/POD tracking | `[ ] BLOCKED` | Focused assessment05/12: the integrated source/approved retained lifecycle contract ends at genuine Receiving; no accepted typed CUR-04 DeliveryAttempt/POD source with exact Parcel/source identity, ordering, current authorization and replay/transaction semantics is available to this consumer. Producer Triết; existing [dependency request](https://github.com/phamquoainam/logistics-capstone-project/pull/101#issuecomment-7390289763), [producer reply](https://github.com/phamquoainam/logistics-capstone-project/pull/101#issuecomment-7399394002). No new feedback/producer ACK observed at this checkpoint. Do not infer Delivery/POD from Receiving or fabricate a source schema; CUS-05.d/f and Orders dependency work continue independently. Source/contract needed before genuine delivery consumer activation/acceptance; no parent/M4 DONE. Status synchronization pending legal integration of this branch. |
+| CUS-05.f | Nam | M4 | Public/privacy/notifications | `[-] IN_PROGRESS` | [PR115](https://github.com/phamquoainam/logistics-capstone-project/pull/115), feature/cus-05f-notification-consumer, tested source d9cc558. Normal integration ae6c1bd retains develop9fc, PR113a34, Identity114bf, OPS0893eedbb/V68 and Native118e2. Existing V63 worker/Identity/current recipient, HANDOVER/RECEIVING catalog, PublicV3 closed coarse activities and V1/V2 compatibility; no DEPART/ARRIVE notice.99Java/HTTP/architecture,243Linux guards,42parser,23desktop/mobile presentation/typecheck/lint/bundles PASS. Separate PG baselines2/2PASS266.896s; exact historical nextLeg wrapper1/1PASS263.784s consumes real two-leg source through the real Identity-backed worker:9stable retained events,5published Personal notices/attempt1, no transport notice/replay duplicate, latest PublicV3/privacy/V2 and immutable Booking/Pricing/UNPAID/custody/history preserved. Selected owner five-stage/credential-log/resource-absence audit PASS for both runs; native confirmations remain component fixtures, not real Mobile. All both-parent SQL/test-name sets preserved; V68 bytes match producer. Native tracked sources still match e2; prior20Jest/5status/Android app-local CA proof reused. Named19443 remains V63/default-off/unchanged; existing valid LocalAdmin operator verified read-only, no DB renewal/privilege/lease/provisioning. Owner-approved15min Network setup remains conditional on code/requiredCI/legal merge/readiness. Required exact-current-head CI/legal merge/postmerge, genuine Personal+Business inbox/privacy/restart, Delivery/POD and freshM4-06 remain; no parent/milestone DONE. [Evidence/handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7388805457). SYNC_PENDING. Owning Business currentness correction on `feature/cus-05f-business-notice` normally composes Hoang3b8245e and actualdevelopc305703. Repeated immutable initialOwner rediscovery caused1752EVENTcalls/10sdeadlineexpiry; V23 immutable reference discovery now brackets synchronousIdentitywork while every source/scope/resource/currentIdentity/Merchant admission remains live. REDunit42discoveries vsbudget3;6consumerunitPASS incl2newregressions,50relatedJava/architecturePASS,244fullCIguardsPASS. One consolidated genuinePersonal+BusinessBrowser/HTTPS/PGnative-component run2PASS/0skip548.463s with unchanged source+compiled fingerprints; Driver/checklistfixtures notMobile, original10sTX/5sSQL retained. Selectedfive-stage/credential/resourceabsenceauditPASS. Source publication/current-headrequiredCI/legalmerge/postmerge pending; namedInbox/Native/M4-06/DeliveryPOD remain. No parent/milestoneDONE.  06/12 superseding Nam evidence: Notice/currentness1bf4113 integratedPR121/965f; owningavailabilityPR125 integratedb3. SamefreshPersonalBusinessPublicShareUI/foreignreference404/anonymousHTTPSexactallowlist/AT_STATION/reload and PGreference+bothgenuineBookingAcceptance timestamps PASS; no PII/UUID/site/Parcel/POD/Finance disclosure. Exactb3 postmergeArchitecture24/H21123+17/Mobile36/Portable67CRCs+23browser qualified; b3PG145811092163 stillpending at checkpoint, never substituted fromPR125. Branch feature/cus-05f-notice-fixture corrects only rollbackclone volatiletimestamp pair and adds23514negative, preservingV63/alloldassertions/timeouts/catalog/CI/security. Both unmodified and corrected selectedPG1PASS/0skip with5lifecycle/credential/resourceabsenceaudit; readonlyclockprobe proves unsafefixture expression, but originalPR119e2oneERROR causalexception remainsUNCLASSIFIED/NOT_REPRODUCED. CurrentbranchrequiredCI/legalmerge pending; no Inbox/DeliveryPOD/fullM4-06 orparentDONE. [Evidence/handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7437755022). SYNC_PENDING current codefixPR, not a new governance gate. |
+| OPS-07.a | Hoàng | M3 | Trip planning/assignment | `[x] DONE` | Normal [PR106](https://github.com/phamquoainam/logistics-capstone-project/pull/106) → developd80c435, tested head4f6e6d6 CI5/5 SUCCESS; qualified PG1603PASS/5allowed skips/0problems. Genuine original5743 premerge12 browser/native API groups + actual-d80 postmerge8 groups PASS, exact original two-Parcel Seal/Trip/version2/two assignments, real lost-response/original-key browser recovery and negative/reload/filter/mobile/revoked-UI checks. SELECT-only invariants/receipt/audit/old154business tables preserved (152unchanged+2append-only),58history/V61frozen/eight volumes. Both finite45-minute windows used the same2Couriers/13scopes, allREVOKED/CouriersDISABLED/0effective scopes/raw sessions/refresh. [Actual evidence](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7388020025). Native Mobile consumer and shared M3/M4 E2E remain CUR-06/DEV-01.b/milestone obligations; .b/08/09 physical authority/proof not implied. Closure [PR110](https://github.com/phamquoainam/logistics-capstone-project/pull/110) normally merged8938662 after5/5 required CI/qualified PG1603+5; common .a status synchronized. Docs-only identical production trees/config reuse the actual d80 runtime/evidence, both original images healthy; no new actor/grant/mutation. |
+| OPS-07.b | Hoàng | M3 | Genuine outbound handover | `[ ] BLOCKED` | [Draft PR111](https://github.com/phamquoainam/logistics-capstone-project/pull/111), `feature/ops-07-handover`; Owner accepted M3-OPS07B-LOCAL-20261204 and [SOURCE-QUERY amendment](https://github.com/phamquoainam/logistics-capstone-project/pull/111#issuecomment-7400254237), LOCAL/TEST5743 only. V64/private custody/native commands/retained indexed metadata source and ten native HTTP/workflow paths implemented; Nam recordedLabels source normally integrated. Fresh/forward five-EXECUTE/old-history-ACL plus native workflow/receipt/race/late-audit rollback verified in final60/60 source-unchanged focused PostgreSQL/API/architecture cases;3report guards PASS; frontend typecheck/lint+5Workforce units PASS. Ops handover UI source now implements /ops/handovers; typecheck/lint,15 focused frontend units,8 isolated browser UI cases and both bundles PASS (fixtures, not genuine acceptance). Historical checkpoint: original5743 then remained d80/.a with B flagsOFF; actual Mobile/two-sided original-target UI/API/PG acceptance, CI/merge/postmerge remain. Completed-origin detail now uses Nam originTransferLabels and the distinct same-physical Dispatch movement/exact-set proof: native PG continuation1/1 PASS/source unchanged (`transfer-focused-eccdbb64526c4263879cb895d7453887`), including separate read-only OPS, missing-scope/foreign/receipt/lifetime/revoke/old-session/fresh-session denial;43 prior unit/Orders/architecture PASS. Component fixtures, not Mobile5743 acceptance. Normal develop3f integrated; reviewed combined H2997+17/PG1651+5, not full CI results. Additional independent two-movement source ordering case PASS on isolated PostgreSQL: real writer blocking/interleaved reads/original-key replay/fresh indexed and external Runtime reader agree; evidence `transfer-focused-f3099c8598da4d7383b7ca4970d8b472`, component only. Reviewed PG inventory1647+5 skips, not full CI PASS. Exact same two Couriers/max16scopes45min/cleanup limits retained. No departure/arrival/receiving or M3/M4 DONE claim. SYNC_PENDING on increment branch. CI8f run47280839202 ended CANCELLED at the confirmed60min job ceiling; digest-verified partial PG artifact15818467197 reports774PASS/1fixtureFAIL/775of1656 discovered, never fullPASS. The sole reported failure was the exact migration-version list ending63 while V64 exists; append64 only, retaining checksum/data/rerun assertions. Exact failed PostgreSQL case now1/1PASS/source unchanged (`transfer-focused-2313eec707904537a1d518a73c4f4480`). Job cap moves to finite90min based on actual ceiling and two4min genuine cases; no case/assertion/test timeout/skip/privacy gate removed. Full new-head CI and same-target physical acceptance still required.  Exact812 whole PG CI is terminal FAIL (artifact15825231362:1646PASS/5FAIL/5allowed skips); five V64 schema/upgrade fixture expectations corrected, preserving all assertions. Isolated RED3cases then focused GREEN4cases/source unchanged/0skip (`transfer-focused-f778c6848ef341efa87353b1865cd076`), including canonical-owner table inventory190→195/fresh195. New-head full CI and genuine runtime remain required; not DONE. Latest published aded595 in Draft111 supersedes the historical live/failing CI observations: canonical Backend47304917107/Portable47304917139 terminalSUCCESS, all5jobsSUCCESS; retained digest-verified PG1651PASS+5allowed/1656,0failure/error. Actual original5743 now has93ee/V68 source-schema readiness with flagsOFF, not d80; no privileged two-sided Mobile acceptance. SourceCI and schema readiness do not close native/normal-merge/postmerge DoD. [Reconciled evidence](../../contracts/linehaul-transfer/README.md#producer-checkpoint-reconciliation--2026-12-05). Readiness audit05/12: BLOCKED pending Triet Native privacy/race + genuine two-sided same-target consumer proof; sourceaded/all5checks stay qualified. Resume from the published contract when that bounded owning handoff arrives, then actual acceptance/legal integration/postmerge; no repeat approval. |
+| OPS-09.a | Hoàng | M3 | Dispatch eligibility | `[ ] BLOCKED` | `feature/ops-09` / [Draft PR119](https://github.com/phamquoainam/logistics-capstone-project/pull/119). Local V70 physical source + normal Nam PR120/V69 integration7a8ea31, fixture follow-up2bfed8d consumed with exact V70 latest counts; parent ae90 canonical5/5qualified; fresh Personal V69 source through two native-component legs PASS1/1 and historical negative independently PASS1/1 (same8compiled fingerprints/selected audits); parent cba1 all5canonical CI independently qualified SUCCESS: PG1779PASS+5allowed/1784discovered, all8Foundation and fresh-Personal casePASS; Architecture24PASS/H21115PASS+17allowed/Portable67 exact frozen checksums+cold-restart+HTTPS23foundation PASS (not42 repro CI); affected nativePG24/24PASS/0skip plus201-owner cross-check and parent-cba full Foundation PASS; one native Runtime EXECUTE/no new Dispatch table; schema/ACL/history preservation PASS. Restriction consumer41Java/architecture PASS; latest54/54 original-booking/final-Station predicate +12boundary/17restriction/24architecture/native hai chặng PASS/0skip/source unchanged; actual Orders/Pricing ports, OPEN/historical blockers và selected lifecycle/cleanup/credential audit PASS. Historical missing source không thành CLEAR. New mandatory Business case is RED: actual Business browser Booking/label/Intake PASS, first-leg retained notice composition returns NOTICE_SOURCE_UNAVAILABLE; Business two-leg eligibility not reached; actual probe confirms1752EVENT reads/10040ms, max16ms each and10s deadline expired before final read, stable writableRC resource. Nam consumer repeated-verification correction pending in existing handoff; source/recipient/timeout checks retained. Final-helper Personal regression PASS1/1/source unchanged with same7compiled fingerprints as Business ERROR, both selected auditsPASS; draft source is a RED reproducer, not CI-qualified/installation-ready. Catalog Identity548/PG1780+5 expected and165report guardsPASS, not new full CI success. Còn Triết current assignment-terminal source, final HTTP/UI và full acceptance/CI/merge/postmerge. [Exact contract/evidence](../../contracts/destination-delivery-eligibility/README.md), [dependency/target5743](https://github.com/phamquoainam/logistics-capstone-project/pull/111#issuecomment-7402008502). SYNC_PENDING. Peer integration0cdaf102 normally consumes Nam Networkfb47058/Tracking UIe2af575: unit10/lint/Customer buildPASS; presentation31identities covered across30PASS+isolated1PASS, firstFAIL retained (not one31GREEN run). Genuine Network first tariff-snapshotFAIL retained; diagnostic-only follow-up1PASS/3browserPASS with both cleanup/credential auditsPASS, root cause NOT_REPRODUCED. No production/schema/authority change or M3 readiness; [scoped evidence](../../contracts/destination-delivery-eligibility/README.md#peer-integration-verification--0512). Readiness audit05/12: BLOCKED on Triet accepted current-assignment/terminal typed source, including source-ready empty-page attestation; Nam Business notice/currentness correction also blocks mandatory fresh Business acceptance. Own final HTTP/UI remains unfinished pending the real source. Existing requests/42reproducer/1752-call evidence remain actionable; no fake NONE or unchanged fullCI rerun. Nam owning Business notice correction has now passed the exact Personal/Business component regressions on the composed consumer candidate (see CUS-05.f); this supersedes only the pending Nam-correction statement above. Producer handoff/current-headCI/consumerACK remain pending; Triet current-assignment/terminal/empty-page source and final ownHTTP/UI remain the actual blockers. No eligibility/M3DONE inferred. |
+| OPS-09.b | Hoàng | M4 | Courier release/handover | `[ ] TODO` | — |
+| ADM-01.a | Hoàng | M6 | Dashboard theo genuine scoped source | `[ ] TODO` | Reuse current Dashboard source; kiểm full metric/visibility DoD |
+| ADM-01.b | Hoàng | M6 | Audit Explorer | `[ ] TODO` | — |
+| ADM-01.c | Hoàng | M6 | SLA/Risk theo business policy thật | `[ ] TODO` | — |
+| ADM-01.d | Hoàng | M6 | Platform Health theo nguồn hiện hữu | `[ ] TODO` | — |
+| CUR-08.a | Triết | M6 | Team Leader workload/overdue theo scope | `[ ] TODO` | — |
+| CUR-08.b | Triết | M6 | Offline sync/replay/conflict | `[ ] TODO` | — |
+| SUP-02.a | Nam | M5 | Claim intake/evidence | `[ ] TESTING` | Reuse V35/V38 source/tests; chưa full Compose/claim acceptance |
+| SUP-02.b | Nam | M5 | Investigation/proposal/decision | `[ ] TODO` | — |
+| SUP-02.c | Nam | M5 | Compensation khi business policy đủ | `[ ] BLOCKED` | Compensation execution ngoài V1 nếu chưa có quyết định nghiệp vụ/Finance contract thật; không phải L3/reviewer approval |
+
+ADM-01.a–d và CUR-08.a/b chỉ tạo dòng theo CONTRACTS.md nếu thực sự tách triển khai; không ép thành branch/task mới nếu scope đủ nhỏ.
+
+## Ranh giới contract tối thiểu
+
+| Contract | Producer | Consumer | Nội dung cần chốt |
+|---|---|---|---|
+| Identity | IAM-01/02 | Mọi module | principal, audience, role, scope, revoke |
+| Coverage/Route | OPS-01 | PRC-01/02, CUS-03, OPS-05 | facility, route, active, policy version |
+| Quote/BookedCargo | PRC-02, CUS-03/04 | FIN-01, OPS-03 | owner, exact Parcel IDs, quote snapshot, station, label, obligation |
+| Custody | OPS-02 | OPS-03/07/08/09/10/11, Courier | holder, exact set, actor, proof, version, idempotency |
+| Sealed Manifest/Transfer | OPS-06/07 | CUR-06, OPS-08 | manifest/version, exact set, route, seal, origin/dest, assignment |
+| Dispatch Ready | OPS-09 | DSP-01, CUR-03 | actual receive, hold, eligible set, scope, version |
+| Pickup Request | CUS-06 | DSP-02, CUR-05, OPS-10 | request, time window, exact set, origin |
+| Tracking events | Network/Courier | CUS-05 | event ID, type, source, timestamp, visibility, no fake milestone |
+| Money facts | FIN-01–06 | Customer/Merchant, Ops, Courier | exact obligations, receipt, collection/remittance/reconcile/settlement states |
+
+
+## Đối chiếu S1–S8 và ưu tiên hiện tại
+
+[TASK-MAPPING](TASK-MAPPING.md) giữ100legacy IDs và ownership. M6 final integration
+không thay four-journey S8: Personal/Business × Drop-off/Pickup; M0–M4 MVP non-COD
+không tự trở thành full S8/48task/full platform PASS. Status của mốc chỉ suy ra từ
+deliverables và E2E cases ở trên, không thêm bảng trạng thái khác.
+
+- Triết: đóng CUR-01 và CUR-02.a ở M0 bằng genuine Courier audience/runtime, không cấp grant/proof giả; tiếp tục contract/UX/test preparation hợp lệ khi producer chưa có.
+- Hoàng: đối chiếu IAM-01/02 và DEV-01.b theo scope M0; reuse Station receipt, bắt đầu OPS-04 Inventory-first M2 khi reader/custody outputs đủ, không chờ CUS-05 parent.
+- Nam: đối chiếu FIN-01.a, PRC-01.a/PRC-02.a và CUS-03/04 M1 trên Compose-compatible source, reuse S1/labels/history/privacy evidence; chuẩn bị CUS-05.c/.d theo genuine Network contracts.
+
+Các runtime/backend Task chưa đủ DoD giữ TODO/TESTING/BLOCKED theo gap. Việc tích hợp
+Task Directory là docs-only, không tự chạy hay nghiệm thu các M0–M6 business journeys.
+
+<a id="m0-nam-20261201"></a>
+### M0 Nam — actual execution evidence, 01/12/2026
+
+Task/increment statuses remain solely in the rows above. Business authority:
+[four accepted M0 pricing decisions](../decisions/shipping-policy-v1-owner-packet.md#m0-pricing-amendment--owner-nam-accepted-2026-12-01).
+
+- CUS-01: [PR73](https://github.com/phamquoainam/logistics-capstone-project/pull/73) normal merge `fafae52a3ccf365ff5cfca6bb508c03dbce48eca`; tested HEAD `f15631052b3282fb8ea52c71d638d3db80e9984e`. Backend run46675689582 exact PG18 executed1444/PASS1444/fail0/error0/allowed skips5; Architecture/H2/guard and Compose46675689098 SUCCESS. Sanitized PG artifact15507905453 SHA256 `e6caf87c5709aee4627b5b247c8c71871ee0a7120295aba309d4cfe9b8414bfa`. Current rules require0 approvals; unresolved threads0, no formal review fabricated. Postmerge source exactfafae52 rebuilt/healthy, browser11/11 and scoped PG PASS; reference `9572be82-7cb0-421d-a35d-344cc28cad1a`. Test HEAD/merge have identical tree `4ae8f144cb5a4014f3ca26d84e8384ccc50dbf39`. CUS-01 DoD met; status publication pending PR75. Automatic develop CI remains separately observed, not assumed PASS.
+- Snapshot reader: [PR74](https://github.com/phamquoainam/logistics-capstone-project/pull/74) code `1c85f71`, CI inventory correction `f243adda534971b32770a129e07874e92b5684ca`, based on actual develop `fafae52`. Pricing unit7/7, Architecture23/23, focused PG runs6/6+5/5+5/5 (overlapping cases) PASS. Own historical tariff validation preserves unexpired Quote/UNPAID and current owner/Org/facility/contract/draft/eligibility; Business contract does not follow unrelated public publication. Historical CI on1c85 failed guard registration;04e976d failed six stale total-count assertions494 vs496. Required inventory extended by5unit/2PG with all old names/skips preserved; Linux149 report+72 other guards PASS onf243. PR74 normal-merged `34f92e0c7c7c5ac374f7dea61d731a804b0d0d06`; all exact-head required checks and Compose SUCCESS. PG18 executed1451/PASS1451/allowed skips5; artifact15511553351 SHA256 `83ff02f603c7b7e608e694fa53e3613308405dc1e413fa2f2496ceb381d18259`. Historical H2 attempt1 failed before tests: Maven Wrapper DOWNLOAD_FAILED, CURL22/HTTP_ERROR and WGET8/SERVER_RESPONSE_ERROR (environment dependency; precise remote HTTP status unproven). Recovery only H2 attempt2 executed842/PASS842/allowed skips17; artifact15514067333 SHA256 `0a3d428ba7756d47a9365861c84618a7f878dbf3c4f29a83f7249c29546ff3e0`. PG18 was not rerun. Tested headf243 and merge34f have equal trees. Actual develop34f rebuilt/healthy: real HTTPS Quote/Booking consumer6/6 and scoped read-only PG PASS, reference `048988f1-2f99-48fc-b05f-92b99d65311e`; one immutable UNPAID obligation/Shipment/receipt/audit, two Parcels, owner/client-money denial and replay preserved. Reader correction accepted; full R28 publisher remains incomplete.
+- Public estimate: [PR75](https://github.com/phamquoainam/logistics-capstone-project/pull/75), branch `feature/prc-02`, integration candidate includes the snapshot correction and CUS-01. After PR74 merge, strict rules reported BEHIND; normal-merged actual develop34f (no force push). Product/config/test/contract bytes equal previous52eef60; new exact-HEAD required CI is mandatory despite byte compatibility. Previous52eef60 guard/Architecture/H2/Compose PASS, including Compose browser CUS11/11 and public12/12; its PG18 run was still active and cannot substitute for the updated HEAD. New [OpenAPI](../../contracts/openapi/public-shipping-estimates.yaml) and [task evidence](03-nam/PRC-02.md); runtime Compose `nam-m0-cus01`, HTTPS localhost15443/SMTP localhost18025/PG18. Public browser12/12 desktop1440×900/mobile390×844 and UI fixtures4/4 PASS; source/negative/expiry scopes stay distinct. Read-only PG counts unchanged1Quote/1Shipment/1obligation/1tariff/0contracts. Redocly0errors/0warnings/0ignored; Ajv actual wire request/catalog/estimate/error PASS. Initial architecture FAIL from controller-created transaction manager corrected by composition-owned enforced read-only port; Architecture23/23 PASS, fresh PG retest4/4 PASS after the composition fix; source fingerprint `2b780e0661a290404548c0cc14099b5217fd6665de93979cc4344ff23bcd9aac`. No browser artifact upload, private Ops SQL, IAM change, fake Quote/Booking or new migration.
+- PR75 CI recovery02/12: exact29b5e96 guard/Architecture/H2/Compose PASS, PG18 CANCELLED at45m17s during verify; sanitized artifact15518901536 SHA256 `36aa47b7eb2f5f76bfa72eda13abdab93091ef9378b9d16de3b416574f7597df`,1289 executed/PASS,0 failures/errors,5 skips,78/107 suites and1294/1460 cases reported. All500 IdentityGrant cases and real customer browser20/20 PASS; aggregate required inventory incomplete, no full PASS. That suite took2337.559s versus2274.340s in PR74. Bounded application-fixture correction groups the same48 fresh migrations in one transaction with validation/durability/isolation unchanged; production and dedicated migration/upgrade suites retain original transaction policy. Same six-case local selection6/6 PASS before/after,36.222s→33.640s observed, not a full-CI performance guarantee. Additional authority/revoke/replay/race/rollback plus V20/V44 upgrade12/12 PASS; required inventory, all assertions and45m job/test timeouts preserved. No unchanged full-PG rerun; corrected exact HEAD must still prove required CI and postmerge acceptance.
+- PRC-02.a closure02/12: PR75 normal mergea448dd9; tested3a4 and merge trees identical. PG1455 PASS/5 allowed skips, full inventory and 34m55s terminal job; artifact15524490562 SHA256277cd6c03d4a423b6fa5f08af3392c8573fe129111bb368ed5d80698e5aaa3d3. H2-only recovery842 PASS/17 skips, artifact15522609810 SHA25683bc9cd1a8d299331615999fc50b3a518ddf8b4ec98bba067d81b26b980f3df3. Compose artifact15520591792 SHA25613da3d5c6a03aa3d5fdeb8c3a38b5803857a7dd916e75d08ee87cebe909760b1 verified, public12/12/CUS11/11 PASS. Actual merged develop rebuilt/healthy; public browser12/12, strict OpenAPI/Ajv actual wire5/5 and DB counts unchanged3/3/3/1/0 PASS. Existing private Quote/Business/TTL source unchanged; mandatory PG regressions PASS. Scoped M0 .a DoD met; no full parent/M0/Production acceptance claimed. Status synchronization pending this publisher change-set; PR75 body carries actual merged evidence.
+- FIN-01.a: reuse canonical obligation ports/adapters and Booking transaction, real consumer6/6 + scoped PG readback PASS (one UNPAID59000VND obligation, one Shipment, two Parcels, one receipt/consumed Quote/audit, zero foreign/paid obligation). Postmerge actual developfafae52 real consumer6/6 + PG PASS, reference `0631259f-ad80-4f38-ad60-3feb70970ab6`;14 relevant transaction/negative cases explicitly verified PASS in exact-head PG artifact15507905453. Source already integrated and tested tree identical. FIN-01.a DoD met, status publication pending PR75; no new Charges UI, collection or full Finance acceptance claimed.
+- Genuine R28 publisher02/12: producer PR76 source4090137, existing Identity issuer/key/auth/invitation/session and scoped physical callback; [Owner decision](https://github.com/phamquoainam/logistics-capstone-project/pull/76#issuecomment-7319844795), [source handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/76#issuecomment-7320595610). Nam consumer now code8db2640, combinedb09f2f9. Producer main source/V50 unchanged between verifiedd01fd05 and4090137; new independent capability-expiry/audit-activity assertions retained. PR76 last observed guard/Architecture/H2/Compose SUCCESS, PG18 IN_PROGRESS; not merged/accepted on local evidence. R29 proposal-only; R25/delegation/SoD retained. Local genuine publication evidence below does not replace exact-head CI or producer integration.
+
+- Publisher integration resume02/12: combined source `dd152b85018183caf91d3d0ff5ac9fd4866311c4` normally merges producer `960783c` into publisher `5079866`. Main Identity/V50 bytes remain compatible with genuine consumer acceptance. Full foundation `PostgresTestcontainersTests`10/10 PASS on unchanged source (runner SHA256 `4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945`, Maven0), preserving exact V50/V51 table inventory and canonical per-table owners. Three affected CI prerequisite configuration tests3/3 PASS. Producer960 supplies a finite PG job budget60min after run46718078561 reached45min with only709 completed reports; browser/test timeouts, retry0, sanitizer, assertions and full required inventory remain unchanged. PR76 exact960 last observed guard/Architecture/H2/Compose SUCCESS and PG18 IN_PROGRESS. PR77 exact507 Compose run46728413897/job142932802174 failed during Maven Wrapper download before compile/tests (ENVIRONMENT_DEPENDENCY; precise HTTP cause unproven); do not classify this as product regression or reuse old checks for the integrated HEAD. A transient host disk-full approval-session failure interrupted this resume; access recovered, with no deletion of member data or approval bypass. Required exact-HEAD CI, legal integration and postmerge verification remain outstanding; publication SYNC_PENDING and PRC-01.a TESTING.
+
+- Combined producer960/publisher CI guards rerun:221/221 PASS in68.280s; Task Directory validator48 specs/39 increments/100 legacy IDs/50 wireframes/2289 links/618 anchors/57 milestone cases PASS. These local checks do not replace required hosted exact-HEAD checks.
+
+- PR76 exact960 terminal PG18 run46729964426/job142939287369:1468 discovered,1463 executed,1461 PASS,2 FAIL,0 ERROR,5 allowed skips; artifact15535822363 SHA256 `f418974b30211f4f1789ebf276a55254e425c6fcb1f3e968a020e0b11b0f19a8` verified. Failed Spring `PostgresFoundationTests.validateAndRerunPreserveDataAndChecksums` still listed versions only through49 despite V50; this is a different class from the TC suite10/10. The second failed `merchantR01SearchCommentsAndScope` has redacted details, root cause INSUFFICIENT_EVIDENCE; [exact owner handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/76#issuecomment-7324650761), not flaky/CI_PASS. Nam's combined V51 fixture correction preserves every prior version and appends50/51, plus canonical-owner table count176 (171 plus five Pricing tables; V50 Identity tables retain identity_staff_writer owner). Static binding matches all50 migration files/five V51 tables; offline test-compile PASS. Targeted Spring PG execution remains BLOCKED_DOCKER_ENGINE; prior TC PASS is not substituted. No migration/runtime/security behavior, checksum/idempotent migration assertions or required test identity changed. New full CI/publication is deferred until the producer R01 finding is resolved, rather than repeating the known unresolved failure.
+- PR77 exactfba5a42 Compose attempt2 SUCCESS after a bounded Maven bootstrap recovery; Architecture/H2/guards SUCCESS, PG18 last observed IN_PROGRESS. Historical attempt1 had WGET8/SERVER_RESPONSE_ERROR and CURL22/HTTP_ERROR before compile; exact remote status/cause not captured, no product defect inferred. Downstream genuine M1 consumer checkpoint is pushed at `febb4d04789543d05fdf74962c6b9215e815494e` on feature/cus-03, publication SYNC_PENDING; it does not claim Business/Station acceptance. Docker Engine version probes time out10s on both Windows endpoints while Compose plugin version works and existing HTTPS applications remain reachable. No daemon/container/volume restart/deletion or authority substitution was performed. Runtime rebuilding/PG observer, Merchant policy provisioning and postmerge acceptance require Engine recovery; Finance read contract inquiry remains [pending](https://github.com/phamquoainam/logistics-capstone-project/pull/76#issuecomment-7324344903).
+
+- R01 causal follow-up: reading the entire failing `merchantR01SearchCommentsAndScope` identifies its separate V46→latest assertion still expecting3 migrations, valid only through V49. Producer V50 requires4; consumer V51 requires5. [Exact causal handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/76#issuecomment-7324820448). Classification TEST_FIXTURE_DEFECT (high static confidence); the earlier insufficient-evidence assessment is retained historically. Consumer correction changes only this delta to5 and the separate Spring Foundation version/table inventory, preserving target46, every historical checksum, protected comment digest/owner/ACL, denial, rollback, replay, cursor and race assertions/timeouts. Static actual-files binding proves versions47–51; final offline test-compile PASS. Targeted local PG remains blocked by Docker Engine; corrected exact-head required CI must prove closure before any regression-resolved/merge claim. The known R01 inventory finding is now resolved in consumer source, permitting a single justified corrected-head CI publication; producer4/latest50 correction and its legal integration remain with Hoang.
+
+- Producer fixture support is now published as normal fast-forward960→`949a488ae4e6d7b2af2c9631484226981844546d`: only append50 in Spring Foundation and V46→V50 delta4; all Hoang runtime/API/migration/ownership/history preserved. Static49-script binding and actual offline test compilation PASS; [support receipt](https://github.com/phamquoainam/logistics-capstone-project/pull/76#issuecomment-7325055774). Producer949 guard/Architecture/H2 PASS and PG18 last observed live in run46740193333. Consumer4c main Identity and all49 historical migration blobs (plus auxiliary .gitkeep) exactly match producer949; both include actual developa448dd9. No producer merge or regression-resolved claim until terminal required checks and legal integration.
+- Consumer4c bootstrap, not test, failures: H2 attempts1/2/3 and PG attempts1/2 fail WRAPPER_VERSION/DOWNLOAD_FAILED, CURL22/HTTP_ERROR and WGET8/SERVER_RESPONSE_ERROR before discovery. Digest-verified attempt1 H2 artifact15539161790 SHA256 `3bde8995d3eedc88c6536ba3cb883bdca6cedde25d30d593dd344f06ab940deb`, PG artifact15538026788 SHA256 `55269cf36009426298d7cea19403eaa6307d2676a4172c1375b523d8a1661d83` have0 discovered/executed tests. A failed-jobs recovery and then one H2-only job recovery were bounded; exact timestamps show PG finished20:58Z before the H2-only rerun started21:00Z, and guards/Architecture retained their earlier20:43–20:46Z results despite different IDs in the latest-attempt view. No further unchanged retries. Compose4c attempt2 SUCCESS; obsolete fba backend46733233125 was cancelled after normal cancel failed to release its queue, preserving current-head mandatory checks.
+- Minimal bootstrap diagnostics follow-up adds only a finite HTTP status: cURL captures its http_code without printing headers/body; only exact400–599 with exit22 are emitted, and the private bootstrap classifier forwards one unambiguous allowlisted status/category. URL/version, TLS, checksum/install checks, download bounds/retries, mandatory test inventory, sanitizer, CI workflows and protections remain unchanged. Focused offline wrapper/privacy17/17 and whole CI guards225/225 PASS (67.766s), including injection/ambiguous/private-output negatives. Actual CI HTTP status/root server cause is still unproven pending instrumentation; no runtime/business correction inferred from HTTP errors. Local shared Engine recovery permission remains pending; no daemon/container/volume restart or deletion performed.
+
+- Producer PR76 closure02/12: exact949 all required checks/Compose PASS, clean/non-draft/mergeable, zero unresolved threads/review requests, effective rules require0 approvals. Verified PG artifact15541646665 SHA256 `76ece06264d62e4751f3af35a080c84d902bde1662e2c05a300347aca0373765`:1468 discovered/1463 executed/PASS1463/fail0/error0/5 allowed skips, including both previously failed identities. Normal expected-HEAD merge completed at21:23:20Z into actual develop `a63c59538a103b64ae8c654a2ff32f24ed5a0606`; merge/tested trees identical. This closes the producer fixture regression at its exact tested revision, not full IAM-02 or group M0/runtime acceptance. Publisher normal merge6b4b827 retains actual develop ancestry and V51 bounds; its resolved tree exactly equals bd707a4, so no unchanged local suite rerun. Consumer-checkpoint branchfebb4d0 is integrated through the existing PR77 progress path; no extra documentation-only PR. Source/runtime compatibility and consumer exact-head CI/postmerge still apply.
+
+- Pricing contract follow-up02/12: actual HTTPS anonymous list/draft/receipt replies return401 `SESSION_INVALID` with opaque `requestId`, while owning controller denials may omit it. The previously closed Error schema rejected the genuine filter response (RED: additionalProperties/requestId). Add only optional UUID `requestId`; retain required code/message and reject unknown fields, malformed UUIDs or token fields. Actual certificate-pinned HTTPS list/draft/CREATE-receipt responses: anonymous401, current R28 without DRAFT403 and R29 without DRAFT403, nine schema/no-store/privacy cases PASS. Local schema forms/negative cases4/4 and Redocly lint PASS; no auth/runtime/ACL/DB behavior changed. Initial private validator URN initialization error executed no HTTP cases; a separate R28 PUBLISH receipt probe used a retained PUBLISH grant and an absent actor-bound key, so it does not establish DRAFT denial; final CREATE cases bind the intended current DRAFT prerequisite. PR77 previous352 Compose SUCCESS, Backend still pending behind superseded bd workflow at this checkpoint; new contract revision needs its own required checks. Docker API remains TIMEOUT10s and C free0.15GiB, shared Engine restart not authorized; postmerge runtime/PG acceptance and PRC-01.a/M0 closure remain outstanding. Raw wire/session material stays private; no browser artifact upload or full acceptance inferred.
+
+- PR77 d2eb474 PG18 terminal FAIL: digest-verified artifact15547150264 SHA256 `644650ddee9f01eb11daa1cfad6124bf175e8a1c546331c1eb643ed01d22bf48`,1489 discovered/1484 executed/1483 PASS/1 FAIL/0 errors/5 allowed skips. Only failing identity is `IdentityMigrationTests.coldStartValidateAndRerunPreserveHistoryAndIdentityData`; exact local RED reproduces expected versions through50 versus actual through51 at IdentityMigrationTests.java:795 (one FAIL, source unchanged, referencef330743aa2674640b87722d741301058). Correction appends only51 to that explicit complete inventory; all old versions, checksum validation, unchanged Identity rows and idempotent rerun assertions remain. Focused GREEN3/3 on PostgreSQL18 covers the failed identity plus V51 fresh/populated upgrade/checksum and malformed snapshot/runtime ACL regressions, source unchanged (reference7d8aecbc9c7a45cf99bd16d9cb05a734, fingerprinte8eab7dba32c8ea94ec81a591a00e6880d760bf585c4bed1094bb1ebadfe4e71). Classification TEST_FIXTURE_DEFECT, causal RED→GREEN demonstrated; final required corrected-head CI still mandatory. Previous d2eb Architecture/H2/guards/Compose SUCCESS does not substitute for corrected-head checks. Nam explicitly authorized Docker restart02/12: standard restart failed to stop unresponsive processes; supported Desktop force-stop/start restored Engine29.6.2. All71 volumes and both owned eight-volume sets remain present; no delete/reset/prune/unregister. Existing cohort read-back and refreshed runtime still required; volume existence alone is not a persistence PASS. No production/permission/migration change or full M0/M1 DONE inferred.
+
+- PR77 resume02/12 after native PR78 merge: exact63 PG18 is terminal PASS1484/0 failures/errors/5 allowed skips (1489 discovered), verified artifact15563621230 SHA256 `ea3babd95599bca3f001768b49e3211604aec4722270b628d677d75a27b2cbea`; prior cold-start fixture regression is closed at that tested source. Architecture63 discovered0 tests: WRAPPER_VERSION/DOWNLOAD_FAILED, CURL22/WGET8 and exact HTTP429/RATE_LIMITED. No architecture/runtime defect inferred. Actual develop advanced to9d9c1f8 (PR78/V52), making PR77 DIRTY; old-head Architecture rerun is superseded by required integrated-head CI. Normal merge preserves every historical migration blob from both parents, V51 Pricing plus V52 Courier (51 scripts, V46 delta6, V50 delta2), both required cohorts and all roles/assertions. Local targeted batch: foundation10 and migration3 PASS; five application cases first failed at shared setup expected50/actual51, then focused correction to51 plus native V50→latest delta2 produced GREEN5/5, source unchanged (references31c50e375f534be9bfe98e7490ea27bb and67fe477bb0ef429cabc9f91918f30cb7). Eighteen unique targeted cases are covered across those compatible batches, not23 new cases. No historical SQL, production auth/policy, timeout, retry or sanitizer changed. Consumer still TESTING pending integrated runtime, exact-head required CI, legal merge and postmerge verification.
+
+- Combined-source preflight after PR78:51 migration scripts and both parents'102 historical blob comparisons PASS; main Identity/Dispatch trees exactly match upstream9d9c1f8. Required Identity application inventory517 retains three publisher and six native cases. Linux CI guards first exposed three merge-inventory findings (13 versus actual14 approved NOLOGIN roles and two exact source-order mismatches); corrected to the exact14-role allowlist and source-matching publisher/native order, preserving every required case and denial rule. Full Linux guards225/225 PASS in64.883s. The slower Windows-only report run was explicitly stopped after these source corrections superseded it; it is not counted PASS. Task metadata/mapping and57 milestone cases preserved; two upstream Task Mapping cross-references restored without changing Hoang ownership or status. Personal label SELECT observer now PASS on unchanged integrated a448 cohort; parent/Business/Station acceptance remains separate. PR77 stays TESTING until refreshed combined runtime, current-HEAD CI and actual develop postmerge verification complete.
+
+- Forward-upgrade correction02/12 ([Hoang finding7334794337](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7334794337), [Nam coordination7335350817](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7335350817)): actual develop already appliesV52 and out-of-order remains false, so the prior fresh/V50 combined proof is insufficient for deployment. Unpublished Pricing51 moves to forward55, after reserved Workforce53/Network54. SQL bytes are identical to the approved51 payload, SHA256 `e3a96a54303cabc052976bbea0db376dc611238e286b896cfb3c35535b944373`; historical released1–50/52 are unchanged. Required test identities retained, explicit inventory now1–50 except33, then52/55. Fresh plus populated actualV52→V55/checksum/data/ACL, genuine publisher/Courier/R01 seven focused cases PASS, source unchanged (reference7f843efdb1a5426c88272e5ae50aa811, fingerprint013b0c800f8a0170f2f292a9b548071f156a2306164c12776d24113c96d28bc1). Initial seven errors were stale generated target/classes containing both51/55 (SQL42723 duplicate function); removing only the stale generated51 classpath resource produced GREEN, no DB repair or assertion relaxation. Old V51 owned volumes/data stay intact; unavailable old image metadata prevented tag/rootfs snapshot, so its immutable application JAR was retained in a private local legacy image without copying secret/data volumes. A separate owned forward target is required for current runtime; no reset/delete/out-of-order weakening or full M0 DONE inferred.
+
+- Final baseline reconciliation02/12: PR79/V53 merged as actual developd09ed73 during the V52/V55 runtime verification. Normal merge retains all Workforce main source and contracts plus Pricing. Active stream has52 scripts (1–50 except33,52/53/55); required inventory523 Identity application cases and all three producer/consumer cohorts remain. Upgrade proof now starts from actualV53 and applies only55; old52→55 evidence stays historical. Full Linux CI guards225/225 PASS in76.862s. First combined targeted run had13 PASS/eight Root-fixture errors `INVITATION_PROTECTION_REJECTED` before business work. Bounded diagnostic preserves the original crypto check/cause and reports only before-created/expired booleans and nonce/cipher lengths, no proof/key/PII. One focused case then PASS and exact21-case batch PASS, source unchanged (referencesd725e58879f44fde9b918a67bca07f4e and90253364019146f2b7c05a54eb1aa8a9). Original crypto error is NOT_REPRODUCED / ROOT_CAUSE_UNPROVEN; no flaky or production-fix claim. No expiry/security validation was relaxed; initial failure evidence retained. The already-created V51 and V52/V55 test cohorts are retained separately; a new owned current-baseline target is required for fresh current runtime rather than inserting missing53 beneath applied55. Merge-order coordination published at [7335552415](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7335552415), no ACK fabricated. Current-HEAD CI/normal merge/postmerge and .a DONE remain pending.
+
+- Publication-ready integrated candidate5854e18 after actual developd09/V53: current isolated Compose nam-m0-pricing-current (HTTPS19443/SMTP22025) has52 successful migrations, exact scripts/source match, healthy services and fresh no-auto-account proof. Genuine Root SMTP/UI + canonical realm activation; Root onboarding/delivery/bootstrap flags disabled afterward. Existing Pricing issuer/provisioning/grants supplies R28/R29; no Workforce substitute or Finance authority. Full genuine publisher→new owner Quote63000/historical Quote Booking59000 UNPAID→persisted reload/current revoke12/12 PASS, SELECT-only PG confirms one draft/three revisions/one publication/three receipts+mutation audits/two tariffs/two Quotes/one Shipment/two Parcels/one UNPAID obligation and least privilege. Source/image/production-tree binding recorded privately. Combined Web typecheck/lint PASS; client/portal features retained. Older owned V51 and pre-V53 V55 test stacks were gracefully stopped only to reduce resource contention; all volumes/data and pinned legacy application remain, no down/prune/reset/history change. New required CI must apply to the published integrated HEAD, followed by normal merge and postmerge on actualdevelop; no DONE from premerge evidence.
+
+- Exact005 CI closure: all five checks SUCCESS, verified PG artifact15575109278 SHA256 `b0b266dc5602942983ebf1a75e2bd511d2ffc64950638395d7f96016cb144666` reports1503 discovered/1498 executed/PASS1498/0 failures/errors/5 allowed skips. Architecture23 PASS, H2860/17 allowed skips, guards and Compose attempt2 SUCCESS; Compose attempt1 HTTP429 before compile retained historically. Before merge, actualdevelop advanced tocb14b61 through docs-only PR80 (README/traceability), producing a documentation conflict. Normal synchronization preserves current Hoang status/evidence plus Nam checkpoint; production code/scripts/contracts/workflows/infra/Compose trees remain identical to tested005 and verified runtime5854e18. No local runtime/full-suite rerun is needed for this documentation-only delta, but strict required CI must apply to the new exact HEAD. Hoang explicitly acknowledged Pricing55 and moved unpublished Network54 to56 before its next publication (comment7336737577); no new source/schema/approval or data change. PR77/.a still pending legal merge and actualdevelop postmerge.
+
+- PR77 final closure02/12: exact `a3623e17d85e5a2c43c55fe09609598bb55e7609` all five checks SUCCESS. [Backend46824335387](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46824335387): PG1503 discovered/1498 executed/PASS1498/0 failures/errors/5 allowed skips; digest-verified artifact15578554578 SHA256 `48190b6b386adca5d99dfddb779072fd2016a7b273ab51c7d33d19736e0e5a2d`. Architecture23/23; H2860 PASS/17 allowed skips. [Compose46824335567](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/46824335567) SUCCESS. Required approvals0, unresolved threads0; normal expected-HEAD merge at07:19:08Z into actual develop `b6adfa0ab7a8014daab7f6476bf8813580c97337`. Six production trees app/scripts/contracts/workflows/infra/Compose match tested a362 and genuine runtime585; no unchanged full suite rerun. Previous bootstrap/fixture failures above remain historical.
+- Actual-develop postmerge acceptance: owned `nam-m0-pricing-current`, HTTPS19443, Compose config/up-no-build/readiness PASS, PostgreSQL18.6/52 migrations/no failed migration. Browser7/7 PASS: genuine current R28 list/schema, persisted publication UI/reload, original actor-bound receipt/replay, published edit409, R29 read/publish403/no private table, Public estimate63000 desktop/mobile with no Quote/Booking/private fields. SELECT-only PG PASS, unchanged one draft/three revisions/one publication/three receipts/three mutation audits/two tariffs/two Quotes/one Shipment/two Parcels/one UNPAID obligation; historical59000 snapshot and least-privilege runtime remain. Reviewed mobile screenshot, no overflow/storage/secret upload. Private source-bound reports remain local under `.demo/nam-m0-pricing-current/`; [published sanitized receipt](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7338074617). No volume deletion, reset, repair or historical SQL edit; all earlier cohorts retained. Root onboarding/bootstrap flags remain disabled.
+- This closes Nam's four required M0 deliverables using current and compatible historical evidence; statuses live only in the Task/Increment rows. Full PRC-01/PRC-02/FIN-01 parents, shared group M0 and Production remain outside this scoped closure. PR77 also publishes earlier CUS-01/FIN-01.a/PRC-02.a statuses to develop. PRC-01.a DONE status publication is SYNC_PENDING on the acceptance branch until its normal documentation merge. Hoang's temporary merge-order hold is released; Network V56 remains a separate change. [Read-only Network tariff-port shape ACK](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7337089358) does not certify an implemented adapter or new dataset compatibility.
+
+Publication/integration is pending where stated. M0 acceptance remains incomplete;
+no S1/S8/48-task or production acceptance is inferred. Owner02/12 authorizes Nam M0 → M1 delivery: after scoped DoD, continue ready M1 increments using existing outputs; group M0 dependencies owned by Hoang/Triet remain separate. FIN-01.b/PRC-01.b/PRC-02.b retain their declared M1 scope.
+
+Publisher implementation/acceptance02/12 (source `8db2640f622b07ada54d6dc62b42445dceda11e4`, combined producer `b09f2f9464adf1ba7e59c332f50921df379675f3`; publication SYNC_PENDING):
+
+- Approved V51 installs five Pricing tables, NOLOGIN `pricing_tariff_writer`, narrow SECURITY DEFINER mutation/read-audit with fixed search_path/PUBLIC revoke, SELECT/EXECUTE-only runtime and unique service/effective instant. Existing bootstrap supplies roles; no historical migration edits, runtime membership, privilege elevation or Production activation. Fresh/populated V50 upgrade/checksums and owner/ACL/NULL negatives PASS. Initial upgrade read-back incorrectly selected id on Booking receipt; corrected projection preserves the full old row. Initial adapter SELECT FOR UPDATE required forbidden runtime UPDATE; replaced by SELECT under service advisory lock plus writer-owned row lock/CAS. Fresh schema owner restoration fixes RESET ROLE returning to migration login; all five canonical owners asserted. Historical errors retained privately.
+- Genuine producer callback → Workflow execution bridge → Pricing-owning JDBC/application/HTTP: verify same physical resource/current all affected route grants before/after SQL and through commit. Immutable revisions/publications/receipts/audit; preview reuses ROAD_STANDARD calculator and creates no Quote. Exact actor/key/operation/target/original version replay, future UTC effectivity, append-only supersession, rollback/audit/lease and concurrent same-instant publication checks. No private cross-domain SQL, new issuer, mock permit or role-label authority. Local5 PG cases +1 configuration case PASS across bounded batches,14 core unit/23 Architecture/default-context regressions retained.
+- Finance `/finance/pricing` reuses the existing Staff client and Internal shell with isolated PRICING purpose/lock/session, current explicit permissions, no persistent secret/PII storage or authority union. Draft/edit/saved preview/confirm publish/history/reload/paging, exact original-key receipt recovery, pending single flight and privacy clearing. Current Personal/Business/CSKH/Ops/Admin features retained. Typecheck/lint PASS; browser-client10/10, Pricing desktop/mobile/unknown-outcome fixtures3/3, existing OPS fixture1 PASS. Requested `docs/portal/ux-ui/` is absent in this checkout; actual task wireframe, existing shell/Design System and canonical Task UX/UI Standards were used, no duplicate design/governance document added.
+- Owned Compose `nam-m0-pricing`, HTTPS localhost16443/SMTP localhost19025, actual50 migrations and all services/DB/schema readiness PASS. Genuine synthetic R28/R29 offline provisioning → SMTP → UI activation; separate controlled Root SMTP/UI/realm activation supplies the existing ACTIVE-realm prerequisite, then Root onboarding flags are disabled again. Explicit grants use the real Identity issuer with exact current public routes; no direct SQL business-state/authority seed or Admin-read substitute. Credential material, SMTP tokens, raw wire/SQL and screenshots stay in ACL-private ignored `.demo/nam-m0-pricing`, never CI uploads.
+- Genuine acceptance: R28 create/update/preview/publish; R29 publish403, injected actor400, missing precondition428, exact replay/no second effect, immutable published edit denial; new owner-bound Quote uses new effective tariff; still-valid original Quote books at its old amount with UNPAID obligation. Persisted reload PASS. Revoke correctly invalidates old session401 and clears private UI; new session missing grant403 exposes no draft/list. First runtime tail expected403 on the old session; corrected the test to canonical401 and ran only the missing read-back/revoke cases. Nine earlier successful cases reused; remaining3/3 PASS. Python3.14 strict CA verification blocked the initial test catalog read before any grant; resumed using the already certificate-pinned browser, no TLS check disabled. No false full-run PASS or flaky classification.
+- SELECT-only PG observer: exactly1 draft,3 immutable revisions,1 publication,3 receipts/3 mutation audits,2 tariffs,2 Quotes,1 Shipment/2 Parcels/1 UNPAID obligation; old/new totals59000/63000VND and old Booking snapshot preserved; canonical owners/runtime no membership/no direct writes PASS. Local screenshots inspected; source behavior matches the built application (subsequent main-source delta only Javadoc). Remaining DoD: exact-HEAD required checks, normal producer/consumer merge, actual develop compatibility/postmerge verification and shared status synchronization. M0 and full PRC-01 parent are not DONE.
+
+- PR77 preflight correction: existing `PostgresTestcontainersTests.coldStartAppliesV1AndV2` still expected48/latest versions ending49. Exact1f62387 RED reproduced expected48/actual50 at line78, one FAIL/0ERROR/0SKIP (`364169bd3009447f9aa6e2e1932be88e`, source unchanged). Corrected only the latest count50 and appended50/51 to the explicit complete version list; original versions/Flyway validate/durability/isolation preserved. Focused GREEN1/1 (`6ab0c11be3e247fe99ff88075ea1ce1f`, fingerprint53fcf12ea7e2e4781e1210d9e1176f4109402ddbfb2dd420f535cd356b7762dd) after correction. Dedicated V49→V50 and V2→latest deltas retain their own correct49/48 counts; no blanket replacement or product/migration change. [Producer owner notified](https://github.com/phamquoainam/logistics-capstone-project/pull/76#issuecomment-7323092870) that PR76's V50 stream separately needs49/version50. Required CI must use the corrected exact PR77 HEAD; old-head checks cannot substitute.
+
+<a id="m1-nam-20261202"></a>
+### M1 Nam — integrated Personal Booking verification, 02/12/2026
+
+**Current Merchant restart regression (02/12):** actual develop0f99018 upgrades existing target52→53 migrations with all25 business-table fingerprints unchanged; Personal labels4/4 and Merchant context/privacy4/4 PASS. Private review-data returns409 STATE_CONFLICT because nested Map.of order changes the immutable submission digest across JVMs. Both preserved revisions matched the original byte-order enumeration in two offline JVM probes. Correction on feature/mer-01-snapshot-restart preserves historical hashes and all field/authority checks; focused serializer tests3/3 PASS. MER-01 remains TESTING until correction runtime/required CI/legal merge/postmerge restart pass. Prior prepared DONE contribution993/0f9a545 must not be applied unchanged. No Business/Finance entitlement or Network grant is inferred. Status synchronization pending with this correction PR.
+
+
+Source: actual develop `a448dd9aac355300d2c535c512cd8f2bd20917c3`, byte-identical tested PR75 HEAD3a4; required CI/Compose evidence in PR75 and M0 checkpoint. No product source rewritten. Personal/Business frontend and Orders/Finance main files match the integrated S1 implementations; the relevant newer Quote usability change is PR74's accepted historical snapshot correction, separately verified in PG/real consumer. Task scope CUS-03.a; metadata publication SYNC_PENDING via PR77 (feature/cus-03 ancestry retained).
+
+Owned Compose nam-m0-cus01 HTTPS15443/SMTP18025 readiness and exact48 migrations PASS. Genuine self-registration/SMTP verification/login, UI sender/recipient and two700g/1100g Parcels at10cm each → saved draft → Quote59000 → confirm Booking. Native input/setup/runner failures were kept; a subsequent assertion incorrectly expected a personal DTO ownerType field. Existing canonical response uses accountId; ownerType is the persisted database discriminator. The original ownership assertion was corrected to those real contracts, without changing product expectations or creating another Booking. Three UI/negative checks already passed, then the remaining ownership/replay/reload/privacy four cases PASS on the same cohort.
+
+Read-only PG by generated IDs: PERSONAL owner, one Shipment, exact two Parcel IDs, one59000VND UNPAID obligation, one original-key Booking receipt, immutable Quote/snapshot match, NOT_ACCEPTED and zero custody. Actual UI reload shows second Parcel/Fee Summary59000/UNPAID and no unsupported Payment control; exact original request replay returns the same result, foreign Customer reads deny404. Actor credentials and private cohort IDs stay in ignored ACL-private .demo/nam-m1-cus03; no live SQL mutation or fake event.
+
+Negative suite reuse is exact-source/digest verified: PR75 PG artifact15524490562 SHA256277cd6c03d4a423b6fa5f08af3392c8573fe129111bb368ed5d80698e5aaa3d3 includes PASS pilotExpiredQuoteCannotBookButSuccessfulBookingReplaySurvivesExpiry, pilotBookingSameKeyConcurrentReplaysAndChangedBindingConflicts, pilotFinancialAndEvidenceFailuresRollBackEveryBookingEffect, businessBookingConcurrencyAndMandatoryEvidenceRollbackAreAtomic and businessQuoteRevocationExpiryStaleAndProductionFailClosed. No unchanged full-suite rerun or fixture substituted for the genuine Compose UI cohort. Parent CUS-03/Business CUS-03.b and Station acceptance remain separately unclosed; no group M1 PASS implied.
+
+Same-cohort consumer follow-up02/12, unchanged integrated sourcea448dd9: genuine label UI/download/private access/new-tab print/reload4/4 PASS. Both100x150mm PDF pages rendered and visually inspected; ZXing decodes actual Code128 images to the exact two canonical Parcel IDs. Reprint preserves normalized canonical text/barcodes and the Shipment/UNPAID API result; no new Booking/Parcel generated. Initial text parser failed on the font's ff ligature; NFKC normalization resolves extraction without changing PDF/product expectations. New scoped SELECT observer did not execute to completion: Docker Engine version timed out10s on both desktop-linux and default named pipes, although existing HTTPS application remains reachable; Compose plugin version5.3.1 works. Only the two owned stuck read-only CLI queries were stopped, never shared daemon/containers/volumes. Fresh PG verification, rebuild/provisioning and integrated acceptance remain blocked until Engine control recovers; no runtime DB PASS inferred from browser success.
+
+Personal booking Tracking API/UI3/3 PASS on the same exact Parcel cohort: WAITING_FOR_HANDOVER/version0, no Carrier event, one Booking timeline after reload and no fake future milestone; wrong owner/missing return404, anonymous401. This is not Business/Station/public/notification acceptance. Genuine Merchant draft UI/save/reload and wrong-owner/self-approval denial2 scoped cases PASS, but current requirements422 POLICY_UNAVAILABLE blocks evidence/submit. Initial test observer used an incorrect customer-prefixed application URL; the committed draft was recovered from the actual owner list before continuing, without duplicate creation. Published policy and separate genuine reviewer/shipping/contract prerequisites must use existing approved producers after Engine recovery. FIN-01.b still needs a current Finance Staff read contract; existing Admin aggregate and PRICING contexts are not substituted. All new private runtime/PDF/cohort reports remain ignored/ACL-private under .demo/nam-m1-cus03. These partial results do not mark M1 or full parent tasks DONE; status publication SYNC_PENDING via PR77 (feature/cus-03 ancestry retained).
+
+M1 continuation after M0 closure, actual develop `be2cd1d0a77472254e9b522ad6d0e11b4beec709`: PR81 merged and all four Nam M0 deliverables verified DONE/SYNCED; source trees remain compatible with accepted runtime. Attempted current-source Personal cohort continuation stopped at readiness before browser/enrollment/Booking: C: free0 bytes, Docker version probe timed out12s; no new M1 cohort/test PASS. Existing cohorts/volumes/database retained. Eight older Docker diagnostic log files moved to private D archive with hashes; a ninth timestamped file was still locked and its copied snapshot was restored to C, with the archive retained. No volume/VHD/DB operation. Small recovered space does not resolve host capacity; source files remain writable on D but runtime requires host recovery.
+
+Owner then approved Merchant Application Policy V1/exact consent for LOCAL/TEST only, [canonical decision](../decisions/customer-account-merchant-admission.md#merchant-application-policy-v1). V42-compatible body template preserves exact847-character consent SHA2564ccdb305829ad1c2e8c48ccff06eb77c13c9da55a2874fc7374a592cad13982f, two explicit statements178/668 characters, numeric policyVersion1/consentVersion1.0.0, TWO_PERSON and exact evidence/permission allowlists. validFrom/actual actor/operator/target bindings remain unresolved, so template is intentionally non-executable and no policy/scope has been published. Runtime activation, Contact Attestation, private upload/actual screening, submit/review/independent decision/Business activation/entitlement/Booking remain mandatory. Hoang handoff requests actual SYSTEM producer/scopes, not PRICING/Admin-read substitution or a new security architecture. FIN-01.b Finance admission remains separately unaccepted; full M1 and parent tasks are not DONE. Publication SYNC_PENDING on feature/mer-01-policy-v1.
+
+M1 runtime recovery02/12 (supersedes earlier host/publication blockers, preserves historical failures): C: recovered to about2GiB; Docker29.6.2 resumed with all87 volumes retained. PR82 exact5eaf472 all5 checks SUCCESS, PG run46843402143 executed1498/PASS1498/0 failures/errors/5 allowed skips; artifact15590180167 SHA256ce72969ebf1fd3073750b1908ae6ee4c34b368333cf7c97bb4c7a4d33116a92d verified. Normal expected-HEAD merge produced actual develop `729681481a35ab44cd3a141fe07f21411c7806cc`; Backend/frontend/contracts/workflow source trees remain compatible. Existing M0 cohort SELECT preserved; fresh Personal two-Parcel Booking/UNPAID7, labels4, actual2-page100x150mm/300DPI Code128 mapping/reprint, Tracking3 and scoped PG invariants PASS. No Carrier acceptance inferred.
+
+Owner approved one dedicated4h Merchant UAT login with existing merchant_governance_operator membership only (INHERIT true/SET false/ADMIN false); no private SELECT/DML, owner/writer/IAM/Pricing membership or runtime privilege. Physical target, SCRAM password denial, flags/inherited/PUBLIC/outside-target boundary checked. Existing role also inherits the V47 organization-policy operator; it was identified and never invoked. Only approved V42 publish/configure functions used; policy publish/replay and three exact POLICY scopes PASS. After publication/scope batch: membership revoked, login disabled and active sessions0. No credentials/private material published. [Hoang native SYSTEM producer receipt](https://github.com/phamquoainam/logistics-capstone-project/pull/82#issuecomment-7340703330) reused: three distinct native invitation/SMTP/activation/login actors3/3 PASS; onboarding/delivery restored off, Root bootstrap remained off. Coupled mail/scanner namespace refreshed after Backend recreation; original exhausted delivery attempts retained, canonical RESEND reused existing actors.
+
+Genuine MER-01/02 cohort: Customer draft/contact attestation/private synthetic uploads+actual ClamAV screening/exact explicit consent/submit/replay7 PASS; genuine assigned reviewer information request3 PASS; Customer correction/new SMTP attestation/resubmit revision2/replay4 PASS. Read-only PG preserves revision1 digest,2 immutable revisions/current consent,2 CLEAN documents/4 revision-evidence links/2 consumed contact facts and no activation before approval. Runtime discovered private evidence HTTP200 with `X-Content-Type-Options: nosniff, nosniff`; unchanged strict client correctly rejected it. Exact two-line proxy correction already present in Hoang PR83 is reused; it retains canonical no-store/nosniff/no-referrer exactly once, without weakening validators. Real TLS static200/API200/denied401 header verification RED→GREEN; reviewer UI downloads exact original hashes and checklist2 PASS. Distinct decider invalid-proof denial, genuine password step-up APPROVE and exact-key replay/reload3 PASS; PG one APPLICATION_APPROVED/ACTIVE Organization, one genuine initial OWNER, independent decision and no duplicate activation. Business context/switch/reload, current-only dashboard grant, missing-shipping/wrong-owner denials and desktop/mobile status4 PASS. Canonical missing-grant denial is404 RESOURCE_NOT_FOUND, foreign context404 BUSINESS_CONTEXT_UNAVAILABLE (source JdbcBusinessPreparations.list); initial helper403 assumption corrected from source, no product behavior change. Screenshots/private receipts remain local; no CI browser upload.
+
+Current branch feature/mer-01-evidence-download changes only local proxy normalization, existing Compose HTTP-header verification and related progress/traceability/runbook. Runtime app/backend source is develop7296814; changed proxy is bound to its diff/image and is not yet integrated. Required CI on patch HEAD and normal merge/postmerge remain mandatory; MER-01 stays TESTING until those gates. MER-02.a/b, Business Booking/labels, Station custody/tracking and FIN-01.b are not DONE. Current V42 operator approval does not authorize additional schema-owner Shipping/Pricing operator calls; exact narrow existing-function continuation prepared, no new grants/contract executed. Finance purpose/admission remains separately unaccepted. Full Nam M1 remains incomplete; no new governance chain or fake ACK/financial/Carrier event.
+
+PR85 final closure02/12: exact `810bbf34b83a3291f035a9c060f82a1a0f810bc1` all5 checks SUCCESS; normal merge by Hoang11:14:52UTC produced actual develop `5a744aca99bac8d3d9f20eb07093d4823e6bb9ff`, entire merged tree equals tested HEAD. PG artifact15596383072 SHA256f8d4946bb87924bfbb016f35125744d97b9e77829650838b02c3a5359e69fb8c verified:1503 discovered/1498 executed PASS/0 failures/errors/5 allowed skips. Compose artifact15594442268 SHA2560276d73451c47e0bc55c13d7997d3c4dd184f3a24b2e7dacadf8dc6dc7aa27c2 proves cold/restart52 scripts, ACL/health/singular security headers/noAutomaticAccounts and genuine HTTPS/SMTP browser PASS. Postmerge actual5a744ac private reviewer downloads hash-match both original files, immutable Merchant PG/read-back PASS; after accepted Workforce enabling, Personal labels4 and Customer Business-context/mobile/negative4 PASS, existing Compose readiness/ACL/headers PASS. No unchanged full-suite rerun. This closes MER-01 full DoD; MER-02 shipping and full M1 are not inferred DONE. Documentation synchronization is pending via feature/mer-01-acceptance contribution to the existing producer integration path, avoiding another documentation-only PR/check cycle.
+
+[Hoang producer7343272264](https://github.com/phamquoainam/logistics-capstone-project/pull/82#issuecomment-7343272264) supplied the existing integrated PR79/V53 Workforce runtime path. SELECT-only confirmed genuine current SYSTEM actor has exactly IDENTITY_MANAGEMENT/IDENTITY/146c01af-2585-41d0-beee-eb6938056c24 in the physically bound Realm; no Root-label/Admin-read substitution. Enabled only accepted LOCAL Staff/Operations/Courier/Workforce prerequisites in existing owned target; Root bootstrap/Admin onboarding/delivery remain off, existing rings and Backend EXECUTE grants reused. Real UI Workforce invitation→actual protected SMTP→Ops activation/login, current detail/original-key replay and empty sites/SYSTEM denial six bounded checks PASS across original run+continuation. Initial helper expected immutable replay flag false; canonical Receipt.replayed=true correction preserves target/committedVersion/outcome, no product change. PG one ACTIVE verified OPERATIONS principal/one INVITE receipt+audit/zero site assignment/zero carrier sites, runtime Operations operator membership false. Thus the missing offline Operations DB principal is no longer a prerequisite; genuine registry output/site grants remain producer-dependent. Existing volumes/data and original Merchant/Personal cohorts preserved. Hoang PR83 old59d checks PASS but actual integrated baseline still lacks V56/registry producer; author must integrate current develop, preserve responseHeadersPass with53 inventory and satisfy exact final-head checks. Business operator decision and Finance security contract remain separately pending; no new authority inferred.
+
+<a id="m1-nam-postmerge-20261202"></a>
+### M1 Nam — Merchant restart closure and Personal integrated acceptance, 02/12/2026
+
+Actual product source `374c0c66f22094f646958e6027481da340780fd9` normal-integrates PR89 plus original PR87/88 commits; the complete tree equals tested HEAD `8fdd21ac8979848b86f832e5e83cfad377764d35`. All5 exact-head checks SUCCESS. Independently verified PG artifact15628624852 SHA256`265fd92f0a07460196cc34feb6223c9bd91ca068079034284325266c90be4b62`:1511 discovered/1506 executed PASS/0 failures/errors/5 approved foundation skips, including all3 snapshot regressions. Standalone6818 attempts1/2 remain Wrapper HTTP429 before tests; earlier assertion failures remain historical. This is normal ancestry integration, not replacing failed check results. [Genuine postmerge handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/89#issuecomment-7352592055).
+
+Owned LOCAL/TEST target `nam-m0-pricing-current`, HTTPS localhost19443: rebuilt migrate/backend/web on actual374, readiness53/current scripts/ACL/health/singular security headers PASS; separate fresh-JVM recreate also PASS. Same8 mounted volumes and27 canonical domain-table fingerprints preserved through refresh and acceptance. Existing application/cohort reused; no reset, new application/Booking, reacceptance or financial mutation. Private screenshots/reports remain local; no CI browser upload.
+
+Approved renewal reused the same dedicated Merchant operator, policy/consent and three distinct assigner/reviewer/decider actors. Actual target UTC lease <=1h; canonical REVOKE3 expired scopes + ISSUE3 identical allowlists, six receipts/six audit events and unchanged published-policy digest verified. Immediate cleanup: NOLOGIN/no operator membership/0 active sessions. Genuine review-data200 and both original file SHA256 matches PASS before/after fresh JVM. Current-identity privacy4 groups/eight denied requests PASS; two immutable revisions/two CLEAN files/four evidence links/one atomic Organization+Owner and historical digests remain intact. Business context/switch/reload/mobile and ACTIVE-without-grant/wrong-owner denial4/4 PASS. MER-01 full runtime/regression DoD is closed; this metadata contribution is SYNC_PENDING until the existing PR90 batch normal-merges.
+
+Personal label UI/download/print/new-tab/reprint/UNPAID4/4 PASS. Current Customer AT_STATION API/UI/reload/privacy3/3 PASS on the original exact two-Parcels cohort. Own receipt/history4/4 and native exact-site grant/session/replay/SELECT-purity/PG/cleanup parent9/9 PASS; post-revoke history403/no private receipt/contact/Parcel UI1/1 PASS. All temporary Station grants revoked; original actor authority and one acceptance/two custody/one Tracking event/two Parcel events remain. These observations supersede only current pre-intake expectations; prior WAITING/zero-custody evidence remains history.
+
+Full M1 remains incomplete: MER-02.a/b, Business Booking/labels/intake/Tracking and Business Quote snapshots still need the separately pending bounded Shipping/standard pilot contract decision, then genuine same-cohort acceptance. Only dashboard.read and zero Business contracts currently exist. FIN-01.b still needs an accepted Finance Staff Charges authority/transport producer; Customer fee summary, Admin oversight and PRICING do not substitute. Reviewer renewal grants neither Shipping nor Finance authority. No parent/full M1 DONE is inferred from these Personal/Merchant results.
+
+<a id="m1-hoang-finance-producer-20261203"></a>
+### M1 Hoàng — Finance Charges Identity producer, 03/12/2026
+
+Producer integrated through [normal PR93 merge](https://github.com/phamquoainam/logistics-capstone-project/pull/93) at actual develop `380015af00daffc712bf0661d5e87dd22f886307`, with the entire Git tree equal to tested head `603117143ac5bf36da3bba5580fd271f7eb4fdc8`; original PR92 Operations closure is also preserved and merged. [Contract](../../contracts/finance-charges-authority/README.md), [closed Identity wire](../../contracts/openapi/finance-charges-identity.yaml), [consumer handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/93#issuecomment-7359044520). Accepted Owner decision/clarification ee5f733/8772983 remain effective. Immutable FINANCE purpose/session and current exact Charges scope reuse existing Staff/SYSTEM engines. No new DB role/login/membership, automatic grant or money mutation; published and genuinely applied V57 remains frozen. Full FIN-01.b/M1-07 acceptance is still pending below.
+
+Focused backend regression47 distinct cases PASS/0skip/source unchanged: architecture24, producer config/HTTP3, Finance PG3 (including real trusted HTTPS/SMTP/cookies/grant/revoke and populated V56→V57/ACL), old Workforce1 and Nam-owned Finance/Orders/workflow16. Full local CI evidence guards228 tests PASS/13 existing platform skips;7 affected inventory checks PASS. Targeted browser transport/UI, typecheck/lint/build and strict OpenAPI evidence is linked in PR93; scoped fixtures do not replace the original two-obligation consumer acceptance.
+
+Publishedfd CI independently digest-verified: H2 artifact15644663022 SHA256 `95e3c747918cd911a4e8103699a679046f7e0e56fd0e1726567c518e080521b0`,884 executed PASS/17 allowed skips; portable artifact15646181531 SHA256 `dc891f865611ab824d17fa7ec46aa958ca3d5aab9f921257a1df9b5424f3db04`, cold/restart54 migrations/source/health/headers/noAutomaticAccounts and genuine Customer HTTPS/SMTP/browser+PG PASS. Architecture failed before tests on Maven bootstrap HTTP429. Full PG artifact15649557201 SHA256 `037000ee707cc754ecefd4b30bf86bda54c6b064fbd9d6dd5ed52349e11ff925` is FAIL:1531 discovered/1526 executed/1523 PASS/3 assertion failures/0 errors/5 allowed skips, not a green gate.
+
+The three failures are exact test-inventory omissions: `PostgresFoundationTests.validateAndRerunPreserveDataAndChecksums`, `IdentityMigrationTests.coldStartValidateAndRerunPreserveHistoryAndIdentityData` still expected versions only through56; `PostgresTestcontainersTests.schemasAndObjectsBelongToOwner` omitted the four V57 authorization tables and their existing `identity_staff_writer` owner. Exact local RED3/3 reproduces CI with source unchanged. Additive correction appends57 and all four required table/owner entries, preserving every old version, table, owner, checksum/replay/data assertion; GREEN3/3 on fresh isolated PG18, source unchanged and owned cleanup PASS. Published V57/product source stays unchanged. Final-head required CI remains mandatory.
+
+Final603 required CI: all five checks SUCCESS. Digest-verified PostgreSQL artifact15654999058 SHA256 `8bce49cae453580d3dec2779838a45adf238caa3622ef596d562212233b2f730`:1533 discovered/1528 executed PASS/0 failures or errors/5 allowed skips, including genuine HTTPS/SMTP/session lifecycle, populated V56 upgrade and the three corrected inventory cases. Architecture24/24, H2884/17 allowed skips and Portable cold/restart54 migrations plus Customer SMTP/HTTPS/browser/PG PASS; exact artifacts/digests are recorded in PR93. Historical fd failures above remain failures. The final Portable retry resolved an HTTP429-before-tests bootstrap failure; no product, migration, assertion or gate was relaxed.
+
+Genuine owned Compose at `https://localhost:5743` uses the actual BackendApplication and source-built web, Finance LOCAL opt-in, all prerequisites and bootstrap off. Before upgrade,158 existing table fingerprints,53 historical checksums and role/membership facts were preserved across published V57; after the deliberate Identity test lifecycle, all147 business table fingerprints remain identical. Automatic scheduled SMTP, real browser fragment scrub/activation, isolated native cookies/refresh/logout, wrong-purpose401/no-grant403 and desktop/mobile private-data clearing PASS. The single test Finance Staff was disabled through SYSTEM, with zero capabilities and all Finance sessions revoked; no Charges grant was issued. Original11 and controls17 cohort checks remain unchanged/UNPAID, without repeating Booking, scans or intake.
+
+Postmerge380 verification PASS: entire source tree equals603, canonical Compose verifier54 successful migrations/source binding/ACL/health/singular security headers,24 actual HTTPS/browser checks (anonymous and disabled-Staff denial, no private rows, mobile/reload) and SELECT-only147-table/role/membership preservation. The first smoke helper incorrectly expected an error envelope without the canonical `requestId`; its failure is retained and only that helper assertion was corrected. Automatic develop380 Backend/Portable CI is tracked separately; premerge603 is not relabeled as a completed develop run. This evidence update is SYNC_PENDING until its own normal integration.
+
+Remaining: Nam's genuine native Finance list/detail/paging/reload/revoke and SELECT-only preservation on the same original Personal/Business obligations. The owned Nam target and its ACL-private actor/runtime binding are not available in Hoang's workspace; the local5743 producer proof does not substitute those exact two Charges. Initial acceptance grants only the two exact typed obligations, never wildcard/Organization/Carrier Station. FIN-01.b and M1-07/full M1 remain incomplete. No new Owner decision is needed for this already accepted Finance scope.
+
+<a id="m1-nam-finance-genuine-20261203"></a>
+### M1 Nam — genuine original-two-Charges Finance acceptance, 03/12/2026
+
+Runtime actual develop `208a4596270ec97274d9e468ab942af0465d1be7`, compatible merged PR93/94 producer and original Nam903/a650 consumer. Clean-source Backend/migrate/Web build, owned Compose `nam-m0-pricing-current` HTTPS19443, PostgreSQL18.6 forward V56→V57/54 scripts, source/ACL/health/security headers PASS. All53 prior migration entries/checksums and all8 named volumes retained. SELECT-only hashes of27 original Merchant/Orders/Pricing/Finance/Dispatch tables unchanged. Existing Personal and Business Booking/intake cohorts reused; no new Booking/scan/acceptance or financial mutation.
+
+Genuine SYSTEM invitation→scheduled SMTP→browser Finance fragment scrub/activation204/no auto-login→isolated native login. No-grant denial, exactly PERSONAL_OBLIGATION6db00a44-47c6-4996-b4f4-7c262fd36428 and BUSINESS_OBLIGATION70868881-b610-4668-9810-47d36b66674c finite grants, current target If-Match/original-key receipt and replay/old-session401 PASS. Native list/detail/keyset/filter/cursor-stale409/reload/mobile, original immutable fee/contract snapshots, unknown400 and unknown/existing-out-of-scope indistinguishable404, cross-purpose denial and logout/private-view clearing PASS. Both charges59000VND/UNPAID; no paid/revenue/collection claim. Driver15 checks include nested consumer7 positive +1 revoked-denial case; these overlapping layers are not an invented23-case run.
+
+Immediate cleanup independently SELECT-verified: two capabilities REVOKED/version2, four command receipts/four linked audit rows, max lease3590.003s, actor DISABLED, zero active sessions/refresh. Combined post-upgrade Customer compatibility: Personal/Business same accepted IDs/events/AT_STATION, current owner denial, genuine UI/reload/UNPAID, four unique checks PASS across initial partial run and Business continuation. Initial helper used Personal's UNPAID panel selector on the distinct Business layout; corrected to existing .pb-unpaid without product/assertion change. One subsequent login-helper failure lacked a captured HTTP code and is retained as unclassified evidence; the bounded Business continuation passed, not labeled flaky or a proven product defect. Original cohort hashes still match; private credentials/proofs/screenshots remain ignored and no CI browser upload enabled.
+
+[Consumer and cleanup handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/93#issuecomment-7364797814). Terminal exact208 all5 checks SUCCESS. PG18 run47013213336/job143936772299 endedSUCCESS02:22:18UTC; artifact15677598873 SHA2560d0927978452788ce45604420432c425a36e3df95a190a39805d945b00216a74 independently verified1533discovered/1528executedPASS/0failure/error/5allowedskips. Nine exact qualified IdentityGrantApplicationTests methods PASS: the3 Finance activation/nativeHTTPS/V56upgrade cases,4 Personal/Business TTL/revocation/replay/race/rollback cases and2 tariff/contract historical-snapshot cases. Required product CI/normal PR93 integration and this actual-develop runtime verification close FIN-01.b scoped DoD. Final Task Directory metadata synchronization is pending this branch normal merge; FIN-01 parent/full Spec018 scope is not inferred DONE. No extra CI dispatch or duplicate full suite.
+
+<a id="m1-nam-business-20261203"></a>
+### M1 Nam — approved Business continuation and genuine cross-portal acceptance, 03/12/2026
+
+Owner decision `NAM-M1-LOCAL-BUSINESS-FINANCE-20261203` approves the bounded existing Business operators and FINANCE/FINANCE_CHARGES_READ scope. [Business decision](../decisions/customer-account-merchant-admission.md#m1-business-operator-20261203), [Finance scope](../../specs/018-billing-ledger-fees-invoices/design.md#m1-finance-charges-admission-20261203), published decision commit `ee5f733fcaa75a6a3940b0900e9630dd3a395acf`; [authenticated handoff and genuine evidence](https://github.com/phamquoainam/logistics-capstone-project/pull/76#issuecomment-7353407914). The old approval blockers are resolved; Finance producer implementation remains pending. No new administrative approval chain is required inside these bounds.
+
+Existing product source `374c0c66f22094f646958e6027481da340780fd9` equals tested8f; all5 required product CI PASS, independently verified PG artifact15628624852/1506 executed PASS/0failure/error/5 allowed skips. This change-set records decisions/checklists/progress only; no runtime/API/schema/config/security source changed. New metadata current-head CI/legal merge still required; publication is SYNC_PENDING on feature/mer-02. Existing PR90 ancestry/evidence is retained, its head is untouched. Full Pricing parents and CUS-05 future Delivered/public/notification scope are not inferred DONE.
+
+On preserved target `nam-m0-pricing-current` HTTPS19443, canonical V35/V26 operators execute in one transaction under verified existing NOLOGIN owners/local environment: exact7 existing OWNER permissions and one ACTIVE ARGO-ROAD-TARIFF-1 standard contract v1. Account comes from the genuine initial membership, not its Membership UUID. Original-key replay yields one workspace receipt+audit and no duplicate contract/grant; local role reset verified. No new principal/membership/DB or runtime privileges/schema/migration/negotiated tariff/COD/credit/payment/Production. Existing authorization and volume boundaries remain intact.
+
+Real Business manual UI creates one Draft with2 Parcels, reloads and denies wrong owner; standard-contract Quote/exact2 fee lines/original-key replay and one Booking/UNPAID/Org-vs-Personal isolation PASS. Original quote fields stay equal through Booking except consumedBy correctly becomes the new Shipment. Authorized PDF/reprint PASS:2 pages100x150mm,2 unique Code128 decoded at300dpi, exact Parcel mapping/content stability; wrong-owner/missing/anonymous download denial and stable mobile/menu-close checks PASS, screenshots inspected locally.
+
+Native Operations actual UI scans both exact labels and confirms MATCHED physical acceptance on the same Booking. Eight scoped native positive/negative/replay cases PASS: wrong site/unknown Parcel/duplicate scan/incomplete set/version-stale denial, exact-key concurrent replay and one outcome. SELECT-only Business observer PASS: one Booking receipt/UNPAID obligation, exact2 Parcels/scans/custody, one acceptance/acceptReceipt, three domain audits, one Tracking event/two Parcel events. Same Customer Business AT_STATION API/UI/reload, one Carrier-event list/separate Booking history, fee snapshot/UNPAID and privacy/mobile5/5 PASS. Temporary site grants revoked in finally, fresh no-sites/Station403, prior authority preserved. Personal observer and immutable Merchant2 revisions/2 CLEAN files/4 links/one activation still PASS.
+
+Targeted partial harness results are preserved: an initial comparison omitted the legitimate consumedBy lifecycle; a copied Personal timeline selector did not match the existing Business layout. Scope-correct continuation passed without product/assertion weakening, new Booking, reacceptance or fake events. Case counts refer to overlapping scoped runs/continuations, not one invented total. Compatible PG negatives verified by name: businessQuoteRevocationExpiryStaleAndProductionFailClosed, businessBookingConcurrencyAndMandatoryEvidenceRollbackAreAtomic, pilotExpiredQuoteCannotBookButSuccessfulBookingReplaySurvivesExpiry, pilotFinancialAndEvidenceFailuresRollBackEveryBookingEffect. Raw receipts/credentials/screenshots remain private; no browser CI upload.
+
+Data preservation:26 original canonical fact sets match their before-state after excluding only the approved new Business rows. The existing Owner membership has only the canonical version/authority bump; no Owner/Org recreated. Fresh27-table baseline retained before Finance producer upgrade. M1-01–M1-06 have genuine Personal/Business positive/source-compatible negative evidence; M1-07 remains PARTIAL until genuine Finance Staff Charges list/detail/paging/reload on these same IDs with current scope/revocation and PG read-back. FIN-01.b/full M1 is not DONE; the next dependency is Hoang's approved Identity producer, then Nam Finance consumer integration, required CI and postmerge acceptance.
+
+Business own-history continuation03/12 on unchanged runtime374 / docs-compatible developbd54: direct GET `/api/v1/ops/sites/4c69f3bc-e55e-44f0-a377-4c1bf92b112a/shipments/3737ee72-1d8a-4d68-ba7f-1abaad6c3893/intake-receipt` returns200 and exact original receipt/actor/time/two Parcel-scan set. Genuine UI reload/mobile and cross-Station denial4 PASS; post-revoke403/private-data clearing1 PASS;28 domain tables identical before/after read-only continuation. Same approved actor/site/two permissions lease <=1h, immediately revoked; prior authority retained. No Booking, scan or acceptance command repeated, no volume/schema/private privilege change. This closes the direct Business receipt-capture distinction reported in7354148215; PR91 HEAD8db remains frozen while its own required PG18 runs. Finance runtime/M1-07 is still pending, no full M1 DONE.
+
+<a id="m1-hoang-business-intake-20261203"></a>
+## M1 Hoàng — Personal/Business Station intake và own-history closure03/12
+
+OPS-03 và OPS-02.b đạt phạm vi nghiệm thu sau khi dependency Business hiện có được Owner chốt và Nam hoàn tất trên target LOCAL/TEST `nam-m0-pricing-current`. Source sản phẩm vẫn là actual develop `374c0c66f22094f646958e6027481da340780fd9`; develop `bd54b372a6ded8e567128e1854859a2dd2d76c4f` chỉ đổi README, không đổi app/config/contracts/scripts. [Owned integration/postmerge](#hoang-postmerge-374c0c6) và [Business source/evidence](#m1-nam-business-20261203) giữ nguyên; không tạo lại cohort hoặc suy DONE từ quyền được chấp thuận.
+
+Business dùng đúng Org `be40f1f8-93ca-49ff-89b7-53115bb7836e`, Shipment `3737ee72-1d8a-4d68-ba7f-1abaad6c3893`, hai Parcels `71c20ed0-771f-4c30-bc24-928ef76cdda0` và `89321961-f15e-4e4b-a1a9-ac8239d4a9f7`, Station `4c69f3bc-e55e-44f0-a377-4c1bf92b112a`, acceptance `fe7578fe-d774-4e97-9838-65a8a2d1bd69`. Customer Draft → Quote → Booking/Code128 PDF → native Staff scans/MATCHED physical acceptance → Customer AT_STATION/UNPAID có API/real UI/mobile/SELECT-only evidence; missing/wrong/duplicate/incomplete/stale/cross-Station/replay/concurrent checks giữ đúng outcome. Quyền site tạm thời đã thu hồi, quyền cũ bảo toàn.
+
+Gap cuối OPS-02.b được Nam kiểm chứng bằng một continuation chỉ đọc trên đúng cohort: GET `/api/v1/ops/sites/{siteId}/shipments/{shipmentId}/intake-receipt` trả200, khớp receipt gốc/actor/time/hai Parcel+scan IDs; real UI reload không giữ command key, mobile và cross-Station denial4 PASS. Sau revoke, direct history403 và UI xóa private receipt/contact1 PASS. SELECT-only28 bảng canonical bằng nhau trước/sau; vẫn một acceptance/hai custody/một Tracking event/UNPAID. Không thêm Booking/scan/acceptance/reset. [Consumer evidence và scope/revoke ACK](https://github.com/phamquoainam/logistics-capstone-project/pull/76#issuecomment-7355098388) là nguồn continuation của Nam; raw evidence/private screenshots nằm ở target owner, không upload CI.
+
+Required feature CI và normal merges PR87/88/89 đã được tích hợp374. Current PR90 event Backend run46932967356 có PG artifact15637560052, SHA256 `97f59a9f9ccd3641e44fc1e7823591f54299f20085b520749ff73bd251995ef6`, được Hoàng tải và xác minh độc lập:1511 discovered/1506 executed PASS/5 allowed skips/0 problems. Named current evidence bao gồm `nwsScopedIntakeReusesAtomicCustodyAndCurrentAuthority` (own-actor history/exact actor-time-Parcels/cross-actor/revoke), `stationCustodyAuditReceiptAndTrackingFaultsRollBackAcceptanceEntirely`, `stationSameKeyConcurrentAcceptanceReplaysAndDifferentBindingConflicts`, `stationTwoStaffRaceHasOneAcceptanceAndEveryParcelEventExactlyOnce`, `biaBusinessIntakeUsesCanonicalTimestampOwnershipAndAtomicPipeline` và `biaRealHttpsCustomerApplicationToBusinessStation`. Các4 checks khác cùng event và actual374 push CI đã PASS; giữ original test/skips, không thay bằng scoped fixture.
+
+Synchronization: batch closure này được chuẩn bị trên nguyên commit PR91 `8db5d7775e02edf3ddc64edc21228055f9f4462d`; không sửa head PR91 đang chạy CI. Required CI và normal integration của batch tiến độ được theo dõi tại PR tương ứng; chỉ actual merged develop là nguồn tiến độ nhóm. OPS-02 parent giữ TESTING cho Transfer/Hub/Courier/Return. Full M1/M1-07 vẫn PARTIAL: Finance Charges producer/consumer đang triển khai, chưa có genuine Finance HTTPS/PG acceptance; không tick Finance hoặc Milestone từ bằng chứng Operations.
+
+<a id="m3-m4-nam-20261203"></a>
+### Nam M3/M4 resume — 03/12/2026
+
+Baseline actual integrated develop `396843179083ce9d34c1e6d93f4d523aa629dd2a`;
+M2 and CUS-05.a–c accepted evidence retained. Work on
+`feature/cus-05d-tracking-consumer` is **SYNC_PENDING**, not integrated completion.
+Pure `network-event-contract.proposed.ts` validates the PR60/5de7 NER-V1 candidate
+without fetch/storage/UI integration, permission/issuer/cursor key, state or money
+aggregation. Synthetic source/type/Parcel/predecessor/privacy/clock-skew/immutable
+copy checks and reused Personal/Business live-reader boundaries pass 20/20;
+`npm --prefix app/frontend/web run typecheck` and `run lint` PASS. The extra calendar
+normalization negative was RED before correction and is included in final 20.
+These are contract tests, not genuine Transfer/Hub/POD runtime or M3/M4 E2E.
+
+`OWNER-CUS05F-LOCAL-20261203` accepts current-authority private milestones, minimal
+Public progress/timestamps and scoped in-app recipient/read-unread policy; canonical
+009/028 and D-V3-06/DEC-20 record the exact bounds. Existing AP-SIM is derived from
+internal Shipment UUID: the independent public lookup reference adjustment is Owner-approved
+(OWNER-CUS05F-REFERENCE-LOCAL-20261203), implementation on feature/cus-05f-public-tracking
+is pending migration ordering/acceptance; public reads inactive. Existing notification tables cannot be repurposed;
+new persistence/ACL scope and genuine source wiring are not implicitly authorized.
+No production source/endpoint/permission/migration/Compose behavior is activated
+by decoder preparation. New runtime/UI/PG acceptance is N/A for this inactive
+preparation only; full CUS-05.d/e/f DoD still requires genuine runtime.
+
+Producer coordination:
+[Hoàng M3 contract/source request](https://github.com/phamquoainam/logistics-capstone-project/pull/60#issuecomment-7384915104)
+and [Triết Mobile/handover/POD request](https://github.com/phamquoainam/logistics-capstone-project/pull/101#issuecomment-7384916093).
+Existing M2 Personal/Business sealed cohorts and volumes are preserved. M3/M4
+integrated acceptance is PENDING; fresh M4-06 two-cohort same-target Mobile E2E
+must not be replaced with fixtures or historic Booking/Station evidence.
+
+04/12 continuation: PR107 normally merged on actual develop
+`fd77e4fa122bcd8639ff2852445a852cdae682e1`, all five exact-bf265c5 checks SUCCESS;
+new AGENTS section8 applies without extra governance. PR105 normal-integrates that
+baseline and clarifies existing StationParcelReads.get compatibility for genuinely
+assigned first-leg COURIER through verified same-physical Dispatch Trip scope;
+no runtime query/DTO/ACL/permission change or new Courier resolve authority.
+[Bounded owner response](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7387005471).
+Existing six StationParcelReads component regressions PASS with unchanged owning
+implementation; genuine OPS07 source is still IN_PROGRESS, not producer-ready.
+Native Driver consumer ACK and M3/M4 acceptance remain PENDING. Owner-approved
+independent public reference is reserved as Nam V62 after OPS07 V61; neither has
+been applied by Nam to shared targets, no out-of-order/repair is permitted.
+
+04/12 terminal continuation: [PR105](https://github.com/phamquoainam/logistics-capstone-project/pull/105)
+normally MERGED at `c360da8d58ead8ebd0396b182071d50cc647fa3c`. All5 checks PASS on
+exact `a3f3e4b92f4e167d92633e12d813266b7a623002`; PG18 run47168080980,
+job144474993604, artifact15761795591 reports1586 executed/PASS,5 allowed skips,
+0 problems. Review threads0; effective rules require0 approvals and strict3
+status checks; no bypass. Branch CUS05.f fast-forwarded over the identical tree,
+all41 WIP file hashes preserved. This integrates preparation/contract docs only,
+not a genuine M3 Tracking producer or runtime acceptance.
+
+<a id="cus05f-local-20261204"></a>
+### CUS-05.f — 04/12 implementation and scoped verification
+
+Initial base `c360da8`, now synchronized with normal-integrated actual develop `d80c435`; branch `feature/cus-05f-public-tracking`, publication
+SYNC_PENDING until normal integration. Existing .a–c/M2 evidence is retained.
+Owner decisions `OWNER-CUS05F-LOCAL-20261203`, `OWNER-CUS05F-REFERENCE-LOCAL-20261203`
+and [one-table/six-column ACL exception](../../specs/028-notifications-analytics-sla/design.md#shipment-in-app-persistence)
+`OWNER-CUS05F-NOTICE-LOCAL-20261204` bind this change-set.
+
+| Output / actual verification | Result and limit |
+|---|---|
+| Independent APT reference, owner/Business scoped sharing and public closed projection | Source implemented with default-off activation; current Booking/Station facts only, no invented transit/delivery. No new reference ACL. Public POST body excludes credential from access-log URLs; existing label/barcode/routes/proof scrub retained. |
+| Java public source/HTTP + existing Station reads |16/16 scoped component tests PASS. New source/negative architecture checks24/24 PASS; no inter-module internal access. |
+| Frontend parsers/current client/NER boundary |49/49 PASS; public UI6/6, Personal sharing3/3, Business sharing/retained Intake presentation3/3 PASS at1280/390px, including denial clearing/reload/privacy. Intercepted fixtures, not full E2E or genuine OS clipboard proof. New Business UI initially failed because its fixture omitted required detail/BOOKED sources and no-store headers; fixture corrected, no source assertion/timeout weakened. |
+| V62 public reference PostgreSQL18 |Fresh+populated upgrade/backfill, immutable/unique/default/collision rollback, exact old facts/ACL preservation and Booking replay PASS. Original19443 application subsequently verified below on compatible source. |
+| V63 notice PostgreSQL18 + Notification core |Fresh+upgrade, unchanged old ACL/functions/roles/memberships/business facts; exact six UPDATE columns and denied immutable UPDATE/DELETE/TRUNCATE/SET ROLE; NULL/FK/state guards, concurrent dedup, bounded retry/exhaustion, rollback, persisted mark-read and fixture recipient isolation PASS. Latest scoped wrapper1/1 PASS; preceding combined public/notice wrappers2/2 PASS. Fixture source IDs/admission are explicitly not genuine producer authority. No live bean/worker/HTTP inbox is activated. |
+| Existing Notification infrastructure reuse |Metadata-only `shipment_notice`, `ShipmentNotices` owning API/JDBC component, same physical READ_COMMITTED and owning locks before notice locks. No new engine/infrastructure/issuer/role/login/member/SDEF. Retained-source reconciliation and genuine current reader/recipient composition remain required. |
+| Real HTTPS edge verification |256-byte body limit413, bounded burst429 with safe JSON/no-store/no-referrer/Retry-After60; existing catalog200 and unauthenticated Customer401 unaffected. Nginx error_page inheritance defect reproduced then corrected; owned temporary container removed, existing mounts read-only. Backend progress not tested by this edge run. |
+| Other validation |Typecheck/lint and strict OpenAPI validation PASS (one license-metadata warning, no invented license). Full CI guard236 run initially exposed only stale new source-count expectations; updated additive catalog and exact-count guard method PASS. No old assertion, skip/timeout/security/cleanup gate removed. Full three-suite CI is not claimed from selected PG runs. |
+| Genuine existing-cohort Public runtime, compatible candidate `b6b9478` |[Actual19443 receipt](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7388805457):12 Chromium/HTTPS cases PASS across actual Personal/Business2-Parcel Booking/Station cohorts: current owner, foreign denial, real OS clipboard, raw anonymous response allowlist/privacy,1280/390px and reload. Additional10 postrestart cases PASS: stable references/progress, APT cannot authorize private APIs, source-not-ready capability plus list/count503 and unavailable UI, native logout/old-token401. No mock/source fabrication/new actor/grant/Booking/Intake. This is Public Booking/Station foundation, not M3/M4 E2E or positive notification acceptance. |
+| Original-target migration/restart preservation |Exact approved V61→V62→V63 applied and frozen;60 scripts/latest63, all57 previous history rows/checksums retained.205 old table facts,206 table authorities,333 function authorities and role/member/default ACL fingerprints unchanged across migration/startup;156 business tables and both references unchanged across Backend restart,8 volumes retained. Four planning tables and notice table empty; Linehaul/Courier flags off, no notice producer/worker. Existing CA exact-leaf SPKI browser model used with `ignoreHTTPSErrors=false`; extra Python3.14 KeyUsage/Schannel CRL checks do not validate and were not bypassed. No Production-ready claim. |
+| PR108 exact `e656b0e` full PG18 attempt3 |Run47229646310/job144702035452/artifact15790766272:1606 executed,1602PASS/4FAIL/0error/5allowed skips. Focused local4/4 RED reproduces only stale upgrade counts: Workforce7/9(line29), Merchant12/14(line556), Finance4/6(line58), Courier8/10(line70). Classified TEST_FIXTURE_DEFECT; V62/V63 account for the exact+2, no runtime/flaky inference. Corrected counts yield focused4/4 GREEN with original historical data/checksum/ACL/auth/replay/rollback assertions retained. RED/GREEN exact owned-resource lifecycle/absence and generated-credential log audits PASS; full required CI must still PASS on the correction revision. |
+
+04/12 actual-develop integration: PR106 normally merged as `d80c435` after exact4f CI5/5 and genuine12 premerge+8postmerge planning groups. The previous actor/setup blocker is resolved. Hoàng has separately reported effective Owner acceptance of bounded M3-OPS07B-LOCAL-20261204 on5743 and is implementing it; no physical producer/retained-source readiness is inferred from that approval. Normal PR108 merge preserves his rows and all inventories. Combined production/test/CI-guard trees match verified candidate `be5ce84` (970 H2 +17 declared skips;1621 PG +5), including V61→62/63 upgrade tests and four upgrade regressions already GREEN. Existing22 actual19443 runtime cases remain byte-compatible; source binding is not full integrated-develop/M3/M4 acceptance.
+
+Exact55bfb17 automatic PR run47242302159 PG artifact15795031627 confirms1606PASS/5allowed skips/0problems. Its Architecture executed0 tests: WRAPPER_VERSION DOWNLOAD_FAILED, CURL22/HTTP429 RATE_LIMITED and WGET8 SERVER_RESPONSE_ERROR. The older explicit Backend47241801767 was cancelled; no product/flaky diagnosis or duplicate rerun follows. Portable automatic47242302050 and explicit47241811388 passed; new integrated-head required CI must be checked independently. Exact frozen V61/V62/V63 Git bytes are retained with the existing per-file `-text` convention to prevent the observed Windows V61 CRLF packaging mismatch; SQL contents/history/checksums/ACL are not edited.
+
+Owning recipient preparation on the same-task integration candidate: new Orders confirmed-owner/exact-source-Parcel discovery and Merchant initial-Owner/current Shipment-read verification reuse the genuine V26 ownership and existing BusinessWorkspaces engine, without new schema/ACL/issuer or activation. Two Orders component cases +24architecture and3report guards PASS; selected PG18 notice wrapper fresh/upgrade/ACL/state/rollback/dedup plus actual owning readers PASS. The first PG attempt correctly rejected a new-reader/H2-fixture Business owner_id assumption; corrected to canonical NULL+organization_id, kept RED and exact GREEN WIP hashes/cleanup audits. Identity worker admission/current eligibility/locks and indexed retained-source validation remain external producer requirements; native Customer context/AccountAccess is not substituted. This is source preparation, not genuine notices/M3/M4 acceptance; publication SYNC_PENDING on candidate branch.
+
+Migration coordination [PR106 receipt](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7388455742):
+Hoàng owns V61, Nam V62/V63 after actual develop/open-PR inventory. Both original
+targets now have frozen V61; Nam19443 also has V62/V63 under compatible `b6b9478`.
+Do not edit frozen migrations, repair/out-of-order or assume64 is unreserved.
+Future updates must verify actual develop/active PRs. All existing volumes/cohort
+business facts are preserved. Testcontainers
+selected lifecycle/absence and generated-credential log audits PASS; no full
+three-suite cleanup claim.
+
+Remaining: OPS-07.b/OPS-08 retained genuine occurrences; CUR-04 completed-delivery
+source; current recipient/initial-Owner and exact Shipment admission; stable source
+identity (no fabricated per-Shipment event ID), durable reconciliation, live inbox
+positive HTTP/UX; transfer/receiving/delivery/notification genuine runtime (the
+Public Booking/Station same-target UI/API/PG/reload/restart subset above is PASS),
+exact-HEAD required CI/legal merge/postmerge. Source-specific unavailable is not
+an empty successful timeline/inbox. CUS-05.f/parent/M3/M4 are not DONE.
+
+PR108 initial exact `dc60e21` CI: evidence guard PASS; Architecture bootstrap
+failed before any tests with sanitized CURL HTTP429/RATE_LIMITED (environment,
+not demonstrated product regression). Portable cold artifact15759944459 had
+59/59 correct migrations,0 failed,5 healthy services, header/security/operator/
+source checks PASS, but its fixed reviewed cardinality still required57.
+Correction adds the two approved V62/V63 scripts to that explicit59 expectation;
+all equality/source/security checks remain. Recorded cold evidence predicate is
+rechecked; restart/browser/full new-head CI are not inferred PASS from that replay.
+
+04/12 further execution, same CUS05.f branch/PR: Notification Center consumer
+source now includes current Customer/Merchant admission adapters, exact initial-
+Owner public query, eight same-origin HTTP operations, scope-bound DTO/client,
+header indicator and Personal/Business routes. No source/worker bean is activated:
+readiness reports SOURCE_NOT_READY and list/count/read stay503 until real ports
+exist, instead of empty-success/count0. Mark-read uses existing natural-idempotent
+notice semantics, current CSRF/Origin and preserved read_at; errors clear stale
+private data and unknown outcomes recover through GET only. No new grant,
+migration, source SQL/issuer or additional approval gate.
+
+Actual added evidence:6/6 HTTP boundary tests (including storage-error sanitization),
+24/24 architecture,57/57 frontend parser/current-client boundaries,15/15 browser
+presentation cases (9 notice cases plus6 retained Personal/Business sharing/Intake),
+typecheck/lint PASS. PG18 selected notice wrapper1/1 PASS with actual Merchant
+initial Owner vs Manager and escaped-scope denial added; fresh/upgrade/ACL/state/
+retry/read/rollback checks retained. Selected credential/lifecycle absence audit
+PASS. Boundary/UI admission/source fixtures are explicitly not genuine production
+identity/source evidence; original19443 data/volumes remain untouched. New exact
+Java source catalog H2954+17/PG1604+5 adds6 methods, no original case/skip weakened.
+
+CI on published862884a: guard/Architecture/H2/Portable SUCCESS; PG18 failed at
+WRAPPER_VERSION with sanitized CURL429/RATE_LIMITED and no tests discovered.
+This is environment/bootstrap evidence, not a proved product regression; a later
+head's required PG18 must actually execute and PASS. Hoàng updated PR106 to36f9b98
+with developc360 integrated, removing the earlier merge conflict; its latest PG18
+and genuine target readiness still require verification. V61→V62→V63 ordering and
+all M3/M4 source/runtime/merge/postmerge requirements remain; no task DONE.
+
+
+04/12 labels follow-up on actual develop `c360da8d58ead8ebd0396b182071d50cc647fa3c`
+(PR105 merged; its old source evidence is retained): bounded additive
+`StationParcelReads.labels` returns only confirmed immutable Parcel/Shipment/barcode
+for exact currently held bindings. Existing six-field `get` and `resolve` are
+unchanged. The eight StationParcelReads component cases cover source separation,
+current physical/held proof, partial/missing/unconfirmed source and invalid inputs;
+13/13 parcel+routing and 24/24 architecture cases PASS, plus the three focused
+report-inventory checks PASS (including negative mutations). This is source/contract
+preparation, not a genuine M3 handover or holder proof.
+See [owning contract](../../specs/009-tracking-event-core-public-lookup/design.md#immutable-labels-follow-up--04122026)
+and [Hoàng's request](https://github.com/phamquoainam/logistics-capstone-project/pull/101#issuecomment-7387165410).
+Publication from `feature/cus-05d-tracking-consumer` is SYNC_PENDING until normal
+merge; required CI, future approved native physical producer integration and
+same-target genuine acceptance remain. No new caller/resolve authority, HTTP,
+DB migration, role, privilege, custody or Tracking event is activated. CUS-05.d
+and M3/M4 remain incomplete; preserve existing Personal/Business cohorts/volumes.
+
+
+04/12 terminal CI/integration update: [PR109](https://github.com/phamquoainam/logistics-capstone-project/pull/109)
+normally MERGED at actual develop `eb035f4c18209010de398227e0f2998e654a9d3a`.
+Exact5e5a17a all5 checks PASS; PG18 run47189158939/job144550803253/artifact15771360113
+has1588 PASS/5 allowed skips/0 problems. Merge app/contracts/scripts/docs tree
+matches tested head; existing13 parcel/routing +24 architecture evidence remains
+compatible. Runtime/UI/DB mutation is N/A for this unwired additive port only;
+CUS-05.d and genuine M3 current-holder integration remain incomplete.
+
+PR108 exacte1a642f PG18 run47187592257/job144545215335 FAILED:1604 executed,
+1053 PASS/551 failures/5 allowed skips/0 errors.533 cases stop at shared setup
+57 expected/59 actual;17 upgrade counts precede V62/V63; exact table inventory
+omits only `notification.shipment_notice`. Isolated three-case RED reproduces
+57/59,6/8 and that exact one-table delta: TEST_FIXTURE_DEFECT, not evidence of a
+flaky test or proven product runtime defect. Correction aligns explicit reviewed
+inventory, retains all old tables/owners/ACL/checksums/negative cases/skips, and
+compares every pre-V62 Shipment field separately from the newly backfilled public
+metadata. Dedicated reference immutable/replay/ACL tests remain mandatory. Normal
+develop merge preserves both additive catalogs (H2956+17/PG1606+5). Focused PG18
+verification21/21 PASS (all17 failed upgrade cases, one shared-fixture case, and
+schema/reference/notice3cases); three additive inventory/negative checks PASS.
+All three selected-suite lifecycle/resource-absence and generated-credential
+audits PASS for both RED/GREEN runs; not the full required suite. New exact-HEAD
+CI/merge and genuine same-target acceptance
+remain required. V61 stays frozen before NamV62/V63 original-target activation.
+
+
+04/12 private compatibility candidate: `codex/cus-05f-v61-integration` consumes
+accepted M3-OPS07A source36f9b98 with Nam e656b0e/PR109, preserving both histories,
+each original test name and exact migration blobs61/62/63. It does not change
+PR108 HEAD while that CI runs. Explicit combined source inventory is60 scripts
+and211 reviewed tables, with H2970+17 / PG1621+5 mandatory case catalog; three
+focused catalog/negative checks PASS. Own reference upgrade baseline becomes61;
+V61 still has its separate60→61 schema/ACL test. Runtime/planning/Courier-label/
+notification activation remains off; no original-target migration or actor grant.
+This candidate is preparation for compatible fresh/upgrade and independent
+Public Tracking runtime verification, not merged develop or producer-ready/M3
+acceptance. Full required CI and genuine same-target evidence remain mandatory.
+
+04/12 consolidated Nam contribution on actual develop8938662: retained scoped
+PR108 Public/Notice foundations plus separately typed recorded receipt/origin
+transfer label readers and owning Shipment/initial-Owner metadata bindings.
+60focused Java tests and5exact/negative report guards PASS; source inventory
+H2 977+17 / PG1628+5, not terminal CI results. Existing V61/V62/V63 exact bytes,
+old assertions/skips and verified22genuine Public foundation cases are retained.
+Exact ec31 PG artifact15808034210 confirms1621PASS/5allowed skips/0problems;
+Architecture executed0tests with WRAPPER_VERSION/CURL429 RATE_LIMITED. This
+consolidation includes real source/base deltas and needs its own required CI.
+No unmerged PR111 implementation is included and no source/worker is activated.
+Nam explicitly approved the additional LOCAL/TEST19443/Android integration target
+for the same bounded M3-OPS07B scope (reuse or max2syntheticCouriers, max16exact-site
+45minute grants, mandatory revoke/logout/disable cleanup, no automatic renewal).
+Implementation/CI/legal merge/migration/ACL/readiness precede activation; no grants
+or physical workflow executed by this approval record. Genuine Identity worker,
+indexed source/reconciliation, native physical producer/Receiving/Delivery/POD and
+fresh M3/M4 acceptance remain incomplete. Full parent/increment DoD is not claimed.
+
+04/12 actual postmerge3f70669 verification: Backend1677production classes/60exact
+migration resource bytes, no TestHosts, runtime UID10001; Web/nginx/private Public
+and Notice HTTP boundaries byte-compatible with the prior22genuine cases. New10
+actual3f browser cases PASS, native logout401.156business tables, full60history,
+role/membership/default/table/function ACL digests and8volumes identical before/
+after. Existing mail/scanner referenced a removed old Backend network namespace;
+only four affected services were recreated, no DB restart/reset/migration/actor
+or grant mutation. V64 and both source-query prototypes remain unapplied19443.
+This closes only the merged Public foundation increment, not CUS-05.f/M3/M4.
+
+CUS-05.d continuation is a local consumer integration candidate: retains actual3f
+and published Draft11195f77eb ancestry with its61migration/216table reviewed
+inventory, but never applies V64 or merges upstream Draft by proxy. The owning
+read-only CustomerLinehaulTracking composes current Personal/Business read with
+indexed retained-source pages;4new cases RED→GREEN,54focused Java cases PASS.
+No source timestamp sort, whole-Shipment state inference, operational metadata
+leak, worker/endpoint/DB authority or runtime activation. Exact4mandatory cases
+are included in the source catalog; full source expectations H2 1001+17/PG1654+5
+are not new-head CI results. Native/source/recipient and complete d/e/f UI/E2E,
+required CI/normal integration/postmerge still remain.
+
+04/12 approved OPS08 continuation: Owner Nam accepted the exact current proposal
+on5743+19443, including partialReceiving/OPENdiscrepancy/five private tables/four
+closedEXECs/lifecycleV2; max43scopes is shared, not multiplied bytarget/actor/window,
+existing actors/currentNetworkwriter only, no automatic renewal, no newaccount or
+Finance/Delivery/POD/OPS09/Production authority. No activation is implied.
+Owning expectedTransferLabels now separates expected incoming Trip membership
+from current-held/origin-detail/OWNreceipt authority;15label cases retain all old
+assertions plus2new RED→GREEN cases. CustomerLinehaulTracking5cases also verify
+last-disclosed-event cursor lookup only after current owned Shipment proof, with
+no global position disclosure/newkey or foreign-scope lookup.57focused Java cases
+PASS. Source catalogs H2 1004+17/PG1657+5 are expectations, not fullCI results.
+Published component source requires genuine issued producer proof, requiredCI,
+legal integration/postmerge and complete private/Public UI/recipient/native E2E.
+
+Native readiness on Nam host: exact published Trietf7cbe67 source, exact lock and
+owning API-client build, typecheck/lint/managedprebuild/debugAPK PASS (304tasks).
+Distinct owned Android37AVD shows genuine ArgoPost Courier Login UI after native
+723module bundle; APK SHA25600e1cec66853dbcbfd719d4ae8b4c48e2cd265474fc8581fe62e6d2f157e47eb.
+No credentials, backend trust bypass, actor/grant or physical command executed.
+Android HTTPS trust/native authentication and newer genuine CUR06 physical source
+remain unverified. SourceLinehaul5unitsPASS; combinedApp2FAIL(first5000ms mount/
+remount timeout, nextseesLogin); latterPASSalone. Failures retained/handedtoTriet,
+no flaky/runtime-defect inference or assertion/timeout weakening.
+
+04/12 PR113 private timeline continuation: the previously unwired owning composition
+now has current-admitted Personal/Business GETs and an additive panel in the existing
+Shipment timeline tabs. Event UUID pagination keeps global source positions internal;
+whole-read owning scope is checked before availability/cursor lookup and response.
+Retained source order/exact Parcel subset, no inferred lifecycle or money changes.
+Existing source flags and LOCAL/TEST gates are unchanged/default-off.39focused Java,
+5client/decoder and7explicit browser-presentation fixture cases PASS;19existing Personal
+management/navigation/label/privacy browser regressions PASS; typecheck/lint/
+customer build PASS. Historical fixture REDs retained; no genuine producer/Mobile/
+Receiving/Delivery/POD/fresh full-chain acceptance claimed. Required exact follow-up
+CI and legal integration remain separate. Same PR113, synchronization pending.
+
+04/12 PR113 normal source integration of published producer8f90797 retains all
+consumer/UI bytes and old cases, adds the producer independent-commit ordering PG
+case and completed-origin physical proof.60focused integrated Java cases PASS;
+8source/inventory and10affected inventory/negative guards PASS. Current required
+catalog: H21008+17allowed skips, PG1662+5allowed skips/IdentityGrant537, not CI
+results. No new target activation, actors/grants, migration or custody mutation.
+Producer111 remains Draft; consumer113 remains Draft pending qualified upstream,
+required exact integrated-head CI and genuine same-target native/runtime evidence.
+
+04/12 CUS-05.f consumer continuation, feature/cus-05f-notification-consumer: the
+source-referenced Identity producer114 is composed on a separate local candidate
+so PR113 can remain stable during its justified failed-only Maven429 recovery.
+Current owner/initial Owner/eligibility/read checks precede notice effects; no
+native human impersonation or new privileges. Same-transaction atomic notice effect
+and actual commit precede the optimization cursor. Restart/periodic retained replay
+uses durable existing dedup, no new checkpoint table. Default-off configured inbox
+still probes the genuine source.48focused Java,10inventory/negative guards and
+Compose syntax PASS; selected real-SQL/Identity/storage PG verification remains
+separate from genuine source/runtime acceptance. Current source only handles
+HANDOVER, with lifecycle-v2/Delivery still producer-dependent. README publication
+synchronization pending on this increment; M3/M4/CUS05 remain incomplete.
+
+04/12 selected PG18 notification wrapper1/1PASS/0skip/source unchanged,
+pg-f3f39e93-d54c-4f5a-b688-3f91f43c2714: all original fresh/upgrade/ACL/immutability/
+state/dedup/race assertions retained, plus actual owning SQL/Identity/current
+recipient composition, Personal+Business publication, same-event replay1row,
+late source loss rolling back enqueue, subsequent recovery1row and unchanged
+Booking/Quote/Tracking/UNPAID facts. All five lifecycle stages/owned resource absence
+and generated-secret audit PASS. The retained source is an explicit Java fixture;
+this does not prove genuine Dispatch/Mobile events, positive runtime inbox or
+M3/M4 E2E. No shared-target cohort, volume, actor or grant was mutated.
+04/12 CUS-05.d causal pagination correction: exact producer V64 SQL uses a
+limit+1 lookahead and returns nextPosition only when more committed records exist;
+the published JDBC port accepts a full terminal page with null continuation.
+Consumer had incorrectly equated full count with has-more and rejected that valid
+page. New fullTerminalPageWithoutLookaheadIsValidAndCannotInventAnotherPage is RED
+on the old consumer (TRACKING_SOURCE_UNAVAILABLE), then checks Personal/Business
+terminal and actual-continuation behavior. Fix preserves the owning nullable
+cursor, all mandatory assertions/limits/security and the external event-ID cursor.
+Current catalog adds only1: H21009+17/PG1663+5. Targeted verification and required
+exact corrected-head CI remain separate; no unrelated CI/environment regression
+or full CUS05/M3/M4 resolution is inferred.
+
+04/12 PR115 retained Public follow-up: exact V1 tuples/default foundation RR are
+preserved; separately gated PublicV2 resolves only the existing opaque APT and
+returns Booking/Station/latest recorded handover timestamps, no site/UUID/Parcel/
+count/POD/money or false transit/delivery. Dedicated actual read-only RC matches
+existing source contract, with immutable owning base/scope revalidation and no
+changed Coverage/Estimate boundary.68combined backend cases,11Public decoder/client,
+8Public desktop/mobile UI, strict OpenAPI and selected guards PASS; typecheck/lint/
+customer build PASS. Selected existing Public PG wrapper final1/1PASS/0skip proves
+readonly25006, before/after old facts/reference persistence and full50terminal page,
+with all original fresh/upgrade/ACL/replay checks retained. Final private artifact
+pg-b8e14774-6463-4c1c-91eb-00e73ff61569, all5lifecycle/cleanup/secret auditsPASS;
+explicit source fixtures are not genuine cross-portal proof. Notice PG f3f proof
+is retained for unchanged own SQL/Identity/storage; private d1RED→GREEN/34PASS correction
+follows actual producer lookahead. Existing private7UI/19management evidence reused
+only for unchanged paths/compatible response. No source flag, target, volume, actor,
+grant, actual custody/tracking/money mutation. Current required catalog1032+17H2/
+1688+5PG/IG539 is an expectation, not CI. Full d/e/f and M3/M4 remain incomplete.
+
+04/12 PG18 V64 fixture continuation (test-only, no runtime delta): exact upstream
+PR111/812 run47292276738 finished1656discovered=1646PASS/5FAIL/5allowed skips;
+SHA256-qualified sanitized artifact15825231362 identifies five failed methods.
+The five existing cases reproduced RED on owned PG18, then all5PASS/0skip after
+pure correction55560976d3f16a721c25c3eaef88fe6904ab7808: append64 to two exact
+history lists, owner-table190->195 for the five frozen V64 relations, Workforce
+upgrade10->11 and Courier/Pricing upgrade11->12. Cold-start total61 and the other
+upgrade12 were already correct and are retained. No history/checksum/data/ACL/
+replay assertion, test name, required inventory, skip, test timeout, workflow,
+production Java/UI/SQL or privilege changed. Two Testcontainers owners' exact
+five-stage lifecycle/owned-resource/secret audits and the two external tmpfs
+Foundation targets' cleanup/credential audits PASS. Corrected source/inventory/
+prerequisite guards5PASS+1existing POSIXskip onWindows; an initial guard selection
+named a class absent on this d branch, retained as a selector error then corrected.
+This proves TEST_FIXTURE_DEFECT for these five cases, not full CI/M3/M4 acceptance.
+Required exact-new-head CI/legal integration and genuine native/OPS08/Delivery/POD
+remain mandatory. PR115/2b1 had separate WRAPPER_VERSION/DOWNLOAD_FAILED/HTTP429
+before tests (0discovery); carry this causal fix normally instead of rerunning
+known-stale source. Same PR113/115 progress path; synchronization pending merge.
+
+04/12 normal upstream aded595 integration keeps the four5556097 fixture statements
+and all production/wire/migration/ACL bytes unchanged. Incoming existing handover
+schema case now additionally proves owner-table190 at V63 and195 at upgraded/fresh
+V64, retaining old functions/roles/history/exact five EXECUTEs. Only that affected
+PG case rerun:1PASS/0skip in pg-50862d8a-471e-4a9a-b9ba-674ebf5e1f56; selected
+IdentityGrant owner five-stage/resource/secret audit PASS, not full three-suite CI.
+The five earlier RED->GREEN cases remain byte-compatible and are reused. No new
+JUnit method or expected-inventory change; exact-head required CI remains separate.

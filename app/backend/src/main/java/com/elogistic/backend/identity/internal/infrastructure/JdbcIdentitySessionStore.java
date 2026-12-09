@@ -24,6 +24,18 @@ public final class JdbcIdentitySessionStore implements IdentitySessionStore {
     public JdbcIdentitySessionStore(DataSource runtime,IdentitySessionStorage storage,AdminSessionPolicy adminPolicy) {
         this.storage=Objects.requireNonNull(storage);this.adminPolicy=Objects.requireNonNull(adminPolicy);store=new JdbcIdentityGrantStore(runtime,storage);jdbc=new JdbcTemplate(runtime);
     }
+    // One canonical Customer eligibility predicate for native admission and
+    // exact-reference worker reads. It grants no Shipment/Merchant authority.
+    private static final String CUSTOMER_ELIGIBLE = "c.status='ACTIVE' AND c.exact_email=a.email COLLATE \"C\" AND a.email_verified AND a.status='ACTIVE'";
+    static boolean customerEligible(JdbcTemplate jdbc,UUID account) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM identity.customer_identifier c JOIN identity.user_account a ON a.id=c.account_id WHERE a.id=? AND "+CUSTOMER_ELIGIBLE+")",Boolean.class,account));
+    }
+    record CustomerState(UUID id,long version,boolean eligible) {}
+    static List<CustomerState> lockedCustomerStates(JdbcTemplate jdbc,List<UUID> sorted) {
+        String slots=String.join(",",Collections.nCopies(sorted.size(),"?"));
+        return jdbc.query("SELECT a.id,a.auth_version,EXISTS(SELECT 1 FROM identity.customer_identifier c WHERE c.account_id=a.id AND "+CUSTOMER_ELIGIBLE+") AS eligible FROM identity.user_account a WHERE a.id IN ("+slots+") ORDER BY a.id::text FOR UPDATE OF a",
+            (r,n)->new CustomerState(r.getObject(1,UUID.class),r.getLong(2),r.getBoolean(3)),sorted.toArray());
+    }
     private static Timestamp stamp(Instant t) {return Timestamp.from(t);}
     private static void one(int count) {if(count!=1)throw new IllegalStateException("SESSION_WRITE_REJECTED");}
     @Override public <T>T transaction(Function<Transaction,T> work) {
@@ -38,15 +50,21 @@ public final class JdbcIdentitySessionStore implements IdentitySessionStore {
         return store.transaction(a->work.apply(new Transaction() {
             public IdentityGrantStore.Transaction accounts() {return a;}
             public Optional<UUID> findUsername(String username) {
+                if(storage==IdentitySessionStorage.FINANCE)return jdbc.query("SELECT s.account_id FROM identity.local_staff_principal s WHERE s.exact_email=? AND identity.finance_staff_eligible(s.account_id)",(r,n)->r.getObject(1,UUID.class),username).stream().findFirst();
+                if(storage==IdentitySessionStorage.COURIER)return jdbc.query("SELECT s.account_id FROM identity.local_staff_principal s WHERE s.exact_email=? AND identity.courier_staff_eligible(s.account_id)",(r,n)->r.getObject(1,UUID.class),username).stream().findFirst();
+                if(storage==IdentitySessionStorage.PRICING)return jdbc.query("SELECT s.account_id FROM identity.local_staff_principal s WHERE s.exact_email=? AND identity.pricing_staff_eligible(s.account_id)",(r,n)->r.getObject(1,UUID.class),username).stream().findFirst();
                 if(storage==IdentitySessionStorage.OPS)return jdbc.query("SELECT s.account_id FROM identity.local_staff_principal s WHERE s.exact_email=? AND identity.operations_staff_eligible(s.account_id)",(r,n)->r.getObject(1,UUID.class),username).stream().findFirst();
                 if(storage==IdentitySessionStorage.STAFF)return jdbc.query("SELECT s.account_id FROM identity.local_staff_principal s WHERE s.exact_email=? AND identity.support_staff_eligible(s.account_id)",(r,n)->r.getObject(1,UUID.class),username).stream().findFirst();
                 if(storage==IdentitySessionStorage.CUSTOMER)return jdbc.query("SELECT c.account_id FROM identity.customer_identifier c JOIN identity.user_account a ON a.id=c.account_id WHERE c.exact_email=? AND c.status='ACTIVE' AND c.exact_email=a.email COLLATE \"C\" AND a.email_verified AND a.status='ACTIVE'",(r,n)->r.getObject(1,UUID.class),username).stream().findFirst();
                 return jdbc.query("SELECT id FROM identity.user_account WHERE username=?",(r,n)->r.getObject(1,UUID.class),username).stream().findFirst();}
             public String passwordVerifier(UUID account) {return jdbc.queryForObject("SELECT password_hash FROM identity.user_account WHERE id=?",String.class,account);}
             public boolean eligibleRealm(UUID account) {
+                if(storage==IdentitySessionStorage.FINANCE)return Boolean.TRUE.equals(jdbc.queryForObject("SELECT identity.finance_staff_eligible(?)",Boolean.class,account));
+                if(storage==IdentitySessionStorage.COURIER)return Boolean.TRUE.equals(jdbc.queryForObject("SELECT identity.courier_staff_eligible(?)",Boolean.class,account));
+                if(storage==IdentitySessionStorage.PRICING)return Boolean.TRUE.equals(jdbc.queryForObject("SELECT identity.pricing_staff_eligible(?)",Boolean.class,account));
                 if(storage==IdentitySessionStorage.OPS)return Boolean.TRUE.equals(jdbc.queryForObject("SELECT identity.operations_staff_eligible(?)",Boolean.class,account));
                 if(storage==IdentitySessionStorage.STAFF)return Boolean.TRUE.equals(jdbc.queryForObject("SELECT identity.support_staff_eligible(?)",Boolean.class,account));
-                if(storage==IdentitySessionStorage.CUSTOMER)return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM identity.customer_identifier c JOIN identity.user_account a ON a.id=c.account_id WHERE a.id=? AND c.status='ACTIVE' AND c.exact_email=a.email COLLATE \"C\" AND a.email_verified AND a.status='ACTIVE')",Boolean.class,account));
+                if(storage==IdentitySessionStorage.CUSTOMER)return customerEligible(jdbc,account);
                 // Bounded approved Identity Management pair only; external owner authority is not invented.
                 return Boolean.TRUE.equals(jdbc.queryForObject("SELECT count(*)=1 AND COALESCE(bool_and(g.role_code='IDENTITY_MANAGEMENT' AND g.scope_type='IDENTITY' AND r.status='ACTIVE'),FALSE) FROM identity.account_grant g LEFT JOIN identity.realm r ON r.id=g.identity_realm_id WHERE g.account_id=?",Boolean.class,account))||adminPolicy.current(account).isPresent();
             }
@@ -84,7 +102,7 @@ public final class JdbcIdentitySessionStore implements IdentitySessionStore {
             public void audit(UUID account,UUID request,String event,Instant now) {
                 if(!Set.of("IDENTITY_LOGIN","IDENTITY_REFRESH","IDENTITY_REFRESH_REPLAY","IDENTITY_LOGOUT").contains(event))throw new IllegalArgumentException("SESSION_EVENT_INVALID");
                 boolean customer=storage==IdentitySessionStorage.CUSTOMER;
-                boolean staff=storage==IdentitySessionStorage.STAFF||storage==IdentitySessionStorage.OPS;
+                boolean staff=storage==IdentitySessionStorage.STAFF||storage==IdentitySessionStorage.OPS||storage==IdentitySessionStorage.PRICING||storage==IdentitySessionStorage.COURIER||storage==IdentitySessionStorage.FINANCE;
                 String recorded=staff?"STAFF_"+event.substring("IDENTITY_".length()):customer?"CUSTOMER_"+event.substring("IDENTITY_".length()):event;
                 one(jdbc.update("INSERT INTO identity.audit_entry(id,actor_id,target_id,event_type,source,reason,request_id,occurred_at) VALUES (?,?,?,?,?,?,?,?)",UUID.randomUUID(),account,account,recorded,staff?"IDENTITY_STAFF":customer?"IDENTITY_CUSTOMER":"IDENTITY_APPLICATION",staff?"Staff session transition":customer?"Customer session transition":"Identity session transition",request.toString(),stamp(now)));
             }

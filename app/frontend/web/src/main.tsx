@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, HashRouter } from 'react-router-dom';
+import { BrowserRouter, HashRouter, RouterProvider, createBrowserRouter } from 'react-router-dom';
 import App from './App';
 import CustomerApp from './customer/CustomerApp';
 import { customerClient } from './customer/client';
@@ -9,6 +9,7 @@ import { captureEntryProof } from './customer/entry-proof';
 import { captureTeamInvitation } from './customer/team-invitation-proof';
 import { captureOperationsInvitation } from './customer/operations-invitation-proof';
 import { captureStaffInvitation } from './customer/staff-invitation-proof';
+import { captureFinanceInvitation } from './customer/finance-invitation-proof';
 import { captureAdminInvitation } from './admin/invitation';
 import { captureIamInvitation } from './admin/iam-invitation';
 import InternalApp from './internal/InternalApp';
@@ -21,13 +22,14 @@ if (mode === 'customer') {
     if (path === '/admin' || path.startsWith('/admin/')) { captureAdminInvitation(window.location, window.history); captureIamInvitation(window.location, window.history); }
     else if (path.startsWith('/ops/')) captureOperationsInvitation(window.location, window.history);
     else if (path.startsWith('/staff/')) captureStaffInvitation(window.location, window.history);
+    else if (path.startsWith('/finance/charges/')) captureFinanceInvitation(window.location, window.history);
     createRoot(document.getElementById('root')!).render(<StrictMode><BrowserRouter><InternalApp /></BrowserRouter></StrictMode>);
   } else {
   captureTeamInvitation(window.location, window.history);
   captureBusinessContactProof(window.location, window.history);
   captureEntryProof(window.location, window.history);
   void customerClient.initialize();
-  createRoot(document.getElementById('root')!).render(<StrictMode><BrowserRouter><CustomerApp /></BrowserRouter></StrictMode>);
+  createRoot(document.getElementById('root')!).render(<StrictMode><RouterProvider router={createBrowserRouter([{ path: '*', element: <CustomerApp /> }])} /></StrictMode>);
   }
 } else {
   createRoot(document.getElementById('root')!).render(<StrictMode><HashRouter><App /></HashRouter></StrictMode>);

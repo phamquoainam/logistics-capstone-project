@@ -1,0 +1,236 @@
+package com.elogistic.backend.identity.internal.infrastructure;
+
+import com.elogistic.backend.dispatch.api.CarrierNetworkCommands;
+import com.elogistic.backend.merchant.api.CoverageAdministration;
+import com.elogistic.backend.merchant.internal.infrastructure.JdbcCoverageAdministration;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcCarrierNetworkCommands;
+import com.elogistic.backend.identity.api.*;
+import com.elogistic.backend.identity.api.admin.*;
+import com.elogistic.backend.identity.internal.application.IdentitySessions;
+import com.elogistic.backend.identity.internal.application.port.CurrentSessionAdmission;
+import com.elogistic.backend.testsupport.PostgresTestcontainersSupport;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Genuine protected Admin and canonical registry mutations, with no seed/fake business facts. */
+final class NetworkRegistryPostgresCases {
+    private final PostgreSQLContainer container;
+    NetworkRegistryPostgresCases(PostgreSQLContainer container){this.container=container;}
+    void mutationsAreVersionedAtomicAndReplaySafe()throws Exception{
+        UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
+        try(var f=new AdminOnboardingPostgresFixture(container,realm)){
+            var db=f.database();db.flyway("latest",realm).migrate();f.staffOperator();
+            var source=new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());var jdbc=new JdbcTemplate(source);
+            UUID actor=f.admin(Set.of(AdminReadContext.ENTRY,AdminReadContext.NETWORK,AdminReadContext.NETWORK_WRITE),password);
+            var policy=new AdminSessionPolicy(source,true,"TEST");var sessions=new IdentitySessions(new JdbcIdentitySessionStore(source,policy),new ProtectedSessionCredentials(),(op,request,session,present)->{},Clock.systemUTC());
+            String username=jdbc.queryForObject("SELECT username FROM identity.user_account WHERE id=?",String.class,actor);
+            try(var login=sessions.loginIdentity(new IdentitySessionCommands.Login(username,password,UUID.randomUUID()))){
+                var a=login.access();UUID request=UUID.randomUUID();var claim=new CurrentSessionAdmission.Context(a.sessionId(),a.accountId(),a.authVersion(),a.issuedAt(),a.expiresAt());
+                CurrentSessionAdmission requests=(operation,id)->{if(operation!=CurrentSessionAdmission.Operation.CURRENT_SESSION||!request.equals(id))throw new IdentityCommandFailure(IdentityCommandFailure.Code.SESSION_INVALID);return claim;};
+                var authority=new JdbcAdminCommandAdmission(source,requests,policy,Clock.systemUTC(),true);var registry=new JdbcCarrierNetworkCommands(source,authority,true);
+                Instant start=Instant.now().plusSeconds(60);UUID key=UUID.randomUUID();var station=new CarrierNetworkCommands.SiteInput("SIM-DROP-A1","STATION",site("Station A1","SIM-A1","ACTIVE",start,true));
+                var created=authority.executeNetwork(request,c->registry.createSite(c,key,station,"Owned runtime registry station"));assertEquals(1,created.committedVersion());assertFalse(created.replayed());
+                assertTrue(authority.executeNetwork(request,c->registry.createSite(c,key,station,"Owned runtime registry station")).replayed());
+                // Reject out-of-range values before the DB numeric scale can round them onto a valid boundary.
+                for(var coordinates:List.of(new String[]{"90.0000001","0"},new String[]{"0","180.0000001"},new String[]{"-90.0000001","0"})){
+                    var base=station.configuration();var invalid=new CarrierNetworkCommands.SiteConfiguration(base.name(),base.locationText(),base.areaCode(),new java.math.BigDecimal(coordinates[0]),new java.math.BigDecimal(coordinates[1]),base.timezone(),base.operatingHours(),base.capabilities(),base.state(),base.effectiveFrom(),base.effectiveTo());
+                    assertEquals(CarrierNetworkCommands.Code.VALIDATION_FAILED,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.createSite(c,UUID.randomUUID(),new CarrierNetworkCommands.SiteInput("OUT-OF-RANGE","STATION",invalid),"Owned exact coordinate boundary denial"))).code());
+                }
+                assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.carrier_site WHERE code='OUT-OF-RANGE'",Integer.class));
+
+                assertEquals(CarrierNetworkCommands.Code.IDEMPOTENCY_CONFLICT,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.createSite(c,key,station,"Different canonical payload"))).code());
+                assertEquals(CarrierNetworkCommands.Code.STATE_CONFLICT,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.createSite(c,UUID.randomUUID(),station,"Owned duplicate code denied"))).code());
+                var inactive=site("Station A1","SIM-A1","INACTIVE",start.plusSeconds(30),true);
+                assertEquals(CarrierNetworkCommands.Code.PRECONDITION_STALE,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.reviseSite(c,UUID.randomUUID(),created.targetId(),2,inactive,"Owned stale version denied"))).code());
+                assertEquals(2,authority.executeNetwork(request,c->registry.reviseSite(c,UUID.randomUUID(),created.targetId(),1,inactive,"Owned scheduled site inactive")).committedVersion());
+                var hub=authority.executeNetwork(request,c->registry.createSite(c,UUID.randomUUID(),new CarrierNetworkCommands.SiteInput("TEST-HUB-B1","HUB",site("Hub B1","SIM-B1","ACTIVE",start,false)),"Owned runtime registry Hub"));
+                var link=new CarrierNetworkCommands.LinkInput(created.targetId(),hub.targetId(),"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",start.plusSeconds(60),null);
+                assertEquals(CarrierNetworkCommands.Code.STATE_CONFLICT,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.createLink(c,UUID.randomUUID(),link,"Owned inactive endpoint denied"))).code());
+                assertEquals(3,authority.executeNetwork(request,c->registry.reviseSite(c,UUID.randomUUID(),created.targetId(),2,site("Station A1","SIM-A1","ACTIVE",start.plusSeconds(90),true),"Owned effective reactivation")).committedVersion());
+                UUID linkKey=UUID.randomUUID();var activeLink=new CarrierNetworkCommands.LinkInput(created.targetId(),hub.targetId(),"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",start.plusSeconds(120),null);
+                var linked=authority.executeNetwork(request,c->registry.createLink(c,linkKey,activeLink,"Owned directed Station to Hub"));assertFalse(linked.replayed());
+                assertTrue(authority.executeNetwork(request,c->registry.createLink(c,linkKey,activeLink,"Owned directed Station to Hub")).replayed());
+                stationNetworkProjection(source,created.targetId(),hub.targetId(),linked.targetId(),start.plusSeconds(180));
+                var reverse=new CarrierNetworkCommands.LinkInput(hub.targetId(),created.targetId(),"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-B1","SIM-DROP-B1",start.plusSeconds(150),null);
+                assertEquals(1,authority.executeNetwork(request,c->registry.createLink(c,UUID.randomUUID(),reverse,"Owned mapped Hub origin")).committedVersion());
+                assertEquals(CarrierNetworkCommands.Code.STATE_CONFLICT,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.reviseLink(c,UUID.randomUUID(),linked.targetId(),1,reverse,"Cannot change link identity"))).code());
+                assertEquals(created.targetId(),authority.executeNetwork(request,c->registry.receipt(c,key)).targetId());
+                assertEquals(1,authority.executeNetwork(request,c->registry.createSite(c,key,station,"Owned runtime registry station")).committedVersion());
+                assertEquals(3,jdbc.queryForObject("SELECT count(*) FROM dispatch.carrier_site_version WHERE site_id=?",Integer.class,created.targetId()));
+                assertThrows(DataAccessException.class,()->jdbc.queryForObject("SELECT count(*) FROM dispatch.network_command_receipt",Integer.class));
+                UUID racedKey=UUID.randomUUID();var raced=new CarrierNetworkCommands.SiteInput("RACE-A2","STATION",site("Race A2","SIM-A2","ACTIVE",start,true));
+                try(var pool=Executors.newFixedThreadPool(2)){var ready=new CountDownLatch(2);var go=new CountDownLatch(1);var futures=new ArrayList<Future<CarrierNetworkCommands.Receipt>>();for(int i=0;i<2;i++)futures.add(pool.submit(()->{ready.countDown();assertTrue(go.await(5,TimeUnit.SECONDS));return authority.executeNetwork(request,c->registry.createSite(c,racedKey,raced,"Owned concurrent exact retry"));}));assertTrue(ready.await(5,TimeUnit.SECONDS));go.countDown();var first=futures.get(0).get(15,TimeUnit.SECONDS);var second=futures.get(1).get(15,TimeUnit.SECONDS);assertEquals(first.targetId(),second.targetId());assertNotEquals(first.replayed(),second.replayed());}
+                assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM dispatch.carrier_site WHERE code='RACE-A2'",Integer.class));
+                var coverage=new JdbcCoverageAdministration(source,authority,true);
+                UUID draftKey=UUID.randomUUID();var configuration=new CoverageAdministration.Configuration("ARGO-SIM-COVERAGE-1","ROAD_STANDARD","SIM-A1","SIM-B1",created.targetId(),hub.targetId(),linked.targetId(),start.plusSeconds(180),start.plusSeconds(600));
+                assertEquals(CoverageAdministration.Code.IDEMPOTENCY_CONFLICT,assertThrows(CoverageAdministration.Failure.class,()->authority.executeNetwork(request,c->coverage.create(c,key,configuration,"Cannot reuse registry key"))).code());
+                var draft=authority.executeNetwork(request,c->coverage.create(c,draftKey,configuration,"Owned coverage draft"));assertEquals(1,draft.committedVersion());assertFalse(draft.replayed());
+                assertTrue(authority.executeNetwork(request,c->coverage.create(c,draftKey,configuration,"Owned coverage draft")).replayed());
+                assertEquals(CarrierNetworkCommands.Code.IDEMPOTENCY_CONFLICT,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.createSite(c,draftKey,new CarrierNetworkCommands.SiteInput("KEY-COLLISION-A2","STATION",site("Collision A2","SIM-A2","ACTIVE",start,true)),"Cannot reuse coverage key"))).code());
+                assertEquals(draft.targetId(),authority.executeNetwork(request,c->{assertEquals(CarrierNetworkCommands.Code.RESOURCE_NOT_FOUND,assertThrows(CarrierNetworkCommands.Failure.class,()->registry.receipt(c,draftKey)).code());return coverage.findReceipt(c,draftKey).orElseThrow();}).targetId());
+                assertThrows(DataAccessException.class,()->jdbc.queryForObject("SELECT count(*) FROM merchant.network_coverage_version",Integer.class));
+                assertFalse(jdbc.queryForObject("SELECT has_function_privilege(current_user,'dispatch.coverage_link_reference(jsonb,text,timestamptz)','EXECUTE') OR has_function_privilege(current_user,'merchant.network_coverage_key_used(uuid,uuid,bigint,uuid,text,uuid)','EXECUTE')",Boolean.class));
+                assertEquals(CoverageAdministration.Code.SERVICE_UNAVAILABLE,assertThrows(CoverageAdministration.Failure.class,()->authority.executeNetwork(request,c->new JdbcCoverageAdministration(source,authority,false).create(c,UUID.randomUUID(),configuration,"Disabled coverage gate"))).code());
+                assertEquals(CoverageAdministration.Code.PRECONDITION_STALE,assertThrows(CoverageAdministration.Failure.class,()->authority.executeNetwork(request,c->coverage.publish(c,UUID.randomUUID(),draft.targetId(),9,"Owned stale coverage publication"))).code());
+                UUID publishKey=UUID.randomUUID();var published=authority.executeNetwork(request,c->coverage.publish(c,publishKey,draft.targetId(),1,"Owned coverage publication"));assertEquals(2,published.committedVersion());
+                assertTrue(authority.executeNetwork(request,c->coverage.publish(c,publishKey,draft.targetId(),1,"Owned coverage publication")).replayed());
+                assertEquals(CoverageAdministration.Code.IDEMPOTENCY_CONFLICT,assertThrows(CoverageAdministration.Failure.class,()->authority.executeNetwork(request,c->coverage.publish(c,publishKey,draft.targetId(),1,"Changed publication reason"))).code());
+                var overlap=authority.executeNetwork(request,c->coverage.create(c,UUID.randomUUID(),configuration,"Owned overlapping draft allowed"));
+                assertEquals(CoverageAdministration.Code.STATE_CONFLICT,assertThrows(CoverageAdministration.Failure.class,()->authority.executeNetwork(request,c->coverage.publish(c,UUID.randomUUID(),overlap.targetId(),1,"Overlapping publication denied"))).code());
+                var mismatched=new CoverageAdministration.Configuration("ARGO-SIM-COVERAGE-1","ROAD_STANDARD","SIM-A2","SIM-A1",created.targetId(),hub.targetId(),linked.targetId(),start.plusSeconds(180),null);
+                assertEquals(CoverageAdministration.Code.STATE_CONFLICT,assertThrows(CoverageAdministration.Failure.class,()->authority.executeNetwork(request,c->coverage.create(c,UUID.randomUUID(),mismatched,"Directed reference mismatch denied"))).code());
+                UUID coverageFault=UUID.randomUUID();
+                db.ownerExecute("CREATE FUNCTION merchant.reject_coverage_commit_test() RETURNS TRIGGER LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'SYNTHETIC_COVERAGE_COMMIT_FAILURE';END $$;SET ROLE merchant_coverage_reader;CREATE CONSTRAINT TRIGGER reject_coverage_commit_test AFTER INSERT ON merchant.network_coverage_audit DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION merchant.reject_coverage_commit_test()");
+                try{assertEquals("SERVICE_UNAVAILABLE",assertThrows(AdminFailure.class,()->authority.executeNetwork(request,c->coverage.create(c,coverageFault,configuration,"Owned coverage deferred rollback"))).code());}
+                finally{db.ownerExecute("SET ROLE merchant_coverage_reader;DROP TRIGGER reject_coverage_commit_test ON merchant.network_coverage_audit;SET ROLE "+db.owner()+";DROP FUNCTION merchant.reject_coverage_commit_test()");}
+                assertTrue(authority.executeNetwork(request,c->coverage.findReceipt(c,coverageFault)).isEmpty());
+                var adjacentConfig=new CoverageAdministration.Configuration("ARGO-SIM-COVERAGE-1","ROAD_STANDARD","SIM-A1","SIM-B1",created.targetId(),hub.targetId(),linked.targetId(),start.plusSeconds(600),start.plusSeconds(900));
+                var adjacent=authority.executeNetwork(request,c->coverage.create(c,UUID.randomUUID(),adjacentConfig,"Owned adjacent interval"));UUID concurrentPublish=UUID.randomUUID();
+                try(var pool=Executors.newFixedThreadPool(2)){var ready=new CountDownLatch(2);var go=new CountDownLatch(1);var futures=new ArrayList<Future<CoverageAdministration.Receipt>>();for(int i=0;i<2;i++)futures.add(pool.submit(()->{ready.countDown();assertTrue(go.await(5,TimeUnit.SECONDS));return authority.executeNetwork(request,c->coverage.publish(c,concurrentPublish,adjacent.targetId(),1,"Owned concurrent coverage publication"));}));assertTrue(ready.await(5,TimeUnit.SECONDS));go.countDown();var first=futures.get(0).get(15,TimeUnit.SECONDS);var second=futures.get(1).get(15,TimeUnit.SECONDS);assertEquals(first.targetId(),second.targetId());assertNotEquals(first.replayed(),second.replayed());}
+                try(var owner=db.migrationConnection();var check=owner.createStatement()){check.execute("SET ROLE merchant_coverage_reader");try(var rows=check.executeQuery("SELECT count(*) FILTER(WHERE state='PUBLISHED'),count(*) FILTER(WHERE state='DRAFT') FROM merchant.network_coverage_version")){assertTrue(rows.next());assertEquals(2,rows.getInt(1));assertEquals(3,rows.getInt(2));}}
+                UUID failedKey=UUID.randomUUID();
+                db.ownerExecute("CREATE FUNCTION dispatch.reject_network_commit_test() RETURNS TRIGGER LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'SYNTHETIC_NETWORK_COMMIT_FAILURE';END $$;SET ROLE dispatch_network_writer;CREATE CONSTRAINT TRIGGER reject_network_commit_test AFTER INSERT ON dispatch.network_command_audit DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION dispatch.reject_network_commit_test()");
+                try{assertEquals("SERVICE_UNAVAILABLE",assertThrows(AdminFailure.class,()->authority.executeNetwork(request,c->registry.createSite(c,failedKey,new CarrierNetworkCommands.SiteInput("ROLLBACK-A2","STATION",site("Rollback A2","SIM-A2","ACTIVE",start,true)),"Owned deferred rollback probe"))).code());}
+                finally{db.ownerExecute("SET ROLE dispatch_network_writer;DROP TRIGGER reject_network_commit_test ON dispatch.network_command_audit;SET ROLE "+db.owner()+";DROP FUNCTION dispatch.reject_network_commit_test()");}
+                assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM dispatch.carrier_site WHERE code='ROLLBACK-A2'",Integer.class));
+                assertEquals(CarrierNetworkCommands.Code.RESOURCE_NOT_FOUND,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.receipt(c,failedKey))).code());
+            }
+        }
+    }
+    /** Actual Customer Booking + SMTP-activated Operations intake, then guarded registry changes. */
+    void genuineOpenBookingAndCustodyRejectNetworkChanges()throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(false);
+    }
+    void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover)throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(handover,false);
+    }
+    void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover,boolean sourceOrdering)throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(handover,sourceOrdering,false);
+    }
+    void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover,boolean sourceOrdering,boolean receiving)throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(handover,sourceOrdering,receiving,false);
+    }
+    void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover,boolean sourceOrdering,boolean receiving,boolean historicalReceiving)throws Exception{
+        if(historicalReceiving&&!receiving)throw new IllegalArgumentException("HISTORICAL_RECEIVING_REQUIRED");
+        genuineOpenBookingAndCustodyRejectNetworkChanges(handover,sourceOrdering,historicalReceiving?ReceivingCase.HISTORICAL:receiving?ReceivingCase.CURRENT:ReceivingCase.NONE);
+    }
+    void genuineReceivingDamagedRaceRevokeAndExpiry()throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,ReceivingCase.NEGATIVE);
+    }
+    void genuineFreshRestrictionSourceThroughReceiving()throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,ReceivingCase.FRESH_SOURCE);
+    }
+    void genuineFreshBusinessRestrictionSourceThroughReceiving()throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,ReceivingCase.FRESH_BUSINESS_SOURCE);
+    }
+    private enum ReceivingCase { NONE,CURRENT,HISTORICAL,NEGATIVE,FRESH_SOURCE,FRESH_BUSINESS_SOURCE }
+    private void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover,boolean sourceOrdering,ReceivingCase mode)throws Exception{
+        boolean receiving=mode!=ReceivingCase.NONE,historicalReceiving=mode==ReceivingCase.HISTORICAL,freshRestrictions=mode==ReceivingCase.FRESH_SOURCE||mode==ReceivingCase.FRESH_BUSINESS_SOURCE;
+        UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
+        try(var fixture=new AdminOnboardingPostgresFixture(container,realm,false)){
+            var database=fixture.database();database.flyway(freshRestrictions?"latest":handover?"63":"latest",realm).migrate();fixture.staffOperator();
+            var source=new DriverManagerDataSource(database.url(),database.runtime(),database.runtimePassword());var jdbc=new JdbcTemplate(source);
+            try(var pending=fixture.pendingToken(fixture.rootAccount())){byte[] token=pending.token();try{new LocalAdminInvitationActivation(source,fixture.protection(),Clock.systemUTC(),"TEST",true).accept(pending.proof(),token,password,UUID.randomUUID(),UUID.randomUUID());}finally{Arrays.fill(token,(byte)0);}}
+            fixture.roots().activate(new LocalRealmBootstrapProvisioner.OfflineRealmCommand(UUID.randomUUID(),realm,"Owned Sorting scope fixture"));
+            UUID actor=fixture.admin(Set.of(AdminReadContext.ENTRY,AdminReadContext.NETWORK,AdminReadContext.NETWORK_WRITE),password);
+            var policy=new AdminSessionPolicy(source,true,"TEST");var sessions=new IdentitySessions(new JdbcIdentitySessionStore(source,policy),new ProtectedSessionCredentials(),(operation,request,session,present)->{},Clock.systemUTC());
+            String username=jdbc.queryForObject("SELECT username FROM identity.user_account WHERE id=?",String.class,actor);
+            try(var login=sessions.loginIdentity(new IdentitySessionCommands.Login(username,password,UUID.randomUUID()))){
+                var access=login.access();UUID request=UUID.randomUUID();var claim=new CurrentSessionAdmission.Context(access.sessionId(),access.accountId(),access.authVersion(),access.issuedAt(),access.expiresAt());
+                CurrentSessionAdmission requests=(operation,id)->{if(operation!=CurrentSessionAdmission.Operation.CURRENT_SESSION||!request.equals(id))throw new IdentityCommandFailure(IdentityCommandFailure.Code.SESSION_INVALID);return claim;};
+                var authority=new JdbcAdminCommandAdmission(source,requests,policy,Clock.systemUTC(),true);var registry=new JdbcCarrierNetworkCommands(source,authority,true);
+                Instant starts=Instant.now().plusSeconds(4);UUID createKey=UUID.randomUUID();var config=new CarrierNetworkCommands.SiteInput("SIM-DROP-A1","STATION",site("Genuine intake Station","SIM-A1","ACTIVE",starts,true));
+                var station=authority.executeNetwork(request,c->registry.createSite(c,createKey,config,"Owned genuine intake prerequisite"));
+                var hub=authority.executeNetwork(request,c->registry.createSite(c,UUID.randomUUID(),new CarrierNetworkCommands.SiteInput("OPEN-WORK-HUB-A2","HUB",site("Genuine intake Hub","SIM-A2","ACTIVE",starts,false)),"Owned genuine intake Hub prerequisite"));
+                var input=new CarrierNetworkCommands.LinkInput(station.targetId(),hub.targetId(),"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",starts.plusSeconds(2),null);
+                var link=authority.executeNetwork(request,c->registry.createLink(c,UUID.randomUUID(),input,"Owned genuine intake link prerequisite"));
+                long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(15);while(Instant.now().isBefore(starts.plusSeconds(3))){assertTrue(System.nanoTime()<deadline,"OPEN_WORK_SITE_EFFECTIVE_DEADLINE");Thread.sleep(50);}
+                // Reuse the real existing Customer/Operations browser producer; no SQL-created Shipment, grant, scan or custody.
+                S003CustomerBrowserRuntime.registerVerifiedOperationsCustomer(source);
+                UUID organization=null;
+                if(mode==ReceivingCase.FRESH_BUSINESS_SOURCE){
+                    // Explicit isolated Organization/policy setup, not Merchant approval UAT.
+                    organization=UUID.randomUUID();UUID customer=jdbc.queryForObject("SELECT account_id FROM identity.customer_identifier WHERE exact_email='customer@example.invalid' AND status='ACTIVE'",UUID.class);
+                    database.ownerExecute("BEGIN; SET LOCAL argopost.operator_environment='TEST'; SELECT merchant.configure_local_workspace('"+UUID.randomUUID()+"','PROVISION','"+organization+"','Owned Business physical composition','"+customer+"','OWNER',ARRAY['dashboard.read','shipment.draft.read','shipment.draft.write','shipment.quote','shipment.book','shipment.label.read'],'Synthetic Business physical composition'); SELECT pricing.configure_local_business_contract('"+UUID.randomUUID()+"','"+organization+"','ACTIVATE',0,'Synthetic Business physical composition'); COMMIT;");
+                }
+                S003CustomerBrowserRuntime.runOperations(source,fixture.operationsTestOperator(),station.targetId(),freshRestrictions,organization);
+                if(organization!=null)assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.organization_booking_receipt WHERE organization_id=?",Integer.class,organization));
+                if(freshRestrictions)assertEquals(4,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_restriction_revision WHERE source_kind='BOOKING_BASELINE' AND revision=1",Integer.class));
+                // Operations runtime books an untouched comparison Shipment for wrong-Parcel rejection.
+                assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_shipment WHERE booking_state='CONFIRMED'",Integer.class));
+                assertEquals(4,jdbc.queryForObject("SELECT count(*) FROM orders.pilot_parcel",Integer.class));
+                assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE station_code='SIM-DROP-A1'",Integer.class));
+                assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID'",Integer.class));
+                if(handover&&!freshRestrictions){
+                    String originalCustody=jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(c) ORDER BY c.parcel_id)::text) FROM dispatch.pilot_custody c",String.class);
+                    var history=Arrays.stream(database.flyway("63",realm).info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
+                    assertEquals(1,database.flyway("64",realm).migrate().migrationsExecuted);
+                    assertEquals(history,Arrays.stream(database.flyway("64",realm).info().applied()).limit(60).map(m->m.getVersion()+":"+m.getChecksum()).toList());
+                    assertEquals(originalCustody,jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(c)-ARRAY['current_holder_kind','current_site_code','current_courier_id','custody_version','current_movement_id'] ORDER BY c.parcel_id)::text) FROM dispatch.pilot_custody c",String.class));
+                    assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM dispatch.pilot_custody WHERE current_holder_kind='SITE' AND current_site_code=station_code AND current_courier_id IS NULL AND current_movement_id IS NULL AND custody_version=1",Integer.class));
+                }
+                if(receiving&&!historicalReceiving&&!freshRestrictions)LinehaulReceivingSchemaPostgresCases.install(database,realm);
+                var before=new LinkedHashMap<String,String>();
+                for(String table:List.of("pricing.pilot_quote","orders.pilot_shipment","orders.pilot_parcel","orders.pilot_tracking_event","orders.pilot_parcel_event","dispatch.pilot_custody","finance.pilot_shipping_obligation"))before.put(table,jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM "+table+" t",String.class));
+                UUID deniedKey=UUID.randomUUID();Instant revisionAt=Instant.now().plusSeconds(60);
+                assertEquals(CarrierNetworkCommands.Code.RESOURCE_IN_USE,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.reviseSite(c,deniedKey,station.targetId(),1,site("Genuine intake Station","SIM-A1","INACTIVE",revisionAt,true),"Owned open-work deactivation denied"))).code());
+                assertEquals(CarrierNetworkCommands.Code.RESOURCE_IN_USE,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.reviseSite(c,UUID.randomUUID(),station.targetId(),1,site("Genuine intake Station","SIM-A1","ACTIVE",revisionAt,false),"Owned open-work capability removal denied"))).code());
+                var nextLink=new CarrierNetworkCommands.LinkInput(station.targetId(),hub.targetId(),"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",revisionAt,null);
+                assertEquals(CarrierNetworkCommands.Code.RESOURCE_IN_USE,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.reviseLink(c,UUID.randomUUID(),link.targetId(),1,nextLink,"Owned open-work link revision denied"))).code());
+                assertEquals(CarrierNetworkCommands.Code.RESOURCE_NOT_FOUND,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.receipt(c,deniedKey))).code());
+                assertTrue(authority.executeNetwork(request,c->registry.createSite(c,createKey,config,"Owned genuine intake prerequisite")).replayed());
+                assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM dispatch.carrier_site_version WHERE site_id=?",Integer.class,station.targetId()));
+                assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM dispatch.carrier_site_link WHERE link_id=?",Integer.class,link.targetId()));
+                var coverage=new JdbcCoverageAdministration(source,authority,true);
+                Instant coverageStarts=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS).plusSeconds(4),coverageEnds=coverageStarts.plusSeconds(60);
+                var coverageInput=new CoverageAdministration.Configuration("ARGO-SIM-COVERAGE-1","ROAD_STANDARD","SIM-A1","SIM-A2",station.targetId(),hub.targetId(),link.targetId(),coverageStarts,coverageEnds);
+                var coverageDraft=authority.executeNetwork(request,c->coverage.create(c,UUID.randomUUID(),coverageInput,"Owned Sorting current route prerequisite"));
+                authority.executeNetwork(request,c->coverage.publish(c,UUID.randomUUID(),coverageDraft.targetId(),1,"Owned Sorting current route publication"));
+                Instant draftCoverageEnds=coverageEnds.plusSeconds(45),sealCoverageEnds=draftCoverageEnds.plusSeconds(30);
+                var adjacentInput=new CoverageAdministration.Configuration("ARGO-SIM-COVERAGE-1","ROAD_STANDARD","SIM-A1","SIM-A2",station.targetId(),hub.targetId(),link.targetId(),coverageEnds,draftCoverageEnds);
+                var adjacent=authority.executeNetwork(request,c->coverage.create(c,UUID.randomUUID(),adjacentInput,"Owned adjacent current Coverage prerequisite"));
+                authority.executeNetwork(request,c->coverage.publish(c,UUID.randomUUID(),adjacent.targetId(),1,"Owned adjacent current Coverage publication"));
+                var sealWindow=new CoverageAdministration.Configuration("ARGO-SIM-COVERAGE-1","ROAD_STANDARD","SIM-A1","SIM-A2",station.targetId(),hub.targetId(),link.targetId(),draftCoverageEnds,sealCoverageEnds);
+                var sealCoverage=authority.executeNetwork(request,c->coverage.create(c,UUID.randomUUID(),sealWindow,"Owned finite Seal Coverage prerequisite"));
+                authority.executeNetwork(request,c->coverage.publish(c,UUID.randomUUID(),sealCoverage.targetId(),1,"Owned finite Seal Coverage publication"));
+                var continuingWindow=new CoverageAdministration.Configuration("ARGO-SIM-COVERAGE-1","ROAD_STANDARD","SIM-A1","SIM-A2",station.targetId(),hub.targetId(),link.targetId(),sealCoverageEnds,null);
+                var continuingCoverage=authority.executeNetwork(request,c->coverage.create(c,UUID.randomUUID(),continuingWindow,"Owned post-expiry Coverage prerequisite"));
+                authority.executeNetwork(request,c->coverage.publish(c,UUID.randomUUID(),continuingCoverage.targetId(),1,"Owned post-expiry Coverage publication"));
+                long coverageDeadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);while(Instant.now().isBefore(coverageStarts)){assertTrue(System.nanoTime()<coverageDeadline,"SORTING_COVERAGE_EFFECTIVE_DEADLINE");Thread.sleep(50);}
+                new StationSortingCommandPostgresCases().exercise(fixture,source,password,station.targetId(),coverageEnds,draftCoverageEnds,sealCoverageEnds);
+                for(var entry:before.entrySet())assertEquals(entry.getValue(),jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM "+entry.getKey()+" t",String.class));
+                if(handover){if(sourceOrdering)new LinehaulSourceOrderingPostgresCases().exercise(fixture,source,password,station.targetId());else new LinehaulHandoverCommandPostgresCases().exercise(fixture,source,password,station.targetId());}
+                if(historicalReceiving)LinehaulReceivingSchemaPostgresCases.installAfterPhysicalHandover(database,realm,source);
+                if(receiving)new LinehaulReceivingCommandPostgresCases().exercise(fixture,source,password,station.targetId(),hub.targetId(),authority,registry,request,mode==ReceivingCase.NEGATIVE,historicalReceiving||freshRestrictions,freshRestrictions);
+                java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")).resolve("network-open-work-safe.txt"),"PASS genuine Customer Booking/Operations SMTP/intake; two custody Parcels; site/capability/link changes denied; original receipts and immutable snapshots preserved; UNPAID unchanged\n");
+            }
+        }
+    }
+    /** SQL/ACL component test on genuine registry outputs. The held pair/clock are scoped
+     * fixtures here; this does not claim issued OPS/Inventory or Sorting runtime acceptance. */
+    private static void stationNetworkProjection(javax.sql.DataSource source,UUID origin,UUID destination,UUID link,Instant at){
+        var jdbc=new JdbcTemplate(source);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(source));
+        UUID parcel=UUID.randomUUID(),shipment=UUID.randomUUID();
+        var routes=new com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationNetworkRoutes(source,Clock.fixed(at,ZoneOffset.UTC),true,"TEST");
+        var candidate=new com.elogistic.backend.dispatch.api.StationNetworkRoutes.Candidate(parcel,shipment,origin,destination,link,1,"ARGO-SIM-COVERAGE-1","ROAD_STANDARD","SIM-A1","SIM-B1","SIM-DROP-A1");
+        var access=new com.elogistic.backend.dispatch.api.StationNetworkRoutes.Access(){
+            public void requireCurrent(Object resource){assertInstanceOf(org.springframework.jdbc.datasource.ConnectionHolder.class,resource);assertSame(org.springframework.transaction.support.TransactionSynchronizationManager.getResource(source),resource);}
+            public void requireHeld(UUID p,UUID s,UUID site){assertEquals(parcel,p);assertEquals(shipment,s);assertEquals(origin,site);}
+        };
+        String before=jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM dispatch.carrier_site_link t",String.class);
+        var result=tx.execute(status->{jdbc.execute("SELECT pg_advisory_xact_lock(730021,1)");return routes.validate(access,candidate);});
+        assertNotNull(result);assertEquals(3,result.originSiteVersion());assertEquals(1,result.destinationSiteVersion());assertEquals(1,result.linkVersion());
+        var stale=new com.elogistic.backend.dispatch.api.StationNetworkRoutes.Candidate(parcel,shipment,origin,destination,link,2,"ARGO-SIM-COVERAGE-1","ROAD_STANDARD","SIM-A1","SIM-B1","SIM-DROP-A1");
+        assertEquals(com.elogistic.backend.dispatch.api.StationNetworkRoutes.Code.ROUTE_STALE,
+            assertThrows(com.elogistic.backend.dispatch.api.StationNetworkRoutes.Failure.class,()->tx.execute(status->{jdbc.execute("SELECT pg_advisory_xact_lock(730021,1)");return routes.validate(access,stale);})).code());
+        assertEquals(before,jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM dispatch.carrier_site_link t",String.class));
+    }
+    static CarrierNetworkCommands.SiteConfiguration site(String name,String area,String state,Instant starts,boolean intake){return new CarrierNetworkCommands.SiteConfiguration(name,"Owned synthetic location",area,null,null,"Asia/Ho_Chi_Minh",Map.of("MON",List.of("08:00-17:00")),intake?List.of("SITE_READ","STATION_INTAKE"):List.of("SITE_READ"),state,starts,null);}
+}

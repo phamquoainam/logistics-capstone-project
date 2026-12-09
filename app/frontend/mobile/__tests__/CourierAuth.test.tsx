@@ -1,0 +1,276 @@
+import { fireEvent, render } from '@testing-library/react-native';
+import React from 'react';
+
+import App from '../App';
+import { CourierAuthSessionManager } from '../src/features/auth/courierAuthSession';
+import {
+  CourierApiError,
+  createCourierNativeApiClient,
+  type CourierNativeApiClient,
+  type NativeSession,
+} from '../src/platform/api/courierNativeApi';
+import type { CourierRefreshTokenStore } from '../src/platform/secure-storage/courierTokenStorage';
+
+function createMemoryTokenStore(initial: string | null = null) {
+  let stored = initial;
+  const store: CourierRefreshTokenStore = {
+    getRefreshToken: async () => stored,
+    setRefreshToken: async (token: string) => {
+      stored = token;
+    },
+    clearRefreshToken: async () => {
+      stored = null;
+    },
+  };
+  return {
+    store,
+    peek: () => stored,
+  };
+}
+
+const VALID_SESSION: NativeSession = {
+  accountId: '11111111-1111-4111-8111-111111111111',
+  accessToken: 'jwt-access-token-1',
+  refreshToken: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAw',
+  expiresAt: '2026-12-02T08:15:00Z',
+  absoluteExpiresAt: '2026-12-02T16:00:00Z',
+};
+
+function createMockApi(overrides: Partial<CourierNativeApiClient> = {}): CourierNativeApiClient {
+  return {
+    activate: jest.fn(async () => {}),
+    login: jest.fn(async () => VALID_SESSION),
+    refresh: jest.fn(async () => ({
+      ...VALID_SESSION,
+      accessToken: 'jwt-access-token-2',
+      refreshToken: 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBw',
+    })),
+    logout: jest.fn(async () => {}),
+    getMe: jest.fn(async () => ({
+      accountId: VALID_SESSION.accountId,
+      displayName: 'Nguyễn Văn Courier',
+      securityVersion: 1,
+    })),
+    requestRecovery: jest.fn(async () => {}),
+    confirmRecovery: jest.fn(async () => {}),
+    getSites: jest.fn(async () => ({
+      items: [
+        {
+          id: '22222222-2222-4222-8222-222222222222',
+          code: 'STA-HCM-01',
+          name: 'Trạm Quận 1',
+          type: 'STATION' as const,
+          version: 1,
+        },
+      ],
+    })),
+    getCourierHandovers: jest.fn(async () => ({
+      items: [],
+      total: 0,
+      nextAfter: null,
+    })),
+    getCourierHandover: jest.fn(async () => {
+      throw new Error('not called');
+    }),
+    scanCourierHandover: jest.fn(async () => {
+      throw new Error('not called');
+    }),
+    confirmCourierHandover: jest.fn(async () => {
+      throw new Error('not called');
+    }),
+    getCourierLinehaulCommand: jest.fn(async () => {
+      throw new Error('not called');
+    }),
+    getCourierTransportTrips: jest.fn(async () => ({ items: [], total: 0, nextAfter: null })),
+    getCourierTransportWorkspace: jest.fn(async () => {
+      throw new Error('not called');
+    }),
+    departCourierTrip: jest.fn(async () => {
+      throw new Error('not called');
+    }),
+    arriveCourierTrip: jest.fn(async () => {
+      throw new Error('not called');
+    }),
+    getCourierTransportCommand: jest.fn(async () => {
+      throw new Error('not called');
+    }),
+    ...overrides,
+  };
+}
+
+describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
+  test('logs in valid Courier, shows Home and Profile, and clears credentials on 204 logout', async () => {
+    const api = createMockApi();
+    const { store, peek } = createMemoryTokenStore();
+
+    const screen = await render(<App api={api} tokenStore={store} />);
+
+    const emailInput = await screen.findByTestId('courier-email-input');
+    await fireEvent.changeText(emailInput, 'courier@argopost.local');
+    await fireEvent.changeText(
+      screen.getByTestId('courier-password-input'),
+      '  exact-password-15+  ',
+    );
+    await fireEvent.press(screen.getByTestId('courier-primary-submit'));
+
+    expect(await screen.findByText('Nguyễn Văn Courier')).toBeOnTheScreen();
+    expect(screen.getByText('Trạm Quận 1')).toBeOnTheScreen();
+    expect(screen.getByTestId('home-tasks-empty')).toBeOnTheScreen();
+
+    // Password must never be trimmed.
+    expect(api.login).toHaveBeenCalledWith({
+      email: 'courier@argopost.local',
+      password: '  exact-password-15+  ',
+    });
+    expect(peek()).toBe(VALID_SESSION.refreshToken);
+
+    await fireEvent.press(screen.getByTestId('tab-profile'));
+    const logoutBtn = await screen.findByTestId('profile-logout-button');
+
+    await fireEvent.press(logoutBtn);
+    await screen.findByTestId('courier-email-input');
+
+    expect(api.logout).toHaveBeenCalledWith({
+      refreshToken: VALID_SESSION.refreshToken,
+    });
+    expect(peek()).toBeNull();
+  });
+
+  test('keeps email and clears password when non-Courier or invalid credentials are rejected', async () => {
+    const api = createMockApi({
+      login: jest.fn(async () => {
+        throw new CourierApiError({ status: 401, code: 'SESSION_INVALID' });
+      }),
+    });
+    const { store, peek } = createMemoryTokenStore();
+
+    const screen = await render(<App api={api} tokenStore={store} />);
+    const emailInput = await screen.findByTestId('courier-email-input');
+
+    await fireEvent.changeText(emailInput, 'customer@argopost.local');
+    await fireEvent.changeText(
+      screen.getByTestId('courier-password-input'),
+      'wrong-secret-password',
+    );
+    await fireEvent.press(screen.getByTestId('courier-primary-submit'));
+
+    expect(await screen.findByText(/không hợp lệ hoặc đã hết hạn/i)).toBeOnTheScreen();
+
+    expect(screen.getByTestId('courier-email-input').props.value).toBe('customer@argopost.local');
+    expect(screen.getByTestId('courier-password-input').props.value).toBe('');
+    expect(peek()).toBeNull();
+  });
+
+  test('revoking grant/session while app is open forces logout and clears private context', async () => {
+    const getMe = jest
+      .fn()
+      .mockResolvedValueOnce({
+        accountId: VALID_SESSION.accountId,
+        displayName: 'Nguyễn Văn Courier',
+        securityVersion: 1,
+      })
+      .mockRejectedValueOnce(
+        new CourierApiError({ status: 403, code: 'AUTHORITY_REQUIRED' }),
+      );
+    const api = createMockApi({ getMe });
+    const { store, peek } = createMemoryTokenStore();
+
+    const screen = await render(<App api={api} tokenStore={store} />);
+    const emailInput = await screen.findByTestId('courier-email-input');
+
+    await fireEvent.changeText(emailInput, 'courier@argopost.local');
+    await fireEvent.changeText(
+      screen.getByTestId('courier-password-input'),
+      'valid-password-15+',
+    );
+    await fireEvent.press(screen.getByTestId('courier-primary-submit'));
+
+    const refreshBtn = await screen.findByTestId('home-refresh-button');
+    await fireEvent.press(refreshBtn);
+
+    await screen.findByTestId('courier-email-input');
+    expect(screen.getByText(/Quyền truy cập đã bị thu hồi/i)).toBeOnTheScreen();
+    expect(peek()).toBeNull();
+  });
+
+  test('unconfirmed server logout clears local credentials and shows warning notice', async () => {
+    const api = createMockApi({
+      logout: jest.fn(async () => {
+        throw new CourierApiError({ status: 503, code: 'SERVICE_UNAVAILABLE' });
+      }),
+    });
+    const { store, peek } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+
+    const screen = await render(<App api={api} tokenStore={store} />);
+    const profileTab = await screen.findByTestId('tab-profile');
+
+    await fireEvent.press(profileTab);
+    const logoutBtn = await screen.findByTestId('profile-logout-button');
+
+    await fireEvent.press(logoutBtn);
+    await screen.findByTestId('courier-email-input');
+    expect(screen.getByText(/chưa nhận được xác nhận thu hồi từ máy chủ/i)).toBeOnTheScreen();
+    expect(peek()).toBeNull();
+  });
+
+  test('refresh is single-flight and storage write failure clears local credentials', async () => {
+    const api = createMockApi();
+    const { store } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+    const manager = new CourierAuthSessionManager({ api, tokenStore: store });
+
+    const [first, second] = await Promise.all([manager.refresh(), manager.refresh()]);
+    expect(api.refresh).toHaveBeenCalledTimes(1);
+    expect(first.accessToken).toBe('jwt-access-token-2');
+    expect(second.accessToken).toBe('jwt-access-token-2');
+
+    const failingStore: CourierRefreshTokenStore = {
+      getRefreshToken: async () => VALID_SESSION.refreshToken,
+      setRefreshToken: async () => {
+        throw new Error('KEYCHAIN_ERROR');
+      },
+      clearRefreshToken: jest.fn(async () => {}),
+    };
+    const failingManager = new CourierAuthSessionManager({ api, tokenStore: failingStore });
+    await expect(failingManager.refresh()).rejects.toThrow('SECURE_STORAGE_WRITE_FAILED');
+    expect(failingStore.clearRefreshToken).toHaveBeenCalled();
+    expect(failingManager.getAccessToken()).toBeNull();
+    expect(failingManager.getSnapshot().status).toBe('UNAUTHENTICATED');
+  });
+
+  test('API client sends native JSON without Cookie/Origin and attaches Bearer only on protected GETs', async () => {
+    const fetchMock = jest.fn(async () =>
+      new Response(JSON.stringify(VALID_SESSION), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    const client = createCourierNativeApiClient({
+      baseUrl: 'https://localhost:5443/',
+      fetchImpl: fetchMock as unknown as typeof globalThis.fetch,
+    });
+
+    await client.login({ email: 'courier@argopost.local', password: 'valid-password-15+' });
+    const [loginUrl, loginInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(loginUrl).toBe('https://localhost:5443/api/v1/courier-auth/login');
+    expect(loginInit.credentials).toBe('omit');
+    expect((loginInit.headers as Record<string, string>).Authorization).toBeUndefined();
+    expect((loginInit.headers as Record<string, string>).Cookie).toBeUndefined();
+    expect((loginInit.headers as Record<string, string>).Origin).toBeUndefined();
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          accountId: VALID_SESSION.accountId,
+          displayName: 'Courier A',
+          securityVersion: 1,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    await client.getMe('access-jwt');
+    const [meUrl, meInit] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+    expect(meUrl).toBe('https://localhost:5443/api/v1/courier-auth/me');
+    expect(meInit.credentials).toBe('omit');
+    expect((meInit.headers as Record<string, string>).Authorization).toBe('Bearer access-jwt');
+  });
+});

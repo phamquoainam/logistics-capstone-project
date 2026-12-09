@@ -156,7 +156,396 @@ UI/channel: Internal scoped channel — Đọc tracking events để kiểm toá
 
 Các obligation ở spec phải có contract tests/DB assertions tương ứng; bảng ánh xạ lịch sử không tự tạo API/DDL. [Retirement](../../docs/reconciliation/v3/legacy-retirement.md).
 
+## M3/M4 consumer preparation — Nam, 2026-12-03
+
+Baseline develop `396843179083ce9d34c1e6d93f4d523aa629dd2a`: CUS-05.a–c
+DONE scoped; current `PilotHandling` and Customer/Business client accept only
+Booking/`CARRIER_ACCEPTED_AT_STATION`. M2 Sorting/Seal does not publish a Customer
+milestone. Preserve those readers, permissions, label/PDF, financial snapshot and
+all Personal/Business routes. Do not use private Dispatch SQL or a second engine.
+
+CUS-05.d preparation reuses the exact **proposed**, not effective, NER-V1 envelope
+at [PR60 source](https://github.com/phamquoainam/logistics-capstone-project/blob/5de7dca22bd680678d429bf348d6531f90227d4e/docs/implementation/network-customer-event-contract.proposed.md).
+A pure decoder may be tested without a network adapter or UI activation. It must
+reject unknown/private fields, foreign Shipment/Parcel references, conflicting or
+duplicate events, unsupported source/type pairs and successors before their
+authorized predecessor. Keep the server causal order despite clock skew; do not
+sort by display timestamp or derive Shipment state/payment from events. Proposed
+network types must still be rejected by the existing live handling reader.
+
+No new endpoint, authorization issuer, cursor key, permission, database object,
+ACL, notification delivery or public disclosure is activated by preparation.
+Hoàng's genuine Transfer/Receiving port and Triết's handover/Delivery/POD facts
+must supply exact effective contracts, source SHA, authorization and runtime
+evidence before connection. Old NER reviewer/writer chains are superseded by
+Lean; the actual missing source/trust/disclosure boundaries remain dependencies.
+
+### CUS-05.f disclosure/recipient decision — Owner approved 2026-12-03
+
+Owner accepted this bounded policy in the authenticated response titled
+“BUSINESS DECISION — CUS-05.f TRACKING DISCLOSURE & NOTIFICATION POLICY”.
+Reference: `OWNER-CUS05F-LOCAL-20261203`, D-V3-06 Tracking scope and DEC-20 P0
+Shipment recipient/event catalog. The older Spec003 PRIVACY-01 Merchant evidence
+policy is preserved; this does not approve every other D-V3-06/DEC-20 scope.
+
+Effective bounded LOCAL/TEST business policy:
+
+- Personal timeline: current authenticated Shipment owner. Business timeline:
+  current Organization/facility `shipment.draft.read` authority, matching the
+  immutable Shipment facility; never historical creator as Organization owner.
+  Genuine handover/receiving/delivery events may expose only their event type,
+  occurredAt, owned Parcel subset and operational site **code**, no private proof,
+  driver/receiver identity, contact/address, price, full Manifest set or audit keys.
+- Public: possession of the existing high-entropy Shipment code permits **only**
+  coarse current progress and genuine milestone timestamps. No internal UUIDs,
+  Parcel codes/counts, site codes, route, addresses, contacts, Organization,
+  financial facts, POD/media or exception detail. Unknown code and unavailable
+  source remain distinct safe outcomes; apply the existing public rate-limiter,
+  no-store and HTTPS controls. Exact route is a technical choice, not permission
+  to weaken authentication on any existing private endpoint. No new secret or
+  verification channel/provider is introduced by this decision. Current `AP-SIM-`
+  Shipment code is a reversible internal Shipment UUID, so it is **not** an approved
+  public credential. A concrete independent opaque lookup identifier adjustment
+  must be resolved before enabling public reads; never expose the internal UUID.
+- P0 notification scope: in-app metadata only for genuinely committed handover,
+  receiving and completed delivery events. Personal recipient is the current
+  owner; Business recipient is the current active initial Owner with present
+  Shipment read scope, not all members or a stale creator. One logical notice per
+  `(sourceEventId, recipientId, purpose)`, recheck current access before delivery,
+  list/deep-link/read. No external email/SMS/push, private body, artificial success
+  or lifecycle mutation. Bounded retry retains failures. The existing notification
+  engine is reused; any necessary DB ACL delta needs its own exact authorized
+  scope, not implied by this business decision. Persisted read/unread behavior and
+  the Notification Center are in scope; never record delivery/read without proof.
+- No Production rollout, new IAM grant, trust/key lifecycle, database privilege
+  or change to price/custody authority is authorized by this decision. Exact
+  producer/read-back/negative/runtime/CI/merge evidence remains mandatory.
+
+Disclosure/recipient policy is accepted; technical issuer/source, safe public
+identifier and notification persistence/ACL readiness are separate. Keep new live
+readers inactive until their concrete dependencies are verified. M3/M4 and parent
+CUS-05 stay incomplete; preparation or targeted tests are not runtime acceptance.
+
+### Safe public lookup reference adjustment — Owner approved 2026-12-03
+
+The existing `AP-SIM-` code strips the dashes from `orders.pilot_shipment.id`.
+Using it as an anonymous lookup credential would violate the accepted policy.
+Recommended exact adjustment: add one independent immutable, unique
+`public_tracking_reference` to the existing Orders Shipment row, with format
+`APT-` plus 64 lowercase hex characters from two independently generated UUIDv4
+values (244 random bits, no Shipment/Parcel/actor input). This is a public lookup
+identifier, not a new identity/token issuer, encryption key or account authority.
+
+Use an available forward migration after actual V60 (coordinate version collision
+with Hoàng), a volatile random default for existing/new rows, NOT NULL, unique and
+format checks. Preserve every existing ID, business column, immutable snapshot,
+event, obligation, receipt and table grant. Existing runtime table-level SELECT/
+INSERT covers the new column: no UPDATE, new role/membership/ACL or function grant.
+Return it only through current Personal owner/Business scoped read admission;
+do not replace the existing internal Shipment/label codes or change scan behavior.
+Keep it out of logs, URLs to third parties and analytics. Public POST uses the exact
+opaque reference in its bounded JSON body (not a query/path credential), returns the approved minimal projection only, no-store with the
+existing anonymous limiter/security controls. Invalid/unknown reference has a safe
+uniform outcome; unavailable source is an error, never a synthetic empty journey.
+
+Owner explicitly accepted this exact adjustment in “APPROVED — SAFE PUBLIC
+TRACKING REFERENCE ADJUSTMENT”, reference `OWNER-CUS05F-REFERENCE-LOCAL-20261203`.
+It authorizes bounded LOCAL/TEST column/backfill/default/immutability implementation,
+not extra ACL/runtime/IAM privilege or Production. Nam reserves V62 because OPS07
+contract74db106 reserves V61; no V62 shared-target activation before compatible
+ordering is resolved. Existing database history/volumes are retained; no repair or
+out-of-order migration. Implementation, effective privilege verification and
+genuine acceptance remain separate; this policy is not runtime PASS.
+Fresh/upgrade migration and privilege/immutable-data tests, enumeration/privacy
+negative tests, genuine browser/API/PG read-back, CI and postmerge verification
+remain required. Notification storage now has its own exact Owner-approved
+exception `OWNER-CUS05F-NOTICE-LOCAL-20261204`, recorded in
+[Spec028](../028-notifications-analytics-sla/design.md#shipment-in-app-persistence).
+It does not repurpose the source-bound Merchant application/task tables or
+authorize any wider source/Identity/DB bridge. Source/current-recipient admission,
+durable replay, inbox runtime and integrated acceptance remain separate gaps.
+
+### M3 Orders minimal labels — bounded assigned-Driver compatibility
+
+At developfd77e4f, `StationParcelReads.get` already validates the actual physical
+resource/current owning callback, exact Dispatch-held bindings before/after each
+read, <=100 distinct Parcel inputs and complete source consistency/input order.
+For accepted OPS07.a first-leg pre-handover reads, Nam permits compatible use
+through genuine native COURIER admission plus Dispatch's live issued Trip view:
+current assignment, both endpoint finite LINEHAUL_TRIP_READ/SITE_READ grants,
+exact sealed Manifest set and current original-site custody on that same physical
+transaction. Return only existing six-field minimal projection; no CarrierCargo,
+PDF/contact/price/Organization data, new Orders privilege or parallel reader.
+`resolve`/arbitrary barcode enumeration and post-handover/multi-hop authority are
+not included. S1 metadata is not current Dispatch custody. Source issuance,
+constructed/escaped/revoked callback denial and genuine Courier/Trip integration
+remain producer requirements; interface compatibility is not producer/runtime ACK.
+[Exact owner response and migration coordination](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7387005471).
+
+
+#### Immutable labels follow-up — 04/12/2026
+
+[Hoàng's concrete post-handover request](https://github.com/phamquoainam/logistics-capstone-project/pull/101#issuecomment-7387165410)
+identifies why the S1 six-field `get` cannot be used as current lifecycle evidence:
+its source requires exactly the historical Station acceptance event. Keep that
+reader and all existing callers unchanged. The smallest additive owning port is
+`StationParcelReads.labels(Access, List<Binding>)`, returning only immutable
+`Label(parcelId, shipmentId, barcode)` from confirmed Orders records, <=100
+distinct exact bindings, original input order, whole-read denial on any mismatch.
+It queries no Dispatch/private tables and neither derives nor returns holder,
+site, state, handling version, contact, price, PDF or lifecycle events.
+
+The same genuine issued current authority and exact held-set checks remain
+mandatory before/after the owning read on the actual joined physical resource.
+This is source preparation, with no bean, endpoint, IAM, ACL or caller expansion.
+An eventual Driver/destination integration must use the separately approved
+physical contract and live issued current-holder/assignment proof at that point;
+a caller-created Access, historical S1 event or labels output supplies none of
+that authority. No barcode resolve/enumeration permission is added. Original
+S1 label/barcode bytes and existing `get`/`resolve` semantics remain unchanged.
+The source tests deliberately remove S1 events only in an isolated H2 fixture to
+prove labels/state separation; this is not genuine handover/custody acceptance.
+
+
+#### Recorded receipt labels — 04/12/2026
+
+[Hoàng's exact own-receipt request](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7388455742)
+is distinct from current custody: after genuine handover, the origin actor may
+need its immutable original-key receipt without claiming it still holds cargo.
+Add `StationParcelReads.recordedLabels(RecordedAccess, List<Binding>)`; retain
+the current-held `Access`/get/labels/resolve contracts unchanged. Return only the
+same `Label(parcelId, shipmentId, barcode)`, <=100 distinct exact confirmed
+bindings, original input order and whole-read denial.
+
+`RecordedAccess` must bind Workflow's live issued Dispatch recorded-receipt view:
+genuine current OPS/original action+site authorization, exact original actor/key/
+immutable receipt/Seal set, and per-binding proof before/after disclosure. Orders
+requires the actual joined READ_COMMITTED transaction, same physical resource,
+complete confirmed identity source and current proof before/after the read. No
+private Dispatch SQL, S1 state, current custody, PDF/contact/Org/price, arbitrary
+enumeration or another actor's receipt is returned or authorized. RecordedAccess
+cannot be used as current-held Access. No new issuer or DB privilege.
+
+This additive contribution creates no bean, endpoint or runtime wiring. Hoàng's
+effective physical producer must supply genuine issued original-key receipt
+proof before consumption; constructed/no-op fixture callbacks are not authority.
+Three cases first reproduce the missing reader RED, then verify immutable receipt
+identity without S1 events, current/physical/isolation/exact-receipt checks,
+malformed/foreign/partial/unconfirmed denial and three-field disclosure. Existing
+thirteen parcel/routing cases remain mandatory; all sixteen parcel/routing and
+twenty-four architecture cases PASS. Required CI/legal integration and genuine
+producer/receipt runtime remain separate, not full CUS-05.d/M3 acceptance.
+
+#### Origin completed-Trip detail labels — 04/12/2026
+
+The distinct follow-up in [Hoàng's request](https://github.com/phamquoainam/logistics-capstone-project/pull/106#issuecomment-7388455742)
+also needs a completed Trip's immutable labels for a currently authorized origin
+Operations reader, not another actor's own-key receipt. Add separately typed
+`OriginTransferAccess` and `originTransferLabels`, returning the same three-field
+Label projection only. The current native OPS admission plus finite SITE_READ/
+TRANSFER_READ at the exact original site and live issued committed movement/
+Trip/Seal/exact-set proof are mandatory before/after, on the same physical
+READ_COMMITTED resource. No current possession, Inventory authority, original
+actor/key receipt, new fields/issuer/permission, barcode resolver/enumeration or
+destination/Driver authority is implied. Existing Access and RecordedAccess
+cannot be reinterpreted as this purpose or vice versa.
+
+This is an unwired owner contribution within the approved physical DETAIL use;
+the producer must expose a separate genuine origin-detail binding proof. The
+currently published View.requireRecorded documents OWN operation evidence and
+must not silently be adapted for general completed detail. No native runtime
+activation or new authority is established here. Two additional component cases
+exercise the separate purpose, exact disclosure/equality, no S1/current-held/own-
+receipt substitution, actual physical/current origin proof and binding changes,
+bounded duplicate/partial denial. All existing cases remain mandatory. Full
+native issued-view integration/required CI/legal merge/postmerge remain required.
+
+### Indexed retained-source composition — 04/12/2026
+
+Owner Nam explicitly accepted `M3-OPS07B-SOURCE-QUERY-20261204` for both named
+LOCAL/TEST5743 and `nam-m0-pricing-current/19443`. The fifth, unapplied prototype
+is replaced by `dispatch.linehaul_occurrences_read(TEXT,TEXT,UUID,BIGINT,INTEGER)`;
+only closed FEED/SHIPMENT/EVENT queries, private `(shipment_id,position)` index and
+the existing metadata allowlist. No sixth EXECUTE/obsolete accessible overload,
+recipient/Identity authority, private-table access or Production authority.
+Target-specific activation, finite grants and cleanup remain separate conditions.
+The existing PR111 contract is the exact producer source; this is not NER issuer,
+key, transport or public-network activation.
+
+`workflow.internal.CustomerLinehaulTracking` composes existing owning
+`PilotHandling.self` / `businessSelf` with typed
+`LinehaulOccurrences.forShipment(shipmentId,after,limit)`. These are internal Java
+methods behind the private HTTP projection below. Current genuine Customer/Business admission and
+owning Shipment read are mandatory before and after the same physical
+READ_COMMITTED transaction. No global-feed scan, per-inbox in-memory source index,
+private Dispatch SQL, synthetic identity context or additional DB object is used.
+
+The private projection contains only persisted occurrence ID, HANDOVER_CONFIRMED,
+business timestamp, approved site code and the exact authorized Parcel subset.
+Trip/movement/Driver/receipt metadata, barcode, PII, prices and proofs are omitted.
+Preserve source position/cause order despite legitimate clock skew; a partial
+Parcel movement never invents whole-Shipment IN_TRANSIT/receiving/DELIVERED or a
+financial transition. Malformed/foreign/duplicate/unavailable pages fail closed.
+Source pagination is internal and bounded to50. Public lookup remains the existing
+coarse Booking/Station projection; this private adapter does not broaden it.
+
+The composition bean delegates to the genuine owning source and does not change
+its existing default-off LOCAL/TEST activation policy. No worker, state mutation,
+DB object/privilege or target activation is added. Qualified producer CI/merge,
+genuine native workflow, receiving/delivery and full CUS-05.d acceptance remain
+mandatory. Unit source/admission callbacks are fixtures, not genuine authority.
+
+Private HTTP uses GET `/api/v1/customer/shipments/{shipmentId}/tracking` and
+`/api/v1/merchant-organizations/{organizationId}/shipments/{shipmentId}/tracking`.
+See the additive [existing tracking OpenAPI](../../contracts/openapi/public-tracking.yaml).
+Current owning resource denial precedes source availability and cursor lookup;
+same admitted physical transaction/current ownership or exact Merchant resource
+read is rechecked before responding. HTTPS, same Origin if supplied, no body,
+closed nonrepeated `afterEvent`/`limit` (default20, range1..50), plus optional exact
+`schemaVersion`. Omitted/`PRIVATE_LINEHAUL_TRACKING_1` retains the original
+handover-only source and response. Explicit `PRIVATE_LINEHAUL_TRACKING_2` selects
+the separate retained lifecycle query/position space and matching response. Both
+versions return Shipment ID, the approved private milestone fields
+and nullable `nextEventId`; no global position, Trip/movement/Driver/receipt/PII,
+barcode, financial or POD metadata. Invalid/foreign event cursor shares400;
+missing resource404, invalid session401, unavailable source503. No-store,
+no-referrer and nosniff apply; errors never include raw source/SQL context.
+
+Personal/Business existing Shipment timeline tabs retain Booking/Station history,
+all menus/routes, labels and actions. The additive transport panel uses current
+Customer client/session generation and exact Shipment/Parcel response binding,
+event-UUID pagination, causal display order, numbered Parcel subsets and explicit
+loading/empty/error/retry/denied states. Reload or denial clears old private
+transport milestones; stale async responses cannot cross a scope/unmount change.
+Handover is described as a genuine recorded handover only. V2 additionally maps
+genuine DEPARTED, ARRIVED and RECEIVING_CONFIRMED facts with their exact Parcel
+subsets. Multiple typed causes can share one outbound movement; deduplication uses
+source event and typed cause identity, not movement alone. Cause/Trip/movement
+metadata stays internal. Arrival does not prove Receiving, and partial Receiving
+does not change whole-Shipment state or imply Delivery. Browser fixtures are not
+genuine E2E.
+
+UI first requests V2. Only an initial503 TRACKING_SOURCE_UNAVAILABLE can trigger
+a fresh authorized V1 request; successful V1 remains visibly handover-only with
+the later lifecycle source unavailable. Permission denial or malformed response
+never falls back. Subsequent pages stay in that response version; reload retries
+V2 from zero. No numeric V1 position is interpreted as a V2 checkpoint. Under both
+versions owner/current scope checks precede indexed event lookup and page read.
+
+External pagination preparation uses `personalAfter` / `businessAfter` with the
+last already-disclosed retained event UUID. The source position remains internal;
+no new cursor key/issuer is created. Current owning Shipment read precedes the
+single indexed event lookup. Unknown and foreign event references produce the same
+invalid-cursor result; they never authorize another Shipment. Revalidate current
+scope and the actual physical transaction after lookup and page projection.
+
+### OPS-08 expected Trip labels — Owner approved 04/12/2026
+
+Nam explicitly accepted `M3-OPS08-LOCAL-20261204` (PR111comment7402008502) for both
+named LOCAL/TEST5743 and19443. Exact producer business/DDL/permissions/lifecycle-v2
+remain in the existing linehaul proposal/contract, with the shared43scope45minute
+cap, at most3genuine path sites, existing actors/current Networkwriter only and
+mandatory cleanup. This approval adds no Finance/Delivery/POD/OPS09/Production
+authority and does not activate a target or qualify runtime readiness.
+
+Owning `StationParcelReads.ExpectedTransferAccess` and
+`expectedTransferLabels(access,bindings)` supply at most100 exact booked labels
+in input order. They require a genuinely issued Dispatch same-physical-
+READ_COMMITTED current expected-Trip/assignment/lifecycle/Seal/exact-set/causal-
+holder view, bound to current native destination SITE_READ/RECEIVING_READ or the
+assigned Courier/both endpoint read grants. Only Parcel ID, Shipment ID and the
+unchanged canonical barcode are returned. This is distinct from present Site
+possession, committed origin detail and OWN original-key receipt; none is cast or
+silently broadened to another purpose. No arbitrary resolve, foreign receipt,
+PII/PDF, DB privilege/migration, issuer or runtime caller is added. Genuine
+receiving and live issued proof remain required before consumer activation.
+
+### OPS-08 whole booked-service eligibility
+
+The concrete Hub-to-final-Station binding uses three independent facts: immutable
+Orders booking, current Merchant whole-service publication, and current physical
+Dispatch/Network leg. `OperationsCoverageReads.resolveBookedService` accepts the
+original dataset/service/origin/final-area tuple from the owning Orders reader
+under the current issued OPS physical transaction. Its minimal `PublishedService`
+returns that tuple and the actual publication identity/version/half-open window,
+without physical Site or link identities. It reuses the existing bounded queries,
+database-time checks and before/after physical authority verification; legacy
+providers fail closed. There is no new DB/IAM/HTTP authority or activation.
+
+The same-area physical final leg retains its original whole customer route.
+Existing initial drop-off and Public/Admin policies retain their meanings.
+Dispatch/Network own the remaining native registry/Sorting/Manifest next-leg
+predicates and commit-time proof; no current Hub or next Station is fabricated by
+this read port. Component checks do not establish genuine multi-hop acceptance.
+See the existing linehaul contract's current-leg binding for the source boundary.
+
 
 ## DES-AB-TRACKING-PRIVACY
 
 Trace REQ-AB-TRACKING-PRIVACY. Public limited lookup; private detail/timeline; BE/application: Shipment status != tracking event != delivery attempt != custody event != financial event; current owners get permitted detail, public code alone redacts identities/full contact/address/COD. Data DML giữ domain owner theo từng BC và cross-module contract, không duplicate master/projection authority. Contract result/errors/paging/version/key/permission reviewed before implement; wire/DB names not invented. Tests assert Direct code/UUID enumeration, token misuse, delayed/reordered duplicate events and revoked scope tests; trace sources; no event retroactively fakes POD; current guard và failure/replay/recovery, no mock-only success.
+
+
+### Public retained handover projection — bounded existing policy, 04/12/2026
+
+The same anonymous POST/opaque APT reference, strict body/origin/quota and public
+allowlist remain. `PublicShipmentTracking.lookup(reference,RetainedMilestones)`
+resolves that independent reference inside Orders before any source call, supplies
+only an internal physical resource/confirmed Shipment/exact Parcel set/acceptance
+anchor to the trusted composition, and validates immutable base plus scope again
+before returning. The internal callback is not a private API credential or an HTTP
+metadata endpoint. Only `PublicLinehaulMilestones` queries the existing indexed
+forShipment port; no private Ops SQL, new issuer/permission/DB privilege/schema or
+lifecycle mutation. Source records are validated in causal position order; site,
+UUID, Parcel identity/count, Trip/movement/actor/proof/money never enter public DTOs.
+
+Existing PublicShippingReads stays primary read-only REPEATABLE_READ for foundation,
+Coverage and Estimate. `publicTrackingReads` returns that exact original boundary
+when the separately default-off `ARGOPOST_PUBLIC_LINEHAUL_TRACKING_ENABLED=false`.
+Only enabled retained Tracking uses a dedicated enforced read-only READ_COMMITTED
+transaction, matching the published source port's physical contract. This does not
+downgrade any shared snapshot or change financial/booking invariants. Actual PG
+DML denial and before/after owning scope/base checks remain mandatory. Activation
+also requires accepted LOCAL/TEST SANDBOX/non-Production, existing Public/source
+flags and genuine producer/CI/merge/target readiness; a flag alone is no authority.
+
+V1 exact Booking/Station tuples remain unchanged. V2 adds only
+HANDOVER_RECORDED with exactly Booking, Station acceptance and the latest causal
+handover timestamp. This coarse fact says a handover was recorded, never that all
+Parcels departed, arrived, were received or delivered. No internal identity or
+location/quantity is disclosed even for partial source subsets. No-source-events
+returns the validated V1 foundation; source outage/foreign/malformed/oversized
+work fails503, not a fabricated empty or partial successful history. Request work
+is bounded to20pages of50 indexed records; this is an HTTP-work budget, not a
+persistent route/event/domain limit. The unchanged V2 public payload stays bounded
+to three milestones. With the existing lifecycle-source flag explicitly enabled,
+the same adapter uses the effective OPS-08 v2 indexed source/cause contract and
+returns `PUBLIC_TRACKING_3`: `MOVEMENT_RECORDED` plus Booking/Station acceptance
+and at most four activity summaries, the latest genuine HANDOVER_RECORDED,
+DEPARTURE_RECORDED, ARRIVAL_RECORDED and RECEIVING_RECORDED fact per type. Summaries
+follow persisted causal positions, not wall-clock sorting or sequence allocation.
+Each genuine timestamp is preserved; clocks do not establish source causality.
+
+This is deliberately a coarse activity summary, not Shipment-level IN_TRANSIT,
+AT_HUB, fully received or DELIVERED. A partial Receiving yields a recorded activity
+without disclosing Parcel identities/count or claiming the remaining set received.
+Private authorized Tracking retains the full exact-subset journey. Typed source
+causes, stable IDs, exact Shipment/Parcel subset and physical resource are validated;
+multiple lifecycle facts can share a movement, so dedup uses typed cause identity.
+No additional public field, lookup credential, recipient, permission, schema/ACL or
+source activation is introduced. Unknown/malformed/foreign/unavailable v2 source
+fails503 without silently publishing a V1/V2 partial success. Old V1/V2 lookups and
+JSON alternatives remain closed and compatible. Public Web explicitly describes
+activity/partial processing, supports reload/error/retry and reveals only type/time.
+Delivery still requires a genuine accepted producer and separate mapping.
+
+Source pagination contract is the producer's actual limit+1 lookahead: a full page
+may be terminal with null nextPosition. Keep nullable cursor semantics, validate
+only non-null continuations, and never infer has-more from count. Private timeline,
+notice reconciliation and Public projection have regression coverage for terminal
+full pages without weakening existing source/authority/assertion/timeout checks.
+
+UI retains Public V1 behavior and adds a closed V2 decoder/headline/milestone plus
+explicit no-transit/arrival/delivery inference, same loading/invalid/unavailable/
+retry/privacy states and responsive layout. Browser/source fixtures are scoped
+component evidence; genuine same-target public progression and complete M3/M4
+acceptance remain mandatory.

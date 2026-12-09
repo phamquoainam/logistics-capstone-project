@@ -1,0 +1,34 @@
+{
+  "date": "2026-11-30",
+  "collectorSource": "29636ea74a084b6db0fc940e489a436ebeae756f",
+  "codeWriter": "phamquoainam",
+  "scope": "NEW_CUSTOMER_ONLY_COLLECTOR_AND_REPORTING_TESTS",
+  "reportingTests": {
+    "passed": 6,
+    "failed": 0,
+    "lint": "PASS",
+    "typecheck": "PASS",
+    "genuineE2e": false
+  },
+  "sharedRuntimeHookup": "WAITING_L2_ACK",
+  "requestComment": 7276026345,
+  "existingRuntimeReporterSanitizerAssertionsTimeouts": "UNCHANGED",
+  "newGenuineReproduction": "NOT_RUN_UNTIL_APPROVED_HOOKUP",
+  "integratedHandoff": {
+    "producer": "HiHonnn",
+    "receiptComment": 7275747502,
+    "runId": "6c364be8964d4897a640df3a26e11057",
+    "sourceSha": "4288abcadf60a6cb7ffdf78d97e4aef68e31e3bd",
+    "sourceAndManifestBindings": "VERIFIED",
+    "newNamExecutionOfProducerRun": false,
+    "producerPdfClaim": "CONSISTENT_WITH_TRACE_HASH_NOT_INDEPENDENT_DOWNLOAD",
+    "independentNamEvidence": "b3061799 at byte-compatible4e22a5c separately independently executed/rendered/decoded; not relabelled4288",
+    "scope": "SOURCE_TRACE_CONSUMER_ACK_ACCEPTED; not fullS1/G7",
+    "negativeOrUnresolved": "Facilities/HANDOVER two timeouts retained; PR62/new-head CI pending"
+  },
+  "pr61": "MERGED4288abc_ALL4_SUCCESS_EXACT9a7",
+  "pr62": "OPEN94aa_APPROVED_PG18_PENDING",
+  "s2s3": "BLOCKED_APPROVAL_NER_D02_D03_D04_D05_SPM_TRH",
+  "acceptance": "S1_PARTIAL_S2_S3_BLOCKED",
+  "formalG7": "PARTIAL"
+}

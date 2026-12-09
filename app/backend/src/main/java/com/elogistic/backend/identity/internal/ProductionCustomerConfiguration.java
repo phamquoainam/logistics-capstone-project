@@ -43,6 +43,21 @@ public class ProductionCustomerConfiguration {
         if(audience.equals(environment.getRequiredProperty("customer.security.audience"))||audience.equals(environment.getRequiredProperty("identity.security.audience")))throw new IllegalStateException("STAFF_JWT_PURPOSE_CONFIGURATION_INVALID");
         return purposeTokens(environment,clock,audience);
     }
+    static ProductionAccessTokens pricingTokens(Environment environment,Clock clock){
+        String audience="argopost-local-pricing-staff";
+        if(audience.equals(environment.getRequiredProperty("customer.security.audience"))||audience.equals(environment.getRequiredProperty("identity.security.audience")))throw new IllegalStateException("PRICING_JWT_PURPOSE_CONFIGURATION_INVALID");
+        return purposeTokens(environment,clock,audience);
+    }
+    static ProductionAccessTokens financeTokens(Environment environment,Clock clock){
+        String audience="argopost-local-finance-staff";
+        if(audience.equals(environment.getRequiredProperty("customer.security.audience"))||audience.equals(environment.getRequiredProperty("identity.security.audience")))throw new IllegalStateException("FINANCE_JWT_PURPOSE_CONFIGURATION_INVALID");
+        return purposeTokens(environment,clock,audience);
+    }
+    static ProductionAccessTokens courierTokens(Environment environment,Clock clock){
+        String audience="COURIER";
+        if(audience.equals(environment.getRequiredProperty("customer.security.audience"))||audience.equals(environment.getRequiredProperty("identity.security.audience")))throw new IllegalStateException("COURIER_JWT_PURPOSE_CONFIGURATION_INVALID");
+        return purposeTokens(environment,clock,audience);
+    }
     static ProductionAccessTokens operationsTokens(Environment environment,Clock clock){
         String audience="argopost-local-operations-staff";
         if(audience.equals(environment.getRequiredProperty("customer.security.audience"))||audience.equals(environment.getRequiredProperty("identity.security.audience")))throw new IllegalStateException("OPS_JWT_PURPOSE_CONFIGURATION_INVALID");
@@ -95,6 +110,7 @@ public class ProductionCustomerConfiguration {
                 loopback?null:environment.getRequiredProperty("customer.smtp.username"),loopback?null:environment.getRequiredProperty("customer.smtp.password"),environment.getRequiredProperty("customer.smtp.sender"),domains,environment.getRequiredProperty("customer.security.origin"),true),clock);
     }
     @Bean CustomerAdmission customerAdmission(ProductionCustomerComposition.Services services){return services.customers();}
+    @Bean CustomerRecipientEligibility customerRecipientEligibility(DataSource source){return new JdbcCustomerRecipientEligibility(source);}
     @Bean CustomerBusinessContacts customerBusinessContacts(ProductionCustomerComposition.Services services){return services.businessContacts();}
     @Bean CustomerMemberNames customerMemberNames(DataSource source,CustomerAdmission admission){return new JdbcCustomerMemberNames(source,admission);}
     @Bean CustomerMembershipInvitations customerMembershipInvitations(ProductionCustomerComposition.Services services){return services.memberships();}

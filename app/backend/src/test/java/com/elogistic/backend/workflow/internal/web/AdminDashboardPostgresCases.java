@@ -552,7 +552,8 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
         // BIA-OWNER-01: preserve a real, guarded V46 comment across the forward repair.
         String commentsBefore=jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(c) ORDER BY id)::text) FROM merchant.application_review_comment c",String.class);
         var historical=Arrays.stream(db.flyway("46",REALM).info().applied()).map(x->x.getVersion()+":"+x.getChecksum()).toList();
-        assertEquals(3,db.flyway("latest",REALM).migrate().migrationsExecuted);assertTrue(db.flyway("latest",REALM).validateWithResult().validationSuccessful);assertEquals(0,db.flyway("latest",REALM).migrate().migrationsExecuted);
+        // Guarded V46 also crosses approved V62–V65; preserve every historical checksum/comment/ACL.
+        assertEquals(22,db.flyway("latest",REALM).migrate().migrationsExecuted);assertTrue(db.flyway("latest",REALM).validateWithResult().validationSuccessful);assertEquals(0,db.flyway("latest",REALM).migrate().migrationsExecuted);
         assertEquals(commentsBefore,jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(c) ORDER BY id)::text) FROM merchant.application_review_comment c",String.class));
         assertEquals(historical,Arrays.stream(db.flyway("latest",REALM).info().applied()).limit(historical.size()).map(x->x.getVersion()+":"+x.getChecksum()).toList());
         assertEquals(db.owner(),jdbc.queryForObject("SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid='merchant.application_review_comment'::regclass",String.class));
@@ -720,6 +721,9 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
     }
     private com.elogistic.backend.merchant.api.MerchantGovernance.ApplicationSummary decide(ReadyMerchant ready,String op,com.elogistic.backend.merchant.api.MerchantGovernance.DecisionInput input,UUID key){return ready.commands().execute(UUID.randomUUID(),ready.refs(),c->{var result=op.equals("APPROVE")?ready.governance().approve(c,ready.application(),input,6,key):ready.governance().reject(c,ready.application(),input,6,key);ready.notices().after(c,ready.application(),op,key);return result;});}
     public void merchantV43LegacyKeyClearanceFailsClosed()throws Exception{
+        var resourceFaults=new java.util.concurrent.CopyOnWriteArrayList<String>();
+        source=AdminCoreBrowserRuntime.observe(source,DataSource.class,resourceFaults);jdbc=new JdbcTemplate(source);compose(true,"TEST");
+        try{
         var ready=readyMerchant(null,null);UUID legacy=UUID.randomUUID();try(var c=db.migrationConnection();var st=c.createStatement()){
             st.execute("SET ROLE "+db.owner());st.execute("SELECT set_config('argopost.operator_environment','TEST',false)");
             try(var q=c.prepareStatement("SELECT merchant.configure_local_workspace(?,'PROVISION',?,?,?,'OWNER',ARRAY['dashboard.read'],?)")){q.setObject(1,UUID.randomUUID());q.setObject(2,legacy);q.setString(3,"Synthetic legacy organization");q.setObject(4,ready.applicant());q.setString(5,"Synthetic legacy conflict test");q.execute();}
@@ -727,6 +731,10 @@ assertEquals(applicant,jdbc.queryForObject("SELECT account_id FROM merchant.memb
         var input=decision(ready,"APPROVE");var failed=assertThrows(com.elogistic.backend.merchant.api.GovernanceFailure.class,()->decide(ready,"APPROVE",input,UUID.randomUUID()));assertEquals(com.elogistic.backend.merchant.api.GovernanceFailure.Code.LEGACY_KEY_CLEARANCE_REQUIRED,failed.code());
         assertEquals("UNDER_REVIEW",jdbc.queryForObject("SELECT state FROM merchant.application WHERE id=?",String.class,ready.application()));assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM merchant.application_activation",Integer.class));assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM notification.merchant_application_notice",Integer.class));assertEquals("LOCAL_OPERATOR_PROVISIONED",jdbc.queryForObject("SELECT admission_origin FROM merchant.organization WHERE id=?",String.class,legacy));
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM identity.admin_governance_reauthentication WHERE id=? AND consumed_at IS NOT NULL",Integer.class,input.reauthenticationProofId()));
+        }catch(RuntimeException failure){
+            String observed=resourceFaults.stream().filter(code->code.matches("(APPROVAL|STEPUP|REVIEW|OTHER)_SQL_(CHECK|FK|UNIQUE|DENIED|DEADLOCK|TIMEOUT|OTHER)")).distinct().sorted().limit(8).reduce((a,b)->a+","+b).orElse("NO_OBSERVED_SQL_FAILURE");
+            throw new AssertionError("LEGACY_CLEARANCE_SAFE_RESOURCES_"+observed,failure);
+        }
     }
     public void merchantV43OppositeDecisionsCommitOnlyOneOutcome()throws Exception{
         var ready=readyMerchant(null,null);var approve=decision(ready,"APPROVE");var reject=decision(ready,"REJECT");UUID approveKey=UUID.randomUUID(),rejectKey=UUID.randomUUID();

@@ -5,7 +5,7 @@ import { analyticsFixture, shippingReportsFixture } from './support/analytics-fi
 
 // Explicit intercepted UI fixtures only; real PostgreSQL/browser receipts are a separate required gate.
 const owner = '10000000-0000-4000-8000-000000000001', draftId = '10000000-0000-4000-8000-000000000002', quoteId = '10000000-0000-4000-8000-000000000003', shipmentId = '10000000-0000-4000-8000-000000000004';
-async function pilotFixture(context: BrowserContext, expiresSoon = false) {
+async function pilotFixture(context: BrowserContext, expiresSoon = false, sharing?: { status: number; reference: string }) {
   const now = Date.now(), created = now - (expiresSoon ? 898000 : 0), contact = { name: 'Synthetic contact', phone: '+84901234567', address: { country: 'VN', administrativeArea: 'Synthetic area', locality: 'Synthetic locality', addressLine: 'Synthetic street' } }, parcel = { description: 'Ordinary synthetic box', quantity: 1, weightGrams: 500, lengthMm: 100, widthMm: 100, heightMm: 100, declaredValueVnd: 0 };
   const route = { datasetVersion: 'ARGO-SIM-COVERAGE-1', originCode: 'SIM-A1', destinationCode: 'SIM-A2', classification: 'INTRA', dropOffCode: 'SIM-DROP-A1' }, input = { reference: 'Synthetic UI draft', instructions: null, sender: contact, recipient: contact, parcels: [parcel] };
   const quote = { id: quoteId, accountId: owner, draftId, draftVersion: 1, tariffVersion: 'ARGO-ROAD-TARIFF-1', route, parcels: [{ weightGrams: 500, lengthMm: 100, widthMm: 100, heightMm: 100 }], feeLines: [{ parcelNumber: 1, actualGrams: 500, chargeableGrams: 500, feeVnd: 25000 }], totalVnd: 25000, taxTreatment: 'SIMULATION_NOT_TAX_INVOICE', createdAt: new Date(created).toISOString(), expiresAt: new Date(created + 900000).toISOString(), consumedBy: null };
@@ -16,6 +16,8 @@ async function pilotFixture(context: BrowserContext, expiresSoon = false) {
     if (path.endsWith('/refresh')) return reply({ accountId: owner, accessToken: 'synthetic-access', expiresAt: new Date(now + 900000).toISOString() });
     if (path.endsWith('/me')) return reply({ accountId: owner, displayName: 'Synthetic Customer', verifiedEmail: 'synthetic@example.invalid', securityVersion: 1 });
     if (path.endsWith('/csrf')) return reply({ challenge: 'synthetic-challenge' });
+    if (sharing && path.endsWith('/handling')) return reply({ shipmentId, state: 'WAITING_FOR_HANDOVER', version: 0, parcels: [{ parcelId: quoteId, parcelNumber: 1, barcode: 'AP-P-' + quoteId.replaceAll('-', ''), state: 'NOT_ACCEPTED' }], events: [], labelAvailable: true, simulation: true });
+    if (sharing && path.endsWith('/tracking-reference')) return reply(sharing.status === 200 ? { reference: sharing.reference } : { code: 'RESOURCE_NOT_FOUND' }, sharing.status, { 'Cache-Control': 'no-store' });
     if (path.endsWith('/addresses')) return reply({ items: [], page: 0, size: 20, hasNext: false });
     if (path.endsWith('/shipping-catalog')) return reply({ simulation: true, serviceCode: 'ROAD_STANDARD', quoteEnabled: true, bookingEnabled: true, coverage: { datasetVersion: 'ARGO-SIM-COVERAGE-1', namespace: 'ARGO_SIMULATED_ADMIN_1', provenance: 'SIMULATION', effectiveFrom: new Date(created).toISOString(), areas: [{ code: 'SIM-A1', region: 'SIM-REGION-A', label: 'Khu mô phỏng A1', dropOffCode: 'SIM-DROP-A1' }, { code: 'SIM-A2', region: 'SIM-REGION-A', label: 'Khu mô phỏng A2', dropOffCode: 'SIM-DROP-A2' }], routes: [route] }, tariff: { version: 'ARGO-ROAD-TARIFF-1', intraFirstVnd: 25000, intraStepVnd: 3000, interFirstVnd: 38000, interStepVnd: 5000, stepGrams: 500, volumetricDivisor: 5000, maxParcels: 5, maxActualGrams: 20000, maxDimensionMm: 1000, maxGirthMm: 2000, ttlSeconds: 900, taxTreatment: 'SIMULATION_NOT_TAX_INVOICE' }, paymentMethod: 'CASH_ON_HANDOVER', payer: 'SENDER', paymentCollectionEnabled: false });
     if (path.endsWith('/personal-shipping-reports')) return reply(shippingReportsFixture(new URL(request.request().url()).searchParams, 1));
@@ -31,6 +33,25 @@ async function pilotFixture(context: BrowserContext, expiresSoon = false) {
   });
   return calls;
 }
+for (const width of [1280, 390]) {
+  test('authorized Personal sharing copies only its approved reference/link at width ' + width, async ({ page, context }) => {
+    const reference = 'APT-' + 'c'.repeat(64), calls = await pilotFixture(context, false, { status: 200, reference });
+    await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (value: string) => { (window as Window & { copied?: string }).copied = value; } } }));
+    await page.setViewportSize({ width, height: 900 }); await page.goto('/personal/shipments/' + shipmentId + '?tab=tracking');
+    const share = page.locator('.pt-share'); await share.getByRole('button', { name: 'Lấy mã tra cứu công khai', exact: true }).click();
+    await expect(share.getByLabel('Mã tra cứu', { exact: true })).toHaveValue(reference);
+    await share.getByRole('button', { name: 'Sao chép mã', exact: true }).click(); await expect(share.getByRole('status')).toHaveText('Đã sao chép.'); expect(await page.evaluate(() => (window as Window & { copied?: string }).copied)).toBe(reference);
+    await share.getByRole('button', { name: 'Sao chép liên kết', exact: true }).click(); expect(await page.evaluate(() => (window as Window & { copied?: string }).copied)).toBe(new URL('/tracking#' + reference, page.url()).href);
+    await expect(share.getByRole('link', { name: 'Mở trang tra cứu', exact: true })).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(calls.filter(c => c.path.endsWith('/tracking-reference'))).toHaveLength(1); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
+test('denied Personal reference recheck clears the previous sharing value and controls', async ({ page, context }) => {
+  const sharing = { status: 200, reference: 'APT-' + 'c'.repeat(64) }; await pilotFixture(context, false, sharing); await page.goto('/personal/shipments/' + shipmentId + '?tab=tracking');
+  const share = page.locator('.pt-share'); await share.getByRole('button', { name: 'Lấy mã tra cứu công khai', exact: true }).click(); await expect(share.getByLabel('Mã tra cứu', { exact: true })).toHaveValue(sharing.reference);
+  sharing.status = 404; await share.getByRole('button', { name: 'Kiểm tra lại mã chia sẻ', exact: true }).click();
+  await expect(share.getByRole('status')).toContainText('Chưa lấy được mã'); await expect(share.locator('input')).toHaveCount(0); await expect(share.getByRole('link')).toHaveCount(0);
+});
 for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
   test(`Personal pages omit the environment banner at ${viewport.width}px while retaining business state`, async ({ page, context }) => {
     await pilotFixture(context); await page.setViewportSize(viewport);
@@ -116,6 +137,78 @@ async function fillNewEntry(page: Page) {
   await page.locator('#parcel-description-0').fill('Synthetic goods');
   for (const [field, value] of Object.entries({ weightGrams: '500', lengthMm: '10', widthMm: '10', heightMm: '10' })) await page.locator('#' + field + '0').fill(value);
 }
+
+for (const width of [1280, 390]) for (const direction of ['Back', 'Forward'] as const) test(`Personal History ${direction} preserves cancelled input and confirms leaving at ${width}px`, async ({ page, context }) => {
+  const calls = await pilotFixture(context), dialogs: string[] = [];
+  await page.setViewportSize({ width, height: 900 });
+  page.on('dialog', async dialog => { dialogs.push(dialog.type()); await dialog.dismiss(); });
+  await page.goto('/personal/shipments');
+  await page.locator('.pw-page-heading a[href="/personal/create"]').click();
+  await expect(page.locator('#sender-name')).toBeVisible();
+  if (direction === 'Forward') {
+    await page.locator('.pw-page-heading a').click();
+    await expect(page).toHaveURL(/tab=drafts/);
+    await page.goBack();
+    await expect(page.locator('#sender-name')).toBeVisible();
+  }
+  await page.locator('#sender-name').fill('Synthetic unsaved history input');
+  if (direction === 'Back') await page.goBack(); else await page.goForward();
+  await expect.poll(() => dialogs.length).toBe(1);
+  expect(dialogs).toEqual(['confirm']);
+  await expect(page).toHaveURL(/\/personal\/create$/);
+  await expect(page.locator('#sender-name')).toHaveValue('Synthetic unsaved history input');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  page.removeAllListeners('dialog'); page.once('dialog', dialog => dialog.accept());
+  if (direction === 'Back') await page.goBack(); else await page.goForward();
+  await expect(page).toHaveURL(direction === 'Back' ? /\/personal\/shipments$/ : /tab=drafts/);
+  expect(calls.filter(c => c.method !== 'GET' && !c.path.endsWith('/refresh'))).toHaveLength(0);
+});
+
+test('Personal same-page anchor and modified new-tab link retain dirty fields without a dialog', async ({ page, context }) => {
+  await pilotFixture(context); const dialogs: string[] = [];
+  page.on('dialog', async dialog => { dialogs.push(dialog.type()); await dialog.dismiss(); });
+  await page.goto('/personal/create'); await page.locator('#sender-name').fill('Synthetic retained anchor input');
+  await page.locator('a.cp-skip').focus(); await page.keyboard.press('Enter');
+  await expect(page.locator('#sender-name')).toHaveValue('Synthetic retained anchor input');
+  const popup = context.waitForEvent('page');
+  await page.locator('.se-contact').first().getByRole('link', { name: 'Sổ địa chỉ', exact: false }).click({ modifiers: ['Control'] });
+  const other = await popup; await other.waitForLoadState('domcontentloaded'); await other.close();
+  await expect(page.locator('#sender-name')).toHaveValue('Synthetic retained anchor input');
+  expect(dialogs).toEqual([]);
+});
+
+for (const lost of [false, true]) test(`known Personal ${lost ? 'receipt recovery' : 'successful save'} leaves without a second warning or POST`, async ({ page, context }) => {
+  await pilotFixture(context); let writes = 0, stored: unknown, originalKey = '', recoveredKey = '';
+  const dialogs: string[] = [], record = () => ({ id: draftId, accountId: owner, ownerType: 'PERSONAL', state: 'DRAFT', input: stored, version: 1, createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z' });
+  page.on('dialog', async dialog => { dialogs.push(dialog.type()); await dialog.dismiss(); });
+  await context.route('**/api/v1/customer/shipment-drafts', route => {
+    writes++; stored = route.request().postDataJSON(); originalKey = route.request().headers()['idempotency-key'];
+    return lost ? route.abort('failed') : route.fulfill({ status: 201, headers: { ETag: '"v1"' }, contentType: 'application/json', body: JSON.stringify(record()) });
+  });
+  await context.route('**/api/v1/customer/shipment-draft-receipts/**', route => {
+    recoveredKey = new URL(route.request().url()).pathname.split('/').at(-1)!;
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ operationId: 'createShippingDraft', targetId: draftId, outcome: 'COMMITTED', version: 1 }) });
+  });
+  await context.route('**/api/v1/customer/shipment-drafts/' + draftId, route => route.fulfill({ headers: { ETag: '"v1"' }, contentType: 'application/json', body: JSON.stringify(record()) }));
+  await page.goto('/personal/create'); await fillNewEntry(page);
+  await page.getByRole('button', { name: 'Lưu bản nháp', exact: true }).click();
+  if (lost) {
+    await expect(page.getByRole('alert')).toContainText('Chưa xác định');
+    await page.locator('.pw-page-heading a').click();
+    await expect.poll(() => dialogs.length).toBe(1);
+    await expect(page.locator('#sender-name')).toHaveValue('Synthetic sender');
+    await expect(page.locator('#sender-name')).toBeDisabled();
+    const recovered = page.waitForResponse(response => new URL(response.url()).pathname.includes('/shipment-draft-receipts/'));
+    await page.getByRole('button', { name: 'Kiểm tra kết quả lưu', exact: true }).click();
+    expect((await recovered).status()).toBe(200);
+    expect(recoveredKey).toBe(originalKey);
+  }
+  await expect(page).toHaveURL(new RegExp('/personal/drafts/' + draftId + '$'));
+  await expect(page.getByRole('heading', { name: 'Chi tiết bản nháp', exact: true })).toBeVisible();
+  await page.locator('.pw-page-heading a').click();
+  await expect(page).toHaveURL(/tab=drafts/);
+  expect(dialogs).toHaveLength(lost ? 1 : 0); expect(writes).toBe(1);
+});
 test('lost entry save recovers its exact receipt into review without a second POST', async ({ page, context }) => {
   await pilotFixture(context); let writes = 0, stored: unknown;
   const record = () => ({ id: draftId, accountId: owner, ownerType: 'PERSONAL', state: 'DRAFT', input: stored, version: 1, createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z' });
@@ -130,6 +223,40 @@ test('lost entry save recovers its exact receipt into review without a second PO
   await expect(page.getByRole('heading', { name: 'Xác nhận thông tin & báo giá', exact: true })).toBeVisible();
   await expect(page.locator('.se-review-contact').first()).toContainText('Synthetic sender'); expect(writes).toBe(1);
 });
+test('Personal links retain unsaved contact fields when leaving is cancelled and navigate only after confirmation', async ({ page, context }) => {
+  const calls = await pilotFixture(context);
+  await page.goto('/personal/create');
+  await page.locator('#sender-name').fill('Synthetic unsaved sender');
+  const dialogs: string[] = [];
+  page.on('dialog', async dialog => { dialogs.push(dialog.type()); await dialog.dismiss(); });
+  await page.locator('.se-contact').first().getByRole('link', { name: 'Sổ địa chỉ', exact: false }).click();
+  expect(dialogs).toEqual(['confirm']);
+  await expect(page).toHaveURL(/\/personal\/create$/);
+  await expect(page.locator('#sender-name')).toHaveValue('Synthetic unsaved sender');
+  // Keyboard navigation from the surrounding workspace must protect the same form.
+  await page.getByRole('complementary').getByRole('button', { name: 'Quản lý', exact: true }).click();
+  await page.getByRole('complementary').getByRole('link', { name: 'Quản lý vận đơn', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => dialogs.length).toBe(2);
+  expect(dialogs).toEqual(['confirm', 'confirm']);
+  await expect(page.locator('#sender-name')).toHaveValue('Synthetic unsaved sender');
+  page.removeAllListeners('dialog');
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('.se-contact').first().getByRole('link', { name: 'Sổ địa chỉ', exact: false }).click();
+  await expect(page).toHaveURL(/\/personal\/addresses$/);
+  expect(calls.filter(c => c.method !== 'GET' && !c.path.endsWith('/refresh'))).toHaveLength(0);
+});
+
+test('a pristine Personal form leaves without a confirmation or an implicit save', async ({ page, context }) => {
+  const calls = await pilotFixture(context), dialogs: string[] = [];
+  page.on('dialog', async dialog => { dialogs.push(dialog.type()); await dialog.dismiss(); });
+  await page.goto('/personal/create');
+  await page.locator('.se-contact').first().getByRole('link', { name: 'Sổ địa chỉ', exact: false }).click();
+  await expect(page).toHaveURL(/\/personal\/addresses$/);
+  expect(dialogs).toEqual([]);
+  expect(calls.filter(c => c.method !== 'GET' && !c.path.endsWith('/refresh'))).toHaveLength(0);
+});
+
 test('entry reset asks before dropping unsaved fields and never mutates server data', async ({ page, context }) => {
   const calls = await pilotFixture(context); await page.goto('/personal/create'); await page.locator('#sender-name').fill('Synthetic unsaved');
   page.once('dialog', dialog => dialog.dismiss()); await page.getByRole('button', { name: 'Làm mới', exact: true }).click(); await expect(page.locator('#sender-name')).toHaveValue('Synthetic unsaved');

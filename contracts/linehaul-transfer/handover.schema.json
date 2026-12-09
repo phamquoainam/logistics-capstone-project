@@ -1,0 +1,679 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://argopost.invalid/contracts/linehaul-transfer/handover-v1",
+  "$comment": "M3-OPS07B-LOCAL-20261204 ACCEPTED LOCAL/TEST5743. Structural wire only, not source readiness or authority. Current two-sided proof, exact set, state/version equality, replay, custody and source completion are owning transaction invariants. No departure/arrival/receiving/POD implied.",
+  "$defs": {
+    "Uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "not": {
+        "const": "00000000-0000-0000-0000-000000000000"
+      }
+    },
+    "Version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "Instant": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "Route": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "originSiteId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "originSiteVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "destinationSiteId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "destinationCode": {
+          "type": "string",
+          "pattern": "^[A-Z0-9][A-Z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "destinationSiteVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "linkId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "linkVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "datasetVersion": {
+          "type": "string",
+          "pattern": "^[A-Z0-9][A-Z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "serviceCode": {
+          "type": "string",
+          "pattern": "^[A-Z0-9][A-Z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "originAreaCode": {
+          "type": "string",
+          "pattern": "^[A-Z0-9][A-Z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "destinationAreaCode": {
+          "type": "string",
+          "pattern": "^[A-Z0-9][A-Z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "effectiveFrom": {
+          "$ref": "#/$defs/Instant"
+        },
+        "effectiveTo": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Instant"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "originSiteId",
+        "originSiteVersion",
+        "destinationSiteId",
+        "destinationCode",
+        "destinationSiteVersion",
+        "linkId",
+        "linkVersion",
+        "datasetVersion",
+        "serviceCode",
+        "originAreaCode",
+        "destinationAreaCode",
+        "effectiveFrom",
+        "effectiveTo"
+      ]
+    },
+    "Seal": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "manifestVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "sealedAt": {
+          "$ref": "#/$defs/Instant"
+        }
+      },
+      "required": [
+        "id",
+        "manifestVersion",
+        "sealedAt"
+      ]
+    },
+    "Assignment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "version": {
+          "$ref": "#/$defs/Version"
+        },
+        "driverId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "driverDisplayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "driverId",
+        "driverDisplayName"
+      ]
+    },
+    "Item": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "parcelId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "shipmentId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "barcode": {
+          "type": "string",
+          "pattern": "^AP-P-[0-9a-f]{32}$"
+        }
+      },
+      "required": [
+        "parcelId",
+        "shipmentId",
+        "barcode"
+      ]
+    },
+    "Trip": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^AP-T-[0-9a-f]{32}$"
+        },
+        "version": {
+          "$ref": "#/$defs/Version"
+        },
+        "state": {
+          "enum": [
+            "ASSIGNED",
+            "HANDOVER_CONFIRMED"
+          ]
+        },
+        "manifestId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "manifestVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "seal": {
+          "$ref": "#/$defs/Seal"
+        },
+        "route": {
+          "$ref": "#/$defs/Route"
+        },
+        "assignment": {
+          "$ref": "#/$defs/Assignment"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Item"
+          },
+          "minItems": 1,
+          "maxItems": 200
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "provenance": {
+          "const": "LOCAL_TEST"
+        }
+      },
+      "required": [
+        "id",
+        "code",
+        "version",
+        "state",
+        "manifestId",
+        "manifestVersion",
+        "seal",
+        "route",
+        "assignment",
+        "items",
+        "createdAt",
+        "updatedAt",
+        "provenance"
+      ]
+    },
+    "TripSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^AP-T-[0-9a-f]{32}$"
+        },
+        "version": {
+          "$ref": "#/$defs/Version"
+        },
+        "state": {
+          "enum": [
+            "ASSIGNED",
+            "HANDOVER_CONFIRMED"
+          ]
+        },
+        "manifestId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "manifestVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "route": {
+          "$ref": "#/$defs/Route"
+        },
+        "assignment": {
+          "$ref": "#/$defs/Assignment"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "sealId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "itemCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "required": [
+        "id",
+        "code",
+        "version",
+        "state",
+        "manifestId",
+        "manifestVersion",
+        "route",
+        "assignment",
+        "createdAt",
+        "updatedAt",
+        "sealId",
+        "itemCount"
+      ]
+    },
+    "CourierTripPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TripSummary"
+          },
+          "minItems": 0,
+          "maxItems": 50
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "nextAfter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "items",
+        "total",
+        "nextAfter"
+      ]
+    },
+    "OpsTripPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "siteId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TripSummary"
+          },
+          "minItems": 0,
+          "maxItems": 50
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "nextAfter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "canHandover": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "siteId",
+        "items",
+        "total",
+        "nextAfter",
+        "canHandover"
+      ]
+    },
+    "ScanRequest": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "SEAL"
+            },
+            "value": {
+              "$ref": "#/$defs/Uuid"
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "PARCEL"
+            },
+            "value": {
+              "type": "string",
+              "pattern": "^AP-P-[0-9a-f]{32}$"
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ]
+        }
+      ]
+    },
+    "CourierConfirmRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "vehicleChecked": {
+          "const": true
+        },
+        "loadChecked": {
+          "const": true
+        }
+      },
+      "required": [
+        "vehicleChecked",
+        "loadChecked"
+      ]
+    },
+    "OpsConfirmRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "ScanProgress": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sealVerified": {
+          "type": "boolean"
+        },
+        "parcelIds": {
+          "type": "array",
+          "maxItems": 200,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/Uuid"
+          }
+        }
+      },
+      "required": [
+        "sealVerified",
+        "parcelIds"
+      ]
+    },
+    "Completed": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "movementId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "tripVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "confirmedAt": {
+          "$ref": "#/$defs/Instant"
+        }
+      },
+      "required": [
+        "movementId",
+        "tripVersion",
+        "confirmedAt"
+      ]
+    },
+    "Workspace": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "trip": {
+          "$ref": "#/$defs/Trip"
+        },
+        "scans": {
+          "$ref": "#/$defs/ScanProgress"
+        },
+        "driverConfirmed": {
+          "type": "boolean"
+        },
+        "handover": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Completed"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "canHandover": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "trip",
+        "scans",
+        "driverConfirmed",
+        "handover",
+        "canHandover"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "trip": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "const": "ASSIGNED"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "handover": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "handover": {
+                "$ref": "#/$defs/Completed"
+              },
+              "driverConfirmed": {
+                "const": true
+              },
+              "canHandover": {
+                "const": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "operationId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "targetId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "operation": {
+          "enum": [
+            "HANDOVER_OPS_SCAN",
+            "HANDOVER_COURIER_SCAN",
+            "HANDOVER_COURIER_CONFIRM",
+            "HANDOVER_OPS_CONFIRM"
+          ]
+        },
+        "committedVersion": {
+          "$ref": "#/$defs/Version"
+        },
+        "outcome": {
+          "const": "COMMITTED"
+        },
+        "replayed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "operationId",
+        "targetId",
+        "operation",
+        "committedVersion",
+        "outcome",
+        "replayed"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspace": {
+          "$ref": "#/$defs/Workspace"
+        },
+        "receipt": {
+          "$ref": "#/$defs/Receipt"
+        }
+      },
+      "required": [
+        "workspace",
+        "receipt"
+      ]
+    },
+    "Occurrence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "position": {
+          "$ref": "#/$defs/Version"
+        },
+        "shipmentId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "parcelIds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/Uuid"
+          }
+        },
+        "type": {
+          "const": "HANDOVER_CONFIRMED"
+        },
+        "occurredAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "siteCode": {
+          "type": "string",
+          "pattern": "^[A-Z0-9][A-Z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "tripId": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "movementId": {
+          "$ref": "#/$defs/Uuid"
+        }
+      },
+      "required": [
+        "id",
+        "position",
+        "shipmentId",
+        "parcelIds",
+        "type",
+        "occurredAt",
+        "siteCode",
+        "tripId",
+        "movementId"
+      ]
+    },
+    "OccurrencePage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/Occurrence"
+          }
+        },
+        "nextPosition": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Version"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "items",
+        "nextPosition"
+      ]
+    }
+  }
+}

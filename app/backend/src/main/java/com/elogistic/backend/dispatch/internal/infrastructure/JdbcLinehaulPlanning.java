@@ -1,0 +1,126 @@
+package com.elogistic.backend.dispatch.internal.infrastructure;
+
+import com.elogistic.backend.dispatch.api.*;
+import java.sql.*;
+import java.util.*;
+import java.util.function.*;
+import javax.sql.DataSource;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.ConnectionHolder;
+import org.springframework.transaction.support.*;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
+import static com.elogistic.backend.dispatch.api.LinehaulPlanning.Code.*;
+
+/** Exactly three closed owner functions, original native callback connection, no private table SQL. */
+public final class JdbcLinehaulPlanning implements LinehaulPlanning {
+    private static final JsonMapper JSON=JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+        .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+        .enable(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES).enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES).build();
+    private final DataSource source;private final JdbcTemplate jdbc;private final boolean enabled;private final String environment;
+    public JdbcLinehaulPlanning(DataSource source,boolean enabled,String environment){
+        this.source=Objects.requireNonNull(source);jdbc=new JdbcTemplate(source);jdbc.setQueryTimeout(5);this.environment=environment;
+        this.enabled=enabled&&Set.of("LOCAL","TEST").contains(Objects.toString(environment,""));
+    }
+    private record Query(UUID after,int limit) {}
+    private record ListInput(UUID after,String code,UUID driverId,int limit) {}
+    private record DetailInput(UUID tripId) {}
+    private record DriverInput(UUID after,int limit,UUID manifestId) {}
+    private record KeyInput(UUID key) {}
+    private record ReplayInput(Command command,UUID key,String operation) {}
+    private record Meta(Result result,StationNetworkRoutes.Route route) {}
+    private record Envelope(Command command,StationSorting.CoverageWindow coverage) {}
+    private static Failure fail(Code code){return new Failure(code);}
+    private static boolean id(UUID id){return id!=null&&!id.equals(new UUID(0,0));}
+    private static void page(UUID after,int limit){if(after!=null&&!id(after)||limit<1||limit>50)throw fail(VALIDATION_FAILED);}
+    private Object physical(){
+        if(!enabled)throw fail(TRANSFER_UNAVAILABLE);Object resource=TransactionSynchronizationManager.getResource(source);
+        if(!(resource instanceof ConnectionHolder holder)||!TransactionSynchronizationManager.isActualTransactionActive()
+            ||TransactionSynchronizationManager.isCurrentTransactionReadOnly()||!Objects.equals(TransactionSynchronizationManager.getCurrentTransactionIsolationLevel(),Connection.TRANSACTION_READ_COMMITTED))throw fail(TRANSFER_UNAVAILABLE);
+        try{if(holder.getConnection().getAutoCommit()||holder.getConnection().getTransactionIsolation()!=Connection.TRANSACTION_READ_COMMITTED)throw fail(TRANSFER_UNAVAILABLE);}catch(SQLException unavailable){throw fail(TRANSFER_UNAVAILABLE);}return resource;
+    }
+    private Object ops(OpsAccess access,UUID site){if(!enabled)throw fail(TRANSFER_UNAVAILABLE);if(access==null||!id(site))throw fail(VALIDATION_FAILED);Object resource=physical();
+        access.requireCurrent(resource);if(!id(access.accountId())||!id(access.sessionId())||!id(access.requestId())||access.securityVersion()<1)throw fail(AUTHORITY_REQUIRED);return resource;}
+    private Object courier(CourierAccess access){if(!enabled)throw fail(TRANSFER_UNAVAILABLE);if(access==null)throw fail(AUTHORITY_REQUIRED);Object resource=physical();
+        access.requireCurrent(resource);if(!id(access.accountId())||!id(access.sessionId())||!id(access.requestId())||access.securityVersion()<1)throw fail(AUTHORITY_REQUIRED);return resource;}
+    private String read(OpsAccess access,UUID site,String operation,Object input){Object resource=ops(access,site);try{
+        String raw=jdbc.queryForObject("SELECT CAST(dispatch.linehaul_trip_read(?,?,?,?,?,?,?::jsonb) AS TEXT)",String.class,
+            access.accountId(),access.sessionId(),access.securityVersion(),environment,site,operation,JSON.writeValueAsString(input));access.requireCurrent(resource);return raw;
+    }catch(DataAccessException failure){throw translate(failure);}}
+    private String nativeRead(CourierAccess access,String operation,Object input){Object resource=courier(access);try{
+        String raw=jdbc.queryForObject("SELECT CAST(dispatch.courier_linehaul_trip_read(?,?,?,?,?,?::jsonb) AS TEXT)",String.class,
+            access.accountId(),access.sessionId(),access.securityVersion(),environment,operation,JSON.writeValueAsString(input));access.requireCurrent(resource);return raw;
+    }catch(DataAccessException failure){throw translate(failure);}}
+    private static <T>T parse(String raw,Class<T> type){try{if(raw==null)throw fail(TRANSFER_UNAVAILABLE);return JSON.readValue(raw,type);}catch(RuntimeException failure){throw fail(TRANSFER_UNAVAILABLE);}}
+    private void stable(Object resource,String original,Supplier<String> fresh){TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){
+        @Override public void beforeCommit(boolean readOnly){if(TransactionSynchronizationManager.getResource(source)!=resource||!Objects.equals(original,fresh.get()))throw fail(AUTHORITY_REQUIRED);}
+    });}
+    // Native admission's opaque callback has ended at beforeCommit. Recheck owner SQL using the
+    // originally admitted IDs/resource; do not call a no-longer-live public Access callback there.
+    private <T>T readStable(OpsAccess access,UUID site,String op,Object input,Class<T> type){Object resource=ops(access,site);
+        UUID actor=access.accountId(),session=access.sessionId();long auth=access.securityVersion();String raw=read(access,site,op,input);
+        stable(resource,raw,()->{try{return jdbc.queryForObject("SELECT CAST(dispatch.linehaul_trip_read(?,?,?,?,?,?,?::jsonb) AS TEXT)",String.class,actor,session,auth,environment,site,op,JSON.writeValueAsString(input));}catch(DataAccessException failure){throw translate(failure);}});return parse(raw,type);}
+    public Page list(OpsAccess a,UUID site,String code,UUID driver,UUID after,int limit){page(after,limit);if(code!=null&&(code.isBlank()||code.length()>80||!code.equals(code.trim()))||driver!=null&&!id(driver))throw fail(VALIDATION_FAILED);return readStable(a,site,"LIST",new ListInput(after,code,driver,limit),Page.class);}
+    public Trip detail(OpsAccess a,UUID site,UUID trip){if(!id(trip))throw fail(VALIDATION_FAILED);return readStable(a,site,"DETAIL",new DetailInput(trip),Trip.class);}
+    public EligiblePage eligible(OpsAccess a,UUID site,UUID after,int limit){page(after,limit);return readStable(a,site,"ELIGIBLE",new Query(after,limit),EligiblePage.class);}
+    public Drivers drivers(OpsAccess a,UUID site,UUID manifest,UUID after,int limit){page(after,limit);if(!id(manifest))throw fail(VALIDATION_FAILED);return readStable(a,site,"DRIVERS",new DriverInput(after,limit,manifest),Drivers.class);}
+    public Result recover(OpsAccess a,UUID site,UUID key){if(!id(key))throw fail(VALIDATION_FAILED);return readStable(a,site,"COMMAND",new KeyInput(key),Result.class);}
+    private <T>T recorded(OpsAccess access,UUID site,UUID key,Result result,Function<RecordedView,T> work){
+        if(work==null||result==null||result.trip()==null||result.receipt()==null||!key.equals(result.receipt().operationId()))throw fail(TRANSFER_UNAVAILABLE);
+        Object resource=ops(access,site);var input=new KeyInput(key);String raw=read(access,site,"COMMAND",input);var persisted=parse(raw,Result.class);
+        if(persisted==null||persisted.receipt()==null||!result.trip().equals(persisted.trip()))throw fail(TRANSFER_UNAVAILABLE);
+        var receipt=result.receipt();var same=new Receipt(receipt.operationId(),receipt.targetId(),receipt.operation(),receipt.committedVersion(),receipt.outcome(),persisted.receipt().replayed());
+        if(!same.equals(persisted.receipt())||!result.trip().id().equals(receipt.targetId())||receipt.committedVersion()!=result.trip().version()
+            ||!Set.of("TRIP_CREATE","TRIP_REASSIGN").contains(receipt.operation()))throw fail(TRANSFER_UNAVAILABLE);
+        // Register the existing owner-bound beforeCommit check while the admission is live.
+        readStable(access,site,"COMMAND",input,Result.class);
+        boolean[] live={true};Thread thread=Thread.currentThread();
+        var view=new RecordedView(){
+            public Result result(){requireCurrent(resource);return result;}
+            public void requireCurrent(Object supplied){
+                if(!live[0]||Thread.currentThread()!=thread||supplied!=resource||TransactionSynchronizationManager.getResource(source)!=resource)throw fail(AUTHORITY_REQUIRED);
+                access.requireCurrent(resource);if(!raw.equals(read(access,site,"COMMAND",input)))throw fail(AUTHORITY_REQUIRED);
+            }
+            public void requireRecorded(UUID parcel,UUID shipment){
+                requireCurrent(resource);if(!id(parcel)||!id(shipment)||result.trip().items().stream().noneMatch(i->i.parcelId().equals(parcel)&&i.shipmentId().equals(shipment)))throw fail(RESOURCE_NOT_FOUND);
+            }
+        };
+        try{T value=work.apply(view);view.requireCurrent(resource);return value;}finally{live[0]=false;}
+    }
+    @Override public <T>T recover(OpsAccess access,UUID site,UUID key,Function<RecordedView,T> work){return recorded(access,site,key,recover(access,site,key),work);}
+    @Override public <T>T command(OpsAccess access,UUID site,UUID key,String operation,Command input,
+        Function<StationNetworkRoutes.Route,StationSorting.CoverageWindow> coverage,Function<RecordedView,T> work){
+        return recorded(access,site,key,command(access,site,key,operation,input,coverage),work);
+    }
+    private static void command(String operation,Command c){if(c==null||!Set.of("CREATE","REASSIGN").contains(Objects.toString(operation,""))||!id(c.driverId())||c.expectedVersion()<0||c.expectedVersion()>=9007199254740991L
+        ||(operation.equals("CREATE")?(c.tripId()!=null||c.expectedVersion()!=0||!id(c.manifestId())||!id(c.sealId())||c.manifestVersion()<1||c.manifestVersion()>9007199254740991L):(!id(c.tripId())||c.expectedVersion()<1||c.manifestId()!=null||c.sealId()!=null||c.manifestVersion()!=0)))throw fail(VALIDATION_FAILED);}
+    public Result command(OpsAccess a,UUID site,UUID key,String operation,Command c,Function<StationNetworkRoutes.Route,StationSorting.CoverageWindow> coverage){
+        command(operation,c);if(!id(key)||coverage==null)throw fail(VALIDATION_FAILED);Object resource=ops(a,site);
+        Meta meta=parse(read(a,site,"REPLAY",new ReplayInput(c,key,operation)),Meta.class);if(meta.result()!=null)return meta.result();
+        if(meta.route()==null)throw fail(TRANSFER_UNAVAILABLE);StationSorting.CoverageWindow window=coverage.apply(meta.route());if(window==null)throw fail(ROUTE_STALE);
+        a.requireCurrent(resource);try{String raw=jdbc.queryForObject("SELECT CAST(dispatch.linehaul_trip_command(?,?,?,?,?,?,?,?,?::jsonb) AS TEXT)",String.class,
+            a.accountId(),a.sessionId(),a.securityVersion(),environment,site,key,a.requestId(),operation,JSON.writeValueAsString(new Envelope(c,window)));
+            a.requireCurrent(resource);return parse(raw,Result.class);
+        }catch(DataAccessException failure){throw translate(failure);}
+    }
+    public CourierPage courierList(CourierAccess a,UUID after,int limit){page(after,limit);Object resource=courier(a);UUID actor=a.accountId(),session=a.sessionId();long auth=a.securityVersion();var input=new Query(after,limit);String raw=nativeRead(a,"LIST",input);
+        stable(resource,raw,()->nativeBound(actor,session,auth,"LIST",input));return parse(raw,CourierPage.class);}
+    private String nativeBound(UUID actor,UUID session,long auth,String op,Object input){try{return jdbc.queryForObject("SELECT CAST(dispatch.courier_linehaul_trip_read(?,?,?,?,?,?::jsonb) AS TEXT)",String.class,actor,session,auth,environment,op,JSON.writeValueAsString(input));}catch(DataAccessException failure){throw translate(failure);}}
+    public <T>T courierDetail(CourierAccess a,UUID trip,Function<TripView,T> work){if(!id(trip)||work==null)throw fail(VALIDATION_FAILED);
+        Object resource=courier(a);UUID actor=a.accountId(),session=a.sessionId();long auth=a.securityVersion();var input=new DetailInput(trip);String raw=nativeRead(a,"DETAIL",input);Trip snapshot=parse(raw,Trip.class);
+        stable(resource,raw,()->nativeBound(actor,session,auth,"DETAIL",input));boolean[] live={true};Thread owner=Thread.currentThread();
+        var view=new TripView(){
+            public Trip trip(){requireCurrent(resource);return snapshot;}
+            public void requireCurrent(Object current){if(!live[0]||Thread.currentThread()!=owner||current!=resource||TransactionSynchronizationManager.getResource(source)!=resource)throw fail(AUTHORITY_REQUIRED);a.requireCurrent(resource);
+                if(!raw.equals(nativeRead(a,"DETAIL",input)))throw fail(AUTHORITY_REQUIRED);}
+            public void requireHeld(UUID parcel,UUID shipment){requireCurrent(resource);if(snapshot.items().stream().noneMatch(item->item.parcelId().equals(parcel)&&item.shipmentId().equals(shipment)))throw fail(RESOURCE_NOT_FOUND);}
+        };
+        try{return work.apply(view);}finally{live[0]=false;}
+    }
+    public static Failure translate(DataAccessException failure){for(Throwable cause=failure;cause!=null;cause=cause.getCause())if(cause instanceof SQLException sql){
+        String first=Objects.toString(sql.getMessage(),"").lines().findFirst().orElse("");for(Code code:Code.values())if(first.equals("ERROR: "+code.name()))return fail(code);
+        if(Set.of("22P02","22003","22007","22008").contains(Objects.toString(sql.getSQLState(),"")))return fail(VALIDATION_FAILED);
+    }Failure unavailable=fail(TRANSFER_UNAVAILABLE);unavailable.initCause(failure);return unavailable;}
+}

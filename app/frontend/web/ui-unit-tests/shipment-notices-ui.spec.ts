@@ -1,0 +1,69 @@
+import { test, expect } from '@playwright/test';
+import type { BrowserContext } from '@playwright/test';
+import { businessToolsFixture, toolsAccount, toolsContext, toolsId } from './support/business-tools-fixture';
+
+/** Intercepted UI/transport fixtures, not genuine source, IAM or runtime proof. */
+async function setup(context:BrowserContext,business=false){
+  await businessToolsFixture(context);
+  const base=business?'/api/v1/merchant-organizations/'+toolsContext.organizationId:'/api/v1/customer';
+  const scope={ownerKind:business?'BUSINESS':'PERSONAL',accountId:toolsAccount,organizationId:business?toolsContext.organizationId:null};
+  const state={ready:true,denied:false,foreign:false,unknownRead:false,total:1,readAt:null as string|null};
+  const calls:{method:string;path:string}[]=[];
+  const notice=(index=0)=>({id:toolsId(950+index),shipmentId:toolsId(index?2000+index:951),type:'HANDOVER',publishedAt:'2026-12-04T00:00:00Z',readAt:state.readAt});
+  await context.route('**/api/v1/**',async route=>{
+    const request=route.request(),url=new URL(request.url()),path=url.pathname;
+    if(!path.startsWith(base+'/shipment-notices'))return route.fallback();
+    calls.push({method:request.method(),path});
+    const envelope=(field:string,value:unknown)=>({schemaVersion:'SHIPMENT_NOTICES_1',scope:state.foreign?{...scope,accountId:toolsId(999)}:scope,[field]:value});
+    const reply=(json:unknown,status=200)=>route.fulfill({status,json,headers:{'Cache-Control':'no-store'}});
+    if(state.denied)return reply({code:'RESOURCE_NOT_FOUND'},404);
+    if(path.endsWith('/capability'))return reply(envelope('state',state.ready?'READY':'SOURCE_NOT_READY'));
+    if(path.endsWith('/unread-count'))return reply(envelope('unread',state.readAt?'0':String(state.total)));
+    if(path.endsWith('/read')){
+      expect(request.method()).toBe('POST');expect(request.postData()).toBeNull();expect(request.headers()['x-csrf-token']).toBeTruthy();
+      state.readAt??='2026-12-04T00:01:00Z';if(state.unknownRead)return route.abort('failed');return reply(envelope('notice',notice()));
+    }
+    expect(url.searchParams.get('size')).toBe('20');const page=Number(url.searchParams.get('page')??0);return reply(envelope('notices',{items:Array.from({length:state.total},(_,i)=>notice(i)).slice(page*20,page*20+20),page,size:20,hasNext:state.total>(page+1)*20}));
+  });
+  return {state,calls,path:business?'/merchant/'+toolsContext.organizationId+'/notifications':'/personal/notifications',shipmentPath:(business?'/merchant/'+toolsContext.organizationId:'/personal')+'/shipments/'+toolsId(951)+'?tab=tracking'};
+}
+for(const business of [false,true])for(const width of [1280,390]){
+  test((business?'Business':'Personal')+' notice center reads and persists acknowledgement at width '+width,async({page,context})=>{
+    const api=await setup(context,business);await page.setViewportSize({width,height:900});await page.goto(api.path);
+    const center=page.locator('.sn-center');await expect(center.getByRole('heading',{name:'Đã ghi nhận bàn giao vận chuyển',exact:true})).toBeVisible();
+    await expect(center.locator('.sn-unread')).toHaveText('Chưa đọc: 1');await expect(center.getByRole('link',{name:'Xem hành trình',exact:true})).toHaveAttribute('href',api.shipmentPath);
+    await center.getByRole('button',{name:'Đánh dấu đã đọc',exact:true}).click();await expect(center.locator('.sn-unread')).toHaveText('Chưa đọc: 0');
+    await expect(center.getByRole('button',{name:'Đánh dấu đã đọc',exact:true})).toHaveCount(0);await expect(center.getByText('Đã đọc',{exact:true})).toBeVisible();
+    await page.reload();await expect(center.locator('.sn-unread')).toHaveText('Chưa đọc: 0');
+    expect(api.calls.filter(c=>c.method==='POST')).toHaveLength(1);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await expect(center).not.toContainText(toolsAccount);await expect(center).not.toContainText(toolsId(951));
+  });
+}
+test('source unavailable has no successful empty inbox or fabricated zero badge',async({page,context})=>{
+  const api=await setup(context);api.state.ready=false;await page.goto(api.path);
+  const center=page.locator('.sn-center');await expect(center.getByRole('heading',{name:'Nguồn thông báo chưa sẵn sàng',exact:true})).toBeVisible();
+  await expect(center.locator('.sn-unread')).toHaveCount(0);await expect(center.getByText('Chưa có thông báo vận đơn được phép xem trên trang này.',{exact:true})).toHaveCount(0);await expect(page.locator('.sn-count')).toHaveCount(0);
+  expect(api.calls.every(c=>c.path.endsWith('/capability'))).toBe(true);
+});
+test('denial after a valid Business inbox clears the previous private notice and unread badge',async({page,context})=>{
+  const api=await setup(context,true);await page.goto(api.path);const center=page.locator('.sn-center');await expect(center.locator('.sn-unread')).toHaveText('Chưa đọc: 1');
+  api.state.denied=true;await center.getByRole('button',{name:'Tải lại thông báo',exact:true}).click();await expect(center.getByRole('alert')).toContainText('Quyền truy cập');
+  await expect(center.locator('.sn-list')).toHaveCount(0);await expect(center.locator('.sn-unread')).toHaveCount(0);await expect(page.locator('.sn-count')).toHaveCount(0);
+});
+test('foreign response scope cannot be rendered as an authorized Personal inbox',async({page,context})=>{
+  const api=await setup(context);api.state.foreign=true;await page.goto(api.path);const center=page.locator('.sn-center');await expect(center.getByRole('alert')).toBeVisible();
+  await expect(center.locator('.sn-list')).toHaveCount(0);await expect(center).not.toContainText(toolsId(999));await expect(page.locator('.sn-count')).toHaveCount(0);
+});
+test('unknown read outcome is recovered by read-only reload without a second POST',async({page,context})=>{
+  const api=await setup(context);await page.goto(api.path);const center=page.locator('.sn-center');await expect(center.locator('.sn-unread')).toHaveText('Chưa đọc: 1');
+  api.state.unknownRead=true;await center.getByRole('button',{name:'Đánh dấu đã đọc',exact:true}).click();await expect(center.getByRole('alert')).toBeVisible();
+  expect(api.calls.filter(c=>c.method==='POST')).toHaveLength(1);await center.getByRole('button',{name:'Tải lại thông báo',exact:true}).click();
+  await expect(center.locator('.sn-unread')).toHaveText('Chưa đọc: 0');expect(api.calls.filter(c=>c.method==='POST')).toHaveLength(1);
+});
+test('Business inbox paging preserves exact page20 and current scope without mutation',async({page,context})=>{
+  const api=await setup(context,true);api.state.total=21;await page.goto(api.path);const center=page.locator('.sn-center');
+  await expect(center.locator('.sn-list>li')).toHaveCount(20);await expect(center.locator('.sn-unread')).toHaveText('Chưa đọc: 21');
+  await center.getByRole('button',{name:'Trang tiếp',exact:true}).click();await expect(center.locator('.sn-list>li')).toHaveCount(1);await expect(center.getByText('Trang 2',{exact:true})).toBeVisible();
+  await expect(center.getByRole('button',{name:'Trang tiếp',exact:true})).toBeDisabled();await center.getByRole('button',{name:'Trang trước',exact:true}).click();await expect(center.locator('.sn-list>li')).toHaveCount(20);
+  expect(api.calls.filter(c=>c.method!=='GET')).toHaveLength(0);
+});

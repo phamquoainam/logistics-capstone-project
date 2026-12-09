@@ -62,6 +62,12 @@ public final class JdbcOperationalStaffAdmission implements OperationalStaffAdmi
     @Override public void requireCurrent(Context context) {
         var s=current.get();if(s==null||s.context!=context)throw invalid();verify(s);
     }
+    @Override public void requireCurrent(Context context,Object physicalTransactionResource) {
+        var s=current.get();
+        if(s==null||s.context!=context||physicalTransactionResource==null
+            ||s.resource!=physicalTransactionResource)throw invalid();
+        verify(s);
+    }
     private void verify(State s) {
         var context=s.context;if(s.resource==null||!TransactionSynchronizationManager.isActualTransactionActive()
             ||TransactionSynchronizationManager.getResource(source)!=s.resource)throw invalid();

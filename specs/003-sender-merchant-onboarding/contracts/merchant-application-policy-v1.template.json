@@ -1,0 +1,80 @@
+{
+  "decisionReference": "OWNER-MERCHANT-APPLICATION-LOCAL-V1-2026-12-02",
+  "semanticPolicyVersion": "1.0.0",
+  "operatorPolicyVersion": 1,
+  "language": "vi-VN",
+  "allowedEnvironments": [
+    "LOCAL",
+    "TEST"
+  ],
+  "productionAllowed": false,
+  "consentTextSha256Utf8": "4ccdb305829ad1c2e8c48ccff06eb77c13c9da55a2874fc7374a592cad13982f",
+  "publicationOperator": "merchant.publish_local_application_policy(uuid,uuid,bigint,jsonb,text)",
+  "publicationBodyTemplate": {
+    "code": "MERCHANT-APPLICATION-LOCAL-V1",
+    "environment": "LOCAL",
+    "entityTypes": [
+      "COMPANY",
+      "HOUSEHOLD_BUSINESS"
+    ],
+    "jurisdictionCodes": [
+      "VN"
+    ],
+    "consentVersion": "1.0.0",
+    "consentText": "Tôi xác nhận rằng thông tin và tài liệu cung cấp trong hồ sơ đăng ký Merchant là chính xác trong phạm vi hiểu biết của tôi và tôi có thẩm quyền đại diện cho tổ chức được đăng ký. Tôi đồng ý để ArgoPost sử dụng thông tin và tài liệu đã cung cấp nhằm xác minh danh tính và thông tin tổ chức, xét duyệt hồ sơ, thông báo kết quả và lưu giữ lịch sử xử lý theo chính sách bảo mật và phạm vi được áp dụng. Tôi hiểu rằng việc nộp hồ sơ không đồng nghĩa với việc hồ sơ được phê duyệt, tổ chức được kích hoạt hoặc được cấp quyền sử dụng dịch vụ vận chuyển, COD, công nợ hay bảng giá hợp đồng. Tôi có trách nhiệm bổ sung hoặc cập nhật thông tin khi được yêu cầu. Nội dung chấp thuận này chỉ áp dụng cho môi trường thử nghiệm LOCAL/TEST của ArgoPost, không thiết lập hợp đồng vận chuyển thương mại thực tế hoặc nghĩa vụ thanh toán ngoài môi trường thử nghiệm.",
+    "consentStatements": {
+      "accuracy": "Tôi xác nhận rằng thông tin và tài liệu cung cấp trong hồ sơ đăng ký Merchant là chính xác trong phạm vi hiểu biết của tôi và tôi có thẩm quyền đại diện cho tổ chức được đăng ký.",
+      "representation": "Tôi đồng ý để ArgoPost sử dụng thông tin và tài liệu đã cung cấp nhằm xác minh danh tính và thông tin tổ chức, xét duyệt hồ sơ, thông báo kết quả và lưu giữ lịch sử xử lý theo chính sách bảo mật và phạm vi được áp dụng. Tôi hiểu rằng việc nộp hồ sơ không đồng nghĩa với việc hồ sơ được phê duyệt, tổ chức được kích hoạt hoặc được cấp quyền sử dụng dịch vụ vận chuyển, COD, công nợ hay bảng giá hợp đồng. Tôi có trách nhiệm bổ sung hoặc cập nhật thông tin khi được yêu cầu. Nội dung chấp thuận này chỉ áp dụng cho môi trường thử nghiệm LOCAL/TEST của ArgoPost, không thiết lập hợp đồng vận chuyển thương mại thực tế hoặc nghĩa vụ thanh toán ngoài môi trường thử nghiệm."
+    },
+    "requiredEvidence": [
+      "REGISTRATION",
+      "REPRESENTATIVE_AUTHORIZATION"
+    ],
+    "reviewMode": "TWO_PERSON",
+    "state": "PUBLISHED",
+    "validFrom": null,
+    "validTo": null
+  },
+  "publicationBindings": {
+    "validFrom": "Bind once to the actual target publication transaction UTC instant and retain exact body/request/policy IDs for retries. Null is intentionally non-executable.",
+    "requestId": "Generate one nonzero UUID per publication operation; persist before execution, reuse for original-key replay.",
+    "policyId": "Generate once for this policy; persist before execution. This is a new policy identifier, never a fabricated account/scope ID.",
+    "operatorIdentity": "Genuine session_user with existing merchant_governance_operator membership; never Backend runtime or the NOLOGIN writer.",
+    "environment": "Must match the physically bound owned LOCAL/TEST target; no Production or new target authorization.",
+    "publishedDigest": "Use the canonical operator/PostgreSQL jsonb body digest and receipt. The UTF-8 consent hash above does not replace that digest."
+  },
+  "reviewerScope": {
+    "operator": "merchant.configure_local_reviewer_scope",
+    "type": "POLICY",
+    "maxLeaseHours": 24,
+    "separateReviewerAndDecider": true,
+    "requiredIdentityReadCodes": [
+      "ADMIN_DASHBOARD_READ",
+      "ADMIN_MERCHANT_READ"
+    ],
+    "assignerPermissions": [
+      "application.read",
+      "application.assign"
+    ],
+    "reviewerPermissions": [
+      "task.read",
+      "application.read",
+      "application.review",
+      "application.evidence.read",
+      "audit.read"
+    ],
+    "deciderPermissions": [
+      "task.read",
+      "application.read",
+      "application.decide",
+      "audit.read"
+    ],
+    "actualAccountRealmScopeIdsRequired": true,
+    "rootOrRoleLabelSubstitution": false
+  },
+  "activation": {
+    "automaticApproval": false,
+    "shippingEntitlementFromActiveOrganization": false,
+    "codCreditOrNegotiatedTariffGranted": false
+  }
+}

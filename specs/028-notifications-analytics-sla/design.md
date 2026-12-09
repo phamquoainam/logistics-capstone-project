@@ -1,5 +1,190 @@
 # Design 028 — notifications-analytics-sla
 
+<a id="shipment-in-app-persistence"></a>
+## CUS-05.f Shipment in-app persistence — Owner approved, not activated
+
+Business policy `OWNER-CUS05F-LOCAL-20261203` already accepts in-app handover,
+destination receiving and completed-delivery notices for the current Personal
+owner or current Business initial Owner with exact Shipment read authority.
+It explicitly does not add DB/runtime privilege. Existing Merchant-application
+and organization-action notice tables are source-bound and cannot be repurposed.
+
+Owner Nam approved the exact additive storage/ACL exception on 2026-12-04:
+`OWNER-CUS05F-NOTICE-LOCAL-20261204` (authenticated execution directive
+“SHIPMENT IN-APP NOTIFICATION PERSISTENCE & BOUNDED DATABASE ACL”). This amends
+only the earlier no-new-runtime-privilege restriction for this one new table.
+Production-oriented shared implementation; LOCAL/TEST activation authority only.
+
+Approved exact additive storage scope:
+
+- One new `notification.shipment_notice` relation under the existing canonical
+  NOLOGIN migration owner. Metadata only: notice ID, Shipment/source-event IDs,
+  source kind, approved notice type, recipient account, owner kind/Organization
+  scope, channel IN_APP, QUEUED/PUBLISHED/BLOCKED/FAILED state, bounded attempts
+  (0–5), next retry, failure classification, created/published/read timestamps.
+  No contacts/address/body/POD/media/financial data or persistent auth context.
+- Existing runtime gets only SELECT, INSERT and column-scoped UPDATE of
+  `state,attempts,next_attempt_at,failure_class,published_at,read_at` on this one
+  table. No DELETE, direct DML elsewhere, DDL, function EXECUTE, role/login/
+  membership, grant option or Production. Reuse existing schema USAGE.
+- Unique `(source_event_id,recipient_account_id,notice_type,channel)`; required
+  non-null bindings, exact type/channel/state checks, valid retry/read timestamps,
+  Shipment/account/Organization foreign keys where canonical schema permits.
+  Immutable source/recipient/scope refs guarded by an owner-created SECURITY
+  INVOKER trigger (trusted pg_catalog search_path, no PUBLIC grant/new definer).
+- Reuse Notifications module/public ports and genuine current Identity/Merchant/
+  Orders/source admission. Enqueue only verified committed authoritative events;
+  recheck current approved recipient at creation, delivery and every list/deep-
+  link/read. Never trust body actor/scope or a no-op callback, persist a live
+  admission, send to all Staff or fall back to another recipient. No new issuer,
+  key lifecycle or anonymous mutation endpoint is implied. Producer readiness and
+  trusted current-source integration remain mandatory before activation.
+- PUBLISHED means genuinely persisted availability in the authorized in-app inbox,
+  not email/SMS/push delivery; read_at changes only on an explicit authorized read.
+  Durable bounded retry retains failures, replay creates one logical notice, no
+  lifecycle/custody/money mutation. API/Inbox behavior binds the existing policy;
+  user-facing source errors never become an empty successful inbox.
+- Files: new coordinated forward migration after OPS07V61/NamV62 (check actual
+  available version before use), `notifications/api/ShipmentNotices.java`, owning
+  JDBC implementation/configuration, Workflow HTTP/composition and Customer/
+  Merchant Notification Center. No existing migration/ACL or policy rewrite.
+- Verification: fresh+upgrade, exact old-ACL equality and only stated new table
+  grants, denied PUBLIC/unauthorized update/DELETE, immutable binding/NULL/FK/
+  timestamp checks, genuine source/current-recipient/privacy, dedup/retry/race/
+  rollback and persisted read/unread, UI/HTTPS/PG read-back, required CI, normal
+  merge/postmerge. Missing authoritative producer stays BLOCKED, never fabricated.
+
+Migration coordination: actual develop fd77e4f ends at V60; PR106 owns frozen V61,
+Nam's unpublished public-reference change owns V62. All open PR migration file
+lists were checked on 2026-12-04: no V63. Reserve V63 for this table; recheck before
+publication/application. No shared-target migration or activation is implied.
+This approved exception does not authorize any wider source/Identity/DB disclosure
+bridge. Genuine committed-source replay and current recipient admission remain
+mandatory integration dependencies before activation; component fixtures do not
+prove either. Do not lose events between source commit and inbox persistence:
+reconcile retained authoritative events through the existing durable retry path,
+with atomic notice deduplication, before acknowledging source processing.
+
+Implementation checkpoint, 2026-12-04: V63 and the owning ShipmentNotices/JDBC
+component implement the approved storage, atomic dedup, bounded attempt/retry,
+publication/mark-read and scoped list/unread persistence. Storage and owning
+composition are configured only behind the explicit default-off consumer flag
+below. The HTTP/UX boundary is fail-closed until genuine source integration exists.
+SourceAdmission must hold actual
+owning source/Identity/Merchant locks before the notice row lock, and verify the
+stable source event's exact Shipment/scope plus current approved recipient.
+No caller-constructed Source, metadata FK, fixture callback or transaction alone
+establishes that authority. Source identity must genuinely support the accepted
+dedup binding; never synthesize per-Shipment event UUIDs from a multi-Shipment
+Transfer event to bypass a conflict. Missing producer contract stays inactive.
+InboxAccess must be backed by current Customer/Merchant admission (including
+initial-Owner verification); SQL scope filters precede paging, source/read checks
+run again before returning data and current admission after mutation can roll
+back the entire transaction. Source outage cannot become a successful empty inbox.
+Selected PG18 source/storage/core tests PASS; genuine producer/background-recipient
+composition, durable retained-source reconciliation and full live
+runtime/CI/merge/postmerge DoD remain incomplete. This is not full Spec acceptance.
+
+### Owning Shipment/initial-Owner binding preparation — 04/12
+
+`orders.api.ShipmentNoticeBindings` and its unwired JDBC reader discover only
+confirmed Shipment owner kind, Personal owner or Business Org/facility from the
+exact source Shipment/Parcel subset. The source must issue current proof for the
+actual shared READ_COMMITTED resource before/after the read. This is discovery,
+not recipient eligibility or private-read authority. Canonical V26 Business has
+`owner_id IS NULL`; Organization is `organization_id`, and creator is never used
+as the Business initial-Owner substitute. No contact, quote, money, public
+reference or private snapshot is returned; no cross-domain SQL or new DB ACL.
+
+`merchant.api.customer.ShipmentNoticeRecipients` and its unwired JDBC reader
+discover the genuine initial-owner membership/account and recheck active Org,
+membership, initial Owner, current `shipment.draft.read` and facility through
+the existing BusinessWorkspaces engine. The separate Access requires genuine
+source/Org binding plus owning Identity worker eligibility/locks, not a role
+label, legacy AccountAccess lookup or fabricated CustomerAdmission.Context.
+Discovery alone grants nothing. A recipient need not have an active browser
+session to be eligible; current Identity state/read authority must still hold.
+There is no fallback to the Booking creator or another member, new IAM purpose,
+issuer, native session, privilege, bean or worker activation.
+
+Verification: two Orders H2 cases and24architecture cases PASS; the existing
+PostgreSQL18 notice wrapper passes fresh/upgrade/ACL/state/retry/dedup/rollback
+plus both canonical owner bindings and real Merchant initial-Owner-vs-Manager,
+unknown facility and ineligible-subject denial. Initial PG RED exposed the new
+reader/H2 fixture's incorrect Business owner_id assumption; both were corrected
+to V26, preserving the failure record. GREEN source hashes and selected owned
+resource/credential absence audits PASS. These source/admission callbacks remain
+component fixtures, not genuine background admission or notification acceptance.
+
+Activation still requires retained committed source lookup by actual event ID
+for persisted notice revalidation/retry and indexed Shipment lookup for Tracking,
+commit-order/replay proof, genuine Identity worker eligibility/locks and atomic
+source/recipient composition. The published LinehaulOccurrences feed alone is
+not recipient authority. No synthetic per-Shipment event ID, private Ops SQL,
+metadata-only readiness claim or empty-success fallback is permitted. Full
+runtime/CI/integration/positive notices and M3/M4 DoD remain incomplete.
+
+### Bounded Business initial-Owner reference proof — 05/12
+
+`RetainedShipmentNotices.process` discovers the initial-Owner account from the
+owning Merchant port before the synchronous Identity callback and verifies that
+same discovery again after the callback. V23 makes the Organization initial-owner
+membership and Membership account/Organization/role immutable; this reference is
+not current membership, permission, eligibility or recipient authorization.
+
+Every Identity References currentness call still verifies the actual retained
+source, current exact Shipment scope, physical transaction resource and thread;
+foreign subjects remain denied. It must not recursively rediscover the immutable
+initial-Owner reference on each nested Identity/Merchant check. This amplified
+EVENT queries until the original10second transaction expired on genuine Business
+composition. No retained source or current authority result is cached.
+
+Actual enqueue/publication still performs current Identity eligibility/security
+version and Merchant initial Owner/active Organization/membership/read permission/
+facility checks using the existing Identity→Merchant locks. Identity beforeCommit
+verification, source/recipient denial, unavailable handling, rollback and replay
+remain mandatory. The post-callback discovery check cannot reuse an expired public
+Identity view. A changed owning reference fails the enclosing transaction; no
+fallback recipient is chosen. Existing5second SQL and10second transaction budgets,
+ACL, issuer, environment activation and disclosure scope remain unchanged.
+
+### Customer/Merchant inbox consumer boundary
+
+[Exact same-origin API](../../contracts/openapi/shipment-notices.yaml), implemented
+by Workflow ShipmentNoticesHttp, reuses CustomerAdmission and BusinessPreparationHttp.
+BusinessWorkspaces.Scope.requireInitialOwner compares the genuinely admitted account
+with the existing database initial-Owner binding under the same locked scope; the
+OWNER label is not sufficient. Every row reuses owning PilotShipments/BusinessShipments
+read authorization plus requireSourceCurrent; row scope is checked before return
+or read mutation, and current admission after it. No direct Ops/source SQL, new
+issuer, actor, IAM permission, DB grant or authority-bearing caller field.
+
+Personal `/api/v1/customer/shipment-notices` and Business
+`/api/v1/merchant-organizations/{organizationId}/shipment-notices` offer GET
+capability/list/unread-count and body-free POST `/{noticeId}/read`. The latter
+follows the already-used action-notice natural-idempotent read pattern: current
+actor+notice, first persisted read_at retained; current CSRF and Origin still
+required, no blind retry. Pagination is exactly20 with current SQL scope before
+OFFSET, and DTOs echo only current actor/Organization scope for strict client
+binding. Notice payload is id/Shipment/type/publication/read times, no source
+event ID, PII, private evidence, operational details or financial snapshot.
+
+Storage presence/enable flag alone cannot assert source readiness. Both owning
+API source checks default to NOTICE_SOURCE_UNAVAILABLE. No bean is registered
+without the genuine source implementation. A current admitted capability probe
+returns SOURCE_NOT_READY (not empty inbox/count0); list/unread/read remain503.
+Storage failures are sanitized503. This keeps the existing Portal header usable
+without activating a fake source or repeatedly polling unavailable data.
+
+`/personal/notifications` and `/merchant/{org}/notifications`, existing Workspace
+header indicator, scope-bound parsers/current client, read/unread, reload, explicit
+retry, authorized Tracking links and pagination are implemented. Source errors or
+denial clear the previous private list/count. Unknown read outcome recovers through
+GET only. No localStorage, external channel or event synthesis. UI/source fixtures
+prove presentation/transport only. The real retained-source/current-recipient
+provider and durable publication/replay path remain mandatory before runtime
+activation/positive notification acceptance.
+
 DESIGN_CANDIDATE / runtime NOT_IMPLEMENTED. [Spec](spec.md), [tasks](tasks.md).
 
 ## Construction
@@ -221,3 +406,77 @@ admissions own current authority/referenced subjects; no independent authorizati
 engine or cross-role permission union. Default-off physical Local/Test startup
 checks and bounded source failures are mandatory. [Evidence](../../docs/implementation/admin-work-notifications.evidence.md)
 closes only this approved decomposition, leaving canonical inbox/KPI/SLA obligations open.
+
+
+### Retained Shipment consumer composition — 04/12/2026
+
+`workflow.internal.RetainedShipmentNotices` now composes the published retained
+`LinehaulOccurrences.find`, owning `ShipmentNoticeBindings`, genuine
+`CustomerRecipientEligibility.read`, owning `ShipmentNoticeRecipients.current`
+and existing V63 `ShipmentNotices` storage. One actual writable READ_COMMITTED
+ConnectionHolder/Connection, thread and callback lifetime are required. Stable
+source identity/exact Shipment+Parcel scope are reread through the indexed owning
+port, then exact subject references are discovered. Identity population/account
+locks precede current Merchant membership/initial-Owner/facility/read verification,
+which precedes the notice row/effect. No constructed human Context, broad
+AccountAccess, role label, new IAM purpose/issuer/DB authority or private cross-
+domain SQL is used. Personal recipient is the owning eligible Customer; Business
+recipient is the genuine initial Owner, never the Booking creator or all Staff.
+
+Initial-Owner discovery preserves the immutable referenced account even if Org/
+membership is inactive, solely so current Identity/read denial can block that same
+queued recipient. This is internal source-bound metadata, not current authority:
+`current()` still uses the existing live BusinessWorkspaces engine. Revocation
+never chooses a replacement recipient or exposes a historical notice to a former
+reader. Inbox source verification rereads the stable source and exact owning
+binding; existing Customer/Business HTTP admission still owns every list/count/
+read/linked Shipment check. No positive capability comes from storage alone.
+
+`ARGOPOST_SHIPMENT_NOTICES_ENABLED=false` is the explicit default in existing
+Compose/customer configuration. The source-bound primary inbox and existing
+Spring scheduled reconciliation are created only when enabled under the accepted
+LOCAL/TEST SANDBOX policy, outside Production profiles, with the existing retained
+source flag. Actual source readiness is probed on the physical transaction; a
+missing/disabled/unavailable source is503, never a successful empty inbox. Existing
+source/target/CI/legal integration prerequisites still apply; a flag grants no
+business authority. This publication does not activate any named target.
+
+Reconciliation reads at most10 retained events per tick and processes one event
+per independently committed transaction. Advance the volatile optimization cursor
+only after `TransactionTemplate.execute` returns from the real commit, including
+Identity precommit checks. Reject caller-owned outer transactions. No source ACK,
+process-local dedup cache or new checkpoint relation is introduced. Restart replays
+from zero; durable V63 uniqueness/effect is idempotent. Keep polling after a partial
+page without lookahead, and periodically replay retained history to recover queued
+retries and changed eligibility. Source/readiness failure backs off30seconds with a
+constant sanitized warning; V63 retains its separate bounded publication attempt/
+retry/state machine. Do not claim exactly-once transport or delivered/read outcomes.
+
+Lifecycle source v2 extends this same composition when the existing
+`shipping.pilot.linehaul-lifecycle-source-enabled` flag is explicitly enabled.
+`readLifecycle` and `findLifecycle` use a separate feed position space; each worker
+starts from zero in its selected source version. Preserve the V1 constructor and
+handover-only behavior. Validate persisted event ID, Shipment/Parcel binding and
+closed lifecycle/cause pairing before processing. Several genuine lifecycle facts
+may share one movement; deduplicate by the stable source event, never movement.
+
+The existing V63 catalog already supports HANDOVER and RECEIVING. Only genuine
+HANDOVER_CONFIRMED and RECEIVING_CONFIRMED enqueue those respective notice types;
+DEPARTED and ARRIVED remain Tracking-only and are acknowledged by the local
+optimization cursor only after source validation/transaction commit, without
+creating a notice. Delivery still requires its effective typed producer. No new
+schema, ACL, recipient, notice type or activation flag is introduced. Existing
+source reread, worker Identity eligibility, initial Owner/current Merchant access,
+precommit authorization, bounded retry and durable dedup remain mandatory.
+
+Verification:20 focused Java/architecture cases PASS; the original malformed-feed
+no-effect assertion first caught constructor interaction, then passed after the
+constructor selected its explicit mode without calling the effect. One existing
+PG18 case also consumed actual SQL handover/depart/arrive/two partial Receiving
+facts: three published notices, no transport notices, replay without duplicates,
+unchanged Booking/Pricing/UNPAID/history. All five selected Identity resource stages,
+cleanup and credential-log checks PASS. This is genuine upstream component/PG
+integration, not named-target Web/Mobile or full Business runtime acceptance.
+Positive named-target inbox, actual same-target retry/restart, required current-HEAD
+CI/legal merge/postmerge and fresh M4-06 remain mandatory. No milestone is inferred
+from assignment, Seal, arrival or a successful command.

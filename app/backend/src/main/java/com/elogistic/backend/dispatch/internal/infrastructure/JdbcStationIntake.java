@@ -114,6 +114,18 @@ public final class JdbcStationIntake implements StationIntake,com.elogistic.back
     @Override public Acceptance accept(com.elogistic.backend.identity.api.staff.OperationalStaffAdmission.Context c,UUID site,PilotHandling.Cargo cargo,List<UUID> ids,long expected,String inspection,UUID key){var a=operational(c,site);return accept(a,a.code,cargo,ids,expected,inspection,key);}
     @Override public Receipt receipt(com.elogistic.backend.identity.api.staff.OperationalStaffAdmission.Context c,UUID site,UUID key){var a=operational(c,site);return receipt(a,a.code,key);}
 
+    @Override public OwnHistory ownHistory(com.elogistic.backend.identity.api.staff.OperationalStaffAdmission.Context c,UUID site,PilotHandling.CarrierCargo cargo){
+        var a=operational(c,site);var facts=carrierFacts(a,cargo);
+        var accepted=jdbc.query("SELECT id,occurred_at FROM dispatch.pilot_intake_acceptance WHERE shipment_id=? AND actor_id=? AND station_code=? AND site_id=?",(r,n)->new Acceptance(r.getObject(1,UUID.class),facts.id(),a.code,r.getTimestamp(2).toInstant(),false),facts.id(),a.actorId(),a.code,site);
+        if(accepted.isEmpty()){authorize(a,a.code);return new OwnHistory(facts.id(),a.code,null);}
+        if(accepted.size()!=1||!"AT_STATION".equals(facts.state().state()))throw new IllegalStateException("STATION_HISTORY_BINDING_REQUIRED");
+        var acceptance=accepted.getFirst();
+        var receipts=jdbc.query("SELECT operation,target_id,shipment_id FROM dispatch.pilot_intake_receipt WHERE actor_id=? AND station_code=? AND operation='ACCEPT' AND shipment_id=? AND target_id=?",(r,n)->new Receipt(r.getString(1),r.getObject(2,UUID.class),r.getObject(3,UUID.class),"COMMITTED"),a.actorId(),a.code,facts.id(),acceptance.id());
+        var parcels=jdbc.query("SELECT parcel_id,scan_id,station_code FROM dispatch.pilot_custody WHERE acceptance_id=? AND shipment_id=? AND actor_id=? AND station_code=? AND occurred_at=? ORDER BY parcel_id",(r,n)->new HeldParcel(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getString(3)),acceptance.id(),facts.id(),a.actorId(),a.code,Timestamp.from(acceptance.occurredAt()));
+        if(receipts.size()!=1||parcels.isEmpty()||parcels.size()>5||parcels.size()!=facts.parcels().size()||!new HashSet<>(parcels.stream().map(HeldParcel::parcelId).toList()).equals(new HashSet<>(facts.parcels())))throw new IllegalStateException("STATION_HISTORY_BINDING_REQUIRED");
+        authorize(a,a.code);return new OwnHistory(facts.id(),a.code,new ReceiptDetail(receipts.getFirst(),a.actorId(),acceptance.occurredAt(),parcels));
+    }
+
     private Facts carrierFacts(OpsAccess a,PilotHandling.CarrierCargo supplied){
         if(handling==null||supplied==null)throw fail(INTAKE_POLICY_BLOCKED);
         var c=handling.carrierAtStation(a,supplied.shipmentId());

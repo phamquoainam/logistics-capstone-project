@@ -20,4 +20,5 @@ public class PilotPricingConfiguration {
     private static boolean enabled(Environment env){return Set.of("LOCAL","TEST").contains(env.getProperty("shipping.pilot.environment","DISABLED"))&&"SANDBOX".equals(env.getProperty("customer.rollout"))&&!env.acceptsProfiles(Profiles.of("production","prod"));}
     @Bean PilotQuotes pilotQuotes(JdbcPilotQuoteStore store,Environment env,@Qualifier("identityHttpClock")Clock clock){return new PilotQuoteApplication(store,clock,enabled(env));}
     @Bean BusinessQuotes businessQuotes(DataSource source,JdbcPilotQuoteStore store,Environment env,@Qualifier("identityHttpClock")Clock clock){return new JdbcBusinessQuotes(source,store,clock,enabled(env));}
+    @Bean com.elogistic.backend.pricing.api.PublicPilotEstimates publicPilotEstimates(JdbcPilotQuoteStore store,Environment env,@Qualifier("identityHttpClock")Clock clock){return new com.elogistic.backend.pricing.internal.application.PilotEstimateApplication(store,clock,enabled(env));}
 }

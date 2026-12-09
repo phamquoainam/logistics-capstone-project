@@ -12,6 +12,13 @@ Hard minimum contracts: L009, L019, L020. Consumer/soft: L025. Hard là dependen
 
 Blockers trước first use: DEC-20; D-V3-06. [Decision register](../../docs/reconciliation/v3/decisions.md).
 
+Bounded exceptions, without promoting the full Spec: Owner approved the CUS-05.f
+LOCAL/TEST Shipment recipient/disclosure catalog on2026-12-03 and exactly one
+metadata table/six mutable columns on2026-12-04 (`OWNER-CUS05F-NOTICE-LOCAL-20261204`).
+[Exact design/remaining activation dependencies](design.md#shipment-in-app-persistence).
+No blanket KPI/other notification approval, new source/Identity bridge or
+Production authority; genuine source/current recipient/full runtime DoD still apply.
+
 ## Requirements và acceptance từng BC
 
 ### REQ-V3-BC-017 — Xem KPI, báo cáo chi phí, tỷ lệ giao
@@ -225,6 +232,19 @@ Required behavior: Owned shipment stats/date range/status summaries/trend/top-vo
 Owner target: L028; source BC-080;BC-143;BC-194; latest Owner portal scope, no new BC ID. UI/channel: Personal/Merchant inbox; verified Recipient channel.
 
 Required behavior: Post-commit source events, dedup per subject/purpose; safe content and authorized deep links; recipients scoped external channel not IAM. Exact routes/DTO/permission/schema CONFIG/DECISION_REQUIRED before code.
+
+`OWNER-CUS05F-LOCAL-20261203` accepts a bounded Shipment P0 LOCAL/TEST catalog:
+in-app handover, destination receiving and completed-delivery milestones from
+genuine committed sources only. Recipient is the current Personal owner or
+Business current active initial Owner with current Shipment resource read scope;
+membership alone is insufficient, no fallback/all-staff fan-out. Recheck before
+creation and every read/deep link. One logical notice per source event, recipient,
+purpose/channel; bounded retry retains failures. Notification Center and persisted
+read/unread are required, without fabricated delivery/read. No email/SMS/push,
+webhook, private POD/body, new engine, DB/IAM/runtime privilege or Production is
+approved. [Exact policy](../009-tracking-event-core-public-lookup/design.md#cus-05f-disclosurerecipient-decision--owner-approved-2026-12-03).
+Remaining source/persistence/ACL/runtime gaps prevent DONE; other notification
+and dashboard catalogs remain unchanged.
 
 **AC-NOTIFICATIONS:** Given valid current actor/resource/state; When thực hiện workflow nguồn; Then Duplicate/reorder/revoked recipient no leak/double effect; mark-read only owned; failure retained with bounded retry. Negative: wrong owner/revoked/expired/illegal state → no unauthorized effect/private disclosure. Evidence: real source-owner HTTP/PG + browser/channel; TEST-AB-NOTIFICATIONS PLANNED_NOT_EXECUTED. Dependencies: L009;L015;L020.
 

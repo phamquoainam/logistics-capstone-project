@@ -1,5 +1,5 @@
-scripts/ci/test_verify_reports.py -text
-scripts/ci/verify-reports.py -text
+scripts/ci/test_verify_reports.py -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+scripts/ci/verify-reports.py -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 
 # Preserve exact Owner-approved artifact bytes across Windows and CI checkouts.
 docs/implementation/admin-dashboard-contract.proposed.md text eol=lf
@@ -23,9 +23,24 @@ app/backend/src/main/resources/db/migration/V46__merchant_governance_review_view
 app/backend/src/main/resources/db/migration/V47__merchant_organization_governance_preparation.sql -text whitespace=blank-at-eol,-blank-at-eof,space-before-tab,cr-at-eol
 app/backend/src/main/resources/db/migration/V48__business_station_intake_ownership.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 app/backend/src/main/resources/db/migration/V49__canonical_review_comment_table_owner.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+
+# Frozen M3/Tracking migrations retain their published bytes on Windows and CI.
+app/backend/src/main/resources/db/migration/V61__linehaul_planning_and_driver_assignment.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+app/backend/src/main/resources/db/migration/V62__independent_public_tracking_reference.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+app/backend/src/main/resources/db/migration/V63__shipment_in_app_notification_metadata.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 docs/implementation/admin-menu2-completion-technical-manifest.proposed.json -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 docs/implementation/carrier-network-operational-staff-execution-manifest.json -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 
 # Owner-supplied Markdown uses intentional two-space hard line breaks; preserve bytes.
 docs/implementation/v1-team/*.md -text whitespace=-blank-at-eol,-blank-at-eof,space-before-tab,cr-at-eol
 docs/implementation/ARGOPOST_PROJECT_NORTH_STAR.md whitespace=-blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+# Keep this new forward migration's tested bytes identical on Windows and CI.
+app/backend/src/main/resources/db/migration/V64__linehaul_two_sided_handover.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+app/backend/src/main/resources/db/migration/V65__linehaul_transport_destination_receiving.sql -text
+app/backend/src/main/resources/db/migration/V66__linehaul_origin_lifecycle_read.sql -text
+
+app/backend/src/main/resources/db/migration/V67__current_held_physical_next_leg.sql -text
+
+app/backend/src/main/resources/db/migration/V68__current_held_physical_leg_validation.sql -text
+app/backend/src/main/resources/db/migration/V69__orders_delivery_restriction_revision.sql -text
+app/backend/src/main/resources/db/migration/V70__destination_delivery_physical_read.sql -text

@@ -6,7 +6,9 @@ This program cannot turn a failed/cancelled verification into a success.
 import argparse
 import importlib.util
 import json
+import os
 import re
+import stat
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -61,10 +63,150 @@ def kind(text):
     return next((code for code, markers in KINDS if any(marker in lowered for marker in markers)), 'UNCLASSIFIED')
 
 
+def network_failure_location(suite, method, text):
+    """One bounded owning Java frame; never the assertion message or stack.
+
+    This locates a failed observation, without claiming its cause or changing
+    the required test result. Network HTTPS includes a separate browser child.
+    """
+    if suite != BIA_SUITE or method not in (
+            'networkGenuineHttpsRegistryLifecycle', 'networkRegistryMutationsAreVersionedAtomicAndReplaySafe'):
+        return None
+    allowed = {
+        ('TariffPublisherPostgresCases', 'networkReaderTracksGenuinePublicationCutover'): 250,
+        ('NetworkHttpsRuntime', 'run'): 250,
+        ('NetworkHttpsRuntime', 'browser'): 250,
+        ('NetworkHttpsRuntime', 'login'): 250,
+        ('NetworkRegistryPostgresCases', 'mutationsAreVersionedAtomicAndReplaySafe'): 300,
+        ('NetworkRegistryPostgresCases', 'genuineOpenBookingAndCustodyRejectNetworkChanges'): 300,
+    }
+    pattern = (r'at com\.elogistic\.backend\.identity\.internal\.infrastructure\.'
+               r'([A-Za-z]+)\.([A-Za-z]+)\(([A-Za-z]+)\.java:([0-9]{1,3})\)')
+    for line in text.splitlines():
+        match = re.fullmatch(pattern, line.strip())
+        if match is None:
+            continue
+        owner, operation, filename, number = match.groups()
+        if owner == filename and 0 < int(number) <= allowed.get((owner, operation), 0):
+            return {'source': owner + '.java', 'line': int(number)}
+    return None
+
+
 _BROWSER_SOURCES = {
     'genuine HTTPS SYSTEM reviewer uses scoped queue, immutable facts and current PG18 checklist': ('GOVERNANCE', 'admin-governance.spec.ts'),
     'Customer submission through independent review activates real Organization and reconciles Dashboard Work and Audit': ('CORE', 'admin-core.spec.ts'),
 }
+
+_CUSTOMER_STATION_SOURCES = {
+    'station staff scans all parcel labels and atomically accepts custody with visible Personal tracking':
+        ('CUSTOMER_STATION', 'customer-entry.spec.ts'),
+}
+
+_OPERATIONS_SOURCES = {
+    'verified Operations Staff accepts both real Customer parcels at its assigned Station without changing UNPAID':
+        ('OPERATIONS', 'operations-entry.spec.ts'),
+}
+_NETWORK_SOURCES = {
+    'READ-only Admin can inspect scheduled history and has no Network write actions': ('NETWORK', 'network.spec.ts'),
+    'explicit writer creates Station and Hub, revises latest committed history, and creates directed link through genuine UI': ('NETWORK', 'network.spec.ts'),
+    'guest uses the existing public quotation page to inspect genuine published coverage and station hours': ('NETWORK', 'network.spec.ts'),
+}
+
+
+def operations_failure_locations(directory):
+    """Read only fixed failure enums and allowlisted owning source locations."""
+    result = {'cases': [], 'unavailable': 0}
+    allowed = frozenset(('JdbcOperationalStaffAdmission', 'JdbcIdentityGrantStore', 'JdbcIdentitySessionStore',
+                         'JdbcStationIntake', 'JdbcPilotHandling', 'OperationalStationHttp', 'JdbcPilotCoverage'))
+    try:
+        path = directory / 'operations-admission-safe.txt'
+        if not path.exists():
+            return result
+        if directory.is_symlink() or path.is_symlink() or not path.is_file():
+            raise ValueError('UNAVAILABLE')
+        with path.open('rb') as stream:
+            data = stream.read(65537)
+        if len(data) > 65536:
+            raise ValueError('UNAVAILABLE')
+        for line in data.decode('ascii').splitlines()[-32:]:
+            code, separator, frames = line.partition(' ')
+            if separator != ' ' or code not in ('SERVICE_UNAVAILABLE', 'OTHER'):
+                continue
+            locations = []
+            for frame in frames.split(',')[:16]:
+                match = re.fullmatch(r'com\.elogistic\.backend\.(?:identity|orders|dispatch|merchant|workflow)\.internal\.(?:infrastructure|application|web)\.([A-Za-z]+)(?:\$[0-9]+)?:([0-9]{1,4})', frame)
+                if match and match[1] in allowed and 0 < int(match[2]) <= 4096:
+                    locations.append({'source': match[1] + '.java', 'line': int(match[2])})
+            if locations:
+                result['cases'].append({'code': code, 'locations': locations})
+    except (OSError, ValueError, UnicodeError):
+        result['unavailable'] = 1
+    return result
+
+
+def _customer_station_line(errors):
+    """Only one in-case TypeScript stack location, never messages or snippets.
+
+    A line locates an observation; it is not a culprit or physical-outcome claim.
+    Conflicting, foreign or malformed TypeScript frames fail closed to null.
+    """
+    locations = set()
+    for error in errors:
+        stack = re.sub(r'\x1b\[[0-9;]*m', '', error.get('stack', ''))
+        for frame in stack.splitlines():
+            frame = frame.strip()
+            if not frame.startswith('at '):
+                continue
+            location = frame[3:]
+            if location.endswith(')') and '(' in location:
+                location = location.rsplit('(', 1)[1][:-1]
+            match = re.fullmatch(r'(?:[^\r\n]*[/\\])?([^/\\:]+\.tsx?):([0-9]{1,4}):([0-9]{1,4})', location)
+            if match is None:
+                if re.search(r'\.tsx?\b', location):
+                    return None
+                continue
+            filename, line, column = match.groups()
+            if filename != 'customer-entry.spec.ts' or not 581 <= int(line) <= 643 or int(column) == 0:
+                return None
+            locations.add(int(line))
+    return next(iter(locations)) if len(locations) == 1 else None
+
+REVIEW_STEPS = frozenset(('REVIEW_LOGIN', 'REVIEW_OPEN', 'REVIEW_BEGIN', 'REVIEW_DISCLOSE',
+    'REVIEW_CHECKLIST', 'REVIEW_COMPLETE', 'REVIEW_REPLAY', 'REVIEW_LOGOUT', 'REVIEW_DONE',
+    'APPROVAL_OPEN', 'APPROVAL_STEPUP', 'APPROVAL_COMMAND', 'APPROVAL_DONE'))
+REVIEW_OPERATIONS = frozenset(('CONTEXT', 'DETAIL', 'REVISIONS', 'BEGIN', 'DISCLOSE', 'REVIEW', 'SESSION', 'STEPUP', 'APPROVAL'))
+RESOURCE_REASONS = frozenset(operation + '_' + reason for operation in ('APPROVAL', 'STEPUP', 'REVIEW', 'OTHER')
+    for reason in ('READ_LOCK_BUSY', 'SQL_CHECK', 'SQL_FK', 'SQL_UNIQUE', 'SQL_DENIED', 'SQL_DEADLOCK', 'SQL_TIMEOUT', 'SQL_OTHER')) | frozenset(
+    operation + '_BLOCKED_BY_' + holder for operation in ('APPROVAL', 'STEPUP', 'REVIEW', 'OTHER')
+    for holder in ('APPROVAL', 'STEPUP', 'REVIEW', 'ADMIN_SESSION', 'CUSTOMER_REQUEST', 'DETAIL', 'REVISIONS', 'CONTEXT', 'CANDIDATES', 'ADMIN_REQUEST', 'IDENTITY_SESSION', 'CUSTOMER_ADMISSION', 'ADMIN_READ', 'ADMIN_COMMAND', 'OTHER', 'UNKNOWN'))
+REVIEW_CODES = frozenset(('NONE', 'OTHER', 'SERVICE_UNAVAILABLE', 'ACCESS_DENIED', 'STATE_CONFLICT',
+    'PRECONDITION_STALE', 'SESSION_INVALID', 'RESPONSE_INVALID', 'RESOURCE_NOT_FOUND'))
+REVIEW_STATES = frozenset(('UNKNOWN', 'SUBMITTED', 'UNDER_REVIEW', 'NEEDS_INFORMATION', 'APPROVED', 'REJECTED', 'WITHDRAWN'))
+
+
+def review_diagnostic(value):
+    """Exact finite schema. Never derive public values from private error strings."""
+    def require(condition):
+        if not condition:
+            raise ValueError('UNAVAILABLE')
+    def http(value):
+        return value is None or type(value) is int and 100 <= value <= 599
+    require(isinstance(value, dict) and set(value) == {'schema', 'correlation', 'step', 'assertion', 'expected', 'actual', 'cleanup', 'events'})
+    require(type(value['schema']) is int and value['schema'] == 1)
+    require(isinstance(value['correlation'], str) and re.fullmatch(r'diag_[a-f0-9]{32}', value['correlation']) is not None)
+    require(value['step'] in REVIEW_STEPS and value['cleanup'] in ('NOT_STARTED', 'CLOSED', 'CLOSE_FAILED'))
+    require(value['assertion'] in ('NONE', 'REVIEW_COMPLETE_HTTP', 'REVIEW_HELD_HTTP', 'REVIEW_REPLAY_HTTP', 'APPROVAL_STEPUP_HTTP', 'APPROVAL_HTTP'))
+    require(http(value['expected']) and http(value['actual']))
+    require((value['assertion'] == 'NONE') == (value['expected'] is None and value['actual'] is None))
+    require(isinstance(value['events'], list) and len(value['events']) <= 16)
+    for event in value['events']:
+        require(isinstance(event, dict) and set(event) == {'step', 'operation', 'status', 'code', 'state', 'version'})
+        require(event['step'] in REVIEW_STEPS and event['operation'] in REVIEW_OPERATIONS)
+        require(type(event['status']) is int and http(event['status']) and event['code'] in REVIEW_CODES and event['state'] in REVIEW_STATES)
+        require(event['version'] is None or type(event['version']) is int and 0 < event['version'] <= 1000000)
+        require(event['state'] != 'UNKNOWN' or event['version'] is None)
+    # JSON primitives only, reconstructed after strict validation.
+    return {key: value[key] for key in ('schema', 'correlation', 'step', 'assertion', 'expected', 'actual', 'cleanup', 'events')}
 
 
 def browser_failures(directory):
@@ -77,7 +219,9 @@ def browser_failures(directory):
     if not directory.is_dir() or directory.is_symlink():
         result['unavailable'] = 1
         return result
-    directories = sorted(set(directory.glob('admin-browser-*')) | set(directory.glob('admin-core-browser-*')))
+    directories = sorted(set(directory.glob('admin-browser-*')) | set(directory.glob('admin-core-browser-*'))
+                         | set(directory.glob('customer-browser-*')) | set(directory.glob('operations-browser-*'))
+                         | set(directory.glob('network-https-*')))
     budget = 16 * 1024 * 1024
     def read(path, limit=512 * 1024):
         nonlocal budget
@@ -96,7 +240,10 @@ def browser_failures(directory):
             report = read(child / 'safe-browser-results.json')
             if not isinstance(report, dict) or not isinstance(report.get('cases'), list) or len(report['cases']) > 100:
                 raise ValueError('UNAVAILABLE')
-            failed = [c for c in report['cases'] if isinstance(c, dict) and isinstance(c.get('name'), str) and c['name'] in _BROWSER_SOURCES and c.get('status') in ('failed', 'timedOut', 'interrupted')]
+            customer = child.name.startswith('customer-browser-')
+            sources = (_CUSTOMER_STATION_SOURCES if customer else _OPERATIONS_SOURCES if child.name.startswith('operations-browser-')
+                       else _NETWORK_SOURCES if child.name.startswith('network-https-') else _BROWSER_SOURCES)
+            failed = [c for c in report['cases'] if isinstance(c, dict) and isinstance(c.get('name'), str) and c['name'] in sources and c.get('status') in ('failed', 'timedOut', 'interrupted')]
             if not failed:
                 continue
             diagnostics = read(child / 'browser-private-diagnostics.json')
@@ -105,8 +252,10 @@ def browser_failures(directory):
             if any(not isinstance(d, dict) or not isinstance(d.get('errors'), list) or len(d['errors']) > 20 for d in diagnostics):
                 raise ValueError('UNAVAILABLE')
             for case in failed[:20]:
-                source, filename = _BROWSER_SOURCES[case['name']]
+                source, filename = sources[case['name']]
                 errors = [e for d in diagnostics if isinstance(d, dict) and d.get('name') == case['name'] for e in d.get('errors', []) if isinstance(e, dict)]
+                if customer and any(not isinstance(e.get(key, ''), str) for e in errors for key in ('message', 'stack')):
+                    raise ValueError('UNAVAILABLE')
                 text = '\n'.join(str(e.get('message', '')) + '\n' + str(e.get('stack', '')) for e in errors)
                 text = re.sub(r'\x1b\[[0-9;]*m', '', text)
                 category = next((label for label, needle in (
@@ -114,13 +263,33 @@ def browser_failures(directory):
                     ('ACTION_TIMEOUT', 'TimeoutError'), ('SECURITY_ORIGIN', 'SecurityError')) if needle in text), 'ASSERTION_OR_OTHER')
                 lines = {int(v) for v in re.findall(re.escape(filename) + r':([0-9]{1,4}):[0-9]{1,4}\b', text) if 0 < int(v) <= 2000}
                 entry = {'source': source, 'status': case['status'], 'kind': category, 'line': next(iter(lines)) if len(lines) == 1 else None}
+                if customer:
+                    entry['line'] = _customer_station_line(errors)
                 codes = {}
                 for label in ('Expected', 'Received'):
                     values = {int(v) for v in re.findall(r'^\s*' + label + r':\s*([1-5][0-9]{2})\s*$', text, re.M)}
                     if len(values) == 1:
                         codes[label.lower()] = next(iter(values))
-                if len(codes) == 2:
+                if not customer and len(codes) == 2:
                     entry['httpComparison'] = codes
+                if source == 'CORE' and (child / 'safe-core-review.json').exists():
+                    try:
+                        entry['review'] = review_diagnostic(read(child / 'safe-core-review.json', 8192))
+                        if (child / 'safe-core-harness.json').exists():
+                            harness = read(child / 'safe-core-harness.json', 1024)
+                            if (not isinstance(harness, dict) or set(harness) not in ({'schema', 'correlation', 'setup', 'browser', 'exitCode'}, {'schema', 'correlation', 'setup', 'browser', 'exitCode', 'resources'})
+                                or type(harness['schema']) is not int or harness['schema'] != 1
+                                or harness['correlation'] != entry['review']['correlation'] or harness['setup'] != 'HOST_STARTED'
+                                or harness['browser'] not in ('EXITED', 'TIMED_OUT')
+                                or not (harness['exitCode'] is None if harness['browser'] == 'TIMED_OUT' else type(harness['exitCode']) is int and 0 <= harness['exitCode'] <= 255)):
+                                raise ValueError('UNAVAILABLE')
+                            if 'resources' in harness and (not isinstance(harness['resources'], list) or len(harness['resources']) > 8
+                                or any(not isinstance(code, str) or code not in RESOURCE_REASONS for code in harness['resources'])):
+                                raise ValueError('UNAVAILABLE')
+                            entry['harness'] = harness
+                    except (OSError, ValueError, KeyError, TypeError):
+                        entry.pop('review', None);entry.pop('harness', None)
+                        result['unavailable'] += 1
                 if len(result['cases']) < 20:
                     result['cases'].append(entry)
         except (OSError, ValueError, KeyError, TypeError):
@@ -161,12 +330,210 @@ def classify(source, inventory, max_file_bytes=32 * 1024 * 1024):
                     continue
                 # Message/stack are examined in memory only; never serialized.
                 text = ' '.join((error.get('type', ''), error.get('message', ''), error.text or ''))
-                result['cases'].append({'suite': name, 'test': method,
-                    'kind': bounded_browser_kind(name, method, text, kind(text))})
+                entry = {'suite': name, 'test': method,
+                    'kind': bounded_browser_kind(name, method, text, kind(text))}
+                location = network_failure_location(name, method, error.text or '')
+                if location is not None:
+                    entry['location'] = location
+                result['cases'].append(entry)
         except (OSError, ValueError, ET.ParseError):
             result['unavailable_reports'] += 1
     result['unavailable_reports'] += max(0, len(files) - 128)
     return result
+
+
+# Diagnostic bounds, independent of all verification/acceptance limits.
+MAVEN_MAX_FILE_BYTES = 64 * 1024 * 1024
+MAVEN_MAX_READ_BYTES = 256 * 1024
+MAVEN_MAX_LINE_BYTES = 2048
+MAVEN_MAX_MARKERS = 4096
+# OPS-06 extends the trusted REQUIRED inventory to129 classes. Keep a finite
+# catalog capacity; raw marker, pending-list and output-byte bounds are unchanged.
+MAVEN_MAX_SUITES = 256
+MAVEN_MAX_PENDING = 16
+MAVEN_MAX_OUTPUT_BYTES = 8192
+_MAVEN_SUITE = r'[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)+'
+_MAVEN_START = re.compile(r'\[INFO\] Running (?P<suite>' + _MAVEN_SUITE + r')')
+_MAVEN_COMPLETION = re.compile(
+    r'\[(?:INFO|WARNING|ERROR)\] Tests run: (?P<tests>[0-9]{1,7}), Failures: (?P<failures>[0-9]{1,7}), '
+    r'Errors: (?P<errors>[0-9]{1,7}), Skipped: (?P<skipped>[0-9]{1,7}), Time elapsed: '
+    r'[0-9]{1,7}(?:\.[0-9]{1,9})? s(?: <<< (?:FAILURE|ERROR)!)? -- in (?P<suite>' + _MAVEN_SUITE + r')')
+_MAVEN_SGR = re.compile(r'\x1b\[[0-9;]{0,32}m')
+
+
+def _empty_maven_progress(reason):
+    return {'availability': 'UNAVAILABLE', 'reason': reason, 'scope': 'TAIL_OBSERVATION_ONLY',
+            'tailTruncated': False, 'markersTruncated': False, 'pendingTruncated': False,
+            'lastStartedSuite': None, 'lastCompletedSuite': None,
+            'observedStarts': 0, 'observedCompletions': 0,
+            'pendingKnownCount': 0, 'pendingKnownSuites': []}
+
+
+def _maven_reparse(info):
+    return bool(getattr(info, 'st_file_attributes', 0) & getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0x400))
+
+
+def _read_maven_tail(directory):
+    """Read one literal regular file through a verified handle, never follow links."""
+    root = directory.absolute()
+    original_root = root.lstat()
+    if (not stat.S_ISDIR(original_root.st_mode) or _maven_reparse(original_root)
+            or root.resolve(strict=True) != root):
+        raise ValueError('UNSAFE_INPUT')
+    path = root / 'maven.log'
+    original = path.lstat()
+    if not stat.S_ISREG(original.st_mode) or _maven_reparse(original) or original.st_nlink != 1:
+        raise ValueError('UNSAFE_INPUT')
+    if not 0 <= original.st_size <= MAVEN_MAX_FILE_BYTES:
+        raise ValueError('FILE_LIMIT')
+    flags = os.O_RDONLY | getattr(os, 'O_BINARY', 0) | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
+    descriptor = os.open(path, flags)
+    try:
+        with os.fdopen(descriptor, 'rb') as stream:
+            descriptor = None
+            opened = os.fstat(stream.fileno())
+            current_root = root.lstat()
+            current = path.lstat()
+            if (not stat.S_ISREG(opened.st_mode) or opened.st_nlink != 1
+                    or (opened.st_dev, opened.st_ino) != (original.st_dev, original.st_ino)
+                    or (current.st_dev, current.st_ino) != (opened.st_dev, opened.st_ino)
+                    or not stat.S_ISREG(current.st_mode) or _maven_reparse(current)
+                    or (current_root.st_dev, current_root.st_ino) != (original_root.st_dev, original_root.st_ino)
+                    or not stat.S_ISDIR(current_root.st_mode) or _maven_reparse(current_root)
+                    or root.resolve(strict=True) != root):
+                raise ValueError('UNSAFE_INPUT')
+            if not 0 <= opened.st_size <= MAVEN_MAX_FILE_BYTES:
+                raise ValueError('FILE_LIMIT')
+            length = min(opened.st_size, MAVEN_MAX_READ_BYTES)
+            offset = opened.st_size - length
+            stream.seek(offset)
+            data = stream.read(length)
+            if len(data) != length:
+                raise ValueError('CHANGED_INPUT')
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+    if offset:
+        # Conservatively discard the first boundary line, even if the cut was exact.
+        data = data.partition(b'\n')[2]
+    # A writer may have been interrupted mid-line; never interpret that suffix.
+    lines = data.split(b'\n')[:-1]
+    return lines, bool(offset)
+
+
+# Closed vocabulary only; no private line, goal coordinate, path, URL or message is serialized.
+_BUILD_HEADER = re.compile(r"\[INFO\] --- (?:(?:maven-)?(?P<plugin>clean|resources|compiler|surefire|failsafe|jar|spring-boot)(?:-plugin)?):[A-Za-z0-9_.+-]{1,40}:(?P<goal>[A-Za-z-]{1,32}) \([A-Za-z0-9_. -]{1,80}\) @ [A-Za-z0-9_.-]{1,80} ---")
+_BUILD_PHASES = {('clean', 'clean'): 'CLEAN', ('resources', 'resources'): 'MAIN_RESOURCES',
+    ('resources', 'testResources'): 'TEST_RESOURCES', ('compiler', 'compile'): 'MAIN_COMPILE',
+    ('compiler', 'testCompile'): 'TEST_COMPILE', ('surefire', 'test'): 'UNIT_TEST_BOOTSTRAP',
+    ('failsafe', 'integration-test'): 'INTEGRATION_TEST_BOOTSTRAP', ('failsafe', 'verify'): 'INTEGRATION_VERIFY',
+    ('jar', 'jar'): 'PACKAGE', ('spring-boot', 'repackage'): 'PACKAGE'}
+_BUILD_ERRORS = (
+    ('COMPILATION_FAILURE', re.compile(r'COMPILATION ERROR|Compilation failure')),
+    ('DEPENDENCY_RESOLUTION', re.compile(r'Could not resolve dependencies|Could not transfer artifact|Could not find artifact|Failed to collect dependencies')),
+    ('PLUGIN_RESOLUTION', re.compile(r'Plugin .* could not be resolved|No plugin found for prefix|Error resolving version for plugin')),
+    ('PROJECT_MODEL', re.compile(r'Some problems were encountered while processing the POMs|Non-resolvable parent POM|The build could not read')),
+    ('PLUGIN_EXECUTION', re.compile(r'Failed to execute goal')),
+)
+_BUILD_TRANSPORT = (
+    ('HTTP_UNAUTHORIZED', re.compile(r'status code: 401(?:\D|$)')),
+    ('HTTP_FORBIDDEN', re.compile(r'status code: 403(?:\D|$)')),
+    ('HTTP_RATE_LIMITED', re.compile(r'status code: 429(?:\D|$)')),
+    ('HTTP_SERVER_ERROR', re.compile(r'status code: 5[0-9]{2}(?:\D|$)')),
+    ('TLS_FAILURE', re.compile(r'PKIX path building failed|SSLHandshakeException')),
+    ('CONNECTION_FAILURE', re.compile(r'Connection refused|UnknownHostException|Connect timed out|Read timed out')),
+)
+
+
+def _maven_pre_report(lines):
+    """Bounded tail observations, not proof of root cause or authority to retry/change trust."""
+    phase = 'UNKNOWN'
+    failures, transports = set(), set()
+    for raw in lines:
+        if len(raw) > MAVEN_MAX_LINE_BYTES:
+            continue
+        try:
+            line = _MAVEN_SGR.sub('', raw.removesuffix(b'\r').decode('ascii'))
+        except UnicodeDecodeError:
+            continue
+        header = _BUILD_HEADER.fullmatch(line)
+        if header:
+            phase = _BUILD_PHASES.get((header['plugin'], header['goal']), phase)
+        if not line.startswith('[ERROR] '):
+            continue
+        observed = {code for code, pattern in _BUILD_ERRORS if pattern.search(line)}
+        failures.update(observed)
+        if observed:
+            transports.update(code for code, pattern in _BUILD_TRANSPORT if pattern.search(line))
+    return {'scope': 'BOUNDED_PRE_REPORT_MARKERS_ONLY', 'lastObservedPhase': phase,
+            'failureMarkers': sorted(failures), 'transportMarkers': sorted(transports),
+            'rootCauseEstablished': False}
+
+
+def maven_progress(directory, inventory):
+    """Observe bounded known-suite markers, not test success, completeness or cause.
+
+    Only canonical literals from the existing trusted report inventory can leave
+    this function. Pending means an observed start without a later observed end
+    in this tail, not proof that that suite is currently running or responsible.
+    """
+    if (not isinstance(inventory, dict) or not 0 < len(inventory) <= MAVEN_MAX_SUITES
+            or any(type(name) is not str or len(name) > 256 or re.fullmatch(_MAVEN_SUITE, name) is None for name in inventory)):
+        return _empty_maven_progress('INVALID_INVENTORY')
+    canonical = {name: name for name in inventory}
+    try:
+        if not isinstance(directory, Path):
+            return _empty_maven_progress('UNSAFE_INPUT')
+        lines, truncated = _read_maven_tail(directory)
+        result = _empty_maven_progress('NO_KNOWN_MARKERS')
+        result.update(availability='AVAILABLE', tailTruncated=truncated)
+        pending = set()
+        for raw in lines:
+            if len(raw) > MAVEN_MAX_LINE_BYTES:
+                continue
+            try:
+                line = _MAVEN_SGR.sub('', raw.removesuffix(b'\r').decode('ascii'))
+            except UnicodeDecodeError:
+                continue
+            start = _MAVEN_START.fullmatch(line)
+            completion = _MAVEN_COMPLETION.fullmatch(line)
+            match = start or completion
+            if match is None or match['suite'] not in canonical:
+                continue
+            if completion and sum(int(completion[key]) for key in ('failures', 'errors', 'skipped')) > int(completion['tests']):
+                continue
+            if result['observedStarts'] + result['observedCompletions'] >= MAVEN_MAX_MARKERS:
+                result['markersTruncated'] = True
+                break
+            suite = canonical[match['suite']]
+            if start:
+                result['observedStarts'] += 1
+                result['lastStartedSuite'] = suite
+                pending.add(suite)
+            else:
+                result['observedCompletions'] += 1
+                result['lastCompletedSuite'] = suite
+                pending.discard(suite)
+        result['pendingKnownCount'] = len(pending)
+        result['pendingKnownSuites'] = sorted(pending)[:MAVEN_MAX_PENDING]
+        result['pendingTruncated'] = len(pending) > MAVEN_MAX_PENDING
+        if result['observedStarts'] or result['observedCompletions']:
+            result['reason'] = 'OBSERVED'
+        if not result['observedStarts'] and not result['observedCompletions']:
+            result['buildObservation'] = _maven_pre_report(lines)
+        if len(json.dumps(result, sort_keys=True).encode('ascii')) > MAVEN_MAX_OUTPUT_BYTES:
+            return _empty_maven_progress('OUTPUT_LIMIT')
+        return result
+    except FileNotFoundError:
+        return _empty_maven_progress('MISSING_INPUT')
+    except ValueError as error:
+        reason = next((code for code in ('UNSAFE_INPUT', 'FILE_LIMIT', 'CHANGED_INPUT') if error.args == (code,)), 'UNSAFE_INPUT')
+        return _empty_maven_progress(reason)
+    except OSError:
+        return _empty_maven_progress('IO_ERROR')
+    except Exception:
+        # Diagnostic failure must not replace the existing classification/exit.
+        return _empty_maven_progress('DIAGNOSTIC_UNAVAILABLE')
 
 
 if __name__ == '__main__':
@@ -180,3 +547,5 @@ if __name__ == '__main__':
     print('SAFE_FAILURE_KINDS ' + json.dumps(classify(args.source, reports.REQUIRED), sort_keys=True))
     if args.browser_private is not None:
         print('SAFE_BROWSER_FAILURES ' + json.dumps(browser_failures(args.browser_private), sort_keys=True))
+        print('SAFE_OPERATIONS_FAILURES ' + json.dumps(operations_failure_locations(args.browser_private), sort_keys=True))
+        print('SAFE_MAVEN_PROGRESS ' + json.dumps(maven_progress(args.browser_private, reports.REQUIRED), sort_keys=True))

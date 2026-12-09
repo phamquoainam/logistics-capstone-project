@@ -15,7 +15,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  report_guards:
+    name: CI evidence guard tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test fail-closed report guard
+        run: python3 -B -m unittest discover -s scripts/ci -p 'test_*.py' -v
+
   verify:
+    needs: report_guards
+    # Do not let a failed/skipped prerequisite turn required matrix checks into skips.
+    if: ${{ always() }}
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.timeout_minutes }}
@@ -31,8 +46,19 @@ jobs:
             timeout_minutes: 30
           - mode: postgres
             name: Backend PostgreSQL 18
-            timeout_minutes: 45
+            # Run47576200581 hit the confirmed90m job limit:1436/1793 reports.
+            # Suite timings project~88.3m before setup/evidence/cleanup; allow
+            # finite110m capacity, preserving all case/SQL/transaction timeouts.
+            timeout_minutes: 110
     steps:
+      - name: Require successful report guards
+        env:
+          REPORT_GUARDS_RESULT: ${{ needs.report_guards.result }}
+        run: |
+          if [ "$REPORT_GUARDS_RESULT" != success ]; then
+            echo 'FAIL: CI evidence guards did not pass'
+            exit 1
+          fi
       - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,7 +79,11 @@ jobs:
           node packages/api-client/node_modules/@redocly/cli/bin/cli.js lint contracts/openapi/personal-shipping-drafts.yaml --config contracts/identity-access/redocly.yaml
           node packages/api-client/node_modules/@redocly/cli/bin/cli.js lint contracts/openapi/personal-pilot-booking.yaml --config contracts/identity-access/redocly.yaml
           node packages/api-client/node_modules/@redocly/cli/bin/cli.js lint contracts/openapi/personal-station-intake.yaml --config contracts/identity-access/redocly.yaml
+          node packages/api-client/node_modules/@redocly/cli/bin/cli.js lint contracts/openapi/operations-intake-history.yaml --config contracts/identity-access/redocly.yaml
           node packages/api-client/node_modules/@redocly/cli/bin/cli.js lint contracts/openapi/personal-analytics.yaml --config contracts/identity-access/redocly.yaml
+          node packages/api-client/node_modules/@redocly/cli/bin/cli.js lint contracts/openapi/courier-native-auth.yaml --config contracts/identity-access/redocly.yaml
+          node packages/api-client/node_modules/@redocly/cli/bin/cli.js lint contracts/openapi/workforce-management.yaml --config contracts/identity-access/redocly.yaml
+          node packages/api-client/node_modules/@redocly/cli/bin/cli.js lint contracts/openapi/carrier-network.yaml --config contracts/identity-access/redocly.yaml
       - name: Setup Java 21
         uses: actions/setup-java@dd06d9cba3e5552c54d9f8ea23572deb30010f7c # v6.0.0
         with:
@@ -74,11 +104,11 @@ jobs:
           npm --prefix packages/api-client ci --ignore-scripts --no-audit --no-fund
           npm --prefix packages/api-client run build
           npm --prefix app/frontend/web ci --ignore-scripts --no-audit --no-fund
-          npm --prefix app/frontend/web run typecheck
           npm --prefix app/frontend/web run lint
           npm --prefix app/frontend/web run test
-          npm --prefix app/frontend/web run build
-          npm --prefix app/frontend/web run build:customer
+          npm --prefix app/frontend/web run typecheck
+          # The unchanged source already passed typecheck above; build both real bundles once.
+          npm --prefix app/frontend/web run build:bundles
           cd app/frontend/web
           npx --no-install playwright install --with-deps chromium
       - name: Organization development UI regression with synthetic API fixtures
@@ -86,14 +116,12 @@ jobs:
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/spec003-owned-browsers
         run: npm --prefix app/frontend/web run test:organization-dev-ui
-      - name: Merchant review UI regressions with synthetic API fixtures
+      - name: Merchant review, Carrier network, Station session and public estimate UI regressions with synthetic API fixtures
         if: matrix.mode == 'postgres'
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/spec003-owned-browsers
         working-directory: app/frontend/web
-        run: npx --no-install playwright test --config playwright-customer-ui.config.ts ui-unit-tests/admin-dashboard.spec.ts --grep 'Merchant review|Menu 2 exposes|directory owns exactly'
-      - name: Test fail-closed report guard
-        run: python3 -B -m unittest discover -s scripts/ci -p 'test_*.py' -v
+        run: npx --no-install playwright test --config playwright-customer-ui.config.ts ui-unit-tests/admin-dashboard.spec.ts ui-unit-tests/carrier-sites.spec.ts ui-unit-tests/station-ui.spec.ts ui-unit-tests/public-estimate.spec.ts --grep 'Merchant review|Menu 2 exposes|directory owns exactly|Carrier|pending Station logout|Public estimate'
       - name: Prepare disposable PostgreSQL 18
         if: matrix.mode == 'postgres'
         run: python3 -B scripts/ci/prepare-postgres.py start --directory "$RUNNER_TEMP/d1-05-postgres"
@@ -104,7 +132,16 @@ jobs:
         run: bash scripts/ci/run-backend.sh "$VERIFICATION_MODE"
       - name: Classify failures without publishing raw diagnostics
         if: failure() || cancelled()
-        run: python3 -B scripts/ci/classify-failures.py --source app/backend/target/surefire-reports --browser-private "$RUNNER_TEMP/d1-05-private"
+        env:
+          VERIFICATION_MODE: ${{ matrix.mode }}
+        run: |
+          if python3 -B scripts/ci/classify-failures.py --source app/backend/target/surefire-reports --browser-private "$RUNNER_TEMP/d1-05-private"; then
+            :
+          else
+            echo 'FAIL: sanitized failure classification unavailable'
+          fi
+          # Partial timing stays useful after cancellation. Nonzero verification remains FAIL.
+          python3 -B scripts/ci/verify-reports.py --source app/backend/target/surefire-reports --output "$RUNNER_TEMP/d1-05-reports" --mode "$VERIFICATION_MODE" --maven-exit 1
       - name: Upload sanitized test evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -113,6 +150,7 @@ jobs:
           path: |
             ${{ runner.temp }}/d1-05-reports/summary.json
             ${{ runner.temp }}/d1-05-reports/tests.xml
+            ${{ runner.temp }}/d1-05-reports/performance.json
             ${{ runner.temp }}/d1-05-reports/customer-browser-results.json
           if-no-files-found: error
           include-hidden-files: false

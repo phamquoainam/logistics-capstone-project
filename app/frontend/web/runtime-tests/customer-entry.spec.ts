@@ -1,10 +1,14 @@
 import { readFileSync, writeFileSync } from 'node:fs';
+import { observeFacilityTiming } from './support/customer-facility-timing';
 import { test, expect } from '@playwright/test';
 import type { BrowserContext, Page } from '@playwright/test';
 
 const email = 'browser-customer@example.invalid', originalPassword = 'synthetic-browser-enrollment-password', newPassword = 'synthetic-browser-recovered-password';
 const origin = process.env.S003_BROWSER_ORIGIN!;
 let context: BrowserContext, page: Page, secondary: BrowserContext, secondaryPage: Page, capturedAccess = '';
+let facilityObservation: ReturnType<typeof observeFacilityTiming> | undefined;
+test.afterEach(({}, info) => { if (info.title === "merchant facilities persist real site-bound parcel preparation and internal handover without Carrier acceptance") { facilityObservation?.finish(info.status ?? 'interrupted'); facilityObservation = undefined; } });
+
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({ browser }) => { context = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: false }); page = await context.newPage(); });
 test.afterAll(async () => { capturedAccess = ''; await secondary?.close(); await context?.close(); });
@@ -331,52 +335,61 @@ test('organization contacts and internal work persist through real scoped APIs w
 
 test('merchant facilities persist real site-bound parcel preparation and internal handover without Carrier acceptance', async ({ browser }) => {
   const business = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: false }), target = await business.newPage(), org = '10000000-0000-4000-8000-000000000901', base = '/merchant/' + org;
-  type FacilityStep = 'LOGIN' | 'SITE_CREATE' | 'SITE_FORM' | 'SITE_CONTACT' | 'SITE_METADATA' | 'SITE_SAVE' | 'SITE_TEAM' | 'SITE_BOOKING'
-    | 'MERCHANT_TOOLS_QUOTE' | 'MERCHANT_TOOLS_LOOKUP' | 'ORGANIZATION_SUPPORT_HUB' | 'ORGANIZATION_TEAM_SELF' | 'ORGANIZATION_TEAM_INVITATION'
-    | 'MERCHANT_TOOLS_LABELS' | 'PREPARATION' | 'HANDOVER' | 'HANDOVER_ITEMS' | 'HANDOVER_READY' | 'HANDOVER_PDF' | 'HANDOVER_SCREENSHOT'
-    | 'HANDOVER_RELOAD' | 'HANDOVER_REOPEN_PREPARATION' | 'HANDOVER_REOPEN_LIST' | 'HANDOVER_READBACK' | 'HANDOVER_LOGOUT' | 'HANDOVER_LOGIN_READBACK' | 'DONE';
-  const facilityStarted = Date.now(), facilityTimings: { step: FacilityStep; elapsedMs: number }[] = [];
-  const stage = (value: FacilityStep) => {
-    facilityTimings.push({ step: value, elapsedMs: Math.max(0, Date.now() - facilityStarted) });
-    try {
-      writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/facility-stage.json', JSON.stringify({ stage: value }));
-      writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/facility-timings.json', JSON.stringify(facilityTimings.slice(-32)));
-    } catch { /* Optional bounded diagnostics must not replace the acceptance result. */ }
-  };
-  stage('LOGIN');
+  const observation = observeFacilityTiming(target, origin, process.env.S003_BROWSER_PRIVATE_DIRECTORY!); facilityObservation = observation; const timing = observation.timing;
+  const stage = (value: string) => { timing.mark(value); writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/facility-stage.json', JSON.stringify({ stage: value })); };
+  try {
+    await timing.action(306, 5, async () => (target.goto('/login'))); await timing.action(306, 34, async () => (target.getByLabel('Email đã xác minh').fill('browser-staff@example.invalid'))); await timing.action(306, 118, async () => (target.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-session-password'))); await timing.action(306, 207, async () => (target.getByRole('button', { name: 'Đăng nhập', exact: true }).click())); await timing.action(306, 285, async () => (expect(target.getByRole('heading', { name: 'Tổng quan', exact: true })).toBeVisible()));
+    stage('SITE_CREATE'); await timing.action(307, 27, async () => (target.goto(base + '/facilities'))); await timing.action(307, 68, async () => (expect(target.locator('.wf-heading h1')).toBeVisible({ timeout: 8000 }))); stage('SITE_FORM'); await timing.action(307, 167, async () => (target.getByRole('button', { name: 'Thêm địa điểm', exact: true }).click())); await timing.action(307, 249, async () => (target.getByLabel('Tên địa điểm', { exact: true }).fill('Synthetic Browser Warehouse'))); await timing.action(307, 343, async () => (target.getByLabel('Mã địa điểm', { exact: true }).fill('BROWSER-WH-1')));
+    stage('SITE_CONTACT'); for (const [field, value] of [['name', 'Synthetic Warehouse Contact'], ['phone', '0901234567'], ['addressLine', 'Synthetic Warehouse Street'], ['administrativeArea', 'Synthetic Area'], ['locality', 'Synthetic Locality']]) await timing.action(308, 250, async () => (target.locator('#facility-contact-' + field).fill(value)));
+    stage('SITE_METADATA'); await timing.action(309, 29, async () => (target.getByLabel('Khai báo thông tin người gửi', { exact: true }).check())); await timing.action(309, 111, async () => (target.getByLabel('Khai báo liên hệ nhận hoàn riêng', { exact: true }).check())); await timing.action(309, 197, async () => (target.getByLabel('Khai báo giờ hoạt động', { exact: true }).check())); await timing.action(309, 273, async () => (target.getByRole('button', { name: 'Thêm khung giờ Thứ hai', exact: true }).click())); await timing.action(309, 364, async () => (target.getByLabel('Mở cửa Thứ hai 1', { exact: true }).fill('08:00'))); await timing.action(309, 440, async () => (target.getByLabel('Đóng cửa Thứ hai 1', { exact: true }).fill('17:00')));
+    stage('SITE_SAVE'); const savedSite = target.waitForResponse(r => new URL(r.url()).pathname.endsWith('/facilities') && r.request().method() === 'POST'); await timing.action(310, 158, async () => (target.getByRole('button', { name: 'Lưu địa điểm', exact: true }).click())); const siteResponse = await timing.action(310, 260, async () => (savedSite)); expect({ status: siteResponse.status(), body: await timing.action(310, 323, async () => (siteResponse.json())) }).toMatchObject({ status: 201 }); await timing.action(310, 384, async () => (expect(target.locator('.wf-editor')).toHaveCount(0))); const row = target.getByRole('row').filter({ hasText: 'BROWSER-WH-1' }); await timing.action(310, 516, async () => (row.getByRole('button', { name: 'Đặt mặc định', exact: true }).click())); await timing.action(310, 594, async () => (expect(target.getByRole('button', { name: 'Gỡ địa điểm mặc định', exact: true })).toBeVisible())); await timing.action(310, 697, async () => (row.getByRole('link', { name: 'Synthetic Browser Warehouse', exact: true }).click()));
+    const sitePath = new URL(target.url()).pathname; await timing.action(311, 54, async () => (expect(target.locator('.wf-contact-grid')).toContainText('08:00–17:00'))); stage('SITE_TEAM'); await timing.action(311, 153, async () => (target.getByRole('button', { name: 'Nhân viên phụ trách', exact: true }).click())); await timing.action(311, 241, async () => (target.getByRole('checkbox').first().check())); await timing.action(311, 293, async () => (target.getByRole('button', { name: 'Lưu trách nhiệm', exact: true }).click())); await timing.action(311, 377, async () => (expect(target.locator('.wf-team-items')).toContainText('Chuẩn bị hàng')));
+    stage('SITE_BOOKING'); await timing.action(312, 28, async () => (target.goto(base + '/create'))); target.once('dialog', d => d.accept()); await timing.action(312, 105, async () => (target.getByRole('button', { name: 'Dùng địa điểm mặc định', exact: true }).click())); await timing.action(312, 196, async () => (expect(target.locator('#sender-name')).toHaveValue('Synthetic Warehouse Contact')));
+    for (const [field, value] of [['name', 'Synthetic Facility Recipient'], ['phone', '0901234567'], ['addressLine', 'Synthetic Recipient Street'], ['administrativeArea', 'Synthetic Area'], ['locality', 'Synthetic Locality']]) await timing.action(313, 228, async () => (target.locator('#recipient-' + field).fill(value)));
+    await timing.action(314, 5, async () => (target.getByRole('button', { name: '+ Thêm kiện (tối đa 5)', exact: true }).click()));
+    for (let n = 1; n <= 2; n++) { await timing.action(315, 36, async () => (target.locator('#parcel-description-' + (n - 1)).fill('Synthetic Facility Parcel ' + n))); for (const field of ['Trọng lượng (g)', 'Dài (cm)', 'Rộng (cm)', 'Cao (cm)']) await timing.action(315, 209, async () => (target.getByLabel(field + ' — kiện ' + n, { exact: true }).fill(field === 'Trọng lượng (g)' ? '500' : '10'))); }
+    await timing.action(316, 5, async () => (target.locator('#draft-reference').fill('SYNTHETIC-FACILITY-BOOKING'))); await timing.action(316, 82, async () => (target.getByRole('button', { name: 'Xem lại thông tin', exact: true }).click())); await timing.action(316, 168, async () => (expect(target.getByRole('heading', { name: 'Xác nhận thông tin doanh nghiệp', exact: true })).toBeVisible()));
+    stage('MERCHANT_TOOLS_QUOTE'); await timing.action(317, 36, async () => (target.goto(base + '/lookup?view=quote')));
+    await timing.action(318, 5, async () => (target.locator('.bst-drafts label').filter({ hasText: 'SYNTHETIC-FACILITY-BOOKING' }).getByRole('checkbox').check()));
+    await timing.action(319, 5, async () => (target.getByRole('checkbox', { name: /^Tất cả kiện là hàng thông thường/ }).check()));
+    await timing.action(320, 5, async () => (target.getByRole('button', { name: 'Lấy báo giá đã chọn', exact: true }).click())); await timing.action(320, 93, async () => (expect(target.locator('.bst-quote-row')).toContainText('50.000')));
+    await timing.action(321, 5, async () => (target.getByRole('link', { name: 'Kiểm tra & Xác nhận Booking', exact: true }).click()));
+    await timing.action(322, 5, async () => (expect(target.getByRole('timer', { name: 'Thời hạn báo giá' })).toBeVisible()));
+    await timing.action(323, 5, async () => (target.getByRole('checkbox', { name: /Tôi xác nhận chỉ khai hàng thông thường/ }).check())); await timing.action(323, 102, async () => (expect(target.locator('.pb-total')).toContainText('50.000'))); await timing.action(323, 169, async () => (target.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click())); await timing.action(323, 267, async () => (expect(target.locator('.pb-unpaid')).toHaveText('UNPAID'))); const shipmentCode = await timing.action(323, 353, async () => (target.locator('.pb-code').innerText()));
+    stage('MERCHANT_TOOLS_LOOKUP'); await timing.action(324, 37, async () => (target.goto(base + '/lookup')));
+    await timing.action(325, 5, async () => (target.getByLabel('Danh sách mã', { exact: true }).fill(shipmentCode))); await timing.action(325, 82, async () => (target.getByRole('button', { name: 'Tra cứu', exact: true }).click()));
+    await timing.action(326, 5, async () => (expect(target.locator('.bst-match')).toContainText(shipmentCode))); await timing.action(326, 77, async () => (target.getByRole('link', { name: 'Xem hành trình', exact: true }).click()));
+    await timing.action(327, 5, async () => (expect(target.getByRole('heading', { name: 'Hành trình Carrier', exact: true })).toBeVisible())); await timing.action(327, 107, async () => (target.getByRole('link', { name: 'Quay lại tra cứu', exact: true }).click()));
+    stage('ORGANIZATION_SUPPORT_HUB');
+    await timing.action(329, 5, async () => (target.getByLabel('Danh sách mã', { exact: true }).fill(shipmentCode))); await timing.action(329, 82, async () => (target.getByRole('button', { name: 'Tra cứu', exact: true }).click()));
+    await timing.action(330, 5, async () => (target.getByRole('link', { name: 'Xem hành trình', exact: true }).click())); await timing.action(330, 86, async () => (target.getByRole('tab', { name: 'Yêu cầu & Hỗ trợ', exact: true }).click()));
+    await timing.action(331, 5, async () => (target.getByRole('link', { name: 'Mở hỗ trợ doanh nghiệp', exact: true }).click())); await timing.action(331, 94, async () => (expect(target.getByRole('heading', { name: 'Hỗ trợ & Khiếu nại', exact: true })).toBeVisible()));
+    await timing.action(332, 5, async () => (expect(target.locator('.os-context-facts')).toContainText(shipmentCode))); await timing.action(332, 84, async () => (expect(target.locator('.os-context-facts')).toContainText('Carrier chưa tiếp nhận')));
+    await timing.action(333, 5, async () => (target.getByRole('navigation', { name: 'Nội dung hỗ trợ doanh nghiệp', exact: true }).getByRole('link', { name: 'Hồ sơ sự cố', exact: true }).click()));
+    await timing.action(334, 5, async () => (expect(target.getByRole('heading', { name: 'Hồ sơ sự cố vận đơn', exact: true })).toBeVisible()));
+    await timing.action(335, 5, async () => (expect(target.locator('.os-claims-hub')).toContainText('Quyết định và thực hiện bồi thường chưa được mở')));
+    await timing.action(336, 5, async () => (target.getByRole('link', { name: 'Xem hành trình', exact: true }).click())); await timing.action(336, 86, async () => (target.getByRole('link', { name: 'Quay lại hỗ trợ doanh nghiệp', exact: true }).click()));
+    await timing.action(337, 5, async () => (expect(target.locator('.os-context-facts')).toContainText(shipmentCode)));
+    stage('MERCHANT_TOOLS_LABELS'); await timing.action(366, 37, async () => (target.goto(base + '/labels'))); await timing.action(366, 74, async () => (target.getByLabel('Tìm vận đơn', { exact: true }).fill(shipmentCode))); await timing.action(366, 150, async () => (target.getByRole('button', { name: 'Áp dụng bộ lọc', exact: true }).click()));
+    await timing.action(367, 5, async () => (expect(target.locator('.om-table tbody tr')).toHaveCount(1))); await timing.action(367, 72, async () => (target.getByRole('button', { name: 'Xem / In PDF', exact: true }).click()));
+    const labelDownload = target.waitForEvent('download'); await timing.action(368, 60, async () => (target.getByRole('link', { name: 'Lưu PDF', exact: true }).click())); await timing.action(368, 134, async () => ((await timing.action(368, 141, async () => (labelDownload))).saveAs(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/business-tools-label-real.pdf')));
+    await timing.action(369, 5, async () => (target.getByRole('button', { name: 'Đóng bản nhãn', exact: true }).click()));
+    stage('PREPARATION'); await timing.action(370, 27, async () => (target.goto(sitePath))); await timing.action(370, 56, async () => (target.getByRole('button', { name: 'Chuẩn bị & Bàn giao', exact: true }).click())); await timing.action(370, 144, async () => (target.getByRole('row').filter({ hasText: shipmentCode }).getByRole('button', { name: 'Bắt đầu chuẩn bị', exact: true }).click()));
+    for (const n of [1, 2]) { await timing.action(371, 31, async () => (target.getByLabel('Kết quả kiện ' + n, { exact: true }).selectOption('OK'))); await timing.action(371, 113, async () => (target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true }).click())); await timing.action(371, 204, async () => (expect(target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true })).toBeEnabled())); }
+    await timing.action(372, 5, async () => (target.getByRole('button', { name: 'Xác nhận đã đóng gói', exact: true }).click())); await timing.action(372, 94, async () => (target.getByRole('button', { name: 'Sẵn sàng bàn giao nội bộ', exact: true }).click())); await timing.action(372, 187, async () => (expect(target.locator('.fw-detail header')).toContainText('Sẵn sàng bàn giao')));
+    stage('HANDOVER'); await timing.action(373, 24, async () => (target.getByRole('button', { name: 'Danh sách bàn giao nội bộ', exact: true }).click())); await timing.action(373, 118, async () => (target.getByRole('button', { name: 'Tạo danh sách bàn giao', exact: true }).click())); await timing.action(373, 209, async () => (target.getByRole('checkbox', { name: 'Chọn ' + shipmentCode, exact: true }).check())); await timing.action(373, 300, async () => (target.getByRole('button', { name: 'Tạo danh sách đối chiếu', exact: true }).click())); await timing.action(373, 392, async () => (target.getByRole('button', { name: 'Mở đối chiếu kiện', exact: true }).click()));
+    for (const n of [1, 2]) { await timing.action(374, 31, async () => (target.getByLabel('Kết quả kiện ' + n, { exact: true }).selectOption('PRESENT'))); await timing.action(374, 118, async () => (target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true }).click())); await timing.action(374, 209, async () => (expect(target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true })).toBeEnabled())); }
+    await timing.action(375, 5, async () => (target.getByRole('button', { name: 'Xác nhận sẵn sàng bàn giao', exact: true }).click())); await timing.action(375, 100, async () => (expect(target.locator('.fw-detail header')).toContainText('Sẵn sàng bàn giao'))); const download = target.waitForEvent('download'); await timing.action(375, 236, async () => (target.getByRole('button', { name: 'Tải danh sách PDF', exact: true }).click())); await timing.action(375, 322, async () => ((await timing.action(375, 329, async () => (download))).saveAs(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/merchant-handover-real.pdf'))); await timing.action(375, 430, async () => (target.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/merchant-handover-real.png', fullPage: true, animations: 'disabled' })));
+    await timing.action(376, 5, async () => (target.reload())); await timing.action(376, 28, async () => (target.getByRole('button', { name: 'Chuẩn bị & Bàn giao', exact: true }).click())); await timing.action(376, 116, async () => (target.getByRole('button', { name: 'Danh sách bàn giao nội bộ', exact: true }).click())); await timing.action(376, 210, async () => (expect(target.locator('.fw-workspace')).toContainText('Sẵn sàng bàn giao'))); await timing.action(376, 292, async () => (target.getByRole('button', { name: 'Đăng xuất', exact: true }).click())); await timing.action(376, 370, async () => (expect(target.getByLabel('Email đã xác minh')).toBeVisible())); stage('DONE');
+  } catch (error) { writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/facility-page-private.json', JSON.stringify({ path: new URL(target.url()).pathname, headings: await timing.action(377, 177, async () => (target.locator('h1,h2').allTextContents())), alerts: await timing.action(377, 234, async () => (target.getByRole('alert').allTextContents())) })); throw error; } finally { timing.mark('CLEANUP'); await timing.action(377, 314, async () => (business.close())); }
+});
+
+test('organization team self permissions and invitation lifecycle use real HTTPS without Carrier writes', async ({ browser }) => {
+  const business = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: false }), target = await business.newPage(), org = '10000000-0000-4000-8000-000000000901', base = '/merchant/' + org;
+  const stage = (value: string) => writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/team-stage.json', JSON.stringify({ stage: value }));
   try {
     await target.goto('/login'); await target.getByLabel('Email đã xác minh').fill('browser-staff@example.invalid'); await target.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-session-password'); await target.getByRole('button', { name: 'Đăng nhập', exact: true }).click(); await expect(target.getByRole('heading', { name: 'Tổng quan', exact: true })).toBeVisible();
-    stage('SITE_CREATE'); await target.goto(base + '/facilities'); await expect(target.locator('.wf-heading h1')).toBeVisible({ timeout: 8000 }); stage('SITE_FORM'); await target.getByRole('button', { name: 'Thêm địa điểm', exact: true }).click(); await target.getByLabel('Tên địa điểm', { exact: true }).fill('Synthetic Browser Warehouse'); await target.getByLabel('Mã địa điểm', { exact: true }).fill('BROWSER-WH-1');
-    stage('SITE_CONTACT'); for (const [field, value] of [['name', 'Synthetic Warehouse Contact'], ['phone', '0901234567'], ['addressLine', 'Synthetic Warehouse Street'], ['administrativeArea', 'Synthetic Area'], ['locality', 'Synthetic Locality']]) await target.locator('#facility-contact-' + field).fill(value);
-    stage('SITE_METADATA'); await target.getByLabel('Khai báo thông tin người gửi', { exact: true }).check(); await target.getByLabel('Khai báo liên hệ nhận hoàn riêng', { exact: true }).check(); await target.getByLabel('Khai báo giờ hoạt động', { exact: true }).check(); await target.getByRole('button', { name: 'Thêm khung giờ Thứ hai', exact: true }).click(); await target.getByLabel('Mở cửa Thứ hai 1', { exact: true }).fill('08:00'); await target.getByLabel('Đóng cửa Thứ hai 1', { exact: true }).fill('17:00');
-    stage('SITE_SAVE'); const savedSite = target.waitForResponse(r => new URL(r.url()).pathname.endsWith('/facilities') && r.request().method() === 'POST'); await target.getByRole('button', { name: 'Lưu địa điểm', exact: true }).click(); const siteResponse = await savedSite; expect({ status: siteResponse.status(), body: await siteResponse.json() }).toMatchObject({ status: 201 }); await expect(target.locator('.wf-editor')).toHaveCount(0); const row = target.getByRole('row').filter({ hasText: 'BROWSER-WH-1' }); await row.getByRole('button', { name: 'Đặt mặc định', exact: true }).click(); await expect(target.getByRole('button', { name: 'Gỡ địa điểm mặc định', exact: true })).toBeVisible(); await row.getByRole('link', { name: 'Synthetic Browser Warehouse', exact: true }).click();
-    const sitePath = new URL(target.url()).pathname; await expect(target.locator('.wf-contact-grid')).toContainText('08:00–17:00'); stage('SITE_TEAM'); await target.getByRole('button', { name: 'Nhân viên phụ trách', exact: true }).click(); await target.getByRole('checkbox').first().check(); await target.getByRole('button', { name: 'Lưu trách nhiệm', exact: true }).click(); await expect(target.locator('.wf-team-items')).toContainText('Chuẩn bị hàng');
-    stage('SITE_BOOKING'); await target.goto(base + '/create'); target.once('dialog', d => d.accept()); await target.getByRole('button', { name: 'Dùng địa điểm mặc định', exact: true }).click(); await expect(target.locator('#sender-name')).toHaveValue('Synthetic Warehouse Contact');
-    for (const [field, value] of [['name', 'Synthetic Facility Recipient'], ['phone', '0901234567'], ['addressLine', 'Synthetic Recipient Street'], ['administrativeArea', 'Synthetic Area'], ['locality', 'Synthetic Locality']]) await target.locator('#recipient-' + field).fill(value);
-    await target.getByRole('button', { name: '+ Thêm kiện (tối đa 5)', exact: true }).click();
-    for (let n = 1; n <= 2; n++) { await target.locator('#parcel-description-' + (n - 1)).fill('Synthetic Facility Parcel ' + n); for (const field of ['Trọng lượng (g)', 'Dài (cm)', 'Rộng (cm)', 'Cao (cm)']) await target.getByLabel(field + ' — kiện ' + n, { exact: true }).fill(field === 'Trọng lượng (g)' ? '500' : '10'); }
-    await target.locator('#draft-reference').fill('SYNTHETIC-FACILITY-BOOKING'); await target.getByRole('button', { name: 'Xem lại thông tin', exact: true }).click(); await expect(target.getByRole('heading', { name: 'Xác nhận thông tin doanh nghiệp', exact: true })).toBeVisible();
-    stage('MERCHANT_TOOLS_QUOTE'); await target.goto(base + '/lookup?view=quote');
-    await target.locator('.bst-drafts label').filter({ hasText: 'SYNTHETIC-FACILITY-BOOKING' }).getByRole('checkbox').check();
-    await target.getByRole('checkbox', { name: /^Tất cả kiện là hàng thông thường/ }).check();
-    await target.getByRole('button', { name: 'Lấy báo giá đã chọn', exact: true }).click(); await expect(target.locator('.bst-quote-row')).toContainText('50.000');
-    await target.getByRole('link', { name: 'Kiểm tra & Xác nhận Booking', exact: true }).click();
-    await expect(target.getByRole('timer', { name: 'Thời hạn báo giá' })).toBeVisible();
-    await target.getByRole('checkbox', { name: /Tôi xác nhận chỉ khai hàng thông thường/ }).check(); await expect(target.locator('.pb-total')).toContainText('50.000'); await target.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await expect(target.locator('.pb-unpaid')).toHaveText('UNPAID'); const shipmentCode = await target.locator('.pb-code').innerText();
-    stage('MERCHANT_TOOLS_LOOKUP'); await target.goto(base + '/lookup');
-    await target.getByLabel('Danh sách mã', { exact: true }).fill(shipmentCode); await target.getByRole('button', { name: 'Tra cứu', exact: true }).click();
-    await expect(target.locator('.bst-match')).toContainText(shipmentCode); await target.getByRole('link', { name: 'Xem hành trình', exact: true }).click();
-    await expect(target.getByRole('heading', { name: 'Hành trình Carrier', exact: true })).toBeVisible(); await target.getByRole('link', { name: 'Quay lại tra cứu', exact: true }).click();
-    stage('ORGANIZATION_SUPPORT_HUB');
-    await target.getByLabel('Danh sách mã', { exact: true }).fill(shipmentCode); await target.getByRole('button', { name: 'Tra cứu', exact: true }).click();
-    await target.getByRole('link', { name: 'Xem hành trình', exact: true }).click(); await target.getByRole('tab', { name: 'Yêu cầu & Hỗ trợ', exact: true }).click();
-    await target.getByRole('link', { name: 'Mở hỗ trợ doanh nghiệp', exact: true }).click(); await expect(target.getByRole('heading', { name: 'Hỗ trợ & Khiếu nại', exact: true })).toBeVisible();
-    await expect(target.locator('.os-context-facts')).toContainText(shipmentCode); await expect(target.locator('.os-context-facts')).toContainText('Carrier chưa tiếp nhận');
-    await target.getByRole('navigation', { name: 'Nội dung hỗ trợ doanh nghiệp', exact: true }).getByRole('link', { name: 'Hồ sơ sự cố', exact: true }).click();
-    await expect(target.getByRole('heading', { name: 'Hồ sơ sự cố vận đơn', exact: true })).toBeVisible();
-    await expect(target.locator('.os-claims-hub')).toContainText('Quyết định và thực hiện bồi thường chưa được mở');
-    await target.getByRole('link', { name: 'Xem hành trình', exact: true }).click(); await target.getByRole('link', { name: 'Quay lại hỗ trợ doanh nghiệp', exact: true }).click();
-    await expect(target.locator('.os-context-facts')).toContainText(shipmentCode);
+    await target.goto(base + '/overview');
     stage('ORGANIZATION_TEAM_SELF');
     await target.getByRole('navigation', { name: 'Điều hướng Business', exact: true }).getByRole('link', { name: 'Nhân sự & Phân quyền', exact: true }).click();
     await expect(target.getByRole('region', { name: 'Membership của tôi', exact: true })).toContainText('Đang hoạt động');
@@ -405,26 +418,7 @@ test('merchant facilities persist real site-bound parcel preparation and interna
       await expect(directory.locator('tbody tr').filter({hasText:'Nhân viên vận hành'})).toContainText(operation==='Tạm khóa Membership'?'Tạm khóa':operation==='Mở lại Membership'?'Đang hoạt động':'Đã thu hồi');
     }
     await page.goto('/personal');await expect(page.getByRole('heading',{name:'Tổng quan',exact:true})).toBeVisible();
-    stage('MERCHANT_TOOLS_LABELS'); await target.goto(base + '/labels'); await target.getByLabel('Tìm vận đơn', { exact: true }).fill(shipmentCode); await target.getByRole('button', { name: 'Áp dụng bộ lọc', exact: true }).click();
-    await expect(target.locator('.om-table tbody tr')).toHaveCount(1); await target.getByRole('button', { name: 'Xem / In PDF', exact: true }).click();
-    const labelDownload = target.waitForEvent('download'); await target.getByRole('link', { name: 'Lưu PDF', exact: true }).click(); await (await labelDownload).saveAs(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/business-tools-label-real.pdf');
-    await target.getByRole('button', { name: 'Đóng bản nhãn', exact: true }).click();
-    stage('PREPARATION'); await target.goto(sitePath); await target.getByRole('button', { name: 'Chuẩn bị & Bàn giao', exact: true }).click(); await target.getByRole('row').filter({ hasText: shipmentCode }).getByRole('button', { name: 'Bắt đầu chuẩn bị', exact: true }).click();
-    for (const n of [1, 2]) { await target.getByLabel('Kết quả kiện ' + n, { exact: true }).selectOption('OK'); await target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true }).click(); await expect(target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true })).toBeEnabled(); }
-    await target.getByRole('button', { name: 'Xác nhận đã đóng gói', exact: true }).click(); await target.getByRole('button', { name: 'Sẵn sàng bàn giao nội bộ', exact: true }).click(); await expect(target.locator('.fw-detail header')).toContainText('Sẵn sàng bàn giao');
-    stage('HANDOVER'); await target.getByRole('button', { name: 'Danh sách bàn giao nội bộ', exact: true }).click(); await target.getByRole('button', { name: 'Tạo danh sách bàn giao', exact: true }).click(); await target.getByRole('checkbox', { name: 'Chọn ' + shipmentCode, exact: true }).check(); await target.getByRole('button', { name: 'Tạo danh sách đối chiếu', exact: true }).click(); await target.getByRole('button', { name: 'Mở đối chiếu kiện', exact: true }).click();
-    stage('HANDOVER_ITEMS');
-    for (const n of [1, 2]) { await target.getByLabel('Kết quả kiện ' + n, { exact: true }).selectOption('PRESENT'); await target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true }).click(); await expect(target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true })).toBeEnabled(); }
-    stage('HANDOVER_READY'); await target.getByRole('button', { name: 'Xác nhận sẵn sàng bàn giao', exact: true }).click(); await expect(target.locator('.fw-detail header')).toContainText('Sẵn sàng bàn giao');
-    stage('HANDOVER_PDF'); const download = target.waitForEvent('download'); await target.getByRole('button', { name: 'Tải danh sách PDF', exact: true }).click(); await (await download).saveAs(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/merchant-handover-real.pdf');
-    stage('HANDOVER_SCREENSHOT'); await target.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/merchant-handover-real.png', fullPage: true, animations: 'disabled' });
-    stage('HANDOVER_RELOAD'); await target.reload(); stage('HANDOVER_REOPEN_PREPARATION'); await target.getByRole('button', { name: 'Chuẩn bị & Bàn giao', exact: true }).click();
-    stage('HANDOVER_REOPEN_LIST'); await target.getByRole('button', { name: 'Danh sách bàn giao nội bộ', exact: true }).click(); stage('HANDOVER_READBACK'); await expect(target.locator('.fw-workspace')).toContainText('Sẵn sàng bàn giao');
-    stage('HANDOVER_LOGOUT'); await target.getByRole('button', { name: 'Đăng xuất', exact: true }).click(); stage('HANDOVER_LOGIN_READBACK'); await expect(target.getByLabel('Email đã xác minh')).toBeVisible(); stage('DONE');
-  } catch (error) {
-    try { writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/facility-page-private.json', JSON.stringify({ path: new URL(target.url()).pathname, headings: await target.locator('h1,h2').allTextContents(), alerts: await target.getByRole('alert').allTextContents() })); }
-    catch { /* Keep the original failure when diagnostic DOM access also times out. */ }
-    throw error;
+    await target.getByRole('button', { name: 'Đăng xuất', exact: true }).click(); await expect(target.getByLabel('Email đã xác minh')).toBeVisible();
   } finally { await business.close(); }
 });
 
@@ -451,6 +445,7 @@ test('personal address book persists CRUD and resolves a lost create through its
   await page.getByRole('button', { name: 'Kiểm tra trùng liên hệ', exact: true }).click(); await expect(page.locator('.ab-check-result')).toContainText('Có liên hệ đang hoạt động trùng');
   page.once('dialog', dialog => dialog.accept()); await page.getByRole('button', { name: 'Đóng chỉnh sửa', exact: true }).click();
   await page.getByRole('button', { name: 'Dùng tạo vận đơn', exact: true }).click(); await expect(page.locator('#sender-name')).toHaveValue('Synthetic browser contact'); await expect(page.locator('#sender-addressLine')).toHaveValue('Synthetic street');
+  page.once('dialog', dialog => dialog.accept());
   await page.locator('.se-contact').first().getByRole('link', { name: 'Sổ địa chỉ', exact: false }).click();
   await expect(page.locator('.ab-card')).toHaveCount(1);
   await page.getByRole('button', { name: 'Lưu trữ', exact: true }).click(); await page.getByRole('button', { name: 'Xác nhận lưu trữ', exact: true }).click(); await expect(page.getByText('Đã lưu trữ địa chỉ.', { exact: true })).toBeVisible(); await page.reload(); await expect(page.getByRole('heading', { name: 'Sổ địa chỉ của bạn đang trống' })).toBeVisible();
@@ -482,6 +477,7 @@ test('approved simulation quote booking persists shipment parcels and UNPAID obl
   await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('Chưa xác định'); await page.getByRole('button', { name: 'Kiểm tra kết quả báo giá', exact: true }).click(); await expect(page.locator('.pb-total')).toContainText('53.000 VND'); expect(quoteWrites).toBe(1); await page.unroute('**/api/v1/customer/shipment-drafts/*/quotes');
   await page.route('**/api/v1/customer/shipment-drafts/*/bookings', async route => { bookingWrites++; const actual = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout: 15000 }); expect(actual.status()).toBe(201); await route.abort('failed'); });
   await page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('Chưa xác định'); await page.getByRole('button', { name: 'Kiểm tra kết quả booking', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Chi tiết vận đơn', exact: true })).toBeVisible(); expect(bookingWrites).toBe(1); await page.unroute('**/api/v1/customer/shipment-drafts/*/bookings');
+  const bookedPath = new URL(page.url()).pathname;
   await page.reload(); await expect(page.locator('.pb-shipment-heading')).toContainText('AP-SIM-'); await expect(page.locator('.pb-shipment-heading')).toContainText('UNPAID'); await page.getByRole('tab', { name: 'Kiện hàng', exact: true }).click(); await expect(page.getByRole('tabpanel')).toContainText('Ordinary test parcel two'); await page.getByRole('tab', { name: 'Cước & COD', exact: true }).click(); await expect(page.getByRole('tabpanel')).toContainText('53.000 VND'); await expect(page.getByRole('tabpanel')).toContainText('UNPAID'); await expect(page.getByRole('button', { name: 'Thanh toán', exact: true })).toHaveCount(0);
   await page.goto('/personal/overview');
   await expect(page.locator('[data-metric=BOOKED_SHIPMENTS] .an-kpi-value')).toContainText('1');
@@ -549,7 +545,67 @@ test('approved simulation quote booking persists shipment parcels and UNPAID obl
   await page.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/tools-labels-real.png', fullPage: true, animations: 'disabled' });
   await page.goto('/personal/lookup'); await page.getByLabel('Mã vận đơn', { exact: true }).fill(lookupCode + '\nAP-SIM-' + 'f'.repeat(32)); await page.locator('.st-search').getByRole('button', { name: 'Tra cứu vận đơn', exact: true }).click(); await expect(page.locator('.st-tracking-results>article')).toHaveCount(2); await expect(page.locator('.st-tracking-results')).toContainText('Không tìm thấy vận đơn phù hợp hoặc bạn không có quyền'); await expect(page.locator('.st-tracking-results')).not.toContainText('Synthetic pilot recipient');
   await page.getByRole('button', { name: 'Xem trạng thái & hành trình' }).click(); await expect(page.locator('.sl-timeline')).toContainText('Booking đã xác nhận'); await expect(page.locator('.sl-timeline')).not.toContainText('Carrier tiếp nhận');
-  await page.goto('/personal/shipments'); await expect(page.locator('.pm-table tbody tr')).toHaveCount(1);
+  // CUS-02-U01/N03: edits/archive affect only the genuine saved contact.
+  // Each comparison comes from a new authenticated UI -> API read of this Booking.
+  const shipmentApiPath = '/api/v1/customer' + bookedPath.slice('/personal'.length);
+  const snapshotStages: { stage: string; path: string; headings: string[] }[] = [];
+  const sessionResponses: { path: string; status: number }[] = [];
+  page.on('response', response => {
+    const path = new URL(response.url()).pathname;
+    if (path.startsWith('/api/v1/customer-auth/')) {
+      sessionResponses.push({ path, status: response.status() });
+      writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/cus02-auth-statuses.json', JSON.stringify(sessionResponses));
+    }
+  });
+  async function snapshotStage(stage: string) {
+    snapshotStages.push({ stage, path: new URL(page.url()).pathname.replace(/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/g, '[id]'), headings: await page.locator('main h1').allTextContents() });
+    writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/cus02-snapshot-stages.json', JSON.stringify(snapshotStages));
+  }
+  await snapshotStage('BEFORE_BOOKED_SOURCE_READ');
+  // Use the actual SPA navigation. Extra full-document loads here rotate
+  // refresh on every hop and exceed the unchanged 30/300s session policy.
+  // Existing CRUD/reload cases above retain the explicit persistence coverage.
+  async function openManagementPath(path: '/personal/shipments' | '/personal/addresses') {
+    const navigation = page.getByRole('navigation', { name: 'Điều hướng Personal' });
+    const link = navigation.locator('a[href="' + path + '"]');
+    if (!await link.isVisible()) await navigation.getByRole('button', { name: 'Quản lý', exact: true }).click();
+    await link.click();
+    await expect(page).toHaveURL(new URL(path, origin).href);
+  }
+  async function readBookedSnapshot() {
+    await openManagementPath('/personal/shipments');
+    const response = page.waitForResponse(r => new URL(r.url()).pathname === shipmentApiPath && r.request().method() === 'GET');
+    await page.locator('.pm-table a[href="' + bookedPath + '"]').first().click();
+    const actual = await response; expect(actual.status()).toBe(200);
+    await expect(page.getByRole('heading', { name: 'Chi tiết vận đơn', exact: true })).toBeVisible();
+    await expect(page.locator('.sd-contact-summary').first()).toContainText('Synthetic draft sender');
+    await expect(page.locator('.sd-contact-summary').first()).toContainText('Synthetic draft street');
+    await snapshotStage('BOOKED_SOURCE_READ');
+    return actual.json();
+  }
+  const beforeAddressChange = await readBookedSnapshot();
+  expect(beforeAddressChange.shipment.input.sender.name).toBe('Synthetic draft sender');
+  expect(beforeAddressChange.shipment.parcels).toHaveLength(2);
+  expect(beforeAddressChange.obligation.state).toBe('UNPAID');
+  await openManagementPath('/personal/addresses');
+  const sourceContact = page.locator('.ab-card').filter({ has: page.getByRole('heading', { name: 'Draft sender source', exact: true }) });
+  await sourceContact.getByRole('button', { name: 'Chỉnh sửa', exact: true }).click();
+  await page.getByLabel('Họ tên liên hệ', { exact: true }).fill('Source contact changed after Booking');
+  await page.getByLabel('Địa chỉ chi tiết', { exact: true }).fill('Source street changed after Booking');
+  await page.getByRole('button', { name: 'Lưu địa chỉ', exact: true }).click();
+  await expect(page.getByText('Đã lưu địa chỉ.', { exact: true })).toBeVisible();
+  await expect(sourceContact).toContainText('Source street changed after Booking');
+  expect(await readBookedSnapshot()).toEqual(beforeAddressChange);
+  await openManagementPath('/personal/addresses');
+  await sourceContact.getByRole('button', { name: 'Lưu trữ', exact: true }).click();
+  await page.getByRole('button', { name: 'Xác nhận lưu trữ', exact: true }).click();
+  await expect(page.getByText('Đã lưu trữ địa chỉ.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sổ địa chỉ của bạn đang trống' })).toBeVisible();
+  expect(await readBookedSnapshot()).toEqual(beforeAddressChange);
+  await snapshotStage('BEFORE_RETURN_TO_LIST');
+  await openManagementPath('/personal/shipments'); await snapshotStage('RETURN_TO_LIST_NAVIGATION');
+  try { await expect(page.locator('.pm-table tbody tr')).toHaveCount(1); }
+  finally { await snapshotStage('RETURN_TO_LIST_ASSERTION'); }
 
 });
 test('station staff scans all parcel labels and atomically accepts custody with visible Personal tracking', async ({ browser }) => {
@@ -587,7 +643,7 @@ test('station staff scans all parcel labels and atomically accepts custody with 
   await page.goto('/operations/station');await expect(page.getByRole('alert')).toContainText('chưa có permission');
   const staff = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: false });const stationPage = await staff.newPage();
   try {
-    await stationPage.goto('/operations/station');await stationPage.getByLabel('Email đã xác minh', { exact: true }).fill('browser-staff@example.invalid');await stationPage.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-session-password');const staffLogin = stationPage.waitForResponse(r => r.url().endsWith('/customer-auth/login') && r.request().method() === 'POST');await stationPage.getByRole('button', { name: 'Đăng nhập', exact: true }).click();expect((await staffLogin).status()).toBe(200);
+    await stationPage.goto('/operations/station');await stationPage.getByLabel('Email đã xác minh', { exact: true }).fill('browser-staff@example.invalid');await stationPage.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-session-password');const staffLogin = stationPage.waitForResponse(r => r.url().endsWith('/customer-auth/login') && r.request().method() === 'POST');await stationPage.getByRole('button', { name: 'Đăng nhập', exact: true }).click();const stationLogin = await staffLogin;expect(stationLogin.status()).toBe(200);const stationAccess: unknown = (await stationLogin.json()).accessToken;if (typeof stationAccess !== 'string') throw new Error('STATION_ACCESS_RESPONSE_INVALID');
     await expect(stationPage.getByRole('heading', { name: 'Tiếp nhận tại Station', exact: true })).toBeVisible();await expect(stationPage.locator('#intake-station')).toHaveValue('SIM-DROP-A1');
     let scanWrites = 0, acceptanceWrites = 0;
     await stationPage.route('**/api/v1/station-operations/stations/SIM-DROP-A1/scans', async route => { scanWrites++;const actual = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout: 15000 });expect(actual.status()).toBe(200);await route.abort('failed'); });
@@ -597,7 +653,7 @@ test('station staff scans all parcel labels and atomically accepts custody with 
     await stationPage.getByRole('checkbox').check();
     await stationPage.route('**/api/v1/station-operations/stations/SIM-DROP-A1/shipments/*/acceptance', async route => { acceptanceWrites++;const actual = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout: 15000 });expect(actual.status()).toBe(200);await route.abort('failed'); });
     await stationPage.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true }).click();await expect(stationPage.getByRole('heading', { name: 'Kết quả chưa xác định', exact: true })).toBeVisible();await stationPage.getByRole('button', { name: 'Kiểm tra kết quả đã lưu', exact: true }).click();await expect(stationPage.locator('.so-intake')).toContainText('Đã tiếp nhận tại Station');await expect(stationPage.locator('.so-intake')).toContainText('UNPAID');expect(acceptanceWrites).toBe(1);await stationPage.reload();await expect(stationPage.getByRole('heading', { name: 'Tiếp nhận tại Station', exact: true })).toBeVisible();
-    await stationPage.getByRole('button', { name: 'Đăng xuất', exact: true }).click();await expect(stationPage.getByRole('heading', { name: 'Đăng nhập bằng mật khẩu', exact: true })).toBeVisible();
+    expect((await stationPage.request.get(origin + '/api/v1/customer-auth/me', { headers: { Authorization: 'Bearer ' + stationAccess } })).status()).toBe(200);const stationLogout = stationPage.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/customer-auth/logout' && r.request().method() === 'POST');await stationPage.getByRole('button', { name: 'Đăng xuất', exact: true }).click();expect((await stationLogout).status()).toBe(204);expect((await stationPage.request.get(origin + '/api/v1/customer-auth/me', { headers: { Authorization: 'Bearer ' + stationAccess } })).status()).toBe(401);await expect(stationPage.getByRole('heading', { name: 'Đăng nhập bằng mật khẩu', exact: true })).toBeVisible();
   } catch (error) { writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/station-page-private.json', JSON.stringify({ path: new URL(stationPage.url()).pathname, headings: await stationPage.locator('h1').allTextContents(), alerts: await stationPage.getByRole('alert').allTextContents() }));throw error; } finally { await staff.close(); }
   await page.goto(shipmentPath);await page.getByRole('tab', { name: 'Hành trình', exact: true }).click();await expect(page.getByRole('tabpanel')).toContainText('Carrier tiếp nhận tại Station');await expect(page.getByRole('tabpanel')).toContainText('SIM-DROP-A1');await page.reload();await page.getByRole('tab', { name: 'Lấy hàng & Giao hàng', exact: true }).click();await expect(page.getByRole('tabpanel')).toContainText('Đã tiếp nhận tại Station');await page.getByRole('tab', { name: 'Cước & COD', exact: true }).click();await expect(page.getByRole('tabpanel')).toContainText('UNPAID');
   await page.goto('/personal/overview');
@@ -613,7 +669,7 @@ test('station staff scans all parcel labels and atomically accepts custody with 
   const timingHttp = await timingResponse; expect(timingHttp.status()).toBe(200);
   await expect(page.locator('.sr-analysis')).toContainText('1 vận đơn đã tiếp nhận / 1 vận đơn'); await expect(page.locator('.sr-totals')).not.toContainText('N/A');
   await page.getByRole('link', { name: 'Xem vận đơn trong mẫu', exact: true }).click(); await expect(page.locator('.an-source tbody tr')).toHaveCount(1); await expect(page.locator('.an-source tbody')).toContainText('Đã nhận tại Station');
-  await page.goto('/personal/shipments');await page.locator('#pilot-status').selectOption('AT_STATION'); await page.getByRole('button', { name: 'Tìm vận đơn', exact: true }).click();await expect(page.locator('.pm-table')).toContainText('Tại Station');await page.locator('#pilot-status').selectOption('WAITING_FOR_HANDOVER'); await page.getByRole('button', { name: 'Tìm vận đơn', exact: true }).click();await expect(page.getByRole('heading', { name: 'Không có vận đơn phù hợp', exact: true })).toBeVisible();
+  await page.goto('/personal/shipments');await page.locator('#pilot-status').selectOption('AT_STATION'); await page.getByRole('button', { name: 'Tìm vận đơn', exact: true }).click();await expect(page.locator('.pm-table .pm-status-AT_STATION')).toHaveText('Đã tiếp nhận tại Station');await page.locator('#pilot-status').selectOption('WAITING_FOR_HANDOVER'); await page.getByRole('button', { name: 'Tìm vận đơn', exact: true }).click();await expect(page.getByRole('heading', { name: 'Không có vận đơn phù hợp', exact: true })).toBeVisible();
 });
 
 test('merchant draft uses the real HTTPS API and resolves one lost write', async () => {

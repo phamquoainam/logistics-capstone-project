@@ -1,5 +1,44 @@
 # A-S7-01 — genuine multi-row Business acceptance
 
+## Current resume — 2026-12-09
+
+Resumed the existing PR58 branch `integrate/nam-bulk-independent` from preserved
+841ff622; normal merge of actual developfed43070 retains both histories. Main,
+API/contracts, migrations/ACL/permissions, CI/scripts and timeout settings match
+that canonical develop unchanged. No second importer or automatic batch Booking.
+Accepted BUSINESS_CSV_V1 still stages selected Drafts in bounded chunks; each row
+then uses its own explicit existing Quote/Booking UI and receipt recovery.
+
+The legacy optional Facilities timing helper conflicted with the newer canonical
+observer. The complete current Facilities test is retained byte-for-byte; all20
+current browser identities and all original backend assertions remain. Both
+traceability histories and earlier BIA503/Facilities FAILs are retained. Historical
+G0-G7/L2/reviewer notes below describe the old workflow, not new gates: the accepted
+Lean workflow is current.
+
+Actual focused Source/Test execution785d754c:3/3PG18 cases and all20/20 real
+HTTPS/PostgreSQL/SMTP browser cases PASS0skip. The three-row CSV/XLSX worksheet
+contains two valid rows and one invalid formula row. Explicit Draft commit then
+separate actual Quote/Booking commands produce exactly two Business Shipments;
+invalid row stays unbooked, wrong Organization404, original-key/reload recovery
+preserves one preview/commit and exactly two quote/book writes. Both downloaded
+PDF labels decode to the exact persisted Parcel of their respective source row.
+Original Identity/Dispatch/Support/Personal/UNPAID final assertions also passed.
+The two existing import regression cases verify chunk replay/conflict, malformed
+schema/size/formula, tenant/facility/current grant denial and atomic late rollback.
+
+All1510 tested source inputs unchanged, selected Identity five-stage lifecycle,
+actual owned PG/Ryuk/volume/run-label/bootstrap absence and canonical credential
+audit verified; nine named volumes preserved. Fresh Customer build/typecheck and
+focused runtime-test lint PASS. This uses existing controlled Source/Test actors;
+it does not prove a new genuine Merchant onboarding or shared-target/M5 E2E.
+No Native flow is involved. Source qualification `1c4bdd071ee9a9d7a9076fd6868e5e038b86c4aa5bbc33fbcaee18e86a2cf137`.
+
+Current final-head requiredCI, normal protected develop merge and applicable
+postmerge/full-task integrated verification remain pending. MER-04 is TESTING,
+Task Directory synchronization pending until merge; no Spec023 or M5 DONE claim.
+Historical evidence follows unchanged.
+
 T1_CARRY_OVER thực thi ngày30/11/2026. Phạm vi: test-only trên importer/Booking
 đã được approved, không thêm engine, endpoint, schema, permission hoặc policy.
 

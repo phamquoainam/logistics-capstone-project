@@ -58,6 +58,12 @@ phê duyệt, không mở rộng collaborator nghiệp vụ. [ADR-0004](decision
 
 ## 4. Các quan hệ upstream/downstream cần hợp đồng rõ
 
+ADR0026 M0-v1 LOCAL/TEST permits `dispatch` to depend on exactly
+`identity.api.admin.AdminCommandContext` and `AdminCommandAdmission` for issued
+Network command authority and physical-resource/current checks. No other Identity
+API/internal dependency is added; Orders resource-use checks and Merchant catalog/
+coverage facts stay with their owners. Six READ codes confer no Network write.
+
 | Quan hệ | Contract | Không được làm |
 | --- | --- | --- |
 | Pricing → Order | Báo giá, phiên bản, đầu vào, chi tiết phí và thời hạn. | Order không tự tính lại hoặc sửa quy tắc giá đã áp dụng. |

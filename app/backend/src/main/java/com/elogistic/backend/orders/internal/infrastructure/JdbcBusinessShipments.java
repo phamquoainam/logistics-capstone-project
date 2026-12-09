@@ -16,7 +16,9 @@ import tools.jackson.databind.json.JsonMapper;
 public final class JdbcBusinessShipments implements BusinessShipments {
     private static final JsonMapper JSON=JsonMapper.builder().build();
     private final DataSource source;private final JdbcTemplate jdbc;private final BusinessPreparations drafts;private final BusinessPreparationProtection protection;private final Clock clock;private final boolean enabled;
-    public JdbcBusinessShipments(DataSource source,BusinessPreparations drafts,BusinessPreparationProtection protection,Clock clock,boolean enabled){this.source=source;this.jdbc=new JdbcTemplate(source);this.drafts=drafts;this.protection=protection;this.clock=clock;this.enabled=enabled;}
+    private final JdbcDeliveryRestrictionReads restrictions;
+    public JdbcBusinessShipments(DataSource source,BusinessPreparations drafts,BusinessPreparationProtection protection,Clock clock,boolean enabled){this(source,drafts,protection,clock,enabled,null);}
+    public JdbcBusinessShipments(DataSource source,BusinessPreparations drafts,BusinessPreparationProtection protection,Clock clock,boolean enabled,JdbcDeliveryRestrictionReads restrictions){this.source=source;this.jdbc=new JdbcTemplate(source);this.drafts=drafts;this.protection=protection;this.clock=clock;this.enabled=enabled;this.restrictions=restrictions;}
     private static BusinessPreparations.Failure fail(String code){return new BusinessPreparations.Failure(code);}
     private UUID org(BusinessPreparations.Access a){a.requireCurrent();if(!enabled)throw fail("BUSINESS_DISABLED");if(!TransactionSynchronizationManager.isActualTransactionActive()||!TransactionSynchronizationManager.hasResource(source))throw new IllegalStateException("BUSINESS_SHIPPING_ADMISSION_REQUIRED");return a.scope().context().organizationId();}
     private void permit(BusinessPreparations.Access a,String p,UUID site){org(a);if(!a.scope().permits("shipment.draft.read",site)||!a.scope().permits(p,site))throw fail("RESOURCE_NOT_FOUND");}
@@ -38,6 +40,7 @@ public final class JdbcBusinessShipments implements BusinessShipments {
         one(jdbc.update("INSERT INTO orders.pilot_shipment(id,owner_type,organization_id,facility_id,creator_account_id,code,organization_preparation_id,organization_preparation_version,draft_version,booking_state,carrier_state,draft_snapshot,quote_snapshot,quote_id,total_vnd,created_at) VALUES (?,'BUSINESS',?,?,?,?,?,?,?,'CONFIRMED','NOT_ACCEPTED',?::jsonb,?::jsonb,?,?,?)",target,org(a),d.facilityId(),a.actorAccountId(),"AP-SIM-"+target.toString().replace("-",""),d.id(),d.version(),d.version(),JSON.writeValueAsString(d.input()),JSON.writeValueAsString(q),q.id(),q.totalVnd(),Timestamp.from(now)));
         for(int i=0;i<d.input().parcels().size();i++){var p=d.input().parcels().get(i);one(jdbc.update("INSERT INTO orders.pilot_parcel VALUES(?,?,?,?,?,?,?,?,?,?)",UUID.randomUUID(),target,i+1,p.description(),p.quantity(),p.weightGrams(),p.lengthMm(),p.widthMm(),p.heightMm(),p.declaredValueVnd()));}
         byte[] hash=hash(a,protection.active(),d.facilityId(),d.id(),d.version(),q.id());try{one(jdbc.update("INSERT INTO orders.organization_booking_receipt VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",org(a),a.actorAccountId(),key,d.facilityId(),d.id(),d.version(),next,q.id(),target,protection.active(),hash,Timestamp.from(now)));}finally{Arrays.fill(hash,(byte)0);}
+        if(restrictions!=null)restrictions.initializeFresh(target,key);
         a.meaningfulAction();return get(a,target);
     }
     @Override public UUID receipt(BusinessPreparations.Access a,UUID key){var r=prior(a,key).orElseThrow(()->fail("RESOURCE_NOT_FOUND"));permit(a,"shipment.book",r.site());return get(a,r.target()).id();}

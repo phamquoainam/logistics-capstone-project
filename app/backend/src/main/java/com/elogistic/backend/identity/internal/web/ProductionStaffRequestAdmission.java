@@ -19,8 +19,16 @@ public final class ProductionStaffRequestAdmission implements CustomerRequestAdm
         this(browser,origin,false);
     }
     public ProductionStaffRequestAdmission(IdentityBrowserState browser,String origin,boolean operations) {
-        csrfCookie=operations?"__Host-argopost.ops.csrf":"__Host-argopost.staff.csrf";
-        this.browser=Objects.requireNonNull(browser);this.origin=ProductionCustomerRequestAdmission.requireOrigin(origin);
+        this(browser,origin,operations?"__Host-argopost.ops.csrf":"__Host-argopost.staff.csrf");
+    }
+    private ProductionStaffRequestAdmission(IdentityBrowserState browser,String origin,String csrfCookie) {
+        this.csrfCookie=csrfCookie;this.browser=Objects.requireNonNull(browser);this.origin=ProductionCustomerRequestAdmission.requireOrigin(origin);
+    }
+    public static ProductionStaffRequestAdmission pricing(IdentityBrowserState browser,String origin) {
+        return new ProductionStaffRequestAdmission(browser,origin,"__Host-argopost.pricing.csrf");
+    }
+    public static ProductionStaffRequestAdmission finance(IdentityBrowserState browser,String origin) {
+        return new ProductionStaffRequestAdmission(browser,origin,"__Host-argopost.finance.csrf");
     }
     AutoCloseable enter(UUID request,String access,UUID session,HttpServletRequest http) {
         if(request==null || access==null || session==null || http==null || current.get()!=null)throw invalid();

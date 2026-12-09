@@ -1,0 +1,144 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { operationsClient } from './operations-client';
+import { CustomerApiError } from './client';
+import { sameManifestSet } from './station-manifest';
+import type { ManifestCommand, ManifestDetail, ManifestEligible, ManifestFilters, ManifestItem, ManifestOperation, ManifestPage, ManifestResult, ManifestRoutes } from './station-manifest';
+import type { SortingRoute } from './station-sorting';
+import './station-inventory.css';
+import './station-manifest.css';
+
+type Pending = { code: string; key: string; operation: ManifestOperation; command: ManifestCommand };
+const time = (value: string) => new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(value));
+function message(error: unknown) {
+  if (error instanceof CustomerApiError) {
+    if (error.status === 403) return 'Quyền Manifest tại Station/Hub này không còn hiệu lực. Dữ liệu đã được xóa khỏi màn hình.';
+    if (error.status === 401) return 'Phiên Operations không còn hiệu lực. Đăng nhập lại để tiếp tục.';
+    if (error.status === 404) return 'Không tìm thấy Manifest hoặc kiện trong phạm vi Station/Hub được phép xem.';
+    if (error.status === 412) return 'Phiên bản hoặc tuyến đã thay đổi. Tải lại nguồn hiện hành trước khi thao tác.';
+    if (error.status === 409) return 'Manifest không còn Draft hoặc kiện đã được phân bổ. Tải lại dữ liệu để đối chiếu.';
+    if (error.status === 400) return 'Kiểm tra mã, tuyến và danh sách kiện. Không gửi kiện trùng hoặc tham số không hợp lệ.';
+    if (error.status === 429) return 'Có quá nhiều yêu cầu. Chờ rồi thử lại.';
+  }
+  return 'Chưa đọc được nguồn Manifest hiện hành. Dữ liệu chưa khả dụng không phải danh sách trống.';
+}
+export default function StationManifests() {
+  const [sites, setSites] = useState<{ code: string }[]>([]), [site, setSite] = useState('');
+  const [page, setPage] = useState<ManifestPage>(), [routes, setRoutes] = useState<ManifestRoutes>(), [detail, setDetail] = useState<ManifestDetail>();
+  const [creating, setCreating] = useState(false), [route, setRoute] = useState<SortingRoute>(), [edited, setEdited] = useState<ManifestItem[]>([]);
+  const [eligible, setEligible] = useState<ManifestEligible>(), [labels, setLabels] = useState<Record<string, string>>({}), [barcode, setBarcode] = useState('');
+  const [codeFilter, setCodeFilter] = useState(''), [stateFilter, setStateFilter] = useState(''), [routeFilter, setRouteFilter] = useState('');
+  const [applied, setApplied] = useState<ManifestFilters>({}), [cursors, setCursors] = useState<(string | undefined)[]>([undefined]), [index, setIndex] = useState(0);
+  const [reading, setReading] = useState(true), [writing, setWriting] = useState(false), [uncertain, setUncertain] = useState(false), [sealConfirm, setSealConfirm] = useState(false);
+  const [error, setError] = useState(''), [receipt, setReceipt] = useState<ManifestResult>();
+  const lifetime = useRef({ active: true }), generation = useRef(0), running = useRef(false), pending = useRef<Pending | undefined>(undefined), dialog = useRef<HTMLDialogElement>(null);
+  const clearPrivate = useCallback(() => {
+    ++generation.current; pending.current = undefined; running.current = false; setPage(undefined); setRoutes(undefined); setDetail(undefined); setRoute(undefined); setEdited([]); setEligible(undefined); setLabels({}); setReceipt(undefined); setBarcode(''); setCodeFilter(''); setStateFilter(''); setRouteFilter(''); setApplied({}); setCursors([undefined]); setIndex(0); setCreating(false); setUncertain(false); setReading(false); setWriting(false); setSealConfirm(false);
+  }, []);
+  const report = useCallback((failure: unknown) => { if (failure instanceof CustomerApiError && [401, 403].includes(failure.status)) clearPrivate(); setError(message(failure)); }, [clearPrivate]);
+  const loadSite = useCallback(async (code: string, filters: ManifestFilters, pages: (string | undefined)[], position: number) => {
+    const turn = ++generation.current, owner = lifetime.current; setReading(true); setError(''); setPage(undefined); setDetail(undefined); setCreating(false); setRoute(undefined); setEdited([]); setEligible(undefined); setLabels({}); setReceipt(undefined); setBarcode('');
+    try {
+      const [list, options] = await Promise.all([operationsClient.listManifests(code, filters, pages[position]), operationsClient.manifestRoutes(code)]);
+      if (owner.active && turn === generation.current) { setPage(list); setRoutes(options); setApplied(filters); setCursors(pages); setIndex(position); }
+    } catch (failure) { if (owner.active && turn === generation.current) report(failure); }
+    finally { if (owner.active && turn === generation.current) setReading(false); }
+  }, [report]);
+  useEffect(() => {
+    const owner = { active: true }; lifetime.current = owner;
+    void operationsClient.listInventorySites().then(items => { if (owner.active) { setSites(items); const code = items[0]?.code ?? ''; setSite(code); if (code) void loadSite(code, {}, [undefined], 0); else setReading(false); } }).catch(failure => { if (owner.active) { report(failure); setReading(false); } });
+    return () => { owner.active = false; pending.current = undefined; running.current = false; };
+  }, [loadSite, report]);
+  useEffect(() => { if (sealConfirm && !dialog.current?.open) dialog.current?.showModal(); else if (!sealConfirm && dialog.current?.open) dialog.current.close(); }, [sealConfirm]);
+  const locked = reading || writing || uncertain;
+  const canEdit = creating ? !!page?.canWrite : detail?.manifest.state === 'DRAFT' && detail.canWrite;
+  const dirty = !!detail && !sameManifestSet(edited, detail.manifest.items);
+  async function open(id: string) {
+    const turn = ++generation.current, owner = lifetime.current; setReading(true); setError(''); setReceipt(undefined); setDetail(undefined); setCreating(false); setEdited([]); setEligible(undefined); setLabels({}); setBarcode('');
+    try {
+      const current = await operationsClient.readManifest(site, id), options = current.manifest.state === 'DRAFT' ? await operationsClient.manifestEligible(site, current.manifest.route, id) : undefined;
+      if (owner.active && turn === generation.current) { setDetail(current); setRoute(current.manifest.route); setEdited(current.manifest.items); setEligible(options); setLabels(Object.fromEntries([...current.parcels.map(row => [row.parcelId, row.barcode]), ...(options?.items.map(row => [row.reference.parcelId, row.barcode]) ?? [])])); }
+    } catch (failure) { if (owner.active && turn === generation.current) report(failure); }
+    finally { if (owner.active && turn === generation.current) setReading(false); }
+  }
+  async function loadEligible(selected: SortingRoute, after?: string, scan?: string) {
+    const turn = ++generation.current, owner = lifetime.current; setReading(true); setError(''); if (!after) setEligible(undefined);
+    try {
+      const options = await operationsClient.manifestEligible(site, selected, creating ? undefined : detail?.manifest.id, scan, after);
+      if (owner.active && turn === generation.current) {
+        setEligible(previous => after && previous ? { ...options, items: [...previous.items, ...options.items] } : options);
+        setLabels(previous => ({ ...previous, ...Object.fromEntries(options.items.map(row => [row.reference.parcelId, row.barcode])) }));
+        if (scan) {
+          const found = options.items[0];
+          if (!found) setError('Mã kiện không thuộc tập đủ điều kiện trên tuyến và Station này. Không có kiện nào được thêm.');
+          else if (edited.some(item => item.parcelId === found.reference.parcelId)) setError('Kiện đã có trong danh sách đang chỉnh sửa.');
+          else if (edited.length >= 200) setError('Mỗi yêu cầu hỗ trợ tối đa 200 kiện.');
+          else { setEdited(previous => [...previous, found.reference].sort((a, b) => a.parcelId.localeCompare(b.parcelId))); setBarcode(''); }
+        }
+      }
+    } catch (failure) { if (owner.active && turn === generation.current) report(failure); }
+    finally { if (owner.active && turn === generation.current) setReading(false); }
+  }
+  async function moreRoutes() {
+    if (!routes?.nextAfter) return; const after = routes.nextAfter, turn = ++generation.current, owner = lifetime.current; setReading(true); setError('');
+    try { const next = await operationsClient.manifestRoutes(site, after); if (owner.active && turn === generation.current) setRoutes(previous => ({ ...next, items: [...(previous?.items ?? []), ...next.items] })); }
+    catch (failure) { if (owner.active && turn === generation.current) report(failure); }
+    finally { if (owner.active && turn === generation.current) setReading(false); }
+  }
+  async function complete(result: ManifestResult, original: Pending, turn: number, owner: { active: boolean }) {
+    if (!owner.active || turn !== generation.current) return;
+    pending.current = undefined; setUncertain(false); setReceipt(result); setDetail(undefined); setCreating(false); setEdited([]); setEligible(undefined); setLabels({}); setBarcode('');
+    try {
+      const [current, list] = await Promise.all([operationsClient.readManifest(original.code, result.manifest.id), operationsClient.listManifests(original.code, applied, cursors[index])]);
+      const options = current.manifest.state === 'DRAFT' ? await operationsClient.manifestEligible(original.code, current.manifest.route, current.manifest.id) : undefined;
+      if (owner.active && turn === generation.current) { setDetail(current); setRoute(current.manifest.route); setEdited(current.manifest.items); setPage(list); setEligible(options); setLabels(Object.fromEntries([...current.parcels.map(row => [row.parcelId, row.barcode]), ...(options?.items.map(row => [row.reference.parcelId, row.barcode]) ?? [])])); }
+    } catch (failure) { if (owner.active && turn === generation.current) report(failure); }
+  }
+  async function submit(operation: ManifestOperation) {
+    if (running.current || reading) return;
+    if (!pending.current) {
+      if (!route || (operation === 'SEAL' ? !detail || dirty || !detail.canSeal || detail.manifest.state !== 'DRAFT' || !detail.manifest.items.length : !canEdit)) return;
+      const selected = operation === 'SEAL' ? detail!.manifest.items : edited;
+      pending.current = { code: site, key: crypto.randomUUID(), operation, command: { manifestId: creating ? null : detail?.manifest.id ?? null, expectedVersion: creating ? 0 : detail!.manifest.version, route: route!, items: [...selected].sort((a, b) => a.parcelId.localeCompare(b.parcelId)) } };
+    }
+    const original = pending.current, turn = ++generation.current, owner = lifetime.current; running.current = true; setWriting(true); setSealConfirm(false); setError(''); setReceipt(undefined);
+    try { await complete(await operationsClient.writeManifest(original.code, original.operation, original.command, original.key), original, turn, owner); }
+    catch (failure) {
+      if (owner.active && turn === generation.current) {
+        if (!(failure instanceof CustomerApiError) || failure.status === 0 || failure.status >= 500) { setUncertain(true); setError('Chưa xác định được kết quả. Giữ nguyên khóa gốc và nội dung yêu cầu để kiểm tra hoặc thử lại.'); }
+        else { pending.current = undefined; setUncertain(false); report(failure); }
+      }
+    } finally { if (owner.active && turn === generation.current) { running.current = false; setWriting(false); } }
+  }
+  async function recover() {
+    const original = pending.current; if (!original || running.current) return;
+    const turn = ++generation.current, owner = lifetime.current; running.current = true; setWriting(true); setError('');
+    try { await complete(await operationsClient.manifestCommand(original.code, original.key, original.operation, original.command), original, turn, owner); }
+    catch (failure) { if (owner.active && turn === generation.current) { if (failure instanceof CustomerApiError && failure.status === 404) setError('Chưa có kết quả committed cho khóa gốc. Tiếp tục kiểm tra hoặc thử lại đúng yêu cầu đang giữ.'); else report(failure); } }
+    finally { if (owner.active && turn === generation.current) { running.current = false; setWriting(false); } }
+  }
+  const filterRoutes = [...new Map([...(routes?.items ?? []), ...(page?.items.map(row => row.route) ?? [])].map(row => [row.linkId, row])).values()];
+  return <section className="si-page sm-page" aria-labelledby="manifest-title">
+    <header className="sm-header"><div><h1 id="manifest-title">Manifest Station/Hub</h1><p>Lập danh sách kiện theo tuyến, lưu Draft và Seal danh sách đã đối chiếu.</p></div><button className="cp-primary" disabled={locked || !page?.canWrite} onClick={() => { setCreating(true); setDetail(undefined); setRoute(undefined); setEdited([]); setEligible(undefined); setLabels({}); setBarcode(''); setError(''); setReceipt(undefined); }}>Tạo Manifest</button></header>
+    <form onSubmit={event => { event.preventDefault(); void loadSite(site, { code: codeFilter || undefined, state: stateFilter ? stateFilter as 'DRAFT' | 'SEALED' : undefined, linkId: routeFilter || undefined }, [undefined], 0); }}><fieldset disabled={locked} className="sm-filter-fields">
+      <div className="sm-filter-field"><label htmlFor="manifest-site">Station/Hub được phân công</label><select id="manifest-site" value={site} onChange={event => { setSite(event.target.value); setCodeFilter(''); setStateFilter(''); setRouteFilter(''); void loadSite(event.target.value, {}, [undefined], 0); }}>{sites.map(row => <option key={row.code} value={row.code}>{row.code}</option>)}</select></div>
+      <div className="sm-filter-field"><label htmlFor="manifest-search">Mã Manifest</label><input id="manifest-search" value={codeFilter} maxLength={37} placeholder="AP-M-…" onChange={event => setCodeFilter(event.target.value)} /></div>
+      <div className="sm-filter-field"><label htmlFor="manifest-state">Trạng thái</label><select id="manifest-state" value={stateFilter} onChange={event => setStateFilter(event.target.value)}><option value="">Tất cả trạng thái</option><option value="DRAFT">Draft</option><option value="SEALED">Sealed</option></select></div>
+      <div className="sm-filter-field"><label htmlFor="manifest-route-filter">Tuyến</label><select id="manifest-route-filter" value={routeFilter} onChange={event => setRouteFilter(event.target.value)}><option value="">Tất cả tuyến</option>{filterRoutes.map(row => <option key={row.linkId} value={row.linkId}>{row.destinationCode} · {row.serviceCode}</option>)}</select></div><button disabled={!site} type="submit">Lọc danh sách</button>
+    </fieldset></form>
+    {error && <p role="alert">{error}</p>}{(reading || writing) && <p role="status">{writing ? 'Đang xử lý lệnh Manifest…' : 'Đang đọc nguồn Manifest…'}</p>}
+    {receipt && <p role="status" className="sm-receipt">Biên nhận {receipt.receipt.operation}: {receipt.manifest.code}, phiên bản đã ghi {receipt.receipt.committedVersion}. Khóa gốc: <code>{receipt.receipt.operationId}</code>.</p>}
+    {uncertain && pending.current && <section className="sm-unknown" aria-label="Yêu cầu Manifest chưa xác định kết quả"><p>Khóa gốc: <code>{pending.current.key}</code>. Nội dung yêu cầu đang được giữ nguyên.</p><button disabled={writing} onClick={() => void recover()}>Kiểm tra kết quả gốc</button><button disabled={writing} onClick={() => void submit(pending.current!.operation)}>Thử lại đúng yêu cầu</button></section>}
+    {!site && !reading && !error && <p>Chưa có Station/Hub được phân công.</p>}
+    {page && <><div className="si-results"><span>{page.total} Manifest khớp bộ lọc</span><button disabled={locked} onClick={() => void loadSite(site, applied, cursors, index)}>Tải lại danh sách</button></div>{page.items.length ? <div className="si-table"><table><caption>Manifest trong phạm vi Station/Hub</caption><thead><tr><th>Mã</th><th>Điểm đến / tuyến</th><th>Số kiện</th><th>Trạng thái</th><th>Cập nhật</th><th>Chi tiết</th></tr></thead><tbody>{page.items.map(row => <tr key={row.id}><td><code>{row.code}</code></td><td>{row.route.destinationCode} · {row.route.serviceCode}</td><td>{row.itemCount}</td><td>{row.state === 'DRAFT' ? 'Draft' : 'Sealed'} · v{row.version}</td><td>{time(row.updatedAt)}</td><td><button disabled={locked} onClick={() => void open(row.id)}>Xem Manifest</button></td></tr>)}</tbody></table></div> : <p>{page.total ? 'Không còn Manifest ở trang này.' : 'Không có Manifest khớp bộ lọc.'}</p>}<nav className="si-pager" aria-label="Trang Manifest"><button disabled={locked || index === 0} onClick={() => void loadSite(site, applied, cursors, index - 1)}>Trang trước</button><span>Trang {index + 1}</span><button disabled={locked || !page.nextAfter} onClick={() => void loadSite(site, applied, [...cursors.slice(0, index + 1), page.nextAfter ?? undefined], index + 1)}>Trang sau</button></nav>{!page.canWrite && <p>Bạn đang có quyền xem. Cần quyền ghi Manifest tại Station/Hub để tạo hoặc chỉnh Draft.</p>}</>}
+    {(creating || detail) && <section className="si-detail sm-detail" aria-labelledby="manifest-detail"><h2 id="manifest-detail">{creating ? 'Tạo Draft' : detail!.manifest.code}</h2>
+      {creating ? <fieldset disabled={locked}><label htmlFor="manifest-destination">Điểm đến / tuyến hiện hành</label><select id="manifest-destination" value={route?.linkId ?? ''} onChange={event => { const selected = routes?.items.find(row => row.linkId === event.target.value); setRoute(selected); setEdited([]); setEligible(undefined); setLabels({}); setBarcode(''); if (selected) void loadEligible(selected); }}><option value="">Chọn điểm đến và tuyến</option>{routes?.items.map(row => <option key={row.linkId} value={row.linkId}>{row.destinationCode} · {row.serviceCode} · tuyến v{row.linkVersion}</option>)}</select>{routes?.nextAfter && <button onClick={() => void moreRoutes()}>Đọc thêm tuyến</button>}{routes && !routes.items.length && <p>Chưa có tuyến vật lý hiện hành được đăng ký.</p>}</fieldset> : <><dl><dt>Station/Hub lập Manifest</dt><dd>{site}</dd><dt>Điểm đến / tuyến</dt><dd>{detail!.manifest.route.destinationCode} · {detail!.manifest.route.serviceCode} · tuyến v{detail!.manifest.route.linkVersion}</dd><dt>Trạng thái</dt><dd>{detail!.manifest.state} · v{detail!.manifest.version}</dd><dt>Cập nhật</dt><dd>{time(detail!.manifest.updatedAt)}</dd></dl><button disabled={locked} onClick={() => void open(detail!.manifest.id)}>Tải lại chi tiết</button></>}
+      {detail?.manifest.state === 'SEALED' ? <p role="status">Manifest đã Seal lúc {time(detail.manifest.seal!.sealedAt)}. Danh sách {detail.manifest.items.length} kiện được giữ nguyên. Seal là lịch sử đóng danh sách; không xác nhận người đang giữ kiện.</p> : canEdit && route ? <form onSubmit={event => { event.preventDefault(); if (barcode) void loadEligible(route, undefined, barcode); }}><fieldset disabled={locked}><label htmlFor="manifest-barcode">Quét hoặc nhập mã kiện đủ điều kiện</label><input id="manifest-barcode" autoComplete="off" maxLength={37} placeholder="AP-P-…" value={barcode} onChange={event => setBarcode(event.target.value)} /><button disabled={!barcode} type="submit">Quét / thêm kiện</button></fieldset></form> : !creating && <p>Draft đang được xem theo quyền hiện hành.</p>}
+      <h3>{canEdit ? 'Danh sách đang chỉnh sửa' : 'Danh sách đã lưu'} · {edited.length} kiện</h3>{dirty && <p role="status">Có thay đổi chưa lưu. Lưu Draft trước khi Seal.</p>}
+      {edited.length ? <div className="si-table"><table><caption>Danh sách kiện của Manifest</caption><thead><tr><th>Mã kiện</th><th>Quyết định</th>{canEdit && <th>Thao tác</th>}</tr></thead><tbody>{edited.map(row => <tr key={row.parcelId}><td><code>{labels[row.parcelId] ?? '—'}</code></td><td>v{row.decisionVersion}</td>{canEdit && <td><button disabled={locked} onClick={() => setEdited(previous => previous.filter(item => item.parcelId !== row.parcelId))}>Bỏ kiện</button></td>}</tr>)}</tbody></table></div> : <p>Draft chưa có kiện. Có thể lưu Draft trống; Seal cần một tập kiện hợp lệ.</p>}
+      {canEdit && route && <button className="cp-primary" disabled={locked || !creating && !dirty} onClick={() => void submit(creating ? 'CREATE' : 'REPLACE')}>Lưu Draft</button>}
+      {detail?.manifest.state === 'DRAFT' && <button className="cp-primary" disabled={locked || dirty || !detail.canSeal || !detail.manifest.items.length} onClick={() => setSealConfirm(true)}>Seal Manifest</button>}
+      {canEdit && route && eligible && <section aria-labelledby="manifest-eligible"><h3 id="manifest-eligible">Kiện đủ điều kiện · {eligible.total}</h3>{eligible.items.length ? <ul className="sm-eligible">{eligible.items.map(row => <li key={row.reference.parcelId}><code>{row.barcode}</code><span>Quyết định v{row.reference.decisionVersion}</span><button disabled={locked || edited.length >= 200 || edited.some(item => item.parcelId === row.reference.parcelId)} onClick={() => setEdited(previous => [...previous, row.reference].sort((a, b) => a.parcelId.localeCompare(b.parcelId)))}>Thêm kiện</button></li>)}</ul> : <p>Không có kiện đủ điều kiện trong kết quả này.</p>}{eligible.nextAfter && <button disabled={locked} onClick={() => void loadEligible(route, eligible.nextAfter ?? undefined)}>Đọc thêm kiện đủ điều kiện</button>}<button disabled={locked} onClick={() => void loadEligible(route)}>Tải lại tập đủ điều kiện</button></section>}
+    </section>}
+    <dialog ref={dialog} className="sm-seal-dialog" aria-labelledby="manifest-seal-title" onCancel={event => { event.preventDefault(); setSealConfirm(false); }}><h2 id="manifest-seal-title">Xác nhận Seal Manifest</h2>{detail && <><p>{detail.manifest.code} · v{detail.manifest.version}</p><p>Điểm đến: <strong>{detail.manifest.route.destinationCode}</strong>. Danh sách: <strong>{detail.manifest.items.length} kiện</strong>.</p><ul>{detail.manifest.items.map(row => <li key={row.parcelId}><code>{labels[row.parcelId] ?? '—'}</code> · quyết định v{row.decisionVersion}</li>)}</ul><p>Sau Seal, danh sách kiện không thể chỉnh sửa. Seal không thay đổi người đang giữ kiện.</p><div><button disabled={writing} onClick={() => setSealConfirm(false)}>Quay lại đối chiếu</button><button className="cp-primary" disabled={writing} onClick={() => void submit('SEAL')}>Xác nhận Seal và khóa chỉnh sửa</button></div></>}</dialog>
+  </section>;
+}

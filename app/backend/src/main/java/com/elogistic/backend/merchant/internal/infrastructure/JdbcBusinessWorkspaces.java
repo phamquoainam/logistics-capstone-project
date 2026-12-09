@@ -64,6 +64,7 @@ public final class JdbcBusinessWorkspaces implements BusinessWorkspaces {
         Scope scope=new Scope(){
             public Context context(){requireCurrent();return context;}
             public void requireCurrent(){a.requireCurrent();if(!current[0])throw new Failure("BUSINESS_CONTEXT_UNAVAILABLE");}
+            public void requireInitialOwner(){requireCurrent();if(!a.accountId().equals(found.getFirst().owner))throw new Failure("BUSINESS_CONTEXT_UNAVAILABLE");}
             public boolean permits(String permission,UUID facility){
                 requireCurrent();if(!PERMISSIONS.contains(permission))return false;
                 if(context.permissions().contains(permission))return true;
