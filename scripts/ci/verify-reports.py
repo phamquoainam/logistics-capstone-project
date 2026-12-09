@@ -1172,7 +1172,9 @@ REQUIRED[BASE + 'workflow.internal.web.LinehaulHandoverHttpTests'] = [
     'ownOriginalKeyRecoveryAndNativeListsPreserveScope',
     'ownerAndDeferredFailuresStayFiniteAndUnavailableIsNotEmpty',
 ]
-REQUIRED[BASE + 'workflow.internal.LinehaulPlanningWorkflowTests'] = ['missingCourierLabelWiringCannotInvokeOperationsOnlyOrdersPort']
+REQUIRED[BASE + 'workflow.internal.LinehaulPlanningWorkflowTests'] = ['missingCourierLabelWiringCannotInvokeOperationsOnlyOrdersPort',
+    'routedCourierDetailUsesWholeExpectedSetInBoundedOrdersBatches',
+    'routedCourierDisabledTruncatedAndForeignLabelsStayUnavailable']
 REQUIRED[BASE + 'identity.internal.web.ProductionOperationalGuardTests'] = [
     'acceptedPlanningRoutesUseNativeAdmissionAndClearRequestAndSecurityContext',
     'unapprovedTransportOtherPortalAndUnsupportedVerbsCannotReachController',
@@ -1187,6 +1189,8 @@ REQUIRED[BASE + 'workflow.internal.web.LinehaulPlanningHttpTests'] = [
     'courierUsesNativeContextAndRejectsCallerDriverSelection',
     'recoveryKeepsOriginalKeyAndUnavailableNeverBecomesEmpty',
     'finiteOwnerErrorsAndDeferredSqlFailuresRemainSafe',
+    'routingViewUsesActualSpringSelectionAndKeepsNativeEtag',
+    'routingViewRejectsDuplicateForeignAndUnavailableInputs',
 ]
 REQUIRED[BASE + 'dispatch.internal.LinehaulPlanningConfigurationTests'] = [
     'defaultOffAndEachExistingNativeM2GateRemainMandatory',

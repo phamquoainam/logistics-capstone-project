@@ -7479,3 +7479,13 @@ PASS. [Contract/current limits](../../contracts/linehaul-transfer/actual-reroute
 Source/test only; HTTP/physical/installedNative/currentCI/merge/postmerge/fullDoD
 remain. Task statuses unchanged, SYNC_PENDING via Draft146; named windows CLOSED.
 Evidence `f2304e3eeaec670a82992ee7159c9cfb7b483e05735f2814ed8caf3e26e9a6b9`.
+
+<a id="ops07-routing2-http-read-20261209"></a>
+09/12 OPS07/CUR06 source/test HTTP read increment: same two Courier GET routes
+select ROUTING_2 through actual Spring mapping, keeping legacy selectors unchanged.
+Workflow adds immutable expected labels via existing Orders port in whole ordered
+<=100 batches; original route/effective route/ETag/exact set preserved. No new
+permission/RuntimeEXECUTE/ingress/purpose/flag. 32Java and9guards PASS0skip; actual
+source hashes and owned guard-container absence qualified, proof95998e103a70df3051315a5159f9288175bb6a1427864378445721779503f5cf.
+Full Main HTTPS/PG, installed Native, physical reroute, finalCI/merge/postmerge remain;
+source-ready only, task status unchanged/SYNC_PENDING through Draft146.

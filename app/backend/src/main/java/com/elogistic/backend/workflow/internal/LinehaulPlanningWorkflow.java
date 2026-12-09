@@ -133,6 +133,32 @@ public final class LinehaulPlanningWorkflow {
         public UUID requestId(){couriers.requireCurrent(c);return c.requestId();}
         public void requireCurrent(Object resource){couriers.requireCurrent(c,resource);}
     };}
+    public LinehaulPlanning.RoutedPage courierRoutedList(CourierAdmission.Context c,UUID after,int limit){
+        return trips.courierRoutedList(access(c),after,limit);
+    }
+    public LinehaulPlanning.RoutedTrip courierRoutedDetail(CourierAdmission.Context c,UUID trip){
+        if(!courierLabelsEnabled)throw fail(TRANSFER_UNAVAILABLE);
+        return trips.courierRoutedDetail(access(c),trip,view->{
+            var snapshot=view.routedTrip();var original=snapshot.trip();var items=new ArrayList<LinehaulPlanning.Item>();
+            var expected=new StationParcelReads.ExpectedTransferAccess(){
+                public void requireCurrent(Object resource){couriers.requireCurrent(c,resource);view.requireCurrent(resource);}
+                public void requireExpectedBinding(StationParcelReads.Binding binding){view.requireExpected(binding.parcelId(),binding.shipmentId());}
+            };
+            for(int start=0;start<original.items().size();start+=100){
+                var refs=original.items().subList(start,Math.min(start+100,original.items().size())).stream()
+                    .map(i->new StationParcelReads.Binding(i.parcelId(),i.shipmentId())).toList();
+                var labels=parcels.expectedTransferLabels(expected,refs);
+                if(labels==null||labels.size()!=refs.size())throw fail(TRANSFER_UNAVAILABLE);
+                for(int n=0;n<refs.size();n++){
+                    var ref=refs.get(n);var label=labels.get(n);
+                    if(label==null||!ref.parcelId().equals(label.parcelId())||!ref.shipmentId().equals(label.shipmentId())
+                        ||!Objects.equals("AP-P-"+ref.parcelId().toString().replace("-",""),label.barcode()))throw fail(TRANSFER_UNAVAILABLE);
+                    items.add(new LinehaulPlanning.Item(ref.parcelId(),ref.shipmentId(),label.barcode()));
+                }
+            }
+            return new LinehaulPlanning.RoutedTrip(snapshot.schemaVersion(),original.labels(items),snapshot.effectiveRoute());
+        });
+    }
     public LinehaulPlanning.CourierPage courierList(CourierAdmission.Context c,UUID after,int limit){return trips.courierList(access(c),after,limit);}
     public LinehaulPlanning.Trip courierDetail(CourierAdmission.Context c,UUID trip){
         // Orders currently documents an Operations-only Access. Keep this path unavailable

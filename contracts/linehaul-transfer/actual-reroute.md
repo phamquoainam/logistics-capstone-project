@@ -535,3 +535,34 @@ version mapping/SDK integration, route-aware physical Handover/Transport/Receivi
 incident actions, actual alternate receiving/onward Final completion and installed
 Android remain open, alongside changed-head requiredCI/legal merge/postmerge/fullDoD.
 No named19443/5743 migration/policy/grant/window/renewal/cap43/Production action.
+
+### ROUTING_2 Courier HTTP read contract — source/test component
+
+The SAME existing Courier GET paths now support the explicit query selector:
+`GET /api/v1/courier/trips?view=ROUTING_2&after=<uuid>&limit=1..50` and
+`GET /api/v1/courier/trips/{tripId}?view=ROUTING_2`. No additional ingress,
+permission, purpose, Runtime EXECUTE or flag is created. Default legacy and
+TRANSPORT_1 selection keep their original contracts and fail closed where an
+approved route cannot be represented; never fall back to original destination.
+
+List returns LINEHAUL_TRIP_PAGE_ROUTING_2 with original Summary plus effectiveRoute;
+it is the existing ASSIGNED planning list, not the Transport list. Detail returns
+LINEHAUL_TRIP_ROUTING_2 and ETag `"i<trip.version>"`. Its original Trip route stays
+immutable, while effectiveRoute carries the separately versioned current leg and
+approved continuation. SQL expected item barcodes are NULL; the owning workflow
+uses the existing admitted expected-transfer-label port in whole exact ordered
+batches <=100, preserving every Parcel and adding only canonical immutable barcode.
+No current-held claim, arbitrary lookup, receipt permission or physical operation
+is issued. A mismatch/truncation/unavailable source denies the whole detail.
+
+Existing default-off native planning/Orders/Courier-label gates remain. Native
+context is obtained from the existing ingress; caller Driver/authority fields,
+duplicate/unknown view/query/body inputs are denied. Missing catalogue503, stale
+source412, invalid session401, insufficient authority403 and foreign404 stay finite.
+32Java PASS0skip include actual Spring handler selection/ETag, native context,
+101-item 100+1 batching, missing wiring/truncation/forged label denial and all prior
+component/Architecture cases. Nine catalogue/negative guards PASS and owned guard
+container actually absent; source frozen. Proof95998e103a70df3051315a5159f9288175bb6a1427864378445721779503f5cf.
+This is CONTRACT_READY/SOURCE_READY_SCOPED; genuine full Main JAR HTTPS/PG read
+consumer and installed Native remain to qualify. Physical route-aware actions,
+new-head requiredCI/legalmerge/postmerge and full Actual Reroute remain open.
