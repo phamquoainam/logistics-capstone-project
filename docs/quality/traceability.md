@@ -6994,3 +6994,16 @@ Scoped actual checks:11TLS/descriptor/owner/process/control unit cases PASS0skip
 09/12 actual handling-v2 owning runtime88abe7c1 PASS: full packaged Main JARfd98f028/73,621,258B/all2318Main entries independently matched, actual17-class helperef35dfa2, sourceHEAD/tree frozen. Genuine original Booking/Intake/Seal/Planning → Native HTTPS/JWT v2 report → same-ID Ops browser ACK/escalate/other-endACK/resolve → Driver minimal current RESOLVEDv5 PASS. Original Driver report/policy/deadlines and original ACK receiptv2 remain immutable after currentv5/reload; actual stale412/unknown404/wrongSite403/private storage/logout/390viewport checks PASS. Owning PG verifies1case/5events/4handle receipts+audits and all18physical/commercial table hashes unchanged. Both actual browser journeys PASS; desktop/narrow images inspected. Exact five-stage owned resource absence/private input+settings+key retirement/canonical credential audit PASS; safe proof4f9e2a531dbfc99c29b852f400e18717117f39df6e8ff5077bf7b66bce18e1ca. Original Ops receipt90s failure did not recur here; no product RCA or timeout/assertion relaxation is claimed. Compatible17component and prior ed95 security/race/commit-expiry evidence retain their exact scopes. Not installed Android/shared target/fullCUR06/currentCI/legalmerge/postmerge.
 
 Additive Native follow-up seam after88: Consumer.afterHandling(host) defaults empty for original SAM/source compatibility; explicit r2 invokes it on the original owner thread after actual Ops UI and before closing Main/Host/deadline. This lets installed Native observe real current state without racing closure or moving Host authority across threads. Current11TLS/lifetime/control checks PASS0skip, including old SAM compatibility and guarded callback lifetime (7e449986). Full exact new-source after-callback runtime remains NOT_RUN;88proof is retained, never retagged. No Main/SQL/Web/ACL/grant/lease authority delta in this follow-up.
+
+## CUR-06 / OPS-07 — Actual Reroute typed source increment, 2026-12-09
+
+BC240/CORE retains actual reroute in addition to handling-r2. Owner Nam accepted
+exact bb5 SOURCE/TEST scope in PR138/7531370377. Public `LinehaulEffectiveRoute`
+and separate `LinehaulRoutingOccurrence` bind explicit versions without turning
+approval into physical arrival, movement, disclosure or current admission. The
+three additive routing readers default to Unavailable for legacy providers.
+Strict six-definition JSON Schema and actual Java serialized component fixtures
+are exercised by the existing API-client contract suite. No Main adapter, HTTP,
+permission, migration, policy activation or runtime acceptance is supplied by this
+wire-only increment; original-final semantics/Orders Trip proof and the complete
+approved implementation remain. [Scope and remaining DoD](../../contracts/linehaul-transfer/actual-reroute.md).
