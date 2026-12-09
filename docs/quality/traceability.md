@@ -7551,3 +7551,18 @@ prooff5cbb908b3ed8f6d24059989ecd97ccd73ccc8f7534ae92eaf0cc3aea5965ef8. [Evidence
 No genuine browser/Main/PG or installed Native claim from intercepted fixtures;
 route-aware Transport/Receiving/incident/onward Final and finalCI/merge/postmerge
 remain. Parent IN_PROGRESS/SYNC_PENDING preserved, no shared target authority.
+
+
+<a id="ops07-v83-route-bound-transport"></a>
+### OPS07/CUR06 routed Transport — source/test only, 2026-12-10
+
+Same closed Runtime wrappers and shared core V83;8private helpers/3old bodies,
+no Runtime/IAM/schema authority expansion. Effective route distinct from original
+Trip and immutable historical departure/arrival route. Mandatory genuine approval
+case executes3full upstream cohorts at ASSIGNED/HANDOVER_CONFIRMED/IN_TRANSIT,
+1PASS/785.026s/0skip; staged rollback/current endpoint-before-cursor,
+replay and original DEPART history verified,2Courier-held/1movement/0Receiving.
+Proof863c0935e9a956e618ae94fd595a53220ece3301baf40e9d61c85bf2ede7de55; actual cleanup/full registered credential audit PASS37201176.
+Compatible2schema/39Java/9guards retain their original bindings, not full new-headCI.
+[Wire, authority, failures and remaining genuine runtime/FullDoD](../../contracts/linehaul-transfer/actual-reroute.md#ops07-v83-route-bound-transport).
+No Task DONE; SYNC_PENDING via Draft146, named targets CLOSED/cap43 unchanged.

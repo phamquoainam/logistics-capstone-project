@@ -85,9 +85,13 @@ final class LinehaulRoutedReadPostgresCases {
         }));
         denied(AUTHORITY_REQUIRED,()->escaped.get().routedTrip());
         var page=admission.execute("native-routed-read-component",UUID.randomUUID(),c->reader.courierRoutedList(access(admission,c),null,1));
-        assertEquals(1,page.total());assertEquals(1,page.items().size());assertNull(page.nextAfter());assertEquals(actual.effectiveRoute(),page.items().getFirst().effectiveRoute());
+        // Planning LIST is explicitly ASSIGNED-only in frozen V80. A known later
+        // lifecycle is checked through detail and its own Transport page, never
+        // inferred absent from this phase-filtered planning list.
+        int planningCount=actual.trip().state().equals("ASSIGNED")?1:0;
+        assertEquals(planningCount,page.total());assertEquals(planningCount,page.items().size());assertNull(page.nextAfter());if(planningCount==1)assertEquals(actual.effectiveRoute(),page.items().getFirst().effectiveRoute());
         var after=admission.execute("native-routed-read-component",UUID.randomUUID(),c->reader.courierRoutedList(access(admission,c),trip,1));
-        assertEquals(1,after.total());assertTrue(after.items().isEmpty());assertNull(after.nextAfter());
+        assertEquals(planningCount,after.total());assertTrue(after.items().isEmpty());assertNull(after.nextAfter());
         denied(RESOURCE_NOT_FOUND,()->admission.execute("native-routed-read-component",UUID.randomUUID(),c->reader.courierRoutedDetail(access(admission,c),UUID.randomUUID(),v->v.routedTrip())));
         if(original==null){assertEquals(LinehaulEffectiveRoute.RouteKind.ORIGINAL,actual.effectiveRoute().routeKind());assertEquals(0,actual.effectiveRoute().routeVersion());assertTrue(actual.effectiveRoute().continuations().isEmpty());}
         else{

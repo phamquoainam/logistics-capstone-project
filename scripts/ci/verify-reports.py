@@ -1163,6 +1163,9 @@ REQUIRED[BASE + 'workflow.internal.web.LinehaulReceivingHttpTests'] = [
     'receivingReferencesAreClosedDistinctBoundedAndCannotChooseAcceptedSet',
     'receivingCommandsAndRecoveryBindOriginalDestinationOpsContext',
     'ownerAndDeferredFailuresStayFiniteAndUnavailableIsNotEmpty',
+    'routedTransportBindsNativeContextCapturedRouteOriginalKeyIfMatchAndReplay',
+    'routedTransportRejectsMissingAmbiguousCoercedOverflowAndClientAuthorityBeforeFlow',
+    'routedTransportSelectorsUseActualSpringMappingsWithoutPlanningOrLegacyFallback',
 ]
 REQUIRED[BASE + 'workflow.internal.web.LinehaulHandoverHttpTests'] = [
     'readsRejectClientAuthorityDuplicateFiltersAndBodies',

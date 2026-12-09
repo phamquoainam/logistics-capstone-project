@@ -69,6 +69,14 @@ public final class LinehaulReceivingWorkflow {
     public LinehaulTransport.Result transportCommand(CourierAdmission.Context c,UUID key,LinehaulTransport.Operation operation,LinehaulTransport.Command command){
         var result=transport.command(access(c),key,operation,command,this::transportResult);couriers.meaningfulAction(c);return result;
     }
+    private LinehaulTransport.RoutedWorkspace labelled(LinehaulTransport.RoutedView view){return view.routedWorkspace().labels(labelled((LinehaulTransport.View)view));}
+    private LinehaulTransport.RoutedResult transportRoutedResult(LinehaulTransport.RoutedView v){return new LinehaulTransport.RoutedResult(labelled(v),v.receipt());}
+    public LinehaulPlanning.RoutedPage transportRoutedList(CourierAdmission.Context c,UUID after,int limit){return transport.routedList(access(c),after,limit);}
+    public LinehaulTransport.RoutedWorkspace transportRoutedDetail(CourierAdmission.Context c,UUID trip){return transport.routedDetail(access(c),trip,this::labelled);}
+    public LinehaulTransport.RoutedResult transportRoutedRecover(CourierAdmission.Context c,UUID key){return transport.routedRecover(access(c),key,this::transportRoutedResult);}
+    public LinehaulTransport.RoutedResult transportRoutedCommand(CourierAdmission.Context c,UUID key,LinehaulTransport.Operation operation,LinehaulTransport.RoutedCommand command){
+        var result=transport.routedCommand(access(c),key,operation,command,this::transportRoutedResult);couriers.meaningfulAction(c);return result;
+    }
     public LinehaulReceiving.Page incoming(OperationalStaffAdmission.Context c,UUID site,UUID after,int limit){return receiving.list(access(c),site,after,limit);}
     public LinehaulReceiving.Workspace receivingDetail(OperationalStaffAdmission.Context c,UUID site,UUID trip){return receiving.detail(access(c),site,trip,this::labelled);}
     public LinehaulReceiving.Result receivingRecover(OperationalStaffAdmission.Context c,UUID site,UUID key){return receiving.recover(access(c),site,key,this::receivingResult);}

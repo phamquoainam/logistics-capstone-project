@@ -24,6 +24,7 @@ final class LinehaulRerouteApprovalPostgresCases {
         UUID driver,Instant until,UUID request,JdbcStaffAdministration administration,JdbcWorkforceCommands workforce,
         JdbcWorkforceSiteAssignments assignments,List<WorkforceSiteAssignments.Grant> added){
         void grant(UUID site,String permission)throws Exception{
+            if(!"0".equals(CourierNativeAuthOnlyFixture.read(fixture,"SELECT count(*) FROM dispatch.operational_site_assignment WHERE account_id='"+driver+"'::uuid AND site_id='"+site+"'::uuid AND permission='"+permission+"' AND state='ACTIVE'AND effective_from<=clock_timestamp()AND effective_to>clock_timestamp()")))return;
             added.add(LinehaulPlanningCommandPostgresCases.grant(source,request,driver,site,permission,until,administration,workforce,assignments));
         }
     }

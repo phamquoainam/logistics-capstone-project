@@ -49,6 +49,27 @@ public final class LinehaulReceivingHttp {
         var values=new ArrayList<UUID>();for(var item:node)values.add(uuid(text(item)));
         if(new HashSet<>(values).size()!=values.size())throw problem(400,"VALIDATION_FAILED");return List.copyOf(values);
     }
+    private static void routed(HttpServletRequest r){closed(r,Set.of("view"));if(!"ROUTING_2".equals(r.getParameter("view")))throw problem(400,"VALIDATION_FAILED");}
+    @GetMapping(value="/api/v1/courier/trips/{tripId}/transport",params="view=ROUTING_2")
+    public ResponseEntity<LinehaulTransport.RoutedWorkspace> transportRouted(@PathVariable String tripId,HttpServletRequest r){
+        routed(r);UUID trip=uuid(tripId);var result=courier(c->flow.transportRoutedDetail(c,trip));return ResponseEntity.ok().eTag("i"+result.trip().version()).body(result);
+    }
+    @GetMapping(value="/api/v1/courier/transport-commands/{key}",params="view=ROUTING_2")
+    public LinehaulTransport.RoutedResult transportRoutedRecovery(@PathVariable String key,HttpServletRequest r){routed(r);UUID original=uuid(key);return courier(c->flow.transportRoutedRecover(c,original));}
+    @PostMapping(value="/api/v1/courier/trips/{tripId}/departures",params="view=ROUTING_2")
+    public ResponseEntity<LinehaulTransport.RoutedResult> routedDepart(@PathVariable String tripId,HttpServletRequest r)throws IOException{return routedMilestone(tripId,LinehaulTransport.Operation.DEPART,r);}
+    @PostMapping(value="/api/v1/courier/trips/{tripId}/arrivals",params="view=ROUTING_2")
+    public ResponseEntity<LinehaulTransport.RoutedResult> routedArrive(@PathVariable String tripId,HttpServletRequest r)throws IOException{return routedMilestone(tripId,LinehaulTransport.Operation.ARRIVE,r);}
+    private ResponseEntity<LinehaulTransport.RoutedResult> routedMilestone(String tripId,LinehaulTransport.Operation operation,HttpServletRequest r)throws IOException{
+        if(!"ROUTING_2".equals(r.getParameter("view")))throw problem(400,"VALIDATION_FAILED");
+        UUID trip=uuid(tripId),key=uuid(single(r,"Idempotency-Key"));long expected=expected(r);
+        var input=body(r,Set.of("routing"),4096,Set.of("view"));var ref=input.get("routing");
+        if(ref==null||!ref.isObject()||!ref.propertyNames().equals(Set.of("routeVersion","routeRevisionId"))||!ref.get("routeVersion").isIntegralNumber()||!ref.get("routeVersion").toString().matches("(0|[1-9][0-9]{0,15})"))throw problem(400,"VALIDATION_FAILED");
+        long routeVersion=Long.parseLong(ref.get("routeVersion").toString());if(routeVersion>9007199254740991L)throw problem(400,"VALIDATION_FAILED");
+        UUID revision=ref.get("routeRevisionId").isNull()?null:uuid(text(ref.get("routeRevisionId")));if(routeVersion==0?revision!=null:revision==null)throw problem(400,"VALIDATION_FAILED");
+        var result=courier(c->flow.transportRoutedCommand(c,key,operation,new LinehaulTransport.RoutedCommand(trip,expected,new LinehaulHandover.RouteReference(routeVersion,revision))));
+        return ResponseEntity.status(result.receipt().replayed()?200:201).eTag("i"+result.workspace().trip().version()).body(result);
+    }
     @GetMapping("/api/v1/courier/trips/{tripId}/transport")
     public ResponseEntity<LinehaulTransport.Workspace> transport(@PathVariable String tripId,HttpServletRequest r){
         closed(r,Set.of());UUID trip=uuid(tripId);var result=courier(c->flow.transportDetail(c,trip));return ResponseEntity.ok().eTag("i"+result.trip().version()).body(result);

@@ -64,11 +64,15 @@ final class LinehaulRoutedHandoverPostgresCases {
                 assertNotNull(combined);return new StationSorting.CoverageWindow(combined.coverageId(),combined.publishedVersion(),combined.effectiveFrom(),combined.effectiveTo());
             }),v->JSON.valueToTree(new LinehaulHandover.RoutedResult(v.routedWorkspace(),v.receipt()))));}
     static void verify(AdminOnboardingPostgresFixture fixture,DataSource source,CourierAdmission courier,OperationalStaffAdmission ops,UUID trip,UUID origin,LinehaulRerouteSources.Snapshot snapshot)throws Exception{
+        verify(fixture,source,courier,ops,trip,origin,snapshot,true);
+    }
+    static void verifyOriginal(AdminOnboardingPostgresFixture fixture,DataSource source,CourierAdmission courier,OperationalStaffAdmission ops,UUID trip,UUID origin,LinehaulRerouteSources.Snapshot snapshot)throws Exception{verify(fixture,source,courier,ops,trip,origin,snapshot,false);}
+    private static void verify(AdminOnboardingPostgresFixture fixture,DataSource source,CourierAdmission courier,OperationalStaffAdmission ops,UUID trip,UUID origin,LinehaulRerouteSources.Snapshot snapshot,boolean approved)throws Exception{
         LinehaulRerouteApprovalPostgresCases.candidateCurrent();
         var before=courierRead(source,courier,trip);assertEquals("LINEHAUL_HANDOVER_ROUTING_2",before.get("schemaVersion").asString());
-        long version=before.get("trip").get("version").asLong();assertEquals(snapshot.context().trip().version()+1,version);assertTrue(before.get("canHandover").asBoolean());
-        var effective=before.get("effectiveRoute");var ref=JSON.valueToTree(Map.of("routeVersion",effective.get("routeVersion").asLong(),"routeRevisionId",effective.get("routeRevisionId").asString()));
-        var stale=JSON.readTree("{\"routeVersion\":0,\"routeRevisionId\":null}");
+        long version=before.get("trip").get("version").asLong();assertEquals(snapshot.context().trip().version()+(approved?1:0),version);assertTrue(before.get("canHandover").asBoolean());
+        var effective=before.get("effectiveRoute");var reference=new LinkedHashMap<String,Object>();reference.put("routeVersion",effective.get("routeVersion").asLong());reference.put("routeRevisionId",effective.get("routeRevisionId").isNull()?null:effective.get("routeRevisionId").asString());var ref=JSON.valueToTree(reference);
+        var stale=approved?JSON.readTree("{\"routeVersion\":0,\"routeRevisionId\":null}"):JSON.valueToTree(Map.of("routeVersion",1,"routeRevisionId",UUID.randomUUID().toString()));
         assertEquals(PRECONDITION_STALE,assertThrows(LinehaulPlanning.Failure.class,()->courierCommand(source,courier,UUID.randomUUID(),"SCAN",command(trip,version,stale,new LinehaulHandover.Scan(LinehaulHandover.ScanKind.SEAL,snapshot.context().trip().seal().id().toString()),false))).code());
         var seals=new ArrayList<LinehaulHandover.Scan>();seals.add(new LinehaulHandover.Scan(LinehaulHandover.ScanKind.SEAL,snapshot.context().trip().seal().id().toString()));
         for(var item:snapshot.context().trip().items())seals.add(new LinehaulHandover.Scan(LinehaulHandover.ScanKind.PARCEL,"AP-P-"+item.parcelId().toString().replace("-","")));

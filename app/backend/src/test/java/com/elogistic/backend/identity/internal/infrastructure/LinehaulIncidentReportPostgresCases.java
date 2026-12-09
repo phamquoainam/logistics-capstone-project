@@ -298,6 +298,7 @@ final class LinehaulIncidentReportPostgresCases {
         UUID staff=UUID.fromString(scalar(fixture,"SELECT account_id FROM dispatch.operational_site_assignment WHERE site_id='"+origin+"'::uuid AND permission='TRANSFER_PREPARE' AND state='ACTIVE' AND effective_from<=clock_timestamp() AND effective_to>clock_timestamp() ORDER BY account_id LIMIT 1"));
         var owned=new LinehaulIncidentReportPostgresCases(fixture,source,password,trip,driver,staff,origin,destination);
         var before=owned.business();assertEquals(0,owned.count("linehaul_incident_report",""));
+        boolean routedTransport=approvedReroute&&!Boolean.getBoolean("test.reroute.routing-full-main")&&!Boolean.getBoolean("test.reroute.handover-full-main");
         String immutableTrip=approvedReroute?owned.scalar("SELECT md5((to_jsonb(t)-ARRAY['version','revision_id','current_reroute_revision_id','updated_by','updated_at'])::text) FROM dispatch.linehaul_trip t WHERE id='"+trip+"'::uuid"):null;
         String physicalImmutable=approvedReroute&&!Boolean.getBoolean("test.reroute.routing-full-main")?owned.scalar("SELECT md5((to_jsonb(t)-ARRAY['state','version','revision_id','current_reroute_revision_id','updated_by','updated_at'])::text) FROM dispatch.linehaul_trip t WHERE id='"+trip+"'::uuid"):null;
         long originalTripVersion=Long.parseLong(owned.scalar("SELECT version FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid"));
@@ -337,11 +338,16 @@ final class LinehaulIncidentReportPostgresCases {
                 assertEquals(count,owned.count("station_command_audit","WHERE operation='LINEHAUL_INCIDENT_REPORT'"));
                 if(!approvedReroute)assertEquals(before,owned.business(),"Native report must not advance a physical/financial fact");
                 else{
-                    var after=owned.business();for(var entry:before.entrySet())if(!(!Boolean.getBoolean("test.reroute.routing-full-main")?Set.of("dispatch.linehaul_trip","dispatch.linehaul_trip_revision","dispatch.pilot_custody","dispatch.custody_movement"):Set.of("dispatch.linehaul_trip","dispatch.linehaul_trip_revision")).contains(entry.getKey()))assertEquals(entry.getValue(),after.get(entry.getKey()));
+                    var mutable=routedTransport?Set.of("dispatch.linehaul_trip","dispatch.linehaul_trip_revision","dispatch.pilot_custody","dispatch.custody_movement","dispatch.linehaul_transport_event"):!Boolean.getBoolean("test.reroute.routing-full-main")?Set.of("dispatch.linehaul_trip","dispatch.linehaul_trip_revision","dispatch.pilot_custody","dispatch.custody_movement"):Set.of("dispatch.linehaul_trip","dispatch.linehaul_trip_revision");
+                    var after=owned.business();for(var entry:before.entrySet())if(!mutable.contains(entry.getKey()))assertEquals(entry.getValue(),after.get(entry.getKey()));
                     if(!Boolean.getBoolean("test.reroute.routing-full-main")){
                         assertEquals(physicalImmutable,owned.scalar("SELECT md5((to_jsonb(t)-ARRAY['state','version','revision_id','current_reroute_revision_id','updated_by','updated_at'])::text) FROM dispatch.linehaul_trip t WHERE id='"+trip+"'::uuid"));
-                        assertEquals(originalTripVersion+2,Long.parseLong(owned.scalar("SELECT version FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid")));
-                        assertEquals("HANDOVER_CONFIRMED",owned.scalar("SELECT state FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid"));
+                        assertEquals(originalTripVersion+(routedTransport?4:2),Long.parseLong(owned.scalar("SELECT version FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid")));
+                        assertEquals(routedTransport?"ARRIVED":"HANDOVER_CONFIRMED",owned.scalar("SELECT state FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid"));
+                        assertEquals(routedTransport?2:0,owned.count("linehaul_transport_event","WHERE trip_id='"+trip+"'::uuid"));
+                        assertEquals(1,owned.count("custody_movement","WHERE trip_id='"+trip+"'::uuid AND movement_kind='OUTBOUND_HANDOVER'"));
+                        assertEquals(2,owned.count("pilot_custody","WHERE current_holder_kind='COURIER'AND current_courier_id='"+driver+"'::uuid AND current_movement_id IN(SELECT id FROM dispatch.custody_movement WHERE trip_id='"+trip+"'::uuid AND movement_kind='OUTBOUND_HANDOVER')AND custody_version=2"));
+                        assertEquals(0,owned.count("linehaul_receiving_receipt","WHERE trip_id='"+trip+"'::uuid"));
                     }else{
                     assertEquals(immutableTrip,owned.scalar("SELECT md5((to_jsonb(t)-ARRAY['version','revision_id','current_reroute_revision_id','updated_by','updated_at'])::text) FROM dispatch.linehaul_trip t WHERE id='"+trip+"'::uuid"));
                     assertEquals(originalTripVersion+1,Long.parseLong(owned.scalar("SELECT version FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid")));

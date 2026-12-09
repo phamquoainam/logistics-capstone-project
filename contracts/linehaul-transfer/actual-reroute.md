@@ -748,3 +748,79 @@ browser/Main/PG or installed Native acceptance. No new backend/SQL/IAM/flags or
 activation authority. Transport/Receiving/incident/onward frozen Carrier-planned
 Final, remainingRR01–07, genuine affected Web/Native/currentCI/legalmerge/postmerge
 and fullActualReroute/M3M4 remain open. Named19443/5743 CLOSED/cap43 unchanged.
+
+<a id="ops07-v83-route-bound-transport"></a>
+### Route-bound Transport — SOURCE_READY_SCOPED, 2026-12-10
+
+The same Courier Transport paths select explicit `?view=ROUTING_2`: GET
+`/api/v1/courier/trips/{tripId}/transport`, POST the existing `departures` or
+`arrivals` suffix, and GET `/api/v1/courier/transport-commands/{originalKey}`.
+The existing trips list selects **`?view=TRANSPORT_ROUTING_2`** (after/limit stay
+bounded); Planning `view=ROUTING_2` remains ASSIGNED-only and cannot substitute
+for lifecycle visibility. List schema `LINEHAUL_TRANSPORT_PAGE_ROUTING_2` returns
+`items: [{trip: originalSummary, effectiveRoute}]`, total and nextAfter.
+
+Flat `LINEHAUL_TRANSPORT_ROUTING_2` retains original workspace fields and adds
+`effectiveRoute`, `departureRoute`, `arrivalRoute`. The event projections are
+null exactly when the corresponding event is absent; otherwise they describe the
+captured event Trip/route revision. A reroute after DEPART does not rewrite its
+destination, event reference, original receipt or immutable original trip.route.
+Current detail/ETag is separate from an original-key historical result.
+
+POST body contains exactly `routing: {routeVersion, routeRevisionId}`, captured
+from the current effective route. ORIGINAL uses 0/null; REROUTED uses positive
+safe-integer version/nonzero revision UUID. Trip expectedVersion comes only from
+If-Match `"i<version>"`; original Idempotency-Key remains required. New commit201,
+original replay200; recovery returns the same immutable workspace/receipt.
+Changed intent409, fresh stale Trip/reference412, unknown404, unavailable503 and
+denied current Native/endpoint authority remain distinct. No legacy fallback or
+client-authored destination, holder, actor, event time or receiving set.
+
+Unpublished V83 was reserved on the existing coordination thread after exact
+191-ref/182-source/43-worktree inventory. Its SHA256 is
+`015086b8bcf418dfd49e45678e53a61363ed1b0f3e139657263706a9091c304a`. It adds8private helpers and replaces3existing
+function bodies, preserving all old OIDs/owner/ACL/security/search_path/roles/
+membership/defaults, all tables/columns/constraints/business rows and old migration
+checksums. No new Runtime EXECUTE, IAM permission, role, principal or public SQL
+entrypoint. Same existing wrappers select routed modes; one versioned shared core
+preserves legacy behavior. Published V77–V82 remain byte-frozen.
+
+Current session/credential/assignment and both effective endpoint grants are
+checked before list count/pagination and through the physical transaction commit.
+Fresh current Network leg and genuine Handover/current exact Courier-held source
+are required for new milestones. An intervening version gap is accepted only if
+every revision is a genuine approved reroute on the same assignment. Stopped
+approval policy does not erase the retained route. DEPART/ARRIVE write their own
+Trip revision/event/occurrence/receipt/audit atomically and **never transfer custody**.
+Original-key replay precedes fresh physical preparation, preserving history after
+later route/holder changes while still requiring current admission/endpoint scope.
+
+Genuine owning public-workflow/PG18 evidence: the mandatory existing approval
+case passes once with all3fresh full upstream cohorts, approval at ASSIGNED,
+HANDOVER_CONFIRMED and IN_TRANSIT, **785.026s/0skip**. Actual Booking,
+Intake, sorting/seal, assignment, original incident, issued Orders/Network reads,
+approval and two-sided Handover precede Transport. Exact DEPART/ARRIVE and original
+departure recovery after reroute, stale/foreign/legacy/endpoint-before-cursor denial,
+staged rollback, own-key replay/conflict and escaped view guards PASS. Each finishes
+ARRIVED with2events/2Transport receipt-audit pairs, one genuine outbound movement,
+exact2same-Courier-held Parcels and0Receiving. Other business digests/immutable Trip
+facts remain preserved. Qualified proof `863c0935e9a956e618ae94fd595a53220ece3301baf40e9d61c85bf2ede7de55`;
+cleanup/privacy proof37201176. All1779app/CI inputs frozen and matched; actual
+owned PG/Ryuk/volume/run-label absent, allregistered credential audit PASS.
+
+Two cold/populated schema cases,39Java/HTTP/Architecture cases and9Linux inventory/
+missing-renamed-duplicate-failed-skipped guards are reused only after exact relevant
+source compatibility comparison (original proofs6f68fe90/525661ff/dd126cda).
+The3new HTTP cases include actual Spring mapping selection and strict input tests;
+they are component wire evidence, not a packaged Main or installed Native run.
+Retained causal SQL/compile/latest-version/disabled test-reader/outer fixture/
+Planning-phase failures remain FAIL at their original bindings; only actual gaps
+were corrected. Reviewed H21467+17/PG2160+5 are catalogue expectations, not observed
+full CI totals. Current-head required CI has not yet qualified this increment.
+
+Triet may integrate this explicit Transport contract now without waiting for parent
+DONE; fresh Main/helper/APK/leaf bindings are still required for actual acceptance.
+Receiving/current receiver/exact partial set, incident/current context, onward frozen
+Carrier-planned Final, genuine Main/Web/installed Native, RR01–07 Personal/Business,
+finalCI/legalmerge/postmerge/fullActualReroute/M3M4 remain open. Named19443/5743
+CLOSED/cap43 unchanged;0shared apply/policy/grant/flag/window/renewal/Production.
