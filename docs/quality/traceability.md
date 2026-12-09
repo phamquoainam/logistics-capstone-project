@@ -7371,8 +7371,9 @@ Retained failures:9ee refresh429 from reused test-session burst;84 matched SPA
 HTML rather than API JSON;1e ambiguously selected both Shipment and Ticket facts.
 The test fixes use a fresh genuine Customer login/logout, API-only responses and
 the actual Ticket heading region. Limiter, timeouts, strict snapshots, original
-case assertions and failure artifacts are preserved. Main/API/schema/ACL/CI and
-business policies unchanged; no shared target activation or new authority.
+case assertions and failure artifacts are preserved. Main/API/schema/ACL/CI workflows and business policies unchanged. Existing
+d226 fail-closed diagnostic source-fence coverage is retained; no shared target
+activation or new authority.
 
 Remaining: current final-head requiredCI, legal owning integration/postmerge,
 fullSUP01 SLA/attachments/independent roles, full owned-screen audit and shared
