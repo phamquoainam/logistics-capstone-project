@@ -148,3 +148,76 @@ organization, price or payment disclosure is introduced. Missing/contradictory f
 fail closed. Current route eligibility and Sorting/Manifest authority remain with
 the owning Operations composition; this unwired projection changes no custody,
 Tracking, payment or grant. See the [existing integration contract](../../contracts/station-inventory/README.md#additive-booked-routing-facts-for-ops-0506).
+
+
+## CUS-07 — policy candidate (2026-12-09)
+
+**PROPOSED — business decision pending; no implementation or activation authority.**
+Candidate reference `CUS07-CUSTOMER-REQUESTS-1`. Applies to Personal/Business
+Drop-off non-COD, LOCAL/TEST activation only; shared core remains environment-independent.
+The [CUS-07 task](../../docs/tasks/03-nam/CUS-07.md) retains its full scope and DoD.
+This section proposes only the missing business decisions, not DDL, permission
+codes, HTTP fields, an approval workflow or a second status register.
+
+### Existing evidence and remaining decision
+
+Assessment at actual develop `fed43070bdb304fb22dac7f601aeb740cf87e0c3`:
+`PersonalShipmentManagement` is a current self-scoped reader;
+`BusinessShipmentManagement`/`OrganizationShipmentManagementHttp` provide scoped
+management and internal responsibility, not customer cancellation or last-mile
+assignment. V69 supplies restriction predicates and authentic initial Booking
+revisions; its accepted authority excludes future M5 cancellation/hold/Return
+writers. Existing Support can be reused where its accepted contract applies.
+Neither a Support ticket nor an internal cancelled preparation is a cancelled Shipment.
+
+[SPV1-CHANGE](../../docs/decisions/shipping-policy-v1-owner-packet.md#decisions-requiring-owner-response),
+legacy DEC-09/DEC-16 in the [decision register](../../docs/decisions/open-questions.md)
+and BC-012/025/144/169 leave the following booked-action decisions unresolved.
+Later accepted Booking, Delivery/POD and Tracking decisions remain effective;
+this candidate does not reopen them or infer a new decision from historical OPEN text.
+No accepted booked cancellation/refund policy was established by the focused source review.
+
+### Recommended business decisions
+
+| Decision | Proposed rule | Observable boundary |
+|---|---|---|
+| Pre-acceptance cancellation | Permit authenticated current Personal Owner or explicitly authorized Business actor to cancel the whole Shipment only when every Parcel is provably not Carrier-accepted, not picked up/WMS-picked, has no incompatible assignment/physical operation, and the original shipping obligation is wholly UNPAID/uncollected. No cancellation fee in this bounded non-COD policy. | Orders makes cancellation effective only together with an authenticated owning Finance operation that extinguishes exactly the original unused unpaid obligation, with immutable reference/audit and idempotency. Never mark PAID, refund cash, delete/overwrite the original charge or infer absence from an empty source. If Finance or physical source is unavailable, fail closed; request-only is not direct cancellation success. |
+| Cancellation/recall after acceptance | Accept a reasoned request for the exact authorized Shipment/Parcel set, and expose its request history. A valid pending cancellation or recall blocks new forward assignment/release for the affected set through authoritative Orders restriction revisions until the owning decision resolves it. | Request creation does not cancel the Shipment, move custody, stop a vehicle, undo release, approve Return or refund. Current in-flight operations and concurrent decision/release must follow the owning locked protocol; already released cargo requires actual CSKH/Operations handling. Unaffected Parcels are not implicitly blocked. |
+| Amendment | Permit a reasoned proposal for recipient contact, delivery instructions or delivery address within the same booked destination area and service eligibility. Carrier validates the effective instruction before use; retain the complete immutable booked snapshot and versioned amendment evidence. | Customer cannot change service, booked area, price, COD amount, owner, Parcel set/measurements or confirmed financial facts through amendment. A change requiring another area/service/repricing must fail safely or enter a separately approved rebooking workflow. Pending amendment alone does not move custody or assert successful delivery. |
+| Reattempt and Return requests | Accept scoped reattempt requests only against genuine failed-attempt facts for affected undelivered Parcels, and scoped Return/recall requests against genuine nonterminal facts. Route to owning Dispatch/Courier/Operations and assigned Support handling. | A request is not an assignment, attempt, Return authorization, physical handover, Delivered event or compensation. Do not invent attempt limits, a return cutoff, fees or automatic approval. Execution requires the current applicable owning versioned policy; missing/incompatible policy is unavailable, not accepted execution. |
+| Request authority and decision | Every read/create/replay/decision checks current identity, exact Personal ownership or Business membership plus explicit action/resource authority. Merchant Support may act only within its actual delegated Shipment scope. Assigned Carrier Support reviews within existing accepted context, and owning domains perform their transitions. | A role label, shipment read permission or organization membership alone grants no new mutation authority. No extra reviewer chain or blanket CSKH/Business grant is introduced. Rejected requests retain reason/history; a request result remains distinct from Shipment state. |
+
+Alternative for the first decision: keep direct pre-acceptance cancellation
+unavailable and deliver request intake first until a separate fee/obligation policy
+is accepted. That would release a consumer increment, but leaves direct
+cancellation and CUS-07 full DoD incomplete. Recommended: accept the explicit
+no-fee/uncollected-obligation business rule above, then implement only after the
+smallest required Finance/Orders contract and authority delta is concrete.
+
+### Implementation handoff after policy decision
+
+Nam owns customer request/Orders policy, effective restriction source and Finance
+compatibility. Triet owns current assignment/attempt/reattempt facts; Hoang owns
+current custody, acceptance and physical Return handling. Use existing public
+ports and the original owning transaction; never consumer-private SQL or a second
+Shipment lifecycle. Publish usable typed contracts without waiting for parent DONE.
+
+All mutations need current-source rechecks through commit, exact binding/version,
+original operation-key recovery, atomic source/receipt/audit, replay/conflict and
+rollback/concurrency verification. Cancellation must race safely with Intake,
+assignment/release and genuine physical acceptance. Historical incomplete facts
+remain UNKNOWN/UNAVAILABLE; no backfill CLEAR/NONE or reader initialization.
+
+Request UI belongs in current Personal/Business Shipment Detail: eligible actions,
+reason/confirmation, request history and status, loading/empty/denied/conflict/retry,
+reload and responsive accessibility. Genuine customer/API/PG and Support consumer
+acceptance must cover all four actions, wrong owner/tenant, revoked rights,
+changed-binding replay, partial affected sets and unchanged custody/pricing/payment
+facts except the separately authorized exact cancellation outcome.
+
+**Authority still required before implementation where applicable:** concrete
+storage/ACL delta, actual action permissions and owning Finance/Operations/Dispatch
+writers. Existing V69/V71 read-source approvals grant none of those new writes.
+No migration, shared-target policy installation, grant, window or Production access
+is authorized by this proposal. Actual Return/reattempt execution, fees/cutoffs and
+full M5 acceptance remain owning dependencies, not silently deferred from DoD.
