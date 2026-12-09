@@ -1,6 +1,13 @@
 # Danh mục chi tiết công việc — E-Logistics Management Platform
 
-**9 December — verified source evidence, docs-only / SYNC_PENDING.**
+**9 December — Native handling-v2 consumer / SOURCE-TEST / SYNC_PENDING.**
+Consumed producer8b0d5c1a. Explicit default-OFF v2 wire selection, protected
+original-view journal, minimal current status and fresh-scope unknown404 UX are
+implemented;172Mobile/15suites (150retained+22new), typecheck/lint/29trust/Hermes650
+PASS. [Scope and remaining acceptance](01-triet/CUR-06.md#native-handling-v2-consumer-20261209).
+No installed v2/authenticated M0/shared/CI/merge/postmerge or task-DONE inference.
+
+**Earlier 9 December — verified source evidence, docs-only / SYNC_PENDING.**
 Producer source Hoang `434766698610139f548e16450874e486202eb877` and Nam
 `db2f0fd6359a8557a038213bb0b6c051b8967239` each have six independently
 content/digest-qualified checks. Hoang PG:2067PASS+5exactallowed/2072identities;

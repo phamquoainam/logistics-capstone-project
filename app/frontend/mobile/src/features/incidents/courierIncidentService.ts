@@ -6,13 +6,20 @@ import { validPendingCourierIncident, type CourierIncidentStore, type PendingCou
 import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/courierAuthSession';
 import { deliveryUuid } from '../delivery/courierDeliveryAssignments';
 import { incidentVersion, validIncidentInput, parseCourierIncidentHistory, parseCourierIncidentResult,
-  type CourierIncidentBinding, type CourierIncidentType, type CourierIncidentResult } from './courierLinehaulIncidents';
+  type CourierIncidentBinding, type CourierIncidentType } from './courierLinehaulIncidents';
+import { parseCourierIncidentHistory2, parseCourierIncidentReport2, parseCourierIncidentResult2, parseCourierIncidentOwnHandling,
+  type CourierIncidentReadReport, type CourierIncidentReadResult, type CourierIncidentReadHistory, type CourierIncidentReport2,
+  type CourierIncidentOwnHandling } from './courierIncidentHandling';
 
 type Session = Pick<CourierAuthSessionManager, 'getSnapshot' | 'subscribe' | 'runAuthenticated'>;
 const scope = (value: CourierAuthSnapshot) => JSON.stringify([value.status, value.accountId,
   value.subject?.securityVersion, value.sites.map(site => [site.id, site.version]).sort()]);
 const unavailable = () => new CourierApiError({ status: 503, code: 'TRANSFER_UNAVAILABLE' });
 const invalid = () => new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+/** Local signal only after fresh own context/history succeeds, never from a wire code. */
+export class CourierIncidentOriginalUnknown extends CourierApiError {
+  constructor() { super({ status: 404, code: 'INCIDENT_ORIGINAL_UNKNOWN' }); }
+}
 /** The owning report result never writes the live Transport workspace or ETag. */
 export class CourierIncidentService {
   private readonly origin: string;
@@ -22,7 +29,8 @@ export class CourierIncidentService {
   private writing = false;
   private unsubscribe?: () => void;
   constructor(private readonly api: CourierNativeApiClient, private readonly session: Session,
-    private readonly store: CourierIncidentStore, origin: string, private readonly key: () => string = Crypto.randomUUID) {
+    private readonly store: CourierIncidentStore, origin: string, private readonly key: () => string = Crypto.randomUUID,
+    readonly handlingV2 = false) {
     this.origin = courierOrigin(origin);
     if (api.origin !== undefined && api.origin !== this.origin) throw new Error('COURIER_ENDPOINT_MISMATCH');
     this.observed = scope(session.getSnapshot());
@@ -86,15 +94,32 @@ export class CourierIncidentService {
     const binding = this.own(trip), limit = params.limit ?? 25;
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50
       || params.afterSequence !== undefined && !incidentVersion(params.afterSequence)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
-    const value = await this.authorized(token => this.api.getCourierIncidentHistory
-      ? this.api.getCourierIncidentHistory(token, trip.id, params) : Promise.reject(unavailable()));
+    const value = await this.authorized<CourierIncidentReadHistory>(token => this.handlingV2
+      ? this.api.getCourierIncidentHistory2 ? this.api.getCourierIncidentHistory2(token, trip.id, params) : Promise.reject(unavailable())
+      : this.api.getCourierIncidentHistory ? this.api.getCourierIncidentHistory(token, trip.id, params) : Promise.reject(unavailable()));
     try {
-      const page = parseCourierIncidentHistory(value, trip.id, limit, params.afterSequence, binding);
-      if (page.items.some(report => report.evidence.manifestId !== trip.manifestId
-        || report.evidence.manifestVersion !== trip.manifestVersion || report.evidence.sealId !== trip.seal.id)) throw invalid();
+      const page = this.handlingV2 ? parseCourierIncidentHistory2(value, trip.id, limit, params.afterSequence, binding)
+        : parseCourierIncidentHistory(value, trip.id, limit, params.afterSequence, binding);
+      for (const report of page.items) this.references(report, trip);
       return page;
     }
     catch { throw invalid(); }
+  }
+  private references(report: CourierIncidentReadReport, trip: CourierIncidentTrip) {
+    if (report.evidence.manifestId !== trip.manifestId || report.evidence.manifestVersion !== trip.manifestVersion
+      || report.evidence.sealId !== trip.seal.id || report.schemaVersion === 'LINEHAUL_INCIDENT_REPORT_2'
+      && report.handlingPolicyStatus === 'CONFIGURED' && report.handlingAtReport.initialQueueSiteId !== trip.route.originSiteId) throw invalid();
+  }
+  async handling(trip: CourierIncidentTrip, report: CourierIncidentReport2, previous?: CourierIncidentOwnHandling) {
+    const binding = this.own(trip), requireCurrent = this.guard();
+    try { parseCourierIncidentReport2(report, binding); this.references(report, trip); } catch { throw invalid(); }
+    if (report.handlingPolicyStatus !== 'CONFIGURED') throw new Error('INCIDENT_HANDLING_NOT_CONFIGURED');
+    const value = await this.authorized(token => this.api.getCourierIncidentHandling
+      ? this.api.getCourierIncidentHandling(token, trip.id, report) : Promise.reject(unavailable()), requireCurrent);
+    try { return parseCourierIncidentOwnHandling(value, report, previous); } catch { throw invalid(); }
+  }
+  canRetry(original: PendingCourierIncident): boolean {
+    return (original.schemaVersion === 'LINEHAUL_INCIDENT_PENDING_2') === this.handlingV2;
   }
   async pending(trip: CourierIncidentTrip): Promise<PendingCourierIncident | null> {
     const binding = this.own(trip), requireCurrent = this.guard(), value = await this.store.getPending(); requireCurrent();
@@ -111,7 +136,7 @@ export class CourierIncidentService {
     if (this.writing) throw new Error('INCIDENT_BUSY'); this.writing = true;
     try { return await work(); } finally { this.writing = false; }
   }
-  async report(trip: CourierIncidentTrip, type: CourierIncidentType, reason: string): Promise<CourierIncidentResult> {
+  async report(trip: CourierIncidentTrip, type: CourierIncidentType, reason: string): Promise<CourierIncidentReadResult> {
     return this.exclusive(async () => {
       const binding = this.own(trip), requireCurrent = this.guard();
       const input = { assignmentId: binding.assignmentId, assignmentVersion: binding.assignmentVersion, type, reason };
@@ -119,18 +144,20 @@ export class CourierIncidentService {
       if (trip.state === 'RECEIVED') throw new CourierApiError({ status: 409, code: 'STATE_CONFLICT' });
       if (await this.pending(trip)) throw new Error('INCIDENT_PENDING_MUST_BE_RECOVERED'); requireCurrent();
       const originalKey = this.key(); if (!deliveryUuid(originalKey)) throw new Error('INCIDENT_KEY_UNAVAILABLE');
-      const original: PendingCourierIncident = { schemaVersion: 'LINEHAUL_INCIDENT_PENDING_1', origin: this.origin,
+      const original: PendingCourierIncident = { ...(this.handlingV2
+        ? { schemaVersion: 'LINEHAUL_INCIDENT_PENDING_2' as const, view: 'INCIDENT_HANDLING_2' as const }
+        : { schemaVersion: 'LINEHAUL_INCIDENT_PENDING_1' as const }), origin: this.origin,
         accountId: binding.accountId, securityVersion: this.current().subject!.securityVersion,
         siteIds: [trip.route.originSiteId, trip.route.destinationSiteId], tripId: trip.id, tripVersion: trip.version, originalKey, input };
       await this.store.setPending(original); requireCurrent();
       return this.send(original, trip, requireCurrent);
     });
   }
-  private result(value: unknown, original: PendingCourierIncident, trip: CourierIncidentTrip): CourierIncidentResult {
+  private result(value: unknown, original: PendingCourierIncident, trip: CourierIncidentTrip): CourierIncidentReadResult {
     try {
-      const result = parseCourierIncidentResult(value, original.originalKey, this.own(trip), { tripVersion: original.tripVersion, input: original.input });
-      if (result.report.evidence.manifestId !== trip.manifestId || result.report.evidence.manifestVersion !== trip.manifestVersion
-        || result.report.evidence.sealId !== trip.seal.id) throw invalid();
+      const parse = original.schemaVersion === 'LINEHAUL_INCIDENT_PENDING_2' ? parseCourierIncidentResult2 : parseCourierIncidentResult;
+      const result = parse(value, original.originalKey, this.own(trip), { tripVersion: original.tripVersion, input: original.input });
+      this.references(result.report, trip);
       return result;
     } catch (failure) { if (failure instanceof CourierApiError && failure.status !== 502) throw failure; throw invalid(); }
   }
@@ -139,33 +166,52 @@ export class CourierIncidentService {
     await this.store.clearPending(); requireCurrent(); return result;
   }
   private async send(original: PendingCourierIncident, trip: CourierIncidentTrip, requireCurrent: () => void) {
-    const value = await this.authorized(token => this.api.reportCourierIncident
-      ? this.api.reportCourierIncident(token, original.tripId, original.originalKey, original.tripVersion, original.input) : Promise.reject(unavailable()), requireCurrent);
+    const value = await this.authorized<CourierIncidentReadResult>(token => original.schemaVersion === 'LINEHAUL_INCIDENT_PENDING_2'
+      ? this.api.reportCourierIncident2 ? this.api.reportCourierIncident2(token, original.tripId, original.originalKey, original.tripVersion, original.input) : Promise.reject(unavailable())
+      : this.api.reportCourierIncident ? this.api.reportCourierIncident(token, original.tripId, original.originalKey, original.tripVersion, original.input) : Promise.reject(unavailable()), requireCurrent);
+    if (original.schemaVersion === 'LINEHAUL_INCIDENT_PENDING_2' && !value.receipt.replayed
+      && value.report.handlingPolicyStatus !== 'CONFIGURED') throw invalid();
     return this.accepted(value, original, trip, requireCurrent);
   }
-  /** Read the original result only. A missing result never clears the original. */
-  async reconcile(trip: CourierIncidentTrip): Promise<CourierIncidentResult> {
+  private originalResult(original: PendingCourierIncident, requireCurrent: () => void) {
+    return this.authorized<CourierIncidentReadResult>(token => original.schemaVersion === 'LINEHAUL_INCIDENT_PENDING_2'
+      ? this.api.getCourierIncidentCommand2 ? this.api.getCourierIncidentCommand2(token, original.originalKey) : Promise.reject(unavailable())
+      : this.api.getCourierIncidentCommand ? this.api.getCourierIncidentCommand(token, original.originalKey) : Promise.reject(unavailable()), requireCurrent);
+  }
+  /** Never repeats a write. Classify a missing original only after fresh own
+   * context/history; hidden foreign or unavailable scope must not retain UI data. */
+  async reconcile(trip: CourierIncidentTrip): Promise<CourierIncidentReadResult> {
     return this.exclusive(async () => {
       const requireCurrent = this.guard(), original = await this.pending(trip);
       if (!original) throw new Error('INCIDENT_NO_PENDING'); requireCurrent();
-      const value = await this.authorized(token => this.api.getCourierIncidentCommand
-        ? this.api.getCourierIncidentCommand(token, original.originalKey) : Promise.reject(unavailable()), requireCurrent);
+      let value: CourierIncidentReadResult;
+      try { value = await this.originalResult(original, requireCurrent); }
+      catch (failure) {
+        requireCurrent();
+        if (!(failure instanceof CourierApiError) || failure.status !== 404) throw failure;
+        const current = await this.findCurrentContext(original.tripId, requireCurrent);
+        await this.pending(current); requireCurrent();
+        await this.history(current); requireCurrent();
+        throw new CourierIncidentOriginalUnknown();
+      }
       return this.accepted(value, original, trip, requireCurrent);
     });
   }
   /** Explicit retry first reconciles; only verified current own authority permits
    * repeating the exact saved key/input/version after an unknown-result404. */
-  async retry(trip: CourierIncidentTrip): Promise<CourierIncidentResult> {
+  async retry(trip: CourierIncidentTrip): Promise<CourierIncidentReadResult> {
     return this.exclusive(async () => {
       const requireCurrent = this.guard(), original = await this.pending(trip);
       if (!original) throw new Error('INCIDENT_NO_PENDING'); requireCurrent();
       try {
-        const value = await this.authorized(token => this.api.getCourierIncidentCommand
-          ? this.api.getCourierIncidentCommand(token, original.originalKey) : Promise.reject(unavailable()), requireCurrent);
+        const value = await this.originalResult(original, requireCurrent);
         return await this.accepted(value, original, trip, requireCurrent);
       } catch (failure) {
         if (!(failure instanceof CourierApiError) || failure.status !== 404) throw failure;
       }
+      // Recovery reads use the original wire view. A feature-mode change never
+      // upgrades/downgrades an unknown write or creates a replacement key.
+      if (!this.canRetry(original)) throw new Error('INCIDENT_PENDING_VERSION_MISMATCH');
       const current = await this.findCurrentContext(original.tripId, requireCurrent);
       await this.pending(current); requireCurrent();
       await this.history(current); requireCurrent();

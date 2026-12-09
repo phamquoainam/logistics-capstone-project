@@ -866,3 +866,22 @@ Native v2, Web handling UI/browser, current6CI, named/shared target, protected
 merge/postmerge or full CUR-06/M0–M6 DONE is inferred. Consumers may implement
 against these typed inputs without waiting for the owning Web UI; each later
 runtime must bind its actual source/JAR/helper/certificate/APK and authority.
+
+### Native v2 consumer source increment — 9 December
+
+The Native consumer opts in only with
+`EXPO_PUBLIC_COURIER_INCIDENT_HANDLING_V2=1` (default OFF). It uses the four-field
+body and original key/Trip version, strict v2 report/history/result projections,
+and separate explicit minimal-current-status reads. No Ops notes/actor/queue
+details, locally computed SLA events, Transport ETag or physical mutation are
+introduced. A protected pending-v2 record carries its original view; existing
+pending-v1 remains in the same slot and is never silently migrated. Original
+lookup may use its old view after a mode change, but an unknown write cannot be
+resent under a different view. Lookup404 is classified as unknown only after
+fresh own context/history; denial/unavailability clears private UI while the
+protected original intent remains intact.
+
+[Implementation/evidence scope](../../docs/tasks/01-triet/CUR-06.md#native-handling-v2-consumer-20261209):
+172 Mobile cases/15 suites (all150 previous identities retained),22 additive
+v2/recovery cases, typecheck/lint/29trust/Hermes650 PASS. SOURCE/TEST consumer only;
+no installed v2, owning policy/SDK preparation, shared runtime or fullDoD claim.

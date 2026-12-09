@@ -302,6 +302,43 @@ Ops same-record evidence, full BC240 policies, legal merge/postmerge remain.
 The V75 increment stays separate from Nam's frozen03a/APK8ea physical window;
 parent remains IN_PROGRESS/SYNC_PENDING. [Owning handoff and source pins](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7498264659).
 
+<a id="native-handling-v2-consumer-20261209"></a>
+### Native handling-v2 consumer — 9 December, SOURCE/TEST
+
+Consumed owning [8b0d5c1a](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7528142957)
+by normal fast-forward, including docs141 and a98 M0 hooks. The explicit Native
+opt-in `EXPO_PUBLIC_COURIER_INCIDENT_HANDLING_V2=1` defaults OFF and grants no
+server authority. New typed client methods send `view=INCIDENT_HANDLING_2` on the
+existing report/history/original-key paths, preserving exactly four body fields,
+original key and Trip If-Match. No Transport workspace/ETag or physical fact changes.
+
+The strict v2 decoder retains immutable report/receipt/handling-at-report fields,
+including explicit null/NOT_CONFIGURED legacy projections. A fresh non-replayed
+v2 success requires its configured case. Current handling uses the separate
+minimal own-Driver endpoint and an explicit read button; it exposes no Ops
+notes/actors/queue data or client-invented overdue state. First ACK, policy,
+deadlines, current version and terminal-state regression checks remain distinct
+from the original report. Source failure clears the displayed current status;
+the last verified snapshot remains a validation fence until context unmounts.
+
+Protected pending schema2 records its original wire view in the existing single
+incident slot. Schema1 remains readable and is never rewritten or hidden behind
+a new key. Original-result lookup uses the saved view; an unknown-result retry
+cannot switch protocol after a feature-mode change. No new key/input/version is
+copied from fresh context. Lookup404 is classified as unknown only after fresh
+own context and history pass; denial/unavailable scope hides private UI while
+retaining the protected intent. Explicit retry repeats its own admission checks.
+
+Actual component verification: **172/15 Mobile PASS, 0 skip**, all14 previous test
+files/150 identities unchanged plus22 new cases; typecheck/lint,29 native trust
+cases and Hermes Android export650modules PASS. A causal unknown404 UI RED was
+fixed without relaxing authentication/resource guards. The first UI fixture used
+the wrong synchronous render call for RNTL14; corrected to its existing async API.
+These tests are component/transport fixtures, not installed v2 or authenticated
+M0 acceptance. The owning v2 SDK/policy/flag/tuple preparation, genuine Native/Ops/PG,
+current required CI, legal merge and postmerge remain pending. Named targets and
+shared cap43 remain CLOSED/unchanged; actual reroute is still policy-dependent.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

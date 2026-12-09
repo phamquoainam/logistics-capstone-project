@@ -38,6 +38,7 @@ export interface AppProps {
   deliveryReleaseStore?: CourierDeliveryReleaseStore;
   deliveryCompletionStore?: CourierCompletionStore;
   incidentStore?: CourierIncidentStore;
+  incidentHandlingV2?: boolean;
   podUploadFiles?: CourierPodUploadFiles;
   baseUrl?: string;
 }
@@ -58,6 +59,7 @@ function CourierApplication({
   deliveryReleaseStore,
   deliveryCompletionStore,
   incidentStore,
+  incidentHandlingV2,
   podUploadFiles,
   baseUrl,
 }: AppProps) {
@@ -103,7 +105,9 @@ function CourierApplication({
   const deliveryCompletion = useMemo(() => new CourierDeliveryCompletionService(resolvedApi, sessionManager, { store: completionStore, files: uploadFiles, origin: baseUrl ?? DEFAULT_BASE_URL }), [resolvedApi, sessionManager, completionStore, uploadFiles, baseUrl]);
   useEffect(() => () => deliveryCompletion.dispose(), [deliveryCompletion]);
   const resolvedIncidentStore = useMemo(() => incidentStore ?? new ExpoCourierIncidentStore(), [incidentStore]);
-  const incidents = useMemo(() => new CourierIncidentService(resolvedApi, sessionManager, resolvedIncidentStore, baseUrl ?? DEFAULT_BASE_URL), [resolvedApi, sessionManager, resolvedIncidentStore, baseUrl]);
+  // Explicit opt-in only; this client flag conveys no policy or server authority.
+  const handlingV2 = incidentHandlingV2 ?? process.env.EXPO_PUBLIC_COURIER_INCIDENT_HANDLING_V2 === '1';
+  const incidents = useMemo(() => new CourierIncidentService(resolvedApi, sessionManager, resolvedIncidentStore, baseUrl ?? DEFAULT_BASE_URL, undefined, handlingV2), [resolvedApi, sessionManager, resolvedIncidentStore, baseUrl, handlingV2]);
   useEffect(() => () => incidents.dispose(), [incidents]);
 
 

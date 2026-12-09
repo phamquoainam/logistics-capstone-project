@@ -2,6 +2,9 @@ import { courierOrigin } from './courierOrigin';
 import { parseCourierIncidentContextPage, type CourierIncidentContextPage } from '../../features/incidents/courierIncidentContexts';
 import { incidentVersion, validIncidentInput, parseCourierIncidentHistory, parseCourierIncidentResult,
   type CourierIncidentInput, type CourierIncidentHistory, type CourierIncidentResult } from '../../features/incidents/courierLinehaulIncidents';
+import { INCIDENT_HANDLING_VIEW, parseCourierIncidentHistory2, parseCourierIncidentReport2,
+  parseCourierIncidentResult2, parseCourierIncidentOwnHandling, type CourierIncidentHistory2,
+  type CourierIncidentReport2, type CourierIncidentResult2, type CourierIncidentOwnHandling } from '../../features/incidents/courierIncidentHandling';
 import { parseCourierCompletionDetail, validCompletionReference, type CourierCompletionReference, type CourierCompletionDetail, parseCourierPodReservation, parseCourierAcceptedPod, parseCourierCompletedDelivery, validPodContent, type CourierPodReservation, type CourierAcceptedPod, type CourierCompletedDelivery } from '../../features/delivery/courierDeliveryCompletion';
 import { MAX_POD_PHOTO_BYTES, type PodPhotoMetadata } from '../../features/delivery/courierPodPhoto';
 import {
@@ -264,6 +267,10 @@ export interface CourierNativeApiClient {
   getCourierIncidentHistory?(accessToken: string, tripId: string, params?: { afterSequence?: number; limit?: number }): Promise<CourierIncidentHistory>;
   reportCourierIncident?(accessToken: string, tripId: string, originalKey: string, tripVersion: number, input: CourierIncidentInput): Promise<CourierIncidentResult>;
   getCourierIncidentCommand?(accessToken: string, originalKey: string): Promise<CourierIncidentResult>;
+  getCourierIncidentHistory2?(accessToken: string, tripId: string, params?: { afterSequence?: number; limit?: number }): Promise<CourierIncidentHistory2>;
+  reportCourierIncident2?(accessToken: string, tripId: string, originalKey: string, tripVersion: number, input: CourierIncidentInput): Promise<CourierIncidentResult2>;
+  getCourierIncidentCommand2?(accessToken: string, originalKey: string): Promise<CourierIncidentResult2>;
+  getCourierIncidentHandling?(accessToken: string, tripId: string, report: CourierIncidentReport2): Promise<CourierIncidentOwnHandling>;
   getCourierDeliveryCompletion?(accessToken: string, reference: CourierCompletionReference): Promise<CourierCompletionDetail>;
   getCourierDeliveryRelease?(accessToken: string, assignmentId: string): Promise<CourierReleaseWorkspace>;
   commandCourierDeliveryRelease?(accessToken: string, reference: CourierReleaseReference, key: string, input: CourierReleaseInput): Promise<CourierReleaseResult>;
@@ -562,6 +569,40 @@ export function createCourierNativeApiClient(config: {
       if (!deliveryUuid(key)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
       const value = await getWithBearer<unknown>(`/api/v1/courier/incident-commands/${key}`, accessToken);
       try { return parseCourierIncidentResult(value, key); }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+    },
+    getCourierIncidentHistory2: async (accessToken, tripId, params) => {
+      const limit = params?.limit ?? 25;
+      if (!deliveryUuid(tripId) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50
+        || params?.afterSequence !== undefined && !incidentVersion(params.afterSequence)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      const query = new URLSearchParams({ view: INCIDENT_HANDLING_VIEW, limit: String(limit) });
+      if (params?.afterSequence !== undefined) query.set('afterSequence', String(params.afterSequence));
+      const value = await getWithBearer<unknown>(`/api/v1/courier/trips/${tripId}/incidents?${query}`, accessToken);
+      try { return parseCourierIncidentHistory2(value, tripId, limit, params?.afterSequence); }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+    },
+    reportCourierIncident2: async (accessToken, tripId, key, tripVersion, input) => {
+      if (!deliveryUuid(tripId) || !deliveryUuid(key) || !incidentVersion(tripVersion) || !validIncidentInput(input)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      const value = await postCourierCommand<unknown>(`/api/v1/courier/trips/${tripId}/incidents?view=${INCIDENT_HANDLING_VIEW}`, accessToken, key, `"i${tripVersion}"`, input);
+      try {
+        const result = parseCourierIncidentResult2(value, key, undefined, { tripVersion, input });
+        if (!result.receipt.replayed && result.report.handlingPolicyStatus !== 'CONFIGURED') throw new Error();
+        return result;
+      }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+    },
+    getCourierIncidentCommand2: async (accessToken, key) => {
+      if (!deliveryUuid(key)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      const value = await getWithBearer<unknown>(`/api/v1/courier/incident-commands/${key}?view=${INCIDENT_HANDLING_VIEW}`, accessToken);
+      try { return parseCourierIncidentResult2(value, key); }
+      catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
+    },
+    getCourierIncidentHandling: async (accessToken, tripId, report) => {
+      if (!deliveryUuid(tripId)) throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      try { parseCourierIncidentReport2(report); if (report.tripId !== tripId || report.handlingPolicyStatus !== 'CONFIGURED') throw new Error(); }
+      catch { throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' }); }
+      const value = await getWithBearer<unknown>(`/api/v1/courier/trips/${tripId}/incidents/${report.reportId}/handling?view=${INCIDENT_HANDLING_VIEW}`, accessToken);
+      try { return parseCourierIncidentOwnHandling(value, report); }
       catch { throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' }); }
     },
     activate: (body) => postJson<void>('/api/v1/courier-auth/activation', body, 204),
