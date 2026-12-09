@@ -7217,3 +7217,79 @@ policy and genuine evidence. Current-head required CI, normal owning integration
 develop merge and postmerge verification remain pending. Canonical status note is
 synchronization pending until merged; existing historical evidence is preserved.
 [Current dependency handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7531370377).
+
+
+### SUP-01 original Staff receipt recovery — 2026-12-09
+
+Accepted Ticket V1 requires unknown writes to resolve through scoped receipts.
+Contract-only b88d00d6 specifies the additive original-actor Staff metadata read;
+Nam owns Orders/HTTP/client, Hoang owns the existing SUPPORT transport match.
+Baseline actual PG/current-filter-chain RED20fa512c reaches expected200/actual401:
+unsupported Staff path is correctly denied before handler. All1452source inputs,
+selected Identity five-stage/actual owned PG-Ryuk-bootstrap absence and credential
+privacy were verified. This is not a reason to manufacture a request context.
+
+Own implementation reuses existing Receipt rows/DTO/SELECT, current issued Staff
+admission, Support lock and current TRIAGE or HANDLE+exact assignment. It reads
+only actor/operation/key-bound original metadata, never current Ticket data or
+write authority. Customer routes and original snapshots/ACLs stay unchanged.
+Client/UI verifies exact operation/target/result version with GET, loads current
+case separately, and cannot infer noncommit from404 or create a replacement key.
+Known denial hides private cached data; no automatic write retry.
+
+Actual local477unit identities and4Edge response-fault/receipt cases PASS0skip;
+current own Main24Architecture PASS reused unchanged, full typecheck/lint PASS and
+final Java test compilation PASS (build only). Browser cases use intercepted API
+fixtures; genuine new HTTP/PG positive and full SUP-01 are NOT claimed. Consumer
+PG tests keep actual Staff guard/context and all prior assertions; they must be
+run against Hoang's real additive matcher, with wrong actor/current permission,
+immutable receipt and no read-side business effects. No default/mock/escaped
+context or Customer fallback substitutes for that dependency.
+
+Own-source proof `f9e2f6e72f34582dd7670535955808c4936f2047523405dfcab7dab2048da57e`. Existing test-lock harness
+failure and duplicate test-local compile error are retained/corrected, not hidden
+as successful execution. No new JUnit catalogue IDs, table/migration/ACL/permission,
+issuer, principal provisioning on shared targets or activation. Current PR152/eed
+CI stays separate/frozen. Full SLA/attachments/Agent scope, required CI, legal
+integration/develop merge/postmerge remain mandatory. Task synchronization pending.
+
+<a id="identity-support-receipt-hook-20261209"></a>
+09/12 IAM shared SUPPORT receipt correction for Nam SUP-01 (request b88): existing
+Staff chain gains only the exact own-command receipt path and GET ASSIGN/TRANSITION
+predicate, retaining all issuer/session/purpose/default-off and currentness controls.
+No Orders writer/reader, DB permission, authority, target, grant or window change.
+Canonical own-command access and key/query checks remain in Nam's owning handler.
+RED on unchanged predicate; 61/61 Java guard/configuration/security/Architecture
+PASS0skip after correction, including actual production Spring matcher/default-off
+before-controller behavior. One finite guard case is added to H2/PG inventories;
+all inherited IDs and declared skips remain. Source/Test handoff only, not full
+SUP-01/IAM-02/M0 or shared runtime/CI/merge/postmerge completion.
+
+
+### SUP-01 receipt consumer integration — 2026-12-09
+
+Normally consumed Hoang PR154 exact549676391418b61b047336aab6d1b7955b40a5de
+on Nam receipt153/677fa561, preserving both source/test inventories and traceability.
+Existing SUPPORT matcher and closed GET stay owning Identity code; Orders reads
+existing immutable own receipts with current TRIAGE or HANDLE/exact assignment.
+No schema/ACL/permission/provider/target activation change.
+
+Actual current-filter-chain/PG18 consumer2/2 PASS0skip: original ASSIGN/TRANSITION
+receipt/version retained after closure; wrong Customer/Staff, unknown key,
+unsupported operation/query and current revoked permission denied; no read-side
+receipt/message/business-audit/Tracking/Finance effect. Initial run1PASS/1FAIL is
+retained: the new audit assertion included two genuine operator GRANT/REVOKE
+writes. V37 proves one business audit per write; corrected test asserts exactly
+one for each authorized write and zero within every receipt-read boundary. No
+production/status/auth assertion or historical test removed.
+
+All1691 source inputs unchanged during the successful run, selected Identity
+five-stage lifecycle and actual owned PG/Ryuk/volume/run-label/bootstrap absence,
+canonical all-credential audit and nine named volumes verified. This is scoped
+actual Staff filter-chain/PG, not full Staff onboarding, installed Native, genuine
+Browser-to-PG Workbench or shared-target acceptance. Current merged24Architecture
+PASS; unchanged477Web/4actualEdge response-fixture cases/typecheck/lint reused
+with source hash equality. Required CI/legal develop integration/postmerge and
+full SUP-01 remain open. Synchronization pending.
+
+Combined source/consumer proof `274dd98c72c73142eae0b7c5566637277d888611322b8affded2e93a471ed556`.

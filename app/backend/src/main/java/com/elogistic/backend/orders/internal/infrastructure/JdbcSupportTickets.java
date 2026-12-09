@@ -76,6 +76,14 @@ public final class JdbcSupportTickets implements SupportTickets {
         var after=update(before,op.equals("ACKNOWLEDGE")?"CLOSED":state.equals("NEEDS_INFORMATION")?"IN_PROGRESS":state,before.resolution,op.equals("REQUEST_REVIEW"),time);evidence(a,after,op,key,version,payload,message,op,false,time);return detail(after,false);
     }
     @Override public Receipt receipt(Access a,String op,UUID key){admit(a);if(!CUSTOMER_OPS.contains(op))throw fail("RESOURCE_NOT_FOUND");var r=stored(a,op,key).orElseThrow(()->fail("RESOURCE_NOT_FOUND"));ticket(r.target,a.accountId(),false);return new Receipt(op,r.target,"COMMITTED",r.result);}
+    @Override public Receipt staffReceipt(Access a,String op,UUID key){
+        admit(a);if(op==null||!Set.of("ASSIGN","TRANSITION").contains(op))throw fail("RESOURCE_NOT_FOUND");id(key);
+        lock();grant(a.accountId(),op.equals("ASSIGN")?"SUPPORT_TRIAGE":"SUPPORT_HANDLE");
+        var original=stored(a,op,key).orElseThrow(()->fail("RESOURCE_NOT_FOUND"));
+        var current=ticket(original.target,null,false);
+        if(op.equals("TRANSITION"))assignedAuthority(a,current);
+        a.requireCurrent();return new Receipt(op,original.target,"COMMITTED",original.result);
+    }
     @Override public Summary assign(Access a,UUID target,UUID assignee,long version,UUID key){
         admit(a);id(assignee);if(version<1||!a.eligibleAccount(assignee))throw fail("SUPPORT_AUTHORITY_REQUIRED");lock();grant(a.accountId(),"SUPPORT_TRIAGE");grant(assignee,"SUPPORT_HANDLE");var payload=List.of(assignee.toString());var replay=replay(a,"ASSIGN",key,target,version,payload,true);if(replay.isPresent())return replay.get().ticket();var before=ticket(target,null,true);if(before.summary.version()!=version)throw fail("PRECONDITION_STALE");if(!before.summary.state().equals("NEW"))throw fail("SUPPORT_STATE_CONFLICT");Instant time=now();jdbc.update("UPDATE orders.personal_support_assignment SET state='REVOKED',version=version+1 WHERE ticket_id=? AND state='ACTIVE'",target);one(jdbc.update("INSERT INTO orders.personal_support_assignment VALUES (?,?,?,?,'ACTIVE',1,?)",UUID.randomUUID(),target,before.owner,assignee,Timestamp.from(time)));var after=update(before,"NEW",null,false,time);evidence(a,after,"ASSIGN",key,version,payload,"Yêu cầu đã được phân công xử lý.","ASSIGN",true,time);return after.summary;
     }
