@@ -5523,3 +5523,17 @@ is not a new Merchant-admission/shared19443/M5 E2E. Build/typecheck/lint PASS.
 [Current scope and preserved history](../implementation/business-bulk-multirow-acceptance.md#current-resume--2026-12-09).
 Proof `1c4bdd071ee9a9d7a9076fd6868e5e038b86c4aa5bbc33fbcaee18e86a2cf137`. Required final-headCI, protected develop merge and
 postmerge/full-task verification pending; MER-04 TESTING, synchronization pending.
+
+
+### MER-04 source-bound diagnostic fence — 2026-12-09
+
+Preserved initialfdc red250guards/one stale Station-line assertion and the dependent
+unexecuted Backend jobs; independent PortableWrapper429 remains red history.
+Fixed the exact literal-case boundary using bounded fixed-checkout source discovery,
+not broader numeric ranges or report-controlled source. All250guards remain plus
+2shift/unavailable/ambiguity regressions; Linux252PASS0skip,2272inputs unchanged,
+networkNone/read-only and owned-container absence verified. Runtime Main/UI/SQL/
+HTTP tests remain byte-identical, so prior3PG/20actual HTTPS-browser/PDF acceptance
+is reused, not rerun or retagged. Compatibility `050743bb41b623213344ccbe9eda9557f46962ab1926a7255517e820979e4f44`.
+Required suites, assertions, timeout and security/disclosure stay unchanged. Current
+headCI/normal develop/postmerge still required; Task remains TESTING/sync pending.

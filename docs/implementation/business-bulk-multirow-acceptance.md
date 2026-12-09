@@ -4,8 +4,8 @@
 
 Resumed the existing PR58 branch `integrate/nam-bulk-independent` from preserved
 841ff622; normal merge of actual developfed43070 retains both histories. Main,
-API/contracts, migrations/ACL/permissions, CI/scripts and timeout settings match
-that canonical develop unchanged. No second importer or automatic batch Booking.
+API/contracts, migrations/ACL/permissions and timeout settings match that canonical
+develop unchanged. The necessary diagnostic-only CI correction is recorded below. No second importer or automatic batch Booking.
 Accepted BUSINESS_CSV_V1 still stages selected Drafts in bounded chunks; each row
 then uses its own explicit existing Quote/Booking UI and receipt recovery.
 
@@ -38,6 +38,30 @@ Current final-head requiredCI, normal protected develop merge and applicable
 postmerge/full-task integrated verification remain pending. MER-04 is TESTING,
 Task Directory synchronization pending until merge; no Spec023 or M5 DONE claim.
 Historical evidence follows unchanged.
+
+### CI Station diagnostic fence correction — 2026-12-09
+
+First exactfdc CI correctly blocked at its source-fence guard: the unrelated Bulk
+extension moved the unchanged literal Station case from581..643 to611..673.
+Backend H2/PG/Architecture then denied execution because guards failed; their red
+jobs are not product test failures. Portable separately encountered WrapperHTTP429.
+All first-attempt logs/statuses are retained; no blind old-head retry.
+
+The classifier now derives only the unique literal Station case and exact top-level
+closing line from the fixed trusted checkout file. Read/size/path bounds remain;
+missing/ambiguous/unclosed/adjacent-source input has no line. It never reads a path
+from a report, emits a snippet/message, widens to neighbouring cases or converts
+FAIL/CANCELLED into PASS. Tests retain all foreign/malformed/out-of-range/ambiguous
+frame, privacy and status checks using relative in-case/outside boundaries. Two new
+regressions verify insertion stability and unavailable/ambiguous source denial.
+
+Full Linux252/252 PASS0skip, immutable read-only archive2272inputs, networkNone and
+observed owned-container absence; guard proof `bd3033f2fd4dc710709dec3e1dc17ed87e47c9f4fac948975d9637e879eedc03`.
+Existing3PG/20browser/PDF evidence is reused with1508unchanged runtime/source inputs;
+only the two diagnostic files differ. Compatibility `050743bb41b623213344ccbe9eda9557f46962ab1926a7255517e820979e4f44`.
+No runtime Main/API/DB/ACL/permission/business rule/timeout or required-suite change.
+New final-source requiredCI and legal merge/postmerge remain mandatory.
+
 
 T1_CARRY_OVER thực thi ngày30/11/2026. Phạm vi: test-only trên importer/Booking
 đã được approved, không thêm engine, endpoint, schema, permission hoặc policy.
