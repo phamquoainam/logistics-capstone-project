@@ -1389,6 +1389,7 @@ REQUIRED[CUR01_IDENTITY_HOOK_UNIT] = [
 ]
 CUR01_IDENTITY_HOOK_PG = 'courierNativeIdentitySdkReusesCustomerAndRevokesOnlyOriginalFiniteGrant'
 CUR01_IDENTITY_HOOK_PG_REQUIRED = [CUR01_IDENTITY_HOOK_PG,
+    'courierNativeCustomerAuditRetainsMultipleGenuineCohortsInOneExecution',
     "courierNativeAuthOnlySdkHasNoBusinessPrerequisiteAndCleansAfterConsumerFailure"]
 REQUIRED[IDENTITY_GRANTS][0:0] = CUR01_IDENTITY_HOOK_PG_REQUIRED
 
@@ -1444,7 +1445,7 @@ def audit_task_c_credentials(credential_file, diagnostics):
         # not relax the generated database or native JWT/refresh formats above.
         control = path.with_name('native-customer-control-secrets.json')
         if control.exists() or control.is_symlink():
-            if control.is_symlink() or not control.is_file() or control.stat().st_size > 16384:
+            if control.is_symlink() or not control.is_file() or control.stat().st_size > 65536:
                 return False
             def unique(pairs):
                 result = {}
@@ -1454,20 +1455,36 @@ def audit_task_c_credentials(credential_file, diagnostics):
                     result[key] = value
                 return result
             value = json.loads(control.read_text(encoding='utf-8'), object_pairs_hook=unique)
-            if not isinstance(value, dict) or set(value) != {'schemaVersion','kind','accountId','login','password'}:
+            if not isinstance(value, dict) or type(value.get('schemaVersion')) is not int:
                 return False
-            if type(value['schemaVersion']) is not int or value['schemaVersion'] != 1 or value['kind'] != 'COURIER_M0_CUSTOMER_CONTROL':
+            if value['schemaVersion'] == 1:
+                if control.stat().st_size > 16384:
+                    return False
+                records = [value]
+            elif (value['schemaVersion'] == 2 and set(value) == {'schemaVersion','kind','controls'}
+                  and value['kind'] == 'COURIER_M0_CUSTOMER_CONTROLS' and isinstance(value['controls'], list)
+                  and 1 <= len(value['controls']) <= 64):
+                records = value['controls']
+            else:
                 return False
-            account, login, password = value['accountId'], value['login'], value['password']
-            if not isinstance(account, str) or re.fullmatch(r'[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}', account) is None or account == '00000000-0000-0000-0000-000000000000':
-                return False
-            if not isinstance(login, str) or not 3 <= len(login) <= 254 or login != login.strip() or '@' not in login:
-                return False
-            if not isinstance(password, str) or not 12 <= len(password) <= 256 or password != password.strip():
-                return False
-            if any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in login + password):
-                return False
-            secrets.append(password)
+            accounts = set()
+            for record in records:
+                if not isinstance(record, dict) or set(record) != {'schemaVersion','kind','accountId','login','password'}:
+                    return False
+                if type(record['schemaVersion']) is not int or record['schemaVersion'] != 1 or record['kind'] != 'COURIER_M0_CUSTOMER_CONTROL':
+                    return False
+                account, login, password = record['accountId'], record['login'], record['password']
+                if (not isinstance(account, str) or re.fullmatch(r'[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}', account) is None
+                    or account == '00000000-0000-0000-0000-000000000000' or account in accounts):
+                    return False
+                accounts.add(account)
+                if not isinstance(login, str) or not 3 <= len(login) <= 254 or login != login.strip() or '@' not in login:
+                    return False
+                if not isinstance(password, str) or not 12 <= len(password) <= 256 or password != password.strip():
+                    return False
+                if any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in login + password):
+                    return False
+                secrets.append(password)
         paths = list(map(Path, diagnostics))
         if not paths or any(not p.is_file() or p.resolve() == path.resolve() for p in paths):
             return False
