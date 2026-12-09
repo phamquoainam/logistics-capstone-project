@@ -36,7 +36,7 @@ final class LinehaulPlanningCommandPostgresCases {
             var plan=workforce.prepareScope(c,UUID.randomUUID(),input);
             return assignments.grant(StationSortingCommandPostgresCases.grantAccess(c,plan),new WorkforceSiteAssignments.GrantInput(site,permission,from,ends));});
     }
-    private static UUID invite(AdminOnboardingPostgresFixture fixture,DataSource source,String password,String username,UUID request,JdbcWorkforceCommands workforce)throws Exception{
+    static UUID invite(AdminOnboardingPostgresFixture fixture,DataSource source,String password,String username,UUID request,JdbcWorkforceCommands workforce)throws Exception{
         UUID account=workforce.invite(request,UUID.randomUUID(),new WorkforceCommands.Invitation("Synthetic linehaul Driver",username,WorkforceCommands.Purpose.COURIER,"Owned genuine native linehaul component")).targetId();
         try(var inbox=new CustomerSmtpTestInbox(1,false,false,250,null)){
             var transport=new SmtpCustomerDelivery(new SmtpCustomerDelivery.Settings("127.0.0.1",inbox.port(),SmtpCustomerDelivery.Mode.TEST_LOOPBACK,null,null,"courier-sender@example.invalid",Set.of("example.invalid"),"https://courier.example.invalid",true),Clock.systemUTC());

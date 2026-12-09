@@ -52,6 +52,22 @@ class NativeHttpsPreparationTests {
         assertThrows(IllegalStateException.class,host::context);assertFalse(Files.exists(p.directory.resolve("server.p12")));
     }
 
+    @Test void authOnlyHostKeepsOriginalDeadlineOwnerProcessAndClosureWithoutTripContext()throws Exception{
+        var p=prepare();Instant original=Instant.now().plusSeconds(30);var alive=new AtomicBoolean(true);
+        try(var control=new CourierNativeIdentityControl(UUID.randomUUID(),UUID.randomUUID(),original,()->{throw new IllegalStateException("UNIT_SOURCE_NOT_INSTALLED");},()->{throw new IllegalStateException("UNIT_SOURCE_NOT_INSTALLED");},()->{throw new IllegalStateException("UNIT_REVOKER_NOT_INSTALLED");});
+            var host=new CourierNativeAuthOnlyHttpsHost(p,"synthetic@example.invalid","x".repeat(43),alive::get,original,control)){
+            assertEquals(p.origin,host.origin());assertEquals(original.toString(),json.readTree(Files.readString(p.descriptor)).get("authorityExpiresAt").asString());
+            assertFalse(host.credentials().toString().contains("x".repeat(43)));assertThrows(IllegalStateException.class,host::identitySnapshot);
+            try(var pool=Executors.newSingleThreadExecutor()){
+                var failure=assertThrows(ExecutionException.class,()->pool.submit(host::credentials).get(5,TimeUnit.SECONDS));assertInstanceOf(IllegalStateException.class,failure.getCause());
+                failure=assertThrows(ExecutionException.class,()->pool.submit(()->{host.close();return true;}).get(5,TimeUnit.SECONDS));assertInstanceOf(IllegalStateException.class,failure.getCause());
+            }
+            host.requireCurrent();alive.set(false);assertThrows(IllegalStateException.class,host::credentials);alive.set(true);
+            host.close();assertThrows(IllegalStateException.class,host::credentials);assertThrows(IllegalStateException.class,host::customerControl);assertThrows(IllegalStateException.class,host::revokeAdmission);
+            assertFalse(Files.exists(p.directory.resolve("server.p12")));assertEquals("CLOSED",json.readTree(Files.readString(p.descriptor)).get("phase").asString());
+        }
+    }
+
     @Test void owningOpsFrontendKeepsBoundAssetsActualTlsRelayAndClosedWriteBoundary()throws Exception{
         try(var p=prepare()){
             Path web=root.resolve("web"),assets=web.resolve("dist-customer");Files.createDirectories(assets.resolve("assets"));

@@ -960,6 +960,7 @@ REQUIRED[BASE + 'identity.internal.infrastructure.NativeHttpsPreparationTests'] 
     'legacyConsumerStaysCompatibleAndDeadlineAwareConsumerRejectsMissingDeadline',
     'escapedOrForeignThreadHostCannotExposeCohortCredentials',
     'tripSpecificHostKeepsOriginalDeadlineAndCannotExposeCredentialsAfterProcessOrCallbackEnds',
+    'authOnlyHostKeepsOriginalDeadlineOwnerProcessAndClosureWithoutTripContext',
     'owningOpsFrontendKeepsBoundAssetsActualTlsRelayAndClosedWriteBoundary',
 ]
 SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED = {
@@ -1387,7 +1388,8 @@ REQUIRED[CUR01_IDENTITY_HOOK_UNIT] = [
     'unavailableOrWrongPrincipalAndNoOpenNativeSessionNeverCauseARevocation',
 ]
 CUR01_IDENTITY_HOOK_PG = 'courierNativeIdentitySdkReusesCustomerAndRevokesOnlyOriginalFiniteGrant'
-CUR01_IDENTITY_HOOK_PG_REQUIRED = [CUR01_IDENTITY_HOOK_PG]
+CUR01_IDENTITY_HOOK_PG_REQUIRED = [CUR01_IDENTITY_HOOK_PG,
+    "courierNativeAuthOnlySdkHasNoBusinessPrerequisiteAndCleansAfterConsumerFailure"]
 REQUIRED[IDENTITY_GRANTS][0:0] = CUR01_IDENTITY_HOOK_PG_REQUIRED
 
 def expected_suites(mode):
