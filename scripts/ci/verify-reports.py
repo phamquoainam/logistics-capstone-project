@@ -1405,6 +1405,7 @@ REQUIRED[LINEHAUL_INCIDENT_HANDLING_HTTP] = [
     'handlingMutationCannotAcceptActorPolicyDeadlineOrUnboundedState',
     'ownStatusIsExplicitAndCannotSelectForeignActorOrOpsNotes',
     'sourceOrAuthorityFailureCannotBecomeEmptyInboxOrAnAcknowledgement',
+    'springViewSelectorCoexistsWithStrictLegacyMapping',
 ]
 REQUIRED[BASE + 'dispatch.internal.LinehaulIncidentReportsConfigurationTests'].append(
     'handlingRequiresItsOwnDefaultOffFlagAndNeverOpensAnUnavailableConnection')

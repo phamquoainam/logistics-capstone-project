@@ -44,7 +44,11 @@ class NativeHttpsPreparationTests {
         var t=new com.elogistic.backend.dispatch.api.LinehaulIncidentReports.TripContext("LINEHAUL_INCIDENT_CONTEXT_1",UUID.randomUUID(),"Synthetic Trip",1,"ASSIGNED",UUID.randomUUID(),UUID.randomUUID(),1,UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),1,UUID.randomUUID());
         var host=new LinehaulIncidentNativeHttpsHost(p,t,"synthetic@example.invalid","x".repeat(43),alive::get,original);
         try(host){
-            assertSame(t,host.context());assertEquals(original.toString(),json.readTree(Files.readString(p.descriptor)).get("authorityExpiresAt").asString());assertFalse(host.credentials().toString().contains("x".repeat(43)));
+            var observed=new AtomicInteger();LinehaulIncidentNativeHttpsHost.Consumer oldConsumer=h->{assertSame(host,h);observed.incrementAndGet();};
+            oldConsumer.accept(host);oldConsumer.afterHandling(host);assertEquals(1,observed.get(),"Existing SAM consumer keeps its original single callback");
+            var followed=new LinehaulIncidentNativeHttpsHost.Consumer(){public void accept(LinehaulIncidentNativeHttpsHost h){h.requireCurrent();observed.incrementAndGet();}public void afterHandling(LinehaulIncidentNativeHttpsHost h){h.requireCurrent();observed.incrementAndGet();}};
+            followed.accept(host);followed.afterHandling(host);assertEquals(3,observed.get());
+            assertFalse(host.incidentHandling());assertSame(t,host.context());assertEquals(original.toString(),json.readTree(Files.readString(p.descriptor)).get("authorityExpiresAt").asString());assertFalse(host.credentials().toString().contains("x".repeat(43)));
             assertThrows(AssertionError.class,()->new LinehaulIncidentNativeHttpsHost(p,t,"synthetic@example.invalid","x".repeat(43),alive::get,original.plusSeconds(30)));
             try(var pool=Executors.newSingleThreadExecutor()){var failure=assertThrows(ExecutionException.class,()->pool.submit(host::credentials).get(5,TimeUnit.SECONDS));assertInstanceOf(IllegalStateException.class,failure.getCause());}
             alive.set(false);assertThrows(IllegalStateException.class,host::credentials);
@@ -96,6 +100,16 @@ class NativeHttpsPreparationTests {
                 var api=call.apply("GET","/api/v1/ops/sites");assertEquals(200,api.statusCode());assertEquals("actual upstream bytes",api.body());assertEquals("no-store",api.headers().firstValue("Cache-Control").orElseThrow());assertEquals(1,api.headers().allValues("Set-Cookie").size());assertEquals(1,hits.get());
                 assertEquals(404,call.apply("POST","/api/v1/ops/sites/confirm").statusCode());assertEquals(404,call.apply("GET","/api/v1/system/iam").statusCode());assertEquals(404,call.apply("GET","/api/v1/ops/%2e%2e/system/iam").statusCode());assertEquals(1,hits.get());
                 host.close();assertThrows(IllegalStateException.class,()->call.apply("GET","/api/v1/ops/sites"));
+                // Explicit handling mode adds exactly its owning closed command route.
+                try(var writer=new CourierNativeOpsWebHost(p,web,Instant.now().plusSeconds(30),true)){
+                    writer.start(()->true);String command="/api/v1/ops/sites/"+UUID.randomUUID()+"/linehaul-incidents/"+UUID.randomUUID()+"/handling/commands";
+                    var post=java.net.http.HttpRequest.newBuilder(writer.origin().resolve(command)).timeout(java.time.Duration.ofSeconds(5)).header("Authorization","Bearer component-opaque").POST(java.net.http.HttpRequest.BodyPublishers.ofString("owned exact command body")).build();
+                    assertEquals(200,client.send(post,java.net.http.HttpResponse.BodyHandlers.ofString()).statusCode());assertEquals(2,hits.get());
+                    for(String forbidden:List.of("/api/v1/ops/sites/confirm",command+"/extra","/api/v1/system/iam")){
+                        post=java.net.http.HttpRequest.newBuilder(writer.origin().resolve(forbidden)).timeout(java.time.Duration.ofSeconds(5)).header("Authorization","Bearer component-opaque").POST(java.net.http.HttpRequest.BodyPublishers.noBody()).build();
+                        assertEquals(404,client.send(post,java.net.http.HttpResponse.BodyHandlers.ofString()).statusCode());assertEquals(2,hits.get());
+                    }
+                }
             }finally{backend.stop(0);}
         }
     }

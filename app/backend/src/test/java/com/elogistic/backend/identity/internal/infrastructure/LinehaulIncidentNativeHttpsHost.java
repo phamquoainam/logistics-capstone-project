@@ -9,25 +9,34 @@ import java.util.function.BooleanSupplier;
 
 /** Trip-specific synchronous Source/Test handle; never a Delivery assignment or issuer. */
 final class LinehaulIncidentNativeHttpsHost implements AutoCloseable {
-    @FunctionalInterface interface Consumer { void accept(LinehaulIncidentNativeHttpsHost host)throws Exception; }
+    @FunctionalInterface interface Consumer {
+        void accept(LinehaulIncidentNativeHttpsHost host)throws Exception;
+        /** Optional actual Native follow-up on the SAME owner thread, live process and original deadline, after Ops handling. */
+        default void afterHandling(LinehaulIncidentNativeHttpsHost host)throws Exception{}
+    }
     private final Thread owner=Thread.currentThread();
     private final CourierNativeHttpsPreparation prepared;
     private final LinehaulIncidentReports.TripContext context;
     private final BooleanSupplier alive;
-    private String login,password;private boolean closed;private final CourierNativeIdentityControl identity;
+    private String login,password;private boolean closed;private final CourierNativeIdentityControl identity;private final boolean handling;
     LinehaulIncidentNativeHttpsHost(CourierNativeHttpsPreparation prepared,LinehaulIncidentReports.TripContext context,
         String login,String password,BooleanSupplier alive,Instant originalUntil)throws Exception {
         this(prepared,context,login,password,alive,originalUntil,null);
     }
     LinehaulIncidentNativeHttpsHost(CourierNativeHttpsPreparation prepared,LinehaulIncidentReports.TripContext context,
         String login,String password,BooleanSupplier alive,Instant originalUntil,CourierNativeIdentityControl identity)throws Exception {
-        this.identity=identity;
+        this(prepared,context,login,password,alive,originalUntil,identity,false);
+    }
+    LinehaulIncidentNativeHttpsHost(CourierNativeHttpsPreparation prepared,LinehaulIncidentReports.TripContext context,
+        String login,String password,BooleanSupplier alive,Instant originalUntil,CourierNativeIdentityControl identity,boolean handling)throws Exception {
+        this.identity=identity;this.handling=handling;
         this.prepared=Objects.requireNonNull(prepared);this.context=Objects.requireNonNull(context);
         this.login=Objects.requireNonNull(login);this.password=Objects.requireNonNull(password);this.alive=Objects.requireNonNull(alive);
         if(!alive.getAsBoolean())throw new IllegalStateException("TRIP_NATIVE_MAIN_PROCESS_REQUIRED");
         prepared.ready(originalUntil);
     }
     void requireCurrent(){prepared.requireCurrent();if(closed||Thread.currentThread()!=owner||!alive.getAsBoolean())throw new IllegalStateException("TRIP_NATIVE_HOST_CLOSED");}
+    boolean incidentHandling(){requireCurrent();return handling;}
     URI origin(){requireCurrent();return prepared.origin;}
     Path publicDescriptor(){requireCurrent();return prepared.descriptor;}
     javax.net.ssl.SSLContext tls()throws Exception{requireCurrent();return prepared.tls();}

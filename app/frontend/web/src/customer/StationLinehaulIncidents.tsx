@@ -1,3 +1,4 @@
+import LinehaulIncidentHandlingPanel from './LinehaulIncidentHandlingPanel';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CustomerApiError } from './client';
 import { operationsClient } from './operations-client';
@@ -18,7 +19,7 @@ function message(error: unknown): string {
   }
   return 'Nguồn báo cáo chưa khả dụng. Tải lại để kiểm tra.';
 }
-export default function StationLinehaulIncidents() {
+function IncidentReportHistory() {
   const [sites, setSites] = useState<{ code: string }[]>([]), [site, setSite] = useState('');
   const [tripInput, setTripInput] = useState(''), [trip, setTrip] = useState<string>();
   const [page, setPage] = useState<IncidentInbox>(), [detail, setDetail] = useState<IncidentReport>();
@@ -54,6 +55,12 @@ export default function StationLinehaulIncidents() {
     {page && <><p>{page.total} báo cáo trong phạm vi địa điểm.</p><div className="si-table"><table><caption>Báo cáo do tài xế gửi</caption><thead><tr><th>Thời gian</th><th>Chuyến</th><th>Loại báo cáo</th><th>Lý do</th><th>Chi tiết</th></tr></thead><tbody>{page.items.map(row => <tr key={row.reportId}><td>{time(row.reportedAt)}</td><td>{'AP-T-' + row.tripId.replaceAll('-', '')}</td><td>{incidentTypeLabel[row.type]}</td><td>{row.reason}</td><td><button disabled={reading} onClick={() => void open(row.reportId)}>Xem báo cáo {row.reportSequence}</button></td></tr>)}</tbody></table></div>
       {!page.items.length && <p>Chưa có báo cáo phù hợp trong phạm vi đã kiểm tra.</p>}
       <nav aria-label="Trang báo cáo"><button disabled={reading || position === 0} onClick={() => void load(site, trip, cursors, position - 1)}>Trang trước</button><button disabled={reading || !page.nextAfter} onClick={() => {if (page.nextAfter) void load(site, trip, [...cursors.slice(0, position + 1), page.nextAfter], position + 1);}}>Trang sau</button></nav></>}
-    {detail && <section aria-labelledby="incident-detail"><h2 id="incident-detail">{incidentTypeLabel[detail.type]}</h2><p>{detail.reason}</p><dl><dt>Thời gian gửi</dt><dd>{time(detail.reportedAt)}</dd><dt>Mã chuyến</dt><dd>{'AP-T-' + detail.tripId.replaceAll('-', '')}</dd><dt>Trạng thái lúc báo cáo</dt><dd>{lifecycleStateLabel(detail.evidence.lifecycleState)}</dd><dt>Phiên bản chuyến</dt><dd>{detail.tripVersionAtReport}</dd><dt>Mã Manifest</dt><dd>{detail.evidence.manifestId}</dd><dt>Mã Seal</dt><dd>{detail.evidence.sealId}</dd></dl><p>Đây là lời báo của tài xế. Đề nghị đổi tuyến chưa được phê duyệt; chính sách SLA và chuyển cấp xử lý chưa được cấu hình.</p></section>}
+    {detail && <section aria-labelledby="incident-detail"><h2 id="incident-detail">{incidentTypeLabel[detail.type]}</h2><p>{detail.reason}</p><dl><dt>Thời gian gửi</dt><dd>{time(detail.reportedAt)}</dd><dt>Mã chuyến</dt><dd>{'AP-T-' + detail.tripId.replaceAll('-', '')}</dd><dt>Trạng thái lúc báo cáo</dt><dd>{lifecycleStateLabel(detail.evidence.lifecycleState)}</dd><dt>Phiên bản chuyến</dt><dd>{detail.tripVersionAtReport}</dd><dt>Mã Manifest</dt><dd>{detail.evidence.manifestId}</dd><dt>Mã Seal</dt><dd>{detail.evidence.sealId}</dd></dl><p>Đây là lời báo của tài xế. Báo cáo này chưa có hồ sơ xử lý hay hạn tiếp nhận được gắn hồi tố. Đề nghị đổi tuyến chưa phải phê duyệt đổi tuyến.</p></section>}
   </section>;
+}
+
+
+export default function StationLinehaulIncidents() {
+  const [handling, setHandling] = useState(false), [busy, setBusy] = useState(false);
+  return <div className="st-page"><nav aria-label="Chế độ báo cáo chuyến"><button aria-pressed={!handling} disabled={busy} onClick={() => setHandling(false)}>Lịch sử báo cáo</button><button aria-pressed={handling} disabled={busy} onClick={() => setHandling(true)}>Xử lý báo cáo</button></nav>{handling ? <LinehaulIncidentHandlingPanel onBusy={setBusy} /> : <IncidentReportHistory />}</div>;
 }

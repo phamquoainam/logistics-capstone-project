@@ -15,11 +15,14 @@ import java.util.function.BooleanSupplier;
  * pass-through Ops requests to ONE actual packaged JAR. Never a business engine. */
 final class CourierNativeOpsWebHost implements AutoCloseable {
     private static final Set<String> HOP=Set.of("host","connection","content-length","transfer-encoding","upgrade","expect","http2-settings","keep-alive","te","trailer");
-    private final Instant deadline;private final Path assets;
+    private final Instant deadline;private final Path assets;private final boolean handling;
     private final URI backend;private final HttpsServer server;private final ExecutorService executor=Executors.newFixedThreadPool(2);
     private final HttpClient client;private BooleanSupplier alive=()->false;private volatile boolean started,closed;
     CourierNativeOpsWebHost(CourierNativeHttpsPreparation prepared,Path web,Instant originalUntil)throws Exception{
-        Objects.requireNonNull(prepared);deadline=originalUntil.isBefore(prepared.certificate.getNotAfter().toInstant())?originalUntil:prepared.certificate.getNotAfter().toInstant();
+        this(prepared,web,originalUntil,false);
+    }
+    CourierNativeOpsWebHost(CourierNativeHttpsPreparation prepared,Path web,Instant originalUntil,boolean handling)throws Exception{
+        this.handling=handling;Objects.requireNonNull(prepared);deadline=originalUntil.isBefore(prepared.certificate.getNotAfter().toInstant())?originalUntil:prepared.certificate.getNotAfter().toInstant();
         if(!Instant.now().isBefore(deadline))throw new IllegalArgumentException("ORIGINAL_WEB_DEADLINE_REQUIRED");assets=web.resolve("dist-customer").toRealPath();backend=prepared.origin;
         if(!"https".equals(backend.getScheme())||!"127.0.0.1".equals(backend.getHost())||backend.getPort()<1||backend.getUserInfo()!=null||backend.getQuery()!=null||backend.getFragment()!=null)throw new IllegalArgumentException("OWNED_MAIN_JAR_ORIGIN_REQUIRED");
         if(!Files.isRegularFile(assets.resolve("index.html")))throw new IllegalStateException("BUILT_OWNED_WEB_REQUIRED");
@@ -28,9 +31,10 @@ final class CourierNativeOpsWebHost implements AutoCloseable {
     }
     URI origin(){return URI.create("https://127.0.0.1:"+server.getAddress().getPort());}
     void start(BooleanSupplier alive){if(started||closed||!Instant.now().isBefore(deadline))throw new IllegalStateException("OWNED_WEB_SINGLE_START_REQUIRED");this.alive=Objects.requireNonNull(alive);started=true;server.start();}
-    private static boolean api(String method,String path){
+    private boolean api(String method,String path){
         return "GET".equals(method)&&(path.startsWith("/api/v1/ops/")||Set.of("/api/v1/ops-auth/csrf","/api/v1/ops-auth/me").contains(path))
-            ||"POST".equals(method)&&Set.of("/api/v1/ops-auth/login","/api/v1/ops-auth/refresh","/api/v1/ops-auth/logout").contains(path);
+            ||"POST".equals(method)&&Set.of("/api/v1/ops-auth/login","/api/v1/ops-auth/refresh","/api/v1/ops-auth/logout").contains(path)
+            ||handling&&"POST".equals(method)&&path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/linehaul-incidents/[0-9a-f-]{36}/handling/commands");
     }
     private static void reply(HttpExchange x,int status,byte[] bytes)throws java.io.IOException{
         x.sendResponseHeaders(status,status==204||status==304?-1:bytes.length);if(status!=204&&status!=304)x.getResponseBody().write(bytes);

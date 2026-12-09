@@ -337,7 +337,19 @@ the wrong synchronous render call for RNTL14; corrected to its existing async AP
 These tests are component/transport fixtures, not installed v2 or authenticated
 M0 acceptance. The owning v2 SDK/policy/flag/tuple preparation, genuine Native/Ops/PG,
 current required CI, legal merge and postmerge remain pending. Named targets and
-shared cap43 remain CLOSED/unchanged; actual reroute is still policy-dependent.
+shared cap43 remain CLOSED/unchanged. Actual reroute has a separate accepted Owner planned-Final decision; its genuine issuer/producer and integrated Native remain separate dependencies.
+
+
+**Current dependency reconciliation — 09/12:** normal integration includes owning
+handling-r2 SDK ba95686c/17ordered helper classes and its optional same-owner-thread
+`afterHandling(host)` callback, after actual Ops UI and before original Host/JAR
+closure. Native source already selects explicit v2/default-OFF and retains original
+receipt/journal semantics. The next installed v2/pending/original-key/unknown404 and
+post-Ops current RESOLVEDv5 proof requires a **fresh** source/JAR/helper/leaf/APK tuple;
+auth-only16 and SDK6b/a98 preparations are CLOSED and never retagged. [N01](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7546266400) plus
+[781 recovery/logout/denial](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7544693077) supplies only compatible M0 auth criteria.
+Genuine actual reroute remains with the owning producer; accepted policy is not
+physical movement, POD or task DONE.
 
 ## 8. Implementation plan & Docker Compose
 

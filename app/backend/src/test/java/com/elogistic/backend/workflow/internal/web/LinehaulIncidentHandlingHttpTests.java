@@ -57,5 +57,20 @@ class LinehaulIncidentHandlingHttpTests {
         }
         var duplicate=new MockHttpServletRequest();duplicate.addParameter("limit","1","2");status(400,()->http().inbox(site.toString(),duplicate));
     }
+    @Test void springViewSelectorCoexistsWithStrictLegacyMapping()throws Exception{
+        var oldFlow=mock(com.elogistic.backend.workflow.internal.LinehaulIncidentWorkflow.class);
+        var old=new LinehaulIncidentHttp(ops,()->new StaffRequestContext.Request(oc.requestId(),"ops-test"),courier,()->new StaffRequestContext.Request(cc.requestId(),"courier-test"),oldFlow);
+        var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(old,http()).build();
+        when(oldFlow.courierHistory(cc,trip,null,25)).thenReturn(new LinehaulIncidentReports.History("LINEHAUL_INCIDENT_HISTORY_1",trip,List.of(),0,null));
+        when(flow.courierHistory(cc,trip,null,25)).thenReturn(new LinehaulIncidentHandling.History("LINEHAUL_INCIDENT_HISTORY_2",trip,List.of(),0,null));
+        String path="/api/v1/courier/trips/"+trip+"/incidents";
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.handler().handlerType(LinehaulIncidentHttp.class));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path).param("view","INCIDENT_HANDLING_2"))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.handler().handlerType(LinehaulIncidentHandlingHttp.class));
+        verify(oldFlow).courierHistory(cc,trip,null,25);verify(flow).courierHistory(cc,trip,null,25);
+    }
     private static void status(int expected,org.junit.jupiter.api.function.Executable action){var error=assertThrows(CustomerProfileHttp.HttpProblem.class,action);assertEquals(expected,error.status);}
 }

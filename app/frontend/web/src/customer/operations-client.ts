@@ -1,3 +1,5 @@
+import { parseHandlingReport, parseCaseInbox, parseCaseDetail, parseCaseHistory, parseCaseResult, validCaseCommand } from './linehaul-incident-handling';
+import type { CaseCommand } from './linehaul-incident-handling';
 import { parseIncidentInbox, parseIncidentReport } from './linehaul-incidents';
 import { parseReleaseWorkspace, parseReleaseResult, validReleaseCommand } from './station-delivery-release';
 import type { ReleaseCommand } from './station-delivery-release';
@@ -60,6 +62,35 @@ const station: StationOperationsClient = {
 };
 session.subscribe(() => { if (session.getSnapshot().status !== 'authenticated') sites.clear(); });
 export const operationsClient = {
+  incidentSiteCode: (id: string) => [...sites.entries()].find(([, siteId]) => siteId === id)?.[0],
+  listIncidentCases: (code: string, after?: string, limit = 25) => {
+    const site = sites.get(code); if (!site || after !== undefined && !uuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const query = new URLSearchParams({ limit: String(limit) }); if (after) query.set('after', after);
+    return session.operationsRequest(path(code, '/linehaul-incident-cases?' + query), value => parseCaseInbox(value, site, limit, after));
+  },
+  readHandlingReport: (code: string, id: string) => {
+    if (!sites.has(code) || !uuid(id)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.operationsRequest(path(code, '/linehaul-incidents/' + id + '?view=INCIDENT_HANDLING_2'), value => parseHandlingReport(value, id));
+  },
+  readIncidentCase: (code: string, report: string) => {
+    const site = sites.get(code); if (!site || !uuid(report)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.operationsRequest(path(code, '/linehaul-incidents/' + report + '/handling'), value => parseCaseDetail(value, site, report));
+  },
+  readIncidentCaseHistory: (code: string, report: string, after?: number, limit = 25) => {
+    if (!sites.has(code) || !uuid(report) || after !== undefined && (!Number.isSafeInteger(after) || after < 1) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const query = new URLSearchParams({ limit: String(limit) }); if (after !== undefined) query.set('afterVersion', String(after));
+    return session.operationsRequest(path(code, '/linehaul-incidents/' + report + '/handling/history?' + query), value => parseCaseHistory(value, report, after, limit));
+  },
+  writeIncidentCase: (code: string, key: string, command: CaseCommand) => {
+    const site = sites.get(code), actor = session.getSnapshot().subject?.accountId;
+    if (!site || !actor || !uuid(key) || !validCaseCommand(command)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.operationsRequest(path(code, '/linehaul-incidents/' + command.reportId + '/handling/commands'), value => parseCaseResult(value, key, actor, site, command), 'POST', { action: command.action, reason: command.reason }, key, command.expectedVersion);
+  },
+  recoverIncidentCase: (code: string, key: string, expected?: CaseCommand) => {
+    const site = sites.get(code), actor = session.getSnapshot().subject?.accountId;
+    if (!site || !actor || !uuid(key) || expected !== undefined && !validCaseCommand(expected)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.operationsRequest(path(code, '/incident-case-commands/' + key), value => { const result = parseCaseResult(value, key, actor, site, expected); if (!result.receipt.replayed) throw invalid(); return result; });
+  },
   listIncidentSites: async () => (await siteDirectory()).filter(s => s.capabilities.includes('SITE_READ')).map(s => ({ code: s.code })),
   listLinehaulIncidents: (code: string, trip?: string, after?: string, limit = 25) => {
     const site = sites.get(code);if (!site || trip !== undefined && !uuid(trip) || after !== undefined && !uuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
