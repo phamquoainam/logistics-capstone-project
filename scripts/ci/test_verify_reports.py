@@ -343,8 +343,8 @@ class ReportGuardTests(unittest.TestCase):
         # Normal union retains both parents, including22Orders and4Platform retention cases.
         # Private/Public Delivery, Native phases, nine Notice and four retention cases remain additive.
         # Add the exact current-context wire and Trip-host lifetime cases; inherited identities/skips stay intact.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1391, 17),
-                                      ('postgres', 2082, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1393, 17),
+                                      ('postgres', 2084, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -1714,7 +1714,7 @@ class IdentitySessionInventoryTests(unittest.TestCase):
         pg = (root / 'infrastructure/IdentityGrantApplicationTests.java').read_text(encoding='utf-8')
         self.assertEqual(re.findall(r'@Test\s+void\s+(\w+)\s*\(', unit), reports.IDENTITY_SESSION_UNIT_REQUIRED)
         self.assertEqual(re.findall(r'@Test\s+void\s+(session\w+)\s*\(', pg), reports.IDENTITY_SESSION_PG_REQUIRED)
-        self.assertEqual(24, len(reports.IDENTITY_SESSION_UNIT_REQUIRED))
+        self.assertEqual(26, len(reports.IDENTITY_SESSION_UNIT_REQUIRED))
         self.assertEqual(23, len(reports.IDENTITY_SESSION_PG_REQUIRED))
         self.assertEqual(574, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
         self.assertEqual(3, len(reports.TASK_C_SUITES))

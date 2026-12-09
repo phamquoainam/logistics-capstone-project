@@ -11,11 +11,13 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 public final class ProtectedSessionCredentials implements SessionCredentials {
     private final SecureRandom random=new SecureRandom();
     private final BCryptPasswordEncoder passwords=new BCryptPasswordEncoder(12);
-    private final String dummy=passwords.encode(UUID.randomUUID().toString());
+    // A random, non-authenticating dummy verifier is initialized once per process.
+    // Every unusable-verifier attempt still performs BCrypt12 matching below.
+    private static final String DUMMY_PASSWORD_VERIFIER=new BCryptPasswordEncoder(12).encode(UUID.randomUUID().toString());
     @Override public boolean verify(String password,String verifier) {
         PasswordPolicy.validateLogin(password);
         boolean usable=verifier!=null && verifier.matches("\\$2[aby]\\$[0-9]{2}\\$[./A-Za-z0-9]{53}");
-        boolean matches=passwords.matches(password,usable?verifier:dummy);
+        boolean matches=passwords.matches(password,usable?verifier:DUMMY_PASSWORD_VERIFIER);
         return usable && matches;
     }
     @Override public byte[] newRefreshToken() {

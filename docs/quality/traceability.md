@@ -7244,3 +7244,28 @@ scoped I/O evidence, not proof that post-Maven Python caused the reported8812s M
 or140.227m Identity testcase tail. Genuine-case profiling remains independent;
 new-head CI/normal integration/postmerge remain open. Named targets CLOSED/cap43.
 Evidence SHA256 `90897d3f56f3bf6d946ddab08e9c56770746b3a320f5ae186051792fab5fcfc9`.
+
+<a id="dev01-process-dummy-bcrypt-20261209"></a>
+09/12 DEV01/IAM owning Main performance remediation from actual private JFR:
+main test-thread1073ExecutionSamples included893BCrypt.key leaves;357owning frames
+ProtectedSessionCredentials constructor,448verify,95invitationhash. SocketRead4.622s.
+First genuine case258.305s failed at an unreviewedV79 Native fixture, not auth; full
+current79 fixture closure later341.582sPASS with ORIGINAL Main, proof8411835b. These
+are different failed/completed paths and not a controlled latency comparison.
+
+ProtectedSessionCredentials now derives one process-random non-authenticating dummy
+BCrypt12 verifier. Every valid stored-verifier comparison and unusable-verifier
+BCrypt12 attempt remains; return still requires usable verifier. No password/success/
+permission/session cache, enrollment-round reduction, token entropy, admission,
+DB/IAM/timeout/skip/workflow or environment-activation delta. Causal constructor RED
+observed unnecessary encode; missing-verifier full-cost denial alreadyPASS. NewMain
+81Java PASS0skip (26session/44production-security/11architecture), genuine3PG PASS
+wrong-password quota/disabled-realm denial/native SDK original-scope revoke; actual
+5stage/PG-Ryuk-volume-run-label absence/allcredentialaudit qualified (f1ee6207).
+
+Full289guard run retained288PASS/1finite catalogue-orderFAIL; after order correction,
+4affected guards exposed the separate old24-unit literal. Correct only24to26 and
+final4catalogue/negative guards PASS0skip. All original identities/assertions retained;
+no relabelled all-green full run. Current-head CI/owning integration/postmerge and
+fulltask/sharedDoD remain open. Named19443/5743 CLOSED/cap43 unchanged.
+Final source/test binding `1752247029bc9edf319ab576aa07b286da07b248ba7852d0c45c3a915296cdfd`.
