@@ -971,3 +971,15 @@ The default HTTP comparator declares synthetic Source/Test input; actual install
 Native validation remains Triet's owning criterion. Runtime/CI/readiness results
 are published with the exact tested source in the existing PR138 handoff; no
 SOURCE_READY/PRODUCER_READY/fullDoD is inferred merely from this preparation code.
+
+
+The existing Consumer remains a compatible single-abstract-method interface.
+The explicit r2 runner additionally invokes its optional default
+`afterHandling(host)` **on the same original owner thread while the Host/JAR and
+original deadline are still current**, after the real Ops UI finishes the same
+report and before closure. An installed Native consumer can refresh the App and
+verify actual RESOLVEDv5/current minimal status, retained original receipt and
+privacy in this callback; it need not race process shutdown or escape a Host
+capability to another thread. Existing accept-only/v1/auth-only consumers retain
+their contracts. A callback failure still closes the same process/preparation and
+runs every owning cleanup; this adds no command, grant or lease authority.

@@ -84,6 +84,7 @@ public final class LinehaulIncidentNativeHttpsRuntime {
                         var originalReports=LinehaulIncidentHandlingNativeHttpsRuntime.currentReports(issued,reportIds);
                         S003CustomerBrowserRuntime.verifyExistingLinehaulIncidentHandling(prepared,frontend.origin(),smtp,opsActor,opsLogin,password,opsSite,opsSiteCode,context.destinationSiteId(),destinationCode,trip,reportIds);
                         LinehaulIncidentHandlingNativeHttpsRuntime.verifyFinalHttp(issued,originalReports);
+                        consumer.afterHandling(issued);issued.requireCurrent();
                     }else S003CustomerBrowserRuntime.verifyExistingLinehaulIncidentInbox(prepared,frontend.origin(),smtp,opsActor,opsLogin,password,opsSite,opsSiteCode,trip,reportIds);
                     issued.requireCurrent();
                     }finally{frontend.close();}

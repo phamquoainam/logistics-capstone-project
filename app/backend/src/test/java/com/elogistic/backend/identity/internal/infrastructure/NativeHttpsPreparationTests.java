@@ -44,6 +44,10 @@ class NativeHttpsPreparationTests {
         var t=new com.elogistic.backend.dispatch.api.LinehaulIncidentReports.TripContext("LINEHAUL_INCIDENT_CONTEXT_1",UUID.randomUUID(),"Synthetic Trip",1,"ASSIGNED",UUID.randomUUID(),UUID.randomUUID(),1,UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),1,UUID.randomUUID());
         var host=new LinehaulIncidentNativeHttpsHost(p,t,"synthetic@example.invalid","x".repeat(43),alive::get,original);
         try(host){
+            var observed=new AtomicInteger();LinehaulIncidentNativeHttpsHost.Consumer oldConsumer=h->{assertSame(host,h);observed.incrementAndGet();};
+            oldConsumer.accept(host);oldConsumer.afterHandling(host);assertEquals(1,observed.get(),"Existing SAM consumer keeps its original single callback");
+            var followed=new LinehaulIncidentNativeHttpsHost.Consumer(){public void accept(LinehaulIncidentNativeHttpsHost h){h.requireCurrent();observed.incrementAndGet();}public void afterHandling(LinehaulIncidentNativeHttpsHost h){h.requireCurrent();observed.incrementAndGet();}};
+            followed.accept(host);followed.afterHandling(host);assertEquals(3,observed.get());
             assertFalse(host.incidentHandling());assertSame(t,host.context());assertEquals(original.toString(),json.readTree(Files.readString(p.descriptor)).get("authorityExpiresAt").asString());assertFalse(host.credentials().toString().contains("x".repeat(43)));
             assertThrows(AssertionError.class,()->new LinehaulIncidentNativeHttpsHost(p,t,"synthetic@example.invalid","x".repeat(43),alive::get,original.plusSeconds(30)));
             try(var pool=Executors.newSingleThreadExecutor()){var failure=assertThrows(ExecutionException.class,()->pool.submit(host::credentials).get(5,TimeUnit.SECONDS));assertInstanceOf(IllegalStateException.class,failure.getCause());}

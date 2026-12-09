@@ -9,7 +9,11 @@ import java.util.function.BooleanSupplier;
 
 /** Trip-specific synchronous Source/Test handle; never a Delivery assignment or issuer. */
 final class LinehaulIncidentNativeHttpsHost implements AutoCloseable {
-    @FunctionalInterface interface Consumer { void accept(LinehaulIncidentNativeHttpsHost host)throws Exception; }
+    @FunctionalInterface interface Consumer {
+        void accept(LinehaulIncidentNativeHttpsHost host)throws Exception;
+        /** Optional actual Native follow-up on the SAME owner thread, live process and original deadline, after Ops handling. */
+        default void afterHandling(LinehaulIncidentNativeHttpsHost host)throws Exception{}
+    }
     private final Thread owner=Thread.currentThread();
     private final CourierNativeHttpsPreparation prepared;
     private final LinehaulIncidentReports.TripContext context;

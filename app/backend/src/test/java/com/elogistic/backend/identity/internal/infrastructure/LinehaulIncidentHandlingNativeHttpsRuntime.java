@@ -80,7 +80,7 @@ public final class LinehaulIncidentHandlingNativeHttpsRuntime {
         assertEquals(204,call(c,host.origin().toString(),"POST","/api/v1/courier-auth/logout",Map.of("refreshToken",s.refresh()),null,null,null).statusCode());
         assertEquals(401,call(c,host.origin().toString(),"GET","/api/v1/courier-auth/me",null,s.access(),null,null).statusCode());
     }
-    private static void verifyHttp(LinehaulIncidentNativeHttpsHost host)throws Exception{
+    private static LinehaulIncidentHandling.Report verifyHttp(LinehaulIncidentNativeHttpsHost host)throws Exception{
         assertTrue(host.incidentHandling());String origin=host.origin().toString();var t=host.context();
         try(var client=HttpClient.newBuilder().sslContext(host.tls()).connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER).build()){
             var session=login(client,host);try{
@@ -91,6 +91,7 @@ public final class LinehaulIncidentHandlingNativeHttpsRuntime {
                 var recovered=call(client,origin,"GET","/api/v1/courier/incident-commands/"+key+"?view=INCIDENT_HANDLING_2",null,session.access(),null,null);assertEquals(200,recovered.statusCode());var replay=JSON.readValue(recovered.body(),LinehaulIncidentHandling.Result.class);assertEquals(result.report(),replay.report());assertEquals(result.receipt().operationId(),replay.receipt().operationId());assertTrue(replay.receipt().replayed());
                 assertEquals(503,call(client,origin,"GET",path,null,session.access(),null,null).statusCode(),"Legacy history cannot coerce v2 into v1");
                 assertEquals(503,call(client,origin,"POST",path,body,session.access(),t.tripVersion(),UUID.randomUUID()).statusCode(),"Legacy fresh report cannot bypass active handling");
+                return result.report();
             }finally{logout(client,host,session);}
         }
     }
@@ -116,11 +117,20 @@ public final class LinehaulIncidentHandlingNativeHttpsRuntime {
         if(args.length!=1||!Boolean.getBoolean("test.pod.full-application"))throw new IllegalArgumentException("Full packaged JAR and verify or owning Consumer class required");
         assertTrue(Files.isRegularFile(Path.of("pom.xml"))&&Files.isDirectory(Path.of("src/main/java/com/elogistic/backend")),"EXACT_BACKEND_WORKING_DIRECTORY_REQUIRED");assertTrue(Files.isRegularFile(Path.of(Objects.requireNonNull(System.getProperty("test.pod.full-application-jar")))));
         boolean verification="verify".equals(args[0]);if(!verification&&System.getProperty("test.pod.native-host-prepared","").isBlank())throw new IllegalArgumentException("External Native requires PREPARED artifact binding before cohort creation");
-        LinehaulIncidentNativeHttpsHost.Consumer consumer;if(verification)consumer=LinehaulIncidentHandlingNativeHttpsRuntime::verifyHttp;
+        var afterObserved=new java.util.concurrent.atomic.AtomicBoolean();
+        LinehaulIncidentNativeHttpsHost.Consumer consumer;if(verification)consumer=new LinehaulIncidentNativeHttpsHost.Consumer(){
+            private LinehaulIncidentHandling.Report original;
+            public void accept(LinehaulIncidentNativeHttpsHost host)throws Exception{original=verifyHttp(host);}
+            public void afterHandling(LinehaulIncidentNativeHttpsHost host)throws Exception{
+                host.requireCurrent();assertNotNull(original);verifyFinalHttp(host,List.of(original));afterObserved.set(true);
+                System.out.println("HANDLING_V2_OWNING_CONSUMER_AFTER_WEB_CURRENT_STATUS_PASS");
+            }
+        };
         else{if(!args[0].startsWith("com.elogistic.backend.identity.internal.infrastructure."))throw new IllegalArgumentException("Owning test Consumer required");consumer=(LinehaulIncidentNativeHttpsHost.Consumer)Class.forName(args[0]).getDeclaredConstructor().newInstance();}
         try(var prepared=CourierNativeHttpsPreparation.forRun()){
             IdentityGrantApplicationTests.withLinehaulIncidentNativeHost((f,t,d,l,p,u,s,o,ol,oc,identity)->withAuthority(f,t,d,l,p,u,s,o,ol,oc,identity,prepared,consumer));
         }
+        if(verification)assertTrue(afterObserved.get(),"OWNING_NATIVE_FOLLOWUP_MUST_EXECUTE_BEFORE_HOST_CLOSE");
         System.out.println(verification?"HANDLING_V2_FULL_MAIN_JAR_HTTPS_OPS_WEB_PG_PASS_NOT_INSTALLED_NATIVE":"HANDLING_V2_NATIVE_CONSUMER_OPS_WEB_PG_VERIFIED");
     }
 }
