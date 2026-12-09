@@ -7046,3 +7046,16 @@ current17-helper4a3c039a, original owner-thread callback after real Ops UI/curre
 RESOLVEDv5. Safe proofa252421fc176871d0db69d3acc652f9e768d50414d4bea9e4d72c0e81da1019d;
 actual five-stage cleanup/privacy PASS. This supersedes the earlier NOT_RUN checkpoint
 only at ba95; installed Native/shared FullDoD remains independently open.
+
+09/12 owning Network extension for accepted Reroute reuses StationNetworkRoutes/
+JdbcStationNetworkRoutes, independent default-OFF source gate, no new SQL/ACL. It
+verifies unique reachable Carrier-planned Final through the original registered
+continuation (multiple converging paths allowed), explicit current alternate links
+to the frozen Final, finite actual Site/Parcel proof, immutable booked tuple, current
+physical Hub areas, no loops/backtracking/Station transit and exact versions/windows.
+The original zero-hop Final includes its actual current Site version. No arrival,
+custody or automatic future Trip is inferred.40actual JDBC/H2/Architecture cases
+PASS0skip +3catalogue guardsPASS;10new identities additive, old6Network retained.
+Expected H21417+17/PG2107+5, Identity573 unchanged; not an executed full-suite total.
+Genuine Reroute issuer, V77/private commit validation and same-record Ops/Native/PG
+acceptance remain. [Current Network binding](../../contracts/linehaul-transfer/actual-reroute.md#current-network-source-extension).

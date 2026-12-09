@@ -136,6 +136,52 @@ groups/six definitions and Java serialized wire fixtures are reused unchanged.
 The routing modes/storage producer are NOT implemented in SQL yet, so absence
 remains UNAVAILABLE. No genuine routing approval or retained event has been claimed.
 
+## Current Network source extension
+
+The existing `StationNetworkRoutes` port and `JdbcStationNetworkRoutes` adapter now
+supply `originalContinuation` and `alternateContinuation`, with no second route or
+Transport engine. Old implementations/default constructors stay unavailable for
+these methods. The independent reroute write-source gate is default OFF, requires
+bound LOCAL/TEST/SANDBOX + Operations + postgres/non-production and does not enable
+Inventory/Sorting/Coverage writes.
+
+`RerouteAccess` must be issued from the actual current Trip/assignment/Seal/exact
+Parcel+Shipment/causal holder and exact finite affected-Site scope. Its current
+physical connection/resource/owner thread and writable READ_COMMITTED transaction
+are checked before/after queries and proof calls. No actor/permission is inferred
+from IDs or a caller-supplied no-op callback. The genuine issuer and private commit
+checks remain to be implemented with the closed Reroute functions.
+
+Before first approval, original source traversal starts at the immutable original
+next receiver, considers only current eligible registered links in the verified
+booked tuple, and verifies a unique reachable Final Station in the booked AREA.
+Multiple valid paths converging to the SAME Final are allowed; distinct Finals,
+missing/ineligible source or no policy-bounded continuation are unavailable. A
+returned path is a deterministic **source witness**, not an automatic choice of a
+future Manifest/Trip. Even a zero-link original continuation returns the actual
+current Final Site version; it never reuses a guessed old destination version.
+
+The proposed alternate is an explicit direct link from the actual Trip origin,
+followed by up to the accepted policy's four continuation links to that frozen
+Final. Every current link/Site version, booked dataset/service/origin-area/dropOff
+and physical endpoint/capability/time window is checked. Current Hub area remains
+separate from immutable booked origin area. Paths cannot repeat a link/Site, revisit
+an owning actual visited Site, disconnect, transit through a Station or terminate
+at an unverified Hub/wrong Final. Witnesses and plans are immutable data, never
+physical arrival/Receiving/custody or a complete-Load attestation. Owning workflow
+must verify the whole Seal set and group only exactly equal booked routing tuples.
+
+Actual scoped verification:40Java PASS0skip (14Network including the original6,
+2new configuration and24Architecture),3catalogue guards PASS0skip/7.949s. Tests
+cover source immutability/current versions, converging versus distinct Finals,
+zero-hop Final version, loops/visited/disconnected/over-bound/stale selection,
+future/latest/expired registry revisions, receiving capability, exact scope,
+read-only/wrong isolation/late revocation/resource-state change, default-OFF and
+private SQL failure. This is compiled JDBC/H2/Architecture component evidence,
+not genuine issued-Trip/Reroute/PostgreSQL/Native acceptance. Existing61 source
+cases remain their exact prior verification; they were not freshly rerun here.
+Reviewed counts are now H21417+17allowed/PG2107+5allowed, Identity573 unchanged.
+
 ## Remaining acceptance
 
 Fresh/populated upgrade with every prior checksum/data/ACL preserved; NULL and

@@ -1040,6 +1040,14 @@ REQUIRED[STATION_NETWORK_ROUTES] = [
     'currentEnvironmentCapabilitiesAndExactExpiryAreRequiredOnBothSites',
     'realPhysicalResourceAndCurrentHeldAccessAreRecheckedAroundRead',
     'candidateCannotReadAnotherHeldOriginOrAcceptMalformedVersion',
+    'rerouteOriginalUniqueFinalAndExactAlternativeRetainVersionsWithoutWrites',
+    'rerouteConvergingPathsAreAllowedButDistinctOriginalFinalsAreUnavailable',
+    'rerouteZeroHopOriginalFinalRetainsItsActualCurrentSiteVersion',
+    'rerouteLoopsVisitedDisconnectedAndOverBoundSelectionsCannotReachApproval',
+    'rerouteWrongBookedFactsExpiredOrSupersededRegistryCannotReturnClear',
+    'rerouteActualWritableReadCommittedAndLiveParcelAndSiteProofAreRequired',
+    'rerouteRevocationIsolationAndDatabaseFailureNeverBecomeEmptyPath',
+    'rerouteLegacyDefaultAndForeignEnvironmentCannotOpenAConnection',
 ]
 
 OPERATIONS_COVERAGE_TEST = BASE + 'merchant.internal.infrastructure.OperationsCoverageReadsTests'
@@ -1979,6 +1987,11 @@ REQUIRED[BASE+'orders.internal.infrastructure.CourierPodExpiryReadsTests'] = [
     'acceptedRetentionUsesItsOwnDeadlineInsteadOfExpiredReservation',
     'boundedCursorAndOriginalRowCurrentnessFailClosed',
     'emptySourceStillRequiresCurrentPolicyAndUnavailableSchemaNeverBecomesEmpty',
+]
+
+REQUIRED[BASE + 'dispatch.internal.LinehaulRerouteNetworkConfigurationTests'] = [
+    'rerouteGateIsExplicitAndIndependentFromInventoryWrites',
+    'rerouteGateRejectsMismatchedSandboxEnvironmentAndMissingPostgres',
 ]
 
 if __name__ == '__main__':
