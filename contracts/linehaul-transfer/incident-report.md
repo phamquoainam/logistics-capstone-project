@@ -892,3 +892,32 @@ not executed full-suite totals). Remaining: full HTTP filter-chain/packaged v2 S
 Ops Web handling/browser, Native v2, all6current CI, valid merge/postmerge and shared
 Full DoD. Actual reroute is a separate proposed policy delta, never inferred from
 these handling checks.
+
+
+### Owning Web workflow source checkpoint
+
+The existing Operations incident route now provides an explicit handling view:
+current queue, immutable report/policy/deadlines, scoped allowed actions, required
+reason, ACK/escalate/resolve, paged event history and original-key lookup. Private
+projections bind current actor/site; denied access clears old decisions. Ambiguous
+writes preserve original key/input; unknown404 never authorizes a new key, and
+retry first rechecks the current resource. Original receipt is displayed separately
+from later case state; a failed refresh cannot relabel a known committed result as
+unknown. No Ops notes/credentials are placed in browser storage.
+
+Executed scoped Web checks:8parser/legacy tests PASS;4actual browser presentation
+fixtures PASS47.9s, covering read-only/unavailable/revoked, lost response/original
+receipt versus later state, unknown404/same-key retry, site/logout clearing and
+390px layout. These are explicitly intercepted UI fixtures, not genuine Backend/PG
+or Native acceptance. Actual desktop/narrow fixture screenshots were inspected;
+source lint/typecheck/customer build passed with the existing chunk-size warning.
+Initial locator failures (report text also appears in history; controlled textarea
+and select label contents) are retained; corrected region/accessible-role selectors
+keep every behavioral assertion. No timeout, security or mutation rule is relaxed.
+
+Web source remains checkpointed pending actual full-main-JAR HTTPS/PG browser
+verification and an explicit owning v2 SDK mode. Independent M0 source support
+request7541090428 now takes priority: separate auth-only full-JAR runner, reusing
+existing Identity/Customer/three owner-bound controls, without faking a Trip or
+weakening the unchanged CUR06 upstream acceptance. Full current6CI, valid merge,
+postmerge/shared acceptance and task synchronization remain pending.
