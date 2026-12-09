@@ -67,7 +67,7 @@ async function fixture(page: Page, s: State) {
 async function open(page: Page) {await page.getByRole('button', { name: 'Mở ' + receivingFixture().trip.code, exact: true }).click();}
 async function scan(page: Page, kind: 'SEAL' | 'PARCEL', value: string) {
   await page.getByRole('combobox', { name: 'Loại mã', exact: true }).selectOption(kind);await page.getByLabel('Mã quét', { exact: true }).fill(value);await page.getByRole('button', { name: 'Đối chiếu mã đã quét', exact: true }).click();
-  await expect(page.getByLabel('Mã quét', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('Mã quét', { exact: true })).toHaveValue('');await expect(page.getByLabel('Mã quét', { exact: true })).toBeFocused();
 }
 async function scanFirst(page: Page) {const w = receivingFixture();await scan(page, 'SEAL', w.trip.seal.id);await scan(page, 'PARCEL', w.trip.items[0].barcode);}
 

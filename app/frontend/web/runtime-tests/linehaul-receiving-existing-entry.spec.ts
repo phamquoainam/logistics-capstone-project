@@ -23,7 +23,7 @@ test('genuine rerouted Receiving uses current endpoint and persists exact partia
   async function scan(kind: 'SEAL' | 'PARCEL', value: string) {
     await page.getByRole('combobox', { name: 'Loại mã', exact: true }).selectOption(kind);await page.getByLabel('Mã quét', { exact: true }).fill(value);
     const response = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === path + '/scans');
-    await page.getByRole('button', { name: 'Đối chiếu mã đã quét', exact: true }).click();expect((await response).status()).toBe(201);await expect(reload).toBeEnabled();await expect(page.getByLabel('Mã quét', { exact: true })).toHaveValue('');
+    await page.getByRole('button', { name: 'Đối chiếu mã đã quét', exact: true }).click();expect((await response).status()).toBe(201);await expect(reload).toBeEnabled();await expect(page.getByLabel('Mã quét', { exact: true })).toHaveValue('');await expect(page.getByLabel('Mã quét', { exact: true })).toBeFocused();
   }
   const headers = (key: string, version: number) => ({ Authorization: 'Bearer ' + ops, Origin: origin, 'X-CSRF-Token': csrf, 'Idempotency-Key': key, 'If-Match': '"i' + version + '"' });
   try {
