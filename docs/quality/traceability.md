@@ -7709,3 +7709,9 @@ every first failure. Nine Linux negative/inventory guards PASS after one metadat
 boundary correction. [Source/readiness/remaining acceptance](../../contracts/linehaul-transfer/actual-reroute.md#receiving-v84-genuine-partial-20261210).
 API/SQL producer readiness is scoped; actual Receiving Web/Native, onward frozen
 Final/Eligibility, currentCI/legalmerge/postmerge/fullGoal/professionalUX remain.
+
+Personal current84 compatibility closes separately: existing genuine two-leg
+Receiving→Assignment→Release→Orders terminal case1PASS0skip329.083s, all1783
+inputs frozen/actualcleanup+credential auditPASS, proof37d9eed9172efc19d0c739de6a4534a8f38f657ffa6b03c390fcd0708d5c71c1.
+First stale POD test reviewed-set83 FAIL9b1f9bdc retained; only explicit set/history
+adds84, no product/SQL/authority change. [Scope/remaining](../../contracts/linehaul-transfer/actual-reroute.md#personal84-compatibility-regression-20261210).

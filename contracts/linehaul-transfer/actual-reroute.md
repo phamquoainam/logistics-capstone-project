@@ -998,3 +998,24 @@ V84 publication implementation is `5da8a8d97dc83e88524d9f3f574f4b39198a3902`; or
 `c30c468cc034a7203d318f0d0dd35a20a1a2dc2a72c01d54fe37b885696a494f` retains baseb918/WIP-input binding. Publication binding
 `6c59f2f0aa7d74631d001f56c3256e57dc9cb973af97aaa01058f459ad25c701` explicitly distinguishes tested raw87dc and GitLF7e62; no source/
 SQL/CI rerun is relabeled. The subsequent digest-label correction is docs-only.
+
+<a id="personal84-compatibility-regression-20261210"></a>
+### Personal V84 composed receiving/release/terminal compatibility — 10/12
+
+Same existing Personal genuine case now **1PASS0skip329.083s** at base
+`e4e051922730ad58b88a25f7b31c0b7a65bbed13` plus one reviewed test-helper patch. Genuine Booking/Intake/two physical
+Receiving legs/current Assignment/two-sided Release and owning Orders terminal
+persistence execute against84. All1783app/CI inputs unchanged and actual
+owned PG/Ryuk/volume/run-label absence/all registered credential audit PASS;
+qualified `37d9eed9172efc19d0c739de6a4534a8f38f657ffa6b03c390fcd0708d5c71c1`, lifecycle56b15a41.
+
+Initial actual266.330s FAIL9b1f9bdc is retained: old83-only POD test reviewed-set
+rejected current84 before the writer after original Receiving/Assignment/Release.
+Smallest correction adds84 to the explicit current set and exact latest post-V74
+history list in CourierCompletionStoragePostgresCases; every original history/
+checksum/ACL/deny-default/writer assertion stays. No Main/SQL/POM/authority change;
+V84 remains frozen GitLF7e62e53d/testedraw87dc7744. Inspection/photo are declared
+test components, not camera/actual AV/installed Native/shared fullM4 acceptance.
+This closes Personal84 compatibility only; current-route Receiving Web/Native,
+complete/onward frozen Final/Eligibility/incident, Business/fullRR01–07/currentCI/
+legalmerge/postmerge/full Goal and professional UX remain. No named window opened.
