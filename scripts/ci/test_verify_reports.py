@@ -305,8 +305,8 @@ class ReportGuardTests(unittest.TestCase):
         # Normal union retains both parents, including22Orders and4Platform retention cases.
         # Private/Public Delivery, Native phases, nine Notice and four retention cases remain additive.
         # Add the exact current-context wire and Trip-host lifetime cases; inherited identities/skips stay intact.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1417, 17),
-                                      ('postgres', 2107, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1424, 17),
+                                      ('postgres', 2114, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2586,7 +2586,7 @@ class DestinationRestrictionInventoryTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
         source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
         self.assertNotIn('@Disabled', source)
-        self.assertEqual(15, len(methods))
+        self.assertEqual(22, len(methods))
         self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
         for mode in ('h2', 'postgres'):
             self.assertEqual(methods, reports.expected_suites(mode)[name])

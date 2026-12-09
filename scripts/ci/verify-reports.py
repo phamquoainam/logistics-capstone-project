@@ -1136,6 +1136,13 @@ REQUIRED[BASE + 'orders.internal.infrastructure.DeliveryRestrictionReadsTests'] 
     'availabilityRechecksAuthorityAndPolicyBeforeReturning',
     'availabilityRechecksPolicyAndStorageAtCommitWithoutExpiredPublicAccess',
     'legacyProviderPresenceCannotAdvertiseAvailability',
+    'tripReadsExistingRevisionWithoutPretendingCurrentSiteHolding',
+    'tripRestrictionsPreserveBlockingAndUnavailableSemantics',
+    'tripRestrictionViewRequiresExactBindingThreadResourceAndLifetime',
+    'tripRestrictionsRejectUnjoinedReadOnlyAndSnapshotTransactions',
+    'tripRestrictionsRecheckProofPolicyAndSourceAfterProjection',
+    'tripRestrictionCommitKeepsPrivateSourceChecksWithoutExpiredTripAccess',
+    'legacyRestrictionProviderCannotAdvertiseTripFacts',
 ]
 LINEHAUL_RECEIVING_PG_REQUIRED = [
     'linehaulReceivingV64UpgradePreservesHistoryAndExactlyFourRuntimeExecutes',

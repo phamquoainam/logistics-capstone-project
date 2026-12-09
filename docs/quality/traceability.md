@@ -7077,3 +7077,17 @@ PASS0skip +3catalogue guardsPASS;10new identities additive, old6Network retained
 Expected H21417+17/PG2107+5, Identity573 unchanged; not an executed full-suite total.
 Genuine Reroute issuer, V77/private commit validation and same-record Ops/Native/PG
 acceptance remain. [Current Network binding](../../contracts/linehaul-transfer/actual-reroute.md#current-network-source-extension).
+
+<a id="orders-trip-restriction-source-20261209"></a>
+### Orders Trip restriction source extension — 09/12/2026
+
+Dependency-first support for Hoang BC-240/Actual Reroute and Nam affected CUS-05.d
+integration. [Canonical contract](../../specs/006-order-shipment-parcel-contract/design.md#orders-trip-restriction-read),
+[request](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7542789738).
+Additive `DeliveryRestrictionReads.readForTrip` uses the already-delivered genuine
+TripAccess. Original held read/availability, V69 source/locking/policy and View
+currentness stay intact. No schema/ACL/HTTP/policy/permission/target delta.
+Actual boundary/negative tests and exact CI catalog are recorded in the increment
+PR. Genuine issued-Trip/PG/Reroute consumer, required CI, merge and post-merge
+acceptance remain required before full DoD. Routing approval creates no Customer
+milestone or notification.
