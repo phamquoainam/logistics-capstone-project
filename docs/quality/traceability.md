@@ -7108,3 +7108,23 @@ Identity574/H21433+17/PG2124+5 are reviewed catalogue expectations, not full CI 
 Only ASSIGNED source consumer is genuinely verified; approval RPC2, recorded
 completion/routing feed/route-aware physical engines/Native/full CI/legalmerge/
 postmerge remain. All named targets/windows CLOSED/cap43 unchanged. SYNC_PENDING.
+
+<a id="v76-pg-fixture-reconciliation-20261209"></a>
+### V76 PostgreSQL fixture reconciliation — 09/12/2026
+
+Triet oldf2 run48238682232/artifact16262066016 reports nine assertions. Nam
+reproduced seven inventory/upgrade wrappers on exact1c97 using owned pinned PG18:
+six-case Testcontainers run plus separate canonical Foundation bootstrap. Numeric
+REDs are73/74 migrations,213/216 owner tables,14/15Notice,15/16public-reference,
+23/24Workforce and24/25Courier; exact owner-table set omits only the three accepted
+V76 handling tables. [Coordinated ownership/evidence](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7531370377).
+
+Reconcile only these reviewed fixture literals/set with frozen V76; keep every old
+table, checksum, owner/ACL, role/membership, immutable fact, replay/race/rollback
+assertion. No migration/Main/permission/policy change or new test identity/skip.
+The later Courier V50-to-latest expectation25 was already correct and remains25.
+Actual GREEN and lifecycle/privacy evidence is recorded in the correction PR.
+The two Personal completion failures remain separate unresolved RCA, owned by
+Triet with Nam/Hoang producer support; these fixes do not establish Delivery/POD,
+Native/shared-target acceptance or fullDoD. Existing live CI heads stay attributed
+to their actual source; do not retry the known-drifting fixtures unchanged.
