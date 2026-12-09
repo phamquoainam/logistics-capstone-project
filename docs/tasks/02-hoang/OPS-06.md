@@ -255,3 +255,16 @@ Source/test handoff is usable; post-fix genuine ManifestHTTP/browser/shared19443
 new-head requiredCI/legalmerge/postmerge remain. No target/flags/grants/window
 was opened. Nam3482 is CLOSED43revoke/0authority; keep all retained business
 records and9volumes, no replay/reset. FullM3/M4/OPS06currentDoD is not DONE.
+
+
+### 9 December — current-custody source CI verified
+
+The source-only Manifest correction is present in Namdb2 and Hoang4347. Both
+have six content/digest-qualified checks, respectivelyPG2053+5 and2067+5 exact
+allowed skips; both new Manifest methods pass with original guard/owner/ACL/
+history assertions retained. [Current source artifacts and limits](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7528142957).
+This supersedes only the earlier pending-CI observation. Post-fix unfiltered
+Manifest HTTP/browser on the shared cohort, legal merge and postmerge remain
+unverified. Historical M2 evidence stays valid in its recorded scope; the current
+regression remains TESTING/SYNC_PENDING in the Task Directory. No target apply,
+new scope/window, changed migration or new runtime acceptance is claimed here.

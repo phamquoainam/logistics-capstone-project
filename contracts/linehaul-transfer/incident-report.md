@@ -617,7 +617,7 @@ substep remains unknown and Nam is adding diagnostics/resume; no producer contra
 or permission mismatch is established. No new target/window authority follows.
 
 
-### 9 December — compatible current-custody stream, Source/Test only
+### 9 December — compatible current-custody stream, pre-full-CI checkpoint
 
 Normal integration b7f5c508 retains both published75report and74.1 Manifest
 correction bytes, plus Nam baa exact latest-count correction.73scripts,
@@ -636,7 +636,7 @@ Native pending/original-key recovery, broader denials/fullhandling-r2 and
 genuine sharedM3M4/legalmerge/postmerge remain incomplete.
 
 
-### Final fractional fixture compatibility — 9 December
+### Final fractional fixture compatibility — 9 December, pre-full-package checkpoint
 
 Normal71f9 consumes exactNamdb2. Seven latest-count expectations and three
 complete version lists match73scripts, including74.1 before75. Existing
@@ -647,7 +647,57 @@ API,Mobile,RuntimeEXECUTE or environment authority is added by this fixture batc
 Actual same-run9PGPASS0skip/sourceunchanged includes both Personal and Business
 component continuations, six upgrade cases and storage.19SDK/ArchitecturePASS
 is separate; actualSpringFoundation, final-headCI and sharedNative remain distinct.
-Actual compiled helperSHA256 `3bb0034d7cf6e855bf1a5d02004b6aa98388575593bc51ff991660e5f524279f`
-must be freshly bound, not retagged from a closed6b/559f preparation.
+The individual compiled `CourierNativeOpsWebHost.class` has SHA256
+`3bb0034d7cf6e855bf1a5d02004b6aa98388575593bc51ff991660e5f524279f`.
+It is not the runtime descriptor aggregate `helperSha256`; that field hashes
+eleven named compiled classes with length prefixes. The actual4347 full-package
+execution below records aggregate663e2686. Each preparation recomputes its own
+actual binding; no closed6b/559f preparation is retagged.
 Nam72-script named target remains separate and receives no silent75activation.
 Safe consumer proofSHA256 `fb294a0a566f41016f10acf4bde358767854618e7dd09ab937c801c9689d6875`.
+
+
+<a id="current4347-verified-evidence-20261209"></a>
+### Current4347 verified CI and full-package binding — 9 December
+
+This record supersedes pending-CI and ambiguous helper labels in earlier
+checkpoints, without changing their historical results. Source434766698610139f548e16450874e486202eb877
+has six exact-source checks SUCCESS/content-qualified:279guard,24Architecture,
+H21381+17allowed, PG2067+5allowed/all2072 identities, Mobile150/14suitefiles
++29trust/lint/types/Hermes649, Portable73GitCRCs/cold+same-volume restart
++23browser/security/PG read-back. PG147748331628 completed21:46:29Z; sanitized
+artifact16220876806 ZIP SHA256f448ff0c03bb59bba141705e183550db4c403c70c02c885d4af0c244b949702a.
+All3incident and2Manifest74.1 cases plus8Foundation cases pass; exact case
+identities/outcomes, discovery/privacy/upload/owned-PG cleanup are qualified.
+Six-proof7f3f12d7e46b659dcb18cbab97a64534fe998ebe11284ab612aef9ea18c2d7cb;
+[published verification](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7528142957).
+Namdb2 independently has six checks/PG2053+5; no check is transferred between heads.
+These are source-commit results; no new hosted CI run is claimed for this docs-only update.
+
+The actual4347 Source/Test full-main-JAR run binds JAR
+d19597d9ac30e30891b1c967bd8026aa99bfbe72d19082404e1e2bb88682d5b7
+(73,531,807bytes;2,277main entries and73migration files byte-compared) and
+the descriptor's eleven-class aggregate `helperSha256`
+663e26861c2ca17d8f243878b07196658f9654794a5efcc984c36b6614512c2b.
+The single WebHostclass digest3bb above stays valid for that class; substituting
+it for the aggregate is the metadata error, not an authority or trust change.
+Actual NativeJWT/HTTPS report/history/original-receipt recovery/logout and owning
+same-record Ops browser list/detail/reload/negative reads/PG pass. Desktop and390px
+screenshots were inspected; the corrected desktop logo renders. No installed
+Android run is claimed by this HTTP consumer. Safe full-JAR proof
+3274c162af541fd501f4bd1d1d2e26fb45d4f5572f10180af01fad829e0ac377.
+Its61816/ec85d420 preparation is CLOSED; original expiry19:58:34Z was retained,
+private P12/handle/runtime credentials removed, owned PG/Ryuk/volume absent.
+
+The installed6b/APKd995 evidence keeps its original source/binary/signature;
+tracked Mobile tree6782dad0 is equal at4347. Reuse its genuine happy/history/
+completed-restart/logout subset, while true pending/original-key/404-retry,
+denial/currentness and M0 private-clear cases still need owning Native evidence.
+Full handling-r2 remains PROPOSED/Owner question pending; named19443/5743 stay
+CLOSED/cap43, with no74.1/75/policy/grant/window activation. Prospective46/49
+scope calculations do not authorize them. Strict up-to-date develop rules and
+PR association must be reconciled before any valid final integration merge;
+empty stacked-PR rollup is not missing CI and does not justify a duplicate run.
+Full shared freshPersonal+Business, legalmerge/postmerge and task synchronization
+remain incomplete. This documentation change creates no new runtime evidence,
+authority, implementation or task-DONE record.
