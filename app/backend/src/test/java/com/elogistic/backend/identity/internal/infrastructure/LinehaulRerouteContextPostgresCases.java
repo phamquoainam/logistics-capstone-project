@@ -95,6 +95,7 @@ final class LinehaulRerouteContextPostgresCases {
                     String count=scalar(f,"SELECT count(*) FROM dispatch.operational_site_assignment WHERE account_id='"+staff+"'::uuid AND site_id='"+site+"'::uuid AND permission='"+permission+"' AND state='ACTIVE' AND effective_from<=clock_timestamp() AND effective_to>clock_timestamp()");
                     if(count.equals("0"))added.add(LinehaulPlanningCommandPostgresCases.grant(source,request,staff,site,permission,until,administration,workforce,assignments));
                 }
+                if(approval&&!Boolean.getBoolean("test.reroute.routing-full-main"))added.add(LinehaulPlanningCommandPostgresCases.grant(source,request,staff,origin,"TRANSFER_HANDOVER",until,administration,workforce,assignments));
                 if(approval)for(UUID receiver:List.of(destination,alternate))added.add(LinehaulPlanningCommandPostgresCases.grant(source,request,staff,receiver,"RECEIVING_READ",until,administration,workforce,assignments));
                 try(var c=db.migrationConnection();var statement=c.createStatement()){
                     c.setAutoCommit(false);statement.execute("SET LOCAL ROLE "+db.owner());statement.execute("SET LOCAL argopost.operator_environment='TEST'");
@@ -139,6 +140,7 @@ final class LinehaulRerouteContextPostgresCases {
                             var nativeClaim=current.access();var nativeAdmission=new JdbcCourierAdmission(source,token->new CustomerAccessVerifier.Claim(nativeClaim.sessionId(),nativeClaim.accountId(),nativeClaim.authVersion(),nativeClaim.issuedAt(),nativeClaim.expiresAt()),(id,session)->assertEquals(nativeClaim.sessionId(),session),Clock.systemUTC());
                             LinehaulRoutedReadPostgresCases.verify(source,nativeAdmission,trip,alternate,originalNative);
                             LinehaulRoutedReadPostgresCases.legacyListsNeverHideReroutes(source,nativeAdmission,ops,trip,origin,destination,alternate);
+                            if(!Boolean.getBoolean("test.reroute.routing-full-main"))LinehaulRoutedHandoverPostgresCases.verify(f,source,nativeAdmission,ops,trip,origin,snapshot);
                         }
                         // Revoke the genuine new endpoint grant, then log in again so
                         // this is a current site denial rather than a stale session test.
@@ -151,14 +153,15 @@ final class LinehaulRerouteContextPostgresCases {
                         else LinehaulRoutedReadMainHttpsPostgresCases.verify(f,prepared,login,password,until,originalNative,alternate,revoke);
                         try(var current=sessions(source,IdentitySessionStorage.COURIER).loginIdentity(new IdentitySessionCommands.Login(login,password,UUID.randomUUID()))){
                             var nativeClaim=current.access();var nativeAdmission=new JdbcCourierAdmission(source,token->new CustomerAccessVerifier.Claim(nativeClaim.sessionId(),nativeClaim.accountId(),nativeClaim.authVersion(),nativeClaim.issuedAt(),nativeClaim.expiresAt()),(id,session)->assertEquals(nativeClaim.sessionId(),session),Clock.systemUTC());
-                            LinehaulRoutedReadPostgresCases.missingEndpoint(source,nativeAdmission,trip);
+                            if(!Boolean.getBoolean("test.reroute.routing-full-main"))LinehaulRoutedHandoverPostgresCases.missingEndpoint(source,nativeAdmission,trip);
+                            else LinehaulRoutedReadPostgresCases.missingEndpoint(source,nativeAdmission,trip);
                         }
                     }
 
                 }
                 if(!approval){assertEquals(before,physical(f));assertEquals("0",scalar(f,"SELECT count(*) FROM dispatch.linehaul_reroute_revision"));assertEquals("0",scalar(f,"SELECT count(*) FROM dispatch.linehaul_reroute_item"));}
                 else{
-                    var after=physical(f);for(var entry:before.entrySet())if(!Set.of("dispatch.linehaul_trip","dispatch.linehaul_trip_revision").contains(entry.getKey()))assertEquals(entry.getValue(),after.get(entry.getKey()));
+                    var after=physical(f);for(var entry:before.entrySet())if(!(!Boolean.getBoolean("test.reroute.routing-full-main")?Set.of("dispatch.linehaul_trip","dispatch.linehaul_trip_revision","dispatch.pilot_custody","dispatch.custody_movement"):Set.of("dispatch.linehaul_trip","dispatch.linehaul_trip_revision")).contains(entry.getKey()))assertEquals(entry.getValue(),after.get(entry.getKey()));
                     assertEquals("1",scalar(f,"SELECT count(*) FROM dispatch.linehaul_reroute_revision"));assertEquals("1",scalar(f,"SELECT count(*) FROM dispatch.linehaul_reroute_item"));
                 }
             }catch(Exception|Error failure){primary=failure;throw failure;}

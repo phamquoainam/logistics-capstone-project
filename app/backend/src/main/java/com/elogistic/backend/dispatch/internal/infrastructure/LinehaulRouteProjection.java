@@ -18,7 +18,7 @@ final class LinehaulRouteProjection {
     private static LinehaulPlanning.Failure unavailable(){return new LinehaulPlanning.Failure(TRANSFER_UNAVAILABLE);}
     private static boolean id(UUID v){return v!=null&&!v.equals(new UUID(0,0));}
     private static boolean version(long v){return v>0&&v<=MAX;}
-    private static <T>T parse(String raw,Class<T> type){try{if(raw==null)throw unavailable();T value=JSON.readValue(raw,type);if(value==null)throw unavailable();return value;}catch(RuntimeException invalid){throw unavailable();}}
+    static <T>T parse(String raw,Class<T> type){try{if(raw==null)throw unavailable();T value=JSON.readValue(raw,type);if(value==null)throw unavailable();return value;}catch(RuntimeException invalid){throw unavailable();}}
     static LinehaulPlanning.RoutedTrip detail(String raw,UUID requested){
         var value=parse(raw,LinehaulPlanning.RoutedTrip.class);var t=value.trip();
         if(!"LINEHAUL_TRIP_ROUTING_2".equals(value.schemaVersion())||t==null||!Objects.equals(t.id(),requested)

@@ -94,6 +94,15 @@ public final class LinehaulPlanningWorkflow {
             return producer.currentLegCoverage(context,view,site,route,bindings);
         });
     }
+    StationSorting.CoverageWindow currentRoutedCoverage(OperationalStaffAdmission.Context context,UUID site,LinehaulHandover.RoutedWorkspace workspace){
+        if(workspace==null||workspace.trip()==null||workspace.effectiveRoute()==null||!site.equals(workspace.trip().route().originSiteId()))throw fail(TRANSFER_UNAVAILABLE);
+        if(workspace.effectiveRoute().routeKind()==LinehaulEffectiveRoute.RouteKind.ORIGINAL)return currentCoverage(context,site,workspace.trip());
+        var producer=manifestWorkflow();if(producer==null)throw fail(TRANSFER_UNAVAILABLE);
+        // Approval expiry prevents new reroutes, not retained physical handling.
+        // Current Inventory/Orders/whole-service publication and SQL Network proof remain mandatory.
+        return within(context,site,(access,view)->producer.bookedServiceCoverage(view,workspace.trip().items().stream().map(i->new StationParcelReads.Binding(i.parcelId(),i.shipmentId())).toList()));
+    }
+
     private LinehaulPlanning.Result recorded(LinehaulPlanning.RecordedView view){
         var result=view.result();var items=new ArrayList<LinehaulPlanning.Item>();
         for(int start=0;start<result.trip().items().size();start+=100){

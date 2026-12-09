@@ -299,6 +299,7 @@ final class LinehaulIncidentReportPostgresCases {
         var owned=new LinehaulIncidentReportPostgresCases(fixture,source,password,trip,driver,staff,origin,destination);
         var before=owned.business();assertEquals(0,owned.count("linehaul_incident_report",""));
         String immutableTrip=approvedReroute?owned.scalar("SELECT md5((to_jsonb(t)-ARRAY['version','revision_id','current_reroute_revision_id','updated_by','updated_at'])::text) FROM dispatch.linehaul_trip t WHERE id='"+trip+"'::uuid"):null;
+        String physicalImmutable=approvedReroute&&!Boolean.getBoolean("test.reroute.routing-full-main")?owned.scalar("SELECT md5((to_jsonb(t)-ARRAY['state','version','revision_id','current_reroute_revision_id','updated_by','updated_at'])::text) FROM dispatch.linehaul_trip t WHERE id='"+trip+"'::uuid"):null;
         long originalTripVersion=Long.parseLong(owned.scalar("SELECT version FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid"));
         assertEquals(0,owned.count("operational_site_assignment","WHERE account_id='"+driver+"'::uuid AND permission IN('LINEHAUL_TRANSPORT','LINEHAUL_HANDOVER') AND state='ACTIVE' AND effective_from<=clock_timestamp() AND effective_to>clock_timestamp()"));
         var system=new IdentitySessions(new JdbcIdentitySessionStore(source),new ProtectedSessionCredentials(),(o,r,se,pr)->{},Clock.systemUTC());
@@ -336,9 +337,15 @@ final class LinehaulIncidentReportPostgresCases {
                 assertEquals(count,owned.count("station_command_audit","WHERE operation='LINEHAUL_INCIDENT_REPORT'"));
                 if(!approvedReroute)assertEquals(before,owned.business(),"Native report must not advance a physical/financial fact");
                 else{
-                    var after=owned.business();for(var entry:before.entrySet())if(!Set.of("dispatch.linehaul_trip","dispatch.linehaul_trip_revision").contains(entry.getKey()))assertEquals(entry.getValue(),after.get(entry.getKey()));
+                    var after=owned.business();for(var entry:before.entrySet())if(!(!Boolean.getBoolean("test.reroute.routing-full-main")?Set.of("dispatch.linehaul_trip","dispatch.linehaul_trip_revision","dispatch.pilot_custody","dispatch.custody_movement"):Set.of("dispatch.linehaul_trip","dispatch.linehaul_trip_revision")).contains(entry.getKey()))assertEquals(entry.getValue(),after.get(entry.getKey()));
+                    if(!Boolean.getBoolean("test.reroute.routing-full-main")){
+                        assertEquals(physicalImmutable,owned.scalar("SELECT md5((to_jsonb(t)-ARRAY['state','version','revision_id','current_reroute_revision_id','updated_by','updated_at'])::text) FROM dispatch.linehaul_trip t WHERE id='"+trip+"'::uuid"));
+                        assertEquals(originalTripVersion+2,Long.parseLong(owned.scalar("SELECT version FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid")));
+                        assertEquals("HANDOVER_CONFIRMED",owned.scalar("SELECT state FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid"));
+                    }else{
                     assertEquals(immutableTrip,owned.scalar("SELECT md5((to_jsonb(t)-ARRAY['version','revision_id','current_reroute_revision_id','updated_by','updated_at'])::text) FROM dispatch.linehaul_trip t WHERE id='"+trip+"'::uuid"));
                     assertEquals(originalTripVersion+1,Long.parseLong(owned.scalar("SELECT version FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid")));
+                    }
                     assertEquals(1,owned.count("linehaul_reroute_revision","WHERE trip_id='"+trip+"'::uuid"));
                 }
             }finally{

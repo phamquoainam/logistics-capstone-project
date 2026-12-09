@@ -7519,3 +7519,23 @@ RED54efa6d5aa3ac9e25320a1805a20e837763c068e55251e6eb771d337037f34f6.
 19b read-v2 Main proof remains its own tuple; not proof of physical/Android/fullDoD.
 Versioned physical producers/finalCI/merge/postmerge remain, task status unchanged,
 SYNC_PENDING through Draft146; namedwindowsCLOSED/cap43 unchanged.
+
+<a id="ops07-v82-route-bound-handover-20261210"></a>
+10/12 owning OPS07/CUR06 actual-reroute Handover SOURCE_READY_SCOPED: V82 and
+same-entrypoint view=ROUTING_2 Java/workflow/HTTP preserve original route/Seal/Booking,
+require exact current route/Trip proof, version-bound immutable scans/confirmation,
+and only final Ops confirmation after both sides transfers the exact2Parcel set.
+Original-key replay precedes fresh Inventory coverage and never repeats movement.
+No new RuntimeEXECUTE/IAM/purpose/table/column/target activation. Existing79migration
+bytes frozen.34component/HTTP/Architecture PASS0skip (cdf2d711);9finalLinux guards
+PASS0skip/actual container absent. Canonical default genuine case PASS0skip includes
+fresh metadata preflight and actual populatedV81to82 before physical handling:
+14helpers private/3body replacements/2unique revisions, existingOID/owner/ACL/roles/
+members/defaults/columns/otherconstraints/history/business rows preserved.
+[Contract and exact scope](../../contracts/linehaul-transfer/actual-reroute.md#ops07-v82-route-bound-handover).
+Canonical proof699b682b37351811ac1b42b8b622a2ee0828bf7470b3cf8dc3adf4abb126b843;
+compatible2schemaPASS reuse explicitly retains preceding2PASS1test-helperERROR5168441b.
+Actual5stage/ownedPG-Ryuk-volume-run-label absence/allcredentialaudit qualified.
+MainHTTPS/Ops/installedNative and route-aware Transport/Receiving/incident/onward
+frozenFinal, finalCI/legalmerge/postmerge/fullDoD remain. No DONE tick; parent status
+unchanged/SYNC_PENDING via Draft146. Named19443/5743 CLOSED/cap43 unchanged.

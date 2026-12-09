@@ -38,8 +38,9 @@ final class LinehaulRoutedReadPostgresCases {
             s.execute("SET ROLE "+db.owner());assertEquals(authority,authority(c),"V81 exact existing OIDs/owner/ACL/roles preserved");
             assertEquals(facts,facts(c),"V81 changes no populated business facts");
         }
+        LinehaulRoutedHandoverSchemaPostgresCases.upgrade(db,realm);
     }
-    private static Map<String,String> authority(Connection c)throws Exception{
+    static Map<String,String> authority(Connection c)throws Exception{
         var result=new TreeMap<String,String>();
         try(var s=c.createStatement();var r=s.executeQuery("""
             SELECT 'f:'||p.oid,p.proowner::text||':'||coalesce(p.proacl::text,'')||':'||p.prosecdef||':'||coalesce(p.proconfig::text,'')
@@ -51,9 +52,9 @@ final class LinehaulRoutedReadPostgresCases {
             UNION ALL SELECT 'default:'||oid,coalesce(defaclacl::text,'') FROM pg_default_acl
             """)){while(r.next())result.put(r.getString(1),r.getString(2));}return result;
     }
-    private static Map<String,String> facts(Connection c)throws Exception{
+    static Map<String,String> facts(Connection c)throws Exception{
         var result=new TreeMap<String,String>();
-        for(String table:List.of("orders.pilot_shipment","orders.pilot_parcel","finance.pilot_shipping_obligation","dispatch.pilot_custody","dispatch.custody_movement","dispatch.station_manifest","dispatch.station_manifest_revision","dispatch.station_manifest_item","dispatch.station_manifest_seal","dispatch.linehaul_trip","dispatch.linehaul_trip_revision","dispatch.linehaul_trip_assignment","dispatch.linehaul_manifest_allocation","dispatch.linehaul_transport_event","dispatch.linehaul_receiving_receipt","dispatch.linehaul_reroute_revision","dispatch.linehaul_reroute_item")){
+        for(String table:List.of("orders.pilot_shipment","orders.pilot_parcel","finance.pilot_shipping_obligation","dispatch.pilot_custody","dispatch.custody_movement","dispatch.station_manifest","dispatch.station_manifest_revision","dispatch.station_manifest_item","dispatch.station_manifest_seal","dispatch.linehaul_trip","dispatch.linehaul_trip_revision","dispatch.linehaul_trip_assignment","dispatch.linehaul_manifest_allocation","dispatch.linehaul_transport_event","dispatch.linehaul_receiving_receipt","dispatch.linehaul_reroute_revision","dispatch.linehaul_reroute_item","dispatch.linehaul_handover_scan","dispatch.linehaul_handover_confirmation","dispatch.custody_movement_item","dispatch.station_command_receipt","dispatch.station_command_audit","dispatch.linehaul_shipment_occurrence")){
             try(var s=c.createStatement();var r=s.executeQuery("SELECT coalesce(md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text),'EMPTY') FROM "+table+" t")){assertTrue(r.next());result.put(table,r.getString(1));}
         }return result;
     }

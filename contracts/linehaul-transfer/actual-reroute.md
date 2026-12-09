@@ -647,3 +647,63 @@ Handover/Transport/Receiving/incident and onward frozen-Final workflow, genuine
 Native/Ops/current-JAR/integrated target, final changed-headCI/legalmerge/postmerge/
 fullCUR06/M3M4 remain required. Named19443/5743 CLOSED/cap43 unchanged. No shared
 migration/policy/grant/window/renewal or Production action. No task DONE transition.
+
+<a id="ops07-v82-route-bound-handover"></a>
+### Route-bound Handover on existing entrypoints — SOURCE/TEST
+
+The existing Handover GET/POST paths accept explicit `view=ROUTING_2`.
+Courier detail remains the existing ASSIGNED/HANDOVER_CONFIRMED phase; Ops origin
+detail uses the explicit lifecycle read without presenting committed membership
+as current holdings. The old default/LIFECYCLE_2 wire remains unchanged and denies
+an approved route it cannot represent. No fallback to the original destination.
+
+`LINEHAUL_HANDOVER_ROUTING_2` is the existing flat workspace (trip, scans,
+driverConfirmed, handover, canHandover) plus schemaVersion and effectiveRoute.
+The original trip.route, Booking, Manifest and Seal remain immutable. List uses
+LINEHAUL_HANDOVER_PAGE_ROUTING_2 with siteId, items containing original Summary
+and effectiveRoute, total, nextAfter and current canHandover. A list capability
+never authorizes a command. ETag remains `"i<trip.version>"`.
+
+Every new scan/confirmation body additionally contains exactly
+`"routing":{"routeVersion":0,"routeRevisionId":null}` for ORIGINAL or a positive
+routeVersion and nonzero approved revision UUID for REROUTED. Trip expectedVersion
+still comes solely from If-Match; routeVersion is a distinct revision clock.
+Courier scans retain kind/value; Courier confirmation retains literal true
+vehicleChecked/loadChecked; Ops confirmation contains routing only. Existing
+native admission, path Site/Trip, Idempotency-Key and finite action permissions
+remain mandatory. Duplicate/unknown fields, scalar coercion, overflow and client
+actor/coverage/authority fields deny. Same accepted Handover flag/defaults apply.
+
+The same closed Runtime functions select SCAN_ROUTING_2/CONFIRM_ROUTING_2 and
+LIST/DETAIL/LIFECYCLE_DETAIL/COMMAND/REPLAY_ROUTING_2. No new Runtime EXECUTE,
+purpose, role, membership, account or table is introduced. New private helpers
+have neither PUBLIC nor Runtime EXECUTE. Existing wrapper OIDs/owner/ACL remain.
+Scan/confirmation uniqueness includes their existing trip_version: old rows remain
+immutable, within-version duplicate attempts deny, and progress/Driver confirmation
+from an earlier Trip revision cannot satisfy the current exact load.
+
+Current Trip/assignment/approved route and actual causal holder are validated on
+the original native physical READ_COMMITTED transaction. Origin source verification
+accepts a version gap only when every intervening revision is a genuine approved
+reroute on the same assignment. Ops final confirmation requires fresh whole-booked
+service coverage for every immutable Orders binding and independently current
+Network leg; stopped approval policy does not erase a retained approved route.
+Driver checklist/confirmation alone never transfers custody. Only final Ops
+confirmation after both exact scan sets and Driver confirmation atomically records
+Trip revision, movement, exact current custody, occurrence, own receipt and audit.
+Private guards/current admission survive callback expiry through commit.
+
+Original-key replay is checked before fresh Inventory/coverage preparation. It
+returns the original immutable result without requiring parcels to remain at the
+origin after the committed transfer, and without repeating movement. Current native
+and route endpoint authority still apply. Changed original intent conflicts;
+stale Trip/reference is 412. No old receipt proves present possession.
+
+SOURCE/TEST classification and exact SHA/evidence are recorded in the owning PR.
+This increment does not by itself prove packaged Main HTTPS, installed Native,
+route-aware Transport/Receiving/incident/onward frozen Final, shared target
+availability, current-head required CI, legal merge/postmerge or full M3/M4.
+Named19443/5743 remain CLOSED/cap43 unchanged; no target apply, policy, grants,
+window, renewal or Production activation is included.
+
+Owning private-candidate genuine typed PG PASS0skip proof `3d3c570fc0d361d56f7ff493d61603e1bbe618d0040d8c795ee05d3267738f31`; tested SQL and V82 are byte-identical SHA256 `7df0c59e4cf06a50a70253520ac7a962c097830370ca821795c7ef1357a1a8a6`.34Java/HTTP/Architecture PASS0skip proof `cdf2d711529ce22b0d12b7d638abab8e71256d6390e14c34c871029bcd03568e`. Canonical owning default case now PASS0skip (287.766s), including an early schema preflight and genuine populated V81→V82 upgrade: exact existing OIDs/owner/ACL/schema/roles/membership/default privileges,14private helpers with no PUBLIC/Runtime EXECUTE,only3existing function bodies and2revision-bound unique keys; old79migration bytes/history and business facts preserved. Qualified proof `699b682b37351811ac1b42b8b622a2ee0828bf7470b3cf8dc3adf4abb126b843`. The actual XML duration is authoritative if rounded here. Two fresh/populated-upgrade generic schema PASS are reused from the preceding2PASS1metadata-helperERROR run because every Main/SQL/POM/testsupport/Demo-suite input is unchanged; that failed run remains proof5168441b, not relabelled as one3caseGREEN run. The test-only snapshot CHAR cast is corrected and runs before the expensive cohort. Nine final source/inventory/negative guards PASS0skip/read-only network-none/nonroot; actual guard and owned PG/Ryuk/volume/run-label absence plus all registered credential audits qualified. Packaged Main HTTPS/Ops/installedNative, remaining route-aware phases, final-headCI/legalmerge/postmerge/fullActualReroute still remain. No Task DONE transition.

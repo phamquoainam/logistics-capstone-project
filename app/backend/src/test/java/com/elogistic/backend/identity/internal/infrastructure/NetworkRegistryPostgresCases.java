@@ -217,8 +217,8 @@ final class NetworkRegistryPostgresCases {
                     // reviewed current V78 stream before latest-schema validation.
                     var v75History=Arrays.stream(database.flyway("75",realm).info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
                     var current=database.flyway("latest",realm);
-                    assertEquals(List.of("76","77","78","79","80","81"),Arrays.stream(current.info().pending()).map(m->m.getVersion().toString()).toList());
-                    assertEquals(6,current.migrate().migrationsExecuted);
+                    assertEquals(List.of("76","77","78","79","80","81","82"),Arrays.stream(current.info().pending()).map(m->m.getVersion().toString()).toList());
+                    assertEquals(7,current.migrate().migrationsExecuted);
                     assertEquals(v75History,Arrays.stream(current.info().applied()).limit(v75History.size()).map(m->m.getVersion()+":"+m.getChecksum()).toList());
                     assertTrue(current.validateWithResult().validationSuccessful);
                 }

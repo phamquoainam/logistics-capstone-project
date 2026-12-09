@@ -69,16 +69,18 @@ final class LinehaulRerouteApprovalPostgresCases {
         }
         LAST_SQL.set(result.substring(0,Math.min(650,result.length())));
     }
+    static String safeLastSql(){return Objects.toString(LAST_SQL.get(),"NO_NATIVE_SQL_ERROR");}
     private static final String CANDIDATE="ARGOP0ST_REROUTE_SQL_CANDIDATE";
     static void candidateCurrent()throws Exception{
         String value=System.getenv(CANDIDATE);if(value==null)return;
         Path file=Path.of(value);assertTrue(Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS));assertFalse(Files.isSymbolicLink(file));assertTrue(Files.size(file)<250000);
         assertEquals(System.getenv(CANDIDATE+"_SHA256"),HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file))));
     }
-    static void installCandidate(AdminOnboardingPostgresFixture fixture)throws Exception{
+    static void installCandidate(AdminOnboardingPostgresFixture fixture)throws Exception{installCandidate(fixture.database());}
+    static void installCandidate(com.elogistic.backend.testsupport.PostgresTestcontainersSupport.Database db)throws Exception{
         String value=System.getenv(CANDIDATE);
         if(value!=null){
-            candidateCurrent();var db=fixture.database();assertTrue(db.runtime().matches("[a-z][a-z0-9_]*"));
+            candidateCurrent();assertTrue(db.runtime().matches("[a-z][a-z0-9_]*"));
             String sql=Files.readString(Path.of(value)).replace("${runtimeRole}",db.runtime());
             try(var c=db.migrationConnection();var statement=c.createStatement()){
                 c.setAutoCommit(false);statement.execute("SET LOCAL argopost.operator_environment='TEST'");
@@ -94,7 +96,7 @@ final class LinehaulRerouteApprovalPostgresCases {
                 c.commit();
             }
         }
-        try(var c=fixture.database().runtimeConnection();var q=c.prepareStatement("SELECT to_regprocedure('dispatch.linehaul_reroute_command(uuid,uuid,bigint,text,uuid,uuid,text,jsonb)') IS NOT NULL");var rows=q.executeQuery()){
+        try(var c=db.runtimeConnection();var q=c.prepareStatement("SELECT to_regprocedure('dispatch.linehaul_reroute_command(uuid,uuid,bigint,text,uuid,uuid,text,jsonb)') IS NOT NULL");var rows=q.executeQuery()){
             assertTrue(rows.next());assertTrue(rows.getBoolean(1),"Canonical approval producer or explicitly source-bound private candidate required; absence never skips");
         }
     }

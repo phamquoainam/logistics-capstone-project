@@ -17,14 +17,15 @@ _spec.loader.exec_module(compose)
 class PortableMigrationInventoryTests(unittest.TestCase):
     def setUp(self):
         self.scripts = sorted(p.name for p in (compose.ROOT / 'app/backend/src/main/resources/db/migration').glob('V*.sql'))
-        self.assertEqual(79, len(self.scripts))
+        self.assertEqual(80, len(self.scripts))
         self.assertEqual(1, self.scripts.count('V76__linehaul_incident_handling.sql'))
         self.assertEqual(1, self.scripts.count('V77__linehaul_actual_network_reroute.sql'))
         self.assertEqual(1, self.scripts.count('V78__linehaul_reroute_producer.sql'))
         self.assertEqual(1, self.scripts.count('V79__linehaul_reroute_approval_and_routing.sql'))
         self.assertEqual(1, self.scripts.count('V80__native_linehaul_explicit_route_reads.sql'))
         self.assertEqual(1, self.scripts.count('V81__legacy_linehaul_route_projection_guards.sql'))
-        self.facts = {'postgresVersion': '180006', 'migrationCount': 79, 'migrationFailureCount': 0,
+        self.assertEqual(1, self.scripts.count('V82__version_bound_linehaul_handover.sql'))
+        self.facts = {'postgresVersion': '180006', 'migrationCount': 80, 'migrationFailureCount': 0,
                       'migrations': [{'script': name} for name in self.scripts], 'loginOwnedDomainTables': 0,
                       'operatorFlags': {'super': False, 'createRole': False, 'createDb': False, 'bypassRls': False, 'replication': False},
                       'operatorMemberships': [{'role': 'elogistics_local_admin_operator', 'inherit': True, 'set': False, 'admin': False}],
@@ -64,7 +65,7 @@ class PortableMigrationInventoryTests(unittest.TestCase):
         self.assertTrue(result['scriptsMatchSource'] and result['operatorBoundary'] and result['healthPass'] and result['responseHeadersPass'] and result['noAutomaticAccounts'])
 
     def test_old_missing_or_unknown_future_migration_count_fails_closed(self):
-        for count in (73, 74, 75, 76, 77, 78, 80):
+        for count in (73, 74, 75, 76, 77, 78, 79, 81):
             with self.subTest(count=count):
                 facts = copy.deepcopy(self.facts)
                 facts['migrationCount'] = count
