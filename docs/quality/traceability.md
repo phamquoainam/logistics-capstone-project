@@ -6994,3 +6994,23 @@ Scoped actual checks:11TLS/descriptor/owner/process/control unit cases PASS0skip
 09/12 actual handling-v2 owning runtime88abe7c1 PASS: full packaged Main JARfd98f028/73,621,258B/all2318Main entries independently matched, actual17-class helperef35dfa2, sourceHEAD/tree frozen. Genuine original Booking/Intake/Seal/Planning → Native HTTPS/JWT v2 report → same-ID Ops browser ACK/escalate/other-endACK/resolve → Driver minimal current RESOLVEDv5 PASS. Original Driver report/policy/deadlines and original ACK receiptv2 remain immutable after currentv5/reload; actual stale412/unknown404/wrongSite403/private storage/logout/390viewport checks PASS. Owning PG verifies1case/5events/4handle receipts+audits and all18physical/commercial table hashes unchanged. Both actual browser journeys PASS; desktop/narrow images inspected. Exact five-stage owned resource absence/private input+settings+key retirement/canonical credential audit PASS; safe proof4f9e2a531dbfc99c29b852f400e18717117f39df6e8ff5077bf7b66bce18e1ca. Original Ops receipt90s failure did not recur here; no product RCA or timeout/assertion relaxation is claimed. Compatible17component and prior ed95 security/race/commit-expiry evidence retain their exact scopes. Not installed Android/shared target/fullCUR06/currentCI/legalmerge/postmerge.
 
 Additive Native follow-up seam after88: Consumer.afterHandling(host) defaults empty for original SAM/source compatibility; explicit r2 invokes it on the original owner thread after actual Ops UI and before closing Main/Host/deadline. This lets installed Native observe real current state without racing closure or moving Host authority across threads. Current11TLS/lifetime/control checks PASS0skip, including old SAM compatibility and guarded callback lifetime (7e449986). Full exact new-source after-callback runtime remains NOT_RUN;88proof is retained, never retagged. No Main/SQL/Web/ACL/grant/lease authority delta in this follow-up.
+
+<a id="v76-pg-fixture-reconciliation-20261209"></a>
+### V76 PostgreSQL fixture reconciliation — 09/12/2026
+
+Triet oldf2 run48238682232/artifact16262066016 reports nine assertions. Nam
+reproduced seven inventory/upgrade wrappers on exact1c97 using owned pinned PG18:
+six-case Testcontainers run plus separate canonical Foundation bootstrap. Numeric
+REDs are73/74 migrations,213/216 owner tables,14/15Notice,15/16public-reference,
+23/24Workforce and24/25Courier; exact owner-table set omits only the three accepted
+V76 handling tables. [Coordinated ownership/evidence](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7531370377).
+
+Reconcile only these reviewed fixture literals/set with frozen V76; keep every old
+table, checksum, owner/ACL, role/membership, immutable fact, replay/race/rollback
+assertion. No migration/Main/permission/policy change or new test identity/skip.
+The later Courier V50-to-latest expectation25 was already correct and remains25.
+Actual GREEN and lifecycle/privacy evidence is recorded in the correction PR.
+The two Personal completion failures remain separate unresolved RCA, owned by
+Triet with Nam/Hoang producer support; these fixes do not establish Delivery/POD,
+Native/shared-target acceptance or fullDoD. Existing live CI heads stay attributed
+to their actual source; do not retry the known-drifting fixtures unchanged.
