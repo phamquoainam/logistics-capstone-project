@@ -45,7 +45,7 @@ Theo chỉ thị Owner tích hợp Milestone-first hiện tại, khi change-set 
 
 ## 4. Quy trình thực thi task
 
-1. Kiểm tra `git status --short`, `git branch --show-current`, actual origin/develop, HEAD và worktree; hoàn tất Brownfield assessment trước khi quyết định tạo branch, implement hoặc test. Bảo toàn thay đổi của người dùng/thành viên khác; không reset, xóa WIP, force-push hoặc commit thẳng main. Chỉ tạo `feature/<task-id-lowercase>` từ develop mới nhất khi có work còn thiếu và cần branch; tái sử dụng branch/checkpoint khi resume. DONE với evidence còn hợp lệ: bỏ qua implementation, branch creation và rerun không cần thiết.
+1. Kiểm tra `git status --short`, `git branch --show-current`, actual origin/develop, HEAD và worktree; hoàn tất Brownfield assessment trước khi quyết định tạo branch, implement hoặc test. Bảo toàn thay đổi của người dùng/thành viên khác; không reset, xóa WIP, force-push hoặc commit thẳng main. Chỉ tạo branch theo [quy ước tên nhánh](#branch-naming) từ develop mới nhất khi có work còn thiếu và cần branch; tái sử dụng branch/checkpoint khi resume. DONE với evidence còn hợp lệ: bỏ qua implementation, branch creation và rerun không cần thiết.
 2. Plan ngắn, bind đặc tả vào source paths, Portal/menu/route, actual OpenAPI, permissions, schema/migration và Compose config. Tái sử dụng chức năng đã có; không tạo module/API/engine trùng. Viết test trước hoặc cùng implementation. Chia increment nhỏ nếu cần, không hạ full feature acceptance.
 3. Frontend: thực hiện theo wireframe, Design System hiện hành và UX/UI Standards; được điều chỉnh layout cho thực tế nhưng giữ scope, behavior, role và DoD. Một hành động chính rõ ràng; table/form/filter theo nhu cầu, loading/empty/error/success/forbidden, responsive và accessibility phù hợp. Không KPI/biểu đồ/card trang trí, hardcoded metrics, fake events, filter không có API hoặc AI slop. Không tạo UI vô nghĩa cho task Backend-only/hạ tầng.
 4. Backend/DB: đúng business workflow, API, validation, auth/scope, state transitions, transaction, constraints, idempotency, concurrency và audit theo phạm vi. Chạy lint/typecheck/build/test/migrate phù hợp; không thay required suite bằng targeted tests. Ghi kết quả thực, sửa lỗi trong scope và kiểm thử lại. Cập nhật `docs/quality/traceability.md` và ADR nếu có design change theo yêu cầu hiện hành; không thêm tài liệu trùng lặp.
@@ -53,6 +53,36 @@ Theo chỉ thị Owner tích hợp Milestone-first hiện tại, khi change-set 
 6. Chỉ tick DONE khi DoD đạt đầy đủ (mục 6). Khi tất cả deliverable bắt buộc của mốc đã đủ, chạy các case tích hợp trong README nếu thuộc scope được giao; lưu evidence mốc và suy ra DONE. Không đòi chữ ký/gate hành chính mới sau activation hợp lệ. Nếu còn lỗi hoặc thiếu runtime, giữ TESTING/BLOCKED đúng thực tế; chỉ block phần phụ thuộc, tiếp tục executable work trong scope. Không dừng ở plan/checkpoint khi còn việc hợp lệ; không polling vô hạn hoặc lặp audit/test không cần thiết.
 
 Thực thi theo [trạng thái và evidence đã xác minh](docs/tasks/WORKFLOW.md#state-driven-execution), không ép đi lại các trạng thái trung gian. Chỉ implement gap, test phần chưa chứng minh/ảnh hưởng và giữ mandatory CI/acceptance. Đồng bộ ngay thay đổi trạng thái Task/Increment cùng SHA/evidence, branch/PR, criteria còn thiếu và blocker tại README theo [quy trình đồng bộ](docs/tasks/WORKFLOW.md#status-synchronization); chưa merge thì ghi synchronization pending trên branch/PR, không coi local là đã đồng bộ nhóm. Checkpoint/resume dùng README/PR hiện có, không tạo board hoặc approval chain mới. Sau mỗi DONE, đánh giá output vừa giải phóng và Milestone liên quan; giữ scope được giao và full runtime DoD.
+
+<a id="branch-naming"></a>
+### 4.1. Quy ước tên nhánh
+
+Áp dụng cho cả Nam, Hoàng, Triết và công cụ hỗ trợ. Nhánh công việc mới dùng:
+
+```text
+<type>/<task-id>-<short-scope>
+```
+
+- `task-id` lấy từ Task/Increment hiện có, viết thường; bỏ dấu chấm giữa Task và suffix increment: `CUS-05.f` → `cus-05f`, `PRC-01.a` → `prc-01a`.
+- `short-scope` mô tả outcome cụ thể bằng tiếng Anh, dùng chữ thường ASCII, chữ số và dấu `-` (kebab-case); chỉ một dấu `/` sau type. Tên ngắn, đủ phân biệt increment và có thể hiểu khi xem danh sách PR.
+- Chọn một type theo mục đích chính của change-set:
+
+| Type | Mục đích | Ví dụ |
+|---|---|---|
+| `feature` | Bổ sung chức năng nghiệp vụ | `feature/cus-05f-public-tracking` |
+| `fix` | Sửa defect | `fix/cur-06-native-ack` |
+| `refactor` | Tổ chức lại code, giữ hành vi | `refactor/cus-05-tracking-projection` |
+| `perf` | Tối ưu có evidence đo lường | `perf/iam-01-credential-initialization` |
+| `test` | Bổ sung/sửa automated tests hoặc acceptance | `test/int-01-personal-business-e2e` |
+| `docs` | Tài liệu và hướng dẫn | `docs/dev-01-runtime-guide` |
+| `ci` | Pipeline, build và kiểm chứng CI | `ci/dev-01-maven-download` |
+| `chore` | Dependency/tooling/bảo trì không đổi nghiệp vụ | `chore/dev-01-toolchain-update` |
+
+Tài liệu/cấu hình chung không gắn với Task/Increment hiện có được dùng `<type>/<short-scope>`, ví dụ `docs/branch-naming-conventions`; nêu phạm vi và yêu cầu Owner/issue liên quan trong PR, không tự tạo Task ID để đặt tên.
+
+`main` và `develop` giữ vai trò hiện có. Với nhánh công việc mới, không dùng `codex/`, tên thành viên/công cụ, tên trạng thái như `final`, `done`, `latest`, số lần retry hoặc một Milestone chung thay cho type và scope. Một Task/Increment giữ một branch chính; tiếp tục branch/checkpoint hiện hữu khi resume.
+
+Các nhánh đã có WIP, PR hoặc acceptance evidence trước quy định này giữ nguyên tên, base và lịch sử đến khi tích hợp hợp lệ; không bulk-rename, tạo PR thay thế hoặc force-push chỉ để đổi tên. Quy ước tên không đổi ownership, branching/merge authority, required CI hay Full DoD và không tạo thêm CI gate.
 
 ## 5. Runtime acceptance bắt buộc
 
