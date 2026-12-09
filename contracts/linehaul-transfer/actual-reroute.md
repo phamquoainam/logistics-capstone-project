@@ -938,8 +938,10 @@ postmerge/full scope remain mandatory; Task stays IN_PROGRESS/SYNC_PENDING.
 <a id="receiving-v84-genuine-partial-20261210"></a>
 ### V84 route-bound Receiving — PRODUCER_READY_SCOPED SOURCE/TEST, 10/12
 
-V84__version_bound_linehaul_receiving.sql, LF SHA256
-`87dc7744bb7d2e59732e500078c3d733331c836020c0ee52744933a74703471f`, implements the above API through the existing two Runtime wrappers
+V84__version_bound_linehaul_receiving.sql, published Git LF SHA256
+`7e62e53d7ccae4a2280c3e8f49127b82a847724b2d54d2bad6e906118419412d` (original tested raw mixed-EOL SHA256
+`87dc7744bb7d2e59732e500078c3d733331c836020c0ee52744933a74703471f`; byte-for-byte equal after CRLF normalization,
+SQL not edited for this representation difference), implements the above API through the existing two Runtime wrappers
 and one shared versioned physical core. Seven helpers are private/invoker-owned;
 three existing bodies are replaced. Zero new Runtime EXECUTE, IAM action, table,
 column, constraint, role/membership, activation flag or policy seed. All old SQL
@@ -991,3 +993,8 @@ frozen Final/current-leg Eligibility/incident, actual same-record Receiving Web/
 Native/UX, current required CI/legal merge/postmerge/fullRR01–07/full Goal.
 Named5743/19443 CLOSED, cap43 unchanged, zero shared apply/grants/flags/policy/window/
 renewal or Production action. This scoped producer does not mark OPS08/M3/M4 DONE.
+
+V84 publication implementation is `5da8a8d97dc83e88524d9f3f574f4b39198a3902`; original genuine proof
+`c30c468cc034a7203d318f0d0dd35a20a1a2dc2a72c01d54fe37b885696a494f` retains baseb918/WIP-input binding. Publication binding
+`6c59f2f0aa7d74631d001f56c3256e57dc9cb973af97aaa01058f459ad25c701` explicitly distinguishes tested raw87dc and GitLF7e62; no source/
+SQL/CI rerun is relabeled. The subsequent digest-label correction is docs-only.

@@ -7702,7 +7702,7 @@ is private/unapplied. [Contract and remaining acceptance](../../contracts/lineha
 Same actual Booking→Handover→DEPART→IN_TRANSIT reroute→ARRIVE→partial Receiving,
 1PASS0skip270.431s, one new Site-held/one same Courier-held, replay/recovery/stale/
 wrongroute/unknown404/rollback/immutable parents and actual cleanup/privacy PASS.
-Qualifiedc30c468cc034a7203d318f0d0dd35a20a1a2dc2a72c01d54fe37b885696a494f; fresh+genuine83→84 schema91982808, unchanged SQL87dc7744,
+Qualifiedc30c468cc034a7203d318f0d0dd35a20a1a2dc2a72c01d54fe37b885696a494f; fresh+genuine83→84 schema91982808, unchanged SQL raw87dc7744/published GitLF7e62e53d,
 seven private helpers/three old bodies/zero new authority or table/column/constraint.
 Dedicated exact partial expectations preserve old zero-Receiving consumers and
 every first failure. Nine Linux negative/inventory guards PASS after one metadata
