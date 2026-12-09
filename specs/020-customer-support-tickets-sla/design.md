@@ -347,3 +347,29 @@ request the same business approval again. Continue authorized core Source/Test
 implementation and independent M0–M6 work; persistence/ACL/target authority still
 requires the exact applicable approved scope before use. Existing V1 runtime
 continues to expose unpublished/null SLA until lawful implementation activation.
+
+### Pure policy component — 2026-12-09
+
+`SupportCasePolicy.SlaPolicy`/`SlaTargets` are immutable internal values, not an
+active-policy source, issued access or lifecycle authority. Durations/reference/
+version are supplied configuration; the shared math does not hardcode LOCAL/TEST
+values. `startSla` and `reopenSla` retain original first-response origin and pinned
+policy while creating only a new resolution target. Existing state transitions
+still authorize REOPEN. Response classification accepts only verified human
+public START/REQUEST_INFORMATION/RESOLVE facts; caller booleans are not credentials.
+Missing historical targets remain UNPUBLISHED. Inclusive due-time comparisons
+separate WAITING/MET/BREACHED and reject future/noncausal supplied facts.
+
+Actual isolated-source12policy+24Architecture tests PASS0skip,2270inputs unchanged;
+proof `fb7a99425695ae8cf26cde2cc39d2a1d3db88bbb4ba755084cac70ae637be06b`.
+Original4policy identities retained plus8new required methods; current baseline
+catalogue totals add exactly8toH2/PG, allowed skips unchanged. This is not hostedCI,
+a genuine persisted SLA source or runtime acceptance. Full Linux250/250guards PASS0skip,2270inputs unchanged and owned container
+absent. Original policy methods/4cases are retained; combined proof
+`8ce36455cf94305d5e900389aff61804d497fb90623183ca9d80c4dc4dc74f8e`.
+
+No app wiring, policy loader, API/DTO change, schema/ACL/role/operator/flag or
+shared-target activation is introduced. Existing Ticket readers still return
+unpublished/null SLA. Actual policy-source/persistence reuse, atomic source/clock/
+receipt integration, authorization/currentness, real UI/API/PG, final-headCI,
+legalmerge/postmerge and full SUP-01 remain required within valid authority.

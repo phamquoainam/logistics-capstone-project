@@ -287,8 +287,8 @@ class ReportGuardTests(unittest.TestCase):
         # seventeen restriction, twelve native physical/configuration and
         # twelve original-booking/final-Station predicate checks, plus six
         # owning Orders availability/current-policy boundary regressions.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1123, 17),
-                                      ('postgres', 1788, 5), ('foundation', 5, 0)]:
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1131, 17),
+                                      ('postgres', 1796, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))

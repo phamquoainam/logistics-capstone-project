@@ -608,7 +608,15 @@ CUSTOMER_MIGRATION_PG_REQUIRED += ORGANIZATION_SUPPORT_MIGRATION_REQUIRED
 REQUIRED[IDENTITY_MIGRATION] += ORGANIZATION_SUPPORT_MIGRATION_REQUIRED
 REQUIRED[BASE + 'orders.internal.domain.SupportCasePolicyTests'] = [
     'normalizationPreservesVietnameseAndPersonalCompatibility', 'merchantNeverAcquiresCarrierLifecycleAuthority',
-    'personalCategoriesDoNotExpandWithOrganizationContract', 'organizationSupportCannotBeEnabledByDefaultOrInProduction']
+    'personalCategoriesDoNotExpandWithOrganizationContract', 'organizationSupportCannotBeEnabledByDefaultOrInProduction',
+    'slaUsesConfiguredContinuousUtcTargets',
+    'slaResponseDeadlineIsInclusiveAndLateCompletionStaysBreached',
+    'slaResolutionUsesItsOwnGenuineCompletionTime',
+    'slaHistoricalUnpublishedCasesNeverBecomeOnTimeByDefault',
+    'slaFirstResponseRequiresHumanPublicApprovedMessage',
+    'slaReopenPreservesOriginalResponsePolicyAndPriorCycle',
+    'slaPolicyPublicationCannotRecomputeExistingSnapshot',
+    'slaRejectsMissingInvalidPolicyAndNoncausalClockFacts']
 CUSTOMER_ADMISSION_UNIT_REQUIRED['orders.internal.domain.SupportCasePolicyTests'] = REQUIRED[BASE + 'orders.internal.domain.SupportCasePolicyTests']
 
 TESTCONTAINERS_ONLY = {BASE + 'demo.PostgresTestcontainersTests', BASE + 'testsupport.TestcontainersRuntimePolicyTests', IDENTITY_MIGRATION, IDENTITY_GRANTS}
