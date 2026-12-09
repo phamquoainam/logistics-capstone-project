@@ -67,8 +67,8 @@ final class CourierNativePostgresCases {
             f.capabilities.grant(f.command(account,LocalPricingCapabilityProvisioner.Profile.R28,com.elogistic.backend.identity.api.pricing.PricingPublicationAdmission.Permission.TARIFF_DRAFT,PricingPublicationPostgresCases.OWN));
             try(var session=f.login("pre-native-pricing@example.invalid")){
                 String encoded=f.tokens.issue(session.access());long version=f.jdbc.queryForObject("SELECT auth_version FROM identity.user_account WHERE id=?",Long.class,account);
-                // Keep the exact upgrade inventory current through approved V73.
-                assertEquals(24,f.admin.database().flyway("latest").migrate().migrationsExecuted);f.admin.database().flyway("latest").validate();
+                // Keep the exact upgrade inventory current through approved V76.
+                assertEquals(25,f.admin.database().flyway("latest").migrate().migrationsExecuted);f.admin.database().flyway("latest").validate();
                 assertEquals(version,f.jdbc.queryForObject("SELECT auth_version FROM identity.user_account WHERE id=?",Long.class,account));
                 assertEquals(account,f.admission.execute(encoded,UUID.randomUUID(),context->{context.require(PricingPublicationPostgresCases.OWN,com.elogistic.backend.identity.api.pricing.PricingPublicationAdmission.Permission.TARIFF_DRAFT);return context.accountId();}));
                 assertEquals(1,f.count("pricing_capability"));
