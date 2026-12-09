@@ -7031,3 +7031,122 @@ six-fixture V76 correction; eightPG/285guard evidence remains Nam-attributed
 No Main/SQL/API/IAM/trust/runtime authority delta; no old Native/JAR tuple retag.
 Next fresh helper binding/current-head CI and actual Native/handling/shared
 FullDoD/legalmerge/postmerge remain. See [private audit contract](../../contracts/linehaul-transfer/incident-report.md#sdk-customer-multicohort-20261209).
+## CUS-02 booked address snapshot verification — 2026-12-09
+
+`feature/cus-02` starts from actual develop `3c164686e2704ab13b1dc4001f101c4927b2676c`.
+Focused Brownfield assessment reuses BC-135 self Profile, BC-136 Personal Address,
+existing V11/V18 persistence, Customer admission and approved Address contract.
+Main/API/schema/ACL/policies are unchanged. Parent CUS-02 is TESTING, not DONE;
+publication is SYNC_PENDING until a normal develop merge contains this update.
+
+The existing genuine Customer enrollment → SMTP verification → Profile/Address →
+Quote/Booking HTTPS/browser parent now edits and archives the sender contact after
+Booking. Every comparison reads the actual authorized complete Shipment, Quote,
+exact two Parcels and UNPAID obligation anew; PG separately requires the changed
+archived source, original booked sender/address and unchanged 53,000 VND obligation.
+Original Address CRUD/default/replay/revocation/rollback assertions remain. The
+parent now expects exactly eight Address versions/receipts for the original five
+plus the booked source's create/edit/archive, preserving the exact version-five
+original contact and zero active defaults.
+
+Executed source-bound isolated PG18 subset: 17 Profile/Address regressions PASS,
+0 skipped; the browser parent initially FAILed at its final return-to-list check.
+Its earlier whole-snapshot comparisons after edit/archive passed, but this does
+not close the parent case. Actual read-only route and HTTP-status diagnostics
+then reproduced Customer refresh HTTP429. Extra full-document loads in the new
+journey consumed the unchanged 30-per-300-second session allowance. The correction
+uses genuine existing SPA menu/detail links for added hops; original reload tests,
+Backend limits, TLS/auth, timeouts, result comparisons and downstream cases remain.
+Actual corrected browser parent PASSes in143.746s, all20 browser cases PASS with
+zero non-pass; the subsequent PG parent verifies exact eight versions/receipts,
+archived changed source and immutable booked sender/53,000 VND UNPAID facts.
+Combined proofSHA256 `5999c1ffe89b67bfde7d608d2c935d859390f674c5d79db78f4933aa67fe7d94`
+reuses the17 already-PASS PG methods because all1504 other source inputs are byte
+identical; this is not mislabeled as one new18-case execution. Current browser
+reportSHA256 `bb03d3c26868c72c3fddcd67751ce6ffac6b714683ca5ad3ada13ed7ecb62bd7`;
+actual run proof `0092cdcb1605c72dbd77489c75e4a00163dc985a68ef915192f89cb20239356a`.
+All failed attempts remain historical; correction did not alter Main/security or
+required CI. Current private credential audit and exact selected-suite cleanup PASS.
+
+Typecheck, lint, both Web bundles and Java21 Backend/test compilation PASS. Existing
+owned failures and private diagnostics are retained. Source snapshots are fixed
+per execution, generated credentials are audited, and exact five-stage selected
+suite lifecycle plus actual PG/Ryuk/volume/run-label absence is independently
+checked. A selected suite is not mislabeled as the full CI cleanup suite. Existing
+nine named19443 volumes/container are preserved; no shared migration, grant,
+window, actor or business transition is performed by this work.
+
+Remaining Full DoD: finish runtime case evidence (including applicable responsive,
+owner-isolation and default-switch paths on compatible Compose), required exact-HEAD
+CI, valid protected merge and postmerge verification. Fixture/isolated source-test
+results do not imply full CUS-02, M5 or platform acceptance.
+
+
+### PR143 diagnostic line fence follow-up
+
+Exact c6346573 CI guards executed250 tests with one stale source-fence failure;
+Architecture/H2/PG18 stopped at their required prerequisite, before Maven/tests.
+The added Customer coverage moves the unchanged Station case from520–582 to581–643.
+Body SHA256 `6244a25fae1f2b37e20791749b5fd3ae1836b64c08f5a3f9fee00235fe9b8882`
+is identical to actual develop, and the allowlisted range remains exactly63 lines.
+Only the literal classifier fence and its own boundary/privacy fixtures shift61;
+foreign/ambiguous/out-of-range frames still return null, and Customer diagnostics
+still disclose neither raw messages nor HTTP comparisons. No assertion, test
+identity, required check or skip policy is removed.
+
+Causal local source-fence test RED reproduced, then relevant Windows checks11PASS
+with one host-denied symlink skip retained. The exact CI discover command on Linux
+then PASSes250/250, zero skips, 83.721s; all2270 source inputs are unchanged,
+owned container absence verified. ProofSHA256 `edfe404a6a5168b853f14554934f96d76e577fe00567a7fa487c4fd3ad038eea`.
+The first local Linux harness had wrapper-fixture failures because its temporary
+mount was noexec; an actual isolated RED/GREEN execution probe diagnosed this.
+Only the owned fixture tmpfs was corrected, retaining network-none/read-only
+source/cap-drop/no-new-privileges; no product/host security change. Original CI
+and local failures remain retained. Product/Java/Web bytes and the earlier17PG
+plus actual20-browser evidence remain unchanged; this is not a new Backend run.
+A normal follow-up push requires new exact-HEAD hosted checks; no remote rerun,
+old-green transfer, protected merge or full CUS-02/M5 acceptance is claimed here.
+
+
+### CUS-02 full Task acceptance — 2026-12-09
+
+[PR143](https://github.com/phamquoainam/logistics-capstone-project/pull/143)
+reuses the existing Profile/Address implementation, accepted owner policy and
+V11/V18. Exact candidate6d4372e passed6/6 content-qualified checks: Architecture24;
+H2 1123passed/17catalog-allowed skips; PG18 attempt2 1788passed/5allowed skips,
+1793exact identities and20genuine browser cases;250report guards; Mobile36;
+Portable same-volume67migrations/23browser cases. Wrapper429 before tests remains
+retained; one bounded failed-job recovery succeeded without changing assertions.
+Normal protected merge produced actual develop4d3c7a0e, byte-equal source tree.
+
+Premerge own Compose on25443 covered genuine verified Customers, Profile save and
+reload, Address empty/field validation/two-address default displacement/edit,
+foreign-owner read/write404, invalid400, explicit archive cancellation/confirmation,
+reload and390/desktop layouts. Read-only PG confirms owner/version/history/receipt/
+default/archive correctness before/after same-volume restart. The compatible
+same-Booking genuine20-browser/PG journey separately verifies editing/archiving
+its actual used source Address preserves the complete old Shipment/Quote/exact
+Parcel/UNPAID snapshots. It is not a Booking created on this own Compose target
+or a joined cross-database shipment E2E. Combined premerge proofa5396ce8 retains
+exact component hashes and the reused5999c1ff source-bound evidence.
+
+Actual-develop postmerge: canonical rebuild/refresh, exact retained database and
+deployment, same two original Customers,5healthy services,67source-matching
+migrations, unchanged effective ACL/header fences, actual Main JARb1ebb6f0.
+7/7genuine browser groups PASS: canonical same-account recovery/SMTP/login,
+Profile persisted state/reload, Address/default/archive persistence,390width,
+wrong-owner read/write404 without change, invalid400 without write, logout.
+Read-only PG business facts exactly match premerge, including Profilev2/history1,
+Address2/active1/default0/history6/receipts5,0foreign addresses,0liveCustomer
+sessions and0SYSTEM grants/sessions. No new accounts/Addresses/Bookings/grants.
+Postmerge proof `9571b4328f67e5a1d8ee4fc8a0db10ec4ea2d4e2def32665c29e8253e3238117`;
+[full record and screenshots](https://github.com/phamquoainam/logistics-capstone-project/pull/143).
+Own stack STOPPED;8own and9existing19443volumes preserved. No19443 activation.
+
+CUS-02 U01/UI01/D01/R01/N01–N03 meet their scoped requirements using compatible
+genuine evidence. No new schema/ACL: fresh/upgrade delta N/A; no new Mobile flow:
+native N/A. Docs synchronization changes no product behavior/config or source
+artifact, so a new runtime mutation/rebuild is N/A for this docs batch; required
+CI and normal merge still apply. DONE publication is SYNC_PENDING on its branch/PR
+until this update is present on actual origin/develop. This is full CUS-02 scope,
+not full M5, current shared M3–M4 or Production readiness.
