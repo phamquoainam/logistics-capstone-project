@@ -7289,3 +7289,33 @@ Normal SDK composition keeps both PG cases (Identity575); six merged574count
 expectations corrected,11affected guards PASS; first287run281PASS/6FAIL retained,
 not relabeled as fresh fullGREEN. Frozen77/78/authority unchanged. ApprovalRPC2,
 physical/Native/shared/CI/legalmerge/postmerge remain; see [contract](../../contracts/linehaul-transfer/actual-reroute.md#whole-load-network-plan-20261209).
+### Personal completion — populated V75 to current V76 fixture reconciliation
+
+09/12/2026, dependency-first support for CUS-05.e and the two existing Personal
+completion regressions. Exact unchanged b962 / owned PG18 / fresh Web reproduces
+one failure at `DeliveryAssignmentNativePostgresCases.java:103`: the populated
+Personal path preserves V73 -> V74 -> V75 but calls latest validation while V76
+is resolved and unapplied. RED proof `46cc42e156fb66e903c682e7936eecc2e293510ce76fcce7f33f3d75782b4ff7`
+retains the failure after genuine Final Receiving and before Assignment.
+
+Eight fixture-only lines retain both historical upgrade counts and checksum
+prefixes, assert pending exactly V76, canonically migrate exactly one resource,
+verify the whole prior applied history unchanged and retain latest validation.
+Both existing Personal cases now PASS (2/2, zero failures/errors/skips), including
+the original-record Source/Test TLS HTTP consumer. Qualification
+`661b101ae24bcefb17b43ab6ed4b8f48d6125e3deb72d846ea9711343ab0c85a`
+binds base b962 plus the exact fixture hash, all 2270 inputs unchanged during
+execution, selected Identity five-stage lifecycle, actual owned PG/Ryuk/volume/
+run-label/bootstrap absence, all credential audits and retired Native preparation
+handles. The full canonical three-suite audit, installed Android and full Main
+JAR/shared-target acceptance are not claimed by this selected run.
+
+The correction is carried unchanged onto owning `feee0963` (normal SDK collector,
+Nam b962 and canonical develop integration). Main/SQL/IAM/ACL/policy/catalog/skip
+changes are none; nine named volumes and all shared cohorts remain untouched.
+The six earlier inventory fixtures and their separately qualified eight-case
+proof remain unchanged. Current-head required CI, normal integration and eventual
+develop/postmerge Full DoD remain pending. A consumer on an additional reviewed
+V77/V78 stream must reconcile that exact pending list and supported-version
+fixture assertions without removing historical checks or admitting unknown SQL.
+[Coordination and current evidence](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7531370377).

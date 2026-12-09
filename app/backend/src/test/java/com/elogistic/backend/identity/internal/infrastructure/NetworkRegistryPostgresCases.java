@@ -209,6 +209,14 @@ final class NetworkRegistryPostgresCases {
                     var v74History=Arrays.stream(database.flyway("74",realm).info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
                     assertEquals(2,database.flyway("75",realm).migrate().migrationsExecuted);
                     assertEquals(v74History,Arrays.stream(database.flyway("75",realm).info().applied()).limit(v74History.size()).map(m->m.getVersion()+":"+m.getChecksum()).toList());
+                    // Preserve the populated historical upgrades, then reach the
+                    // reviewed current V78 stream before latest-schema validation.
+                    var v75History=Arrays.stream(database.flyway("75",realm).info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
+                    var current=database.flyway("latest",realm);
+                    assertEquals(List.of("76","77","78"),Arrays.stream(current.info().pending()).map(m->m.getVersion().toString()).toList());
+                    assertEquals(3,current.migrate().migrationsExecuted);
+                    assertEquals(v75History,Arrays.stream(current.info().applied()).limit(v75History.size()).map(m->m.getVersion()+":"+m.getChecksum()).toList());
+                    assertTrue(current.validateWithResult().validationSuccessful);
                 }
                 if(organization!=null)assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.organization_booking_receipt WHERE organization_id=?",Integer.class,organization));
                 if(freshRestrictions)assertEquals(4,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_restriction_revision WHERE source_kind='BOOKING_BASELINE' AND revision=1",Integer.class));
