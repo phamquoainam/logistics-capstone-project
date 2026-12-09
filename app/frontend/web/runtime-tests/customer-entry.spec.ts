@@ -6,6 +6,7 @@ import type { BrowserContext, Page } from '@playwright/test';
 const email = 'browser-customer@example.invalid', originalPassword = 'synthetic-browser-enrollment-password', newPassword = 'synthetic-browser-recovered-password';
 const origin = process.env.S003_BROWSER_ORIGIN!;
 let context: BrowserContext, page: Page, secondary: BrowserContext, secondaryPage: Page, capturedAccess = '';
+let personalSupportShipmentPath = '', businessSupportShipmentPath = '';
 let facilityObservation: ReturnType<typeof observeFacilityTiming> | undefined;
 test.afterEach(({}, info) => { if (info.title === "merchant facilities persist real site-bound parcel preparation and internal handover without Carrier acceptance") { facilityObservation?.finish(info.status ?? 'interrupted'); facilityObservation = undefined; } });
 
@@ -32,6 +33,57 @@ async function mail(index: number): Promise<{ code: string; invitation?: string 
 }
 async function login(target: Page, password: string) {
   await target.getByLabel('Email đã xác minh').fill(email); await target.getByLabel('Mật khẩu', { exact: true }).fill(password); await target.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+}
+
+async function captureSupportViewports(target: Page, name: string) {
+  const original = target.viewportSize(), observations = [];
+  try {
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      await target.setViewportSize(viewport);
+      const metrics = await target.evaluate(() => {
+        const main = document.querySelector('main') ?? document.body, style = getComputedStyle(main);
+        const entry = document.querySelector('.sn-entry'), label = entry?.querySelector('.sn-entry-label');
+        const outer = entry?.getBoundingClientRect(), inner = label?.getBoundingClientRect();
+        const noticeLabelContained = !label || getComputedStyle(label).display === 'none' || !!(outer && inner && inner.left >= outer.left && inner.right <= outer.right && inner.top >= outer.top && inner.bottom <= outer.bottom);
+        return { noticeLabelContained, pageOverflow: document.documentElement.scrollWidth > innerWidth + 1, pageWidth: innerWidth,
+          contentWidth: document.documentElement.scrollWidth, headings: document.querySelectorAll('h1').length,
+          font: style.fontFamily, textColor: style.color, backgroundColor: style.backgroundColor };
+      });
+      const image = name + (viewport.width === 390 ? '-mobile390' : '') + '.png';
+      await target.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/' + image, fullPage: true, animations: 'disabled' });
+      observations.push({ viewport, image, metrics, status: 'ACTUAL_RUNTIME_CAPTURE_PENDING_VISUAL_REVIEW' });
+      writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/' + name + '-ux.json', JSON.stringify({ scope: 'SUP-01 owned Customer screens, not Public or Native acceptance', observations }));
+      expect(metrics.pageOverflow, name + ' must remain usable at ' + viewport.width).toBe(false);
+      expect(metrics.noticeLabelContained, 'Notification label must remain within its navigation target').toBe(true);
+    }
+  } finally { if (original) await target.setViewportSize(original); }
+}
+
+async function resolveShipmentTicket(browser: import('@playwright/test').Browser, customer: Page, ticket: string, question: string, organization?: string) {
+  const staff = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: false }), desk = await staff.newPage();
+  const conversation = organization ? '.os-conversation' : '.su-conversation';
+  const facts = organization ? customer.locator('section.os-card').filter({ has: customer.getByRole('heading', { name: 'Chi tiết Ticket', exact: true }) }).locator('.os-context-facts') : customer.locator('.su-metadata');
+  try {
+    await desk.goto('/staff/login'); await desk.getByLabel('Email nhân viên').fill('dedicated-staff@example.invalid'); await desk.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-session-password'); await desk.getByRole('button', { name: 'Đăng nhập', exact: true }).click(); await expect(desk.getByRole('heading', { name: 'Hỗ trợ doanh nghiệp', exact: true })).toBeVisible();
+    await desk.goto(organization ? '/staff/cases?organization=' + organization : '/staff/cases?scope=personal');
+    await desk.getByRole('button', { name: organization ? 'Nhận xử lý doanh nghiệp' : 'Nhận xử lý', exact: true }).click();
+    await expect(desk.locator(conversation)).toContainText(question);
+    for (const [action, text] of [['Bắt đầu xử lý', 'Synthetic shipment investigation started'], [organization ? 'Gửi phản hồi CSKH' : 'Yêu cầu bổ sung', 'Synthetic shipment public response'], ['Gửi kết quả giải quyết', 'Synthetic shipment investigation resolved']]) {
+      await desk.getByLabel(organization ? 'Nội dung công khai cho doanh nghiệp' : 'Nội dung công khai cho khách hàng', { exact: true }).fill(text); await desk.getByRole('button', { name: action, exact: true }).click(); await expect(desk.locator(conversation)).toContainText(text);
+      if (action === 'Yêu cầu bổ sung') {
+        await customer.getByRole('button', { name: 'Cập nhật hội thoại', exact: true }).click(); await expect(customer.locator('.su-metadata')).toContainText('Cần bổ sung');
+        await customer.getByLabel('Nội dung phản hồi', { exact: true }).fill('Synthetic shipment clarification'); await customer.getByRole('button', { name: 'Gửi phản hồi', exact: true }).click(); await expect(customer.locator('.su-metadata')).toContainText('Đang xử lý');
+        await desk.getByRole('button', { name: 'Tải lại dữ liệu hỗ trợ', exact: true }).click(); await expect(desk.locator(conversation)).toContainText('Synthetic shipment clarification');
+      }
+    }
+    await customer.getByRole('button', { name: 'Cập nhật hội thoại', exact: true }).click(); await expect(customer.locator(conversation)).toContainText('Synthetic shipment public response'); await expect(customer.locator(conversation)).toContainText('Synthetic shipment investigation resolved');
+    expect(new URL(customer.url()).searchParams.get('ticket')).toBe(ticket);
+    customer.once('dialog', d => d.accept()); await customer.getByRole('button', { name: organization ? 'Xác nhận kết quả và đóng' : 'Xác nhận kết quả & Đóng yêu cầu', exact: true }).click();
+    await expect(facts).toContainText('Đã đóng'); await expect(customer.locator(conversation + ' li')).toHaveCount(organization ? 6 : 7);
+    await customer.reload(); await expect(facts).toContainText('Đã đóng'); await expect(customer.locator(conversation + ' li')).toHaveCount(organization ? 6 : 7);
+  } finally {
+    try { const logout = desk.getByRole('button', { name: 'Đăng xuất CSKH', exact: true }); if (await logout.count()) { await logout.click(); await expect(desk.getByRole('heading', { name: 'Đăng nhập CSKH' })).toBeVisible(); } } finally { await staff.close(); }
+  }
 }
 
 test('retail guest registration uses the real HTTPS API', async () => {
@@ -243,6 +295,8 @@ test('business workspace uses real organization membership without reusing Perso
     businessStage('LABEL_DOWNLOAD'); const labels = businessPage.waitForEvent('download'); await businessPage.getByRole('button', { name: 'Tải nhãn tất cả kiện', exact: true }).click(); const label = await labels; expect(readFileSync((await label.path())!).subarray(0, 5).toString()).toBe('%PDF-');
     await businessPage.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/business-booking-real.png', fullPage: true, animations: 'disabled' });
     const businessCode = await businessPage.locator('.pb-code').innerText();
+    businessSupportShipmentPath = new URL(businessPage.url()).pathname;
+    expect(businessSupportShipmentPath).toMatch(/^\/merchant\/[0-9a-f-]{36}\/shipments\/[0-9a-f-]{36}$/);
     await businessPage.getByRole('navigation', { name: 'Điều hướng Business' }).getByRole('link', { name: 'Đơn cần xử lý', exact: true }).click();
     await expect(businessPage.getByRole('heading', { name: 'Đơn cần xử lý', exact: true })).toBeVisible(); await businessPage.getByRole('button', { name: 'Chưa phân công', exact: true }).click(); await expect(businessPage.locator('.oa-table-scroll')).toContainText(businessCode);
     await businessPage.getByRole('link', { name: 'Xem & phân công', exact: true }).click(); await businessPage.getByRole('link', { name: 'Quay lại đơn cần xử lý', exact: true }).click(); await expect(businessPage.getByRole('button', { name: 'Chưa phân công', exact: true })).toHaveAttribute('aria-current', 'page'); await expect(businessPage.locator('.oa-table-scroll')).toContainText(businessCode); await businessPage.getByRole('link', { name: 'Xem & phân công', exact: true }).click();
@@ -623,6 +677,8 @@ test('station staff scans all parcel labels and atomically accepts custody with 
   await page.getByRole('link', { name: 'Xem vận đơn →', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Chi tiết vận đơn', exact: true })).toBeVisible();
   shipmentPath = new URL(page.url()).pathname;
+  personalSupportShipmentPath = shipmentPath;
+  expect(personalSupportShipmentPath).toMatch(/^\/personal\/shipments\/[0-9a-f-]{36}$/);
   await page.getByRole('tab', { name: 'Kiện hàng', exact: true }).click();
   await expect(page.locator('code.sl-code')).toHaveCount(2);
   codes = await page.locator('code.sl-code').allTextContents();expect(codes).toHaveLength(2);
@@ -678,6 +734,74 @@ test('station staff scans all parcel labels and atomically accepts custody with 
   await expect(page.locator('.sr-analysis')).toContainText('1 vận đơn đã tiếp nhận / 1 vận đơn'); await expect(page.locator('.sr-totals')).not.toContainText('N/A');
   await page.getByRole('link', { name: 'Xem vận đơn trong mẫu', exact: true }).click(); await expect(page.locator('.an-source tbody tr')).toHaveCount(1); await expect(page.locator('.an-source tbody')).toContainText('Đã nhận tại Station');
   await page.goto('/personal/shipments');await page.locator('#pilot-status').selectOption('AT_STATION'); await page.getByRole('button', { name: 'Tìm vận đơn', exact: true }).click();await expect(page.locator('.pm-table .pm-status-AT_STATION')).toHaveText('Đã tiếp nhận tại Station');await page.locator('#pilot-status').selectOption('WAITING_FOR_HANDOVER'); await page.getByRole('button', { name: 'Tìm vận đơn', exact: true }).click();await expect(page.getByRole('heading', { name: 'Không có vận đơn phù hợp', exact: true })).toBeVisible();
+});
+
+test('personal shipment ticket completes the real Agent lifecycle and denies a foreign Business binding', async ({ browser }) => {
+  const own = personalSupportShipmentPath.split('/').at(-1)!, foreign = businessSupportShipmentPath.split('/').at(-1)!;
+  expect(own).toMatch(/^[0-9a-f-]{36}$/); expect(foreign).toMatch(/^[0-9a-f-]{36}$/); expect(own).not.toBe(foreign);
+  const customer = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: false }), target = await customer.newPage();
+  const writes: string[] = [];
+  const observe = (request: import('@playwright/test').Request) => { if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method()) && !new URL(request.url()).pathname.includes('/customer-auth/')) writes.push(new URL(request.url()).pathname); };
+  try {
+    await target.goto('/login'); await login(target, originalPassword); await expect(target.getByRole('heading', { name: 'Tổng quan', exact: true })).toBeVisible();
+    target.on('request', observe);
+    const ownRead = target.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname.startsWith('/api/v1/') && new URL(r.url()).pathname.endsWith('/shipments/' + own));
+    await target.goto('/personal/support?new=1&shipment=' + own); const before = await ownRead; expect(before.status()).toBe(200); const snapshot = await before.json();
+    await expect(target.getByLabel('Phạm vi yêu cầu', { exact: true })).toHaveValue('SHIPMENT'); await expect(target.getByLabel('Phạm vi yêu cầu', { exact: true })).toBeDisabled();
+    await target.getByLabel('Tiêu đề', { exact: true }).fill('Synthetic shipment context check'); await target.getByLabel('Mô tả vấn đề').fill('Read-only support context verification');
+    await expect(target.getByRole('button', { name: 'Gửi yêu cầu hỗ trợ', exact: true })).toBeEnabled();
+    await captureSupportViewports(target, 'personal-shipment-support-context-real');
+    const created = target.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/customer/support-tickets');
+    await target.getByRole('button', { name: 'Gửi yêu cầu hỗ trợ', exact: true }).click(); const createResponse = await created; expect(createResponse.status()).toBe(201); const detail = await createResponse.json(); expect(detail).toMatchObject({ kind: 'SHIPMENT', shipmentId: own, version: 1 });
+    await expect(target.getByRole('heading', { name: 'Chi tiết yêu cầu', exact: true })).toBeVisible(); const ticket = new URL(target.url()).searchParams.get('ticket')!; expect(ticket).toMatch(/^[0-9a-f-]{36}$/);
+    await expect(target.getByRole('link', { name: 'Xem vận đơn liên quan', exact: true })).toHaveAttribute('href', personalSupportShipmentPath);
+    await resolveShipmentTicket(browser, target, ticket, 'Read-only support context verification');
+    expect(writes.splice(0)).toEqual(['/api/v1/customer/support-tickets', '/api/v1/customer/support-tickets/' + ticket + '/replies', '/api/v1/customer/support-tickets/' + ticket + '/acknowledgements']);
+    await captureSupportViewports(target, 'personal-shipment-support-closed-real');
+    const deniedRead = target.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname.startsWith('/api/v1/') && new URL(r.url()).pathname.endsWith('/shipments/' + foreign));
+    await target.goto('/personal/support?new=1&shipment=' + foreign); expect((await deniedRead).status()).toBe(404);
+    await expect(target.getByRole('alert')).toContainText('Không xác nhận được quyền truy cập vận đơn');
+    await target.getByLabel('Tiêu đề', { exact: true }).fill('Synthetic foreign shipment denial'); await target.getByLabel('Mô tả vấn đề').fill('No ticket may be created for this foreign binding');
+    await expect(target.getByRole('button', { name: 'Gửi yêu cầu hỗ trợ', exact: true })).toBeDisabled();
+    const reload = target.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname.startsWith('/api/v1/') && new URL(r.url()).pathname.endsWith('/shipments/' + own));
+    await target.goto(personalSupportShipmentPath); const after = await reload; expect(after.status()).toBe(200); expect(await after.json()).toEqual(snapshot);
+    expect(writes).toEqual([]);
+  } finally {
+    target.off('request', observe);
+    try { await target.goto('/personal'); const logout = target.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/customer-auth/logout' && r.request().method() === 'POST'); await target.getByRole('button', { name: 'Đăng xuất', exact: true }).click(); expect((await logout).status()).toBe(204); } finally { await customer.close(); }
+  }
+});
+
+test('Business shipment ticket completes the real Agent lifecycle and denies a foreign Personal binding', async ({ browser }) => {
+  const own = businessSupportShipmentPath.split('/').at(-1)!, foreign = personalSupportShipmentPath.split('/').at(-1)!, base = businessSupportShipmentPath.split('/shipments/')[0];
+  expect(base).toMatch(/^\/merchant\/[0-9a-f-]{36}$/); expect(own).toMatch(/^[0-9a-f-]{36}$/); expect(foreign).toMatch(/^[0-9a-f-]{36}$/);
+  const merchant = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: false }), target = await merchant.newPage(), writes: string[] = [];
+  const observe = (request: import('@playwright/test').Request) => { if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method()) && !new URL(request.url()).pathname.includes('/customer-auth/')) writes.push(new URL(request.url()).pathname); };
+  try {
+    await target.goto('/login'); await target.getByLabel('Email đã xác minh').fill('browser-staff@example.invalid'); await target.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-session-password'); await target.getByRole('button', { name: 'Đăng nhập', exact: true }).click(); await expect(target.getByRole('heading', { name: 'Tổng quan', exact: true })).toBeVisible();
+    target.on('request', observe);
+    const ownRead = target.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname.startsWith('/api/v1/') && new URL(r.url()).pathname.endsWith('/shipments/' + own));
+    await target.goto(base + '/support?view=tickets&shipment=' + own); const before = await ownRead; expect(before.status()).toBe(200); const snapshot = await before.json();
+    await target.getByRole('button', { name: 'Tạo Ticket', exact: true }).click(); await target.getByLabel('Tiêu đề', { exact: true }).fill('Synthetic Business shipment context'); await target.getByLabel('Nội dung', { exact: true }).fill('Read-only current organization context verification');
+    await expect(target.getByRole('button', { name: 'Gửi yêu cầu', exact: true })).toBeEnabled();
+    await captureSupportViewports(target, 'business-shipment-support-context-real');
+    const organization = base.split('/').at(-1)!, createPath = '/api/v1/merchant-organizations/' + organization + '/support-tickets';
+    const created = target.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === createPath);
+    await target.getByRole('button', { name: 'Gửi yêu cầu', exact: true }).click(); const createResponse = await created; expect(createResponse.status()).toBe(201); expect(await createResponse.json()).toMatchObject({ kind: 'SHIPMENT', shipmentId: own, organizationId: organization, version: 1 });
+    await expect(target.getByRole('heading', { name: 'Chi tiết Ticket', exact: true })).toBeVisible(); const ticket = new URL(target.url()).searchParams.get('ticket')!; expect(ticket).toMatch(/^[0-9a-f-]{36}$/);
+    await expect(target.getByRole('link', { name: 'Xem vận đơn liên quan', exact: true })).toHaveAttribute('href', businessSupportShipmentPath);
+    await resolveShipmentTicket(browser, target, ticket, 'Read-only current organization context verification', organization);
+    expect(writes.splice(0)).toEqual([createPath, createPath + '/' + ticket + '/acknowledgements']);
+    await captureSupportViewports(target, 'business-shipment-support-closed-real');
+    const deniedRead = target.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname.startsWith('/api/v1/') && new URL(r.url()).pathname.endsWith('/shipments/' + foreign));
+    await target.goto(base + '/support?view=tickets&shipment=' + foreign); expect((await deniedRead).status()).toBe(404);
+    await expect(target.locator('.os-context [role=alert]')).toBeVisible(); await expect(target.getByRole('button', { name: 'Tạo Ticket', exact: true })).toHaveCount(0); await expect(target.getByRole('button', { name: 'Gửi yêu cầu', exact: true })).toHaveCount(0);
+    const reload = target.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname.startsWith('/api/v1/') && new URL(r.url()).pathname.endsWith('/shipments/' + own));
+    await target.goto(businessSupportShipmentPath); const after = await reload; expect(after.status()).toBe(200); expect(await after.json()).toEqual(snapshot); expect(writes).toEqual([]);
+  } finally {
+    target.off('request', observe);
+    try { await target.goto('/personal'); const logout = target.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/customer-auth/logout' && r.request().method() === 'POST'); await target.getByRole('button', { name: 'Đăng xuất', exact: true }).click(); expect((await logout).status()).toBe(204); } finally { await merchant.close(); }
+  }
 });
 
 test('merchant draft uses the real HTTPS API and resolves one lost write', async () => {

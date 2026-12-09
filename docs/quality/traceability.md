@@ -7333,3 +7333,47 @@ final-head CI.
 This closes the scoped genuine Workbench receipt-consumer gap, not full SUP-01
 Agent/SLA/attachments or shared M5 E2E. Required final-head CI, legal integration
 and postmerge verification remain. Task Directory synchronization pending merge.
+
+<a id="sup-01-shipment-ticket-and-navigation-ux--2026-12-10"></a>
+### SUP-01 Shipment-bound Ticket and Customer navigation UX — 2026-12-10
+
+Child `codex/sup01-browser-receipts`, baseline d226e7f2. Two appended real Browser
+scenarios reuse the genuine original Personal/Business Booking records; no extra
+Booking or fabricated Shipment binding. Personal CREATE → assigned Agent START →
+REQUEST_INFORMATION → Customer REPLY → RESOLVE → ACK/CLOSED (7 messages/revisions);
+Business CREATE → assign/START → approved public reply → RESOLVE → ACK/CLOSED (6).
+Original20 cases and both original10-message General cases remain. Foreign bindings
+deny before write; API read-back preserves exact Shipment snapshots, prices,
+UNPAID obligations and custody. Only the accepted Personal transition catalog is
+used, never an invented standalone Personal Agent REPLY.
+
+Genuine execution b58ffc21: **1PG/22 Browser PASS0skip**, actual HTTPS/PG18/SMTP,
+source1690 and15 real Customer artifacts frozen, canonical selected5stage,
+actual owned PG/Ryuk/volume/run-label/bootstrap absent, registered-credential audit
+and nine named19443 volumes preserved. Exact qualification
+`eef401d63b586db34b89042fe13160441eb93cd9211b9abc61e9f83acffe8cdc`.
+Five unchanged Java Support methods from1e remain individually PASS; that whole
+run stays historical FAIL. Combined scope/evidence
+`a6bfbece6a91963e083ae6b625906caa406d71b4cfcb147da883d7d7a29d1945`.
+
+Actual retrospective UX finding: generic `.pw-icon-button` grid overrode the
+Notification Entry layout, putting its desktop label outside the hit target.
+Smallest fix uses the shared component's compound selector, current-state tooltip
+and compact mobile badge. No palette/route/permission/data contract change.
+Eight current genuine screenshots inspected across Personal/Business form/detail
+at1440×900 and390×844, alongside retained Personal before captures; they verify no page overflow and
+label inside target.9existing Notice UI fixture cases/typecheck/lint/build PASS;
+fixtures are not notification-source or full E2E evidence. Public Website is
+strictly excluded and unchanged. Business context-theme convergence remains
+subject to broader actual-runtime audit; no blanket compliant/redesign claim.
+
+Retained failures:9ee refresh429 from reused test-session burst;84 matched SPA
+HTML rather than API JSON;1e ambiguously selected both Shipment and Ticket facts.
+The test fixes use a fresh genuine Customer login/logout, API-only responses and
+the actual Ticket heading region. Limiter, timeouts, strict snapshots, original
+case assertions and failure artifacts are preserved. Main/API/schema/ACL/CI and
+business policies unchanged; no shared target activation or new authority.
+
+Remaining: current final-head requiredCI, legal owning integration/postmerge,
+fullSUP01 SLA/attachments/independent roles, full owned-screen audit and shared
+M0–M6 acceptance. Parent remains IN_PROGRESS, SYNC_PENDING; no fullDoD claim.
