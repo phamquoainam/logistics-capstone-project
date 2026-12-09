@@ -5406,3 +5406,29 @@ Remaining Full DoD: finish runtime case evidence (including applicable responsiv
 owner-isolation and default-switch paths on compatible Compose), required exact-HEAD
 CI, valid protected merge and postmerge verification. Fixture/isolated source-test
 results do not imply full CUS-02, M5 or platform acceptance.
+
+
+### PR143 diagnostic line fence follow-up
+
+Exact c6346573 CI guards executed250 tests with one stale source-fence failure;
+Architecture/H2/PG18 stopped at their required prerequisite, before Maven/tests.
+The added Customer coverage moves the unchanged Station case from520–582 to581–643.
+Body SHA256 `6244a25fae1f2b37e20791749b5fd3ae1836b64c08f5a3f9fee00235fe9b8882`
+is identical to actual develop, and the allowlisted range remains exactly63 lines.
+Only the literal classifier fence and its own boundary/privacy fixtures shift61;
+foreign/ambiguous/out-of-range frames still return null, and Customer diagnostics
+still disclose neither raw messages nor HTTP comparisons. No assertion, test
+identity, required check or skip policy is removed.
+
+Causal local source-fence test RED reproduced, then relevant Windows checks11PASS
+with one host-denied symlink skip retained. The exact CI discover command on Linux
+then PASSes250/250, zero skips, 83.721s; all2270 source inputs are unchanged,
+owned container absence verified. ProofSHA256 `edfe404a6a5168b853f14554934f96d76e577fe00567a7fa487c4fd3ad038eea`.
+The first local Linux harness had wrapper-fixture failures because its temporary
+mount was noexec; an actual isolated RED/GREEN execution probe diagnosed this.
+Only the owned fixture tmpfs was corrected, retaining network-none/read-only
+source/cap-drop/no-new-privileges; no product/host security change. Original CI
+and local failures remain retained. Product/Java/Web bytes and the earlier17PG
+plus actual20-browser evidence remain unchanged; this is not a new Backend run.
+A normal follow-up push requires new exact-HEAD hosted checks; no remote rerun,
+old-green transfer, protected merge or full CUS-02/M5 acceptance is claimed here.
