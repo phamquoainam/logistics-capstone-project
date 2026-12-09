@@ -431,3 +431,30 @@ raw SHA2027a793 remain preserved; SQL statement bytes and all bound operations
 are identical. No shared/applied target or history row was touched. Current-head
 CI still verifies the exact final source; historical runtime evidence is reused
 for this whitespace-only delta rather than relabelled as a new execution.
+
+### V79 composition: finite migration fixture remediation
+
+The old000595 hosted PG result and a current4f causal RED exposed latest-inventory
+fixtures still pinned to V76 or V78. Correct only27positive latest/upgrade counts
+and2exact version lists in8test files to canonical77resources through V79. Pinned
+historical targets/checksum prefixes, data/owner/ACL snapshots, zero-rerun checks,
+negative cases, all test identities and production/migration bytes remain unchanged.
+
+Actual affected PG run:100cases,99PASS/1cold-start-listFAIL/0skip. Preserve this
+result. Correct only that remaining finite cold-start list; closure2PG PASS/0skip
+covers the failed case and the previously unselected Notification upgrade case.
+Reuse the99passes by exact unchanged case/dependency fingerprints:101distinct
+related cases covered, not a newly claimed single full green execution. Actual
+selected five-stage lifecycles, owned PG/Ryuk/volume/run-label/bootstrap absence and
+all registered credential audits qualified. Source binding proof
+`ca30d24788859d3df9d8cc9af2d59b47d985c132c40f1b3a7d8ffbfa9d6ad224`;
+closure proof `ef9bb96d672f1c8a30b1b251c3a580bc3cd0cf2fc637605e147c6f0a12cbc818`.
+
+Exact previous4f source CI now has independently content-qualified H21449PASS plus
+17allowed,24Architecture,287guards,150Mobile/29trust/Hermes, and Portable77source
+CRCs/cold+same-volume restart/23browser groups. Portable attempt1 explicit parent
+POM HTTP429 was retained; only its terminal failed job retried once on the sameSHA,
+attempt2 qualified. PG remains a separate required result. These checks are bound
+to4f, not silently relabelled onto this changed test revision. New-head required CI,
+route-aware physical implementation, genuine acceptance/merge/postmerge and fullDoD
+remain open. No shared target, policy, grants, window, cap43 or Production change.

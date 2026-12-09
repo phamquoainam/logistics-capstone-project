@@ -7386,3 +7386,16 @@ inventory fixtures corrected/rerunPASS, all old denial/assertions preserved.
 Source-ready RPC2/metadata increment only; route-aware physical/incident/HTTP/UI,
 Courier-held/new-report/race/alternate Receiving, Native, changed-head requiredCI,
 legal merge/postmerge and fulltask/sharedDoD remain explicit. NamedtargetsCLOSED.
+
+<a id="actual-reroute-v79-inventory-remediation-20261209"></a>
+09/12 OPS07/CUR06 V79 migration composition regression:8test files correct only27
+positive latest/upgrade counts and2finite version lists to77resources. Preserve all
+historical targets/checksum/rows/ACL/owner/zero-rerun assertions and test IDs; no Main,
+SQL migration, permission or target delta. Current causal RED expected74/actual77;
+affected100PG run retained99PASS/1cold-listFAIL/0skip, then only that list corrected
+and closure2PG PASS/0skip.101distinct affected cases covered by unchanged-body/source
+compatibility, actual five-stage/owned cleanup/bootstrap/credential audits, not an
+invented all-green full rerun. Final source proofca30d247; closure proofef9bb96d.
+Existing4f5/6content-qualified checks remain attributed to4f and PG stays separate;
+new-head CI/route-aware physical/Native/legal merge/postmerge/fullDoD remain open.
+Task Directory status unchanged, synchronization pending normal develop integration.
