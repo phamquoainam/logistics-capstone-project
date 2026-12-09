@@ -7181,3 +7181,39 @@ develop/postmerge Full DoD remain pending. A consumer on an additional reviewed
 V77/V78 stream must reconcile that exact pending list and supported-version
 fixture assertions without removing historical checks or admitting unknown SQL.
 [Coordination and current evidence](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7531370377).
+
+
+### Staff command response recovery — 2026-12-09
+
+SUP-01 / affected Staff Web mutations in M3–M4. Focused assessment on owning
+producer46dd identifies a critical retry-integrity gap: HTTP success with an
+invalid DTO becomes RESPONSE_INVALID, so the workbench clears its pending key
+although the original command may have committed. The unchanged source regression
+reproduces RED; no new permission, API, Backend, SQL, policy or Native contract.
+
+The shared Staff client now separates transport/HTTP rejection from successful
+response parsing. Unusable successful writes yield OUTCOME_UNKNOWN; known HTTP
+code/status and existing GET failures remain unchanged. It never retries itself.
+The Personal workbench keeps the exact-case submitted input disabled and labels
+it explicitly as the pre-command snapshot, rather than hiding it or claiming a
+current outcome. Explicit retry retains the original key, version and payload.
+
+Actual verification: all473 Web unit identities PASS0skip, including malformed
+write, unchanged read denial and explicit403 semantics; final typecheck/lint PASS.
+Actual Edge390px response-fault UI PASS confirms locked retained input, the
+pre-command snapshot notice, no automatic second write and equal original retry
+binding. A subsequent403 retry hides prior private detail and retains the same
+pending binding for later authorized verification, without claiming the first
+command did not commit. This browser uses intercepted transport fixtures, not genuine business
+or PostgreSQL E2E. Initial incomplete-history fixture failure and the later actual
+unknown-form RED are retained separately; no parser guard or assertion was removed.
+Source/Test proof `ba1d0c54676ac6289528c4e1b3054296a3ef4b76aa9b48176082ec6874a3f7a4` binds exact source inputs and owned
+loopback server absence. UI/Backend/schema/runtime-policy mutations on19443/5743
+are none; nine retained volumes/cohorts remain untouched.
+
+This small corrective output does not close full SUP-01, IAM-02, M3 or M4.
+Attachments/SLA and full Support/owning workflows still require their applicable
+policy and genuine evidence. Current-head required CI, normal owning integration,
+develop merge and postmerge verification remain pending. Canonical status note is
+synchronization pending until merged; existing historical evidence is preserved.
+[Current dependency handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7531370377).
