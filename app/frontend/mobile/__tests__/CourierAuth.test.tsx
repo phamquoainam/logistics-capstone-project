@@ -228,6 +228,64 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
     expect(peek()).toBeNull();
   });
 
+  test('Profile refresh reads current account and Sites through the existing authenticated session', async () => {
+    const api = createMockApi();
+    const { store } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+    const screen = await render(<App api={api} tokenStore={store} />);
+    await fireEvent.press(await screen.findByTestId('tab-profile'));
+    jest.mocked(api.getMe).mockResolvedValueOnce({
+      accountId: VALID_SESSION.accountId, displayName: 'Tên hiện hành', securityVersion: 2,
+    });
+
+    await fireEvent.press(screen.getByTestId('profile-refresh-button'));
+
+    expect(await screen.findByText('Tên hiện hành')).toBeOnTheScreen();
+    expect(screen.getByText('v2')).toBeOnTheScreen();
+    expect(api.getMe).toHaveBeenCalledTimes(2);
+    expect(api.getSites).toHaveBeenCalledTimes(2);
+    expect(api.getMe).toHaveBeenLastCalledWith('jwt-access-token-2');
+    expect(api.login).not.toHaveBeenCalled();
+  });
+
+  test('Profile refresh unavailable error keeps the verified account and allows retry', async () => {
+    const api = createMockApi();
+    const { store, peek } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+    const screen = await render(<App api={api} tokenStore={store} />);
+    await fireEvent.press(await screen.findByTestId('tab-profile'));
+    jest.mocked(api.getMe).mockRejectedValueOnce(
+      new CourierApiError({ status: 503, code: 'SERVICE_UNAVAILABLE' }),
+    );
+    await fireEvent.press(screen.getByTestId('profile-refresh-button'));
+
+    expect(await screen.findByRole('alert')).toBeOnTheScreen();
+    expect(screen.getByText('Nguyễn Văn Courier')).toBeOnTheScreen();
+    expect(peek()).not.toBeNull();
+    await fireEvent.press(screen.getByTestId('profile-refresh-button'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(api.getMe).toHaveBeenCalledTimes(3);
+  });
+
+  test.each([401, 403])('Profile next request after %s clears protected account and stored credentials', async (status) => {
+    const api = createMockApi();
+    const { store, peek } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+    const screen = await render(<App api={api} tokenStore={store} />);
+    await fireEvent.press(await screen.findByTestId('tab-profile'));
+    jest.mocked(api.getMe).mockRejectedValueOnce(
+      new CourierApiError({ status, code: status === 401 ? 'SESSION_INVALID' : 'AUTHORITY_REQUIRED' }),
+    );
+    jest.mocked(api.refresh).mockRejectedValueOnce(
+      new CourierApiError({ status: 401, code: 'SESSION_INVALID' }),
+    );
+    await fireEvent.press(screen.getByTestId('profile-refresh-button'));
+
+    expect(await screen.findByTestId('courier-email-input')).toBeOnTheScreen();
+    expect(screen.queryByText('Nguyễn Văn Courier')).toBeNull();
+    expect(screen.queryByText(VALID_SESSION.accountId)).toBeNull();
+    expect(screen.queryByTestId('tab-profile')).toBeNull();
+    expect(peek()).toBeNull();
+    expect(api.refresh).toHaveBeenCalledTimes(status === 401 ? 2 : 1);
+  });
+
   test('refresh is single-flight and storage write failure clears local credentials', async () => {
     const api = createMockApi();
     const { store } = createMemoryTokenStore(VALID_SESSION.refreshToken);

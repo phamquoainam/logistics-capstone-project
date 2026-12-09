@@ -1,5 +1,15 @@
 # Traceability Matrix (living document)
 
+## CUR-01 — current Profile recheck, 2026-12-09
+
+CUR-01 U01/UI01/N01 and M0 Native acceptance: explicit Profile refresh calls the
+existing authenticated `reloadContext()` (`/courier-auth/me` + Sites). Current
+subject updates atomically; unavailable errors allow retry; revoked401/403 use
+the existing session manager to clear protected context and secure credentials.
+Four new App component cases PASS, existing seven auth cases retained. No new
+endpoint, business task, schema, permission or grant. Installed Native and PG
+acceptance remain separate; [current gap/evidence](../tasks/01-triet/CUR-01.md#7-repository-binding-điền-lúc-bắt-đầu-task-không-thêm-gate).
+
 ## OPS-09.a — current Orders restriction predicate, 2026-12-04
 
 REQ-V3-BC-048/071/072 and OPS-09.a: `DestinationRestrictionChecks` consumes
