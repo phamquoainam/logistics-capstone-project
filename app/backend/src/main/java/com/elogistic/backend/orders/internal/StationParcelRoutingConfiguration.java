@@ -18,13 +18,15 @@ public class StationParcelRoutingConfiguration {
     @Bean public StationParcelRoutingReads stationParcelRoutingReads(DataSource source,
             StationParcelReads parcels, HistoricalTariffServices tariffs, Environment env) {
         String mode = env.getProperty("shipping.pilot.environment", "DISABLED");
-        boolean enabled = Set.of("LOCAL", "TEST").contains(mode)
+        boolean sandbox = Set.of("LOCAL", "TEST").contains(mode)
             && mode.equals(env.getProperty("identity.admin-dashboard.environment"))
             && "SANDBOX".equals(env.getProperty("customer.rollout"))
             && env.getProperty("identity.operations.enabled", Boolean.class, false)
-            && env.getProperty("shipping.pilot.station-inventory-enabled", Boolean.class, false)
-            && env.getProperty("shipping.pilot.station-sorting-enabled", Boolean.class, false)
             && !env.acceptsProfiles(Profiles.of("production", "prod"));
-        return new JdbcStationParcelRoutingReads(source, parcels, tariffs, enabled);
+        boolean enabled = sandbox
+            && env.getProperty("shipping.pilot.station-inventory-enabled", Boolean.class, false)
+            && env.getProperty("shipping.pilot.station-sorting-enabled", Boolean.class, false);
+        boolean tripEnabled = sandbox && env.getProperty("shipping.pilot.linehaul-reroute-enabled", Boolean.class, false);
+        return new JdbcStationParcelRoutingReads(source, parcels, tariffs, enabled, tripEnabled);
     }
 }

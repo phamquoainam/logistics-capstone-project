@@ -639,3 +639,55 @@ API client is built locally first; no root WIP/dependency tree is overwritten.
 Mobile bytes match25bdd; qualified producer Hermes643 bundle evidence is retained,
 not rerun unnecessarily. No camera hardware/Native HTTPS/AV/shared-UAT outcome
 is inferred; the above qualified actual Workflow/PB2PG evidence remains compatible.
+
+
+<a id="orders-trip-routing-read"></a>
+### Immutable Orders Trip-routing read — Actual Reroute SOURCE/TEST
+
+Owner's accepted bb5 Actual Reroute scope and Hoang's request
+[7542789738](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7542789738)
+require immutable booked routing while the actual causal holder may be a Courier.
+Inventory `get(Access,Binding)` and its present-held checks stay unchanged. Do not
+construct a no-op `requireHeld` or widen expected-transfer label admission.
+
+`StationParcelRoutingReads.bookedForTrip(TripAccess,List<Binding>)` is additive;
+legacy providers default to unavailable. The owning adapter returns eight immutable
+booked fields, in exact input order or whole-read denial, at most100 distinct
+Parcel/Shipment bindings per transport batch. This is not a product/200-Parcel
+policy limit. The old ninth `handlingVersion` belongs to historical S1 intake;
+it is intentionally absent from `BookedRouting`, which makes no current custody,
+handling state, effective route or Customer-booked Final Station claim.
+
+Dispatch must supply its genuine issued current OPS finite/exact-site
+TRANSFER_REROUTE, Trip/assignment/Seal/exact-set and actual-causal-holder proof,
+limited to the accepted states before ARRIVE/Receiving. Same original active
+READ_COMMITTED physical resource/thread/connection and proof are checked before
+and after Orders and public historical-tariff reads; Dispatch's private locks and
+currentness guards must survive public callback expiry through commit. IDs,
+client assertions and constructed callbacks are not authority. No new issuer or
+runtime caller is created by this Orders API.
+
+The adapter reuses confirmed Shipment/Parcel/snapshot SELECT and the existing
+Pricing historical-service port, with strict exact quote/route parsing, missing
+or foreign binding denial, one historical service lookup per distinct immutable
+tariff version, bounded parameterized queries, source recheck and no writes.
+The separate `shipping.pilot.linehaul-reroute-enabled` opt-in defaults false inside
+the existing LOCAL/TEST matching-environment/SANDBOX/non-production fence; it
+neither enables Inventory/Sorting nor removes their old gates. No migration,
+private Dispatch access, ACL, HTTP, PII, financial payload or new permission.
+
+Scoped evidence on the ba95-based Nam branch:12 H2 tests PASS0skip (five retained
+Inventory regressions plus seven Trip-source/currentness/whole-read/rollback/gate
+cases), three report guards PASS0skip. The catalog now requires all16 routing and
+historical-service methods in H2/PG; its old9 count was reproduced RED and corrected
+for exactly seven added methods, without weakening skip/missing denial. Proof
+`c9be1bf3392320af24f15e65616b24cb585b8fccb714162c7a4786d99c3e3951`. These are explicit owning-port fixtures, not a genuine
+Reroute issuer, authoritative Network decision, Mobile/shared-target acceptance,
+current6CI, legal merge or Full DoD. Hoang supplies and verifies the owning issuer;
+consumer integration and full source gates remain required. No19443/5743 apply,
+policy/grant/window/lease, cap43 change or Production activation is granted.
+
+Canonical Booking currently fixes destination AREA and origin drop-off, not a
+Final Station UUID. Any refinement to the accepted "booked Final Station" wording
+must use the actual Owner decision and authoritative planned-route versions;
+this reader does not invent that fact or alter Booking/snapshots while it is pending.

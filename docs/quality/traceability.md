@@ -7007,3 +7007,19 @@ are exercised by the existing API-client contract suite. No Main adapter, HTTP,
 permission, migration, policy activation or runtime acceptance is supplied by this
 wire-only increment; original-final semantics/Orders Trip proof and the complete
 approved implementation remain. [Scope and remaining DoD](../../contracts/linehaul-transfer/actual-reroute.md).
+
+
+### Orders Trip-routing immutable reader — 2026-12-09
+
+Hoang dependency7542789738 / accepted Actual Reroute bb5: additive eight-field
+`StationParcelRoutingReads.bookedForTrip` with distinct current-Trip proof;
+[contract and limits](../../specs/006-order-shipment-parcel-contract/design.md#orders-trip-routing-read).
+Legacy Inventory semantics remain. Same physical READ_COMMITTED resource and
+current authority/bindings before/after owner reads, exact ordered whole batch,
+immutable historical service, no SQL writes or new schema/ACL/HTTP. Independent
+default-off matching LOCAL/TEST gate does not enable Sorting/Inventory.
+12unit/H2 cases and3report guards PASS0skip; scoped proof `c9be1bf3392320af24f15e65616b24cb585b8fccb714162c7a4786d99c3e3951`.
+Genuine Dispatch Reroute issuer/Network/PG/Native consumer, current6CI, legal
+integration/postmerge and shared acceptance remain pending; these scoped fixtures
+are not producer/full-M3/Full-DoD evidence. Final-Station policy wording requires
+its real Owner clarification; no named-target activation or authority expansion.
