@@ -1,5 +1,18 @@
 # Traceability Matrix (living document)
 
+## CUR-01 — installed Native auth-only subset, 2026-12-09
+
+Source d07/APK6c222e53, execution7ae533e6: real existing Customer denied, Driver
+login/current Profile, exact six original grants unchanged/one Native session;
+cold restart returns same Profile/session with refresh rows1→2. Overall FAILED:
+the operator wrongly treated revokedAt=null as unused, while canonical
+JdbcIdentitySessionStore also checks consumed_at. No Identity behavior change or
+counterfactual fullR01 PASS. CLOSED original expiry retained; exact five stages,
+actual PG/Ryuk/volume/run-label absence, private-input retirement and canonical
+credential audit14files PASS (a067ca0d). Explicit logout/N03/revokeN01 remain
+unrun; local postclosure credential retirement is not server ACK. [Evidence,
+readiness and remaining criteria](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7543288772).
+
 ## CUR-01 — current Profile recheck, 2026-12-09
 
 CUR-01 U01/UI01/N01 and M0 Native acceptance: explicit Profile refresh calls the
