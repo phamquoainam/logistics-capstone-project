@@ -921,3 +921,53 @@ request7541090428 now takes priority: separate auth-only full-JAR runner, reusin
 existing Identity/Customer/three owner-bound controls, without faking a Trip or
 weakening the unchanged CUR06 upstream acceptance. Full current6CI, valid merge,
 postmerge/shared acceptance and task synchronization remain pending.
+
+
+<a id="handling-r2-owning-native-sdk"></a>
+### Handling-r2 owning Native/Full-JAR/Web SDK — SOURCE/TEST
+
+The additive entrypoint `LinehaulIncidentHandlingNativeHttpsRuntime` uses the
+existing genuine business Native fixture, full packaged Main launcher and
+`LinehaulIncidentNativeHttpsHost.Consumer`. The same Host now has guarded
+`incidentHandling()`: old v1 entrypoints return false; this explicit r2 entrypoint
+returns true. Context/Site/Driver/assignment facts and the three M0 controls keep
+their existing types and currentness. Consumers must explicitly use the accepted
+`INCIDENT_HANDLING_2` query and DTOs; there is no implicit v1 coercion.
+
+Use exact owning Backend cwd, original Task-C opt-in/pinned PG/private directory,
+qualified Main JAR and **fresh PREPARED source/compiled-helper/JAR/leaf/APK binding
+before any cohort**. The existing helper aggregate adds the handling runner (17
+ordered classes); do not reuse the auth-only16 or a98/6b preparation. External
+consumer class is the sole argument; `verify` uses a genuine Native HTTPS/JWT
+Source/Test comparator, not installed Android.
+
+Only inside the owned disposable DB, after genuine Booking/Intake/Seal/Planning,
+the existing owner-only `configure_local_incident_policy` installs the explicitly
+accepted CUR06_LOCAL_V1 snapshot (15/120minutes), expectedVersion0, TEST and the
+original finite expiry. Existing SYSTEM Workforce commands supply only missing
+SITE_READ/TRANSFER_INCIDENT_READ/TRANSFER_INCIDENT_HANDLE prerequisites at the two
+actual Trip ends, with the SAME original minimum expiry. All added scopes are
+tracked and genuinely revoked even after failure; no renewal. Courier keeps its
+original six minimum prerequisites and no Handover/Transport action. This does
+not install policy/migrations/scopes onto named19443/5743 or open a shared window.
+
+The existing owning Web relay retains its v1 read-only boundary by default. Only
+the explicit r2 constructor permits POST to the exact existing per-Site/per-report
+`handling/commands` route; every request still reaches the real Main auth/CSRF,
+transaction/currentness/IAM/SQL/receipt/audit implementation. All other business
+POST routes stay closed; no test-owned business response or verifier replacement.
+
+After Native creates current v2 report(s), the same Main JAR/PG report IDs feed the
+actual Ops UI. It performs origin ACK, manual escalation, other-end ACK, resolution,
+reload and original-key receipt recovery, plus stale-version, unknown404, privacy,
+logout and390width checks. Driver history/immutable report/policy/deadline snapshots
+are read before/after; the current minimal status must then be RESOLVEDv5 without
+Ops notes/actor/queue disclosure. Owning PG checks exact case/event/receipt/audit
+counts and unchanged physical/commercial hashes. This is not a physical reroute,
+Receiving, Delivered or Customer-notice event. The old full business/v1 runner
+and independent auth-only M0 runner retain their separate contracts.
+
+The default HTTP comparator declares synthetic Source/Test input; actual installed
+Native validation remains Triet's owning criterion. Runtime/CI/readiness results
+are published with the exact tested source in the existing PR138 handoff; no
+SOURCE_READY/PRODUCER_READY/fullDoD is inferred merely from this preparation code.
