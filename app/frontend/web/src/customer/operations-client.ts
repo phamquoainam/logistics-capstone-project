@@ -11,9 +11,8 @@ import { parseTrip, parseLifecycleTripPage, parseTripEligible, parseTripDrivers,
 import type { TripCommand, TripOperation, TripFilters } from './linehaul-planning';
 import { parseRoutedHandoverPage, parseRoutedHandoverWorkspace, parseRoutedHandoverResult, validRoutedHandoverCommand } from './linehaul-handover';
 import type { RoutedHandoverCommand, HandoverOperation } from './linehaul-handover';
-import { parseIncomingPage } from './linehaul-planning';
-import { parseReceivingWorkspace, parseReceivingResult, validReceivingCommand } from './linehaul-receiving';
-import type { ReceivingCommand, ReceivingOperation } from './linehaul-receiving';
+import { parseRoutedIncomingPage, parseRoutedReceivingWorkspace, parseRoutedReceivingResult, validRoutedReceivingCommand } from './linehaul-receiving';
+import type { RoutedReceivingCommand as ReceivingCommand, ReceivingOperation } from './linehaul-receiving';
 import { createStaffClient } from './staff-client';
 import { customerClient, CustomerApiError } from './client';
 import type { StationScan, CarrierStationView } from './client';
@@ -148,21 +147,23 @@ export const operationsClient = {
   listIncoming: (code: string, after?: string, limit = 25) => {
     const site = sites.get(code);if (!site || after !== undefined && !uuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
     const query = new URLSearchParams({ limit: String(limit) });if (after) query.set('after', after);
-    return session.operationsRequest(path(code, '/incoming-trips?' + query), value => parseIncomingPage(value, site, limit, after));
+    query.set('view', 'ROUTING_2');
+    return session.operationsRequest(path(code, '/incoming-trips?' + query), value => parseRoutedIncomingPage(value, site, limit, after));
   },
   readReceiving: (code: string, id: string) => {
     const site = sites.get(code);if (!site || !uuid(id)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
-    return session.operationsRequest(path(code, '/transfers/' + id + '/receiving'), value => parseReceivingWorkspace(value, site, id));
+    return session.operationsRequest(path(code, '/transfers/' + id + '/receiving?view=ROUTING_2'), value => parseRoutedReceivingWorkspace(value, site, id));
   },
   writeReceiving: (code: string, operation: ReceivingOperation, command: ReceivingCommand, key: string) => {
-    const site = sites.get(code);if (!site || !uuid(key) || !validReceivingCommand(operation, command)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    const site = sites.get(code);if (!site || !uuid(key) || !validRoutedReceivingCommand(operation, command)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
     const suffix = '/transfers/' + command.tripId + '/receiving/' + ({ SCAN: 'scans', RECONCILE: 'reconciliations', CONFIRM: 'confirmations' }[operation]);
-    const body = operation === 'SCAN' ? command.scan : operation === 'RECONCILE' ? { scanIds: command.scanIds, damagedParcelIds: command.damagedParcelIds } : { scanIds: command.scanIds };
-    return session.operationsRequest(path(code, suffix), value => parseReceivingResult(value, site, key, operation, command), 'POST', body, key, command.expectedVersion);
+    const payload = operation === 'SCAN' ? command.scan : operation === 'RECONCILE' ? { scanIds: command.scanIds, damagedParcelIds: command.damagedParcelIds } : { scanIds: command.scanIds };
+    const body = { ...payload, routing: command.routing };
+    return session.operationsRequest(path(code, suffix + '?view=ROUTING_2'), value => parseRoutedReceivingResult(value, site, key, operation, command), 'POST', body, key, command.expectedVersion);
   },
   receivingCommand: (code: string, key: string, operation: ReceivingOperation, command: ReceivingCommand) => {
-    const site = sites.get(code);if (!site || !uuid(key) || !validReceivingCommand(operation, command)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
-    return session.operationsRequest(path(code, '/receiving-commands/' + key), value => parseReceivingResult(value, site, key, operation, command));
+    const site = sites.get(code);if (!site || !uuid(key) || !validRoutedReceivingCommand(operation, command)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
+    return session.operationsRequest(path(code, '/receiving-commands/' + key + '?view=ROUTING_2'), value => parseRoutedReceivingResult(value, site, key, operation, command));
   },
   listHandovers: (code: string, after?: string, limit = 25) => {
     const site = sites.get(code);if (!site || after !== undefined && !uuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));

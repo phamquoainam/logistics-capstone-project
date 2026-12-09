@@ -173,7 +173,10 @@ final class LinehaulRerouteContextPostgresCases {
                             if(!Boolean.getBoolean("test.reroute.routing-full-main")&&!Boolean.getBoolean("test.reroute.handover-full-main")){
                                 if(phase==Phase.ASSIGNED)LinehaulRoutedHandoverPostgresCases.verify(f,source,nativeAdmission,ops,trip,origin,snapshot);
                                 LinehaulRoutedTransportPostgresCases.verify(f,source,nativeAdmission,ops,trip,departureBeforeApproval);
-                                if(receiving)LinehaulRoutedReceivingPostgresCases.verifyPartial(f,source,nativeAdmission,ops,trip,destination,alternate,driver);
+                                if(receiving){
+                                    if(Boolean.getBoolean("test.reroute.receiving-web-main"))LinehaulRoutedReceivingMainBrowserPostgresCases.verify(f,opsLogin,password,until,trip,destination,alternate,driver);
+                                    else LinehaulRoutedReceivingPostgresCases.verifyPartial(f,source,nativeAdmission,ops,trip,destination,alternate,driver);
+                                }
                             }
                         }
                         // Revoke the genuine new endpoint grant, then log in again so
