@@ -104,7 +104,7 @@ requireCurrent(resource)/requireTripBinding(binding) must bridge that issued liv
 proof on the same physical READ_COMMITTED thread/connection. Pre-write callbacks
 expire before legitimate mutation; owning locks/recorded checks survive through
 commit, without comparing the old Trip version against its own intended update.
-Genuine issuer/consumer PG acceptance is still required.
+The ASSIGNED read-issuer/Orders consumer is genuinely verified below; approval and physical acceptance remain.
 
 ## Retained routing adapter increment
 
@@ -149,8 +149,8 @@ Inventory/Sorting/Coverage writes.
 Parcel+Shipment/causal holder and exact finite affected-Site scope. Its current
 physical connection/resource/owner thread and writable READ_COMMITTED transaction
 are checked before/after queries and proof calls. No actor/permission is inferred
-from IDs or a caller-supplied no-op callback. The genuine issuer and private commit
-checks remain to be implemented with the closed Reroute functions.
+from IDs or a caller-supplied no-op callback. The current read issuer and private commit checks are implemented below.
+Approval-specific source joining/recorded completion remain to be implemented.
 
 Before first approval, original source traversal starts at the immutable original
 next receiver, considers only current eligible registered links in the verified
@@ -181,6 +181,64 @@ private SQL failure. This is compiled JDBC/H2/Architecture component evidence,
 not genuine issued-Trip/Reroute/PostgreSQL/Native acceptance. Existing61 source
 cases remain their exact prior verification; they were not freshly rerun here.
 Reviewed counts are now H21417+17allowed/PG2107+5allowed, Identity573 unchanged.
+
+## Issued Trip context and Orders consumer
+
+SOURCE_READY for this **read-source phase only**, under the accepted bb5 scope.
+Frozen V77 adds the three private tables, seven nullable references and guarded
+original/approved destination bindings; V78 adds the finite Ops TRANSFER_REROUTE
+action and exactly **one** of the accepted two Runtime EXECUTEs:
+`dispatch.linehaul_reroute_read(UUID,UUID,BIGINT,TEXT,UUID,TEXT,JSONB)`.
+Its closed modes are CONTEXT/HISTORY/COMMAND. Helpers remain private; no new role,
+membership, Identity bridge, private-table Runtime DML or policy seed is added.
+The second approval command, approval operation and routing SQL feed are not ready.
+
+`LinehaulReroutes.context` issues a synchronous TripView from genuine current Ops
+session/credential/exact-Site authority, current Trip/assignment/Driver report,
+sealed exact Parcel+Shipment set and current causal holder. Native SQL admits only
+ASSIGNED/HANDOVER_CONFIRMED/IN_TRANSIT before any ARRIVE/Receiving. Original Trip
+route/history stay immutable; explicit LINEHAUL_EFFECTIVE_ROUTE_2 carries the
+current route. The source captures actual visited custody Sites and a cargo
+revision, not historical S1 handling or delivery eligibility. Default-OFF LOCAL/TEST
+configuration, actual writable RC resource/connection/thread, callback expiry and
+private native checks through commit are mandatory. OpsAccess deliberately does
+not inherit Inventory requireHeld. Values returned from a closed view grant no
+authority. Later approval must close its pre-write source phase before legitimate
+mutation and retain separate recorded completion checks.
+
+`LinehaulRerouteSources` bridges only that actual issued TripView into Nam's exact
+1c97cbf4 `bookedForTrip` and `readForTrip`. It assembles the whole Seal load with
+ordered batches of at most100 and acquires restriction reads in unsigned PG UUID
+order. Missing/foreign/incomplete/policy-unavailable source denies preparation;
+any actual blocking restriction/hold/cancellation/return denies the whole load.
+No missing source becomes CLEAR; no returned snapshot authorizes approval or
+transfers custody. Network original/alternate continuation joining remains in the
+future approval phase, with the already accepted frozen Carrier-planned Final.
+
+Actual scoped verification: **21 Java PASS0skip** (6native adapter boundaries,
+3whole-load join boundaries,11selected Architecture,1genuine PG consumer case).
+The actual HTTPS Customer/Operations browser creates the upstream Booking/Intake;
+existing genuine Sort/Seal/Planning and Native Ops admission continue the SAME
+records into the closed source and actual Orders readers. Both exact Parcels are
+SITE-held/ASSIGNED;19commercial/physical table digests stay unchanged. Missing
+restriction policy is unavailable, unknown report/wrong origin anchor404. Receiver
+capability is genuinely configured through existing Network commands before work;
+Workforce and report-currentness guards are not relaxed to fit a fixture.
+Proof `27092c7867a8467940b923266f950d865ac0b97207410a57a11397e46d480005`.
+
+Two additional actual PG cases verify cold76-script stream throughV78, validation,
+explicit version list and exact table ownership including219canonical-owner tables;
+proof `6d2259ca9c0cd279050fa51149b6241094e17c8feea7d22bad0529db4c59e16c`.
+Both executions have five-stage lifecycle, actual owned PG/Ryuk/volume/run-label
+absence and canonical credential audit PASS. All285Linux CI guards PASS0skip;
+old FAILs are retained separately. Reviewed totals1433H2+17allowed/2124PG+5allowed,
+Identity574 are expectations, not executed full-suite totals. Portable exact76
+resource/filename/ownership/header/no-auto-account gates remain strict.
+
+This is not packaged-JAR Reroute approval, Courier-held phase, alternate receiving,
+installed Native, shared target, full Task/Milestone or merge/postmerge acceptance.
+No named5743/19443 apply/policy/grant/window, auto-renew or Production action follows.
+Source/CI/README synchronization is pending normal integration.
 
 ## Remaining acceptance
 

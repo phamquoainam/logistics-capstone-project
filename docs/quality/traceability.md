@@ -7091,3 +7091,20 @@ Actual boundary/negative tests and exact CI catalog are recorded in the incremen
 PR. Genuine issued-Trip/PG/Reroute consumer, required CI, merge and post-merge
 acceptance remain required before full DoD. Routing approval creates no Customer
 milestone or notification.
+
+<a id="reroute-issued-context-20261209"></a>
+### Actual Reroute current Trip source — 09/12/2026
+
+Accepted bb5 read-source phase: V77 private proof foundation and V78 finite Ops
+TRANSFER_REROUTE/one closed Runtime read, actual native current Trip/assignment/
+report/Seal/current custody issuer and same-physical Orders1c97 consumer.
+[Exact scope/remaining work](../../contracts/linehaul-transfer/actual-reroute.md#issued-trip-context-and-orders-consumer).
+21Java/0skip PASS including genuine existing HTTPS Booking/Intake/Sort/Seal/Trip
+cohort and actual Ops/Orders PG source reads;19commercial/physical hashes unchanged.
+Proof27092c78.2actual PG cold76-script/exact219owner-table cases PASS/0skip,
+proof6d2259ca. Both five-stage/actual owned resource absence/credential audit PASS.
+285fullLinux guards PASS/0skip; historical failures retained without retagging.
+Identity574/H21433+17/PG2124+5 are reviewed catalogue expectations, not full CI PASS.
+Only ASSIGNED source consumer is genuinely verified; approval RPC2, recorded
+completion/routing feed/route-aware physical engines/Native/full CI/legalmerge/
+postmerge remain. All named targets/windows CLOSED/cap43 unchanged. SYNC_PENDING.
