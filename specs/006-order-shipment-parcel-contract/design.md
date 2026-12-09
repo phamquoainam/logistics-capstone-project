@@ -687,7 +687,12 @@ current6CI, legal merge or Full DoD. Hoang supplies and verifies the owning issu
 consumer integration and full source gates remain required. No19443/5743 apply,
 policy/grant/window/lease, cap43 change or Production activation is granted.
 
-Canonical Booking currently fixes destination AREA and origin drop-off, not a
-Final Station UUID. Any refinement to the accepted "booked Final Station" wording
-must use the actual Owner decision and authoritative planned-route versions;
-this reader does not invent that fact or alter Booking/snapshots while it is pending.
+Canonical Booking fixes destination AREA and origin drop-off, not a Final Station
+UUID. Authenticated Owner accepted `OWNER-ACTUAL-REROUTE-PLANNED-FINAL-20261209`
+in the existing [coordination decision](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7531370377): before the FIRST reroute,
+authoritative Network must uniquely verify the Final Station via the original
+continuation in the immutable booked area and freeze Carrier-planned Final plus
+exact source versions in the approved route proof. Every alternate path retains
+that same Final. Missing/ambiguous source fails closed; never call it Customer-booked
+Station, rewrite Booking, or infer extra storage/ACL/activation authority. This
+reader remains an immutable source only; Dispatch owns the genuine planned proof.
