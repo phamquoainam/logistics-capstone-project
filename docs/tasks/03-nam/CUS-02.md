@@ -114,7 +114,7 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 
 | Mục | Actual repository binding |
 |---|---|
-| Base revision / canonical spec / actual files | `bbfce11a41056a80d144f6b9915bb037b7fb8f1f`; canonical: [spec.md](../../../specs/003-sender-merchant-onboarding/spec.md) · [spec.md](../../../specs/004-address-coverage-service-catalog/spec.md); reuse: [PersonalAddressHttp.java](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/PersonalAddressHttp.java) · [CustomerProfileHttp.java](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CustomerProfileHttp.java) · [JdbcPersonalAddressStore.java](../../../app/backend/src/main/java/com/elogistic/backend/merchant/internal/infrastructure/JdbcPersonalAddressStore.java). |
+| Base revision / canonical spec / actual files | `3c164686e2704ab13b1dc4001f101c4927b2676c` (actual develop assessed 09/12/2026); canonical: [spec.md](../../../specs/003-sender-merchant-onboarding/spec.md) · [spec.md](../../../specs/004-address-coverage-service-catalog/spec.md); reuse: [PersonalAddressHttp.java](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/PersonalAddressHttp.java) · [CustomerProfileHttp.java](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CustomerProfileHttp.java) · [JdbcPersonalAddressStore.java](../../../app/backend/src/main/java/com/elogistic/backend/merchant/internal/infrastructure/JdbcPersonalAddressStore.java). |
 | Portal route / UI components / design tokens | Router/shell: [CustomerApp.tsx](../../../app/frontend/web/src/customer/CustomerApp.tsx), [InternalApp.tsx](../../../app/frontend/web/src/internal/InternalApp.tsx); Mobile: [App.tsx](../../../app/frontend/mobile/App.tsx) khi áp dụng. Route đích chưa có thì thiết kế trong scope, không coi wireframe là route đã chạy. |
 | API method/path + request/response + errors | [PersonalAddressHttp.java](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/PersonalAddressHttp.java) · [CustomerProfileHttp.java](../../../app/backend/src/main/java/com/elogistic/backend/workflow/internal/web/CustomerProfileHttp.java); OpenAPI đã có tại [openapi](../../../contracts/openapi). Bind đúng annotation/DTO/version hiện có khi bắt đầu; logical use case ở mục5 không tự trở thành endpoint được chấp nhận. |
 | Permission / scope / state enums | [api](../../../app/backend/src/main/java/com/elogistic/backend/identity/api) và guards/model trong reuse points; giữ Customer/Staff/Ops/Courier audience, owner/Org/site hiện hành. Trust/scope chưa có là dependency thật. |
@@ -122,7 +122,9 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
-**Existing source / remaining gap:** Có profile/address source và negative tests; cần nối evidence với toàn bộ DoD task này.
+**Existing source / remaining gap:** Assessment 09/12/2026 reuses existing self Profile `GET/PUT /api/v1/customer/profile` at `/personal/profile` and Address CRUD/archive/receipts at `/personal/addresses`; accepted [Address contract](../../implementation/personal-address-book-contract.md), BC-135/136, V11/V18 and current Customer admission remain unchanged. There is no new business API/schema/permission or provider in this work. Existing [browser/PG evidence](../../implementation/action-address-review.md) proves a bounded subset; it does not establish full current Task DoD.
+
+The existing real HTTPS/PG browser Booking journey is extended to edit and archive its actual sender Address **after** Booking, compare newly fetched complete Shipment/Quote/Parcel/UNPAID responses, and verify the immutable booked address in PG. Seventeen Profile/Address PG regressions are verified, and the corrected browser parent PASSes all20 real browser cases in143.746s; post-Booking edit/archive and exact PG assertions PASS. Combined evidence `5999c1ffe89b67bfde7d608d2c935d859390f674c5d79db78f4933aa67fe7d94` reuses unchanged1504 source inputs; it is not one newly executed18-case run. Excess full-document navigation reproduced actual refresh HTTP429, so the added hops use existing SPA menu/links while original reload tests, server limits and all assertions stay unchanged. See [current scoped verification](../../quality/traceability.md#cus-02-booked-address-snapshot-verification--2026-12-09). Subsequent complete Task acceptance uses genuine own Compose Profile/Address/UI/HTTPS/PG and compatible same-Booking snapshot evidence. PR143 passed all six exact-head checks, merged normally into develop `4d3c7a0e`, and genuine same-two-Customer postmerge verification passed. See [full measured evidence](../../quality/traceability.md#cus-02-full-task-acceptance--2026-12-09); full M5 integrated scope remains separate.
 
 
 ## 8. Implementation plan & Docker Compose
@@ -155,12 +157,12 @@ Các dòng N là điểm kiểm tra hành vi, cần triển khai test riêng the
 
 Áp dụng checklist chung [WORKFLOW](../WORKFLOW.md#definition-of-done), cộng điều kiện riêng:
 
-- [ ] Không xem/sửa địa chỉ người khác.
-- [ ] Sửa sổ địa chỉ không sửa Booking cũ.
-- [ ] Form xử lý lỗi và empty state.
-- [ ] Address thuộc đúng owner, default nhất quán, booking snapshot không bị sửa.
-- [ ] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
-- [ ] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#cus-02).
+- [x] Không xem/sửa địa chỉ người khác.
+- [x] Sửa sổ địa chỉ không sửa Booking cũ.
+- [x] Form xử lý lỗi và empty state.
+- [x] Address thuộc đúng owner, default nhất quán, booking snapshot không bị sửa.
+- [x] Kịch bản runtime của task đã được thực hiện trên Docker Compose đúng revision; UI/consumer, API, DB và test áp dụng đều đạt.
+- [x] Đã merge hợp lệ và chạy integrated smoke/E2E đúng phạm vi; cập nhật trạng thái tại [Task Directory](../README.md#cus-02).
 
 ## 11. Evidence — một record trong PR
 

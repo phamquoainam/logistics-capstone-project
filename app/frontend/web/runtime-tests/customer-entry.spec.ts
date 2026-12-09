@@ -447,6 +447,7 @@ test('approved simulation quote booking persists shipment parcels and UNPAID obl
   await page.getByRole('button', { name: 'Lấy báo giá mô phỏng', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('Chưa xác định'); await page.getByRole('button', { name: 'Kiểm tra kết quả báo giá', exact: true }).click(); await expect(page.locator('.pb-total')).toContainText('53.000 VND'); expect(quoteWrites).toBe(1); await page.unroute('**/api/v1/customer/shipment-drafts/*/quotes');
   await page.route('**/api/v1/customer/shipment-drafts/*/bookings', async route => { bookingWrites++; const actual = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout: 15000 }); expect(actual.status()).toBe(201); await route.abort('failed'); });
   await page.getByRole('button', { name: 'Xác nhận đặt vận đơn mô phỏng', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('Chưa xác định'); await page.getByRole('button', { name: 'Kiểm tra kết quả booking', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Chi tiết vận đơn', exact: true })).toBeVisible(); expect(bookingWrites).toBe(1); await page.unroute('**/api/v1/customer/shipment-drafts/*/bookings');
+  const bookedPath = new URL(page.url()).pathname;
   await page.reload(); await expect(page.locator('.pb-shipment-heading')).toContainText('AP-SIM-'); await expect(page.locator('.pb-shipment-heading')).toContainText('UNPAID'); await page.getByRole('tab', { name: 'Kiện hàng', exact: true }).click(); await expect(page.getByRole('tabpanel')).toContainText('Ordinary test parcel two'); await page.getByRole('tab', { name: 'Cước & COD', exact: true }).click(); await expect(page.getByRole('tabpanel')).toContainText('53.000 VND'); await expect(page.getByRole('tabpanel')).toContainText('UNPAID'); await expect(page.getByRole('button', { name: 'Thanh toán', exact: true })).toHaveCount(0);
   await page.goto('/personal/overview');
   await expect(page.locator('[data-metric=BOOKED_SHIPMENTS] .an-kpi-value')).toContainText('1');
@@ -514,7 +515,67 @@ test('approved simulation quote booking persists shipment parcels and UNPAID obl
   await page.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/tools-labels-real.png', fullPage: true, animations: 'disabled' });
   await page.goto('/personal/lookup'); await page.getByLabel('Mã vận đơn', { exact: true }).fill(lookupCode + '\nAP-SIM-' + 'f'.repeat(32)); await page.locator('.st-search').getByRole('button', { name: 'Tra cứu vận đơn', exact: true }).click(); await expect(page.locator('.st-tracking-results>article')).toHaveCount(2); await expect(page.locator('.st-tracking-results')).toContainText('Không tìm thấy vận đơn phù hợp hoặc bạn không có quyền'); await expect(page.locator('.st-tracking-results')).not.toContainText('Synthetic pilot recipient');
   await page.getByRole('button', { name: 'Xem trạng thái & hành trình' }).click(); await expect(page.locator('.sl-timeline')).toContainText('Booking đã xác nhận'); await expect(page.locator('.sl-timeline')).not.toContainText('Carrier tiếp nhận');
-  await page.goto('/personal/shipments'); await expect(page.locator('.pm-table tbody tr')).toHaveCount(1);
+  // CUS-02-U01/N03: edits/archive affect only the genuine saved contact.
+  // Each comparison comes from a new authenticated UI -> API read of this Booking.
+  const shipmentApiPath = '/api/v1/customer' + bookedPath.slice('/personal'.length);
+  const snapshotStages: { stage: string; path: string; headings: string[] }[] = [];
+  const sessionResponses: { path: string; status: number }[] = [];
+  page.on('response', response => {
+    const path = new URL(response.url()).pathname;
+    if (path.startsWith('/api/v1/customer-auth/')) {
+      sessionResponses.push({ path, status: response.status() });
+      writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/cus02-auth-statuses.json', JSON.stringify(sessionResponses));
+    }
+  });
+  async function snapshotStage(stage: string) {
+    snapshotStages.push({ stage, path: new URL(page.url()).pathname.replace(/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/g, '[id]'), headings: await page.locator('main h1').allTextContents() });
+    writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/cus02-snapshot-stages.json', JSON.stringify(snapshotStages));
+  }
+  await snapshotStage('BEFORE_BOOKED_SOURCE_READ');
+  // Use the actual SPA navigation. Extra full-document loads here rotate
+  // refresh on every hop and exceed the unchanged 30/300s session policy.
+  // Existing CRUD/reload cases above retain the explicit persistence coverage.
+  async function openManagementPath(path: '/personal/shipments' | '/personal/addresses') {
+    const navigation = page.getByRole('navigation', { name: 'Điều hướng Personal' });
+    const link = navigation.locator('a[href="' + path + '"]');
+    if (!await link.isVisible()) await navigation.getByRole('button', { name: 'Quản lý', exact: true }).click();
+    await link.click();
+    await expect(page).toHaveURL(new URL(path, origin).href);
+  }
+  async function readBookedSnapshot() {
+    await openManagementPath('/personal/shipments');
+    const response = page.waitForResponse(r => new URL(r.url()).pathname === shipmentApiPath && r.request().method() === 'GET');
+    await page.locator('.pm-table a[href="' + bookedPath + '"]').first().click();
+    const actual = await response; expect(actual.status()).toBe(200);
+    await expect(page.getByRole('heading', { name: 'Chi tiết vận đơn', exact: true })).toBeVisible();
+    await expect(page.locator('.sd-contact-summary').first()).toContainText('Synthetic draft sender');
+    await expect(page.locator('.sd-contact-summary').first()).toContainText('Synthetic draft street');
+    await snapshotStage('BOOKED_SOURCE_READ');
+    return actual.json();
+  }
+  const beforeAddressChange = await readBookedSnapshot();
+  expect(beforeAddressChange.shipment.input.sender.name).toBe('Synthetic draft sender');
+  expect(beforeAddressChange.shipment.parcels).toHaveLength(2);
+  expect(beforeAddressChange.obligation.state).toBe('UNPAID');
+  await openManagementPath('/personal/addresses');
+  const sourceContact = page.locator('.ab-card').filter({ has: page.getByRole('heading', { name: 'Draft sender source', exact: true }) });
+  await sourceContact.getByRole('button', { name: 'Chỉnh sửa', exact: true }).click();
+  await page.getByLabel('Họ tên liên hệ', { exact: true }).fill('Source contact changed after Booking');
+  await page.getByLabel('Địa chỉ chi tiết', { exact: true }).fill('Source street changed after Booking');
+  await page.getByRole('button', { name: 'Lưu địa chỉ', exact: true }).click();
+  await expect(page.getByText('Đã lưu địa chỉ.', { exact: true })).toBeVisible();
+  await expect(sourceContact).toContainText('Source street changed after Booking');
+  expect(await readBookedSnapshot()).toEqual(beforeAddressChange);
+  await openManagementPath('/personal/addresses');
+  await sourceContact.getByRole('button', { name: 'Lưu trữ', exact: true }).click();
+  await page.getByRole('button', { name: 'Xác nhận lưu trữ', exact: true }).click();
+  await expect(page.getByText('Đã lưu trữ địa chỉ.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sổ địa chỉ của bạn đang trống' })).toBeVisible();
+  expect(await readBookedSnapshot()).toEqual(beforeAddressChange);
+  await snapshotStage('BEFORE_RETURN_TO_LIST');
+  await openManagementPath('/personal/shipments'); await snapshotStage('RETURN_TO_LIST_NAVIGATION');
+  try { await expect(page.locator('.pm-table tbody tr')).toHaveCount(1); }
+  finally { await snapshotStage('RETURN_TO_LIST_ASSERTION'); }
 
 });
 test('station staff scans all parcel labels and atomically accepts custody with visible Personal tracking', async ({ browser }) => {
