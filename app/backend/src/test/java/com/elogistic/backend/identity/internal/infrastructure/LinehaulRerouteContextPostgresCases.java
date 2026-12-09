@@ -25,14 +25,16 @@ import static org.junit.jupiter.api.Assertions.*;
 final class LinehaulRerouteContextPostgresCases {
     static void verify(PostgreSQLContainer pg)throws Exception{
         new NetworkRegistryPostgresCases(pg).genuineLinehaulRerouteContext((fixture,trip,driver,login,password,until,staff,origin,opsLogin,siteCode,identity)->
-            run(fixture,trip,driver,login,password,until,staff,origin,opsLogin,false));
+            run(fixture,trip,driver,login,password,until,staff,origin,opsLogin,false,null));
     }
     static void verifyApproval(PostgreSQLContainer pg)throws Exception{
         LinehaulRerouteApprovalPostgresCases.candidateCurrent();
-        try{new NetworkRegistryPostgresCases(pg).genuineLinehaulRerouteApproval((fixture,trip,driver,login,password,until,staff,origin,opsLogin,siteCode,identity)->{
-            LinehaulRerouteApprovalPostgresCases.installCandidate(fixture);
-            run(fixture,trip,driver,login,password,until,staff,origin,opsLogin,true);
-        });}finally{LinehaulRerouteApprovalPostgresCases.candidateCurrent();}
+        try(var prepared=Boolean.getBoolean("test.reroute.routing-full-main")?CourierNativeHttpsPreparation.forRun():null){
+            try{new NetworkRegistryPostgresCases(pg).genuineLinehaulRerouteApproval((fixture,trip,driver,login,password,until,staff,origin,opsLogin,siteCode,identity)->{
+                LinehaulRerouteApprovalPostgresCases.installCandidate(fixture);
+                run(fixture,trip,driver,login,password,until,staff,origin,opsLogin,true,prepared);
+            });}finally{LinehaulRerouteApprovalPostgresCases.candidateCurrent();}
+        }
     }
     private static StationNetworkRoutes.LinkReference linkReference(AdminOnboardingPostgresFixture f,UUID from,UUID to)throws Exception{
         String json=scalar(f,"SELECT jsonb_build_object('linkId',l.link_id,'linkVersion',l.version,'originSiteId',l.from_site_id,'originSiteVersion',o.version,'destinationSiteId',l.to_site_id,'destinationSiteVersion',d.version)::text FROM dispatch.carrier_site_link l JOIN dispatch.carrier_site_version o ON o.site_id=l.from_site_id JOIN dispatch.carrier_site_version d ON d.site_id=l.to_site_id WHERE l.from_site_id='"+from+"'::uuid AND l.to_site_id='"+to+"'::uuid");
@@ -53,7 +55,7 @@ final class LinehaulRerouteContextPostgresCases {
         return IdentitySessions.staff(new JdbcIdentitySessionStore(source,storage),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
     }
     private static void denied(LinehaulReroutes.Code code,org.junit.jupiter.api.function.Executable work){assertEquals(code,assertThrows(LinehaulReroutes.Failure.class,work).code());}
-    private static void run(AdminOnboardingPostgresFixture f,UUID trip,UUID driver,String login,String password,Instant until,UUID staff,UUID origin,String opsLogin,boolean approval)throws Exception{
+    private static void run(AdminOnboardingPostgresFixture f,UUID trip,UUID driver,String login,String password,Instant until,UUID staff,UUID origin,String opsLogin,boolean approval,CourierNativeHttpsPreparation prepared)throws Exception{
         var db=f.database();DataSource rawSource=new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());
         final DataSource source=approval?LinehaulRerouteApprovalPostgresCases.observedSource(rawSource):rawSource;
         UUID destination=UUID.fromString(scalar(f,"SELECT destination_site_id FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid"));
@@ -139,8 +141,12 @@ final class LinehaulRerouteContextPostgresCases {
                         // Revoke the genuine new endpoint grant, then log in again so
                         // this is a current site denial rather than a stale session test.
                         var missing=added.stream().filter(g->g.accountId().equals(driver)&&g.siteId().equals(alternate)&&g.permission().equals("LINEHAUL_TRIP_READ")).findFirst().orElseThrow();
-                        administration.execute(request,driver,c->{var revokePlan=workforce.prepareScope(c,UUID.randomUUID(),new WorkforceCommands.ScopeMutation(driver,missing.version(),"REVOKE_SITE",null,missing.id(),null,null,null,"Owned endpoint denial verification"));return assignments.revoke(StationSortingCommandPostgresCases.grantAccess(c,revokePlan),missing.version());});
-                        added.remove(missing);
+                        LinehaulRoutedReadMainHttpsPostgresCases.Revoker revoke=()->{
+                            administration.execute(request,driver,c->{var revokePlan=workforce.prepareScope(c,UUID.randomUUID(),new WorkforceCommands.ScopeMutation(driver,missing.version(),"REVOKE_SITE",null,missing.id(),null,null,null,"Owned endpoint denial verification"));return assignments.revoke(StationSortingCommandPostgresCases.grantAccess(c,revokePlan),missing.version());});
+                            added.remove(missing);
+                        };
+                        if(prepared==null)revoke.revoke();
+                        else LinehaulRoutedReadMainHttpsPostgresCases.verify(f,prepared,login,password,until,originalNative,alternate,revoke);
                         try(var current=sessions(source,IdentitySessionStorage.COURIER).loginIdentity(new IdentitySessionCommands.Login(login,password,UUID.randomUUID()))){
                             var nativeClaim=current.access();var nativeAdmission=new JdbcCourierAdmission(source,token->new CustomerAccessVerifier.Claim(nativeClaim.sessionId(),nativeClaim.accountId(),nativeClaim.authVersion(),nativeClaim.issuedAt(),nativeClaim.expiresAt()),(id,session)->assertEquals(nativeClaim.sessionId(),session),Clock.systemUTC());
                             LinehaulRoutedReadPostgresCases.missingEndpoint(source,nativeAdmission,trip);
