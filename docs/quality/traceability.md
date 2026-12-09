@@ -5537,3 +5537,42 @@ HTTP tests remain byte-identical, so prior3PG/20actual HTTPS-browser/PDF accepta
 is reused, not rerun or retagged. Compatibility `050743bb41b623213344ccbe9eda9557f46962ab1926a7255517e820979e4f44`.
 Required suites, assertions, timeout and security/disclosure stay unchanged. Current
 headCI/normal develop/postmerge still required; Task remains TESTING/sync pending.
+
+
+<a id="customer-shipment-and-notice-ux-20261210"></a>
+### Customer Shipment detail and Notice navigation UX — 10 December
+
+Retroactive gap-driven increment on `feature/cus-03-shipment-detail-ux`, from
+actualdevelop b7c1257a963fcc4db1c04d9b905cdd3b1f51cf81. Existing native
+details/summary progressively reveals original creator/import/facility identifiers;
+source/channel/reference and warehouse presence stay readable. No invented names,
+new fields or API. Documents explain label semantics without asserting unverified
+receipt/POD absence or availability. Reuses exactly the two-file Notice layout fix
+already qualified on PR159: caption remains inside its hit target, current-state
+tooltip preserved, compact mobile badge. Existing brand/components retained;
+no new Design System or Public Website change.
+
+Actual final f9f3a7b9 execution:1Java plus all20original Browser identities PASS,
+0skip, real HTTPS/PostgreSQL18/SMTP and original snapshot/receipt/audit/custody/
+UNPAID read-back assertions. Exact1618source inputs and15served Customer files,
+canonical selected five-stage lifecycle, actual owned PG/Ryuk/volume/run-label/
+bootstrap absence and registered-credential audit qualified. Four same-execution
+1440/390 overview/documents images actually reviewed: keyboard Enter/open and
+Space/close, no page overflow and caption within target. Genuine proof
+`61efbc772c483b9dcc9595c066fbcd1b2b3d626723cd0455925cf4460dff0acf`;
+combined local proof
+`02d3ec6b9fecbd81a5aca561369fcbab34877a26a2f010a39b203f217e14bb10`.
+Nine existing Notice UI fixture regressions also PASS, separately attributed;
+loopback fixture server actually absent. Fixtures are not genuine source evidence.
+
+Earlier3-file candidate8a/20Browser PASS and four images retained; those images
+show the remaining Notice caption defect before exact source reuse. Preserved
+previous Customer outputs and original test identities/assertions/deadlines.
+Current increment changes only five Customer product files and one existing
+Browser test. Main/API/schema/ACL/workflows/policies/Native unchanged; nine named
+volumes preserved, no shared-target activation or new authority.
+
+Required exact final-head CI, normal protected merge and postmerge verification
+remain. Existing CUS-03 M1 Booking acceptance and Task status stay intact; this
+is not all-owned-screen/five-platform UX, full CUS-05/SUP-01 or M0–M6 completion.
+Task Directory metadata synchronization is pending until normal integration.

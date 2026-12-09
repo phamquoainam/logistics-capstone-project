@@ -13,6 +13,27 @@ test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({ browser }) => { context = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: false }); page = await context.newPage(); });
 test.afterAll(async () => { capturedAccess = ''; await secondary?.close(); await context?.close(); });
 
+async function captureShipmentDetailViewports(target: Page, name: string) {
+  const original = target.viewportSize(), observations = [];
+  try {
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      await target.setViewportSize(viewport);
+      const metrics = await target.evaluate(() => {
+        const entry = document.querySelector('.sn-entry'), label = entry?.querySelector('.sn-entry-label');
+        const outer = entry?.getBoundingClientRect(), inner = label?.getBoundingClientRect();
+        return { pageOverflow: document.documentElement.scrollWidth > innerWidth + 1,
+          noticeLabelContained: !label || getComputedStyle(label).display === 'none' || !!(outer && inner && inner.left >= outer.left && inner.right <= outer.right && inner.top >= outer.top && inner.bottom <= outer.bottom) };
+      });
+      const image = name + (viewport.width === 390 ? '-mobile390' : '') + '.png';
+      await target.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/' + image, fullPage: true, animations: 'disabled' });
+      observations.push({ viewport, image, metrics });
+      writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/' + name + '-ux.json', JSON.stringify({ scope: 'CUS-03 Business Shipment detail only, not all-portal or Public acceptance', observations }));
+      expect(metrics.pageOverflow, name + ' must remain usable at ' + viewport.width).toBe(false);
+      expect(metrics.noticeLabelContained, 'Notification label must stay within its navigation target').toBe(true);
+    }
+  } finally { if (original) await target.setViewportSize(original); }
+}
+
 async function mail(index: number): Promise<{ code: string; invitation?: string }> {
   const inbox = new URL(process.env.S003_BROWSER_INBOX ?? '');
   if (inbox.protocol !== 'http:' || inbox.hostname !== '127.0.0.1' || inbox.username || inbox.password || inbox.search || inbox.hash || inbox.pathname !== '/') throw new Error('OWNED_INBOX_CONTEXT_REQUIRED');
@@ -209,6 +230,18 @@ test('business workspace uses real organization membership without reusing Perso
     businessStage('LABEL_DOWNLOAD'); const labels = businessPage.waitForEvent('download'); await businessPage.getByRole('button', { name: 'Tải nhãn tất cả kiện', exact: true }).click(); const label = await labels; expect(readFileSync((await label.path())!).subarray(0, 5).toString()).toBe('%PDF-');
     await label.saveAs(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/bulk-row-1.pdf');
     await businessPage.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/business-booking-real.png', fullPage: true, animations: 'disabled' });
+    const sourceDetails = businessPage.locator('details.om-source-details'), sourceToggle = sourceDetails.locator('summary');
+    await expect(sourceDetails).not.toHaveAttribute('open', '');
+    const sourceCodes = sourceDetails.locator('code'); expect(await sourceCodes.count()).toBeGreaterThan(0);
+    for (const code of await sourceCodes.all()) await expect(code).toBeHidden();
+    await sourceToggle.focus(); await businessPage.keyboard.press('Enter'); await expect(sourceDetails).toHaveAttribute('open', '');
+    for (const code of await sourceCodes.all()) await expect(code).toBeVisible();
+    await sourceToggle.focus(); await businessPage.keyboard.press('Space'); await expect(sourceDetails).not.toHaveAttribute('open', '');
+    await captureShipmentDetailViewports(businessPage, 'business-source-overview-real');
+    await businessPage.getByRole('tab', { name: 'Chứng từ', exact: true }).click();
+    await expect(businessPage.getByText('Nhãn không thay thế biên nhận Carrier, chứng từ thanh toán hoặc POD và không xác nhận đã bàn giao hay thu tiền.', { exact: true })).toBeVisible();
+    await captureShipmentDetailViewports(businessPage, 'business-shipment-documents-real');
+    await businessPage.getByRole('tab', { name: 'Tổng quan', exact: true }).click();
     const businessCode = await businessPage.locator('.pb-code').innerText();
     await businessPage.getByRole('navigation', { name: 'Điều hướng Business' }).getByRole('link', { name: 'Đơn cần xử lý', exact: true }).click();
     await expect(businessPage.getByRole('heading', { name: 'Đơn cần xử lý', exact: true })).toBeVisible(); await businessPage.getByRole('button', { name: 'Chưa phân công', exact: true }).click(); await expect(businessPage.locator('.oa-table-scroll')).toContainText(businessCode);
