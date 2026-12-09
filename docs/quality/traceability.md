@@ -7687,3 +7687,12 @@ Genuine Personal V83 fixture regression separately closes at30346788,1PASS0skip
 331.299s/all1780inputs frozen/actualcleanup+credential auditPASS;
 proofbf0ba439c7885327f42b222b56c18d642c8206c60e2301319903d4b095aa26f3. First old82allowlist failure0dc10a6e retained, smallest reviewed-set
 fix/no MainSQLPOM change. [Exact scope](../../contracts/linehaul-transfer/actual-reroute.md#personal-reviewed-v83-regression-20261210); not camera/Native/fullM4.
+
+### Receiving explicit route-aware component continuation — 10/12
+
+OPS08 existing API/JDBC/workflow/HTTP now prepares ROUTING_2/current destination/
+captured arrival/original-key history without replacing the physical engine.
+42componentJavaPASS0skip/c0bdecf490108da041e14d9c2652478eaf0d3eeb23f7ba09389bb8b7307eeacc; first Mockito fixtureFAIL retained/corrected.
+9Linux inventory/negative guardsPASS/1b75b6a2829a42e733df4a50a4b0cb894316551994c02d982611a6c0e6268788, actualcontainer absent and old
+identities/skips retained. No SQL/runtime producer claim; coordinated V84 candidate
+is private/unapplied. [Contract and remaining acceptance](../../contracts/linehaul-transfer/actual-reroute.md#receiving-routing2-api-component-20261210).

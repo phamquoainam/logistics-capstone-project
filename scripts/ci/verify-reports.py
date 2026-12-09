@@ -1166,6 +1166,9 @@ REQUIRED[BASE + 'workflow.internal.web.LinehaulReceivingHttpTests'] = [
     'routedTransportBindsNativeContextCapturedRouteOriginalKeyIfMatchAndReplay',
     'routedTransportRejectsMissingAmbiguousCoercedOverflowAndClientAuthorityBeforeFlow',
     'routedTransportSelectorsUseActualSpringMappingsWithoutPlanningOrLegacyFallback',
+    'routedReceivingKeepsOriginalKeyVersionAndExplicitCapturedProof',
+    'routedReceivingDeniesMissingDuplicateForeignAndCoercedProofBeforeFlow',
+    'routedReceivingSpringSelectorsPreserveLegacyAndCurrentSiteSourceSeparation',
 ]
 REQUIRED[BASE + 'workflow.internal.web.LinehaulHandoverHttpTests'] = [
     'readsRejectClientAuthorityDuplicateFiltersAndBodies',
@@ -1808,6 +1811,9 @@ LINEHAUL_RECEIVING_UNIT_REQUIRED = {
         'staleMalformedKeysVersionsAndUnboundedListsNeverReachOwnerSql',
         'ownReceivingHistoryDoesNotConferPresentHoldingsOrEscapedAuthority',
         'wrongDestinationCausalScanAndInventedHoldersNeverIssueAView',
+        'routedHistoryKeepsOriginalTripAndArrivalButDoesNotIssueCurrentHoldings',
+        'routedReceivingRejectsForeignReceiverArrivalRevisionAndCoercedSourceBeforeIssuing',
+        'routedReceivingCommandRequiresExactBoundedRouteAndOriginalOperationInputBeforeSql',
     ],
     BASE + 'dispatch.internal.LinehaulReceivingConfigurationTests': [
         'receivingIsDefaultOffAndCannotBypassTransportHandoverOrM2Gates',

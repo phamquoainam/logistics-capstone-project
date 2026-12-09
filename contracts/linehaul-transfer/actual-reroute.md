@@ -884,3 +884,53 @@ Inspection/photo are scoped component inputs; this is not actual camera,
 installed Native, full packaged-Main shared E2E or full M4 acceptance. Other prior
 source/runtime evidence keeps its own source binding; no Business rerun inferred.
 Named5743/19443 CLOSED/cap43 unchanged; no target action or Task DONE transition.
+
+<a id="receiving-routing2-api-component-20261210"></a>
+### Route-aware Receiving API/JDBC/workflow increment — component checkpoint, 10/12
+
+The existing Receiving port/adapter/workflow/HTTP now define explicit ROUTING_2
+through the same entrypoints/native Ops admission and original physical engine.
+This is **API/component verified**, not SQL producer readiness or runtime acceptance:
+V84 is coordinated below, candidate SQL remains private/unverified/unapplied.
+Without the owning SQL modes, sources fail503; no legacy fallback or checked empty
+result is fabricated. Existing default-off feature/profile/environment gates remain.
+
+- Existing GET incoming-trips, transfers/{id}/receiving and receiving-commands/{key}
+  use `?view=ROUTING_2`. The list accepts only existing after/limit plus view and
+  returns LINEHAUL_RECEIVING_PAGE_ROUTING_2 with siteId/items/total/nextAfter;
+  items retain `{trip:originalSummary,effectiveRoute}`.
+- Existing POST receiving scans/reconciliations/confirmations use that same view,
+  existing exact fields plus captured `routing:{routeVersion,routeRevisionId}`.
+  Original Idempotency-Key/Trip If-Match bind the intent; actor/site/holder/cargo,
+  expectedVersion or other authority are not caller body fields. Existing limits,
+  fresh201/replay200 and finite denial codes remain.
+- Flat LINEHAUL_RECEIVING_ROUTING_2 retains every old Workspace field plus
+  effectiveRoute/current version and arrivalRoute/captured actual arrival version.
+  Original Trip.route stays immutable. Current site must match the effective
+  endpoint; arrival/current proof revisions and physical leg agree, with distinct
+  Trip versions after Receiving. Invalid/missing/coerced/foreign source is unavailable.
+- One shared issued View retains current same physical writable RC resource/thread,
+  native currentness and before-commit re-read. Original-key receipt membership is
+  distinct from present Site-held items. Orders expected labels use the same live
+  issued proof; values/Trip IDs do not issue authority. Original receipt replay
+  remains immutable rather than being retargeted to a current destination.
+
+Actual42Java/native-boundary/HTTP/Spring-mapping/Architecture component cases
+PASS0skip, all1780inputs frozen, qualified `c0bdecf490108da041e14d9c2652478eaf0d3eeb23f7ba09389bb8b7307eeacc`. Every old nine Receiving and
+nine HTTP case stays required; six new cases cover changed receiver/arrival route,
+strict source/proof, original history/current holdings/escaped view, route-bound
+commands and actual Spring selector separation. The first41PASS1FAIL run is retained:
+Mockito when-restubbing invoked its old answer with matcher empty SQL. doAnswer
+setup fixes that test fixture; product/expected assertions were not weakened.
+Nine affected Linux source-inventory/negative guards PASS0skip, actual owned
+container absent/read-only/nonroot/network-none, qualified `1b75b6a2829a42e733df4a50a4b0cb894316551994c02d982611a6c0e6268788`.
+H21473+17/PG2166+5 are reviewed expectations, not a full CI execution claim.
+
+Fresh all182remote-head/238ref/43worktree inventory found noV84+; existing
+[coordination comment](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7542789738)
+reserves V84__version_bound_linehaul_receiving.sql for the accepted continuation:
+seven private helpers/three existing bodies, zero new Runtime EXECUTE/IAM/table/
+column/constraint. V77–V83 frozen, no shared apply. Genuine partial alternate
+receiving/current held set, DB schema/upgrades/replay/currentness/race/rollback,
+Web/Native/current route UI, onward frozen Final, exact-head CI/legal merge/
+postmerge/full scope remain mandatory; Task stays IN_PROGRESS/SYNC_PENDING.

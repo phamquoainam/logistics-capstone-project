@@ -83,4 +83,13 @@ public final class LinehaulReceivingWorkflow {
     public LinehaulReceiving.Result receivingCommand(OperationalStaffAdmission.Context c,UUID site,UUID key,LinehaulReceiving.Operation operation,LinehaulReceiving.Command command){
         var result=receiving.command(access(c),site,key,operation,command,this::receivingResult);ops.meaningfulAction(c);return result;
     }
+
+    private LinehaulReceiving.RoutedWorkspace labelled(LinehaulReceiving.RoutedView v){return v.routedWorkspace().labels(labelled((LinehaulReceiving.View)v));}
+    private LinehaulReceiving.RoutedResult receivingRoutedResult(LinehaulReceiving.RoutedView v){return new LinehaulReceiving.RoutedResult(labelled(v),v.receipt());}
+    public LinehaulReceiving.RoutedPage incomingRouted(OperationalStaffAdmission.Context c,UUID site,UUID after,int limit){return receiving.routedList(access(c),site,after,limit);}
+    public LinehaulReceiving.RoutedWorkspace receivingRoutedDetail(OperationalStaffAdmission.Context c,UUID site,UUID trip){return receiving.routedDetail(access(c),site,trip,this::labelled);}
+    public LinehaulReceiving.RoutedResult receivingRoutedRecover(OperationalStaffAdmission.Context c,UUID site,UUID key){return receiving.routedRecover(access(c),site,key,this::receivingRoutedResult);}
+    public LinehaulReceiving.RoutedResult receivingRoutedCommand(OperationalStaffAdmission.Context c,UUID site,UUID key,LinehaulReceiving.Operation operation,LinehaulReceiving.RoutedCommand command){
+        var result=receiving.routedCommand(access(c),site,key,operation,command,this::receivingRoutedResult);ops.meaningfulAction(c);return result;
+    }
 }
