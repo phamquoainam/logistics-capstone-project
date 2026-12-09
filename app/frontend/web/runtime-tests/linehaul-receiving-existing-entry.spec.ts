@@ -58,6 +58,10 @@ test('genuine rerouted Receiving uses current endpoint and persists exact partia
     expect((await page.request.get('/api/v1/ops/sites/' + input.originalReceiver + '/incoming-trips?view=ROUTING_2&limit=1', { headers: { Authorization: 'Bearer ' + ops, Origin: origin } })).status()).toBe(200);
     const oldPage = await page.request.get('/api/v1/ops/sites/' + input.originalReceiver + '/incoming-trips?view=ROUTING_2&limit=1', { headers: { Authorization: 'Bearer ' + ops, Origin: origin } });expect((await oldPage.json() as { total: number }).total).toBe(0);
     expect((await page.request.get('/api/v1/ops/sites/' + randomUUID() + '/incoming-trips?view=ROUTING_2&limit=1', { headers: { Authorization: 'Bearer ' + ops, Origin: origin } })).status()).toBe(403);
+    // Reload refreshes the browser session and rotates the CSRF cookie. Obtain
+    // its actual current challenge before testing route/version denial, so a
+    // legitimate CSRF403 cannot stand in for the expected business412.
+    const challenge = await page.request.get('/api/v1/ops-auth/csrf', { headers: { Origin: origin } });expect(challenge.status()).toBe(200);csrf = (await challenge.json() as { csrfToken: string }).csrfToken;appendFileSync(resolve(process.env.TASK_C_PRIVATE_DIRECTORY!, 'native-http-secrets.txt'), csrf + '\n');
     expect((await page.request.post(path + '/scans?view=ROUTING_2', { headers: headers(randomUUID(), after.trip.version), data: { kind: 'SEAL', value: initial.trip.seal.id, routing: { routeVersion: 0, routeRevisionId: null } } })).status()).toBe(412);
     expect((await page.request.post(path + '/scans?view=ROUTING_2', { headers: headers(randomUUID(), initial.trip.version), data: { kind: 'SEAL', value: initial.trip.seal.id, routing: { routeVersion: 1, routeRevisionId: initial.effectiveRoute.routeRevisionId } } })).status()).toBe(412);
     expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
