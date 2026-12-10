@@ -487,9 +487,9 @@ test('organization team self permissions and invitation lifecycle use real HTTPS
     stage('ORGANIZATION_TEAM_INVITATION');
     const invitationPanel=target.getByRole('region',{name:'Lời mời thành viên',exact:true});
     stage('FACILITY_SCOPE');
-    await invitationPanel.getByLabel('Phạm vi quyền vận hành', { exact: true }).selectOption('FACILITY');
+    await invitationPanel.getByRole('combobox', { name: 'Phạm vi quyền vận hành', exact: true }).selectOption('FACILITY');
     stage('FACILITY_SELECTION');
-    await invitationPanel.getByLabel('Kho giới hạn quyền', { exact: true }).selectOption({ label: 'Synthetic Browser Warehouse · BROWSER-WH-1' });
+    await invitationPanel.getByRole('combobox', { name: 'Kho giới hạn quyền', exact: true }).selectOption({ label: 'Synthetic Browser Warehouse · BROWSER-WH-1' });
     stage('FACILITY_GRANT');
     await invitationPanel.getByText('Quyền được mời (1)', { exact: true }).click();
     await invitationPanel.getByRole('checkbox', { name: 'Xem địa điểm Merchant · Kho đã chọn', exact: true }).check();
