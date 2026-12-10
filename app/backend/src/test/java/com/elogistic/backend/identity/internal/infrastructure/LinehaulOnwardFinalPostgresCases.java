@@ -144,6 +144,7 @@ final class LinehaulOnwardFinalPostgresCases {
                 assertNotNull(reference);
                 verifyOpsPage(fixture, journey, staffName, password, scope.until(), reference);
             }
+            ReleasedRerouteTrackingChecks.verify(source, labels);
         } finally {
             for (var g : added.reversed()) revoke(scope, g);
         }
