@@ -760,6 +760,8 @@ bounded); Planning `view=ROUTING_2` remains ASSIGNED-only and cannot substitute
 for lifecycle visibility. List schema `LINEHAUL_TRANSPORT_PAGE_ROUTING_2` returns
 `items: [{trip: originalSummary, effectiveRoute}]`, total and nextAfter.
 
+The [Courier Transport JSON Schema](transport-routing.schema.json) defines the routed page, workspace, milestone request and result for these endpoints. The [legacy schema](transport.schema.json) still defines the default view.
+
 Flat `LINEHAUL_TRANSPORT_ROUTING_2` retains original workspace fields and adds
 `effectiveRoute`, `departureRoute`, `arrivalRoute`. The event projections are
 null exactly when the corresponding event is absent; otherwise they describe the
