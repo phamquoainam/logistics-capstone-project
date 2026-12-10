@@ -67,3 +67,33 @@ test('Business inbox paging preserves exact page20 and current scope without mut
   await expect(center.getByRole('button',{name:'Trang tiếp',exact:true})).toBeDisabled();await center.getByRole('button',{name:'Trang trước',exact:true}).click();await expect(center.locator('.sn-list>li')).toHaveCount(20);
   expect(api.calls.filter(c=>c.method!=='GET')).toHaveLength(0);
 });
+
+test('keyboard acknowledgement restores focus to the same notice journey', async ({ page, context }) => {
+  const api = await setup(context);
+  await page.goto(api.path);
+  const center = page.locator('.sn-center');
+  const mark = center.getByRole('button', { name: 'Đánh dấu đã đọc', exact: true });
+  await mark.focus();
+  await page.keyboard.press('Enter');
+  await expect(center.getByText('Đã đọc', { exact: true })).toBeVisible();
+  await expect(center.getByRole('link', { name: 'Xem hành trình', exact: true })).toBeFocused();
+  expect(api.calls.filter(call => call.method === 'POST')).toHaveLength(1);
+});
+
+test('keyboard Pagination focuses the available control at each boundary', async ({ page, context }) => {
+  const api = await setup(context, true);
+  api.state.total = 21;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(api.path);
+  const center = page.locator('.sn-center');
+  const next = center.getByRole('button', { name: 'Trang tiếp', exact: true });
+  const previous = center.getByRole('button', { name: 'Trang trước', exact: true });
+  await next.focus();
+  await page.keyboard.press('Enter');
+  await expect(center.getByText('Trang 2', { exact: true })).toBeVisible();
+  await expect(previous).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(center.getByText('Trang 1', { exact: true })).toBeVisible();
+  await expect(next).toBeFocused();
+  expect(api.calls.every(call => call.method === 'GET')).toBe(true);
+});
