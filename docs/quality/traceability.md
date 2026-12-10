@@ -7410,3 +7410,19 @@ launcher environment; never weaken the guard or reopen/renew the closed tuple.
 [Full handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7572323241).
 Previously ACKed N01/781 criteria are retained without duplicate execution;
 handling pending/original404/retry/afterOps and full five-platform acceptance remain.
+
+Actual47db Native follow-up: APK6dcf4058/17helper93eb8689/leaf2c3f4156 and actual
+Metro039fb1d2 verified. Targets are48dp at font1.0 and49.52–53.33dp at font1.3,
+with genuine recovery/activation navigation and wrapped secondary actions.
+These criteria pass (6395a683); actual visual review found a separate
+`USABILITY_DEFECT`: Android keyboard obscures the primary CTA after validation
+adds content. The old Android `KeyboardAvoidingView` had no behavior, while this
+Expo edge-to-edge window does not resize. Set the existing view to `padding` on
+both platforms, following the current Expo keyboard guide; no new dependency,
+API, permission, form logic or navigation change. Original screenshots and scoped
+target evidence remain; whole auth UX remains remediation-required until fresh
+keyboard-visible/error/large-text checks pass. Unused47db SDK was owning-CLOSED
+with null authority/no consumed marker; handle/p12 retired, all artifacts retained.
+No Native business callback or cohort ran. Mobile47db CI is independently
+content/digest-qualified (cffd75ed):176/15,29trust,Hermes651/1879744B; do not retag
+it as CI for this subsequent keyboard correction.

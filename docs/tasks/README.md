@@ -17,6 +17,12 @@ qualified. [Handoff/RCA](https://github.com/phamquoainam/logistics-capstone-proj
 No current Native business/full task/merge/postmerge/five-platform UX claim.
 Public Website excluded; named19443/5743 CLOSED/cap43 unchanged.
 
+Actual47db follow-up: Native48–53dp/large-text/navigation criteria PASS, but visual
+review found keyboard/validation CTA occlusion. Existing KeyboardAvoidingView now
+uses padding on both platforms; new actual Native verification remains required.
+Unused47db SDK CLOSED/null authority/no cohort; artifacts retained. Mobile47db
+CI176/15+29trust/Hermes651 is digest/content-qualified, not later-head CI.
+
 **9 December — revised producer composition / SOURCE integration in progress.**
 Normal integration consumes PR138 b2c3985b (multi-cohort private credential audit,
 Nam PR150 b962 and populated Personal V76 fixture correction46dd) plus standalone
