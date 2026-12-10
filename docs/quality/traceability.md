@@ -5667,3 +5667,27 @@ including the full predicate matrix and real Bash fail-closed statuses; proof
 This is not a GitHub cancellation E2E claim. The pinned Maven/Docker producer bytes
 are unchanged from qualifieda8; its Portable/36Mobile evidence keeps original
 attribution. Final combined HEAD requires its own complete six CI gates.
+
+### PR160 bounded Station observations and current genuine Customer verification — 10/12
+
+Old d546 CI PG148872224795 retains1793identities/1787PASS/1Customerfailure/5allowed;
+Station timedOut at old diagnostic catch690, with five later serial cases skipped.
+That line does not prove the failed business substep. Preserve the original error:
+remove awaited DOM reads from the catch, guard diagnostic filesystem writes, and
+record only finite last-entered phases in the existing private Station file.
+The classifier reconstructs only an approved enum, refuses oversized/malformed/
+symlink inputs through existing limits, never publishes DOM/path/PII and cannot
+change test outcomes. Original business operations/assertions/deadlines/retries/
+case inventory and public artifact allowlist remain unchanged.
+
+Exact3ce280567e63240582f358876ed0fbafb7b78720 normally includes actual develop0e51.
+New phase privacy regression RED retained, then Linux60PASS0skip/nonroot/readonly/
+networkNone and Windows58PASS+2existing platform skips/60; types/scopedlint/build
+PASS. Actual29f0d3c4 original1Java/20genuine HTTPS/SMTP/PG Customer Browser cases
+PASS0skip123.118s,1619inputs/28served files unchanged; actual five-stage/credential/
+owned PG-Ryuk-volume-run-label/bootstrap absence/nine volumes qualified19bbd402.
+Proof 22a5ff33ab4349283aebe01eff37f29f48b6a33bdff92676a263346bd909ae78.
+Original CI cause remains NOT_ESTABLISHED; local PASS is not a CI repair claim.
+Reuse exact unchanged Customer product UX screenshots/evidence; no new design,
+Public Website behavior, authority, sharedtarget or Native acceptance. New-head
+six checks, normal develop merge/postmerge and full sharedM0-M6 remain required.
