@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { parseTrip, parseHandoverPage, parseLifecycleHandoverPage, parseLifecycleTripPage } from '../src/customer/linehaul-planning';
-import { parseHandoverWorkspace, parseLifecycleHandoverWorkspace, parseHandoverResult, validHandoverCommand } from '../src/customer/linehaul-handover';
+import { parseHandoverWorkspace, parseLifecycleHandoverWorkspace, parseHandoverResult, validHandoverCommand, parseRoutedHandoverWorkspace, parseRoutedHandoverPage, parseRoutedHandoverResult, validRoutedHandoverCommand } from '../src/customer/linehaul-handover';
 
 // Synthetic parser inputs only; no physical/runtime acceptance claim.
 const id = (n: number) => '10000000-0000-4000-8000-' + String(n).padStart(12, '0');
@@ -67,4 +67,46 @@ test('explicit lifecycle read keeps original handover evidence after transport a
     { ...received, trip:{ ...received.trip, state:'DELIVERED' } }, { ...received, trip:{ ...received.trip, version:5 } }]) expect(() => parseLifecycleHandoverWorkspace(bad,site)).toThrow('RESPONSE_INVALID');
   expect(() => parseLifecycleHandoverWorkspace(received,id(99))).toThrow('RESPONSE_INVALID');
   expect(() => parseHandoverResult({ workspace:received,receipt:{ operationId:key,targetId:id(3),operation:'HANDOVER_OPS_CONFIRM',committedVersion:7,outcome:'COMMITTED',replayed:true } },site,key,'CONFIRM',{tripId:id(3),expectedVersion:6,scan:null})).toThrow('RESPONSE_INVALID');
+});
+
+function routed(done = false) {
+  const w = done ? completed() : workspace(), t = { ...w.trip, version: w.trip.version + 1 };
+  return { ...w, trip: t, handover: done ? { ...completed().handover, tripVersion: 4 } : null, schemaVersion: 'LINEHAUL_HANDOVER_ROUTING_2',
+    effectiveRoute: { schemaVersion: 'LINEHAUL_EFFECTIVE_ROUTE_2', tripId: t.id, tripVersion: t.version, assignmentId: t.assignment.id, assignmentVersion: t.assignment.version,
+      manifestId: t.manifestId, manifestVersion: t.manifestVersion, sealId: t.seal.id, routeKind: 'REROUTED', routeVersion: 1, routeRevisionId: id(30), originalDestinationSiteId: t.route.destinationSiteId,
+      effectiveLeg: { ...t.route, destinationSiteId: id(31), destinationCode: 'ALTERNATE-HUB', linkId: id(32) }, continuationStatus: 'APPROVED',
+      continuations: [{ finalSiteId: t.route.destinationSiteId, hops: [{ ...t.route, originSiteId: id(31), linkId: id(33) }] }] } };
+}
+test('routed handover keeps original route separate and accepts only its explicit versioned schema', () => {
+  const w = routed(), parsed = parseRoutedHandoverWorkspace(w, site);
+  expect(parsed.trip.version).toBe(3);expect(parsed.trip.route.destinationSiteId).toBe(id(2));expect(parsed.effectiveRoute.effectiveLeg.destinationSiteId).toBe(id(31));
+  expect(() => parseLifecycleHandoverWorkspace(w, site)).toThrow();expect(() => parseRoutedHandoverWorkspace(workspace(), site)).toThrow();
+  const { seal, items, provenance, ...head } = w.trip;expect(provenance).toBe('LOCAL_TEST');
+  const p = { schemaVersion: 'LINEHAUL_HANDOVER_PAGE_ROUTING_2', siteId: site, items: [{ trip: { ...head, sealId: seal.id, itemCount: items.length }, effectiveRoute: w.effectiveRoute }], total: 1, nextAfter: null, canHandover: true };
+  expect(parseRoutedHandoverPage(p, site, 25).items[0].trip.id).toBe(w.trip.id);
+  for (const bad of [{ ...p, items: [head] }, { ...p, nextAfter: id(99) }, { ...p, items: [p.items[0], p.items[0]] }, { ...p, siteId: id(99) }]) expect(() => parseRoutedHandoverPage(bad, site, 25)).toThrow();
+  expect(() => parseRoutedHandoverPage(p, site, 25, w.trip.id)).toThrow();
+});
+test('routed wire denies stale mismatched nullable coercions and incomplete or cyclic continuation sources', () => {
+  const w = routed(), e = w.effectiveRoute;
+  for (const change of [{ tripId: id(99) }, { tripVersion: 4 }, { assignmentId: id(99) }, { assignmentVersion: 3 }, { manifestVersion: 9 }, { sealId: id(99) }, { originalDestinationSiteId: id(99) },
+    { routeVersion: '1' }, { routeVersion: 0 }, { routeVersion: 2 }, { routeRevisionId: null }, { continuationStatus: 'NOT_CAPTURED' }, { continuations: [] },
+    { effectiveLeg: { ...e.effectiveLeg, originSiteId: id(99) } }, { continuations: [{ finalSiteId: id(99), hops: e.continuations[0].hops }] },
+    { continuations: [{ finalSiteId: id(2), hops: [{ ...e.continuations[0].hops[0], originSiteVersion: 2 }] }] },
+    { continuations: [{ finalSiteId: site, hops: [{ ...e.continuations[0].hops[0], destinationSiteId: site }] }] }, { authority: true }]) {
+    expect(() => parseRoutedHandoverWorkspace({ ...w, effectiveRoute: { ...e, ...change } }, site)).toThrow('RESPONSE_INVALID');
+  }
+});
+test('routed original-key result binds captured route proof and actual final movement without changing legacy rules', () => {
+  const w = routed(true), routing = { routeVersion: 1, routeRevisionId: id(30) }, c = { tripId: w.trip.id, expectedVersion: 3, scan: null, routing },
+    receipt = { operationId: key, targetId: w.trip.id, operation: 'HANDOVER_OPS_CONFIRM', committedVersion: 4, outcome: 'COMMITTED', replayed: true }, result = { workspace: w, receipt };
+  expect(validRoutedHandoverCommand('CONFIRM', c)).toBe(true);expect(parseRoutedHandoverResult(result, site, key, 'CONFIRM', c).receipt.replayed).toBe(true);
+  for (const bad of [{ ...c, routing: { routeVersion: 0, routeRevisionId: null } }, { ...c, routing: { routeVersion: 1, routeRevisionId: id(99) } }, { ...c, expectedVersion: 4 }]) expect(() => parseRoutedHandoverResult(result, site, key, 'CONFIRM', bad)).toThrow();
+  expect(() => parseRoutedHandoverResult({ ...result, workspace: { ...w, handover: { ...w.handover, tripVersion: 3 } } }, site, key, 'CONFIRM', c)).toThrow();
+  expect(validRoutedHandoverCommand('CONFIRM', { ...c, routing: { ...routing, routeVersion: Number.MAX_SAFE_INTEGER + 1 } })).toBe(false);
+});
+test('later reroute does not rewrite original handover evidence or assert current possession', () => {
+  const w = routed(true), later = { ...w, trip: { ...w.trip, version: 5, updatedAt: '2026-12-04T01:00:00Z' }, effectiveRoute: { ...w.effectiveRoute, tripVersion: 5, routeVersion: 2, routeRevisionId: id(40) } };
+  expect(parseRoutedHandoverWorkspace(later, site).handover?.tripVersion).toBe(4);
+  for (const bad of [{ ...later, canHandover: true }, { ...later, driverConfirmed: false }, { ...later, handover: null }]) expect(() => parseRoutedHandoverWorkspace(bad, site)).toThrow();
 });

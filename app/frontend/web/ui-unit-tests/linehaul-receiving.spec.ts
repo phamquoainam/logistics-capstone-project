@@ -1,28 +1,37 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import type { ReceivingResult, ReceivingWorkspace } from '../src/customer/linehaul-receiving';
+import type { RoutedReceivingResult as ReceivingResult, RoutedReceivingWorkspace as ReceivingWorkspace } from '../src/customer/linehaul-receiving';
+import type { EffectiveRoute } from '../src/customer/linehaul-route';
+import { routedPartialFixture } from '../unit-tests/fixtures/linehaul-routed-receiving';
 import { id, site, parcel, second, stamp, receivingFixture } from '../unit-tests/fixtures/linehaul-receiving';
 
 // Intercepted API presentation tests only, not integrated Mobile/API/PG acceptance.
 type State = { w: ReceivingWorkspace; denied: boolean; loseConfirm: boolean; currentUnavailable: boolean; beforeArrival: boolean; recoveryMissing: boolean; writes: { key: string; body: Record<string, unknown>; version: string }[]; results: Map<string, ReceivingResult> };
-const state = (): State => ({ w: receivingFixture(), denied: false, loseConfirm: false, currentUnavailable: false, beforeArrival: false, recoveryMissing: false, writes: [], results: new Map() });
+function originalFixture(): ReceivingWorkspace {
+  const w = receivingFixture();const e: EffectiveRoute = { schemaVersion: 'LINEHAUL_EFFECTIVE_ROUTE_2', tripId: w.trip.id, tripVersion: w.trip.version, assignmentId: w.trip.assignment.id, assignmentVersion: w.trip.assignment.version, manifestId: w.trip.manifestId, manifestVersion: w.trip.manifestVersion, sealId: w.trip.seal.id, routeKind: 'ORIGINAL', routeVersion: 0, routeRevisionId: null, originalDestinationSiteId: w.trip.route.destinationSiteId, effectiveLeg: structuredClone(w.trip.route), continuationStatus: 'NOT_CAPTURED', continuations: [] };
+  return { ...w, schemaVersion: 'LINEHAUL_RECEIVING_ROUTING_2', effectiveRoute: e, arrivalRoute: { ...structuredClone(e), tripVersion: w.arrival.tripVersion } };
+}
+const state = (): State => ({ w: originalFixture(), denied: false, loseConfirm: false, currentUnavailable: false, beforeArrival: false, recoveryMissing: false, writes: [], results: new Map() });
 async function fixture(page: Page, s: State) {
   await page.route('**/api/v1/**', async r => {
-    const path = new URL(r.request().url()).pathname, method = r.request().method();
+    const url = new URL(r.request().url()), path = url.pathname, method = r.request().method();
+    const currentSite = s.w.destinationSiteId, currentCode = s.w.effectiveRoute.effectiveLeg.destinationCode;
+    if (path.endsWith('/incoming-trips') || path.endsWith('/receiving') || path.includes('/receiving/') || path.includes('/receiving-commands/')) expect(url.searchParams.get('view')).toBe('ROUTING_2');
     const reply = (value: unknown, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify(value) });
     if (path.endsWith('/csrf')) return reply({ csrfToken: 'synthetic-receiving-csrf-token' });
     if (path.endsWith('/refresh')) return reply({ accessToken: 'o'.repeat(128), accountId: id(50), expiresAt: new Date(Date.now() + 900000).toISOString() });
     if (path.endsWith('/me')) return reply({ accountId: id(50), displayName: 'Synthetic Destination Ops', principalType: 'STAFF', purpose: 'OPERATIONS', environment: 'TEST' });
-    if (path === '/api/v1/ops/sites') return reply({ sites: [{ id: site, code: 'TEST-HUB', name: 'Synthetic Hub', type: 'HUB', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ', 'LINEHAUL_RECEIVING'], effectiveFrom: stamp, effectiveTo: null }] });
+    if (path === '/api/v1/ops/sites') return reply({ sites: [{ id: currentSite, code: currentCode, name: 'Synthetic Hub', type: 'HUB', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ', 'LINEHAUL_RECEIVING'], effectiveFrom: stamp, effectiveTo: null }] });
     if (s.denied) return reply({ code: 'AUTHORITY_REQUIRED' }, 403);
     if (path.includes('/inventory')) {
-      const items = s.w.trip.items.filter(i => s.w.destinationHeldParcelIds.includes(i.parcelId)).map(i => ({ ...i, holder: { siteId: site, stationCode: 'TEST-HUB' }, lastCustody: { acceptanceId: id(120), scanId: id(121), occurredAt: '2026-12-03T00:00:00Z', provenance: 'SIMULATION' } }));
-      if (path.endsWith('/inventory')) return reply({ siteId: site, items, total: items.length, nextAfter: null });
+      const items = s.w.trip.items.filter(i => s.w.destinationHeldParcelIds.includes(i.parcelId)).map(i => ({ ...i, holder: { siteId: currentSite, stationCode: currentCode }, lastCustody: { acceptanceId: id(120), scanId: id(121), occurredAt: '2026-12-03T00:00:00Z', provenance: 'SIMULATION' } }));
+      if (path.endsWith('/inventory')) return reply({ siteId: currentSite, items, total: items.length, nextAfter: null });
       const item = items.find(i => path.endsWith(i.parcelId));return item ? reply(item) : reply({ code: 'RESOURCE_NOT_FOUND' }, 404);
     }
     if (path.endsWith('/incoming-trips')) {
       const { seal, items, provenance, ...head } = s.w.trip;expect(provenance).toBe('LOCAL_TEST');
-      return reply({ siteId: site, items: [{ ...head, ...(s.beforeArrival ? { state: 'IN_TRANSIT', version: 4 } : {}), sealId: seal.id, itemCount: items.length }], total: 1, nextAfter: null });
+      const trip = { ...head, ...(s.beforeArrival ? { state: 'IN_TRANSIT', version: 4 } : {}), sealId: seal.id, itemCount: items.length };
+      return reply({ schemaVersion: 'LINEHAUL_RECEIVING_PAGE_ROUTING_2', siteId: currentSite, items: [{ trip, effectiveRoute: { ...s.w.effectiveRoute, tripVersion: trip.version } }], total: 1, nextAfter: null });
     }
     if (path.includes('/receiving-commands/')) {const result = s.recoveryMissing ? undefined : s.results.get(path.split('/').at(-1)!);return result ? reply({ ...result, receipt: { ...result.receipt, replayed: true } }) : reply({ code: 'RESOURCE_NOT_FOUND' }, 404);}
     if (path.endsWith('/receiving') && method === 'GET') return s.currentUnavailable && s.w.trip.version > 5 ? reply({ code: 'TRANSFER_UNAVAILABLE' }, 503) : reply(s.w);
@@ -42,7 +51,7 @@ async function fixture(page: Page, s: State) {
       rec.discrepancies.push(...rec.damagedParcelIds.map((p, n) => ({ id: id(80 + n), kind: 'DAMAGED' as const, parcelId: p, extraLocator: null, state: 'OPEN' as const, recordedAt: stamp })));
     }
     if (operation === 'CONFIRM') {
-      w.trip.version++;w.trip.state = 'RECEIVING';w.destinationHeldParcelIds = [parcel];rec.remainingParcelIds = [second];
+      w.trip.version++;w.effectiveRoute.tripVersion = w.trip.version;w.trip.state = 'RECEIVING';w.destinationHeldParcelIds = [parcel];rec.remainingParcelIds = [second];
       rec.discrepancies.push({ id: id(90), kind: 'MISSING', parcelId: second, extraLocator: null, state: 'OPEN', recordedAt: stamp });
       w.receivingReceipts.push({ id: id(91), movementId: id(92), arrivalId: w.arrival.id, tripVersion: w.trip.version, confirmedAt: stamp, items: [{ parcelId: parcel, shipmentId: id(10), scanId: w.scans.find(s => s.parcelId === parcel)!.id, previousCustodyVersion: 2, currentCustodyVersion: 3 }] });
     }
@@ -55,21 +64,21 @@ async function fixture(page: Page, s: State) {
   });
   await page.goto('/ops/receiving');
 }
-async function open(page: Page) {await page.getByRole('button', { name: 'Mở ' + receivingFixture().trip.code, exact: true }).click();}
+async function open(page: Page) {const action = page.getByRole('button', { name: 'Mở ' + receivingFixture().trip.code, exact: true });await expect(action).toBeInViewport({ ratio: 1 });await action.click();}
 async function scan(page: Page, kind: 'SEAL' | 'PARCEL', value: string) {
   await page.getByRole('combobox', { name: 'Loại mã', exact: true }).selectOption(kind);await page.getByLabel('Mã quét', { exact: true }).fill(value);await page.getByRole('button', { name: 'Đối chiếu mã đã quét', exact: true }).click();
-  await expect(page.getByLabel('Mã quét', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('Mã quét', { exact: true })).toHaveValue('');await expect(page.getByLabel('Mã quét', { exact: true })).toBeFocused();
 }
 async function scanFirst(page: Page) {const w = receivingFixture();await scan(page, 'SEAL', w.trip.seal.id);await scan(page, 'PARCEL', w.trip.items[0].barcode);}
 
 test('Hub destination requires own scans and shows partial receipt with missing item still unreceived', async ({ page }) => {
-  const s = state();await fixture(page, s);await expect(page.getByLabel('Điểm tiếp nhận')).toHaveValue('TEST-HUB');await open(page);
+  const s = state();await fixture(page, s);await expect(page.getByRole('combobox', { name: /^Điểm tiếp nhận/ })).toHaveValue('TEST-HUB');await open(page);
   await expect(page.getByRole('button', { name: 'Xác nhận nhận 0 kiện hợp lệ', exact: true })).toBeDisabled();await scanFirst(page);
   await page.getByRole('button', { name: 'Xác nhận nhận 1 kiện hợp lệ', exact: true }).click();
   await expect(page.getByRole('cell', { name: 'Hiện giữ tại điểm đích', exact: true })).toHaveCount(1);await expect(page.getByRole('cell', { name: 'Chưa nhận', exact: true })).toHaveCount(1);
   await expect(page.getByText('Đã tiếp nhận 1 kiện trong yêu cầu này', { exact: false })).toBeVisible();
   await page.getByText('Lịch sử quét và hồ sơ sai lệch', { exact: true }).click();await expect(page.getByText('Thiếu kiện ·', { exact: false })).toContainText('Còn mở');
-  expect(s.writes.map(w => w.body)).toEqual([{ kind: 'SEAL', value: s.w.trip.seal.id }, { kind: 'PARCEL', value: s.w.trip.items[0].barcode }, { scanIds: s.w.scans.map(s => s.id) }]);expect(s.writes.every(w => w.version === '"i5"')).toBe(true);
+  expect(s.writes.map(w => w.body)).toEqual([{ kind: 'SEAL', value: s.w.trip.seal.id, routing: { routeVersion: 0, routeRevisionId: null } }, { kind: 'PARCEL', value: s.w.trip.items[0].barcode, routing: { routeVersion: 0, routeRevisionId: null } }, { scanIds: s.w.scans.map(s => s.id), routing: { routeVersion: 0, routeRevisionId: null } }]);expect(s.writes.every(w => w.version === '"i5"')).toBe(true);
 });
 test('lost confirmation recovers original receipt while failed current read never claims current holdings', async ({ page }) => {
   const s = state();s.loseConfirm = true;s.currentUnavailable = true;await fixture(page, s);await open(page);await scanFirst(page);
@@ -82,7 +91,7 @@ test('recorded damaged Parcel stays unreceived and cannot be included in confirm
   const s = state();await fixture(page, s);await open(page);await scanFirst(page);await page.getByRole('checkbox', { name: 'Hư hỏng ' + s.w.trip.items[0].barcode, exact: true }).check();
   await expect(page.getByRole('button', { name: 'Xác nhận nhận 1 kiện hợp lệ', exact: true })).toBeDisabled();await page.getByRole('button', { name: 'Ghi nhận đối chiếu và sai lệch', exact: true }).click();
   await expect(page.getByRole('cell', { name: 'Hư hỏng · chưa nhận', exact: true })).toBeVisible();await expect(page.getByRole('button', { name: 'Xác nhận nhận 0 kiện hợp lệ', exact: true })).toBeDisabled();
-  expect(s.writes.at(-1)?.body).toEqual({ scanIds: s.w.scans.map(s => s.id), damagedParcelIds: [parcel] });
+  expect(s.writes.at(-1)?.body).toEqual({ scanIds: s.w.scans.map(s => s.id), damagedParcelIds: [parcel], routing: { routeVersion: 0, routeRevisionId: null } });
 });
 test('revoked destination clears private workspace and shows denial instead of successful empty list', async ({ page }) => {
   const s = state();await fixture(page, s);await open(page);s.denied = true;await page.getByRole('button', { name: 'Tải lại danh sách', exact: true }).click();
@@ -108,4 +117,20 @@ test('Hub inventory shows only current held subset and labels original intake pr
   await expect(page.getByRole('cell', { name: s.w.trip.items[0].barcode, exact: true })).toHaveCount(1);await expect(page.getByRole('cell', { name: s.w.trip.items[1].barcode, exact: true })).toHaveCount(0);
   await expect(page.getByRole('columnheader', { name: 'Tiếp nhận ban đầu', exact: true })).toBeVisible();await page.getByRole('button', { name: 'Xem kiện ' + s.w.trip.items[0].barcode, exact: true }).click();
   await expect(page.getByText('Phiếu tiếp nhận ban đầu', { exact: true })).toBeVisible();await expect(page.getByText('Intake ban đầu lúc', { exact: true })).toBeVisible();
+});
+
+test('rerouted receiver shows original and current point and retains captured route during unknown404 retry', async ({ page }) => {
+  const s = state(), w = routedPartialFixture();w.trip.version = w.arrival.tripVersion;w.trip.state = 'ARRIVED';w.effectiveRoute.tripVersion = w.trip.version;
+  w.scans = [];w.receivingReceipts = [];w.destinationHeldParcelIds = [];w.canConfirm = false;
+  w.reconciliation = { sealVerified: false, remainingParcelIds: w.trip.items.map(i => i.parcelId), validScannedParcelIds: [], missingParcelIds: w.trip.items.map(i => i.parcelId), damagedParcelIds: [], extraLocators: [], discrepancies: [] };
+  s.w = w;s.loseConfirm = true;s.recoveryMissing = true;await fixture(page, s);await open(page);
+  await expect(page.getByText('Điểm nhận hiện hành:', { exact: false })).toContainText('SYNTHETIC-ALT-HUB');
+  await expect(page.getByText('Điểm nhận hiện hành:', { exact: false })).toContainText('Điểm nhận ban đầu của chặng: TEST-HUB');
+  await page.getByRole('region', { name: 'Bảng kiện dự kiến và trạng thái hiện hành', exact: true }).focus();await expect(page.getByRole('region', { name: 'Bảng kiện dự kiến và trạng thái hiện hành', exact: true })).toBeFocused();
+  await scanFirst(page);await page.getByRole('button', { name: 'Xác nhận nhận 1 kiện hợp lệ', exact: true }).click();await page.getByRole('button', { name: 'Tra cứu yêu cầu gốc', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Chưa thấy biên nhận');await page.getByRole('button', { name: 'Thử lại đúng yêu cầu', exact: true }).click();
+  await expect(page.getByRole('cell', { name: 'Hiện giữ tại điểm đích', exact: true })).toHaveCount(1);
+  const confirm = s.writes.filter(x => 'scanIds' in x.body);expect(confirm).toHaveLength(2);expect(confirm[1]).toEqual(confirm[0]);
+  expect(confirm[0].body.routing).toEqual({ routeVersion: 1, routeRevisionId: id(74) });expect(confirm[0].version).toBe('"i6"');
+  expect(s.w.trip.route.destinationSiteId).toBe(site);expect(s.w.destinationSiteId).not.toBe(site);expect(s.w.receivingReceipts).toHaveLength(1);
 });

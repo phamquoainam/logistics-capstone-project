@@ -15,7 +15,7 @@ import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Unwired owner projection; Pricing metadata uses its public port, never private SQL. */
+/** Owning immutable projection; Pricing metadata uses its public port, never private SQL. */
 public final class JdbcStationParcelRoutingReads implements StationParcelRoutingReads {
     private static final JsonMapper JSON = JsonMapper.builder()
         .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -25,14 +25,22 @@ public final class JdbcStationParcelRoutingReads implements StationParcelRouting
     private final StationParcelReads parcels;
     private final HistoricalTariffServices tariffs;
     private final boolean enabled;
+    private final boolean tripEnabled;
 
     public JdbcStationParcelRoutingReads(DataSource source, StationParcelReads parcels,
                                          HistoricalTariffServices tariffs, boolean enabled) {
+        this(source, parcels, tariffs, enabled, false);
+    }
+
+    /** Independent default-off Trip projection; never relax the legacy Inventory gate. */
+    public JdbcStationParcelRoutingReads(DataSource source, StationParcelReads parcels,
+                                         HistoricalTariffServices tariffs, boolean enabled, boolean tripEnabled) {
         this.source = Objects.requireNonNull(source);
         this.jdbc = new JdbcTemplate(source);
         this.parcels = Objects.requireNonNull(parcels);
         this.tariffs = Objects.requireNonNull(tariffs);
         this.enabled = enabled;
+        this.tripEnabled = tripEnabled;
     }
 
     @Override public Routing get(StationParcelReads.Access access, StationParcelReads.Binding binding) {
@@ -59,6 +67,95 @@ public final class JdbcStationParcelRoutingReads implements StationParcelRouting
             booked.datasetVersion(), booked.originCode(), booked.destinationCode(),
             booked.classification(), booked.dropOffCode(), after.handlingVersion());
     }
+
+    private Object tripCurrent(TripAccess access) {
+        Object physical = TransactionSynchronizationManager.getResource(source);
+        if (!tripEnabled || access == null || !TransactionSynchronizationManager.isActualTransactionActive()
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+                || !Objects.equals(TransactionSynchronizationManager.getCurrentTransactionIsolationLevel(),
+                    java.sql.Connection.TRANSACTION_READ_COMMITTED)
+                || !(physical instanceof ConnectionHolder holder)) throw unavailable();
+        try {
+            if (holder.getConnection().getAutoCommit()
+                    || holder.getConnection().getTransactionIsolation() != java.sql.Connection.TRANSACTION_READ_COMMITTED)
+                throw unavailable();
+        } catch (java.sql.SQLException closed) { throw unavailable(); }
+        access.requireCurrent(physical);
+        if (TransactionSynchronizationManager.getResource(source) != physical) throw unavailable();
+        return physical;
+    }
+
+    private void tripRecheck(TripAccess access, Object physical, java.sql.Connection connection,
+                             List<StationParcelReads.Binding> bindings) {
+        if (tripCurrent(access) != physical || ((ConnectionHolder) physical).getConnection() != connection)
+            throw unavailable();
+        bindings.forEach(access::requireTripBinding);
+        if (tripCurrent(access) != physical || ((ConnectionHolder) physical).getConnection() != connection)
+            throw unavailable();
+    }
+
+    @Override public List<BookedRouting> bookedForTrip(TripAccess access, List<StationParcelReads.Binding> bindings) {
+        Object physical = tripCurrent(access);
+        var connection = ((ConnectionHolder) physical).getConnection();
+        if (bindings == null || bindings.isEmpty() || bindings.size() > 100) throw invalid();
+        var refs = new java.util.ArrayList<StationParcelReads.Binding>();
+        var unique = new java.util.HashSet<UUID>();
+        for (var binding : bindings) {
+            if (binding == null || !id(binding.parcelId()) || !id(binding.shipmentId())
+                    || !unique.add(binding.parcelId())) throw invalid();
+            refs.add(binding);
+        }
+        tripRecheck(access, physical, connection, refs);
+        var before = tripRows(refs);
+        var services = new java.util.HashMap<String, HistoricalTariffServices.Service>();
+        var byVersion = new java.util.LinkedHashMap<String, List<StationParcelReads.Binding>>();
+        for (var booked : before) byVersion.computeIfAbsent(booked.booked().tariffVersion(),
+            ignored -> new java.util.ArrayList<>()).add(booked.binding());
+        for (var entry : byVersion.entrySet()) {
+            tripRecheck(access, physical, connection, entry.getValue());
+            String version = entry.getKey();
+            var service = tariffs.get(access::requireCurrent, version);
+            if (service == null || !version.equals(service.tariffVersion())
+                    || service.serviceCode() == null || !service.serviceCode().matches("[A-Z][A-Z0-9_]{0,31}"))
+                throw unavailable();
+            services.put(version, service);
+            tripRecheck(access, physical, connection, entry.getValue());
+        }
+        if (!before.equals(tripRows(refs))) throw unavailable();
+        tripRecheck(access, physical, connection, refs);
+        return before.stream().map(row -> new BookedRouting(row.binding().parcelId(), row.binding().shipmentId(),
+            services.get(row.booked().tariffVersion()).serviceCode(), row.booked().datasetVersion(),
+            row.booked().originCode(), row.booked().destinationCode(), row.booked().classification(),
+            row.booked().dropOffCode())).toList();
+    }
+
+    private record TripBooked(StationParcelReads.Binding binding, UUID quoteId, Booked booked) {}
+    private List<TripBooked> tripRows(List<StationParcelReads.Binding> refs) {
+        var args = new java.util.ArrayList<Object>();
+        refs.forEach(ref -> { args.add(ref.parcelId()); args.add(ref.shipmentId()); });
+        String predicates = String.join(" OR ", java.util.Collections.nCopies(refs.size(), "(p.id=? AND s.id=?)"));
+        var rows = jdbc.query("SELECT p.id,s.id,s.quote_id,CAST(s.quote_snapshot AS VARCHAR) "
+            + "FROM orders.pilot_shipment s JOIN orders.pilot_parcel p ON p.shipment_id=s.id "
+            + "WHERE s.booking_state='CONFIRMED' AND (" + predicates + ")",
+            statement -> {
+                statement.setQueryTimeout(3);
+                for (int i = 0; i < args.size(); i++) statement.setObject(i + 1, args.get(i));
+            }, (r,n) -> new TripBooked(new StationParcelReads.Binding(r.getObject(1, UUID.class), r.getObject(2, UUID.class)),
+                r.getObject(3, UUID.class), snapshot(r.getObject(3, UUID.class), r.getString(4))));
+        var byId = new java.util.HashMap<UUID, TripBooked>();
+        for (var row : rows) if (byId.put(row.binding().parcelId(), row) != null) throw unavailable();
+        if (byId.size() != refs.size()) throw unavailable();
+        var ordered = new java.util.ArrayList<TripBooked>();
+        for (var ref : refs) {
+            var row = byId.get(ref.parcelId());
+            if (row == null || !ref.equals(row.binding())) throw unavailable();
+            ordered.add(row);
+        }
+        return List.copyOf(ordered);
+    }
+
+    private static boolean id(UUID id) { return id != null && !id.equals(new UUID(0,0)); }
+    private static IllegalArgumentException invalid() { return new IllegalArgumentException("STATION_PARCEL_BINDING_INVALID"); }
 
     private StationParcelReads.Parcel parcel(StationParcelReads.Access access, StationParcelReads.Binding binding) {
         var rows = parcels.get(access, List.of(binding));

@@ -63,6 +63,15 @@ final class CurrentLegCommandPostgresCases {
         LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),driver,hub,"LINEHAUL_HANDOVER",scope.until(),scope.administration(),scope.workforce(),scope.assignments());
         for(String permission:List.of("SITE_READ","LINEHAUL_TRIP_READ","LINEHAUL_TRANSPORT"))
             LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),driver,destination,permission,scope.until(),scope.administration(),scope.workforce(),scope.assignments());
+        receiveNextLeg(fixture, source, password, staff, staffName, driver, driverName, hub, destination, scope, labels, releaseVariant);
+        if (releaseVariant == 4) return; // The mixed-custody case ends at Manifest selection.
+        if(cleanAssignment)DeliveryAssignmentNativePostgresCases.verify(fixture,source,password,staff,staffName,driver,driverName,destination,scope,labels,releaseVariant,completionConsumer);
+        else DestinationDeliveryPhysicalPostgresCases.atDestination(fixture,source,password,staff,staffName,hub,destination,scope,labels,freshRestrictions);
+    }
+
+    static void receiveNextLeg(AdminOnboardingPostgresFixture fixture, DataSource source, String password,
+            UUID staff, String staffName, UUID driver, String driverName, UUID hub, UUID destination,
+            Scope scope, List<StationParcelReads.Label> labels, int releaseVariant) throws Exception {
         var opsSessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.OPS),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         var driverSessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.COURIER),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         try(var login=opsSessions.loginIdentity(new IdentitySessionCommands.Login(staffName,password,UUID.randomUUID()));
@@ -120,7 +129,6 @@ final class CurrentLegCommandPostgresCases {
             var original=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->handovers.detailLifecycle(c,hub,tripId));
             assertEquals("RECEIVED",original.trip().state());assertEquals(assigned+1,original.handover().tripVersion());
         }
-        if(cleanAssignment)DeliveryAssignmentNativePostgresCases.verify(fixture,source,password,staff,staffName,driver,driverName,destination,scope,labels,releaseVariant,completionConsumer);
-        else DestinationDeliveryPhysicalPostgresCases.atDestination(fixture,source,password,staff,staffName,hub,destination,scope,labels,freshRestrictions);
+
     }
 }

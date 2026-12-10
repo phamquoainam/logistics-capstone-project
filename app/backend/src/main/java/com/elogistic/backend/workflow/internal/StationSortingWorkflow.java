@@ -177,6 +177,26 @@ public final class StationSortingWorkflow {
             if(result!=null&&!result.equals(resolved.facts().coverage()))throw fail(ROUTE_STALE);result=resolved.facts().coverage();
         }return result;
     }
+    /** Whole immutable booked service only. Dispatch separately validates the
+     * actual approved physical leg; no replacement quote, route or approval is created. */
+    StationSorting.CoverageWindow bookedServiceCoverage(StationInventory.View view,List<StationParcelReads.Binding> bindings){
+        if(bindings==null||bindings.isEmpty()||bindings.size()>200||new HashSet<>(bindings).size()!=bindings.size())throw fail(SORTING_UNAVAILABLE);
+        var source=routing.getIfAvailable();if(source==null)throw fail(SORTING_UNAVAILABLE);
+        StationSorting.CoverageWindow combined=null;
+        for(var binding:bindings){
+            view.requireHeld(binding.parcelId(),binding.shipmentId());var booked=source.get(projection(view),binding);
+            if(booked==null||!binding.parcelId().equals(booked.parcelId())||!binding.shipmentId().equals(booked.shipmentId()))throw fail(SORTING_UNAVAILABLE);
+            var original=new OperationsCoverageReads.BookedService(booked.datasetVersion(),booked.serviceCode(),booked.originCode(),booked.destinationCode());
+            var published=coverage.resolveBookedService(view::requireCurrent,original);
+            if(published==null||!original.equals(published.booked()))throw fail(SORTING_UNAVAILABLE);
+            var validity=published.validity();
+            if(validity==null||validity.coverageId()==null||validity.coverageId().equals(new UUID(0,0))||validity.publishedVersion()!=2
+                ||validity.effectiveFrom()==null||validity.effectiveTo()!=null&&!validity.effectiveTo().isAfter(validity.effectiveFrom()))throw fail(SORTING_UNAVAILABLE);
+            var window=new StationSorting.CoverageWindow(validity.coverageId(),validity.publishedVersion(),validity.effectiveFrom(),validity.effectiveTo());
+            if(combined!=null&&!combined.equals(window))throw fail(ROUTE_STALE);combined=window;
+        }return combined;
+    }
+
     /** An empty Draft has no selected bindings yet. Resolve its window from an
      * actual currently-held booking on this exact registered physical route. */
     StationSorting.CoverageWindow currentLegCoverage(OperationalStaffAdmission.Context context,StationInventory.View view,UUID site,StationNetworkRoutes.Route route){

@@ -8,6 +8,7 @@ import { lifecycleStateLabel, tripUuid } from './linehaul-planning';
 import './station-inventory.css';
 import './station-manifest.css';
 import './station-transfers.css';
+import './linehaul-incidents.css';
 
 const time = (value: string) => new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(value));
 function message(error: unknown): string {
@@ -62,5 +63,5 @@ function IncidentReportHistory() {
 
 export default function StationLinehaulIncidents() {
   const [handling, setHandling] = useState(false), [busy, setBusy] = useState(false);
-  return <div className="st-page"><nav aria-label="Chế độ báo cáo chuyến"><button aria-pressed={!handling} disabled={busy} onClick={() => setHandling(false)}>Lịch sử báo cáo</button><button aria-pressed={handling} disabled={busy} onClick={() => setHandling(true)}>Xử lý báo cáo</button></nav>{handling ? <LinehaulIncidentHandlingPanel onBusy={setBusy} /> : <IncidentReportHistory />}</div>;
+  return <div className="st-page"><nav className="iw-tabs" aria-label="Chế độ báo cáo chuyến"><button type="button" aria-pressed={!handling} disabled={busy} onClick={() => setHandling(false)}>Lịch sử báo cáo</button><button type="button" aria-pressed={handling} disabled={busy} onClick={() => setHandling(true)}>Xử lý báo cáo</button></nav>{handling ? <LinehaulIncidentHandlingPanel onBusy={setBusy} /> : <IncidentReportHistory />}</div>;
 }

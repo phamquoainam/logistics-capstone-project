@@ -1,5 +1,6 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
+import com.elogistic.backend.testsupport.ReviewedMigrationBaseline;
 import com.elogistic.backend.identity.api.*;
 import com.elogistic.backend.identity.internal.application.IdentitySessions;
 import com.elogistic.backend.identity.internal.application.port.CurrentSessionAdmission;
@@ -55,8 +56,8 @@ final class FinanceUpgradePostgresCases {
                 var old=commands.invite(request,key,oldInput);assertEquals(1,old.committedVersion());
                 var checksums=Arrays.stream(db.flyway("56",realm).info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();assertEquals(53,checksums.size());
                 String before=fingerprint(db);var roles=roleFacts(jdbc);
-                // Include approved forward scripts through V73; all historical checksum/ACL assertions remain below.
-                assertEquals(21,db.flyway("latest",realm).migrate().migrationsExecuted);assertTrue(db.flyway("latest",realm).validateWithResult().validationSuccessful);
+                // Include approved forward scripts through V79; all historical checksum/ACL assertions remain below.
+                assertEquals(ReviewedMigrationBaseline.pendingAfter("56"),db.flyway("latest",realm).migrate().migrationsExecuted);assertTrue(db.flyway("latest",realm).validateWithResult().validationSuccessful);
                 assertEquals(before,fingerprint(db));assertEquals(roles,roleFacts(jdbc));
                 assertEquals(checksums,Arrays.stream(db.flyway("latest",realm).info().applied()).limit(53).map(m->m.getVersion()+":"+m.getChecksum()).toList());
                 assertEquals(0,db.flyway("latest",realm).migrate().migrationsExecuted);

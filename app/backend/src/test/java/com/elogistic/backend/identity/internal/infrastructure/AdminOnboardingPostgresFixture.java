@@ -37,6 +37,7 @@ public final class AdminOnboardingPostgresFixture implements AutoCloseable {
     public LocalAdminProvisioner admins(){return admins;}
     public LocalRealmBootstrapProvisioner roots(){return roots;}
     public UUID rootAccount(){return rootAccount;}
+    public UUID realm(){return realm;}
     public InvitationProtection protection(){return protection;}
     /** Synthetic in-memory keys for the owned HTTPS host only; never log/serialize this map. */
     public Map<String,Object> runtimeSettings(){return runtimeSettings;}

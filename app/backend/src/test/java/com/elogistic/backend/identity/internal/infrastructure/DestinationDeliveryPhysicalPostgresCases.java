@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Continues the existing genuine native command cohort. Not Mobile/UAT and
  * never a complete Delivery-eligibility/assignment/terminal-source substitute. */
 final class DestinationDeliveryPhysicalPostgresCases {
-    private static DestinationDeliveryFacts.Access access(JdbcOperationalStaffAdmission issuer,OperationalStaffAdmission.Context c){
+    static DestinationDeliveryFacts.Access access(JdbcOperationalStaffAdmission issuer,OperationalStaffAdmission.Context c){
         return new DestinationDeliveryFacts.Access(){
             public UUID accountId(){issuer.requireCurrent(c);return c.actor().accountId();}
             public UUID sessionId(){issuer.requireCurrent(c);return c.sessionId();}
@@ -114,7 +114,7 @@ final class DestinationDeliveryPhysicalPostgresCases {
     }
     /** Real owning V71 sources after genuine Booking and issued native custody.
      * The surrounding physical command inputs remain component fixtures, not Mobile UAT. */
-    private static DestinationDeliveryEligibility.Page currentEligibility(DataSource source,JdbcDestinationDeliveryFacts reader,
+    static DestinationDeliveryEligibility.Page currentEligibility(DataSource source,JdbcDestinationDeliveryFacts reader,
             JdbcOperationalStaffAdmission ops,OperationalStaffAdmission.Context context,UUID site,boolean enabled){
         var policy=new DeliveryRestrictionReads.Policy("M3-OPS09A-LOCAL-20261204","1");
         var labels=new JdbcStationParcelReads(source,true);

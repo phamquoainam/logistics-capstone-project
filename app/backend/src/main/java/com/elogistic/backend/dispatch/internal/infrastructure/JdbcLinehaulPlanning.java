@@ -147,6 +147,55 @@ public final class JdbcLinehaulPlanning implements LinehaulPlanning {
         };
         try{return work.apply(view);}finally{live[0]=false;}
     }
+    private record RoutedNative(UUID actor,UUID session,long security,UUID request) {}
+    private Object routedPhysical(){
+        Object resource=physical();var c=((ConnectionHolder)resource).getConnection();
+        try{if(!TransactionSynchronizationManager.isSynchronizationActive()||c.isReadOnly()||(c.getMetaData()==null||!"PostgreSQL".equals(c.getMetaData().getDatabaseProductName())))throw fail(TRANSFER_UNAVAILABLE);}
+        catch(SQLException unavailable){throw fail(TRANSFER_UNAVAILABLE);}return resource;
+    }
+    private RoutedNative routedNative(CourierAccess access,Object resource){
+        if(courier(access)!=resource)throw fail(AUTHORITY_REQUIRED);
+        return new RoutedNative(access.accountId(),access.sessionId(),access.securityVersion(),access.requestId());
+    }
+    private String routedRead(RoutedNative nativeActor,String operation,Object input){
+        try{return nativeBound(nativeActor.actor(),nativeActor.session(),nativeActor.security(),operation,input);}
+        catch(Failure failure){
+            // A closed internally validated new-mode request rejected by an older
+            // catalogue is unavailable, never a client validation error or empty feed.
+            if(failure.code()==VALIDATION_FAILED)throw fail(TRANSFER_UNAVAILABLE);throw failure;
+        }
+    }
+    private void routedStable(Object resource,Connection connection,RoutedNative actor,String operation,Object input,String raw){
+        Thread thread=Thread.currentThread();same(resource,connection,thread);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){
+            @Override public void beforeCommit(boolean readOnly){same(resource,connection,thread);if(routedPhysical()!=resource)throw fail(AUTHORITY_REQUIRED);
+                if(!raw.equals(routedRead(actor,operation,input)))throw fail(PRECONDITION_STALE);}
+        });
+    }
+    @Override public RoutedPage courierRoutedList(CourierAccess access,UUID after,int limit){
+        page(after,limit);Object resource=routedPhysical();var actor=routedNative(access,resource);var connection=((ConnectionHolder)resource).getConnection();var input=new Query(after,limit);
+        String raw=routedRead(actor,"LIST_ROUTING_2",input);var result=LinehaulRouteProjection.page(raw,after,limit);
+        if(!actor.equals(routedNative(access,resource)))throw fail(AUTHORITY_REQUIRED);
+        if(result.items().stream().anyMatch(i->!actor.actor().equals(i.trip().assignment().driverId())))throw fail(AUTHORITY_REQUIRED);
+        routedStable(resource,connection,actor,"LIST_ROUTING_2",input,raw);return result;
+    }
+    @Override public <T>T courierRoutedDetail(CourierAccess access,UUID trip,Function<RoutedTripView,T> work){
+        if(!id(trip)||work==null)throw fail(VALIDATION_FAILED);Object resource=routedPhysical();var actor=routedNative(access,resource);
+        var connection=((ConnectionHolder)resource).getConnection();var input=new DetailInput(trip);String raw=routedRead(actor,"DETAIL_ROUTING_2",input);var snapshot=LinehaulRouteProjection.detail(raw,trip);
+        if(!actor.actor().equals(snapshot.trip().assignment().driverId()))throw fail(AUTHORITY_REQUIRED);
+        routedStable(resource,connection,actor,"DETAIL_ROUTING_2",input,raw);Thread thread=Thread.currentThread();boolean[] live={true};
+        var view=new RoutedTripView(){
+            public RoutedTrip routedTrip(){requireCurrent(resource);return snapshot;}
+            public void requireCurrent(Object current){
+                if(!live[0]||current!=resource||Thread.currentThread()!=thread)throw fail(AUTHORITY_REQUIRED);
+                same(resource,connection,thread);if(routedPhysical()!=resource||!actor.equals(routedNative(access,resource)))throw fail(AUTHORITY_REQUIRED);
+                if(!raw.equals(routedRead(actor,"DETAIL_ROUTING_2",input)))throw fail(PRECONDITION_STALE);
+            }
+            public void requireExpected(UUID parcel,UUID shipment){requireCurrent(resource);
+                if(!id(parcel)||!id(shipment)||snapshot.trip().items().stream().noneMatch(i->i.parcelId().equals(parcel)&&i.shipmentId().equals(shipment)))throw fail(RESOURCE_NOT_FOUND);}
+        };
+        try{T result=work.apply(view);view.requireCurrent(resource);return result;}finally{live[0]=false;}
+    }
     static boolean courierKeyCollision(SQLException sql){
         String first=Objects.toString(sql.getMessage(),"").lines().findFirst().orElse("");
         // Same-site collisions hit the original receipt PK before the additive

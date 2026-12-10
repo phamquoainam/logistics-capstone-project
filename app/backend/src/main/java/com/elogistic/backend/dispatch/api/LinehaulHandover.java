@@ -23,6 +23,16 @@ public interface LinehaulHandover {
     /** An authenticated manual attestation, not sensor/vehicle-provider evidence. */
     record Checklist(boolean vehicleChecked, boolean loadChecked) {}
     record Command(UUID tripId, long expectedVersion, Scan scan, Checklist checklist) {}
+    /** Explicit route reference; it cannot issue any admission or movement authority. */
+    record RouteReference(long routeVersion,UUID routeRevisionId) {}
+    record RoutedCommand(UUID tripId,long expectedVersion,Scan scan,Checklist checklist,RouteReference routing) {}
+    record RoutedWorkspace(String schemaVersion,LinehaulPlanning.Trip trip,ScanProgress scans,
+        boolean driverConfirmed,Completed handover,boolean canHandover,LinehaulEffectiveRoute effectiveRoute) {
+        public Workspace workspace(){return new Workspace(trip,scans,driverConfirmed,handover,canHandover);}
+        public RoutedWorkspace labels(Workspace labelled){return new RoutedWorkspace(schemaVersion,labelled.trip(),labelled.scans(),labelled.driverConfirmed(),labelled.handover(),labelled.canHandover(),effectiveRoute);}
+    }
+    record RoutedPage(String schemaVersion,UUID siteId,List<LinehaulPlanning.RoutedSummary> items,long total,UUID nextAfter,boolean canHandover){public RoutedPage{items=List.copyOf(items);}}
+    record RoutedResult(RoutedWorkspace workspace,LinehaulPlanning.Receipt receipt) {}
     /** Only the current caller's scans for the current assignment revision. */
     record ScanProgress(boolean sealVerified, List<UUID> parcelIds) {
         public ScanProgress { parcelIds=List.copyOf(parcelIds); }
@@ -54,6 +64,15 @@ public interface LinehaulHandover {
             throw new LinehaulPlanning.Failure(LinehaulPlanning.Code.RESOURCE_NOT_FOUND);
         }
     }
+    interface RoutedView extends View {RoutedWorkspace routedWorkspace();}
+    default RoutedPage routedList(OpsAccess a,UUID site,UUID after,int limit){throw new LinehaulPlanning.Failure(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE);}
+    default RoutedPage courierRoutedList(CourierAccess a,UUID after,int limit){throw new LinehaulPlanning.Failure(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE);}
+    default <T>T routedDetail(OpsAccess a,UUID site,UUID trip,boolean lifecycle,Function<RoutedView,T> work){throw new LinehaulPlanning.Failure(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE);}
+    default <T>T courierRoutedDetail(CourierAccess a,UUID trip,Function<RoutedView,T> work){throw new LinehaulPlanning.Failure(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE);}
+    default <T>T routedCommandWithSource(OpsAccess a,UUID site,UUID key,Operation operation,RoutedCommand command,Function<RoutedWorkspace,StationSorting.CoverageWindow> coverage,Function<RoutedView,T> work){throw new LinehaulPlanning.Failure(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE);}
+    default <T>T courierRoutedCommand(CourierAccess a,UUID key,Operation operation,RoutedCommand command,Function<RoutedView,T> work){throw new LinehaulPlanning.Failure(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE);}
+    default <T>T routedRecover(OpsAccess a,UUID site,UUID key,Function<RoutedView,T> work){throw new LinehaulPlanning.Failure(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE);}
+    default <T>T courierRoutedRecover(CourierAccess a,UUID key,Function<RoutedView,T> work){throw new LinehaulPlanning.Failure(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE);}
     Page list(OpsAccess access, UUID siteId, UUID after, int limit);
     <T> T detail(OpsAccess access, UUID siteId, UUID tripId, Function<View,T> work);
     /** Explicit six-state original-site read. Committed membership is separate

@@ -82,6 +82,8 @@ public final class StationManifestWorkflow {
         return manifests.detail(access(context,view),site,manifest).manifest().items().stream()
             .map(i->new StationParcelReads.Binding(i.parcelId(),i.shipmentId())).toList();
     }
+    StationSorting.CoverageWindow bookedServiceCoverage(StationInventory.View view,List<StationParcelReads.Binding> bindings){return sorting.bookedServiceCoverage(view,bindings);}
+
     StationSorting.CoverageWindow currentLegCoverage(OperationalStaffAdmission.Context context,StationInventory.View view,UUID site,
         StationNetworkRoutes.Route route,List<StationParcelReads.Binding> bindings){return sorting.currentLegCoverage(context,view,site,route,bindings);}
     public Eligible eligible(OperationalStaffAdmission.Context context,UUID site,StationSorting.RouteReference reference,UUID editable,String barcode,UUID after,int limit){

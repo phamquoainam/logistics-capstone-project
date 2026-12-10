@@ -42,6 +42,24 @@ public interface LinehaulReceiving {
         public Page { items=List.copyOf(items); }
     }
     record Result(Workspace workspace,LinehaulPlanning.Receipt receipt) {}
+    /** Explicit route proof; original Trip/arrival/receipt facts are never retargeted. */
+    record RoutedCommand(UUID tripId,long expectedVersion,Scan scan,List<UUID> scanIds,List<UUID> damagedParcelIds,
+                         LinehaulHandover.RouteReference routing) {
+        public RoutedCommand {if(scanIds!=null)scanIds=List.copyOf(scanIds);if(damagedParcelIds!=null)damagedParcelIds=List.copyOf(damagedParcelIds);}
+        public Command command(){return new Command(tripId,expectedVersion,scan,scanIds,damagedParcelIds);}
+    }
+    record RoutedWorkspace(String schemaVersion,UUID destinationSiteId,LinehaulPlanning.Trip trip,
+        LinehaulTransport.Event arrival,List<ObservedScan> scans,Reconciliation reconciliation,
+        List<ReceivingReceipt> receivingReceipts,List<UUID> destinationHeldParcelIds,boolean canConfirm,
+        LinehaulEffectiveRoute effectiveRoute,LinehaulEffectiveRoute arrivalRoute) {
+        public RoutedWorkspace {scans=List.copyOf(scans);receivingReceipts=List.copyOf(receivingReceipts);destinationHeldParcelIds=List.copyOf(destinationHeldParcelIds);}
+        public Workspace workspace(){return new Workspace("LINEHAUL_RECEIVING_1",destinationSiteId,trip,arrival,scans,reconciliation,receivingReceipts,destinationHeldParcelIds,canConfirm);}
+        public RoutedWorkspace labels(Workspace value){return new RoutedWorkspace(schemaVersion,destinationSiteId,value.trip(),arrival,scans,reconciliation,receivingReceipts,destinationHeldParcelIds,canConfirm,effectiveRoute,arrivalRoute);}
+    }
+    record RoutedResult(RoutedWorkspace workspace,LinehaulPlanning.Receipt receipt) {}
+    record RoutedPage(String schemaVersion,UUID siteId,List<LinehaulPlanning.RoutedSummary> items,long total,UUID nextAfter) {
+        public RoutedPage {items=List.copyOf(items);}
+    }
     interface View {
         Workspace workspace();
         LinehaulPlanning.Receipt receipt();
@@ -53,6 +71,11 @@ public interface LinehaulReceiving {
         /** This caller's own original-key receipt, not present destination custody. */
         void requireRecorded(UUID parcelId,UUID shipmentId);
     }
+    interface RoutedView extends View {RoutedWorkspace routedWorkspace();}
+    default RoutedPage routedList(Access a,UUID site,UUID after,int limit){throw new LinehaulPlanning.Failure(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE);}
+    default <T>T routedDetail(Access a,UUID site,UUID trip,Function<RoutedView,T> work){throw new LinehaulPlanning.Failure(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE);}
+    default <T>T routedCommand(Access a,UUID site,UUID key,Operation operation,RoutedCommand input,Function<RoutedView,T> work){throw new LinehaulPlanning.Failure(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE);}
+    default <T>T routedRecover(Access a,UUID site,UUID key,Function<RoutedView,T> work){throw new LinehaulPlanning.Failure(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE);}
     Page list(Access access,UUID siteId,UUID after,int limit);
     <T>T detail(Access access,UUID siteId,UUID tripId,Function<View,T> work);
     <T>T command(Access access,UUID siteId,UUID originalKey,Operation operation,Command command,Function<View,T> work);

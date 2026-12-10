@@ -43,9 +43,11 @@ test('genuine Ops handles original v2 Native reports through both actual queues 
     await expect(page.getByRole('status').filter({ hasText: 'Đã ghi nhận' })).toContainText('phiên bản ' + (version + 1));await expect(reload).toBeEnabled();return result;
   }
   try {
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/ops/login');await page.getByLabel('Email nhân viên').fill(input.email);await page.getByLabel('Mật khẩu', { exact: true }).fill(input.password);await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Tiếp nhận tại Station', exact: true })).toBeVisible();await expect.poll(() => ops.length > 100).toBe(true);
     await page.getByRole('link', { name: 'Báo cáo chuyến', exact: true }).click();await page.getByRole('button', { name: 'Xử lý báo cáo', exact: true }).click();await expect(heading).toBeVisible();
+    const mode = page.getByRole('button', { name: 'Xử lý báo cáo', exact: true });await expect(mode).toHaveAttribute('aria-pressed', 'true');await expect(mode).toHaveCSS('border-bottom-color', 'rgb(255, 122, 0)');await expect(reload).toBeEnabled();await expect(mode).toBeEnabled();await mode.focus();await expect(mode).toBeFocused();await page.keyboard.press('Tab');await expect(page.getByRole('combobox', { name: /^Địa điểm xử lý/ })).toBeFocused();
     let firstAck: CaseResult | undefined;
     for (const id of input.reportIds) {
       await selectSite(input.originId, input.originCode);const original = await open(id);expect(original.case.state).toBe('NEW');expect(original.case.version).toBe(1);
@@ -62,9 +64,12 @@ test('genuine Ops handles original v2 Native reports through both actual queues 
     await page.reload();await page.getByRole('button', { name: 'Xử lý báo cáo', exact: true }).click();await selectSite(input.originId, input.originCode);
     await page.getByRole('textbox', { name: /^Mã yêu cầu gốc/ }).fill(originalKey);await page.getByRole('button', { name: 'Tra cứu biên nhận', exact: true }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Đã ghi nhận' })).toContainText('phiên bản 2');await expect(detail).toContainText('Phiên bản 5');await expect(reload).toBeEnabled();
-    const beforeUnknown = trace.postCount;await page.getByRole('textbox', { name: /^Mã yêu cầu gốc/ }).fill(randomUUID());await page.getByRole('button', { name: 'Tra cứu biên nhận', exact: true }).click();await expect(page.getByRole('alert')).toContainText('Chưa thấy biên nhận');expect(trace.postCount).toBe(beforeUnknown);
+    const beforeUnknown = trace.postCount;await page.getByRole('textbox', { name: /^Mã yêu cầu gốc/ }).fill(randomUUID());await page.getByRole('button', { name: 'Tra cứu biên nhận', exact: true }).click();await expect(page.getByRole('alert')).toContainText('Chưa thấy biên nhận');await expect(page.getByRole('alert')).toContainText('Thông báo này chỉ áp dụng cho việc tra cứu biên nhận');await expect(detail).toContainText('Đã kết thúc xử lý · Phiên bản 5');expect(trace.postCount).toBe(beforeUnknown);
+    const receipt = page.locator('section[aria-labelledby="incident-command-receipt"]');await expect(receipt).toContainText('Đây là kết quả của yêu cầu gốc');await expect(receipt.getByRole('status')).toContainText('phiên bản 2');await receipt.getByText('Chi tiết biên nhận', { exact: true }).click();await expect(receipt.locator('code')).toHaveText(originalKey);
+    const queueRegion = page.getByRole('region', { name: 'Hàng đợi xử lý báo cáo', exact: true });await queueRegion.focus();await page.keyboard.press('ArrowRight');await expect(queueRegion).toBeFocused();
     expect((await page.request.get('/api/v1/ops/sites/' + randomUUID() + '/linehaul-incident-cases', { headers: { Authorization: 'Bearer ' + ops, Origin: origin } })).status()).toBe(403);
     expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);await page.screenshot({ path: resolve(directory, 'handling-existing-desktop.png'), fullPage: true });
+    await page.setViewportSize({ width: 1024, height: 768 });expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);await expect(detail).toContainText('Phiên bản 5');await page.screenshot({ path: resolve(directory, 'handling-existing-tablet.png'), fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);await expect(detail).toContainText('Phiên bản 5');await page.screenshot({ path: resolve(directory, 'handling-existing-narrow.png'), fullPage: true });
     await page.getByRole('button', { name: /Đăng xuất/ }).click();await expect(page.getByRole('heading', { name: 'Đăng nhập Operations', exact: true })).toBeVisible();expect((await context.cookies()).some(c => c.name === '__Host-argopost.ops.refresh')).toBe(false);
     expect(trace.commands.length).toBe(input.reportIds.length * 4);expect(trace.postCount).toBe(trace.commands.length);save('ACTUAL_MAIN_JAR_WEB_ACK_ESCALATE_RECEIVER_ACK_RESOLVE_RELOAD_RECOVERY_PRIVACY_PASS');
