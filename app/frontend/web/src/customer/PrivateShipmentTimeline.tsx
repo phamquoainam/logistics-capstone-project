@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { customerClient, CustomerApiError } from './client';
 import type { BusinessContext } from './business-data';
 import type { DeliveryTimeline as DeliveryPage, LinehaulTimeline } from './shipment-tracking';
@@ -10,6 +10,34 @@ export function PrivateShipmentTimeline({ shipment, context }: { shipment: Shipm
   const scope = [context?.organizationId, context?.membershipId, context?.authorityVersion, shipment.id].join(':');
   return <><Timeline key={scope} shipment={shipment} context={context} /><DeliveryTimeline key={scope + ":delivery"} shipment={shipment} context={context} /></>;
 }
+
+function TrackingActions({ busy, reloadLabel, nextLabel, onReload, onNext }: {
+  busy: boolean;
+  reloadLabel: string;
+  nextLabel: string;
+  onReload: () => void;
+  onNext?: () => void;
+}) {
+  const reload = useRef<HTMLButtonElement>(null);
+  const next = useRef<HTMLButtonElement>(null);
+  const restorePagingFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (busy || !restorePagingFocus.current) return;
+    restorePagingFocus.current = false;
+    // Leave focus where the user moved it while the request was pending.
+    if (document.activeElement === document.body) (next.current ?? reload.current)?.focus();
+  }, [busy]);
+  return <div className="sl-actions sl-tracking-actions">
+    <button type="button" className="pw-secondary" ref={reload} aria-disabled={busy} onClick={() => {
+      if (!busy) onReload();
+    }}>{reloadLabel}</button>
+    {onNext && <button type="button" className="pw-secondary" ref={next} disabled={busy} onClick={event => {
+      restorePagingFocus.current = document.activeElement === event.currentTarget;
+      onNext();
+    }}>{nextLabel}</button>}
+  </div>;
+}
+
 function Timeline({ shipment, context }: { shipment: Shipment; context?: BusinessContext }) {
   const [page, setPage] = useState<LinehaulTimeline>(), [busy, setBusy] = useState(true), [error, setError] = useState('');
   const epoch = useRef({ generation: 0 });
@@ -63,8 +91,8 @@ function Timeline({ shipment, context }: { shipment: Shipment; context?: Busines
       <span>Kiện {e.parcelIds.map(id => shipment.parcels.find(p => p.id === id)!.parcelNumber).join(', ')} · {e.parcelIds.length}/{shipment.parcels.length} kiện của vận đơn</span>
       <span>{{ HANDOVER_CONFIRMED: 'Bàn giao không xác nhận đã khởi hành, đến đích hoặc giao hàng.', DEPARTED: 'Khởi hành chỉ phản ánh chặng vận chuyển đã được xác nhận.', ARRIVED: 'Đến điểm nhận không đồng nghĩa đã tiếp nhận các kiện.', RECEIVING_CONFIRMED: 'Chỉ các kiện được liệt kê đã được tiếp nhận; chưa xác nhận giao hàng.' }[e.type]}</span>
     </li>)}</ol> : <p>Chưa có sự kiện vận chuyển được ghi nhận từ nguồn hiện hành.</p>)}
-    <div className="sl-actions"><button type="button" className="pw-secondary" disabled={busy} onClick={() => { void load(); }}>Tải lại hành trình</button>
-      {page?.nextEventId && <button type="button" className="pw-secondary" disabled={busy} onClick={() => { void load(page); }}>Xem sự kiện tiếp theo</button>}</div>
+    <TrackingActions busy={busy} reloadLabel="Tải lại hành trình" nextLabel="Xem sự kiện tiếp theo"
+      onReload={() => { void load(); }} onNext={page?.nextEventId ? () => { void load(page); } : undefined} />
   </section>;
 }
 
@@ -102,7 +130,7 @@ function DeliveryTimeline({ shipment, context }: { shipment: Shipment; context?:
       </li>)}</ol> : <p>Chưa có xác nhận giao hàng từ nguồn hiện hành.</p>}
       {page.nextEventId && <p>Còn xác nhận chưa hiển thị. Mỗi kiện giữ sự kiện gốc; thứ tự không được sắp lại theo đồng hồ.</p>}
     </>}
-    <div className="sl-actions"><button type="button" className="pw-secondary" disabled={busy} onClick={() => { void load(); }}>Tải lại kết quả giao hàng</button>
-      {page?.nextEventId && <button type="button" className="pw-secondary" disabled={busy} onClick={() => { void load(page); }}>Xem xác nhận tiếp theo</button>}</div>
+    <TrackingActions busy={busy} reloadLabel="Tải lại kết quả giao hàng" nextLabel="Xem xác nhận tiếp theo"
+      onReload={() => { void load(); }} onNext={page?.nextEventId ? () => { void load(page); } : undefined} />
   </section>;
 }
