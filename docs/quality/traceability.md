@@ -5537,3 +5537,53 @@ HTTP tests remain byte-identical, so prior3PG/20actual HTTPS-browser/PDF accepta
 is reused, not rerun or retagged. Compatibility `050743bb41b623213344ccbe9eda9557f46962ab1926a7255517e820979e4f44`.
 Required suites, assertions, timeout and security/disclosure stay unchanged. Current
 headCI/normal develop/postmerge still required; Task remains TESTING/sync pending.
+
+<a id="dev01-official-maven-bootstrap-20261210"></a>
+### DEV-01 assistance — official pinned Maven bootstrap, 10 December
+
+PR161 d505 PG original48409323460/job148681443799 and one narrow recovery job
+148828139050 fail at WRAPPER_VERSION download HTTP429 before any test starts.
+Retain both failures; do not retry unchanged source again. Existing12521e52
+candidate is reused on current develop: same Maven3.10.0/Wrapper3.3.4/Java21,
+official ASF archived ZIP +SHA2561f6d9909266510f039f59aa0e13dcd2c66da85f043e56276e41f2918f8bddaff.
+No wrapper code/workflow/settings/version/cache/timeout/assertion/skip change.
+
+Actual cold bootstrap with empty owned home and no repository override PASS on
+LinuxJava21+realunzip/nonroot/read-only executable temp filesystem, and canonical
+native Windows mvnw.cmd/Java21; both execute real Maven3.10.0 after existing
+checksum/TLS validation. A real official ZIP with a wrong pin in a separate
+ignored copy is rejected before Maven execution (proof 160189818beb16a0732a78db3825fd4f6106a430c0abfbdf3690ef21e548573a).
+Original proof aa53c0336e1813ebf5f42073cb34fbfabcad6a296b94f8683f17ec1e43ea54f1
+correctly proves those cold bootstraps, but its existing-builder assertion was
+bound to composed Root d7 rather than actual PR162/develop b7. Preserve that
+evidence and correction: PR162 3d29 Portable job148847525300 fails at Dockerfile
+line6 because the minimal JDK builder lacks unzip; Wrapper selects TAR fallback
+then correctly rejects the ZIP pin. This is a source-binding/prerequisite error,
+not evidence of a compromised upstream artifact. Add only the already published
+build-stage unzip prerequisite; runtime stage is byte-preserved. Wrapper, version,
+checksum, cold home, workflows and all gates stay unchanged. The runbook names
+the prerequisite; no unchanged-HEAD retry is requested.
+Corrected-source Docker prefix probe installs the actual prerequisite and runs
+real cold Maven3.10.0 with the ZIP pin: PASS, proof
+7f8654a108258507690ef498e8cf312381592d1fd15e6550ddc988ad9bf01ba5.
+This prerequisite probe is not dependency/package/Compose acceptance; required
+new-head CI and Portable verification remain.
+Earlier invalid test prerequisites (missingunzip/noexec) and local GitBash TLS35
+remain failures, not a general Windows/GitBash portability claim. No sharedtarget,
+volume, role, grant, policy or Production change. RequiredCI/normalmerge/postmerge
+and fullDEV01/sharedGoal remain; source/test readiness is not fullDoD.
+
+The obsolete3d Backend run48457004486 stays in progress and exacta8 run48459100045
+has0jobs/pending after normal cancellation, under the same PR concurrency group.
+Actual develop uses job-level always(), which GitHub documents as continuing on
+cancellation: [workflow cancellation](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-cancellation).
+Reuse existing published9ba5842e, not a duplicate implementation: current verify
+is !cancelled() OR cancelled prerequisite, preserving failed/skipped/missing and
+cancelled-guard fail-closed checks while successful obsolete verification can stop.
+No required name, assertion, suite, timeout(30/30/110), permission, upload or cleanup
+step changes. Linux/POSIX actual5guard tests PASS0skip0.038s on exact9e227273,
+including the full predicate matrix and real Bash fail-closed statuses; proof
+70378294dd1136a72d372292b570837000758dd12e22adc2d34664c3234e614a.
+This is not a GitHub cancellation E2E claim. The pinned Maven/Docker producer bytes
+are unchanged from qualifieda8; its Portable/36Mobile evidence keeps original
+attribution. Final combined HEAD requires its own complete six CI gates.
