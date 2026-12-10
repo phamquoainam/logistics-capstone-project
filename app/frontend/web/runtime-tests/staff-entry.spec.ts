@@ -1,4 +1,22 @@
 import { test, expect } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { writeFileSync } from 'node:fs';
+const staffPassword = 'Synthetic browser Staff password!9';
+
+async function captureStaffView(page: Page, name: string) {
+  const original = page.viewportSize(), observations = [];
+  try {
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      const pageOverflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
+      const image = name + (viewport.width === 390 ? '-mobile390' : '') + '.png';
+      await page.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/' + image, fullPage: true, animations: 'disabled' });
+      observations.push({ viewport, image, pageOverflow });
+      writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/' + name + '-ux-safe.json', JSON.stringify({ scope: 'SUP-01 actual Staff entry and authorized empty-context views; not full support or Finance acceptance', observations }));
+      expect(pageOverflow, name + ' viewport ' + viewport.width).toBe(false);
+    }
+  } finally { if (original) await page.setViewportSize(original); }
+}
 
 test('dedicated Staff activates from actual SMTP then uses isolated HTTPS sessions and denies Customer authority', async ({ page, context }) => {
   const origin = new URL(process.env.S003_BROWSER_ORIGIN ?? '').origin;
@@ -15,14 +33,23 @@ test('dedicated Staff activates from actual SMTP then uses isolated HTTPS sessio
   }, { timeout: 15000 }).toBe(true);
   await page.goto(invitation); invitation = '';
   await expect(page).toHaveURL(origin + '/staff/activate');
-  await page.getByLabel('Mật khẩu mới', { exact: true }).fill('Synthetic browser Staff password!9');
-  await page.getByLabel('Nhập lại mật khẩu', { exact: true }).fill('Synthetic browser Staff password!9');
+  await page.getByLabel('Mật khẩu mới', { exact: true }).fill(staffPassword);
+  await page.getByLabel('Nhập lại mật khẩu', { exact: true }).fill(staffPassword);
   await page.getByRole('button', { name: 'Kích hoạt tài khoản', exact: true }).click();
   await expect(page).toHaveURL(origin + '/staff/login');
+  await captureStaffView(page, 'staff-login-before-real');
   let access = '';
   page.on('response', response => { if (response.url() === origin + '/api/v1/staff-auth/login' && response.ok()) void response.json().then((v: { accessToken: string }) => { access = v.accessToken; }); });
   await page.getByLabel('Email nhân viên').fill('browser-cskh@example.invalid');
-  await page.getByLabel('Mật khẩu', { exact: true }).fill('Synthetic browser Staff password!9');
+  await page.getByLabel('Mật khẩu', { exact: true }).fill(staffPassword);
+  await context.setOffline(true);
+  try {
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+    await expect(page.getByLabel('Mật khẩu', { exact: true })).toHaveValue('');
+    await captureStaffView(page, 'staff-login-network-unavailable-real');
+    await expect(page.getByRole('alert')).toHaveText('Chưa thể hoàn tất. Kiểm tra kết nối và thử lại hoặc liên hệ quản trị viên.');
+  } finally { await context.setOffline(false); }
+  await page.getByLabel('Mật khẩu', { exact: true }).fill(staffPassword);
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Hỗ trợ doanh nghiệp', exact: true })).toBeVisible();
   await expect.poll(() => access.length > 100).toBe(true);
@@ -36,6 +63,25 @@ test('dedicated Staff activates from actual SMTP then uses isolated HTTPS sessio
   await page.goto('/finance');
   await expect(page.getByRole('heading', { name: 'Hỗ trợ doanh nghiệp', exact: true })).toBeVisible();
   await expect(page.locator('.iw-footer')).toContainText('SUPPORT context');
+  const scopeNavigation = page.getByRole('navigation', { name: 'Phạm vi hồ sơ CSKH' });
+  const personalScope = scopeNavigation.getByRole('link', { name: 'Cá nhân', exact: true });
+  const businessScope = scopeNavigation.getByRole('link', { name: 'Doanh nghiệp', exact: true });
+  await expect(businessScope).toHaveAttribute('aria-current', 'page');
+  await expect(personalScope).toHaveAttribute('href', '/finance?scope=personal');
+  await personalScope.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(origin + '/finance?scope=personal');
+  await expect(page.getByRole('heading', { name: 'Xử lý hỗ trợ', exact: true })).toBeVisible();
+  await expect(personalScope).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('alert')).toHaveText('Bạn chưa có quyền xử lý hỗ trợ hiện hành.');
+  await captureStaffView(page, 'staff-finance-support-personal-real');
+  await businessScope.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(origin + '/finance');
+  await expect(page.getByRole('heading', { name: 'Hỗ trợ doanh nghiệp', exact: true })).toBeVisible();
+  await expect(businessScope).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('link', { name: 'Hỗ trợ cá nhân', exact: true })).toHaveCount(0);
+  await captureStaffView(page, 'staff-finance-support-business-real');
   await page.locator('.iw-portals>summary').click();
   await expect(page.getByRole('button', { name: /^Administration Console/ })).toBeDisabled();
   await expect(page.getByRole('button', { name: /^Carrier Operations/ })).toBeDisabled();

@@ -11,3 +11,6 @@
 .staff-auth-card [role=alert] { color:#a33421; }
 .staff-desk { max-width:1300px;margin:auto;padding:2rem; }
 @media(max-width:600px) { .staff-header { padding:1rem;flex-wrap:wrap; }.staff-header img { width:130px; }.staff-desk { padding:1rem; }.staff-auth-card { padding:1.5rem; } }
+
+.staff-desk>.iw-tabs { margin-top:0; }
+.staff-desk>.iw-tabs a { min-height:44px;display:inline-flex;align-items:center; }
