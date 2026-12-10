@@ -7440,6 +7440,40 @@ through79, full genuine original-route Release/POD/CustomerTracking1PGPASS341.58
 0skip proof8411835b, originalProtectedSessionCredentials still used. Required
 new-head CI/normal integration/postmerge/fullreroute/sharedDoD remain open.
 
+### SUP-01 original Staff receipt recovery — 2026-12-09
+
+Accepted Ticket V1 requires unknown writes to resolve through scoped receipts.
+Contract-only b88d00d6 specifies the additive original-actor Staff metadata read;
+Nam owns Orders/HTTP/client, Hoang owns the existing SUPPORT transport match.
+Baseline actual PG/current-filter-chain RED20fa512c reaches expected200/actual401:
+unsupported Staff path is correctly denied before handler. All1452source inputs,
+selected Identity five-stage/actual owned PG-Ryuk-bootstrap absence and credential
+privacy were verified. This is not a reason to manufacture a request context.
+
+Own implementation reuses existing Receipt rows/DTO/SELECT, current issued Staff
+admission, Support lock and current TRIAGE or HANDLE+exact assignment. It reads
+only actor/operation/key-bound original metadata, never current Ticket data or
+write authority. Customer routes and original snapshots/ACLs stay unchanged.
+Client/UI verifies exact operation/target/result version with GET, loads current
+case separately, and cannot infer noncommit from404 or create a replacement key.
+Known denial hides private cached data; no automatic write retry.
+
+Actual local477unit identities and4Edge response-fault/receipt cases PASS0skip;
+current own Main24Architecture PASS reused unchanged, full typecheck/lint PASS and
+final Java test compilation PASS (build only). Browser cases use intercepted API
+fixtures; genuine new HTTP/PG positive and full SUP-01 are NOT claimed. Consumer
+PG tests keep actual Staff guard/context and all prior assertions; they must be
+run against Hoang's real additive matcher, with wrong actor/current permission,
+immutable receipt and no read-side business effects. No default/mock/escaped
+context or Customer fallback substitutes for that dependency.
+
+Own-source proof `f9e2f6e72f34582dd7670535955808c4936f2047523405dfcab7dab2048da57e`. Existing test-lock harness
+failure and duplicate test-local compile error are retained/corrected, not hidden
+as successful execution. No new JUnit catalogue IDs, table/migration/ACL/permission,
+issuer, principal provisioning on shared targets or activation. Current PR152/eed
+CI stays separate/frozen. Full SLA/attachments/Agent scope, required CI, legal
+integration/develop merge/postmerge remain mandatory. Task synchronization pending.
+
 <a id="identity-support-receipt-hook-20261209"></a>
 09/12 IAM shared SUPPORT receipt correction for Nam SUP-01 (request b88): existing
 Staff chain gains only the exact own-command receipt path and GET ASSIGN/TRANSITION
@@ -7759,6 +7793,73 @@ facts and remaining acceptance at [owning contract](../../contracts/linehaul-tra
 SOURCE/TEST only: full onwardFinal/Eligibility/Native/professionalUX and legal
 integration remain, OPS08 TESTING/SYNC_PENDING; named windows CLOSED/cap43 unchanged.
 
+<a id="customer-shipment-and-notice-ux-20261210"></a>
+### Customer Shipment detail and Notice navigation UX — 10 December
+
+Retroactive gap-driven increment on `feature/cus-03-shipment-detail-ux`, from
+actualdevelop b7c1257a963fcc4db1c04d9b905cdd3b1f51cf81. Existing native
+details/summary progressively reveals original creator/import/facility identifiers;
+source/channel/reference and warehouse presence stay readable. No invented names,
+new fields or API. Documents explain label semantics without asserting unverified
+receipt/POD absence or availability. Reuses exactly the two-file Notice layout fix
+already qualified on PR159: caption remains inside its hit target, current-state
+tooltip preserved, compact mobile badge. Existing brand/components retained;
+no new Design System or Public Website change.
+
+Actual final f9f3a7b9 execution:1Java plus all20original Browser identities PASS,
+0skip, real HTTPS/PostgreSQL18/SMTP and original snapshot/receipt/audit/custody/
+UNPAID read-back assertions. Exact1618source inputs and15served Customer files,
+canonical selected five-stage lifecycle, actual owned PG/Ryuk/volume/run-label/
+bootstrap absence and registered-credential audit qualified. Four same-execution
+1440/390 overview/documents images actually reviewed: keyboard Enter/open and
+Space/close, no page overflow and caption within target. Genuine proof
+`61efbc772c483b9dcc9595c066fbcd1b2b3d626723cd0455925cf4460dff0acf`;
+combined local proof
+`02d3ec6b9fecbd81a5aca561369fcbab34877a26a2f010a39b203f217e14bb10`.
+Nine existing Notice UI fixture regressions also PASS, separately attributed;
+loopback fixture server actually absent. Fixtures are not genuine source evidence.
+
+Earlier3-file candidate8a/20Browser PASS and four images retained; those images
+show the remaining Notice caption defect before exact source reuse. Preserved
+previous Customer outputs and original test identities/assertions/deadlines.
+Current increment changes only five Customer product files and one existing
+Browser test. Main/API/schema/ACL/workflows/policies/Native unchanged; nine named
+volumes preserved, no shared-target activation or new authority.
+
+Required exact final-head CI, normal protected merge and postmerge verification
+remain. Existing CUS-03 M1 Booking acceptance and Task status stay intact; this
+is not all-owned-screen/five-platform UX, full CUS-05/SUP-01 or M0–M6 completion.
+Task Directory metadata synchronization is pending until normal integration.
+
+<a id="nam-pr160-network-consumer-correction-20261210"></a>
+### PR160 Network consumer correction — 10 December
+
+Original exact4d6a PG run48401758533/job148655066298/artifact16339132619
+ZIP528eb4a729235dceeb34b8974cc166e6709b080567048cd112d05af4d6fef558
+has1793exact IDs:1787PASS/1Networkfailure/5allowed. All20Customer Browser cases
+pass. The deeper private CI child substep is unavailable in sanitized evidence;
+local unchanged4d a6f62df7 1Java/3Browser PASS77.465s is not proof of original
+CI cause. Retain failure/RCA NOT_ESTABLISHED; no blind unchanged-head retry.
+
+Consume owning Hoang4893fab2/619126b8/d693bed9 with cherry-pick provenance:
+finite Network scenario/observed-line privacy diagnostics, current compatible
+source fence, explicit Coverage detail reselect and fresh completed-GET recovery.
+Keep existing Customer fences/newer Task Directory metadata. No write retry,
+assertion, timeout, product/Backend/API/schema/ACL/authority change. Proven helper
+corrections are not asserted to be the cause of that particular hosted failure.
+
+Corrected consumer ec25ec14:57classifier methods on Windows =55PASS+2platform
+skips;9Coverage UI PASS0skip0flaky/retries0; typecheck/scopedlint/fresh Admin and
+Customer builds PASS. Actual original Network HTTPS/SMTP/PG18 programme8a12d3af
+1Java/3genuine Browser PASS0skip70.302s,1619frozen inputs/13Admin+15Customer
+served artifacts unchanged. Actual five-stage/PG-Ryuk-volume-run-label/bootstrap
+absence, registered-credential audit and nine persisted volumes qualified;
+cleanup a3ec862f8b259bae303167ffa64bd9b91840452f40e04bf8fe4925027dc2d0ca;
+combined proof74ee8f95a20d7b09d79818eb2fdc9741d692487bb4ee4988c3f04b6873d31f81.
+Prior Customer20 UX proof61efbc772c483b9dcc9595c066fbcd1b2b3d626723cd0455925cf4460dff0acf
+is reused under unchanged Customer/Backend source. Final-head CI remains required.
+No named19443/5743 migration/grants/window, fullDEV01/Task/Milestone DONE or newHost.
+
 <a id="nam-staff-scope-ux-develop-20261210"></a>
 ### SUP-01 Staff entry and workspace scope UX — 10 December
 
@@ -7823,6 +7924,18 @@ Earlier invalid test prerequisites (missingunzip/noexec) and local GitBash TLS35
 remain failures, not a general Windows/GitBash portability claim. No sharedtarget,
 volume, role, grant, policy or Production change. RequiredCI/normalmerge/postmerge
 and fullDEV01/sharedGoal remain; source/test readiness is not fullDoD.
+
+PR160 corrected420 Portable job148860021619 is a separate build-stage HTTP429
+while downloading the distribution, before tests; raw log SHA256
+c64ef74c32ca7e6bdb2b5a361b0954edb026a147754d635643cbd9c8ef52af71.
+Consume exact a8d9 Maven producer, whose corrected-source cold probe and exact
+Portable cold/same-volume restart/67migration CRC/11Customer+12PublicEstimate
+Browser are qualified (386652de99a3127826e6323471b237f3810aa003ab503a5d8e94dd11a4008e3d).
+Mobile36/5suite/Hermes qualified separately; four Backend gates still pending.
+This source consumption preserves every Customer/Network/Backend source blob and
+reuses their original runtime evidence by exact affected-source compatibility,
+not by relabeling prior tests as a new execution. No unchanged-source CI retry;
+final merged-candidate six gates and legal merge/postmerge remain mandatory.
 
 PR161 d505 original PG148681443799 and one recovery148828139050 remain
 HTTP429/0tests failures, not PASS and not retried a third time. Normal consumption
@@ -7891,6 +8004,64 @@ No Native/camera/all-owned/five-platform UX/fullTask or current CI/merge claim;
 Public Website unchanged, named windows CLOSED/cap43. Continue frozen-Final/onward
 current-leg eligibility and remaining Master Goal M0–M6.
 
+### PR160 bounded Station observations and current genuine Customer verification — 10/12
+
+Old d546 CI PG148872224795 retains1793identities/1787PASS/1Customerfailure/5allowed;
+Station timedOut at old diagnostic catch690, with five later serial cases skipped.
+That line does not prove the failed business substep. Preserve the original error:
+remove awaited DOM reads from the catch, guard diagnostic filesystem writes, and
+record only finite last-entered phases in the existing private Station file.
+The classifier reconstructs only an approved enum, refuses oversized/malformed/
+symlink inputs through existing limits, never publishes DOM/path/PII and cannot
+change test outcomes. Original business operations/assertions/deadlines/retries/
+case inventory and public artifact allowlist remain unchanged.
+
+Exact3ce280567e63240582f358876ed0fbafb7b78720 normally includes actual develop0e51.
+New phase privacy regression RED retained, then Linux60PASS0skip/nonroot/readonly/
+networkNone and Windows58PASS+2existing platform skips/60; types/scopedlint/build
+PASS. Actual29f0d3c4 original1Java/20genuine HTTPS/SMTP/PG Customer Browser cases
+PASS0skip123.118s,1619inputs/28served files unchanged; actual five-stage/credential/
+owned PG-Ryuk-volume-run-label/bootstrap absence/nine volumes qualified19bbd402.
+Proof 22a5ff33ab4349283aebe01eff37f29f48b6a33bdff92676a263346bd909ae78.
+Original CI cause remains NOT_ESTABLISHED; local PASS is not a CI repair claim.
+Reuse exact unchanged Customer product UX screenshots/evidence; no new design,
+Public Website behavior, authority, sharedtarget or Native acceptance. New-head
+six checks, normal develop merge/postmerge and full sharedM0-M6 remain required.
+
+
+<a id="customer-station-logout-observer-20261210"></a>
+### PR160 Station timeout: finite logout/context observation — 10 December
+
+Exact39 PG48485545236/job148944180984 terminalFAIL, artifact16378416281/
+150d79d3. All1793expected IDs verified:1787PASS/1CustomerBrowser wrapper FAIL/
+5allowed. Actual20Browser inventory:14PASS/StationtimedOut/5SKIP. Syntheticmerge
+e6985parents/tree match39; safe classifier lastEnteredPhaseLOGOUT,line706
+`finally await staff.close`. This narrows location, not the primary cause.
+Failure proof870a8dd9 and raw private log4e266de1 retained; no unchanged-head retry.
+
+Same local genuine programme with passive finite logout-step/cleanup-state/
+operation-failed markers passes1Java/20Browser0skip121.760s, execution8e7b10a2.
+Actual final observationANALYTICS/cleanupCOMPLETED/logoutCOMPLETE/false and
+1619runtime inputs/28served files stayed frozen. All original source is recovered
+byte-exact by reversing only observer statements: no business request, assertion,
+case, operation key, timeout, close behavior or Main/API/schema/authority change.
+Selected five-stage/registered-credential/actual PG-Ryuk-volume-runlabel-bootstrap
+absence PASS94af9b74; nine named volumes retained. Actual code was local dirty
+observer8089dd66, not frozen39 execution. Qualified scoped proof
+96c227f0d04f93c920419a0ca4abbc1b105141e1f54fcdb4ed6da6209bdfcaf7.
+Original CI cause remains NOT_REPRODUCED; no causal product-fix claim.
+
+Classifier now retains only finite optional observer triples, backward-compatible
+with oldphase reports. Missing/invalid/unknown/type-confused metadata fails closed;
+DOM/path/contact/credential fields never publish, fixed4KiB reader/symlink and
+case/status allowlists remain. All62Linux classifier tests PASS0skip4.842s,
+nonroot/readonly/nonet/owned-container absent, including two added privacy tests.
+This is diagnostic readiness, not actual resource cleanup or fullDoD evidence.
+Required new-head six checks, legal merge and actual-develop postmerge remain.
+MER04 actualbf4 programme also failed at Station after14PASS; Import is inside
+the passed Business case, not a completed20/finalPG run. Its failure/cleanup
+027af4e1 stays separate. No named window/renewal/migration/Production action.
+
 ### PR161 current Network consumer and retained Pricing observation — 10/12
 
 Normal-consumed actual develop0e51 plus owning Network4893fab2/619126b8/d693bed9,
@@ -7910,6 +8081,23 @@ PASS remain under their original source attribution. Reuse unchanged Staff
 5eeabd54 acceptance; no new Staff execution or full Support/Finance/Goal claim.
 Exact new-head six checks, legal develop merge and postmerge remain mandatory.
 Named19443/5743 CLOSED, no apply/grants/window/renewal; Public unchanged.
+
+
+Final normal composition690aac2e consumes actualdevelopbec93. Rebuilt Admin and
+Customer bundles/typecheck/scopedlint PASS. Fresh original programme5878a6b8:
+1Java/20genuine HTTPS/SMTP/PG Browser PASS0skip136.441s,1619inputs/28served
+files frozen; all logout checks and context close complete, finalANALYTICS.
+Actual cleanup/privacy ee392146, all9namedvolumes retained; qualified
+0bd5eb15bfe37d5f45469758c730263b59fd552bb788d06a3206658a9951aaa2.
+This remains scoped PASS with original CI cause NOT_REPRODUCED, not a causal fix.
+
+All262 mandatory CI guard tests now PASS0skip99.866s on nonroot/readonly/nonet
+Linux, using an explicitly executable ownedtmpfs after an actual exec preflight.
+Initial full262 attempt had16wrapper subtest failures/exit126 on noexec temporary
+files, retained as local test-prerequisite failure. All17wrapper cases then pass
+6.018s on the corrected precondition; final full262 current-source run also passes.
+No source, assertion, timeout, TLS, checksum or CI environment weakening.
+Exact new-head remoteCI/normalmerge/actualdeveloppostmerge remain mandatory.
 
 ### Developbec93 Staff merge composition / 2026-12-10
 
@@ -7937,3 +8125,117 @@ condition/deadline/timeout change. Genuine d1fa8091 Receiving proof09858e93 keep
 its actual source attribution; this merge does not relabel execution. Required
 CI must bind the new final HEAD. No Native/fullUX/fullTask/merge-to-develop claim;
 named19443/5743 CLOSED/cap43, no shared apply/grants/window/renewal/Production.
+
+
+### SUP-01 receipt consumer integration — 2026-12-09
+
+Normally consumed Hoang PR154 exact549676391418b61b047336aab6d1b7955b40a5de
+on Nam receipt153/677fa561, preserving both source/test inventories and traceability.
+Existing SUPPORT matcher and closed GET stay owning Identity code; Orders reads
+existing immutable own receipts with current TRIAGE or HANDLE/exact assignment.
+No schema/ACL/permission/provider/target activation change.
+
+Actual current-filter-chain/PG18 consumer2/2 PASS0skip: original ASSIGN/TRANSITION
+receipt/version retained after closure; wrong Customer/Staff, unknown key,
+unsupported operation/query and current revoked permission denied; no read-side
+receipt/message/business-audit/Tracking/Finance effect. Initial run1PASS/1FAIL is
+retained: the new audit assertion included two genuine operator GRANT/REVOKE
+writes. V37 proves one business audit per write; corrected test asserts exactly
+one for each authorized write and zero within every receipt-read boundary. No
+production/status/auth assertion or historical test removed.
+
+All1691 source inputs unchanged during the successful run, selected Identity
+five-stage lifecycle and actual owned PG/Ryuk/volume/run-label/bootstrap absence,
+canonical all-credential audit and nine named volumes verified. This is scoped
+actual Staff filter-chain/PG, not full Staff onboarding, installed Native, genuine
+Browser-to-PG Workbench or shared-target acceptance. Current merged24Architecture
+PASS; unchanged477Web/4actualEdge response-fixture cases/typecheck/lint reused
+with source hash equality. Required CI/legal develop integration/postmerge and
+full SUP-01 remain open. Synchronization pending.
+
+Combined source/consumer proof `274dd98c72c73142eae0b7c5566637277d888611322b8affded2e93a471ed556`.
+
+### SUP-01 genuine Browser receipt recovery — 2026-12-09
+
+Follow-up on frozen PR153/753fa3e, branch `codex/sup01-browser-receipts`.
+The existing real Personal Support case now drops the actual committed ASSIGN
+and START HTTP200 responses. Explicit GET of the original actor/operation/key
+receipt verifies v2/v3, then a separate current authorized case read refreshes
+state. Exactly one POST per operation, distinct original keys and exact v1/v2
+If-Match, locked uncertain input, cleared successful input and all original
+conversation/review/closure assertions are retained. No mocked committed result,
+new permission, Main/API/schema/ACL or shared-target operation.
+
+Actual owned PostgreSQL18/HTTPS/SMTP Browser consumer:1PG plus all20original
+Browser identities PASS0skip. All1691source inputs and13built Web artifacts
+unchanged during execution0693cd27-0f99-4b1c-ac40-9bb456ba55cc; original PG
+postconditions preserve exact10messages/receipt counts and commercial/custody
+invariants. Selected Identity five-stage lifecycle, actual ownedPG/Ryuk/volume/
+run-label/bootstrap absence and canonical all-credential audit qualified; nine
+named volumes remain intact. Proof26c08f6242f51c29876f4c1bc6c03c5ceb33a20917999418ad9d8b9f80fb61b2.
+
+First run1PGFAIL is retained, with5BrowserPASS/1FAIL/14unrun: the new generic
+status locator matched both the genuine committed receipt and legitimate loading
+of the separate current case. Only two new selectors were narrowed to the receipt
+status; no timeout, response, authorization or business assertion was relaxed.
+Failed-run cleanup/privacy proofce6586d429cfec81be3825c25288408444930e7be7aa33bade1689ab0d9e9550.
+
+The inserted assertions shift the unchanged Station case. Reproduced the known
+static diagnostic-fence RED and reused the exact e227 semantic fence functions
+and Station test class, preserving this branch's newer unrelated classifiers and
+all287original guard identities plus2new cases. Affected Station diagnostics PASS.
+Full Linux289/289guards PASS0skip, all original287identities retained plus2.
+Read-only/network-none owned container absent;2522archived inputs unchanged.
+Only two diagnostic files differ after genuine Browser acceptance; all other1691
+runtime inputs and13built Web artifacts remain compatible. Combined proof58c0ab52415724075e859c52091ceb8239d105e6dc4ba5eec37d710116e6741a.
+Current receipt CI on753 is separate and must not be retagged as this follow-up's
+final-head CI.
+
+This closes the scoped genuine Workbench receipt-consumer gap, not full SUP-01
+Agent/SLA/attachments or shared M5 E2E. Required final-head CI, legal integration
+and postmerge verification remain. Task Directory synchronization pending merge.
+
+<a id="sup-01-shipment-ticket-and-navigation-ux--2026-12-10"></a>
+### SUP-01 Shipment-bound Ticket and Customer navigation UX — 2026-12-10
+
+Child `codex/sup01-browser-receipts`, baseline d226e7f2. Two appended real Browser
+scenarios reuse the genuine original Personal/Business Booking records; no extra
+Booking or fabricated Shipment binding. Personal CREATE → assigned Agent START →
+REQUEST_INFORMATION → Customer REPLY → RESOLVE → ACK/CLOSED (7 messages/revisions);
+Business CREATE → assign/START → approved public reply → RESOLVE → ACK/CLOSED (6).
+Original20 cases and both original10-message General cases remain. Foreign bindings
+deny before write; API read-back preserves exact Shipment snapshots, prices,
+UNPAID obligations and custody. Only the accepted Personal transition catalog is
+used, never an invented standalone Personal Agent REPLY.
+
+Genuine execution b58ffc21: **1PG/22 Browser PASS0skip**, actual HTTPS/PG18/SMTP,
+source1690 and15 real Customer artifacts frozen, canonical selected5stage,
+actual owned PG/Ryuk/volume/run-label/bootstrap absent, registered-credential audit
+and nine named19443 volumes preserved. Exact qualification
+`eef401d63b586db34b89042fe13160441eb93cd9211b9abc61e9f83acffe8cdc`.
+Five unchanged Java Support methods from1e remain individually PASS; that whole
+run stays historical FAIL. Combined scope/evidence
+`a6bfbece6a91963e083ae6b625906caa406d71b4cfcb147da883d7d7a29d1945`.
+
+Actual retrospective UX finding: generic `.pw-icon-button` grid overrode the
+Notification Entry layout, putting its desktop label outside the hit target.
+Smallest fix uses the shared component's compound selector, current-state tooltip
+and compact mobile badge. No palette/route/permission/data contract change.
+Eight current genuine screenshots inspected across Personal/Business form/detail
+at1440×900 and390×844, alongside retained Personal before captures; they verify no page overflow and
+label inside target.9existing Notice UI fixture cases/typecheck/lint/build PASS;
+fixtures are not notification-source or full E2E evidence. Public Website is
+strictly excluded and unchanged. Business context-theme convergence remains
+subject to broader actual-runtime audit; no blanket compliant/redesign claim.
+
+Retained failures:9ee refresh429 from reused test-session burst;84 matched SPA
+HTML rather than API JSON;1e ambiguously selected both Shipment and Ticket facts.
+The test fixes use a fresh genuine Customer login/logout, API-only responses and
+the actual Ticket heading region. Limiter, timeouts, strict snapshots, original
+case assertions and failure artifacts are preserved. Main/API/schema/ACL/CI workflows and business policies unchanged. Existing
+d226 fail-closed diagnostic source-fence coverage is retained; no shared target
+activation or new authority.
+
+Remaining: current final-head requiredCI, legal owning integration/postmerge,
+fullSUP01 SLA/attachments/independent roles, full owned-screen audit and shared
+M0–M6 acceptance. Parent remains IN_PROGRESS, SYNC_PENDING; no fullDoD claim.

@@ -1,3 +1,7 @@
+export function staffSupportPath(parameters: URLSearchParams) {
+  return '/staff/cases?' + (parameters.has('organization') ? parameters.toString() : 'scope=personal');
+}
+
 export const ticketStates = { NEW: 'Mới', IN_PROGRESS: 'Đang xử lý', NEEDS_INFORMATION: 'Cần bổ sung', RESOLVED: 'Đã giải quyết', CLOSED: 'Đã đóng' } as const;
 export const ticketCategories = { ACCOUNT_HELP: 'Tài khoản', SHIPMENT_TRACE: 'Tra soát hành trình', FEE_REVIEW: 'Kiểm tra cước', OTHER: 'Hỗ trợ khác' } as const;
 export type TicketState = keyof typeof ticketStates;
@@ -42,7 +46,14 @@ export function supportPage(value: unknown, page: number): SupportPage {
   value.items.forEach(supportSummary); if (new Set((value.items as SupportSummary[]).map(v => v.id)).size !== value.items.length) invalid();
   return value as SupportPage;
 }
-export function supportReceipt(value: unknown, operation: SupportOperation): SupportReceipt {
+function commandReceipt(value: unknown, operation: string): SupportReceipt {
   if (!obj(value) || !shape(value, ['operationId', 'targetId', 'outcome', 'version']) || value.operationId !== operation || typeof value.targetId !== 'string' || !uuid.test(value.targetId) || value.outcome !== 'COMMITTED' || !version(value.version)) invalid();
   return value as SupportReceipt;
+}
+
+export function supportReceipt(value: unknown, operation: SupportOperation): SupportReceipt { return commandReceipt(value, operation); }
+export type StaffSupportOperation = 'ASSIGN' | 'TRANSITION';
+export function staffSupportReceipt(value: unknown, operation: StaffSupportOperation): SupportReceipt {
+  if (!['ASSIGN', 'TRANSITION'].includes(operation)) invalid();
+  return commandReceipt(value, operation);
 }
