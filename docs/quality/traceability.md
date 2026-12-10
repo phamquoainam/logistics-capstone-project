@@ -5605,3 +5605,50 @@ combined proof74ee8f95a20d7b09d79818eb2fdc9741d692487bb4ee4988c3f04b6873d31f81.
 Prior Customer20 UX proof61efbc772c483b9dcc9595c066fbcd1b2b3d626723cd0455925cf4460dff0acf
 is reused under unchanged Customer/Backend source. Final-head CI remains required.
 No named19443/5743 migration/grants/window, fullDEV01/Task/Milestone DONE or newHost.
+
+<a id="dev01-official-maven-bootstrap-20261210"></a>
+### DEV-01 assistance — official pinned Maven bootstrap, 10 December
+
+PR161 d505 PG original48409323460/job148681443799 and one narrow recovery job
+148828139050 fail at WRAPPER_VERSION download HTTP429 before any test starts.
+Retain both failures; do not retry unchanged source again. Existing12521e52
+candidate is reused on current develop: same Maven3.10.0/Wrapper3.3.4/Java21,
+official ASF archived ZIP +SHA2561f6d9909266510f039f59aa0e13dcd2c66da85f043e56276e41f2918f8bddaff.
+No wrapper code/workflow/settings/version/cache/timeout/assertion/skip change.
+
+Actual cold bootstrap with empty owned home and no repository override PASS on
+LinuxJava21+realunzip/nonroot/read-only executable temp filesystem, and canonical
+native Windows mvnw.cmd/Java21; both execute real Maven3.10.0 after existing
+checksum/TLS validation. A real official ZIP with a wrong pin in a separate
+ignored copy is rejected before Maven execution (proof 160189818beb16a0732a78db3825fd4f6106a430c0abfbdf3690ef21e548573a).
+Original proof aa53c0336e1813ebf5f42073cb34fbfabcad6a296b94f8683f17ec1e43ea54f1
+correctly proves those cold bootstraps, but its existing-builder assertion was
+bound to composed Root d7 rather than actual PR162/develop b7. Preserve that
+evidence and correction: PR162 3d29 Portable job148847525300 fails at Dockerfile
+line6 because the minimal JDK builder lacks unzip; Wrapper selects TAR fallback
+then correctly rejects the ZIP pin. This is a source-binding/prerequisite error,
+not evidence of a compromised upstream artifact. Add only the already published
+build-stage unzip prerequisite; runtime stage is byte-preserved. Wrapper, version,
+checksum, cold home, workflows and all gates stay unchanged. The runbook names
+the prerequisite; no unchanged-HEAD retry is requested.
+Corrected-source Docker prefix probe installs the actual prerequisite and runs
+real cold Maven3.10.0 with the ZIP pin: PASS, proof
+7f8654a108258507690ef498e8cf312381592d1fd15e6550ddc988ad9bf01ba5.
+This prerequisite probe is not dependency/package/Compose acceptance; required
+new-head CI and Portable verification remain.
+Earlier invalid test prerequisites (missingunzip/noexec) and local GitBash TLS35
+remain failures, not a general Windows/GitBash portability claim. No sharedtarget,
+volume, role, grant, policy or Production change. RequiredCI/normalmerge/postmerge
+and fullDEV01/sharedGoal remain; source/test readiness is not fullDoD.
+
+PR160 corrected420 Portable job148860021619 is a separate build-stage HTTP429
+while downloading the distribution, before tests; raw log SHA256
+c64ef74c32ca7e6bdb2b5a361b0954edb026a147754d635643cbd9c8ef52af71.
+Consume exact a8d9 Maven producer, whose corrected-source cold probe and exact
+Portable cold/same-volume restart/67migration CRC/11Customer+12PublicEstimate
+Browser are qualified (386652de99a3127826e6323471b237f3810aa003ab503a5d8e94dd11a4008e3d).
+Mobile36/5suite/Hermes qualified separately; four Backend gates still pending.
+This source consumption preserves every Customer/Network/Backend source blob and
+reuses their original runtime evidence by exact affected-source compatibility,
+not by relabeling prior tests as a new execution. No unchanged-source CI retry;
+final merged-candidate six gates and legal merge/postmerge remain mandatory.
