@@ -558,10 +558,10 @@ _BUILD_ERRORS = (
     ('PLUGIN_EXECUTION', re.compile(r'Failed to execute goal')),
 )
 _BUILD_TRANSPORT = (
-    ('HTTP_UNAUTHORIZED', re.compile(r'status code: 401(?:\D|$)')),
-    ('HTTP_FORBIDDEN', re.compile(r'status code: 403(?:\D|$)')),
-    ('HTTP_RATE_LIMITED', re.compile(r'status code: 429(?:\D|$)')),
-    ('HTTP_SERVER_ERROR', re.compile(r'status code: 5[0-9]{2}(?:\D|$)')),
+    ('HTTP_UNAUTHORIZED', re.compile(r'(?:status code|HTTP Status): 401(?:\D|$)')),
+    ('HTTP_FORBIDDEN', re.compile(r'(?:status code|HTTP Status): 403(?:\D|$)')),
+    ('HTTP_RATE_LIMITED', re.compile(r'(?:status code|HTTP Status): 429(?:\D|$)')),
+    ('HTTP_SERVER_ERROR', re.compile(r'(?:status code|HTTP Status): 5[0-9]{2}(?:\D|$)')),
     ('TLS_FAILURE', re.compile(r'PKIX path building failed|SSLHandshakeException')),
     ('CONNECTION_FAILURE', re.compile(r'Connection refused|UnknownHostException|Connect timed out|Read timed out')),
 )

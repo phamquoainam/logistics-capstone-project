@@ -871,6 +871,29 @@ class MavenPreReportObservationTests(unittest.TestCase):
         for canary in canaries:self.assertNotIn(canary,serialized)
         self.assertNotIn('retry',serialized.lower());self.assertFalse(observation['rootCauseEstablished'])
 
+    def test_resolver_http_status_spelling_emits_only_closed_transport(self):
+        for code, expected in [(401, 'HTTP_UNAUTHORIZED'), (403, 'HTTP_FORBIDDEN'),
+                               (429, 'HTTP_RATE_LIMITED'), (503, 'HTTP_SERVER_ERROR')]:
+            with self.subTest(code=code):
+                data = ('[ERROR] Non-resolvable parent POM: Could not transfer artifact '
+                        'https://private.invalid/repo?password=fixture-secret, '
+                        f'HTTP Status: {code}\n').encode('ascii')
+                result = self.observe(data)
+                observation = result['buildObservation']
+                self.assertEqual(['DEPENDENCY_RESOLUTION', 'PROJECT_MODEL'], observation['failureMarkers'])
+                self.assertEqual([expected], observation['transportMarkers'])
+                self.assertFalse(observation['rootCauseEstablished'])
+                self.assertNotIn('fixture-secret', json.dumps(result))
+                self.assertNotIn('private.invalid', json.dumps(result))
+
+    def test_resolver_http_status_requires_associated_error_marker(self):
+        for line in (b'[INFO] Could not transfer artifact, HTTP Status: 429\n',
+                     b'[ERROR] unrelated output, HTTP Status: 429\n',
+                     b'[ERROR] Could not transfer artifact, HTTP Status: 4299\n'):
+            with self.subTest(line=line):
+                result = self.observe(line)
+                self.assertEqual([], result['buildObservation']['transportMarkers'])
+
     def test_unknown_incomplete_oversize_and_non_maven_text_never_infer_cause(self):
         for data in [b'',b'[INFO] Could not transfer artifact status code: 429\n',b'[ERROR] private unknown failure\n',b'[ERROR] COMPILATION ERROR',b'[ERROR] '+b'x'*module.MAVEN_MAX_LINE_BYTES+b' COMPILATION ERROR\n',b'\xff[ERROR] COMPILATION ERROR\n']:
             observation=self.observe(data)['buildObservation']
