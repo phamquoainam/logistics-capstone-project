@@ -56,7 +56,26 @@ test('revoked authority clears Trip and labels without turning unavailability in
 test('mobile Trip detail keeps controls and cargo within the viewport', async ({ page }) => {
   await page.setViewportSize({width:390,height:844});
   await fixture(page,{available:true,committed:true,canPrepare:false,writes:[],loseFirst:false});
-  await page.goto('/ops/transfers');await page.getByRole('button',{name:'Mở '+trip.code,exact:true}).click();
+  await page.goto('/ops/transfers');
+  const list = page.getByRole('table', { name: 'Danh sách chuyến' });
+  await expect(list).toBeVisible();
+  const index = (await list.getByRole('columnheader').allTextContents()).indexOf('Trạng thái');
+  expect(index).toBeGreaterThanOrEqual(0);
+  const status = list.getByRole('row').nth(1).getByRole('cell').nth(index);
+  const initial = await status.evaluate(cell => {
+    const clip = cell.closest('.si-table')!.getBoundingClientRect(), rect = cell.getBoundingClientRect();
+    return { left: rect.left, right: rect.right, visibleLeft: clip.left, visibleRight: clip.right };
+  });
+  expect(initial.left).toBeGreaterThanOrEqual(initial.visibleLeft - 1);
+  expect(initial.right).toBeLessThanOrEqual(initial.visibleRight + 1);
+  await page.screenshot({ path: test.info().outputPath('trip-list-390.png'), fullPage: true });
+  const scrollRegion = list.locator('..');
+  expect(await scrollRegion.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+  await scrollRegion.focus();
+  await expect(scrollRegion).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => scrollRegion.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+  await page.getByRole('button',{name:'Mở '+trip.code,exact:true}).click();
   await expect(page.getByRole('cell',{name:trip.items[0].barcode,exact:true})).toBeVisible();
 
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
