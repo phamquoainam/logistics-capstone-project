@@ -98,7 +98,7 @@ test('revoked destination clears private workspace and shows denial instead of s
   await expect(page.getByRole('alert')).toContainText('không còn hiệu lực');await expect(page.getByRole('heading', { name: s.w.trip.code, exact: true })).toHaveCount(0);await expect(page.getByText('Không có chuyến đến trong phạm vi hiện hành.', { exact: true })).toHaveCount(0);
 });
 test('in-transit incoming row never offers receiving before genuine Driver arrival', async ({ page }) => {
-  const s = state();s.beforeArrival = true;await fixture(page, s);await expect(page.getByRole('cell', { name: 'Đang vận chuyển', exact: true })).toBeVisible();await expect(page.getByRole('button', { name: 'Mở ' + s.w.trip.code, exact: true })).toHaveCount(0);expect(s.writes).toHaveLength(0);
+  const s = state();s.beforeArrival = true;await fixture(page, s);await expect(page.getByRole('row').filter({ hasText: s.w.trip.code }).getByText('Đang vận chuyển', { exact: true })).toBeVisible();await expect(page.getByRole('button', { name: 'Mở ' + s.w.trip.code, exact: true })).toHaveCount(0);expect(s.writes).toHaveLength(0);
 });
 test('unknown confirmation retries precisely the original key body and version after recovery returns404', async ({ page }) => {
   const s = state();s.loseConfirm = true;s.recoveryMissing = true;await fixture(page, s);await open(page);await scanFirst(page);
@@ -110,6 +110,44 @@ test('receiving controls and Parcel table stay inside390px viewport', async ({ p
   await page.setViewportSize({ width: 390, height: 844 });await fixture(page, state());await open(page);await expect(page.getByLabel('Mã quét', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+test('Receiving keeps critical statuses and the row action readable at 1024px and 390px', async ({ page }) => {
+  const s = state();
+  s.w = routedPartialFixture();
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await fixture(page, s);
+  const incoming = page.getByRole('region', { name: 'Bảng chuyến đến điểm tiếp nhận', exact: true });
+  const tripStatus = incoming.getByText('Đã nhận một phần', { exact: true });
+  const action = incoming.getByRole('button', { name: 'Mở ' + s.w.trip.code, exact: true });
+  const parcelTable = page.getByRole('region', { name: 'Bảng kiện dự kiến và trạng thái hiện hành', exact: true });
+  for (const width of [1024, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(tripStatus).toBeVisible();
+    await expect(action).toBeInViewport({ ratio: 1 });
+    if (width === 390) expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect.soft(await tripStatus.evaluate(element => {
+      const region = element.closest('[role="region"]')!;
+      const frame = region.getBoundingClientRect();
+      const actionFrame = element.closest('tr')!.lastElementChild!.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return region.scrollLeft === 0 && [...range.getClientRects()].every(rect =>
+        rect.left >= frame.left && rect.right <= Math.min(frame.right, actionFrame.left));
+    }), 'trip status stays clear of the last column at ' + width).toBe(true);
+  }
+  await action.click();
+  const holder = parcelTable.getByRole('cell', { name: 'Hiện giữ tại điểm đích', exact: true });
+  await expect(holder).toBeVisible();
+  expect.soft(await holder.evaluate(element => {
+    const frame = element.closest('[role="region"]')!.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return [...range.getClientRects()].every(rect => rect.left >= frame.left && rect.right <= frame.right);
+  }), 'current holder status is entirely readable without horizontal scrolling').toBe(true);
+  await expect(parcelTable.getByRole('cell', { name: 'Chưa nhận', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+
 test('Hub inventory shows only current held subset and labels original intake proof as history', async ({ page }) => {
   const s = state();await fixture(page, s);await open(page);await scanFirst(page);await page.getByRole('button', { name: 'Xác nhận nhận 1 kiện hợp lệ', exact: true }).click();
   await expect(page.getByText('Đã tiếp nhận 1 kiện trong yêu cầu này', { exact: false })).toBeVisible();await page.goto('/ops/inventory');
