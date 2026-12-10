@@ -175,9 +175,10 @@ final class NetworkRegistryPostgresCases {
     private void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover,boolean sourceOrdering,ReceivingCase mode,LinehaulIncidentReportPostgresCases.NativeConsumer nativeConsumer)throws Exception{
         genuineOpenBookingAndCustodyRejectNetworkChanges(handover,sourceOrdering,mode,nativeConsumer,false);
     }
-    void genuineLinehaulRerouteThroughFinal(LinehaulIncidentReportPostgresCases.NativeConsumer consumer) throws Exception {
+    void genuineLinehaulRerouteThroughFinal(ReleasedCompletionCohortConsumer.DeadlineAware completion,
+            LinehaulIncidentReportPostgresCases.NativeConsumer consumer) throws Exception {
         genuineOpenBookingAndCustodyRejectNetworkChanges(false, false, ReceivingCase.REROUTE_APPROVAL,
-            Objects.requireNonNull(consumer), LinehaulIncidentReportPostgresCases.ReceivingProof.ONWARD_FINAL);
+            Objects.requireNonNull(consumer), LinehaulIncidentReportPostgresCases.ReceivingProof.ONWARD_FINAL, completion);
     }
     void genuineLinehaulRerouteCompleteReceiving(LinehaulIncidentReportPostgresCases.NativeConsumer consumer)throws Exception{
         genuineOpenBookingAndCustodyRejectNetworkChanges(false,false,ReceivingCase.REROUTE_APPROVAL,Objects.requireNonNull(consumer),LinehaulIncidentReportPostgresCases.ReceivingProof.COMPLETE);
@@ -186,6 +187,12 @@ final class NetworkRegistryPostgresCases {
         genuineOpenBookingAndCustodyRejectNetworkChanges(handover,sourceOrdering,mode,nativeConsumer,partialReceiving?LinehaulIncidentReportPostgresCases.ReceivingProof.PARTIAL:LinehaulIncidentReportPostgresCases.ReceivingProof.NONE);
     }
     private void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover,boolean sourceOrdering,ReceivingCase mode,LinehaulIncidentReportPostgresCases.NativeConsumer nativeConsumer,LinehaulIncidentReportPostgresCases.ReceivingProof receivingProof)throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(handover,sourceOrdering,mode,nativeConsumer,receivingProof,null);
+    }
+    private void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover,boolean sourceOrdering,ReceivingCase mode,
+            LinehaulIncidentReportPostgresCases.NativeConsumer nativeConsumer,
+            LinehaulIncidentReportPostgresCases.ReceivingProof receivingProof,
+            ReleasedCompletionCohortConsumer.DeadlineAware completion) throws Exception {
         if(receivingProof!=LinehaulIncidentReportPostgresCases.ReceivingProof.NONE)assertEquals(ReceivingCase.REROUTE_APPROVAL,mode);
 
         boolean reroute=mode==ReceivingCase.REROUTE_CONTEXT||mode==ReceivingCase.REROUTE_APPROVAL;
@@ -294,7 +301,7 @@ final class NetworkRegistryPostgresCases {
                 if(mode==ReceivingCase.INCIDENT){database.flyway("latest",realm).migrate();database.flyway("latest",realm).validate();}
                 if(mode==ReceivingCase.INCIDENT_ASSIGNMENT||reroute){
                     if(nativeConsumer==null)LinehaulIncidentReportPostgresCases.assignedAndReassigned(fixture,source,password,station.targetId(),hub.targetId());
-                    else if(reroute)LinehaulIncidentReportPostgresCases.nativeAssigned(fixture,source,password,station.targetId(),hub.targetId(),mode==ReceivingCase.REROUTE_APPROVAL,receivingProof,(f,t,d,l,p,u,a,s,ol,sc,identity)->{
+                    else if(reroute)LinehaulIncidentReportPostgresCases.nativeAssigned(fixture,source,password,station.targetId(),hub.targetId(),mode==ReceivingCase.REROUTE_APPROVAL,receivingProof,completion,(f,t,d,l,p,u,a,s,ol,sc,identity)->{
                         // Genuine Network commands AFTER the original Trip exists: adding
                         // an alternative never changes the original Sorting/Seal/Trip route.
                         Instant at=Instant.now().plusSeconds(2);
