@@ -1074,8 +1074,8 @@ action within its scoped incoming table, and displays Site codes from the SAME
 already-admitted directory. Original/current receiver facts and all mutation
 semantics remain. No new palette/components or Public imports/selectors change.
 Fresh lint/typecheck/build/Java-compile and9UI fixtures PASS, including the row
-action entirely in390px viewport. New actual post-remediation screenshots/runtime
-are still required; source/component PASS is not visual acceptance.
+action entirely in390px viewport. Post-remediation actual runtime is qualified
+below; this scoped result does not claim whole-product visual acceptance.
 
 Earlier scan-focus usability RED (6FAIL/3PASS) is retained: clearing the workspace
 unmounted the input. The smallest fix restores its focus only after a known
@@ -1104,3 +1104,22 @@ legal merge/postmerge and all-owned retrospective/final5-platform UX remain.
 V77–V84 frozen; V85 not reserved/created/applied. Shared5743/19443 CLOSED/cap43,
 no shared migration/policy/grants/flag/window/renewal/Production. Original Master
 M0–M6/Accelerated Strategy/FullDoD and all WIP/cohorts/volumes/evidence persist.
+
+Post-remediation source **882eee7c0b5cf1746dc901cda615134ec492e32d** closes the
+observed controls/table/narrow-action gaps on the SAME existing workflow:
+one owning Java test invoking actual Ops Browser/Main/PG18 **PASS0skip304.854s**,
+qualified **eca4ee9d9a6101fa1cb7f577e57f2661e9b0c28132b74385a9f918848db8123e**.
+All four commands/recovery/reload/negative/privacy and exact partial custody,
+original physical/commercial invariants pass again; actual cleanup/credential audit
+**65733104f3d4fcd4051b71452e4ce112f8ac954b6340e82d33c1b7a551740b8c**.
+Source/HEAD frozen, original JAR58005400 reused under exact byte compatibility;
+no shared target or lease reopened. Three actual post-remediation captures viewed:
+1440x1251 **4b7ee15ee1bd96627a5e034e4bbd05b406d2d1394ac1bd1a3a16adcd59acb6a1**,
+1024x1251 **6f904c365b175db559db3c88f64f7b628c20fb2f1c9695cb4815f7c275aeca3e**,
+390x1659 **76c749732f76f66c2f69b2b7c7762e9f47bf2fe8d4902bf2f693415c149eddec**.
+Actual Site code comes from the existing scoped directory, full accessible Trip
+name remains, the compact row action stays entirely in the narrow viewport and
+shared orange selected navigation/keyboard/scan focus are verified. Old713840fb
+captures and every first failure remain. Classification: captured affected UX gaps
+remediated; not all-owned/five-platform UX, installed Native, complete/onwardFinal,
+fullOPS08/M3/M4, finalCI/legalmerge/postmerge or fullGoal completion.
