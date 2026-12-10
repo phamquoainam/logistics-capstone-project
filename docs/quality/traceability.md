@@ -5613,3 +5613,18 @@ The a8d9 producer's cold two-platform bootstrap, wrong-pin rejection and exact
 Portable cold/restart/67CRC/23Browser are separately scoped. Required six checks
 must PASS on the resulting candidate, then normal merge/postmerge; full SUP01,
 Finance and five-platform UX remain open. No named target/grants/window change.
+
+The obsolete3d Backend run48457004486 stays in progress and exacta8 run48459100045
+has0jobs/pending after normal cancellation, under the same PR concurrency group.
+Actual develop uses job-level always(), which GitHub documents as continuing on
+cancellation: [workflow cancellation](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-cancellation).
+Reuse existing published9ba5842e, not a duplicate implementation: current verify
+is !cancelled() OR cancelled prerequisite, preserving failed/skipped/missing and
+cancelled-guard fail-closed checks while successful obsolete verification can stop.
+No required name, assertion, suite, timeout(30/30/110), permission, upload or cleanup
+step changes. Linux/POSIX actual5guard tests PASS0skip0.038s on exact9e227273,
+including the full predicate matrix and real Bash fail-closed statuses; proof
+70378294dd1136a72d372292b570837000758dd12e22adc2d34664c3234e614a.
+This is not a GitHub cancellation E2E claim. The pinned Maven/Docker producer bytes
+are unchanged from qualifieda8; its Portable/36Mobile evidence keeps original
+attribution. Final combined HEAD requires its own complete six CI gates.
