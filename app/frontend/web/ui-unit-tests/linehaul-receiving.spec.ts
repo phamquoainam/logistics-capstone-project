@@ -119,6 +119,12 @@ test('Receiving keeps critical statuses and the row action readable at 1024px an
   const tripStatus = incoming.getByText('Đã nhận một phần', { exact: true });
   const action = incoming.getByRole('button', { name: 'Mở ' + s.w.trip.code, exact: true });
   const parcelTable = page.getByRole('region', { name: 'Bảng kiện dự kiến và trạng thái hiện hành', exact: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect(await incoming.getByText(s.w.trip.code, { exact: true }).evaluate(element => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getClientRects().length;
+  })).toBe(1);
   for (const width of [1024, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await expect(tripStatus).toBeVisible();

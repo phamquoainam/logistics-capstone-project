@@ -17,7 +17,7 @@
 .st-receiving .st-trip-summary {
   display: grid;
   gap: .25rem;
-  max-inline-size: 15rem;
+  max-inline-size: 20rem;
   white-space: normal;
   overflow-wrap: anywhere;
 }
