@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseNetworkHistory } from '../src/admin/network-data';
+import { coverageReady } from './support/network-coverage-recovery';
 const directory = process.env.S003_BROWSER_PRIVATE_DIRECTORY;
 if (!directory) throw new Error('OWNED_NETWORK_BROWSER_CONTEXT_REQUIRED');
 type Fixture = { username: string; password: string; readerUsername: string; readerPassword: string; siteId: string };
@@ -27,24 +28,6 @@ async function login(page: Page, username: string, password: string) {
   const contextResponse = () => page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/admin/dashboard/context');let pending = contextResponse();await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();await expect(page).toHaveURL(/\/admin$/);let response = await pending;await phase('CONTEXT ' + response.status());
   for (let attempt = 0; response.status() === 503 && attempt < 2; attempt++) { await expect(page.getByRole('button', { name: 'Thử lại quyền truy cập', exact: true })).toBeVisible();pending = contextResponse();await page.getByRole('button', { name: 'Thử lại quyền truy cập', exact: true }).click();response = await pending;await phase('MANUAL_CONTEXT ' + response.status()); }
   expect(response.status()).toBe(200);await page.locator('summary').filter({ hasText: /^Dịch vụ & Mạng lưới$/ }).click();await page.getByRole('link', { name: 'Station, Hub & Mạng lưới', exact: true }).click();await expect(page).toHaveURL(/\/admin\/network$/);await expect(page.getByRole('heading', { name: 'Danh mục Station & Hub', exact: true })).toBeVisible();
-}
-// Explicit user recovery for the known finite read-admission busy response. No command is retried.
-async function coverageReady(coverage: Locator, goal: Locator) {
-  const alert = coverage.getByRole('alert');
-  for (let attempt = 0; attempt < 3; attempt++) {
-    // Read the error code in the same DOM observation that establishes an
-    // error. A successful read may remove that alert between awaited calls.
-    let outcome: string | null = 'PENDING';
-    await expect.poll(async () => {
-      outcome = await goal.isVisible() ? 'READY' : await alert.evaluateAll(nodes => nodes.length === 1 ? nodes[0].getAttribute('data-error-code') : nodes.length ? 'INVALID_ERROR_STATE' : 'PENDING');
-      return outcome;
-    }).not.toBe('PENDING');
-    if (outcome === 'READY') { await expect(goal).toBeVisible();return; }
-    expect(outcome).toBe('SERVICE_UNAVAILABLE');
-    expect(attempt).toBeLessThan(2);
-    if (await goal.isVisible()) { await expect(goal).toBeVisible();return; }
-    await coverage.getByRole('button', { name: 'Làm mới vùng phục vụ', exact: true }).click();
-  }
 }
 async function reloadNetwork(page: Page) {
   const contextResponse = () => page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/admin/dashboard/context');
@@ -86,7 +69,13 @@ test('explicit writer creates Station and Hub, revises latest committed history,
   const draft = coverage.getByRole('form', { name: 'Tạo bản nháp vùng phục vụ', exact: true });await draft.getByLabel('Phiên bản danh mục vùng', { exact: true }).fill('ARGO-SIM-COVERAGE-1');await draft.getByLabel('Vùng đi', { exact: true }).fill('SIM-A1');await draft.getByLabel('Vùng đến', { exact: true }).fill('SIM-B1');await draft.getByLabel('Địa điểm đi', { exact: true }).fill(station.targetId);await draft.getByLabel('Địa điểm đến', { exact: true }).fill(hub.targetId);await draft.getByLabel('Mã liên kết', { exact: true }).fill(link.targetId);await draft.getByLabel('Vùng phục vụ hiệu lực từ', { exact: true }).fill(local(60));await draft.getByLabel('Lý do tạo vùng phục vụ', { exact: true }).fill('Genuine browser coverage draft');
   let receiptResponse = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/admin/network-coverage' && r.request().method() === 'POST');await draft.getByRole('button', { name: 'Lưu bản nháp vùng phục vụ', exact: true }).click();let result = await receiptResponse;expect(result.status()).toBe(201);const saved = await result.json() as { targetId: string; committedVersion: number };expect(saved.committedVersion).toBe(1);
   await coverageReady(coverage, coverage.getByRole('button', { name: 'Công bố vùng phục vụ', exact: true }));await coverage.getByRole('button', { name: 'Công bố vùng phục vụ', exact: true }).click();const publication = coverage.getByRole('form', { name: 'Xác nhận công bố vùng phục vụ', exact: true });await publication.getByLabel('Lý do công bố', { exact: true }).fill('Genuine browser coverage publication');await publication.getByRole('checkbox').check();receiptResponse = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/admin/network-coverage/' + saved.targetId + '/publish');await publication.getByRole('button', { name: 'Xác nhận công bố', exact: true }).click();result = await receiptResponse;expect(result.status()).toBe(200);expect((await result.json() as { committedVersion: number }).committedVersion).toBe(2);await coverageReady(coverage, coverage.getByRole('heading', { name: 'SIM-A1 → SIM-B1 · Đã công bố', exact: true }));
-  await reloadNetwork(page);await page.getByLabel('Loại cấu hình', { exact: true }).selectOption('coverage');await coverageReady(coverage, coverage.getByRole('table'));await coverage.getByRole('button', { name: 'Xem vùng ' + saved.targetId, exact: true }).click();await coverageReady(coverage, coverage.getByRole('heading', { name: 'SIM-A1 → SIM-B1 · Đã công bố', exact: true }));await expect(coverage.getByRole('button', { name: 'Công bố vùng phục vụ', exact: true })).toHaveCount(0);
+  await reloadNetwork(page);
+  await page.getByLabel('Loại cấu hình', { exact: true }).selectOption('coverage');
+  await coverageReady(coverage, coverage.getByRole('table'));
+  const reopenedCoverage = coverage.getByRole('button', { name: 'Xem vùng ' + saved.targetId, exact: true });
+  await reopenedCoverage.click();
+  await coverageReady(coverage, coverage.getByRole('heading', { name: 'SIM-A1 → SIM-B1 · Đã công bố', exact: true }), reopenedCoverage);
+  await expect(coverage.getByRole('button', { name: 'Công bố vùng phục vụ', exact: true })).toHaveCount(0);
   for (const width of [1440, 1024]) { await page.setViewportSize({ width, height: 1000 });expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);await page.screenshot({ path: resolve(directory!, 'network-editor-' + width + '.png'), fullPage: true }); }
 });
 

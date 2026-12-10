@@ -87,11 +87,13 @@ final class TariffPublisherPostgresCases {
             var reader=context.getBean(NetworkTariffAvailability.class);
             var manager=new org.springframework.jdbc.datasource.DataSourceTransactionManager(s.f.source);manager.setEnforceReadOnly(true);
             var read=new org.springframework.transaction.support.TransactionTemplate(manager);read.setReadOnly(true);read.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
+            var clockRelation=new java.util.concurrent.atomic.AtomicReference<String>("NETWORK_PRICING_TIME_UNOBSERVED");
             java.util.function.Function<String,NetworkTariffAvailability.Result> available=dataset->read.execute(status->{
                 var asOf=s.f.jdbc.queryForObject("SELECT transaction_timestamp()",java.sql.Timestamp.class).toInstant();
+                clockRelation.set("NETWORK_PRICING_DB_AHEAD_MICROS="+java.time.temporal.ChronoUnit.MICROS.between(s.clock.instant(),asOf));
                 return reader.current(new NetworkTariffAvailability.Request(dataset,"ROAD_STANDARD","SIM-A1","SIM-B1",asOf));
             });
-            var before=available.apply("ARGO-SIM-COVERAGE-1");assertEquals(NetworkTariffAvailability.State.AVAILABLE,before.state());
+            var before=available.apply("ARGO-SIM-COVERAGE-1");assertEquals(NetworkTariffAvailability.State.AVAILABLE,before.state(),clockRelation::get);
             var at=s.clock.instant().plusSeconds(12).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
             var draft=s.call(()->s.commands.create(s.change(at,31000),UUID.randomUUID()));
             var publication=s.call(()->s.commands.publish(draft.id(),1,UUID.randomUUID()));
@@ -99,7 +101,7 @@ final class TariffPublisherPostgresCases {
             var missing=available.apply("UNMAPPED-DATASET");assertEquals(NetworkTariffAvailability.State.UNAVAILABLE,missing.state());assertNull(missing.tariffVersion());
             long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(20);
             while(s.clock.instant().isBefore(at.plusMillis(100))){assertTrue(System.nanoTime()<deadline,"NETWORK_PRICING_CUTOVER_DEADLINE");Thread.sleep(50);}
-            var after=available.apply("ARGO-SIM-COVERAGE-1");assertEquals(NetworkTariffAvailability.State.AVAILABLE,after.state());assertEquals(publication.publishedVersion(),after.tariffVersion());
+            var after=available.apply("ARGO-SIM-COVERAGE-1");assertEquals(NetworkTariffAvailability.State.AVAILABLE,after.state(),clockRelation::get);assertEquals(publication.publishedVersion(),after.tariffVersion());
             assertEquals(1,s.count("tariff_publication"));assertEquals(2,s.count("tariff_command_receipt"));assertEquals(0,s.count("pilot_quote"));
         }
     }

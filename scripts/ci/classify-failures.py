@@ -102,6 +102,32 @@ _CUSTOMER_STATION_SOURCES = {
         ('CUSTOMER_STATION', 'customer-entry.spec.ts'),
 }
 
+
+# Only the last entered operation group, never completed-state evidence or DOM.
+_CUSTOMER_STATION_PHASES = frozenset(('LABEL_READ', 'SESSION', 'CONTEXT', 'FIRST_SCAN',
+    'FIRST_SCAN_RECOVERY', 'SECOND_SCAN', 'ACCEPT', 'ACCEPT_RECOVERY', 'RELOAD',
+    'LOGOUT', 'TRACKING', 'ANALYTICS'))
+
+
+def _customer_station_observation(value):
+    # Finite observer state only; never business outcome or actual resource cleanup proof.
+    extra = {'cleanupState', 'logoutStep', 'operationFailed'}
+    if (not isinstance(value, dict)
+            or not set(value) <= {'phase', 'path', 'headings', 'alerts'} | extra
+            or not isinstance(value.get('phase'), str) or value['phase'] not in _CUSTOMER_STATION_PHASES):
+        return None
+    result = {'lastEnteredPhase': value['phase']}
+    if set(value) & extra:
+        if (not extra <= set(value)
+                or value['cleanupState'] not in ('NOT_STARTED', 'STARTED', 'COMPLETED')
+                or value['logoutStep'] not in ('NOT_STARTED', 'CURRENT_AUTH', 'SUBMIT', 'RESPONSE',
+                    'REVOKED_AUTH', 'LOGIN_VIEW', 'COMPLETE')
+                or type(value['operationFailed']) is not bool):
+            return None
+        result.update(contextCleanupState=value['cleanupState'], logoutStep=value['logoutStep'],
+                      operationFailed=value['operationFailed'])
+    return result
+
 _OPERATIONS_SOURCES = {
     'verified Operations Staff accepts both real Customer parcels at its assigned Station without changing UNPAID':
         ('OPERATIONS', 'operations-entry.spec.ts'),
@@ -176,6 +202,54 @@ def _customer_station_fence():
         return _customer_station_fence_lines(raw.decode('utf-8').splitlines())
     except (OSError, UnicodeError, ValueError, RuntimeError):
         return None
+
+
+# These labels name only the three already-allowlisted owning Network cases.
+# Never derive a public label from a supplied title, message or fixture value.
+_NETWORK_SCENARIOS = {
+    'READ-only Admin can inspect scheduled history and has no Network write actions': 'READ_ONLY',
+    'explicit writer creates Station and Hub, revises latest committed history, and creates directed link through genuine UI': 'WRITER',
+    'guest uses the existing public quotation page to inspect genuine published coverage and station hours': 'PUBLIC',
+}
+
+
+def _network_observation_lines(errors):
+    """Bounded own-source observations, never a culprit or acceptance claim.
+
+    A helper and its caller can both appear in one assertion stack. Keep their
+    permitted coordinates without turning ambiguity into a guessed line.
+    Foreign/malformed TypeScript frames invalidate the observation set.
+    """
+    locations = set()
+    frames = set()
+    for error in errors:
+        stack = error.get('stack', '')
+        if not isinstance(stack, str):
+            return []
+        stack = re.sub(r'\x1b\[[0-9;]*m', '', stack)
+        for frame in stack.splitlines():
+            frame = frame.strip()
+            if not frame.startswith('at '):
+                continue
+            location = frame[3:]
+            if location.endswith(')') and '(' in location:
+                location = location.rsplit('(', 1)[1][:-1]
+            match = re.fullmatch(r'(?:[^\r\n]*[/\\])?([^/\\:]+\.tsx?):([0-9]{1,4}):([0-9]{1,4})', location)
+            if match is None:
+                if re.search(r'\.tsx?\b', location):
+                    return []
+                continue
+            filename, line, column = match.groups()
+            if filename not in ('network.spec.ts', 'network-coverage-recovery.ts') or not 0 < int(line) <= 2000 or int(column) == 0:
+                return []
+            frames.add((filename, int(line)))
+            if len(frames) > 8:
+                return []
+            # The exact shared helper is trusted but its coordinates belong to
+            # another file. Emit only owning case coordinates, never helper paths.
+            if filename == 'network.spec.ts':
+                locations.add(int(line))
+    return sorted(locations)
 
 
 def _customer_station_line(errors):
@@ -300,8 +374,19 @@ def browser_failures(directory):
                     ('ACTION_TIMEOUT', 'TimeoutError'), ('SECURITY_ORIGIN', 'SecurityError')) if needle in text), 'ASSERTION_OR_OTHER')
                 lines = {int(v) for v in re.findall(re.escape(filename) + r':([0-9]{1,4}):[0-9]{1,4}\b', text) if 0 < int(v) <= 2000}
                 entry = {'source': source, 'status': case['status'], 'kind': category, 'line': next(iter(lines)) if len(lines) == 1 else None}
+                if source == 'NETWORK':
+                    observations = _network_observation_lines(errors)
+                    entry['scenario'] = _NETWORK_SCENARIOS[case['name']]
+                    entry['observedLines'] = observations
+                    entry['line'] = observations[0] if len(observations) == 1 else None
                 if customer:
                     entry['line'] = _customer_station_line(errors)
+                    try:
+                        observation = _customer_station_observation(read(child / 'station-page-private.json', 4096))
+                    except (OSError, ValueError, KeyError, TypeError):
+                        observation = None
+                    if observation is not None:
+                        entry.update(observation)
                 codes = {}
                 for label in ('Expected', 'Received'):
                     values = {int(v) for v in re.findall(r'^\s*' + label + r':\s*([1-5][0-9]{2})\s*$', text, re.M)}
