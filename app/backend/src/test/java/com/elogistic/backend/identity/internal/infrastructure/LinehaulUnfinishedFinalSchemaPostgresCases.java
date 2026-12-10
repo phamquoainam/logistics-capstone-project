@@ -13,7 +13,7 @@ final class LinehaulUnfinishedFinalSchemaPostgresCases {
         UUID realm=UUID.randomUUID();var db=PostgresTestcontainersSupport.database(pg);
         db.flyway("84",realm).migrate();upgrade(db,realm);
     }
-    private static Map<String,String> facts(Connection c)throws Exception{
+    static Map<String,String> facts(Connection c)throws Exception{
         var values=LinehaulRoutedReadPostgresCases.facts(c);
         for(String table:List.of("dispatch.linehaul_receiving_scan","dispatch.linehaul_receiving_item","dispatch.linehaul_receiving_discrepancy")){
             try(var s=c.createStatement();var rows=s.executeQuery("SELECT coalesce(md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text),'EMPTY')FROM "+table+" t")){

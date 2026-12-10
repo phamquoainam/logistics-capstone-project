@@ -7808,3 +7808,17 @@ including the full predicate matrix and real Bash fail-closed statuses; proof
 This is not a GitHub cancellation E2E claim. The pinned Maven/Docker producer bytes
 are unchanged from qualifieda8; its Portable/36Mobile evidence keeps original
 attribution. Final combined HEAD requires its own complete six CI gates.
+
+### Routed physical V86 producer / 2026-12-10
+
+OPS08 -> OPS09.a/DSP01: existing physical read now follows the immutable Receiving
+revision/ARRIVE/as-of version after genuine alternate-Hub receipt; original paths
+and schema1 remain, no new authority. Causal RED266.673s; current107PG PASS0skip
+(87migration+12foundation+8genuine/upgrade), actual three-suite cleanup/privacy
+57ef0156 and199Linux PASS7f7c44e4. Personal/Business original two-leg cases remain
+genuine and pass. Finite reviewed84script baseline fixes stale latest expectations
+without weakening historical data/checksum/ACL or unknown-script guards.
+[Contract/evidence and remaining DoD](../../contracts/linehaul-transfer/actual-reroute.md#routed-current-physical-v86-20261210).
+Hub remains INTERMEDIATE_SITE; frozen Final/onward completion/eligibility and
+genuine Native/currentCI/merge/postmerge remain. No task/Milestone/fullUX DONE;
+named windows CLOSED/cap43 unchanged, Public Website untouched.

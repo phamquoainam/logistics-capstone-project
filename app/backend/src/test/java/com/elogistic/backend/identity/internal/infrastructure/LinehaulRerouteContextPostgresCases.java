@@ -49,6 +49,10 @@ final class LinehaulRerouteContextPostgresCases {
         new NetworkRegistryPostgresCases(pg).genuineLinehaulRerouteCompleteReceiving((fixture,trip,driver,login,password,until,staff,origin,opsLogin,siteCode,identity)->
             run(fixture,trip,driver,login,password,until,staff,origin,opsLogin,true,null,Phase.IN_TRANSIT,true,true));
     }
+    static void verifyRoutedPhysicalFacts(PostgreSQLContainer pg)throws Exception{
+        new NetworkRegistryPostgresCases(pg).genuineLinehaulRerouteCompleteReceiving((fixture,trip,driver,login,password,until,staff,origin,opsLogin,siteCode,identity)->
+            run(fixture,trip,driver,login,password,until,staff,origin,opsLogin,true,null,Phase.IN_TRANSIT,true,true,true));
+    }
     private static StationNetworkRoutes.LinkReference linkReference(AdminOnboardingPostgresFixture f,UUID from,UUID to)throws Exception{
         String json=scalar(f,"SELECT jsonb_build_object('linkId',l.link_id,'linkVersion',l.version,'originSiteId',l.from_site_id,'originSiteVersion',o.version,'destinationSiteId',l.to_site_id,'destinationSiteVersion',d.version)::text FROM dispatch.carrier_site_link l JOIN dispatch.carrier_site_version o ON o.site_id=l.from_site_id JOIN dispatch.carrier_site_version d ON d.site_id=l.to_site_id WHERE l.from_site_id='"+from+"'::uuid AND l.to_site_id='"+to+"'::uuid");
         return tools.jackson.databind.json.JsonMapper.builder().build().readValue(json,StationNetworkRoutes.LinkReference.class);
@@ -78,6 +82,10 @@ final class LinehaulRerouteContextPostgresCases {
         run(f,trip,driver,login,password,until,staff,origin,opsLogin,approval,prepared,phase,receiving,false);
     }
     private static void run(AdminOnboardingPostgresFixture f,UUID trip,UUID driver,String login,String password,Instant until,UUID staff,UUID origin,String opsLogin,boolean approval,CourierNativeHttpsPreparation prepared,Phase phase,boolean receiving,boolean completeReceiving)throws Exception{
+        run(f,trip,driver,login,password,until,staff,origin,opsLogin,approval,prepared,phase,receiving,completeReceiving,false);
+    }
+    private static void run(AdminOnboardingPostgresFixture f,UUID trip,UUID driver,String login,String password,Instant until,UUID staff,UUID origin,String opsLogin,boolean approval,CourierNativeHttpsPreparation prepared,Phase phase,boolean receiving,boolean completeReceiving,boolean physicalFacts)throws Exception{
+        assertFalse(physicalFacts&&!completeReceiving);
         assertFalse(completeReceiving&&!receiving);
         var db=f.database();DataSource rawSource=new DriverManagerDataSource(db.url(),db.runtime(),db.runtimePassword());
         final DataSource source=approval?LinehaulRerouteApprovalPostgresCases.observedSource(rawSource):rawSource;
@@ -121,6 +129,8 @@ final class LinehaulRerouteContextPostgresCases {
                 if(approval&&!Boolean.getBoolean("test.reroute.routing-full-main"))added.add(LinehaulPlanningCommandPostgresCases.grant(source,request,staff,origin,"TRANSFER_HANDOVER",until,administration,workforce,assignments));
                 if(approval)for(UUID receiver:List.of(destination,alternate))added.add(LinehaulPlanningCommandPostgresCases.grant(source,request,staff,receiver,"RECEIVING_READ",until,administration,workforce,assignments));
                 if(receiving)added.add(LinehaulPlanningCommandPostgresCases.grant(source,request,staff,alternate,"RECEIVING_CONFIRM",until,administration,workforce,assignments));
+                if(physicalFacts)for(String permission:List.of("STATION_INVENTORY_READ","DELIVERY_ELIGIBILITY_READ"))
+                    added.add(LinehaulPlanningCommandPostgresCases.grant(source,request,staff,alternate,permission,until,administration,workforce,assignments));
                 try(var c=db.migrationConnection();var statement=c.createStatement()){
                     c.setAutoCommit(false);statement.execute("SET LOCAL ROLE "+db.owner());statement.execute("SET LOCAL argopost.operator_environment='TEST'");
                     try(var q=c.prepareStatement("SELECT dispatch.configure_local_reroute_policy('TEST',0,'NETWORK_REROUTE_LOCAL_V1',?)")){q.setTimestamp(1,Timestamp.from(until));assertTrue(q.executeQuery().next());}c.commit();
@@ -182,7 +192,10 @@ final class LinehaulRerouteContextPostgresCases {
                                 if(phase==Phase.ASSIGNED)LinehaulRoutedHandoverPostgresCases.verify(f,source,nativeAdmission,ops,trip,origin,snapshot);
                                 LinehaulRoutedTransportPostgresCases.verify(f,source,nativeAdmission,ops,trip,departureBeforeApproval);
                                 if(receiving){
-                                    if(completeReceiving)LinehaulRoutedReceivingPostgresCases.verifyComplete(f,source,nativeAdmission,ops,trip,destination,alternate,driver);
+                                    if(completeReceiving){
+                                        LinehaulRoutedReceivingPostgresCases.verifyComplete(f,source,nativeAdmission,ops,trip,destination,alternate,driver);
+                                        if(physicalFacts)LinehaulRoutedPhysicalFactsPostgresCases.verify(f,source,ops,trip,alternate);
+                                    }
                                     else if(Boolean.getBoolean("test.reroute.receiving-web-main"))LinehaulRoutedReceivingMainBrowserPostgresCases.verify(f,opsLogin,password,until,trip,destination,alternate,driver);
                                     else LinehaulRoutedReceivingPostgresCases.verifyPartial(f,source,nativeAdmission,ops,trip,destination,alternate,driver);
                                 }

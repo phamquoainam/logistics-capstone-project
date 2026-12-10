@@ -1180,3 +1180,51 @@ Eligibility/Release, installed Native/camera, exact-head full required CI, legal
 postmerge and full professional UX/M0–M6 remain. No old V84 Main JAR is presented as
 containing V85. Named19443/5743 remain CLOSED/cap43 unchanged; no shared apply, grants,
 activation, new window, renewal or Production. Task OPS08 remains TESTING/SYNC_PENDING.
+
+<a id="routed-current-physical-v86-20261210"></a>
+### Routed Receiving feeds the existing current physical reader — 10/12
+
+V86 fixes a genuine consumer failure after complete alternate-Hub Receiving:
+the old physical chain compared the immutable receipt against the original Trip
+destination and failed ELIGIBILITY_UNAVAILABLE (266.673s causal RED, proof
+a51ca7204fc64b9e91e47466347ef4635796a0b8735b82fef80ae5275834e5e6).
+`V86__routed_destination_physical_read.sql` replaces only the existing
+`destination_delivery_read(UUID,UUID,BIGINT,TEXT,UUID,TEXT,JSONB)` body.
+Its route comes from the revision captured by each actual Receiving receipt,
+bound to the matching ARRIVE and as-of Trip version, never the mutable current
+route pointer. Original non-rerouted route/hash behavior remains byte-compatible.
+SCHEMA DESTINATION_DELIVERY_FACTS_1 and every field/signature/OID/owner/ACL remain;
+no new function/Runtime EXECUTE/IAM/table/column/role/flag/policy or business write.
+All83 prior SQL resources through V85 are unchanged. V86 GitLF SHA256 is
+d6e5b92c5305c05040f1b1129355d1b05b35efe612ed78eb32ff4ec6915354c6.
+
+Actual owned PG18 **107PASS0skip**:87 Identity migration cases,12 foundation/
+Testcontainers cases and8 genuine/upgrade cases. Routed full Receiving followed
+by the real bounded JDBC physical reader passes261.030s: exact2 current Hub-held
+Parcels at custody3, captured effective route, one completed leg, immutable
+commercial/receipt/audit facts and explicit INTERMEDIATE_SITE blocker. Original
+fresh Personal278.719s and Business280.312s still complete both physical legs.
+Finance/Workforce/Native/POD-storage/Merchant historical compatibility also passes.
+Proof **57ef0156ff3498432b0fe96c203a91d747112192fe7a96ac5dc248230301a647**:
+source frozen, all three suites' five-stage lifecycle, actual PG/Ryuk/volume/run-label
+absence and all-registered-credential audit PASS. Fresh85-to86 schema preflight
+also passes (3cases including two original bootstrap regressions;35c0ea0e).
+
+Finite test-only ReviewedMigrationBaseline lists all84 reviewed scripts, including
+74.1; latest/pending expectations reuse this static list, not observed DB/report
+counts. Historical target prefixes, checksums, data, ACL and every mandatory case
+remain. Unknown future scripts fail the exact Java/portable source inventory.
+Full Linux report/portable guard suite **199PASS0skip232.178s**, actual nonroot/
+read-only/network-none container absent, proof7f7c44e46eeb645b440eb4bac4100384dac8283d063c4951e84e057c441c2ef2.
+Current catalogues: IG582, PG2172executed+5allowed, H21473executed+17allowed.
+
+This is a usable SOURCE/TEST physical producer, not frozen-Final eligibility,
+assignment/NONE authority, onward Trip/Final Receiving, release or installed Native
+acceptance. Those remaining consumers, fresh Main/Browser, exact new-HEAD CI,
+legal merge/postmerge and final five-platform UX remain. Published7f CI is separate:
+PG2098PASS/72FAIL/5allowed retained; H21473+17 and Architecture24 are content-qualified
+(990915b5), Mobile150/14suite/real Hermes7ad07ab5; Portable job-only attempt2 is
+content-qualified83GitCRCs/cold+same-volume restart/23Browser e020cc03. Original
+parent-POM HTTP429 and first attempts remain; none is retagged as V86 CI.
+Named19443/5743 remain CLOSED/cap43 unchanged; no shared apply/grants/window/
+renewal/Production. Full M0–M6/Accelerated Strategy/FullDoD/UX lock and all history persist.

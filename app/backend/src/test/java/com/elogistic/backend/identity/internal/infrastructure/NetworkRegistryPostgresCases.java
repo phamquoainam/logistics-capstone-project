@@ -1,5 +1,6 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
+import com.elogistic.backend.testsupport.ReviewedMigrationBaseline;
 import com.elogistic.backend.dispatch.api.CarrierNetworkCommands;
 import com.elogistic.backend.merchant.api.CoverageAdministration;
 import com.elogistic.backend.merchant.internal.infrastructure.JdbcCoverageAdministration;
@@ -228,11 +229,11 @@ final class NetworkRegistryPostgresCases {
                     assertEquals(2,database.flyway("75",realm).migrate().migrationsExecuted);
                     assertEquals(v74History,Arrays.stream(database.flyway("75",realm).info().applied()).limit(v74History.size()).map(m->m.getVersion()+":"+m.getChecksum()).toList());
                     // Preserve the populated historical upgrades, then reach the
-                    // reviewed current V84 stream before latest-schema validation.
+                    // reviewed current stream before latest-schema validation.
                     var v75History=Arrays.stream(database.flyway("75",realm).info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
                     var current=database.flyway("latest",realm);
-                    assertEquals(List.of("76","77","78","79","80","81","82","83","84"),Arrays.stream(current.info().pending()).map(m->m.getVersion().toString()).toList());
-                    assertEquals(9,current.migrate().migrationsExecuted);
+                    assertEquals(ReviewedMigrationBaseline.pendingVersionsAfter("75"),Arrays.stream(current.info().pending()).map(m->m.getVersion().toString()).toList());
+                    assertEquals(ReviewedMigrationBaseline.pendingAfter("75"),current.migrate().migrationsExecuted);
                     assertEquals(v75History,Arrays.stream(current.info().applied()).limit(v75History.size()).map(m->m.getVersion()+":"+m.getChecksum()).toList());
                     assertTrue(current.validateWithResult().validationSuccessful);
                 }

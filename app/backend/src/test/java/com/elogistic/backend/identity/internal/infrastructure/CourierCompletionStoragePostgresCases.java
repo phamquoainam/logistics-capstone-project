@@ -61,7 +61,7 @@ final class CourierCompletionStoragePostgresCases {
     static void requireInstalled(PostgresTestcontainersSupport.Database db)throws Exception {requireInstalled(db,"latest");}
     private static void requireInstalled(PostgresTestcontainersSupport.Database db,String version)throws Exception {
         String currentVersion=db.flyway(version).info().current().getVersion().toString();
-        if("latest".equals(version))assertTrue(Set.of("74","74.1","75","76","77","78","79","80","81","82","83","84","85").contains(currentVersion),"Reviewed V74/V74.1/V75/V76/V77/V78/V79/V80/V81/V82/V83/V84/V85 storage only");
+        if("latest".equals(version))assertTrue(Set.of("74","74.1","75","76","77","78","79","80","81","82","83","84","85","86").contains(currentVersion),"Reviewed V74/V74.1/V75/V76/V77/V78/V79/V80/V81/V82/V83/V84/V85/V86 storage only");
         else assertEquals(version,currentVersion);
         try(var c=db.runtimeConnection();var s=c.createStatement()) {
             try(var r=s.executeQuery("SELECT count(*) FROM pg_proc WHERE pronamespace='orders'::regnamespace AND proname='guard_courier_delivery_metadata' AND NOT prosecdef AND proconfig @> ARRAY['search_path=pg_catalog']::TEXT[]")){assertTrue(r.next());assertEquals(1,r.getInt(1));}
@@ -124,10 +124,10 @@ final class CourierCompletionStoragePostgresCases {
     }
     static void verify(PostgreSQLContainer container,PostgresTestcontainersSupport.Database canonical,UUID realm) throws Exception {
         var originalHistory=history(canonical);requireInstalled(canonical,"latest");assertEquals(originalHistory,history(canonical));
-        assertTrue(originalHistory.getLast().startsWith("85:"));
+        assertTrue(originalHistory.getLast().startsWith("86:"));
         // V74 historical fresh/upgrade equality stays exact; V74.1/V75/V76/V77/V78/V79 are additive.
         var v74History=originalHistory.stream().takeWhile(x->!x.startsWith("74.1:")&&!x.startsWith("75:")).toList();
-        assertEquals(List.of("74.1","75","76","77","78","79","80","81","82","83","84","85"),originalHistory.subList(v74History.size(),originalHistory.size()).stream().map(x->x.split(":",2)[0]).toList());
+        assertEquals(List.of("74.1","75","76","77","78","79","80","81","82","83","84","85","86"),originalHistory.subList(v74History.size(),originalHistory.size()).stream().map(x->x.split(":",2)[0]).toList());
         assertTrue(v74History.getLast().startsWith("74:"));
         var upgraded=PostgresTestcontainersSupport.database(container);
         org.flywaydb.core.Flyway.configure().configuration(upgraded.flyway("73",realm).getConfiguration()).group(true).load().migrate();
