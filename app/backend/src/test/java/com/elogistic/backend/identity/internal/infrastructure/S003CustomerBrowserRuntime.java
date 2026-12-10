@@ -209,6 +209,14 @@ final class S003CustomerBrowserRuntime {
                             assertEquals("passed", report.get("status").asString());
                             assertEquals(1, report.get("passed").asInt());
                             assertEquals(0, report.get("failed").asInt());
+                            var jdbc = new org.springframework.jdbc.core.JdbcTemplate(source);
+                            assertEquals(1, jdbc.queryForObject("""
+                                SELECT count(*) FROM notification.shipment_notice n
+                                JOIN orders.pilot_shipment s ON s.id = n.shipment_id
+                                WHERE s.id = ? AND n.recipient_account_id = s.owner_id
+                                  AND n.owner_kind = 'PERSONAL' AND n.source_kind = 'TRANSFER'
+                                  AND n.state = 'PUBLISHED' AND n.read_at >= n.published_at
+                                """, Integer.class, shipment));
                         }
                         return;
                     }

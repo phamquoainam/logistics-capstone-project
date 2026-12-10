@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { LinehaulMilestone } from '../src/customer/shipment-tracking';
+import type { ShipmentNotice } from '../src/customer/shipment-notices';
 
 test('Customer sees the two released parcels, their transfer notices and public progress before delivery', async ({ page, browser }) => {
   const origin = new URL(process.env.S003_BROWSER_ORIGIN ?? '').origin;
@@ -50,6 +51,31 @@ test('Customer sees the two released parcels, their transfer notices and public 
   await expect(notices.getByRole('heading', { name: 'Đã ghi nhận tiếp nhận tại điểm đến', exact: true })).toHaveCount(receipts.length);
   await expect(notices.getByRole('heading', { name: 'Đã ghi nhận bàn giao vận chuyển', exact: true })).toHaveCount(handovers.length);
   await expect(notices.getByText('Chưa đọc', { exact: true })).toHaveCount(receipts.length + handovers.length);
+  const endpoint = origin + '/api/v1/customer/shipment-notices';
+  const count = page.locator('.sn-unread strong');
+  const originalCount = Number((await count.innerText()).replaceAll('.', ''));
+  expect(originalCount).toBeGreaterThanOrEqual(receipts.length + handovers.length);
+  const readResponse = page.waitForResponse(r =>
+    r.request().method() === 'POST' && r.url().startsWith(endpoint + '/') && r.url().endsWith('/read'));
+  await notices.first().getByRole('button', { name: 'Đánh dấu đã đọc' }).click();
+  const saved = await readResponse;
+  expect(saved.status()).toBe(200);
+  const { notice } = await saved.json() as { notice: ShipmentNotice };
+  expect(saved.url()).toBe(endpoint + '/' + notice.id + '/read');
+  expect(notice.shipmentId).toBe(shipment);
+  expect(notice.readAt).toBeTruthy();
+  const expectedCount = (originalCount - 1).toLocaleString('vi-VN');
+  await expect(count).toHaveText(expectedCount);
+  await expect(page.getByRole('link', { name: 'Thông báo vận đơn, ' + expectedCount + ' chưa đọc', exact: true })).toBeVisible();
+  const reloadedList = page.waitForResponse(r => r.url().split('?')[0] === endpoint && r.request().method() === 'GET');
+  await page.reload();
+  const list = await reloadedList;
+  expect(list.status()).toBe(200);
+  const { notices: { items } } = await list.json() as { notices: { items: ShipmentNotice[] } };
+  expect(items.filter(item => item.id === notice.id)).toEqual([notice]);
+  await expect(count).toHaveText(expectedCount);
+  await expect(notices.getByText('Đã đọc', { exact: true })).toHaveCount(1);
+  await expect(notices.getByText('Chưa đọc', { exact: true })).toHaveCount(receipts.length + handovers.length - 1);
   await notices.first().getByRole('link', { name: 'Xem hành trình' }).click();
   await expect(page).toHaveURL(origin + detail);
   await expect(journey.locator('ol>li')).toHaveCount(timeline.events.length);
