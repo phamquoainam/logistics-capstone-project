@@ -7745,3 +7745,16 @@ eca4ee9d9a6101fa1cb7f577e57f2661e9b0c28132b74385a9f918848db8123e, actualcleanup/
 captures viewed/hash-bound; shared controls/current Site labels/narrow action gaps
 closed in captured states, all prior functional/negative/custody guards retained.
 This scoped UX closure does not mark fullOPS08/M3/M4/all-ownedUX/fullGoal DONE.
+
+### OPS08 complete intermediate Receiving / unfinished Carrier Final guard — 10/12
+
+Forward V85 fixes a genuine268.528s RED: after exact2Parcel Receiving at approved
+alternate Hub, Trip RECEIVED must not permit disabling its unfinished frozen Final.
+Existing function body only; no authority/schema expansion or old migration edit.
+Current276.297s genuine PG and10.457s fresh schema PASS0skip, same populated84→85
+preservation; POD reviewed85 compatibility separately RED→GREEN and15source/portable/
+finite-count guards PASS. Full Linux198 original192PASS/6stale-totalFAIL retained;
+full current-head CI not inferred. Combined proofcf14a380, exact source/detailed
+facts and remaining acceptance at [owning contract](../../contracts/linehaul-transfer/actual-reroute.md#unfinished-carrier-final-network-guard-20261210).
+SOURCE/TEST only: full onwardFinal/Eligibility/Native/professionalUX and legal
+integration remain, OPS08 TESTING/SYNC_PENDING; named windows CLOSED/cap43 unchanged.

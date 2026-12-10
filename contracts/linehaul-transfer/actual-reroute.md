@@ -1123,3 +1123,60 @@ shared orange selected navigation/keyboard/scan focus are verified. Old713840fb
 captures and every first failure remain. Classification: captured affected UX gaps
 remediated; not all-owned/five-platform UX, installed Native, complete/onwardFinal,
 fullOPS08/M3/M4, finalCI/legalmerge/postmerge or fullGoal completion.
+
+<a id="unfinished-carrier-final-network-guard-20261210"></a>
+### Complete intermediate Receiving preserves unfinished Carrier Final — 10/12
+
+The genuine current reroute cohort now receives both original Parcels at the approved
+alternate Hub: Seal + two Parcel scans, reconciliation, exact-set confirmation and
+original-key replay/recovery. Trip becomes RECEIVED; both custody versions are3 and
+Site-held, no Parcel remains with the Courier, no MISSING case is invented. Original
+Trip route, Seal, assignment/items, arrival and commercial facts remain immutable.
+This completes one physical leg, not its frozen onward Carrier Final.
+
+The causal268.528s RED showed that V79's Network guard dropped the continuation when
+the first Trip reached RECEIVED and then allowed Final deactivation. Forward-only
+`V85__preserve_unfinished_carrier_final_network_guard.sql` replaces only the existing
+`dispatch.network_site_has_open_custody` body. Current Site/Courier/open-Trip guards
+remain. An exact Parcel in the current approved reroute keeps its frozen continuation
+protected until a genuine receiving item/receipt/typed movement proves that Parcel
+reached the frozen original Final after approval and beyond its captured custody
+version. An old receipt from a previous journey cannot discharge the obligation;
+receipt history does not imply current custody or delivery eligibility. Missing proof
+keeps the obligation open. No new function/signature/OID/ACL/IAM/table/column/role,
+flag/policy or Runtime EXECUTE; all82 prior SQL resources remain unchanged.
+
+Actual PG18 Source/Test: full Receiving + future Final/continuation Network mutation
+denials **276.297s PASS**, fresh84→85 schema proof **10.457s PASS**,0skip. The same
+upgrade is also applied to the genuine populated full-Receiving cohort and preserves
+all OIDs/owners/ACL/security/search_path/roles/members/defaults, columns/constraints,
+old migration checksums and business/scan/receipt/audit facts. Preflight plans the
+actual RETURN query without executing an actor command, covering PL/pgSQL lazy SQL
+binding. The initial forward attempt's nonexistent movement destination column and
+281.540s SERVICE_UNAVAILABLE failure remain retained; the corrected query uses the
+existing FK-bound receiving receipt Site. Original RED and both cleanup/privacy
+qualifications are preserved, never retagged.
+
+Existing POD storage compatibility was independently RED6.078s on its reviewed-latest
+version check, then PASS after only exact reviewed85/history metadata updates;
+historical V74/V71 data/ACL tests remain. Six report guards also retained their stale
+576 totals: full Linux198 ran192PASS/6FAIL219.024s; after finite total580 correction,
+all six plus9source/portable guards PASS15/0skip1.480s. Existing methods, assertions,
+allowed skips and historical inventories remain; expected full PG2170+5/H21473+17
+are reviewed counts, not a full CI result. Broad Windows partial results are retained
+as INTERRUPTED_SUPERSEDED, never PASS or an asserted platform-only cause.
+
+Combined scoped proof **cf14a380cacdbdc2906e14ffafac7b3ec948a109ad95a32cf3a2b15814a71fe5**;
+physical/schema/cleanup **0d682a2f2eea946d964ac73da8d226736db89a6e0bc129d6c980155901326752**;
+storage/cleanup **26db56656b890362ebcadac67312d2ec8cf53dc6a68c8f45bc8a7ea34bc84992**.
+V85 raw SHA256 **768e97c8217de7dbedb8738f86eab4b421265b0e1cd1654564f9c3022e77b573**.
+After physical PASS, only the reviewed POD fixture and six numeric guard totals
+changed; every Main, SQL and physical-test input remains identical. All registered
+credentials and actual five-stage PG/Ryuk/volume/run-label absence qualified.
+
+SOURCE/TEST producer handoff only. Actual onward Sorting/Manifest/Handover/Transport/
+Final Receiving and release of the completed old continuation, authoritative Final
+Eligibility/Release, installed Native/camera, exact-head full required CI, legal merge,
+postmerge and full professional UX/M0–M6 remain. No old V84 Main JAR is presented as
+containing V85. Named19443/5743 remain CLOSED/cap43 unchanged; no shared apply, grants,
+activation, new window, renewal or Production. Task OPS08 remains TESTING/SYNC_PENDING.

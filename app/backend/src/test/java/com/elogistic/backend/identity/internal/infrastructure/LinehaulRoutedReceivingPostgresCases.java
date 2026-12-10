@@ -66,5 +66,34 @@ final class LinehaulRoutedReceivingPostgresCases {
         var escaped=new AtomicReference<LinehaulReceiving.RoutedView>();ops.execute("routed-receiving-ops",UUID.randomUUID(),c->port.routedRecover(access(ops,c),receiver,key,v->{v.requireRecorded(accepted.parcelId(),accepted.shipmentId());v.requireHeld(accepted.parcelId(),accepted.shipmentId());denied(RESOURCE_NOT_FOUND,()->v.requireRecorded(remaining.parcelId(),remaining.shipmentId()));denied(RESOURCE_NOT_FOUND,()->v.requireHeld(remaining.parcelId(),remaining.shipmentId()));escaped.set(v);return null;}));denied(AUTHORITY_REQUIRED,()->escaped.get().routedWorkspace());
         System.out.println("GENUINE_REROUTED_CURRENT_DESTINATION_PARTIAL_RECEIVING_PG_PASS");
     }
+    /** Complete this physical leg only. Its frozen onward Final is still unfinished. */
+    static void verifyComplete(AdminOnboardingPostgresFixture f,DataSource source,CourierAdmission courier,OperationalStaffAdmission ops,UUID trip,UUID originalReceiver,UUID receiver,UUID driver)throws Exception{
+        var db=f.database();assertEquals("83",db.flyway("84",f.realm()).info().current().getVersion().toString());LinehaulRoutedReceivingSchemaPostgresCases.upgrade(db,f.realm());
+        var flow=new LinehaulReceivingWorkflow(ops,courier,new JdbcLinehaulTransport(source,true,"TEST"),new JdbcLinehaulReceiving(source,true,"TEST"),new JdbcStationParcelReads(source,true));
+        var initial=ops.execute("routed-receiving-ops",UUID.randomUUID(),c->flow.receivingRoutedDetail(c,receiver,trip));
+        assertEquals("ARRIVED",initial.trip().state());assertEquals(originalReceiver,initial.trip().route().destinationSiteId());assertEquals(receiver,initial.effectiveRoute().effectiveLeg().destinationSiteId());
+        assertEquals(2,initial.trip().items().size());assertEquals(2,initial.reconciliation().remainingParcelIds().size());assertTrue(initial.destinationHeldParcelIds().isEmpty());
+        long version=initial.trip().version();var observed=new ArrayList<LinehaulReceiving.Scan>();observed.add(new LinehaulReceiving.Scan(LinehaulReceiving.ScanKind.SEAL,initial.trip().seal().id().toString()));
+        for(var item:initial.trip().items())observed.add(new LinehaulReceiving.Scan(LinehaulReceiving.ScanKind.PARCEL,item.barcode()));
+        LinehaulReceiving.RoutedWorkspace scanned=initial;
+        for(var scan:observed){var input=new LinehaulReceiving.RoutedCommand(trip,version,scan,null,null,ref(initial));scanned=ops.execute("routed-receiving-ops",UUID.randomUUID(),c->flow.receivingRoutedCommand(c,receiver,UUID.randomUUID(),LinehaulReceiving.Operation.SCAN,input)).workspace();}
+        var scans=scanned.scans().stream().filter(s->s.classification()==LinehaulReceiving.Classification.MATCHED).map(LinehaulReceiving.ObservedScan::id).toList();assertEquals(3,scans.size());
+        var reconcile=new LinehaulReceiving.RoutedCommand(trip,version,null,scans,List.of(),ref(initial));
+        var reconciled=ops.execute("routed-receiving-ops",UUID.randomUUID(),c->flow.receivingRoutedCommand(c,receiver,UUID.randomUUID(),LinehaulReceiving.Operation.RECONCILE,reconcile));
+        assertTrue(reconciled.workspace().canConfirm());assertEquals(2,reconciled.workspace().reconciliation().validScannedParcelIds().size());assertTrue(reconciled.workspace().reconciliation().missingParcelIds().isEmpty());
+        UUID key=UUID.randomUUID();var confirm=new LinehaulReceiving.RoutedCommand(trip,version,null,scans,null,ref(initial));
+        var committed=ops.execute("routed-receiving-ops",UUID.randomUUID(),c->flow.receivingRoutedCommand(c,receiver,key,LinehaulReceiving.Operation.CONFIRM,confirm));var current=committed.workspace();
+        assertFalse(committed.receipt().replayed());assertEquals("RECEIVED",current.trip().state());assertEquals(version+1,current.trip().version());assertFalse(current.canConfirm());
+        assertEquals(new HashSet<>(initial.trip().items().stream().map(item->item.parcelId()).toList()),new HashSet<>(current.destinationHeldParcelIds()));
+        assertTrue(current.reconciliation().remainingParcelIds().isEmpty());assertTrue(current.reconciliation().discrepancies().isEmpty());assertEquals(1,current.receivingReceipts().size());assertEquals(2,current.receivingReceipts().getFirst().items().size());
+        assertEquals(initial.trip().route(),current.trip().route());assertEquals(initial.trip().seal(),current.trip().seal());assertEquals(initial.trip().assignment(),current.trip().assignment());assertEquals(initial.trip().items(),current.trip().items());assertEquals(initial.arrival(),current.arrival());assertEquals(initial.arrivalRoute(),current.arrivalRoute());
+        assertEquals("2",owner(f,"SELECT count(*)FROM dispatch.pilot_custody c JOIN dispatch.carrier_site site ON site.code=c.current_site_code WHERE c.current_holder_kind='SITE'AND site.id='"+receiver+"'::uuid AND c.custody_version=3 AND c.current_courier_id IS NULL"));
+        assertEquals("0",owner(f,"SELECT count(*)FROM dispatch.pilot_custody WHERE current_holder_kind='COURIER'AND current_courier_id='"+driver+"'::uuid"));
+        assertEquals("5",owner(f,"SELECT count(*)FROM dispatch.station_command_receipt r JOIN dispatch.station_command_audit a ON a.id=r.audit_id WHERE r.target_id='"+trip+"'::uuid AND r.operation LIKE'RECEIVING_%'AND a.operation_key=r.operation_key"));
+        var replay=ops.execute("routed-receiving-ops",UUID.randomUUID(),c->flow.receivingRoutedCommand(c,receiver,key,LinehaulReceiving.Operation.CONFIRM,confirm));assertTrue(replay.receipt().replayed());assertEquals(committed.workspace(),replay.workspace());
+        var recovery=ops.execute("routed-receiving-ops",UUID.randomUUID(),c->flow.receivingRoutedRecover(c,receiver,key));assertTrue(recovery.receipt().replayed());assertEquals(committed.workspace(),recovery.workspace());
+        LinehaulUnfinishedFinalSchemaPostgresCases.upgrade(db,f.realm());
+        System.out.println("GENUINE_REROUTED_COMPLETE_RECEIVING_PG_PASS_FINAL_STILL_PENDING");
+    }
     private LinehaulRoutedReceivingPostgresCases(){}
 }
