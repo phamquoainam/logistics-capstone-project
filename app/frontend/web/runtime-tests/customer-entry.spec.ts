@@ -18,6 +18,16 @@ async function captureShipmentDetailViewports(target: Page, name: string) {
   try {
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await target.setViewportSize(viewport);
+      if (viewport.width === 390 && new URL(target.url()).searchParams.get('tab') === 'documents') {
+        await target.reload();
+        await expect(target.getByRole('tab', { name: 'Chứng từ', selected: true })).toBeVisible();
+      }
+      const selectedTab = target.getByRole('tablist', { name: 'Nội dung vận đơn doanh nghiệp' }).getByRole('tab', { selected: true });
+      await expect.poll(() => selectedTab.evaluate(button => {
+        const strip = button.parentElement!.getBoundingClientRect();
+        const selected = button.getBoundingClientRect();
+        return selected.left >= strip.left - 1 && selected.right <= strip.right + 1;
+      }), { message: 'The selected tab must remain visible at ' + viewport.width }).toBe(true);
       const metrics = await target.evaluate(() => {
         const entry = document.querySelector('.sn-entry'), label = entry?.querySelector('.sn-entry-label');
         const outer = entry?.getBoundingClientRect(), inner = label?.getBoundingClientRect();
