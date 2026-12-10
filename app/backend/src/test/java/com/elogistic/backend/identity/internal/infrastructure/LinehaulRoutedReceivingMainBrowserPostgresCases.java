@@ -10,6 +10,16 @@ import static org.junit.jupiter.api.Assertions.*;
 final class LinehaulRoutedReceivingMainBrowserPostgresCases {
     private static final JsonMapper JSON=JsonMapper.builder().build();
     private static String read(AdminOnboardingPostgresFixture f,String sql)throws Exception{return CourierNativeAuthOnlyFixture.read(f,sql);}
+    static Map<String,Object> properties(AdminOnboardingPostgresFixture f,Path web,CourierNativeHttpsPreparation prepared,
+            CourierNativeOpsWebHost frontend,CustomerSmtpTestInbox smtp)throws Exception{
+        var db=f.database();var p=S003CustomerBrowserRuntime.properties(web,prepared.directory,prepared.password,frontend.origin().toString(),prepared.origin.getPort(),smtp.port());p.putAll(f.runtimeSettings());
+        p.put("identity.security.origin",frontend.origin().toString());p.put("customer.security.origin",frontend.origin().toString());
+        for(String flag:List.of("support.tickets.enabled","support.tickets.organization-enabled","business.team.enabled","business.workspace.enabled","shipping.pilot.linehaul-incident-reports-enabled","shipping.pilot.linehaul-incident-handling-enabled","shipping.pilot.linehaul-reroute-enabled"))p.put(flag,false);
+        for(String flag:List.of("identity.admin-dashboard.enabled","dispatch.network-write.enabled","identity.operations.enabled","identity.courier-native.enabled","merchant.network-coverage-write.enabled","shipping.pilot.station-inventory-enabled","shipping.pilot.station-sorting-enabled","shipping.pilot.station-manifest-enabled","shipping.pilot.linehaul-planning-enabled","shipping.pilot.linehaul-receiving-enabled","shipping.pilot.linehaul-handover-enabled","shipping.pilot.linehaul-transport-enabled"))p.put(flag,true);
+        for(String key:List.of("identity.operations.environment","identity.admin-dashboard.environment","identity.courier-native.environment"))p.put(key,"TEST");
+        p.put("PG_DB_URL",db.url());p.put("PG_RUNTIME_USER",db.runtime());p.put("PG_RUNTIME_PASSWORD",db.runtimePassword());
+        return p;
+    }
     static void verify(AdminOnboardingPostgresFixture f,String opsLogin,String password,Instant until,UUID trip,UUID originalReceiver,UUID receiver,UUID driver)throws Exception{
         assertTrue(Boolean.getBoolean("test.pod.full-application"));assertTrue(Instant.now().isBefore(until));
         assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
@@ -26,12 +36,7 @@ final class LinehaulRoutedReceivingMainBrowserPostgresCases {
         try(var prepared=CourierNativeHttpsPreparation.forRun();var smtp=new CustomerSmtpTestInbox(0,false,false,250,null,120000);
             var frontend=new CourierNativeOpsWebHost(prepared,web,until,false,true)){
             assertNotNull(prepared.jar);String origin=prepared.origin.toString();
-            var p=S003CustomerBrowserRuntime.properties(web,prepared.directory,prepared.password,frontend.origin().toString(),prepared.origin.getPort(),smtp.port());p.putAll(f.runtimeSettings());
-            p.put("identity.security.origin",frontend.origin().toString());p.put("customer.security.origin",frontend.origin().toString());
-            for(String flag:List.of("support.tickets.enabled","support.tickets.organization-enabled","business.team.enabled","business.workspace.enabled","shipping.pilot.linehaul-incident-reports-enabled","shipping.pilot.linehaul-incident-handling-enabled","shipping.pilot.linehaul-reroute-enabled"))p.put(flag,false);
-            for(String flag:List.of("identity.admin-dashboard.enabled","dispatch.network-write.enabled","identity.operations.enabled","identity.courier-native.enabled","merchant.network-coverage-write.enabled","shipping.pilot.station-inventory-enabled","shipping.pilot.station-sorting-enabled","shipping.pilot.station-manifest-enabled","shipping.pilot.linehaul-planning-enabled","shipping.pilot.linehaul-receiving-enabled","shipping.pilot.linehaul-handover-enabled","shipping.pilot.linehaul-transport-enabled"))p.put(flag,true);
-            for(String key:List.of("identity.operations.environment","identity.admin-dashboard.environment","identity.courier-native.environment"))p.put(key,"TEST");
-            p.put("PG_DB_URL",db.url());p.put("PG_RUNTIME_USER",db.runtime());p.put("PG_RUNTIME_PASSWORD",db.runtimePassword());
+            var p=properties(f,web,prepared,frontend,smtp);
             try(var process=CourierCompletionFullBackendProcess.start(p,prepared.directory,prepared.tls(),origin)){
                 prepared.ready(until);prepared.requireCurrent();frontend.start(process::isAlive);
                 S003CustomerBrowserRuntime.verifyExistingRoutedReceiving(prepared,frontend.origin(),smtp,opsLogin,password,originalReceiver,receiver,receiverCode,trip);

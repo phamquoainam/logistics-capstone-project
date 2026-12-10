@@ -41,7 +41,7 @@ final class LinehaulUnfinishedFinalSchemaPostgresCases {
             // PL/pgSQL lazily plans RETURN SQL. Bind its actual catalog query now,
             // without running a privileged command or inventing an actor/session.
             try(var rows=s.executeQuery("SELECT prosrc FROM pg_proc WHERE oid="+guard+"::oid")){
-                assertTrue(rows.next());String body=rows.getString(1);
+                assertTrue(rows.next());String body=rows.getString(1).replace("\r\n","\n");
                 int start=body.indexOf(" RETURN EXISTS(");int end=body.lastIndexOf(";\nEND");
                 assertTrue(start>=0&&end>start);
                 String query=body.substring(start+8,end).replace("p_code","'UNFINISHED_FINAL_SCHEMA_PROBE'");

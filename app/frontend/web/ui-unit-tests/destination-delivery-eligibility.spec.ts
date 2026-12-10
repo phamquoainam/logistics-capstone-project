@@ -2,8 +2,9 @@ import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { eligibilityFixture, site, parcel, second, shipment } from '../unit-tests/fixtures/destination-delivery-eligibility';
 // Explicit intercepted presentation fixtures; not owning producer or genuine runtime acceptance.
-async function fixture(page: Page, directoryStatus = 200) {
+async function fixture(page: Page, directoryStatus = 200, siteCode = 'TEST-DEST') {
   const s = { value: eligibilityFixture(), status: 200, directoryStatus, requests: [] as string[], writes: [] as string[] };
+  s.value.site.code = siteCode;
   await page.route('**/api/v1/**', async r => {
     const path = new URL(r.request().url()).pathname;
     const reply = (value: unknown, status = 200) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(value) });
@@ -12,7 +13,7 @@ async function fixture(page: Page, directoryStatus = 200) {
     if (path.endsWith('/me')) return reply({ accountId: shipment, displayName: 'Synthetic Ops', principalType: 'STAFF', purpose: 'OPERATIONS', environment: 'TEST' });
     if (path.endsWith('/logout')) return r.fulfill({ status: 204 });
     if (path === '/api/v1/ops/sites' && s.directoryStatus !== 200) return reply({ code: 'ELIGIBILITY_UNAVAILABLE' }, s.directoryStatus);
-    if (path === '/api/v1/ops/sites') return reply({ sites: [{ id: site, code: 'TEST-DEST', name: 'Synthetic Destination', type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ', 'LINEHAUL_RECEIVING'], effectiveFrom: '2026-01-01T00:00:00Z', effectiveTo: null }] });
+    if (path === '/api/v1/ops/sites') return reply({ sites: [{ id: site, code: siteCode, name: 'Synthetic Destination', type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ', 'LINEHAUL_RECEIVING'], effectiveFrom: '2026-01-01T00:00:00Z', effectiveTo: null }] });
     if (path.includes('/delivery-eligibility')) {
       s.requests.push(r.request().url()); if (r.request().method() !== 'GET') s.writes.push(path);
       if (s.status !== 200) return reply({ code: s.status === 401 ? 'SESSION_INVALID' : s.status === 403 ? 'AUTHORITY_REQUIRED' : 'ELIGIBILITY_UNAVAILABLE' }, s.status);
@@ -21,7 +22,7 @@ async function fixture(page: Page, directoryStatus = 200) {
     return reply({ code: 'ISOLATED_UI_ROUTE_UNSUPPORTED' }, 503);
   });
   await page.goto('/ops/delivery-eligibility');
-  if (directoryStatus === 200) await expect(page.getByLabel('Điểm giữ', { exact: true })).toHaveValue('TEST-DEST');
+  if (directoryStatus === 200) await expect(page.getByLabel('Điểm giữ', { exact: true })).toHaveValue(siteCode);
   else await expect(page.getByRole('alert')).toContainText('Chưa xác minh được');
   return s;
 }
@@ -37,6 +38,15 @@ test('eligibility UI reads all decisions and reasons with physical total and rea
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expect(page.getByRole('button', { name: 'Kiểm tra điều kiện phát', exact: true })).toBeInViewport();
   await expect(page.getByRole('button', { name: 'Mở menu nội bộ', exact: true })).toBeVisible();
+  // Both the barcode and its current decision must be readable before horizontal scrolling.
+  for (const held of s.value.items) {
+    const itemRow = page.getByRole('row').filter({ hasText: held.barcode });
+    await expect(itemRow.getByText(held.barcode, { exact: true })).toBeInViewport({ ratio: 1 });
+    const decision = held.status === 'UNKNOWN' ? 'Chưa xác minh đủ' : 'Chưa đủ điều kiện phát';
+    await expect(itemRow.getByText(decision, { exact: true })).toBeInViewport({ ratio: 1 });
+    const decisionCell = itemRow.getByRole('cell', { name: decision, exact: true });
+    expect(await decisionCell.evaluate(cell => cell.scrollWidth <= cell.clientWidth)).toBe(true);
+  }
   await page.screenshot({ path: testInfo.outputPath('eligibility-mobile-fixture.png'), fullPage: true });
   await page.getByRole('button', { name: 'Xem kiện ' + row.barcode, exact: true }).click(); await expect(page.getByRole('region', { name: 'Chi tiết điều kiện phát' })).toBeVisible(); expect(s.requests.at(-1)).toContain('/delivery-eligibility/' + parcel); expect(s.writes).toEqual([]);
 });
@@ -70,4 +80,19 @@ test('eligibility failed Site directory can be retried without a fake empty resu
   s.directoryStatus = 200; await page.getByRole('button', { name: 'Thử lại danh sách điểm', exact: true }).click();
   await expect(page.getByLabel('Điểm giữ', { exact: true })).toHaveValue('TEST-DEST'); await load(page);
   await expect(page.getByRole('table')).toBeVisible(); expect(s.writes).toEqual([]);
+});
+
+test('Final desktop rows expose their detail action without sideways scrolling', async ({ page }) => {
+  const s = await fixture(page, 200, 'REROUTE-FINAL-A2');
+  const item = s.value.items[0];
+  s.value.items = [item, { ...item, parcelId: second, barcode: 'AP-P-' + second.replaceAll('-', '') }]
+    .map(value => ({ ...value, status: 'ELIGIBLE', reasons: [], route: { serviceCode: 'ROAD_STANDARD', datasetVersion: 'ARGO-SIM-COVERAGE-1', destinationAreaCode: s.value.site.areaCode } }));
+  s.value.totalHeld = 2;
+  await load(page);
+  const region = page.getByRole('region', { name: 'Kết quả kiểm tra điều kiện phát' });
+  await expect(region.getByRole('button')).toHaveCount(2);
+  await page.setViewportSize({ width: 1200, height: 900 });
+  const layout = await region.evaluate(el => ({ viewport: el.clientWidth, content: el.scrollWidth,
+    clipped: [...el.querySelectorAll('tbody button')].filter(b => b.getBoundingClientRect().right > el.getBoundingClientRect().right + 1).length }));
+  expect(layout.clipped, JSON.stringify(layout)).toBe(0);
 });

@@ -50,7 +50,7 @@ final class LinehaulRerouteContextPostgresCases {
             run(fixture,trip,driver,login,password,until,staff,origin,opsLogin,true,null,Phase.IN_TRANSIT,true,true));
     }
     static void verifyRoutedPhysicalFacts(PostgreSQLContainer pg)throws Exception{
-        new NetworkRegistryPostgresCases(pg).genuineLinehaulRerouteCompleteReceiving((fixture,trip,driver,login,password,until,staff,origin,opsLogin,siteCode,identity)->
+        new NetworkRegistryPostgresCases(pg).genuineLinehaulRerouteThroughFinal((fixture,trip,driver,login,password,until,staff,origin,opsLogin,siteCode,identity)->
             run(fixture,trip,driver,login,password,until,staff,origin,opsLogin,true,null,Phase.IN_TRANSIT,true,true,true));
     }
     private static StationNetworkRoutes.LinkReference linkReference(AdminOnboardingPostgresFixture f,UUID from,UUID to)throws Exception{

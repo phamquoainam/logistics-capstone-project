@@ -43,6 +43,25 @@ final class LinehaulRoutedPhysicalFactsPostgresCases {
                 assertEquals(List.of(DestinationPhysicalChecks.Blocker.INTERMEDIATE_SITE),physical.blockers(),"Same booked area must remain intermediate, never delivery eligible");
             }return actual;
         }));
+        var sorting = StationSortingCommandPostgresCases.workflow(source, ops);
+        var continuations = received.effectiveRoute().continuations();
+        assertFalse(continuations.isEmpty());
+        // Both parcels in this cohort share the same frozen onward hop. Read each
+        // through the actual Sorting workflow after the alternate Hub receipt.
+        var onward = continuations.getFirst().hops().getFirst();
+        for (var continuation : continuations) {
+            assertEquals(List.of(onward), continuation.hops());
+            assertEquals(onward.destinationSiteId(), continuation.finalSiteId());
+        }
+        assertEquals(receiver, onward.originSiteId());
+        for (var held : page.items()) {
+            var detail = ops.execute("routed-physical-read", UUID.randomUUID(),
+                c -> sorting.detailLeg(c, receiver, held.parcelId()));
+            assertEquals(held.parcelId(), detail.item().parcelId());
+            assertEquals(held.shipmentId(), detail.item().shipmentId());
+            assertEquals(onward, detail.item().proposedRoute());
+            assertEquals("UNSORTED", detail.item().readiness());
+        }
         assertEquals(2,page.items().size());assertEquals(before,facts(f),"Physical read must not mutate custody, route, commercial, receipt or audit facts");
         System.out.println("GENUINE_REROUTED_RECEIVING_CURRENT_PHYSICAL_FACTS_PASS_NOT_DELIVERY_ELIGIBLE");
     }

@@ -175,6 +175,10 @@ final class NetworkRegistryPostgresCases {
     private void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover,boolean sourceOrdering,ReceivingCase mode,LinehaulIncidentReportPostgresCases.NativeConsumer nativeConsumer)throws Exception{
         genuineOpenBookingAndCustodyRejectNetworkChanges(handover,sourceOrdering,mode,nativeConsumer,false);
     }
+    void genuineLinehaulRerouteThroughFinal(LinehaulIncidentReportPostgresCases.NativeConsumer consumer) throws Exception {
+        genuineOpenBookingAndCustodyRejectNetworkChanges(false, false, ReceivingCase.REROUTE_APPROVAL,
+            Objects.requireNonNull(consumer), LinehaulIncidentReportPostgresCases.ReceivingProof.ONWARD_FINAL);
+    }
     void genuineLinehaulRerouteCompleteReceiving(LinehaulIncidentReportPostgresCases.NativeConsumer consumer)throws Exception{
         genuineOpenBookingAndCustodyRejectNetworkChanges(false,false,ReceivingCase.REROUTE_APPROVAL,Objects.requireNonNull(consumer),LinehaulIncidentReportPostgresCases.ReceivingProof.COMPLETE);
     }
