@@ -437,7 +437,7 @@ IDENTITY_ACTIVATION_PG_REQUIRED = [
 ]
 REQUIRED[IDENTITY_GRANTS] += IDENTITY_ACTIVATION_PG_REQUIRED
 IDENTITY_SESSION_UNIT = BASE + 'identity.internal.application.IdentitySessionApplicationTests'
-IDENTITY_SESSION_UNIT_REQUIRED = ['loginCreatesSessionRefreshAndAuditInOneTransaction', 'wrongPasswordHasNoWrites', 'unknownAccountStillPerformsCredentialComparison', 'pendingAndDisabledAccountsCannotLogin', 'inactiveRealmDeniesLogin', 'missingAdmissionCannotCompose', 'deniedAdmissionPrecedesCredentialLookup', 'invalidUsernameAndOversizedLoginPasswordFailWithoutStore', 'refreshRotatesWithoutExtendingSessionDeadlines', 'consumedRefreshCommitsRevocationBeforeReplayDenial', 'unknownRefreshDoesNotResolveAnAccount', 'staleAuthorizationVersionDeniesRefresh', 'expiredAndRevokedSessionsCannotRefresh', 'sessionAccountSubstitutionCannotRefresh', 'logoutWithoutCookieStillRequiresAdmission', 'logoutRevokesOnlyResolvedSessionAndIsIdempotent', 'expiredLogoutCanRevokeWithoutRestoringSession', 'tokenBuffersAndResultsAreCopiedRedactedAndClosed', 'refreshMaterialIsRandomCanonicalAndDigested', 'legacyPasswordUsesBcryptWithoutNewPasswordMinimum', 'storeRejectsActualAmbientTransactionBeforeJdbcAccess', 'storeRejectsAmbientSynchronizationBeforeJdbcAccess', 'storeRejectsBoundDataSourceBeforeJdbcAccess', 'storeRejectsUnknownBoundResourceBeforeJdbcAccess']
+IDENTITY_SESSION_UNIT_REQUIRED = ['loginCreatesSessionRefreshAndAuditInOneTransaction', 'wrongPasswordHasNoWrites', 'unknownAccountStillPerformsCredentialComparison', 'pendingAndDisabledAccountsCannotLogin', 'inactiveRealmDeniesLogin', 'missingAdmissionCannotCompose', 'deniedAdmissionPrecedesCredentialLookup', 'invalidUsernameAndOversizedLoginPasswordFailWithoutStore', 'refreshRotatesWithoutExtendingSessionDeadlines', 'consumedRefreshCommitsRevocationBeforeReplayDenial', 'unknownRefreshDoesNotResolveAnAccount', 'staleAuthorizationVersionDeniesRefresh', 'expiredAndRevokedSessionsCannotRefresh', 'sessionAccountSubstitutionCannotRefresh', 'logoutWithoutCookieStillRequiresAdmission', 'logoutRevokesOnlyResolvedSessionAndIsIdempotent', 'expiredLogoutCanRevokeWithoutRestoringSession', 'tokenBuffersAndResultsAreCopiedRedactedAndClosed', 'refreshMaterialIsRandomCanonicalAndDigested', 'legacyPasswordUsesBcryptWithoutNewPasswordMinimum', 'constructingSessionCredentialsDoesNotRehashUnusedDummyPasswords', 'missingVerifierStillPaysBCrypt12ComparisonWithoutAuthentication', 'storeRejectsActualAmbientTransactionBeforeJdbcAccess', 'storeRejectsAmbientSynchronizationBeforeJdbcAccess', 'storeRejectsBoundDataSourceBeforeJdbcAccess', 'storeRejectsUnknownBoundResourceBeforeJdbcAccess']
 REQUIRED[IDENTITY_SESSION_UNIT] = IDENTITY_SESSION_UNIT_REQUIRED
 IDENTITY_SESSION_PG_REQUIRED = ['sessionLoginPersistsOnlyDigestSessionAndAudit', 'sessionInvalidAndUnknownCredentialsHaveSameNoWriteOutcome', 'sessionPendingAndDisabledAccountsCannotLogin', 'sessionInactiveRealmAndUnsupportedScopeFailClosed', 'sessionRefreshRotatesPredecessorAndPreservesDeadlines', 'sessionReplayCommitsFamilyRevocationBeforeDenial', 'sessionConcurrentRefreshHasOneRotationThenReplayRevocation', 'sessionExactIdleAndAbsoluteExpiryRejectRefresh', 'sessionStaleAuthVersionAndDisabledAccountRejectRefresh', 'sessionRealmDeactivationRejectsRefreshWithoutMutation', 'sessionLogoutPreservesOtherAccountsAndIsIdempotent', 'sessionExpiredLogoutAndMissingCookieDoNotRestoreSessions', 'sessionLoginMandatoryWriteFailuresRollBackEverything', 'sessionRefreshSuccessorFailureRollsBackConsumption', 'sessionReplayAuditFailureRollsBackRevocation', 'sessionAdmissionMustBindTheAuthoritativeFamily', 'sessionPasswordsAndRawRefreshNeverEnterPersistedRows', 'sessionWaitingLoginObservesConcurrentRealmDeactivation', 'sessionAmbientRefreshRejectedBeforeRotationAndCallerCommit', 'sessionAmbientReplayRejectedBeforeCallerRollback', 'sessionDirectReplayRevocationAndAuditAreIndependentlyCommitted', 'sessionAmbientLoginRejectedBeforeCallerCommit', 'sessionAmbientLogoutRejectedBeforeCallerRollback']
 REQUIRED[IDENTITY_GRANTS] += IDENTITY_SESSION_PG_REQUIRED
@@ -1016,6 +1016,13 @@ STATION_ROUTING_UNIT_REQUIRED = {
         'currentAuthorityHoldingAndHandlingAreRecheckedAcrossBothOwnerReads',
         'malformedSnapshotFailsClosedWithoutInventingCurrentRouteEligibility',
         'ownerLocalBeanExposesRoutingOnlyWithinMatchingSortingSandbox',
+        'tripRoutingIsImmutableOrderedPrivateAndSeparateFromHistoricalIntake',
+        'tripRoutingRequiresExactActiveReadCommittedResource',
+        'tripRoutingRejectsWholeBatchForInvalidMissingAndForeignBindings',
+        'tripRoutingRechecksRevocationAndEveryBindingAfterPricing',
+        'tripRoutingRejectsChangedImmutableSnapshotOrTariff',
+        'tripRoutingRejectsMalformedSnapshotWithoutPhysicalEffects',
+        'tripRoutingDefaultAndIndependentBeanGatesStayFailClosed',
     ],
     BASE + 'pricing.internal.infrastructure.HistoricalTariffServicesTests': [
         'exactHistoricalServiceSurvivesExpiryAndNewPublicationWithoutRepricing',
@@ -1033,6 +1040,14 @@ REQUIRED[STATION_NETWORK_ROUTES] = [
     'currentEnvironmentCapabilitiesAndExactExpiryAreRequiredOnBothSites',
     'realPhysicalResourceAndCurrentHeldAccessAreRecheckedAroundRead',
     'candidateCannotReadAnotherHeldOriginOrAcceptMalformedVersion',
+    'rerouteOriginalUniqueFinalAndExactAlternativeRetainVersionsWithoutWrites',
+    'rerouteConvergingPathsAreAllowedButDistinctOriginalFinalsAreUnavailable',
+    'rerouteZeroHopOriginalFinalRetainsItsActualCurrentSiteVersion',
+    'rerouteLoopsVisitedDisconnectedAndOverBoundSelectionsCannotReachApproval',
+    'rerouteWrongBookedFactsExpiredOrSupersededRegistryCannotReturnClear',
+    'rerouteActualWritableReadCommittedAndLiveParcelAndSiteProofAreRequired',
+    'rerouteRevocationIsolationAndDatabaseFailureNeverBecomeEmptyPath',
+    'rerouteLegacyDefaultAndForeignEnvironmentCannotOpenAConnection',
 ]
 
 OPERATIONS_COVERAGE_TEST = BASE + 'merchant.internal.infrastructure.OperationsCoverageReadsTests'
@@ -1121,6 +1136,13 @@ REQUIRED[BASE + 'orders.internal.infrastructure.DeliveryRestrictionReadsTests'] 
     'availabilityRechecksAuthorityAndPolicyBeforeReturning',
     'availabilityRechecksPolicyAndStorageAtCommitWithoutExpiredPublicAccess',
     'legacyProviderPresenceCannotAdvertiseAvailability',
+    'tripReadsExistingRevisionWithoutPretendingCurrentSiteHolding',
+    'tripRestrictionsPreserveBlockingAndUnavailableSemantics',
+    'tripRestrictionViewRequiresExactBindingThreadResourceAndLifetime',
+    'tripRestrictionsRejectUnjoinedReadOnlyAndSnapshotTransactions',
+    'tripRestrictionsRecheckProofPolicyAndSourceAfterProjection',
+    'tripRestrictionCommitKeepsPrivateSourceChecksWithoutExpiredTripAccess',
+    'legacyRestrictionProviderCannotAdvertiseTripFacts',
 ]
 LINEHAUL_RECEIVING_PG_REQUIRED = [
     'linehaulReceivingV64UpgradePreservesHistoryAndExactlyFourRuntimeExecutes',
@@ -1141,6 +1163,12 @@ REQUIRED[BASE + 'workflow.internal.web.LinehaulReceivingHttpTests'] = [
     'receivingReferencesAreClosedDistinctBoundedAndCannotChooseAcceptedSet',
     'receivingCommandsAndRecoveryBindOriginalDestinationOpsContext',
     'ownerAndDeferredFailuresStayFiniteAndUnavailableIsNotEmpty',
+    'routedTransportBindsNativeContextCapturedRouteOriginalKeyIfMatchAndReplay',
+    'routedTransportRejectsMissingAmbiguousCoercedOverflowAndClientAuthorityBeforeFlow',
+    'routedTransportSelectorsUseActualSpringMappingsWithoutPlanningOrLegacyFallback',
+    'routedReceivingKeepsOriginalKeyVersionAndExplicitCapturedProof',
+    'routedReceivingDeniesMissingDuplicateForeignAndCoercedProofBeforeFlow',
+    'routedReceivingSpringSelectorsPreserveLegacyAndCurrentSiteSourceSeparation',
 ]
 REQUIRED[BASE + 'workflow.internal.web.LinehaulHandoverHttpTests'] = [
     'readsRejectClientAuthorityDuplicateFiltersAndBodies',
@@ -1150,7 +1178,9 @@ REQUIRED[BASE + 'workflow.internal.web.LinehaulHandoverHttpTests'] = [
     'ownOriginalKeyRecoveryAndNativeListsPreserveScope',
     'ownerAndDeferredFailuresStayFiniteAndUnavailableIsNotEmpty',
 ]
-REQUIRED[BASE + 'workflow.internal.LinehaulPlanningWorkflowTests'] = ['missingCourierLabelWiringCannotInvokeOperationsOnlyOrdersPort']
+REQUIRED[BASE + 'workflow.internal.LinehaulPlanningWorkflowTests'] = ['missingCourierLabelWiringCannotInvokeOperationsOnlyOrdersPort',
+    'routedCourierDetailUsesWholeExpectedSetInBoundedOrdersBatches',
+    'routedCourierDisabledTruncatedAndForeignLabelsStayUnavailable']
 REQUIRED[BASE + 'identity.internal.web.ProductionOperationalGuardTests'] = [
     'acceptedPlanningRoutesUseNativeAdmissionAndClearRequestAndSecurityContext',
     'unapprovedTransportOtherPortalAndUnsupportedVerbsCannotReachController',
@@ -1165,6 +1195,8 @@ REQUIRED[BASE + 'workflow.internal.web.LinehaulPlanningHttpTests'] = [
     'courierUsesNativeContextAndRejectsCallerDriverSelection',
     'recoveryKeepsOriginalKeyAndUnavailableNeverBecomesEmpty',
     'finiteOwnerErrorsAndDeferredSqlFailuresRemainSafe',
+    'routingViewUsesActualSpringSelectionAndKeepsNativeEtag',
+    'routingViewRejectsDuplicateForeignAndUnavailableInputs',
 ]
 REQUIRED[BASE + 'dispatch.internal.LinehaulPlanningConfigurationTests'] = [
     'defaultOffAndEachExistingNativeM2GateRemainMandatory',
@@ -1174,6 +1206,8 @@ REQUIRED[BASE + 'dispatch.internal.LinehaulOccurrencesConfigurationTests'] = [
     'sourceAndPhysicalFlagsCannotBypassAnyExistingNativePlanningGate',
     'sourceIsUnavailableOutsideTheAcceptedInstallationAndSandbox',
     'lifecycleRequiresItsOwnFlagAndAllReceivingAndNativeSourceGates',
+    'routingRetentionNeedsItsOwnFlagWithoutReenablingPhysicalWriters',
+    'routingRetentionRejectsProductionMismatchedBindingAndMissingPostgres',
 ]
 REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulOccurrencesTests'] = [
     'disabledOrWrongEnvironmentIsUnavailableBeforeAnyConnectionOrQuery',
@@ -1188,6 +1222,14 @@ REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulOccurrencesTests'] = [
     'lifecycleRejectsInvalidCauseTypesAndExcessDisclosure',
     'lifecycleRejectsSelectorOrderingBoundsAndBrokenPagination',
     'lifecycleRejectsConnectionReplacementAndDatabaseFailure',
+    'routingDefaultOffAndForeignEnvironmentNeverOpenConnection',
+    'routingRequiresOriginalReadCommittedTransactionAndBoundedSelectors',
+    'routingUsesExistingClosedFunctionAndIndependentRetainedGate',
+    'routingRetainsDistinctShipmentsAndRevisionsWithoutMergingCauses',
+    'routingRejectsMalformedVersionsPhysicalClaimsPrivacyAndIncompleteSets',
+    'routingRejectsDuplicateGroupsWrongSelectorsAndBrokenPagination',
+    'routingRejectsConnectionReplacementLateIsolationAndDatabaseFailure',
+    'legacyImplementationsCannotReportAvailableEmptyRouting',
 ]
 REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulHandoverTests'] = [
     'disabledAndForeignEnvironmentCannotOpenAnyConnection',
@@ -1488,7 +1530,14 @@ def audit_task_c_credentials(credential_file, diagnostics):
         paths = list(map(Path, diagnostics))
         if not paths or any(not p.is_file() or p.resolve() == path.resolve() for p in paths):
             return False
-        return not any(value.encode() in p.read_bytes() for p in paths for value in secrets)
+        # Preserve every registered credential check; load each completed diagnostic
+        # once rather than once per credential, keeping only one file in memory.
+        encoded = tuple(value.encode() for value in secrets)
+        for diagnostic in paths:
+            content = diagnostic.read_bytes()
+            if any(value in content for value in encoded):
+                return False
+        return True
     except (OSError, ValueError, UnicodeError):
         return False
 
@@ -1762,6 +1811,9 @@ LINEHAUL_RECEIVING_UNIT_REQUIRED = {
         'staleMalformedKeysVersionsAndUnboundedListsNeverReachOwnerSql',
         'ownReceivingHistoryDoesNotConferPresentHoldingsOrEscapedAuthority',
         'wrongDestinationCausalScanAndInventedHoldersNeverIssueAView',
+        'routedHistoryKeepsOriginalTripAndArrivalButDoesNotIssueCurrentHoldings',
+        'routedReceivingRejectsForeignReceiverArrivalRevisionAndCoercedSourceBeforeIssuing',
+        'routedReceivingCommandRequiresExactBoundedRouteAndOriginalOperationInputBeforeSql',
     ],
     BASE + 'dispatch.internal.LinehaulReceivingConfigurationTests': [
         'receivingIsDefaultOffAndCannotBypassTransportHandoverOrM2Gates',
@@ -1980,6 +2032,20 @@ REQUIRED[BASE+'orders.internal.infrastructure.CourierPodExpiryReadsTests'] = [
     'boundedCursorAndOriginalRowCurrentnessFailClosed',
     'emptySourceStillRequiresCurrentPolicyAndUnavailableSchemaNeverBecomesEmpty',
 ]
+
+REQUIRED[BASE + 'dispatch.internal.LinehaulRerouteNetworkConfigurationTests'] = [
+    'rerouteGateIsExplicitAndIndependentFromInventoryWrites',
+    'rerouteGateRejectsMismatchedSandboxEnvironmentAndMissingPostgres',
+]
+
+REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulReroutesTests'] = ['disabledAndForeignEnvironmentNeverQueryOrProject', 'invalidSelectorsAndUnsupportedPhysicalTransactionsFailBeforeQuery', 'malformedUnknownIncompleteAndWrongHolderSourcesNeverBecomeUsableContext', 'closedReadUsesOriginalConnectionAndChecksExactParcelAndEverySite', 'escapedCrossThreadChangedPrincipalAndReplacedResourceCannotRetainAuthority', 'privateCommitRechecksNativeSnapshotAfterPublicAccessExpires', 'approvalClosesPrewriteAndRecordedCapabilitiesWhileRetainingPrivateCommitChecks', 'approvalOriginalKeyReplayDoesNotRereadOrMutateBusinessSources', 'approvalExpectedSourceMismatchAndMissingWholePreparationNeverWrite', 'approvalDeniesActorRequestAndPhysicalChangesDuringPreparation', 'approvalRecordedCallbacksRejectWrongThreadEscapeAndLateNativeRevoke', 'approvalMalformedOrForeignReceiptNeverReachesConsumer', 'approvalHistoryRemainsStrictAndRetainsPrivatePageCurrentness', 'approvalDisabledInvalidAndMissingNativeSourcesNeverBecomeSuccess']
+
+LINEHAUL_REROUTE_PG_REQUIRED = ['linehaulRerouteContextUsesGenuineTripCustodyAndOrdersSources','linehaulRerouteApprovalUsesGenuineTripSourcesAndAtomicRecordedReceipts','linehaulRoutedReceivingUsesCurrentEndpointAndExactPartialCustody','linehaulRoutedCompleteReceivingProtectsUnfinishedCarrierFinal','linehaulRoutedReceivingFeedsCurrentPhysicalFacts','linehaulRoutedReceivingV83UpgradePreservesAllOldFactsAndNoRuntimeAuthority','linehaulUnfinishedFinalV84UpgradeChangesOnlyExistingNetworkGuard','linehaulRoutedPhysicalFactsV85UpgradePreservesCurrentAuthorityAndHistory']
+REQUIRED[IDENTITY_GRANTS][REQUIRED[IDENTITY_GRANTS].index('linehaulIncidentHandlingUsesGenuineIamImmutablePolicyQueueAndAtomicReceipts'):REQUIRED[IDENTITY_GRANTS].index('linehaulIncidentHandlingUsesGenuineIamImmutablePolicyQueueAndAtomicReceipts')] = LINEHAUL_REROUTE_PG_REQUIRED
+
+REQUIRED[BASE + 'workflow.internal.LinehaulRerouteSourcesTests'] = ['completeTwoHundredParcelLoadUsesBoundedBatchesAndUnsignedPgLockOrder', 'incompleteForeignOrReorderedBookedProjectionCannotStandForWholeSeal', 'unavailableForeignAndBlockingRestrictionDeniesCompletePreparation', 'wholeLoadNetworkPlanChecksEveryParcelAndFreezesOriginalFinal', 'networkSelectionMustMatchEveryShipmentExactlyOnce', 'inconsistentBookedFactsWithinOneShipmentDenyBeforeAnyNetworkRead', 'missingSecondParcelNetworkOrChangedOriginalFinalCannotProducePartialPlan', 'laterRerouteKeepsOriginalFinalAndHistoricalWitnessWithoutRecapturing', 'returnedNetworkMustMatchSelectedLinksContinuityAndFrozenFinal', 'allShipmentsMustUseOneNewEffectiveDirectLeg', 'networkAccessDelegatesOriginalProofAndLateTripChangeDeniesPreparation']
+
+REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulRoutedReadsTests'] = ['originalAndReroutedProjectionNeverReplaceOriginalTripRoute', 'malformedForeignCoercedAndIncompleteRouteProofsStayUnavailable', 'wholePageProofAndCursorValidationNeverDropMalformedMembers', 'disabledForeignAndUnsupportedPhysicalReadsNeverQuery', 'nativeDetailUsesClosedModeExactSetAndExpiresPublicCallback', 'lateSourceChangeAndRevokeRemainPrivateCommitDenials', 'changedPrincipalThreadAndPhysicalResourceCannotRetainExpectedProof', 'missingOwnerFunctionAndForeignDriverNeverBecomeCheckedEmpty']
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)

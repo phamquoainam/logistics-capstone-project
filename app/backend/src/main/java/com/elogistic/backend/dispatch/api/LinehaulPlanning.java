@@ -23,6 +23,20 @@ public interface LinehaulPlanning {
                    StationNetworkRoutes.Route route,Assignment assignment,Instant createdAt,Instant updatedAt,UUID sealId,int itemCount) {}
     record Page(UUID siteId,List<Summary> items,long total,UUID nextAfter,boolean canPrepare) {public Page{items=List.copyOf(items);}}
     record CourierPage(List<Summary> items,long total,UUID nextAfter) {public CourierPage{items=List.copyOf(items);}}
+    /** Explicit current routing. The nested Trip/Summary route stays the immutable original leg. */
+    record RoutedTrip(String schemaVersion,Trip trip,LinehaulEffectiveRoute effectiveRoute) {}
+    record RoutedSummary(Summary trip,LinehaulEffectiveRoute effectiveRoute) {}
+    record RoutedPage(String schemaVersion,List<RoutedSummary> items,long total,UUID nextAfter) {
+        public RoutedPage { items=List.copyOf(items); }
+    }
+    /** Live current assignment/exact-set and causal-holder proof, never present Site custody. */
+    interface RoutedTripView {
+        RoutedTrip routedTrip();
+        void requireCurrent(Object physicalTransactionResource);
+        void requireExpected(UUID parcelId,UUID shipmentId);
+    }
+    default RoutedPage courierRoutedList(CourierAccess access,UUID after,int limit){throw new Failure(Code.TRANSFER_UNAVAILABLE);}
+    default <T>T courierRoutedDetail(CourierAccess access,UUID trip,Function<RoutedTripView,T> work){throw new Failure(Code.TRANSFER_UNAVAILABLE);}
     record Eligible(UUID id,String code,long version,StationNetworkRoutes.Route route,Seal seal,int itemCount) {}
     record EligiblePage(UUID siteId,List<Eligible> items,long total,UUID nextAfter) {public EligiblePage{items=List.copyOf(items);}}
     record Driver(UUID accountId,String displayName,String eligibilityRevision) {}

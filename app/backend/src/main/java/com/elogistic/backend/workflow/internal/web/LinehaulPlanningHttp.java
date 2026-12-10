@@ -72,6 +72,24 @@ public final class LinehaulPlanningHttp {
         var result=ops(c->flow.command(c,site,key,trip==null?"CREATE":"REASSIGN",command));
         return ResponseEntity.status(result.receipt().replayed()?200:201).eTag("i"+result.trip().version()).body(result);
     }
+    @GetMapping(value="/api/v1/courier/trips",params="view=ROUTING_2")
+    public LinehaulPlanning.RoutedPage assignedRouting(HttpServletRequest r){
+        closed(r,Set.of("after","limit","view"));
+        if(!"ROUTING_2".equals(r.getParameter("view")))throw problem(400,"VALIDATION_FAILED");
+        UUID after=optional(r,"after");int limit=limit(r.getParameter("limit"));
+        return courier(c->flow.courierRoutedList(c,after,limit));
+    }
+    @GetMapping(value="/api/v1/courier/trips/{tripId}",params="view=ROUTING_2")
+    public ResponseEntity<LinehaulPlanning.RoutedTrip> assignedRoutingDetail(@PathVariable String tripId,HttpServletRequest r){
+        closed(r,Set.of("view"));if(!"ROUTING_2".equals(r.getParameter("view")))throw problem(400,"VALIDATION_FAILED");
+        UUID trip=uuid(tripId);var result=courier(c->flow.courierRoutedDetail(c,trip));
+        return ResponseEntity.ok().eTag("i"+result.trip().version()).body(result);
+    }
+    @GetMapping(value="/api/v1/courier/trips",params="view=TRANSPORT_ROUTING_2")
+    public LinehaulPlanning.RoutedPage routedTransportList(HttpServletRequest r){
+        closed(r,Set.of("view","after","limit"));if(!"TRANSPORT_ROUTING_2".equals(r.getParameter("view")))throw problem(400,"VALIDATION_FAILED");UUID after=optional(r,"after");int limit=limit(r.getParameter("limit"));
+        return courier(c->{if(transport==null)throw new LinehaulPlanning.Failure(LinehaulPlanning.Code.TRANSFER_UNAVAILABLE);return transport.transportRoutedList(c,after,limit);});
+    }
     @GetMapping("/api/v1/courier/trips")
     public LinehaulPlanning.CourierPage assigned(HttpServletRequest r){
         closed(r,Set.of("after","limit","view"));UUID after=optional(r,"after");int limit=limit(r.getParameter("limit"));String view=r.getParameter("view");

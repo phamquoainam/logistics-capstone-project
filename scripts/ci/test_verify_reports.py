@@ -154,6 +154,44 @@ class ReportGuardTests(unittest.TestCase):
         log.write_text('unsafe: ' + secret)
         self.assertFalse(reports.audit_task_c_credentials(path, [log]))
 
+    def test_large_registry_reads_each_diagnostic_once_without_reducing_coverage(self):
+        credentials = self.source / 'task-c-secrets.txt'
+        credentials.write_text('\n'.join(str(n).zfill(43) for n in range(512))+'\n')
+        native = 'n' * 43
+        (self.source / 'native-http-secrets.txt').write_text(native+'\n')
+        password = 'synthetic-customer-control-secret'
+        (self.source / 'native-customer-control-secrets.json').write_text(json.dumps({
+            'schemaVersion':1,'kind':'COURIER_M0_CUSTOMER_CONTROL',
+            'accountId':'10000000-0000-4000-8000-000000000001',
+            'login':'audit@example.invalid','password':password}))
+        logs = [self.source / 'first-diagnostic.txt', self.source / 'second-diagnostic.txt']
+        for log in logs: log.write_text('safe diagnostic')
+        calls = {log:0 for log in logs}
+        original = Path.read_bytes
+        def counted(path):
+            if path in calls: calls[path] += 1
+            return original(path)
+        with patch.object(Path,'read_bytes',counted):
+            self.assertTrue(reports.audit_task_c_credentials(credentials,logs))
+        self.assertEqual([1,1],list(calls.values()))
+        # First/last database, separately issued Native and Customer-control inputs
+        # all remain prohibited in the later file, not only the first file/secret.
+        for secret in (str(0).zfill(43),str(511).zfill(43),native,password):
+            logs[1].write_text('unsafe: '+secret)
+            self.assertFalse(reports.audit_task_c_credentials(credentials,logs))
+
+    def test_late_diagnostic_read_failure_still_denies_credential_audit(self):
+        credentials=self.source/'task-c-secrets.txt'
+        credentials.write_text('x'*43+'\n')
+        logs=[self.source/'first-diagnostic.txt',self.source/'late-diagnostic.txt']
+        for log in logs:log.write_text('safe')
+        original=Path.read_bytes
+        def unreadable(path):
+            if path==logs[1]:raise OSError('Synthetic diagnostic read failure')
+            return original(path)
+        with patch.object(Path,'read_bytes',unreadable):
+            self.assertFalse(reports.audit_task_c_credentials(credentials,logs))
+
     def test_missing_empty_or_malformed_credential_evidence_fails_closed(self):
         path = self.source / 'missing-private.txt'
         log = self.source / 'diagnostic.txt'
@@ -305,8 +343,10 @@ class ReportGuardTests(unittest.TestCase):
         # Normal union retains both parents, including22Orders and4Platform retention cases.
         # Private/Public Delivery, Native phases, nine Notice and four retention cases remain additive.
         # Add the exact current-context wire and Trip-host lifetime cases; inherited identities/skips stay intact.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1391, 17),
-                                      ('postgres', 2082, 5), ('foundation', 5, 0)]:
+        # Three explicit routed Transport wire/selector cases are additive; all old cases/skips remain.
+        # Six route-aware Receiving native/wire cases are additive; old identities/skips remain.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1473, 17),
+                                      ('postgres', 2172, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -1273,7 +1313,7 @@ class IdentityGrantApplicationInventoryTests(unittest.TestCase):
         methods = re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)
         self.assertEqual(16, len(reports.BASELINE_PG_REQUIRED))
         self.assertEqual(16, len(set(reports.BASELINE_PG_REQUIRED)))
-        self.assertEqual(33 + 6 + 2, len(methods) - sum(m.startswith('adminDashboard') for m in reports.REQUIRED[reports.IDENTITY_GRANTS]) - len(reports.IDENTITY_AUTHORITY_PG_REQUIRED) - len(reports.IDENTITY_REALM_PG_REQUIRED) - len(reports.IDENTITY_PROVISION_PG_REQUIRED) - len(reports.IDENTITY_INVITATION_PG_REQUIRED) - len(reports.IDENTITY_ACTIVATION_PG_REQUIRED) - len(reports.IDENTITY_SESSION_PG_REQUIRED) - len(reports.IDENTITY_CURRENT_SESSION_PG_REQUIRED) - len(reports.IDENTITY_ADMIN_PG_REQUIRED) - len(reports.IDENTITY_HTTP_PG_REQUIRED) - len(reports.IDENTITY_AUTH_PG_REQUIRED) - len(reports.CUSTOMER_ADMISSION_PG_REQUIRED) - len(reports.ADMIN_P0_PG_REQUIRED) - len(reports.IAM_ONBOARDING_PG_REQUIRED) - len(reports.STAFF_DIRECTORY_PG_REQUIRED) - len(reports.SECURITY_EVENTS_PG_REQUIRED) - len(reports.IAM_OPERATIONS_PG_REQUIRED) - len(reports.CONFIGURATION_READ_PG_REQUIRED) - len(reports.ADMIN_NOTIFICATIONS_PG_REQUIRED) - len(reports.BASELINE_PG_REQUIRED) - len(reports.PRICING_SNAPSHOT_PG_REQUIRED) - len(reports.PUBLICATION_COVERAGE_PG_REQUIRED) - len(reports.PUBLIC_ESTIMATE_PG_REQUIRED) - len(reports.PRICING_PUBLICATION_PG_REQUIRED) - len(reports.TARIFF_PUBLISHER_PG_REQUIRED) - len(reports.COURIER_NATIVE_PG_REQUIRED) - len(reports.WORKFORCE_PG_REQUIRED) - len(reports.NETWORK_PG_REQUIRED) - len(reports.FINANCE_CHARGES_PG_REQUIRED) - len(reports.STATION_INVENTORY_PG_REQUIRED) - len(reports.STATION_SORTING_PG_REQUIRED) - len(reports.STATION_MANIFEST_PG_REQUIRED) - len(reports.LINEHAUL_PLANNING_PG_REQUIRED) - len(reports.LINEHAUL_HANDOVER_PG_REQUIRED) - len(reports.LINEHAUL_RECEIVING_PG_REQUIRED) - len(reports.DESTINATION_DELIVERY_PG_REQUIRED) - len(reports.ORDERS_RESTRICTION_PG_REQUIRED) - len(reports.DELIVERY_ASSIGNMENT_PG_REQUIRED) - len(reports.LINEHAUL_INCIDENT_PG_REQUIRED) - len(reports.CUR01_IDENTITY_HOOK_PG_REQUIRED) - len(reports.LINEHAUL_INCIDENT_HANDLING_PG_REQUIRED))
+        self.assertEqual(33 + 6 + 2, len(methods) - sum(m.startswith('adminDashboard') for m in reports.REQUIRED[reports.IDENTITY_GRANTS]) - len(reports.IDENTITY_AUTHORITY_PG_REQUIRED) - len(reports.IDENTITY_REALM_PG_REQUIRED) - len(reports.IDENTITY_PROVISION_PG_REQUIRED) - len(reports.IDENTITY_INVITATION_PG_REQUIRED) - len(reports.IDENTITY_ACTIVATION_PG_REQUIRED) - len(reports.IDENTITY_SESSION_PG_REQUIRED) - len(reports.IDENTITY_CURRENT_SESSION_PG_REQUIRED) - len(reports.IDENTITY_ADMIN_PG_REQUIRED) - len(reports.IDENTITY_HTTP_PG_REQUIRED) - len(reports.IDENTITY_AUTH_PG_REQUIRED) - len(reports.CUSTOMER_ADMISSION_PG_REQUIRED) - len(reports.ADMIN_P0_PG_REQUIRED) - len(reports.IAM_ONBOARDING_PG_REQUIRED) - len(reports.STAFF_DIRECTORY_PG_REQUIRED) - len(reports.SECURITY_EVENTS_PG_REQUIRED) - len(reports.IAM_OPERATIONS_PG_REQUIRED) - len(reports.CONFIGURATION_READ_PG_REQUIRED) - len(reports.ADMIN_NOTIFICATIONS_PG_REQUIRED) - len(reports.BASELINE_PG_REQUIRED) - len(reports.PRICING_SNAPSHOT_PG_REQUIRED) - len(reports.PUBLICATION_COVERAGE_PG_REQUIRED) - len(reports.PUBLIC_ESTIMATE_PG_REQUIRED) - len(reports.PRICING_PUBLICATION_PG_REQUIRED) - len(reports.TARIFF_PUBLISHER_PG_REQUIRED) - len(reports.COURIER_NATIVE_PG_REQUIRED) - len(reports.WORKFORCE_PG_REQUIRED) - len(reports.NETWORK_PG_REQUIRED) - len(reports.FINANCE_CHARGES_PG_REQUIRED) - len(reports.STATION_INVENTORY_PG_REQUIRED) - len(reports.STATION_SORTING_PG_REQUIRED) - len(reports.STATION_MANIFEST_PG_REQUIRED) - len(reports.LINEHAUL_PLANNING_PG_REQUIRED) - len(reports.LINEHAUL_HANDOVER_PG_REQUIRED) - len(reports.LINEHAUL_RECEIVING_PG_REQUIRED) - len(reports.DESTINATION_DELIVERY_PG_REQUIRED) - len(reports.ORDERS_RESTRICTION_PG_REQUIRED) - len(reports.DELIVERY_ASSIGNMENT_PG_REQUIRED) - len(reports.LINEHAUL_INCIDENT_PG_REQUIRED) - len(reports.CUR01_IDENTITY_HOOK_PG_REQUIRED) - len(reports.LINEHAUL_INCIDENT_HANDLING_PG_REQUIRED) - len(reports.LINEHAUL_REROUTE_PG_REQUIRED))
         self.assertEqual(6, len(reports.COURIER_NATIVE_PG_REQUIRED))
         self.assertEqual(6, len(set(reports.COURIER_NATIVE_PG_REQUIRED)))
         self.assertEqual(10, len(reports.WORKFORCE_PG_REQUIRED))
@@ -1628,7 +1668,7 @@ class IdentityActivationInventoryTests(unittest.TestCase):
         self.assertEqual(list(ACTIVATION_UNIT_METHODS), reports.REQUIRED[reports.IDENTITY_ACTIVATION_UNIT])
         self.assertEqual(list(ACTIVATION_PG_METHODS), reports.IDENTITY_ACTIVATION_PG_REQUIRED)
         self.assertEqual(12, len(ACTIVATION_UNIT_METHODS)); self.assertEqual(20, len(ACTIVATION_PG_METHODS))
-        self.assertEqual(574, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(582, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
         self.assertEqual(3, len(reports.TASK_C_SUITES))
         self.assertNotIn(reports.IDENTITY_GRANTS, reports.expected_suites('h2'))
         for mode in ('h2', 'postgres'): self.assertIn(reports.IDENTITY_ACTIVATION_UNIT, reports.expected_suites(mode))
@@ -1676,9 +1716,9 @@ class IdentitySessionInventoryTests(unittest.TestCase):
         pg = (root / 'infrastructure/IdentityGrantApplicationTests.java').read_text(encoding='utf-8')
         self.assertEqual(re.findall(r'@Test\s+void\s+(\w+)\s*\(', unit), reports.IDENTITY_SESSION_UNIT_REQUIRED)
         self.assertEqual(re.findall(r'@Test\s+void\s+(session\w+)\s*\(', pg), reports.IDENTITY_SESSION_PG_REQUIRED)
-        self.assertEqual(24, len(reports.IDENTITY_SESSION_UNIT_REQUIRED))
+        self.assertEqual(26, len(reports.IDENTITY_SESSION_UNIT_REQUIRED))
         self.assertEqual(23, len(reports.IDENTITY_SESSION_PG_REQUIRED))
-        self.assertEqual(574, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(582, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
         self.assertEqual(3, len(reports.TASK_C_SUITES))
         for mode in ('h2', 'postgres'): self.assertIn(reports.IDENTITY_SESSION_UNIT, reports.expected_suites(mode))
         self.assertNotIn(reports.IDENTITY_SESSION_UNIT, reports.expected_suites('architecture'))
@@ -1733,7 +1773,7 @@ class IdentityCurrentSessionInventoryTests(unittest.TestCase):
         self.assertEqual(re.findall(r'@Test\s+void\s+(currentSession\w+)\s*\(', pg), reports.IDENTITY_CURRENT_SESSION_PG_REQUIRED)
         self.assertEqual(21, len(reports.IDENTITY_CURRENT_SESSION_UNIT_REQUIRED))
         self.assertEqual(14, len(reports.IDENTITY_CURRENT_SESSION_PG_REQUIRED))
-        self.assertEqual(574, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(582, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
         self.assertEqual(3, len(reports.TASK_C_SUITES))
         self.assertNotIn('@Disabled', unit)
         for mode in ('h2', 'postgres'): self.assertIn(reports.IDENTITY_CURRENT_SESSION_UNIT, reports.expected_suites(mode))
@@ -1785,7 +1825,7 @@ class IdentityAdministrationInventoryTests(unittest.TestCase):
                          + reports.IDENTITY_ADMIN_PG_REQUIRED)
         self.assertEqual(36, len(reports.IDENTITY_ADMIN_UNIT_REQUIRED))
         self.assertEqual(34, len(reports.IDENTITY_ADMIN_PG_REQUIRED))
-        self.assertEqual(574, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(582, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
         self.assertEqual(3, len(reports.TASK_C_SUITES))
         composition = (root / 'app/backend/src/main/java/com/elogistic/backend/identity/internal/infrastructure/ProductionIdentityAdministrationComposition.java').read_text(encoding='utf-8')
         self.assertNotRegex(composition, r'@(Bean|Component|Configuration|Controller|RestController)\b')
@@ -1831,7 +1871,7 @@ class ProductionIdentityHttpInventoryTests(unittest.TestCase):
         self.assertEqual(re.findall(r'@Test\s+void\s+(\w+)\s*\(',unit),reports.IDENTITY_HTTP_UNIT_REQUIRED)
         self.assertEqual(re.findall(r'@Test\s+void\s+(httpRead\w+)\s*\(',pg),reports.IDENTITY_HTTP_PG_REQUIRED)
         self.assertEqual(44,len(reports.IDENTITY_HTTP_UNIT_REQUIRED));self.assertEqual(18,len(reports.IDENTITY_HTTP_PG_REQUIRED))
-        self.assertEqual(574,len(reports.REQUIRED[reports.IDENTITY_GRANTS]));self.assertEqual(3,len(reports.TASK_C_SUITES))
+        self.assertEqual(582,len(reports.REQUIRED[reports.IDENTITY_GRANTS]));self.assertEqual(3,len(reports.TASK_C_SUITES))
         self.assertNotIn('@Disabled',unit)
 
     def test_each_http_security_case_must_execute_and_cannot_be_skipped(self):
@@ -2144,7 +2184,7 @@ class AdminNotificationsInventoryTests(unittest.TestCase):
         self.assertEqual(14, sum(map(len, reports.ADMIN_NOTIFICATIONS_UNIT_REQUIRED.values())))
         self.assertEqual(5, len(reports.ADMIN_NOTIFICATIONS_PG_REQUIRED))
         self.assertTrue(set(reports.ADMIN_NOTIFICATIONS_PG_REQUIRED).issubset(reports.REQUIRED[reports.IDENTITY_GRANTS]))
-        self.assertEqual(574, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
+        self.assertEqual(582, len(reports.REQUIRED[reports.IDENTITY_GRANTS]))
         self.assertEqual(3, len(reports.TASK_C_SUITES))
 class BaselineSourceInventoryTests(unittest.TestCase):
     def test_new_baseline_unit_sources_and_modes_are_explicit(self):
@@ -2354,8 +2394,8 @@ class LinehaulPlanningInventoryTests(unittest.TestCase):
 class StationRoutingInventoryTests(unittest.TestCase):
     def test_routing_sources_and_both_database_inventories_match_exact_cases(self):
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
-        self.assertEqual(9, sum(map(len, reports.STATION_ROUTING_UNIT_REQUIRED.values())))
-        self.assertEqual(6, len(reports.REQUIRED[reports.STATION_NETWORK_ROUTES]))
+        self.assertEqual(16, sum(map(len, reports.STATION_ROUTING_UNIT_REQUIRED.values())))
+        self.assertEqual(14, len(reports.REQUIRED[reports.STATION_NETWORK_ROUTES]))
         suites = {**reports.STATION_ROUTING_UNIT_REQUIRED,
                   reports.STATION_NETWORK_ROUTES: reports.REQUIRED[reports.STATION_NETWORK_ROUTES]}
         for name, methods in suites.items():
@@ -2586,7 +2626,7 @@ class DestinationRestrictionInventoryTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
         source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
         self.assertNotIn('@Disabled', source)
-        self.assertEqual(15, len(methods))
+        self.assertEqual(22, len(methods))
         self.assertEqual(methods, re.findall(r'@Test\s+void\s+(\w+)\s*\(', source))
         for mode in ('h2', 'postgres'):
             self.assertEqual(methods, reports.expected_suites(mode)[name])

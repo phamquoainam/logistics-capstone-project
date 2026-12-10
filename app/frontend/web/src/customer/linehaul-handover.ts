@@ -1,6 +1,9 @@
 import { CustomerApiError } from './client';
 import { parseHandoverTrip, parseOriginLifecycleTrip, tripUuid } from './linehaul-planning';
-import type { HandoverTrip, LifecycleTrip } from './linehaul-planning';
+import { parseRoutedOriginTrip, parseRoutedOriginSummary } from './linehaul-planning';
+import { parseEffectiveRoute, validRouteReference } from './linehaul-route';
+import type { EffectiveRoute, RouteReference } from './linehaul-route';
+import type { HandoverTrip, LifecycleSummary, LifecycleTrip } from './linehaul-planning';
 
 export type HandoverScan = { kind: 'SEAL' | 'PARCEL'; value: string };
 export type HandoverCommand = { tripId: string; expectedVersion: number; scan: HandoverScan | null };
@@ -50,4 +53,43 @@ export function parseHandoverResult(value: unknown, site: string, key: string, o
   } else if (!command.scan || (command.scan.kind === 'SEAL' ? !workspace.scans.sealVerified || workspace.trip.seal.id !== command.scan.value
     : !workspace.trip.items.some(i => i.barcode === command.scan?.value && workspace.scans.parcelIds.includes(i.parcelId)))) return invalid();
   return { workspace, receipt } as HandoverResult;
+}
+
+export type RoutedHandoverCommand = HandoverCommand & { routing: RouteReference };
+export type RoutedHandoverWorkspace = LifecycleHandoverWorkspace & { schemaVersion: 'LINEHAUL_HANDOVER_ROUTING_2'; effectiveRoute: EffectiveRoute };
+export type RoutedHandoverPage = { schemaVersion: 'LINEHAUL_HANDOVER_PAGE_ROUTING_2'; siteId: string; items: { trip: LifecycleSummary; effectiveRoute: EffectiveRoute }[]; total: number; nextAfter: string | null; canHandover: boolean };
+export type RoutedHandoverResult = { workspace: RoutedHandoverWorkspace; receipt: HandoverResult['receipt'] };
+export function parseRoutedHandoverWorkspace(value: unknown, site: string, id?: string): RoutedHandoverWorkspace {
+  const w = object(value, ['schemaVersion', 'trip', 'scans', 'driverConfirmed', 'handover', 'canHandover', 'effectiveRoute']);
+  // Effective route is mandatory, so no legacy response can become an empty/current view.
+  return parseRoutedWorkspace(w, site, id);
+}
+function parseRoutedWorkspace(w: Record<string, unknown>, site: string, id?: string): RoutedHandoverWorkspace {
+  if (w.schemaVersion !== 'LINEHAUL_HANDOVER_ROUTING_2') return invalid();
+  const trip = parseRoutedOriginTrip(w.trip, site, id), effectiveRoute = parseEffectiveRoute(w.effectiveRoute, trip), scans = object(w.scans, ['sealVerified', 'parcelIds']);
+  if (typeof w.driverConfirmed !== 'boolean' || typeof w.canHandover !== 'boolean' || typeof scans.sealVerified !== 'boolean' || !Array.isArray(scans.parcelIds)
+    || scans.parcelIds.length > trip.items.length || scans.parcelIds.some(p => !tripUuid(p) || !trip.items.some(i => i.parcelId === p)) || new Set(scans.parcelIds).size !== scans.parcelIds.length) return invalid();
+  if (trip.state === 'ASSIGNED') { if (w.handover !== null) return invalid(); }
+  else {
+    const h = object(w.handover, ['movementId', 'tripVersion', 'confirmedAt']);
+    if (!tripUuid(h.movementId) || !Number.isSafeInteger(h.tripVersion) || Number(h.tripVersion) <= trip.assignment.version || Number(h.tripVersion) > trip.version || !w.driverConfirmed || w.canHandover
+      || typeof h.confirmedAt !== 'string' || h.confirmedAt.length > 64 || !Number.isFinite(Date.parse(h.confirmedAt)) || Date.parse(h.confirmedAt) < Date.parse(trip.createdAt) || Date.parse(h.confirmedAt) > Date.parse(trip.updatedAt)) return invalid();
+  }
+  return { ...w, trip, effectiveRoute, scans } as RoutedHandoverWorkspace;
+}
+export function parseRoutedHandoverPage(value: unknown, site: string, limit: number, after?: string): RoutedHandoverPage {
+  const p = object(value, ['schemaVersion', 'siteId', 'items', 'total', 'nextAfter', 'canHandover']);
+  if (p.schemaVersion !== 'LINEHAUL_HANDOVER_PAGE_ROUTING_2' || p.siteId !== site || typeof p.canHandover !== 'boolean' || !Array.isArray(p.items) || p.items.length > limit || !Number.isSafeInteger(p.total) || Number(p.total) < p.items.length || p.nextAfter !== null && !tripUuid(p.nextAfter)) return invalid();
+  const items = p.items.map(value => { const i = object(value, ['trip', 'effectiveRoute']), trip = parseRoutedOriginSummary(i.trip, site);return { trip, effectiveRoute: parseEffectiveRoute(i.effectiveRoute, trip) }; });
+  if (items.some((i, n) => after !== undefined && i.trip.id <= after || n > 0 && i.trip.id <= items[n - 1].trip.id) || p.nextAfter !== null && (items.length !== limit || p.nextAfter !== items.at(-1)?.trip.id)) return invalid();
+  return { ...p, items } as RoutedHandoverPage;
+}
+export function validRoutedHandoverCommand(operation: HandoverOperation, command: RoutedHandoverCommand): boolean { return validHandoverCommand(operation, command) && validRouteReference(command.routing); }
+export function parseRoutedHandoverResult(value: unknown, site: string, key: string, operation: HandoverOperation, command: RoutedHandoverCommand): RoutedHandoverResult {
+  const r = object(value, ['workspace', 'receipt']), workspace = parseRoutedHandoverWorkspace(r.workspace, site, command.tripId), receipt = object(r.receipt, ['operationId', 'targetId', 'operation', 'committedVersion', 'outcome', 'replayed']);
+  if (!validRoutedHandoverCommand(operation, command) || receipt.operationId !== key || receipt.targetId !== command.tripId || receipt.operation !== 'HANDOVER_OPS_' + operation || receipt.outcome !== 'COMMITTED' || typeof receipt.replayed !== 'boolean'
+    || receipt.committedVersion !== workspace.trip.version || workspace.trip.version !== command.expectedVersion + (operation === 'CONFIRM' ? 1 : 0) || workspace.effectiveRoute.routeVersion !== command.routing.routeVersion || workspace.effectiveRoute.routeRevisionId !== command.routing.routeRevisionId) return invalid();
+  if (operation === 'CONFIRM') { if (workspace.trip.state !== 'HANDOVER_CONFIRMED' || !workspace.handover || workspace.handover.tripVersion !== workspace.trip.version || !workspace.scans.sealVerified || workspace.scans.parcelIds.length !== workspace.trip.items.length) return invalid(); }
+  else if (workspace.trip.state !== 'ASSIGNED' || !command.scan || (command.scan.kind === 'SEAL' ? !workspace.scans.sealVerified || workspace.trip.seal.id !== command.scan.value : !workspace.trip.items.some(i => i.barcode === command.scan?.value && workspace.scans.parcelIds.includes(i.parcelId)))) return invalid();
+  return { workspace, receipt } as RoutedHandoverResult;
 }

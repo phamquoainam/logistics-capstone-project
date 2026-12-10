@@ -43,11 +43,11 @@ function assignment(value: unknown, version: number, physical = false): TripAssi
   return a as TripAssignment;
 }
 const common = ['id', 'code', 'version', 'state', 'manifestId', 'manifestVersion', 'route', 'assignment', 'createdAt', 'updatedAt'];
-function head(row: Record<string, unknown>, site: string, physical: boolean | 'lifecycle' = false): Record<string, unknown> {
-  if (physical === 'lifecycle') {
+function head(row: Record<string, unknown>, site: string, physical: boolean | 'lifecycle' | 'routed' = false): Record<string, unknown> {
+  if (physical === 'lifecycle' || physical === 'routed') {
     const a = object(row.assignment, ['id', 'version', 'driverId', 'driverDisplayName']);
     const step = ['ASSIGNED', 'HANDOVER_CONFIRMED', 'IN_TRANSIT', 'ARRIVED', 'RECEIVING', 'RECEIVED'].indexOf(String(row.state));
-    if (step < 0 || !positive(a.version) || !positive(row.version) || (step < 4 ? row.version !== a.version + step : row.version < a.version + 4)) return invalid();
+    if (step < 0 || !positive(a.version) || !positive(row.version) || (physical === 'routed' ? row.version < a.version + Math.min(step, 4) : step < 4 ? row.version !== a.version + step : row.version < a.version + 4)) return invalid();
     // Reuse the unchanged planning validators against the assignment revision;
     // retain the actual later lifecycle version/state in the returned view.
     const base = head({ ...row, version: a.version, state: 'ASSIGNED' }, site);
@@ -56,12 +56,12 @@ function head(row: Record<string, unknown>, site: string, physical: boolean | 'l
   if (!tripUuid(row.id) || row.code !== 'AP-T-' + row.id.replaceAll('-', '') || !positive(row.version) || !(row.state === 'ASSIGNED' || physical && row.state === 'HANDOVER_CONFIRMED') || !tripUuid(row.manifestId) || !positive(row.manifestVersion) || !date(row.createdAt) || !date(row.updatedAt) || Date.parse(row.updatedAt) < Date.parse(row.createdAt)) return invalid();
   return { ...row, route: parseSortingRoute(row.route, site), assignment: assignment(row.assignment, row.version, physical && row.state === 'HANDOVER_CONFIRMED') };
 }
-function summary(value: unknown, site: string, physical: boolean | 'lifecycle' = false): TripSummary {
+function summary(value: unknown, site: string, physical: boolean | 'lifecycle' | 'routed' = false): TripSummary {
   const row = object(value, [...common, 'sealId', 'itemCount']);
   if (!tripUuid(row.sealId) || !positive(row.itemCount) || row.itemCount > 200) return invalid();
   return head(row, site, physical) as TripSummary;
 }
-function parseCanonicalTrip(value: unknown, site: string, id: string | undefined, physical: boolean | 'lifecycle'): LifecycleTrip {
+function parseCanonicalTrip(value: unknown, site: string, id: string | undefined, physical: boolean | 'lifecycle' | 'routed'): LifecycleTrip {
   const row = object(value, [...common, 'seal', 'items', 'provenance']), parsed = head(row, site, physical);
   if (id !== undefined && row.id !== id || row.provenance !== 'LOCAL_TEST' || !Array.isArray(row.items) || row.items.length < 1 || row.items.length > 200) return invalid();
   const sourceSeal = seal(row.seal, Number(row.manifestVersion));
@@ -143,3 +143,7 @@ export function parseTripResult(value: unknown, site: string, key: string, opera
   if (receipt.operationId !== key || receipt.targetId !== trip.id || receipt.operation !== 'TRIP_' + operation || receipt.committedVersion !== trip.version || receipt.committedVersion !== command.expectedVersion + 1 || receipt.outcome !== 'COMMITTED' || typeof receipt.replayed !== 'boolean' || trip.assignment.driverId !== command.driverId || (operation === 'CREATE' ? trip.manifestId !== command.manifestId || trip.manifestVersion !== command.manifestVersion || trip.seal.id !== command.sealId : trip.id !== command.tripId)) return invalid();
   return { trip, receipt } as TripResult;
 }
+
+// Explicit versioned projection only. Legacy parsers retain their exact clocks.
+export function parseRoutedOriginTrip(value: unknown, site: string, id?: string): LifecycleTrip { return parseCanonicalTrip(value, site, id, 'routed'); }
+export function parseRoutedOriginSummary(value: unknown, site: string): LifecycleSummary { return summary(value, site, 'routed') as LifecycleSummary; }

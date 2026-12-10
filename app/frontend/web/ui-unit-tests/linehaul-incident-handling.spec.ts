@@ -53,6 +53,7 @@ test('lost reply recovers original receipt without overwriting a later current c
 });
 test('unknown404 preserves original intent and explicit retry first revalidates current resource', async ({ page }) => {
   const state = await fixture(page);await open(page);state.lose = 'BEFORE';await page.getByRole('textbox', { name: 'Lý do', exact: true }).fill('Original retry reason');await page.getByRole('button', { name: 'Tiếp nhận xử lý', exact: true }).click();await page.getByRole('button', { name: 'Tra cứu yêu cầu gốc', exact: true }).click();await expect(page.getByRole('alert')).toContainText('Chưa thấy biên nhận');
+  await expect(page.getByRole('button', { name: 'Lịch sử báo cáo', exact: true })).toBeDisabled();await expect(page.getByRole('button', { name: 'Xử lý báo cáo', exact: true })).toBeDisabled();
   const reads = state.detailReads;await page.getByRole('button', { name: 'Thử lại đúng yêu cầu', exact: true }).click();await expect(page.getByText('Đã tiếp nhận · Phiên bản 2', { exact: true })).toBeVisible();expect(state.writes).toHaveLength(2);expect(state.writes[1]).toEqual(state.writes[0]);expect(state.detailReads).toBeGreaterThan(reads);expect(state.receipts.size).toBe(1);expect(state.unhandled).toEqual([]);
 });
 test('site change and logout clear private decisions and the actual layout stays usable at390', async ({ page }, testInfo) => {

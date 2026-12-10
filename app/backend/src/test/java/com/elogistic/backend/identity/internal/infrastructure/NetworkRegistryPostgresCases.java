@@ -1,5 +1,6 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
+import com.elogistic.backend.testsupport.ReviewedMigrationBaseline;
 import com.elogistic.backend.dispatch.api.CarrierNetworkCommands;
 import com.elogistic.backend.merchant.api.CoverageAdministration;
 import com.elogistic.backend.merchant.internal.infrastructure.JdbcCoverageAdministration;
@@ -155,18 +156,39 @@ final class NetworkRegistryPostgresCases {
         genuineOpenBookingAndCustodyRejectNetworkChanges(true,false,ReceivingCase.INCIDENT);
     }
     void genuineLinehaulIncidentAssignmentCurrentness()throws Exception{genuineOpenBookingAndCustodyRejectNetworkChanges(false,false,ReceivingCase.INCIDENT_ASSIGNMENT);}
-    private enum ReceivingCase { INCIDENT_ASSIGNMENT,INCIDENT,NONE,CURRENT,HISTORICAL,NEGATIVE,FRESH_SOURCE,FRESH_BUSINESS_SOURCE,ASSIGNMENT,RELEASE,RELEASE_WORKFLOW,RELEASE_WORKFLOW_BUSINESS,COMPLETION,COMPLETION_BUSINESS,MANIFEST_CUSTODY }
+    private enum ReceivingCase { REROUTE_APPROVAL,REROUTE_CONTEXT,INCIDENT_ASSIGNMENT,INCIDENT,NONE,CURRENT,HISTORICAL,NEGATIVE,FRESH_SOURCE,FRESH_BUSINESS_SOURCE,ASSIGNMENT,RELEASE,RELEASE_WORKFLOW,RELEASE_WORKFLOW_BUSINESS,COMPLETION,COMPLETION_BUSINESS,MANIFEST_CUSTODY }
     void genuineLinehaulIncidentNativeHost(LinehaulIncidentReportPostgresCases.NativeConsumer consumer)throws Exception{
         genuineOpenBookingAndCustodyRejectNetworkChanges(false,false,ReceivingCase.INCIDENT_ASSIGNMENT,Objects.requireNonNull(consumer));
+    }
+    void genuineLinehaulRerouteContext(LinehaulIncidentReportPostgresCases.NativeConsumer consumer)throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(false,false,ReceivingCase.REROUTE_CONTEXT,Objects.requireNonNull(consumer));
+    }
+    void genuineLinehaulRerouteApproval(LinehaulIncidentReportPostgresCases.NativeConsumer consumer)throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(false,false,ReceivingCase.REROUTE_APPROVAL,Objects.requireNonNull(consumer));
     }
     private void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover,boolean sourceOrdering,ReceivingCase mode)throws Exception{
         genuineOpenBookingAndCustodyRejectNetworkChanges(handover,sourceOrdering,mode,null);
     }
+    void genuineLinehaulReroutePartialReceiving(LinehaulIncidentReportPostgresCases.NativeConsumer consumer)throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(false,false,ReceivingCase.REROUTE_APPROVAL,Objects.requireNonNull(consumer),true);
+    }
     private void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover,boolean sourceOrdering,ReceivingCase mode,LinehaulIncidentReportPostgresCases.NativeConsumer nativeConsumer)throws Exception{
-        boolean receiving=mode!=ReceivingCase.NONE&&mode!=ReceivingCase.INCIDENT_ASSIGNMENT,historicalReceiving=mode==ReceivingCase.HISTORICAL,freshRestrictions=mode==ReceivingCase.FRESH_SOURCE||mode==ReceivingCase.FRESH_BUSINESS_SOURCE||mode==ReceivingCase.ASSIGNMENT||mode==ReceivingCase.RELEASE||mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS||mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS||mode==ReceivingCase.MANIFEST_CUSTODY;
+        genuineOpenBookingAndCustodyRejectNetworkChanges(handover,sourceOrdering,mode,nativeConsumer,false);
+    }
+    void genuineLinehaulRerouteCompleteReceiving(LinehaulIncidentReportPostgresCases.NativeConsumer consumer)throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(false,false,ReceivingCase.REROUTE_APPROVAL,Objects.requireNonNull(consumer),LinehaulIncidentReportPostgresCases.ReceivingProof.COMPLETE);
+    }
+    private void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover,boolean sourceOrdering,ReceivingCase mode,LinehaulIncidentReportPostgresCases.NativeConsumer nativeConsumer,boolean partialReceiving)throws Exception{
+        genuineOpenBookingAndCustodyRejectNetworkChanges(handover,sourceOrdering,mode,nativeConsumer,partialReceiving?LinehaulIncidentReportPostgresCases.ReceivingProof.PARTIAL:LinehaulIncidentReportPostgresCases.ReceivingProof.NONE);
+    }
+    private void genuineOpenBookingAndCustodyRejectNetworkChanges(boolean handover,boolean sourceOrdering,ReceivingCase mode,LinehaulIncidentReportPostgresCases.NativeConsumer nativeConsumer,LinehaulIncidentReportPostgresCases.ReceivingProof receivingProof)throws Exception{
+        if(receivingProof!=LinehaulIncidentReportPostgresCases.ReceivingProof.NONE)assertEquals(ReceivingCase.REROUTE_APPROVAL,mode);
+
+        boolean reroute=mode==ReceivingCase.REROUTE_CONTEXT||mode==ReceivingCase.REROUTE_APPROVAL;
+        boolean receiving=mode!=ReceivingCase.NONE&&mode!=ReceivingCase.INCIDENT_ASSIGNMENT&&!reroute,historicalReceiving=mode==ReceivingCase.HISTORICAL,freshRestrictions=reroute||mode==ReceivingCase.FRESH_SOURCE||mode==ReceivingCase.FRESH_BUSINESS_SOURCE||mode==ReceivingCase.ASSIGNMENT||mode==ReceivingCase.RELEASE||mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS||mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS||mode==ReceivingCase.MANIFEST_CUSTODY;
         UUID realm=UUID.randomUUID();String password=PostgresTestcontainersSupport.password();
         try(var fixture=new AdminOnboardingPostgresFixture(container,realm,false)){
-            var database=fixture.database();database.flyway(mode==ReceivingCase.COMPLETION?"73":freshRestrictions?"latest":handover?"63":"latest",realm).migrate();fixture.staffOperator();
+            var database=fixture.database();database.flyway(mode==ReceivingCase.REROUTE_APPROVAL?"79":mode==ReceivingCase.COMPLETION?"73":freshRestrictions?"latest":handover?"63":"latest",realm).migrate();fixture.staffOperator();
             var source=new DriverManagerDataSource(database.url(),database.runtime(),database.runtimePassword());var jdbc=new JdbcTemplate(source);
             try(var pending=fixture.pendingToken(fixture.rootAccount())){byte[] token=pending.token();try{new LocalAdminInvitationActivation(source,fixture.protection(),Clock.systemUTC(),"TEST",true).accept(pending.proof(),token,password,UUID.randomUUID(),UUID.randomUUID());}finally{Arrays.fill(token,(byte)0);}}
             fixture.roots().activate(new LocalRealmBootstrapProvisioner.OfflineRealmCommand(UUID.randomUUID(),realm,"Owned Sorting scope fixture"));
@@ -179,7 +201,12 @@ final class NetworkRegistryPostgresCases {
                 var authority=new JdbcAdminCommandAdmission(source,requests,policy,Clock.systemUTC(),true);var registry=new JdbcCarrierNetworkCommands(source,authority,true);
                 Instant starts=Instant.now().plusSeconds(4);UUID createKey=UUID.randomUUID();var config=new CarrierNetworkCommands.SiteInput("SIM-DROP-A1","STATION",site("Genuine intake Station","SIM-A1","ACTIVE",starts,true));
                 var station=authority.executeNetwork(request,c->registry.createSite(c,createKey,config,"Owned genuine intake prerequisite"));
-                var hub=authority.executeNetwork(request,c->registry.createSite(c,UUID.randomUUID(),new CarrierNetworkCommands.SiteInput("OPEN-WORK-HUB-A2","HUB",site("Genuine intake Hub","SIM-A2","ACTIVE",starts,false)),"Owned genuine intake Hub prerequisite"));
+                var hubBase=site("Genuine intake Hub","SIM-A2","ACTIVE",starts,false);
+                // This scenario genuinely needs destination Ops TRANSFER_READ.
+                // Configure the registered receiving capability before any work;
+                // never weaken Workforce capability rules or inject a Site row.
+                var hubConfig=reroute?new CarrierNetworkCommands.SiteConfiguration(hubBase.name(),hubBase.locationText(),hubBase.areaCode(),hubBase.latitude(),hubBase.longitude(),hubBase.timezone(),hubBase.operatingHours(),List.of("SITE_READ","LINEHAUL_RECEIVING"),hubBase.state(),hubBase.effectiveFrom(),hubBase.effectiveTo()):hubBase;
+                var hub=authority.executeNetwork(request,c->registry.createSite(c,UUID.randomUUID(),new CarrierNetworkCommands.SiteInput("OPEN-WORK-HUB-A2","HUB",hubConfig),"Owned genuine intake Hub prerequisite"));
                 var input=new CarrierNetworkCommands.LinkInput(station.targetId(),hub.targetId(),"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",starts.plusSeconds(2),null);
                 var link=authority.executeNetwork(request,c->registry.createLink(c,UUID.randomUUID(),input,"Owned genuine intake link prerequisite"));
                 long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(15);while(Instant.now().isBefore(starts.plusSeconds(3))){assertTrue(System.nanoTime()<deadline,"OPEN_WORK_SITE_EFFECTIVE_DEADLINE");Thread.sleep(50);}
@@ -202,11 +229,11 @@ final class NetworkRegistryPostgresCases {
                     assertEquals(2,database.flyway("75",realm).migrate().migrationsExecuted);
                     assertEquals(v74History,Arrays.stream(database.flyway("75",realm).info().applied()).limit(v74History.size()).map(m->m.getVersion()+":"+m.getChecksum()).toList());
                     // Preserve the populated historical upgrades, then reach the
-                    // reviewed current V76 stream before latest-schema validation.
+                    // reviewed current stream before latest-schema validation.
                     var v75History=Arrays.stream(database.flyway("75",realm).info().applied()).map(m->m.getVersion()+":"+m.getChecksum()).toList();
                     var current=database.flyway("latest",realm);
-                    assertEquals(List.of("76"),Arrays.stream(current.info().pending()).map(m->m.getVersion().toString()).toList());
-                    assertEquals(1,current.migrate().migrationsExecuted);
+                    assertEquals(ReviewedMigrationBaseline.pendingVersionsAfter("75"),Arrays.stream(current.info().pending()).map(m->m.getVersion().toString()).toList());
+                    assertEquals(ReviewedMigrationBaseline.pendingAfter("75"),current.migrate().migrationsExecuted);
                     assertEquals(v75History,Arrays.stream(current.info().applied()).limit(v75History.size()).map(m->m.getVersion()+":"+m.getChecksum()).toList());
                     assertTrue(current.validateWithResult().validationSuccessful);
                 }
@@ -259,8 +286,31 @@ final class NetworkRegistryPostgresCases {
                 if(handover){if(sourceOrdering)new LinehaulSourceOrderingPostgresCases().exercise(fixture,source,password,station.targetId());else new LinehaulHandoverCommandPostgresCases().exercise(fixture,source,password,station.targetId());}
                 if(historicalReceiving)LinehaulReceivingSchemaPostgresCases.installAfterPhysicalHandover(database,realm,source);
                 if(mode==ReceivingCase.INCIDENT){database.flyway("latest",realm).migrate();database.flyway("latest",realm).validate();}
-                if(mode==ReceivingCase.INCIDENT_ASSIGNMENT){
+                if(mode==ReceivingCase.INCIDENT_ASSIGNMENT||reroute){
                     if(nativeConsumer==null)LinehaulIncidentReportPostgresCases.assignedAndReassigned(fixture,source,password,station.targetId(),hub.targetId());
+                    else if(reroute)LinehaulIncidentReportPostgresCases.nativeAssigned(fixture,source,password,station.targetId(),hub.targetId(),mode==ReceivingCase.REROUTE_APPROVAL,receivingProof,(f,t,d,l,p,u,a,s,ol,sc,identity)->{
+                        // Genuine Network commands AFTER the original Trip exists: adding
+                        // an alternative never changes the original Sorting/Seal/Trip route.
+                        Instant at=Instant.now().plusSeconds(2);
+                        var receivingConfig=new CarrierNetworkCommands.SiteConfiguration("Reroute receiving Site","Owned synthetic location","SIM-A2",null,null,"Asia/Ho_Chi_Minh",Map.of(),List.of("SITE_READ","LINEHAUL_RECEIVING"),"ACTIVE",at,null);
+                        var finalSite=authority.executeNetwork(request,c->registry.createSite(c,UUID.randomUUID(),new CarrierNetworkCommands.SiteInput("REROUTE-FINAL-A2","STATION",receivingConfig),"Owned original Carrier-planned Final"));
+                        var alternate=authority.executeNetwork(request,c->registry.createSite(c,UUID.randomUUID(),new CarrierNetworkCommands.SiteInput("REROUTE-ALT-HUB-A2","HUB",receivingConfig),"Owned alternate receiving Hub"));
+                        for(UUID[] ends:List.of(new UUID[]{hub.targetId(),finalSite.targetId()},new UUID[]{station.targetId(),alternate.targetId()},new UUID[]{alternate.targetId(),finalSite.targetId()})){
+                            var candidate=new CarrierNetworkCommands.LinkInput(ends[0],ends[1],"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",at.plusSeconds(1),null);
+                            authority.executeNetwork(request,c->registry.createLink(c,UUID.randomUUID(),candidate,"Owned actual reroute source link"));
+                        }
+                        long ready=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
+                        while(Instant.now().isBefore(at.plusSeconds(1))){assertTrue(System.nanoTime()<ready,"REROUTE_NETWORK_SOURCE_EFFECTIVE_DEADLINE");Thread.sleep(25);}
+                        if(mode==ReceivingCase.REROUTE_APPROVAL)LinehaulRoutedReadPostgresCases.upgrade(f.database(),realm);
+                        nativeConsumer.accept(f,t,d,l,p,u,a,s,ol,sc,identity);
+                        if(mode==ReceivingCase.REROUTE_APPROVAL){
+                            var stop=new CarrierNetworkCommands.SiteConfiguration(receivingConfig.name(),receivingConfig.locationText(),receivingConfig.areaCode(),receivingConfig.latitude(),receivingConfig.longitude(),receivingConfig.timezone(),receivingConfig.operatingHours(),receivingConfig.capabilities(),"INACTIVE",Instant.now().plusSeconds(30),null);
+                            for(UUID protectedSite:List.of(alternate.targetId(),finalSite.targetId()))assertEquals(CarrierNetworkCommands.Code.RESOURCE_IN_USE,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.reviseSite(c,UUID.randomUUID(),protectedSite,1,stop,"Approved route remains open work after policy shutdown"))).code());
+                            var future=jdbc.queryForObject("SELECT link_id FROM dispatch.carrier_site_link WHERE from_site_id=? AND to_site_id=?",UUID.class,alternate.targetId(),finalSite.targetId());
+                            var changedLink=new CarrierNetworkCommands.LinkInput(alternate.targetId(),finalSite.targetId(),"ROAD_STANDARD","ARGO-SIM-COVERAGE-1","SIM-A1","SIM-DROP-A1",Instant.now().plusSeconds(30),null);
+                            assertEquals(CarrierNetworkCommands.Code.RESOURCE_IN_USE,assertThrows(CarrierNetworkCommands.Failure.class,()->authority.executeNetwork(request,c->registry.reviseLink(c,UUID.randomUUID(),future,1,changedLink,"Approved future leg remains open work"))).code());
+                        }
+                    });
                     else LinehaulIncidentReportPostgresCases.nativeAssigned(fixture,source,password,station.targetId(),hub.targetId(),nativeConsumer);
                 }
                 if(receiving)new LinehaulReceivingCommandPostgresCases(completionConsumer,mode==ReceivingCase.INCIDENT).exercise(fixture,source,password,station.targetId(),hub.targetId(),authority,registry,request,mode==ReceivingCase.NEGATIVE,historicalReceiving||freshRestrictions,freshRestrictions||mode==ReceivingCase.INCIDENT,mode==ReceivingCase.ASSIGNMENT||mode==ReceivingCase.RELEASE||mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS||mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS||mode==ReceivingCase.MANIFEST_CUSTODY,mode==ReceivingCase.MANIFEST_CUSTODY?4:(mode==ReceivingCase.COMPLETION||mode==ReceivingCase.COMPLETION_BUSINESS)?3:(mode==ReceivingCase.RELEASE_WORKFLOW||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS)?2:mode==ReceivingCase.RELEASE?1:0);

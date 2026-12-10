@@ -7,10 +7,19 @@ const site = id(1), stamp = '2026-12-04T00:00:00Z', parcel = id(9), barcode = 'A
 const trip = { id: id(3), code: 'AP-T-' + id(3).replaceAll('-', ''), version: 2, state: 'ASSIGNED', manifestId: id(4), manifestVersion: 3,
   route: { originSiteId: site, originSiteVersion: 1, destinationSiteId: id(2), destinationCode: 'SYNTHETIC-HUB', destinationSiteVersion: 1, linkId: id(5), linkVersion: 1, datasetVersion: 'SYNTHETIC-TEST', serviceCode: 'ROAD_STANDARD', originAreaCode: 'TEST-A1', destinationAreaCode: 'TEST-A2', effectiveFrom: stamp, effectiveTo: null },
   assignment: { id: id(6), version: 2, driverId: id(7), driverDisplayName: 'Synthetic Driver' }, seal: { id: id(8), manifestVersion: 3, sealedAt: stamp }, items: [{ parcelId: parcel, shipmentId: id(10), barcode }], createdAt: stamp, updatedAt: stamp, provenance: 'LOCAL_TEST' };
-type State = { received?: boolean; available: boolean; driver: boolean; seal: boolean; parcel: boolean; done: boolean; loseFinal: boolean; unavailableCompletedDetail: boolean; key?: string; writes: { key: string; body: unknown; match: string }[] };
+type State = { rerouted?: boolean; received?: boolean; available: boolean; driver: boolean; seal: boolean; parcel: boolean; done: boolean; loseFinal: boolean; unavailableCompletedDetail: boolean; key?: string; writes: { key: string; body: unknown; match: string }[] };
 const state = (): State => ({ available: true, driver: false, seal: false, parcel: false, done: false, loseFinal: false, unavailableCompletedDetail: false, writes: [] });
-function workspace(s: State) {return { trip: { ...trip, version: s.received ? 7 : s.done ? 3 : 2, state: s.received ? 'RECEIVED' : s.done ? 'HANDOVER_CONFIRMED' : 'ASSIGNED', updatedAt: s.received ? '2026-12-04T01:00:00Z' : stamp }, scans: { sealVerified: s.seal, parcelIds: s.parcel ? [parcel] : [] }, driverConfirmed: s.driver, handover: s.done ? { movementId: id(11), tripVersion: 3, confirmedAt: stamp } : null, canHandover: !s.done };}
-function result(s: State, key: string, operation: string, replayed = false) {return { workspace: workspace(s), receipt: { operationId: key, targetId: trip.id, operation: 'HANDOVER_OPS_' + operation, committedVersion: s.done ? 3 : 2, outcome: 'COMMITTED', replayed } };}
+function routeReference(s: State) { return { routeVersion: s.rerouted ? 1 : 0, routeRevisionId: s.rerouted ? id(30) : null }; }
+function workspace(s: State) {
+  const current = { ...trip, version: (s.received ? 7 : s.done ? 3 : 2) + (s.rerouted ? 1 : 0), state: s.received ? 'RECEIVED' : s.done ? 'HANDOVER_CONFIRMED' : 'ASSIGNED', updatedAt: s.received ? '2026-12-04T01:00:00Z' : stamp };
+  return { schemaVersion: 'LINEHAUL_HANDOVER_ROUTING_2', trip: current, scans: { sealVerified: s.seal, parcelIds: s.parcel ? [parcel] : [] }, driverConfirmed: s.driver,
+    handover: s.done ? { movementId: id(11), tripVersion: s.rerouted ? 4 : 3, confirmedAt: stamp } : null, canHandover: !s.done,
+    effectiveRoute: { schemaVersion: 'LINEHAUL_EFFECTIVE_ROUTE_2', tripId: current.id, tripVersion: current.version, assignmentId: current.assignment.id, assignmentVersion: current.assignment.version,
+      manifestId: current.manifestId, manifestVersion: current.manifestVersion, sealId: current.seal.id, ...routeReference(s), routeKind: s.rerouted ? 'REROUTED' : 'ORIGINAL', originalDestinationSiteId: trip.route.destinationSiteId,
+      effectiveLeg: s.rerouted ? { ...trip.route, destinationSiteId: id(31), destinationCode: 'ALTERNATE-HUB', linkId: id(32) } : trip.route, continuationStatus: s.rerouted ? 'APPROVED' : 'NOT_CAPTURED',
+      continuations: s.rerouted ? [{ finalSiteId: trip.route.destinationSiteId, hops: [{ ...trip.route, originSiteId: id(31), linkId: id(33) }] }] : [] } };
+}
+function result(s: State, key: string, operation: string, replayed = false) {return { workspace: workspace(s), receipt: { operationId: key, targetId: trip.id, operation: 'HANDOVER_OPS_' + operation, committedVersion: workspace(s).trip.version, outcome: 'COMMITTED', replayed } };}
 async function fixture(page: Page, s: State) {
   await page.route('**/api/v1/**', async r => {
     const path = new URL(r.request().url()).pathname, method = r.request().method();
@@ -21,12 +30,12 @@ async function fixture(page: Page, s: State) {
     if (path === '/api/v1/ops/sites') return reply({ sites: [{ id: site, code: 'TEST-ORIGIN', name: 'Synthetic Station', type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ', 'STATION_INTAKE'], effectiveFrom: stamp, effectiveTo: null }] });
     if (!s.available) return reply({ code: 'AUTHORITY_REQUIRED' }, 403);
     if (path.endsWith('/handovers')) {
-      expect(new URL(r.request().url()).searchParams.get('view')).toBe('LIFECYCLE_2');
+      expect(new URL(r.request().url()).searchParams.get('view')).toBe('ROUTING_2');
       const { seal, items, provenance, ...head } = workspace(s).trip;expect(provenance).toBe('LOCAL_TEST');
-      return reply({ siteId: site, items: [{ ...head, sealId: seal.id, itemCount: items.length }], total: 1, nextAfter: null, canHandover: true });
+      return reply({ schemaVersion: 'LINEHAUL_HANDOVER_PAGE_ROUTING_2', siteId: site, items: [{ trip: { ...head, sealId: seal.id, itemCount: items.length }, effectiveRoute: workspace(s).effectiveRoute }], total: 1, nextAfter: null, canHandover: true });
     }
     if (path.includes('/handover-commands/')) return s.key && path.endsWith(s.key) ? reply(result(s, s.key, 'CONFIRM', true)) : reply({ code: 'RESOURCE_NOT_FOUND' }, 404);
-    if (path.endsWith('/handover')) {expect(new URL(r.request().url()).searchParams.get('view')).toBe('LIFECYCLE_2');return s.done && s.unavailableCompletedDetail ? reply({ code: 'TRANSFER_UNAVAILABLE' }, 503) : reply(workspace(s));}
+    if (path.endsWith('/handover')) {expect(new URL(r.request().url()).searchParams.get('view')).toBe('ROUTING_2');return s.done && s.unavailableCompletedDetail ? reply({ code: 'TRANSFER_UNAVAILABLE' }, 503) : reply(workspace(s));}
     if (method === 'POST' && path.endsWith('/handover/scans')) {
       const body = r.request().postDataJSON();s.writes.push({ key: r.request().headers()['idempotency-key'], body, match: r.request().headers()['if-match'] });
       if (body.kind === 'SEAL') s.seal = true;else s.parcel = true;
@@ -50,7 +59,7 @@ test('own scan UI waits for independent driver fact before offering final confir
   await expect(confirm).toBeDisabled();await scanAll(page);await expect(confirm).toBeDisabled();s.driver = true;
   await page.getByRole('button', { name: 'Tải lại xác nhận tài xế', exact: true }).click();await expect(confirm).toBeEnabled();await confirm.click();
   await expect(page.getByRole('heading', { name: 'Biên nhận yêu cầu', exact: true })).toBeVisible();await expect(confirm).toHaveCount(0);
-  expect(s.writes.map(w => w.body)).toEqual([{ kind: 'SEAL', value: trip.seal.id }, { kind: 'PARCEL', value: barcode }, {}]);expect(s.writes.every(w => w.match === '"i2"')).toBe(true);
+  expect(s.writes.map(w => w.body)).toEqual([{ kind: 'SEAL', value: trip.seal.id, routing: routeReference(s) }, { kind: 'PARCEL', value: barcode, routing: routeReference(s) }, { routing: routeReference(s) }]);expect(s.writes.every(w => w.match === '"i2"')).toBe(true);
 });
 test('lost final response recovers own receipt and never presents its history as current custody', async ({ page }) => {
   const s = state();s.driver = true;s.loseFinal = true;s.unavailableCompletedDetail = true;await fixture(page, s);await scanAll(page);
@@ -59,7 +68,7 @@ test('lost final response recovers own receipt and never presents its history as
   await page.getByRole('button', { name: 'Tra cứu yêu cầu gốc', exact: true }).click();await expect(page.getByRole('heading', { name: 'Biên nhận yêu cầu', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Thử lại đúng yêu cầu', exact: true })).toHaveCount(0);await expect(page.getByRole('alert')).toContainText('chưa khả dụng');
   await expect(page.getByText('Kiện vẫn được giữ tại Station', { exact: false })).toHaveCount(0);await expect(page.getByText('Biên nhận giữ kết quả tại thời điểm ghi nhận', { exact: false })).toBeVisible();
-  expect(s.writes.filter(w => Object.keys(w.body as object).length === 0)).toHaveLength(1);
+  expect(s.writes.filter(w => Object.keys(w.body as object).length === 1)).toHaveLength(1);
 });
 test('revoked site clears current workspace without showing a successful empty list', async ({ page }) => {
   const s = state();await fixture(page, s);await expect(page.getByRole('cell', { name: barcode, exact: true })).toBeVisible();s.available = false;
@@ -79,4 +88,13 @@ test('received trip shows original outbound evidence without another handover or
   await expect(page.getByRole('button',{name:'Xác nhận bàn giao cho tài xế',exact:true})).toHaveCount(0);
   await expect(page.getByText('Kiện vẫn được giữ tại Station',{exact:false})).toHaveCount(0);
   expect(s.writes).toHaveLength(0);
+});
+
+test('approved alternate destination is shown separately and exact route proof accompanies every command', async ({ page }) => {
+  const s = state();s.rerouted = true;s.driver = true;await fixture(page, s);
+  await expect(page.getByText('Đã điều chỉnh tuyến', { exact: false })).toBeVisible();await expect(page.getByRole('cell', { name: /ALTERNATE-HUB/ })).toBeVisible();
+  await expect(page.getByText('Tuyến gốc: TEST-ORIGIN → SYNTHETIC-HUB', { exact: false })).toBeVisible();
+  await scanAll(page);await page.getByRole('button', { name: 'Xác nhận bàn giao cho tài xế', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Biên nhận yêu cầu', exact: true })).toBeVisible();
+  expect(s.writes).toHaveLength(3);expect(s.writes.every(w => w.match === '\"i3\"' && (w.body as { routing: unknown }).routing && JSON.stringify((w.body as { routing: unknown }).routing) === JSON.stringify(routeReference(s)))).toBe(true);
 });

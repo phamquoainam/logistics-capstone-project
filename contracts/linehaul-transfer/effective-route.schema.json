@@ -1,0 +1,266 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://argopost.invalid/contracts/linehaul-transfer/effective-route-v2",
+  "$comment": "Accepted bb5 SOURCE/TEST wire increment only; no producer, policy/target activation or authority. Cross-field path continuity, original/final binding, version/source/currentness and disclosure checks remain owning requirements. Select a named $defs schema. Four continuation hops/200 parcels are the accepted LOCAL policy/engine bound, not a promise about other policies.",
+  "$defs": {
+    "Continuation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "finalSiteId": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Uuid"
+        },
+        "hops": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Route"
+          }
+        }
+      },
+      "required": [
+        "finalSiteId",
+        "hops"
+      ]
+    },
+    "Original": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": "LINEHAUL_EFFECTIVE_ROUTE_2"
+        },
+        "tripId": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Uuid"
+        },
+        "tripVersion": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Version"
+        },
+        "assignmentId": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Uuid"
+        },
+        "assignmentVersion": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Version"
+        },
+        "manifestId": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Uuid"
+        },
+        "manifestVersion": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Version"
+        },
+        "sealId": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Uuid"
+        },
+        "routeKind": {
+          "const": "ORIGINAL"
+        },
+        "routeVersion": {
+          "const": 0
+        },
+        "routeRevisionId": {
+          "type": "null"
+        },
+        "originalDestinationSiteId": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Uuid"
+        },
+        "effectiveLeg": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Route"
+        },
+        "continuationStatus": {
+          "const": "NOT_CAPTURED"
+        },
+        "continuations": {
+          "type": "array",
+          "maxItems": 0
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "tripId",
+        "tripVersion",
+        "assignmentId",
+        "assignmentVersion",
+        "manifestId",
+        "manifestVersion",
+        "sealId",
+        "routeKind",
+        "routeVersion",
+        "routeRevisionId",
+        "originalDestinationSiteId",
+        "effectiveLeg",
+        "continuationStatus",
+        "continuations"
+      ]
+    },
+    "Rerouted": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": "LINEHAUL_EFFECTIVE_ROUTE_2"
+        },
+        "tripId": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Uuid"
+        },
+        "tripVersion": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Version"
+        },
+        "assignmentId": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Uuid"
+        },
+        "assignmentVersion": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Version"
+        },
+        "manifestId": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Uuid"
+        },
+        "manifestVersion": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Version"
+        },
+        "sealId": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Uuid"
+        },
+        "routeKind": {
+          "const": "REROUTED"
+        },
+        "routeVersion": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Version"
+        },
+        "routeRevisionId": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Uuid"
+        },
+        "originalDestinationSiteId": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Uuid"
+        },
+        "effectiveLeg": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Route"
+        },
+        "continuationStatus": {
+          "const": "APPROVED"
+        },
+        "continuations": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/Continuation"
+          }
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "tripId",
+        "tripVersion",
+        "assignmentId",
+        "assignmentVersion",
+        "manifestId",
+        "manifestVersion",
+        "sealId",
+        "routeKind",
+        "routeVersion",
+        "routeRevisionId",
+        "originalDestinationSiteId",
+        "effectiveLeg",
+        "continuationStatus",
+        "continuations"
+      ]
+    },
+    "EffectiveRoute": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Original"
+        },
+        {
+          "$ref": "#/$defs/Rerouted"
+        }
+      ]
+    },
+    "RoutingOccurrence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": "LINEHAUL_ROUTING_OCCURRENCE_1"
+        },
+        "id": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Uuid"
+        },
+        "position": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Version"
+        },
+        "shipmentId": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Uuid"
+        },
+        "parcelIds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Uuid"
+          }
+        },
+        "type": {
+          "const": "LINEHAUL_REROUTE_APPROVED"
+        },
+        "occurredAt": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Instant"
+        },
+        "siteCode": {
+          "type": "string",
+          "pattern": "^[A-Z0-9][A-Z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "tripId": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Uuid"
+        },
+        "rerouteRevisionId": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Uuid"
+        },
+        "routeVersion": {
+          "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Version"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "id",
+        "position",
+        "shipmentId",
+        "parcelIds",
+        "type",
+        "occurredAt",
+        "siteCode",
+        "tripId",
+        "rerouteRevisionId",
+        "routeVersion"
+      ]
+    },
+    "RoutingPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/RoutingOccurrence"
+          }
+        },
+        "nextPosition": {
+          "anyOf": [
+            {
+              "$ref": "https://argopost.invalid/contracts/linehaul-transfer/planning-v1#/$defs/Version"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "items",
+        "nextPosition"
+      ]
+    }
+  }
+}

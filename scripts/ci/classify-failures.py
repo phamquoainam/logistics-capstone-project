@@ -102,6 +102,32 @@ _CUSTOMER_STATION_SOURCES = {
         ('CUSTOMER_STATION', 'customer-entry.spec.ts'),
 }
 
+
+# Only the last entered operation group, never completed-state evidence or DOM.
+_CUSTOMER_STATION_PHASES = frozenset(('LABEL_READ', 'SESSION', 'CONTEXT', 'FIRST_SCAN',
+    'FIRST_SCAN_RECOVERY', 'SECOND_SCAN', 'ACCEPT', 'ACCEPT_RECOVERY', 'RELOAD',
+    'LOGOUT', 'TRACKING', 'ANALYTICS'))
+
+
+def _customer_station_observation(value):
+    # Finite observer state only; never business outcome or actual resource cleanup proof.
+    extra = {'cleanupState', 'logoutStep', 'operationFailed'}
+    if (not isinstance(value, dict)
+            or not set(value) <= {'phase', 'path', 'headings', 'alerts'} | extra
+            or not isinstance(value.get('phase'), str) or value['phase'] not in _CUSTOMER_STATION_PHASES):
+        return None
+    result = {'lastEnteredPhase': value['phase']}
+    if set(value) & extra:
+        if (not extra <= set(value)
+                or value['cleanupState'] not in ('NOT_STARTED', 'STARTED', 'COMPLETED')
+                or value['logoutStep'] not in ('NOT_STARTED', 'CURRENT_AUTH', 'SUBMIT', 'RESPONSE',
+                    'REVOKED_AUTH', 'LOGIN_VIEW', 'COMPLETE')
+                or type(value['operationFailed']) is not bool):
+            return None
+        result.update(contextCleanupState=value['cleanupState'], logoutStep=value['logoutStep'],
+                      operationFailed=value['operationFailed'])
+    return result
+
 _OPERATIONS_SOURCES = {
     'verified Operations Staff accepts both real Customer parcels at its assigned Station without changing UNPAID':
         ('OPERATIONS', 'operations-entry.spec.ts'),
@@ -168,6 +194,87 @@ def operations_failure_locations(directory):
     except (OSError, ValueError, UnicodeError):
         result['unavailable'] = 1
     return result
+
+
+# These labels name only the three already-allowlisted owning Network cases.
+# Never derive a public label from a supplied title, message or fixture value.
+_NETWORK_SCENARIOS = {
+    'READ-only Admin can inspect scheduled history and has no Network write actions': 'READ_ONLY',
+    'explicit writer creates Station and Hub, revises latest committed history, and creates directed link through genuine UI': 'WRITER',
+    'guest uses the existing public quotation page to inspect genuine published coverage and station hours': 'PUBLIC',
+}
+
+
+def _network_observation_lines(errors):
+    """Bounded own-source observations, never a culprit or acceptance claim.
+
+    A helper and its caller can both appear in one assertion stack. Keep their
+    permitted coordinates without turning ambiguity into a guessed line.
+    Foreign/malformed TypeScript frames invalidate the observation set.
+    """
+    locations = set()
+    frames = set()
+    for error in errors:
+        stack = error.get('stack', '')
+        if not isinstance(stack, str):
+            return []
+        stack = re.sub(r'\x1b\[[0-9;]*m', '', stack)
+        for frame in stack.splitlines():
+            frame = frame.strip()
+            if not frame.startswith('at '):
+                continue
+            location = frame[3:]
+            if location.endswith(')') and '(' in location:
+                location = location.rsplit('(', 1)[1][:-1]
+            match = re.fullmatch(r'(?:[^\r\n]*[/\\])?([^/\\:]+\.tsx?):([0-9]{1,4}):([0-9]{1,4})', location)
+            if match is None:
+                if re.search(r'\.tsx?\b', location):
+                    return []
+                continue
+            filename, line, column = match.groups()
+            if filename not in ('network.spec.ts', 'network-coverage-recovery.ts') or not 0 < int(line) <= 2000 or int(column) == 0:
+                return []
+            frames.add((filename, int(line)))
+            if len(frames) > 8:
+                return []
+            # The exact shared helper is trusted but its coordinates belong to
+            # another file. Emit only owning case coordinates, never helper paths.
+            if filename == 'network.spec.ts':
+                locations.add(int(line))
+    return sorted(locations)
+
+def _customer_station_fence_lines(lines):
+    """Derive only the unique literal Station test's top-level source boundaries."""
+    if not isinstance(lines, list) or len(lines) > 4096 or len(_CUSTOMER_STATION_SOURCES) != 1:
+        return None
+    name = next(iter(_CUSTOMER_STATION_SOURCES))
+    prefix = "test('" + name + "',"
+    starts = [i for i, line in enumerate(lines) if isinstance(line, str) and line.startswith(prefix)]
+    if len(starts) != 1:
+        return None
+    start = starts[0]
+    for end in range(start + 1, len(lines)):
+        if not isinstance(lines[end], str) or lines[end].startswith('test('):
+            return None
+        if lines[end] == '});':
+            return start + 1, end + 1
+    return None
+
+
+def _customer_station_fence():
+    """Read the fixed trusted checkout source, never a path from a report."""
+    root = Path(__file__).resolve().parents[2]
+    path = root / 'app/frontend/web/runtime-tests/customer-entry.spec.ts'
+    try:
+        if path.is_symlink() or not path.resolve().is_relative_to(root) or not path.is_file():
+            return None
+        with path.open('rb') as stream:
+            raw = stream.read(262145)
+        if len(raw) > 262144:
+            return None
+        return _customer_station_fence_lines(raw.decode('utf-8').splitlines())
+    except (OSError, UnicodeError, ValueError, RuntimeError):
+        return None
 
 
 # These labels name only the three already-allowlisted owning Network cases.
@@ -381,6 +488,12 @@ def browser_failures(directory):
                     entry['line'] = observations[0] if len(observations) == 1 else None
                 if customer:
                     entry['line'] = _customer_station_line(errors)
+                    try:
+                        observation = _customer_station_observation(read(child / 'station-page-private.json', 4096))
+                    except (OSError, ValueError, KeyError, TypeError):
+                        observation = None
+                    if observation is not None:
+                        entry.update(observation)
                 codes = {}
                 for label in ('Expected', 'Received'):
                     values = {int(v) for v in re.findall(r'^\s*' + label + r':\s*([1-5][0-9]{2})\s*$', text, re.M)}

@@ -1,5 +1,6 @@
 package com.elogistic.backend.identity.internal.infrastructure;
 
+import com.elogistic.backend.testsupport.ReviewedMigrationBaseline;
 import com.elogistic.backend.identity.api.IdentityCommandFailure;
 import com.elogistic.backend.identity.api.IdentityGrantCommands;
 import com.elogistic.backend.identity.api.IdentityProvisionCommands;
@@ -54,11 +55,11 @@ class IdentityGrantApplicationTests {
     @BeforeEach void fixture() throws Exception {
         db = PostgresTestcontainersSupport.database(POSTGRES);
         // Build each fresh application fixture atomically; migration/upgrade suites still
-        // exercise normal per-version transactions. Preserve all frozen V1-V74 bytes;
-        // the only additional script here is forward74.1 current-custody filtering.
+        // exercise normal per-version transactions. Preserve all frozen migrations;
+        // the current forward composition includes V77 foundation, V78 context and V79 approval.
         var schema = org.flywaydb.core.Flyway.configure()
             .configuration(db.flyway("latest", SCOPE).getConfiguration()).group(true).load();
-        assertEquals(74,schema.migrate().migrationsExecuted);
+        assertEquals(ReviewedMigrationBaseline.COUNT,schema.migrate().migrationsExecuted);
         account(A, "ACTIVE", List.of(ADMIN)); account(B, "ACTIVE", List.of(ADMIN)); account(T, "ACTIVE", List.of(GX));
         session(S, A); session(AS, B); session(TS, T);
         execute("INSERT INTO identity.refresh_token(id,session_id,token_hash,issued_at,expires_at) VALUES ('" + id(20) + "','" + TS + "',decode(repeat('01',32),'hex'),TIMESTAMPTZ '2026-10-21 00:00:00Z',TIMESTAMPTZ '2026-10-21 08:00:00Z')");
@@ -114,6 +115,22 @@ class IdentityGrantApplicationTests {
     }
     @Test void linehaulIncidentReportsUseCurrentNativeAssignmentAndRetainReceivingCustody()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineLinehaulIncidentReportsThroughReceiving();}
     @Test void linehaulIncidentAssignmentLossAndRevocationKeepDeclarationsPrivate()throws Exception{new NetworkRegistryPostgresCases(POSTGRES).genuineLinehaulIncidentAssignmentCurrentness();}
+    @Test void linehaulRerouteContextUsesGenuineTripCustodyAndOrdersSources()throws Exception{LinehaulRerouteContextPostgresCases.verify(POSTGRES);}
+    @Test void linehaulRerouteApprovalUsesGenuineTripSourcesAndAtomicRecordedReceipts() throws Exception {
+        // Same canonical schema/metadata proof first, before expensive genuine upstream.
+        // The actual populated Booking/Seal/Trip upgrade is still asserted in that flow.
+        var schemaProbe=PostgresTestcontainersSupport.database(POSTGRES);
+        schemaProbe.flyway("81",SCOPE).migrate();
+        LinehaulRoutedHandoverSchemaPostgresCases.upgrade(schemaProbe,SCOPE);
+        LinehaulRoutedTransportSchemaPostgresCases.upgrade(schemaProbe,SCOPE);
+        LinehaulRerouteContextPostgresCases.verifyApproval(POSTGRES);
+    }
+    @Test void linehaulRoutedReceivingUsesCurrentEndpointAndExactPartialCustody()throws Exception{LinehaulRerouteContextPostgresCases.verifyRoutedReceiving(POSTGRES);}
+    @Test void linehaulRoutedCompleteReceivingProtectsUnfinishedCarrierFinal()throws Exception{LinehaulRerouteContextPostgresCases.verifyCompleteReceiving(POSTGRES);}
+    @Test void linehaulRoutedReceivingFeedsCurrentPhysicalFacts()throws Exception{LinehaulRerouteContextPostgresCases.verifyRoutedPhysicalFacts(POSTGRES);}
+    @Test void linehaulRoutedReceivingV83UpgradePreservesAllOldFactsAndNoRuntimeAuthority()throws Exception{LinehaulRoutedReceivingSchemaPostgresCases.preflight(POSTGRES);}
+    @Test void linehaulUnfinishedFinalV84UpgradeChangesOnlyExistingNetworkGuard()throws Exception{LinehaulUnfinishedFinalSchemaPostgresCases.preflight(POSTGRES);}
+    @Test void linehaulRoutedPhysicalFactsV85UpgradePreservesCurrentAuthorityAndHistory()throws Exception{LinehaulRoutedPhysicalSchemaPostgresCases.preflight(POSTGRES);}
     @Test void linehaulIncidentHandlingUsesGenuineIamImmutablePolicyQueueAndAtomicReceipts()throws Exception{LinehaulIncidentHandlingPostgresCases.verify(POSTGRES);}
     @Test void linehaulIncidentHandlingV75UpgradeAddsOnlyTwoRuntimeExecutesAndPrivatePolicy()throws Exception{new LinehaulIncidentHandlingSchemaPostgresCases(POSTGRES).upgradeAndFresh();}
     @Test void linehaulIncidentV74UpgradePreservesHistoryAndExactlyThreeRuntimeExecutes()throws Exception{new LinehaulIncidentSchemaPostgresCases(POSTGRES).upgradeAndFresh();}
@@ -2875,7 +2892,29 @@ class IdentityGrantApplicationTests {
         businessCommand(UUID.randomUUID(),"GRANT",id(901),B,"OWNER",ORGANIZATION_SUPPORT_RIGHTS);
         for(String permission:List.of("SUPPORT_TRIAGE","SUPPORT_HANDLE"))db.ownerExecute("BEGIN;SET LOCAL argopost.operator_environment='TEST';SELECT * FROM orders.configure_local_organization_support_staff('"+UUID.randomUUID()+"','BIND','"+id(901)+"','"+staffFixtureId()+"','"+permission+"','Synthetic browser support binding');COMMIT;");
         long accounts=scalar("SELECT count(*) FROM identity.user_account");var before=snapshot();before.putAll(systemSessionSnapshot());S003CustomerBrowserRuntime.run(outboxDataSource());
-        assertEquals(1,scalar("SELECT count(*) FROM orders.organization_preparation WHERE state='ARCHIVED' AND version=3"));assertEquals(9,scalar("SELECT count(*) FROM orders.organization_preparation_audit"));assertEquals(7,scalar("SELECT count(*) FROM orders.organization_preparation_receipt"));assertEquals(1,scalar("SELECT count(*) FROM orders.organization_import_job WHERE state='COMPLETED' AND created_rows=1 AND invalid_rows=1"));
+        // Second valid import adds CREATE + BOOK audits and one CREATE receipt;
+        // preview/commit stay one batch and quote/booking receipts retain their owners.
+        assertEquals(1,scalar("SELECT count(*) FROM orders.organization_preparation WHERE state='ARCHIVED' AND version=3"));assertEquals(11,scalar("SELECT count(*) FROM orders.organization_preparation_audit"));assertEquals(8,scalar("SELECT count(*) FROM orders.organization_preparation_receipt"));assertEquals(1,scalar("SELECT count(*) FROM orders.organization_import_job WHERE state='COMPLETED' AND total_rows=3 AND created_rows=2 AND invalid_rows=1"));
+        assertEquals(2,scalar("SELECT count(*) FROM orders.organization_import_row WHERE state='CREATED' AND preparation_id IS NOT NULL"));assertEquals(1,scalar("SELECT count(*) FROM orders.organization_import_row WHERE row_number=2 AND state='INVALID' AND preparation_id IS NULL"));
+        var bulkJdbc=new org.springframework.jdbc.core.JdbcTemplate(outboxDataSource());
+        for(int row:List.of(1,3)){
+            String join=" FROM orders.organization_import_row r JOIN orders.organization_preparation d ON d.id=r.preparation_id AND d.organization_id=r.organization_id JOIN orders.pilot_shipment s ON s.organization_preparation_id=d.id AND s.organization_id=d.organization_id WHERE r.organization_id=? AND r.row_number=?";
+            assertEquals("CSV-"+row,bulkJdbc.queryForObject("SELECT d.source_order_reference"+join,String.class,id(901),row));
+            assertEquals("SYNTHETIC-IMPORT-"+row,bulkJdbc.queryForObject("SELECT s.draft_snapshot->>'reference'"+join,String.class,id(901),row));
+            assertEquals(1,bulkJdbc.queryForObject("SELECT count(*)"+join+" AND s.owner_type='BUSINESS' AND s.booking_state='CONFIRMED' AND s.carrier_state='NOT_ACCEPTED' AND s.total_vnd=25000",Integer.class,id(901),row));
+            var parcelIds=bulkJdbc.query("SELECT p.id"+join.replace(" WHERE "," JOIN orders.pilot_parcel p ON p.shipment_id=s.id WHERE "),(r,n)->r.getObject(1,UUID.class),id(901),row);
+            assertEquals(1,parcelIds.size());
+            var privateRoot=java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY"));
+            List<java.nio.file.Path> labels;try(var files=java.nio.file.Files.walk(privateRoot,2)){labels=files.filter(p->p.getFileName().toString().equals("bulk-row-"+row+".pdf")).toList();}
+            assertEquals(1,labels.size(),"BULK_LABEL_FILE_REQUIRED");
+            try(var pdf=org.apache.pdfbox.Loader.loadPDF(labels.getFirst().toFile())){
+                assertEquals(1,pdf.getNumberOfPages(),"BULK_SINGLE_PARCEL_LABEL_REQUIRED");var text=new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);assertTrue(text.contains("UNPAID"));assertTrue(text.contains("LOCAL/TEST SIMULATION"));
+                var rendered=new org.apache.pdfbox.rendering.PDFRenderer(pdf).renderImageWithDPI(0,300);
+                var bitmap=new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(new com.google.zxing.client.j2se.BufferedImageLuminanceSource(rendered)));
+                var decoded=new com.google.zxing.MultiFormatReader().decode(bitmap,Map.of(com.google.zxing.DecodeHintType.POSSIBLE_FORMATS,List.of(com.google.zxing.BarcodeFormat.CODE_128),com.google.zxing.DecodeHintType.TRY_HARDER,true)).getText();
+                assertEquals("AP-P-"+parcelIds.getFirst().toString().replace("-",""),decoded,"BULK_EXACT_PARCEL_LABEL_MAPPING");
+            }
+        }
         assertEquals(1,scalar("SELECT count(*) FROM orders.organization_shipment_assignment"));assertEquals(1,scalar("SELECT count(*) FROM orders.organization_shipment_assignment_event"));assertEquals(1,businessScalar("SELECT count(*) FROM orders.organization_shipment_export_audit"));assertEquals(1,scalar("SELECT count(*) FROM orders.organization_report_export_audit"));
         assertEquals(2,scalar("SELECT count(*) FROM merchant.organization_contact"));assertEquals(1,scalar("SELECT count(*) FROM merchant.organization_contact WHERE version=3 AND state='ACTIVE'"));assertEquals(1,scalar("SELECT count(*) FROM merchant.organization_contact_default WHERE contact_id IS NULL AND version=2"));assertEquals(1,scalar("SELECT count(*) FROM merchant.organization_contact_import_row WHERE contact_id IS NOT NULL"));assertEquals(1,scalar("SELECT count(*) FROM orders.organization_action_task WHERE state='COMPLETED' AND version=5"));assertEquals(5,scalar("SELECT count(*) FROM orders.organization_action_event"));assertEquals(1,scalar("SELECT count(*) FROM notification.organization_action_notice WHERE read_at IS NOT NULL"));
         assertEquals(1,scalar("SELECT count(*) FROM orders.personal_support_ticket WHERE kind='GENERAL' AND state='CLOSED' AND version=10"));
@@ -2887,7 +2926,7 @@ class IdentityGrantApplicationTests {
         assertEquals(2,scalar("SELECT count(*) FROM orders.organization_support_ticket"));assertEquals(16,scalar("SELECT count(*) FROM orders.organization_support_message"));assertEquals(1,scalar("SELECT count(*) FROM orders.organization_support_assignment WHERE version=1"));assertEquals(19,scalar("SELECT count(*) FROM orders.organization_support_receipt"));assertEquals(19,scalar("SELECT count(*) FROM orders.organization_support_audit"));assertEquals(1,scalar("SELECT count(*) FROM orders.organization_support_notice WHERE read_at IS NOT NULL"));
         assertEquals(10,scalar("SELECT count(*) FROM orders.organization_support_message m JOIN orders.organization_support_ticket t ON t.id=m.ticket_id WHERE t.kind='GENERAL'"));assertEquals(6,scalar("SELECT count(*) FROM orders.organization_support_message m JOIN orders.organization_support_ticket t ON t.id=m.ticket_id WHERE t.kind='SHIPMENT'"));
         assertEquals(1,scalar("SELECT count(*) FROM dispatch.pilot_intake_acceptance"));assertEquals(2,scalar("SELECT count(*) FROM dispatch.pilot_custody"));assertEquals(1,scalar("SELECT count(*) FROM orders.pilot_tracking_event"));assertEquals(2,scalar("SELECT count(*) FROM orders.pilot_parcel_event"));
-        assertEquals(3,scalar("SELECT count(*) FROM orders.pilot_shipment WHERE booking_state='CONFIRMED' AND carrier_state='NOT_ACCEPTED'"));assertEquals(5,scalar("SELECT count(*) FROM orders.pilot_parcel"));assertEquals(1,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID' AND amount_vnd=53000"));assertEquals(3,scalar("SELECT count(*) FROM pricing.pilot_quote WHERE consumed_by IS NOT NULL"));assertEquals(1,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE owner_type='BUSINESS' AND state='UNPAID' AND amount_vnd=25000"));assertEquals(2,scalar("SELECT count(*) FROM orders.organization_booking_receipt"));
+        assertEquals(4,scalar("SELECT count(*) FROM orders.pilot_shipment WHERE booking_state='CONFIRMED' AND carrier_state='NOT_ACCEPTED'"));assertEquals(6,scalar("SELECT count(*) FROM orders.pilot_parcel"));assertEquals(1,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE state='UNPAID' AND amount_vnd=53000"));assertEquals(4,scalar("SELECT count(*) FROM pricing.pilot_quote WHERE consumed_by IS NOT NULL"));assertEquals(2,scalar("SELECT count(*) FROM finance.pilot_shipping_obligation WHERE owner_type='BUSINESS' AND state='UNPAID' AND amount_vnd=25000"));assertEquals(3,scalar("SELECT count(*) FROM orders.organization_booking_receipt"));
         assertEquals(1,scalar("SELECT count(*) FROM merchant.facility WHERE code='BROWSER-WH-1' AND sender_contact IS NOT NULL AND return_contact IS NOT NULL AND operating_hours IS NOT NULL"));
         assertEquals(1,scalar("SELECT count(*) FROM orders.merchant_parcel_preparation WHERE state='READY_TO_HANDOVER' AND version=5"));assertEquals(2,scalar("SELECT count(*) FROM orders.merchant_preparation_check WHERE result='OK'"));assertEquals(1,scalar("SELECT count(*) FROM orders.merchant_handover_preparation WHERE state='READY' AND version=4"));assertEquals(2,scalar("SELECT count(*) FROM orders.merchant_handover_check WHERE result='PRESENT'"));assertEquals(9,scalar("SELECT count(*) FROM orders.merchant_facility_work_event"));assertEquals(9,scalar("SELECT count(*) FROM orders.merchant_facility_work_receipt"));
         // Original CRUD keeps its five versions. The actual booked sender is
