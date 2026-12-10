@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 
@@ -27,7 +28,7 @@ class PostgresPartitionTests(unittest.TestCase):
         self.identity = self.root / 'identity'
         self.output = self.root / 'combined'
 
-    def write_reports(self, lane, *, remove=None, extra=None, unexpected_skip=None, maven_exit=0):
+    def write_reports(self, lane, *, remove=None, extra=None, unexpected_skip=None, maven_exit=0, timing=False):
         reports = Path(tempfile.mkdtemp(prefix=f'{lane}-raw-', dir=self.root))
         for name, cases in PARTITIONS.partition(lane).items():
             selected = [method for method in cases if (name, method) != remove]
@@ -38,8 +39,12 @@ class PostgresPartitionTests(unittest.TestCase):
                 skipped.add(unexpected_skip[1])
             suite = ET.Element('testsuite', name=name, tests=str(len(selected)), failures='0',
                                errors='0', skipped=str(len(skipped)))
+            if timing:
+                suite.set('time', '12.105' if lane == 'primary' else '5.203')
             for method in selected:
                 case = ET.SubElement(suite, 'testcase', classname=name, name=method)
+                if timing:
+                    case.set('time', '0.125' if lane == 'primary' else '0.300')
                 if method in skipped:
                     ET.SubElement(case, 'skipped')
             ET.ElementTree(suite).write(reports / f'TEST-{name}.xml', encoding='utf-8')
@@ -88,6 +93,61 @@ class PostgresPartitionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'duplicated'):
             PARTITIONS.join(self.primary, self.identity, self.output)
 
+
+    def test_join_preserves_checked_case_timings_and_total_suite_work(self):
+        self.assertTrue(self.write_reports('primary', timing=True))
+        self.assertTrue(self.write_reports('identity', timing=True))
+        self.assertTrue(PARTITIONS.join(self.primary, self.identity, self.output))
+        report = json.loads((self.output / 'performance.json').read_text(encoding='utf-8'))
+        self.assertEqual('AVAILABLE', report['timingStatus'])
+        self.assertTrue(report['inventoryComplete'])
+        self.assertEqual(report['requiredCases'], report['reportedCases'])
+        identity = next(suite for suite in report['suites'] if suite['class'] == PARTITIONS.REPORTS.IDENTITY_GRANTS)
+        self.assertEqual(17308, identity['elapsedMs'])
+        for method in identity['cases']:
+            primary = method['method'] in PARTITIONS.partition('primary')[identity['class']]
+            self.assertEqual(125 if primary else 300, method['elapsedMs'])
+
+    def test_join_refuses_foreign_or_non_numeric_timing_metadata(self):
+        self.assertTrue(self.write_reports('primary', timing=True))
+        self.assertTrue(self.write_reports('identity', timing=True))
+        p = self.identity / 'performance.json'
+        report = json.loads(p.read_text(encoding='utf-8'))
+        case = report['suites'][0]['cases'][0]
+        old = case.copy()
+        for field, value, error in (('method', 'foreignTiming', 'timing case'),
+                                    ('elapsedMs', 'synthetic-secret', 'Invalid PostgreSQL timing'),
+                                    ('elapsedMs', True, 'Invalid PostgreSQL timing')):
+            with self.subTest(field=field, value=value):
+                case.update(old)
+                case[field] = value
+                p.write_text(json.dumps(report), encoding='utf-8')
+                with self.assertRaisesRegex(ValueError, error):
+                    PARTITIONS.join(self.primary, self.identity, self.output)
+        self.assertFalse(self.output.exists())
+
+    def test_browser_export_requires_exact_revision_inventory_and_primary_lane(self):
+        self.assertTrue(self.write_reports('primary'))
+        self.assertTrue(self.write_reports('identity'))
+        runtime = self.root / 'S003CustomerBrowserRuntime.java'
+        runtime.write_text('private static final List<String> CASES = List.of("First real case", "Second real case");',
+                           encoding='utf-8')
+        browser = {'revision': 'a' * 40, 'status': 'PASS', 'category': 'NONE', 'phase': 'CLEANUP',
+                   'execution': 'REAL_HTTPS_POSTGRES18_SMTP_BROWSER',
+                   'cases': [{'name': name, 'status': 'passed'} for name in ('First real case', 'Second real case')]}
+        primary = self.primary / PARTITIONS.CUSTOMER_BROWSER_REPORT
+        primary.write_text(json.dumps(browser), encoding='utf-8')
+        with patch.object(PARTITIONS, 'BROWSER_RUNTIME', runtime):
+            self.assertTrue(PARTITIONS.join(self.primary, self.identity, self.output, 'a' * 40))
+            combined = self.output / PARTITIONS.CUSTOMER_BROWSER_REPORT
+            self.assertEqual(browser, json.loads(combined.read_text(encoding='utf-8')))
+            bad_output = self.root / 'ineligible'
+            with self.assertRaisesRegex(ValueError, 'checked revision'):
+                PARTITIONS.join(self.primary, self.identity, bad_output, 'b' * 40)
+            self.assertFalse(bad_output.exists())
+            (self.identity / PARTITIONS.CUSTOMER_BROWSER_REPORT).write_text(json.dumps(browser), encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'primary lane'):
+                PARTITIONS.join(self.primary, self.identity, bad_output, 'a' * 40)
 
 if __name__ == '__main__':
     unittest.main()

@@ -22,6 +22,9 @@ REPORTS = load_report_verifier()
 LANES = ('primary', 'identity')
 BROWSER_METHOD = 'customerEntryBrowserUsesActualHttpsPostgresAndSmtp'
 TEST_PATTERNS = 'Test*,*Test,*Tests,*TestCase'
+CUSTOMER_BROWSER_REPORT = 'customer-browser-results.json'
+BROWSER_RUNTIME = (Path(__file__).resolve().parents[2] / 'app/backend/src/test/java/com/elogistic/backend'
+                   / 'identity/internal/infrastructure/S003CustomerBrowserRuntime.java')
 
 
 def partition(lane):
@@ -83,27 +86,104 @@ def read_lane(source, lane):
     return seen
 
 
-def join(primary, identity, destination):
+def read_timings(source, expected):
+    payload = json.loads((source / 'performance.json').read_text(encoding='utf-8'))
+    cases_count = sum(len(methods) for methods in expected.values())
+    metadata = {'schemaVersion': 1, 'mode': 'postgres', 'verification': 'PASS',
+                'inventoryComplete': True, 'requiredSuites': len(expected), 'reportedSuites': len(expected),
+                'requiredCases': cases_count, 'reportedCases': cases_count}
+    if any(payload.get(key) != value for key, value in metadata.items()):
+        raise ValueError('PostgreSQL timing inventory does not match the lane')
+
+    def elapsed(record):
+        value = record['elapsedMs']
+        if value is None or type(value) is int and 0 <= value <= 86_400_000:
+            return value
+        raise ValueError('Invalid PostgreSQL timing')
+
+    suites = {}
+    cases = {}
+    for suite in payload['suites']:
+        name = suite['class']
+        if name not in expected or name in suites:
+            raise ValueError('Unexpected PostgreSQL timing suite')
+        methods = {}
+        for case in suite['cases']:
+            method = case['method']
+            if method in methods or method not in expected[name]:
+                raise ValueError('Unexpected PostgreSQL timing case')
+            methods[method] = elapsed(case)
+        if methods.keys() != set(expected[name]):
+            raise ValueError('Missing PostgreSQL case timings')
+        suites[name] = elapsed(suite)
+        cases[name] = methods
+    if suites.keys() != expected.keys():
+        raise ValueError('Missing PostgreSQL suite timings')
+    return suites, cases
+
+
+def browser_evidence(primary, identity, revision):
+    if not re.fullmatch('[a-f0-9]{40}', revision):
+        raise ValueError('Invalid expected Browser revision')
+    if (identity / CUSTOMER_BROWSER_REPORT).exists():
+        raise ValueError('Canonical Browser evidence belongs to the primary lane')
+    declaration = re.search(r'List<String>\s+CASES\s*=\s*List\.of\((.*?)\);',
+                            BROWSER_RUNTIME.read_text(encoding='utf-8'), re.DOTALL)
+    if declaration is None:
+        raise ValueError('Canonical Browser inventory is unavailable')
+    names = json.loads('[' + declaration.group(1) + ']')
+    if not names or any(not isinstance(name, str) or not name for name in names) or len(set(names)) != len(names):
+        raise ValueError('Invalid canonical Browser catalog')
+    expected = {'revision': revision, 'status': 'PASS', 'category': 'NONE', 'phase': 'CLEANUP',
+                'execution': 'REAL_HTTPS_POSTGRES18_SMTP_BROWSER',
+                'cases': [{'name': name, 'status': 'passed'} for name in names]}
+    actual = json.loads((primary / CUSTOMER_BROWSER_REPORT).read_text(encoding='utf-8'))
+    if actual != expected:
+        raise ValueError('Canonical Browser evidence does not match the checked revision and inventory')
+    return expected
+
+
+def time_attribute(milliseconds):
+    if milliseconds is None:
+        return {}
+    seconds, remainder = divmod(milliseconds, 1000)
+    return {'time': f'{seconds}.{remainder:03d}'}
+
+
+def join(primary, identity, destination, revision=None):
     if primary.resolve() == identity.resolve():
         raise ValueError('PostgreSQL lanes must be distinct')
+    browser = browser_evidence(primary, identity, revision) if revision is not None else None
     combined = defaultdict(dict)
+    suite_times = defaultdict(list)
     for lane, source in (('primary', primary), ('identity', identity)):
-        for (suite, method), skipped in read_lane(source, lane).items():
+        case_status = read_lane(source, lane)
+        elapsed_suites, elapsed_cases = read_timings(source, partition(lane))
+        for name, elapsed in elapsed_suites.items():
+            suite_times[name].append(elapsed)
+        for (suite, method), skipped in case_status.items():
             if method in combined[suite]:
                 raise ValueError('PostgreSQL lane reports overlap')
-            combined[suite][method] = skipped
+            combined[suite][method] = (skipped, elapsed_cases[suite][method])
 
     # Re-run the unchanged full inventory policy over reconstituted canonical names.
+    # A suite split across runners retains total measured work, not a wall-clock duration.
     with tempfile.TemporaryDirectory(prefix='postgres-canonical-') as work:
         for name, cases in combined.items():
+            measured = suite_times[name]
+            elapsed = None if None in measured else sum(measured)
             suite = ET.Element('testsuite', name=name, tests=str(len(cases)),
-                               failures='0', errors='0', skipped=str(sum(cases.values())))
-            for method, skipped in cases.items():
-                case = ET.SubElement(suite, 'testcase', classname=name, name=method)
+                               failures='0', errors='0', skipped=str(sum(skipped for skipped, _ in cases.values())),
+                               **time_attribute(elapsed))
+            for method, (skipped, timing) in cases.items():
+                case = ET.SubElement(suite, 'testcase', classname=name, name=method, **time_attribute(timing))
                 if skipped:
                     ET.SubElement(case, 'skipped')
             ET.ElementTree(suite).write(Path(work) / ('TEST-' + name + '.xml'), encoding='utf-8')
-        return REPORTS.verify(work, destination, 'postgres', 0)
+        passed = REPORTS.verify(work, destination, 'postgres', 0)
+    if passed and browser is not None:
+        (destination / CUSTOMER_BROWSER_REPORT).write_text(json.dumps(browser) + '\n', encoding='utf-8')
+    return passed
 
 
 def main():
@@ -120,6 +200,7 @@ def main():
     combine.add_argument('--primary', required=True, type=Path)
     combine.add_argument('--identity', required=True, type=Path)
     combine.add_argument('--output', required=True, type=Path)
+    combine.add_argument('--revision', help='Require canonical Browser evidence from this exact revision')
     args = parser.parse_args()
     try:
         if args.command == 'selector':
@@ -128,8 +209,8 @@ def main():
         if args.command == 'verify-lane':
             return 0 if REPORTS.verify(args.source, args.output, 'postgres', args.maven_exit,
                                        inventory=partition(args.lane)) else 1
-        return 0 if join(args.primary, args.identity, args.output) else 1
-    except (ValueError, OSError, ET.ParseError):
+        return 0 if join(args.primary, args.identity, args.output, args.revision) else 1
+    except (ValueError, OSError, ET.ParseError, TypeError, KeyError):
         print('PostgreSQL partition evidence is invalid or incomplete')
         return 1
 
