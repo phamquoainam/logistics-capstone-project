@@ -83,8 +83,10 @@ final class DeliveryAssignmentNativePostgresCases {
 
     static void verifyOnwardRelease(AdminOnboardingPostgresFixture fixture, DataSource source, String password,
             UUID staff, String staffName, UUID driver, String driverName, UUID site,
-            CurrentLegCommandPostgresCases.Scope scope, List<StationParcelReads.Label> labels, AfterRelease afterRelease) throws Exception {
-        verify(fixture,source,password,staff,staffName,driver,driverName,site,scope,labels,2,ReleasedCompletionCohortConsumer.DEFAULT,afterRelease);
+            CurrentLegCommandPostgresCases.Scope scope, List<StationParcelReads.Label> labels,
+            ReleasedCompletionCohortConsumer.DeadlineAware completion, AfterRelease afterRelease) throws Exception {
+        verify(fixture,source,password,staff,staffName,driver,driverName,site,scope,labels,
+            completion == null ? 2 : 3, completion, afterRelease);
     }
     static void verify(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
             UUID driver,String driverName,UUID site,CurrentLegCommandPostgresCases.Scope scope,List<StationParcelReads.Label> labels)throws Exception{
@@ -112,7 +114,7 @@ final class DeliveryAssignmentNativePostgresCases {
                 q.setObject(1,driver);try(var r=q.executeQuery()){assertTrue(r.next());other=r.getObject(1,UUID.class);otherName=r.getString(2);}
             }
         }
-        // V74 actions/storage remain installed through the reviewed V86 composition.
+        // V74 actions/storage remain installed through the reviewed V85 Final guard and V86 routed physical read.
         // Never reapply historical component fragments on an integrated schema.
         assertTrue(fixture.database().flyway("latest").validateWithResult().validationSuccessful);
         assertTrue(Set.of("74","74.1","75","76","77","78","79","80","81","82","83","84","85","86").contains(fixture.database().flyway("latest").info().current().getVersion().toString()),"Reviewed V74/V74.1/V75/V76/V77/V78/V79/V80/V81/V82/V83/V84/V85/V86 actions/storage only");

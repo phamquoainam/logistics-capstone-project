@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, HashRouter, RouterProvider, createBrowserRouter } from 'react-router-dom';
 import App from './App';
 import CustomerApp from './customer/CustomerApp';
+import { staffSupportPath } from './customer/support-ticket-data';
 import { customerClient } from './customer/client';
 import { captureBusinessContactProof } from './customer/business-contact-proof';
 import { captureEntryProof } from './customer/entry-proof';
@@ -17,6 +18,10 @@ import './styles.css';
 const mode = import.meta.env.VITE_PORTAL_MODE ?? 'demo';
 if (!['demo', 'customer'].includes(mode)) throw new Error('PORTAL_MODE_INVALID');
 if (mode === 'customer') {
+  // Resolve the legacy Staff entry before choosing which realm initializes its session.
+  if (/^\/operations\/support\/?$/i.test(window.location.pathname)) {
+    window.history.replaceState(window.history.state, '', staffSupportPath(new URLSearchParams(window.location.search)));
+  }
   const path = window.location.pathname;
   if (['/admin', '/ops', '/finance', '/staff'].some(prefix => path === prefix || path.startsWith(prefix + '/'))) {
     if (path === '/admin' || path.startsWith('/admin/')) { captureAdminInvitation(window.location, window.history); captureIamInvitation(window.location, window.history); }

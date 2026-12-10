@@ -298,9 +298,9 @@ final class LinehaulIncidentReportPostgresCases {
         nativeAssigned(fixture,source,password,origin,destination,approvedReroute,false,consumer);
     }
     static void nativeAssigned(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID origin,UUID destination,boolean approvedReroute,boolean partialReceiving,NativeConsumer consumer)throws Exception{
-        nativeAssigned(fixture,source,password,origin,destination,approvedReroute,partialReceiving?ReceivingProof.PARTIAL:ReceivingProof.NONE,consumer);
+        nativeAssigned(fixture,source,password,origin,destination,approvedReroute,partialReceiving?ReceivingProof.PARTIAL:ReceivingProof.NONE,null,consumer);
     }
-    static void nativeAssigned(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID origin,UUID destination,boolean approvedReroute,ReceivingProof receivingProof,NativeConsumer consumer)throws Exception{
+    static void nativeAssigned(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID origin,UUID destination,boolean approvedReroute,ReceivingProof receivingProof,ReleasedCompletionCohortConsumer.DeadlineAware completion,NativeConsumer consumer)throws Exception{
         boolean hasReceiving=receivingProof!=ReceivingProof.NONE;int receivedItems=receivingProof.items;
 
         UUID trip=UUID.fromString(scalar(fixture,"SELECT id FROM dispatch.linehaul_trip WHERE state='ASSIGNED'"));
@@ -388,7 +388,7 @@ final class LinehaulIncidentReportPostgresCases {
             if (receivingProof == ReceivingProof.ONWARD_FINAL) {
                 var scope = new CurrentLegCommandPostgresCases.Scope(administration, workforce, assignments, request, originalUntil);
                 LinehaulOnwardFinalPostgresCases.verify(fixture, source, trip, password, staff, owned.username(staff),
-                    driver, owned.username(driver), scope);
+                    driver, owned.username(driver), scope, completion);
             }
         }
     }

@@ -50,7 +50,28 @@ final class LinehaulRerouteContextPostgresCases {
             run(fixture,trip,driver,login,password,until,staff,origin,opsLogin,true,null,Phase.IN_TRANSIT,true,true));
     }
     static void verifyRoutedPhysicalFacts(PostgreSQLContainer pg)throws Exception{
-        new NetworkRegistryPostgresCases(pg).genuineLinehaulRerouteThroughFinal((fixture,trip,driver,login,password,until,staff,origin,opsLogin,siteCode,identity)->
+        if (Boolean.getBoolean("test.onward.completion-https")) {
+            try (var prepared = CourierNativeHttpsPreparation.forRun()) {
+                verifyRoutedPhysicalFacts(pg, CourierCompletionCustomerNativeHttpsRuntime.consumer(prepared, null));
+            }
+        } else {
+            verifyRoutedPhysicalFacts(pg, null);
+        }
+    }
+
+    // The installed app uses the same fixture and grant deadline as the released assignment.
+    static void verifyRoutedNativeDelivery(PostgreSQLContainer pg, CourierNativeHttpsPreparation prepared,
+            CourierNativeHttpsHost.Consumer device) throws Exception {
+        Objects.requireNonNull(prepared);
+        Objects.requireNonNull(device);
+        assertTrue(Boolean.getBoolean("test.pod.full-application"), "Packaged HTTPS Backend required for Android");
+        assertFalse(System.getProperty("test.pod.real-av-port", "").isBlank(), "Real scanner required for device POD");
+        verifyRoutedPhysicalFacts(pg, CourierCompletionCustomerNativeHttpsRuntime.consumer(prepared, device));
+    }
+
+    private static void verifyRoutedPhysicalFacts(PostgreSQLContainer pg,
+            ReleasedCompletionCohortConsumer.DeadlineAware completion) throws Exception {
+        new NetworkRegistryPostgresCases(pg).genuineLinehaulRerouteThroughFinal(completion, (fixture,trip,driver,login,password,until,staff,origin,opsLogin,siteCode,identity)->
             run(fixture,trip,driver,login,password,until,staff,origin,opsLogin,true,null,Phase.IN_TRANSIT,true,true,true));
     }
     private static StationNetworkRoutes.LinkReference linkReference(AdminOnboardingPostgresFixture f,UUID from,UUID to)throws Exception{

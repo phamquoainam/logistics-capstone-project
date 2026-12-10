@@ -57,8 +57,8 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
         Files.writeString(path,value+"\n",StandardOpenOption.CREATE,StandardOpenOption.APPEND,LinkOption.NOFOLLOW_LINKS);
         if(Files.getFileStore(path).supportsFileAttributeView("posix"))Files.setPosixFilePermissions(path,java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
     }
-    static ReleasedCompletionCohortConsumer consumer(CourierNativeHttpsPreparation prepared,CourierNativeHttpsHost.Consumer consumer){
-        return (ReleasedCompletionCohortConsumer.DeadlineAware)(fixture,source,issuer,released,reference,labels,login,password,until)->
+    static ReleasedCompletionCohortConsumer.DeadlineAware consumer(CourierNativeHttpsPreparation prepared,CourierNativeHttpsHost.Consumer consumer){
+        return (fixture,source,issuer,released,reference,labels,login,password,until)->
             withHost(fixture,source,issuer,released,reference,labels,login,password,until,prepared,consumer);
     }
     /** Device consumers reuse the original genuine fixture and this one synchronous Host. */
