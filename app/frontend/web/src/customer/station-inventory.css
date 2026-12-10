@@ -24,3 +24,7 @@
   .si-table .si-status-table th:nth-child(2) { width: 8.5rem; }
   .si-table .si-status-table td:first-child code { white-space: normal; overflow-wrap: anywhere; }
 }
+@media (min-width: 60rem) {
+  .eligibility-page .si-status-table td { white-space: normal; overflow-wrap: anywhere; }
+  .eligibility-page .si-status-table td:last-child { white-space: nowrap; }
+}
