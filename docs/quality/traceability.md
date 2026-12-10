@@ -5553,8 +5553,21 @@ LinuxJava21+realunzip/nonroot/read-only executable temp filesystem, and canonica
 native Windows mvnw.cmd/Java21; both execute real Maven3.10.0 after existing
 checksum/TLS validation. A real official ZIP with a wrong pin in a separate
 ignored copy is rejected before Maven execution (proof 160189818beb16a0732a78db3825fd4f6106a430c0abfbdf3690ef21e548573a).
-Existing pinned backend builder already installs unzip;
-runbook names the Bash prerequisite. Qualified proof aa53c0336e1813ebf5f42073cb34fbfabcad6a296b94f8683f17ec1e43ea54f1.
+Original proof aa53c0336e1813ebf5f42073cb34fbfabcad6a296b94f8683f17ec1e43ea54f1
+correctly proves those cold bootstraps, but its existing-builder assertion was
+bound to composed Root d7 rather than actual PR162/develop b7. Preserve that
+evidence and correction: PR162 3d29 Portable job148847525300 fails at Dockerfile
+line6 because the minimal JDK builder lacks unzip; Wrapper selects TAR fallback
+then correctly rejects the ZIP pin. This is a source-binding/prerequisite error,
+not evidence of a compromised upstream artifact. Add only the already published
+build-stage unzip prerequisite; runtime stage is byte-preserved. Wrapper, version,
+checksum, cold home, workflows and all gates stay unchanged. The runbook names
+the prerequisite; no unchanged-HEAD retry is requested.
+Corrected-source Docker prefix probe installs the actual prerequisite and runs
+real cold Maven3.10.0 with the ZIP pin: PASS, proof
+7f8654a108258507690ef498e8cf312381592d1fd15e6550ddc988ad9bf01ba5.
+This prerequisite probe is not dependency/package/Compose acceptance; required
+new-head CI and Portable verification remain.
 Earlier invalid test prerequisites (missingunzip/noexec) and local GitBash TLS35
 remain failures, not a general Windows/GitBash portability claim. No sharedtarget,
 volume, role, grant, policy or Production change. RequiredCI/normalmerge/postmerge

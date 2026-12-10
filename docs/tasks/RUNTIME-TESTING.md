@@ -62,7 +62,7 @@ Fixture được phép cho scoped tests, không chứng minh genuine producer/fu
 - Mobile: [package.json](../../app/frontend/mobile/package.json) có lint/typecheck/test
   và build:android:bundle; emulator/thiết bị và Courier Backend thật vẫn cần khi scope yêu cầu.
 - Backend: [run-backend.sh](../../scripts/ci/run-backend.sh) dùng Java21/Maven3.10.0,
-  fresh owned Maven home và clean verify. ZIP/checksum lấy từ [wrapper properties](../../app/backend/.mvn/wrapper/maven-wrapper.properties); Bash cần `unzip`, Windows dùng `mvnw.cmd`. Targeted test phải thực chạy, không được
+  fresh owned Maven home và clean verify. ZIP/checksum lấy từ [wrapper properties](../../app/backend/.mvn/wrapper/maven-wrapper.properties); Bash cần `unzip` để giữ ZIP/checksum binding (minimal JDK builder cài prerequisite này), Windows dùng `mvnw.cmd`. Targeted test phải thực chạy, không được
   coi0tests hoặc skip do thiếu profile là PASS. Task-C/PG18 cần isolated credentials,
   container policy/lifecycle/cleanup như scripts hiện có, không dùng DB developer tùy ý.
 - [Backend workflow](../../.github/workflows/backend-verification.yml): Architecture,
