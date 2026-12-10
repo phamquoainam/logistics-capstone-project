@@ -85,3 +85,81 @@ test('accepted local policy and indexed-feed bounds stay explicit without claimi
   check('RoutingPage', { items: Array(50).fill(fixtures.event), nextPosition: null }, true);
   check('RoutingPage', { items: Array(51).fill(fixtures.event), nextPosition: null }, false);
 });
+
+
+const transport = JSON.parse(readFileSync(new URL('transport.schema.json', schemaRoot), 'utf8'));
+const routedTransport = JSON.parse(readFileSync(new URL('transport-routing.schema.json', schemaRoot), 'utf8'));
+ajv.addSchema(transport).addSchema(routedTransport);
+const transportType = (name) => ajv.getSchema(routedTransport.$id + '#/$defs/' + name);
+const legacyType = (name) => ajv.getSchema(transport.$id + '#/$defs/' + name);
+
+test('routed DEPART and ARRIVE require the route revision seen by the Courier', () => {
+  const accepts = transportType('MilestoneRequest');
+  const revision = fixtures.rerouted.routeRevisionId;
+  for (const routing of [{ routeVersion: 0, routeRevisionId: null }, { routeVersion: 1, routeRevisionId: revision }]) {
+    assert.equal(accepts({ routing }), true);
+    assert.equal(legacyType('MilestoneRequest')({ routing }), false);
+  }
+  assert.equal(legacyType('MilestoneRequest')({}), true);
+  for (const input of [{}, { routing: null }, { routing: { routeVersion: 0 } },
+    { routing: { routeVersion: 0, routeRevisionId: revision } }, { routing: { routeVersion: 1, routeRevisionId: null } },
+    { routing: { routeVersion: 1, routeRevisionId: '00000000-0000-0000-0000-000000000000' } },
+    ...[-1, 1.5, '1', 2 ** 53].map(routeVersion => ({ routing: { routeVersion, routeRevisionId: revision } })),
+    { routing: { routeVersion: 1, routeRevisionId: revision, destinationSiteId: revision } },
+    { routing: { routeVersion: 1, routeRevisionId: revision }, expectedVersion: 2 }]) {
+    assert.equal(accepts(input), false);
+  }
+});
+
+const original = { ...fixtures.original, tripVersion: 3 };
+const current = { ...fixtures.rerouted, tripVersion: 4 };
+const when = '2026-01-01T00:00:00Z';
+const [parcelId] = fixtures.event.parcelIds;
+const summary = {
+  id: current.tripId, code: 'AP-T-' + current.tripId.replaceAll('-', ''), version: 4, state: 'IN_TRANSIT',
+  manifestId: current.manifestId, manifestVersion: current.manifestVersion, route: original.effectiveLeg,
+  assignment: { id: current.assignmentId, version: current.assignmentVersion, driverId: parcelId, driverDisplayName: 'Test Driver' },
+  createdAt: when, updatedAt: when, sealId: current.sealId, itemCount: 1
+};
+
+test('the Transport list keeps the immutable Trip route alongside its current leg', () => {
+  const accepts = transportType('CourierTripPage');
+  const row = { trip: summary, effectiveRoute: current };
+  const page = { schemaVersion: 'LINEHAUL_TRANSPORT_PAGE_ROUTING_2', items: [row], total: 1, nextAfter: null };
+  assert.notEqual(row.trip.route.destinationSiteId, row.effectiveRoute.effectiveLeg.destinationSiteId);
+  assert.equal(accepts(page), true);
+  assert.equal(accepts({ ...page, items: [], total: 0 }), true);
+  assert.equal(accepts({ ...page, schemaVersion: 'LINEHAUL_TRIP_PAGE_ROUTING_2' }), false);
+  assert.equal(accepts({ ...page, items: [summary] }), false);
+  assert.equal(accepts({ ...page, items: [{ ...row, effectiveRoute: null }] }), false);
+  assert.equal(accepts({ ...page, items: Array(51).fill(row) }), false);
+});
+
+test('a reroute preserves the departure snapshot in detail, receipt and replay', () => {
+  const { sealId, itemCount, ...tripFields } = summary;
+  const trip = { ...tripFields, seal: { id: sealId, manifestVersion: summary.manifestVersion, sealedAt: when },
+    items: [{ parcelId, shipmentId: fixtures.event.shipmentId, barcode: 'AP-P-' + parcelId.replaceAll('-', '') }], provenance: 'LOCAL_TEST' };
+  const departure = { id: parcelId, operation: 'DEPART', tripVersion: original.tripVersion, occurredAt: when,
+    handoverId: fixtures.event.id, departureEventId: null };
+  const workspace = { schemaVersion: 'LINEHAUL_TRANSPORT_ROUTING_2', trip, handoverId: departure.handoverId,
+    departure, arrival: null, courierHeldParcelIds: [parcelId], canDepart: false, canArrive: true,
+    effectiveRoute: current, departureRoute: original, arrivalRoute: null };
+  const accepts = transportType('Workspace');
+  assert.equal(accepts(workspace), true);
+  for (const invalid of [{ ...workspace, departureRoute: null }, { ...workspace, arrivalRoute: current },
+    { ...workspace, canDepart: true }, { ...workspace, effectiveRoute: null }, { ...workspace, actorId: parcelId }]) {
+    assert.equal(accepts(invalid), false);
+  }
+  assert.equal(legacyType('Workspace')(workspace), false);
+  const arrivedRoute = { ...current, tripVersion: 5 };
+  const arrived = { ...workspace, trip: { ...trip, state: 'ARRIVED', version: 5 }, arrivalRoute: arrivedRoute,
+    effectiveRoute: arrivedRoute, arrival: { ...departure, id: fixtures.event.shipmentId, operation: 'ARRIVE',
+      tripVersion: 5, departureEventId: departure.id }, canArrive: false };
+  for (const replayed of [false, true]) {
+    const receipt = { operationId: fixtures.event.id, targetId: trip.id, operation: 'TRANSPORT_ARRIVE',
+      committedVersion: 5, outcome: 'COMMITTED', replayed };
+    assert.equal(transportType('Result')({ workspace: arrived, receipt }), true);
+    assert.equal(transportType('Result')({ workspace: { ...arrived, arrivalRoute: null }, receipt }), false);
+    assert.equal(transportType('Result')({ workspace: arrived }), false);
+  }
+});

@@ -107,13 +107,21 @@ const records = {
   ErrorBody: ['platform/internal/web/DemoErrors.java', 'ErrorBody'],
 };
 
-export function readSourceOperations() {
-  const controllers = readdirSync(javaRoot, { recursive: true, withFileTypes: true })
+export function readSourceOperations(root = javaRoot) {
+  const files = readdirSync(root, { recursive: true, withFileTypes: true })
     .filter(entry => entry.isFile() && entry.name.endsWith('.java'))
-    .map(entry => relative(javaRoot, resolve(entry.parentPath, entry.name)))
-    .filter(file => /@RestController\b/.test(source(file)));
-  return controllers.flatMap(file => {
-    const text = source(file);
+    .map(entry => relative(root, resolve(entry.parentPath, entry.name)));
+  return files.flatMap(file => {
+    const text = readFileSync(resolve(root, file), 'utf8');
+    const controllers = [...text.matchAll(/@RestController\b/g)];
+    if (!controllers.length) return [];
+    // Only rule out an explicit class-level conjunction for a single controller.
+    // Mixed profiles and unfamiliar declarations still go through the strict inventory.
+    if (controllers.length === 1 && /^import org\.springframework\.context\.annotation\.(?:Profile|\*);/m.test(text)) {
+      const declaration = text.slice(controllers[0].index);
+      const profile = declaration.match(/^@RestController\s+@Profile\("([\w-]+(?:\s*&\s*[\w-]+)*)"\)/);
+      if (profile && profile[1].split(/\s*&\s*/).some(required => required !== 'demo')) return [];
+    }
     const prefix = text.match(/@RequestMapping\("([^"]+)"\)/)?.[1] ?? '';
     const matches = [...text.matchAll(/@(Get|Post|Put|Patch|Delete)Mapping\("([^"]+)"\)/g)];
     // Fail closed when the simple source inventory needs an explicit parser update.
