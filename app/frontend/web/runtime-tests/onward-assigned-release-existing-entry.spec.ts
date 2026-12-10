@@ -62,6 +62,7 @@ test('Final Ops reopens the exact released load and movement on the assigned Cou
   expect(clippedText).toEqual([]);
   await page.screenshot({ path: info.outputPath('final-released-load-390.png'), fullPage: true });
   const eligibilityPath = '/api/v1/ops/sites/' + input.siteId + '/delivery-eligibility';
+  await page.getByRole('button', { name: 'Mở menu nội bộ', exact: true }).click();
   await page.getByRole('link', { name: 'Điều kiện phát', exact: true }).click();
   await page.getByLabel('Điểm giữ', { exact: true }).selectOption(input.siteCode);
   const heldResponse = page.waitForResponse(response =>
