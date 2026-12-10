@@ -9,7 +9,22 @@
 .si-detail dt { font-weight: 600; margin-top: .75rem; }
 .si-detail dd { margin: .25rem 0; }
 @media (min-width: 50rem) { .si-page form { max-width: 40rem; } }
-@media (max-width: 35rem) { .si-pager { flex-wrap: wrap; } .si-table th, .si-table td { min-width: 8rem; } }
+@media (max-width: 35rem) {
+  .si-pager { flex-wrap: wrap; }
+  .si-table th, .si-table td { min-width: 8rem; }
+  .si-inventory-table { table-layout: fixed; }
+  .si-table .si-inventory-table th, .si-table .si-inventory-table td {
+    min-width: 0;
+    padding: .65rem .35rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .si-inventory-table :is(code, time) { white-space: normal; overflow-wrap: anywhere; }
+  .si-inventory .si-results > button { flex-shrink: 0; min-height: 44px; }
+  .si-inventory-table th:first-child { width: 32%; }
+  .si-inventory-table th:last-child { width: 27%; }
+  .si-inventory-table .cp-secondary { min-height: 44px; max-width: 100%; padding-inline: .35rem; }
+}
 
 .si-table .si-status-table th {
   color: var(--iw-navy);

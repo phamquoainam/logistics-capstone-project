@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { EligibilityPage } from '../src/customer/destination-delivery-eligibility';
+import type { InventoryItem, InventoryPage } from '../src/customer/station-inventory';
 
 test('Final operator reads both rerouted parcels and their decisions on desktop and narrow screens', async ({ page }, info) => {
   const dir = process.env.S003_BROWSER_PRIVATE_DIRECTORY!;
@@ -47,5 +48,47 @@ test('Final operator reads both rerouted parcels and their decisions on desktop 
   await page.getByRole('button', { name: 'Xem kiện ' + selected.barcode, exact: true }).click();
   expect((await detail).status()).toBe(200);
   await expect(page.getByRole('region', { name: 'Chi tiết điều kiện phát' })).toContainText(selected.barcode);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole('link', { name: 'Tồn kho tại điểm', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Tồn kho tại điểm', exact: true })).toBeVisible();
+  await page.getByLabel('Điểm giữ', { exact: true }).selectOption(input.siteCode);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const inventoryPath = '/api/v1/ops/sites/' + input.siteId + '/inventory';
+  const load = page.waitForResponse(r => new URL(r.url()).pathname === inventoryPath && r.request().method() === 'GET');
+  await page.getByRole('button', { name: 'Xem tồn kho', exact: true }).click();
+  const list = await load;
+  expect(list.status()).toBe(200);
+  const inventory = await list.json() as InventoryPage;
+  expect(inventory.total).toBe(2);
+  expect(inventory.items.map(item => item.parcelId).sort()).toEqual([...input.parcels].sort());
+  const table = page.getByRole('table', { name: 'Kiện đang được điểm giữ', exact: true });
+  await expect(table.getByRole('row')).toHaveCount(3);
+  expect(await table.evaluate(node => {
+    const container = node.parentElement!;
+    const frame = container.getBoundingClientRect();
+    return container.scrollLeft === 0 && [...node.querySelectorAll('tbody button')].every(button => {
+      const action = button.getBoundingClientRect();
+      return action.left >= Math.max(0, frame.left) && action.right <= Math.min(innerWidth, frame.right)
+        && action.height >= 44;
+    });
+  })).toBe(true);
+  const clippedCells = await table.locator('th, td:not(:last-child)').evaluateAll(cells =>
+    cells.filter(cell => {
+      const frame = cell.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(cell.querySelector('code, time') ?? cell);
+      return [...range.getClientRects()].some(rect => rect.left < frame.left - 1 || rect.right > frame.right + 1);
+    }).length);
+  expect(clippedCells).toBe(0);
+  await page.screenshot({ path: info.outputPath('onward-inventory-390.png'), fullPage: true });
+  const item = inventory.items[0];
+  const read = page.waitForResponse(r => new URL(r.url()).pathname === inventoryPath + '/' + item.parcelId);
+  await table.getByRole('button', { name: 'Xem kiện ' + item.barcode, exact: true }).click();
+  const itemReply = await read;
+  expect(itemReply.status()).toBe(200);
+  const itemDetail = await itemReply.json() as InventoryItem;
+  expect(itemDetail.parcelId).toBe(item.parcelId);
+  expect(itemDetail.holder.stationCode).toBe(input.siteCode);
+  await expect(page.getByRole('region', { name: 'Chi tiết kiện', exact: true })).toContainText(item.barcode);
   expect(mutations).toEqual([]);
 });
