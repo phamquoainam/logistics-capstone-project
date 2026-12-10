@@ -308,6 +308,40 @@ class CustomerStationDiagnosticTests(unittest.TestCase):
                 for secret in ('shipment-secret', 'secret-cookie', 'private-token', '/private'):
                     self.assertNotIn(secret, json.dumps(case))
 
+    def test_station_cleanup_observation_is_finite_and_redacts_private_context(self):
+        for cleanup in ('NOT_STARTED', 'STARTED', 'COMPLETED'):
+            for step in ('NOT_STARTED', 'CURRENT_AUTH', 'SUBMIT', 'RESPONSE', 'REVOKED_AUTH', 'LOGIN_VIEW', 'COMPLETE'):
+                for failed in (False, True):
+                    with self.subTest(cleanup=cleanup, step=step, failed=failed), tempfile.TemporaryDirectory() as temporary:
+                        root = Path(temporary);child = self.fixture(root)
+                        path = child / 'station-page-private.json'
+                        path.write_text(json.dumps({'phase': 'LOGOUT', 'cleanupState': cleanup,
+                            'logoutStep': step, 'operationFailed': failed, 'path': '/private/shipment-secret',
+                            'headings': ['secret-cookie'], 'alerts': ['private-token']}), encoding='utf-8')
+                        before = path.read_bytes();case = module.browser_failures(root)['cases'][0]
+                        self.assertEqual('LOGOUT', case['lastEnteredPhase'])
+                        self.assertEqual(cleanup, case['contextCleanupState']);self.assertEqual(step, case['logoutStep'])
+                        self.assertIs(failed, case['operationFailed']);self.assertEqual(before, path.read_bytes())
+                        for secret in ('shipment-secret', 'secret-cookie', 'private-token', '/private'):
+                            self.assertNotIn(secret, json.dumps(case))
+
+    def test_invalid_or_partial_station_cleanup_metadata_fails_closed(self):
+        valid = {'phase': 'LOGOUT', 'cleanupState': 'STARTED', 'logoutStep': 'SUBMIT', 'operationFailed': False}
+        invalid = [dict(valid, cleanupState='private-token'), dict(valid, cleanupState=[]),
+            dict(valid, logoutStep='SUBMIT\nprivate-token'), dict(valid, logoutStep=None),
+            dict(valid, operationFailed=1), dict(valid, operationFailed='private-token'),
+            dict(valid, extra='private-token')]
+        invalid += [{key: value for key, value in valid.items() if key != omitted}
+                    for omitted in ('cleanupState', 'logoutStep', 'operationFailed')]
+        for payload in invalid:
+            with self.subTest(payload=payload), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary);child = self.fixture(root)
+                (child / 'station-page-private.json').write_text(json.dumps(payload), encoding='utf-8')
+                case = module.browser_failures(root)['cases'][0]
+                for key in ('lastEnteredPhase', 'contextCleanupState', 'logoutStep', 'operationFailed'):
+                    self.assertNotIn(key, case)
+                self.assertNotIn('private-token', json.dumps(case))
+
     def test_invalid_station_phase_cannot_expand_diagnostic_output(self):
         for value in (None, [], {}, {'phase': None}, {'phase': []}, {'phase': 'private-token'},
                       {'phase': 'ACCEPT', 'extra': 'private-token'}, {'phase': 'ACCEPT\nprivate-token'}):

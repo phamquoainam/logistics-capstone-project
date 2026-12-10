@@ -5691,3 +5691,37 @@ Original CI cause remains NOT_ESTABLISHED; local PASS is not a CI repair claim.
 Reuse exact unchanged Customer product UX screenshots/evidence; no new design,
 Public Website behavior, authority, sharedtarget or Native acceptance. New-head
 six checks, normal develop merge/postmerge and full sharedM0-M6 remain required.
+
+
+<a id="customer-station-logout-observer-20261210"></a>
+### PR160 Station timeout: finite logout/context observation — 10 December
+
+Exact39 PG48485545236/job148944180984 terminalFAIL, artifact16378416281/
+150d79d3. All1793expected IDs verified:1787PASS/1CustomerBrowser wrapper FAIL/
+5allowed. Actual20Browser inventory:14PASS/StationtimedOut/5SKIP. Syntheticmerge
+e6985parents/tree match39; safe classifier lastEnteredPhaseLOGOUT,line706
+`finally await staff.close`. This narrows location, not the primary cause.
+Failure proof870a8dd9 and raw private log4e266de1 retained; no unchanged-head retry.
+
+Same local genuine programme with passive finite logout-step/cleanup-state/
+operation-failed markers passes1Java/20Browser0skip121.760s, execution8e7b10a2.
+Actual final observationANALYTICS/cleanupCOMPLETED/logoutCOMPLETE/false and
+1619runtime inputs/28served files stayed frozen. All original source is recovered
+byte-exact by reversing only observer statements: no business request, assertion,
+case, operation key, timeout, close behavior or Main/API/schema/authority change.
+Selected five-stage/registered-credential/actual PG-Ryuk-volume-runlabel-bootstrap
+absence PASS94af9b74; nine named volumes retained. Actual code was local dirty
+observer8089dd66, not frozen39 execution. Qualified scoped proof
+96c227f0d04f93c920419a0ca4abbc1b105141e1f54fcdb4ed6da6209bdfcaf7.
+Original CI cause remains NOT_REPRODUCED; no causal product-fix claim.
+
+Classifier now retains only finite optional observer triples, backward-compatible
+with oldphase reports. Missing/invalid/unknown/type-confused metadata fails closed;
+DOM/path/contact/credential fields never publish, fixed4KiB reader/symlink and
+case/status allowlists remain. All62Linux classifier tests PASS0skip4.842s,
+nonroot/readonly/nonet/owned-container absent, including two added privacy tests.
+This is diagnostic readiness, not actual resource cleanup or fullDoD evidence.
+Required new-head six checks, legal merge and actual-develop postmerge remain.
+MER04 actualbf4 programme also failed at Station after14PASS; Import is inside
+the passed Business case, not a completed20/finalPG run. Its failure/cleanup
+027af4e1 stays separate. No named window/renewal/migration/Production action.

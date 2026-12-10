@@ -644,9 +644,12 @@ test('approved simulation quote booking persists shipment parcels and UNPAID obl
 test('station staff scans all parcel labels and atomically accepts custody with visible Personal tracking', async ({ browser }) => {
   type StationPhase = 'LABEL_READ' | 'SESSION' | 'CONTEXT' | 'FIRST_SCAN' | 'FIRST_SCAN_RECOVERY' | 'SECOND_SCAN' | 'ACCEPT' | 'ACCEPT_RECOVERY' | 'RELOAD' | 'LOGOUT' | 'TRACKING' | 'ANALYTICS';
   let stationPhase: StationPhase = 'LABEL_READ';
+  let stationCleanupState: 'NOT_STARTED' | 'STARTED' | 'COMPLETED' = 'NOT_STARTED';
+  let stationOperationFailed = false;
+  let stationLogoutStep: 'NOT_STARTED' | 'CURRENT_AUTH' | 'SUBMIT' | 'RESPONSE' | 'REVOKED_AUTH' | 'LOGIN_VIEW' | 'COMPLETE' = 'NOT_STARTED';
   const enteringStationPhase = (phase: StationPhase) => {
     stationPhase = phase;
-    try { writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/station-page-private.json', JSON.stringify({ phase })); } catch { /* Diagnostic failure must preserve the original test outcome. */ }
+    try { writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/station-page-private.json', JSON.stringify({ phase, cleanupState: stationCleanupState, logoutStep: stationLogoutStep, operationFailed: stationOperationFailed })); } catch { /* Diagnostic failure must preserve the original test outcome. */ }
   };
   enteringStationPhase('LABEL_READ');
   let labelStage = 'LABEL_NAVIGATION';
@@ -698,12 +701,27 @@ test('station staff scans all parcel labels and atomically accepts custody with 
     await stationPage.route('**/api/v1/station-operations/stations/SIM-DROP-A1/shipments/*/acceptance', async route => { acceptanceWrites++;const actual = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout: 15000 });expect(actual.status()).toBe(200);await route.abort('failed'); });
     enteringStationPhase('ACCEPT');
     await stationPage.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true }).click();await expect(stationPage.getByRole('heading', { name: 'Kết quả chưa xác định', exact: true })).toBeVisible();enteringStationPhase('ACCEPT_RECOVERY');await stationPage.getByRole('button', { name: 'Kiểm tra kết quả đã lưu', exact: true }).click();await expect(stationPage.locator('.so-intake')).toContainText('Đã tiếp nhận tại Station');await expect(stationPage.locator('.so-intake')).toContainText('UNPAID');expect(acceptanceWrites).toBe(1);enteringStationPhase('RELOAD');await stationPage.reload();await expect(stationPage.getByRole('heading', { name: 'Tiếp nhận tại Station', exact: true })).toBeVisible();
-    enteringStationPhase('LOGOUT');
-    expect((await stationPage.request.get(origin + '/api/v1/customer-auth/me', { headers: { Authorization: 'Bearer ' + stationAccess } })).status()).toBe(200);const stationLogout = stationPage.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/customer-auth/logout' && r.request().method() === 'POST');await stationPage.getByRole('button', { name: 'Đăng xuất', exact: true }).click();expect((await stationLogout).status()).toBe(204);expect((await stationPage.request.get(origin + '/api/v1/customer-auth/me', { headers: { Authorization: 'Bearer ' + stationAccess } })).status()).toBe(401);await expect(stationPage.getByRole('heading', { name: 'Đăng nhập bằng mật khẩu', exact: true })).toBeVisible();
+    stationLogoutStep = 'CURRENT_AUTH'; enteringStationPhase('LOGOUT');
+    expect((await stationPage.request.get(origin + '/api/v1/customer-auth/me', { headers: { Authorization: 'Bearer ' + stationAccess } })).status()).toBe(200);
+    stationLogoutStep = 'SUBMIT'; enteringStationPhase('LOGOUT');
+    const stationLogout = stationPage.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/customer-auth/logout' && r.request().method() === 'POST');
+    await stationPage.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
+    stationLogoutStep = 'RESPONSE'; enteringStationPhase('LOGOUT');
+    expect((await stationLogout).status()).toBe(204);
+    stationLogoutStep = 'REVOKED_AUTH'; enteringStationPhase('LOGOUT');
+    expect((await stationPage.request.get(origin + '/api/v1/customer-auth/me', { headers: { Authorization: 'Bearer ' + stationAccess } })).status()).toBe(401);
+    stationLogoutStep = 'LOGIN_VIEW'; enteringStationPhase('LOGOUT');
+    await expect(stationPage.getByRole('heading', { name: 'Đăng nhập bằng mật khẩu', exact: true })).toBeVisible();
+    stationLogoutStep = 'COMPLETE'; enteringStationPhase('LOGOUT');
   } catch (error) {
-    try { writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/station-page-private.json', JSON.stringify({ phase: stationPhase, path: new URL(stationPage.url()).pathname })); } catch { /* Preserve the original assertion or transport failure, including a closed page. */ }
+    stationOperationFailed = true;
+    try { writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/station-page-private.json', JSON.stringify({ phase: stationPhase, cleanupState: stationCleanupState, logoutStep: stationLogoutStep, operationFailed: stationOperationFailed, path: new URL(stationPage.url()).pathname })); } catch { /* Preserve the original assertion or transport failure, including a closed page. */ }
     throw error;
-  } finally { await staff.close(); }
+  } finally {
+    stationCleanupState = 'STARTED'; enteringStationPhase(stationPhase);
+    await staff.close();
+    stationCleanupState = 'COMPLETED'; enteringStationPhase(stationPhase);
+  }
   enteringStationPhase('TRACKING');
   await page.goto(shipmentPath);await page.getByRole('tab', { name: 'Hành trình', exact: true }).click();await expect(page.getByRole('tabpanel')).toContainText('Carrier tiếp nhận tại Station');await expect(page.getByRole('tabpanel')).toContainText('SIM-DROP-A1');await page.reload();await page.getByRole('tab', { name: 'Lấy hàng & Giao hàng', exact: true }).click();await expect(page.getByRole('tabpanel')).toContainText('Đã tiếp nhận tại Station');await page.getByRole('tab', { name: 'Cước & COD', exact: true }).click();await expect(page.getByRole('tabpanel')).toContainText('UNPAID');
   enteringStationPhase('ANALYTICS');
