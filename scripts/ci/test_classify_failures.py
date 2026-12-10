@@ -294,6 +294,42 @@ class CustomerStationDiagnosticTests(unittest.TestCase):
             for secret in ('Bearer', 'private-token', 'example.invalid', 'secret-cookie', 'proof-url', '/private', 'snippet', 'secret-identity'):
                 self.assertNotIn(secret, json.dumps(result))
 
+    def test_last_entered_station_phase_is_finite_and_does_not_publish_private_context(self):
+        phases = ('LABEL_READ', 'SESSION', 'CONTEXT', 'FIRST_SCAN', 'FIRST_SCAN_RECOVERY',
+                  'SECOND_SCAN', 'ACCEPT', 'ACCEPT_RECOVERY', 'RELOAD', 'LOGOUT', 'TRACKING', 'ANALYTICS')
+        for phase in phases:
+            with self.subTest(phase=phase), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary);child = self.fixture(root)
+                path = child / 'station-page-private.json'
+                path.write_text(json.dumps({'phase': phase, 'path': '/private/shipment-secret',
+                    'headings': ['secret-cookie'], 'alerts': ['private-token']}), encoding='utf-8')
+                before = path.read_bytes();case = module.browser_failures(root)['cases'][0]
+                self.assertEqual(phase, case['lastEnteredPhase']);self.assertEqual(before, path.read_bytes())
+                for secret in ('shipment-secret', 'secret-cookie', 'private-token', '/private'):
+                    self.assertNotIn(secret, json.dumps(case))
+
+    def test_invalid_station_phase_cannot_expand_diagnostic_output(self):
+        for value in (None, [], {}, {'phase': None}, {'phase': []}, {'phase': 'private-token'},
+                      {'phase': 'ACCEPT', 'extra': 'private-token'}, {'phase': 'ACCEPT\nprivate-token'}):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary);child = self.fixture(root)
+                (child / 'station-page-private.json').write_text(json.dumps(value), encoding='utf-8')
+                case = module.browser_failures(root)['cases'][0]
+                self.assertNotIn('lastEnteredPhase', case);self.assertNotIn('private-token', json.dumps(case))
+        for payload in ('[', 'x' * 4097):
+            with self.subTest(payloadLength=len(payload)), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary);child = self.fixture(root)
+                (child / 'station-page-private.json').write_text(payload, encoding='utf-8')
+                self.assertNotIn('lastEnteredPhase', module.browser_failures(root)['cases'][0])
+
+    def test_station_phase_never_creates_a_failure_for_an_unapproved_case_or_status(self):
+        for options in ({'status': 'passed'}, {'status': 'skipped'}, {'name': self.name + ' other'},
+                        {'prefix': 'network-https-'}, {'prefix': 'admin-browser-'}):
+            with self.subTest(options=options), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary);child = self.fixture(root, **options)
+                (child / 'station-page-private.json').write_text('{"phase":"ACCEPT"}', encoding='utf-8')
+                self.assertEqual([], module.browser_failures(root)['cases'])
+
     def test_stack_formats_boundaries_and_finite_status_kinds(self):
         for stack, expected in (
             (f'at C:\\private\\customer-entry.spec.ts:{self.first}:1', self.first),

@@ -642,6 +642,13 @@ test('approved simulation quote booking persists shipment parcels and UNPAID obl
 
 });
 test('station staff scans all parcel labels and atomically accepts custody with visible Personal tracking', async ({ browser }) => {
+  type StationPhase = 'LABEL_READ' | 'SESSION' | 'CONTEXT' | 'FIRST_SCAN' | 'FIRST_SCAN_RECOVERY' | 'SECOND_SCAN' | 'ACCEPT' | 'ACCEPT_RECOVERY' | 'RELOAD' | 'LOGOUT' | 'TRACKING' | 'ANALYTICS';
+  let stationPhase: StationPhase = 'LABEL_READ';
+  const enteringStationPhase = (phase: StationPhase) => {
+    stationPhase = phase;
+    try { writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/station-page-private.json', JSON.stringify({ phase })); } catch { /* Diagnostic failure must preserve the original test outcome. */ }
+  };
+  enteringStationPhase('LABEL_READ');
   let labelStage = 'LABEL_NAVIGATION';
   let shipmentPath = '', codes: string[] = [];
   try {
@@ -676,19 +683,30 @@ test('station staff scans all parcel labels and atomically accepts custody with 
   await page.goto('/operations/station');await expect(page.getByRole('alert')).toContainText('chưa có permission');
   const staff = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: false });const stationPage = await staff.newPage();
   try {
+    enteringStationPhase('SESSION');
     await stationPage.goto('/operations/station');await stationPage.getByLabel('Email đã xác minh', { exact: true }).fill('browser-staff@example.invalid');await stationPage.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-session-password');const staffLogin = stationPage.waitForResponse(r => r.url().endsWith('/customer-auth/login') && r.request().method() === 'POST');await stationPage.getByRole('button', { name: 'Đăng nhập', exact: true }).click();const stationLogin = await staffLogin;expect(stationLogin.status()).toBe(200);const stationAccess: unknown = (await stationLogin.json()).accessToken;if (typeof stationAccess !== 'string') throw new Error('STATION_ACCESS_RESPONSE_INVALID');
+    enteringStationPhase('CONTEXT');
     await expect(stationPage.getByRole('heading', { name: 'Tiếp nhận tại Station', exact: true })).toBeVisible();await expect(stationPage.locator('#intake-station')).toHaveValue('SIM-DROP-A1');
     let scanWrites = 0, acceptanceWrites = 0;
     await stationPage.route('**/api/v1/station-operations/stations/SIM-DROP-A1/scans', async route => { scanWrites++;const actual = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout: 15000 });expect(actual.status()).toBe(200);await route.abort('failed'); });
-    await stationPage.getByLabel('Scan hoặc nhập mã kiện', { exact: true }).fill(codes[0]);await stationPage.getByRole('button', { name: 'Scan & đối chiếu kiện', exact: true }).click();await expect(stationPage.getByRole('heading', { name: 'Kết quả chưa xác định', exact: true })).toBeVisible();await stationPage.getByRole('button', { name: 'Kiểm tra kết quả đã lưu', exact: true }).click();await expect(stationPage.getByText('1/2 kiện đã scan', { exact: false })).toBeVisible();expect(scanWrites).toBe(1);await stationPage.unroute('**/api/v1/station-operations/stations/SIM-DROP-A1/scans');
+    enteringStationPhase('FIRST_SCAN');
+    await stationPage.getByLabel('Scan hoặc nhập mã kiện', { exact: true }).fill(codes[0]);await stationPage.getByRole('button', { name: 'Scan & đối chiếu kiện', exact: true }).click();await expect(stationPage.getByRole('heading', { name: 'Kết quả chưa xác định', exact: true })).toBeVisible();enteringStationPhase('FIRST_SCAN_RECOVERY');await stationPage.getByRole('button', { name: 'Kiểm tra kết quả đã lưu', exact: true }).click();await expect(stationPage.getByText('1/2 kiện đã scan', { exact: false })).toBeVisible();expect(scanWrites).toBe(1);await stationPage.unroute('**/api/v1/station-operations/stations/SIM-DROP-A1/scans');
     await expect(stationPage.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true })).toBeDisabled();
+    enteringStationPhase('SECOND_SCAN');
     await stationPage.getByLabel('Scan hoặc nhập mã kiện', { exact: true }).fill(codes[1]);await stationPage.getByRole('button', { name: 'Scan & đối chiếu kiện', exact: true }).click();await expect(stationPage.getByText('2/2 kiện đã scan', { exact: false })).toBeVisible();
     await stationPage.getByRole('checkbox').check();
     await stationPage.route('**/api/v1/station-operations/stations/SIM-DROP-A1/shipments/*/acceptance', async route => { acceptanceWrites++;const actual = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout: 15000 });expect(actual.status()).toBe(200);await route.abort('failed'); });
-    await stationPage.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true }).click();await expect(stationPage.getByRole('heading', { name: 'Kết quả chưa xác định', exact: true })).toBeVisible();await stationPage.getByRole('button', { name: 'Kiểm tra kết quả đã lưu', exact: true }).click();await expect(stationPage.locator('.so-intake')).toContainText('Đã tiếp nhận tại Station');await expect(stationPage.locator('.so-intake')).toContainText('UNPAID');expect(acceptanceWrites).toBe(1);await stationPage.reload();await expect(stationPage.getByRole('heading', { name: 'Tiếp nhận tại Station', exact: true })).toBeVisible();
+    enteringStationPhase('ACCEPT');
+    await stationPage.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true }).click();await expect(stationPage.getByRole('heading', { name: 'Kết quả chưa xác định', exact: true })).toBeVisible();enteringStationPhase('ACCEPT_RECOVERY');await stationPage.getByRole('button', { name: 'Kiểm tra kết quả đã lưu', exact: true }).click();await expect(stationPage.locator('.so-intake')).toContainText('Đã tiếp nhận tại Station');await expect(stationPage.locator('.so-intake')).toContainText('UNPAID');expect(acceptanceWrites).toBe(1);enteringStationPhase('RELOAD');await stationPage.reload();await expect(stationPage.getByRole('heading', { name: 'Tiếp nhận tại Station', exact: true })).toBeVisible();
+    enteringStationPhase('LOGOUT');
     expect((await stationPage.request.get(origin + '/api/v1/customer-auth/me', { headers: { Authorization: 'Bearer ' + stationAccess } })).status()).toBe(200);const stationLogout = stationPage.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/customer-auth/logout' && r.request().method() === 'POST');await stationPage.getByRole('button', { name: 'Đăng xuất', exact: true }).click();expect((await stationLogout).status()).toBe(204);expect((await stationPage.request.get(origin + '/api/v1/customer-auth/me', { headers: { Authorization: 'Bearer ' + stationAccess } })).status()).toBe(401);await expect(stationPage.getByRole('heading', { name: 'Đăng nhập bằng mật khẩu', exact: true })).toBeVisible();
-  } catch (error) { writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/station-page-private.json', JSON.stringify({ path: new URL(stationPage.url()).pathname, headings: await stationPage.locator('h1').allTextContents(), alerts: await stationPage.getByRole('alert').allTextContents() }));throw error; } finally { await staff.close(); }
+  } catch (error) {
+    try { writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/station-page-private.json', JSON.stringify({ phase: stationPhase, path: new URL(stationPage.url()).pathname })); } catch { /* Preserve the original assertion or transport failure, including a closed page. */ }
+    throw error;
+  } finally { await staff.close(); }
+  enteringStationPhase('TRACKING');
   await page.goto(shipmentPath);await page.getByRole('tab', { name: 'Hành trình', exact: true }).click();await expect(page.getByRole('tabpanel')).toContainText('Carrier tiếp nhận tại Station');await expect(page.getByRole('tabpanel')).toContainText('SIM-DROP-A1');await page.reload();await page.getByRole('tab', { name: 'Lấy hàng & Giao hàng', exact: true }).click();await expect(page.getByRole('tabpanel')).toContainText('Đã tiếp nhận tại Station');await page.getByRole('tab', { name: 'Cước & COD', exact: true }).click();await expect(page.getByRole('tabpanel')).toContainText('UNPAID');
+  enteringStationPhase('ANALYTICS');
   await page.goto('/personal/overview');
   await expect(page.locator('[data-metric=ACCEPTED_SHIPMENTS] .an-kpi-value')).toContainText('1');
   await expect(page.locator('[data-metric=AWAITING_HANDOVER] .an-kpi-value')).toContainText('0');
