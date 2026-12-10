@@ -44,6 +44,7 @@ final class ProductionOperationalGuardTests {
             new String[]{"GET",BASE+"/handovers"},new String[]{"GET",BASE+"/handover-commands/"+TRIP},new String[]{"GET",BASE+"/transfers/"+TRIP+"/handover"},
             new String[]{"POST",BASE+"/transfers/"+TRIP+"/handover/scans"},new String[]{"POST",BASE+"/transfers/"+TRIP+"/handover/confirmations"},
             new String[]{"GET",BASE+"/incoming-trips"},new String[]{"GET",BASE+"/receiving-commands/"+TRIP},
+            new String[]{"GET",BASE+"/delivery-eligibility"},new String[]{"GET",BASE+"/delivery-eligibility/"+TRIP},
             new String[]{"GET",BASE+"/transfers/"+TRIP+"/receiving"},new String[]{"POST",BASE+"/transfers/"+TRIP+"/receiving/scans"},
             new String[]{"POST",BASE+"/transfers/"+TRIP+"/receiving/reconciliations"},new String[]{"POST",BASE+"/transfers/"+TRIP+"/receiving/confirmations"})){
             var f=new Fixture(true);var response=new MockHttpServletResponse();var calls=new java.util.concurrent.atomic.AtomicInteger();
@@ -58,7 +59,9 @@ final class ProductionOperationalGuardTests {
     @Test void unapprovedTransportOtherPortalAndUnsupportedVerbsCannotReachController()throws Exception{
         for(var route:List.of(new String[]{"POST",BASE+"/linehaul-incidents"},new String[]{"POST",BASE+"/linehaul-incidents/"+TRIP},new String[]{"PUT",BASE+"/linehaul-incidents/"+TRIP},new String[]{"DELETE",BASE+"/linehaul-incidents/"+TRIP},new String[]{"GET",BASE+"/linehaul-incidents/"+TRIP+"/acknowledge"},new String[]{"GET","/api/v1/courier/trips/"+TRIP+"/incidents"},new String[]{"POST",BASE+"/transfers/"+TRIP+"/handover"},new String[]{"POST",BASE+"/transfers/"+TRIP+"/depart"},
             new String[]{"POST",BASE+"/transfers/"+TRIP+"/arrival"},new String[]{"DELETE",BASE+"/transfers/"+TRIP},
-            new String[]{"GET",BASE+"/transfers/drivers/"+TRIP},new String[]{"GET","/api/v1/courier/trips"},new String[]{"GET","/api/v1/admin/workforce"})){
+            new String[]{"GET",BASE+"/transfers/drivers/"+TRIP},new String[]{"GET","/api/v1/courier/trips"},new String[]{"GET","/api/v1/admin/workforce"},
+            new String[]{"POST",BASE+"/delivery-eligibility"},new String[]{"PATCH",BASE+"/delivery-eligibility/"+TRIP},
+            new String[]{"GET",BASE+"/delivery-eligibility/"+TRIP+"/release"},new String[]{"GET",BASE+"/delivery-eligibility/unknown"})){
             var f=new Fixture(true);var response=new MockHttpServletResponse();var chain=new MockFilterChain();
             f.guard.doFilter(f.request(route[0],route[1]),response,chain);assertEquals(403,response.getStatus(),Arrays.toString(route));assertNull(chain.getRequest());verifyNoInteractions(f.staff);
             assertThrows(IdentityCommandFailure.class,f.requests::current);assertNull(SecurityContextHolder.getContext().getAuthentication());

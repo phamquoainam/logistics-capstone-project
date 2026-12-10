@@ -366,11 +366,23 @@ final class S003CustomerBrowserRuntime {
     /** Actual Receiving UI, same genuine arrived/rerouted Trip, same packaged Main/PG. */
     static void verifyExistingRoutedReceiving(CourierNativeHttpsPreparation prepared,java.net.URI webOrigin,CustomerSmtpTestInbox smtp,
         String email,String password,UUID originalReceiver,UUID receiver,String receiverCode,UUID trip)throws Exception{
-        prepared.requireCurrent();Path web=Path.of("../../app/frontend/web").toAbsolutePath().normalize();Path input=prepared.directory.resolve("receiving-existing-private.json");
-        Files.writeString(input,JSON.writeValueAsString(Map.of("email",email,"password",password,"originalReceiver",originalReceiver,"receiver",receiver,"receiverCode",receiverCode,"tripId",trip)),StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
+        verifyExistingOpsPage(prepared,webOrigin,smtp,ExistingOpsPage.RECEIVING,
+            Map.of("email",email,"password",password,"originalReceiver",originalReceiver,"receiver",receiver,"receiverCode",receiverCode,"tripId",trip));
+    }
+    enum ExistingOpsPage {
+        RECEIVING("receiving-existing-private.json", "playwright-linehaul-receiving-existing-runtime.config.ts"),
+        FINAL_ELIGIBILITY("onward-final-private.json", "playwright-onward-final-existing-runtime.config.ts");
+        final String inputName, config;
+        ExistingOpsPage(String inputName, String config) { this.inputName=inputName; this.config=config; }
+    }
+    static void verifyExistingOpsPage(CourierNativeHttpsPreparation prepared,java.net.URI webOrigin,CustomerSmtpTestInbox smtp,
+        ExistingOpsPage page,Map<String,Object> context)throws Exception{
+        prepared.requireCurrent();Path web=Path.of("../../app/frontend/web").toAbsolutePath().normalize();
+        Path input=prepared.directory.resolve(page.inputName);
+        Files.writeString(input,JSON.writeValueAsString(context),StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
         try(var control=new InboxControl(smtp,webOrigin.toString())){
             String pin=Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(prepared.certificate.getPublicKey().getEncoded()));
-            node(web,prepared.directory,webOrigin.toString(),control,pin,"playwright-linehaul-receiving-existing-runtime.config.ts");
+            node(web,prepared.directory,webOrigin.toString(),control,pin,page.config);
             var result=JSON.readTree(Files.readAllBytes(prepared.directory.resolve("safe-browser-results.json")));
             assertEquals("passed",result.get("status").asString());assertEquals(1,result.get("passed").asInt());assertEquals(0,result.get("failed").asInt());prepared.requireCurrent();
         }finally{Files.deleteIfExists(input);}

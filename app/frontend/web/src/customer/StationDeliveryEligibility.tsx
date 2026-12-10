@@ -60,7 +60,7 @@ export default function StationDeliveryEligibility() {
     {page && <><div className="si-results"><p role="status">{page.totalHeld} kiện đang được {page.site.code} giữ trong phạm vi tìm kiếm.</p><button className="cp-secondary" disabled={busy} onClick={() => { void load(site, search, cursors, index); }}>Tải lại</button></div>
       {!page.items.length ? <p>Không có kiện đang được điểm giữ trong phạm vi tìm kiếm đã xác minh.</p> : (
         <div className="si-table" role="region" aria-label="Kết quả kiểm tra điều kiện phát" tabIndex={0}>
-          <table aria-label="Điều kiện phát của kiện đang giữ">
+          <table className="si-status-table" aria-label="Điều kiện phát của kiện đang giữ">
             <thead><tr>
               <th scope="col">Mã kiện</th><th scope="col">Điều kiện phát</th><th scope="col">Lý do</th>
               <th scope="col">Điểm giữ</th><th scope="col">Tuyến đã đặt</th><th scope="col">Chi tiết</th>
