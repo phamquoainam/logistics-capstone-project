@@ -1299,3 +1299,13 @@ not installed Android/camera, full Actual Reroute/onward frozen Final/current-le
 eligibility/release or full OPS08/M3/M4. Exact final-HEAD CI/legal merge/postmerge,
 remaining owned-screen audit and final five-platform UX remain. Named19443/5743
 CLOSED/cap43, no shared apply/grants/window/renewal/Production. Full M0–M6 persists.
+
+## Onward Sorting at the alternate Hub (2026-12-10)
+
+The source/test cohort contains two parcels received at the same alternate Hub. After complete Receiving, the scoped Sorting detail for each held parcel returned its own Parcel/Shipment binding, UNSORTED, and the exact approved onward link to the frozen Final, including both endpoint versions and link validity. Both parcels still had only one completed leg. Reading Sorting and Eligibility preserved the business snapshots. The fixture has one currently matching onward link.
+
+The PostgreSQL 18 case `linehaulRoutedReceivingFeedsCurrentPhysicalFacts` passed in 270.290 s with zero skips. The first attempt stopped at the V85 schema probe on Windows CRLF before Sorting. The corrected probe still binds the stored function query with EXPLAIN and checks the original OID, privileges, data and migration history. Terminal cleanup and registered credential audit passed. Evidence SHA-256 `b769304eac318b4166fe378a577fe42d11f7b762767cc719c2a23e2904c116f6`.
+
+The Station Eligibility list now keeps the current decision beside the parcel barcode at 390px. The Edge regression initially measured zero visibility for the decision. All 11 Eligibility/Release UI cases passed with the scoped change on c64bd558, including unavailable and denied states. These cases use intercepted API fixtures. Evidence SHA-256 `17a8979aa91fb890d472c158c4abe8d76f1ab6ad1e750de2260c4288fc111450`.
+
+Onward Manifest, Handover, Transport, exact Final Receiving and integrated Eligibility/Release on this same rerouted cohort remain open.
