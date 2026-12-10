@@ -13,6 +13,7 @@ import com.elogistic.backend.workflow.internal.StationInventoryQueries;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
 import static org.junit.jupiter.api.Assertions.*;
@@ -55,7 +56,8 @@ final class LinehaulOnwardFinalPostgresCases {
     }
 
     static void verify(AdminOnboardingPostgresFixture fixture, DataSource source, UUID originalTrip, String password,
-            UUID staff, String staffName, UUID driver, String driverName, CurrentLegCommandPostgresCases.Scope scope) throws Exception {
+            UUID staff, String staffName, UUID driver, String driverName, CurrentLegCommandPostgresCases.Scope scope,
+            ReleasedCompletionCohortConsumer.DeadlineAware completion) throws Exception {
         var journey = captured(fixture, originalTrip);
         var added = new ArrayList<WorkforceSiteAssignments.Grant>();
         try {
@@ -115,13 +117,19 @@ final class LinehaulOnwardFinalPostgresCases {
                 iterator.remove();
             }
             DeliveryAssignmentNativePostgresCases.verifyOnwardRelease(fixture, source, password, staff, staffName, driver,
-                driverName, journey.destination(), scope, labels, () -> {
+                driverName, journey.destination(), scope, labels, completion, () -> {
                     var released = currentRelease(fixture, journey, driver);
                     if (Boolean.getBoolean("test.onward.release-web-main")) {
                         verifyOpsPage(fixture, journey, staffName, password, scope.until(), released);
                     }
+                    ReleasedRerouteTrackingChecks.verify(source, labels);
+                    if (Boolean.getBoolean("test.onward.released-customer-browser")) {
+                        var shipments = labels.stream().map(StationParcelReads.Label::shipmentId).distinct().toList();
+                        assertEquals(1, shipments.size());
+                        S003CustomerBrowserRuntime.verifyReleasedCustomerBrowser(source, shipments.getFirst(),
+                            Set.copyOf(journey.parcels()));
+                    }
                 });
-            ReleasedRerouteTrackingChecks.verify(source, labels);
         } finally {
             for (var g : added.reversed()) revoke(scope, g);
         }
