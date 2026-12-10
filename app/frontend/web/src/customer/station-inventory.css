@@ -10,3 +10,17 @@
 .si-detail dd { margin: .25rem 0; }
 @media (min-width: 50rem) { .si-page form { max-width: 40rem; } }
 @media (max-width: 35rem) { .si-pager { flex-wrap: wrap; } .si-table th, .si-table td { min-width: 8rem; } }
+
+.eligibility-page .si-table th {
+  color: var(--iw-navy);
+  font-size: 0.875rem;
+}
+.eligibility-page .si-results button { flex-shrink: 0; }
+.eligibility-page .si-table ul { margin: 0; padding-inline-start: 1.1em; }
+@media (max-width: 35rem) {
+  .eligibility-page .si-table table { width: 66rem; table-layout: fixed; }
+  .eligibility-page .si-table td { white-space: normal; overflow-wrap: anywhere; }
+  .eligibility-page .si-table th:first-child { width: 11.5rem; }
+  .eligibility-page .si-table th:nth-child(2) { width: 8.5rem; }
+  .eligibility-page .si-table td:first-child code { white-space: normal; overflow-wrap: anywhere; }
+}

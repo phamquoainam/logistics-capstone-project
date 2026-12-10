@@ -37,6 +37,15 @@ test('eligibility UI reads all decisions and reasons with physical total and rea
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expect(page.getByRole('button', { name: 'Kiểm tra điều kiện phát', exact: true })).toBeInViewport();
   await expect(page.getByRole('button', { name: 'Mở menu nội bộ', exact: true })).toBeVisible();
+  // Both the barcode and its current decision must be readable before horizontal scrolling.
+  for (const held of s.value.items) {
+    const itemRow = page.getByRole('row').filter({ hasText: held.barcode });
+    await expect(itemRow.getByText(held.barcode, { exact: true })).toBeInViewport({ ratio: 1 });
+    const decision = held.status === 'UNKNOWN' ? 'Chưa xác minh đủ' : 'Chưa đủ điều kiện phát';
+    await expect(itemRow.getByText(decision, { exact: true })).toBeInViewport({ ratio: 1 });
+    const decisionCell = itemRow.getByRole('cell', { name: decision, exact: true });
+    expect(await decisionCell.evaluate(cell => cell.scrollWidth <= cell.clientWidth)).toBe(true);
+  }
   await page.screenshot({ path: testInfo.outputPath('eligibility-mobile-fixture.png'), fullPage: true });
   await page.getByRole('button', { name: 'Xem kiện ' + row.barcode, exact: true }).click(); await expect(page.getByRole('region', { name: 'Chi tiết điều kiện phát' })).toBeVisible(); expect(s.requests.at(-1)).toContain('/delivery-eligibility/' + parcel); expect(s.writes).toEqual([]);
 });
