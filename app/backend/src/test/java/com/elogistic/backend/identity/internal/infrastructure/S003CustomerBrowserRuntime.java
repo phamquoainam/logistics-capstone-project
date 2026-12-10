@@ -653,15 +653,20 @@ final class S003CustomerBrowserRuntime {
             throw new AssertionError("CUSTOMER_BROWSER_RUNTIME_FAILED_SEE_SANITIZED_PHASE");
         }finally{
             settings.clear();Files.deleteIfExists(directory.resolve("server.p12"));
-            if(!passed&&phase.equals("BROWSER"))phase=stationFailurePhase(directory);
+            boolean browserFailed = !passed && phase.equals("BROWSER");
+            if (browserFailed) phase = stationFailurePhase(directory);
             if(cases.isEmpty())try{
                 Path safe=directory.resolve("safe-browser-results.json");
-                if(Files.isRegularFile(safe) && Files.size(safe)<=65536){
+                if (Files.isRegularFile(safe, LinkOption.NOFOLLOW_LINKS) && Files.size(safe) <= 65536) {
                     var json=JSON.readTree(Files.readAllBytes(safe));
                     for(var item:json.get("cases")){
                         String name=item.get("name").asString(),status=item.get("status").asString();
                         if(cases.size()>CASES.size() || !CASES.contains(name) || !Set.of("passed","failed","timedOut","skipped","interrupted").contains(status))throw new IllegalStateException();
                         cases.add(Map.of("name",name,"status",status));
+                    }
+                    if (browserFailed && json.path("status").isString()
+                            && "timedout".equals(json.path("status").asString())) {
+                        category = "PLAYWRIGHT_GLOBAL_TIMEOUT";
                     }
                 }
             }catch(Exception malformed){cases.clear();}
