@@ -121,7 +121,7 @@ function AccountDisclosure({ subject, avatar, onNavigate }: { subject: Subject; 
   </details></div>;
 }
 
-export function WorkspaceShell({ subject, children, business }: { subject: Subject; children: ReactNode; business?: BusinessContext }) {
+export function WorkspaceShell({ subject, children, business, noticeContextReady = true }: { subject: Subject; children: ReactNode; business?: BusinessContext; noticeContextReady?: boolean }) {
   const [sidebar, setSidebar] = useState(false), [loggingOut, setLoggingOut] = useState(false);
   const menu = useRef<HTMLButtonElement>(null);
   const location = useLocation();
@@ -134,7 +134,7 @@ export function WorkspaceShell({ subject, children, business }: { subject: Subje
   async function logout() { if (loggingOut) return; setLoggingOut(true); try { await customerClient.logout(); } catch { /* Client clears local authority and exposes unknown outcome on login. */ } finally { setLoggingOut(false); } }
   return <div className="pw-shell"><a className="cp-skip" href="#main-content">Đến nội dung chính</a>
     <header className="pw-header"><button ref={menu} className="pw-icon-button pw-menu-toggle" type="button" aria-label={sidebar ? 'Đóng menu cá nhân' : 'Mở menu cá nhân'} aria-expanded={sidebar} aria-controls="personal-sidebar" onClick={() => setSidebar(value => !value)}><Icon name="menu" /></button><WorkspaceSwitcher key={"workspace:" + location.pathname} business={business} />
-      {(!business || business.role === 'OWNER') && <ShipmentNoticeEntry subject={subject} context={business} />}
+      {noticeContextReady && (!business || business.role === 'OWNER') && <ShipmentNoticeEntry subject={subject} context={business} />}
       <AccountDisclosure key={"account:" + location.pathname + location.search} subject={subject} avatar={avatar} onNavigate={() => setSidebar(false)} />
       <button type="button" className="pw-logout" aria-label={loggingOut ? 'Đang đăng xuất…' : 'Đăng xuất'} disabled={loggingOut} onClick={() => { void logout(); }}><Icon name="exit" /><span>{loggingOut ? 'Đang đăng xuất…' : 'Đăng xuất'}</span></button>
     </header>
