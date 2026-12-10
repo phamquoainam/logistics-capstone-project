@@ -56,6 +56,7 @@ test('Support operations deny customers without issuing assignment or state writ
   await expect(page.getByRole('heading', { name: 'Đăng nhập CSKH', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Nhận xử lý' })).toHaveCount(0);
   expect(calls.some(c => c.path.startsWith('/api/v1/support-operations'))).toBe(false);
-  expect(calls.some(c => c.method !== 'GET' && !c.path.includes('/customer-auth/')
+  expect(calls.filter(c => c.path.startsWith('/api/v1/customer-auth/'))).toHaveLength(0);
+  expect(calls.some(c => c.method !== 'GET'
     && !(c.path === '/api/v1/staff-auth/refresh' && c.method === 'POST'))).toBe(false);
 });

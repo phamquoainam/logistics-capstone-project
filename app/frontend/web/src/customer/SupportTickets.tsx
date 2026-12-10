@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CustomerApiError, customerClient } from './client';
 import type { PilotShipmentPage } from './client';
-import { ticketCategories, ticketStates } from './support-ticket-data';
+import { staffSupportPath, ticketCategories, ticketStates } from './support-ticket-data';
 import type { SupportCreate, SupportDetail, SupportOperation, SupportPage, TicketCategory } from './support-ticket-data';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -98,7 +98,7 @@ export function CustomerSupportTickets() {
 /** Bounded staff workbench, no self-grant or arbitrary state editor. Backend rechecks every command. */
 export function SupportWorkbench() {
   const [params] = useSearchParams();
-  const destination = '/staff/cases?' + (params.has('organization') ? params.toString() : 'scope=personal');
+  const destination = staffSupportPath(params);
   // A document navigation starts the Staff portal with its own session.
   useEffect(() => { window.location.replace(destination); }, [destination]);
   return null;

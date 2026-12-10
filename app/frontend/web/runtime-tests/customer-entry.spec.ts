@@ -126,10 +126,19 @@ test('personal support ticket uses real staff assignment conversation review and
     await page.getByRole('button', { name: 'Cập nhật hội thoại', exact: true }).click(); page.once('dialog', dialog => dialog.accept()); await page.getByRole('button', { name: 'Xác nhận kết quả & Đóng yêu cầu', exact: true }).click(); await expect(page.locator('.su-metadata')).toContainText('Đã đóng'); await expect(page.locator('.su-conversation li')).toHaveCount(10); await page.reload(); await expect(page.locator('.su-metadata')).toContainText('Đã đóng');
     await staffPage.getByRole('button', { name: 'Đăng xuất CSKH', exact: true }).click(); await expect(staffPage.getByRole('heading', { name: 'Đăng nhập CSKH' })).toBeVisible();
   } finally { await staff.close(); }
-  await page.goto('/operations/support');
-  await expect(page).toHaveURL(/\/staff\/login$/);
-  await expect(page.getByRole('heading', { name: 'Đăng nhập CSKH', exact: true })).toBeVisible();
-  await page.goto('/personal');
+  // Open the legacy Staff link with the Customer's real cookies while keeping the Personal workspace open.
+  const staffEntry = await page.context().newPage();
+  const customerAuthRequests: string[] = [];
+  staffEntry.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/api/v1/customer-auth/')) customerAuthRequests.push(path);
+  });
+  try {
+    await staffEntry.goto('/operations/support');
+    await expect(staffEntry).toHaveURL(/\/staff\/login$/);
+    await expect(staffEntry.getByRole('heading', { name: 'Đăng nhập CSKH', exact: true })).toBeVisible();
+    expect(customerAuthRequests).toHaveLength(0);
+  } finally { await staffEntry.close(); }
   await page.getByRole('navigation', { name: 'Điều hướng Personal' }).getByRole('link', { name: 'Tổng quan', exact: true }).click();
 });
 
