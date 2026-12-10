@@ -19,7 +19,7 @@ async function setup(context: BrowserContext, business = false, multi = false) {
   }
   const handling: PilotHandling = { shipmentId: shipment.id, state: 'AT_STATION', version: 1, parcels: shipment.parcels.map(p => ({ parcelId: p.id, parcelNumber: p.parcelNumber, barcode: 'AP-P-' + p.id.replaceAll('-', ''), state: 'AT_STATION' })), events: [{ id: toolsId(890), type: 'CARRIER_ACCEPTED_AT_STATION', stationCode: shipment.quote.route.dropOffCode, occurredAt: shipment.createdAt, provenance: 'SIMULATION' }], labelAvailable: true, simulation: true };
   const base = business ? '/api/v1/merchant-organizations/' + toolsContext.organizationId : '/api/v1/customer';
-  const state = { delivery: 'UNAVAILABLE' as 'UNAVAILABLE' | 'EMPTY' | 'PARTIAL' | 'COMPLETE', deliveryStatus: 200, deliveryForeign: false, status: 200, foreign: false, paged: false, lifecycle: false, legacy: false, lifecycleUnavailable: false, chain: null as 'PARTIAL' | 'NEXT_LEG' | null }, calls: URL[] = [];
+  const state = { delivery: 'UNAVAILABLE' as 'UNAVAILABLE' | 'EMPTY' | 'PARTIAL' | 'COMPLETE', deliveryStatus: 200, deliveryForeign: false, status: 200, foreign: false, paged: false, lifecycle: false, legacy: false, lifecycleUnavailable: false, chain: null as 'PARTIAL' | 'NEXT_LEG' | null, afterEventGate: undefined as Promise<void> | undefined }, calls: URL[] = [];
   const event = (n: number, type = 'HANDOVER_CONFIRMED') => ({ id: toolsId(900 + n), type, occurredAt: '2026-12-04T01:00:00Z', siteCode: ['ARRIVED', 'RECEIVING_CONFIRMED'].includes(type) ? 'DEST-HUB' : 'CURRENT-ORIGIN', parcelIds: [state.foreign ? toolsId(9999) : shipment.parcels[0].id] });
   await context.route('**/api/v1/**', async route => {
     const url = new URL(route.request().url()), path = url.pathname;
@@ -35,6 +35,7 @@ async function setup(context: BrowserContext, business = false, multi = false) {
         return reply({ schemaVersion: 'PRIVATE_DELIVERY_TRACKING_1', shipmentId: shipment.id, events, nextEventId: null, completion: { complete, anchorEventId: complete ? events.at(-1)!.id : null, occurredAt: complete ? events.at(-1)!.occurredAt : null } });
       }
       expect(['PRIVATE_LINEHAUL_TRACKING_1', 'PRIVATE_LINEHAUL_TRACKING_2']).toContain(schema); calls.push(url);
+      if (url.searchParams.has('afterEvent')) await state.afterEventGate;
       if (state.status !== 200) return reply({ code: state.status === 404 ? 'RESOURCE_NOT_FOUND' : 'TRACKING_SOURCE_UNAVAILABLE' }, state.status);
       if (state.lifecycleUnavailable && schema === 'PRIVATE_LINEHAUL_TRACKING_2') return reply({ code: 'TRACKING_SOURCE_UNAVAILABLE' }, 503);
       const all = shipment.parcels.map(p => p.id);
@@ -153,3 +154,99 @@ for (const business of [false, true]) for (const width of [1280, 390]) test((bus
   api.state.deliveryForeign = false; api.state.delivery = 'UNAVAILABLE'; await result.getByRole('button', { name: 'Tải lại kết quả giao hàng' }).click(); await expect(result.getByRole('alert')).toContainText('Chưa đọc được nguồn');
   api.state.delivery = 'EMPTY'; await result.getByRole('button', { name: 'Tải lại kết quả giao hàng' }).click(); await expect(result.getByRole('alert')).toHaveCount(0); await expect(result).toContainText('Chưa có xác nhận giao hàng');
 });
+
+test('keyboard reload keeps focus in the delivery result after an authorized read', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const api = await setup(context, true, true);
+  api.state.delivery = 'PARTIAL';
+  await page.goto(api.path);
+  const result = page.getByRole('region', { name: 'Xác nhận giao hàng đã ghi nhận' });
+  await expect(result.locator('ol>li')).toHaveCount(1);
+  const reload = result.getByRole('button', { name: 'Tải lại kết quả giao hàng' });
+  api.state.delivery = 'COMPLETE';
+  await reload.focus();
+  await page.keyboard.press('Enter');
+  await expect(result.locator('ol>li')).toHaveCount(2);
+  await expect(reload).toBeFocused({ timeout: 900 });
+});
+
+test('keyboard paging keeps a reachable control after the last linehaul page', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const api = await setup(context);
+  api.state.paged = true;
+  await page.goto(api.path);
+  const timeline = page.getByRole('region', { name: 'Hành trình vận chuyển đã ghi nhận' });
+  await expect(timeline.locator('ol>li')).toHaveCount(20);
+  const next = timeline.getByRole('button', { name: 'Xem sự kiện tiếp theo' });
+  await next.focus();
+  await page.keyboard.press('Enter');
+  await expect(timeline.locator('ol>li')).toHaveCount(21);
+  await expect(next).toHaveCount(0);
+  await expect(timeline.getByRole('button', { name: 'Tải lại hành trình' })).toBeFocused({ timeout: 900 });
+});
+
+test('paging completion does not steal focus moved during the read', async ({ page, context }) => {
+  const api = await setup(context);
+  api.state.paged = true;
+  let finishPage!: () => void;
+  api.state.afterEventGate = new Promise<void>(resolve => { finishPage = resolve; });
+  await page.goto(api.path);
+  const timeline = page.getByRole('region', { name: 'Hành trình vận chuyển đã ghi nhận' });
+  await expect(timeline.locator('ol>li')).toHaveCount(20);
+  const next = timeline.getByRole('button', { name: 'Xem sự kiện tiếp theo' });
+  const deliveryReload = page.getByRole('button', { name: 'Tải lại kết quả giao hàng' });
+  try {
+    await next.focus();
+    await page.keyboard.press('Enter');
+    const reload = timeline.getByRole('button', { name: 'Tải lại hành trình' });
+    await expect(reload).toHaveAttribute('aria-disabled', 'true');
+    await reload.focus();
+    await page.keyboard.press('Enter');
+    await deliveryReload.focus();
+  } finally {
+    finishPage();
+  }
+  await expect(timeline.locator('ol>li')).toHaveCount(21);
+  await expect(deliveryReload).toBeFocused();
+  expect(api.calls).toHaveLength(2);
+});
+
+for (const business of [false, true]) for (const width of [390, 1280]) {
+  test(`${business ? 'Business' : 'Personal'} Tracking controls have visible contrast at ${width}`, async ({ page, context }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const api = await setup(context, business);
+    api.state.delivery = 'EMPTY';
+    await page.goto(api.path);
+    const reloads = [
+      page.getByRole('button', { name: 'Tải lại hành trình', exact: true }),
+      page.getByRole('button', { name: 'Tải lại kết quả giao hàng', exact: true }),
+    ];
+    await page.keyboard.press('Tab');
+    for (const reload of reloads) {
+      await expect(reload).toHaveAttribute('aria-disabled', 'false');
+      await reload.focus();
+      const measurement = await reload.evaluate(element => {
+        const rgb = (input: string) => (input.match(/[\d.]+/g) ?? []).map(Number);
+        const luminance = (channels: number[]) => {
+          const channel = (n: number) => n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
+          return [0.2126, 0.7152, 0.0722].reduce((sum, weight, i) => sum + weight * channel(channels[i] / 255), 0);
+        };
+        let color = [255, 255, 255];
+        for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+          const sample = rgb(getComputedStyle(parent).backgroundColor);
+          if (sample.length >= 3 && (sample[3] === undefined || sample[3] === 1)) {
+            color = sample;
+            break;
+          }
+        }
+        const style = getComputedStyle(element);
+        const values = [luminance(color), luminance(rgb(style.outlineColor))];
+        return { ratio: (Math.max(...values) + 0.05) / (Math.min(...values) + 0.05),
+          visible: element.matches(':focus-visible') && style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0 };
+      });
+      console.log(`TRACKING_FOCUS_RATIO ${business ? 'Business' : 'Personal'} ${width} ${measurement.ratio.toFixed(3)}`);
+      expect(measurement.visible).toBe(true);
+      expect(measurement.ratio).toBeGreaterThanOrEqual(3);
+    }
+  });
+}
