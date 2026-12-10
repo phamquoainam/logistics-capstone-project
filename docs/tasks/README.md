@@ -119,7 +119,7 @@ M0–M4 = MVP Drop-off không COD; M5 = mở rộng nghiệp vụ; M6 = nâng ca
 | Mốc | Mục tiêu | Triết | Hoàng | Nam | Task cha phân bổ chính | E2E / evidence |
 |---|---|---|---|---|---:|---|
 | [M0](#m0) | Foundation | 2 | 5 | 4 | 11 | PENDING / Nam scoped foundation/publisher→Quote snapshot acceptance PASS on developb6adfa0 ([postmerge acceptance](https://github.com/phamquoainam/logistics-capstone-project/pull/77#issuecomment-7338074617)); shared Network/Staff/Courier and full integrated milestone acceptance remain separate |
-| [M1](#m1) | Booking & Station Intake | 0 | 1 | 4 | 5 | PARTIAL / genuine Personal+Business Booking→PDF→Station custody/receipt→AT_STATION on actual374 PASS; Finance Staff Charges producer/consumer remains pending. [Business acceptance](#m1-nam-business-20261203) |
+| [M1](#m1) | Booking & Station Intake | 0 | 1 | 4 | 5 | PASS — M1-01 đến M1-07 trên LOCAL/TEST. [Booking, nhãn và tiếp nhận tại Station](#m1-nam-business-20261203) · [Finance đối chiếu hai nghĩa vụ cước gốc trên develop 208a459](#m1-nam-finance-genuine-20261203) |
 | [M2](#m2) | Inventory, Sorting & Seal | 0 | 3 | 0 | 3 | [PASS — Station Inventory → Sorting → Seal and Customer visibility](#m2-hoang-postmerge-e0fc8fb) |
 | [M3](#m3) | Transfer & Destination Receiving | 1 | 3 | 0 | 4 | PENDING / — |
 | [M4](#m4) | Delivery & Tracking | 3 | 0 | 1 | 4 | PENDING / — |
@@ -981,7 +981,7 @@ chain. No V42 operator reuse, new privilege or shipping entitlement is inferred.
 
 **Điểm kết thúc:** hai cohort Personal/Business có receipt Station và genuine custody/Tracking, UI thật + API/PG khớp. Không cần sorting, manifest, pickup hay COD để M1 DONE.
 
-**E2E evidence:** M1-01–M1-07 PASS trong phạm vi LOCAL/TEST Personal/Business Drop-off trên compatible actual develop208. [Original-two-Charges final read-back/current security/CI](#m1-nam-finance-genuine-20261203) hoàn tất phần Finance của M1-07; các luồng Merchant/Booking/Label/Station/Tracking giữ evidence đã xác minh. Không suy ra Pickup, COD, Sorting, Production hoặc full parent/spec acceptance; metadata synchronization pending normal merge.
+**E2E evidence:** M1-01–M1-07 PASS trong phạm vi LOCAL/TEST Personal/Business Drop-off trên compatible actual develop208. [Original-two-Charges final read-back/current security/CI](#m1-nam-finance-genuine-20261203) hoàn tất phần Finance của M1-07; các luồng Merchant/Booking/Label/Station/Tracking giữ evidence đã xác minh. Không suy ra Pickup, COD, Sorting, Production hoặc full parent/spec acceptance.
 
 <a id="m2"></a>
 ### M2 — Inventory, Sorting & Manifest (P0)
