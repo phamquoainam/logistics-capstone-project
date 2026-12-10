@@ -8,3 +8,9 @@
 .da-labels li { padding-block:.3rem; }
 
 .da-release-items { max-height:28rem; overflow:auto; }
+
+@media (max-width: 35rem) {
+  .da-release-items table { min-width: 0; table-layout: fixed; }
+  .da-release-items :is(th, td) { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .da-release-items th:first-child { width: 60%; }
+}
