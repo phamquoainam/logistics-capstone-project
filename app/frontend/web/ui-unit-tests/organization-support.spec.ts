@@ -28,7 +28,7 @@ test('foreign malformed or duplicate Shipment selectors never fall back to Perso
   expect(api.calls.every(c => c.path.startsWith('/api/v1/merchant-organizations/' + organizationA) && c.method === 'GET')).toBe(true);
 });
 test('Claim and change guidance does not become a Carrier or financial command', async ({ page, context }) => {
-  const api = await businessToolsFixture(context); await page.goto(base + '/support?view=claims'); await expect(page.locator('.os-availability')).toContainText('người phê duyệt độc lập'); await expect(page.getByRole('button', { name: /Gửi|Duyệt|Thanh toán|Tải lên/ })).toHaveCount(0);
+  const api = await businessToolsFixture(context); await page.goto(base + '/support?view=claims'); await expect(page.locator('.os-claims-hub')).toContainText('Quyết định và thực hiện bồi thường chưa được mở.'); await expect(page.getByRole('button', { name: /Gửi|Duyệt|Thanh toán|Tải lên/ })).toHaveCount(0);
   await page.getByRole('link', { name: 'Yêu cầu thay đổi', exact: true }).click(); await expect(page.locator('.os-availability')).toContainText('chưa mở gửi các lệnh thay đổi');
   expect(api.calls.every(c => c.method === 'GET' && c.path.startsWith('/api/v1/merchant-organizations/' + organizationA))).toBe(true);
   expect(api.calls.filter(c => /support-tickets|\/shipments\//.test(c.path))).toHaveLength(0);

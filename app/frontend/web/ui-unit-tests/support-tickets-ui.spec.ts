@@ -42,6 +42,20 @@ test('stale reply preserves editable content and cannot fabricate a staff result
   await page.goto('/personal/support?ticket=' + supportId); await page.getByLabel('Nội dung phản hồi').fill('Synthetic retained reply'); await page.getByRole('button', { name: 'Gửi phản hồi', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('đã thay đổi'); await expect(page.getByLabel('Nội dung phản hồi')).toHaveValue('Synthetic retained reply'); expect(calls.filter(c => c.method === 'POST' && !c.path.includes('/customer-auth/'))).toHaveLength(1); expect(calls.find(c => c.method === 'POST' && !c.path.includes('/customer-auth/'))?.version).toBe('"v1"');
 });
 test('Support operations deny customers without issuing assignment or state writes', async ({ page, context }) => {
-  const calls = await fixture(context, async (route, call) => { if (!call.path.startsWith('/api/v1/support-operations/')) return false; await route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: 'SUPPORT_AUTHORITY_REQUIRED' }) }); return true; });
-  await page.goto('/operations/support'); await expect(page.getByRole('heading', { name: 'Xử lý hỗ trợ', exact: true })).toBeVisible(); await expect(page.getByRole('alert')).toContainText('chưa có quyền'); await expect(page.getByRole('button', { name: 'Nhận xử lý' })).toHaveCount(0); expect(calls.some(c => c.method !== 'GET' && !c.path.includes('/customer-auth/'))).toBe(false);
+  const calls = await fixture(context, async (route, call) => {
+    if (call.path === '/api/v1/staff-auth/refresh' && call.method === 'POST') {
+      await route.fulfill({ status: 401, contentType: 'application/json', headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify({ code: 'SESSION_INVALID' }) });
+      return true;
+    }
+    if (!call.path.startsWith('/api/v1/support-operations/')) return false;
+    await route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: 'SUPPORT_AUTHORITY_REQUIRED' }) });
+    return true;
+  });
+  await page.goto('/operations/support');
+  await expect(page).toHaveURL(/\/staff\/login$/);
+  await expect(page.getByRole('heading', { name: 'Đăng nhập CSKH', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Nhận xử lý' })).toHaveCount(0);
+  expect(calls.some(c => c.path.startsWith('/api/v1/support-operations'))).toBe(false);
+  expect(calls.some(c => c.method !== 'GET' && !c.path.includes('/customer-auth/')
+    && !(c.path === '/api/v1/staff-auth/refresh' && c.method === 'POST'))).toBe(false);
 });

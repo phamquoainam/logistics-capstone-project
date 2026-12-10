@@ -1,9 +1,8 @@
 import { staffClient } from './staff-client';
-import { Navigate } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CustomerApiError, customerClient } from './client';
-import type { PilotShipmentPage, Subject } from './client';
+import type { PilotShipmentPage } from './client';
 import { ticketCategories, ticketStates } from './support-ticket-data';
 import type { SupportCreate, SupportDetail, SupportOperation, SupportPage, TicketCategory } from './support-ticket-data';
 
@@ -97,9 +96,12 @@ export function CustomerSupportTickets() {
 }
 
 /** Bounded staff workbench, no self-grant or arbitrary state editor. Backend rechecks every command. */
-export function SupportWorkbench({ subject }: { subject: Subject }) {
+export function SupportWorkbench() {
   const [params] = useSearchParams();
-  void subject; return <Navigate to={'/staff/cases?' + (params.has('organization') ? params.toString() : 'scope=personal')} replace />;
+  const destination = '/staff/cases?' + (params.has('organization') ? params.toString() : 'scope=personal');
+  // A document navigation starts the Staff portal with its own session.
+  useEffect(() => { window.location.replace(destination); }, [destination]);
+  return null;
 }
 export function PersonalSupportWorkbench({ subject }: { subject: { accountId: string } }) {
   const [params, setParams] = useSearchParams(), target = params.get('case'), [queue, setQueue] = useState<SupportPage>(), [data, setData] = useState<SupportDetail>(), [error, setError] = useState(''), [message, setMessage] = useState(''), [revision, setRevision] = useState(0), [busy, setBusy] = useState(false);

@@ -269,7 +269,7 @@ export default function CustomerApp() {
       <Route path="/personal/notifications" element={<ShipmentNotificationCenter subject={session.subject!} />} />
       <Route path="/personal/profile" element={<ProfilePage />} /><Route path="/personal/security" element={<WorkspaceSecurity subject={session.subject} />} />
       <Route path="/personal/support" element={<PersonalSupport />} /><Route path="/personal/settings" element={<PersonalSettings />} />
-      <Route path="/operations/support" element={<SupportWorkbench subject={session.subject} />} />
+      <Route path="/operations/support" element={<SupportWorkbench />} />
       <Route path="/personal/applications" element={<ApplicationList />} /><Route path="/personal/applications/:id" element={<ApplicationDetail />} />
       <Route path="/personal/addresses" element={<AddressBook />} />
       <Route path="/personal/create" element={<ShippingDraftEditor key={location.search} />} />
