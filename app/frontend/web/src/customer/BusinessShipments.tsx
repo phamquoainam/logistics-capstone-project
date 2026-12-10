@@ -17,7 +17,15 @@ export { OrganizationShipmentList as BusinessShipmentList } from './Organization
 
 function message(error: unknown) { return error instanceof CustomerApiError && error.status === 404 ? 'Vận đơn không tồn tại hoặc quyền truy cập đã thay đổi.' : 'Chưa tải được dữ liệu. Hãy kiểm tra kết nối và thử lại.'; }
 function SourceFacts({ data, item }: { data: BusinessPreparation; item: OrganizationManagementItem }) {
-  return <section className="om-info"><h2>Nguồn đơn doanh nghiệp</h2><dl className="se-facts"><div><dt>Nguồn đơn</dt><dd>{data.sourceChannel ?? 'Không khai báo'}</dd></div><div><dt>Mã đơn nguồn</dt><dd>{data.sourceOrderReference ?? 'Không khai báo'}</dd></div><div><dt>Kho / điểm gửi</dt><dd>{data.facilityId ? <code className="bp-parcel-code">{data.facilityId}</code> : 'Không gắn kho'}</dd></div><div><dt>Người tạo</dt><dd><code className="bp-parcel-code">{item.record.shipment.creatorAccountId}</code></dd></div><div><dt>Đợt nhập file</dt><dd>{item.source.importJobIds.length ? item.source.importJobIds.map(id => <code className="bp-parcel-code" key={id}>{id}</code>) : 'Không có'}</dd></div></dl><p className="se-hint">Dữ liệu nguồn được gắn tại Booking. Kho Merchant và đợt nhập không phải Station hoặc đợt Carrier nhận hàng.</p></section>;
+  return <section className="om-info"><h2>Nguồn đơn doanh nghiệp</h2>
+    <dl className="se-facts"><div><dt>Nguồn đơn</dt><dd>{data.sourceChannel ?? 'Không khai báo'}</dd></div><div><dt>Mã đơn nguồn</dt><dd>{data.sourceOrderReference ?? 'Không khai báo'}</dd></div><div><dt>Kho / điểm gửi</dt><dd>{data.facilityId ? 'Đã gắn địa điểm gửi' : 'Không gắn kho'}</dd></div></dl>
+    <details className="om-advanced om-source-details"><summary>Thông tin đối chiếu nguồn</summary><dl className="se-facts">
+      {data.facilityId && <div><dt>Mã kho / điểm gửi</dt><dd><code className="bp-parcel-code">{data.facilityId}</code></dd></div>}
+      <div><dt>Mã tài khoản người tạo</dt><dd><code className="bp-parcel-code">{item.record.shipment.creatorAccountId}</code></dd></div>
+      <div><dt>Mã đợt nhập file</dt><dd>{item.source.importJobIds.length ? item.source.importJobIds.map(id => <code className="bp-parcel-code" key={id}>{id}</code>) : 'Không có'}</dd></div>
+    </dl></details>
+    <p className="se-hint">Dữ liệu nguồn được gắn tại Booking. Kho Merchant và đợt nhập không phải Station hoặc đợt Carrier nhận hàng.</p>
+  </section>;
 }
 export function BusinessShipmentDetail({ context, id }: { context: BusinessContext; id: string }) {
   const [params, setParams] = useSearchParams(), tabValue = params.get('tab') ?? 'overview', tab = (detailTabs as readonly string[]).includes(tabValue) ? tabValue : 'overview';

@@ -1,3 +1,7 @@
+export function staffSupportPath(parameters: URLSearchParams) {
+  return '/staff/cases?' + (parameters.has('organization') ? parameters.toString() : 'scope=personal');
+}
+
 export const ticketStates = { NEW: 'Mới', IN_PROGRESS: 'Đang xử lý', NEEDS_INFORMATION: 'Cần bổ sung', RESOLVED: 'Đã giải quyết', CLOSED: 'Đã đóng' } as const;
 export const ticketCategories = { ACCOUNT_HELP: 'Tài khoản', SHIPMENT_TRACE: 'Tra soát hành trình', FEE_REVIEW: 'Kiểm tra cước', OTHER: 'Hỗ trợ khác' } as const;
 export type TicketState = keyof typeof ticketStates;
