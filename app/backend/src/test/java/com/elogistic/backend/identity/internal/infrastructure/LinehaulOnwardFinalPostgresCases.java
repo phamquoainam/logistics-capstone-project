@@ -102,6 +102,9 @@ final class LinehaulOnwardFinalPostgresCases {
                     assertEquals(5, item.custodyVersion());
                 }
             }
+            if (Boolean.getBoolean("test.onward.final-web-main")) {
+                verifyEligibilityPage(fixture, journey, staffName, password, scope.until());
+            }
             // Close onward authority before the existing assignment fixture issues its finite grants.
             for (var iterator = added.reversed().iterator(); iterator.hasNext();) {
                 var g = iterator.next();
@@ -132,6 +135,37 @@ final class LinehaulOnwardFinalPostgresCases {
             }
         } finally {
             for (var g : added.reversed()) revoke(scope, g);
+        }
+    }
+
+    private static void verifyEligibilityPage(AdminOnboardingPostgresFixture fixture, Journey journey,
+            String email, String password, java.time.Instant until) throws Exception {
+        assertTrue(Boolean.getBoolean("test.pod.full-application"));
+        assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+        var web = java.nio.file.Path.of("../../app/frontend/web").toAbsolutePath().normalize();
+        var code = CourierNativeAuthOnlyFixture.read(fixture,
+            "SELECT code FROM dispatch.carrier_site WHERE id='" + journey.destination() + "'::uuid");
+        try (var prepared = CourierNativeHttpsPreparation.forRun();
+             var smtp = new CustomerSmtpTestInbox(0, false, false, 250, null, 120000);
+             var frontend = new CourierNativeOpsWebHost(prepared, web, until)) {
+            assertNotNull(prepared.jar);
+            var settings = LinehaulRoutedReceivingMainBrowserPostgresCases.properties(fixture, web, prepared, frontend, smtp);
+            settings.put("shipping.pilot.destination-delivery-read-enabled", true);
+            settings.put("shipping.pilot.delivery-restrictions-enabled", true);
+            settings.put("shipping.pilot.delivery-restrictions-policy-reference", "M3-OPS09A-LOCAL-20261204");
+            settings.put("shipping.pilot.delivery-restrictions-policy-version", "1");
+            settings.put("shipping.pilot.current-delivery-facts-enabled", true);
+            settings.put("shipping.pilot.current-delivery-facts-policy-reference", "M4-CURRENT-DELIVERY-FACTS-20261206");
+            settings.put("shipping.pilot.current-delivery-facts-policy-version", "1");
+            try (var process = CourierCompletionFullBackendProcess.start(settings, prepared.directory, prepared.tls(), prepared.origin.toString())) {
+                prepared.ready(until);
+                frontend.start(process::isAlive);
+                S003CustomerBrowserRuntime.verifyExistingOpsPage(prepared, frontend.origin(), smtp,
+                    S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_ELIGIBILITY, java.util.Map.of("email", email, "password", password,
+                        "siteId", journey.destination(), "siteCode", code, "parcels", journey.parcels()));
+                prepared.requireCurrent();
+                assertTrue(process.isAlive());
+            }
         }
     }
 
