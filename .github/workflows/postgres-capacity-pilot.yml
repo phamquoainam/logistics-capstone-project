@@ -1,0 +1,155 @@
+name: PostgreSQL 18 capacity pilot
+
+# One isolated branch only. Required workflows and merge checks use their original paths.
+on:
+  push:
+    branches:
+      - ci/hoang-pg-capacity-pilot-20261211
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pg18-capacity-pilot-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  evidence_guards:
+    name: PG18 pilot evidence guards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test partition and cleanup evidence
+        run: |
+          python3 -B -m unittest discover -s scripts/ci -p 'test_postgres_partitions.py' -v
+          python3 -B -m unittest discover -s scripts/ci -p 'test_verify_reports.py' -k LifecycleAuditTests -v
+          python3 -B -m unittest discover -s scripts/ci -p 'test_guard_prerequisite.py' -v
+
+  postgres_pilot:
+    name: PG18 pilot (${{ matrix.partition }})
+    needs: evidence_guards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    strategy:
+      fail-fast: false
+      matrix:
+        partition: [primary, identity]
+    env:
+      PG_PILOT_BASE: dbf9b970184a23a36b15edf43c24fcdbec1104e7
+      PG_PILOT_LANE: ${{ matrix.partition }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - name: Verify source and record runner binding
+        run: |
+          python3 -B - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+
+          def git(*args):
+              return subprocess.check_output(['git', *args], text=True).strip()
+
+          env = os.environ
+          head, base = git('rev-parse', 'HEAD'), env['PG_PILOT_BASE']
+          if head != env['GITHUB_SHA'] or git('merge-base', head, base) != base:
+              raise SystemExit('Pilot is not based on the reviewed source')
+          allowed = {
+              '.github/workflows/postgres-capacity-pilot.yml',
+              'scripts/ci/postgres-partitions.py',
+              'scripts/ci/run-backend.sh',
+              'scripts/ci/test_postgres_partitions.py',
+              'scripts/ci/test_verify_reports.py',
+              'scripts/ci/verify-reports.py',
+          }
+          if set(git('diff', '--name-only', base, head).splitlines()) != allowed:
+              raise SystemExit('Pilot diff includes an unexpected path')
+          reports = Path(env['RUNNER_TEMP']) / 'd1-05-reports'
+          reports.mkdir(mode=0o700, exist_ok=False)
+          evidence = {
+              'branch': env['GITHUB_REF_NAME'], 'commit': head, 'tree': git('rev-parse', 'HEAD^{tree}'),
+              'productBase': base, 'partition': env['PG_PILOT_LANE'],
+              'runId': int(env['GITHUB_RUN_ID']), 'runAttempt': int(env['GITHUB_RUN_ATTEMPT']),
+          }
+          (reports/'partition-binding.json').write_text(json.dumps(evidence, indent=2)+'\n', encoding='utf-8')
+          PY
+      - name: Setup pinned contract Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # official v6 commit
+        with:
+          node-version: '24.13.0'
+          check-latest: false
+          package-manager-cache: false
+      - name: Setup Java 21
+        uses: actions/setup-java@dd06d9cba3e5552c54d9f8ea23572deb30010f7c # v6.0.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          check-latest: false
+          verify-signature: true
+          cache-jdk: false
+          overwrite-settings: false
+          problem-matcher: false
+      - name: Record resolved Java version
+        run: java -version
+      - name: Build and verify Spec003 browser client
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/spec003-owned-browsers
+        run: |
+          npm --prefix packages/api-client ci --ignore-scripts --no-audit --no-fund
+          npm --prefix packages/api-client run build
+          npm --prefix app/frontend/web ci --ignore-scripts --no-audit --no-fund
+          npm --prefix app/frontend/web run lint
+          npm --prefix app/frontend/web run test
+          npm --prefix app/frontend/web run typecheck
+          # The unchanged source already passed typecheck above; build both real bundles once.
+          npm --prefix app/frontend/web run build:bundles
+          cd app/frontend/web
+          npx --no-install playwright install --with-deps chromium
+      - name: Organization development UI regression with synthetic API fixtures
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/spec003-owned-browsers
+        run: npm --prefix app/frontend/web run test:organization-dev-ui
+      - name: Merchant review, Carrier network, Station session and public estimate UI regressions with synthetic API fixtures
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/spec003-owned-browsers
+        working-directory: app/frontend/web
+        run: npx --no-install playwright test --config playwright-customer-ui.config.ts ui-unit-tests/admin-dashboard.spec.ts ui-unit-tests/carrier-sites.spec.ts ui-unit-tests/station-ui.spec.ts ui-unit-tests/public-estimate.spec.ts --grep 'Merchant review|Menu 2 exposes|directory owns exactly|Carrier|pending Station logout|Public estimate'
+      - name: Destination eligibility UI privacy and availability regressions with synthetic API fixtures
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/spec003-owned-browsers
+        working-directory: app/frontend/web
+        run: npx --no-install playwright test --config playwright-customer-ui.config.ts ui-unit-tests/destination-delivery-eligibility.spec.ts ui-unit-tests/delivery-assignments.spec.ts
+      - name: Prepare disposable PostgreSQL 18
+        run: python3 -B scripts/ci/prepare-postgres.py start --directory "$RUNNER_TEMP/d1-05-postgres"
+      - name: Run selected PostgreSQL catalog with owned resources
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/spec003-owned-browsers
+        run: bash scripts/ci/run-backend.sh postgres "$PG_PILOT_LANE"
+      - name: Collect sanitized diagnostic after a failed or cancelled run
+        if: failure() || cancelled()
+        run: |
+          python3 -B scripts/ci/classify-failures.py --source app/backend/target/surefire-reports --browser-private "$RUNNER_TEMP/d1-05-private" || echo 'Sanitized diagnostic unavailable'
+          python3 -B scripts/ci/postgres-partitions.py verify-lane "$PG_PILOT_LANE" --source app/backend/target/surefire-reports --output "$RUNNER_TEMP/d1-05-reports" --maven-exit 1 || echo 'Partial PostgreSQL evidence is not a pass'
+      - name: Clean up only owned temporary PostgreSQL container
+        if: always()
+        run: python3 -B scripts/ci/prepare-postgres.py cleanup --directory "$RUNNER_TEMP/d1-05-postgres"
+      - name: Upload sanitized test evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pg18-pilot-${{ matrix.partition }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/d1-05-reports/partition-binding.json
+            ${{ runner.temp }}/d1-05-reports/summary.json
+            ${{ runner.temp }}/d1-05-reports/tests.xml
+            ${{ runner.temp }}/d1-05-reports/performance.json
+            ${{ runner.temp }}/d1-05-reports/customer-browser-results.json
+          if-no-files-found: error
+          include-hidden-files: false
+          retention-days: 7
