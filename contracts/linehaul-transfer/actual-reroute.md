@@ -1259,3 +1259,43 @@ through the existing full upgrade invariants before starting the Backend; it can
 pretend the V84/V85 JAR covers V86. Fresh V86 JAR/actual Browser acceptance is next,
 not yet PASS. Full owned-screen audit/five-platform UX/current CI/merge/postmerge
 remain; Public Website source/behavior is preserved, named targets CLOSED/cap43.
+
+<a id="main86-genuine-receiving-focus-20261210"></a>
+### Main V86 / actual Receiving keyboard acceptance — current closure, 10/12
+
+Supersedes the preceding pending-Main86 statements for this scoped consumer.
+Actual code/runtime **d1fa80912f568b4ff300a24bbab16191c36142eb**, fresh Main JAR
+**140371f5803aaa3852fb8d69893b0d4ca5ae70ddbf38b11d317094262b4a8139**:
+84exact SQL/2421Main entries, no Test Host, all V85 Main/classes/83resources exact;
+package source proof5595cced305b01ae1758a4d8970cd612d151bab0298492af4ec7fcf617d7041a.
+The genuine same-cohort83->84->85->86 upgrade preserves all original history,
+data, OIDs/ACL/owners/security/roles/members/columns/constraints before Main starts.
+
+Original owning Java test invokes actual authenticated Ops Browser/Main/PG18:
+**1Java/1Browser PASS0skip291.090s**, source/HEAD frozen; proof
+**09858e9371cfadb6c37fd64e25bcd51c9b40f66a2b3549b91353197a8a7f8061**.
+The current actor's selected navigation passes actual Shift+Tab/Tab/focus-visible,
+3px indicator and13.630609:1 computed adjacent-background contrast, while selected
+orange remains. Original exact current/original receiver, scans/reconciliation,
+lost CONFIRM response -> same-original-key receipt recovery, reload/persistence,
+unknown404/foreign403/wrong-route412/stale412, scan focus and logout/storage privacy
+all remain. Four real Browser commands produce one receiver-held Parcel/custody3
+and one same Courier-held Parcel/custody2, one receipt/item/receiving movement,
+one OPEN MISSING and four command/audit pairs; original Trip/commercial facts immutable.
+
+Actual PG/Ryuk/volume/run-label absence, five-stage lifecycle, all registered
+credentials and closed Backend/relay/retired p12/handles/input PASS:
+**2ccfbfcef50908b00b76a2531281aded8193e020beb66016e9fe5f3a631dbeb9**.
+Three actual captures viewed:1440x1251
+**2c1a78e58af84f9f9dc7b10334e1f1b1b45423b41695704ab72bcf4bf9eb9886**,
+1024x1251 **79601545c0535657150cd38085956fda3cb1d8c46eb47e4cdcc176ef2e819342**,
+390x1659 **6021e2a6ad3b6c73bdf19e3c8378dfba945f462c007f06f99b81976d69a07363**.
+Existing scoped table/header treatment, current Site labels and compact action
+remain; deliberate table scrolling remains. No global th/Public styles change,
+whole-screen WCAG certification or five-platform visual completeness claim.
+
+This closes the captured shared focus gap and fresh V86 Receiving Web consumer,
+not installed Android/camera, full Actual Reroute/onward frozen Final/current-leg
+eligibility/release or full OPS08/M3/M4. Exact final-HEAD CI/legal merge/postmerge,
+remaining owned-screen audit and final five-platform UX remain. Named19443/5743
+CLOSED/cap43, no shared apply/grants/window/renewal/Production. Full M0–M6 persists.

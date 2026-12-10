@@ -7834,3 +7834,18 @@ source frozen/server closed a6ab62b6. Genuine same-case Receiving keyboard contr
 and Main86 source binding added, actual execution remains pending at this checkpoint.
 [Contract/current limits](../../contracts/linehaul-transfer/actual-reroute.md#internal-focus-remediation-20261210).
 This is a scoped accessibility remediation, not full actor/Native/M0-M6/five-platform UX DONE.
+
+### Main86 genuine Receiving / 2026-12-10
+
+Actual d1fa8091/fresh Main JAR140371f5 with84SQL and2421Main entries:
+1Java/1actual Ops Browser/Main/PG18 PASS0skip291.090s; source/HEAD frozen,
+genuine upgrade83->84->85->86 preserves schema/history/ACL before Main.
+Current actor keyboard focus13.630609:1, original4commands/lost-response same-key
+recovery/reload/denials/privacy and exact1Site-v3+1sameCourier-v2 partial custody
+PASS09858e93; actual cleanup/privacy/retired relay+p12/handles2ccfbfce.
+Three current1440/1024/390 captures viewed, hashes and limits at
+[scoped closure](../../contracts/linehaul-transfer/actual-reroute.md#main86-genuine-receiving-focus-20261210).
+Earlier pending statements retain their historical revision attribution.
+No Native/camera/all-owned/five-platform UX/fullTask or current CI/merge claim;
+Public Website unchanged, named windows CLOSED/cap43. Continue frozen-Final/onward
+current-leg eligibility and remaining Master Goal M0–M6.
