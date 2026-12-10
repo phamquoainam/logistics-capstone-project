@@ -5537,3 +5537,269 @@ HTTP tests remain byte-identical, so prior3PG/20actual HTTPS-browser/PDF accepta
 is reused, not rerun or retagged. Compatibility `050743bb41b623213344ccbe9eda9557f46962ab1926a7255517e820979e4f44`.
 Required suites, assertions, timeout and security/disclosure stay unchanged. Current
 headCI/normal develop/postmerge still required; Task remains TESTING/sync pending.
+
+
+<a id="customer-shipment-and-notice-ux-20261210"></a>
+### Customer Shipment detail and Notice navigation UX — 10 December
+
+Retroactive gap-driven increment on `feature/cus-03-shipment-detail-ux`, from
+actualdevelop b7c1257a963fcc4db1c04d9b905cdd3b1f51cf81. Existing native
+details/summary progressively reveals original creator/import/facility identifiers;
+source/channel/reference and warehouse presence stay readable. No invented names,
+new fields or API. Documents explain label semantics without asserting unverified
+receipt/POD absence or availability. Reuses exactly the two-file Notice layout fix
+already qualified on PR159: caption remains inside its hit target, current-state
+tooltip preserved, compact mobile badge. Existing brand/components retained;
+no new Design System or Public Website change.
+
+Actual final f9f3a7b9 execution:1Java plus all20original Browser identities PASS,
+0skip, real HTTPS/PostgreSQL18/SMTP and original snapshot/receipt/audit/custody/
+UNPAID read-back assertions. Exact1618source inputs and15served Customer files,
+canonical selected five-stage lifecycle, actual owned PG/Ryuk/volume/run-label/
+bootstrap absence and registered-credential audit qualified. Four same-execution
+1440/390 overview/documents images actually reviewed: keyboard Enter/open and
+Space/close, no page overflow and caption within target. Genuine proof
+`61efbc772c483b9dcc9595c066fbcd1b2b3d626723cd0455925cf4460dff0acf`;
+combined local proof
+`02d3ec6b9fecbd81a5aca561369fcbab34877a26a2f010a39b203f217e14bb10`.
+Nine existing Notice UI fixture regressions also PASS, separately attributed;
+loopback fixture server actually absent. Fixtures are not genuine source evidence.
+
+Earlier3-file candidate8a/20Browser PASS and four images retained; those images
+show the remaining Notice caption defect before exact source reuse. Preserved
+previous Customer outputs and original test identities/assertions/deadlines.
+Current increment changes only five Customer product files and one existing
+Browser test. Main/API/schema/ACL/workflows/policies/Native unchanged; nine named
+volumes preserved, no shared-target activation or new authority.
+
+Required exact final-head CI, normal protected merge and postmerge verification
+remain. Existing CUS-03 M1 Booking acceptance and Task status stay intact; this
+is not all-owned-screen/five-platform UX, full CUS-05/SUP-01 or M0–M6 completion.
+Task Directory metadata synchronization is pending until normal integration.
+
+<a id="nam-pr160-network-consumer-correction-20261210"></a>
+### PR160 Network consumer correction — 10 December
+
+Original exact4d6a PG run48401758533/job148655066298/artifact16339132619
+ZIP528eb4a729235dceeb34b8974cc166e6709b080567048cd112d05af4d6fef558
+has1793exact IDs:1787PASS/1Networkfailure/5allowed. All20Customer Browser cases
+pass. The deeper private CI child substep is unavailable in sanitized evidence;
+local unchanged4d a6f62df7 1Java/3Browser PASS77.465s is not proof of original
+CI cause. Retain failure/RCA NOT_ESTABLISHED; no blind unchanged-head retry.
+
+Consume owning Hoang4893fab2/619126b8/d693bed9 with cherry-pick provenance:
+finite Network scenario/observed-line privacy diagnostics, current compatible
+source fence, explicit Coverage detail reselect and fresh completed-GET recovery.
+Keep existing Customer fences/newer Task Directory metadata. No write retry,
+assertion, timeout, product/Backend/API/schema/ACL/authority change. Proven helper
+corrections are not asserted to be the cause of that particular hosted failure.
+
+Corrected consumer ec25ec14:57classifier methods on Windows =55PASS+2platform
+skips;9Coverage UI PASS0skip0flaky/retries0; typecheck/scopedlint/fresh Admin and
+Customer builds PASS. Actual original Network HTTPS/SMTP/PG18 programme8a12d3af
+1Java/3genuine Browser PASS0skip70.302s,1619frozen inputs/13Admin+15Customer
+served artifacts unchanged. Actual five-stage/PG-Ryuk-volume-run-label/bootstrap
+absence, registered-credential audit and nine persisted volumes qualified;
+cleanup a3ec862f8b259bae303167ffa64bd9b91840452f40e04bf8fe4925027dc2d0ca;
+combined proof74ee8f95a20d7b09d79818eb2fdc9741d692487bb4ee4988c3f04b6873d31f81.
+Prior Customer20 UX proof61efbc772c483b9dcc9595c066fbcd1b2b3d626723cd0455925cf4460dff0acf
+is reused under unchanged Customer/Backend source. Final-head CI remains required.
+No named19443/5743 migration/grants/window, fullDEV01/Task/Milestone DONE or newHost.
+
+<a id="nam-staff-scope-ux-develop-20261210"></a>
+### SUP-01 Staff entry and workspace scope UX — 10 December
+
+Actual retrospective identified misleading Local/Test troubleshooting guidance and
+duplicated broken scope links: Business header linked back to Business; Personal
+header led outside the Staff realm. The existing shared iw-tabs anchor pattern now
+owns one Personal/Business switch with current-page semantics,44px targets and
+original orange/navy tokens. Headers retain the task hierarchy and plain-language
+guidance. Only four existing Staff-facing product files change. Public Website,
+Backend/API/SQL/ACL/policies and develop's receipt workflows are unchanged.
+
+Develop-based feature/sup-01-staff-navigation retains b7c1257a and does not import
+the separate receipt or Operations integration branches. Typecheck/scopedESLint/
+Customer build PASS. Existing genuine Staff programme5eeabd54 passes1Java/1Browser,
+0skip24.894s: real SMTP activation/HTTPS/PG18, cookies/Customer/foreign-Organization/
+Admin/disabled-portal denials, reload/logout/old-token401 unchanged. Additional
+network-offline-before-CSRF recovery and keyboard exact Personal/Business routes,
+current scope and stable actual no-scope403 pass.1618inputs/15served Customer files
+are frozen. Eight new1440/390 captures are byte-identical to the eight actually
+reviewed da549520 views; no page overflow. Canonical selected-five-stage cleanup,
+actual owned PG/Ryuk/volume/run-label/bootstrap absence and registered-credential
+audit PASS; nine named volumes preserved. Qualified proof a6e18959a6f978b2cc158312c799230de13186ba1f177b27cb2b7e14b5ed8a2d.
+
+This verifies entry/recovery/navigation/no-scope states, not full assigned Support,
+Finance workflows, all-screen compliance or shared19443 acceptance. Source has no
+new authority or target activation. Current-head requiredCI, protected merge and
+actual develop postmerge remain; full SUP-01 SLA/attachments/independent-agent
+acceptance is not complete. Parent IN_PROGRESS, metadata synchronization pending.
+
+
+<a id="dev01-official-maven-bootstrap-20261210"></a>
+### DEV-01 assistance — official pinned Maven bootstrap, 10 December
+
+PR161 d505 PG original48409323460/job148681443799 and one narrow recovery job
+148828139050 fail at WRAPPER_VERSION download HTTP429 before any test starts.
+Retain both failures; do not retry unchanged source again. Existing12521e52
+candidate is reused on current develop: same Maven3.10.0/Wrapper3.3.4/Java21,
+official ASF archived ZIP +SHA2561f6d9909266510f039f59aa0e13dcd2c66da85f043e56276e41f2918f8bddaff.
+No wrapper code/workflow/settings/version/cache/timeout/assertion/skip change.
+
+Actual cold bootstrap with empty owned home and no repository override PASS on
+LinuxJava21+realunzip/nonroot/read-only executable temp filesystem, and canonical
+native Windows mvnw.cmd/Java21; both execute real Maven3.10.0 after existing
+checksum/TLS validation. A real official ZIP with a wrong pin in a separate
+ignored copy is rejected before Maven execution (proof 160189818beb16a0732a78db3825fd4f6106a430c0abfbdf3690ef21e548573a).
+Original proof aa53c0336e1813ebf5f42073cb34fbfabcad6a296b94f8683f17ec1e43ea54f1
+correctly proves those cold bootstraps, but its existing-builder assertion was
+bound to composed Root d7 rather than actual PR162/develop b7. Preserve that
+evidence and correction: PR162 3d29 Portable job148847525300 fails at Dockerfile
+line6 because the minimal JDK builder lacks unzip; Wrapper selects TAR fallback
+then correctly rejects the ZIP pin. This is a source-binding/prerequisite error,
+not evidence of a compromised upstream artifact. Add only the already published
+build-stage unzip prerequisite; runtime stage is byte-preserved. Wrapper, version,
+checksum, cold home, workflows and all gates stay unchanged. The runbook names
+the prerequisite; no unchanged-HEAD retry is requested.
+Corrected-source Docker prefix probe installs the actual prerequisite and runs
+real cold Maven3.10.0 with the ZIP pin: PASS, proof
+7f8654a108258507690ef498e8cf312381592d1fd15e6550ddc988ad9bf01ba5.
+This prerequisite probe is not dependency/package/Compose acceptance; required
+new-head CI and Portable verification remain.
+Earlier invalid test prerequisites (missingunzip/noexec) and local GitBash TLS35
+remain failures, not a general Windows/GitBash portability claim. No sharedtarget,
+volume, role, grant, policy or Production change. RequiredCI/normalmerge/postmerge
+and fullDEV01/sharedGoal remain; source/test readiness is not fullDoD.
+
+PR160 corrected420 Portable job148860021619 is a separate build-stage HTTP429
+while downloading the distribution, before tests; raw log SHA256
+c64ef74c32ca7e6bdb2b5a361b0954edb026a147754d635643cbd9c8ef52af71.
+Consume exact a8d9 Maven producer, whose corrected-source cold probe and exact
+Portable cold/same-volume restart/67migration CRC/11Customer+12PublicEstimate
+Browser are qualified (386652de99a3127826e6323471b237f3810aa003ab503a5d8e94dd11a4008e3d).
+Mobile36/5suite/Hermes qualified separately; four Backend gates still pending.
+This source consumption preserves every Customer/Network/Backend source blob and
+reuses their original runtime evidence by exact affected-source compatibility,
+not by relabeling prior tests as a new execution. No unchanged-source CI retry;
+final merged-candidate six gates and legal merge/postmerge remain mandatory.
+
+PR161 d505 original PG148681443799 and one recovery148828139050 remain
+HTTP429/0tests failures, not PASS and not retried a third time. Normal consumption
+of a8d9 official ZIP+pin/build-prerequisite producer changes only its five scoped
+infra/docs files; all Staff/Backend/Browser/permission source blobs are unchanged.
+Reuse actual d505 Staff5eeabd54 1Java/1Browser PASS0skip24.894s and eight qualified
+1440/390 views under exact source compatibility; no new Staff execution is claimed.
+The a8d9 producer's cold two-platform bootstrap, wrong-pin rejection and exact
+Portable cold/restart/67CRC/23Browser are separately scoped. Required six checks
+must PASS on the resulting candidate, then normal merge/postmerge; full SUP01,
+Finance and five-platform UX remain open. No named target/grants/window change.
+
+The obsolete3d Backend run48457004486 stays in progress and exacta8 run48459100045
+has0jobs/pending after normal cancellation, under the same PR concurrency group.
+Actual develop uses job-level always(), which GitHub documents as continuing on
+cancellation: [workflow cancellation](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-cancellation).
+Reuse existing published9ba5842e, not a duplicate implementation: current verify
+is !cancelled() OR cancelled prerequisite, preserving failed/skipped/missing and
+cancelled-guard fail-closed checks while successful obsolete verification can stop.
+No required name, assertion, suite, timeout(30/30/110), permission, upload or cleanup
+step changes. Linux/POSIX actual5guard tests PASS0skip0.038s on exact9e227273,
+including the full predicate matrix and real Bash fail-closed statuses; proof
+70378294dd1136a72d372292b570837000758dd12e22adc2d34664c3234e614a.
+This is not a GitHub cancellation E2E claim. The pinned Maven/Docker producer bytes
+are unchanged from qualifieda8; its Portable/36Mobile evidence keeps original
+attribution. Final combined HEAD requires its own complete six CI gates.
+
+### PR160 bounded Station observations and current genuine Customer verification — 10/12
+
+Old d546 CI PG148872224795 retains1793identities/1787PASS/1Customerfailure/5allowed;
+Station timedOut at old diagnostic catch690, with five later serial cases skipped.
+That line does not prove the failed business substep. Preserve the original error:
+remove awaited DOM reads from the catch, guard diagnostic filesystem writes, and
+record only finite last-entered phases in the existing private Station file.
+The classifier reconstructs only an approved enum, refuses oversized/malformed/
+symlink inputs through existing limits, never publishes DOM/path/PII and cannot
+change test outcomes. Original business operations/assertions/deadlines/retries/
+case inventory and public artifact allowlist remain unchanged.
+
+Exact3ce280567e63240582f358876ed0fbafb7b78720 normally includes actual develop0e51.
+New phase privacy regression RED retained, then Linux60PASS0skip/nonroot/readonly/
+networkNone and Windows58PASS+2existing platform skips/60; types/scopedlint/build
+PASS. Actual29f0d3c4 original1Java/20genuine HTTPS/SMTP/PG Customer Browser cases
+PASS0skip123.118s,1619inputs/28served files unchanged; actual five-stage/credential/
+owned PG-Ryuk-volume-run-label/bootstrap absence/nine volumes qualified19bbd402.
+Proof 22a5ff33ab4349283aebe01eff37f29f48b6a33bdff92676a263346bd909ae78.
+Original CI cause remains NOT_ESTABLISHED; local PASS is not a CI repair claim.
+Reuse exact unchanged Customer product UX screenshots/evidence; no new design,
+Public Website behavior, authority, sharedtarget or Native acceptance. New-head
+six checks, normal develop merge/postmerge and full sharedM0-M6 remain required.
+
+
+<a id="customer-station-logout-observer-20261210"></a>
+### PR160 Station timeout: finite logout/context observation — 10 December
+
+Exact39 PG48485545236/job148944180984 terminalFAIL, artifact16378416281/
+150d79d3. All1793expected IDs verified:1787PASS/1CustomerBrowser wrapper FAIL/
+5allowed. Actual20Browser inventory:14PASS/StationtimedOut/5SKIP. Syntheticmerge
+e6985parents/tree match39; safe classifier lastEnteredPhaseLOGOUT,line706
+`finally await staff.close`. This narrows location, not the primary cause.
+Failure proof870a8dd9 and raw private log4e266de1 retained; no unchanged-head retry.
+
+Same local genuine programme with passive finite logout-step/cleanup-state/
+operation-failed markers passes1Java/20Browser0skip121.760s, execution8e7b10a2.
+Actual final observationANALYTICS/cleanupCOMPLETED/logoutCOMPLETE/false and
+1619runtime inputs/28served files stayed frozen. All original source is recovered
+byte-exact by reversing only observer statements: no business request, assertion,
+case, operation key, timeout, close behavior or Main/API/schema/authority change.
+Selected five-stage/registered-credential/actual PG-Ryuk-volume-runlabel-bootstrap
+absence PASS94af9b74; nine named volumes retained. Actual code was local dirty
+observer8089dd66, not frozen39 execution. Qualified scoped proof
+96c227f0d04f93c920419a0ca4abbc1b105141e1f54fcdb4ed6da6209bdfcaf7.
+Original CI cause remains NOT_REPRODUCED; no causal product-fix claim.
+
+Classifier now retains only finite optional observer triples, backward-compatible
+with oldphase reports. Missing/invalid/unknown/type-confused metadata fails closed;
+DOM/path/contact/credential fields never publish, fixed4KiB reader/symlink and
+case/status allowlists remain. All62Linux classifier tests PASS0skip4.842s,
+nonroot/readonly/nonet/owned-container absent, including two added privacy tests.
+This is diagnostic readiness, not actual resource cleanup or fullDoD evidence.
+Required new-head six checks, legal merge and actual-develop postmerge remain.
+MER04 actualbf4 programme also failed at Station after14PASS; Import is inside
+the passed Business case, not a completed20/finalPG run. Its failure/cleanup
+027af4e1 stays separate. No named window/renewal/migration/Production action.
+
+### PR161 current Network consumer and retained Pricing observation — 10/12
+
+Normal-consumed actual develop0e51 plus owning Network4893fab2/619126b8/d693bed9,
+without changing Staff product source. Initial current95d owned e5b0ab67 failed
+before Browser at TariffPublisherPostgresCases102: AVAILABLE expected/UNAVAILABLE
+actual. Its1failure and cleanup96c0f173 are retained; this is distinct from old
+CI e456 NetworkHttpsRuntime183 and does not establish either original cause.
+Only passive DB/app clock-relation assertion text was added, with no application,
+SQL, workflow, timeout, operation, assertion or authority change. Actual b53bf174
+then1Java/3genuine Network HTTPS/SMTP/PG18 Browser PASS0skip73.087s;1619inputs and
+28served Admin/Customer files unchanged, actual five-stage/registered-credential/
+PG-Ryuk-volume-run-label/bootstrap absence/nine volumes qualified392de382.
+Proof ad64a7c9d849e09fd79654ce66766178e20b826a8d38bba909d6a36d5f7e5961.
+Original failure remains RCA_OPEN/NOT_REPRODUCED, not a proved product repair.
+Classifier55PASS+2Windows-platform skips/57, types/scopedlint/build and9CoverageUI
+PASS remain under their original source attribution. Reuse unchanged Staff
+5eeabd54 acceptance; no new Staff execution or full Support/Finance/Goal claim.
+Exact new-head six checks, legal develop merge and postmerge remain mandatory.
+Named19443/5743 CLOSED, no apply/grants/window/renewal; Public unchanged.
+
+
+Final normal composition690aac2e consumes actualdevelopbec93. Rebuilt Admin and
+Customer bundles/typecheck/scopedlint PASS. Fresh original programme5878a6b8:
+1Java/20genuine HTTPS/SMTP/PG Browser PASS0skip136.441s,1619inputs/28served
+files frozen; all logout checks and context close complete, finalANALYTICS.
+Actual cleanup/privacy ee392146, all9namedvolumes retained; qualified
+0bd5eb15bfe37d5f45469758c730263b59fd552bb788d06a3206658a9951aaa2.
+This remains scoped PASS with original CI cause NOT_REPRODUCED, not a causal fix.
+
+All262 mandatory CI guard tests now PASS0skip99.866s on nonroot/readonly/nonet
+Linux, using an explicitly executable ownedtmpfs after an actual exec preflight.
+Initial full262 attempt had16wrapper subtest failures/exit126 on noexec temporary
+files, retained as local test-prerequisite failure. All17wrapper cases then pass
+6.018s on the corrected precondition; final full262 current-source run also passes.
+No source, assertion, timeout, TLS, checksum or CI environment weakening.
+Exact new-head remoteCI/normalmerge/actualdeveloppostmerge remain mandatory.

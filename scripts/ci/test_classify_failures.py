@@ -188,6 +188,86 @@ class PrivateBrowserDiagnosticTests(unittest.TestCase):
             self.assertEqual(1, module.browser_failures(root / 'missing')['unavailable'])
 
 
+class NetworkBrowserObservationTests(unittest.TestCase):
+    def fixture(self, root, name, *, status='failed', stack='', message='Bearer private-token secret@example.invalid'):
+        child = root / 'network-https-owned';child.mkdir()
+        report = child / 'safe-browser-results.json'
+        diagnostic = child / 'browser-private-diagnostics.json'
+        report.write_text(json.dumps({'cases': [{'name': name, 'status': status, 'fixture': 'private-identity'}]}), encoding='utf-8')
+        diagnostic.write_text(json.dumps([{'name': name, 'errors': [{'message': message, 'stack': stack, 'snippet': 'private-payload'}]}]), encoding='utf-8')
+        return report, diagnostic
+
+    def test_network_known_scenarios_keep_helper_and_caller_without_private_values(self):
+        expected = ('READ_ONLY', 'WRITER', 'PUBLIC')
+        self.assertEqual(set(module._NETWORK_SOURCES), set(module._NETWORK_SCENARIOS))
+        for name, scenario in zip(module._NETWORK_SOURCES, expected):
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                stack = chr(10).join((r'at save (C:\private\runtime-tests\network.spec.ts:67:2)',
+                                      'at /private/network.spec.ts:94:1'))
+                self.fixture(root, name, stack=stack)
+                result = module.browser_failures(root)
+                case = result['cases'][0]
+                self.assertEqual(scenario, case['scenario'])
+                self.assertEqual([67, 94], case['observedLines'])
+                self.assertIsNone(case['line'])
+                self.assertEqual('ASSERTION_OR_OTHER', case['kind'])
+                for private in (name, 'private-token', 'example.invalid', 'private-identity', 'private-payload', '/private', 'C:'):
+                    self.assertNotIn(private, json.dumps(result))
+
+    def test_network_observation_rejects_foreign_malformed_and_nontext_stacks(self):
+        name = next(iter(module._NETWORK_SOURCES))
+        invalid = ('at /private/foreign.spec.ts:94:2', 'at /private/network.spec.ts:0:2',
+                   'at /private/network.spec.ts:2001:2', 'at /private/network.spec.ts:94:0',
+                   'at /private/network.spec.ts:94:2 injected-value', {'stack': 'private-token'})
+        for stack in invalid:
+            with self.subTest(stack=stack), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                self.fixture(root, name, stack=stack, message='network.spec.ts:123:1 Bearer private-token')
+                case = module.browser_failures(root)['cases'][0]
+                self.assertEqual([], case['observedLines'])
+                self.assertIsNone(case['line'])
+                self.assertNotIn('private-token', json.dumps(case))
+
+    def test_network_observations_are_deduplicated_and_bounded_without_guessing(self):
+        repeated = chr(10).join(('at /owned/network.spec.ts:98:2', 'at /owned/network.spec.ts:98:4'))
+        self.assertEqual([98], module._network_observation_lines([{'stack': repeated}]))
+        eight = chr(10).join('at /owned/network.spec.ts:' + str(line) + ':2' for line in range(1, 9))
+        self.assertEqual(list(range(1, 9)), module._network_observation_lines([{'stack': eight}]))
+        self.assertEqual([], module._network_observation_lines([{'stack': eight + chr(10) + 'at /owned/network.spec.ts:9:2'}]))
+
+        helper = 'at /private/network-coverage-recovery.ts:12:3'
+        caller = 'at /private/network.spec.ts:94:2'
+        self.assertEqual([94], module._network_observation_lines([{'stack': helper + chr(10) + caller}]))
+        self.assertEqual([], module._network_observation_lines([{'stack': helper}]))
+        self.assertEqual([], module._network_observation_lines([{'stack': eight + chr(10) + helper}]))
+        for bad in ('at /private/network-coverage-recovery.ts:0:3',
+                    'at /private/network-coverage-recovery.ts:2001:3',
+                    'at /private/network-coverage-recovery.ts:12:0',
+                    'at /private/network-coverage-recovery.ts:12:3 secret-token'):
+            self.assertEqual([], module._network_observation_lines([{'stack': caller + chr(10) + bad}]))
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.fixture(root, next(iter(module._NETWORK_SOURCES)), stack=helper + chr(10) + caller)
+            case = module.browser_failures(root)['cases'][0]
+            self.assertEqual([94], case['observedLines']);self.assertEqual(94, case['line'])
+            for private in ('network-coverage-recovery', '/private', 'private-token', 'example.invalid'):
+                self.assertNotIn(private, json.dumps(case))
+
+    def test_network_pass_unknown_title_and_input_files_do_not_create_or_change_outcomes(self):
+        known = next(iter(module._NETWORK_SOURCES))
+        for name, status, count in ((known, 'passed', 0), ('private-token@example.invalid', 'failed', 0), (known, 'failed', 1)):
+            with self.subTest(status=status, count=count), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                files = self.fixture(root, name, status=status, stack='at /owned/network.spec.ts:98:2')
+                before = [path.read_bytes() for path in files]
+                result = module.browser_failures(root)
+                self.assertEqual(count, len(result['cases']))
+                if count:
+                    self.assertEqual('failed', result['cases'][0]['status'])
+                self.assertEqual(before, [path.read_bytes() for path in files])
+
+
 class CustomerStationDiagnosticTests(unittest.TestCase):
     name = 'station staff scans all parcel labels and atomically accepts custody with visible Personal tracking'
     first, last = module._customer_station_fence()
@@ -213,6 +293,76 @@ class CustomerStationDiagnosticTests(unittest.TestCase):
                                         'kind': 'ASSERTION_OR_OTHER', 'line': self.line}], 'unavailable': 0}, result)
             for secret in ('Bearer', 'private-token', 'example.invalid', 'secret-cookie', 'proof-url', '/private', 'snippet', 'secret-identity'):
                 self.assertNotIn(secret, json.dumps(result))
+
+    def test_last_entered_station_phase_is_finite_and_does_not_publish_private_context(self):
+        phases = ('LABEL_READ', 'SESSION', 'CONTEXT', 'FIRST_SCAN', 'FIRST_SCAN_RECOVERY',
+                  'SECOND_SCAN', 'ACCEPT', 'ACCEPT_RECOVERY', 'RELOAD', 'LOGOUT', 'TRACKING', 'ANALYTICS')
+        for phase in phases:
+            with self.subTest(phase=phase), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary);child = self.fixture(root)
+                path = child / 'station-page-private.json'
+                path.write_text(json.dumps({'phase': phase, 'path': '/private/shipment-secret',
+                    'headings': ['secret-cookie'], 'alerts': ['private-token']}), encoding='utf-8')
+                before = path.read_bytes();case = module.browser_failures(root)['cases'][0]
+                self.assertEqual(phase, case['lastEnteredPhase']);self.assertEqual(before, path.read_bytes())
+                for secret in ('shipment-secret', 'secret-cookie', 'private-token', '/private'):
+                    self.assertNotIn(secret, json.dumps(case))
+
+    def test_station_cleanup_observation_is_finite_and_redacts_private_context(self):
+        for cleanup in ('NOT_STARTED', 'STARTED', 'COMPLETED'):
+            for step in ('NOT_STARTED', 'CURRENT_AUTH', 'SUBMIT', 'RESPONSE', 'REVOKED_AUTH', 'LOGIN_VIEW', 'COMPLETE'):
+                for failed in (False, True):
+                    with self.subTest(cleanup=cleanup, step=step, failed=failed), tempfile.TemporaryDirectory() as temporary:
+                        root = Path(temporary);child = self.fixture(root)
+                        path = child / 'station-page-private.json'
+                        path.write_text(json.dumps({'phase': 'LOGOUT', 'cleanupState': cleanup,
+                            'logoutStep': step, 'operationFailed': failed, 'path': '/private/shipment-secret',
+                            'headings': ['secret-cookie'], 'alerts': ['private-token']}), encoding='utf-8')
+                        before = path.read_bytes();case = module.browser_failures(root)['cases'][0]
+                        self.assertEqual('LOGOUT', case['lastEnteredPhase'])
+                        self.assertEqual(cleanup, case['contextCleanupState']);self.assertEqual(step, case['logoutStep'])
+                        self.assertIs(failed, case['operationFailed']);self.assertEqual(before, path.read_bytes())
+                        for secret in ('shipment-secret', 'secret-cookie', 'private-token', '/private'):
+                            self.assertNotIn(secret, json.dumps(case))
+
+    def test_invalid_or_partial_station_cleanup_metadata_fails_closed(self):
+        valid = {'phase': 'LOGOUT', 'cleanupState': 'STARTED', 'logoutStep': 'SUBMIT', 'operationFailed': False}
+        invalid = [dict(valid, cleanupState='private-token'), dict(valid, cleanupState=[]),
+            dict(valid, logoutStep='SUBMIT\nprivate-token'), dict(valid, logoutStep=None),
+            dict(valid, operationFailed=1), dict(valid, operationFailed='private-token'),
+            dict(valid, extra='private-token')]
+        invalid += [{key: value for key, value in valid.items() if key != omitted}
+                    for omitted in ('cleanupState', 'logoutStep', 'operationFailed')]
+        for payload in invalid:
+            with self.subTest(payload=payload), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary);child = self.fixture(root)
+                (child / 'station-page-private.json').write_text(json.dumps(payload), encoding='utf-8')
+                case = module.browser_failures(root)['cases'][0]
+                for key in ('lastEnteredPhase', 'contextCleanupState', 'logoutStep', 'operationFailed'):
+                    self.assertNotIn(key, case)
+                self.assertNotIn('private-token', json.dumps(case))
+
+    def test_invalid_station_phase_cannot_expand_diagnostic_output(self):
+        for value in (None, [], {}, {'phase': None}, {'phase': []}, {'phase': 'private-token'},
+                      {'phase': 'ACCEPT', 'extra': 'private-token'}, {'phase': 'ACCEPT\nprivate-token'}):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary);child = self.fixture(root)
+                (child / 'station-page-private.json').write_text(json.dumps(value), encoding='utf-8')
+                case = module.browser_failures(root)['cases'][0]
+                self.assertNotIn('lastEnteredPhase', case);self.assertNotIn('private-token', json.dumps(case))
+        for payload in ('[', 'x' * 4097):
+            with self.subTest(payloadLength=len(payload)), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary);child = self.fixture(root)
+                (child / 'station-page-private.json').write_text(payload, encoding='utf-8')
+                self.assertNotIn('lastEnteredPhase', module.browser_failures(root)['cases'][0])
+
+    def test_station_phase_never_creates_a_failure_for_an_unapproved_case_or_status(self):
+        for options in ({'status': 'passed'}, {'status': 'skipped'}, {'name': self.name + ' other'},
+                        {'prefix': 'network-https-'}, {'prefix': 'admin-browser-'}):
+            with self.subTest(options=options), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary);child = self.fixture(root, **options)
+                (child / 'station-page-private.json').write_text('{"phase":"ACCEPT"}', encoding='utf-8')
+                self.assertEqual([], module.browser_failures(root)['cases'])
 
     def test_stack_formats_boundaries_and_finite_status_kinds(self):
         for stack, expected in (
