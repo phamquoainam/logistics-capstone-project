@@ -88,7 +88,7 @@ final class CurrentLegCommandPostgresCases {
             var route=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->manifests.routesLeg(c,hub,null,25)).items().stream().filter(r->r.destinationSiteId().equals(destination)).findFirst().orElseThrow();
             assertEquals("SIM-A2",route.originAreaCode());assertEquals("SIM-A2",route.destinationAreaCode());
             var reference=new StationSorting.RouteReference(destination,route.linkId(),route.linkVersion(),route.originSiteVersion(),route.destinationSiteVersion());
-            if(releaseVariant==4){ManifestCurrentCustodyPostgresCases.mixed(fixture,source,staff,driver,hub,destination,scope,labels,ops,ca,manifests,reference,parcels);return;}
+            if(releaseVariant==4){ManifestCurrentCustodyPostgresCases.mixed(fixture,source,staffName,password,driver,hub,destination,scope,labels,ops,ca,manifests,reference,parcels);return;}
             var eligible=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->manifests.eligibleLeg(c,hub,reference,null,null,null,25));assertEquals(labels.size(),eligible.total());
             var selections=eligible.items().stream().map(i->new StationManifest.Selection(i.reference().parcelId(),i.reference().decisionId(),i.reference().decisionVersion(),i.reference().handlingVersion())).toList();
             var empty=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->manifests.commandLeg(c,hub,UUID.randomUUID(),"CREATE",new StationManifest.Command(null,0,reference,List.of())));assertTrue(empty.manifest().items().isEmpty());
