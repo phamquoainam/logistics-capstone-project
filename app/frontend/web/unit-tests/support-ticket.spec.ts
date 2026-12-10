@@ -1,3 +1,4 @@
+import { staffSupportReceipt } from '../src/customer/support-ticket-data';
 import { test, expect } from '@playwright/test';
 import { createCustomerClient } from '../src/customer/client';
 import { supportDetail, supportPage, supportReceipt, supportSummary } from '../src/customer/support-ticket-data';
@@ -30,4 +31,12 @@ test('Ticket transport rejects wrong target and stale logged-out generation with
   const wrong = client(async () => Response.json(supportDetailFixture())); await wrong.initialize(); await expect(wrong.readSupportTicket(key)).rejects.toMatchObject({ code: 'RESPONSE_INVALID' });
   let release!: (response: Response) => void, started!: () => void; const pending = new Promise<Response>(r => { release = r; }), called = new Promise<void>(r => { started = r; });
   const c = client(async () => { started(); return pending; }); await c.initialize(); const request = c.readSupportTicket(supportId), rejected = expect(request).rejects.toMatchObject({ code: 'SESSION_CHANGED' }); await called; await c.logout(); release(Response.json(supportDetailFixture())); await rejected;
+});
+
+
+test('Staff receipt is the same minimal immutable wire shape and excludes Customer operations or private fields', () => {
+  const receipt = { operationId: 'ASSIGN', targetId: '10000000-0000-4000-8000-000000000001', outcome: 'COMMITTED', version: 2 };
+  expect(staffSupportReceipt(receipt, 'ASSIGN')).toEqual(receipt);
+  for (const value of [null, { ...receipt, ownerId: receipt.targetId }, { ...receipt, version: 0 }, { ...receipt, operationId: 'CREATE' }]) expect(() => staffSupportReceipt(value, 'ASSIGN')).toThrow();
+  expect(() => staffSupportReceipt({ ...receipt, operationId: 'CREATE' }, 'CREATE' as 'ASSIGN')).toThrow();
 });

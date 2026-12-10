@@ -98,3 +98,64 @@ rate-limit concurrency, audit/receipt failure and unknown-write receipt recovery
 Real Customer -> assigned Support -> information request -> Customer reply ->
 resolution/review/acknowledgement browser journey with controlled test actors.
 No fake Claim award, refund, cancellation, uploaded evidence or delivery event.
+
+
+## Staff receipt transport correction — SUP-01 (2026-12-09)
+
+Compatible technical implementation of the already accepted requirement that lost
+writes resolve through a scoped receipt. Original business policy, Staff SUPPORT
+purpose, current grant/assignment checks, disabled-by-default LOCAL/TEST activation
+and all original routes remain unchanged. This is not a new business decision,
+permission, database authority, audience or activation approval. Source/acceptance
+are pending on the separate `codex/sup01-staff-receipts` increment; PR152 stays frozen.
+
+`GET /api/v1/support-operations/receipts/{operation}/{key}` reads only the original
+actor's immutable existing command receipt. Operations are exactly `ASSIGN` and
+`TRANSITION`; key is the original nonzero canonical UUID. No query parameters.
+Response reuses the existing four-field Receipt: `operationId`, `targetId`,
+`outcome:COMMITTED`, positive original result `version`. Never current Ticket
+version, public/private messages, owner, assignee, grant, credential or audit data.
+
+Use genuine current Staff SUPPORT admission and the original physical transaction.
+Orders reuses its existing Support lock and SELECT authority; derive actor from
+issued admission, target from its persisted actor/operation/key-bound receipt.
+ASSIGN requires current SUPPORT_TRIAGE; TRANSITION requires current SUPPORT_HANDLE
+and the current assignment to that exact case. Reading an original ASSIGN receipt
+never grants case read/write access or establishes that the assignment is current.
+Original metadata stays readable across subsequent allowed Ticket transitions;
+missing/foreign actor-bound receipt is generic404. The exact Staff transport
+allows only the two GET operations; unsupported operation/method is403 and never
+falls back to Customer admission.
+Missing current grant/assignment is403; wrong/invalid principal follows existing
+401 admission. Canonical-shaped but invalid/zero key or any query is400 after
+admission; malformed unmatched paths keep the existing fail-closed transport
+response. Responses remain private/no-store.
+
+No reader initialization or receipt/source mutation. Hold existing authority locks
+through transaction completion and recheck current admission after the read.
+Existing customer receipt routes remain CUSTOMER-only; no fallback, purpose union
+or arbitrary operation. Same stored rows, IDs, fingerprints, revisions and ACLs.
+
+Workbench checks this receipt on explicit outcome verification, without POST.
+A matching original operation/target/result version establishes only that command's
+commit; load current case separately under current authority. Unknown/404/network
+failure cannot establish noncommit or permit a replacement key. Explicit retry
+keeps the original key/version/payload; denial hides cached private data and does
+not resolve the earlier unknown result. No automatic write retry or idle grace.
+
+Required scoped verification: original assignment/transition receipt, immutable
+version after later closure, wrong Customer/Staff/operation/key/query, current grant
+and assignment denial, no read-side Ticket/message/audit/receipt/Shipment/Finance
+mutation, same-key recovery and receipt-first UI with no second write. Reuse existing
+PG18/current filter-chain and browser harnesses; controlled test actors are not
+shared-target provisioning or Full DoD. Full SUP-01 still includes its accepted
+Customer/Business/Agent scope and applicable SLA/attachment policy/acceptance.
+
+Identity integration ownership: Hoang supplies the additive existing SUPPORT
+transport match for `/api/v1/support-operations/receipts/*/*` and the closed GET
+predicate for `(ASSIGN|TRANSITION)/[0-9a-f-]{36}` in existing Staff configuration
+and guard. No other method/purpose/path becomes authorized. Nam owns Orders read,
+HTTP adapter/client/UI and consumer tests. Current baseline returns401 before the
+missing handler because the path is not in Staff admission; this is correct
+fail-closed behavior, not authority to bypass the guard. Publish source/contract
+increments without requiring parent SUP-01 DONE; do not delay P0 Reroute/Native.

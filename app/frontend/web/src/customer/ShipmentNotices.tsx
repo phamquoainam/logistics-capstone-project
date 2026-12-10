@@ -36,7 +36,7 @@ function Entry({ scope, context }: { scope: string; context?: BusinessContext })
     return () => { active = false; revision++; window.removeEventListener(changed, refresh); };
   }, [context, scope]);
   const label = 'Thông báo vận đơn' + (value?.count !== undefined ? ', ' + BigInt(value.count).toLocaleString('vi-VN') + ' chưa đọc' : value?.unavailable ? ', nguồn chưa sẵn sàng' : ', đang kiểm tra');
-  return <NavLink to={path(context) + '/notifications'} className="pw-icon-button sn-entry" aria-label={label}>
+  return <NavLink to={path(context) + '/notifications'} className="pw-icon-button sn-entry" aria-label={label} title={label}>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg>
     <span className="sn-entry-label">Thông báo</span>{value?.count !== undefined && BigInt(value.count) > 0n && <span className="sn-count" aria-hidden="true">{BigInt(value.count) > 99n ? '99+' : value.count}</span>}
   </NavLink>;

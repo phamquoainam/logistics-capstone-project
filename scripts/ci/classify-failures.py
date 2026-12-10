@@ -299,6 +299,40 @@ def _network_observation_lines(errors):
     return sorted(locations)
 
 
+def _customer_station_fence_lines(lines):
+    """Derive only the unique literal Station test's top-level source boundaries."""
+    if not isinstance(lines, list) or len(lines) > 4096 or len(_CUSTOMER_STATION_SOURCES) != 1:
+        return None
+    name = next(iter(_CUSTOMER_STATION_SOURCES))
+    prefix = "test('" + name + "',"
+    starts = [i for i, line in enumerate(lines) if isinstance(line, str) and line.startswith(prefix)]
+    if len(starts) != 1:
+        return None
+    start = starts[0]
+    for end in range(start + 1, len(lines)):
+        if not isinstance(lines[end], str) or lines[end].startswith('test('):
+            return None
+        if lines[end] == '});':
+            return start + 1, end + 1
+    return None
+
+
+def _customer_station_fence():
+    """Read the fixed trusted checkout source, never a path from a report."""
+    root = Path(__file__).resolve().parents[2]
+    path = root / 'app/frontend/web/runtime-tests/customer-entry.spec.ts'
+    try:
+        if path.is_symlink() or not path.resolve().is_relative_to(root) or not path.is_file():
+            return None
+        with path.open('rb') as stream:
+            raw = stream.read(262145)
+        if len(raw) > 262144:
+            return None
+        return _customer_station_fence_lines(raw.decode('utf-8').splitlines())
+    except (OSError, UnicodeError, ValueError, RuntimeError):
+        return None
+
+
 def _customer_station_line(errors):
     """Only one in-case TypeScript stack location, never messages or snippets.
 
