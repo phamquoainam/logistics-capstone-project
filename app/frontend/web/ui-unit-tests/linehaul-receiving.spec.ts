@@ -115,7 +115,16 @@ test('Hub inventory shows only current held subset and labels original intake pr
   await expect(page.getByText('Đã tiếp nhận 1 kiện trong yêu cầu này', { exact: false })).toBeVisible();await page.goto('/ops/inventory');
   await expect(page.getByLabel('Điểm giữ', { exact: true })).toHaveValue('TEST-HUB');await page.getByRole('button', { name: 'Xem tồn kho', exact: true }).click();
   await expect(page.getByRole('cell', { name: s.w.trip.items[0].barcode, exact: true })).toHaveCount(1);await expect(page.getByRole('cell', { name: s.w.trip.items[1].barcode, exact: true })).toHaveCount(0);
-  await expect(page.getByRole('columnheader', { name: 'Tiếp nhận ban đầu', exact: true })).toBeVisible();await page.getByRole('button', { name: 'Xem kiện ' + s.w.trip.items[0].barcode, exact: true }).click();
+  await expect(page.getByRole('columnheader', { name: 'Tiếp nhận ban đầu', exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const inventory = page.locator('.si-table');
+  const openParcel = page.getByRole('button', { name: 'Xem kiện ' + s.w.trip.items[0].barcode, exact: true });
+  await expect.poll(async () => inventory.evaluate(container => {
+    const frame = container.getBoundingClientRect();
+    const action = container.querySelector('tbody button')?.getBoundingClientRect();
+    return !!action && container.scrollLeft === 0 && action.left >= frame.left && action.right <= frame.right;
+  })).toBe(true);
+  await openParcel.click();
   await expect(page.getByText('Phiếu tiếp nhận ban đầu', { exact: true })).toBeVisible();await expect(page.getByText('Intake ban đầu lúc', { exact: true })).toBeVisible();
 });
 
