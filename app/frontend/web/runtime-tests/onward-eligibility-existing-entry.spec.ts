@@ -72,6 +72,14 @@ test('Final operator reads both rerouted parcels and their decisions on desktop 
         && action.height >= 44;
     });
   })).toBe(true);
+  const clippedCells = await table.locator('th, td:not(:last-child)').evaluateAll(cells =>
+    cells.filter(cell => {
+      const frame = cell.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(cell.querySelector('code, time') ?? cell);
+      return [...range.getClientRects()].some(rect => rect.left < frame.left - 1 || rect.right > frame.right + 1);
+    }).length);
+  expect(clippedCells).toBe(0);
   await page.screenshot({ path: info.outputPath('onward-inventory-390.png'), fullPage: true });
   const item = inventory.items[0];
   const read = page.waitForResponse(r => new URL(r.url()).pathname === inventoryPath + '/' + item.parcelId);

@@ -37,7 +37,7 @@ export default function StationInventory() {
     catch (e) { if (owner.active && turn === generation.current) { setPage(undefined); setError(errorText(e)); } }
     finally { if (owner.active && turn === generation.current) setBusy(false); }
   }
-  return <section className="cp-card si-page" aria-busy={busy}><header><h1>Tồn kho tại điểm</h1><p>Kiện đang được điểm giữ theo bằng chứng custody. Bằng chứng intake ban đầu là lịch sử; xem biên nhận tiếp nhận điểm đích tại Tiếp nhận điểm đích. Thời gian hiển thị theo giờ Việt Nam.</p></header>
+  return <section className="cp-card si-page si-inventory" aria-busy={busy}><header><h1>Tồn kho tại điểm</h1><p>Kiện đang được điểm giữ theo bằng chứng custody. Bằng chứng intake ban đầu là lịch sử; xem biên nhận tiếp nhận điểm đích tại Tiếp nhận điểm đích. Thời gian hiển thị theo giờ Việt Nam.</p></header>
     <form onSubmit={event => { event.preventDefault(); void load(site, barcode.trim(), [undefined], 0); }}><fieldset disabled={busy || !sites.length}>
       <label htmlFor="inventory-site">Điểm giữ</label><select id="inventory-site" value={site} onChange={event => { generation.current++; setSite(event.target.value); setPage(undefined); setDetail(undefined); setError(''); setCursors([undefined]); setIndex(0); setSearch(''); }}>{sites.map(item => <option key={item.code} value={item.code}>{item.code}</option>)}</select>
       <label htmlFor="inventory-barcode">Mã kiện</label><input id="inventory-barcode" value={barcode} maxLength={64} pattern="AP-P-[0-9a-f]{32}" autoComplete="off" placeholder="Để trống để xem tất cả" onChange={event => setBarcode(event.target.value)} />

@@ -124,6 +124,14 @@ test('Hub inventory shows only current held subset and labels original intake pr
     const action = container.querySelector('tbody button')?.getBoundingClientRect();
     return !!action && container.scrollLeft === 0 && action.left >= frame.left && action.right <= frame.right;
   })).toBe(true);
+  const clippedCells = await inventory.locator('th, td:not(:last-child)').evaluateAll(cells =>
+    cells.filter(cell => {
+      const frame = cell.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(cell.querySelector('code, time') ?? cell);
+      return [...range.getClientRects()].some(rect => rect.left < frame.left - 1 || rect.right > frame.right + 1);
+    }).length);
+  expect(clippedCells).toBe(0);
   await openParcel.click();
   await expect(page.getByText('Phiếu tiếp nhận ban đầu', { exact: true })).toBeVisible();await expect(page.getByText('Intake ban đầu lúc', { exact: true })).toBeVisible();
 });
