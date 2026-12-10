@@ -1,0 +1,48 @@
+import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { ReleaseWorkspace } from '../src/customer/station-delivery-release';
+
+test('Final Ops reopens the exact released load and movement on the assigned Courier', async ({ page }, info) => {
+  const file = resolve(process.env.S003_BROWSER_PRIVATE_DIRECTORY!, 'onward-release-private.json');
+  const input: { email: string; password: string; siteId: string; siteCode: string; parcels: string[];
+    assignment: string; movement: string; courier: string } = JSON.parse(readFileSync(file, 'utf8'));
+  const base = '/api/v1/ops/sites/' + input.siteId + '/delivery-assignments';
+  const writes: string[] = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.startsWith('/api/v1/ops/') && request.method() !== 'GET') writes.push(request.method());
+  });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/ops/login');
+  await page.getByLabel('Email nhân viên').fill(input.email);
+  await page.getByLabel('Mật khẩu', { exact: true }).fill(input.password);
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+  await page.getByRole('link', { name: 'Phân công giao hàng', exact: true }).click();
+  const select = page.getByLabel('Station', { exact: true });
+  await expect(select).toBeEnabled();
+  await expect(select.locator('option', { hasText: input.siteCode })).toHaveCount(1);
+  const list = page.waitForResponse(r => new URL(r.url()).pathname === base && r.request().method() === 'GET');
+  if (await select.inputValue() === input.siteCode) await page.getByRole('button', { name: 'Tải lại', exact: true }).click();
+  else await select.selectOption(input.siteCode);
+  expect((await list).status()).toBe(200);
+  const detailUrl = base + '/' + input.assignment;
+  const detail = page.waitForResponse(r => new URL(r.url()).pathname === detailUrl);
+  await page.getByRole('button', { name: 'Xem ' + input.assignment.slice(-8), exact: true }).click();
+  expect((await detail).status()).toBe(200);
+  const receipt = page.waitForResponse(r => new URL(r.url()).pathname === detailUrl + '/release');
+  await page.getByRole('button', { name: 'Bàn giao cho Courier', exact: true }).click();
+  const result = await receipt;
+  expect(result.status()).toBe(200);
+  const snapshot = await result.json() as ReleaseWorkspace;
+  expect(snapshot.completed?.movementId).toBe(input.movement);
+  expect(snapshot.load.reference.assignmentId).toBe(input.assignment);
+  expect(snapshot.load.siteId).toBe(input.siteId);
+  expect(snapshot.load.courierId).toBe(input.courier);
+  expect(snapshot.load.items.map(i => i.binding.parcelId).sort()).toEqual(input.parcels);
+  expect(snapshot.courierConfirmed && snapshot.opsConfirmed).toBe(true);
+  expect(snapshot.canConfirm).toBe(false);
+  await expect(page.getByText(/Đã bàn giao toàn bộ tải cho Courier lúc/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Xác nhận bàn giao toàn bộ tải', exact: true })).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('final-released-load.png'), fullPage: true });
+  expect(writes).toEqual([]);
+});

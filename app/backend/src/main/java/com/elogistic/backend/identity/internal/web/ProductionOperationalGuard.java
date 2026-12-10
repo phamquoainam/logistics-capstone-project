@@ -17,6 +17,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Fixed Staff browser boundary. Disabled deployments never reach auth, DB mutation or controllers. */
 public final class ProductionOperationalGuard extends OncePerRequestFilter {
+    private static final String PATH_UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+    private static final String SITE_PATH = "/api/v1/ops/sites/" + PATH_UUID;
+    private static final String ASSIGNMENTS = SITE_PATH + "/delivery-assignments";
     private static final JsonMapper JSON=JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
     private final ProductionAccessTokens tokens;
     private final ProductionStaffRequestAdmission requests;
@@ -72,6 +75,9 @@ public final class ProductionOperationalGuard extends OncePerRequestFilter {
     }
     private static boolean operationsOperation(String method,String path){
         if (method.equals("GET") && path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/delivery-eligibility(?:/[0-9a-f-]{36})?")) return true;
+        if (method.equals("GET") && (path.matches(SITE_PATH + "/delivery-assignment-candidates")
+            || path.matches(ASSIGNMENTS + "(?:/" + PATH_UUID + "(?:/release)?)?"))) return true;
+        if (method.equals("POST") && path.matches(ASSIGNMENTS + "(?:/" + PATH_UUID + "/(?:reassign|revoke|release/(?:scans|confirm)))?")) return true;
         if(method.equals("GET")&&(path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/linehaul-incident-cases")
             ||path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/incident-case-commands/[0-9a-f-]{36}")
             ||path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/linehaul-incidents/[0-9a-f-]{36}/handling(?:/history)?")))return true;

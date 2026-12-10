@@ -45,6 +45,13 @@ final class ProductionOperationalGuardTests {
             new String[]{"POST",BASE+"/transfers/"+TRIP+"/handover/scans"},new String[]{"POST",BASE+"/transfers/"+TRIP+"/handover/confirmations"},
             new String[]{"GET",BASE+"/incoming-trips"},new String[]{"GET",BASE+"/receiving-commands/"+TRIP},
             new String[]{"GET",BASE+"/delivery-eligibility"},new String[]{"GET",BASE+"/delivery-eligibility/"+TRIP},
+            new String[]{"GET",BASE+"/delivery-assignment-candidates"},
+            new String[]{"GET",BASE+"/delivery-assignments"},new String[]{"GET",BASE+"/delivery-assignments/"+TRIP},
+            new String[]{"GET",BASE+"/delivery-assignments/"+TRIP+"/release"},
+            new String[]{"POST",BASE+"/delivery-assignments"},new String[]{"POST",BASE+"/delivery-assignments/"+TRIP+"/reassign"},
+            new String[]{"POST",BASE+"/delivery-assignments/"+TRIP+"/revoke"},
+            new String[]{"POST",BASE+"/delivery-assignments/"+TRIP+"/release/scans"},
+            new String[]{"POST",BASE+"/delivery-assignments/"+TRIP+"/release/confirm"},
             new String[]{"GET",BASE+"/transfers/"+TRIP+"/receiving"},new String[]{"POST",BASE+"/transfers/"+TRIP+"/receiving/scans"},
             new String[]{"POST",BASE+"/transfers/"+TRIP+"/receiving/reconciliations"},new String[]{"POST",BASE+"/transfers/"+TRIP+"/receiving/confirmations"})){
             var f=new Fixture(true);var response=new MockHttpServletResponse();var calls=new java.util.concurrent.atomic.AtomicInteger();
@@ -61,7 +68,13 @@ final class ProductionOperationalGuardTests {
             new String[]{"POST",BASE+"/transfers/"+TRIP+"/arrival"},new String[]{"DELETE",BASE+"/transfers/"+TRIP},
             new String[]{"GET",BASE+"/transfers/drivers/"+TRIP},new String[]{"GET","/api/v1/courier/trips"},new String[]{"GET","/api/v1/admin/workforce"},
             new String[]{"POST",BASE+"/delivery-eligibility"},new String[]{"PATCH",BASE+"/delivery-eligibility/"+TRIP},
-            new String[]{"GET",BASE+"/delivery-eligibility/"+TRIP+"/release"},new String[]{"GET",BASE+"/delivery-eligibility/unknown"})){
+            new String[]{"GET",BASE+"/delivery-eligibility/"+TRIP+"/release"},new String[]{"GET",BASE+"/delivery-eligibility/unknown"},
+            new String[]{"POST",BASE+"/delivery-assignment-candidates"},
+            new String[]{"POST",BASE+"/delivery-assignments/"+TRIP},new String[]{"DELETE",BASE+"/delivery-assignments/"+TRIP},
+            new String[]{"GET",BASE+"/delivery-assignments/"+TRIP+"/reassign"},
+            new String[]{"POST",BASE+"/delivery-assignments/"+TRIP+"/release"},
+            new String[]{"GET",BASE+"/delivery-assignments/"+TRIP+"/release/confirm"},
+            new String[]{"POST",BASE+"/delivery-assignments/"+TRIP+"/release/override"})){
             var f=new Fixture(true);var response=new MockHttpServletResponse();var chain=new MockFilterChain();
             f.guard.doFilter(f.request(route[0],route[1]),response,chain);assertEquals(403,response.getStatus(),Arrays.toString(route));assertNull(chain.getRequest());verifyNoInteractions(f.staff);
             assertThrows(IdentityCommandFailure.class,f.requests::current);assertNull(SecurityContextHolder.getContext().getAuthentication());

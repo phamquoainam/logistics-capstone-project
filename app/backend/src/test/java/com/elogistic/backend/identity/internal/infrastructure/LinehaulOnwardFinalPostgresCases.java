@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Continue only after the original reroute, replay, denial and intermediate custody assertions have finished. */
 final class LinehaulOnwardFinalPostgresCases {
+    private record Released(UUID assignment, UUID movement, UUID courier) {}
     private record Journey(UUID hub, UUID destination, List<UUID> parcels) {}
 
     private static Journey captured(AdminOnboardingPostgresFixture fixture, UUID trip) throws Exception {
@@ -103,7 +104,7 @@ final class LinehaulOnwardFinalPostgresCases {
                 }
             }
             if (Boolean.getBoolean("test.onward.final-web-main")) {
-                verifyEligibilityPage(fixture, journey, staffName, password, scope.until());
+                verifyOpsPage(fixture, journey, staffName, password, scope.until(), null);
             }
             // Close onward authority before the existing assignment fixture issues its finite grants.
             for (var iterator = added.reversed().iterator(); iterator.hasNext();) {
@@ -115,10 +116,11 @@ final class LinehaulOnwardFinalPostgresCases {
             }
             DeliveryAssignmentNativePostgresCases.verify(fixture, source, password, staff, staffName, driver,
                 driverName, journey.destination(), scope, labels, 2);
+            Released reference = null;
             try (var connection = fixture.database().migrationConnection(); var role = connection.createStatement()) {
                 role.execute("SET ROLE " + fixture.database().owner());
                 try (var read = connection.prepareStatement("""
-                    SELECT c.parcel_id FROM dispatch.pilot_custody c
+                    SELECT c.parcel_id, m.delivery_assignment_id, m.id FROM dispatch.pilot_custody c
                     JOIN dispatch.custody_movement m ON m.id=c.current_movement_id
                     WHERE m.movement_kind='STATION_DELIVERY_RELEASE' AND m.origin_site_id=?
                       AND c.current_holder_kind='COURIER' AND c.current_courier_id=? AND c.custody_version=6
@@ -128,18 +130,27 @@ final class LinehaulOnwardFinalPostgresCases {
                     read.setObject(2, driver);
                     var released = new ArrayList<UUID>();
                     try (var rows = read.executeQuery()) {
-                        while (rows.next()) released.add(rows.getObject(1, UUID.class));
+                        while (rows.next()) {
+                            released.add(rows.getObject(1, UUID.class));
+                            var current = new Released(rows.getObject(2, UUID.class), rows.getObject(3, UUID.class), driver);
+                            if (reference == null) reference = current;
+                            else assertEquals(reference, current);
+                        }
                     }
                     assertEquals(journey.parcels(), released);
                 }
+            }
+            if (Boolean.getBoolean("test.onward.release-web-main")) {
+                assertNotNull(reference);
+                verifyOpsPage(fixture, journey, staffName, password, scope.until(), reference);
             }
         } finally {
             for (var g : added.reversed()) revoke(scope, g);
         }
     }
 
-    private static void verifyEligibilityPage(AdminOnboardingPostgresFixture fixture, Journey journey,
-            String email, String password, java.time.Instant until) throws Exception {
+    private static void verifyOpsPage(AdminOnboardingPostgresFixture fixture, Journey journey,
+            String email, String password, java.time.Instant until, Released released) throws Exception {
         assertTrue(Boolean.getBoolean("test.pod.full-application"));
         assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
         var web = java.nio.file.Path.of("../../app/frontend/web").toAbsolutePath().normalize();
@@ -157,12 +168,25 @@ final class LinehaulOnwardFinalPostgresCases {
             settings.put("shipping.pilot.current-delivery-facts-enabled", true);
             settings.put("shipping.pilot.current-delivery-facts-policy-reference", "M4-CURRENT-DELIVERY-FACTS-20261206");
             settings.put("shipping.pilot.current-delivery-facts-policy-version", "1");
+            var page = S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_ELIGIBILITY;
+            var input = new java.util.HashMap<String,Object>(java.util.Map.of("email", email, "password", password,
+                "siteId", journey.destination(), "siteCode", code, "parcels", journey.parcels()));
+            if (released != null) {
+                page = S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_RELEASE;
+                input.put("assignment", released.assignment());
+                input.put("movement", released.movement());
+                input.put("courier", released.courier());
+                settings.put("shipping.pilot.delivery-assignments-enabled", true);
+                settings.put("shipping.pilot.delivery-assignments-policy-reference", "M4-DELIVERY-ASSIGNMENT-LOCAL-20261206");
+                settings.put("shipping.pilot.delivery-assignments-policy-version", "1");
+                settings.put("shipping.pilot.station-delivery-release-enabled", true);
+                settings.put("shipping.pilot.station-delivery-release-policy-reference", "M4-STATION-DELIVERY-RELEASE-LOCAL-20261206");
+                settings.put("shipping.pilot.station-delivery-release-policy-version", "1");
+            }
             try (var process = CourierCompletionFullBackendProcess.start(settings, prepared.directory, prepared.tls(), prepared.origin.toString())) {
                 prepared.ready(until);
                 frontend.start(process::isAlive);
-                S003CustomerBrowserRuntime.verifyExistingOpsPage(prepared, frontend.origin(), smtp,
-                    S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_ELIGIBILITY, java.util.Map.of("email", email, "password", password,
-                        "siteId", journey.destination(), "siteCode", code, "parcels", journey.parcels()));
+                S003CustomerBrowserRuntime.verifyExistingOpsPage(prepared, frontend.origin(), smtp, page, input);
                 prepared.requireCurrent();
                 assertTrue(process.isAlive());
             }
