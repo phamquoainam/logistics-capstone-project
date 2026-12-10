@@ -13,6 +13,14 @@ test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({ browser }) => { context = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: false }); page = await context.newPage(); });
 test.afterAll(async () => { capturedAccess = ''; await secondary?.close(); await context?.close(); });
 
+async function openPersonalNavigation(path: '/personal/overview' | '/personal/shipments' | '/personal/addresses' | '/personal/reports') {
+  const navigation = page.getByRole('navigation', { name: 'Điều hướng Personal' });
+  const link = navigation.locator('a[href="' + path + '"]');
+  if (!await link.isVisible()) await navigation.getByRole('button', { name: 'Quản lý', exact: true }).click();
+  await link.click();
+  await expect(page).toHaveURL(new URL(path, origin).href);
+}
+
 async function captureShipmentDetailViewports(target: Page, name: string) {
   const original = target.viewportSize(), observations = [];
   try {
@@ -672,15 +680,8 @@ test('approved simulation quote booking persists shipment parcels and UNPAID obl
   // Use the actual SPA navigation. Extra full-document loads here rotate
   // refresh on every hop and exceed the unchanged 30/300s session policy.
   // Existing CRUD/reload cases above retain the explicit persistence coverage.
-  async function openManagementPath(path: '/personal/shipments' | '/personal/addresses') {
-    const navigation = page.getByRole('navigation', { name: 'Điều hướng Personal' });
-    const link = navigation.locator('a[href="' + path + '"]');
-    if (!await link.isVisible()) await navigation.getByRole('button', { name: 'Quản lý', exact: true }).click();
-    await link.click();
-    await expect(page).toHaveURL(new URL(path, origin).href);
-  }
   async function readBookedSnapshot() {
-    await openManagementPath('/personal/shipments');
+    await openPersonalNavigation('/personal/shipments');
     const response = page.waitForResponse(r => new URL(r.url()).pathname === shipmentApiPath && r.request().method() === 'GET');
     await page.locator('.pm-table a[href="' + bookedPath + '"]').first().click();
     const actual = await response; expect(actual.status()).toBe(200);
@@ -694,7 +695,7 @@ test('approved simulation quote booking persists shipment parcels and UNPAID obl
   expect(beforeAddressChange.shipment.input.sender.name).toBe('Synthetic draft sender');
   expect(beforeAddressChange.shipment.parcels).toHaveLength(2);
   expect(beforeAddressChange.obligation.state).toBe('UNPAID');
-  await openManagementPath('/personal/addresses');
+  await openPersonalNavigation('/personal/addresses');
   const sourceContact = page.locator('.ab-card').filter({ has: page.getByRole('heading', { name: 'Draft sender source', exact: true }) });
   await sourceContact.getByRole('button', { name: 'Chỉnh sửa', exact: true }).click();
   await page.getByLabel('Họ tên liên hệ', { exact: true }).fill('Source contact changed after Booking');
@@ -703,14 +704,14 @@ test('approved simulation quote booking persists shipment parcels and UNPAID obl
   await expect(page.getByText('Đã lưu địa chỉ.', { exact: true })).toBeVisible();
   await expect(sourceContact).toContainText('Source street changed after Booking');
   expect(await readBookedSnapshot()).toEqual(beforeAddressChange);
-  await openManagementPath('/personal/addresses');
+  await openPersonalNavigation('/personal/addresses');
   await sourceContact.getByRole('button', { name: 'Lưu trữ', exact: true }).click();
   await page.getByRole('button', { name: 'Xác nhận lưu trữ', exact: true }).click();
   await expect(page.getByText('Đã lưu trữ địa chỉ.', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Sổ địa chỉ của bạn đang trống' })).toBeVisible();
   expect(await readBookedSnapshot()).toEqual(beforeAddressChange);
   await snapshotStage('BEFORE_RETURN_TO_LIST');
-  await openManagementPath('/personal/shipments'); await snapshotStage('RETURN_TO_LIST_NAVIGATION');
+  await openPersonalNavigation('/personal/shipments'); await snapshotStage('RETURN_TO_LIST_NAVIGATION');
   try { await expect(page.locator('.pm-table tbody tr')).toHaveCount(1); }
   finally { await snapshotStage('RETURN_TO_LIST_ASSERTION'); }
 
@@ -801,7 +802,7 @@ test('station staff scans all parcel labels and atomically accepts custody with 
   enteringStationPhase('TRACKING');
   await page.goto(shipmentPath);await page.getByRole('tab', { name: 'Hành trình', exact: true }).click();await expect(page.getByRole('tabpanel')).toContainText('Carrier tiếp nhận tại Station');await expect(page.getByRole('tabpanel')).toContainText('SIM-DROP-A1');await page.reload();await page.getByRole('tab', { name: 'Lấy hàng & Giao hàng', exact: true }).click();await expect(page.getByRole('tabpanel')).toContainText('Đã tiếp nhận tại Station');await page.getByRole('tab', { name: 'Cước & COD', exact: true }).click();await expect(page.getByRole('tabpanel')).toContainText('UNPAID');
   enteringStationPhase('ANALYTICS');
-  await page.goto('/personal/overview');
+  await openPersonalNavigation('/personal/overview');
   await expect(page.locator('[data-metric=ACCEPTED_SHIPMENTS] .an-kpi-value')).toContainText('1');
   await expect(page.locator('[data-metric=AWAITING_HANDOVER] .an-kpi-value')).toContainText('0');
   await page.locator('.an-status-legend').getByRole('link', { name: /Đã nhận tại Station/ }).click();
@@ -809,12 +810,14 @@ test('station staff scans all parcel labels and atomically accepts custody with 
   await expect(page.locator('.an-source tbody tr')).toContainText('Đã nhận tại Station');
   await page.goBack(); await expect(page).toHaveURL(/\/personal\/overview(?:\?|$)/); await expect(page.getByRole('heading', { name: 'Tổng quan', exact: true })).toBeVisible();
   const timingResponse = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/customer/personal-shipping-reports');
-  await page.goto('/personal/reports?section=timing');
-  await expect(page).toHaveURL(/\/personal\/reports\?section=timing$/); await expect(page.getByRole('heading', { name: 'Báo cáo gửi hàng', exact: true })).toBeVisible();
+  await openPersonalNavigation('/personal/reports');
+  await page.getByRole('navigation', { name: 'Nội dung báo cáo' }).getByRole('button', { name: 'Thời gian', exact: true }).click();
+  await expect(page).toHaveURL(url => url.pathname === '/personal/reports' && url.searchParams.get('section') === 'timing');
+  await expect(page.getByRole('heading', { name: 'Báo cáo gửi hàng', exact: true })).toBeVisible();
   const timingHttp = await timingResponse; expect(timingHttp.status()).toBe(200);
   await expect(page.locator('.sr-analysis')).toContainText('1 vận đơn đã tiếp nhận / 1 vận đơn'); await expect(page.locator('.sr-totals')).not.toContainText('N/A');
   await page.getByRole('link', { name: 'Xem vận đơn trong mẫu', exact: true }).click(); await expect(page.locator('.an-source tbody tr')).toHaveCount(1); await expect(page.locator('.an-source tbody')).toContainText('Đã nhận tại Station');
-  await page.goto('/personal/shipments');await page.locator('#pilot-status').selectOption('AT_STATION'); await page.getByRole('button', { name: 'Tìm vận đơn', exact: true }).click();await expect(page.locator('.pm-table .pm-status-AT_STATION')).toHaveText('Đã tiếp nhận tại Station');await page.locator('#pilot-status').selectOption('WAITING_FOR_HANDOVER'); await page.getByRole('button', { name: 'Tìm vận đơn', exact: true }).click();await expect(page.getByRole('heading', { name: 'Không có vận đơn phù hợp', exact: true })).toBeVisible();
+  await openPersonalNavigation('/personal/shipments');await page.locator('#pilot-status').selectOption('AT_STATION'); await page.getByRole('button', { name: 'Tìm vận đơn', exact: true }).click();await expect(page.locator('.pm-table .pm-status-AT_STATION')).toHaveText('Đã tiếp nhận tại Station');await page.locator('#pilot-status').selectOption('WAITING_FOR_HANDOVER'); await page.getByRole('button', { name: 'Tìm vận đơn', exact: true }).click();await expect(page.getByRole('heading', { name: 'Không có vận đơn phù hợp', exact: true })).toBeVisible();
 });
 
 test('merchant draft uses the real HTTPS API and resolves one lost write', async () => {
