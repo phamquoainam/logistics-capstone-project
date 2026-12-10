@@ -261,8 +261,10 @@ export class CourierAuthSessionManager {
       throw new CourierApiError({ status: 401, code: 'SESSION_INVALID' });
     }
 
+    const attemptedAccessToken = this.accessToken;
+
     try {
-      const result=await operation(this.accessToken);this.assertCurrent(epoch);return result;
+      const result=await operation(attemptedAccessToken);this.assertCurrent(epoch);return result;
     } catch (error) {
       this.assertCurrent(epoch);
       if (!isAuthInvalidationError(error)) {
@@ -276,8 +278,18 @@ export class CourierAuthSessionManager {
       }
 
       try {
-        const refreshed = await this.refresh();
-        this.assertCurrent(epoch);const result=await operation(refreshed.accessToken);this.assertCurrent(epoch);return result;
+        const currentAccessToken = this.accessToken;
+        let retryAccessToken: string;
+        if (error instanceof CourierApiError && error.status === 401
+            && currentAccessToken && currentAccessToken !== attemptedAccessToken) {
+          retryAccessToken = currentAccessToken;
+        } else {
+          retryAccessToken = (await this.refresh()).accessToken;
+        }
+        this.assertCurrent(epoch);
+        const result = await operation(retryAccessToken);
+        this.assertCurrent(epoch);
+        return result;
       } catch (refreshOrRetryError) {
         this.assertCurrent(epoch);
         if (isAuthInvalidationError(refreshOrRetryError)) {
