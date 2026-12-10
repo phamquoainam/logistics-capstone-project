@@ -61,5 +61,27 @@ test('Final Ops reopens the exact released load and movement on the assigned Cou
   }));
   expect(clippedText).toEqual([]);
   await page.screenshot({ path: info.outputPath('final-released-load-390.png'), fullPage: true });
+  const eligibilityPath = '/api/v1/ops/sites/' + input.siteId + '/delivery-eligibility';
+  await page.getByRole('link', { name: 'Điều kiện phát', exact: true }).click();
+  await page.getByLabel('Điểm giữ', { exact: true }).selectOption(input.siteCode);
+  const heldResponse = page.waitForResponse(response =>
+    new URL(response.url()).pathname === eligibilityPath && response.request().method() === 'GET');
+  await page.getByRole('button', { name: 'Kiểm tra điều kiện phát', exact: true }).click();
+  const held = await heldResponse;
+  expect(held.status()).toBe(200);
+  expect(await held.json()).toMatchObject({ site: { id: input.siteId }, items: [], totalHeld: 0, nextAfter: null });
+  await expect(page.getByText('Không có kiện đang được điểm giữ trong phạm vi tìm kiếm đã xác minh.', { exact: true })).toBeVisible();
+
+  // Reuse the owned browser session in memory to read the same released parcels directly.
+  const authorization = await held.request().headerValue('authorization');
+  if (!authorization?.startsWith('Bearer ')) throw new Error('OWNED_OPS_AUTHORIZATION_REQUIRED');
+  for (const parcelId of input.parcels) {
+    const denied = await page.evaluate(async ({ path, authorization }) => {
+      const response = await fetch(path, { headers: { Authorization: authorization } });
+      const problem = await response.json() as { code?: string };
+      return { status: response.status, code: problem.code };
+    }, { path: eligibilityPath + '/' + parcelId, authorization });
+    expect(denied).toEqual({ status: 404, code: 'RESOURCE_NOT_FOUND' });
+  }
   expect(writes).toEqual([]);
 });
