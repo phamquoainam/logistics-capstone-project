@@ -294,6 +294,32 @@ class CustomerStationDiagnosticTests(unittest.TestCase):
             for secret in ('Bearer', 'private-token', 'example.invalid', 'secret-cookie', 'proof-url', '/private', 'snippet', 'secret-identity'):
                 self.assertNotIn(secret, json.dumps(result))
 
+    def test_customer_suite_timeout_survives_when_no_case_reports_failure(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            child = root / 'customer-browser-fixture-private-token'
+            child.mkdir()
+            path = child / 'safe-browser-results.json'
+            path.write_text(json.dumps({'status': 'timedout', 'passed': 21, 'failed': 0,
+                'cases': [{'name': 'fixture-secret-email', 'status': 'passed', 'errors': 0}] * 21,
+                'diagnostics': 'fixture-secret-payload'}), encoding='utf-8')
+            result = module.browser_failures(root)
+            self.assertEqual({'cases': [], 'unavailable': 0, 'customerSuiteTimeouts': 1}, result)
+            self.assertNotIn('fixture-secret', json.dumps(result))
+            self.assertNotIn('fixture-private-token', json.dumps(result))
+
+    def test_suite_timeout_does_not_infer_from_other_statuses_or_suites(self):
+        for prefix, status in (('customer-browser-', 'passed'), ('customer-browser-', 'timedOut'),
+                               ('customer-browser-', 'interrupted'), ('customer-browser-', None),
+                               ('customer-browser-', 'timedout private-token'), ('network-https-', 'timedout')):
+            with self.subTest(prefix=prefix, status=status), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                child = root / (prefix + 'owned')
+                child.mkdir()
+                (child / 'safe-browser-results.json').write_text(json.dumps(
+                    {'status': status, 'cases': []}), encoding='utf-8')
+                self.assertEqual({'cases': [], 'unavailable': 0}, module.browser_failures(root))
+
     def test_last_entered_station_phase_is_finite_and_does_not_publish_private_context(self):
         phases = ('LABEL_READ', 'SESSION', 'CONTEXT', 'FIRST_SCAN', 'FIRST_SCAN_RECOVERY',
                   'SECOND_SCAN', 'ACCEPT', 'ACCEPT_RECOVERY', 'RELOAD', 'LOGOUT', 'TRACKING', 'ANALYTICS')

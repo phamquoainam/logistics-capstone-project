@@ -352,6 +352,9 @@ def browser_failures(directory):
             if not isinstance(report, dict) or not isinstance(report.get('cases'), list) or len(report['cases']) > 100:
                 raise ValueError('UNAVAILABLE')
             customer = child.name.startswith('customer-browser-')
+            # Playwright can hit the suite deadline before any case records a failure.
+            if customer and report.get('status') == 'timedout':
+                result['customerSuiteTimeouts'] = result.get('customerSuiteTimeouts', 0) + 1
             sources = (_CUSTOMER_STATION_SOURCES if customer else _OPERATIONS_SOURCES if child.name.startswith('operations-browser-')
                        else _NETWORK_SOURCES if child.name.startswith('network-https-') else _BROWSER_SOURCES)
             failed = [c for c in report['cases'] if isinstance(c, dict) and isinstance(c.get('name'), str) and c['name'] in sources and c.get('status') in ('failed', 'timedOut', 'interrupted')]
