@@ -486,6 +486,10 @@ test('organization team self permissions and invitation lifecycle use real HTTPS
     await expect(target.locator('.otm-capabilities')).toBeVisible();
     stage('ORGANIZATION_TEAM_INVITATION');
     const invitationPanel=target.getByRole('region',{name:'Lời mời thành viên',exact:true});
+    await invitationPanel.getByLabel('Phạm vi quyền vận hành', { exact: true }).selectOption('FACILITY');
+    await invitationPanel.getByLabel('Kho giới hạn quyền', { exact: true }).selectOption({ label: 'Synthetic Browser Warehouse · BROWSER-WH-1' });
+    await invitationPanel.getByText('Quyền được mời (1)', { exact: true }).click();
+    await invitationPanel.getByRole('checkbox', { name: 'Xem địa điểm Merchant · Kho đã chọn', exact: true }).check();
     await invitationPanel.getByLabel('Email người nhận',{exact:true}).fill(email);await invitationPanel.getByLabel('Lý do quản trị',{exact:true}).fill('Synthetic end-to-end invitation');
     await invitationPanel.getByRole('button',{name:'Gửi lời mời',exact:true}).click();await expect(invitationPanel.getByRole('status').filter({hasText:'Đã lưu lời mời'})).toBeVisible();
     const invitationMail=await mail(1);if(!invitationMail.invitation)throw new Error('TEAM_INVITATION_EMAIL_REQUIRED');
@@ -494,7 +498,12 @@ test('organization team self permissions and invitation lifecycle use real HTTPS
       await invitePage.goto(invitationMail.invitation);await expect(invitePage.getByRole('button',{name:'Chấp nhận lời mời',exact:true})).toBeVisible();expect(new URL(invitePage.url()).hash).toBe('');
       await invitePage.getByRole('button',{name:'Chấp nhận lời mời',exact:true}).click();await expect(invitePage.getByRole('status')).toContainText('Đã chấp nhận lời mời');
       await invitePage.getByRole('link',{name:'Về không gian cá nhân',exact:true}).click();await invitePage.getByRole('button',{name:'ArgoPost Personal',exact:true}).click();
-      await expect(invitePage.locator('a[href="'+base+'/overview"]')).toBeVisible();
+      await invitePage.locator('a[href="'+base+'/overview"]').click();
+      await expect(invitePage).toHaveURL(new RegExp(base + '/overview$'));
+      await invitePage.goto(base + '/facilities');
+      const warehouse = invitePage.getByRole('row').filter({ hasText: 'BROWSER-WH-1' });
+      await expect(warehouse).toContainText('Synthetic Browser Warehouse');
+      await expect(invitePage.getByRole('button', { name: 'Thêm địa điểm', exact: true })).toHaveCount(0);
     }finally{await invitePage.close();}
     await target.getByRole('button',{name:'Kiểm tra lại quyền',exact:true}).click();
     const directory=target.getByRole('region',{name:'Danh sách thành viên',exact:true});await expect(directory.locator('tbody tr')).toHaveCount(2);
@@ -504,6 +513,9 @@ test('organization team self permissions and invitation lifecycle use real HTTPS
       await target.getByLabel('Mật khẩu hiện tại',{exact:true}).fill('synthetic-session-password');await target.getByRole('button',{name:'Xác nhận thay đổi',exact:true}).click();
       await expect(directory.locator('tbody tr').filter({hasText:'Nhân viên vận hành'})).toContainText(operation==='Tạm khóa Membership'?'Tạm khóa':operation==='Mở lại Membership'?'Đang hoạt động':'Đã thu hồi');
     }
+    await page.goto(base + '/facilities');
+    await expect(page.getByRole('heading', { name: 'Không gian làm việc không khả dụng', exact: true })).toBeVisible();
+    await expect(page.getByText('Synthetic Browser Warehouse', { exact: true })).toHaveCount(0);
     await page.goto('/personal');await expect(page.getByRole('heading',{name:'Tổng quan',exact:true})).toBeVisible();
     await target.getByRole('button', { name: 'Đăng xuất', exact: true }).click(); await expect(target.getByLabel('Email đã xác minh')).toBeVisible();
   } finally { await business.close(); }
