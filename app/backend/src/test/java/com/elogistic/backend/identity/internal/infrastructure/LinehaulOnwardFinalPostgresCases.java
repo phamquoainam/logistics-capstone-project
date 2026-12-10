@@ -102,16 +102,46 @@ final class LinehaulOnwardFinalPostgresCases {
                     assertEquals(5, item.custodyVersion());
                 }
             }
-        } finally {
-            for (var g : added.reversed()) {
-                scope.administration().execute(scope.request(), g.accountId(), context -> {
-                    var command = new com.elogistic.backend.identity.api.WorkforceCommands.ScopeMutation(g.accountId(),
-                        g.version(), "REVOKE_SITE", null, g.id(), null, null, null, "Completed owned onward journey");
-                    var plan = scope.workforce().prepareScope(context, UUID.randomUUID(), command);
-                    return scope.assignments().revoke(StationSortingCommandPostgresCases.grantAccess(context, plan), g.version());
-                });
+            // Close onward authority before the existing assignment fixture issues its finite grants.
+            for (var iterator = added.reversed().iterator(); iterator.hasNext();) {
+                var g = iterator.next();
+                if (g.siteId().equals(journey.destination())
+                        && List.of("SITE_READ", "STATION_INVENTORY_READ", "RECEIVING_READ").contains(g.permission())) continue;
+                revoke(scope, g);
+                iterator.remove();
             }
+            DeliveryAssignmentNativePostgresCases.verify(fixture, source, password, staff, staffName, driver,
+                driverName, journey.destination(), scope, labels, 2);
+            try (var connection = fixture.database().migrationConnection(); var role = connection.createStatement()) {
+                role.execute("SET ROLE " + fixture.database().owner());
+                try (var read = connection.prepareStatement("""
+                    SELECT c.parcel_id FROM dispatch.pilot_custody c
+                    JOIN dispatch.custody_movement m ON m.id=c.current_movement_id
+                    WHERE m.movement_kind='STATION_DELIVERY_RELEASE' AND m.origin_site_id=?
+                      AND c.current_holder_kind='COURIER' AND c.current_courier_id=? AND c.custody_version=6
+                    ORDER BY c.parcel_id
+                    """)) {
+                    read.setObject(1, journey.destination());
+                    read.setObject(2, driver);
+                    var released = new ArrayList<UUID>();
+                    try (var rows = read.executeQuery()) {
+                        while (rows.next()) released.add(rows.getObject(1, UUID.class));
+                    }
+                    assertEquals(journey.parcels(), released);
+                }
+            }
+        } finally {
+            for (var g : added.reversed()) revoke(scope, g);
         }
+    }
+
+    private static void revoke(CurrentLegCommandPostgresCases.Scope scope, WorkforceSiteAssignments.Grant grant) {
+        scope.administration().execute(scope.request(), grant.accountId(), context -> {
+            var command = new com.elogistic.backend.identity.api.WorkforceCommands.ScopeMutation(grant.accountId(),
+                grant.version(), "REVOKE_SITE", null, grant.id(), null, null, null, "Completed owned onward journey");
+            var plan = scope.workforce().prepareScope(context, UUID.randomUUID(), command);
+            return scope.assignments().revoke(StationSortingCommandPostgresCases.grantAccess(context, plan), grant.version());
+        });
     }
 
     private static void grant(DataSource source, CurrentLegCommandPostgresCases.Scope scope, List<WorkforceSiteAssignments.Grant> added,

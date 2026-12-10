@@ -31,10 +31,13 @@ async function fixture(page: Page, state: State) {
   });
 }
 test('read-only scope renders assigned cargo and never offers planning', async ({ page }) => {
-  await fixture(page, { available: true, committed: true, canPrepare: false, writes: [], loseFirst: false });await page.goto('/ops/transfers');
+  const state: State = { available: true, committed: true, canPrepare: false, writes: [], loseFirst: false };
+  await fixture(page, state);await page.goto('/ops/transfers');
   await expect(page.getByRole('heading', { name: 'Chuyến trung chuyển' })).toBeVisible();await expect(page.getByRole('button', { name: 'Lập chuyến', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Mở ' + trip.code, exact: true }).click();await expect(page.getByRole('cell', { name: trip.items[0].barcode, exact: true })).toBeVisible();
-  await expect(page.getByText('Kiện vẫn được giữ tại Station.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Lập chuyến không thay đổi người đang giữ kiện.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Kiện vẫn được giữ tại Station.', { exact: false })).toHaveCount(0);
+  expect(state.writes).toEqual([]);
 });
 test('unknown outcome recovers and retries with the exact original key body and precondition', async ({ page }) => {
   const state: State = { available: true, committed: false, canPrepare: true, writes: [], loseFirst: true };await fixture(page, state);await page.goto('/ops/transfers');
