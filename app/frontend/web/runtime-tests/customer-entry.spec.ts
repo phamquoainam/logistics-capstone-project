@@ -18,6 +18,16 @@ async function captureShipmentDetailViewports(target: Page, name: string) {
   try {
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await target.setViewportSize(viewport);
+      if (viewport.width === 390 && new URL(target.url()).searchParams.get('tab') === 'documents') {
+        await target.reload();
+        await expect(target.getByRole('tab', { name: 'Chứng từ', selected: true })).toBeVisible();
+      }
+      const selectedTab = target.getByRole('tablist', { name: 'Nội dung vận đơn doanh nghiệp' }).getByRole('tab', { selected: true });
+      await expect.poll(() => selectedTab.evaluate(button => {
+        const strip = button.parentElement!.getBoundingClientRect();
+        const selected = button.getBoundingClientRect();
+        return selected.left >= strip.left - 1 && selected.right <= strip.right + 1;
+      }), { message: 'The selected tab must remain visible at ' + viewport.width }).toBe(true);
       const metrics = await target.evaluate(() => {
         const entry = document.querySelector('.sn-entry'), label = entry?.querySelector('.sn-entry-label');
         const outer = entry?.getBoundingClientRect(), inner = label?.getBoundingClientRect();
@@ -813,7 +823,9 @@ test('logout and recovery request use the actual verified destination', async ()
   await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Đăng nhập bằng mật khẩu' })).toBeVisible(); await page.getByRole('link', { name: 'Quên mật khẩu?' }).click(); await page.getByLabel('Email của tài khoản').fill(email); await page.getByRole('button', { name: 'Yêu cầu khôi phục mật khẩu' }).click(); await expect(page).toHaveURL(/\/recover\/otp$/);await expect(page.getByLabel('Mã xác minh 6 chữ số')).toBeVisible();
 });
 test('recovery confirmation changes the credential with the actual second message', async () => {
-  await page.getByLabel('Mã xác minh 6 chữ số').fill((await mail(2)).code);await page.getByRole('button',{name:'Tiếp tục',exact:true}).click();await expect(page).toHaveURL(/\/recover\/confirm$/); await expect(page.getByLabel('Mật khẩu mới', { exact: true })).toBeVisible(); expect(new URL(page.url()).hash).toBe(''); await page.getByLabel('Mật khẩu mới', { exact: true }).fill(newPassword); await page.getByLabel('Nhập lại mật khẩu mới').fill(newPassword); await page.getByRole('button', { name: 'Xác nhận mật khẩu mới' }).click(); await expect(page.getByRole('status')).toContainText('Bạn đã đổi mật khẩu thành công!');await expect(page).toHaveURL(/\/login$/);
+  await page.getByLabel('Mã xác minh 6 chữ số').fill((await mail(2)).code);await page.getByRole('button',{name:'Tiếp tục',exact:true}).click();await expect(page).toHaveURL(/\/recover\/confirm$/); await expect(page.getByLabel('Mật khẩu mới', { exact: true })).toBeVisible(); expect(new URL(page.url()).hash).toBe(''); await page.getByLabel('Mật khẩu mới', { exact: true }).fill(newPassword); await page.getByLabel('Nhập lại mật khẩu mới').fill(newPassword); await page.getByRole('button', { name: 'Xác nhận mật khẩu mới' }).click(); await expect(page.getByRole('status')).toContainText('Bạn đã đổi mật khẩu thành công!');
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByText('Phiên khôi phục chưa hợp lệ hoặc không còn trên trang này.')).toHaveCount(0);
 });
 test('fresh login rejects the old credential and revoked browser loses its workspace', async () => {
   await secondaryPage.goto('/personal/profile'); await expect(secondaryPage.getByRole('heading', { name: 'Đăng nhập bằng mật khẩu' })).toBeVisible(); await expect(secondaryPage.getByLabel('Tên hiển thị trong hồ sơ')).toHaveCount(0);
