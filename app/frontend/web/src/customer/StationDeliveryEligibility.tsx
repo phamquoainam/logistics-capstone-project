@@ -48,7 +48,7 @@ export default function StationDeliveryEligibility() {
     catch (e) { if (owner.active && turn === generation.current) setError(errorText(e)); }
     finally { if (owner.active && turn === generation.current) setBusy(false); }
   }
-  return <section className="cp-card si-page" aria-busy={busy}><header><h1>Điều kiện phát tại điểm đích</h1><p>Kiểm tra hàng đã nhận, tuyến đích, hạn chế và phân công hiện tại. Kết quả đọc có thể thay đổi; Dispatcher phải kiểm tra lại khi phân công và bàn giao.</p></header>
+  return <section className="cp-card si-page eligibility-page" aria-busy={busy}><header><h1>Điều kiện phát tại điểm đích</h1><p>Kiểm tra hàng đã nhận, tuyến đích, hạn chế và phân công hiện tại. Kiểm tra lại trước khi phân công hoặc bàn giao.</p></header>
     <form onSubmit={event => { event.preventDefault(); void load(site, barcode.trim(), [undefined], 0); }}><fieldset disabled={busy || !sites.length}>
       <label htmlFor="eligibility-site">Điểm giữ</label><select id="eligibility-site" value={site} onChange={event => { generation.current++; setSite(event.target.value); setPage(undefined); setDetail(undefined); setError(''); setCursors([undefined]); setIndex(0); setSearch(''); }}>{sites.map(item => <option key={item.code} value={item.code}>{item.code}</option>)}</select>
       <label htmlFor="eligibility-barcode">Mã kiện</label><input id="eligibility-barcode" value={barcode} maxLength={37} pattern="AP-P-[0-9a-f]{32}" autoComplete="off" placeholder="Để trống để xem tất cả" onChange={event => setBarcode(event.target.value)} />
@@ -57,8 +57,27 @@ export default function StationDeliveryEligibility() {
     {busy && <p role="status">Đang xác minh điều kiện phát…</p>}{error && <p role="alert">{error}</p>}
     {!busy && !sites.length && !error && <p>Bạn chưa có điểm tiếp nhận được phép xem.</p>}
     {!busy && !sites.length && error && <button className="cp-secondary" onClick={() => { generation.current++; setBusy(true); setError(''); setDirectoryAttempt(value => value + 1); }}>Thử lại danh sách điểm</button>}
-    {page && <><div className="si-results"><p role="status">{page.totalHeld} kiện đang được {page.site.code} giữ trong phạm vi tìm kiếm. Đây là số kiện đang giữ.</p><button className="cp-secondary" disabled={busy} onClick={() => { void load(site, search, cursors, index); }}>Tải lại</button></div>
-      {!page.items.length ? <p>Không có kiện đang được điểm giữ trong phạm vi tìm kiếm đã xác minh.</p> : <div className="si-table"><table><caption className="cp-sr-only">Điều kiện phát của kiện đang giữ</caption><thead><tr><th scope="col">Mã kiện</th><th scope="col">Điểm giữ</th><th scope="col">Tuyến đã đặt</th><th scope="col">Điều kiện phát</th><th scope="col">Lý do</th><th scope="col">Chi tiết</th></tr></thead><tbody>{page.items.map(item => <tr key={item.parcelId}><td><code>{item.barcode}</code></td><td>{page.site.code}</td><td>{item.route ? <>{item.route.serviceCode} · {item.route.destinationAreaCode}<br />{item.route.datasetVersion}</> : 'Chưa xác minh được'}</td><td>{statusText[item.status]}</td><td><Reasons item={item} /></td><td><button className="cp-secondary" disabled={busy} aria-label={'Xem kiện ' + item.barcode} onClick={() => { void open(item.parcelId); }}>Xem kiện</button></td></tr>)}</tbody></table></div>}
+    {page && <><div className="si-results"><p role="status">{page.totalHeld} kiện đang được {page.site.code} giữ trong phạm vi tìm kiếm.</p><button className="cp-secondary" disabled={busy} onClick={() => { void load(site, search, cursors, index); }}>Tải lại</button></div>
+      {!page.items.length ? <p>Không có kiện đang được điểm giữ trong phạm vi tìm kiếm đã xác minh.</p> : (
+        <div className="si-table" role="region" aria-label="Kết quả kiểm tra điều kiện phát" tabIndex={0}>
+          <table className="si-status-table" aria-label="Điều kiện phát của kiện đang giữ">
+            <thead><tr>
+              <th scope="col">Mã kiện</th><th scope="col">Điều kiện phát</th><th scope="col">Lý do</th>
+              <th scope="col">Điểm giữ</th><th scope="col">Tuyến đã đặt</th><th scope="col">Chi tiết</th>
+            </tr></thead>
+            <tbody>{page.items.map(item => (
+              <tr key={item.parcelId}>
+                <td><code>{item.barcode}</code></td>
+                <td><strong>{statusText[item.status]}</strong></td>
+                <td><Reasons item={item} /></td>
+                <td>{page.site.code}</td>
+                <td>{item.route ? <>{item.route.serviceCode} · {item.route.destinationAreaCode}<br />{item.route.datasetVersion}</> : 'Chưa xác minh được'}</td>
+                <td><button className="cp-secondary" disabled={busy} aria-label={'Xem kiện ' + item.barcode} onClick={() => { void open(item.parcelId); }}>Xem kiện</button></td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
       <nav className="si-pager" aria-label="Phân trang điều kiện phát"><button className="cp-secondary" disabled={busy || index === 0} onClick={() => { void load(site, search, cursors, index - 1); }}>Trang trước</button><span>Trang {index + 1}</span><button className="cp-secondary" disabled={busy || !page.nextAfter} onClick={() => { if (page.nextAfter) void load(site, search, [...cursors.slice(0, index + 1), page.nextAfter], index + 1); }}>Trang sau</button></nav></>}
     {detail && <section className="si-detail" aria-label="Chi tiết điều kiện phát"><h2>Chi tiết điều kiện phát</h2><dl><dt>Mã kiện</dt><dd><code>{detail.item.barcode}</code></dd><dt>Mã vận đơn</dt><dd><code>{detail.item.shipmentId}</code></dd><dt>Điểm hiện giữ</dt><dd>{detail.site.code}</dd><dt>Điều kiện phát</dt><dd>{statusText[detail.item.status]}</dd><dt>Lý do</dt><dd><Reasons item={detail.item} /></dd><dt>Tuyến đã đặt</dt><dd>{detail.item.route ? detail.item.route.serviceCode + ' · ' + detail.item.route.destinationAreaCode + ' · ' + detail.item.route.datasetVersion : 'Chưa xác minh được'}</dd></dl><button className="cp-secondary" onClick={() => { void load(site, search, cursors, index); }}>Về danh sách</button></section>}
   </section>;

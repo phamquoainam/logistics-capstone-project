@@ -3,6 +3,7 @@ package com.elogistic.backend.identity.internal.infrastructure;
 import com.elogistic.backend.dispatch.api.*;
 import com.elogistic.backend.dispatch.internal.infrastructure.*;
 import com.elogistic.backend.identity.api.*;
+import com.elogistic.backend.identity.api.staff.OperationalStaffAdmission;
 import com.elogistic.backend.identity.internal.application.IdentitySessions;
 import com.elogistic.backend.identity.internal.application.port.*;
 import com.elogistic.backend.merchant.internal.infrastructure.JdbcOperationsCoverageReads;
@@ -35,7 +36,7 @@ final class StationSortingCommandPostgresCases {
         var r=item.proposedRoute();return new StationSorting.Command(item.parcelId(),item.handlingVersion(),
             new StationSorting.RouteReference(r.destinationSiteId(),r.linkId(),r.linkVersion(),r.originSiteVersion(),r.destinationSiteVersion()),version,reason);
     }
-    static StationSortingWorkflow workflow(DataSource source,JdbcOperationalStaffAdmission admission){
+    static StationSortingWorkflow workflow(DataSource source,OperationalStaffAdmission admission){
         var parcels=new JdbcStationParcelReads(source,true);
         var beans=new StaticListableBeanFactory();beans.addBean("routing",new JdbcStationParcelRoutingReads(source,parcels,new JdbcHistoricalTariffServices(source,true),true));
         return new StationSortingWorkflow(admission,new JdbcStationInventory(source,Clock.systemUTC(),true,"TEST"),parcels,

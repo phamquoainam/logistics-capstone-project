@@ -284,17 +284,35 @@ final class LinehaulIncidentReportPostgresCases {
     }
 
     /** Separate genuine pre-Handover cohort: no SQL-created Trip, assignment or scope. */
+    /** Explicit test-cohort expectations. Every existing caller still defaults to NONE. */
+    enum ReceivingProof { NONE(0), PARTIAL(1), COMPLETE(2), ONWARD_FINAL(2);final int items;ReceivingProof(int items){this.items=items;} }
     @FunctionalInterface interface NativeConsumer {
         void accept(AdminOnboardingPostgresFixture fixture,UUID trip,UUID driver,String login,String password,Instant originalUntil,UUID opsActor,UUID opsSite,String opsLogin,String opsSiteCode,CourierNativeIdentityControl identity)throws Exception;
     }
     /** Reuses genuine upstream Booking/Intake/Seal/Planning records and existing finite IAM.
      * No private business-fact writes, Transport/Handover action, named target or renewed lease. */
     static void nativeAssigned(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID origin,UUID destination,NativeConsumer consumer)throws Exception{
+        nativeAssigned(fixture,source,password,origin,destination,false,consumer);
+    }
+    static void nativeAssigned(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID origin,UUID destination,boolean approvedReroute,NativeConsumer consumer)throws Exception{
+        nativeAssigned(fixture,source,password,origin,destination,approvedReroute,false,consumer);
+    }
+    static void nativeAssigned(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID origin,UUID destination,boolean approvedReroute,boolean partialReceiving,NativeConsumer consumer)throws Exception{
+        nativeAssigned(fixture,source,password,origin,destination,approvedReroute,partialReceiving?ReceivingProof.PARTIAL:ReceivingProof.NONE,null,consumer);
+    }
+    static void nativeAssigned(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID origin,UUID destination,boolean approvedReroute,ReceivingProof receivingProof,ReleasedCompletionCohortConsumer.DeadlineAware completion,NativeConsumer consumer)throws Exception{
+        boolean hasReceiving=receivingProof!=ReceivingProof.NONE;int receivedItems=receivingProof.items;
+
         UUID trip=UUID.fromString(scalar(fixture,"SELECT id FROM dispatch.linehaul_trip WHERE state='ASSIGNED'"));
         UUID driver=UUID.fromString(scalar(fixture,"SELECT a.driver_id FROM dispatch.linehaul_trip t JOIN dispatch.linehaul_trip_assignment a ON a.id=t.assignment_id WHERE t.id='"+trip+"'::uuid"));
         UUID staff=UUID.fromString(scalar(fixture,"SELECT account_id FROM dispatch.operational_site_assignment WHERE site_id='"+origin+"'::uuid AND permission='TRANSFER_PREPARE' AND state='ACTIVE' AND effective_from<=clock_timestamp() AND effective_to>clock_timestamp() ORDER BY account_id LIMIT 1"));
         var owned=new LinehaulIncidentReportPostgresCases(fixture,source,password,trip,driver,staff,origin,destination);
         var before=owned.business();assertEquals(0,owned.count("linehaul_incident_report",""));
+        boolean routedTransport=approvedReroute&&(Boolean.getBoolean("test.reroute.transport-full-main")||!Boolean.getBoolean("test.reroute.routing-full-main")&&!Boolean.getBoolean("test.reroute.handover-full-main"));
+        if(hasReceiving)assertTrue(approvedReroute&&routedTransport,"Only a dedicated routed receiving consumer admits exactly its declared receipt");
+        String immutableTrip=approvedReroute?owned.scalar("SELECT md5((to_jsonb(t)-ARRAY['version','revision_id','current_reroute_revision_id','updated_by','updated_at'])::text) FROM dispatch.linehaul_trip t WHERE id='"+trip+"'::uuid"):null;
+        String physicalImmutable=approvedReroute&&!Boolean.getBoolean("test.reroute.routing-full-main")?owned.scalar("SELECT md5((to_jsonb(t)-ARRAY['state','version','revision_id','current_reroute_revision_id','updated_by','updated_at'])::text) FROM dispatch.linehaul_trip t WHERE id='"+trip+"'::uuid"):null;
+        long originalTripVersion=Long.parseLong(owned.scalar("SELECT version FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid"));
         assertEquals(0,owned.count("operational_site_assignment","WHERE account_id='"+driver+"'::uuid AND permission IN('LINEHAUL_TRANSPORT','LINEHAUL_HANDOVER') AND state='ACTIVE' AND effective_from<=clock_timestamp() AND effective_to>clock_timestamp()"));
         var system=new IdentitySessions(new JdbcIdentitySessionStore(source),new ProtectedSessionCredentials(),(o,r,se,pr)->{},Clock.systemUTC());
         String rootName=scalar(fixture,"SELECT username FROM identity.user_account WHERE id='"+fixture.rootAccount()+"'::uuid");
@@ -304,12 +322,13 @@ final class LinehaulIncidentReportPostgresCases {
             var administration=new JdbcStaffAdministration(source,requests,Clock.systemUTC(),"TEST");var workforce=new JdbcWorkforceCommands(source,administration,fixture.protection());var assignments=new JdbcWorkforceSiteAssignments(source);
             var grants=new ArrayList<WorkforceSiteAssignments.Grant>();
             WorkforceSiteAssignments.Grant opsRead=null;
+            Instant originalUntil;
             try{
                 for(UUID site:List.of(origin,destination))grants.add(LinehaulPlanningCommandPostgresCases.grant(source,request,driver,site,"LINEHAUL_INCIDENT_REPORT",Instant.now().plusSeconds(900),administration,workforce,assignments));
                 String scope="WHERE account_id='"+driver+"'::uuid AND site_id IN('"+origin+"'::uuid,'"+destination+"'::uuid) AND permission IN('SITE_READ','LINEHAUL_TRIP_READ','LINEHAUL_INCIDENT_REPORT') AND state='ACTIVE' AND effective_from<=clock_timestamp() AND effective_to>clock_timestamp()";
                 assertEquals(6,owned.count("operational_site_assignment",scope));
                 long seconds=Long.parseLong(owned.scalar("SELECT floor(extract(epoch FROM min(effective_to)))::bigint FROM dispatch.operational_site_assignment "+scope));
-                Instant originalUntil=Instant.ofEpochSecond(seconds);assertTrue(Instant.now().isBefore(originalUntil));
+                originalUntil=Instant.ofEpochSecond(seconds);assertTrue(Instant.now().isBefore(originalUntil));
                 // Same-record Ops acceptance uses an existing purpose-separated Staff actor.
                 // Bound both roles by the ORIGINAL earliest finite prerequisites; never renew.
                 long opsSeconds=Long.parseLong(owned.scalar("SELECT floor(extract(epoch FROM min(effective_to)))::bigint FROM dispatch.operational_site_assignment WHERE account_id='"+staff+"'::uuid AND site_id='"+origin+"'::uuid AND permission='SITE_READ' AND state='ACTIVE' AND effective_from<=clock_timestamp() AND effective_to>clock_timestamp()"));
@@ -329,7 +348,33 @@ final class LinehaulIncidentReportPostgresCases {
                 assertEquals(count,owned.count("linehaul_incident_report","WHERE trip_id='"+trip+"'::uuid AND actor_id='"+driver+"'::uuid AND assignment_id=(SELECT assignment_id FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid)"));
                 assertEquals(count,owned.count("station_command_receipt","WHERE operation='LINEHAUL_INCIDENT_REPORT'"));
                 assertEquals(count,owned.count("station_command_audit","WHERE operation='LINEHAUL_INCIDENT_REPORT'"));
-                assertEquals(before,owned.business(),"Native report must not advance a physical/financial fact");
+                if(!approvedReroute)assertEquals(before,owned.business(),"Native report must not advance a physical/financial fact");
+                else{
+                    var mutable=routedTransport?Set.of("dispatch.linehaul_trip","dispatch.linehaul_trip_revision","dispatch.pilot_custody","dispatch.custody_movement","dispatch.linehaul_transport_event"):!Boolean.getBoolean("test.reroute.routing-full-main")?Set.of("dispatch.linehaul_trip","dispatch.linehaul_trip_revision","dispatch.pilot_custody","dispatch.custody_movement"):Set.of("dispatch.linehaul_trip","dispatch.linehaul_trip_revision");
+                    if(hasReceiving){mutable=new HashSet<>(mutable);mutable.add("dispatch.linehaul_receiving_receipt");}
+                    var after=owned.business();for(var entry:before.entrySet())if(!mutable.contains(entry.getKey()))assertEquals(entry.getValue(),after.get(entry.getKey()));
+                    if(!Boolean.getBoolean("test.reroute.routing-full-main")){
+                        assertEquals(physicalImmutable,owned.scalar("SELECT md5((to_jsonb(t)-ARRAY['state','version','revision_id','current_reroute_revision_id','updated_by','updated_at'])::text) FROM dispatch.linehaul_trip t WHERE id='"+trip+"'::uuid"));
+                        assertEquals(originalTripVersion+(hasReceiving?5:routedTransport?4:2),Long.parseLong(owned.scalar("SELECT version FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid")));
+                        assertEquals(hasReceiving?(receivingProof==ReceivingProof.PARTIAL?"RECEIVING":"RECEIVED"):routedTransport?"ARRIVED":"HANDOVER_CONFIRMED",owned.scalar("SELECT state FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid"));
+                        assertEquals(routedTransport?2:0,owned.count("linehaul_transport_event","WHERE trip_id='"+trip+"'::uuid"));
+                        assertEquals(1,owned.count("custody_movement","WHERE trip_id='"+trip+"'::uuid AND movement_kind='OUTBOUND_HANDOVER'"));
+                        assertEquals(hasReceiving?2-receivedItems:2,owned.count("pilot_custody","WHERE current_holder_kind='COURIER'AND current_courier_id='"+driver+"'::uuid AND current_movement_id IN(SELECT id FROM dispatch.custody_movement WHERE trip_id='"+trip+"'::uuid AND movement_kind='OUTBOUND_HANDOVER')AND custody_version=2"));
+                        assertEquals(hasReceiving?1:0,owned.count("linehaul_receiving_receipt","WHERE trip_id='"+trip+"'::uuid"));
+                        if(hasReceiving){
+                            assertEquals(receivedItems,owned.count("linehaul_receiving_item","WHERE trip_id='"+trip+"'::uuid"));
+                            assertEquals(1,owned.count("custody_movement","WHERE trip_id='"+trip+"'::uuid AND movement_kind='DESTINATION_RECEIVING'"));
+                            assertEquals(receivedItems,owned.count("pilot_custody","WHERE current_holder_kind='SITE'AND custody_version=3 AND current_courier_id IS NULL AND current_movement_id IN(SELECT id FROM dispatch.custody_movement WHERE trip_id='"+trip+"'::uuid AND movement_kind='DESTINATION_RECEIVING') AND current_site_code=(SELECT site.code FROM dispatch.carrier_site site JOIN dispatch.linehaul_reroute_revision rr ON rr.destination_site_id=site.id WHERE rr.trip_id='"+trip+"'::uuid)"));
+                            assertEquals(receivingProof==ReceivingProof.PARTIAL?1:0,owned.count("linehaul_receiving_discrepancy","WHERE trip_id='"+trip+"'::uuid AND kind='MISSING'AND state='OPEN'"));
+                            assertEquals(receivingProof==ReceivingProof.PARTIAL?4:5,owned.count("station_command_receipt","WHERE target_id='"+trip+"'::uuid AND operation IN('RECEIVING_SCAN','RECEIVING_RECONCILE','RECEIVING_CONFIRM')"));
+                            assertEquals(receivingProof==ReceivingProof.PARTIAL?4:5,owned.count("station_command_audit","WHERE target_id='"+trip+"'::uuid AND operation IN('RECEIVING_SCAN','RECEIVING_RECONCILE','RECEIVING_CONFIRM')"));
+                        }
+                    }else{
+                    assertEquals(immutableTrip,owned.scalar("SELECT md5((to_jsonb(t)-ARRAY['version','revision_id','current_reroute_revision_id','updated_by','updated_at'])::text) FROM dispatch.linehaul_trip t WHERE id='"+trip+"'::uuid"));
+                    assertEquals(originalTripVersion+1,Long.parseLong(owned.scalar("SELECT version FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid")));
+                    }
+                    assertEquals(1,owned.count("linehaul_reroute_revision","WHERE trip_id='"+trip+"'::uuid"));
+                }
             }finally{
                 try{if(opsRead!=null)revoke(request,staff,opsRead.id(),opsRead.version(),administration,workforce,assignments);}
                 finally{for(var grant:grants){
@@ -339,6 +384,11 @@ final class LinehaulIncidentReportPostgresCases {
                         assertEquals(Long.toString(grant.version()+1),owned.scalar("SELECT version FROM dispatch.operational_site_assignment WHERE id='"+grant.id()+"'::uuid"));
                     }else revoke(request,driver,grant.id(),grant.version(),administration,workforce,assignments);
                 }}
+            }
+            if (receivingProof == ReceivingProof.ONWARD_FINAL) {
+                var scope = new CurrentLegCommandPostgresCases.Scope(administration, workforce, assignments, request, originalUntil);
+                LinehaulOnwardFinalPostgresCases.verify(fixture, source, trip, password, staff, owned.username(staff),
+                    driver, owned.username(driver), scope, completion);
             }
         }
     }

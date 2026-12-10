@@ -76,6 +76,18 @@ final class DeliveryAssignmentNativePostgresCases {
             }
         }
     }
+    @FunctionalInterface
+    interface AfterRelease {
+        void verify() throws Exception;
+    }
+
+    static void verifyOnwardRelease(AdminOnboardingPostgresFixture fixture, DataSource source, String password,
+            UUID staff, String staffName, UUID driver, String driverName, UUID site,
+            CurrentLegCommandPostgresCases.Scope scope, List<StationParcelReads.Label> labels,
+            ReleasedCompletionCohortConsumer.DeadlineAware completion, AfterRelease afterRelease) throws Exception {
+        verify(fixture,source,password,staff,staffName,driver,driverName,site,scope,labels,
+            completion == null ? 2 : 3, completion, afterRelease);
+    }
     static void verify(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
             UUID driver,String driverName,UUID site,CurrentLegCommandPostgresCases.Scope scope,List<StationParcelReads.Label> labels)throws Exception{
         verify(fixture,source,password,staff,staffName,driver,driverName,site,scope,labels,false);
@@ -90,6 +102,10 @@ final class DeliveryAssignmentNativePostgresCases {
     }
     static void verify(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
             UUID driver,String driverName,UUID site,CurrentLegCommandPostgresCases.Scope scope,List<StationParcelReads.Label> labels,int releaseVariant,ReleasedCompletionCohortConsumer completionConsumer)throws Exception{
+        verify(fixture,source,password,staff,staffName,driver,driverName,site,scope,labels,releaseVariant,completionConsumer,null);
+    }
+    private static void verify(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
+            UUID driver,String driverName,UUID site,CurrentLegCommandPostgresCases.Scope scope,List<StationParcelReads.Label> labels,int releaseVariant,ReleasedCompletionCohortConsumer completionConsumer,AfterRelease afterRelease)throws Exception{
         boolean release=releaseVariant!=0;
         UUID other;String otherName;
         try(var c=fixture.database().migrationConnection();var s=c.createStatement()){
@@ -98,10 +114,10 @@ final class DeliveryAssignmentNativePostgresCases {
                 q.setObject(1,driver);try(var r=q.executeQuery()){assertTrue(r.next());other=r.getObject(1,UUID.class);otherName=r.getString(2);}
             }
         }
-        // V74 actions/storage remain installed on the current canonical V75 composition.
+        // V74 actions/storage remain installed through the reviewed V85 Final guard and V86 routed physical read.
         // Never reapply historical component fragments on an integrated schema.
         assertTrue(fixture.database().flyway("latest").validateWithResult().validationSuccessful);
-        assertTrue(Set.of("74","74.1","75","76").contains(fixture.database().flyway("latest").info().current().getVersion().toString()),"Reviewed V74/V74.1/V75/V76 actions/storage only");
+        assertTrue(Set.of("74","74.1","75","76","77","78","79","80","81","82","83","84","85","86").contains(fixture.database().flyway("latest").info().current().getVersion().toString()),"Reviewed V74/V74.1/V75/V76/V77/V78/V79/V80/V81/V82/V83/V84/V85/V86 actions/storage only");
         for(String permission:List.of("DELIVERY_ELIGIBILITY_READ","DELIVERY_ASSIGNMENT_READ","DELIVERY_ASSIGNMENT_WRITE","DELIVERY_RELEASE"))
             LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),staff,site,permission,scope.until(),scope.administration(),scope.workforce(),scope.assignments());
         for(UUID account:List.of(driver,other)){
@@ -221,6 +237,8 @@ final class DeliveryAssignmentNativePostgresCases {
                 };
                 assertEquals(StationDeliveryRelease.Code.STATE_CONFLICT,assertThrows(StationDeliveryRelease.Failure.class,()->released.run(ReleasedDeliveryAssignments.View::snapshot)).code(),"Assignment and one-sided confirmation never prove release");
                 StationReleaseWorkflowPostgresCases.verify(fixture,labels,enabled,terminalEnabled,opsCall,courierCall,opsRead,courierRead);
+                // A read of the completed workspace still needs the Courier's current load-confirm scope.
+                if (afterRelease != null) afterRelease.verify();
                 if(releaseVariant==3) {
                     assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive(),"Close native/released command transactions before consumer I/O");
                     Objects.requireNonNull(completionConsumer).accept(fixture,source,first,releasePort,releaseReference,List.copyOf(labels),driverName,password,scope.until());
@@ -239,6 +257,8 @@ final class DeliveryAssignmentNativePostgresCases {
                     var ends=java.time.Instant.now().plusSeconds(8).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
                     LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),driver,site,"DELIVERY_CONFIRM",ends,scope.administration(),scope.workforce(),scope.assignments());return ends;
                 });
+                assertEquals(StationDeliveryRelease.Code.AUTHORITY_REQUIRED, assertThrows(StationDeliveryRelease.Failure.class,
+                    () -> opsRead.run(StationDeliveryRelease.View::workspace)).code());
                 return;
             }
             if(release) {

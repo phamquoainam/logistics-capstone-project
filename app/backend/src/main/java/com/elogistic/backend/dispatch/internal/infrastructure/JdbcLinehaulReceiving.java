@@ -32,6 +32,8 @@ public final class JdbcLinehaulReceiving implements LinehaulReceiving {
     private record KeyInput(UUID key) {}
     private record ReplayInput(UUID key,Operation operation,Command command) {}
     private record Replay(Result result) {}
+    private record RoutedReplayInput(UUID key,Operation operation,RoutedCommand command) {}
+    private record RoutedReplay(RoutedResult result) {}
 
     public JdbcLinehaulReceiving(DataSource source,boolean enabled,String environment) {
         this.source=Objects.requireNonNull(source);jdbc=new JdbcTemplate(source);jdbc.setQueryTimeout(5);
@@ -80,12 +82,13 @@ public final class JdbcLinehaulReceiving implements LinehaulReceiving {
         var unique=new HashSet<UUID>();for(var value:values)if(!id(value)||!expected.contains(value)||!unique.add(value))throw fail(TRANSFER_UNAVAILABLE);
         return unique;
     }
-    private static void valid(Workspace workspace,UUID site) {
+    private static void valid(Workspace workspace,UUID site){valid(workspace,site,false);}
+    private static void valid(Workspace workspace,UUID site,boolean routed) {
         if(workspace==null||!"LINEHAUL_RECEIVING_1".equals(workspace.schemaVersion())||!site.equals(workspace.destinationSiteId()))throw fail(TRANSFER_UNAVAILABLE);
         var trip=workspace.trip();var arrival=workspace.arrival();
         if(trip==null||!id(trip.id())||!version(trip.version())||!Set.of("ARRIVED","RECEIVING","RECEIVED").contains(Objects.toString(trip.state(),""))
             ||trip.assignment()==null||!id(trip.assignment().id())||!id(trip.assignment().driverId())||!version(trip.assignment().version())||trip.assignment().version()>trip.version()
-            ||trip.route()==null||!site.equals(trip.route().destinationSiteId())
+            ||trip.route()==null||!routed&&!site.equals(trip.route().destinationSiteId())
             ||trip.seal()==null||!id(trip.seal().id())||trip.items().isEmpty()||trip.items().size()>200
             ||arrival==null||!id(arrival.id())||arrival.operation()!=LinehaulTransport.Operation.ARRIVE||!id(arrival.handoverId())||!id(arrival.departureEventId())
             ||arrival.occurredAt()==null||!version(arrival.tripVersion())||arrival.tripVersion()>trip.version())throw fail(TRANSFER_UNAVAILABLE);
@@ -147,17 +150,21 @@ public final class JdbcLinehaulReceiving implements LinehaulReceiving {
         }
     }
     private <T>T issued(Native actor,String mode,Object input,String raw,Workspace workspace,LinehaulPlanning.Receipt receipt,Function<View,T> work) {
-        valid(workspace,actor.site());if(work==null)throw fail(VALIDATION_FAILED);
+        return issued(actor,mode,input,raw,workspace,receipt,null,work);
+    }
+    private <T>T issued(Native actor,String mode,Object input,String raw,Workspace workspace,LinehaulPlanning.Receipt receipt,RoutedWorkspace routed,Function<View,T> work) {
+        valid(workspace,actor.site(),routed!=null);if(work==null)throw fail(VALIDATION_FAILED);
         if(receipt!=null&&(!id(receipt.operationId())||!workspace.trip().id().equals(receipt.targetId())||receipt.committedVersion()!=workspace.trip().version()
             ||!Set.of("RECEIVING_SCAN","RECEIVING_RECONCILE","RECEIVING_CONFIRM").contains(Objects.toString(receipt.operation(),""))||!"COMMITTED".equals(receipt.outcome())))throw fail(TRANSFER_UNAVAILABLE);
         var resource=physical();stable(resource,actor,mode,input,raw);var thread=Thread.currentThread();boolean[] live={true};
-        var view=new View(){
+        var view=new RoutedView(){
             public void requireCurrent(Object supplied){if(!live[0]||Thread.currentThread()!=thread||supplied!=resource.holder())throw fail(AUTHORITY_REQUIRED);same(resource);actor.current().accept(supplied);if(!Objects.equals(raw,read(actor,mode,input)))throw fail(AUTHORITY_REQUIRED);}
             public Workspace workspace(){requireCurrent(resource.holder());return workspace;}
+            public RoutedWorkspace routedWorkspace(){requireCurrent(resource.holder());if(routed==null)throw fail(TRANSFER_UNAVAILABLE);return routed;}
             public LinehaulPlanning.Receipt receipt(){requireCurrent(resource.holder());return receipt;}
             public void requireExpected(UUID parcel,UUID shipment){requireCurrent(resource.holder());if(!id(parcel)||!id(shipment)||workspace.trip().items().stream().noneMatch(i->i.parcelId().equals(parcel)&&i.shipmentId().equals(shipment)))throw fail(RESOURCE_NOT_FOUND);}
             public void requireHeld(UUID parcel,UUID shipment) {
-                requireExpected(parcel,shipment);var current=parse(read(actor,"DETAIL",new TripInput(workspace.trip().id())),Workspace.class);valid(current,actor.site());
+                requireExpected(parcel,shipment);var current=routed==null?parse(read(actor,"DETAIL",new TripInput(workspace.trip().id())),Workspace.class):JdbcLinehaulReceiving.routedWorkspace(read(actor,"DETAIL_ROUTING_2",new TripInput(workspace.trip().id())),actor.site(),workspace.trip().id()).workspace();valid(current,actor.site(),routed!=null);
                 if(!workspace.trip().id().equals(current.trip().id())||!workspace.trip().manifestId().equals(current.trip().manifestId())||!workspace.trip().seal().equals(current.trip().seal())
                     ||current.trip().items().stream().noneMatch(i->i.parcelId().equals(parcel)&&i.shipmentId().equals(shipment))||!current.destinationHeldParcelIds().contains(parcel))throw fail(RESOURCE_NOT_FOUND);
             }
@@ -199,5 +206,56 @@ public final class JdbcLinehaulReceiving implements LinehaulReceiving {
         var a=result.receipt();var b=stored.receipt();
         if(b==null||!Objects.equals(result.workspace(),stored.workspace())||!new LinehaulPlanning.Receipt(a.operationId(),a.targetId(),a.operation(),a.committedVersion(),a.outcome(),b.replayed()).equals(b))throw fail(TRANSFER_UNAVAILABLE);
         return issued(actor,"COMMAND",keyInput,raw,result.workspace(),result.receipt(),work);
+    }
+
+    private static RoutedWorkspace routedWorkspace(String raw,UUID site,UUID expected){
+        var w=LinehaulRouteProjection.parse(raw,RoutedWorkspace.class);
+        if(!"LINEHAUL_RECEIVING_ROUTING_2".equals(w.schemaVersion())||w.trip()==null||!Objects.equals(expected,w.trip().id()))throw fail(TRANSFER_UNAVAILABLE);
+        valid(w.workspace(),site,true);
+        LinehaulRouteProjection.detail(JSON.writeValueAsString(new LinehaulPlanning.RoutedTrip("LINEHAUL_TRIP_ROUTING_2",w.trip(),w.effectiveRoute())),expected);
+        var arrival=w.arrival();var route=w.arrivalRoute();var t=w.trip();
+        if(route==null||route.tripVersion()!=arrival.tripVersion()||!site.equals(w.effectiveRoute().effectiveLeg().destinationSiteId()))throw fail(TRANSFER_UNAVAILABLE);
+        var summary=new LinehaulPlanning.Summary(t.id(),t.code(),arrival.tripVersion(),"ARRIVED",t.manifestId(),t.manifestVersion(),t.route(),t.assignment(),t.createdAt(),arrival.occurredAt(),t.seal().id(),t.items().size());
+        LinehaulRouteProjection.page(JSON.writeValueAsString(new LinehaulPlanning.RoutedPage("LINEHAUL_TRIP_PAGE_ROUTING_2",List.of(new LinehaulPlanning.RoutedSummary(summary,route)),1,null)),null,1);
+        // An approved reroute after ARRIVE is forbidden: current and captured arrival
+        // must name the same routing revision, while their Trip versions may differ.
+        if(route.routeVersion()!=w.effectiveRoute().routeVersion()||!Objects.equals(route.routeRevisionId(),w.effectiveRoute().routeRevisionId())
+            ||!route.effectiveLeg().equals(w.effectiveRoute().effectiveLeg())||!route.continuations().equals(w.effectiveRoute().continuations()))throw fail(TRANSFER_UNAVAILABLE);
+        return w;
+    }
+    private <T>T routedIssued(Native actor,String mode,Object input,String raw,RoutedWorkspace workspace,LinehaulPlanning.Receipt receipt,Function<RoutedView,T> work){
+        if(work==null)throw fail(VALIDATION_FAILED);if(workspace==null||workspace.trip()==null)throw fail(TRANSFER_UNAVAILABLE);routedWorkspace(JSON.writeValueAsString(workspace),actor.site(),workspace.trip().id());
+        return issued(actor,mode,input,raw,workspace.workspace(),receipt,workspace,v->work.apply((RoutedView)v));
+    }
+    @Override public RoutedPage routedList(Access access,UUID site,UUID after,int limit){
+        var actor=admitted(access,site);if(after!=null&&!id(after)||limit<1||limit>50)throw fail(VALIDATION_FAILED);
+        var input=new Query(after,limit);String raw=read(actor,"LIST_ROUTING_2",input);var page=LinehaulRouteProjection.parse(raw,RoutedPage.class);
+        if(!"LINEHAUL_RECEIVING_PAGE_ROUTING_2".equals(page.schemaVersion())||!site.equals(page.siteId()))throw fail(TRANSFER_UNAVAILABLE);
+        LinehaulRouteProjection.page(JSON.writeValueAsString(new LinehaulPlanning.RoutedPage("LINEHAUL_TRIP_PAGE_ROUTING_2",page.items(),page.total(),page.nextAfter())),after,limit);
+        for(var item:page.items())if(!site.equals(item.effectiveRoute().effectiveLeg().destinationSiteId()))throw fail(TRANSFER_UNAVAILABLE);
+        stable(physical(),actor,"LIST_ROUTING_2",input,raw);return page;
+    }
+    @Override public <T>T routedDetail(Access access,UUID site,UUID trip,Function<RoutedView,T> work){
+        var actor=admitted(access,site);if(!id(trip)||work==null)throw fail(VALIDATION_FAILED);var input=new TripInput(trip);String raw=read(actor,"DETAIL_ROUTING_2",input);
+        return routedIssued(actor,"DETAIL_ROUTING_2",input,raw,routedWorkspace(raw,site,trip),null,work);
+    }
+    @Override public <T>T routedRecover(Access access,UUID site,UUID key,Function<RoutedView,T> work){
+        var actor=admitted(access,site);if(!id(key)||work==null)throw fail(VALIDATION_FAILED);var input=new KeyInput(key);String raw=read(actor,"COMMAND_ROUTING_2",input);var result=LinehaulRouteProjection.parse(raw,RoutedResult.class);
+        if(result.receipt()==null||!key.equals(result.receipt().operationId()))throw fail(TRANSFER_UNAVAILABLE);
+        return routedIssued(actor,"COMMAND_ROUTING_2",input,raw,result.workspace(),result.receipt(),work);
+    }
+    @Override public <T>T routedCommand(Access access,UUID site,UUID key,Operation operation,RoutedCommand input,Function<RoutedView,T> work){
+        var actor=admitted(access,site);if(!id(key)||input==null||work==null)throw fail(VALIDATION_FAILED);command(operation,input.command());
+        var ref=input.routing();if(ref==null||ref.routeVersion()<0||ref.routeVersion()>MAX||(ref.routeVersion()==0?ref.routeRevisionId()!=null:!id(ref.routeRevisionId())))throw fail(VALIDATION_FAILED);
+        var replay=LinehaulRouteProjection.parse(read(actor,"REPLAY_ROUTING_2",new RoutedReplayInput(key,operation,input)),RoutedReplay.class);var result=replay.result();
+        if(result==null){
+            try{String raw=jdbc.queryForObject("SELECT CAST(dispatch.linehaul_receiving_command(?,?,?,?,?,?,?,?,?::jsonb) AS TEXT)",String.class,
+                actor.actor(),actor.session(),actor.security(),environment,site,key,actor.request(),operation.name()+"_ROUTING_2",JSON.writeValueAsString(input));result=LinehaulRouteProjection.parse(raw,RoutedResult.class);}
+            catch(DataAccessException error){throw JdbcLinehaulPlanning.translate(error);}
+        }
+        if(result.receipt()==null||!key.equals(result.receipt().operationId())||!input.tripId().equals(result.receipt().targetId())||!("RECEIVING_"+operation.name()).equals(result.receipt().operation()))throw fail(TRANSFER_UNAVAILABLE);
+        var keyInput=new KeyInput(key);String raw=read(actor,"COMMAND_ROUTING_2",keyInput);var stored=LinehaulRouteProjection.parse(raw,RoutedResult.class);var a=result.receipt();var b=stored.receipt();
+        if(b==null||!Objects.equals(result.workspace(),stored.workspace())||!new LinehaulPlanning.Receipt(a.operationId(),a.targetId(),a.operation(),a.committedVersion(),a.outcome(),b.replayed()).equals(b))throw fail(TRANSFER_UNAVAILABLE);
+        return routedIssued(actor,"COMMAND_ROUTING_2",keyInput,raw,result.workspace(),result.receipt(),work);
     }
 }

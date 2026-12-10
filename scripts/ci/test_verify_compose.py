@@ -4,6 +4,7 @@ import copy
 import importlib.util
 import io
 import json
+import re
 from pathlib import Path
 import types
 import unittest
@@ -17,9 +18,19 @@ _spec.loader.exec_module(compose)
 class PortableMigrationInventoryTests(unittest.TestCase):
     def setUp(self):
         self.scripts = sorted(p.name for p in (compose.ROOT / 'app/backend/src/main/resources/db/migration').glob('V*.sql'))
-        self.assertEqual(74, len(self.scripts))
+        self.assertEqual(84, len(self.scripts))
         self.assertEqual(1, self.scripts.count('V76__linehaul_incident_handling.sql'))
-        self.facts = {'postgresVersion': '180006', 'migrationCount': 74, 'migrationFailureCount': 0,
+        self.assertEqual(1, self.scripts.count('V77__linehaul_actual_network_reroute.sql'))
+        self.assertEqual(1, self.scripts.count('V78__linehaul_reroute_producer.sql'))
+        self.assertEqual(1, self.scripts.count('V79__linehaul_reroute_approval_and_routing.sql'))
+        self.assertEqual(1, self.scripts.count('V80__native_linehaul_explicit_route_reads.sql'))
+        self.assertEqual(1, self.scripts.count('V81__legacy_linehaul_route_projection_guards.sql'))
+        self.assertEqual(1, self.scripts.count('V82__version_bound_linehaul_handover.sql'))
+        self.assertEqual(1, self.scripts.count('V83__version_bound_linehaul_transport.sql'))
+        self.assertEqual(1, self.scripts.count('V84__version_bound_linehaul_receiving.sql'))
+        self.assertEqual(1, self.scripts.count('V85__preserve_unfinished_carrier_final_network_guard.sql'))
+        self.assertEqual(1, self.scripts.count('V86__routed_destination_physical_read.sql'))
+        self.facts = {'postgresVersion': '180006', 'migrationCount': 84, 'migrationFailureCount': 0,
                       'migrations': [{'script': name} for name in self.scripts], 'loginOwnedDomainTables': 0,
                       'operatorFlags': {'super': False, 'createRole': False, 'createDb': False, 'bypassRls': False, 'replication': False},
                       'operatorMemberships': [{'role': 'elogistics_local_admin_operator', 'inherit': True, 'set': False, 'admin': False}],
@@ -52,6 +63,15 @@ class PortableMigrationInventoryTests(unittest.TestCase):
             code = compose.main('guard-fixture')
         return code, json.loads(output.getvalue())
 
+    def test_java_finite_reviewed_baseline_matches_exact_source_and_portable_stream(self):
+        source = (compose.ROOT / 'app/backend/src/test/java/com/elogistic/backend/testsupport/ReviewedMigrationBaseline.java').read_text(encoding='utf-8')
+        literal = source.split('VERSIONS = List.of(', 1)[1].split(');', 1)[0]
+        actual = re.findall(r'"([0-9]+(?:\.[0-9]+)?)"', literal)
+        versions = [re.fullmatch(r'V([0-9]+(?:[._][0-9]+)?)__.+\.sql', name).group(1).replace('_', '.') for name in self.scripts]
+        self.assertEqual(len(actual), len(set(actual)))
+        self.assertEqual(sorted(versions, key=lambda v: tuple(map(int, v.split('.')))), actual)
+        self.assertEqual(84, len(actual))
+
     def test_current_exact_v76_inventory_passes_without_weakening_other_gates(self):
         code, result = self.verify(self.facts)
         self.assertEqual(0, code)
@@ -59,7 +79,7 @@ class PortableMigrationInventoryTests(unittest.TestCase):
         self.assertTrue(result['scriptsMatchSource'] and result['operatorBoundary'] and result['healthPass'] and result['responseHeadersPass'] and result['noAutomaticAccounts'])
 
     def test_old_missing_or_unknown_future_migration_count_fails_closed(self):
-        for count in (73, 75):
+        for count in (73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 85):
             with self.subTest(count=count):
                 facts = copy.deepcopy(self.facts)
                 facts['migrationCount'] = count

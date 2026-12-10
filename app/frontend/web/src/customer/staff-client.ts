@@ -5,7 +5,8 @@ import { claimDetail, claimPage } from './claim-intake-data';
 import { CustomerApiError } from './client';
 import { organizationTicket, organizationTicketDetail, organizationTicketPage, organizationSupportReceipt } from './organization-support-data';
 import { clearStaffInvitation, withStaffInvitation } from './staff-invitation-proof';
-import { supportDetail, supportPage, supportSummary } from './support-ticket-data';
+import { staffSupportReceipt, supportDetail, supportPage, supportSummary } from './support-ticket-data';
+import type { StaffSupportOperation } from './support-ticket-data';
 
 export type StaffSubject = { accountId: string; displayName: string; principalType: 'STAFF'; purpose: 'SUPPORT'; environment: 'LOCAL' | 'TEST' };
 export type PricingSubject = { accountId: string; principalType: 'STAFF'; purpose: 'PRICING'; environment: 'LOCAL' | 'TEST'; permissionVersion: string; permissions: { scope: { serviceCode: string; datasetVersion: string; originCode: string; destinationCode: string }; permission: 'TARIFF_PROPOSE' | 'TARIFF_DRAFT' | 'TARIFF_PUBLISH'; version: number }[] };
@@ -142,6 +143,12 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     assignOrganizationSupportCase: (org: string, target: string, assignee: string, version: number, key: string) => ports.lock(() => authorized('support-operations/organization-cases/' + requireId(target) + '/assignments', v => { const t = organizationTicket(v, requireId(org)); if (t.id !== target) throw invalid(); return t; }, 'POST', { assigneeAccountId: requireId(assignee) }, key, version)),
     commandOrganizationSupportCase: (org: string, target: string, action: string, message: string, version: number, key: string) => ports.lock(() => { if (!['START', 'REPLY', 'REQUEST_INFORMATION', 'RESOLVE', 'REOPEN'].includes(action)) throw new CustomerApiError('VALIDATION_FAILED'); return authorized('support-operations/organization-cases/' + requireId(target) + (action === 'REPLY' ? '/replies' : '/transitions'), v => organizationTicketDetail(v, requireId(org), target, true), 'POST', action === 'REPLY' ? { message } : { action, message }, key, version); }),
     organizationCarrierSupportReceipt: (op: 'CARRIER_ASSIGN' | 'CARRIER_REPLY' | 'CARRIER_TRANSITION', key: string) => ports.lock(() => { if (!['CARRIER_ASSIGN', 'CARRIER_REPLY', 'CARRIER_TRANSITION'].includes(op)) throw new CustomerApiError('VALIDATION_FAILED'); return authorized('support-operations/organization-receipts/' + op + '/' + requireId(key), organizationSupportReceipt); }),
+    readSupportReceipt: (operation: StaffSupportOperation, key: string) => ports.lock(() => {
+      if (purpose !== 'SUPPORT') throw new CustomerApiError('AUTHORITY_REQUIRED');
+      if (!['ASSIGN', 'TRANSITION'].includes(operation)) throw new CustomerApiError('VALIDATION_FAILED');
+      requireId(key);
+      return authorized('support-operations/receipts/' + operation + '/' + key, value => staffSupportReceipt(value, operation));
+    }),
     readSupportQueue: (page = 0) => ports.lock(() => { if (!Number.isSafeInteger(page) || page < 0 || page > 100000) throw new CustomerApiError('VALIDATION_FAILED'); return authorized('support-operations/queue?page=' + page + '&size=20', v => supportPage(v, page)); }),
     readSupportCase: (target: string) => ports.lock(() => authorized('support-operations/cases/' + requireId(target), v => { const d = supportDetail(v, true); if (d.ticket.id !== target) throw invalid(); return d; })),
     assignSupportCase: (target: string, assignee: string, version: number, key: string) => ports.lock(() => authorized('support-operations/cases/' + requireId(target) + '/assignments', v => { const s = supportSummary(v); if (s.id !== target) throw invalid(); return s; }, 'POST', { assigneeAccountId: requireId(assignee) }, key, version)),

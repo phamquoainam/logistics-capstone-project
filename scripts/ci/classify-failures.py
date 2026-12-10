@@ -102,6 +102,32 @@ _CUSTOMER_STATION_SOURCES = {
         ('CUSTOMER_STATION', 'customer-entry.spec.ts'),
 }
 
+
+# Only the last entered operation group, never completed-state evidence or DOM.
+_CUSTOMER_STATION_PHASES = frozenset(('LABEL_READ', 'SESSION', 'CONTEXT', 'FIRST_SCAN',
+    'FIRST_SCAN_RECOVERY', 'SECOND_SCAN', 'ACCEPT', 'ACCEPT_RECOVERY', 'RELOAD',
+    'LOGOUT', 'TRACKING', 'ANALYTICS'))
+
+
+def _customer_station_observation(value):
+    # Finite observer state only; never business outcome or actual resource cleanup proof.
+    extra = {'cleanupState', 'logoutStep', 'operationFailed'}
+    if (not isinstance(value, dict)
+            or not set(value) <= {'phase', 'path', 'headings', 'alerts'} | extra
+            or not isinstance(value.get('phase'), str) or value['phase'] not in _CUSTOMER_STATION_PHASES):
+        return None
+    result = {'lastEnteredPhase': value['phase']}
+    if set(value) & extra:
+        if (not extra <= set(value)
+                or value['cleanupState'] not in ('NOT_STARTED', 'STARTED', 'COMPLETED')
+                or value['logoutStep'] not in ('NOT_STARTED', 'CURRENT_AUTH', 'SUBMIT', 'RESPONSE',
+                    'REVOKED_AUTH', 'LOGIN_VIEW', 'COMPLETE')
+                or type(value['operationFailed']) is not bool):
+            return None
+        result.update(contextCleanupState=value['cleanupState'], logoutStep=value['logoutStep'],
+                      operationFailed=value['operationFailed'])
+    return result
+
 _OPERATIONS_SOURCES = {
     'verified Operations Staff accepts both real Customer parcels at its assigned Station without changing UNPAID':
         ('OPERATIONS', 'operations-entry.spec.ts'),
@@ -380,6 +406,12 @@ def browser_failures(directory):
                     entry['line'] = observations[0] if len(observations) == 1 else None
                 if customer:
                     entry['line'] = _customer_station_line(errors)
+                    try:
+                        observation = _customer_station_observation(read(child / 'station-page-private.json', 4096))
+                    except (OSError, ValueError, KeyError, TypeError):
+                        observation = None
+                    if observation is not None:
+                        entry.update(observation)
                 codes = {}
                 for label in ('Expected', 'Received'):
                     values = {int(v) for v in re.findall(r'^\s*' + label + r':\s*([1-5][0-9]{2})\s*$', text, re.M)}

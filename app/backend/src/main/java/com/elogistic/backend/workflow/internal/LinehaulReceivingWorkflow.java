@@ -69,10 +69,27 @@ public final class LinehaulReceivingWorkflow {
     public LinehaulTransport.Result transportCommand(CourierAdmission.Context c,UUID key,LinehaulTransport.Operation operation,LinehaulTransport.Command command){
         var result=transport.command(access(c),key,operation,command,this::transportResult);couriers.meaningfulAction(c);return result;
     }
+    private LinehaulTransport.RoutedWorkspace labelled(LinehaulTransport.RoutedView view){return view.routedWorkspace().labels(labelled((LinehaulTransport.View)view));}
+    private LinehaulTransport.RoutedResult transportRoutedResult(LinehaulTransport.RoutedView v){return new LinehaulTransport.RoutedResult(labelled(v),v.receipt());}
+    public LinehaulPlanning.RoutedPage transportRoutedList(CourierAdmission.Context c,UUID after,int limit){return transport.routedList(access(c),after,limit);}
+    public LinehaulTransport.RoutedWorkspace transportRoutedDetail(CourierAdmission.Context c,UUID trip){return transport.routedDetail(access(c),trip,this::labelled);}
+    public LinehaulTransport.RoutedResult transportRoutedRecover(CourierAdmission.Context c,UUID key){return transport.routedRecover(access(c),key,this::transportRoutedResult);}
+    public LinehaulTransport.RoutedResult transportRoutedCommand(CourierAdmission.Context c,UUID key,LinehaulTransport.Operation operation,LinehaulTransport.RoutedCommand command){
+        var result=transport.routedCommand(access(c),key,operation,command,this::transportRoutedResult);couriers.meaningfulAction(c);return result;
+    }
     public LinehaulReceiving.Page incoming(OperationalStaffAdmission.Context c,UUID site,UUID after,int limit){return receiving.list(access(c),site,after,limit);}
     public LinehaulReceiving.Workspace receivingDetail(OperationalStaffAdmission.Context c,UUID site,UUID trip){return receiving.detail(access(c),site,trip,this::labelled);}
     public LinehaulReceiving.Result receivingRecover(OperationalStaffAdmission.Context c,UUID site,UUID key){return receiving.recover(access(c),site,key,this::receivingResult);}
     public LinehaulReceiving.Result receivingCommand(OperationalStaffAdmission.Context c,UUID site,UUID key,LinehaulReceiving.Operation operation,LinehaulReceiving.Command command){
         var result=receiving.command(access(c),site,key,operation,command,this::receivingResult);ops.meaningfulAction(c);return result;
+    }
+
+    private LinehaulReceiving.RoutedWorkspace labelled(LinehaulReceiving.RoutedView v){return v.routedWorkspace().labels(labelled((LinehaulReceiving.View)v));}
+    private LinehaulReceiving.RoutedResult receivingRoutedResult(LinehaulReceiving.RoutedView v){return new LinehaulReceiving.RoutedResult(labelled(v),v.receipt());}
+    public LinehaulReceiving.RoutedPage incomingRouted(OperationalStaffAdmission.Context c,UUID site,UUID after,int limit){return receiving.routedList(access(c),site,after,limit);}
+    public LinehaulReceiving.RoutedWorkspace receivingRoutedDetail(OperationalStaffAdmission.Context c,UUID site,UUID trip){return receiving.routedDetail(access(c),site,trip,this::labelled);}
+    public LinehaulReceiving.RoutedResult receivingRoutedRecover(OperationalStaffAdmission.Context c,UUID site,UUID key){return receiving.routedRecover(access(c),site,key,this::receivingRoutedResult);}
+    public LinehaulReceiving.RoutedResult receivingRoutedCommand(OperationalStaffAdmission.Context c,UUID site,UUID key,LinehaulReceiving.Operation operation,LinehaulReceiving.RoutedCommand command){
+        var result=receiving.routedCommand(access(c),site,key,operation,command,this::receivingRoutedResult);ops.meaningfulAction(c);return result;
     }
 }

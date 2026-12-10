@@ -92,7 +92,20 @@ export default function StationTransfers() {
     {uncertain && <div role="status"><p>Yêu cầu đang chờ xác định kết quả.</p><button disabled={writing} onClick={() => void recover()}>Tra cứu yêu cầu gốc</button><button disabled={writing} onClick={() => void submit(true)}>Thử lại đúng yêu cầu</button></div>}
     {receipt && <p role="status">Đã lưu {receipt.receipt.operation === 'TRIP_CREATE' ? 'chuyến' : 'phân công'}, phiên bản {receipt.receipt.committedVersion}{receipt.receipt.replayed ? ' · Biên nhận yêu cầu trước' : ''}.</p>}
     {page && <><form className="si-filters" onSubmit={e => {e.preventDefault();void load(site, { ...(codeFilter.trim() ? { code: codeFilter.trim() } : {}), ...(driverFilter.trim() ? { driverId: driverFilter.trim() } : {}) }, [undefined], 0);}}><label>Mã chuyến<input value={codeFilter} disabled={locked} maxLength={80} onChange={e => setCodeFilter(e.target.value)} /></label><label>ID tài xế<input value={driverFilter} disabled={locked} onChange={e => setDriverFilter(e.target.value)} /></label><button disabled={locked}>Lọc</button></form>
-      <p>{page.total} chuyến trong phạm vi hiện hành.</p><div className="si-table"><table><caption>Danh sách chuyến</caption><thead><tr><th>Mã chuyến</th><th>Điểm đến</th><th>Tài xế</th><th>Số kiện</th><th>Trạng thái</th><th>Chi tiết</th></tr></thead><tbody>{page.items.map(t => <tr key={t.id}><td>{t.code}</td><td>{t.route.destinationCode}</td><td>{t.assignment.driverDisplayName}</td><td>{t.itemCount}</td><td>{lifecycleStateLabel(t.state)}</td><td>{t.state === 'ASSIGNED' ? <button disabled={locked} onClick={() => void open(t.id)}>Mở {t.code}</button> : <Link to="/ops/handovers">Xem bàn giao {t.code}</Link>}</td></tr>)}</tbody></table></div>{!page.items.length && <p>Không có chuyến phù hợp.</p>}
+      <p>{page.total} chuyến trong phạm vi hiện hành.</p><div className="si-table"><table className="si-status-table">
+        <caption>Danh sách chuyến</caption>
+        <thead><tr>
+          <th scope="col">Mã chuyến</th><th scope="col">Trạng thái</th><th scope="col">Điểm đến</th>
+          <th scope="col">Tài xế</th><th scope="col">Số kiện</th><th scope="col">Chi tiết</th>
+        </tr></thead>
+        <tbody>{page.items.map(t => <tr key={t.id}>
+          <td><code>{t.code}</code></td><td>{lifecycleStateLabel(t.state)}</td><td>{t.route.destinationCode}</td>
+          <td>{t.assignment.driverDisplayName}</td><td>{t.itemCount}</td>
+          <td>{t.state === 'ASSIGNED'
+            ? <button disabled={locked} onClick={() => void open(t.id)}>Mở {t.code}</button>
+            : <Link to="/ops/handovers">Xem bàn giao {t.code}</Link>}</td>
+        </tr>)}</tbody>
+      </table></div>{!page.items.length && <p>Không có chuyến phù hợp.</p>}
       <nav aria-label="Trang chuyến"><button disabled={locked || position === 0} onClick={() => void load(site, filters, cursors, position - 1)}>Trang trước</button><button disabled={locked || !page.nextAfter} onClick={() => {if (page.nextAfter) void load(site, filters, [...cursors.slice(0, position + 1), page.nextAfter], position + 1);}}>Trang sau</button></nav></>}
     {(creating || detail) && <section aria-labelledby="transfer-detail"><h2 id="transfer-detail">{creating ? 'Lập chuyến mới' : detail?.code}</h2>
       {creating && <><label>Manifest đã niêm phong<select disabled={locked} value={manifest} onChange={e => {setManifest(e.target.value);void driverOptions(e.target.value);}}><option value="">Chọn Manifest</option>{eligible?.items.map(m => <option key={m.id} value={m.id}>{m.code} · {m.route.destinationCode} · {m.itemCount} kiện</option>)}</select></label>{eligible?.nextAfter && <button disabled={locked} onClick={() => void moreManifests()}>Tải thêm Manifest</button>}{eligible && !eligible.items.length && <p>Không có Manifest đã niêm phong còn đủ điều kiện và chưa được phân bổ.</p>}</>}

@@ -92,10 +92,19 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
     {uncertain && currentPending && <div role="status"><p>Chưa xác định kết quả yêu cầu {currentPending.key}. Thử lại đúng yêu cầu đang giữ.</p><button disabled={writing || disabled} onClick={() => void submit(currentPending.command.operation, true)}>Thử lại yêu cầu bàn giao</button></div>}
     {!uncertain && <button disabled={writing || reading} onClick={() => void load()}>Đọc lại bàn giao</button>}
     {workspace && <>
-      <p>{workspace.scans.parcelIds.length}/{workspace.load.items.length} kiện đã quét bởi phiên Operations hiện tại.</p>
+      {!workspace.completed && <p>{workspace.scans.parcelIds.length}/{workspace.load.items.length} kiện đã quét bởi phiên Operations hiện tại.</p>}
       {workspace.completed ? <p role="status">Đã bàn giao toàn bộ tải cho Courier lúc {new Date(workspace.completed.confirmedAt).toLocaleString('vi-VN')}.</p>
         : <p>{workspace.courierConfirmed ? 'Courier đã xác nhận nhận tải. Đối chiếu đầy đủ kiện trước khi bàn giao.' : 'Đang chờ Courier xác nhận nhận tải. Một phía xác nhận chưa chuyển quyền giữ hàng.'}</p>}
-      <div className="si-table da-release-items" tabIndex={0} aria-label="Danh sách kiện bàn giao"><table><caption>Toàn bộ kiện cần bàn giao</caption><thead><tr><th>Mã kiện</th><th>Kiểm tra tại Station</th></tr></thead><tbody>{assignment.labels.map(label => <tr key={label.parcelId}><td><code>{label.barcode}</code></td><td>{workspace.scans.parcelIds.includes(label.parcelId) ? 'Đã quét' : 'Chưa quét'}</td></tr>)}</tbody></table></div>
+      <div className="si-table da-release-items" tabIndex={0} aria-label="Danh sách kiện bàn giao">
+        <table>
+          <caption>{workspace.completed ? `Kiện đã bàn giao (${workspace.load.items.length})` : 'Toàn bộ kiện cần bàn giao'}</caption>
+          <thead><tr><th scope="col">Mã kiện</th><th scope="col">{workspace.completed ? 'Trạng thái bàn giao' : 'Kiểm tra tại Station'}</th></tr></thead>
+          <tbody>{assignment.labels.map(label => {
+            const scanStatus = workspace.scans.parcelIds.includes(label.parcelId) ? 'Đã quét' : 'Chưa quét';
+            return <tr key={label.parcelId}><td><code>{label.barcode}</code></td><td>{workspace.completed ? 'Đã bàn giao' : scanStatus}</td></tr>;
+          })}</tbody>
+        </table>
+      </div>
       {!workspace.completed && <>
         <form onSubmit={event => {event.preventDefault();void submit('SCAN');}}><label htmlFor="delivery-release-barcode">Quét hoặc nhập mã kiện</label><input id="delivery-release-barcode" value={barcode} autoComplete="off" disabled={locked} onChange={event => setBarcode(event.target.value)} /><button disabled={locked || !barcode.trim()}>Ghi nhận kiện</button></form>
         <label className="da-check"><input type="checkbox" checked={checked} disabled={locked || !workspace.canConfirm} onChange={event => setChecked(event.target.checked)} />Tôi đã đối chiếu toàn bộ tải hàng với Courier và danh sách kiện.</label>

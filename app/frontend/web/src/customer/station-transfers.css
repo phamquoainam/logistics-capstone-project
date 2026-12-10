@@ -7,3 +7,9 @@
 .st-page nav { display:flex; flex-wrap:wrap; gap:.6rem; margin:1rem 0; }
 .st-page section form { display:grid; gap:.8rem; margin:1rem 0; }
 @media (max-width:35rem) { .st-page .si-filters label { width:100%; } }
+
+/* Reuse shared Operations controls/table treatment; keep the incoming-row
+ * action reachable while its scoped table scrolls on a narrow viewport. */
+.st-receiving .si-table caption { text-align:left;padding:.5rem 0;font-weight:600; }
+.st-receiving .st-incoming th:last-child,.st-receiving .st-incoming td:last-child { position:sticky;inset-inline-end:0;min-width:7rem;background:#fff;border-inline-start:1px solid #dce2e9; }
+.st-receiving .st-incoming th:last-child { background:#f5f7fb; }
