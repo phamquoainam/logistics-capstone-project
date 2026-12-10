@@ -5786,3 +5786,20 @@ PASS remain under their original source attribution. Reuse unchanged Staff
 5eeabd54 acceptance; no new Staff execution or full Support/Finance/Goal claim.
 Exact new-head six checks, legal develop merge and postmerge remain mandatory.
 Named19443/5743 CLOSED, no apply/grants/window/renewal; Public unchanged.
+
+
+Final normal composition690aac2e consumes actualdevelopbec93. Rebuilt Admin and
+Customer bundles/typecheck/scopedlint PASS. Fresh original programme5878a6b8:
+1Java/20genuine HTTPS/SMTP/PG Browser PASS0skip136.441s,1619inputs/28served
+files frozen; all logout checks and context close complete, finalANALYTICS.
+Actual cleanup/privacy ee392146, all9namedvolumes retained; qualified
+0bd5eb15bfe37d5f45469758c730263b59fd552bb788d06a3206658a9951aaa2.
+This remains scoped PASS with original CI cause NOT_REPRODUCED, not a causal fix.
+
+All262 mandatory CI guard tests now PASS0skip99.866s on nonroot/readonly/nonet
+Linux, using an explicitly executable ownedtmpfs after an actual exec preflight.
+Initial full262 attempt had16wrapper subtest failures/exit126 on noexec temporary
+files, retained as local test-prerequisite failure. All17wrapper cases then pass
+6.018s on the corrected precondition; final full262 current-source run also passes.
+No source, assertion, timeout, TLS, checksum or CI environment weakening.
+Exact new-head remoteCI/normalmerge/actualdeveloppostmerge remain mandatory.
