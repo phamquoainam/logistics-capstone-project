@@ -216,14 +216,26 @@ test('organization lifecycle keeps exact key on lost response and refreshes curr
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
 });
 test('technical page reads its actual source independently of business aggregates and clears stale health on failure', async ({ page, context }) => {
-  const calls = await fixture(context); let availability = 'UP', failure = false;
-  await context.route(origin + '/api/v1/admin/dashboard/platform', route => route.fulfill({ status: failure ? 503 : 200, contentType: 'application/json', body: JSON.stringify(failure ? { code: 'SERVICE_UNAVAILABLE' } : { checkedAt: new Date().toISOString(), apiAvailability: availability, queues: { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] }, scheduledJobs: { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] }, integrationFailures: { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] } }) }));
+  const calls = await fixture(context); let availability = 'UP', status = 200;
+  await context.route(origin + '/api/v1/admin/dashboard/platform', route => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(status !== 200 ? {} : { checkedAt: new Date().toISOString(), apiAvailability: availability, queues: { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] }, scheduledJobs: { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] }, integrationFailures: { availability: 'SOURCE_NOT_IMPLEMENTED', metrics: [] } }) }));
   await page.goto(origin + '/admin/platform/health'); await expect(page.getByRole('heading', { name: 'Tình trạng dịch vụ', exact: true })).toBeVisible();
   await expect(page.getByText('Đang phản hồi', { exact: true })).toBeVisible(); await expect(page.locator('.ap-service-health [data-state="UNAVAILABLE"]')).toHaveCount(3);
   expect(calls.some(path => path.startsWith('/api/v1/admin/dashboard?'))).toBe(false); await expect(page.getByRole('form', { name: 'Bộ lọc điều hành' })).toHaveCount(0);
   availability = 'UNAVAILABLE'; await page.getByRole('button', { name: 'Kiểm tra lại dịch vụ', exact: true }).click(); await expect(page.getByText('Chưa khả dụng', { exact: true })).toBeVisible(); await expect(page.locator('.ap-service-health .ap-health-up')).toHaveCount(0);
-  failure = true; await page.getByRole('button', { name: 'Kiểm tra lại dịch vụ', exact: true }).click(); await expect(page.locator('.ap-service-health').getByRole('alert')).toBeVisible(); await expect(page.locator('.ap-service-health').getByRole('heading', { name: 'Administration API', exact: true })).toHaveCount(0);
-  failure = false; availability = 'UP'; await page.getByRole('button', { name: 'Kiểm tra lại dịch vụ', exact: true }).click(); await expect(page.getByText('Đang phản hồi', { exact: true })).toBeVisible();
+  const healthPage = page.locator('.ap-service-health');
+  const refresh = page.getByRole('button', { name: 'Kiểm tra lại dịch vụ', exact: true });
+  status = 503;
+  await refresh.click();
+  await expect(healthPage.getByRole('alert')).toHaveText('Chưa kiểm tra được API quản trị. Hãy thử lại.');
+  await expect(healthPage.getByRole('heading', { name: 'Administration API', exact: true })).toHaveCount(0);
+  status = 403;
+  await refresh.click();
+  await expect(healthPage.getByRole('alert')).toHaveText('Bạn chưa có quyền kỹ thuật để kiểm tra API quản trị.');
+  await expect(healthPage.getByRole('heading', { name: 'Administration API', exact: true })).toHaveCount(0);
+  status = 200; availability = 'UP';
+  await refresh.click();
+  await expect(page.getByText('Đang phản hồi', { exact: true })).toBeVisible();
+  await expect(healthPage.getByRole('alert')).toHaveCount(0);
 });
 test('technical page preserves current permission denial and rejects unsupported filters before reading health', async ({ page, context }) => {
   const calls = await fixture(context, true); await page.goto(origin + '/admin/platform/health'); await expect(page.locator('[data-state="FORBIDDEN"]')).toBeVisible(); expect(calls.some(path => path.endsWith('/platform'))).toBe(false);
