@@ -203,10 +203,23 @@ test('business workspace uses real organization membership without reusing Perso
     try {
       for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
         await businessPage.setViewportSize(viewport);
+        const headerMetrics = await businessPage.locator('.ig-grid thead th').evaluateAll(nodes => nodes.filter(node => node.textContent?.trim()).map(node => {
+          const style = getComputedStyle(node), luminance = (text: string) => {
+            if (!/^rgb\(\d+, \d+, \d+\)$/.test(text)) throw new Error('IMPORT_HEADER_OPAQUE_RGB_REQUIRED');
+            const rgb = text.match(/\d+/g)!.map(Number).map(n => { const value = n / 255; return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4; });
+            return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722;
+          };
+          const a = luminance(style.color), b = luminance(style.backgroundColor);
+          return { fontPx: parseFloat(style.fontSize), contrast: (Math.max(a, b) + .05) / (Math.min(a, b) + .05) };
+        }));
+        expect(headerMetrics.length).toBeGreaterThan(0);
+        expect(Math.min(...headerMetrics.map(value => value.fontPx))).toBeGreaterThanOrEqual(12);
+        expect(Math.min(...headerMetrics.map(value => value.contrast))).toBeGreaterThanOrEqual(4.5);
+
         const overflow = await businessPage.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
         const image = 'business-import-locked-real-' + viewport.width + '.png';
         await businessPage.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/' + image, fullPage: true, animations: 'disabled' });
-        importViews.push({ viewport, image, overflow, scope: 'MER-04 actual saved-draft facility lock; not whole-portal UX or parent DoD' });
+        importViews.push({ viewport, image, overflow, headerMinFontPx: Math.min(...headerMetrics.map(value => value.fontPx)), headerMinContrast: Math.min(...headerMetrics.map(value => value.contrast)), scope: 'MER-04 actual saved-draft facility lock; not whole-portal UX or parent DoD' });
         writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/business-import-locked-ux.json', JSON.stringify(importViews));
         expect(overflow).toBe(false);
       }
