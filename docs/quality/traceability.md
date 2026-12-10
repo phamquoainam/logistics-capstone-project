@@ -3217,6 +3217,34 @@ developa9 and approved6a docs, excludes unmerged55/57. Both historical traceabil
 sections and all original playbooks/packets remain. Actual exact-head CI and legal
 integration are separate gates; no voluntary review is newly requested. Required
 L2 review, consumer ACK, Pickup approval and full journey acceptance are retained.
+
+## Nam T1 carry-over — Business multi-row acceptance, 30/11/2026
+
+[Actual test implementation](../implementation/business-bulk-multirow-acceptance.md)
+and [carry-over checkpoint](../implementation/v1-team/ArgoPost_V1_T1_CarryOver_Nam_Checkpoint_2026-11-30.md):
+CSV/XLSX3rows (2valid/1invalid), one explicit commit, two real UI quote/book/receipt
+flows, private PDFs decoded to exact persisted Parcel IDs, wrong Organization404,
+unchanged Identity/Dispatch/Support assertions and existing negative/rollback
+tests. Normal Customer Entry1/1JUnit and19/19browser PASS; two Backend replay/
+isolation/late-failure cases PASS reused at unchanged definitions. No production,
+security, schema, provider, workflow or timeout change. PR56 active overlap is
+gone; scoped Nam L0 test work proceeds with independent review/integration still
+required. Full Task/S7/S8 and required CI on this new change-set are not claimed.
+
+Published as [draft PR57](https://github.com/phamquoainam/logistics-capstone-project/pull/57),
+source79ffb7d, stacked on55 pending its legal integration. Triet independent
+review requested; absent develop-only checks are CI_NOT_RUN_DEPENDENCY.
+Controlled2CPU comparison reproduced the same unmodified Merchant Facilities
+25s timeout on baselineb6 and newsource; both resource runs remain FAIL, separate
+from the normal19/19browser PASS. Full new-revision CI remains unverified.
+Independent Bulk integration verified on developa9184ad without55 ancestry:
+source2519472, focusedrun57c6121d7eae4a6eaa2d73e3f5c5acee1/1JUnit and
+19/19browser PASS; all Java final mapping/Identity/Dispatch/Support checks reached.
+Private Facilities diagnostics preserve original failure and expose finite
+timings only; original timeout25000ms/cases/assertions/production unchanged.
+DONE23875ms does not prove historical timeout root cause or full resource-suite
+resolution. Separate integration PR/ownCI required; original57 history retained.
+
 <!-- S1-PERSONAL-NAVIGATION-20261130 -->
 ### S1 Personal form navigation — Nam V1-A, 2026-11-30
 
@@ -7304,3 +7332,36 @@ Final source/test binding `1752247029bc9edf319ab576aa07b286da07b248ba7852d0c45c3
 
 
 09/12 Triet resume: actual PR138 advanced to b2c3985b; normal composition now includes private multi-cohort collector8ed6, standalone Nam b962/PR150, populated V75→V76 Personal fixture46dd (peer2/2PASS/proof661b101a, original RED DeliveryAssignmentNativePostgresCases:103), and standalone process-local non-authenticating BCrypt12 dummy062. Legacy real password comparison/currentness/realm/receipt checks remain; original Mobile tree equals a256/b1. Unused a256 source/JAR17helper/leaf/APK preparation is SDK-CLOSED with authorityExpiresAt=null, no cohort-consumed marker/DB/principal/listener; p12/private handle retired and all artifacts preserved. No old tuple is retagged or reopened. N01/781 installed coverage already has peer ACK_INTEGRATED_SCOPED2ca39833. Final composition tests/currentCI/new exact Native tuple/legalmerge/postmerge/fullM0–M6 remain open.
+
+
+### MER-04 multi-row acceptance resume — 2026-12-09
+
+Reused existing PR58/841ff622 and normally integrated canonical developfed43070.
+Only prior two-row acceptance intent and evidence are carried; runtime Main/API/
+DB/ACL/permission/contracts/CI/timeouts remain canonical unchanged. Upstream
+Facilities observer/test and all20browser identities retained; both histories and
+old FAIL evidence preserved. No obsolete administrative chain is reactivated.
+
+Actual3PG/20real HTTPS-PostgreSQL-SMTP browser cases PASS0skip, two valid imports
+explicitly booked and PDF barcodes bound to exact persisted Parcels, invalid row
+unbooked, source/replay/current-scope/late-rollback and original final assertions
+PASS. All1510inputs unchanged, selected Identity lifecycle/actual owned cleanup/
+credential audit/nine named volumes verified. Controlled Source/Test actor setup
+is not a new Merchant-admission/shared19443/M5 E2E. Build/typecheck/lint PASS.
+[Current scope and preserved history](../implementation/business-bulk-multirow-acceptance.md#current-resume--2026-12-09).
+Proof `1c4bdd071ee9a9d7a9076fd6868e5e038b86c4aa5bbc33fbcaee18e86a2cf137`. Required final-headCI, protected develop merge and
+postmerge/full-task verification pending; MER-04 TESTING, synchronization pending.
+
+
+### MER-04 source-bound diagnostic fence — 2026-12-09
+
+Preserved initialfdc red250guards/one stale Station-line assertion and the dependent
+unexecuted Backend jobs; independent PortableWrapper429 remains red history.
+Fixed the exact literal-case boundary using bounded fixed-checkout source discovery,
+not broader numeric ranges or report-controlled source. All250guards remain plus
+2shift/unavailable/ambiguity regressions; Linux252PASS0skip,2272inputs unchanged,
+networkNone/read-only and owned-container absence verified. Runtime Main/UI/SQL/
+HTTP tests remain byte-identical, so prior3PG/20actual HTTPS-browser/PDF acceptance
+is reused, not rerun or retagged. Compatibility `050743bb41b623213344ccbe9eda9557f46962ab1926a7255517e820979e4f44`.
+Required suites, assertions, timeout and security/disclosure stay unchanged. Current
+headCI/normal develop/postmerge still required; Task remains TESTING/sync pending.
