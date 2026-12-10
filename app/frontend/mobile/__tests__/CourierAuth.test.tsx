@@ -286,6 +286,32 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
     expect(api.refresh).toHaveBeenCalledTimes(status === 401 ? 2 : 1);
   });
 
+  test('a late 401 retries with the token already refreshed by another request', async () => {
+    const api = createMockApi();
+    const { store } = createMemoryTokenStore();
+    const manager = new CourierAuthSessionManager({ api, tokenStore: store });
+    await manager.login('courier@example.invalid', 'synthetic-password');
+    const supersededToken = VALID_SESSION.accessToken;
+    let releaseLateResponse!: () => void;
+    const lateResponse = new Promise<void>(resolve => { releaseLateResponse = resolve; });
+    const unauthorized = () => new CourierApiError({ status: 401, code: 'SESSION_INVALID' });
+    const delayedRequest = jest.fn(async (token: string) => {
+      if (token !== supersededToken) return token;
+      await lateResponse;
+      throw unauthorized();
+    });
+    const delayedResult = manager.runAuthenticated(delayedRequest);
+    const refreshedToken = await manager.runAuthenticated(async token => {
+      if (token === supersededToken) throw unauthorized();
+      return token;
+    });
+    releaseLateResponse();
+
+    await expect(delayedResult).resolves.toBe(refreshedToken);
+    expect(delayedRequest.mock.calls).toEqual([[supersededToken], [refreshedToken]]);
+    expect(api.refresh).toHaveBeenCalledTimes(1);
+  });
+
   test('refresh is single-flight and storage write failure clears local credentials', async () => {
     const api = createMockApi();
     const { store } = createMemoryTokenStore(VALID_SESSION.refreshToken);
