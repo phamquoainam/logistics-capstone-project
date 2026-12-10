@@ -14,6 +14,7 @@ import {
 import type { CourierNativeApiClient } from '../../platform/api/courierNativeApi';
 import type { CourierAuthSessionManager } from './courierAuthSession';
 import { formatCourierAuthError } from './courierErrorMessages';
+import { courierTheme } from '../../components/courierTheme';
 
 type AuthMode = 'LOGIN' | 'ACTIVATE' | 'RECOVERY_REQUEST' | 'RECOVERY_CONFIRM';
 
@@ -31,6 +32,12 @@ export function LoginScreen({ sessionManager, api, notice }: LoginScreenProps) {
   const [pending, setPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
+  const primaryLabel = {
+    LOGIN: 'Đăng nhập',
+    ACTIVATE: 'Kích hoạt',
+    RECOVERY_REQUEST: 'Gửi mã khôi phục',
+    RECOVERY_CONFIRM: 'Đặt lại mật khẩu',
+  }[mode];
 
   function switchMode(nextMode: AuthMode) {
     setMode(nextMode);
@@ -235,16 +242,13 @@ export function LoginScreen({ sessionManager, api, notice }: LoginScreenProps) {
               else void handleConfirmRecovery();
             }}
             accessibilityRole="button"
+            accessibilityLabel={primaryLabel}
+            accessibilityState={{ disabled: pending, busy: pending }}
           >
             {pending ? (
               <ActivityIndicator color="#ffffff" />
             ) : (
-              <Text style={styles.primaryButtonText}>
-                {mode === 'LOGIN' && 'Đăng nhập'}
-                {mode === 'ACTIVATE' && 'Kích hoạt'}
-                {mode === 'RECOVERY_REQUEST' && 'Gửi mã khôi phục'}
-                {mode === 'RECOVERY_CONFIRM' && 'Đặt lại mật khẩu'}
-              </Text>
+              <Text style={styles.primaryButtonText}>{primaryLabel}</Text>
             )}
           </Pressable>
 
@@ -253,6 +257,9 @@ export function LoginScreen({ sessionManager, api, notice }: LoginScreenProps) {
               <>
                 <Pressable
                   testID="courier-open-recovery"
+                  style={({ pressed }) => [styles.secondaryAction, pressed && styles.secondaryActionPressed]}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: pending }}
                   disabled={pending}
                   onPress={() => switchMode('RECOVERY_REQUEST')}
                 >
@@ -260,6 +267,9 @@ export function LoginScreen({ sessionManager, api, notice }: LoginScreenProps) {
                 </Pressable>
                 <Pressable
                   testID="courier-open-activate"
+                  style={({ pressed }) => [styles.secondaryAction, pressed && styles.secondaryActionPressed]}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: pending }}
                   disabled={pending}
                   onPress={() => switchMode('ACTIVATE')}
                 >
@@ -269,6 +279,9 @@ export function LoginScreen({ sessionManager, api, notice }: LoginScreenProps) {
             ) : (
               <Pressable
                 testID="courier-back-login"
+                style={({ pressed }) => [styles.secondaryAction, pressed && styles.secondaryActionPressed]}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: pending }}
                 disabled={pending}
                 onPress={() => switchMode('LOGIN')}
               >
@@ -285,7 +298,7 @@ export function LoginScreen({ sessionManager, api, notice }: LoginScreenProps) {
 const styles = StyleSheet.create({
   flex: {
     flex: 1,
-    backgroundColor: '#f4f6f8',
+    backgroundColor: courierTheme.colors.canvas,
   },
   scrollContent: {
     flexGrow: 1,
@@ -293,21 +306,23 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   card: {
-    backgroundColor: '#ffffff',
+    backgroundColor: courierTheme.colors.surface,
     borderRadius: 10,
     padding: 20,
     borderWidth: 1,
-    borderColor: '#d9e0e6',
+    borderColor: courierTheme.colors.border,
+    borderTopWidth: 4,
+    borderTopColor: courierTheme.colors.brandOrange,
   },
   brandTitle: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#12263a',
+    color: courierTheme.colors.ink,
     marginBottom: 4,
   },
   subtitle: {
     fontSize: 14,
-    color: '#4a5d70',
+    color: courierTheme.colors.muted,
     marginBottom: 16,
   },
   fieldGroup: {
@@ -316,43 +331,59 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#223548',
+    color: courierTheme.colors.ink,
     marginBottom: 6,
   },
   input: {
     borderWidth: 1,
-    borderColor: '#b9c4cf',
+    borderColor: courierTheme.colors.fieldBorder,
+    minHeight: courierTheme.minimumTouchSize,
     borderRadius: 6,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 15,
-    color: '#12263a',
-    backgroundColor: '#ffffff',
+    color: courierTheme.colors.ink,
+    backgroundColor: courierTheme.colors.surface,
   },
   primaryButton: {
-    backgroundColor: '#0f52ba',
+    backgroundColor: courierTheme.colors.action,
+    minHeight: courierTheme.minimumTouchSize,
     borderRadius: 6,
     paddingVertical: 13,
     alignItems: 'center',
+    justifyContent: 'center',
     marginTop: 4,
   },
   buttonDisabled: {
     opacity: 0.65,
   },
   primaryButtonText: {
-    color: '#ffffff',
+    color: courierTheme.colors.surface,
     fontSize: 15,
     fontWeight: '600',
   },
   secondaryActions: {
-    marginTop: 16,
+    marginTop: 8,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
-    gap: 12,
+    columnGap: 12,
+    rowGap: 4,
+  },
+  secondaryAction: {
+    minHeight: courierTheme.minimumTouchSize,
+    minWidth: courierTheme.minimumTouchSize,
+    justifyContent: 'center',
+    paddingVertical: 12,
+    borderRadius: 6,
+    flexShrink: 1,
+  },
+  secondaryActionPressed: {
+    backgroundColor: courierTheme.colors.canvas,
   },
   linkText: {
-    color: '#0f52ba',
-    fontSize: 13,
+    color: courierTheme.colors.action,
+    fontSize: 14,
     fontWeight: '600',
   },
   errorBox: {

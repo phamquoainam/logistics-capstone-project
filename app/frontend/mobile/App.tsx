@@ -1,4 +1,5 @@
 import { courierOrigin } from './src/platform/api/courierOrigin';
+import { courierTheme } from './src/components/courierTheme';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
@@ -126,7 +127,7 @@ function CourierApplication({
       <StatusBar style="auto" />
       {snapshot.status === 'RESTORING' ? (
         <View style={styles.restoringContainer}>
-          <ActivityIndicator size="large" color="#0f52ba" />
+          <ActivityIndicator size="large" color={courierTheme.colors.action} />
           <Text style={styles.restoringText}>Đang khôi phục phiên Courier...</Text>
         </View>
       ) : snapshot.status === 'AUTHENTICATED' ? (
@@ -154,7 +155,7 @@ function CourierApplication({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f4f6f8',
+    backgroundColor: courierTheme.colors.canvas,
   },
   restoringContainer: {
     flex: 1,
@@ -164,6 +165,6 @@ const styles = StyleSheet.create({
   },
   restoringText: {
     fontSize: 14,
-    color: '#4a5d70',
+    color: courierTheme.colors.ink,
   },
 });

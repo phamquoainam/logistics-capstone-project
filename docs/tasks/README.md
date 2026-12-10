@@ -1,5 +1,22 @@
 # Danh mục chi tiết công việc — E-Logistics Management Platform
 
+**10 December — Native auth UX retrospective / SOURCE-TEST / SYNC_PENDING.**
+Normal merge `b123d31a` consumes actual develop `b7c1257a` and its full UX quality
+lock, preserving all M0–M6 requirements, approvals and existing evidence. Actual
+installed Native audit measured recovery/activation targets at19dp. This increment
+adds48dp targets, explicit button/busy/disabled semantics and responsive wrapping,
+reusing existing orange/navy foundations across auth/restoring/shell. Lint/types
+PASS;175/176 initial Mobile cases PASS with one original5s timeout retained, then
+all11Auth cases PASS on identical files (original failed case472ms, unchanged
+timeout/assertions). Actual updated Native visual/touch verification is pending.
+[Findings, exact source/CI and remaining acceptance](../quality/traceability.md#native-auth-touch-target-retrospective--2026-12-10).
+All six03bba checks are independently content/digest-qualified; they do not qualify
+this later source. Handling Native beb5408d failed before Native authority because
+its private launcher supplied forbidden NODE_OPTIONS; FAILED/CLOSED/actual cleanup
+qualified. [Handoff/RCA](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7572323241).
+No current Native business/full task/merge/postmerge/five-platform UX claim.
+Public Website excluded; named19443/5743 CLOSED/cap43 unchanged.
+
 **9 December — revised producer composition / SOURCE integration in progress.**
 Normal integration consumes PR138 b2c3985b (multi-cohort private credential audit,
 Nam PR150 b962 and populated Personal V76 fixture correction46dd) plus standalone

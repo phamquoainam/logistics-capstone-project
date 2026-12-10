@@ -7365,3 +7365,48 @@ HTTP tests remain byte-identical, so prior3PG/20actual HTTPS-browser/PDF accepta
 is reused, not rerun or retagged. Compatibility `050743bb41b623213344ccbe9eda9557f46962ab1926a7255517e820979e4f44`.
 Required suites, assertions, timeout and security/disclosure stay unchanged. Current
 headCI/normal develop/postmerge still required; Task remains TESTING/sync pending.
+
+### Native auth touch target retrospective — 2026-12-10
+
+Triết, CUR-01/CUR-06, [PR144](https://github.com/phamquoainam/logistics-capstone-project/pull/144).
+Actual developb7 quality lock is normally integrated atb123d31a; both diagnostic
+helpers and all evidence are retained,59affected diagnostic guards PASS. Master
+M0–M6, Accelerated Execution Strategy and Full DoD stay unchanged; retro audit
+includes completed owned screens. Public Website is strictly excluded.
+
+Actual540x1200/density210, installed03bba APKf8263f1c guest navigation and fresh
+sequenced UI snapshots measured secondary recovery/activation targets19dp high,
+versus primary48dp. `ACCESSIBILITY_GAP` and `DESIGN_INCONSISTENCY`: unstyled
+secondary Pressables and legacy per-screen blue literals. Smallest remediation
+maps existing workspace orange#ff7a00/navy#0b2d5b and neutral roles into one Native
+foundation, reused by Login/restoring/shell. Buttons/fields have48dp minimum;
+secondary actions wrap, expose button/disabled semantics and pressed feedback;
+primary retains its accessible name and busy state while sending. Existing labels,
+input/privacy/currentness/session/operation-key logic and canonical nav stay intact.
+No new Web DS/library, decorative dashboard, business source or authority delta.
+
+Lint/typecheck PASS. Initial full Mobile run175PASS/1timeout across176identities
+retained; isolated unchanged Auth suite11PASS2.382s, failed first case now472ms
+under original5000ms. Same four source-file digests verified across both runs;
+all existing176identities covered, no assertion/timeout change. Source verification
+also checks contrast: muted on white4.697:1 and white/navy13.631:1; restoring
+text on the neutral canvas uses ink, avoiding the muted/canvas4.341:1 pairing.
+This final token-only adjustment does not change auth behavior. Source verification
+does not replace updated installed Native touch/keyboard/error/navigation/visual
+acceptance, populated owned-screen audit, current required CI, legal merge and
+postmerge. These remain open; no Task/Milestone or Professional Product Experience
+completion is claimed.
+
+Exact03bba previous-source six checks are independently content/digest-qualified:
+289guards,H21393+17allowed,PG2084+5allowed and20real HTTPS/SMTP/PG Browser cases,
+Architecture24,Mobile176/15+29trust/Hermes650,Portable74GitCRCs/cold==same-volume
+restart/5healthy/least-privilege/headers/genuineBrowser. Proof52174121; original
+Portable429 and one failed-job recovery preserved. They are not new-head CI.
+Handling executionbeb5408d ended before Native callback/authority: own launcher
+NODE_OPTIONS was correctly rejected by S003CustomerBrowserRuntime.node. Original
+expiry stayed null; CLOSED/exact5stage/actual ownedPG-Ryuk-volume-run-label absence,
+all-credential audit and private retirement verified (0796297f). Fix the next
+launcher environment; never weaken the guard or reopen/renew the closed tuple.
+[Full handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7572323241).
+Previously ACKed N01/781 criteria are retained without duplicate execution;
+handling pending/original404/retry/afterOps and full five-platform acceptance remain.
