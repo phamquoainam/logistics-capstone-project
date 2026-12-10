@@ -13,6 +13,7 @@ import com.elogistic.backend.workflow.internal.StationInventoryQueries;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
 import static org.junit.jupiter.api.Assertions.*;
@@ -122,6 +123,12 @@ final class LinehaulOnwardFinalPostgresCases {
                     }
                 });
             ReleasedRerouteTrackingChecks.verify(source, labels);
+            if (Boolean.getBoolean("test.onward.released-customer-browser")) {
+                var shipments = labels.stream().map(StationParcelReads.Label::shipmentId).distinct().toList();
+                assertEquals(1, shipments.size());
+                S003CustomerBrowserRuntime.verifyReleasedCustomerBrowser(source, shipments.getFirst(),
+                    Set.copyOf(journey.parcels()));
+            }
         } finally {
             for (var g : added.reversed()) revoke(scope, g);
         }
