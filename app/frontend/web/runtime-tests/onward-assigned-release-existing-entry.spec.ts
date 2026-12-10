@@ -49,7 +49,17 @@ test('Final Ops reopens the exact released load and movement on the assigned Cou
   await expect(page.getByText('Chưa quét', { exact: true })).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 900 });
   await rows.scrollIntoViewIfNeeded();
-  for (const cell of await rows.getByRole('cell').all()) await expect(cell).toBeInViewport({ ratio: 1 });
+  // Check every line of barcode and status text inside both the scroll region and the viewport.
+  const clippedText = await rows.getByRole('cell').evaluateAll(cells => cells.flatMap(cell => {
+    const region = cell.closest('.da-release-items')!.getBoundingClientRect();
+    const text = document.createRange();
+    text.selectNodeContents(cell.querySelector('code') ?? cell);
+    return Array.from(text.getClientRects()).some(rect =>
+      rect.left < Math.max(0, region.left) || rect.right > Math.min(innerWidth, region.right)
+      || rect.top < Math.max(0, region.top) || rect.bottom > Math.min(innerHeight, region.bottom))
+      ? [cell.textContent] : [];
+  }));
+  expect(clippedText).toEqual([]);
   await page.screenshot({ path: info.outputPath('final-released-load-390.png'), fullPage: true });
   expect(writes).toEqual([]);
 });
