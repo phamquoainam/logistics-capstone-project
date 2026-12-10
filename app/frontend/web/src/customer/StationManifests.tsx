@@ -137,7 +137,19 @@ export default function StationManifests() {
       {edited.length ? <div className="si-table"><table><caption>Danh sách kiện của Manifest</caption><thead><tr><th>Mã kiện</th><th>Quyết định</th>{canEdit && <th>Thao tác</th>}</tr></thead><tbody>{edited.map(row => <tr key={row.parcelId}><td><code>{labels[row.parcelId] ?? '—'}</code></td><td>v{row.decisionVersion}</td>{canEdit && <td><button disabled={locked} onClick={() => setEdited(previous => previous.filter(item => item.parcelId !== row.parcelId))}>Bỏ kiện</button></td>}</tr>)}</tbody></table></div> : <p>Draft chưa có kiện. Có thể lưu Draft trống; Seal cần một tập kiện hợp lệ.</p>}
       {canEdit && route && <button className="cp-primary" disabled={locked || !creating && !dirty} onClick={() => void submit(creating ? 'CREATE' : 'REPLACE')}>Lưu Draft</button>}
       {detail?.manifest.state === 'DRAFT' && <button className="cp-primary" disabled={locked || dirty || !detail.canSeal || !detail.manifest.items.length} onClick={() => setSealConfirm(true)}>Seal Manifest</button>}
-      {canEdit && route && eligible && <section aria-labelledby="manifest-eligible"><h3 id="manifest-eligible">Kiện đủ điều kiện · {eligible.total}</h3>{eligible.items.length ? <ul className="sm-eligible">{eligible.items.map(row => <li key={row.reference.parcelId}><code>{row.barcode}</code><span>Quyết định v{row.reference.decisionVersion}</span><button disabled={locked || edited.length >= 200 || edited.some(item => item.parcelId === row.reference.parcelId)} onClick={() => setEdited(previous => [...previous, row.reference].sort((a, b) => a.parcelId.localeCompare(b.parcelId)))}>Thêm kiện</button></li>)}</ul> : <p>Không có kiện đủ điều kiện trong kết quả này.</p>}{eligible.nextAfter && <button disabled={locked} onClick={() => void loadEligible(route, eligible.nextAfter ?? undefined)}>Đọc thêm kiện đủ điều kiện</button>}<button disabled={locked} onClick={() => void loadEligible(route)}>Tải lại tập đủ điều kiện</button></section>}
+      {canEdit && route && <section aria-labelledby="manifest-eligible">
+        <h3 id="manifest-eligible">Kiện đủ điều kiện{eligible && ` · ${eligible.total}`}</h3>
+        {eligible && <>
+          {eligible.items.length ? <ul className="sm-eligible">{eligible.items.map(row => (
+            <li key={row.reference.parcelId}>
+              <code>{row.barcode}</code><span>Quyết định v{row.reference.decisionVersion}</span>
+              <button disabled={locked || edited.length >= 200 || edited.some(item => item.parcelId === row.reference.parcelId)} onClick={() => setEdited(previous => [...previous, row.reference].sort((a, b) => a.parcelId.localeCompare(b.parcelId)))}>Thêm kiện</button>
+            </li>
+          ))}</ul> : <p>Không có kiện đủ điều kiện trong kết quả này.</p>}
+          {eligible.nextAfter && <button disabled={locked} onClick={() => void loadEligible(route, eligible.nextAfter ?? undefined)}>Đọc thêm kiện đủ điều kiện</button>}
+        </>}
+        <button disabled={locked} onClick={() => void loadEligible(route)}>Tải lại tập đủ điều kiện</button>
+      </section>}
     </section>}
     <dialog ref={dialog} className="sm-seal-dialog" aria-labelledby="manifest-seal-title" onCancel={event => { event.preventDefault(); setSealConfirm(false); }}><h2 id="manifest-seal-title">Xác nhận Seal Manifest</h2>{detail && <><p>{detail.manifest.code} · v{detail.manifest.version}</p><p>Điểm đến: <strong>{detail.manifest.route.destinationCode}</strong>. Danh sách: <strong>{detail.manifest.items.length} kiện</strong>.</p><ul>{detail.manifest.items.map(row => <li key={row.parcelId}><code>{labels[row.parcelId] ?? '—'}</code> · quyết định v{row.decisionVersion}</li>)}</ul><p>Sau Seal, danh sách kiện không thể chỉnh sửa. Seal không thay đổi người đang giữ kiện.</p><div><button disabled={writing} onClick={() => setSealConfirm(false)}>Quay lại đối chiếu</button><button className="cp-primary" disabled={writing} onClick={() => void submit('SEAL')}>Xác nhận Seal và khóa chỉnh sửa</button></div></>}</dialog>
   </section>;

@@ -6,7 +6,9 @@ import com.elogistic.backend.identity.api.*;
 import com.elogistic.backend.merchant.internal.infrastructure.JdbcOperationsCoverageReads;
 import com.elogistic.backend.orders.api.StationParcelReads;
 import com.elogistic.backend.workflow.internal.*;
+import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.*;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -14,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Genuine issued-native two-leg PG continuation; not shared-target/Mobile UAT. */
 final class ManifestCurrentCustodyPostgresCases {
-    static void mixed(AdminOnboardingPostgresFixture fixture,DataSource source,UUID staff,UUID driver,UUID hub,UUID destination,
+    static void mixed(AdminOnboardingPostgresFixture fixture,DataSource source,String staffName,String password,UUID driver,UUID hub,UUID destination,
         CurrentLegCommandPostgresCases.Scope scope,List<StationParcelReads.Label> labels,JdbcOperationalStaffAdmission ops,
         JdbcCourierAdmission courier,StationManifestWorkflow manifests,StationSorting.RouteReference route,StationParcelReads parcels)throws Exception{
         assertEquals(2,labels.size());
@@ -57,7 +59,34 @@ final class ManifestCurrentCustodyPostgresCases {
         var one=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->manifests.eligibleLeg(c,hub,route,draft.manifest().id(),null,null,1));assertEquals(all.items(),one.items());assertEquals(1,one.total());assertNull(one.nextAfter());
         var end=ops.execute("scoped-issued-ops",UUID.randomUUID(),c->manifests.eligibleLeg(c,hub,route,draft.manifest().id(),null,held.parcelId(),1));assertTrue(end.items().isEmpty());assertEquals(1,end.total());assertNull(end.nextAfter());
         assertThrows(RuntimeException.class,()->ops.execute("scoped-issued-ops",UUID.randomUUID(),c->manifests.eligibleLeg(c,UUID.randomUUID(),route,null,null,null,25)));
+        if(Boolean.getBoolean("test.manifest.held-web-main")){
+            verifyBrowser(fixture,staffName,password,hub,draft.manifest(),held,label,scope.until());
+        }
         assertEquals(snapshot,snapshot(fixture),"Read projection must not repair custody, historical sorting, allocation or receipts");
+    }
+
+    private static void verifyBrowser(AdminOnboardingPostgresFixture fixture,String staffName,String password,UUID hub,
+            StationManifest.Snapshot draft,StationParcelReads.Label held,StationParcelReads.Label moved,Instant until)throws Exception{
+        assertTrue(Boolean.getBoolean("test.pod.full-application"));
+        var web=Path.of("../../app/frontend/web").toAbsolutePath().normalize();
+        var hubCode=CourierNativeAuthOnlyFixture.read(fixture,"SELECT code FROM dispatch.carrier_site WHERE id='"+hub+"'::uuid");
+        try(var prepared=CourierNativeHttpsPreparation.forRun();
+            var smtp=new CustomerSmtpTestInbox(0,false,false,250,null,120000);
+            var frontend=new CourierNativeOpsWebHost(prepared,web,until)){
+            assertNotNull(prepared.jar);
+            var properties=LinehaulRoutedReceivingMainBrowserPostgresCases.properties(fixture,web,prepared,frontend,smtp);
+            try(var process=CourierCompletionFullBackendProcess.start(properties,prepared.directory,prepared.tls(),prepared.origin.toString())){
+                prepared.ready(until);
+                frontend.start(process::isAlive);
+                S003CustomerBrowserRuntime.verifyExistingOpsPage(prepared,frontend.origin(),smtp,
+                    S003CustomerBrowserRuntime.ExistingOpsPage.MANIFEST_CUSTODY,
+                    Map.of("email",staffName,"password",password,"siteId",hub,"siteCode",hubCode,
+                        "manifestId",draft.id(),"manifestCode",draft.code(),"heldBarcode",held.barcode(),
+                        "heldParcelId",held.parcelId(),"movedBarcode",moved.barcode()));
+                assertTrue(process.isAlive());
+                prepared.requireCurrent();
+            }finally{properties.clear();}
+        }
     }
     private static Map<String,String> snapshot(AdminOnboardingPostgresFixture fixture)throws Exception{
         var values=new TreeMap<String,String>();
