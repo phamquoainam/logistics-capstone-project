@@ -55,6 +55,34 @@ test('eligibility source unavailable clears earlier decisions and is never a suc
   s.status = 503; await page.getByRole('button', { name: 'Tải lại', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('Chưa xác minh được'); await expect(page.getByRole('table')).toHaveCount(0); await expect(page.getByText('Không có kiện đang được điểm giữ trong phạm vi tìm kiếm đã xác minh.')).toHaveCount(0);
   s.status = 200; s.value.items = []; s.value.totalHeld = 0; await load(page); await expect(page.getByText('Không có kiện đang được điểm giữ trong phạm vi tìm kiếm đã xác minh.')).toBeVisible();
 });
+test('empty cursor page retains the verified total and can reload the first page', async ({ page }) => {
+  const s = await fixture(page);
+  const row = s.value.items[0];
+  const retained = Array.from({ length: 25 }, (_, i) => {
+    const parcelId = '20000000-0000-4000-8000-' + String(i + 1).padStart(12, '0');
+    return { ...row, parcelId, barcode: 'AP-P-' + parcelId.replaceAll('-', '') };
+  });
+  const after = retained.at(-1)!.parcelId;
+  Object.assign(s.value, { items: retained, totalHeld: 26, nextAfter: after });
+  await load(page);
+  await expect(page.getByRole('status')).toContainText('26 kiện đang được TEST-DEST giữ');
+
+  Object.assign(s.value, { items: [], totalHeld: 25, nextAfter: null });
+  await page.getByRole('button', { name: 'Trang sau', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('25 kiện đang được TEST-DEST giữ');
+  await expect(page.getByText('Không còn kiện ở trang này.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Không có kiện đang được điểm giữ trong phạm vi tìm kiếm đã xác minh.')).toHaveCount(0);
+  await expect(page.getByRole('table')).toHaveCount(0);
+  expect(new URL(s.requests.at(-1)!).searchParams.get('after')).toBe(after);
+
+  s.value.items = retained;
+  await page.getByRole('button', { name: 'Về trang đầu', exact: true }).click();
+  await expect(page.getByRole('table')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Trang trước', exact: true })).toBeDisabled();
+  expect(new URL(s.requests.at(-1)!).searchParams.get('after')).toBeNull();
+  expect(s.writes).toEqual([]);
+});
+
 test('missing parcel detail reloads the applied search without restoring stale eligibility', async ({ page }) => {
   const s = await fixture(page);
   const field = page.getByLabel('Mã kiện', { exact: true });

@@ -69,7 +69,16 @@ export default function StationDeliveryEligibility() {
     {!busy && !sites.length && !error && <p>Bạn chưa có điểm tiếp nhận được phép xem.</p>}
     {!busy && !sites.length && error && <button className="cp-secondary" onClick={() => { generation.current++; setBusy(true); setError(''); setDirectoryAttempt(value => value + 1); }}>Thử lại danh sách điểm</button>}
     {page && <><div className="si-results"><p role="status">{page.totalHeld} kiện đang được {page.site.code} giữ trong phạm vi tìm kiếm.</p><button className="cp-secondary" disabled={busy} onClick={() => { void load(site, search, cursors, index); }}>Tải lại</button></div>
-      {!page.items.length ? <p>Không có kiện đang được điểm giữ trong phạm vi tìm kiếm đã xác minh.</p> : (
+      {!page.items.length ? (
+        <div>
+          <p>{page.totalHeld > 0 ? 'Không còn kiện ở trang này.' : 'Không có kiện đang được điểm giữ trong phạm vi tìm kiếm đã xác minh.'}</p>
+          {page.totalHeld > 0 && index > 0 && (
+            <button className="cp-secondary" type="button" onClick={() => void load(site, search, [undefined], 0)}>
+              Về trang đầu
+            </button>
+          )}
+        </div>
+      ) : (
         <div className="si-table" role="region" aria-label="Kết quả kiểm tra điều kiện phát" tabIndex={0}>
           <table className="si-status-table" aria-label="Điều kiện phát của kiện đang giữ">
             <thead><tr>
