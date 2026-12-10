@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { organizationSupportLink } from './organization-support';
-import type { KeyboardEvent, ReactNode } from 'react';
+import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import type { BusinessShipmentView, PilotHandling } from './client';
 import { detailTabs, shipmentDate } from './shipment-management';
 import { pilotMoney } from './PilotShipping';
@@ -8,6 +8,22 @@ import { pilotMoney } from './PilotShipping';
 const labels = ['Tổng quan', 'Kiện hàng', 'Hành trình', 'Lấy hàng & Giao hàng', 'Cước & COD', 'Chứng từ', 'Yêu cầu & Hỗ trợ', 'Lịch sử'];
 export function BusinessShipmentTabs({ data, tab, change, download, busy, canLabel, history, handling, publicTracking, transportTracking }: { data: BusinessShipmentView; tab: string; change: (value: string) => void; download: () => void; busy: boolean; canLabel: boolean; history: ReactNode; handling?: PilotHandling; publicTracking?: ReactNode; transportTracking?: ReactNode }) {
   const s = data.shipment;
+  const tabList = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const list = tabList.current;
+    const selected = list?.querySelector<HTMLButtonElement>('[aria-selected="true"]');
+    if (!list || !selected) return;
+    const revealSelection = () => {
+      const strip = list.getBoundingClientRect();
+      const button = selected.getBoundingClientRect();
+      if (button.left < strip.left) list.scrollLeft += button.left - strip.left;
+      else if (button.right > strip.right) list.scrollLeft += button.right - strip.right;
+    };
+    revealSelection();
+    const resize = new ResizeObserver(revealSelection);
+    resize.observe(list);
+    return () => resize.disconnect();
+  }, [tab]);
   function move(event: KeyboardEvent<HTMLElement>) {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     const target = event.target as HTMLElement;
@@ -16,7 +32,7 @@ export function BusinessShipmentTabs({ data, tab, change, download, busy, canLab
     const index = event.key === 'Home' ? 0 : event.key === 'End' ? 7 : (current + (event.key === 'ArrowRight' ? 1 : 7)) % 8;
     change(detailTabs[index]); (event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=tab]')[index])?.focus();
   }
-  return <><div className="om-detail-tabs" role="tablist" aria-label="Nội dung vận đơn doanh nghiệp" onKeyDown={move}>{detailTabs.map((value, i) => <button key={value} type="button" id={'business-tab-' + value} role="tab" aria-selected={tab === value} aria-controls={'business-panel-' + value} tabIndex={tab === value ? 0 : -1} onClick={() => change(value)}>{labels[i]}</button>)}</div>
+  return <><div ref={tabList} className="om-detail-tabs" role="tablist" aria-label="Nội dung vận đơn doanh nghiệp" onKeyDown={move}>{detailTabs.map((value, i) => <button key={value} type="button" id={'business-tab-' + value} role="tab" aria-selected={tab === value} aria-controls={'business-panel-' + value} tabIndex={tab === value ? 0 : -1} onClick={() => change(value)}>{labels[i]}</button>)}</div>
     {tab !== 'overview' && <div className="om-info" id={'business-panel-' + tab} role="tabpanel" tabIndex={0} aria-labelledby={'business-tab-' + tab}>
       {tab === 'parcels' && <><h2>Kiện hàng đã xác nhận</h2>{s.parcels.map(p => <article className="sd-parcel" key={p.id}><h3>Kiện {p.parcelNumber} · {p.facts.description}</h3><code className="om-parcel-code">AP-P-{p.id.replaceAll('-', '')}</code><p>{p.facts.quantity} sản phẩm · {p.facts.weightGrams.toLocaleString('vi-VN')} g · {p.facts.lengthMm / 10} × {p.facts.widthMm / 10} × {p.facts.heightMm / 10} cm</p><p>Giá trị khai báo: {pilotMoney(p.facts.declaredValueVnd)}</p></article>)}</>}
       {tab === 'tracking' && <><h2>Hành trình Carrier</h2>{!handling ? <p>Chưa tải được nguồn hành trình hiện hành. Không suy ra trạng thái từ snapshot Booking.</p> : handling.events.length ? <ol className="om-history">{handling.events.map(e => <li key={e.id}><strong>Carrier đã tiếp nhận tại {e.stationCode}</strong><time dateTime={e.occurredAt}>{shipmentDate(e.occurredAt)}</time><p>Sự kiện tiếp nhận ban đầu của đủ {handling.parcels.length} kiện. Riêng sự kiện này không xác nhận khởi hành hoặc giao hàng; xem các chặng đã ghi nhận bên dưới.</p></li>)}</ol> : <p>Chưa có sự kiện Carrier tiếp nhận. Booking và chuẩn bị hàng nội bộ không thay thế bàn giao thực tế.</p>}<p>Điểm bàn giao đã chốt: <strong>{s.quote.route.dropOffCode}</strong>.</p>{transportTracking}{publicTracking}</>}
