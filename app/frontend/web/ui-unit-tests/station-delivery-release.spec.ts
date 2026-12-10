@@ -52,8 +52,13 @@ test('Ops waits for whole scans and Courier confirmation then reloads actual com
   state.courierConfirmed = true;await page.getByRole('button', { name: 'Đọc lại bàn giao', exact: true }).click();
   await page.getByLabel('Tôi đã đối chiếu toàn bộ tải hàng với Courier và danh sách kiện.', { exact: true }).check();await confirm.click();
   await expect(page.getByText(/Đã bàn giao toàn bộ tải cho Courier lúc/)).toBeVisible();expect(state.writes).toHaveLength(3);expect(state.writes[2].body).toEqual({ loadChecked: true });expect(state.writes.every(write => write.match === '"1"')).toBe(true);
+  state.scanned = []; // The receipt is reopened in a session that has not scanned any parcels.
   await page.reload();await page.getByRole('button', { name: 'Xem ' + id.slice(-8), exact: true }).click();await page.getByRole('button', { name: 'Bàn giao cho Courier', exact: true }).click();
   await expect(page.getByText(/Đã bàn giao toàn bộ tải cho Courier lúc/)).toBeVisible();await expect(confirm).toHaveCount(0);expect(state.mutations).toBe(3);
+  const receipt = page.getByRole('table', { name: 'Kiện đã bàn giao (2)' });
+  await expect(receipt.getByRole('cell', { name: 'Đã bàn giao', exact: true })).toHaveCount(2);
+  await expect(page.getByText('Chưa quét', { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/kiện đã quét bởi phiên Operations hiện tại/)).toHaveCount(0);
 });
 test('unknown outcome survives same-tab remount and retries the exact original request without another mutation', async ({ page }) => {
   const { state, full } = await fixture(page);state.loseNext = true;await scan(page, full.labels[0].barcode);
