@@ -448,13 +448,9 @@
         }
       ]
     },
-    "Workspace": {
+    "WorkspaceFacts": {
       "type": "object",
-      "additionalProperties": false,
       "properties": {
-        "schemaVersion": {
-          "const": "LINEHAUL_TRANSPORT_1"
-        },
         "trip": {
           "$ref": "#/$defs/Trip"
         },
@@ -504,7 +500,6 @@
         }
       },
       "required": [
-        "schemaVersion",
         "trip",
         "handoverId",
         "departure",
@@ -751,6 +746,23 @@
           }
         }
       ]
+    },
+    "Workspace": {
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/WorkspaceFacts"
+        }
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "LINEHAUL_TRANSPORT_1"
+        }
+      },
+      "required": [
+        "schemaVersion"
+      ],
+      "unevaluatedProperties": false
     },
     "Result": {
       "type": "object",
