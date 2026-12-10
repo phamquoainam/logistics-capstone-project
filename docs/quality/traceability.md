@@ -5538,6 +5538,36 @@ is reused, not rerun or retagged. Compatibility `050743bb41b623213344ccbe9eda955
 Required suites, assertions, timeout and security/disclosure stay unchanged. Current
 headCI/normal develop/postmerge still required; Task remains TESTING/sync pending.
 
+<a id="nam-staff-scope-ux-develop-20261210"></a>
+### SUP-01 Staff entry and workspace scope UX — 10 December
+
+Actual retrospective identified misleading Local/Test troubleshooting guidance and
+duplicated broken scope links: Business header linked back to Business; Personal
+header led outside the Staff realm. The existing shared iw-tabs anchor pattern now
+owns one Personal/Business switch with current-page semantics,44px targets and
+original orange/navy tokens. Headers retain the task hierarchy and plain-language
+guidance. Only four existing Staff-facing product files change. Public Website,
+Backend/API/SQL/ACL/policies and develop's receipt workflows are unchanged.
+
+Develop-based feature/sup-01-staff-navigation retains b7c1257a and does not import
+the separate receipt or Operations integration branches. Typecheck/scopedESLint/
+Customer build PASS. Existing genuine Staff programme5eeabd54 passes1Java/1Browser,
+0skip24.894s: real SMTP activation/HTTPS/PG18, cookies/Customer/foreign-Organization/
+Admin/disabled-portal denials, reload/logout/old-token401 unchanged. Additional
+network-offline-before-CSRF recovery and keyboard exact Personal/Business routes,
+current scope and stable actual no-scope403 pass.1618inputs/15served Customer files
+are frozen. Eight new1440/390 captures are byte-identical to the eight actually
+reviewed da549520 views; no page overflow. Canonical selected-five-stage cleanup,
+actual owned PG/Ryuk/volume/run-label/bootstrap absence and registered-credential
+audit PASS; nine named volumes preserved. Qualified proof a6e18959a6f978b2cc158312c799230de13186ba1f177b27cb2b7e14b5ed8a2d.
+
+This verifies entry/recovery/navigation/no-scope states, not full assigned Support,
+Finance workflows, all-screen compliance or shared19443 acceptance. Source has no
+new authority or target activation. Current-head requiredCI, protected merge and
+actual develop postmerge remain; full SUP-01 SLA/attachments/independent-agent
+acceptance is not complete. Parent IN_PROGRESS, metadata synchronization pending.
+
+
 <a id="dev01-official-maven-bootstrap-20261210"></a>
 ### DEV-01 assistance — official pinned Maven bootstrap, 10 December
 
@@ -5572,6 +5602,17 @@ Earlier invalid test prerequisites (missingunzip/noexec) and local GitBash TLS35
 remain failures, not a general Windows/GitBash portability claim. No sharedtarget,
 volume, role, grant, policy or Production change. RequiredCI/normalmerge/postmerge
 and fullDEV01/sharedGoal remain; source/test readiness is not fullDoD.
+
+PR161 d505 original PG148681443799 and one recovery148828139050 remain
+HTTP429/0tests failures, not PASS and not retried a third time. Normal consumption
+of a8d9 official ZIP+pin/build-prerequisite producer changes only its five scoped
+infra/docs files; all Staff/Backend/Browser/permission source blobs are unchanged.
+Reuse actual d505 Staff5eeabd54 1Java/1Browser PASS0skip24.894s and eight qualified
+1440/390 views under exact source compatibility; no new Staff execution is claimed.
+The a8d9 producer's cold two-platform bootstrap, wrong-pin rejection and exact
+Portable cold/restart/67CRC/23Browser are separately scoped. Required six checks
+must PASS on the resulting candidate, then normal merge/postmerge; full SUP01,
+Finance and five-platform UX remain open. No named target/grants/window change.
 
 The obsolete3d Backend run48457004486 stays in progress and exacta8 run48459100045
 has0jobs/pending after normal cancellation, under the same PR concurrency group.
@@ -5621,3 +5662,23 @@ full MER04/M5 and whole-portal retrospective remain. Existing desktop Notice cap
 gap belongs frozenPR160; no duplicate change. No Main/API/schema/ACL/IAM/policy/
 namedtarget/grant/window/Production change or full Merchant-admission claim.
 Source is published early without a third active PR while P0 gates finish.
+
+### PR161 current Network consumer and retained Pricing observation — 10/12
+
+Normal-consumed actual develop0e51 plus owning Network4893fab2/619126b8/d693bed9,
+without changing Staff product source. Initial current95d owned e5b0ab67 failed
+before Browser at TariffPublisherPostgresCases102: AVAILABLE expected/UNAVAILABLE
+actual. Its1failure and cleanup96c0f173 are retained; this is distinct from old
+CI e456 NetworkHttpsRuntime183 and does not establish either original cause.
+Only passive DB/app clock-relation assertion text was added, with no application,
+SQL, workflow, timeout, operation, assertion or authority change. Actual b53bf174
+then1Java/3genuine Network HTTPS/SMTP/PG18 Browser PASS0skip73.087s;1619inputs and
+28served Admin/Customer files unchanged, actual five-stage/registered-credential/
+PG-Ryuk-volume-run-label/bootstrap absence/nine volumes qualified392de382.
+Proof ad64a7c9d849e09fd79654ce66766178e20b826a8d38bba909d6a36d5f7e5961.
+Original failure remains RCA_OPEN/NOT_REPRODUCED, not a proved product repair.
+Classifier55PASS+2Windows-platform skips/57, types/scopedlint/build and9CoverageUI
+PASS remain under their original source attribution. Reuse unchanged Staff
+5eeabd54 acceptance; no new Staff execution or full Support/Finance/Goal claim.
+Exact new-head six checks, legal develop merge and postmerge remain mandatory.
+Named19443/5743 CLOSED, no apply/grants/window/renewal; Public unchanged.
