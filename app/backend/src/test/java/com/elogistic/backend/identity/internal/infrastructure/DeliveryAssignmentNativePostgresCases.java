@@ -76,6 +76,16 @@ final class DeliveryAssignmentNativePostgresCases {
             }
         }
     }
+    @FunctionalInterface
+    interface AfterRelease {
+        void verify() throws Exception;
+    }
+
+    static void verifyOnwardRelease(AdminOnboardingPostgresFixture fixture, DataSource source, String password,
+            UUID staff, String staffName, UUID driver, String driverName, UUID site,
+            CurrentLegCommandPostgresCases.Scope scope, List<StationParcelReads.Label> labels, AfterRelease afterRelease) throws Exception {
+        verify(fixture,source,password,staff,staffName,driver,driverName,site,scope,labels,2,ReleasedCompletionCohortConsumer.DEFAULT,afterRelease);
+    }
     static void verify(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
             UUID driver,String driverName,UUID site,CurrentLegCommandPostgresCases.Scope scope,List<StationParcelReads.Label> labels)throws Exception{
         verify(fixture,source,password,staff,staffName,driver,driverName,site,scope,labels,false);
@@ -90,6 +100,10 @@ final class DeliveryAssignmentNativePostgresCases {
     }
     static void verify(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
             UUID driver,String driverName,UUID site,CurrentLegCommandPostgresCases.Scope scope,List<StationParcelReads.Label> labels,int releaseVariant,ReleasedCompletionCohortConsumer completionConsumer)throws Exception{
+        verify(fixture,source,password,staff,staffName,driver,driverName,site,scope,labels,releaseVariant,completionConsumer,null);
+    }
+    private static void verify(AdminOnboardingPostgresFixture fixture,DataSource source,String password,UUID staff,String staffName,
+            UUID driver,String driverName,UUID site,CurrentLegCommandPostgresCases.Scope scope,List<StationParcelReads.Label> labels,int releaseVariant,ReleasedCompletionCohortConsumer completionConsumer,AfterRelease afterRelease)throws Exception{
         boolean release=releaseVariant!=0;
         UUID other;String otherName;
         try(var c=fixture.database().migrationConnection();var s=c.createStatement()){
@@ -221,6 +235,8 @@ final class DeliveryAssignmentNativePostgresCases {
                 };
                 assertEquals(StationDeliveryRelease.Code.STATE_CONFLICT,assertThrows(StationDeliveryRelease.Failure.class,()->released.run(ReleasedDeliveryAssignments.View::snapshot)).code(),"Assignment and one-sided confirmation never prove release");
                 StationReleaseWorkflowPostgresCases.verify(fixture,labels,enabled,terminalEnabled,opsCall,courierCall,opsRead,courierRead);
+                // A read of the completed workspace still needs the Courier's current load-confirm scope.
+                if (afterRelease != null) afterRelease.verify();
                 if(releaseVariant==3) {
                     assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive(),"Close native/released command transactions before consumer I/O");
                     Objects.requireNonNull(completionConsumer).accept(fixture,source,first,releasePort,releaseReference,List.copyOf(labels),driverName,password,scope.until());
@@ -239,6 +255,8 @@ final class DeliveryAssignmentNativePostgresCases {
                     var ends=java.time.Instant.now().plusSeconds(8).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
                     LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),driver,site,"DELIVERY_CONFIRM",ends,scope.administration(),scope.workforce(),scope.assignments());return ends;
                 });
+                assertEquals(StationDeliveryRelease.Code.AUTHORITY_REQUIRED, assertThrows(StationDeliveryRelease.Failure.class,
+                    () -> opsRead.run(StationDeliveryRelease.View::workspace)).code());
                 return;
             }
             if(release) {

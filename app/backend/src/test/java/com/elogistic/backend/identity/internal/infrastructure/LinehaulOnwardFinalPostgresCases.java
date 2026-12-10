@@ -114,40 +114,45 @@ final class LinehaulOnwardFinalPostgresCases {
                 revoke(scope, g);
                 iterator.remove();
             }
-            DeliveryAssignmentNativePostgresCases.verify(fixture, source, password, staff, staffName, driver,
-                driverName, journey.destination(), scope, labels, 2);
-            Released reference = null;
-            try (var connection = fixture.database().migrationConnection(); var role = connection.createStatement()) {
-                role.execute("SET ROLE " + fixture.database().owner());
-                try (var read = connection.prepareStatement("""
-                    SELECT c.parcel_id, m.delivery_assignment_id, m.id FROM dispatch.pilot_custody c
-                    JOIN dispatch.custody_movement m ON m.id=c.current_movement_id
-                    WHERE m.movement_kind='STATION_DELIVERY_RELEASE' AND m.origin_site_id=?
-                      AND c.current_holder_kind='COURIER' AND c.current_courier_id=? AND c.custody_version=6
-                    ORDER BY c.parcel_id
-                    """)) {
-                    read.setObject(1, journey.destination());
-                    read.setObject(2, driver);
-                    var released = new ArrayList<UUID>();
-                    try (var rows = read.executeQuery()) {
-                        while (rows.next()) {
-                            released.add(rows.getObject(1, UUID.class));
-                            var current = new Released(rows.getObject(2, UUID.class), rows.getObject(3, UUID.class), driver);
-                            if (reference == null) reference = current;
-                            else assertEquals(reference, current);
-                        }
+            DeliveryAssignmentNativePostgresCases.verifyOnwardRelease(fixture, source, password, staff, staffName, driver,
+                driverName, journey.destination(), scope, labels, () -> {
+                    var released = currentRelease(fixture, journey, driver);
+                    if (Boolean.getBoolean("test.onward.release-web-main")) {
+                        verifyOpsPage(fixture, journey, staffName, password, scope.until(), released);
                     }
-                    assertEquals(journey.parcels(), released);
-                }
-            }
-            if (Boolean.getBoolean("test.onward.release-web-main")) {
-                assertNotNull(reference);
-                verifyOpsPage(fixture, journey, staffName, password, scope.until(), reference);
-            }
+                });
             ReleasedRerouteTrackingChecks.verify(source, labels);
         } finally {
             for (var g : added.reversed()) revoke(scope, g);
         }
+    }
+
+    private static Released currentRelease(AdminOnboardingPostgresFixture fixture, Journey journey, UUID driver) throws Exception {
+        Released reference = null;
+        try (var connection = fixture.database().migrationConnection(); var role = connection.createStatement()) {
+            role.execute("SET ROLE " + fixture.database().owner());
+            try (var read = connection.prepareStatement("""
+                SELECT c.parcel_id, m.delivery_assignment_id, m.id FROM dispatch.pilot_custody c
+                JOIN dispatch.custody_movement m ON m.id=c.current_movement_id
+                WHERE m.movement_kind='STATION_DELIVERY_RELEASE' AND m.origin_site_id=?
+                  AND c.current_holder_kind='COURIER' AND c.current_courier_id=? AND c.custody_version=6
+                ORDER BY c.parcel_id
+                """)) {
+                read.setObject(1, journey.destination());
+                read.setObject(2, driver);
+                var released = new ArrayList<UUID>();
+                try (var rows = read.executeQuery()) {
+                    while (rows.next()) {
+                        released.add(rows.getObject(1, UUID.class));
+                        var current = new Released(rows.getObject(2, UUID.class), rows.getObject(3, UUID.class), driver);
+                        if (reference == null) reference = current;
+                        else assertEquals(reference, current);
+                    }
+                }
+                assertEquals(journey.parcels(), released);
+            }
+        }
+        return java.util.Objects.requireNonNull(reference);
     }
 
     private static void verifyOpsPage(AdminOnboardingPostgresFixture fixture, Journey journey,
