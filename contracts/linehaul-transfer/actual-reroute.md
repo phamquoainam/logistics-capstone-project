@@ -1228,3 +1228,34 @@ content-qualified83GitCRCs/cold+same-volume restart/23Browser e020cc03. Original
 parent-POM HTTP429 and first attempts remain; none is retagged as V86 CI.
 Named19443/5743 remain CLOSED/cap43 unchanged; no shared apply/grants/window/
 renewal/Production. Full M0–M6/Accelerated Strategy/FullDoD/UX lock and all history persist.
+
+<a id="internal-focus-remediation-20261210"></a>
+### Shared internal keyboard focus — scoped accessibility remediation, 10/12
+
+Actual Edge keyboard focus on the existing Internal navigation link, all matching
+CSS loaded, measured orange/white2.613301:1 with no border/underline/shadow indicator.
+This author-defined indicator falls below the3:1 adjacent-background requirement
+in [W3C Non-text Contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html#relationship-with-focus-visible).
+Classification ACCESSIBILITY_GAP, coordinated in PR146/7577764656. The smallest
+shared fix reuses existing --iw-navy/#0b2d5b for Internal and Admin focus, including
+Admin shipment/chart overrides; selected orange and already-compliant Manifest
+button focus remain. No new palette/component/DS, Public selector or business rule.
+
+Same actual Edge/component programme now measures13.630609:1, keyboard and
+focus-visible true; before/after captures reviewed and retained. Before proofce75c90b,
+after **d25fab9c968576d47716805d4cdadc3354dd69a49a1d2eaa4ccce75a0732efb6**.
+Fresh lint/source types, separate strict runtime types, Java test-compile, both
+bundles,12original+routed parsers and13UI fixture cases (9Receiving recovery/privacy,
+4PublicEstimate) PASS0skip/retries0, source frozen, owned UI server stopped.
+Proof **a6ab62b64ddba8c1e5a65b1d7cdf3c3d6f8a8fa621a4c41d04a9ca012eaff453**.
+Standalone TS6 CLI/type-def tooling failures remain; explicit ignoreConfig/strict
+flags and cached Node24.13.3 types in private tooling resolve them without project
+dependency changes. These are component/fixture results, not genuine actor acceptance.
+
+The original genuine Receiving Browser case now checks current actor navigation
+via Shift+Tab/Tab and computed indicator contrast, preserving all scan/recovery/
+partial-custody/reload/denial/privacy assertions. Its Main fixture advances83->84->85->86
+through the existing full upgrade invariants before starting the Backend; it cannot
+pretend the V84/V85 JAR covers V86. Fresh V86 JAR/actual Browser acceptance is next,
+not yet PASS. Full owned-screen audit/five-platform UX/current CI/merge/postmerge
+remain; Public Website source/behavior is preserved, named targets CLOSED/cap43.

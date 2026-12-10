@@ -7,7 +7,7 @@ import type { RoutedReceivingWorkspace, RoutedReceivingResult } from '../src/cus
 test('genuine rerouted Receiving uses current endpoint and persists exact partial custody with original receipt recovery', async ({ page, context }) => {
   const directory = process.env.S003_BROWSER_PRIVATE_DIRECTORY!, origin = new URL(process.env.S003_BROWSER_ORIGIN ?? '').origin;
   const input = JSON.parse(readFileSync(resolve(directory, 'receiving-existing-private.json'), 'utf8')) as { email: string; password: string; originalReceiver: string; receiver: string; receiverCode: string; tripId: string };
-  const trace = { phase: 'STARTED', tripId: input.tripId, receiver: input.receiver, writes: [] as { path: string; key: string; version: string; routing: unknown }[], captures: [] as string[] };
+  const trace = { phase: 'STARTED', tripId: input.tripId, receiver: input.receiver, writes: [] as { path: string; key: string; version: string; routing: unknown }[], captures: [] as string[], navigationFocus: null as null | { focusVisible: boolean; outlineWidth: string; contrastRatio: number } };
   const save = (phase: string) => { trace.phase = phase;writeFileSync(resolve(directory, 'receiving-existing-browser-safe.json'), JSON.stringify(trace)); };
   const base = '/api/v1/ops/sites/' + input.receiver, path = base + '/transfers/' + input.tripId + '/receiving';
   const table = page.getByRole('table', { name: 'Chuyến đến điểm tiếp nhận', exact: true }), detail = page.locator('section[aria-labelledby="receiving-detail"]');
@@ -38,6 +38,26 @@ test('genuine rerouted Receiving uses current endpoint and persists exact partia
     expect(initial.arrivalRoute.routeRevisionId).toBe(initial.effectiveRoute.routeRevisionId);expect(initial.arrivalRoute.tripVersion).toBe(initial.arrival.tripVersion);expect(initial.destinationHeldParcelIds).toEqual([]);expect(initial.reconciliation.remainingParcelIds).toHaveLength(2);
     await expect(detail).toContainText('Điểm nhận hiện hành: ' + input.receiverCode);await expect(detail).toContainText('Điểm nhận ban đầu của chặng: ' + initial.trip.route.destinationCode);
     const nav = page.getByRole('link', { name: 'Tiếp nhận điểm đích', exact: true });await expect(nav).toHaveAttribute('aria-current', 'page');await expect(nav).toHaveCSS('border-right-color', 'rgb(255, 122, 0)');
+    // Real current actor/navigation and keyboard modality, not a CSS literal check.
+    await nav.focus();await page.keyboard.press('Shift+Tab');await page.keyboard.press('Tab');await expect(nav).toBeFocused();
+    trace.navigationFocus = await nav.evaluate(element => {
+      const style = getComputedStyle(element);let background = 'rgb(255, 255, 255)';
+      for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+        const color = getComputedStyle(parent).backgroundColor;
+        if (color !== 'rgba(0, 0, 0, 0)' && color !== 'transparent') { background = color;break; }
+      }
+      const luminance = (color: string) => {
+        const channels = color.match(/[\d.]+/g)?.slice(0, 3).map(Number);
+        if (!channels || channels.length !== 3) throw new Error('FOCUS_COLOR_FORMAT_UNAVAILABLE');
+        return channels.map(value => value / 255).map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
+          .reduce((total, value, index) => total + value * [.2126, .7152, .0722][index], 0);
+      };
+      const foreground = luminance(style.outlineColor), adjacent = luminance(background);
+      return { focusVisible: element.matches(':focus-visible'), outlineWidth: style.outlineWidth,
+        contrastRatio: (Math.max(foreground, adjacent) + .05) / (Math.min(foreground, adjacent) + .05) };
+    });
+    expect(trace.navigationFocus.focusVisible).toBe(true);expect(parseFloat(trace.navigationFocus.outlineWidth)).toBeGreaterThanOrEqual(2);
+    expect(trace.navigationFocus.contrastRatio).toBeGreaterThanOrEqual(3);
     const region = page.getByRole('region', { name: 'Bảng kiện dự kiến và trạng thái hiện hành', exact: true });await region.focus();await page.keyboard.press('ArrowRight');await expect(region).toBeFocused();
     await expect(page.getByRole('button', { name: 'Xác nhận nhận 0 kiện hợp lệ', exact: true })).toBeDisabled();
     save('SEAL');await scan('SEAL', initial.trip.seal.id);save('PARCEL');await scan('PARCEL', initial.trip.items[0].barcode);

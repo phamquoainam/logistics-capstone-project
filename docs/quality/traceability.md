@@ -7822,3 +7822,15 @@ without weakening historical data/checksum/ACL or unknown-script guards.
 Hub remains INTERMEDIATE_SITE; frozen Final/onward completion/eligibility and
 genuine Native/currentCI/merge/postmerge remain. No task/Milestone/fullUX DONE;
 named windows CLOSED/cap43 unchanged, Public Website untouched.
+
+### Shared internal focus / 2026-12-10
+
+Professional Product Experience retrospective: actual Edge Internal navigation
+focus2.613301:1 ->13.630609:1 using existing navy semantic foundation. Internal/Admin
+root fix preserves selected orange, Manifest button styling and Public Website;
+no duplicate DS/authority/business changes. Component before/after reviewed d25fab9c;
+12parser+13UI (9Receiving/4PublicEstimate), types/lint/bundles/Java compile pass,
+source frozen/server closed a6ab62b6. Genuine same-case Receiving keyboard contrast
+and Main86 source binding added, actual execution remains pending at this checkpoint.
+[Contract/current limits](../../contracts/linehaul-transfer/actual-reroute.md#internal-focus-remediation-20261210).
+This is a scoped accessibility remediation, not full actor/Native/M0-M6/five-platform UX DONE.

@@ -15,6 +15,10 @@ final class LinehaulRoutedReceivingMainBrowserPostgresCases {
         assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
         var db=f.database();assertEquals("83",db.flyway("84",f.realm()).info().current().getVersion().toString());
         LinehaulRoutedReceivingSchemaPostgresCases.upgrade(db,f.realm());
+        LinehaulUnfinishedFinalSchemaPostgresCases.upgrade(db,f.realm());
+        LinehaulRoutedPhysicalSchemaPostgresCases.upgrade(db,f.realm());
+        assertEquals("86",db.flyway("86",f.realm()).info().current().getVersion().toString());
+        assertEquals(0,db.flyway("86",f.realm()).migrate().migrationsExecuted);
         String receiverCode=read(f,"SELECT code FROM dispatch.carrier_site WHERE id='"+receiver+"'::uuid");
         String old=read(f,"SELECT md5((to_jsonb(t)-ARRAY['state','version','revision_id','updated_by','updated_at'])::text) FROM dispatch.linehaul_trip t WHERE id='"+trip+"'::uuid");
         assertEquals("ARRIVED",read(f,"SELECT state FROM dispatch.linehaul_trip WHERE id='"+trip+"'::uuid"));
