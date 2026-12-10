@@ -61,7 +61,8 @@ const station: StationOperationsClient = {
 };
 session.subscribe(() => { if (session.getSnapshot().status !== 'authenticated') sites.clear(); });
 export const operationsClient = {
-  incidentSiteCode: (id: string) => [...sites.entries()].find(([, siteId]) => siteId === id)?.[0],
+  siteCode: (id: string) => [...sites.entries()].find(([, siteId]) => siteId === id)?.[0],
+  incidentSiteCode: (id: string) => operationsClient.siteCode(id),
   listIncidentCases: (code: string, after?: string, limit = 25) => {
     const site = sites.get(code); if (!site || after !== undefined && !uuid(after) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) return Promise.reject(new CustomerApiError('VALIDATION_FAILED'));
     const query = new URLSearchParams({ limit: String(limit) }); if (after) query.set('after', after);

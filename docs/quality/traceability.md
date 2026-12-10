@@ -7715,3 +7715,27 @@ Receiving→Assignment→Release→Orders terminal case1PASS0skip329.083s, all17
 inputs frozen/actualcleanup+credential auditPASS, proof37d9eed9172efc19d0c739de6a4534a8f38f657ffa6b03c390fcd0708d5c71c1.
 First stale POD test reviewed-set83 FAIL9b1f9bdc retained; only explicit set/history
 adds84, no product/SQL/authority change. [Scope/remaining](../../contracts/linehaul-transfer/actual-reroute.md#personal84-compatibility-regression-20261210).
+
+### OPS08 genuine Web/Main/PG and gap-driven UX remediation — 10/12
+
+Source d61c079d, one owning Java test invoking one actual Browser case
+PASS0skip283.072s, Main JAR58005400/PG18/same genuine upstream Trip. Four real
+Receiving commands, lost-response same-key recovery/reload/current destination,
+exact1Site+1sameCourier hold/one receipt-item-movement/MISSING/four audits,
+wrong-route/stale/foreign/unknown denials and storage/logout privacy qualified
+713840fb3c5b1b533fb7ad26327faf4cc66c3d846bd86aa9773bbbe8e221f2d3; actualcleanup/credential audit a0bffbda, first test-config/CSRF
+failures19fff49d/53888f9a retained. Three actual1440/1024/390 images viewed/hash-bound
+show a real remaining controls/table/narrow-action UX gap. Reuse existing shared
+Ops pattern and already-admitted Site directory; no Public/new palette/engine/
+authority.9affectedUI fixtures plus lint/types/build/Java compile pass; actual
+post-remediation runtime/visual acceptance remains. Prior scan-focus6RED→9GREEN
+proofd457e508 and22Node proof609f2f9f retained under their original attribution.
+
+Nam V84 actual scoped ACK e4→localb4d3b147/50Java received, not a new Host.
+Owning c3d6d127 immediately corrects ONLY adjacent two PG catalogue-name literals;
+same methods/totals/assertions/skips. Own source-order RED reproduced and13Linux
+PASS0skip20.818s, frozen inputs/actual containers absent/nonroot/readonly/nonet,
+proofed27aad8720c1daea3b25040d732fb7405e096c1ad079600f26484b2398e113f. No unchanged-source CI rerun requested.
+[Detailed source, runtime, visual gap and remaining FullDoD](../../contracts/linehaul-transfer/actual-reroute.md#receiving-genuine-web-ux-20261210).
+Full OPS08/actualReroute/onwardFinal/Eligibility/Native/incident/currentCI/legalmerge/
+postmerge/fullGoal/professionalUX remain; named windows CLOSED/cap43 unchanged.

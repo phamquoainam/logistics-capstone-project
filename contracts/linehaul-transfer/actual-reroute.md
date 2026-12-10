@@ -986,8 +986,9 @@ not full CI totals. The single post-PG-run delta is that guard metadata; every
 Java/SQL/POM and actual case assertion is unchanged.42previous affected components
 keep their source-only attribution, not a relabeled full current-head execution.
 
-Current Web Receiving still uses legacy endpoint/destination/exact arrival-clock
-parsers and must consume the explicit routed contract; no fallback or destination
+At producer5da8a8d9, Web Receiving still used legacy endpoint/destination/exact
+arrival-clock parsers. The later owning Web consumer and actual Main/Browser
+qualification below close that integration gap; no fallback or destination
 substitution is allowed. Remaining: Personal current84 regression, complete/onward
 frozen Final/current-leg Eligibility/incident, actual same-record Receiving Web/
 Native/UX, current required CI/legal merge/postmerge/fullRR01–07/full Goal.
@@ -1019,3 +1020,87 @@ test components, not camera/actual AV/installed Native/shared fullM4 acceptance.
 This closes Personal84 compatibility only; current-route Receiving Web/Native,
 complete/onward frozen Final/Eligibility/incident, Business/fullRR01–07/currentCI/
 legalmerge/postmerge/full Goal and professional UX remain. No named window opened.
+
+<a id="receiving-genuine-web-ux-20261210"></a>
+### Receiving Web/Main/PG consumer and observed UX remediation — 10/12
+
+Existing StationReceiving/client/validators now consume the explicit ROUTING_2
+contract. Original next receiver, current effective receiver and captured ARRIVE
+route stay distinct. Original pending key/body/Trip version/route reference are
+retained through unknown outcomes; old receipt membership never supplies current
+holdings. Existing validators are reused; all six legacy Receiving cases remain.
+No duplicate physical engine, endpoint, IAM action or Runtime EXECUTE is added.
+
+At source `d61c079d8f8b415cbad587f242ec6aeee469b8dc`, the existing genuine Booking/
+Intake/Sorting/Seal/Handover/DEPART/in-transit reroute/ARRIVE fixture invokes the
+actual built Ops Browser against packaged Main/PG18 for partial Receiving.
+One owning Java test invoking one Browser case PASS0skip **283.072s**; qualified
+**713840fb3c5b1b533fb7ad26327faf4cc66c3d846bd86aa9773bbbe8e221f2d3**.
+JAR **58005400a67c8a67d0e481766de7cc87f640d16eda2dd9b06999f3bc57500d31**,
+packaged e1cce802, matches all2419 Main/resource entries/82migrations, no test Host;
+package proof337ee307bc28d7f96ae2ac6de91641b4ba116c0b0f451794cee7289b50c57e00. Later test/UI-only changes reuse it under exact
+Main/POM/resources compatibility, never relabel an older JAR as new behavior.
+
+Browser performs two scans/reconcile/final confirm through actual HTTPS with real
+Ops cookie/JWT/CSRF. Lost confirmation response recovers its SAME original receipt,
+then reload reads current partial state. Actual owning PG confirms one original
+Parcel at the approved new receiver/custody3, one held by the same Courier/custody2,
+one Receiving receipt/item/movement, one OPEN MISSING and four command/audit pairs.
+Original Trip fields/route/Seal/assignment/exact cargo/arrival and commercial parent
+facts stay unchanged. Unknown404, foreign403, wrong-route412, stale412, original
+receiver checked-empty, keyboard table region, scan focus, no browser storage and
+logout privacy pass. Upstream Native token/physical observations remain declared
+Source/Test components; this is not installed Android/camera or a named-target E2E.
+
+Actual five-stage PG/Ryuk/volume/run-label absence and all registered-credential
+audit PASS, proofa0bffbda51f709cbfe2473144d67106f0db69691d8bf9d37923437afa375e893. Docker was unavailable after terminal;
+it was restored under existing authorization and cleanup was then actually checked,
+not inferred. Both named windows stayed CLOSED. First303.162s/zero-Receiving-write
+FAIL19fff49d from missing test-only Handover/Transport flags is retained. Next
+289.222sFAIL53888f9a completed four actual writes but its negative fixture used a
+pre-reload CSRF challenge; the legitimate403 was not accepted as business412.
+Only the test obtains current real CSRF; no security or deadline gate is weakened.
+
+Three actual full-page captures manually viewed and hashed:
+1440x1217 `7ccc530400982008f31772f8c6e49d1737bac199923a1c95f6bd40b8c6c77b86`,
+1024x1217 `de8c7c6a7940db515be289113ff28f7b8bc2c4ef43d318497924d8db600aa15f`,
+390x1611 `b38bfe77e6989b70737148a3f45d1b6f55496ed7d076469136b91d2f811f17f4`.
+They prove this functional runtime, not Professional UX completeness. Actual
+VISUAL_REFINEMENT/USABILITY_DEFECT: Receiving omitted established shared Ops
+controls/table styling and its long duplicate action label hid the action in a
+narrow scroller. Current remediation reuses existing sm-page/Manifest pattern,
+keeps the same full accessible Trip name with a compact visible action, pins the
+action within its scoped incoming table, and displays Site codes from the SAME
+already-admitted directory. Original/current receiver facts and all mutation
+semantics remain. No new palette/components or Public imports/selectors change.
+Fresh lint/typecheck/build/Java-compile and9UI fixtures PASS, including the row
+action entirely in390px viewport. New actual post-remediation screenshots/runtime
+are still required; source/component PASS is not visual acceptance.
+
+Earlier scan-focus usability RED (6FAIL/3PASS) is retained: clearing the workspace
+unmounted the input. The smallest fix restores its focus only after a known
+committed SCAN and successful current read; unknown/denial/navigation stay locked.
+Nine UI fixtures PASS, proofd457e508a5c298f4739944a2da140b4847e581fe64ea89c0423a4dc7e7f79477.
+Separate22Node/initial9UI/source proof609f2f9f remains component-only with exact
+consumed-file compatibility, not relabeled whole current-source acceptance.
+
+Nam [actual V84 ACK/correction](https://github.com/phamquoainam/logistics-capstone-project/pull/146#issuecomment-7566220893)
+normally consumed e4 into localb4d3b147/checkpoint13570dfa,50Java and13Linux;
+that is a real scoped ACK, not a published Host. Owning correction
+**`c3d6d127064a0a734be0bdf047815a16eac349ec`** swaps ONLY the adjacent two
+LINEHAUL_REROUTE_PG_REQUIRED literals into source order. Own one-case RED at index7
+is retained20803ab3; the original runner plural-only parser reported0tests while
+actual unittest log proves1FAIL, explicitly corrected in qualification metadata.
+After the one-line change **13Linux PASS0skip20.818s**, nonroot/read-only/network-none,
+all source frozen/actual containers absent; proof
+**ed27aad8720c1daea3b25040d732fb7405e096c1ad079600f26484b2398e113f**.
+No method/count/assertion/allowed skip/SQL/business change. Fix handed off immediately
+through the existing comment, without waiting for UX/full parent task.
+
+Full OPS08 remains TESTING/SYNC_PENDING, OPS07/actual-reroute remains incomplete.
+Complete/onward frozen Carrier Final/current-leg Eligibility/incident, genuine
+installed Native/camera, fullRR01–07 Personal+Business, exact-head required CI,
+legal merge/postmerge and all-owned retrospective/final5-platform UX remain.
+V77–V84 frozen; V85 not reserved/created/applied. Shared5743/19443 CLOSED/cap43,
+no shared migration/policy/grants/flag/window/renewal/Production. Original Master
+M0–M6/Accelerated Strategy/FullDoD and all WIP/cohorts/volumes/evidence persist.
