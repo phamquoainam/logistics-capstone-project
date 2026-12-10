@@ -286,12 +286,15 @@ test('business workspace uses real organization membership without reusing Perso
         expect(Math.min(...headerMetrics.map(value => value.contrast))).toBeGreaterThanOrEqual(4.5);
 
         const overflow = await businessPage.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
-        const image = 'business-import-locked-real-' + viewport.width + '.png';
-        await businessPage.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/' + image, fullPage: true, animations: 'disabled' });
-        importViews.push({ viewport, image, overflow, headerMinFontPx: Math.min(...headerMetrics.map(value => value.fontPx)), headerMinContrast: Math.min(...headerMetrics.map(value => value.contrast)), scope: 'MER-04 actual saved-draft facility lock; not whole-portal UX or parent DoD' });
-        writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/business-import-locked-ux.json', JSON.stringify(importViews));
         expect(overflow).toBe(false);
+        importViews.push({
+          viewport,
+          overflow,
+          headerMinFontPx: Math.min(...headerMetrics.map(value => value.fontPx)),
+          headerMinContrast: Math.min(...headerMetrics.map(value => value.contrast)),
+        });
       }
+      writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/business-import-locked-ux.json', JSON.stringify(importViews));
     } finally { if (originalViewport) await businessPage.setViewportSize(originalViewport); }
     const importUrl = businessPage.url(), importedLinks = businessPage.getByRole('link', { name: 'Mở nháp', exact: true });
     await expect(importedLinks).toHaveCount(2);
