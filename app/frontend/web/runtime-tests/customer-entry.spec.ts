@@ -194,6 +194,23 @@ test('business workspace uses real organization membership without reusing Perso
     await expect(businessPage.getByRole('button', { name: 'Kiểm tra kết quả nhập', exact: true })).toBeVisible(); await businessPage.getByRole('button', { name: 'Kiểm tra kết quả nhập', exact: true }).click();
     await expect(businessPage.locator('.bp-import-totals dd')).toHaveText(['3', '0', '1', '2', '0']); expect(commits).toBe(1);
     await businessPage.reload(); await expect(businessPage.locator('.bp-import-totals dd')).toHaveText(['3', '0', '1', '2', '0']);
+    const facilityScope = businessPage.locator('.ig-facility-scope');
+    await expect(facilityScope).toContainText('không thể đổi kho / địa điểm');
+    await expect(facilityScope.getByRole('button', { name: 'Chọn kho / địa điểm', exact: true })).toBeDisabled();
+    await expect(facilityScope.getByRole('button', { name: 'Dùng địa điểm mặc định', exact: true })).toBeDisabled();
+    await expect(businessPage.getByRole('button', { name: 'Mở file', exact: true })).toBeEnabled();
+    const originalViewport = businessPage.viewportSize(), importViews = [];
+    try {
+      for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+        await businessPage.setViewportSize(viewport);
+        const overflow = await businessPage.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
+        const image = 'business-import-locked-real-' + viewport.width + '.png';
+        await businessPage.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/' + image, fullPage: true, animations: 'disabled' });
+        importViews.push({ viewport, image, overflow, scope: 'MER-04 actual saved-draft facility lock; not whole-portal UX or parent DoD' });
+        writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/business-import-locked-ux.json', JSON.stringify(importViews));
+        expect(overflow).toBe(false);
+      }
+    } finally { if (originalViewport) await businessPage.setViewportSize(originalViewport); }
     const importUrl = businessPage.url(), importedLinks = businessPage.getByRole('link', { name: 'Mở nháp', exact: true });
     await expect(importedLinks).toHaveCount(2);
     const firstDraftHref = await importedLinks.nth(0).getAttribute('href'), secondDraftHref = await importedLinks.nth(1).getAttribute('href');

@@ -18,6 +18,13 @@ for (const width of [360, 1440]) test(`Business CSV outcomes are readable and bo
   await expect(page.getByRole('heading', { name: 'Nhập đơn hàng từ file', exact: true })).toBeVisible();
   await expect(page.locator('.bp-import-totals dd')).toHaveText(['2', '0', '1', '1', '0']); await page.getByRole('button', { name: 'Cần sửa', exact: true }).click(); await expect(page.getByRole('dialog')).toContainText('Không được dùng công thức.'); await page.getByRole('button', { name: 'Đóng cửa sổ' }).click();
   await expect(page.getByRole('button', { name: 'Lưu 0 dòng thành nháp', exact: true })).toBeDisabled();
+  const facilityScope = page.locator('.ig-facility-scope');
+  await expect(facilityScope).toContainText('không thể đổi kho / địa điểm');
+  await expect(facilityScope).toContainText('các nháp đã lưu được giữ nguyên');
+  await expect(facilityScope.getByRole('button', { name: 'Chọn kho / địa điểm', exact: true })).toBeDisabled();
+  await expect(facilityScope.getByRole('button', { name: 'Dùng địa điểm mặc định', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Mở file', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Lịch sử nhập file', exact: true })).toBeEnabled();
   await expect(page.getByRole('link', { name: 'Mở nháp', exact: true })).toHaveAttribute('href', '/merchant/' + organizationA + '/create?draft=' + draftId);
   await page.screenshot({ path: '../../../.demo/business-import-grid/debug-' + width + '.png', fullPage: true, animations: 'disabled' });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
