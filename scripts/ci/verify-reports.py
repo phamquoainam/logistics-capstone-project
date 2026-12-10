@@ -26,8 +26,8 @@ def suite_timing(suite, canonical_name, canonical_cases):
                       for method, case in canonical_cases]}
 
 
-def performance_report(mode, suites, verification_passed):
-    expected = expected_suites(mode)
+def performance_report(mode, suites, verification_passed, inventory=None):
+    expected = expected_suites(mode) if inventory is None else inventory
     measured = sum(suite['elapsedMs'] is not None for suite in suites)
     case_count = sum(len(suite['cases']) for suite in suites)
     measured_cases = sum(case['elapsedMs'] is not None for suite in suites for case in suite['cases'])
@@ -1287,8 +1287,8 @@ def task_c_record(path, keys):
     return result
 
 
-def task_c_resource_inventory(evidence):
-    """Exactly two known suites; shared Ryuk is explicit, never generic deduplication."""
+def task_c_resource_inventory(evidence, *, identity_only=False):
+    """Require all lifecycle stages for the exact suites selected by this runner."""
     path = Path(evidence)
     if path.name != 'task-c-runtime.txt' or path.parent.is_symlink():
         raise ValueError('Invalid evidence location')
@@ -1303,13 +1303,14 @@ def task_c_resource_inventory(evidence):
     directory = path.with_suffix('.d')
     if directory.is_symlink() or not directory.is_dir():
         raise ValueError('Missing evidence directory')
-    expected_files = {suite + '.' + stage for suite in TASK_C_SUITES for stage in TASK_C_STAGES}
+    selected = {'identity-grants': IDENTITY_GRANTS} if identity_only else TASK_C_SUITES
+    expected_files = {suite + '.' + stage for suite in selected for stage in TASK_C_STAGES}
     if {p.name for p in directory.iterdir()} != expected_files:
         raise ValueError('Missing, failed, duplicate or unexpected lifecycle record')
     resource_keys = {'pgContainer', 'pgVolume', 'volumeContainer', 'ryukContainer', 'pgImage', 'ryukImage',
                      'pgLabelRun', 'pgLabelSession', 'ryukLabelRun', 'ryukName'}
     containers, volumes, shared_ryuk = set(), set(), None
-    for suite, classname in TASK_C_SUITES.items():
+    for suite, classname in selected.items():
         facts = None
         for stage in TASK_C_STAGES:
             keys = base_keys | {'suite', 'stage'}
@@ -1348,10 +1349,10 @@ def task_c_resource_inventory(evidence):
     return containers, volumes, manifest['taskRun']
 
 
-def audit_task_c_cleanup(evidence, docker='docker', timeout=30):
+def audit_task_c_cleanup(evidence, docker='docker', timeout=30, *, identity_only=False):
     """Read-only absence audit of ALL suites. No flag/record can authorize deletion."""
     try:
-        ids, volumes, run = task_c_resource_inventory(evidence)
+        ids, volumes, run = task_c_resource_inventory(evidence, identity_only=identity_only)
         deadline = time.monotonic() + timeout
         while True:
             def query(*args):
@@ -1371,10 +1372,10 @@ def audit_task_c_cleanup(evidence, docker='docker', timeout=30):
         return False
 
 
-def verify(source, output, mode, maven_exit):
+def verify(source, output, mode, maven_exit, *, inventory=None):
     problems, seen, rows = [], {}, []
     timings = []
-    expected = expected_suites(mode)
+    expected = expected_suites(mode) if inventory is None else inventory
     for path in sorted(Path(source).glob('TEST-*.xml')):
         try:
             suite = ET.parse(path).getroot()
@@ -1387,7 +1388,7 @@ def verify(source, output, mode, maven_exit):
             for case in cases:
                 method = SUREFIRE_NAMES.get((name, case.attrib['name']), case.attrib['name'])
                 # Do not publish arbitrary report strings (including secrets in dynamic names).
-                if method not in REQUIRED[name] or method in names or case.attrib['classname'] != name:
+                if method not in expected[name] or method in names or case.attrib['classname'] != name:
                     raise ValueError('Unexpected/duplicate test')
                 status = 'passed'
                 if sum(case.find(tag) is not None for tag in ('failure', 'error', 'skipped')) > 1:
@@ -1424,7 +1425,7 @@ def verify(source, output, mode, maven_exit):
     destination.mkdir(parents=True, exist_ok=True)
     (destination / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')
     (destination / 'performance.json').write_text(
-        json.dumps(performance_report(mode, timings, not problems), indent=2) + '\n', encoding='utf-8')
+        json.dumps(performance_report(mode, timings, not problems, inventory), indent=2) + '\n', encoding='utf-8')
     safe = ET.Element('testsuite', name=f'CI-{mode}', tests=str(len(rows)),
                       failures=str(counts['failure']), errors=str(counts['error']), skipped=str(counts['skipped']))
     for name, method, status in rows:
