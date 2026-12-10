@@ -38,6 +38,7 @@ test('Final operator reads both rerouted parcels and their decisions on desktop 
       const row = page.getByRole('row').filter({ hasText: item.barcode });
       await expect(row.getByText(item.barcode, { exact: true })).toBeInViewport({ ratio: 1 });
       await expect(row.getByText('Đủ điều kiện phát', { exact: true })).toBeInViewport({ ratio: 1 });
+      if (width === 1280) await expect(row.getByRole('button', { name: 'Xem kiện ' + item.barcode, exact: true })).toBeInViewport({ ratio: 1 });
     }
     await page.screenshot({ path: info.outputPath('onward-final-' + width + '.png'), fullPage: true });
   }
