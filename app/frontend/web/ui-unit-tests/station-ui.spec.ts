@@ -76,6 +76,34 @@ test('Station login preserves the fixed Operations destination through authentic
 test('Station UI recovers unknown acceptance without a second POST or a PAID transition', async ({ page, context }) => {
   const f = await fixture(context);await page.goto('/operations/station');await page.getByLabel('Scan hoặc nhập mã kiện', { exact: true }).fill(f.barcode);await page.getByRole('button', { name: 'Scan & đối chiếu kiện', exact: true }).click();await expect(page.getByText('1/1 kiện đã scan', { exact: false })).toBeVisible();await expect(page.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true })).toBeDisabled();await page.getByRole('checkbox').check();await page.screenshot({ path: '../../../.demo/milestone-b-station-desktop.png', fullPage: true, animations: 'disabled' });await page.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true }).click();await expect(page.getByRole('heading', { name: 'Kết quả chưa xác định', exact: true })).toBeVisible();await expect(page.locator('#intake-barcode')).toBeDisabled();await page.getByRole('button', { name: 'Kiểm tra kết quả đã lưu', exact: true }).click();await expect(page.locator('.so-intake')).toContainText('Đã tiếp nhận tại Station');await expect(page.locator('.so-intake')).toContainText('UNPAID');expect(f.writes()).toBe(1);await expect(page.getByRole('button', { name: 'Thanh toán', exact: true })).toHaveCount(0);await page.setViewportSize({ width: 390, height: 844 });await page.screenshot({ path: '../../../.demo/milestone-b-station-mobile.png', fullPage: true, animations: 'disabled' });expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+test('Station can end the session while an acceptance receipt remains unresolved', async ({ page, context }) => {
+  const f = await fixture(context);
+  let logouts = 0;
+  await context.route('**/api/v1/customer-auth/logout', async route => {
+    expect(route.request().method()).toBe('POST');
+    logouts++;
+    await route.fulfill({ status: 204 });
+  });
+  await page.goto('/operations/station');
+  const input = page.getByLabel('Scan hoặc nhập mã kiện', { exact: true });
+  await input.fill(f.barcode);
+  await input.press('Enter');
+  await expect(page.getByRole('status')).toContainText('Đã ghi nhận scan');
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Xác nhận tiếp nhận đủ kiện', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Kết quả chưa xác định', exact: true })).toBeVisible();
+  await expect(input).toBeDisabled();
+
+  const logout = page.getByRole('button', { name: 'Đăng xuất', exact: true });
+  await expect(logout).toBeEnabled();
+  await logout.click();
+  await expect(page).toHaveURL(/\/login\?workspace=station$/);
+  await expect(page.locator('.so-intake')).toHaveCount(0);
+  expect(logouts).toBe(1);
+  expect(f.writes()).toBe(1);
+  expect(f.scanWrites()).toBe(1);
+});
+
 test('prepared private labels cannot follow the Station view into another Shipment', async ({ page, context }) => {
   const f = await fixture(context);await context.route('**/labels.pdf', route => route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.7\nSynthetic isolated UI bytes' }));await page.goto('/operations/station');await page.getByLabel('Scan hoặc nhập mã kiện', { exact: true }).fill(f.barcode);await page.getByRole('button', { name: 'Scan & đối chiếu kiện', exact: true }).click();await expect(page.getByText('1/1 kiện đã scan', { exact: false })).toBeVisible();await page.getByRole('button', { name: 'Tải / In nhãn', exact: true }).click();const save = page.getByRole('link', { name: 'Lưu PDF', exact: true });await expect(save).toBeVisible();const firstUrl = await save.getAttribute('href');
   const nextId = '10000000-0000-4000-8000-000000000008', nextParcel = '10000000-0000-4000-8000-000000000009', nextDraft = '10000000-0000-4000-8000-000000000010', nextQuote = '10000000-0000-4000-8000-000000000011', nextScanId = '10000000-0000-4000-8000-000000000012', nextBarcode = 'AP-P-' + nextParcel.replaceAll('-', '');
