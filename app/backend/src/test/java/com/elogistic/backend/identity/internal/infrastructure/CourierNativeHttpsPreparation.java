@@ -25,7 +25,7 @@ public final class CourierNativeHttpsPreparation implements AutoCloseable {
     static String sha(byte[] bytes)throws Exception{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));}
     static String helperHash()throws Exception{
         var digest=MessageDigest.getInstance("SHA-256");
-        for(Class<?> type:List.of(CourierCompletionCustomerNativeHttpsRuntime.class,CourierCompletionFullBackendProcess.class,CourierNativeHttpsHost.class,CourierNativeHttpsPreparation.class)){
+        for(Class<?> type:List.of(CourierCompletionCustomerNativeHttpsRuntime.class,CourierCompletionFullBackendProcess.class,CourierNativeHttpsHost.class,CourierNativeHttpsPreparation.class,LinehaulIncidentNativeHttpsRuntime.class,LinehaulIncidentNativeHttpsHost.class,CourierNativeIdentityControl.class,LinehaulIncidentReportPostgresCases.class,NetworkRegistryPostgresCases.class,S003CustomerBrowserRuntime.class,CourierNativeOpsWebHost.class,IdentityGrantApplicationTests.class,CourierNativeAuthOnlyFixture.class,CourierNativeAuthOnlyHttpsHost.class,CourierNativeAuthOnlyHttpsRuntime.class,LinehaulPlanningCommandPostgresCases.class,LinehaulIncidentHandlingNativeHttpsRuntime.class)){
             byte[] name=type.getName().getBytes(java.nio.charset.StandardCharsets.UTF_8);digest.update(java.nio.ByteBuffer.allocate(4).putInt(name.length).array());digest.update(name);
             try(var in=type.getResourceAsStream(type.getSimpleName()+".class")){assertNotNull(in);byte[] bytes=in.readAllBytes();digest.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.length).array());digest.update(bytes);}
         }
@@ -89,6 +89,15 @@ public final class CourierNativeHttpsPreparation implements AutoCloseable {
     private void write(String phase,Instant authorityUntil)throws Exception{
         var values=new LinkedHashMap<String,Object>(metadata);values.put("phase",phase);values.put("authorityExpiresAt",authorityUntil==null?null:authorityUntil.toString());
         Path temporary=Files.createTempFile(directory,"native-descriptor-",".tmp");try{Files.writeString(temporary,JSON.writeValueAsString(values));try{Files.move(temporary,descriptor,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}catch(AtomicMoveNotSupportedException unavailable){Files.move(temporary,descriptor,StandardCopyOption.REPLACE_EXISTING);}}finally{Files.deleteIfExists(temporary);}
+    }
+    /** Server possession of the EXISTING owned Source/Test key, never a new issuer/trust-all client. */
+    SSLContext serverTls()throws Exception{
+        certificate.checkValidity();char[] secret=password.toCharArray();
+        try{
+            var keys=KeyStore.getInstance("PKCS12");try(var input=Files.newInputStream(directory.resolve("server.p12"))){keys.load(input,secret);}
+            var managers=KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());managers.init(keys,secret);
+            var context=SSLContext.getInstance("TLS");context.init(managers.getKeyManagers(),null,new SecureRandom());return context;
+        }finally{Arrays.fill(secret,(char)0);}
     }
     SSLContext tls()throws Exception{var trust=KeyStore.getInstance(KeyStore.getDefaultType());trust.load(null,null);trust.setCertificateEntry("original-native-host",certificate);var managers=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());managers.init(trust);var tls=SSLContext.getInstance("TLS");tls.init(null,managers.getTrustManagers(),new SecureRandom());return tls;}
     @Override public synchronized void close()throws Exception{if("CLOSED".equals(phase))return;try{write("CLOSED",deadline);}finally{phase="CLOSED";Files.deleteIfExists(directory.resolve("handle-private.properties"));Files.deleteIfExists(directory.resolve("server.p12"));}}

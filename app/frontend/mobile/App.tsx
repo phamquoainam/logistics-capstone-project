@@ -10,6 +10,8 @@ import {
 import { LoginScreen } from './src/features/auth/LoginScreen';
 import { CourierLinehaulHandoverService } from './src/features/handover/courierLinehaulHandoverService';
 import { CourierShell } from './src/features/navigation/CourierShell';
+import { CourierIncidentService } from './src/features/incidents/courierIncidentService';
+import { ExpoCourierIncidentStore, type CourierIncidentStore } from './src/platform/secure-storage/courierIncidentStorage';
 import { CourierDeliveryAssignmentService } from './src/features/delivery/courierDeliveryAssignmentService';
 import { CourierDeliveryCompletionService } from './src/features/delivery/courierDeliveryCompletionService';
 import { ExpoCourierCompletionStore, type CourierCompletionStore } from './src/platform/secure-storage/courierCompletionStorage';
@@ -35,6 +37,7 @@ export interface AppProps {
   linehaulOperationStore?: CourierLinehaulOperationStore;
   deliveryReleaseStore?: CourierDeliveryReleaseStore;
   deliveryCompletionStore?: CourierCompletionStore;
+  incidentStore?: CourierIncidentStore;
   podUploadFiles?: CourierPodUploadFiles;
   baseUrl?: string;
 }
@@ -54,6 +57,7 @@ function CourierApplication({
   linehaulOperationStore,
   deliveryReleaseStore,
   deliveryCompletionStore,
+  incidentStore,
   podUploadFiles,
   baseUrl,
 }: AppProps) {
@@ -98,6 +102,9 @@ function CourierApplication({
   const uploadFiles = useMemo(() => podUploadFiles ?? new ExpoCourierPodUploadFiles(), [podUploadFiles]);
   const deliveryCompletion = useMemo(() => new CourierDeliveryCompletionService(resolvedApi, sessionManager, { store: completionStore, files: uploadFiles, origin: baseUrl ?? DEFAULT_BASE_URL }), [resolvedApi, sessionManager, completionStore, uploadFiles, baseUrl]);
   useEffect(() => () => deliveryCompletion.dispose(), [deliveryCompletion]);
+  const resolvedIncidentStore = useMemo(() => incidentStore ?? new ExpoCourierIncidentStore(), [incidentStore]);
+  const incidents = useMemo(() => new CourierIncidentService(resolvedApi, sessionManager, resolvedIncidentStore, baseUrl ?? DEFAULT_BASE_URL), [resolvedApi, sessionManager, resolvedIncidentStore, baseUrl]);
+  useEffect(() => () => incidents.dispose(), [incidents]);
 
 
   const [snapshot, setSnapshot] = useState<CourierAuthSnapshot>(() =>
@@ -127,6 +134,7 @@ function CourierApplication({
           deliveryAssignments={deliveryAssignments}
           deliveryRelease={deliveryRelease}
           deliveryCompletion={deliveryCompletion}
+          incidents={incidents}
         />
       ) : (
         <LoginScreen

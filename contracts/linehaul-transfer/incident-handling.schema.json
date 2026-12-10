@@ -1,0 +1,704 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:argopost:linehaul-incident-handling:2",
+  "title": "Owner accepted handling-r2 SOURCE/TEST LOCAL/TEST; not runtime readiness",
+  "$defs": {
+    "Profile": {
+      "enum": [
+        "CUR06_LOCAL_V1",
+        "CUR06_COMPONENT_V1"
+      ]
+    },
+    "State": {
+      "enum": [
+        "NEW",
+        "ACKNOWLEDGED",
+        "ESCALATED",
+        "RESOLVED"
+      ]
+    },
+    "Action": {
+      "enum": [
+        "ACKNOWLEDGE",
+        "ESCALATE",
+        "RESOLVE"
+      ]
+    },
+    "AtReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "caseId",
+        "policyVersion",
+        "policyProfile",
+        "ackDueAt",
+        "resolutionDueAt",
+        "initialQueueSiteId"
+      ],
+      "properties": {
+        "caseId": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Uuid"
+        },
+        "policyVersion": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Version"
+        },
+        "policyProfile": {
+          "$ref": "#/$defs/Profile"
+        },
+        "ackDueAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "resolutionDueAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "initialQueueSiteId": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Uuid"
+        }
+      }
+    },
+    "Report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "reportId",
+        "tripId",
+        "tripVersionAtReport",
+        "assignmentId",
+        "assignmentVersion",
+        "reportSequence",
+        "type",
+        "reason",
+        "declarationKind",
+        "reporterAccountId",
+        "reportedAt",
+        "evidence",
+        "handlingPolicyStatus",
+        "handlingAtReport"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "LINEHAUL_INCIDENT_REPORT_2"
+        },
+        "reportId": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Uuid"
+        },
+        "tripId": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Uuid"
+        },
+        "tripVersionAtReport": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Version"
+        },
+        "assignmentId": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Uuid"
+        },
+        "assignmentVersion": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Version"
+        },
+        "reportSequence": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Version"
+        },
+        "type": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/ReportType"
+        },
+        "reason": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Reason"
+        },
+        "declarationKind": {
+          "const": "DRIVER_REPORTED"
+        },
+        "reporterAccountId": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Uuid"
+        },
+        "reportedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "evidence": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Evidence"
+        },
+        "handlingPolicyStatus": {
+          "enum": [
+            "NOT_CONFIGURED",
+            "CONFIGURED"
+          ]
+        },
+        "handlingAtReport": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AtReport"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "handlingPolicyStatus": {
+                "const": "CONFIGURED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "handlingAtReport": {
+                "$ref": "#/$defs/AtReport"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "handlingAtReport": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "report",
+        "receipt"
+      ],
+      "properties": {
+        "report": {
+          "$ref": "#/$defs/Report"
+        },
+        "receipt": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Receipt"
+        }
+      }
+    },
+    "History": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "tripId",
+        "items",
+        "total",
+        "nextAfterSequence"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "LINEHAUL_INCIDENT_HISTORY_2"
+        },
+        "tripId": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Uuid"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/Report"
+          }
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "nextAfterSequence": {
+          "anyOf": [
+            {
+              "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Version"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "Inbox": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "siteId",
+        "items",
+        "total",
+        "nextAfter"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "LINEHAUL_INCIDENT_INBOX_2"
+        },
+        "siteId": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Uuid"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/Report"
+          }
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "nextAfter": {
+          "anyOf": [
+            {
+              "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "Case": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "caseId",
+        "reportId",
+        "policyVersion",
+        "policyProfile",
+        "ackDueAt",
+        "resolutionDueAt",
+        "queueSiteId",
+        "state",
+        "version",
+        "firstAcknowledgedAt",
+        "queueAcknowledgedAt",
+        "createdAt",
+        "updatedAt"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "LINEHAUL_INCIDENT_CASE_2"
+        },
+        "caseId": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Uuid"
+        },
+        "reportId": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Uuid"
+        },
+        "policyVersion": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Version"
+        },
+        "policyProfile": {
+          "$ref": "#/$defs/Profile"
+        },
+        "ackDueAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "resolutionDueAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "queueSiteId": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Uuid"
+        },
+        "state": {
+          "$ref": "#/$defs/State"
+        },
+        "version": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Version"
+        },
+        "firstAcknowledgedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "queueAcknowledgedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "Entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "case",
+        "ackOverdue",
+        "resolutionOverdue"
+      ],
+      "properties": {
+        "case": {
+          "$ref": "#/$defs/Case"
+        },
+        "ackOverdue": {
+          "type": "boolean"
+        },
+        "resolutionOverdue": {
+          "type": "boolean"
+        }
+      }
+    },
+    "CaseInbox": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "siteId",
+        "items",
+        "total",
+        "nextAfter",
+        "observedAt"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "LINEHAUL_INCIDENT_CASE_INBOX_2"
+        },
+        "siteId": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Uuid"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/Entry"
+          }
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "nextAfter": {
+          "anyOf": [
+            {
+              "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "observedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "Detail": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "case",
+        "observedAt",
+        "ackOverdue",
+        "resolutionOverdue",
+        "allowedActions"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "LINEHAUL_INCIDENT_CASE_DETAIL_2"
+        },
+        "case": {
+          "$ref": "#/$defs/Case"
+        },
+        "observedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "ackOverdue": {
+          "type": "boolean"
+        },
+        "resolutionOverdue": {
+          "type": "boolean"
+        },
+        "allowedActions": {
+          "type": "array",
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/Action"
+          }
+        }
+      }
+    },
+    "Event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "eventId",
+        "caseId",
+        "version",
+        "action",
+        "fromState",
+        "fromSiteId",
+        "reason",
+        "actorId",
+        "siteId",
+        "occurredAt",
+        "case"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "LINEHAUL_INCIDENT_CASE_EVENT_2"
+        },
+        "eventId": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Uuid"
+        },
+        "caseId": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Uuid"
+        },
+        "version": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Version"
+        },
+        "action": {
+          "enum": [
+            "REPORTED",
+            "ACKNOWLEDGE",
+            "ESCALATE",
+            "RESOLVE"
+          ]
+        },
+        "fromState": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/State"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fromSiteId": {
+          "anyOf": [
+            {
+              "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Reason"
+        },
+        "actorId": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Uuid"
+        },
+        "siteId": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Uuid"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "case": {
+          "$ref": "#/$defs/Case"
+        }
+      }
+    },
+    "CaseHistory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "caseId",
+        "reportId",
+        "items",
+        "total",
+        "nextAfterVersion"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "LINEHAUL_INCIDENT_CASE_HISTORY_2"
+        },
+        "caseId": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Uuid"
+        },
+        "reportId": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Uuid"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/Event"
+          }
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "nextAfterVersion": {
+          "anyOf": [
+            {
+              "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Version"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "CaseReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operationId",
+        "targetId",
+        "operation",
+        "committedVersion",
+        "outcome",
+        "replayed"
+      ],
+      "properties": {
+        "operationId": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Uuid"
+        },
+        "targetId": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Uuid"
+        },
+        "operation": {
+          "const": "LINEHAUL_INCIDENT_HANDLE"
+        },
+        "committedVersion": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Version"
+        },
+        "outcome": {
+          "const": "COMMITTED"
+        },
+        "replayed": {
+          "type": "boolean"
+        }
+      }
+    },
+    "CaseResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "case",
+        "event",
+        "receipt"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "LINEHAUL_INCIDENT_CASE_RESULT_2"
+        },
+        "case": {
+          "$ref": "#/$defs/Case"
+        },
+        "event": {
+          "$ref": "#/$defs/Event"
+        },
+        "receipt": {
+          "$ref": "#/$defs/CaseReceipt"
+        }
+      }
+    },
+    "OwnStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "reportId",
+        "caseId",
+        "policyVersion",
+        "state",
+        "version",
+        "ackDueAt",
+        "resolutionDueAt",
+        "firstAcknowledgedAt",
+        "updatedAt"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "LINEHAUL_INCIDENT_OWN_HANDLING_2"
+        },
+        "reportId": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Uuid"
+        },
+        "caseId": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Uuid"
+        },
+        "policyVersion": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Version"
+        },
+        "state": {
+          "$ref": "#/$defs/State"
+        },
+        "version": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Version"
+        },
+        "ackDueAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "resolutionDueAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "firstAcknowledgedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "Command": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "reason"
+      ],
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/Action"
+        },
+        "reason": {
+          "$ref": "urn:argopost:linehaul-incident-report:1#/$defs/Reason"
+        }
+      }
+    }
+  }
+}

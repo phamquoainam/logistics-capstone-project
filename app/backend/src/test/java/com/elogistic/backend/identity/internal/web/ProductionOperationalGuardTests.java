@@ -38,7 +38,7 @@ final class ProductionOperationalGuardTests {
         }
     }
     @Test void acceptedPlanningRoutesUseNativeAdmissionAndClearRequestAndSecurityContext()throws Exception{
-        for(var route:List.of(new String[]{"GET",BASE+"/transfers"},new String[]{"GET",BASE+"/transfers/eligible-manifests"},
+        for(var route:List.of(new String[]{"GET",BASE+"/linehaul-incidents"},new String[]{"GET",BASE+"/linehaul-incidents/"+TRIP},new String[]{"GET",BASE+"/transfers"},new String[]{"GET",BASE+"/transfers/eligible-manifests"},
             new String[]{"GET",BASE+"/transfers/drivers"},new String[]{"GET",BASE+"/transfers/"+TRIP},
             new String[]{"GET",BASE+"/transfer-commands/"+TRIP},new String[]{"POST",BASE+"/transfers"},new String[]{"POST",BASE+"/transfers/"+TRIP+"/assignment"},
             new String[]{"GET",BASE+"/handovers"},new String[]{"GET",BASE+"/handover-commands/"+TRIP},new String[]{"GET",BASE+"/transfers/"+TRIP+"/handover"},
@@ -56,7 +56,7 @@ final class ProductionOperationalGuardTests {
         }
     }
     @Test void unapprovedTransportOtherPortalAndUnsupportedVerbsCannotReachController()throws Exception{
-        for(var route:List.of(new String[]{"POST",BASE+"/transfers/"+TRIP+"/handover"},new String[]{"POST",BASE+"/transfers/"+TRIP+"/depart"},
+        for(var route:List.of(new String[]{"POST",BASE+"/linehaul-incidents"},new String[]{"POST",BASE+"/linehaul-incidents/"+TRIP},new String[]{"PUT",BASE+"/linehaul-incidents/"+TRIP},new String[]{"DELETE",BASE+"/linehaul-incidents/"+TRIP},new String[]{"GET",BASE+"/linehaul-incidents/"+TRIP+"/acknowledge"},new String[]{"GET","/api/v1/courier/trips/"+TRIP+"/incidents"},new String[]{"POST",BASE+"/transfers/"+TRIP+"/handover"},new String[]{"POST",BASE+"/transfers/"+TRIP+"/depart"},
             new String[]{"POST",BASE+"/transfers/"+TRIP+"/arrival"},new String[]{"DELETE",BASE+"/transfers/"+TRIP},
             new String[]{"GET",BASE+"/transfers/drivers/"+TRIP},new String[]{"GET","/api/v1/courier/trips"},new String[]{"GET","/api/v1/admin/workforce"})){
             var f=new Fixture(true);var response=new MockHttpServletResponse();var chain=new MockFilterChain();

@@ -632,7 +632,7 @@ CUSTOMER_MIGRATION_PG_REQUIRED += CSKH_CLAIM_MIGRATION_REQUIRED
 REQUIRED[IDENTITY_MIGRATION] = CSKH_CLAIM_MIGRATION_REQUIRED + REQUIRED[IDENTITY_MIGRATION]
 REQUIRED['com.elogistic.backend.identity.internal.ProductionStaffConfigurationTests'] = ['defaultsDoNotRequireOrGenerateAnySecret', 'explicitEnablementRequiresAllIndependentIsolationGates']
 REQUIRED['com.elogistic.backend.identity.internal.infrastructure.StaffInvitationProtectionTests'] = ['staffFormatTwoIsPurposeSeparatedFromLegacySystemContextAndFingerprint', 'staffContextRequiresExplicitPurposeAndNoSystemRealm']
-REQUIRED['com.elogistic.backend.identity.internal.web.ProductionStaffGuardTests'] = ['disabledBoundaryFailsClosedBeforeAuthenticationOrController', 'invitationAcceptRequiresTlsOriginStaffCsrfExactBodyAndRequestKey', 'runtimeEnvironmentFailureDoesNotIssueCsrfOrReadTokens']
+REQUIRED['com.elogistic.backend.identity.internal.web.ProductionStaffGuardTests'] = ['disabledBoundaryFailsClosedBeforeAuthenticationOrController', 'invitationAcceptRequiresTlsOriginStaffCsrfExactBodyAndRequestKey', 'runtimeEnvironmentFailureDoesNotIssueCsrfOrReadTokens', 'personalCommandReceiptRecoveryAdmitsOnlyClosedGetOperations']
 REQUIRED['com.elogistic.backend.orders.internal.domain.ClaimIntakePolicyTests'] = ['allegationsAndDocumentReviewNeverBecomeAnAwardOrCarrierState', 'textIsMeasuredInUnicodeCodePointsAndDoesNotSilentlyTruncate']
 REQUIRED['com.elogistic.backend.platform.internal.infrastructure.ReservedEvidenceBlobTests'] = ['serverReservationCreatesOnceAndExactRetryDoesNotOverwrite', 'reservationRejectsInvalidSizeKeyAndNonProgressingInput']
 REQUIRED['com.elogistic.backend.platform.internal.infrastructure.PrivateEvidenceRetentionTests'] = ['exactDueObjectIsPurgedOnceWhileOtherObjectsAndFeatureStoresRemain', 'futureDeadlineWrongMetadataAndActiveTransactionNeverDelete', 'revokedChangedAndReplacedCapabilitiesCannotDeleteOrClaimAbsence', 'concurrentExactCleanupHasOneDeletionAndAuthorizedAbsence']
@@ -959,6 +959,9 @@ REQUIRED[BASE + 'identity.internal.infrastructure.NativeHttpsPreparationTests'] 
     'changedPreparedPublicBindingCannotBeLoadedAsTheOriginal',
     'legacyConsumerStaysCompatibleAndDeadlineAwareConsumerRejectsMissingDeadline',
     'escapedOrForeignThreadHostCannotExposeCohortCredentials',
+    'tripSpecificHostKeepsOriginalDeadlineAndCannotExposeCredentialsAfterProcessOrCallbackEnds',
+    'authOnlyHostKeepsOriginalDeadlineOwnerProcessAndClosureWithoutTripContext',
+    'owningOpsFrontendKeepsBoundAssetsActualTlsRelayAndClosedWriteBoundary',
 ]
 SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED = {
     BASE + 'workflow.internal.RetainedShipmentNoticesTests': [
@@ -1355,6 +1358,59 @@ REQUIRED[BASE + 'workflow.internal.PublicDeliveryMilestonesTests'] = [
     'exactReadOnlyResourceThreadAndLiveActivationAreMandatory',
     'indexedShipmentPaginationUsesAllParcelsAndNeverScansTheGlobalFeed',
 ]
+# Accepted CUR-06 report-only source/test increment. Retain every existing case.
+LINEHAUL_INCIDENT_PG_REQUIRED = [
+    'linehaulIncidentReportsUseCurrentNativeAssignmentAndRetainReceivingCustody',
+    'linehaulIncidentAssignmentLossAndRevocationKeepDeclarationsPrivate',
+    'linehaulIncidentV74UpgradePreservesHistoryAndExactlyThreeRuntimeExecutes',
+]
+REQUIRED[IDENTITY_GRANTS][0:0] = LINEHAUL_INCIDENT_PG_REQUIRED
+REQUIRED[BASE + 'dispatch.internal.LinehaulIncidentReportsConfigurationTests'] = [
+    'reportNeedsItsOwnFlagAndCannotInheritTransportOrHandoverActivation',
+    'currentEnvironmentProductionAndUnknownPolicyCannotOpenAConnection',
+]
+REQUIRED[BASE + 'dispatch.internal.infrastructure.LinehaulIncidentReasonTests'] = [
+    'acceptsOnlyExplicitBoundedDeclarationsAndCountsUnicodeCodepoints',
+    'globalCourierKeyCollisionMapsOnlyItsOwningUniqueIndex',
+]
+REQUIRED[BASE + 'workflow.internal.web.LinehaulIncidentHttpTests'] = [
+    'newReportRequiresOriginalKeyCurrentVersionAndExactlyFourBodyFields',
+    'nativeCommandAndRecoveryBindDriverAssignmentVersionAndOriginalKey',
+    'historyAndInboxRejectUnboundedOrAuthorityFiltersAndBindSeparateOpsContext',
+    'unavailableAndScopeDenialNeverBecomeAnEmptyVerifiedHistory',
+    'reportContextHasAnExplicitClosedViewAndNeverConvertsDenialToEmpty',
+]
+
+# Narrow owner-thread M0 SDK input hooks, reviewed against actual test source.
+CUR01_IDENTITY_HOOK_UNIT = BASE + 'identity.internal.infrastructure.CourierNativeIdentityControlTests'
+REQUIRED[CUR01_IDENTITY_HOOK_UNIT] = [
+    'foreignThreadClosedAndExpiredControlsCannotReadCredentialsOrMutate',
+    'unavailableOrWrongPrincipalAndNoOpenNativeSessionNeverCauseARevocation',
+]
+CUR01_IDENTITY_HOOK_PG = 'courierNativeIdentitySdkReusesCustomerAndRevokesOnlyOriginalFiniteGrant'
+CUR01_IDENTITY_HOOK_PG_REQUIRED = [CUR01_IDENTITY_HOOK_PG,
+    'courierNativeCustomerAuditRetainsMultipleGenuineCohortsInOneExecution',
+    "courierNativeAuthOnlySdkHasNoBusinessPrerequisiteAndCleansAfterConsumerFailure"]
+REQUIRED[IDENTITY_GRANTS][0:0] = CUR01_IDENTITY_HOOK_PG_REQUIRED
+
+# Owner-accepted handling-r2: every added schema/lifecycle/HTTP/config identity is mandatory.
+LINEHAUL_INCIDENT_HANDLING_PG_REQUIRED = [
+    'linehaulIncidentHandlingUsesGenuineIamImmutablePolicyQueueAndAtomicReceipts',
+    'linehaulIncidentHandlingV75UpgradeAddsOnlyTwoRuntimeExecutesAndPrivatePolicy',
+]
+_incident_schema_index = REQUIRED[IDENTITY_GRANTS].index('linehaulIncidentV74UpgradePreservesHistoryAndExactlyThreeRuntimeExecutes')
+REQUIRED[IDENTITY_GRANTS][_incident_schema_index:_incident_schema_index] = LINEHAUL_INCIDENT_HANDLING_PG_REQUIRED
+LINEHAUL_INCIDENT_HANDLING_HTTP = BASE + 'workflow.internal.web.LinehaulIncidentHandlingHttpTests'
+REQUIRED[LINEHAUL_INCIDENT_HANDLING_HTTP] = [
+    'explicitV2KeepsExactlyFourDriverFieldsAndOriginalOperation',
+    'handlingMutationCannotAcceptActorPolicyDeadlineOrUnboundedState',
+    'ownStatusIsExplicitAndCannotSelectForeignActorOrOpsNotes',
+    'sourceOrAuthorityFailureCannotBecomeEmptyInboxOrAnAcknowledgement',
+    'springViewSelectorCoexistsWithStrictLegacyMapping',
+]
+REQUIRED[BASE + 'dispatch.internal.LinehaulIncidentReportsConfigurationTests'].append(
+    'handlingRequiresItsOwnDefaultOffFlagAndNeverOpensAnUnavailableConnection')
+
 def expected_suites(mode):
     return {k: v for k, v in REQUIRED.items()
             if (k in FOUNDATION_ONLY if mode == 'foundation' else mode != 'architecture' or '.architecture.' in k)
@@ -1385,6 +1441,50 @@ def audit_task_c_credentials(credential_file, diagnostics):
             if not issued or len(issued) > 64 or not all(native_value(value) for value in issued):
                 return False
             secrets += issued
+        # Typed existing-Customer input for the M0 owner-thread SDK. This does
+        # not relax the generated database or native JWT/refresh formats above.
+        control = path.with_name('native-customer-control-secrets.json')
+        if control.exists() or control.is_symlink():
+            if control.is_symlink() or not control.is_file() or control.stat().st_size > 65536:
+                return False
+            def unique(pairs):
+                result = {}
+                for key, value in pairs:
+                    if key in result:
+                        raise ValueError('Duplicate control registry field')
+                    result[key] = value
+                return result
+            value = json.loads(control.read_text(encoding='utf-8'), object_pairs_hook=unique)
+            if not isinstance(value, dict) or type(value.get('schemaVersion')) is not int:
+                return False
+            if value['schemaVersion'] == 1:
+                if control.stat().st_size > 16384:
+                    return False
+                records = [value]
+            elif (value['schemaVersion'] == 2 and set(value) == {'schemaVersion','kind','controls'}
+                  and value['kind'] == 'COURIER_M0_CUSTOMER_CONTROLS' and isinstance(value['controls'], list)
+                  and 1 <= len(value['controls']) <= 64):
+                records = value['controls']
+            else:
+                return False
+            accounts = set()
+            for record in records:
+                if not isinstance(record, dict) or set(record) != {'schemaVersion','kind','accountId','login','password'}:
+                    return False
+                if type(record['schemaVersion']) is not int or record['schemaVersion'] != 1 or record['kind'] != 'COURIER_M0_CUSTOMER_CONTROL':
+                    return False
+                account, login, password = record['accountId'], record['login'], record['password']
+                if (not isinstance(account, str) or re.fullmatch(r'[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}', account) is None
+                    or account == '00000000-0000-0000-0000-000000000000' or account in accounts):
+                    return False
+                accounts.add(account)
+                if not isinstance(login, str) or not 3 <= len(login) <= 254 or login != login.strip() or '@' not in login:
+                    return False
+                if not isinstance(password, str) or not 12 <= len(password) <= 256 or password != password.strip():
+                    return False
+                if any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in login + password):
+                    return False
+                secrets.append(password)
         paths = list(map(Path, diagnostics))
         if not paths or any(not p.is_file() or p.resolve() == path.resolve() for p in paths):
             return False

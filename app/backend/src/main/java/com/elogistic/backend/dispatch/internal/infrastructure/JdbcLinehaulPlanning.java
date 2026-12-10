@@ -147,8 +147,18 @@ public final class JdbcLinehaulPlanning implements LinehaulPlanning {
         };
         try{return work.apply(view);}finally{live[0]=false;}
     }
+    static boolean courierKeyCollision(SQLException sql){
+        String first=Objects.toString(sql.getMessage(),"").lines().findFirst().orElse("");
+        // Same-site collisions hit the original receipt PK before the additive
+        // global Courier index. Both mean this original command key is already
+        // committed; unrelated unique violations remain unavailable.
+        return "23505".equals(sql.getSQLState())&&Set.of(
+            "ERROR: duplicate key value violates unique constraint \"linehaul_incident_courier_operation_key\"",
+            "ERROR: duplicate key value violates unique constraint \"station_command_receipt_pkey\"").contains(first);
+    }
     public static Failure translate(DataAccessException failure){for(Throwable cause=failure;cause!=null;cause=cause.getCause())if(cause instanceof SQLException sql){
         String first=Objects.toString(sql.getMessage(),"").lines().findFirst().orElse("");for(Code code:Code.values())if(first.equals("ERROR: "+code.name()))return fail(code);
+        if(courierKeyCollision(sql))return fail(IDEMPOTENCY_CONFLICT);
         if(Set.of("22P02","22003","22007","22008").contains(Objects.toString(sql.getSQLState(),"")))return fail(VALIDATION_FAILED);
     }Failure unavailable=fail(TRANSFER_UNAVAILABLE);unavailable.initCause(failure);return unavailable;}
 }

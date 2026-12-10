@@ -10,7 +10,8 @@ import { ScannerEvidenceScreen } from '../scanning/ScannerEvidenceScreen';
 import { HomeScreen } from '../tasks/HomeScreen';
 import type { CourierDeliveryAssignmentService } from '../delivery/courierDeliveryAssignmentService';
 import type { CourierDeliveryReleaseService } from '../delivery/courierDeliveryReleaseService';
-import { CourierLinehaulTransportScreen } from '../transport/CourierLinehaulTransportScreen';
+import { CourierTripsScreen } from '../transport/CourierTripsScreen';
+import type { CourierIncidentService } from '../incidents/courierIncidentService';
 
 type CourierTab = 'HOME' | 'SCAN' | 'HANDOVER' | 'TRANSPORT' | 'PROFILE';
 
@@ -21,6 +22,7 @@ interface CourierShellProps {
   deliveryAssignments?: CourierDeliveryAssignmentService;
   deliveryRelease?: CourierDeliveryReleaseService;
   deliveryCompletion?: CourierDeliveryCompletionService;
+  incidents?: CourierIncidentService;
 }
 
 export function CourierShell({
@@ -30,6 +32,7 @@ export function CourierShell({
   deliveryAssignments,
   deliveryRelease,
   deliveryCompletion,
+  incidents,
 }: CourierShellProps) {
   const [activeTab, setActiveTab] = useState<CourierTab>('HOME');
 
@@ -76,9 +79,12 @@ export function CourierShell({
           )
         ) : activeTab === 'TRANSPORT' ? (
           snapshot.accountId ? (
-            <CourierLinehaulTransportScreen
+            <CourierTripsScreen
+              key={JSON.stringify([snapshot.accountId, snapshot.subject?.securityVersion, snapshot.sites.map(site => [site.id, site.version]).sort()])}
               accountId={snapshot.accountId}
               service={linehaulHandoverService}
+              incidents={incidents}
+              sites={snapshot.sites}
             />
           ) : (
             <View style={styles.missingAccount}>

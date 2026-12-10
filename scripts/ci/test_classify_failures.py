@@ -297,16 +297,19 @@ class NetworkBrowserObservationTests(unittest.TestCase):
 
 class CustomerStationDiagnosticTests(unittest.TestCase):
     name = 'station staff scans all parcel labels and atomically accepts custody with visible Personal tracking'
+    first, last = module._customer_station_fence()
+    line = first + min(40, last - first)
 
     def fixture(self, root, *, prefix='customer-browser-', name=None, status='failed',
                 message='Bearer private-token secret@example.invalid',
-                stack='at /private/runtime-tests/customer-entry.spec.ts:560:12'):
+                stack=None):
+        stack = f'at /private/runtime-tests/customer-entry.spec.ts:{self.line}:12' if stack is None else stack
         child = root / (prefix + 'owned');child.mkdir()
         name = self.name if name is None else name
         (child / 'safe-browser-results.json').write_text(json.dumps({'cases': [{'name': name, 'status': status}]}), encoding='utf-8')
         (child / 'browser-private-diagnostics.json').write_text(json.dumps([{'name': name, 'errors': [
             {'message': message, 'stack': stack, 'snippet': 'secret-cookie proof-url',
-             'location': {'file': '/private/secret-identity', 'line': 579}}]}]), encoding='utf-8')
+             'location': {'file': '/private/secret-identity', 'line': 640}}]}]), encoding='utf-8')
         return child
 
     def test_literal_station_case_has_only_finite_labels_and_one_stack_line(self):
@@ -314,16 +317,16 @@ class CustomerStationDiagnosticTests(unittest.TestCase):
             root = Path(temporary);self.fixture(root)
             result = module.browser_failures(root)
             self.assertEqual({'cases': [{'source': 'CUSTOMER_STATION', 'status': 'failed',
-                                        'kind': 'ASSERTION_OR_OTHER', 'line': 560}], 'unavailable': 0}, result)
+                                        'kind': 'ASSERTION_OR_OTHER', 'line': self.line}], 'unavailable': 0}, result)
             for secret in ('Bearer', 'private-token', 'example.invalid', 'secret-cookie', 'proof-url', '/private', 'snippet', 'secret-identity'):
                 self.assertNotIn(secret, json.dumps(result))
 
     def test_stack_formats_boundaries_and_finite_status_kinds(self):
         for stack, expected in (
-            ('at C:\\private\\customer-entry.spec.ts:520:1', 520),
-            ('at Object.<anonymous> (file:///private/customer-entry.spec.ts:582:9)', 582),
-            ('\x1b[31m  at customer-entry.spec.ts:560:12\x1b[0m\n    at /other/customer-entry.spec.ts:560:20', 560),
-            ('at /private/customer-entry.spec.ts:560:12\n at /runtime/helper.js:1:1', 560),
+            (f'at C:\\private\\customer-entry.spec.ts:{self.first}:1', self.first),
+            (f'at Object.<anonymous> (file:///private/customer-entry.spec.ts:{self.last}:9)', self.last),
+            (f'\x1b[31m  at customer-entry.spec.ts:{self.line}:12\x1b[0m\n    at /other/customer-entry.spec.ts:{self.line}:20', self.line),
+            (f'at /private/customer-entry.spec.ts:{self.line}:12\n at /runtime/helper.js:1:1', self.line),
         ):
             with self.subTest(stack=stack), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary);self.fixture(root, stack=stack, status='timedOut', message='Test timeout of 25000ms exceeded')
@@ -345,22 +348,22 @@ class CustomerStationDiagnosticTests(unittest.TestCase):
                 self.assertEqual([], module.browser_failures(root)['cases'])
 
     def test_foreign_ambiguous_out_of_range_and_malformed_frames_have_null_line(self):
-        valid = 'at /private/customer-entry.spec.ts:560:12'
+        valid = f'at /private/customer-entry.spec.ts:{self.line}:12'
         for stack in (
-            'at /private/other.spec.ts:560:12',
-            'at /private/foreign-customer-entry.spec.ts:560:12',
-            'at /private/customer-entry.spec.ts:519:12',
-            'at /private/customer-entry.spec.ts:583:12',
-            valid + '\n at /private/customer-entry.spec.ts:561:1',
-            valid + '\n at /private/other.spec.ts:560:12',
+            f'at /private/other.spec.ts:{self.line}:12',
+            f'at /private/foreign-customer-entry.spec.ts:{self.line}:12',
+            f'at /private/customer-entry.spec.ts:{self.first - 1}:12',
+            f'at /private/customer-entry.spec.ts:{self.last + 1}:12',
+            valid + f'\n at /private/customer-entry.spec.ts:{self.line + 1}:1',
+            valid + f'\n at /private/other.spec.ts:{self.line}:12',
             valid + '\n at /private/helper.ts:1:1',
-            valid + '\n at /private/customer-entry.spec.ts:583:12',
+            valid + f'\n at /private/customer-entry.spec.ts:{self.last + 1}:12',
             valid + '\n at /private/customer-entry.spec.ts:99999:12',
-            valid + '\n at /private/customer-entry.spec.ts:560:0',
+            valid + f'\n at /private/customer-entry.spec.ts:{self.line}:0',
             valid + '\n at helper.ts',
             valid + '\n at customer-entry.spec.ts',
             valid + '\n at helper.tsx',
-            'private text customer-entry.spec.ts:560:12', '',
+            f'private text customer-entry.spec.ts:{self.line}:12', '',
         ):
             with self.subTest(stack=stack), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary);self.fixture(root, stack=stack, message=valid)
@@ -371,13 +374,13 @@ class CustomerStationDiagnosticTests(unittest.TestCase):
             root = Path(temporary);child = self.fixture(root, stack='')
             path = child / 'browser-private-diagnostics.json'
             diagnostics = json.loads(path.read_text())
-            diagnostics.append({'name': 'foreign case', 'errors': [{'stack': 'at customer-entry.spec.ts:560:1'}]})
+            diagnostics.append({'name': 'foreign case', 'errors': [{'stack': f'at customer-entry.spec.ts:{self.line}:1'}]})
             path.write_text(json.dumps(diagnostics), encoding='utf-8')
             self.assertIsNone(module.browser_failures(root)['cases'][0]['line'])
 
     def test_no_customer_http_comparison_even_at_http_assertion_line(self):
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary);self.fixture(root, stack='at customer-entry.spec.ts:537:1',
+            root = Path(temporary);self.fixture(root, stack='at customer-entry.spec.ts:598:1',
                 message='Expected: 200\nReceived: 503\nExpected: 123456\npassword=private-token')
             case = module.browser_failures(root)['cases'][0]
             self.assertEqual({'source', 'status', 'kind', 'line'}, set(case))
@@ -451,8 +454,25 @@ class CustomerStationDiagnosticTests(unittest.TestCase):
     def test_line_fence_matches_the_real_unchanged_station_case(self):
         path = Path(module.__file__).resolve().parents[2] / 'app/frontend/web/runtime-tests/customer-entry.spec.ts'
         lines = path.read_text(encoding='utf-8').splitlines()
-        self.assertTrue(lines[519].startswith("test('" + self.name + "'"))
-        self.assertEqual('});', lines[581])
+        self.assertTrue(lines[self.first - 1].startswith("test('" + self.name + "',"))
+        self.assertEqual('});', lines[self.last - 1])
+        self.assertEqual((self.first, self.last), module._customer_station_fence_lines(lines))
+
+
+    def test_source_fence_tracks_insertions_without_adjacent_case_expansion(self):
+        begin = "test('" + self.name + "', async () => {"
+        source = ["test('foreign', () => {", '});', '', begin, '  actual();', '});', '', "test('next', () => {", '});']
+        self.assertEqual((4, 6), module._customer_station_fence_lines(source))
+        self.assertEqual((41, 43), module._customer_station_fence_lines(['// unrelated insertion'] * 37 + source))
+
+    def test_missing_ambiguous_or_unclosed_source_cannot_supply_a_line(self):
+        begin = "test('" + self.name + "', async () => {"
+        for lines in ([], ['foreign'], [begin, '  missing close'], [begin, "test('foreign', () => {", '});'],
+                      [begin, '});', begin, '});'], ['// oversized'] * 4096 + [begin, '});']):
+            with self.subTest(lines=len(lines)):
+                self.assertIsNone(module._customer_station_fence_lines(lines))
+        with patch.object(module, '_customer_station_fence', return_value=None):
+            self.assertIsNone(module._customer_station_line([{'stack': f'at customer-entry.spec.ts:{self.line}:12'}]))
 
 
 class BiaReviewDiagnosticTests(unittest.TestCase):

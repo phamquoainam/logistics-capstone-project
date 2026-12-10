@@ -11,6 +11,15 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
   const protocol: { method: string; path: string; status: number; etag: string | null; key: string | null }[] = [];
   const trace = { phase: 'STARTED', actorId: '', siteId: '', shipmentId: '', otherShipmentId: '', otherParcelIds: [] as string[], parcelIds: [] as string[], scanIds: [] as string[], acceptanceId: '', eventIds: [] as string[], labelSha256: '', protocol };
   const saveTrace = (phase: string) => { trace.phase = phase;writeFileSync(directory + '/personal-operations-trace.json', JSON.stringify(trace)); };
+  // Closed HTTP metadata only: retain causal session-reload evidence without tokens,
+  // cookies, bodies, snippets or private UI values when an upstream assertion fails.
+  const sessionProtocol: { method: string; path: string; status: number }[] = [];
+  page.on('response', response => {
+    const path = new URL(response.url()).pathname;
+    if (!/^\/api\/v1\/ops-auth\/(csrf|login|refresh|me)$/.test(path) && path !== '/api/v1/ops/sites') return;
+    sessionProtocol.push({ method: response.request().method(), path, status: response.status() });
+    writeFileSync(directory + '/operations-session-protocol-safe.json', JSON.stringify({ sessionProtocol }));
+  });
   async function observe(response: Response) {
     protocol.push({ method: response.request().method(), path: new URL(response.url()).pathname, status: response.status(), etag: response.headers().etag ?? null, key: response.request().headers()['idempotency-key'] ?? null });
   }

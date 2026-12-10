@@ -161,6 +161,147 @@ Baseline support `28a871cf1c924c8b636e2851169c13999acd717a` và candidate `4315b
 Sau actual Ops Receiving mới lập next leg theo current physical source; lặp đúng từng leg, không dùng final Parcel assignment/release/POD để thay bằng chứng line-haul trước đó. Camera-denied/manual không thay primary camera case. Same-record Native receipt/API/PG checkpoints và các negative còn thiếu vẫn phải chạy trên authorized target; source handoff này chỉ giúp hoàn thiện pre-clock wiring.
 
 
+<a id="native-incident-v1-consumer"></a>
+### 7.3. Native incident-v1 consumer — SOURCE/TEST, 08/12/2026
+
+Consume producer Hoàng `8953c9d37779b93b62a553e9251233ed5c0536d6` và
+[accepted report-only contract](../../../contracts/linehaul-transfer/incident-report.md).
+Delta được duyệt là SOURCE/TEST LOCAL/TEST, hai action/ một bảng private/ ba
+EXECUTEs, V75/default-OFF; không tự cấp quyền kích hoạt target. Native consumer
+không đổi producer, schema, permission hay policy. Handling-r2 vẫn PROPOSED.
+
+| Phần | Binding và hành vi thực |
+|---|---|
+| Native registration | [App](../../../app/frontend/mobile/App.tsx) tạo service/store và truyền qua [CourierShell](../../../app/frontend/mobile/src/features/navigation/CourierShell.tsx) → tab Vận chuyển → [Transport screen](../../../app/frontend/mobile/src/features/transport/CourierLinehaulTransportScreen.tsx) → [Incident panel](../../../app/frontend/mobile/src/features/incidents/CourierIncidentPanel.tsx) của đúng Trip/assignment. Account/security/Site context thay đổi remount màn riêng tư; đổi assignment remount form/history. |
+| Wire / decoder | [Native API client](../../../app/frontend/mobile/src/platform/api/courierNativeApi.ts) dùng lại authenticated HTTPS transport cho POST `/courier/trips/{tripId}/incidents`, GET history và GET `/courier/incident-commands/{originalKey}`. Body đúng bốn field assignmentId/assignmentVersion/type/reason, Idempotency-Key gốc và If-Match `"iN"` của Trip. [Closed incident decoder](../../../app/frontend/mobile/src/features/incidents/courierLinehaulIncidents.ts) giữ reportId, server operationId và original key riêng; receipt target=reportId/version1, không phải Transport workspace/Trip ETag. |
+| Currentness / recovery | [Incident service](../../../app/frontend/mobile/src/features/incidents/courierIncidentService.ts) bind Driver hiện hành, hai Site, Trip/assignment/version, immutable Manifest/Seal; giữ generation fence qua await, current server authority vẫn do owning source kiểm. [Separate protected journal](../../../app/frontend/mobile/src/platform/secure-storage/courierIncidentStorage.ts) lưu origin/account/security/Trip/two-Site/assignment/original key/input trước POST, không sửa journal SCAN/CONFIRM/DEPART/ARRIVE. Storage lỗi thì0POST. Mất response đọc lại original trước; chỉ explicit retry, sau unknown-result404 còn kiểm current workspace + report-history authority trước khi gửi lại đúng key/input/expected version.409/412/unavailable giữ original; không tự đổi key/version. |
+| Declaration / availability | Type chọn tường minh DELAY/INCIDENT/ROUTE_CHANGE_REQUEST; reason nhập thật,1–1000 Unicode codepoints, không control chars, không default/sample. Không có caller actor/time/evidence/photo/GPS/ETA; evidence do server bind.503/provider thiếu là unavailable, không empty. Chỉ history source thành công mới có empty state; foreign/currentness denial xóa private view/draft. Đọc report cũ sau Trip advance giữ original observation; không hạ version Trip đang xem. |
+| Runtime config | Owning [LinehaulIncidentReportsConfiguration](../../../app/backend/src/main/java/com/elogistic/backend/dispatch/internal/LinehaulIncidentReportsConfiguration.java), profile `customer & identity`, planning enabled và `shipping.pilot.linehaul-incident-reports-enabled` mặc định OFF. Reader/writer cần current Native assignment và exact accepted permissions ở hai đầu; không suy LINEHAUL_TRANSPORT thành report authority. Frontend wiring không provision permission, flag hay Runtime privilege. |
+
+**Actual scoped verification:** thêm17 cases tại
+[CourierIncidents.test.tsx](../../../app/frontend/mobile/__tests__/CourierIncidents.test.tsx).
+Final whole Mobile133/14 PASS0skip9.066s, full lint/types PASS, Android Hermes
+export646modules/1,842,937B/SHA256
+`f84914fbfbbfa3924629814d9e7d48c231f51703eb34c314b12a76a610d0c324`.
+Giữ nguyên mọi116 danh tính test trước và toàn bộ13 file test cũ; Backend/Web/
+contract/SQL/Native trust/CI/infra và manifest/lockfile byte-compatible với8953.
+Các case kiểm actual App login/navigation/registered form; request wire/closed
+DTO/three IDs; original persistence before POST; restart/recover sau Trip advance;
+same-key retry;409/412/503 giữ original; OS protected-store failure0POST;
+wrong Driver/Site/assignment/origin/security, late logout/assignment result;
+foreign Seal history và simultaneous submission. API/server/OS storage trong
+component tests là fixtures rõ ràng, không phải genuine Native/PG acceptance.
+
+Initial worktree thiếu package đã có trong lock được khôi phục bằng canonical
+npm ci, không đổi manifest. Hai lỗi fixture mới (thiếu tokenStore.origin và
+expected text thiếu prefix có sẵn) cùng hook-lint failure được giữ riêng; sửa
+fixture hoặc dùng existing deferred-read/invalidation pattern, không hạ guard,
+assertion, timeout hay lint rule.
+
+**Remaining:** actual installed Native → owning HTTPS/PG → scoped Ops inbox cùng
+report IDs và original replay/currentness; final consumer-source required CI,
+legal merge/postmerge. BC240 handling/escalation/SLA/evidence extensions/actual
+reroute vẫn giữ nghĩa vụ đầy đủ theo contract, không được coi report-only là full
+CUR06/M3 DONE. Nam frozen03a/APK8ea/96fb giữ riêng; V75 và consumer này chưa thuộc
+target window đó. [Consumer handoff/current SHA](https://github.com/phamquoainam/logistics-capstone-project/pull/119#issuecomment-7490018910).
+
+<a id="native-incident-readmission"></a>
+### 7.4. Current re-admission recovery correction — 08/12/2026
+
+Initial consumer4d9579 ở mục7.3 có một guard quá chặt: coi securityVersion lưu
+lúc gửi là điều kiện vĩnh viễn để đọc lại pending. Cùng Driver/assignment đăng
+nhập lại hợp lệ với securityVersion mới bị chặn trước khi đến owning source.
+V75 `linehaul_incident_courier_read` COMMAND dùng Native session/security hiện
+hành, kiểm own Trip/current assignment và original actor/environment/key; không
+đòi securityVersion hiện hành bằng metadata của report cũ.
+
+Additive re-admission case là causal RED trên source4d9579
+(`INCIDENT_PENDING_OTHER_CONTEXT`). Smallest correction chỉ bỏ so sánh equality
+securityVersion trong local journal-context check; metadata gốc vẫn nguyên và
+không phải grant proof. Origin/account/twoSite/Trip/assignment binding, closed
+journal, in-flight generation/session fences và mọi owning authorization vẫn
+giữ. Reconcile/retry luôn đi qua current `runAuthenticated`; không dùng token hay
+quyền đã lưu. Thay vì test kỳ vọng mọi version mới đều bị chặn cục bộ, negative
+case kiểm fresh current authority bị server403: original vẫn giữ, không có write.
+Late logout/relogin vẫn bị SESSION_CHANGED; re-admission được current server cho
+phép chỉ đọc lại original, không POST thêm hoặc đổi key/input/version.
+
+Whole Mobile134/14 PASS0skip9.112s,18 incident cases; mọi116 danh tính test và13
+file test gốc vẫn nguyên. Full lint/types PASS; Hermes646modules/1,842,879B,
+SHA256 `6099e3d97dec059c5c51574dff8e89a54ee8e3db89a0baf810550e011f2a9aa1`.
+Đây là component proof với API/session/OS fixtures, không phải test đã cấp lại
+quyền thật hay genuine Native/PG. Exact follow-up SHA tại
+[owning handoff](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7505379981).
+Initial133case/Hermesf849 evidence giữ riêng cho4d9579, không relabel thành bản
+sửa này. Genuine re-admission với quyền hiện hành/Trip host, remaining BC240,
+finalCI/legalmerge/postmerge ở trên vẫn còn.
+
+### 7.5. Combined scalar-decoder and re-admission verification
+
+Hoàng consumed4d9579 và cung cấp bounded fixf030/e919: `evidence.lifecycleState`
+phải là scalar string, không dùng String coercion để chấp nhận JSON array.
+Triết normal-consume e919 cùng correction463 trong merge5a61a689; giữ nguyên
+decoder fix và additive malformed-response case của Hoàng, đồng thời giữ fresh
+re-admission/current-server403 cases. Actual combined Mobile135/14 PASS0skip8.357s,
+19incident cases, full lint/types PASS. Decoder/service/receipt/ETag và journal
+không bị fork thành hai implementation; cả invalid scalar response và late/mất
+quyền đều giữ original request. Mọi116 test identities/13 file trước incident
+vẫn nguyên; source thật không đổi Backend/schema/IAM/trust/config/CI.
+
+Hosted Mobile463 đã content/digest-qualified riêng:134tests/14 exact suite files,
+29exact trust titles0skip, lint/types/Hermes646, artifact16135356208/SHA583744bb.
+Đây là source463 trước khi ghép decoder, không thay CI của source kết hợp.
+CI dùng budget15000ms vốn có; local suites dùng5000ms, không đổi timeout.
+Nonverbose CI không công bố từng Jest title; không khẳng định từng title CI
+được độc lập quan sát. Full identities có proof JSON của local run riêng.
+Genuine Native/HTTPS/PG, accepted Trip-host seam, final-source required checks,
+remaining BC240 và legalmerge/postmerge vẫn còn như trên.
+
+<a id="native-report-only-context"></a>
+### 7.6. Independent report-only Native entry and current-context retry
+
+Normally consumed producer `ba2c98f5eba49fb547dfcabdf042c93548d3e0e1`
+(current-context implementation1a and actual Trip-host source049) in merge
+`3342ea61270e7af714aca271115e0970fad8813b`; owning Mobile correction is
+`5595c5b9a1f13a28b48cdf6a8eb96971c094e796`. Backend/SQL/ACL/contracts and
+test Host remain the owning producer's exact source, not a parallel engine.
+
+- App → CourierShell → existing Transport tab now offers an explicit choice
+  before either read: **Vận chuyển** or **Báo trễ và sự cố**. The latter opens
+  `CourierIncidentScreen` without Transport list/detail or a physical action.
+  An automatic Transport403 used to invalidate the current Native session;
+  preserving existing403 invalidation requires avoiding that unrequested read.
+- `getCourierIncidentTripContexts` uses the published closed
+  `INCIDENT_CONTEXT_1` view, bounded limit/UUID cursor and current Native Bearer.
+  Only the13 actual report-context fields are projected to a minimal report Trip;
+  no labels, Parcel set, custody, action permissions or Transport workspace are
+  invented. Checked AVAILABLE/empty stays distinct from503/denial/malformed data.
+- Unknown-original404 retry freshly finds the exact Trip/current assignment
+  through at most20 pages of50, checks current history, then sends the unchanged
+  saved key/input/Trip version. Missing, foreign/reassigned, unavailable, cyclic
+  or exhausted discovery retains the original with no retry POST. RECEIVED is
+  history-only. Account/security/two-end/generation fences, immutable source
+  references, strict receipt/report IDs and the protected journal remain intact.
+
+Two additive cases reproduce the original204 reachability and retry failures.
+Actual final whole Mobile **150/14PASS0skip**,34incident cases, lint/typesPASS;
+all135 previous identities and13 other test files retained. Two existing incident
+case bodies deliberately follow the new explicit navigation and assert the new
+reader instead of Transport on retry. Initial20PASS/1FAIL exposed the automatic
+Transport403/session interaction; corrected the entry, not authentication.
+Next32PASS/2new fixture failures retained: the App fixture needed an explicit
+valid native UUID and the RECEIVED assertion needed its actual text prefix.
+No timeout, assertion policy, permission or403 guard was relaxed.
+
+This is component/API/OS/native-UUID fixture proof, not installed Native. Hoàng's
+actual full-main-JAR/minimal-six-prerequisite HTTPS/PG proof starts ASSIGNED;
+its all-six-state JDBC proof has broader fixture permissions and does not prove
+every-state minimum-role Native acceptance. Current consumed-head required CI,
+prepared/installed Source/Test APK/Trip Host, genuine report/history/recovery and
+Ops same-record evidence, full BC240 policies, legal merge/postmerge remain.
+The V75 increment stays separate from Nam's frozen03a/APK8ea physical window;
+parent remains IN_PROGRESS/SYNC_PENDING. [Owning handoff and source pins](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7498264659).
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

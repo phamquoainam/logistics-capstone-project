@@ -38,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.*;
 final class S003CustomerBrowserRuntime {
     static final String EMAIL="browser-customer@example.invalid";
     private static final JsonMapper JSON=JsonMapper.builder().build();
-    private static final List<String> CASES=List.of("retail guest registration uses the real HTTPS API", "verification consumes the actual SMTP message only after confirmation", "verified login has isolated customer cookies and no SYSTEM authority", "profile lost response resolves through the real committed receipt", "support and avatar settings reuse actual self profile without claiming unsupported workflows", "personal support ticket uses real staff assignment conversation review and closure", "business workspace uses real organization membership without reusing Personal facts", "organization support uses committed ticket conversation reports and notices on real HTTPS", "organization contacts and internal work persist through real scoped APIs without Carrier writes", "merchant facilities persist real site-bound parcel preparation and internal handover without Carrier acceptance", "organization team self permissions and invitation lifecycle use real HTTPS without Carrier writes", "personal address book persists CRUD and resolves a lost create through its real receipt", "personal shipping preparation persists address snapshots parcels and unknown-write recovery", "approved simulation quote booking persists shipment parcels and UNPAID obligation with receipt recovery", "station staff scans all parcel labels and atomically accepts custody with visible Personal tracking", "merchant draft uses the real HTTPS API and resolves one lost write", "logout and recovery request use the actual verified destination", "recovery confirmation changes the credential with the actual second message", "fresh login rejects the old credential and revoked browser loses its workspace", "unknown email and invalid proof do not fabricate account activation");
+    private static final List<String> CASES=List.of("retail guest registration uses the real HTTPS API", "verification consumes the actual SMTP message only after confirmation", "verified login has isolated customer cookies and no SYSTEM authority", "profile lost response resolves through the real committed receipt", "support and avatar settings reuse actual self profile without claiming unsupported workflows", "personal support ticket uses real staff assignment conversation review and closure", "business workspace uses real organization membership without reusing Personal facts", "organization support uses committed ticket conversation reports and notices on real HTTPS", "organization contacts and internal work persist through real scoped APIs without Carrier writes", "merchant facilities persist real site-bound parcel preparation and internal handover without Carrier acceptance", "organization team self permissions and invitation lifecycle use real HTTPS without Carrier writes", "personal address book persists CRUD and resolves a lost create through its real receipt", "personal shipping preparation persists address snapshots parcels and unknown-write recovery", "approved simulation quote booking persists shipment parcels and UNPAID obligation with receipt recovery", "station staff scans all parcel labels and atomically accepts custody with visible Personal tracking", "personal shipment ticket completes the real Agent lifecycle and denies a foreign Business binding", "Business shipment ticket completes the real Agent lifecycle and denies a foreign Personal binding", "merchant draft uses the real HTTPS API and resolves one lost write", "logout and recovery request use the actual verified destination", "recovery confirmation changes the credential with the actual second message", "fresh login rejects the old credential and revoked browser loses its workspace", "unknown email and invalid proof do not fabricate account activation");
 
     @TestConfiguration(proxyBeanMethods=false) @EnableAutoConfiguration
     @Import({com.elogistic.backend.dispatch.internal.DestinationDeliveryConfiguration.class,com.elogistic.backend.dispatch.internal.CurrentDeliveryConfiguration.class,com.elogistic.backend.orders.internal.TerminalDeliveryConfiguration.class,com.elogistic.backend.workflow.internal.FreshDeliveryBaselineWorkflow.class,com.elogistic.backend.platform.internal.infrastructure.PrivateEvidenceConfiguration.class,com.elogistic.backend.workflow.internal.web.ClaimEvidenceHttp.class,com.elogistic.backend.orders.internal.OrganizationClaimIntakeConfiguration.class,com.elogistic.backend.workflow.internal.web.OrganizationClaimIntakeHttp.class,ProductionStaffConfiguration.class,com.elogistic.backend.orders.internal.OrganizationSupportConfiguration.class,OrganizationSupportHttp.class,com.elogistic.backend.merchant.internal.OrganizationTeamConfiguration.class,OrganizationTeamHttp.class,com.elogistic.backend.workflow.internal.OrganizationTeamDeliveryConfiguration.class,com.elogistic.backend.workflow.internal.web.MerchantFacilitiesHttp.class,com.elogistic.backend.workflow.internal.web.MerchantFacilityWorkHttp.class,com.elogistic.backend.workflow.internal.web.BusinessReportingHttp.class,com.elogistic.backend.workflow.internal.web.OrganizationShipmentManagementHttp.class,com.elogistic.backend.workflow.internal.web.OrganizationContactsHttp.class,com.elogistic.backend.workflow.internal.web.OrganizationActionsHttp.class,com.elogistic.backend.workflow.internal.web.BusinessShippingHttp.class,com.elogistic.backend.orders.internal.BusinessPreparationConfiguration.class,com.elogistic.backend.workflow.internal.web.BusinessPreparationHttp.class,com.elogistic.backend.workflow.internal.web.BusinessImportHttp.class,com.elogistic.backend.merchant.internal.BusinessWorkspaceConfiguration.class,com.elogistic.backend.notifications.internal.BusinessDashboardConfiguration.class,BusinessWorkspaceHttp.class,com.elogistic.backend.orders.internal.SupportTicketConfiguration.class,com.elogistic.backend.workflow.internal.web.SupportTicketHttp.class,com.elogistic.backend.orders.internal.AnalyticsSourceConfiguration.class,com.elogistic.backend.finance.internal.AnalyticsFinanceConfiguration.class,com.elogistic.backend.notifications.internal.AnalyticsConfiguration.class,com.elogistic.backend.workflow.internal.web.PersonalAnalyticsHttp.class,com.elogistic.backend.dispatch.internal.StationIntakeConfiguration.class,com.elogistic.backend.workflow.internal.web.StationIntakeHttp.class,OperationalStationHttp.class,ProductionIdentityHttpConfiguration.class,ProductionCustomerConfiguration.class,CustomerProfileConfiguration.class,com.elogistic.backend.pricing.internal.PilotPricingConfiguration.class,com.elogistic.backend.orders.internal.PilotBookingConfiguration.class,com.elogistic.backend.finance.internal.PilotFinanceConfiguration.class,com.elogistic.backend.workflow.internal.web.PilotShippingHttp.class,com.elogistic.backend.orders.internal.ShippingDraftConfiguration.class,com.elogistic.backend.workflow.internal.web.ShippingDraftHttp.class,CustomerProfileHttp.class,PersonalAddressHttp.class,MerchantApplicationHttp.class,OnboardingHttpErrors.class,PublicMediaConfiguration.class,PublicMediaHttp.class})
@@ -96,7 +96,7 @@ final class S003CustomerBrowserRuntime {
         var certificate=(X509Certificate)keys.getCertificate("server");certificate.checkValidity();
         String pem="-----BEGIN CERTIFICATE-----\n"+Base64.getMimeEncoder(64,new byte[]{'\n'}).encodeToString(certificate.getEncoded())+"\n-----END CERTIFICATE-----\n";Files.writeString(directory.resolve("server-cert.pem"),pem,StandardCharsets.US_ASCII,StandardOpenOption.CREATE_NEW);return certificate;
     }
-    private static Map<String,Object> properties(Path web,Path directory,String password,String origin,int port,int smtp)throws Exception{
+    static Map<String,Object> properties(Path web,Path directory,String password,String origin,int port,int smtp)throws Exception{
         Map<String,Object> p=new HashMap<>();
         p.put("server.address","127.0.0.1");p.put("server.port",port);p.put("server.ssl.enabled",true);p.put("server.ssl.key-store",directory.resolve("server.p12").toUri().toString());p.put("server.ssl.key-store-type","PKCS12");p.put("server.ssl.key-store-password",password);p.put("server.ssl.enabled-protocols","TLSv1.2,TLSv1.3");p.put("server.forward-headers-strategy","NONE");
         p.put("spring.autoconfigure.exclude","org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration,org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration,org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration,org.springframework.boot.data.redis.autoconfigure.DataRedisReactiveAutoConfiguration,org.springframework.boot.data.redis.autoconfigure.DataRedisRepositoriesAutoConfiguration,org.springframework.boot.amqp.autoconfigure.RabbitAutoConfiguration,org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration");
@@ -290,6 +290,79 @@ final class S003CustomerBrowserRuntime {
         finally{settings.clear();Files.deleteIfExists(directory.resolve("server.p12"));}
     }
 
+    @TestConfiguration(proxyBeanMethods=false)
+    @Import({Host.class,ProductionCourierConfiguration.class,
+        com.elogistic.backend.dispatch.internal.LinehaulIncidentReportsConfiguration.class,
+        com.elogistic.backend.workflow.internal.LinehaulIncidentWorkflow.class,
+        com.elogistic.backend.workflow.internal.web.LinehaulIncidentHttp.class})
+    static class IncidentReadHost {
+        @Bean WebMvcConfigurer incidentAssets(){return new WebMvcConfigurer(){
+            public void addViewControllers(ViewControllerRegistry routes){routes.addViewController("/ops/linehaul-incidents").setViewName("forward:/index.html");}
+        };}
+    }
+    /** Real native JWT/API report then Ops browser reads the same owned PG Trip.
+     * This is Source/Test composition, never installed Android/shared acceptance. */
+    static void verifyLinehaulIncidentInbox(DataSource source,String username,String driverUsername,String accountPassword,UUID site,String siteCode,UUID trip,long version,UUID assignment,long assignmentVersion)throws Exception{
+        Path root=Path.of("").toAbsolutePath().normalize().getParent().getParent(),web=root.resolve("app/frontend/web");
+        Path directory=Files.createTempDirectory(Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY"))),"linehaul-incident-browser-");
+        Map<String,Object> settings=new HashMap<>();String phase="CERTIFICATE";var watcher=Executors.newSingleThreadExecutor();
+        try{
+            assertTrue(Files.isRegularFile(web.resolve("dist-customer/index.html")));String password=randomKey();var cert=certificate(directory,password);
+            String pin=Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(cert.getPublicKey().getEncoded()));int port=freeLoopbackPort();String origin="https://127.0.0.1:"+port;
+            try(var smtp=new CustomerSmtpTestInbox(1,false,false,250,null,120000);var control=new InboxControl(smtp,origin)){
+                settings=new ConcurrentHashMap<>(properties(web,directory,password,origin,port,smtp.port()));
+                settings.put("identity.operations.enabled",true);settings.put("identity.operations.environment","TEST");settings.put("identity.admin-dashboard.environment","TEST");settings.put("identity.admin-dashboard.enabled",true);settings.put("dispatch.network-write.enabled",true);
+                settings.put("identity.courier-native.enabled",true);settings.put("identity.courier-native.environment","TEST");settings.put("merchant.network-coverage-write.enabled",true);
+                for(String key:List.of("station-inventory-enabled","station-sorting-enabled","station-manifest-enabled","linehaul-planning-enabled","linehaul-incident-reports-enabled"))settings.put("shipping.pilot."+key,true);
+                Files.writeString(directory.resolve("incident-browser-private.json"),JSON.writeValueAsString(Map.of("email",username,"driverEmail",driverUsername,"password",accountPassword,"siteId",site,"siteCode",siteCode,"tripId",trip,"version",version,"assignmentId",assignment,"assignmentVersion",assignmentVersion)),StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
+                phase="BOOT";try(var context=host(source,settings,IncidentReadHost.class)){
+                    assertEquals(1,context.getBeansOfType(com.elogistic.backend.dispatch.api.LinehaulIncidentReports.class).size());
+                    // Only the new reader flag on this owned TEST host changes;
+                    // no table/grant/network/clock/real target operation.
+                    var live=settings;var disabled=watcher.submit(()->{
+                        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(100);
+                        while(!Files.exists(directory.resolve("incident-disable-request"))){if(System.nanoTime()>deadline)throw new IllegalStateException("OWNED_INCIDENT_FLAG_HANDSHAKE_TIMEOUT");Thread.sleep(25);}
+                        live.put("shipping.pilot.linehaul-incident-reports-enabled",false);
+                        Files.writeString(directory.resolve("incident-disabled-ack"),"DISABLED",StandardCharsets.US_ASCII,StandardOpenOption.CREATE_NEW);return null;
+                    });
+                    phase="BROWSER";node(web,directory,origin,control,pin,"playwright-linehaul-incident-runtime.config.ts");disabled.get(5,TimeUnit.SECONDS);
+                    var result=JSON.readTree(Files.readAllBytes(directory.resolve("safe-browser-results.json")));assertEquals("passed",result.get("status").asString());assertEquals(1,result.get("passed").asInt());assertEquals(0,result.get("failed").asInt());
+                }
+            }
+        }catch(Throwable failure){try(var writer=new PrintWriter(Files.newBufferedWriter(directory.resolve("host-private.log")))){failure.printStackTrace(writer);}throw new AssertionError("INCIDENT_BROWSER_RUNTIME_FAILED_PHASE_"+phase);}
+        finally{watcher.shutdownNow();assertTrue(watcher.awaitTermination(5,TimeUnit.SECONDS));settings.clear();Files.deleteIfExists(directory.resolve("server.p12"));Files.deleteIfExists(directory.resolve("incident-browser-private.json"));}
+    }
+
+    /** Existing Native-created IDs, same packaged-JAR origin/TLS/PG; read-only Ops workflow.
+     * No substitute Native write, test HTTP composition, private flag mutation or issuer. */
+    static void verifyExistingLinehaulIncidentInbox(CourierNativeHttpsPreparation prepared,java.net.URI webOrigin,CustomerSmtpTestInbox smtp,
+        UUID actor,String email,String password,UUID site,String siteCode,UUID trip,List<UUID> reportIds)throws Exception{
+        prepared.requireCurrent();Path web=Path.of("../../app/frontend/web").toAbsolutePath().normalize();
+        Path directory=prepared.directory,input=directory.resolve("incident-existing-private.json");
+        assertFalse(reportIds.isEmpty());assertTrue(reportIds.size()<=25);assertEquals(reportIds.size(),new HashSet<>(reportIds).size());
+        Files.writeString(input,JSON.writeValueAsString(Map.of("actorId",actor,"email",email,"password",password,"siteId",site,"siteCode",siteCode,"tripId",trip,"reportIds",reportIds)),StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
+        try(var control=new InboxControl(smtp,webOrigin.toString())){
+            String pin=Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(prepared.certificate.getPublicKey().getEncoded()));
+            node(web,directory,webOrigin.toString(),control,pin,"playwright-linehaul-incident-existing-runtime.config.ts");
+            var result=JSON.readTree(Files.readAllBytes(directory.resolve("safe-browser-results.json")));
+            assertEquals("passed",result.get("status").asString());assertEquals(1,result.get("passed").asInt());assertEquals(0,result.get("failed").asInt());
+            prepared.requireCurrent();
+        }finally{Files.deleteIfExists(input);}
+    }
+
+    /** Actual accepted handling-v2 Ops UI on the SAME full-JAR origin/PG and original Native report IDs. */
+    static void verifyExistingLinehaulIncidentHandling(CourierNativeHttpsPreparation prepared,java.net.URI webOrigin,CustomerSmtpTestInbox smtp,
+        UUID actor,String email,String password,UUID origin,String originCode,UUID destination,String destinationCode,UUID trip,List<UUID> reportIds)throws Exception{
+        prepared.requireCurrent();Path web=Path.of("../../app/frontend/web").toAbsolutePath().normalize();Path input=prepared.directory.resolve("incident-handling-existing-private.json");
+        assertFalse(reportIds.isEmpty());assertTrue(reportIds.size()<=25);assertEquals(reportIds.size(),new HashSet<>(reportIds).size());
+        Files.writeString(input,JSON.writeValueAsString(Map.of("actorId",actor,"email",email,"password",password,"originId",origin,"originCode",originCode,"destinationId",destination,"destinationCode",destinationCode,"tripId",trip,"reportIds",reportIds)),StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
+        try(var control=new InboxControl(smtp,webOrigin.toString())){
+            String pin=Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(prepared.certificate.getPublicKey().getEncoded()));
+            node(web,prepared.directory,webOrigin.toString(),control,pin,"playwright-linehaul-handling-existing-runtime.config.ts");
+            var result=JSON.readTree(Files.readAllBytes(prepared.directory.resolve("safe-browser-results.json")));assertEquals("passed",result.get("status").asString());assertEquals(1,result.get("passed").asInt());assertEquals(0,result.get("failed").asInt());prepared.requireCurrent();
+        }finally{Files.deleteIfExists(input);}
+    }
+
     static final class InboxControl implements AutoCloseable {
         private final HttpServer server;private final ExecutorService executor=Executors.newSingleThreadExecutor();private final String nonce=UUID.randomUUID().toString();
         InboxControl(CustomerSmtpTestInbox inbox,String origin)throws Exception{this(inbox,origin,EMAIL,false);}
@@ -407,8 +480,10 @@ final class S003CustomerBrowserRuntime {
     }
     /** Explicit prerequisite for Network acceptance; existing fixture-based Ops cohorts are unchanged. */
     static void registerVerifiedOperationsCustomer(DataSource source)throws Exception{
-        registerVerifiedCustomer(source,"customer@example.invalid","synthetic-session-password");
+        var control=operationsCustomerControlCredentials();registerVerifiedCustomer(source,control.login(),control.password());
     }
+    /** Existing fixture input, never a new account or product credential provider. */
+    static CourierNativeHttpsHost.Credentials operationsCustomerControlCredentials(){return new CourierNativeHttpsHost.Credentials("customer@example.invalid","synthetic-session-password");}
     /** Same genuine public enrollment/SMTP/verification, reusable only by owned test cases. */
     private static void registerVerifiedCustomer(DataSource source,String customerEmail,String customerPassword)throws Exception{
         Path root=Path.of("").toAbsolutePath().normalize().getParent().getParent(),web=root.resolve("app/frontend/web");
