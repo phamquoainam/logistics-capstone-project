@@ -5576,3 +5576,32 @@ Required exact final-head CI, normal protected merge and postmerge verification
 remain. Existing CUS-03 M1 Booking acceptance and Task status stay intact; this
 is not all-owned-screen/five-platform UX, full CUS-05/SUP-01 or M0–M6 completion.
 Task Directory metadata synchronization is pending until normal integration.
+
+<a id="nam-pr160-network-consumer-correction-20261210"></a>
+### PR160 Network consumer correction — 10 December
+
+Original exact4d6a PG run48401758533/job148655066298/artifact16339132619
+ZIP528eb4a729235dceeb34b8974cc166e6709b080567048cd112d05af4d6fef558
+has1793exact IDs:1787PASS/1Networkfailure/5allowed. All20Customer Browser cases
+pass. The deeper private CI child substep is unavailable in sanitized evidence;
+local unchanged4d a6f62df7 1Java/3Browser PASS77.465s is not proof of original
+CI cause. Retain failure/RCA NOT_ESTABLISHED; no blind unchanged-head retry.
+
+Consume owning Hoang4893fab2/619126b8/d693bed9 with cherry-pick provenance:
+finite Network scenario/observed-line privacy diagnostics, current compatible
+source fence, explicit Coverage detail reselect and fresh completed-GET recovery.
+Keep existing Customer fences/newer Task Directory metadata. No write retry,
+assertion, timeout, product/Backend/API/schema/ACL/authority change. Proven helper
+corrections are not asserted to be the cause of that particular hosted failure.
+
+Corrected consumer ec25ec14:57classifier methods on Windows =55PASS+2platform
+skips;9Coverage UI PASS0skip0flaky/retries0; typecheck/scopedlint/fresh Admin and
+Customer builds PASS. Actual original Network HTTPS/SMTP/PG18 programme8a12d3af
+1Java/3genuine Browser PASS0skip70.302s,1619frozen inputs/13Admin+15Customer
+served artifacts unchanged. Actual five-stage/PG-Ryuk-volume-run-label/bootstrap
+absence, registered-credential audit and nine persisted volumes qualified;
+cleanup a3ec862f8b259bae303167ffa64bd9b91840452f40e04bf8fe4925027dc2d0ca;
+combined proof74ee8f95a20d7b09d79818eb2fdc9741d692487bb4ee4988c3f04b6873d31f81.
+Prior Customer20 UX proof61efbc772c483b9dcc9595c066fbcd1b2b3d626723cd0455925cf4460dff0acf
+is reused under unchanged Customer/Backend source. Final-head CI remains required.
+No named19443/5743 migration/grants/window, fullDEV01/Task/Milestone DONE or newHost.
