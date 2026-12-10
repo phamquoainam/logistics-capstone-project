@@ -1,0 +1,126 @@
+package com.elogistic.backend.identity.internal.infrastructure;
+
+import com.elogistic.backend.dispatch.api.DestinationDeliveryEligibility;
+import com.elogistic.backend.dispatch.api.DestinationDeliveryFacts;
+import com.elogistic.backend.dispatch.api.WorkforceSiteAssignments;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcDestinationDeliveryFacts;
+import com.elogistic.backend.dispatch.internal.infrastructure.JdbcStationInventory;
+import com.elogistic.backend.identity.internal.application.IdentitySessions;
+import com.elogistic.backend.identity.api.IdentitySessionCommands;
+import com.elogistic.backend.orders.api.StationParcelReads;
+import com.elogistic.backend.orders.internal.infrastructure.JdbcStationParcelReads;
+import com.elogistic.backend.workflow.internal.StationInventoryQueries;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import javax.sql.DataSource;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Continue only after the original reroute, replay, denial and intermediate custody assertions have finished. */
+final class LinehaulOnwardFinalPostgresCases {
+    private record Journey(UUID hub, UUID destination, List<UUID> parcels) {}
+
+    private static Journey captured(AdminOnboardingPostgresFixture fixture, UUID trip) throws Exception {
+        try (var connection = fixture.database().migrationConnection(); var role = connection.createStatement()) {
+            role.execute("SET ROLE " + fixture.database().owner());
+            try (var statement = connection.prepareStatement("""
+                SELECT r.destination_site_id, i.original_final_site_id, p.parcel_id
+                  FROM dispatch.linehaul_trip t
+                  JOIN dispatch.linehaul_reroute_revision r ON r.id=t.current_reroute_revision_id AND r.trip_id=t.id
+                  JOIN dispatch.linehaul_reroute_item i ON i.reroute_revision_id=r.id AND i.trip_id=t.id
+                  CROSS JOIN LATERAL unnest(i.parcel_ids) p(parcel_id)
+                 WHERE t.id=? AND t.state='RECEIVED'
+                 ORDER BY p.parcel_id
+                """)) {
+                statement.setObject(1, trip);
+                try (var result = statement.executeQuery()) {
+                    assertTrue(result.next());
+                    var hub = result.getObject(1, UUID.class);
+                    var destination = result.getObject(2, UUID.class);
+                    assertNotEquals(hub, destination);
+                    var parcels = new ArrayList<UUID>();
+                    do {
+                        assertEquals(hub, result.getObject(1, UUID.class));
+                        assertEquals(destination, result.getObject(2, UUID.class));
+                        parcels.add(result.getObject(3, UUID.class));
+                    } while (result.next());
+                    assertEquals(2, parcels.size());
+                    assertNotEquals(parcels.getFirst(), parcels.getLast());
+                    return new Journey(hub, destination, List.copyOf(parcels));
+                }
+            }
+        }
+    }
+
+    static void verify(AdminOnboardingPostgresFixture fixture, DataSource source, UUID originalTrip, String password,
+            UUID staff, String staffName, UUID driver, String driverName, CurrentLegCommandPostgresCases.Scope scope) throws Exception {
+        var journey = captured(fixture, originalTrip);
+        var added = new ArrayList<WorkforceSiteAssignments.Grant>();
+        try {
+            grant(source, scope, added, staff, journey.hub(), List.of("SITE_READ", "STATION_INVENTORY_READ",
+                "STATION_SORT_WRITE", "STATION_MANIFEST_READ", "STATION_MANIFEST_WRITE", "STATION_MANIFEST_SEAL",
+                "TRANSFER_READ", "TRANSFER_PREPARE", "TRANSFER_HANDOVER"));
+            grant(source, scope, added, staff, journey.destination(), List.of("SITE_READ", "STATION_INVENTORY_READ",
+                "RECEIVING_READ", "RECEIVING_CONFIRM", "DELIVERY_ELIGIBILITY_READ"));
+            grant(source, scope, added, driver, journey.hub(), List.of("SITE_READ", "LINEHAUL_TRIP_READ",
+                "LINEHAUL_HANDOVER", "LINEHAUL_TRANSPORT"));
+            grant(source, scope, added, driver, journey.destination(), List.of("SITE_READ", "LINEHAUL_TRIP_READ", "LINEHAUL_TRANSPORT"));
+            var sessions = IdentitySessions.staff(new JdbcIdentitySessionStore(source, IdentitySessionStorage.OPS),
+                new ProtectedSessionCredentials(), (operation, request, session, present) -> {}, Clock.systemUTC());
+            List<StationParcelReads.Label> labels;
+            try (var login = sessions.loginIdentity(new IdentitySessionCommands.Login(staffName, password, UUID.randomUUID()))) {
+                var ops = StationSortingCommandPostgresCases.admission(source, login.access());
+                var inventory = new StationInventoryQueries(ops, new JdbcStationInventory(source, Clock.systemUTC(), true, "TEST"),
+                    new JdbcStationParcelReads(source, true));
+                var held = ops.execute("scoped-issued-ops", UUID.randomUUID(), c -> inventory.list(c, journey.hub(), null, null, 25));
+                labels = held.items().stream().map(i -> new StationParcelReads.Label(i.parcelId(), i.shipmentId(), i.barcode())).toList();
+                assertEquals(journey.parcels(), labels.stream().map(StationParcelReads.Label::parcelId).toList());
+            }
+            CurrentLegCommandPostgresCases.receiveNextLeg(fixture, source, password, staff, staffName, driver,
+                driverName, journey.hub(), journey.destination(), scope, labels, 0);
+            try (var login = sessions.loginIdentity(new IdentitySessionCommands.Login(staffName, password, UUID.randomUUID()))) {
+                var ops = StationSortingCommandPostgresCases.admission(source, login.access());
+                var reader = new JdbcDestinationDeliveryFacts(source, true, "TEST");
+                var page = ops.execute("scoped-issued-ops", UUID.randomUUID(), c -> reader.list(
+                    DestinationDeliveryPhysicalPostgresCases.access(ops, c), journey.destination(), null, null, 25, DestinationDeliveryFacts.View::page));
+                assertEquals(journey.destination(), page.site().id());
+                assertEquals(journey.parcels(), page.items().stream().map(DestinationDeliveryFacts.Held::parcelId).toList());
+                for (var item : page.items()) {
+                    assertEquals(5, item.custodyVersion());
+                    assertEquals(2, item.completedLegs());
+                    assertNotEquals(originalTrip, item.receiving().tripId());
+                    assertEquals(journey.hub(), item.receiving().route().originSiteId());
+                    assertEquals(journey.destination(), item.receiving().route().destinationSiteId());
+                }
+                var eligibility = ops.execute("scoped-issued-ops", UUID.randomUUID(), c ->
+                    DestinationDeliveryPhysicalPostgresCases.currentEligibility(source, reader, ops, c, journey.destination(), true));
+                assertEquals(journey.parcels(), eligibility.items().stream().map(DestinationDeliveryEligibility.Item::parcelId).toList());
+                for (var item : eligibility.items()) {
+                    assertEquals(DestinationDeliveryEligibility.Status.ELIGIBLE, item.status());
+                    assertTrue(item.reasons().isEmpty());
+                    assertEquals(5, item.custodyVersion());
+                }
+            }
+        } finally {
+            for (var g : added.reversed()) {
+                scope.administration().execute(scope.request(), g.accountId(), context -> {
+                    var command = new com.elogistic.backend.identity.api.WorkforceCommands.ScopeMutation(g.accountId(),
+                        g.version(), "REVOKE_SITE", null, g.id(), null, null, null, "Completed owned onward journey");
+                    var plan = scope.workforce().prepareScope(context, UUID.randomUUID(), command);
+                    return scope.assignments().revoke(StationSortingCommandPostgresCases.grantAccess(context, plan), g.version());
+                });
+            }
+        }
+    }
+
+    private static void grant(DataSource source, CurrentLegCommandPostgresCases.Scope scope, List<WorkforceSiteAssignments.Grant> added,
+            UUID account, UUID site, List<String> permissions) {
+        for (String permission : permissions) {
+            added.add(LinehaulPlanningCommandPostgresCases.grant(source, scope.request(), account, site, permission,
+                scope.until(), scope.administration(), scope.workforce(), scope.assignments()));
+        }
+    }
+
+    private LinehaulOnwardFinalPostgresCases() {}
+}

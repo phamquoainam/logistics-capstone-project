@@ -285,7 +285,7 @@ final class LinehaulIncidentReportPostgresCases {
 
     /** Separate genuine pre-Handover cohort: no SQL-created Trip, assignment or scope. */
     /** Explicit test-cohort expectations. Every existing caller still defaults to NONE. */
-    enum ReceivingProof { NONE(0), PARTIAL(1), COMPLETE(2);final int items;ReceivingProof(int items){this.items=items;} }
+    enum ReceivingProof { NONE(0), PARTIAL(1), COMPLETE(2), ONWARD_FINAL(2);final int items;ReceivingProof(int items){this.items=items;} }
     @FunctionalInterface interface NativeConsumer {
         void accept(AdminOnboardingPostgresFixture fixture,UUID trip,UUID driver,String login,String password,Instant originalUntil,UUID opsActor,UUID opsSite,String opsLogin,String opsSiteCode,CourierNativeIdentityControl identity)throws Exception;
     }
@@ -322,12 +322,13 @@ final class LinehaulIncidentReportPostgresCases {
             var administration=new JdbcStaffAdministration(source,requests,Clock.systemUTC(),"TEST");var workforce=new JdbcWorkforceCommands(source,administration,fixture.protection());var assignments=new JdbcWorkforceSiteAssignments(source);
             var grants=new ArrayList<WorkforceSiteAssignments.Grant>();
             WorkforceSiteAssignments.Grant opsRead=null;
+            Instant originalUntil;
             try{
                 for(UUID site:List.of(origin,destination))grants.add(LinehaulPlanningCommandPostgresCases.grant(source,request,driver,site,"LINEHAUL_INCIDENT_REPORT",Instant.now().plusSeconds(900),administration,workforce,assignments));
                 String scope="WHERE account_id='"+driver+"'::uuid AND site_id IN('"+origin+"'::uuid,'"+destination+"'::uuid) AND permission IN('SITE_READ','LINEHAUL_TRIP_READ','LINEHAUL_INCIDENT_REPORT') AND state='ACTIVE' AND effective_from<=clock_timestamp() AND effective_to>clock_timestamp()";
                 assertEquals(6,owned.count("operational_site_assignment",scope));
                 long seconds=Long.parseLong(owned.scalar("SELECT floor(extract(epoch FROM min(effective_to)))::bigint FROM dispatch.operational_site_assignment "+scope));
-                Instant originalUntil=Instant.ofEpochSecond(seconds);assertTrue(Instant.now().isBefore(originalUntil));
+                originalUntil=Instant.ofEpochSecond(seconds);assertTrue(Instant.now().isBefore(originalUntil));
                 // Same-record Ops acceptance uses an existing purpose-separated Staff actor.
                 // Bound both roles by the ORIGINAL earliest finite prerequisites; never renew.
                 long opsSeconds=Long.parseLong(owned.scalar("SELECT floor(extract(epoch FROM min(effective_to)))::bigint FROM dispatch.operational_site_assignment WHERE account_id='"+staff+"'::uuid AND site_id='"+origin+"'::uuid AND permission='SITE_READ' AND state='ACTIVE' AND effective_from<=clock_timestamp() AND effective_to>clock_timestamp()"));
@@ -383,6 +384,11 @@ final class LinehaulIncidentReportPostgresCases {
                         assertEquals(Long.toString(grant.version()+1),owned.scalar("SELECT version FROM dispatch.operational_site_assignment WHERE id='"+grant.id()+"'::uuid"));
                     }else revoke(request,driver,grant.id(),grant.version(),administration,workforce,assignments);
                 }}
+            }
+            if (receivingProof == ReceivingProof.ONWARD_FINAL) {
+                var scope = new CurrentLegCommandPostgresCases.Scope(administration, workforce, assignments, request, originalUntil);
+                LinehaulOnwardFinalPostgresCases.verify(fixture, source, trip, password, staff, owned.username(staff),
+                    driver, owned.username(driver), scope);
             }
         }
     }
