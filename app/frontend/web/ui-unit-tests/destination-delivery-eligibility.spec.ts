@@ -55,9 +55,39 @@ test('eligibility source unavailable clears earlier decisions and is never a suc
   s.status = 503; await page.getByRole('button', { name: 'Tải lại', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('Chưa xác minh được'); await expect(page.getByRole('table')).toHaveCount(0); await expect(page.getByText('Không có kiện đang được điểm giữ trong phạm vi tìm kiếm đã xác minh.')).toHaveCount(0);
   s.status = 200; s.value.items = []; s.value.totalHeld = 0; await load(page); await expect(page.getByText('Không có kiện đang được điểm giữ trong phạm vi tìm kiếm đã xác minh.')).toBeVisible();
 });
+test('missing parcel detail reloads the applied search without restoring stale eligibility', async ({ page }) => {
+  const s = await fixture(page);
+  const field = page.getByLabel('Mã kiện', { exact: true });
+  const appliedBarcode = s.value.items[0].barcode;
+  const editedBarcode = 'AP-P-' + second.replaceAll('-', '');
+  await field.fill(appliedBarcode);
+  await load(page);
+  await expect(page.getByRole('table')).toBeVisible();
+  const appliedRequest = s.requests[0];
+  expect(new URL(appliedRequest).searchParams.get('parcelId')).toBe(parcel);
+
+  await field.fill(editedBarcode);
+  s.status = 404;
+  await page.getByRole('button', { name: 'Xem kiện ' + appliedBarcode, exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Không tìm thấy kiện');
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Chi tiết điều kiện phát' })).toHaveCount(0);
+
+  s.status = 200;
+  s.value.items = [];
+  s.value.totalHeld = 0;
+  await page.getByRole('button', { name: 'Tải lại kết quả đã kiểm tra', exact: true }).click();
+  await expect(page.getByText('Không có kiện đang được điểm giữ trong phạm vi tìm kiếm đã xác minh.')).toBeVisible();
+  expect(s.requests.at(-1)).toBe(appliedRequest);
+  await expect(field).toHaveValue(editedBarcode);
+  await expect(page.getByText(appliedBarcode, { exact: true })).toHaveCount(0);
+  expect(s.writes).toEqual([]);
+});
+
 test('eligibility permission and session loss remove private decisions and return to login', async ({ page }) => {
   const s = await fixture(page); await load(page); await expect(page.getByRole('table')).toBeVisible();
   s.status = 403; await page.getByRole('button', { name: 'Tải lại', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('chưa có đủ quyền'); await expect(page.getByRole('table')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Tải lại kết quả đã kiểm tra', exact: true })).toHaveCount(0);
   s.status = 401; await load(page); await expect(page.getByRole('heading', { name: 'Đăng nhập Operations', exact: true })).toBeVisible(); await expect(page.getByText(s.value.items[0].barcode, { exact: true })).toHaveCount(0);
 });
 test('eligibility exact barcode lookup is a locator and malformed source cannot become an eligible row', async ({ page }) => {
