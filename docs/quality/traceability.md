@@ -5628,3 +5628,23 @@ including the full predicate matrix and real Bash fail-closed statuses; proof
 This is not a GitHub cancellation E2E claim. The pinned Maven/Docker producer bytes
 are unchanged from qualifieda8; its Portable/36Mobile evidence keeps original
 attribution. Final combined HEAD requires its own complete six CI gates.
+
+### PR161 current Network consumer and retained Pricing observation — 10/12
+
+Normal-consumed actual develop0e51 plus owning Network4893fab2/619126b8/d693bed9,
+without changing Staff product source. Initial current95d owned e5b0ab67 failed
+before Browser at TariffPublisherPostgresCases102: AVAILABLE expected/UNAVAILABLE
+actual. Its1failure and cleanup96c0f173 are retained; this is distinct from old
+CI e456 NetworkHttpsRuntime183 and does not establish either original cause.
+Only passive DB/app clock-relation assertion text was added, with no application,
+SQL, workflow, timeout, operation, assertion or authority change. Actual b53bf174
+then1Java/3genuine Network HTTPS/SMTP/PG18 Browser PASS0skip73.087s;1619inputs and
+28served Admin/Customer files unchanged, actual five-stage/registered-credential/
+PG-Ryuk-volume-run-label/bootstrap absence/nine volumes qualified392de382.
+Proof ad64a7c9d849e09fd79654ce66766178e20b826a8d38bba909d6a36d5f7e5961.
+Original failure remains RCA_OPEN/NOT_REPRODUCED, not a proved product repair.
+Classifier55PASS+2Windows-platform skips/57, types/scopedlint/build and9CoverageUI
+PASS remain under their original source attribution. Reuse unchanged Staff
+5eeabd54 acceptance; no new Staff execution or full Support/Finance/Goal claim.
+Exact new-head six checks, legal develop merge and postmerge remain mandatory.
+Named19443/5743 CLOSED, no apply/grants/window/renewal; Public unchanged.
