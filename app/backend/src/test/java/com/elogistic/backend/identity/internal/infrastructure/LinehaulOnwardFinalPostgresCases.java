@@ -130,6 +130,7 @@ final class LinehaulOnwardFinalPostgresCases {
                     assertEquals(journey.parcels(), released);
                 }
             }
+            ReleasedRerouteTrackingChecks.verify(source, labels);
         } finally {
             for (var g : added.reversed()) revoke(scope, g);
         }
