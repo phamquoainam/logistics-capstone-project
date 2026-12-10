@@ -160,7 +160,11 @@ final class S003CustomerBrowserRuntime {
     static void verifyReleasedCustomerBrowser(DataSource source, UUID shipment, Set<UUID> parcels) throws Exception {
         Objects.requireNonNull(shipment);
         assertEquals(2, parcels.size());
-        verifyCustomerTracking(source, shipment, null, parcels, CustomerCheckpoint.RELEASED);
+        var jdbc = new org.springframework.jdbc.core.JdbcTemplate(source);
+        UUID organization = jdbc.queryForObject("SELECT organization_id FROM orders.pilot_shipment WHERE id=?",
+            UUID.class, shipment);
+        assertEquals(Boolean.getBoolean("test.onward.business-booking"), organization != null);
+        verifyCustomerTracking(source, shipment, organization, parcels, CustomerCheckpoint.RELEASED);
     }
 
     private enum CustomerCheckpoint { RELEASED, COMPLETED }
@@ -213,8 +217,14 @@ final class S003CustomerBrowserRuntime {
                             assertEquals(1, jdbc.queryForObject("""
                                 SELECT count(*) FROM notification.shipment_notice n
                                 JOIN orders.pilot_shipment s ON s.id = n.shipment_id
-                                WHERE s.id = ? AND n.recipient_account_id = s.owner_id
-                                  AND n.owner_kind = 'PERSONAL' AND n.source_kind = 'TRANSFER'
+                                LEFT JOIN merchant.organization o ON o.id = s.organization_id
+                                LEFT JOIN merchant.membership m ON m.id = o.initial_owner_membership_id
+                                  AND m.organization_id = o.id AND m.role = 'OWNER'
+                                WHERE s.id = ? AND n.owner_kind = s.owner_type
+                                  AND n.organization_id IS NOT DISTINCT FROM s.organization_id
+                                  AND n.facility_id IS NOT DISTINCT FROM s.facility_id
+                                  AND n.recipient_account_id = CASE WHEN s.owner_type = 'PERSONAL' THEN s.owner_id ELSE m.account_id END
+                                  AND n.source_kind = 'TRANSFER'
                                   AND n.state = 'PUBLISHED' AND n.read_at >= n.published_at
                                 """, Integer.class, shipment));
                         }

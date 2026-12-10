@@ -217,7 +217,9 @@ final class NetworkRegistryPostgresCases {
                 // Reuse the real existing Customer/Operations browser producer; no SQL-created Shipment, grant, scan or custody.
                 S003CustomerBrowserRuntime.registerVerifiedOperationsCustomer(source);
                 UUID organization=null;
-                if(mode==ReceivingCase.FRESH_BUSINESS_SOURCE||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS||mode==ReceivingCase.COMPLETION_BUSINESS){
+                boolean businessOnward = receivingProof == LinehaulIncidentReportPostgresCases.ReceivingProof.ONWARD_FINAL
+                    && Boolean.getBoolean("test.onward.business-booking");
+                if(businessOnward||mode==ReceivingCase.FRESH_BUSINESS_SOURCE||mode==ReceivingCase.RELEASE_WORKFLOW_BUSINESS||mode==ReceivingCase.COMPLETION_BUSINESS){
                     // Explicit isolated Organization/policy setup, not Merchant approval UAT.
                     organization=UUID.randomUUID();UUID customer=jdbc.queryForObject("SELECT account_id FROM identity.customer_identifier WHERE exact_email='customer@example.invalid' AND status='ACTIVE'",UUID.class);
                     database.ownerExecute("BEGIN; SET LOCAL argopost.operator_environment='TEST'; SELECT merchant.configure_local_workspace('"+UUID.randomUUID()+"','PROVISION','"+organization+"','Owned Business physical composition','"+customer+"','OWNER',ARRAY['dashboard.read','shipment.draft.read','shipment.draft.write','shipment.quote','shipment.book','shipment.label.read'],'Synthetic Business physical composition'); SELECT pricing.configure_local_business_contract('"+UUID.randomUUID()+"','"+organization+"','ACTIVATE',0,'Synthetic Business physical composition'); COMMIT;");

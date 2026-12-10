@@ -5,13 +5,17 @@ import type { ShipmentNotice } from '../src/customer/shipment-notices';
 test('Customer sees the two released parcels, their transfer notices and public progress before delivery', async ({ page, browser }) => {
   const origin = new URL(process.env.S003_BROWSER_ORIGIN ?? '').origin;
   const shipment = process.env.S003_DELIVERY_SHIPMENT ?? '';
+  const organization = process.env.S003_OPERATIONS_BUSINESS_ORGANIZATION;
   const parcels = (process.env.S003_DELIVERY_PARCELS ?? '').split(',').sort();
   const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
   if (!uuid.test(shipment) || parcels.length !== 2 || new Set(parcels).size !== 2 || parcels.some(p => !uuid.test(p))) {
     throw new Error('RELEASED_COHORT_BINDING_REQUIRED');
   }
-  const tracking = '/api/v1/customer/shipments/' + shipment + '/tracking';
-  const detail = '/personal/shipments/' + shipment + '?tab=tracking';
+  if (organization !== undefined && !uuid.test(organization)) throw new Error('RELEASED_ORGANIZATION_REQUIRED');
+  const workspace = organization ? '/merchant/' + organization : '/personal';
+  const api = organization ? '/api/v1/merchant-organizations/' + organization : '/api/v1/customer';
+  const tracking = api + '/shipments/' + shipment + '/tracking';
+  const detail = workspace + '/shipments/' + shipment + '?tab=tracking';
   await page.goto('/login');
   await page.getByLabel('Email đã xác minh').fill('customer@example.invalid');
   await page.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-session-password');
@@ -51,7 +55,7 @@ test('Customer sees the two released parcels, their transfer notices and public 
   await expect(notices.getByRole('heading', { name: 'Đã ghi nhận tiếp nhận tại điểm đến', exact: true })).toHaveCount(receipts.length);
   await expect(notices.getByRole('heading', { name: 'Đã ghi nhận bàn giao vận chuyển', exact: true })).toHaveCount(handovers.length);
   await expect(notices.getByText('Chưa đọc', { exact: true })).toHaveCount(receipts.length + handovers.length);
-  const endpoint = origin + '/api/v1/customer/shipment-notices';
+  const endpoint = origin + api + '/shipment-notices';
   const count = page.locator('.sn-unread strong');
   const originalCount = Number((await count.innerText()).replaceAll('.', ''));
   expect(originalCount).toBeGreaterThanOrEqual(receipts.length + handovers.length);
