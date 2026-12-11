@@ -10,6 +10,10 @@ import com.elogistic.backend.identity.api.admin.*;
 import com.elogistic.backend.identity.internal.application.IdentitySessions;
 import com.elogistic.backend.identity.internal.application.port.CurrentSessionAdmission;
 import com.elogistic.backend.testsupport.PostgresTestcontainersSupport;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -17,6 +21,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Genuine protected Admin and canonical registry mutations, with no seed/fake business facts. */
@@ -296,6 +301,12 @@ final class NetworkRegistryPostgresCases {
                 long coverageDeadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);while(Instant.now().isBefore(coverageStarts)){assertTrue(System.nanoTime()<coverageDeadline,"SORTING_COVERAGE_EFFECTIVE_DEADLINE");Thread.sleep(50);}
                 new StationSortingCommandPostgresCases().exercise(fixture,source,password,station.targetId(),coverageEnds,draftCoverageEnds,sealCoverageEnds);
                 for(var entry:before.entrySet())assertEquals(entry.getValue(),jdbc.queryForObject("SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM "+entry.getKey()+" t",String.class));
+                if (Boolean.getBoolean("test.reroute.wait-native-device-preflight")) {
+                    assertEquals(LinehaulIncidentReportPostgresCases.ReceivingProof.ONWARD_FINAL, receivingProof);
+                    assertInstanceOf(ReleasedCompletionCohortConsumer.NativeLoad.class, completion);
+                    assertNotNull(nativeConsumer);
+                    awaitOwnedDevicePreflight();
+                }
                 if(handover){if(sourceOrdering)new LinehaulSourceOrderingPostgresCases().exercise(fixture,source,password,station.targetId());else new LinehaulHandoverCommandPostgresCases().exercise(fixture,source,password,station.targetId());}
                 if(historicalReceiving)LinehaulReceivingSchemaPostgresCases.installAfterPhysicalHandover(database,realm,source);
                 if(mode==ReceivingCase.INCIDENT){database.flyway("latest",realm).migrate();database.flyway("latest",realm).validate();}
@@ -330,6 +341,29 @@ final class NetworkRegistryPostgresCases {
                 java.nio.file.Files.writeString(java.nio.file.Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY")).resolve("network-open-work-safe.txt"),"PASS genuine Customer Booking/Operations SMTP/intake; two custody Parcels; site/capability/link changes denied; original receipts and immutable snapshots preserved; UNPAID unchanged\n");
             }
         }
+    }
+    /** Coordinate device scheduling after the timed PG cases and before issuing native authority. */
+    private static void awaitOwnedDevicePreflight() throws Exception {
+        assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+        Path directory = Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY"))).toRealPath();
+        String execution = UUID.fromString(Objects.requireNonNull(System.getenv("TASK_C_EXECUTION_ID"))).toString();
+        assertEquals("native-run-" + execution, directory.getFileName().toString());
+        String source = CourierNativeHttpsPreparation.sourceSha();
+        var json = JsonMapper.builder().build();
+        Files.writeString(directory.resolve("native-device-preflight-request-safe.json"),
+            json.writeValueAsString(Map.of("source", source, "executionId", execution)),
+            StandardOpenOption.CREATE_NEW, LinkOption.NOFOLLOW_LINKS);
+        Path ready = directory.resolve("native-device-preflight-complete-safe.json");
+        long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(8);
+        while (!Files.isRegularFile(ready, LinkOption.NOFOLLOW_LINKS)) {
+            assertTrue(System.nanoTime() < deadline, "OWNED_DEVICE_PREFLIGHT_TIMEOUT_BEFORE_NATIVE_AUTHORITY");
+            Thread.sleep(250);
+        }
+        var proof = json.readTree(Files.readString(ready));
+        assertEquals(execution, proof.required("executionId").asString());
+        assertEquals(source, proof.required("source").asString());
+        assertEquals("OPERATIONS_BROWSER_PASSED", proof.required("reason").asString());
+        assertTrue(proof.required("originalReadOnlyBase").asBoolean());
     }
     /** SQL/ACL component test on genuine registry outputs. The held pair/clock are scoped
      * fixtures here; this does not claim issued OPS/Inventory or Sorting runtime acceptance. */
