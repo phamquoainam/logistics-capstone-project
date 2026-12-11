@@ -122,7 +122,11 @@ Từ khóa tìm thêm trong repository; binding baseline đã đối chiếu ở
 | Compose service / profile / URL / test account role | [compose.yaml](../../../compose.yaml): `web` → HTTPS `backend` → `postgres`; default Web `https://localhost:5443`, Mailpit loopback8025; backend profiles `identity,customer,postgres`. Không có automatic business/staff accounts; đọc Runtime Testing để provision test roles hợp lệ. |
 | Test commands / SELECT read-back | [java](../../../app/backend/src/test/java); `npm --prefix app/frontend/web run typecheck`, `npm --prefix app/frontend/web run lint`, relevant Playwright/Java cases; required CI `.github/workflows/backend-verification.yml` + `portable-baseline.yml`. SELECT scoped theo actual adapter/migration và quyền test, không copy private SQL vào consumer. |
 
-**Existing source / remaining gap:** Mobile App.tsx hiện là điểm vào để inspect; chưa có evidence genuine Courier/Driver auth/assignment/POD của task. Network facts do Hoàng sở hữu, không tự tạo grants/proof/custody.
+**Source candidate đã đối chiếu.** Mobile lưu yêu cầu đang chờ đọc kết quả cho Line-haul, Release, Delivery Completion và Incident trong các store SecureStore riêng. Có thể dùng lại validator, kiểm scope và điểm đọc lại biên nhận. Spec 029 yêu cầu hàng đợi SQLite bền qua restart, trạng thái của từng intent và xử lý conflict sau reconnect. [Secure storage](https://github.com/phamquoainam/logistics-capstone-project/tree/632f692611d312392f0c6c3e6bc1df91e18eeba6/app/frontend/mobile/src/platform/secure-storage) · [Spec 029](../../../specs/029-courier-offline-sync/spec.md).
+
+- DEC-23 còn cần allowlist thao tác offline, cách xử lý conflict và thời gian giữ queue/media. Policy cần xác định tác vụ được tạo lúc mất mạng, tác vụ chỉ được đọc lại và quyền xem pending sau logout hoặc revoke.
+- Khi reconnect, dùng operation ID gốc và cùng payload để đối chiếu hoặc replay qua owning command. Server xác thực lại scope, assignment và version. ACK dùng biên nhận của server. Conflict giữ intent để người dùng xem lại theo policy. Kiểm restart, đổi tài khoản hoặc origin, revoke và gửi lại hai lần.
+- Team Leader cần projection workload và nhiệm vụ quá hạn theo đội từ producer sở hữu assignment. Kiểm cùng Site và phạm vi người được cấp quyền. [DEC-02 và DEC-23](../../decisions/open-questions.md).
 
 
 ## 8. Implementation plan & Docker Compose
