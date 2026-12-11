@@ -3,13 +3,11 @@ import { adminModules, sectionState, snapshotState } from '../internal/navigatio
 import type { TabId } from '../internal/navigation';
 import { SourceState } from '../internal/InternalShell';
 
-export function DependencyView({ tab, report }: { tab: TabId; report: Dashboard }) {
-  const key = tab === 'merchant' ? 'MERCHANT' : tab === 'network' ? 'NETWORK' : 'PRIORITIES';
+export function DependencyView({ tab, report }: { tab: Extract<TabId, 'merchant' | 'decisions'>; report: Dashboard }) {
+  const key = tab === 'merchant' ? 'MERCHANT' : 'PRIORITIES';
   const content = tab === 'merchant'
     ? { title: 'Merchant Queue', reason: 'Chưa có nguồn hồ sơ SUBMITTED/UNDER_REVIEW/NEEDS_INFORMATION/APPROVED/REJECTED. Hồ sơ Draft và Organization được operator tạo không được tính thành hồ sơ xét duyệt.' }
-    : tab === 'network'
-      ? { title: 'Network & SLA', reason: 'Chưa có registry Station/Hub/Partner chính thức, service availability hoặc SLA policy có hiệu lực. SIM-DROP không được tính là mạng lưới vận hành thương mại.' }
-      : { title: 'Decisions', reason: 'Chưa có ApprovalTask, risk hold hoặc delegated approval queue canonical. Không có hành động tạo review task hay phê duyệt được mở từ quyền Dashboard READ.' };
+    : { title: 'Decisions', reason: 'Chưa có ApprovalTask, risk hold hoặc delegated approval queue canonical. Không có hành động tạo review task hay phê duyệt được mở từ quyền Dashboard READ.' };
   return <SourceState state={sectionState(true, report.sections.find(s => s.key === key))} title={content.title}>{content.reason}</SourceState>;
 }
 export function ModuleDependency({ id, allowed }: { id?: string; allowed: boolean }) {

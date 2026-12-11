@@ -55,7 +55,27 @@ async function createSite(page: Page, code: string, type: 'STATION' | 'HUB', are
   await form.getByLabel('Mã điểm', { exact: true }).fill(code);await form.getByLabel('Loại địa điểm', { exact: true }).selectOption(type);await form.getByLabel('Tên địa điểm', { exact: true }).fill('Địa điểm trình duyệt ' + code);await form.getByLabel('Địa chỉ công khai', { exact: true }).fill('Địa điểm kiểm thử cô lập');await form.getByLabel('Vùng cấu hình', { exact: true }).fill(area);await form.getByLabel('Thứ hai', { exact: true }).fill('08:00-17:00');await form.getByLabel('Bắt đầu hiệu lực', { exact: true }).fill(local(10));await form.getByLabel('Lý do thay đổi', { exact: true }).fill('Genuine browser owned registry creation');return save(page, '/api/v1/admin/carrier-sites');
 }
 test('READ-only Admin can inspect scheduled history and has no Network write actions', async ({ page }) => {
-  const f = await fixture();await login(page, f.readerUsername, f.readerPassword);await expect(page.getByRole('button', { name: 'Tạo điểm', exact: true })).toHaveCount(0);await page.getByLabel('Mã định danh cấu hình', { exact: true }).fill(f.siteId);const result = await readHistory(page);expect(result.status()).toBe(200);expect(result.headers()['cache-control']).toBe('no-store');expect(parseNetworkHistory(await result.json(), 'site', f.siteId).items[0].version).toBe(2);const history = page.getByRole('region', { name: 'Lịch sử cấu hình' });await expect(history.getByRole('heading', { name: 'Phiên bản 2 · SIM-DROP-A1', exact: true })).toBeVisible();await expect(history.getByRole('button', { name: 'Tạo phiên bản từ cấu hình này' })).toHaveCount(0);
+  const f = await fixture();
+  await login(page, f.readerUsername, f.readerPassword);
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto('/admin?tab=network');
+  const link = page.getByRole('link', { name: 'Mở danh mục Station & Hub', exact: true });
+  await expect(link).toBeVisible();
+  await expect(page.locator('[data-state="UNAVAILABLE"]')).toContainText('chính sách SLA');
+  await expect(page.getByLabel('Từ ngày', { exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const summary = await page.getByText('Xem điểm Carrier, trạng thái hoạt động và tuyến liên kết', { exact: false }).boundingBox();
+  const action = await link.boundingBox();
+  expect(summary && action && action.y >= summary.y + summary.height).toBe(true);
+  await page.screenshot({ path: resolve(directory!, 'network-dashboard-desktop.png'), animations: 'disabled' });
+  const registry = page.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/v1/admin/carrier-sites');
+  await link.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/admin\/network$/);
+  expect((await registry).status()).toBe(200);
+  await expect(page.getByRole('heading', { name: 'Danh mục Station & Hub', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Tạo điểm', exact: true })).toHaveCount(0);
+  await page.getByLabel('Mã định danh cấu hình', { exact: true }).fill(f.siteId);const result = await readHistory(page);expect(result.status()).toBe(200);expect(result.headers()['cache-control']).toBe('no-store');expect(parseNetworkHistory(await result.json(), 'site', f.siteId).items[0].version).toBe(2);const history = page.getByRole('region', { name: 'Lịch sử cấu hình' });await expect(history.getByRole('heading', { name: 'Phiên bản 2 · SIM-DROP-A1', exact: true })).toBeVisible();await expect(history.getByRole('button', { name: 'Tạo phiên bản từ cấu hình này' })).toHaveCount(0);
   await page.getByLabel('Loại cấu hình', { exact: true }).selectOption('coverage');const coverage = page.getByRole('region', { name: 'Cấu hình vùng phục vụ', exact: true });await coverageReady(coverage, coverage.getByRole('table'));await expect(coverage.getByRole('button', { name: 'Tạo bản nháp vùng phục vụ', exact: true })).toHaveCount(0);await expect(coverage.getByRole('button', { name: 'Công bố vùng phục vụ', exact: true })).toHaveCount(0);
 });
 test('explicit writer creates Station and Hub, revises latest committed history, and creates directed link through genuine UI', async ({ page }) => {

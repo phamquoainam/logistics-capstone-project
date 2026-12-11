@@ -260,7 +260,7 @@ test('Organization activation deep link binds exact target and handles denied ac
     await expect(page.getByRole('heading', { name: 'Synthetic target organization', exact: true })).toHaveCount(0);
   }
 });
-async function fixture(context: BrowserContext, limited = false, expired = false, stale = false) {
+async function fixture(context: BrowserContext, limited = false, expired = false, stale = false, advanced = false) {
   const calls: string[] = [], ctx = adminContext(limited ? ['ADMIN_DASHBOARD_READ', 'ADMIN_SHIPMENT_READ'] : adminPermissions);
   let report: Dashboard;
   await context.route(origin + '/**', async route => {
@@ -271,6 +271,9 @@ async function fixture(context: BrowserContext, limited = false, expired = false
     if (url.pathname.endsWith('/csrf')) return reply({ csrfToken: 'synthetic-admin-csrf-challenge' });
     if (url.pathname.endsWith('/refresh')) return reply({ accessToken: 'a'.repeat(128), tokenType: 'Bearer', expiresIn: 900, sessionExpiresAt: new Date(Date.now() + 28800000).toISOString(), user: adminUser });
     if (url.pathname.endsWith('/me')) return reply(adminUser);
+    if (advanced && url.pathname === '/api/v1/admin/merchant-governance/context') return reply({
+      accountId: adminUser.id, realmId: '20000000-0000-4000-8000-000000000001', authorityVersion: 'a'.repeat(64), assignments: []
+    });
     if (url.pathname.endsWith('/context')) return reply(ctx);
     if (url.pathname === '/api/v1/admin/dashboard') {
       const p = url.searchParams, q: Query = { from: p.get('from')!, to: p.get('to')!, grain: p.get('grain') as Query['grain'], shipmentStatus: p.get('shipmentStatus') as Query['shipmentStatus'], regionId: null };
@@ -357,6 +360,53 @@ test('direct unauthorized tab and module deny without fetching protected sources
   await expect(page.locator('[data-state="FORBIDDEN"]')).toBeVisible();
   await expect(page.getByRole('button', { name: /approve|grant|publish/i })).toHaveCount(0);
 });
+
+for (const advanced of [false, true]) {
+  const version = advanced ? 'V2' : 'V1';
+  test(`Network & SLA ${version} links to the scoped registry independently of Booking metrics`, async ({ page, context }) => {
+    const calls = await fixture(context, false, false, false, advanced);
+    let registryReads = 0;
+    await context.route(origin + '/api/v1/admin/carrier-sites?*', async route => {
+      registryReads++;
+      await route.fulfill({ json: {
+        items: [{
+          id: '30000000-0000-4000-8000-000000000001', code: 'SIM-UI-HUB', name: 'Scoped test hub',
+          type: 'HUB', state: 'ACTIVE', version: 1, locationText: 'Local/Test', areaCode: 'SIM-A1',
+          timezone: 'Asia/Ho_Chi_Minh', capabilities: [], provenance: 'SIMULATION', outgoing: []
+        }],
+        page: 0, size: 20, total: 1
+      } });
+    });
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.goto(origin + '/admin?tab=network');
+    const link = page.getByRole('link', { name: 'Mở danh mục Station & Hub', exact: true });
+    await expect(link).toHaveAttribute('href', '/admin/network');
+    await expect(page.getByLabel('Dashboard v2', { exact: true })).toHaveCount(advanced ? 1 : 0);
+    await expect(page.getByRole('heading', { name: 'Mạng lưới thương mại & SLA' })).toBeVisible();
+    await expect(page.locator('[data-state="UNAVAILABLE"]')).toContainText('chính sách SLA');
+    await expect(page.getByLabel('Từ ngày', { exact: true })).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(registryReads).toBe(0);
+    expect(calls.some(path => /\/dashboard(?:\?|\/platform)/.test(path))).toBe(false);
+    await link.focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(origin + '/admin/network');
+    await expect(page.getByRole('cell', { name: 'SIM-UI-HUB', exact: true })).toBeVisible();
+    expect(registryReads).toBe(1);
+    await page.goBack();
+    await expect(link).toBeVisible();
+  });
+  test(`Network & SLA ${version} denies a direct link with no Network capability`, async ({ page, context }) => {
+    const calls = await fixture(context, true, false, false, advanced);
+    await page.goto(origin + '/admin?tab=network');
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Network & SLA' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Mở danh mục Station & Hub' })).toHaveCount(0);
+    await page.goto(origin + '/admin/network');
+    await expect(page.locator('[data-state="FORBIDDEN"]')).toBeVisible();
+    expect(calls.some(path => path.includes('/carrier-sites'))).toBe(false);
+  });
+}
 
 test('shipment oversight deep link uses the same canonical list and safe back navigation', async ({ page, context }) => {
   const calls = await fixture(context), today = todayVietnam(), from = daysBefore(today, 6);
