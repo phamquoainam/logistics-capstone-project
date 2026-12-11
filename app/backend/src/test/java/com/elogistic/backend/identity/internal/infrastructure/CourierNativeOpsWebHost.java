@@ -16,7 +16,8 @@ import java.util.function.BooleanSupplier;
 final class CourierNativeOpsWebHost implements AutoCloseable {
     private static final Set<String> HOP=Set.of("host","connection","content-length","transfer-encoding","upgrade","expect","http2-settings","keep-alive","te","trailer");
     private final Instant deadline;private final Path assets;private final boolean handling,receiving;
-    private final UUID assignmentCreateSite;
+    private final UUID deliveryWriteSite;
+    private final UUID releaseAssignment;
     private final URI backend;private final HttpsServer server;private final ExecutorService executor=Executors.newFixedThreadPool(2);
     private final HttpClient client;private BooleanSupplier alive=()->false;private volatile boolean started,closed;
     CourierNativeOpsWebHost(CourierNativeHttpsPreparation prepared,Path web,Instant originalUntil)throws Exception{
@@ -31,7 +32,13 @@ final class CourierNativeOpsWebHost implements AutoCloseable {
 
     CourierNativeOpsWebHost(CourierNativeHttpsPreparation prepared, Path web, Instant originalUntil,
             boolean handling, boolean receiving, UUID assignmentCreateSite) throws Exception {
-        this.assignmentCreateSite = assignmentCreateSite;
+        this(prepared, web, originalUntil, handling, receiving, assignmentCreateSite, null);
+    }
+
+    CourierNativeOpsWebHost(CourierNativeHttpsPreparation prepared, Path web, Instant originalUntil,
+            boolean handling, boolean receiving, UUID deliveryWriteSite, UUID releaseAssignment) throws Exception {
+        this.deliveryWriteSite = deliveryWriteSite;
+        this.releaseAssignment = releaseAssignment;
         this.handling=handling;this.receiving=receiving;Objects.requireNonNull(prepared);deadline=originalUntil.isBefore(prepared.certificate.getNotAfter().toInstant())?originalUntil:prepared.certificate.getNotAfter().toInstant();
         if(!Instant.now().isBefore(deadline))throw new IllegalArgumentException("ORIGINAL_WEB_DEADLINE_REQUIRED");assets=web.resolve("dist-customer").toRealPath();backend=prepared.origin;
         if(!"https".equals(backend.getScheme())||!"127.0.0.1".equals(backend.getHost())||backend.getPort()<1||backend.getUserInfo()!=null||backend.getQuery()!=null||backend.getFragment()!=null)throw new IllegalArgumentException("OWNED_MAIN_JAR_ORIGIN_REQUIRED");
@@ -46,9 +53,16 @@ final class CourierNativeOpsWebHost implements AutoCloseable {
             ||"POST".equals(method)&&Set.of("/api/v1/ops-auth/login","/api/v1/ops-auth/refresh","/api/v1/ops-auth/logout").contains(path)
             ||handling&&"POST".equals(method)&&path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/linehaul-incidents/[0-9a-f-]{36}/handling/commands")
             ||receiving&&"POST".equals(method)&&path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/transfers/[0-9a-f-]{36}/receiving/(scans|reconciliations|confirmations)")
-            || assignmentCreateSite != null && "POST".equals(method)
-                && path.equals("/api/v1/ops/sites/" + assignmentCreateSite + "/delivery-assignments");
+            || "POST".equals(method) && deliveryWritePath(path);
     }
+    private boolean deliveryWritePath(String path) {
+        if (deliveryWriteSite == null) return false;
+        String assignment = "/api/v1/ops/sites/" + deliveryWriteSite + "/delivery-assignments";
+        if (releaseAssignment == null) return path.equals(assignment);
+        String release = assignment + "/" + releaseAssignment + "/release";
+        return path.equals(release + "/scans") || path.equals(release + "/confirm");
+    }
+
     private static void reply(HttpExchange x,int status,byte[] bytes)throws java.io.IOException{
         x.sendResponseHeaders(status,status==204||status==304?-1:bytes.length);if(status!=204&&status!=304)x.getResponseBody().write(bytes);
     }

@@ -14,8 +14,14 @@ import static org.junit.jupiter.api.Assertions.*;
 final class StationReleaseWorkflowPostgresCases {
     interface Call {StationDeliveryRelease.Result run(UUID key,StationDeliveryRelease.Command command,Runnable afterWrite);}
     interface Read {StationDeliveryRelease.Workspace run(Function<StationDeliveryRelease.View,StationDeliveryRelease.Workspace> projection);}
+    record BrowserConfirmation(UUID operationKey, UUID movementId) {}
+
+    @FunctionalInterface
+    interface BrowserRelease {
+        BrowserConfirmation confirm(StationDeliveryRelease.Reference reference) throws Exception;
+    }
     private static StationDeliveryRelease.Command scan(StationDeliveryRelease.Reference reference,StationParcelReads.Label label){return new StationDeliveryRelease.Command(reference,StationDeliveryRelease.Operation.SCAN,new StationDeliveryRelease.Scan(new StationParcelReads.Binding(label.parcelId(),label.shipmentId()),label.barcode()),null);}
-    static void verify(AdminOnboardingPostgresFixture fixture,List<StationParcelReads.Label> labels,AtomicBoolean enabled,AtomicBoolean terminalEnabled,Call ops,Call courier,Read opsRead,Read courierRead)throws Exception {
+    static void verify(AdminOnboardingPostgresFixture fixture,List<StationParcelReads.Label> labels,AtomicBoolean enabled,AtomicBoolean terminalEnabled,Call ops,Call courier,Read opsRead,Read courierRead,BrowserRelease browserRelease)throws Exception {
         var initial=opsRead.run(StationDeliveryRelease.View::workspace);var reference=initial.load().reference();
         assertEquals(2,initial.load().items().size());assertNull(initial.completed());assertFalse(initial.canConfirm());
         assertEquals(initial.load(),courierRead.run(StationDeliveryRelease.View::workspace).load());
@@ -58,12 +64,21 @@ final class StationReleaseWorkflowPostgresCases {
         var rolledBack=assertThrows(IllegalStateException.class,()->ops.run(UUID.randomUUID(),confirm,()->{throw new IllegalStateException("WORKFLOW_RELEASE_AFTER_WRITE_ROLLBACK");}));
         assertEquals("WORKFLOW_RELEASE_AFTER_WRITE_ROLLBACK",rolledBack.getMessage());assertEquals(beforeFinal,StationReleaseNativePostgresCases.mutableDigest(fixture));
         UUID winningKey=null;StationDeliveryRelease.Result released=null;
-        try(var executor=Executors.newFixedThreadPool(2)) {
-            var go=new CountDownLatch(1);var keys=List.of(UUID.randomUUID(),UUID.randomUUID());var futures=new ArrayList<Future<Object>>();
-            for(UUID key:keys)futures.add(executor.submit(()->{assertTrue(go.await(5,TimeUnit.SECONDS));try{return ops.run(key,confirm,null);}catch(StationDeliveryRelease.Failure failure){return failure.code();}}));
-            go.countDown();int successes=0,denials=0;
-            for(int i=0;i<futures.size();i++){Object result=futures.get(i).get(30,TimeUnit.SECONDS);if(result instanceof StationDeliveryRelease.Result actual){successes++;winningKey=keys.get(i);released=actual;}else{assertTrue(result==StationDeliveryRelease.Code.STATE_CONFLICT||result==StationDeliveryRelease.Code.PRECONDITION_STALE);denials++;}}
-            assertEquals(1,successes);assertEquals(1,denials);
+        if (browserRelease == null) {
+            try(var executor=Executors.newFixedThreadPool(2)) {
+                var go=new CountDownLatch(1);var keys=List.of(UUID.randomUUID(),UUID.randomUUID());var futures=new ArrayList<Future<Object>>();
+                for(UUID key:keys)futures.add(executor.submit(()->{assertTrue(go.await(5,TimeUnit.SECONDS));try{return ops.run(key,confirm,null);}catch(StationDeliveryRelease.Failure failure){return failure.code();}}));
+                go.countDown();int successes=0,denials=0;
+                for(int i=0;i<futures.size();i++){Object result=futures.get(i).get(30,TimeUnit.SECONDS);if(result instanceof StationDeliveryRelease.Result actual){successes++;winningKey=keys.get(i);released=actual;}else{assertTrue(result==StationDeliveryRelease.Code.STATE_CONFLICT||result==StationDeliveryRelease.Code.PRECONDITION_STALE);denials++;}}
+                assertEquals(1,successes);assertEquals(1,denials);
+            }
+        } else {
+            var fromBrowser = browserRelease.confirm(reference);
+            winningKey = fromBrowser.operationKey();
+            released = ops.run(winningKey, confirm, null);
+            assertTrue(released.receipt().replayed());
+            assertNotNull(released.workspace().completed());
+            assertEquals(fromBrowser.movementId(), released.workspace().completed().movementId());
         }
         assertNotNull(released);assertNotNull(released.workspace().completed());assertTrue(released.workspace().opsConfirmed());
         var opsReload=opsRead.run(StationDeliveryRelease.View::workspace);var courierReload=courierRead.run(StationDeliveryRelease.View::workspace);

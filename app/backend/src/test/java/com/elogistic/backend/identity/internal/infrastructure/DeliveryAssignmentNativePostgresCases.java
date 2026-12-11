@@ -245,7 +245,12 @@ final class DeliveryAssignmentNativePostgresCases {
                     }
                 };
                 assertEquals(StationDeliveryRelease.Code.STATE_CONFLICT,assertThrows(StationDeliveryRelease.Failure.class,()->released.run(ReleasedDeliveryAssignments.View::snapshot)).code(),"Assignment and one-sided confirmation never prove release");
-                StationReleaseWorkflowPostgresCases.verify(fixture,labels,enabled,terminalEnabled,opsCall,courierCall,opsRead,courierRead);
+                StationReleaseWorkflowPostgresCases.BrowserRelease browserRelease =
+                    Boolean.getBoolean("test.onward.station-release-browser")
+                        ? reference -> LinehaulOnwardFinalPostgresCases.confirmBrowserRelease(fixture, site,
+                            staffName, password, driver, reference, labels, scope.until()) : null;
+                StationReleaseWorkflowPostgresCases.verify(fixture, labels, enabled, terminalEnabled, opsCall,
+                    courierCall, opsRead, courierRead, browserRelease);
                 // A read of the completed workspace still needs the Courier's current load-confirm scope.
                 if (afterRelease != null) afterRelease.verify();
                 if(releaseVariant==3) {
