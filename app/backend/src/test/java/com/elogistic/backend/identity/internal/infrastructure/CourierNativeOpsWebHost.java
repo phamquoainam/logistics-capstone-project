@@ -16,7 +16,7 @@ import java.util.function.BooleanSupplier;
 final class CourierNativeOpsWebHost implements AutoCloseable {
     private static final Set<String> HOP=Set.of("host","connection","content-length","transfer-encoding","upgrade","expect","http2-settings","keep-alive","te","trailer");
     private final Instant deadline;private final Path assets;private final boolean handling,receiving;
-    private final String assignmentCreatePath;
+    private final Set<String> stationWritePaths;
     private final URI backend;private final HttpsServer server;private final ExecutorService executor=Executors.newFixedThreadPool(2);
     private final HttpClient client;private BooleanSupplier alive=()->false;private volatile boolean started,closed;
     CourierNativeOpsWebHost(CourierNativeHttpsPreparation prepared,Path web,Instant originalUntil)throws Exception{
@@ -26,11 +26,21 @@ final class CourierNativeOpsWebHost implements AutoCloseable {
         this(prepared,web,originalUntil,handling,false);
     }
     CourierNativeOpsWebHost(CourierNativeHttpsPreparation prepared,Path web,Instant originalUntil,boolean handling,boolean receiving)throws Exception{
-        this(prepared,web,originalUntil,handling,receiving,null);
+        this(prepared,web,originalUntil,handling,receiving,Set.of());
     }
     CourierNativeOpsWebHost(CourierNativeHttpsPreparation prepared,Path web,Instant originalUntil,boolean handling,
             boolean receiving,UUID assignmentSite)throws Exception{
-        this.assignmentCreatePath=assignmentSite==null?null:"/api/v1/ops/sites/"+assignmentSite+"/delivery-assignments";
+        this(prepared,web,originalUntil,handling,receiving,assignmentSite==null?Set.of():
+            Set.of("/api/v1/ops/sites/"+assignmentSite+"/delivery-assignments"));
+    }
+    static CourierNativeOpsWebHost stationRelease(CourierNativeHttpsPreparation prepared,Path web,Instant originalUntil,
+            UUID site,UUID assignment)throws Exception{
+        String path="/api/v1/ops/sites/"+Objects.requireNonNull(site)+"/delivery-assignments/"+Objects.requireNonNull(assignment)+"/release";
+        return new CourierNativeOpsWebHost(prepared,web,originalUntil,false,false,Set.of(path+"/scans",path+"/confirm"));
+    }
+    private CourierNativeOpsWebHost(CourierNativeHttpsPreparation prepared,Path web,Instant originalUntil,boolean handling,
+            boolean receiving,Set<String> stationWritePaths)throws Exception{
+        this.stationWritePaths=stationWritePaths;
         this.handling=handling;this.receiving=receiving;Objects.requireNonNull(prepared);deadline=originalUntil.isBefore(prepared.certificate.getNotAfter().toInstant())?originalUntil:prepared.certificate.getNotAfter().toInstant();
         if(!Instant.now().isBefore(deadline))throw new IllegalArgumentException("ORIGINAL_WEB_DEADLINE_REQUIRED");assets=web.resolve("dist-customer").toRealPath();backend=prepared.origin;
         if(!"https".equals(backend.getScheme())||!"127.0.0.1".equals(backend.getHost())||backend.getPort()<1||backend.getUserInfo()!=null||backend.getQuery()!=null||backend.getFragment()!=null)throw new IllegalArgumentException("OWNED_MAIN_JAR_ORIGIN_REQUIRED");
@@ -45,7 +55,7 @@ final class CourierNativeOpsWebHost implements AutoCloseable {
             ||"POST".equals(method)&&Set.of("/api/v1/ops-auth/login","/api/v1/ops-auth/refresh","/api/v1/ops-auth/logout").contains(path)
             ||handling&&"POST".equals(method)&&path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/linehaul-incidents/[0-9a-f-]{36}/handling/commands")
             ||receiving&&"POST".equals(method)&&path.matches("/api/v1/ops/sites/[0-9a-f-]{36}/transfers/[0-9a-f-]{36}/receiving/(scans|reconciliations|confirmations)")
-            ||"POST".equals(method)&&path.equals(assignmentCreatePath);
+            ||"POST".equals(method)&&stationWritePaths.contains(path);
     }
     private static void reply(HttpExchange x,int status,byte[] bytes)throws java.io.IOException{
         x.sendResponseHeaders(status,status==204||status==304?-1:bytes.length);if(status!=204&&status!=304)x.getResponseBody().write(bytes);

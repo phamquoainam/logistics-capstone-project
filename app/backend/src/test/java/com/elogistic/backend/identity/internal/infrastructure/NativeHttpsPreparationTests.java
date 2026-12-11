@@ -125,6 +125,23 @@ class NativeHttpsPreparationTests {
                         assertEquals(3,hits.get());
                     }
                 }
+                var releaseAssignment=UUID.randomUUID();
+                String releasePath=assignmentPath+"/"+releaseAssignment+"/release";
+                try(var writer=CourierNativeOpsWebHost.stationRelease(p,web,Instant.now().plusSeconds(30),assignmentSite,releaseAssignment)){
+                    writer.start(()->true);
+                    var allowed=List.of(releasePath+"/scans",releasePath+"/confirm");
+                    var denied=List.of(assignmentPath,releasePath+"/extra",
+                        assignmentPath+"/"+UUID.randomUUID()+"/release/confirm",
+                        "/api/v1/ops/sites/"+UUID.randomUUID()+"/delivery-assignments/"+releaseAssignment+"/release/confirm",
+                        "/api/v1/courier/delivery-assignments/"+releaseAssignment+"/release/confirm");
+                    for(String path:java.util.stream.Stream.concat(allowed.stream(),denied.stream()).toList()){
+                        var post=java.net.http.HttpRequest.newBuilder(writer.origin().resolve(path))
+                            .timeout(java.time.Duration.ofSeconds(5)).header("Authorization","Bearer component-opaque")
+                            .POST(java.net.http.HttpRequest.BodyPublishers.noBody()).build();
+                        assertEquals(allowed.contains(path)?200:404,client.send(post,java.net.http.HttpResponse.BodyHandlers.ofString()).statusCode());
+                    }
+                    assertEquals(5,hits.get());
+                }
             }finally{backend.stop(0);}
         }
     }

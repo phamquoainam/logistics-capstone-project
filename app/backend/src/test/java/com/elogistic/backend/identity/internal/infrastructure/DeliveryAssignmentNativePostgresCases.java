@@ -245,7 +245,14 @@ final class DeliveryAssignmentNativePostgresCases {
                     }
                 };
                 assertEquals(StationDeliveryRelease.Code.STATE_CONFLICT,assertThrows(StationDeliveryRelease.Failure.class,()->released.run(ReleasedDeliveryAssignments.View::snapshot)).code(),"Assignment and one-sided confirmation never prove release");
+                StationReleaseWorkflowPostgresCases.StationBrowser station = null;
+                if (afterRelease != null && Boolean.getBoolean("test.onward.release-write-web-main")) {
+                    assertNotNull(browser, "Station Browser uses the original Dispatcher Browser assignment");
+                    station = reference -> LinehaulOnwardFinalPostgresCases.confirmReleaseInBrowser(
+                        fixture,site,staffName,password,scope.until(),driver,labels,reference);
+                }
                 if (releaseVariant == 3 && completionConsumer instanceof ReleasedCompletionCohortConsumer.NativeLoad nativeLoad) {
+                    var stationAction = station;
                     assertNotNull(browser, "Native load must consume the original Dispatcher Browser assignment");
                     assertEquals(browser.assignmentId(), releaseReference.assignmentId());
                     String custodyBeforeDevice = custody(fixture);
@@ -255,13 +262,17 @@ final class DeliveryAssignmentNativePostgresCases {
                             StationReleaseWorkflowPostgresCases.completeDeviceLoad(fixture, labels, releaseReference, receipts,
                                 (operationKey, command) -> first.execute("assignment-courier", UUID.randomUUID(),
                                     c -> releasePort.courierRecover(releaseCourier(first,c),operationKey,command,StationDeliveryRelease.View::workspace)),
-                                opsCall, opsRead, courierRead);
+                                opsCall, opsRead, courierRead, stationAction);
                             afterRelease.verify();
                         });
                     assertDeliveryFacts(jdbc, labels);
                     return;
                 }
-                StationReleaseWorkflowPostgresCases.verify(fixture,labels,enabled,terminalEnabled,opsCall,courierCall,opsRead,courierRead);
+                if (station != null) {
+                    StationReleaseWorkflowPostgresCases.verifyStationBrowser(fixture,labels,opsCall,courierCall,opsRead,courierRead,station);
+                } else {
+                    StationReleaseWorkflowPostgresCases.verify(fixture,labels,enabled,terminalEnabled,opsCall,courierCall,opsRead,courierRead);
+                }
                 // A read of the completed workspace still needs the Courier's current load-confirm scope.
                 if (afterRelease != null) afterRelease.verify();
                 if(releaseVariant==3) {

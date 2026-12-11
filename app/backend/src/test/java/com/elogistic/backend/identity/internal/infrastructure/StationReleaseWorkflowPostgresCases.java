@@ -17,9 +17,65 @@ final class StationReleaseWorkflowPostgresCases {
     interface Recover {StationDeliveryRelease.Workspace run(UUID key, StationDeliveryRelease.Command command);}
     private static StationDeliveryRelease.Command scan(StationDeliveryRelease.Reference reference,StationParcelReads.Label label){return new StationDeliveryRelease.Command(reference,StationDeliveryRelease.Operation.SCAN,new StationDeliveryRelease.Scan(new StationParcelReads.Binding(label.parcelId(),label.shipmentId()),label.barcode()),null);}
 
+    @FunctionalInterface
+    interface StationBrowser {
+        LinehaulOnwardFinalPostgresCases.BrowserReceipt run(StationDeliveryRelease.Reference reference) throws Exception;
+    }
+
+    static void verifyStationBrowser(AdminOnboardingPostgresFixture fixture, List<StationParcelReads.Label> labels,
+            Call ops, Call courier, Read opsRead, Read courierRead, StationBrowser station) throws Exception {
+        var load = opsRead.run(StationDeliveryRelease.View::workspace).load();
+        var reference = load.reference();
+        assertEquals(load, courierRead.run(StationDeliveryRelease.View::workspace).load());
+        assertEquals(2, labels.size());
+        var heldBefore = StationReleaseNativePostgresCases.scalar(fixture,
+            "SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY parcel_id)::text) FROM dispatch.pilot_custody t");
+        var immutable = StationReleaseNativePostgresCases.immutable(fixture);
+        // This mode supplies Courier confirmation from the owning fixture, before the real Station UI acts.
+        for (var label:labels) courier.run(UUID.randomUUID(),scan(reference,label),null);
+        var confirm = new StationDeliveryRelease.Command(reference,StationDeliveryRelease.Operation.CONFIRM,null,true);
+        var courierKey = UUID.randomUUID();
+        var ready = courier.run(courierKey,confirm,null).workspace();
+        assertTrue(ready.courierConfirmed());
+        assertNull(ready.completed());
+        assertEquals(heldBefore, StationReleaseNativePostgresCases.scalar(fixture,
+            "SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY parcel_id)::text) FROM dispatch.pilot_custody t"));
+
+        finishWithStationBrowser(fixture, labels, ops, opsRead, courierRead, station, load, confirm);
+        var completed = StationReleaseNativePostgresCases.mutableDigest(fixture);
+        assertTrue(courier.run(courierKey, confirm, null).receipt().replayed());
+        assertEquals(completed, StationReleaseNativePostgresCases.mutableDigest(fixture));
+        assertEquals(immutable, StationReleaseNativePostgresCases.immutable(fixture));
+    }
+
+    private static void finishWithStationBrowser(AdminOnboardingPostgresFixture fixture, List<StationParcelReads.Label> labels,
+            Call ops, Read opsRead, Read courierRead, StationBrowser station, StationDeliveryRelease.Load load,
+            StationDeliveryRelease.Command confirm) throws Exception {
+        var reference = load.reference();
+        var receipt = station.run(reference);
+        assertEquals(reference.assignmentId(), receipt.assignmentId());
+        var persisted = opsRead.run(StationDeliveryRelease.View::workspace);
+        assertEquals(load, persisted.load());
+        assertTrue(persisted.opsConfirmed());
+        assertEquals(receipt.movementId(), persisted.completed().movementId());
+        assertEquals(persisted.completed(), courierRead.run(StationDeliveryRelease.View::workspace).completed());
+        assertEquals("2", StationReleaseNativePostgresCases.scalar(fixture,
+            "SELECT count(*) FROM dispatch.pilot_custody WHERE current_holder_kind='COURIER' AND custody_version=6 AND current_movement_id='"
+                +receipt.movementId()+"' AND current_courier_id='"+load.courierId()+"'"));
+        var completed = StationReleaseNativePostgresCases.mutableDigest(fixture);
+        var replay = ops.run(receipt.operationKey(), confirm, null);
+        assertTrue(replay.receipt().replayed());
+        assertEquals(persisted.load(), replay.workspace().load());
+        assertEquals(persisted.completed(), replay.workspace().completed());
+        assertTrue(persisted.scans().parcelIds().isEmpty(), "The read-back Ops session did not scan this load");
+        assertEquals(labels.stream().map(StationParcelReads.Label::parcelId).sorted(Comparator.comparing(UUID::toString)).toList(),
+            replay.workspace().scans().parcelIds(), "The original receipt retains the Browser session's exact scan set");
+        assertEquals(completed, StationReleaseNativePostgresCases.mutableDigest(fixture));
+    }
+
     static void completeDeviceLoad(AdminOnboardingPostgresFixture fixture, List<StationParcelReads.Label> labels,
             StationDeliveryRelease.Reference reference, CourierNativeHttpsHost.LoadReceipts receipts,
-            Recover courierReplay, Call ops, Read opsRead, Read courierRead) throws Exception {
+            Recover courierReplay, Call ops, Read opsRead, Read courierRead, StationBrowser station) throws Exception {
         assertEquals(2, labels.size());
         var expected = new HashSet<>(labels.stream().map(StationParcelReads.Label::parcelId).toList());
         var scanned = new HashSet<UUID>();
@@ -45,6 +101,12 @@ final class StationReleaseWorkflowPostgresCases {
         assertTrue(before.courierConfirmed());
         assertFalse(before.opsConfirmed());
         assertNull(before.completed());
+        if (station != null) {
+            var immutable = StationReleaseNativePostgresCases.immutable(fixture);
+            finishWithStationBrowser(fixture, labels, ops, opsRead, courierRead, station, recorded.load(), confirm);
+            assertEquals(immutable, StationReleaseNativePostgresCases.immutable(fixture));
+            return;
+        }
         for (var label : labels) ops.run(UUID.randomUUID(), scan(reference, label), null);
         var key = UUID.randomUUID();
         var released = ops.run(key, confirm, null);
