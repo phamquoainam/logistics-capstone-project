@@ -57,6 +57,7 @@ final class LinehaulRoutedHandoverMainHttpsPostgresCases {
     private static Map<String,Object> proof(LinehaulEffectiveRoute effective){var value=new LinkedHashMap<String,Object>();value.put("routeVersion",effective.routeVersion());value.put("routeRevisionId",effective.routeRevisionId());return value;}
     static void verify(AdminOnboardingPostgresFixture fixture,CourierNativeHttpsPreparation prepared,String courierLogin,String opsLogin,String password,Instant originalUntil,LinehaulPlanning.RoutedTrip original,UUID originSite,UUID destination,LinehaulRoutedReadMainHttpsPostgresCases.Revoker revoke)throws Exception{
         assertTrue(Boolean.getBoolean("test.pod.full-application"));assertNotNull(prepared.jar);assertTrue(Instant.now().isBefore(originalUntil));assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+        var nativeConsumer=RoutedLinehaulNativeHost.configured();
         Path web=Path.of("../../app/frontend/web").toAbsolutePath().normalize();String origin=prepared.origin.toString();UUID trip=original.trip().id();
         try(var smtp=new CustomerSmtpTestInbox(0,false,false,250,null,120000)){
             var p=S003CustomerBrowserRuntime.properties(web,prepared.directory,prepared.password,origin,prepared.origin.getPort(),smtp.port());p.putAll(fixture.runtimeSettings());
@@ -73,7 +74,7 @@ final class LinehaulRoutedHandoverMainHttpsPostgresCases {
                 prepared.ready(originalUntil);prepared.requireCurrent();assertTrue(process.isAlive());
                 String driverPath="/api/v1/courier/trips/"+trip+"/handover",opsPath="/api/v1/ops/sites/"+originSite+"/transfers/"+trip+"/handover",view="?view=ROUTING_2";
                 status(401,request(client,origin,"GET",driverPath+view,null,null,null,null,null,false),"NATIVE_ADMISSION_REQUIRED");var session=login(client,origin,courierLogin,password);var browser=loginOps(prepared,opsLogin,password);
-                try{
+                try(var nativeHost=nativeConsumer==null?null:new RoutedLinehaulNativeHost(prepared,process::isAlive,originalUntil,courierLogin,password)){
                     var reply=nativeRead(client,origin,driverPath+view,session);status(200,reply,"MAIN_HANDOVER_NATIVE_DETAIL");var before=workspace(reply);long version=before.trip().version();
                     assertEquals("LINEHAUL_HANDOVER_ROUTING_2",before.schemaVersion());assertEquals(original.trip().version()+1,version);assertEquals("\"i"+version+"\"",reply.headers().firstValue("ETag").orElse(""));assertTrue(before.canHandover());assertEquals(destination,before.effectiveRoute().effectiveLeg().destinationSiteId());assertEquals(original.trip().route(),before.trip().route());assertEquals(original.trip().seal(),before.trip().seal());assertEquals(original.trip().assignment(),before.trip().assignment());
                     assertEquals(original.trip().items().size(),before.trip().items().size());for(int n=0;n<before.trip().items().size();n++){var item=before.trip().items().get(n);assertEquals(original.trip().items().get(n).parcelId(),item.parcelId());assertEquals(original.trip().items().get(n).shipmentId(),item.shipmentId());assertEquals("AP-P-"+item.parcelId().toString().replace("-",""),item.barcode());}
@@ -85,9 +86,31 @@ final class LinehaulRoutedHandoverMainHttpsPostgresCases {
                     var stale=new LinkedHashMap<String,Object>();stale.put("routeVersion",0);stale.put("routeRevisionId",null);
                     status(412,request(client,origin,"POST",driverPath+"/scans"+view,Map.of("kind","SEAL","value",before.trip().seal().id().toString(),"routing",stale),session.access(),null,version,UUID.randomUUID(),false),"STALE_ROUTE_PROOF_NO_WRITE");
                     var scans=new ArrayList<Map<String,Object>>();scans.add(seal);for(var item:before.trip().items())scans.add(Map.of("kind","PARCEL","value",item.barcode(),"routing",route));
-                    for(var scan:scans){status(201,request(client,origin,"POST",driverPath+"/scans"+view,scan,session.access(),null,version,UUID.randomUUID(),false),"MAIN_NATIVE_EXACT_SCAN");status(201,ops(browser,origin,"POST",opsPath+"/scans"+view,scan,version,UUID.randomUUID(),true),"MAIN_OPS_EXACT_SCAN");}
+                    for(var scan:scans){
+                        if(nativeConsumer==null)status(201,request(client,origin,"POST",driverPath+"/scans"+view,scan,session.access(),null,version,UUID.randomUUID(),false),"MAIN_NATIVE_EXACT_SCAN");
+                        status(201,ops(browser,origin,"POST",opsPath+"/scans"+view,scan,version,UUID.randomUUID(),true),"MAIN_OPS_EXACT_SCAN");
+                    }
                     var confirm=Map.of("routing",route);status(403,ops(browser,origin,"POST",opsPath+"/confirmations"+view,confirm,version,UUID.randomUUID(),false),"OPS_MUTATION_REQUIRES_CSRF");status(409,ops(browser,origin,"POST",opsPath+"/confirmations"+view,confirm,version,UUID.randomUUID(),true),"OPS_BEFORE_DRIVER_DENIED");assertEquals("0",own(fixture,"SELECT count(*)FROM dispatch.custody_movement"));
-                    UUID driverKey=UUID.randomUUID();status(201,request(client,origin,"POST",driverPath+"/confirmations"+view,Map.of("routing",route,"vehicleChecked",true,"loadChecked",true),session.access(),null,version,driverKey,false),"MAIN_SYNTHETIC_CHECKLIST_DRIVER_CONFIRM");assertEquals("0",own(fixture,"SELECT count(*)FROM dispatch.custody_movement"));
+                    UUID driverKey;
+                    if(nativeConsumer==null){
+                        driverKey=UUID.randomUUID();
+                        status(201,request(client,origin,"POST",driverPath+"/confirmations"+view,Map.of("routing",route,"vehicleChecked",true,"loadChecked",true),session.access(),null,version,driverKey,false),"MAIN_SYNTHETIC_CHECKLIST_DRIVER_CONFIRM");
+                    }else{
+                        nativeHost.requireCurrent();
+                        driverKey=Objects.requireNonNull(nativeConsumer.beforeHandover(nativeHost,before));
+                        nativeHost.requireCurrent();
+                        var driverReport=nativeRead(client,origin,driverPath+view,session);
+                        status(200,driverReport,"MAIN_CURRENT_DEVICE_HANDOVER_PROOF");
+                        var verified=workspace(driverReport);
+                        assertTrue(verified.driverConfirmed()&&verified.scans().sealVerified());
+                        assertEquals(new HashSet<>(before.trip().items().stream().map(LinehaulPlanning.Item::parcelId).toList()),new HashSet<>(verified.scans().parcelIds()));
+                        assertEquals(before.trip().id(),verified.trip().id());
+                        assertEquals(version,verified.trip().version());
+                        assertEquals(before.trip().assignment(),verified.trip().assignment());
+                        assertEquals(before.trip().items(),verified.trip().items());
+                        assertEquals(before.effectiveRoute(),verified.effectiveRoute());
+                    }
+                    assertEquals("0",own(fixture,"SELECT count(*)FROM dispatch.custody_movement"));
                     UUID key=UUID.randomUUID();var result=ops(browser,origin,"POST",opsPath+"/confirmations"+view,confirm,version,key,true);status(201,result,"MAIN_OPS_FINAL_COMMIT");var committed=JSON.readValue(result.body(),LinehaulHandover.RoutedResult.class);assertFalse(committed.receipt().replayed());assertEquals("HANDOVER_CONFIRMED",committed.workspace().trip().state());assertEquals(version+1,committed.workspace().trip().version());assertEquals(before.effectiveRoute().routeRevisionId(),committed.workspace().effectiveRoute().routeRevisionId());assertEquals(original.trip().route(),committed.workspace().trip().route());assertEquals("\"i"+(version+1)+"\"",result.headers().firstValue("ETag").orElse(""));
                     assertEquals("1",own(fixture,"SELECT count(*)FROM dispatch.custody_movement WHERE trip_id='"+trip+"'::uuid AND movement_kind='OUTBOUND_HANDOVER'"));assertEquals("2",own(fixture,"SELECT count(*)FROM dispatch.pilot_custody c JOIN dispatch.custody_movement m ON m.id=c.current_movement_id WHERE m.trip_id='"+trip+"'::uuid AND c.current_holder_kind='COURIER'AND c.current_courier_id=m.driver_id AND c.custody_version=2"));
                     var replay=ops(browser,origin,"POST",opsPath+"/confirmations"+view,confirm,version,key,true);status(200,replay,"MAIN_OWN_KEY_REPLAY_AFTER_CUSTODY_MOVED");var repeated=JSON.readValue(replay.body(),LinehaulHandover.RoutedResult.class);assertTrue(repeated.receipt().replayed());assertEquals(committed.workspace(),repeated.workspace());
@@ -96,16 +119,17 @@ final class LinehaulRoutedHandoverMainHttpsPostgresCases {
                     var current=nativeRead(client,origin,driverPath+view,session);status(200,current,"MAIN_CURRENT_POST_HANDOVER_DETAIL");assertFalse(workspace(current).canHandover());assertEquals(committed.workspace().trip(),workspace(current).trip());
                     status(200,nativeRead(client,origin,"/api/v1/courier/linehaul-commands/"+driverKey+view,session),"MAIN_DRIVER_OWN_KEY_RECOVERY");
                     assertEquals("8",own(fixture,"SELECT count(*)FROM dispatch.station_command_receipt r JOIN dispatch.station_command_audit a ON a.id=r.audit_id WHERE r.target_id='"+trip+"'::uuid AND r.operation LIKE'HANDOVER_%'AND a.operation_key=r.operation_key"));
-                    if(transportMain)verifyTransport(fixture,prepared,client,session,browser,original,destination,originalUntil);
+                    if(transportMain)verifyTransport(fixture,prepared,client,session,browser,original,destination,originalUntil,nativeHost,nativeConsumer);
                     revoke.revoke();status(401,nativeRead(client,origin,driverPath+view,session),"REAL_IAM_REVOKE_INVALIDATES_OLD_NATIVE_TOKEN");var fresh=login(client,origin,courierLogin,password);
                     try{status(403,nativeRead(client,origin,driverPath+view,fresh),"FRESH_NATIVE_MISSING_ENDPOINT_DENIED");if(transportMain){status(403,nativeRead(client,origin,"/api/v1/courier/trips/"+trip+"/transport"+view,fresh),"TRANSPORT_FRESH_CURRENT_ENDPOINT_DENIED");status(403,nativeRead(client,origin,"/api/v1/courier/trips?view=TRANSPORT_ROUTING_2&after="+trip+"&limit=1",fresh),"TRANSPORT_CURSOR_CANNOT_HIDE_ENDPOINT_DENIAL");}status(403,nativeRead(client,origin,"/api/v1/courier/handovers"+view+"&after="+trip+"&limit=1",fresh),"CURSOR_CANNOT_HIDE_ENDPOINT_DENIAL");}finally{status(204,request(client,origin,"POST","/api/v1/courier-auth/logout",Map.of("refreshToken",fresh.refresh()),null,null,null,null,false),"NATIVE_LOGOUT");status(401,nativeRead(client,origin,"/api/v1/courier-auth/me",fresh),"LOGOUT_REVOKED");}
-                    prepared.requireCurrent();assertTrue(process.isAlive());var facts=new TreeMap<String,Object>();facts.put("classification","REAL_MAIN_NATIVE_JWT_OPS_COOKIE_CSRF_HTTPS_ROUTED_HANDOVER_SCOPED_PASS");facts.put("sourceSha",prepared.metadata.get("sourceSha"));facts.put("jarSha256",prepared.metadata.get("jarSha256"));facts.put("helperSha256",prepared.metadata.get("helperSha256"));facts.put("leafSha256",prepared.metadata.get("certificateDerSha256"));facts.put("originalAuthorityUntil",originalUntil.toString());facts.put("exactTwoCourierHeldOneMovementAndEightReceiptAuditPairs",true);facts.put("ownReplayRecoveryNoSecondMovement",true);facts.put("originalRouteAndRecordedRouteProofPreserved",true);facts.put("actualRevoke401FreshLogin403",true);facts.put("transportAndRerouteApprovalFlagsOff",!transportMain);facts.put("transportEnabledForExplicitBoundedTest",transportMain);facts.put("receivingAndRerouteApprovalFlagsOff",true);facts.put("syntheticChecklistNotRealVehicleInspection",true);facts.put("notInstalledNativeOrWebUiOrFullReroute",true);facts.put("sharedTargetActions",0);Files.writeString(Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY"),"routed-handover-main-consumer-safe.json"),JSON.writeValueAsString(facts),StandardOpenOption.CREATE_NEW);
+                    prepared.requireCurrent();assertTrue(process.isAlive());var facts=new TreeMap<String,Object>();facts.put("classification","REAL_MAIN_NATIVE_JWT_OPS_COOKIE_CSRF_HTTPS_ROUTED_HANDOVER_SCOPED_PASS");facts.put("sourceSha",prepared.metadata.get("sourceSha"));facts.put("jarSha256",prepared.metadata.get("jarSha256"));facts.put("helperSha256",prepared.metadata.get("helperSha256"));facts.put("leafSha256",prepared.metadata.get("certificateDerSha256"));facts.put("originalAuthorityUntil",originalUntil.toString());facts.put("exactTwoCourierHeldOneMovementAndEightReceiptAuditPairs",true);facts.put("ownReplayRecoveryNoSecondMovement",true);facts.put("originalRouteAndRecordedRouteProofPreserved",true);facts.put("actualRevoke401FreshLogin403",true);facts.put("transportAndRerouteApprovalFlagsOff",!transportMain);facts.put("transportEnabledForExplicitBoundedTest",transportMain);facts.put("receivingAndRerouteApprovalFlagsOff",true);facts.put("syntheticChecklistNotRealVehicleInspection",nativeConsumer==null);facts.put("notInstalledNativeOrWebUiOrFullReroute",nativeConsumer==null);facts.put("externalNativePhaseCallbacksVerified",nativeConsumer!=null);facts.put("webUiAndDownstreamReceivingNotCovered",true);facts.put("sharedTargetActions",0);Files.writeString(Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY"),"routed-handover-main-consumer-safe.json"),JSON.writeValueAsString(facts),StandardOpenOption.CREATE_NEW);
                 }finally{try{status(204,ops(browser,origin,"POST","/api/v1/ops-auth/logout",null,null,null,true),"OPS_LOGOUT");}finally{browser.cookies.getCookieStore().removeAll();browser.access=null;browser.csrf=null;browser.client.close();}}
             }finally{p.clear();}
         }
     }
 
-    private static void verifyTransport(AdminOnboardingPostgresFixture fixture,CourierNativeHttpsPreparation prepared,HttpClient client,NativeSession session,Browser browser,LinehaulPlanning.RoutedTrip original,UUID destination,Instant originalUntil)throws Exception{
+    private static void verifyTransport(AdminOnboardingPostgresFixture fixture,CourierNativeHttpsPreparation prepared,HttpClient client,NativeSession session,Browser browser,LinehaulPlanning.RoutedTrip original,UUID destination,Instant originalUntil,
+            RoutedLinehaulNativeHost nativeHost,RoutedLinehaulNativeHost.Consumer nativeConsumer)throws Exception{
         String origin=prepared.origin.toString(),view="?view=ROUTING_2";UUID trip=original.trip().id();String path="/api/v1/courier/trips/"+trip;
         var detail=nativeRead(client,origin,path+"/transport"+view,session);status(200,detail,"MAIN_TRANSPORT_CURRENT_POST_HANDOVER");var start=JSON.readValue(detail.body(),LinehaulTransport.RoutedWorkspace.class);
         assertEquals("LINEHAUL_TRANSPORT_ROUTING_2",start.schemaVersion());assertEquals("HANDOVER_CONFIRMED",start.trip().state());assertTrue(start.canDepart());assertFalse(start.canArrive());assertEquals(2,start.courierHeldParcelIds().size());assertNull(start.departure());assertNull(start.departureRoute());assertNull(start.arrival());assertNull(start.arrivalRoute());assertEquals(destination,start.effectiveRoute().effectiveLeg().destinationSiteId());assertEquals(original.trip().route(),start.trip().route());
@@ -117,6 +141,15 @@ final class LinehaulRoutedHandoverMainHttpsPostgresCases {
         String custody=own(fixture,"SELECT md5(jsonb_agg(to_jsonb(c)ORDER BY c.parcel_id)::text)FROM dispatch.pilot_custody c");
         var stale=new LinkedHashMap<String,Object>();stale.put("routeVersion",0);stale.put("routeRevisionId",null);var proof=Map.of("routing",proof(start.effectiveRoute()));long version=start.trip().version();UUID departureKey=UUID.randomUUID();
         status(412,request(client,origin,"POST",path+"/departures"+view,Map.of("routing",stale),session.access(),null,version,UUID.randomUUID(),false),"TRANSPORT_STALE_ROUTE_NO_EVENT");assertEquals("0",own(fixture,"SELECT count(*)FROM dispatch.linehaul_transport_event"));
+        if(nativeConsumer!=null){
+            nativeHost.requireCurrent();
+            var recorded=Objects.requireNonNull(nativeConsumer.afterHandover(nativeHost,start));
+            nativeHost.requireCurrent();
+            verifyDeviceTransport(client,origin,path,view,session,start,recorded);
+            assertTransportFacts(fixture,custody,trip);
+            System.out.println("ROUTED_NATIVE_CALLBACKS_OWNING_READBACK_PASS");
+            return;
+        }
         var departed=request(client,origin,"POST",path+"/departures"+view,proof,session.access(),null,version,departureKey,false);status(201,departed,"MAIN_NATIVE_DEPART_COMMIT");var departure=JSON.readValue(departed.body(),LinehaulTransport.RoutedResult.class);assertFalse(departure.receipt().replayed());assertEquals("IN_TRANSIT",departure.workspace().trip().state());assertEquals(version+1,departure.workspace().trip().version());assertTrue(departure.workspace().canArrive());assertEquals(departure.workspace().effectiveRoute(),departure.workspace().departureRoute());assertEquals("\"i"+(version+1)+"\"",departed.headers().firstValue("ETag").orElse(""));assertEquals(custody,own(fixture,"SELECT md5(jsonb_agg(to_jsonb(c)ORDER BY c.parcel_id)::text)FROM dispatch.pilot_custody c"));
         var repeat=request(client,origin,"POST",path+"/departures"+view,proof,session.access(),null,version,departureKey,false);status(200,repeat,"MAIN_DEPART_ORIGINAL_KEY_REPLAY");assertTrue(JSON.readValue(repeat.body(),LinehaulTransport.RoutedResult.class).receipt().replayed());assertEquals(departure.workspace(),JSON.readValue(repeat.body(),LinehaulTransport.RoutedResult.class).workspace());
         status(409,request(client,origin,"POST",path+"/departures"+view,Map.of("routing",stale),session.access(),null,version,departureKey,false),"TRANSPORT_CHANGED_INTENT_CONFLICT");status(412,request(client,origin,"POST",path+"/departures"+view,proof,session.access(),null,version,UUID.randomUUID(),false),"TRANSPORT_NEW_KEY_STALE_TRIP");
@@ -124,8 +157,37 @@ final class LinehaulRoutedHandoverMainHttpsPostgresCases {
         var recovery=nativeRead(client,origin,"/api/v1/courier/transport-commands/"+departureKey+view,session);status(200,recovery,"MAIN_ORIGINAL_DEPART_RECOVERY_AFTER_ARRIVAL");var recovered=JSON.readValue(recovery.body(),LinehaulTransport.RoutedResult.class);assertTrue(recovered.receipt().replayed());assertEquals(departure.workspace(),recovered.workspace());assertEquals("IN_TRANSIT",recovered.workspace().trip().state());
         var current=nativeRead(client,origin,path+"/transport"+view,session);status(200,current,"MAIN_CURRENT_ARRIVAL_SEPARATE_FROM_RECEIPT");assertEquals(arrival.workspace(),JSON.readValue(current.body(),LinehaulTransport.RoutedWorkspace.class));
         var arrivalReplay=request(client,origin,"POST",path+"/arrivals"+view,arrivalProof,session.access(),null,version+1,arrivalKey,false);status(200,arrivalReplay,"MAIN_ARRIVE_ORIGINAL_KEY_REPLAY");assertEquals(arrival.workspace(),JSON.readValue(arrivalReplay.body(),LinehaulTransport.RoutedResult.class).workspace());
-        assertEquals(custody,own(fixture,"SELECT md5(jsonb_agg(to_jsonb(c)ORDER BY c.parcel_id)::text)FROM dispatch.pilot_custody c"));assertEquals("1",own(fixture,"SELECT count(*)FROM dispatch.custody_movement"));assertEquals("2",own(fixture,"SELECT count(*)FROM dispatch.linehaul_transport_event"));assertEquals("0",own(fixture,"SELECT count(*)FROM dispatch.linehaul_receiving_receipt"));assertEquals("2",own(fixture,"SELECT count(*)FROM dispatch.station_command_receipt r JOIN dispatch.station_command_audit a ON a.id=r.audit_id WHERE r.target_id='"+trip+"'::uuid AND r.operation IN('TRANSPORT_DEPART','TRANSPORT_ARRIVE')AND a.operation_key=r.operation_key"));
+        assertTransportFacts(fixture,custody,trip);
         prepared.requireCurrent();assertTrue(Instant.now().isBefore(originalUntil));var facts=new TreeMap<String,Object>();facts.put("classification","REAL_MAIN_NATIVE_JWT_HTTPS_ROUTED_TRANSPORT_SCOPED_PASS_NOT_INSTALLED_ANDROID");facts.put("cohortFlywayVersion",fixture.database().flyway("83",fixture.realm()).info().current().getVersion().toString());for(String key:List.of("sourceSha","jarSha256","helperSha256"))facts.put(key,prepared.metadata.get(key));facts.put("leafSha256",prepared.metadata.get("certificateDerSha256"));facts.put("originalAuthorityUntil",originalUntil.toString());facts.put("exactTwoEventsTwoReceiptAuditPairsOneHandoverTwoCourierHeldNoReceiving",true);facts.put("originalDepartureRecoverySeparateFromCurrentArrival",true);facts.put("originalRouteSealAssignmentLabelsAndCustodyUnchanged",true);facts.put("stale412Unknown404Legacy503Duplicate400Purpose401",true);facts.put("originalReplayChangedIntent409StaleNewKey412",true);facts.put("receivingAndRerouteApprovalFlagsOff",true);facts.put("notInstalledNativeWebUiOrFullReroute",true);facts.put("sharedTargetActions",0);Files.writeString(Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY"),"routed-transport-main-consumer-safe.json"),JSON.writeValueAsString(facts),StandardOpenOption.CREATE_NEW);
     }
+    private static void verifyDeviceTransport(HttpClient client,String origin,String path,String view,NativeSession session,
+            LinehaulTransport.RoutedWorkspace before,RoutedLinehaulNativeHost.TransportKeys keys)throws Exception{
+        var departReceipt=nativeRead(client,origin,"/api/v1/courier/transport-commands/"+keys.departure()+view,session);
+        var arriveReceipt=nativeRead(client,origin,"/api/v1/courier/transport-commands/"+keys.arrival()+view,session);
+        status(200,departReceipt,"DEVICE_ORIGINAL_DEPART_KEY");status(200,arriveReceipt,"DEVICE_ORIGINAL_ARRIVE_KEY");
+        var depart=JSON.readValue(departReceipt.body(),LinehaulTransport.RoutedResult.class);
+        var arrive=JSON.readValue(arriveReceipt.body(),LinehaulTransport.RoutedResult.class);
+        assertTrue(depart.receipt().replayed());assertTrue(arrive.receipt().replayed());
+        var d=depart.workspace();var a=arrive.workspace();
+        assertEquals("IN_TRANSIT",d.trip().state());assertEquals("ARRIVED",a.trip().state());
+        assertEquals(before.trip().version()+1,d.trip().version());assertEquals(before.trip().version()+2,a.trip().version());
+        assertTrue(d.canArrive());assertFalse(a.canDepart());assertFalse(a.canArrive());
+        assertEquals(before.effectiveRoute(),d.departureRoute());assertEquals(d.departure(),a.departure());
+        assertEquals(d.departureRoute(),a.departureRoute());assertEquals(before.effectiveRoute(),a.arrivalRoute());
+        assertEquals(before.trip().route(),a.trip().route());assertEquals(before.trip().items(),a.trip().items());
+        assertEquals(before.trip().seal(),a.trip().seal());assertEquals(before.trip().assignment(),a.trip().assignment());
+        assertEquals(before.courierHeldParcelIds(),d.courierHeldParcelIds());assertEquals(before.courierHeldParcelIds(),a.courierHeldParcelIds());
+        var current=nativeRead(client,origin,path+"/transport"+view,session);status(200,current,"DEVICE_CURRENT_TRANSPORT_READBACK");
+        assertEquals(a,JSON.readValue(current.body(),LinehaulTransport.RoutedWorkspace.class));
+    }
+
+    private static void assertTransportFacts(AdminOnboardingPostgresFixture fixture,String custody,UUID trip)throws Exception{
+        assertEquals(custody,own(fixture,"SELECT md5(jsonb_agg(to_jsonb(c)ORDER BY c.parcel_id)::text)FROM dispatch.pilot_custody c"));
+        assertEquals("1",own(fixture,"SELECT count(*)FROM dispatch.custody_movement"));
+        assertEquals("2",own(fixture,"SELECT count(*)FROM dispatch.linehaul_transport_event"));
+        assertEquals("0",own(fixture,"SELECT count(*)FROM dispatch.linehaul_receiving_receipt"));
+        assertEquals("2",own(fixture,"SELECT count(*)FROM dispatch.station_command_receipt r JOIN dispatch.station_command_audit a ON a.id=r.audit_id WHERE r.target_id='"+trip+"'::uuid AND r.operation IN('TRANSPORT_DEPART','TRANSPORT_ARRIVE')AND a.operation_key=r.operation_key"));
+    }
+
     private LinehaulRoutedHandoverMainHttpsPostgresCases(){}
 }

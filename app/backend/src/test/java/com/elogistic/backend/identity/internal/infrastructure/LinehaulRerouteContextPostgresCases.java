@@ -29,6 +29,7 @@ final class LinehaulRerouteContextPostgresCases {
             run(fixture,trip,driver,login,password,until,staff,origin,opsLogin,false,null));
     }
     static void verifyApproval(PostgreSQLContainer pg)throws Exception{
+        RoutedLinehaulNativeHost.validateConfiguration();
         LinehaulRerouteApprovalPostgresCases.candidateCurrent();
         boolean main=Boolean.getBoolean("test.reroute.routing-full-main")||Boolean.getBoolean("test.reroute.handover-full-main");
         for(Phase phase:main?List.of(Phase.ASSIGNED):List.of(Phase.values())){
