@@ -68,9 +68,22 @@ function Workbench() {
     setEffective(value?.change.effectiveFrom.replace(/Z$/, '') ?? ''); setDirty(false); setPreview(''); setNotice('');
   }
   function leave() { return !pending && (!dirty || window.confirm('Bỏ thay đổi chưa lưu?')); }
-  function failed(e: unknown) {
-    setError(message(e));
-    if (e instanceof CustomerApiError && [401, 403, 404].includes(e.status ?? 0)) { setData(null); select(null); setPending(null); }
+  function failed(e: unknown, readWarning?: string) {
+    if (e instanceof CustomerApiError && [401, 403, 404].includes(e.status ?? 0)) {
+      setData(null);
+      select(null);
+      setPending(null);
+      setError(message(e));
+      return;
+    }
+    setError(readWarning ?? message(e));
+  }
+  async function refreshConfirmedList() {
+    try {
+      setData(await pricingClient.list(data?.page ?? 0));
+    } catch (e) {
+      failed(e, 'Chưa tải lại được danh sách bảng giá. Chọn Tải lại để cập nhật danh sách.');
+    }
   }
   async function run(work: () => Promise<void>) {
     if (running.current) return; running.current = true; setBusy(true); setError('');
@@ -88,8 +101,17 @@ function Workbench() {
       }
       setPending(command);
     }
-    try { const result = await pricingClient.mutate(command); setPending(null); select(result); setNotice(result.publishedVersion ? 'Đã công bố. Quote mới chọn phiên bản khi đến hiệu lực; snapshot cũ được giữ.' : 'Đã lưu bản nháp.'); setData(await pricingClient.list(data?.page ?? 0)); }
-    catch (e) { if (!(e instanceof CustomerApiError) || e.code !== 'OUTCOME_UNKNOWN' && e.status !== 503) setPending(null); throw e; }
+    let result: PricingDraft;
+    try {
+      result = await pricingClient.mutate(command);
+    } catch (e) {
+      if (!(e instanceof CustomerApiError) || e.code !== 'OUTCOME_UNKNOWN' && e.status !== 503) setPending(null);
+      throw e;
+    }
+    setPending(null);
+    select(result);
+    setNotice(result.publishedVersion ? 'Đã công bố. Quote mới chọn phiên bản khi đến hiệu lực; snapshot cũ được giữ.' : 'Đã lưu bản nháp.');
+    await refreshConfirmedList();
   }
   return <section className="pricing-workbench"><header><h1>Bảng giá dịch vụ</h1><p>Tariff public LOCAL/TEST · UTC · VND · không phải hóa đơn thuế. Không chỉnh sửa giá hợp đồng Merchant tại đây.</p></header>
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
@@ -102,7 +124,7 @@ function Workbench() {
       <form onSubmit={e => { e.preventDefault(); void run(() => mutate()); }}><h2>{draft ? 'Bản nháp · phiên bản ' + draft.version : 'Bản nháp mới'}</h2>{draft?.publishedVersion && <p>Publication: {draft.publishedVersion}. Giá đã công bố không thể sửa hoặc xóa.</p>}<fieldset disabled={busy || !!pending || !!draft?.publishedVersion}><legend>Giá D1/D3 theo scope pilot hiện hành</legend><div className="pricing-fields">{(Object.keys(names) as (keyof PricingRates)[]).map(k => <label key={k}>{names[k]}<input required type="number" min="1" step="1" value={rates[k]} onChange={e => { setRates({ ...rates, [k]: e.target.value }); setDirty(true); setPreview(''); }} /></label>)}<label>Thời điểm hiệu lực UTC<input required type="datetime-local" step="1" value={effective} onChange={e => { setEffective(e.target.value); setDirty(true); }} /></label></div></fieldset><button className="cp-primary" type="submit" disabled={busy || !!pending || !!draft?.publishedVersion}>Lưu bản nháp</button></form>
       {draft && !pending && <section><h2>Preview bản đã lưu</h2><p>Preview không tạo Quote hoặc Booking; thay đổi trên form phải lưu trước.</p><label>Tuyến<select value={route} onChange={e => { setRoute(e.target.value); setPreview(''); }}>{draft.catalog.routes.map((r, i) => <option value={i} key={i}>{r.scope.originCode} → {r.scope.destinationCode}</option>)}</select></label><div className="pricing-fields">{(Object.keys(parcel) as (keyof typeof parcel)[]).map(k => <label key={k}>{({ weightGrams: 'Khối lượng (g)', lengthMm: 'Dài (mm)', widthMm: 'Rộng (mm)', heightMm: 'Cao (mm)' })[k]}<input type="number" min="1" step="1" value={parcel[k]} onChange={e => { setParcel({ ...parcel, [k]: e.target.value }); setPreview(''); }} /></label>)}</div><button disabled={busy || dirty} onClick={() => void run(async () => { const facts = Object.fromEntries(Object.entries(parcel).map(([k, v]) => [k, Number(v)])) as Record<keyof typeof parcel, number>; const value = await pricingClient.preview(draft.id, draft.catalog.routes[Number(route)]?.scope, facts); setPreview(value.totalVnd.toLocaleString('vi-VN') + ' VND'); })}>Tính preview</button>{preview && <p role="status">Preview: {preview}</p>}<button className="cp-primary" disabled={busy || dirty || !!draft.publishedVersion} onClick={() => void run(() => mutate(true))}>Công bố bảng giá</button></section>}
     </>}
-    {pending && <section role="status"><h2>Yêu cầu {pending.operation} đang chờ xác định kết quả</h2><p>Giữ nguyên key, nội dung và phiên bản gốc. Không gửi thao tác mới.</p><button disabled={busy} onClick={() => void run(async () => { const receipt = await pricingClient.recover(pending); const current = await pricingClient.get(receipt.id); setPending(null); select(current); setData(await pricingClient.list(data?.page ?? 0)); setNotice('Biên nhận xác nhận thao tác đã commit.'); })}>Kiểm tra biên nhận</button><button disabled={busy} onClick={() => void run(() => mutate())}>Gửi lại đúng yêu cầu</button></section>}
+    {pending && <section role="status"><h2>Yêu cầu {pending.operation} đang chờ xác định kết quả</h2><p>Giữ nguyên key, nội dung và phiên bản gốc. Không gửi thao tác mới.</p><button disabled={busy} onClick={() => void run(async () => { const receipt = await pricingClient.recover(pending); const current = await pricingClient.get(receipt.id); setPending(null); select(current); setNotice('Biên nhận xác nhận thao tác đã commit.'); await refreshConfirmedList(); })}>Kiểm tra biên nhận</button><button disabled={busy} onClick={() => void run(() => mutate())}>Gửi lại đúng yêu cầu</button></section>}
   </section>;
 }
 export default function PricingApp() {
