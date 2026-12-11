@@ -36,6 +36,7 @@ export function CourierShell({
   incidents,
 }: CourierShellProps) {
   const [activeTab, setActiveTab] = useState<CourierTab>('HOME');
+  const [contentTop, setContentTop] = useState(0);
 
   return (
     <View style={styles.container}>
@@ -53,7 +54,7 @@ export function CourierShell({
         </Text>
       </View>
 
-      <View style={styles.content}>
+      <View style={styles.content} onLayout={event => setContentTop(event.nativeEvent.layout.y)}>
         {activeTab === 'HOME' ? (
           <HomeScreen
             sessionManager={sessionManager}
@@ -70,6 +71,7 @@ export function CourierShell({
             <CourierLinehaulHandoverScreen
               accountId={snapshot.accountId}
               service={linehaulHandoverService}
+              keyboardVerticalOffset={contentTop}
             />
           ) : (
             <View style={styles.missingAccount}>

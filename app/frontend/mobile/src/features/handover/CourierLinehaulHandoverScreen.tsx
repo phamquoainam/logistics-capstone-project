@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -22,6 +23,7 @@ import { courierTheme } from '../../components/courierTheme';
 interface CourierLinehaulHandoverScreenProps {
   accountId: string;
   service: CourierLinehaulHandoverService;
+  keyboardVerticalOffset?: number;
 }
 
 function formatHandoverError(error: unknown, pendingOperation = false): string {
@@ -82,6 +84,7 @@ export function CourierLinehaulHandoverScreen(props: CourierLinehaulHandoverScre
 function CourierLinehaulHandoverState({
   accountId,
   service,
+  keyboardVerticalOffset = 0,
 }: CourierLinehaulHandoverScreenProps) {
   const [permission, requestPermission] = useCameraPermissions();
   const [trips, setTrips] = useState<CourierLinehaulTripSummary[]>([]);
@@ -666,7 +669,11 @@ function CourierLinehaulHandoverState({
     </ScrollView>
   );
   return (
-    <KeyboardAvoidingView behavior="padding" style={styles.viewport}>
+    <KeyboardAvoidingView
+      behavior="padding"
+      keyboardVerticalOffset={Platform.OS === 'android' ? keyboardVerticalOffset : 0}
+      style={styles.viewport}
+    >
       {content}
     </KeyboardAvoidingView>
   );
