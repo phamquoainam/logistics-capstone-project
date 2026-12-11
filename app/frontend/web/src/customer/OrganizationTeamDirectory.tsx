@@ -19,22 +19,21 @@ export function OrganizationTeamDirectory({ context }: { context: BusinessContex
   const [facilityList, setFacilityList] = useState<{ key: string; data?: FacilityPage; error?: true }>();
   const [draftFacility, setDraftFacility] = useState<FacilityOption | null>(null);
   const [selected, setSelected] = useState<string>(), [templates, setTemplates] = useState(false);
+  const directoryHeading = useRef<HTMLHeadingElement>(null);
   const detailHeading = useRef<HTMLHeadingElement>(null);
   const detailTrigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (selected) detailHeading.current?.focus();
   }, [selected]);
 
-  function openDetail(membershipId: string, trigger: HTMLButtonElement) {
-    detailTrigger.current = trigger;
+  function openDetail(membershipId: string) {
     if (selected === membershipId) detailHeading.current?.focus();
     setSelected(membershipId);
   }
 
   function closeDetail() {
+    (detailTrigger.current ?? directoryHeading.current)?.focus();
     setSelected(undefined);
-    detailTrigger.current?.focus();
-    detailTrigger.current = null;
   }
   const [page, setPage] = useState<{ key: string; data?: TeamMemberPage; error?: boolean }>();
   const [detail, setDetail] = useState<{ key: string; data?: TeamMemberDetail; error?: boolean }>();
@@ -71,7 +70,7 @@ export function OrganizationTeamDirectory({ context }: { context: BusinessContex
     setFacilityPage(0);
     setRevision(v => v + 1);
   };
-  return <section className="bw-panel otm-card otm-directory" aria-label="Danh sách thành viên"><div className="otm-section-heading"><div><h2>Thành viên doanh nghiệp</h2><p>Chỉ dữ liệu trong Organization và phạm vi quyền của bạn.</p></div><button type="button" className="pw-secondary" aria-expanded={templates} onClick={() => setTemplates(v => !v)}>Mẫu vai trò</button></div>
+  return <section className="bw-panel otm-card otm-directory" aria-label="Danh sách thành viên"><div className="otm-section-heading"><div><h2 ref={directoryHeading} tabIndex={-1}>Thành viên doanh nghiệp</h2><p>Chỉ dữ liệu trong Organization và phạm vi quyền của bạn.</p></div><button type="button" className="pw-secondary" aria-expanded={templates} onClick={() => setTemplates(v => !v)}>Mẫu vai trò</button></div>
     <form className="otm-directory-filters" onSubmit={event => { event.preventDefault(); setSelected(undefined); setQuery({ ...draft, facilityId: canReadFacilities ? draftFacility?.id ?? null : null, page: 0 }); setRevision(v => v + 1); }}>
       <label>Tìm thành viên<input type="search" maxLength={120} value={draft.search} placeholder="Nhập tên thành viên" onChange={event => setDraft({ ...draft, search: event.target.value })} /></label>
       <label>Vai trò thành viên<select value={draft.role ?? ''} onChange={event => setDraft({ ...draft, role: (event.target.value || null) as TeamQuery['role'] })}><option value="">Tất cả vai trò</option>{Object.entries(teamRoleLabels).map(([role, name]) => <option key={role} value={role}>{name}</option>)}</select></label>
@@ -101,7 +100,7 @@ export function OrganizationTeamDirectory({ context }: { context: BusinessContex
       </div>}
       <button className="pw-primary" type="submit">Áp dụng</button><button className="pw-secondary" type="button" onClick={reset}>Đặt lại</button>
     </form>
-    {!current ? <p role="status">Đang kiểm tra quyền và tải danh sách…</p> : current.error ? <div role="alert"><p>Không tải được danh sách hoặc quyền xem nhân sự đã thay đổi. Dữ liệu cũ đã được ẩn.</p><button type="button" className="pw-secondary" onClick={() => setRevision(v => v + 1)}>Tải lại thành viên</button></div> : current.data && <><div className="otm-table-wrap"><table><thead><tr><th>Thành viên</th><th>Vai trò</th><th>Trạng thái</th><th>Quyền truy cập</th></tr></thead><tbody>{current.data.items.map(member => <tr key={member.membershipId}><td><strong>{member.displayName}</strong></td><td>{teamRoleLabels[member.role]}</td><td><span className={'otm-member-state is-' + member.state.toLowerCase()}>{states[member.state]}</span></td><td><button type="button" className="otm-table-action" aria-label={'Xem quyền của ' + member.displayName} onClick={event => openDetail(member.membershipId, event.currentTarget)}>Xem quyền</button></td></tr>)}</tbody></table></div>{!current.data.items.length && <p role="status">Không có thành viên khớp bộ lọc.</p>}
+    {!current ? <p role="status">Đang kiểm tra quyền và tải danh sách…</p> : current.error ? <div role="alert"><p>Không tải được danh sách hoặc quyền xem nhân sự đã thay đổi. Dữ liệu cũ đã được ẩn.</p><button type="button" className="pw-secondary" onClick={() => setRevision(v => v + 1)}>Tải lại thành viên</button></div> : current.data && <><div className="otm-table-wrap"><table><thead><tr><th>Thành viên</th><th>Vai trò</th><th>Trạng thái</th><th>Quyền truy cập</th></tr></thead><tbody>{current.data.items.map(member => <tr key={member.membershipId}><td><strong>{member.displayName}</strong></td><td>{teamRoleLabels[member.role]}</td><td><span className={'otm-member-state is-' + member.state.toLowerCase()}>{states[member.state]}</span></td><td><button type="button" className="otm-table-action" aria-label={'Xem quyền của ' + member.displayName} ref={selected === member.membershipId ? detailTrigger : undefined} onClick={() => openDetail(member.membershipId)}>Xem quyền</button></td></tr>)}</tbody></table></div>{!current.data.items.length && <p role="status">Không có thành viên khớp bộ lọc.</p>}
       <nav className="otm-pagination" aria-label="Phân trang nhân sự"><span>Trang {query.page + 1}</span><button type="button" className="pw-secondary" disabled={query.page === 0} onClick={() => { setSelected(undefined); setQuery({ ...query, page: query.page - 1 }); }}>Trước</button><button type="button" className="pw-secondary" disabled={!current.data.hasNext} onClick={() => { setSelected(undefined); setQuery({ ...query, page: query.page + 1 }); }}>Tiếp</button></nav>
     </>}
     {selected && <section className="otm-member-detail" aria-label="Quyền thành viên"><div className="otm-section-heading"><h3 ref={detailHeading} tabIndex={-1}>Quyền thành viên</h3><button type="button" className="pw-secondary" onClick={closeDetail}>Đóng chi tiết</button></div>{!currentDetail ? <p role="status">Đang kiểm tra quyền thành viên…</p> : currentDetail.error ? <p role="alert">Không xem được thành viên này hoặc quyền truy cập đã thay đổi.</p> : currentDetail.data && <><h4>{currentDetail.data.displayName}</h4><p>{teamRoleLabels[currentDetail.data.role]} · {states[currentDetail.data.state]}</p><ul>{currentDetail.data.grants.map(g => <li key={JSON.stringify(g)}><span>{teamCapabilities[g.permission].label}</span><small>{g.scope === 'ORGANIZATION' ? 'Toàn doanh nghiệp' : 'Kho · ' + g.facilityId}</small></li>)}</ul>{!currentDetail.data.grants.length && <p>Membership không có quyền đang được lưu.</p>}</>}</section>}

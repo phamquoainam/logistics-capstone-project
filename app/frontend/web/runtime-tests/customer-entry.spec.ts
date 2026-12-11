@@ -555,6 +555,9 @@ test('organization team self permissions and invitation lifecycle use real HTTPS
       await target.getByLabel('Mật khẩu hiện tại',{exact:true}).fill('synthetic-session-password');await target.getByRole('button',{name:'Xác nhận thay đổi',exact:true}).click();
       await expect(directory.locator('tbody tr').filter({hasText:'Nhân viên vận hành'})).toContainText(operation==='Tạm khóa Membership'?'Tạm khóa':operation==='Mở lại Membership'?'Đang hoạt động':'Đã thu hồi');
     }
+    await memberDetail.getByRole('button', { name: 'Đóng chi tiết', exact: true }).click();
+    await expect(memberDetail).toHaveCount(0);
+    await expect(memberAction).toBeFocused();
     stage('FACILITY_OPERATOR_REVOKED');
     await page.goto(base + '/facilities');
     await expect(page.getByRole('heading', { name: 'Không gian làm việc không khả dụng', exact: true })).toBeVisible();

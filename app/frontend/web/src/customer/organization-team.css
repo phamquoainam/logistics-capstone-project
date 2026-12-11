@@ -51,7 +51,7 @@
 .otm-pagination { display: flex; justify-content: end; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 .otm-pagination span { margin-right: auto; color: #526780; font-size: 14px; }
 .otm-member-detail, .otm-role-templates { border-top: 1px solid #e2e8f0; padding-top: 20px; margin-top: 20px; }
-.otm-member-detail h3:focus-visible { outline: 2px solid var(--pw-navy, #0b2d5b); outline-offset: 3px; }
+.otm-directory > .otm-section-heading h2:focus-visible, .otm-member-detail h3:focus-visible { outline: 2px solid var(--pw-navy, #0b2d5b); outline-offset: 3px; }
 .otm-member-detail ul, .otm-role-templates ul { list-style: none; padding: 0; display: grid; gap: 12px; font-size: 14px; }
 .otm-member-detail li { display: grid; gap: 4px; }
 .otm-member-detail li small { color: #526780; overflow-wrap: anywhere; }
