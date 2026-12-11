@@ -13,10 +13,17 @@ test('directory search stays out of URLs and default/archive follow explicit bac
 });
 test('create uses real contact fields and unknown write must be recovered before another command', async ({ page, context }) => {
   const api = await merchantFacilityFixture(context); await page.goto(base); await page.getByRole('button', { name: 'Thêm địa điểm' }).click(); const form = page.getByRole('form', { name: 'Tạo địa điểm' });
-  await form.getByLabel('Tên địa điểm', { exact: true }).fill('Synthetic new warehouse'); await form.getByLabel('Mã địa điểm', { exact: true }).fill('NEW-01');
+  await form.getByLabel('Tên địa điểm', { exact: true }).fill('Synthetic new warehouse'); const code = form.getByLabel('Mã địa điểm', { exact: true });
   await form.getByLabel('Họ tên người gửi', { exact: true }).fill('Synthetic representative'); await form.getByLabel('Số điện thoại người gửi', { exact: true }).fill('0901234567'); await form.getByLabel('Địa chỉ chi tiết (người gửi)', { exact: true }).fill('Synthetic street'); await form.getByLabel('Tỉnh / thành phố (người gửi)', { exact: true }).fill('Synthetic area'); await form.getByLabel('Phường / xã / địa phương (người gửi)', { exact: true }).fill('Synthetic locality');
+  await code.fill('INVALID CODE!');
+  expect(await code.evaluate(input => (input as HTMLInputElement).validity.patternMismatch)).toBe(true);
+  await form.getByRole('button', { name: 'Lưu địa điểm', exact: true }).click();
+  expect(api.writes).toHaveLength(0);
+  await code.fill('new-01_tag');
+  await expect(code).toHaveValue('NEW-01_TAG');
+  expect(await code.evaluate(input => (input as HTMLInputElement).validity.valid)).toBe(true);
   api.state.unknownNext = true; await form.getByRole('button', { name: 'Lưu địa điểm', exact: true }).click(); await expect(page.getByRole('button', { name: 'Kiểm tra kết quả thao tác' })).toBeVisible(); await expect(form.getByRole('button', { name: 'Lưu địa điểm', exact: true })).toBeDisabled(); expect(api.writes).toHaveLength(1);
-  await page.getByRole('button', { name: 'Kiểm tra kết quả thao tác' }).click(); await expect(page.getByRole('link', { name: 'Synthetic new warehouse', exact: true })).toBeVisible(); expect(api.writes).toHaveLength(1); expect(api.writes[0].body).toMatchObject({ operatingHours: null, senderContact: null, returnContact: null });
+  await page.getByRole('button', { name: 'Kiểm tra kết quả thao tác' }).click(); await expect(page.getByRole('link', { name: 'Synthetic new warehouse', exact: true })).toBeVisible(); expect(api.writes).toHaveLength(1); expect(api.writes[0].body).toMatchObject({ code: 'NEW-01_TAG', operatingHours: null, senderContact: null, returnContact: null });
 });
 test('detail separates current contact/hours from responsibility and saving a team grants no rights', async ({ page, context }) => {
   const api = await merchantFacilityFixture(context); await page.goto(base + '/' + siteId); await expect(page.getByRole('heading', { name: 'Synthetic warehouse', exact: true })).toBeVisible(); await expect(page.getByRole('heading', { name: 'Giờ hoạt động', exact: true })).toBeVisible();
