@@ -257,6 +257,16 @@ test('business workspace uses real organization membership without reusing Perso
     const excelDownload = businessPage.waitForEvent('download'); await businessPage.getByRole('button', { name: /Excel .xlsx/ }).click();
     const exportedExcel = await excelDownload; await businessPage.getByLabel('Chọn file CSV hoặc Excel', { exact: true }).setInputFiles({ name: 'synthetic.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: readFileSync((await exportedExcel.path())!) });
     await expect(businessPage.getByLabel('Mã đơn nguồn — dòng 2', { exact: true })).toHaveValue('CSV-2');
+    const sortSource = businessPage.getByRole('button', { name: 'Sắp xếp Mã đơn nguồn', exact: true });
+    const sourceHeader = businessPage.getByRole('columnheader').filter({ has: sortSource });
+    await sortSource.press('Enter');
+    await expect(sourceHeader).toHaveAttribute('aria-sort', 'ascending');
+    await sortSource.press('Space');
+    await expect(sourceHeader).toHaveAttribute('aria-sort', 'descending');
+    await expect(businessPage.locator('.ig-grid tbody input[data-ig-field="sourceOrderReference"]').first()).toHaveValue('CSV-3');
+    await sortSource.press('Enter');
+    await expect(businessPage.locator('.ig-grid th[aria-sort]')).toHaveCount(0);
+
     let previews = 0, commits = 0;
     await businessPage.route('**/api/v1/merchant-organizations/' + first + '/shipment-imports', async route => { if (route.request().method() !== 'POST') return route.continue(); previews++; const actual = await route.fetch({ maxRetries: 0 }); expect(actual.status()).toBe(201); await route.abort('failed'); });
     await businessPage.getByRole('button', { name: 'Kiểm tra dữ liệu', exact: true }).click();

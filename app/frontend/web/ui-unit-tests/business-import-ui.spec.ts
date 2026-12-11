@@ -46,4 +46,18 @@ for (const width of [360, 1440]) test(`Business CSV outcomes are readable and bo
   if (width === 360) expect(after!.width).toBeLessThanOrEqual(112);
   await page.locator('.ig-grid-scroll').evaluate(element => { element.scrollLeft = 0; });
   await page.screenshot({ path: '../../../.demo/business-import-grid/import-ui-' + width + '.png', fullPage: true, animations: 'disabled' });
+  const sortSource = page.getByRole('button', { name: 'Sắp xếp Mã đơn nguồn', exact: true });
+  const sourceHeader = page.getByRole('columnheader').filter({ has: sortSource });
+  const firstSource = page.locator('.ig-grid tbody input[data-ig-field="sourceOrderReference"]').first();
+  await expect(firstSource).toHaveValue('SOURCE-1');
+  await expect(page.locator('.ig-grid th[aria-sort]')).toHaveCount(0);
+  await sortSource.press('Enter');
+  await expect(firstSource).toHaveValue('');
+  await expect(sourceHeader).toHaveAttribute('aria-sort', 'ascending');
+  await sortSource.press('Space');
+  await expect(firstSource).toHaveValue('SOURCE-1');
+  await expect(sourceHeader).toHaveAttribute('aria-sort', 'descending');
+  await sortSource.press('Enter');
+  await expect(page.locator('.ig-grid th[aria-sort]')).toHaveCount(0);
+
 });
