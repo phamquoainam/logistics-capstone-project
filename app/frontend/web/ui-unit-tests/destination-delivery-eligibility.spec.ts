@@ -50,6 +50,41 @@ test('eligibility UI reads all decisions and reasons with physical total and rea
   await page.screenshot({ path: testInfo.outputPath('eligibility-mobile-fixture.png'), fullPage: true });
   await page.getByRole('button', { name: 'Xem kiện ' + row.barcode, exact: true }).click(); await expect(page.getByRole('region', { name: 'Chi tiết điều kiện phát' })).toBeVisible(); expect(s.requests.at(-1)).toContain('/delivery-eligibility/' + parcel); expect(s.writes).toEqual([]);
 });
+test('keyboard opens eligibility detail and returns to the same parcel after refreshing', async ({ page }) => {
+  const s = await fixture(page);
+  const parcelAction = page.getByRole('button', { name: 'Xem kiện ' + s.value.items[0].barcode, exact: true });
+  await load(page);
+  await parcelAction.press('Enter');
+
+  await expect(page.getByRole('heading', { name: 'Chi tiết điều kiện phát', exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  const back = page.getByRole('button', { name: 'Về danh sách', exact: true });
+  await expect(back).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  await expect(parcelAction).toBeFocused();
+  expect(s.requests.at(-1)).toBe(s.requests[0]);
+  expect(s.writes).toEqual([]);
+});
+
+test('returning from eligibility detail focuses reload if the parcel is no longer held', async ({ page }) => {
+  const s = await fixture(page);
+  const parcelAction = page.getByRole('button', { name: 'Xem kiện ' + s.value.items[0].barcode, exact: true });
+  await load(page);
+  await parcelAction.press('Enter');
+
+  const back = page.getByRole('button', { name: 'Về danh sách', exact: true });
+  await expect(back).toBeVisible();
+  s.value.items = [];
+  s.value.totalHeld = 0;
+  await back.press('Enter');
+
+  await expect(page.getByRole('button', { name: 'Tải lại', exact: true })).toBeFocused();
+  await expect(parcelAction).toHaveCount(0);
+  expect(s.requests.at(-1)).toBe(s.requests[0]);
+  expect(s.writes).toEqual([]);
+});
+
 test('eligibility source unavailable clears earlier decisions and is never a successful empty pool', async ({ page }) => {
   const s = await fixture(page); await load(page); await expect(page.getByRole('cell', { name: 'Đủ điều kiện phát', exact: true })).toBeVisible();
   s.status = 503; await page.getByRole('button', { name: 'Tải lại', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('Chưa xác minh được'); await expect(page.getByRole('table')).toHaveCount(0); await expect(page.getByText('Không có kiện đang được điểm giữ trong phạm vi tìm kiếm đã xác minh.')).toHaveCount(0);

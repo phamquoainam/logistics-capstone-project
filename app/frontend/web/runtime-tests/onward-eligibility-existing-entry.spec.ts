@@ -45,9 +45,19 @@ test('Final operator reads both rerouted parcels and their decisions on desktop 
   }
   const selected = snapshot.items[0];
   const detail = page.waitForResponse(r => new URL(r.url()).pathname === api + '/' + selected.parcelId);
-  await page.getByRole('button', { name: 'Xem kiện ' + selected.barcode, exact: true }).click();
+  const selectedAction = page.getByRole('button', { name: 'Xem kiện ' + selected.barcode, exact: true });
+  await selectedAction.press('Enter');
   expect((await detail).status()).toBe(200);
   await expect(page.getByRole('region', { name: 'Chi tiết điều kiện phát' })).toContainText(selected.barcode);
+  await expect(page.getByRole('heading', { name: 'Chi tiết điều kiện phát', exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Về danh sách', exact: true })).toBeFocused();
+  const returned = page.waitForResponse(r => new URL(r.url()).pathname === api && r.request().method() === 'GET');
+  await page.keyboard.press('Enter');
+  const refreshed = await returned;
+  expect(refreshed.status()).toBe(200);
+  expect(((await refreshed.json()) as EligibilityPage).items.map(item => item.parcelId)).toEqual(input.parcels);
+  await expect(selectedAction).toBeFocused();
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByRole('link', { name: 'Tồn kho tại điểm', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Tồn kho tại điểm', exact: true })).toBeVisible();
