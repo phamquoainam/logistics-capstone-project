@@ -165,9 +165,39 @@ class IdentityGrantApplicationTests {
             String fresh=pilotShipmentId(pilotBook(mvc,owner,draft,quote,operation));
             assertEquals(2,scalar("SELECT count(*) FROM orders.delivery_restriction_revision r JOIN orders.pilot_parcel p ON p.id=r.parcel_id AND p.shipment_id=r.shipment_id WHERE r.shipment_id='"+fresh+"' AND r.revision=1 AND r.source_kind='BOOKING_BASELINE' AND r.booking_operation_key='"+operation+"' AND r.policy_reference='M3-OPS09A-LOCAL-20261204' AND r.policy_version='1' AND r.restriction_disposition='CLEAR' AND r.hold_disposition='CLEAR' AND r.cancellation_disposition='CLEAR' AND r.return_disposition='CLEAR'"));
             var beforeReplay=restrictionBusinessDigest();assertEquals(fresh,pilotShipmentId(pilotBook(mvc,owner,draft,quote,operation)));assertEquals(beforeReplay,restrictionBusinessDigest());
-            UUID org=UUID.randomUUID();businessShippingOwner(org);businessTestContract(org);
-            String business=businessManagementBooking(mvc,owner,org);
-            assertEquals(2,scalar("SELECT count(*) FROM orders.delivery_restriction_revision WHERE shipment_id='"+business+"' AND revision=1 AND source_kind='BOOKING_BASELINE'"));
+            var businessWriter = context.getBean(com.elogistic.backend.orders.api.BusinessShipments.class);
+            var bookingClock = java.time.Clock.offset(java.time.Clock.systemUTC(), java.time.Duration.ofMinutes(5));
+            org.springframework.test.util.ReflectionTestUtils.setField(businessWriter, "clock", bookingClock);
+            context.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource(
+                "current-delivery-source-clock-test", Map.of(
+                    "shipping.pilot.current-delivery-facts-enabled", true,
+                    "shipping.pilot.current-delivery-facts-policy-reference", "M4-CURRENT-DELIVERY-FACTS-20261206",
+                    "shipping.pilot.current-delivery-facts-policy-version", "1")));
+            UUID org = UUID.randomUUID();
+            businessShippingOwner(org);
+            businessTestContract(org);
+            String businessDraft = businessTestDraft(mvc, owner, org);
+            var priced = businessTestQuote(mvc, owner, org, businessDraft, UUID.randomUUID());
+            assertEquals(201, priced.getStatus(), this::safeOnboardingFailure);
+            String businessQuote = intakeJson(priced).get("quote").get("id").asString();
+            UUID businessKey = UUID.randomUUID();
+            var booked = businessTestBook(mvc, owner, org, businessDraft, businessQuote, businessKey);
+            assertEquals(201, booked.getStatus(), this::safeOnboardingFailure);
+            String business = intakeJson(booked).get("shipment").get("id").asString();
+            assertEquals(2, scalar("SELECT count(*) FROM orders.delivery_restriction_revision r"
+                + " JOIN orders.pilot_shipment s ON s.id=r.shipment_id"
+                + " JOIN orders.organization_booking_receipt b ON b.target_id=s.id AND b.operation_key=r.booking_operation_key"
+                + " WHERE r.shipment_id='" + business + "' AND r.revision=1 AND r.source_kind='BOOKING_BASELINE'"
+                + " AND b.recorded_at=s.created_at AND r.created_at>=s.created_at"));
+            for (String table : List.of("dispatch.delivery_assignment_revision", "orders.terminal_delivery_revision")) {
+                assertEquals(2, scalar("SELECT count(*) FROM " + table + " WHERE shipment_id='" + business
+                    + "' AND observation='NONE' AND revision=1"));
+            }
+            var beforeBusinessReplay = restrictionBusinessDigest();
+            var replayed = businessTestBook(mvc, owner, org, businessDraft, businessQuote, businessKey);
+            assertEquals(201, replayed.getStatus(), this::safeOnboardingFailure);
+            assertEquals(booked.getContentAsString(), replayed.getContentAsString());
+            assertEquals(beforeBusinessReplay, restrictionBusinessDigest());
             assertEquals(4,scalar("SELECT count(DISTINCT source_reference) FROM orders.delivery_restriction_revision"));
             assertEquals(4,scalar("SELECT count(*) FROM orders.delivery_restriction_revision r JOIN finance.pilot_shipping_obligation o ON o.shipment_id=r.shipment_id WHERE o.state='UNPAID'"));
             String blocked=responseId(onboardingWrite(mvc,owner,"POST",DRAFT_PATH,UUID.randomUUID(),null,pilotDraftInput("Mandatory source rollback")),"id");
