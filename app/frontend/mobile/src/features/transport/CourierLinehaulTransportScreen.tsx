@@ -10,9 +10,11 @@ import {
 
 import {
   CourierApiError,
+  type CourierLinehaulTransportTripState,
   type CourierLinehaulTransportTripSummary,
   type CourierLinehaulTransportWorkspace,
 } from '../../platform/api/courierNativeApi';
+import { courierTheme } from '../../components/courierTheme';
 import type { CourierLinehaulHandoverService } from '../handover/courierLinehaulHandoverService';
 import { CourierIncidentPanel } from '../incidents/CourierIncidentPanel';
 import type { CourierIncidentService } from '../incidents/courierIncidentService';
@@ -23,6 +25,15 @@ interface CourierLinehaulTransportScreenProps {
   incidents?: CourierIncidentService;
 }
 
+const stateLabel: Record<CourierLinehaulTransportTripState, string> = {
+  ASSIGNED: 'Chờ bàn giao',
+  HANDOVER_CONFIRMED: 'Đã bàn giao',
+  IN_TRANSIT: 'Đang vận chuyển',
+  ARRIVED: 'Đã đến nơi',
+  RECEIVING: 'Đang tiếp nhận',
+  RECEIVED: 'Đã tiếp nhận',
+};
+
 function formatTransportError(error: unknown, pendingOperation = false): string {
   if (error instanceof CourierApiError) {
     if (error.status === 401 || error.status === 403) {
@@ -32,13 +43,20 @@ function formatTransportError(error: unknown, pendingOperation = false): string 
       return 'Không tìm thấy chuyến được giao cho phiên Courier hiện tại.';
     }
     if (error.code === 'PRECONDITION_STALE' || error.status === 412) {
-      return 'Chuyến đã thay đổi. Hãy khôi phục và làm mới trước khi tiếp tục.';
+      return 'Chuyến hoặc tuyến đã thay đổi. Yêu cầu đã lưu cần được đối chiếu trước khi tiếp tục.';
     }
+    if (error.status === 503) return 'Chưa đọc được tuyến vận chuyển từ máy chủ. Hãy kiểm tra lại sau.';
     return 'Không thể xác nhận trạng thái vận chuyển từ máy chủ.';
   }
   if (error instanceof Error) {
     if (error.message === 'LINEHAUL_PENDING_OPERATION_OTHER_ACCOUNT') {
       return 'Có thao tác chưa rõ của tài khoản Courier khác trên thiết bị này. Hãy khôi phục bằng đúng tài khoản trước khi tiếp tục.';
+    }
+    if (error.message === 'LINEHAUL_PENDING_OPERATION_OTHER_ORIGIN') {
+      return 'Yêu cầu đang chờ thuộc máy chủ khác. Hãy trở về máy chủ đã gửi yêu cầu.';
+    }
+    if (error.message === 'LINEHAUL_ORIGINAL_TRANSPORT_UNKNOWN') {
+      return 'Chưa tìm thấy biên nhận gốc. Tuyến và quyền hiện hành đã được kiểm tra. Bạn có thể gửi lại đúng yêu cầu đã lưu.';
     }
     if (error.message === 'LINEHAUL_SECURE_STORAGE_UNAVAILABLE') {
       return 'Không thể lưu an toàn thao tác trên thiết bị. Chưa gửi yêu cầu.';
@@ -83,11 +101,13 @@ function CourierLinehaulTransportState({
   const [loadingMore, setLoadingMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pendingRecovery, setPendingRecovery] = useState(false);
+  const [canRetryOriginal, setCanRetryOriginal] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const live = useRef(false);
   const requestId = useRef(0);
   const selectedTripIdRef = useRef<string | null>(null);
+  const commandBusy = useRef(false);
 
   const clearWorkspace = useCallback(() => {
     setWorkspace(null);
@@ -101,7 +121,8 @@ function CourierLinehaulTransportState({
   ) => {
     if (!live.current || requestId.current !== request || selectedTripIdRef.current !== tripId) return;
     if (
-      response.workspace.schemaVersion !== 'LINEHAUL_TRANSPORT_1' ||
+      (response.workspace.schemaVersion !== 'LINEHAUL_TRANSPORT_1'
+        && response.workspace.schemaVersion !== 'LINEHAUL_TRANSPORT_ROUTING_2') ||
       response.workspace.trip.id !== tripId
     ) {
       throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
@@ -141,18 +162,22 @@ function CourierLinehaulTransportState({
     acceptWorkspace(selected.id, response, request);
   }, [acceptWorkspace, clearWorkspace, service]);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (retryOriginal = false) => {
     const request = ++requestId.current;
     setLoading(true);
     setErrorMessage(null);
+    setCanRetryOriginal(false);
+    clearWorkspace();
     try {
       try {
-        await service.reconcilePending(accountId);
+        if (retryOriginal) await service.reconcilePending(accountId, true);
+        else await service.reconcilePending(accountId);
         if (!live.current || requestId.current !== request) return;
         setPendingRecovery(false);
       } catch (error) {
         if (!live.current || requestId.current !== request) return;
         setPendingRecovery(true);
+        setCanRetryOriginal(error instanceof Error && error.message === 'LINEHAUL_ORIGINAL_TRANSPORT_UNKNOWN');
         clearDeniedResource(error);
         setErrorMessage(formatTransportError(error, true));
       }
@@ -167,7 +192,7 @@ function CourierLinehaulTransportState({
     } finally {
       if (live.current && requestId.current === request) setLoading(false);
     }
-  }, [accountId, clearDeniedResource, loadTrips, service]);
+  }, [accountId, clearDeniedResource, clearWorkspace, loadTrips, service]);
 
   const invalidateContext = useCallback(() => {
     live.current = false;
@@ -226,18 +251,25 @@ function CourierLinehaulTransportState({
   }
 
   async function submitCommand(operation: 'DEPART' | 'ARRIVE') {
-    if (!workspace || !etag || busy || pendingRecovery || workspace.trip.id !== selectedTripIdRef.current) return;
+    if (!workspace || !etag || loading || busy || commandBusy.current || pendingRecovery
+        || workspace.trip.id !== selectedTripIdRef.current) return;
     const allowed = operation === 'DEPART' ? workspace.canDepart : workspace.canArrive;
     if (!allowed) return;
 
     const request = requestId.current;
     const tripId = workspace.trip.id;
+    commandBusy.current = true;
     setBusy(true);
     setErrorMessage(null);
     setNotice(null);
     try {
       try {
-        if (operation === 'DEPART') {
+        if (workspace.schemaVersion === 'LINEHAUL_TRANSPORT_ROUTING_2') {
+          const { routeVersion, routeRevisionId } = workspace.effectiveRoute;
+          const routing = { routeVersion, routeRevisionId };
+          if (operation === 'DEPART') await service.depart(accountId, tripId, etag, routing);
+          else await service.arrive(accountId, tripId, etag, routing);
+        } else if (operation === 'DEPART') {
           await service.depart(accountId, tripId, etag);
         } else {
           await service.arrive(accountId, tripId, etag);
@@ -245,6 +277,7 @@ function CourierLinehaulTransportState({
       } catch (error) {
         if (live.current && requestId.current === request) {
           setPendingRecovery(true);
+          clearDeniedResource(error);
           setErrorMessage(formatTransportError(error, true));
         }
         return;
@@ -257,9 +290,26 @@ function CourierLinehaulTransportState({
       );
       await refresh();
     } finally {
+      commandBusy.current = false;
       if (live.current) setBusy(false);
     }
   }
+
+  async function retryOriginal() {
+    if (!canRetryOriginal || loading || busy || commandBusy.current) return;
+    commandBusy.current = true;
+    setBusy(true);
+    try { await refresh(true); }
+    finally {
+      commandBusy.current = false;
+      if (live.current) setBusy(false);
+    }
+  }
+
+  const routed = workspace?.schemaVersion === 'LINEHAUL_TRANSPORT_ROUTING_2' ? workspace : null;
+  const continuationLabels = new Set(routed?.effectiveRoute.continuations.map(path => path.hops.length
+    ? `Chặng tiếp theo: ${path.hops.map(hop => hop.destinationCode).join(' → ')}`
+    : 'Điểm đến hiện hành là điểm cuối của lộ trình này.'));
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
@@ -289,6 +339,12 @@ function CourierLinehaulTransportState({
             <Text style={styles.errorText}>{errorMessage}</Text>
           </View>
         ) : null}
+        {canRetryOriginal && (
+          <Pressable style={styles.secondaryButton} accessibilityRole="button" disabled={loading || busy}
+            onPress={() => void retryOriginal()} testID="transport-retry-original">
+            <Text style={styles.secondaryButtonText}>Gửi lại đúng yêu cầu đã lưu</Text>
+          </Pressable>
+        )}
         {notice ? (
           <View testID="transport-notice" style={styles.noticeBox}>
             <Text style={styles.noticeText}>{notice}</Text>
@@ -315,7 +371,7 @@ function CourierLinehaulTransportState({
               >
                 <Text style={styles.tripCode}>{trip.code}</Text>
                 <Text style={styles.metaText}>
-                  {trip.route.destinationCode} · {trip.itemCount} kiện · {trip.state}
+                  {trip.effectiveRoute?.effectiveLeg.destinationCode ?? trip.route.destinationCode} · {trip.itemCount} kiện · {stateLabel[trip.state]}
                 </Text>
               </Pressable>
             ))}
@@ -340,21 +396,32 @@ function CourierLinehaulTransportState({
 
       {workspace ? (
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>{workspace.trip.code}</Text>
+          <Text style={styles.sectionTitle} accessibilityRole="header">{workspace.trip.code}</Text>
           <Text style={styles.metaText}>
-            Tuyến: {workspace.trip.route.originSiteId} → {workspace.trip.route.destinationCode}
+            Điểm đến hiện hành: {routed?.effectiveRoute.effectiveLeg.destinationCode ?? workspace.trip.route.destinationCode}
           </Text>
+          {routed?.effectiveRoute.routeKind === 'REROUTED' && (
+            <>
+              <Text style={styles.metaText}>Đã đổi tuyến · Phiên bản {routed.effectiveRoute.routeVersion}</Text>
+              <Text style={styles.metaText}>Điểm đến trên chứng từ gốc: {workspace.trip.route.destinationCode}</Text>
+              {[...continuationLabels].map(label => (
+                <Text key={label} style={styles.metaText}>{label}</Text>
+              ))}
+            </>
+          )}
           <Text testID="transport-state" style={styles.metaText}>
-            Trạng thái: {workspace.trip.state}
+            Trạng thái: {stateLabel[workspace.trip.state]}
           </Text>
           {workspace.departure ? (
             <Text style={styles.metaText}>
               Khởi hành: {workspace.departure.occurredAt}
+              {routed?.departureRoute ? ` · Đích khi khởi hành: ${routed.departureRoute.effectiveLeg.destinationCode}` : ''}
             </Text>
           ) : null}
           {workspace.arrival ? (
             <Text style={styles.metaText}>
               Đến nơi: {workspace.arrival.occurredAt}
+              {routed?.arrivalRoute ? ` · Đích khi đến: ${routed.arrivalRoute.effectiveLeg.destinationCode}` : ''}
             </Text>
           ) : null}
           <Text style={styles.metaText}>
@@ -401,7 +468,7 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   section: {
-    backgroundColor: '#ffffff',
+    backgroundColor: courierTheme.colors.surface,
     borderRadius: 12,
     padding: 16,
     gap: 12,
@@ -417,12 +484,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sectionTitle: {
-    color: '#12263a',
+    color: courierTheme.colors.ink,
     fontSize: 17,
     fontWeight: '700',
   },
   metaText: {
-    color: '#5c6f82',
+    color: courierTheme.colors.muted,
     fontSize: 13,
   },
   tripList: {
@@ -430,36 +497,40 @@ const styles = StyleSheet.create({
   },
   tripItem: {
     borderWidth: 1,
-    borderColor: '#d9e0e6',
+    borderColor: courierTheme.colors.border,
     borderRadius: 8,
     padding: 12,
     gap: 4,
   },
   tripItemSelected: {
-    borderColor: '#0f52ba',
+    borderColor: courierTheme.colors.action,
     backgroundColor: '#eef5ff',
   },
   tripCode: {
-    color: '#12263a',
+    color: courierTheme.colors.ink,
     fontSize: 15,
     fontWeight: '700',
   },
   secondaryButton: {
     alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: courierTheme.minimumTouchSize,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#0f52ba',
+    borderColor: courierTheme.colors.action,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
   secondaryButtonText: {
-    color: '#0f52ba',
+    color: courierTheme.colors.action,
     fontSize: 13,
     fontWeight: '700',
   },
   primaryButton: {
     alignItems: 'center',
-    backgroundColor: '#0f52ba',
+    justifyContent: 'center',
+    minHeight: courierTheme.minimumTouchSize,
+    backgroundColor: courierTheme.colors.action,
     borderRadius: 8,
     padding: 12,
   },

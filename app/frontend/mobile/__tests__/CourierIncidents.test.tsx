@@ -223,7 +223,7 @@ it('registers the report form through actual App login and Transport navigation 
   await fireEvent.press(await screen.findByTestId('tab-transport'));
   await fireEvent.press(await screen.findByTestId('transport-navigation'));
   await screen.findByTestId('courier-linehaul-incidents'); await screen.findByTestId('incident-history-empty');
-  expect(screen.getByTestId('transport-state')).toHaveTextContent('Trạng thái: IN_TRANSIT'); expect(screen.queryByText('Xác nhận đã giao kiện')).toBeNull();
+  expect(screen.getByTestId('transport-state')).toHaveTextContent('Trạng thái: Đang vận chuyển'); expect(screen.queryByText('Xác nhận đã giao kiện')).toBeNull();
   f.service.dispose();
 });
 

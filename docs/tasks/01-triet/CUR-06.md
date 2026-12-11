@@ -351,6 +351,27 @@ auth-only16 and SDK6b/a98 preparations are CLOSED and never retagged. [N01](http
 Genuine actual reroute remains with the owning producer; accepted policy is not
 physical movement, POD or task DONE.
 
+### Native recovery và Transport theo tuyến hiện hành — 11/12/2026
+
+- Lượt Android cài thật `34eea9c7` trên `dbf9b970` đã PASS pending qua restart,
+  original-key 404 sau khi kiểm lại scope, retry đúng intent tạo một report,
+  Ops xử lý đến RESOLVED v5, Android đọc lại và logout xóa private context.
+  Bằng chứng PostgreSQL giữ nguyên nghiệp vụ vật lý. [Evidence và tuple](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7608829254)
+  · [Hoàng ACK](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7608928875).
+- Courier Transport đọc danh sách `TRANSPORT_ROUTING_2` và dùng `ROUTING_2` cho
+  chi tiết, DEPART, ARRIVE và tra biên nhận. Giao diện phân biệt đích hiện hành,
+  đích trên chứng từ và đích tại thời điểm mỗi sự kiện. Hãy bật
+  `EXPO_PUBLIC_COURIER_TRANSPORT_ROUTING_V2=1` khi build/bundle Native cho
+  acceptance LOCAL/TEST với producer đã provision. Cấu hình hiện có vẫn mặc định
+  tắt. Khi bật, lỗi nguồn được hiển thị và app giữ chế độ đọc V2.
+- Journal giữ origin, account, Trip, ETag, route reference và idempotency key
+  của yêu cầu V2. Sau 404, app đối chiếu lại Trip và tuyến hiện hành trước
+  khi mời Courier gửi lại đúng yêu cầu đã lưu. Biên nhận lịch sử không thay
+  workspace hiện hành. Logout hoặc đổi máy chủ ngăn gửi lại.
+- Mobile có 187/187 Jest và typecheck/lint tại thời điểm bàn giao source.
+  Runtime Handover theo tuyến mới, Transport/Release trên APK cài, M0-07,
+  required CI và hậu kiểm develop còn mở.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.

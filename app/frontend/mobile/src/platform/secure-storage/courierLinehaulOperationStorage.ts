@@ -5,6 +5,8 @@ import type {
   CourierLinehaulScanRequest,
   CourierLinehaulTransportRequest,
 } from '../api/courierNativeApi';
+import { validCourierRouteReference } from '../../features/transport/courierTransportRouting';
+import { courierOrigin } from '../api/courierOrigin';
 
 export type PendingCourierLinehaulOperation =
   | {
@@ -26,6 +28,7 @@ export type PendingCourierLinehaulOperation =
   | {
       kind: 'DEPART';
       accountId: string;
+      origin?: string;
       tripId: string;
       idempotencyKey: string;
       etag: string;
@@ -34,6 +37,7 @@ export type PendingCourierLinehaulOperation =
   | {
       kind: 'ARRIVE';
       accountId: string;
+      origin?: string;
       tripId: string;
       idempotencyKey: string;
       etag: string;
@@ -62,7 +66,6 @@ function isPendingOperation(value: unknown): value is PendingCourierLinehaulOper
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;
   if (
-    Object.keys(record).length !== 6 ||
     !isNonzeroUuid(record.accountId) ||
     !isNonzeroUuid(record.tripId) ||
     !isNonzeroUuid(record.idempotencyKey) ||
@@ -77,7 +80,7 @@ function isPendingOperation(value: unknown): value is PendingCourierLinehaulOper
 
   const body = record.body as Record<string, unknown>;
   if (record.kind === 'SCAN') {
-    if (Object.keys(body).length !== 2) return false;
+    if (Object.keys(record).length !== 6 || Object.keys(body).length !== 2) return false;
     return (
       (body.kind === 'SEAL' && isNonzeroUuid(body.value)) ||
       (body.kind === 'PARCEL' &&
@@ -87,11 +90,16 @@ function isPendingOperation(value: unknown): value is PendingCourierLinehaulOper
   }
 
   if (record.kind === 'DEPART' || record.kind === 'ARRIVE') {
-    return Object.keys(body).length === 0;
+    if (Object.keys(record).length === 6) return Object.keys(body).length === 0;
+    if (Object.keys(record).length !== 7 || typeof record.origin !== 'string'
+        || Object.keys(body).length !== 1 || !validCourierRouteReference(body.routing)) return false;
+    try { return courierOrigin(record.origin) === record.origin; }
+    catch { return false; }
   }
 
   return (
     record.kind === 'CONFIRM' &&
+    Object.keys(record).length === 6 &&
     body.vehicleChecked === true &&
     body.loadChecked === true &&
     Object.keys(body).length === 2

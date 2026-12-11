@@ -1,0 +1,249 @@
+import { render } from '@testing-library/react-native';
+import React from 'react';
+import { CourierAuthSessionManager } from '../src/features/auth/courierAuthSession';
+import { CourierLinehaulHandoverService } from '../src/features/handover/courierLinehaulHandoverService';
+import { CourierLinehaulTransportScreen } from '../src/features/transport/CourierLinehaulTransportScreen';
+import { parseCourierRoutedTransportWorkspace, type CourierRoutedTransportWorkspace } from '../src/features/transport/courierTransportRouting';
+import { createCourierNativeApiClient, type NativeSession } from '../src/platform/api/courierNativeApi';
+import type { PendingCourierLinehaulOperation } from '../src/platform/secure-storage/courierLinehaulOperationStorage';
+
+const id = (n: number) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const [account, tripId, assignmentId, manifestId, sealId, originSite, oldDestination, newDestination,
+  originalLink, routedLink, revision, handoverId, departureId, arrivalId, operationKey, parcelId, shipmentId]
+  = Array.from({ length: 17 }, (_, index) => id(index + 1));
+const origin = 'https://127.0.0.1:5543';
+const date = '2026-12-10T08:00:00Z';
+const originalLeg = {
+  originSiteId: originSite, originSiteVersion: 1, destinationSiteId: oldDestination, destinationCode: 'OLD-HUB',
+  destinationSiteVersion: 1, linkId: originalLink, linkVersion: 1, datasetVersion: 'ROUTES-1',
+  serviceCode: 'ROAD_STANDARD', originAreaCode: 'A1', destinationAreaCode: 'A2', effectiveFrom: date, effectiveTo: null,
+};
+const currentLeg = { ...originalLeg, destinationSiteId: newDestination, destinationCode: 'NEW-HUB', linkId: routedLink };
+const routeReference = { routeVersion: 1, routeRevisionId: revision };
+const routeScope = {
+  schemaVersion: 'LINEHAUL_EFFECTIVE_ROUTE_2' as const, tripId, assignmentId, assignmentVersion: 1,
+  manifestId, manifestVersion: 2, sealId, originalDestinationSiteId: oldDestination,
+};
+const departureRoute = {
+  ...routeScope, tripVersion: 3, routeKind: 'ORIGINAL' as const, routeVersion: 0, routeRevisionId: null,
+  effectiveLeg: originalLeg, continuationStatus: 'NOT_CAPTURED' as const, continuations: [],
+};
+const currentRoute = {
+  ...routeScope, ...routeReference, tripVersion: 4, routeKind: 'REROUTED' as const,
+  effectiveLeg: currentLeg, continuationStatus: 'APPROVED' as const,
+  continuations: [{ finalSiteId: newDestination, hops: [] }],
+};
+const current: CourierRoutedTransportWorkspace = {
+  schemaVersion: 'LINEHAUL_TRANSPORT_ROUTING_2',
+  trip: {
+    id: tripId, code: 'TRIP-01', state: 'IN_TRANSIT', version: 4, manifestId, manifestVersion: 2,
+    route: originalLeg, assignment: { id: assignmentId, version: 1, driverId: account, driverDisplayName: 'Courier' },
+    seal: { id: sealId, manifestVersion: 2, sealedAt: date },
+    items: [{ parcelId, shipmentId, barcode: 'AP-P-' + parcelId.replaceAll('-', '') }],
+    createdAt: date, updatedAt: date, provenance: 'LOCAL_TEST',
+  },
+  handoverId,
+  departure: { id: departureId, operation: 'DEPART', tripVersion: 3, occurredAt: date, handoverId, departureEventId: null },
+  arrival: null, courierHeldParcelIds: [parcelId], canDepart: false, canArrive: true,
+  effectiveRoute: currentRoute, departureRoute, arrivalRoute: null,
+};
+const arrived: CourierRoutedTransportWorkspace = {
+  ...current, trip: { ...current.trip, state: 'ARRIVED', version: 5 }, canArrive: false,
+  arrival: { id: arrivalId, operation: 'ARRIVE', tripVersion: 5, occurredAt: date, handoverId, departureEventId: departureId },
+  effectiveRoute: { ...currentRoute, tripVersion: 5 },
+  arrivalRoute: { ...currentRoute, tripVersion: 5 },
+};
+
+function response(value: unknown, status = 200, headers: Record<string, string> = {}) {
+  return new Response(value === null ? null : JSON.stringify(value), {
+    status, headers: { 'Content-Type': 'application/json', ...headers },
+  });
+}
+
+async function setup(initialPending: PendingCourierLinehaulOperation | null = null) {
+  let pending = initialPending;
+  let refreshToken: string | null = null;
+  let detail = current;
+  let dropArrival = false;
+  const login: NativeSession = {
+    accountId: account, accessToken: 'synthetic-access', refreshToken: 'synthetic-refresh',
+    expiresAt: date, absoluteExpiresAt: date,
+  };
+  const fetcher = jest.fn(async (input: string | URL | Request, options?: RequestInit) => {
+    const url = new URL(String(input));
+    const path = url.pathname;
+    if (path.endsWith('/login')) return response(login);
+    if (path.endsWith('/me')) return response({ accountId: account, displayName: 'Courier', securityVersion: 1 });
+    if (path.endsWith('/sites')) return response({ items: [] });
+    if (path.endsWith('/logout')) return response(null, 204);
+    if (path.endsWith('/transport')) return response(detail, 200, { ETag: `"i${detail.trip.version}"` });
+    if (path.endsWith('/trips')) {
+      const { seal, items, ...trip } = detail.trip;
+      const { provenance, ...summary } = trip;
+      expect(provenance).toBe('LOCAL_TEST');
+      return response({ schemaVersion: 'LINEHAUL_TRANSPORT_PAGE_ROUTING_2',
+        items: [{ trip: { ...summary, sealId: seal.id, itemCount: items.length }, effectiveRoute: detail.effectiveRoute }],
+        total: 1, nextAfter: null });
+    }
+    if (path.includes('/transport-commands/')) return response({ code: 'RESOURCE_NOT_FOUND' }, 404);
+    if (path.endsWith('/arrivals') && options?.method === 'POST') {
+      if (dropArrival) {
+        dropArrival = false;
+        throw new TypeError('Synthetic transport disconnect');
+      }
+      detail = arrived;
+      return response({
+        workspace: arrived,
+        receipt: { operationId: operationKey, targetId: tripId, operation: 'TRANSPORT_ARRIVE',
+          committedVersion: 5, outcome: 'COMMITTED', replayed: false },
+      }, 201);
+    }
+    throw new Error(`Unexpected test request: ${url.pathname}`);
+  });
+  const api = createCourierNativeApiClient({ baseUrl: origin, transportRoutingV2: true, fetchImpl: fetcher as typeof fetch });
+  const manager = new CourierAuthSessionManager({ api, tokenStore: {
+    origin, getRefreshToken: async () => refreshToken,
+    setRefreshToken: async (token) => { refreshToken = token; },
+    clearRefreshToken: async () => { refreshToken = null; },
+  } });
+  const service = new CourierLinehaulHandoverService({
+    api, sessionManager: manager, createOperationKey: () => operationKey,
+    operationStore: {
+      getPending: async () => pending,
+      setPending: async (value) => { pending = value; },
+      clearPending: async () => { pending = null; },
+    },
+  });
+  await manager.login('courier@example.invalid', 'test-only');
+  return {
+    api, manager, service, fetcher,
+    pending: () => pending,
+    setDetail: (value: CourierRoutedTransportWorkspace) => { detail = value; },
+    disconnect: () => { dropArrival = true; },
+    arrivals: () => fetcher.mock.calls.filter(([url]) => String(url).includes('/arrivals')),
+  };
+}
+
+describe('Courier route-aware transport contract', () => {
+  test('shows the current destination and keeps the original departure destination', async () => {
+    const fixture = await setup();
+    const screen = await render(<CourierLinehaulTransportScreen service={fixture.service} accountId={account} />);
+    expect(await screen.findByText('Điểm đến hiện hành: NEW-HUB')).toBeOnTheScreen();
+    expect(screen.getByText('Điểm đến trên chứng từ gốc: OLD-HUB')).toBeOnTheScreen();
+    expect(screen.getByText(/Đích khi khởi hành: OLD-HUB/)).toBeOnTheScreen();
+    expect(screen.getByTestId('transport-arrive')).toBeOnTheScreen();
+    expect(fixture.fetcher.mock.calls.some(([url]) => String(url).includes('/trips?view=TRANSPORT_ROUTING_2'))).toBe(true);
+    expect(fixture.fetcher.mock.calls.some(([url]) => String(url).endsWith('/transport?view=ROUTING_2'))).toBe(true);
+  });
+
+  test('checks the original 404 without sending and retries the same persisted route only on request', async () => {
+    const fixture = await setup();
+    fixture.disconnect();
+    await expect(fixture.service.arrive(account, tripId, '"i4"', routeReference)).rejects.toThrow('disconnect');
+    expect(fixture.pending()).toMatchObject({ origin, kind: 'ARRIVE', tripId, accountId: account,
+      etag: '"i4"', idempotencyKey: operationKey, body: { routing: routeReference } });
+    await expect(fixture.service.reconcilePending(account)).rejects.toThrow('LINEHAUL_ORIGINAL_TRANSPORT_UNKNOWN');
+    expect(fixture.arrivals()).toHaveLength(1);
+    await expect(fixture.service.reconcilePending(account, true)).resolves.toBe(true);
+    const [original, retry] = fixture.arrivals();
+    expect(retry).toEqual(original);
+    expect(String(retry[0])).toBe(`${origin}/api/v1/courier/trips/${tripId}/arrivals?view=ROUTING_2`);
+    expect(retry[1]?.headers).toMatchObject({ 'If-Match': '"i4"', 'Idempotency-Key': operationKey });
+    expect(JSON.parse(String(retry[1]?.body))).toEqual({ routing: routeReference });
+    expect(fixture.fetcher.mock.calls.some(([url]) => String(url).endsWith(`/transport-commands/${operationKey}?view=ROUTING_2`))).toBe(true);
+    expect(fixture.pending()).toBeNull();
+  });
+
+  test('rejects explicit retry after reroute and retains the original journal', async () => {
+    const fixture = await setup();
+    fixture.disconnect();
+    await expect(fixture.service.arrive(account, tripId, '"i4"', routeReference)).rejects.toThrow('disconnect');
+    const prior = fixture.pending();
+    fixture.setDetail({
+      ...current, trip: { ...current.trip, version: 5 },
+      effectiveRoute: { ...currentRoute, tripVersion: 5, routeVersion: 2, routeRevisionId: id(99) },
+    });
+    await expect(fixture.service.reconcilePending(account, true)).rejects.toMatchObject({ status: 412 });
+    expect(fixture.arrivals()).toHaveLength(1);
+    expect(fixture.pending()).toEqual(prior);
+  });
+
+  test('does not try an original key on a different server', async () => {
+    const pending: PendingCourierLinehaulOperation = {
+      kind: 'ARRIVE', origin: 'https://127.0.0.1:5544', accountId: account, tripId,
+      etag: '"i4"', idempotencyKey: operationKey, body: { routing: routeReference },
+    };
+    const fixture = await setup(pending);
+    fixture.fetcher.mockClear();
+    await expect(fixture.service.reconcilePending(account, true)).rejects.toThrow('LINEHAUL_PENDING_OPERATION_OTHER_ORIGIN');
+    expect(fixture.fetcher).not.toHaveBeenCalled();
+    expect(fixture.pending()).toEqual(pending);
+  });
+
+  test('recovers an original receipt without projecting it as current state', async () => {
+    const pending: PendingCourierLinehaulOperation = {
+      kind: 'DEPART', origin, accountId: account, tripId,
+      etag: '"i2"', idempotencyKey: operationKey,
+      body: { routing: { routeVersion: 0, routeRevisionId: null } },
+    };
+    const fixture = await setup(pending);
+    fixture.setDetail(arrived);
+    fixture.fetcher.mockImplementationOnce(async () => response({
+      workspace: {
+        ...current, trip: { ...current.trip, version: 3 },
+        effectiveRoute: departureRoute,
+      },
+      receipt: { operationId: operationKey, targetId: tripId, operation: 'TRANSPORT_DEPART',
+        committedVersion: 3, outcome: 'COMMITTED', replayed: true },
+    }));
+    await expect(fixture.service.reconcilePending(account)).resolves.toBe(true);
+    const { workspace, etag } = await fixture.service.getTransportWorkspace(tripId);
+    expect(workspace.trip.state).toBe('ARRIVED');
+    expect(etag).toBe('"i5"');
+    expect(fixture.arrivals()).toHaveLength(0);
+    expect(fixture.pending()).toBeNull();
+  });
+
+  test('unavailable routed producer and mismatched ETag never fall back to legacy', async () => {
+    const fixture = await setup();
+    fixture.fetcher.mockClear();
+    fixture.fetcher.mockImplementationOnce(async () => response({ code: 'TRANSFER_UNAVAILABLE' }, 503));
+    await expect(fixture.service.listTransportTrips()).rejects.toMatchObject({ status: 503 });
+    expect(fixture.fetcher).toHaveBeenCalledTimes(1);
+    fixture.fetcher.mockImplementationOnce(async () => response(current, 200, { ETag: '"i3"' }));
+    await expect(fixture.service.getTransportWorkspace(tripId)).rejects.toMatchObject({ status: 502 });
+    expect(fixture.fetcher.mock.calls.every(([url]) => String(url).includes('ROUTING_2'))).toBe(true);
+  });
+
+  test('logout while reading the original key prevents a later replay', async () => {
+    const fixture = await setup();
+    fixture.disconnect();
+    await expect(fixture.service.arrive(account, tripId, '"i4"', routeReference)).rejects.toThrow('disconnect');
+    let finishRead!: (value: Response) => void;
+    let markReadStarted!: () => void;
+    const readStarted = new Promise<void>(resolve => { markReadStarted = resolve; });
+    fixture.fetcher.mockImplementationOnce(() => {
+      const pendingRead = new Promise<Response>(resolve => { finishRead = resolve; });
+      markReadStarted();
+      return pendingRead;
+    });
+    const outcome = expect(fixture.service.reconcilePending(account, true)).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+    await readStarted;
+    await fixture.manager.logout();
+    finishRead(response({ code: 'RESOURCE_NOT_FOUND' }, 404));
+    await outcome;
+    expect(fixture.arrivals()).toHaveLength(1);
+    expect(fixture.pending()).not.toBeNull();
+  });
+
+  test('rejects malformed route proof, changed event snapshot and foreign held parcel', () => {
+    for (const malformed of [
+      { ...current, effectiveRoute: { ...currentRoute, routeVersion: '1' } },
+      { ...current, departureRoute: { ...departureRoute, tripVersion: 4 } },
+      { ...current, courierHeldParcelIds: [id(100)] },
+      { ...current, effectiveRoute: { ...currentRoute, assignmentId: id(101) } },
+    ]) {
+      expect(() => parseCourierRoutedTransportWorkspace(malformed, tripId)).toThrow('INVALID_ROUTED_TRANSPORT_RESPONSE');
+    }
+  });
+});
