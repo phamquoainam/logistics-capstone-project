@@ -524,7 +524,7 @@ def _maven_reparse(info):
     return bool(getattr(info, 'st_file_attributes', 0) & getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0x400))
 
 
-def _read_maven_tail(directory, *, require_complete=False):
+def _read_maven_tail(directory):
     """Read one literal regular file through a verified handle, never follow links."""
     root = directory.absolute()
     original_root = root.lstat()
@@ -564,8 +564,6 @@ def _read_maven_tail(directory, *, require_complete=False):
     finally:
         if descriptor is not None:
             os.close(descriptor)
-    if require_complete and (offset or not data.endswith(b'\n')):
-        raise ValueError('INCOMPLETE_INPUT')
     if offset:
         # Conservatively discard the first boundary line, even if the cut was exact.
         data = data.partition(b'\n')[2]
@@ -621,43 +619,6 @@ def _maven_pre_report(lines):
     return {'scope': 'BOUNDED_PRE_REPORT_MARKERS_ONLY', 'lastObservedPhase': phase,
             'failureMarkers': sorted(failures), 'transportMarkers': sorted(transports),
             'rootCauseEstablished': False}
-
-
-_MODEL_TRANSFER_ERROR = re.compile(r'\[(?:ERROR|FATAL)\]\s*(?:\[(?:ERROR|FATAL)\]\s*)?'
-                                   r'Non-resolvable (?:parent|import) POM:')
-_MODEL_HTTP_STATUS = re.compile(r'(?:status code|HTTP Status): ([1-5][0-9]{2})(?![0-9])')
-_LIFECYCLE_SEEN = re.compile(r'\[(?:INFO|WARNING|ERROR|FATAL)\]\s*'
-                             r'(?:--- |Building(?: |$)|Running |Tests run:|Results:|BUILD SUCCESS)')
-
-
-def can_retry_project_model_rate_limit(directory, reports_dir):
-    # Decide from a complete log only, before any build or test work.
-    if os.path.lexists(reports_dir):
-        return False
-    try:
-        raw, _ = _read_maven_tail(directory, require_complete=True)
-        if any(len(line) > MAVEN_MAX_LINE_BYTES for line in raw):
-            return False
-        lines = [_MAVEN_SGR.sub('', line.removesuffix(b'\r').decode('ascii')) for line in raw]
-    except (OSError, ValueError):
-        return False
-
-    if lines.count('[INFO] Scanning for projects...') != 1 or any(_LIFECYCLE_SEEN.match(line) for line in lines):
-        return False
-    if not any(line.startswith('[ERROR] The build could not read 1 project') for line in lines):
-        return False
-    if sum(bool(re.fullmatch(r'\[ERROR\] +The project .+ has 1 error', line)) for line in lines) != 1:
-        return False
-    observed = _maven_pre_report(raw)
-    if (observed['lastObservedPhase'] != 'UNKNOWN'
-            or observed['failureMarkers'] != ['DEPENDENCY_RESOLUTION', 'PROJECT_MODEL']
-            or observed['transportMarkers'] != ['HTTP_RATE_LIMITED']):
-        return False
-    if {status for line in lines for status in _MODEL_HTTP_STATUS.findall(line)} != {'429'}:
-        return False
-    errors = [line for line in lines if _MODEL_TRANSFER_ERROR.match(line)]
-    return bool(errors) and all('Could not transfer artifact' in line
-                                and _MODEL_HTTP_STATUS.findall(line) == ['429'] for line in errors)
 
 
 def maven_progress(directory, inventory):
@@ -730,12 +691,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--source', type=Path, required=True)
     parser.add_argument('--browser-private', type=Path)
-    parser.add_argument('--check-model-rate-limit', action='store_true')
     args = parser.parse_args()
-    if args.check_model_rate_limit:
-        eligible = args.browser_private is not None and can_retry_project_model_rate_limit(
-            args.browser_private, args.source)
-        raise SystemExit(0 if eligible else 1)
     spec = importlib.util.spec_from_file_location('report_inventory', Path(__file__).with_name('verify-reports.py'))
     reports = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(reports)

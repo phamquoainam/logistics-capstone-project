@@ -122,24 +122,10 @@ case "$mode" in
     export TESTCONTAINERS_HOST_OVERRIDE=127.0.0.1
     ;;
 esac
-verify_maven() {
-  local started="$SECONDS"
-  code=0
-  bash ./mvnw "${args[@]}" clean verify > "$private/maven.log" 2>&1 || code=$?
-  printf 'CI_PHASE_TIMING phase=MAVEN_CLEAN_VERIFY elapsed_seconds=%d exit_code=%d\n' \
-    "$((SECONDS - started))" "$code"
-}
-
-verify_maven
-previous_log="$private/maven.attempt-1.log"
-if [[ "$code" == 1 && ! -e "$previous_log" && ! -L "$previous_log" ]] \
-  && python3 -B "$root/scripts/ci/classify-failures.py" --source target/surefire-reports \
-    --browser-private "$private" --check-model-rate-limit; then
-  mv -- "$private/maven.log" "$previous_log"
-  echo 'MAVEN_MODEL_RECOVERY status=RETRY_ONCE reason=HTTP_RATE_LIMITED'
-  sleep 15
-  verify_maven
-fi
+code=0
+phase_started=$SECONDS
+if bash ./mvnw "${args[@]}" clean verify > "$private/maven.log" 2>&1; then code=0; else code=$?; fi
+printf 'CI_PHASE_TIMING phase=MAVEN_CLEAN_VERIFY elapsed_seconds=%d exit_code=%d\n' "$((SECONDS - phase_started))" "$code"
 phase_started=$SECONDS
 # MockMvc failure diagnostics can contain bearer tokens. Never stream or upload raw logs/XML.
 if [[ -n "$partition" ]]; then
@@ -150,10 +136,8 @@ elif ! python3 "$root/scripts/ci/verify-reports.py" --source target/surefire-rep
 if ! python3 - "$private/maven.log" <<'PY'
 import os, sys
 from pathlib import Path
-current = Path(sys.argv[1])
-logs = [path.read_text(encoding='utf-8', errors='replace')
-        for path in [current, *current.parent.glob('maven.attempt-1.log')]]
-leak = any(value and any(value in log for log in logs) for key, value in os.environ.items()
+log = Path(sys.argv[1]).read_text(encoding='utf-8', errors='replace')
+leak = any(value and value in log for key, value in os.environ.items()
            if key.startswith('PG_TEST_') and 'PASSWORD' in key)
 print('Temporary database credential log audit: ' + ('FAIL' if leak else 'PASS'))
 raise SystemExit(1 if leak else 0)
@@ -167,8 +151,7 @@ spec = importlib.util.spec_from_file_location('reports', sys.argv[1])
 reports = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(reports)
 private, public = Path(sys.argv[2]), Path(sys.argv[3])
-paths = [private / 'maven.log', *private.glob('maven.attempt-1.log'),
-         *Path('target/surefire-reports').glob('*'), *public.glob('*')]
+paths = [private / 'maven.log', *Path('target/surefire-reports').glob('*'), *public.glob('*')]
 ok = reports.audit_task_c_credentials(private / 'task-c-secrets.txt', paths)
 print('Generated Testcontainers credential privacy audit: ' + ('PASS' if ok else 'FAIL'))
 if sys.argv[4] == 'identity':
