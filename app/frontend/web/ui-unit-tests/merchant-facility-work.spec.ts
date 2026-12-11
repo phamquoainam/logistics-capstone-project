@@ -3,6 +3,50 @@ import { merchantWorkFixture } from './support/merchant-work-fixture';
 import { organizationA } from './support/business-fixture';
 import { siteId } from './support/merchant-facility-fixture';
 const path = '/merchant/' + organizationA + '/facilities/' + siteId;
+
+for (const { mode, rowAction, heading } of [
+  { mode: 'Chuẩn bị kiện', rowAction: 'Xem chuẩn bị kiện', heading: 'Chuẩn bị kiện hàng' },
+  { mode: 'Danh sách bàn giao nội bộ', rowAction: 'Mở đối chiếu kiện', heading: 'Đối chiếu danh sách bàn giao' },
+]) {
+  test(`keyboard focus follows ${mode} detail and returns to its row`, async ({ page, context }) => {
+    const api = await merchantWorkFixture(context);
+    await page.goto(path);
+    await page.getByRole('button', { name: 'Chuẩn bị & Bàn giao', exact: true }).click();
+    await page.getByRole('button', { name: mode, exact: true }).click();
+    const open = page.getByRole('button', { name: rowAction, exact: true });
+    await open.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeFocused();
+
+    const back = page.getByRole('button', { name: 'Về danh sách công việc', exact: true });
+    await back.focus();
+    await page.keyboard.press('Enter');
+    await expect(open).toBeFocused();
+    expect(api.workWrites).toHaveLength(0);
+  });
+}
+
+test('return focus goes to the work-list heading when the preparation row is gone', async ({ page, context }) => {
+  const api = await merchantWorkFixture(context);
+  await page.goto(path);
+  await page.getByRole('button', { name: 'Chuẩn bị & Bàn giao', exact: true }).click();
+  const open = page.getByRole('button', { name: 'Xem chuẩn bị kiện', exact: true });
+  await open.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Chuẩn bị kiện hàng', exact: true })).toBeVisible();
+
+  await page.route(url => url.pathname.endsWith('/preparation-work'), route => route.fulfill({
+    headers: { 'Cache-Control': 'no-store' },
+    json: { items: [], page: 0, size: 20, hasNext: false },
+  }), { times: 1 });
+  const back = page.getByRole('button', { name: 'Về danh sách công việc', exact: true });
+  await back.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Chưa có dữ liệu phù hợp tại địa điểm.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Danh sách công việc', exact: true })).toBeFocused();
+  expect(api.workWrites).toHaveLength(0);
+});
+
 test('preparation checks every actual parcel before packing and readiness stays internal', async ({ page, context }) => {
   const api = await merchantWorkFixture(context); await page.goto(path); await page.getByRole('button', { name: 'Chuẩn bị & Bàn giao', exact: true }).click(); await page.getByRole('button', { name: 'Xem chuẩn bị kiện', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Xác nhận đã đóng gói', exact: true })).toBeDisabled();
