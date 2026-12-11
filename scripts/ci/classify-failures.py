@@ -352,6 +352,9 @@ def browser_failures(directory):
             if not isinstance(report, dict) or not isinstance(report.get('cases'), list) or len(report['cases']) > 100:
                 raise ValueError('UNAVAILABLE')
             customer = child.name.startswith('customer-browser-')
+            # Playwright can hit the suite deadline before any case records a failure.
+            if customer and report.get('status') == 'timedout':
+                result['customerSuiteTimeouts'] = result.get('customerSuiteTimeouts', 0) + 1
             sources = (_CUSTOMER_STATION_SOURCES if customer else _OPERATIONS_SOURCES if child.name.startswith('operations-browser-')
                        else _NETWORK_SOURCES if child.name.startswith('network-https-') else _BROWSER_SOURCES)
             failed = [c for c in report['cases'] if isinstance(c, dict) and isinstance(c.get('name'), str) and c['name'] in sources and c.get('status') in ('failed', 'timedOut', 'interrupted')]
@@ -558,10 +561,10 @@ _BUILD_ERRORS = (
     ('PLUGIN_EXECUTION', re.compile(r'Failed to execute goal')),
 )
 _BUILD_TRANSPORT = (
-    ('HTTP_UNAUTHORIZED', re.compile(r'status code: 401(?:\D|$)')),
-    ('HTTP_FORBIDDEN', re.compile(r'status code: 403(?:\D|$)')),
-    ('HTTP_RATE_LIMITED', re.compile(r'status code: 429(?:\D|$)')),
-    ('HTTP_SERVER_ERROR', re.compile(r'status code: 5[0-9]{2}(?:\D|$)')),
+    ('HTTP_UNAUTHORIZED', re.compile(r'(?:status code|HTTP Status): 401(?:\D|$)')),
+    ('HTTP_FORBIDDEN', re.compile(r'(?:status code|HTTP Status): 403(?:\D|$)')),
+    ('HTTP_RATE_LIMITED', re.compile(r'(?:status code|HTTP Status): 429(?:\D|$)')),
+    ('HTTP_SERVER_ERROR', re.compile(r'(?:status code|HTTP Status): 5[0-9]{2}(?:\D|$)')),
     ('TLS_FAILURE', re.compile(r'PKIX path building failed|SSLHandshakeException')),
     ('CONNECTION_FAILURE', re.compile(r'Connection refused|UnknownHostException|Connect timed out|Read timed out')),
 )
