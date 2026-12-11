@@ -22,7 +22,7 @@ final class LinehaulRoutedPhysicalFactsPostgresCases {
         try(var c=f.database().migrationConnection();var s=c.createStatement()){s.execute("SET ROLE "+f.database().owner());return LinehaulRoutedReadPostgresCases.facts(c);}
     }
     static void verify(AdminOnboardingPostgresFixture f,DataSource source,OperationalStaffAdmission ops,UUID trip,UUID receiver)throws Exception{
-        LinehaulRoutedPhysicalSchemaPostgresCases.upgrade(f.database(),f.realm());
+        assertEquals("86",f.database().flyway("86",f.realm()).info().current().getVersion().toString());
         var receiving=new LinehaulReceivingWorkflow(ops,null,new JdbcLinehaulTransport(source,true,"TEST"),new JdbcLinehaulReceiving(source,true,"TEST"),new JdbcStationParcelReads(source,true));
         var received=ops.execute("routed-receiving-ops",UUID.randomUUID(),c->receiving.receivingRoutedDetail(c,receiver,trip));
         assertEquals("RECEIVED",received.trip().state());assertEquals(2,received.destinationHeldParcelIds().size());

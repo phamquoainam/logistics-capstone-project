@@ -253,7 +253,10 @@ final class LinehaulRerouteContextPostgresCases {
                                 if(receiving){
                                     if(completeReceiving){
                                         LinehaulRoutedReceivingPostgresCases.verifyComplete(f,source,nativeAdmission,ops,trip,destination,alternate,driver);
-                                        if(physicalFacts)LinehaulRoutedPhysicalFactsPostgresCases.verify(f,source,ops,trip,alternate);
+                                        if(physicalFacts){
+                                            LinehaulRoutedPhysicalSchemaPostgresCases.upgrade(f.database(),f.realm());
+                                            LinehaulRoutedPhysicalFactsPostgresCases.verify(f,source,ops,trip,alternate);
+                                        }
                                     }
                                     else if(Boolean.getBoolean("test.reroute.receiving-web-main"))LinehaulRoutedReceivingMainBrowserPostgresCases.verify(f,opsLogin,password,until,trip,destination,alternate,driver);
                                     else LinehaulRoutedReceivingPostgresCases.verifyPartial(f,source,nativeAdmission,ops,trip,destination,alternate,driver);
