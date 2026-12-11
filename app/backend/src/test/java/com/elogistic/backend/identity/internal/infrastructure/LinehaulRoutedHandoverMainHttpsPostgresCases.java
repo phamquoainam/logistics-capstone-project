@@ -145,7 +145,7 @@ final class LinehaulRoutedHandoverMainHttpsPostgresCases {
             nativeHost.requireCurrent();
             var recorded=Objects.requireNonNull(nativeConsumer.afterHandover(nativeHost,start));
             nativeHost.requireCurrent();
-            verifyDeviceTransport(client,origin,path,view,session,start,recorded);
+            verifyRecordedTransport(client,origin,path,view,session,start,recorded);
             assertTransportFacts(fixture,custody,trip);
             System.out.println("ROUTED_NATIVE_CALLBACKS_OWNING_READBACK_PASS");
             return;
@@ -157,10 +157,11 @@ final class LinehaulRoutedHandoverMainHttpsPostgresCases {
         var recovery=nativeRead(client,origin,"/api/v1/courier/transport-commands/"+departureKey+view,session);status(200,recovery,"MAIN_ORIGINAL_DEPART_RECOVERY_AFTER_ARRIVAL");var recovered=JSON.readValue(recovery.body(),LinehaulTransport.RoutedResult.class);assertTrue(recovered.receipt().replayed());assertEquals(departure.workspace(),recovered.workspace());assertEquals("IN_TRANSIT",recovered.workspace().trip().state());
         var current=nativeRead(client,origin,path+"/transport"+view,session);status(200,current,"MAIN_CURRENT_ARRIVAL_SEPARATE_FROM_RECEIPT");assertEquals(arrival.workspace(),JSON.readValue(current.body(),LinehaulTransport.RoutedWorkspace.class));
         var arrivalReplay=request(client,origin,"POST",path+"/arrivals"+view,arrivalProof,session.access(),null,version+1,arrivalKey,false);status(200,arrivalReplay,"MAIN_ARRIVE_ORIGINAL_KEY_REPLAY");assertEquals(arrival.workspace(),JSON.readValue(arrivalReplay.body(),LinehaulTransport.RoutedResult.class).workspace());
+        verifyRecordedTransport(client,origin,path,view,session,start,new RoutedLinehaulNativeHost.TransportKeys(departureKey,arrivalKey));
         assertTransportFacts(fixture,custody,trip);
         prepared.requireCurrent();assertTrue(Instant.now().isBefore(originalUntil));var facts=new TreeMap<String,Object>();facts.put("classification","REAL_MAIN_NATIVE_JWT_HTTPS_ROUTED_TRANSPORT_SCOPED_PASS_NOT_INSTALLED_ANDROID");facts.put("cohortFlywayVersion",fixture.database().flyway("83",fixture.realm()).info().current().getVersion().toString());for(String key:List.of("sourceSha","jarSha256","helperSha256"))facts.put(key,prepared.metadata.get(key));facts.put("leafSha256",prepared.metadata.get("certificateDerSha256"));facts.put("originalAuthorityUntil",originalUntil.toString());facts.put("exactTwoEventsTwoReceiptAuditPairsOneHandoverTwoCourierHeldNoReceiving",true);facts.put("originalDepartureRecoverySeparateFromCurrentArrival",true);facts.put("originalRouteSealAssignmentLabelsAndCustodyUnchanged",true);facts.put("stale412Unknown404Legacy503Duplicate400Purpose401",true);facts.put("originalReplayChangedIntent409StaleNewKey412",true);facts.put("receivingAndRerouteApprovalFlagsOff",true);facts.put("notInstalledNativeWebUiOrFullReroute",true);facts.put("sharedTargetActions",0);Files.writeString(Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY"),"routed-transport-main-consumer-safe.json"),JSON.writeValueAsString(facts),StandardOpenOption.CREATE_NEW);
     }
-    private static void verifyDeviceTransport(HttpClient client,String origin,String path,String view,NativeSession session,
+    private static void verifyRecordedTransport(HttpClient client,String origin,String path,String view,NativeSession session,
             LinehaulTransport.RoutedWorkspace before,RoutedLinehaulNativeHost.TransportKeys keys)throws Exception{
         var departReceipt=nativeRead(client,origin,"/api/v1/courier/transport-commands/"+keys.departure()+view,session);
         var arriveReceipt=nativeRead(client,origin,"/api/v1/courier/transport-commands/"+keys.arrival()+view,session);
@@ -172,13 +173,27 @@ final class LinehaulRoutedHandoverMainHttpsPostgresCases {
         assertEquals("IN_TRANSIT",d.trip().state());assertEquals("ARRIVED",a.trip().state());
         assertEquals(before.trip().version()+1,d.trip().version());assertEquals(before.trip().version()+2,a.trip().version());
         assertTrue(d.canArrive());assertFalse(a.canDepart());assertFalse(a.canArrive());
-        assertEquals(before.effectiveRoute(),d.departureRoute());assertEquals(d.departure(),a.departure());
-        assertEquals(d.departureRoute(),a.departureRoute());assertEquals(before.effectiveRoute(),a.arrivalRoute());
+        assertNotNull(d.departure());assertNotNull(a.arrival());
+        assertEquals(d.trip().version(),d.departure().tripVersion());
+        assertEquals(a.trip().version(),a.arrival().tripVersion());
+        // Recorded events identify the same route at their own committed Trip version.
+        var departureRoute=routeAtTripVersion(before.effectiveRoute(),d.departure().tripVersion());
+        var arrivalRoute=routeAtTripVersion(before.effectiveRoute(),a.arrival().tripVersion());
+        assertEquals(departureRoute,d.departureRoute());assertEquals(departureRoute,d.effectiveRoute());
+        assertEquals(d.departure(),a.departure());assertEquals(departureRoute,a.departureRoute());
+        assertEquals(arrivalRoute,a.arrivalRoute());assertEquals(arrivalRoute,a.effectiveRoute());
         assertEquals(before.trip().route(),a.trip().route());assertEquals(before.trip().items(),a.trip().items());
         assertEquals(before.trip().seal(),a.trip().seal());assertEquals(before.trip().assignment(),a.trip().assignment());
         assertEquals(before.courierHeldParcelIds(),d.courierHeldParcelIds());assertEquals(before.courierHeldParcelIds(),a.courierHeldParcelIds());
         var current=nativeRead(client,origin,path+"/transport"+view,session);status(200,current,"DEVICE_CURRENT_TRANSPORT_READBACK");
         assertEquals(a,JSON.readValue(current.body(),LinehaulTransport.RoutedWorkspace.class));
+    }
+
+    private static LinehaulEffectiveRoute routeAtTripVersion(LinehaulEffectiveRoute route,long version){
+        return new LinehaulEffectiveRoute(route.schemaVersion(),route.tripId(),version,route.assignmentId(),
+            route.assignmentVersion(),route.manifestId(),route.manifestVersion(),route.sealId(),route.routeKind(),
+            route.routeVersion(),route.routeRevisionId(),route.originalDestinationSiteId(),route.effectiveLeg(),
+            route.continuationStatus(),route.continuations());
     }
 
     private static void assertTransportFacts(AdminOnboardingPostgresFixture fixture,String custody,UUID trip)throws Exception{
