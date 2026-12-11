@@ -54,8 +54,9 @@ test('Station scans the exact load and commits release after Courier confirmatio
 
   for (const [index, label] of labels.entries()) {
     const recorded = page.waitForResponse(r => new URL(r.url()).pathname === release + '/scans' && r.request().method() === 'POST');
-    await barcode.fill(label.barcode);
-    await scan.click();
+    if (index === 0) await barcode.focus();
+    await page.keyboard.type(label.barcode);
+    await page.keyboard.press('Enter');
     const response = await recorded;
     expect(response.status()).toBe(200);
     const result = await response.json() as ReleaseResult;
@@ -64,6 +65,7 @@ test('Station scans the exact load and commits release after Courier confirmatio
     expect(result.workspace.completed).toBeNull();
     expect(result.workspace.canConfirm).toBe(index === labels.length - 1);
     await expect(page.getByText(`${index + 1}/2 kiện đã quét bởi phiên Operations hiện tại.`, { exact: true })).toBeVisible();
+    await expect(barcode).toBeFocused();
     await expect(commit).toBeDisabled();
   }
 

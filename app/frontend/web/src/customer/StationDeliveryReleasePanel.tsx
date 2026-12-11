@@ -36,12 +36,22 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
   const [uncertain, setUncertain] = useState(false), [error, setError] = useState(''), [receiptRecord, setReceiptRecord] = useState<{ binding: string; value: ReleaseResult['receipt'] }>();
   const receipt = receiptRecord?.binding === binding ? receiptRecord.value : undefined;
   const generation = useRef(0), alive = useRef(false), running = useRef(false);
+  const barcodeInput = useRef<HTMLInputElement>(null);
+  const scanFocusBinding = useRef<string | undefined>(undefined);
   const requestKey = [actor, site, assignment.assignment.id].join(':');
   const currentPending = pendingRequests.get(requestKey);
   const locked = disabled || reading || writing || uncertain;
-  const load = useCallback(async () => {
-    const turn = ++generation.current;setReading(true);setProjection(undefined);setError('');setChecked(false);
-    try { const result = await operationsClient.readDeliveryRelease(site, assignment);if (alive.current && turn === generation.current) setProjection({ binding, value: result }); }
+  const load = useCallback(async (focusAfterScan = false) => {
+    const turn = ++generation.current;
+    scanFocusBinding.current = undefined;
+    setReading(true);setProjection(undefined);setError('');setChecked(false);
+    try {
+      const result = await operationsClient.readDeliveryRelease(site, assignment);
+      if (alive.current && turn === generation.current) {
+        if (focusAfterScan) scanFocusBinding.current = binding;
+        setProjection({ binding, value: result });
+      }
+    }
     catch (failure) { if (alive.current && turn === generation.current) {setError(message(failure));if (failure instanceof CustomerApiError && (failure.status === 401 || failure.status === 403)) onDenied(failure);} }
     finally { if (alive.current && turn === generation.current) setReading(false); }
   }, [site, assignment, binding, onDenied]);
@@ -52,6 +62,11 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
     return () => {alive.current = false;};
   }, [actor, authority, site, assignment, requestKey, load]);
   useEffect(() => {onBusy(reading || writing || uncertain);return () => onBusy(false);}, [reading, writing, uncertain, onBusy]);
+  useEffect(() => {
+    if (locked || scanFocusBinding.current !== binding) return;
+    scanFocusBinding.current = undefined;
+    if (workspace && !workspace.completed && document.activeElement === document.body) barcodeInput.current?.focus();
+  }, [binding, locked, workspace]);
   async function submit(operation: 'SCAN' | 'CONFIRM', retry = false) {
     if (running.current || !actor || disabled) return;
     if (!retry) {
@@ -70,11 +85,12 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
     }
     const current = pendingRequests.get(requestKey);
     if (!current || current.actor !== actor || current.site !== site || current.assignment.assignment.id !== assignment.assignment.id) return;
+    const focusAfterScan = !retry && operation === 'SCAN' && !!barcodeInput.current?.form?.contains(document.activeElement);
     const turn = ++generation.current;running.current = true;setWriting(true);setUncertain(false);setError('');setChecked(false);
     try {
       const result = await operationsClient.writeDeliveryRelease(current.site, current.assignment, current.command, current.key);
       if (pendingRequests.get(requestKey) === current) pendingRequests.delete(requestKey);
-      if (alive.current && turn === generation.current) {setReceiptRecord({ binding, value: result.receipt });setBarcode('');setWriting(false);await load();}
+      if (alive.current && turn === generation.current) {setReceiptRecord({ binding, value: result.receipt });setBarcode('');setWriting(false);await load(focusAfterScan);}
     } catch (failure) {
       if (alive.current && turn === generation.current) {
         setProjection(undefined);setError(message(failure));
@@ -106,7 +122,7 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
         </table>
       </div>
       {!workspace.completed && <>
-        <form onSubmit={event => {event.preventDefault();void submit('SCAN');}}><label htmlFor="delivery-release-barcode">Quét hoặc nhập mã kiện</label><input id="delivery-release-barcode" value={barcode} autoComplete="off" disabled={locked} onChange={event => setBarcode(event.target.value)} /><button disabled={locked || !barcode.trim()}>Ghi nhận kiện</button></form>
+        <form onSubmit={event => {event.preventDefault();void submit('SCAN');}}><label htmlFor="delivery-release-barcode">Quét hoặc nhập mã kiện</label><input ref={barcodeInput} id="delivery-release-barcode" value={barcode} autoComplete="off" disabled={locked} onChange={event => setBarcode(event.target.value)} /><button disabled={locked || !barcode.trim()}>Ghi nhận kiện</button></form>
         <label className="da-check"><input type="checkbox" checked={checked} disabled={locked || !workspace.canConfirm} onChange={event => setChecked(event.target.checked)} />Tôi đã đối chiếu toàn bộ tải hàng với Courier và danh sách kiện.</label>
         <button className="cp-primary" disabled={locked || !checked || !workspace.canConfirm} onClick={() => void submit('CONFIRM')}>Xác nhận bàn giao toàn bộ tải</button>
       </>}
