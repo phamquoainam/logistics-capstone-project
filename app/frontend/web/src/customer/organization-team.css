@@ -38,6 +38,7 @@
 .otm-directory-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 16px 0 24px; }
 .otm-directory-filters label { display: grid; gap: 8px; font-size: 14px; flex: 1 1 170px; min-width: 0; }
 .otm-directory-filters label:first-child { flex-grow: 2; }
+.otm-facility-filter { display: grid; gap: 8px; flex: 1 1 195px; min-width: 0; }
 .otm-table-wrap { overflow-x: auto; }
 .otm-directory table { border-collapse: collapse; width: 100%; min-width: 530px; text-align: left; font-size: 14px; }
 .otm-directory th { background: #f7f9fc; color: #526780; font-weight: 500; }

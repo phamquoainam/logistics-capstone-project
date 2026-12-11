@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import type { BrowserContext } from '@playwright/test';
 import { businessToolsFixture } from './support/business-tools-fixture';
 import { businessContextsFixture, organizationA, organizationB } from './support/business-fixture';
+import { facilityFixture } from './support/merchant-facility-fixture';
 const base = '/merchant/' + organizationA;
 async function teamFixture(context: BrowserContext) {
   const api = await businessToolsFixture(context); let values = businessContextsFixture, denied = false, paused = false;
@@ -55,8 +56,8 @@ for (const width of [390, 1440]) test(`Team has no overflow at ${width}px`, asyn
   await page.screenshot({ path: '../../../.demo/organization-team/self-' + width + '.png', fullPage: true, animations: 'disabled' });
 });
 
-async function directoryFixture(context: BrowserContext) {
-  const api = await teamFixture(context); api.values([{ ...businessContextsFixture[0], permissions: ['dashboard.read', 'team.read'] }]); let denied = false;
+async function directoryFixture(context: BrowserContext, canReadFacilities = false) {
+  const api = await teamFixture(context); api.values([{ ...businessContextsFixture[0], permissions: canReadFacilities ? ['dashboard.read', 'team.read', 'facility.read'] : ['dashboard.read', 'team.read'] }]); let denied = false;
   const row = { membershipId: businessContextsFixture[0].membershipId, displayName: 'Synthetic Team Member', role: 'OWNER', state: 'ACTIVE', authorityVersion: 2, version: 2, createdAt: '2026-11-17T00:00:00Z', updatedAt: '2026-11-17T00:00:00Z' };
   await context.route('**/merchant-organizations/' + organizationA + '/team/**', async route => {
     const request = route.request(), url = new URL(request.url()); api.calls.push({ method: request.method(), path: url.pathname, query: url.searchParams, body: request.postDataJSON() ?? undefined });
@@ -83,4 +84,43 @@ test('directory hides previously loaded members after permission denial', async 
   const fixture = await directoryFixture(context); await page.goto(base + '/team'); const directory = page.getByRole('region', { name: 'Danh sách thành viên', exact: true }); await expect(directory).toContainText('Synthetic Team Member');
   fixture.deny(); await directory.getByRole('button', { name: 'Áp dụng', exact: true }).click(); await expect(directory.getByRole('alert')).toContainText('Dữ liệu cũ đã được ẩn'); await expect(directory).not.toContainText('Synthetic Team Member');
   await expect(page.getByRole('button', { name: /Mời thành viên|Lưu quyền|Tạm khóa|Thu hồi Membership/ })).toHaveCount(0);
+});
+
+test('directory applies an authorized facility page selection and clears it on reset', async ({ page, context }) => {
+  const { api } = await directoryFixture(context, true);
+  const first = Array.from({ length: 20 }, (_, index) => ({
+    ...facilityFixture(), id: '10000000-0000-4000-8000-' + String(300 + index).padStart(12, '0'),
+    name: 'Synthetic warehouse ' + (index + 1),
+  }));
+  const second = { ...facilityFixture(), name: 'Synthetic overflow warehouse' };
+  let fail = true;
+  await context.route('**/merchant-organizations/' + organizationA + '/facilities?**', async route => {
+    const index = Number(new URL(route.request().url()).searchParams.get('page'));
+    if (fail) {
+      fail = false;
+      await route.fulfill({ status: 503, json: { code: 'SERVICE_UNAVAILABLE' } });
+      return;
+    }
+    await route.fulfill({ headers: { 'Cache-Control': 'no-store' }, json: { items: index === 0 ? first : [second], page: index, size: 20, hasNext: index === 0 } });
+  });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(base + '/team');
+  const directory = page.getByRole('region', { name: 'Danh sách thành viên', exact: true });
+  await expect(directory).toContainText('Synthetic Team Member');
+  await directory.getByRole('button', { name: 'Tải lại danh sách kho', exact: true }).click();
+  const facility = directory.getByRole('combobox', { name: 'Kho / địa điểm', exact: true });
+  await facility.selectOption(first[0].id);
+  await directory.getByRole('button', { name: 'Trang kho sau', exact: true }).click();
+  await expect(facility.getByRole('option', { name: /Synthetic overflow warehouse/ })).toHaveCount(1);
+  await expect(facility).toHaveValue(first[0].id);
+  await facility.selectOption(second.id);
+  await directory.getByRole('button', { name: 'Áp dụng', exact: true }).click();
+  await expect.poll(() => api.calls.filter(c => c.path.endsWith('/team/members/search')).at(-1)?.body)
+    .toMatchObject({ facilityId: second.id, page: 0 });
+  await directory.getByRole('button', { name: 'Đặt lại', exact: true }).click();
+  await expect(facility).toHaveValue('');
+  await expect.poll(() => api.calls.filter(c => c.path.endsWith('/team/members/search')).at(-1)?.body)
+    .toMatchObject({ facilityId: null, page: 0 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

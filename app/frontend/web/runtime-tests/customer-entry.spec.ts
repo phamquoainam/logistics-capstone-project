@@ -522,6 +522,23 @@ test('organization team self permissions and invitation lifecycle use real HTTPS
     }finally{await invitePage.close();}
     await target.getByRole('button',{name:'Kiểm tra lại quyền',exact:true}).click();
     const directory=target.getByRole('region',{name:'Danh sách thành viên',exact:true});await expect(directory.locator('tbody tr')).toHaveCount(2);
+
+    stage('TEAM_FACILITY_FILTER');
+    const facility = directory.getByRole('combobox', { name: 'Kho / địa điểm', exact: true });
+    await facility.selectOption({ label: 'Synthetic Browser Warehouse · BROWSER-WH-1' });
+    const facilityId = await facility.inputValue();
+    expect(facilityId).not.toBe('');
+    const filtered = target.waitForResponse(response => response.url().endsWith('/team/members/search') &&
+      response.request().postDataJSON()?.facilityId === facilityId);
+    await directory.getByRole('button', { name: 'Áp dụng', exact: true }).click();
+    expect((await filtered).status()).toBe(200);
+    await expect(directory.locator('tbody tr').filter({ hasText: 'Nhân viên vận hành' })).toHaveCount(1);
+    const resetFilter = target.waitForResponse(response => response.url().endsWith('/team/members/search') &&
+      response.request().postDataJSON()?.facilityId === null);
+    await directory.getByRole('button', { name: 'Đặt lại', exact: true }).click();
+    expect((await resetFilter).status()).toBe(200);
+    await expect(facility).toHaveValue('');
+
     await directory.locator('tbody tr').filter({hasText:'Nhân viên vận hành'}).getByRole('button',{name:/Xem quyền/}).click();
     for(const operation of ['Tạm khóa Membership','Mở lại Membership','Thu hồi Membership']){
       await target.getByRole('button',{name:operation,exact:true}).click();await target.getByLabel('Lý do thay đổi',{exact:true}).fill('Synthetic end-to-end membership lifecycle');
