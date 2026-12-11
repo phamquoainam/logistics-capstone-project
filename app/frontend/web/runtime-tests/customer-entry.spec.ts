@@ -347,6 +347,16 @@ test('business workspace uses real organization membership without reusing Perso
     const excelDownload = businessPage.waitForEvent('download'); await businessPage.getByRole('button', { name: /Excel .xlsx/ }).click();
     const exportedExcel = await excelDownload; await businessPage.getByLabel('Chọn file CSV hoặc Excel', { exact: true }).setInputFiles({ name: 'synthetic.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: readFileSync((await exportedExcel.path())!) });
     await expect(businessPage.getByLabel('Mã đơn nguồn — dòng 2', { exact: true })).toHaveValue('CSV-2');
+    const sortSource = businessPage.getByRole('button', { name: 'Sắp xếp Mã đơn nguồn', exact: true });
+    const sourceHeader = businessPage.getByRole('columnheader').filter({ has: sortSource });
+    await sortSource.press('Enter');
+    await expect(sourceHeader).toHaveAttribute('aria-sort', 'ascending');
+    await sortSource.press('Space');
+    await expect(sourceHeader).toHaveAttribute('aria-sort', 'descending');
+    await expect(businessPage.locator('.ig-grid tbody input[data-ig-field="sourceOrderReference"]').first()).toHaveValue('CSV-3');
+    await sortSource.press('Enter');
+    await expect(businessPage.locator('.ig-grid th[aria-sort]')).toHaveCount(0);
+
     let previews = 0, commits = 0;
     await businessPage.route('**/api/v1/merchant-organizations/' + first + '/shipment-imports', async route => { if (route.request().method() !== 'POST') return route.continue(); previews++; const actual = await route.fetch({ maxRetries: 0 }); expect(actual.status()).toBe(201); await route.abort('failed'); });
     await businessPage.getByRole('button', { name: 'Kiểm tra dữ liệu', exact: true }).click();
@@ -361,6 +371,39 @@ test('business workspace uses real organization membership without reusing Perso
     const importReadPath = 'shipment-imports/' + new URL(businessPage.url()).searchParams.get('job');
     await navigateToBusinessRead(importReadPath, () => businessPage.reload());
     await expect(businessPage.locator('.bp-import-totals dd')).toHaveText(['3', '0', '1', '2', '0']);
+    const facilityScope = businessPage.locator('.ig-facility-scope');
+    await expect(facilityScope).toContainText('không thể đổi kho / địa điểm');
+    await expect(facilityScope.getByRole('button', { name: 'Chọn kho / địa điểm', exact: true })).toBeDisabled();
+    await expect(facilityScope.getByRole('button', { name: 'Dùng địa điểm mặc định', exact: true })).toBeDisabled();
+    await expect(businessPage.getByRole('button', { name: 'Mở file', exact: true })).toBeEnabled();
+    const originalViewport = businessPage.viewportSize(), importViews = [];
+    try {
+      for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+        await businessPage.setViewportSize(viewport);
+        const headerMetrics = await businessPage.locator('.ig-grid thead th').evaluateAll(nodes => nodes.filter(node => node.textContent?.trim()).map(node => {
+          const style = getComputedStyle(node), luminance = (text: string) => {
+            if (!/^rgb\(\d+, \d+, \d+\)$/.test(text)) throw new Error('IMPORT_HEADER_OPAQUE_RGB_REQUIRED');
+            const rgb = text.match(/\d+/g)!.map(Number).map(n => { const value = n / 255; return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4; });
+            return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722;
+          };
+          const a = luminance(style.color), b = luminance(style.backgroundColor);
+          return { fontPx: parseFloat(style.fontSize), contrast: (Math.max(a, b) + .05) / (Math.min(a, b) + .05) };
+        }));
+        expect(headerMetrics.length).toBeGreaterThan(0);
+        expect(Math.min(...headerMetrics.map(value => value.fontPx))).toBeGreaterThanOrEqual(12);
+        expect(Math.min(...headerMetrics.map(value => value.contrast))).toBeGreaterThanOrEqual(4.5);
+
+        const overflow = await businessPage.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
+        expect(overflow).toBe(false);
+        importViews.push({
+          viewport,
+          overflow,
+          headerMinFontPx: Math.min(...headerMetrics.map(value => value.fontPx)),
+          headerMinContrast: Math.min(...headerMetrics.map(value => value.contrast)),
+        });
+      }
+      writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/business-import-locked-ux.json', JSON.stringify(importViews));
+    } finally { if (originalViewport) await businessPage.setViewportSize(originalViewport); }
     const importUrl = businessPage.url(), importedLinks = businessPage.getByRole('link', { name: 'Mở nháp', exact: true });
     await expect(importedLinks).toHaveCount(2);
     const firstDraftHref = await importedLinks.nth(0).getAttribute('href'), secondDraftHref = await importedLinks.nth(1).getAttribute('href');

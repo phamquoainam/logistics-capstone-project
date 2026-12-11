@@ -8332,3 +8332,36 @@ activation or new authority.
 Remaining: current final-head requiredCI, legal owning integration/postmerge,
 fullSUP01 SLA/attachments/independent roles, full owned-screen audit and shared
 M0–M6 acceptance. Parent remains IN_PROGRESS, SYNC_PENDING; no fullDoD claim.
+
+<a id="mer04-import-context-readability-20261210"></a>
+### MER04 import context explanation and readable headers — 10 December
+
+Actual existing saved-draft Import UI had disabled warehouse/default actions
+without a reason. Reuse its existing se-hint: explain the immutable saved-draft
+context and new-file recovery; keep every existing guard/API/row/receipt/amount.
+Baseline e859 genuine385351cc 1Java/20Browser PASS0skip129.186s,1532inputs/15served
+files unchanged, two1440/390 images actually viewed; proof080f8847 retained.
+That runtime also exposed a separate accessibility gap: global styles.css th
+leaked10px/#92a1ac into the Import grid, measured2.340–3.494:1 on both fixtures.
+Two existing import viewport cases reproducibly RED, preserving that evidence.
+
+Smallest production change: ONLY existing scoped Import header/frozen-header rules
+use the existing navy token and12px. Global styles/brand/Public Website/logic stay
+unchanged. Existing cases add actual computed contrast/font checks, not hex mirrors;
+2Import+4PublicEstimate fixtures PASS0skip0flaky/retry0, types/lint/build PASS.
+Actual16206ef8/b7129172 then1Java/20genuine HTTPS/SMTP/PG18 Browser PASS0skip127.136s,
+all1532inputs/15served files unchanged. Original import→Draft→explicit per-row
+Quote/Booking/PDF and final PG/commercial/privacy assertions retained and pass.
+Both actual1440/390 images viewed; headers12px/min12.024861:1/no page overflow,
+warehouse/default controls remain disabled with a readable reason and recovery.
+Actual owned five-stage/PG-Ryuk-volume-run-label/bootstrap absence/credential audit
+and nine volumes qualified37a7798a. Current proof
+**da7d293d710d4269e5ab11322171c197de7f4efaa579e58ad97d45cfd10c137d**.
+
+Normal alignment b98c0532 consumes verified develop0e51 infra/docs; ALL business
+Java/tests/UI/package/schema inputs remain byte-identical to the actual16206 test.
+Compatibility dac17d67a597cb538e63db1955a9ef9295ea5ce4e9584d98fc2bf156c337647d; do not retag
+that run as new execution. Exact new-head CI, scoped PR/normal merge/postmerge,
+full MER04/M5 and whole-portal retrospective remain. Existing desktop Notice caption
+gap belongs frozenPR160; no duplicate change. No Main/API/schema/ACL/IAM/policy/
+namedtarget/grant/window/Production change or full Merchant-admission claim.
