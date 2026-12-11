@@ -2,6 +2,7 @@ package com.elogistic.backend.identity.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.*;
 import com.elogistic.backend.dispatch.internal.infrastructure.*;
+import com.elogistic.backend.identity.api.IdentityCommandFailure;
 import com.elogistic.backend.identity.api.staff.*;
 import com.elogistic.backend.workflow.internal.LinehaulRerouteSources;
 import java.nio.file.*;
@@ -132,6 +133,7 @@ final class LinehaulRerouteApprovalPostgresCases {
         // the immutable approval policy expires before physical commit.
         Instant narrowed=Instant.now().plusSeconds(12);configurePolicy(s,1,narrowed);
         var staged=new AtomicReference<LinehaulReroutes.Result>();
+        LAST_SQL.remove();
         RuntimeException expired=assertThrows(RuntimeException.class,()->s.ops().execute("reroute-approval-component",UUID.randomUUID(),c->{
             var pending=s.workflow().approve(c,origin,key,original);staged.set(pending);
             assertEquals(2,pending.revision().policy().version());
@@ -140,8 +142,9 @@ final class LinehaulRerouteApprovalPostgresCases {
             }
             return pending;
         }));
-        if(staged.get()==null)throw new AssertionError("REROUTE_APPROVAL_FAILED_BEFORE_EXPIRY_STAGE; "+Objects.toString(LAST_SQL.get(),"NO_NATIVE_SQL_ERROR"),expired);
-        assertTrue(hasSqlFailure(expired,"TRANSFER_UNAVAILABLE"),"The commit must fail specifically on current policy expiry");
+        assertNotNull(staged.get(),()->"REROUTE_APPROVAL_FAILED_BEFORE_EXPIRY_STAGE; "+safeExpiryFailure(expired));
+        assertTrue(hasSqlFailure(expired,"TRANSFER_UNAVAILABLE"),
+            ()->"The commit must fail specifically on current policy expiry; "+safeExpiryFailure(expired));
         assertEquals(0,ownerCount(s,"dispatch.linehaul_reroute_revision"));assertEquals(0,ownerCount(s,"dispatch.linehaul_reroute_item"));
         // Restore only the original cohort deadline; no actor/session/grant is renewed.
         configurePolicy(s,2,context.policy().expiresAt());
@@ -187,6 +190,25 @@ final class LinehaulRerouteApprovalPostgresCases {
     private static boolean hasSqlFailure(Throwable error,String expected){
         for(Throwable cause=error;cause!=null;cause=cause.getCause())if(cause instanceof SQLException sql&&("ERROR: "+expected).equals(Objects.toString(sql.getMessage(),"").lines().findFirst().orElse("")))return true;
         return false;
+    }
+    private static String safeExpiryFailure(Throwable error){
+        var causes=new ArrayList<String>();
+        for(Throwable cause=error;cause!=null&&causes.size()<8;cause=cause.getCause()){
+            String type=cause.getClass().getSimpleName();
+            if(cause instanceof SQLException sql){
+                for(SQLException linked=sql;linked!=null&&causes.size()<8;linked=linked.getNextException()){
+                    String state=Objects.toString(linked.getSQLState(),"");
+                    causes.add(linked.getClass().getSimpleName()+"[SQLSTATE="+(state.matches("[A-Z0-9]{5}")?state:"UNKNOWN")+"]");
+                }
+            }else if(cause instanceof IdentityCommandFailure identity){
+                causes.add(type+"["+identity.code().name()+"]");
+            }else if(cause instanceof LinehaulReroutes.Failure reroute){
+                causes.add(type+"["+reroute.code().name()+"]");
+            }else{
+                causes.add(type);
+            }
+        }
+        return "causes="+causes+", jdbcLast="+safeLastSql();
     }
     private static void configurePolicy(Scope s,long expected,Instant expires)throws Exception{
         try(var c=s.fixture().database().migrationConnection();var statement=c.createStatement()){
