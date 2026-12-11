@@ -1,6 +1,7 @@
 import java.awt.Color;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -11,10 +12,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import javax.imageio.ImageIO;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.BinaryBitmap;
 import com.google.zxing.DecodeHintType;
 import com.google.zxing.MultiFormatReader;
+import com.google.zxing.NotFoundException;
 import com.google.zxing.client.j2se.BufferedImageLuminanceSource;
 import com.google.zxing.common.HybridBinarizer;
 import org.apache.pdfbox.Loader;
@@ -52,7 +55,76 @@ public final class PrepareCode128CameraProbe {
         return image;
     }
 
+    // Analyze the center line of a supplied camera crop. This measures that
+    // image only; a preview crop and a captured analyzer image are distinct.
+    private static void inspectFrame(String[] args) throws Exception {
+        if (args.length != 5 || !List.of("vertical", "horizontal").contains(args[4])) {
+            throw new IllegalArgumentException("REQUIRE_FRAME_SHA_PARCEL_AND_AXIS");
+        }
+        Path source = Path.of(args[1]);
+        if (!args[2].matches("[0-9a-f]{64}") || Files.size(source) > 16L * 1024 * 1024) {
+            throw new IllegalArgumentException("INVALID_FRAME_BOUNDARY");
+        }
+        byte[] png = Files.readAllBytes(source);
+        if (!sha256(png).equals(args[2])) throw new IllegalArgumentException("FRAME_SHA_MISMATCH");
+        String expected = "AP-P-" + UUID.fromString(args[3]).toString().replace("-", "");
+
+        BufferedImage image;
+        var reader = ImageIO.getImageReadersByFormatName("PNG").next();
+        try (var stream = new MemoryCacheImageInputStream(new ByteArrayInputStream(png))) {
+            reader.setInput(stream, true, true);
+            if ((long) reader.getWidth(0) * reader.getHeight(0) > 8_000_000) {
+                throw new IllegalArgumentException("FRAME_TOO_LARGE");
+            }
+            image = reader.read(0);
+        } finally {
+            reader.dispose();
+        }
+
+        boolean vertical = args[4].equals("vertical");
+        int lineLength = vertical ? image.getHeight() : image.getWidth();
+        int lineAt = (vertical ? image.getWidth() : image.getHeight()) / 2;
+        int[] luminance = new int[lineLength];
+        int low = 255, high = 0;
+        for (int i = 0; i < lineLength; i++) {
+            int rgb = image.getRGB(vertical ? lineAt : i, vertical ? i : lineAt);
+            if ((rgb >>> 24) != 255) throw new IllegalArgumentException("FRAME_SAMPLE_MUST_BE_OPAQUE");
+            luminance[i] = (299 * ((rgb >>> 16) & 255) + 587 * ((rgb >>> 8) & 255) + 114 * (rgb & 255)) / 1000;
+            low = Math.min(low, luminance[i]);
+            high = Math.max(high, luminance[i]);
+        }
+
+        int threshold = (low + high + 1) / 2;
+        int firstDark = -1, lastDark = -1, transitions = 0;
+        boolean previousDark = luminance[0] < threshold;
+        for (int i = 0; i < lineLength; i++) {
+            boolean dark = luminance[i] < threshold;
+            if (dark) {
+                if (firstDark < 0) firstDark = i;
+                lastDark = i;
+            }
+            if (dark != previousDark) transitions++;
+            previousDark = dark;
+        }
+
+        String decoded;
+        try {
+            decoded = decode(image).equals(expected) ? "EXACT" : "OTHER_CODE";
+        } catch (NotFoundException missing) {
+            decoded = "UNREADABLE";
+        }
+        System.out.printf("sha256=%s frame=%dx%d axis=%s lineAt=%d contrast=%d transitions=%d "
+                + "leadingLightPx=%s trailingLightPx=%s code128=%s%n",
+            args[2], image.getWidth(), image.getHeight(), args[4], lineAt, high - low, transitions,
+            firstDark < 0 ? "unavailable" : firstDark,
+            lastDark < 0 ? "unavailable" : lineLength - 1 - lastDark, decoded);
+    }
+
     public static void main(String[] args) throws Exception {
+        if (args.length > 0 && args[0].equals("--inspect-frame")) {
+            inspectFrame(args);
+            return;
+        }
         if (args.length != 5) throw new IllegalArgumentException("REQUIRE_PDF_SHA_TWO_PARCELS_AND_NEW_DIRECTORY");
         Path source = Path.of(args[0]), output = Path.of(args[4]);
         if (Files.exists(output)) throw new IllegalArgumentException("OUTPUT_MUST_BE_NEW");
