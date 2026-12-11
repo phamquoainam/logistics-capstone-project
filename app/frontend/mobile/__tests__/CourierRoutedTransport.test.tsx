@@ -1,4 +1,4 @@
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import React from 'react';
 import { CourierAuthSessionManager } from '../src/features/auth/courierAuthSession';
 import { CourierLinehaulHandoverScreen } from '../src/features/handover/CourierLinehaulHandoverScreen';
@@ -169,10 +169,12 @@ describe('Courier route-aware transport contract', () => {
     const input = await screen.findByTestId('handover-manual-code');
     await fireEvent.changeText(input, id(77));
     await fireEvent(input, 'submitEditing');
-    expect(await screen.findByText(/Quét đúng mã Seal/)).toBeOnTheScreen();
+    const scanPanel = within(screen.getByTestId('handover-scan-panel'));
+    expect(await scanPanel.findByRole('alert')).toHaveTextContent(/Quét đúng mã Seal/);
     const scans = () => fixture.fetcher.mock.calls.filter(([url]) => String(url).includes('/handover/scans'));
     expect(scans()).toHaveLength(0);
     await fireEvent.changeText(input, sealId);
+    expect(scanPanel.queryByRole('alert')).toBeNull();
     await fireEvent.press(screen.getByTestId('handover-manual-submit'));
     await screen.findByText('Quét lần lượt từng kiện còn thiếu');
     const barcode = current.trip.items[0].barcode;
