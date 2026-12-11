@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import type { Response, Page } from '@playwright/test';
+import type { Request, Response, Page } from '@playwright/test';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 
@@ -72,10 +72,41 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     const sender = await customer.newPage();
     await sender.goto('/login'); await sender.getByLabel('Email đã xác minh').fill('customer@example.invalid'); await sender.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-session-password'); await sender.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
     await expect(sender).toHaveURL(/\/personal/);
-    async function createBooking(creator: Page) {
+    async function createBooking(creator: Page, source: 'PRIMARY' | 'SHADOW') {
     if (organization) {
-      await creator.goto('/merchant/' + organization + '/create');
-      await expect(creator.locator('#sender-name')).toBeEditable();
+      const started = performance.now();
+      const events: { endpoint: string; event: 'REQUEST' | 'RESPONSE' | 'FAILED'; elapsedMs: number; status?: number }[] = [];
+      const record = (request: Request, event: 'REQUEST' | 'RESPONSE' | 'FAILED', status?: number) => {
+        const url = new URL(request.url());
+        if (url.origin !== origin || events.length >= 18) return;
+        const endpoint = /^\/api\/v1\/customer-auth\/(csrf|refresh|me)$/.exec(url.pathname)?.[1];
+        if (!endpoint || request.method() !== (endpoint === 'refresh' ? 'POST' : 'GET')) return;
+        events.push({ endpoint, event, elapsedMs: Math.round(performance.now() - started), status });
+      };
+      const requested = (request: Request) => record(request, 'REQUEST');
+      const responded = (response: Response) => record(response.request(), 'RESPONSE', response.status());
+      const failed = (request: Request) => record(request, 'FAILED');
+      creator.on('request', requested);
+      creator.on('response', responded);
+      creator.on('requestfailed', failed);
+      let stage: 'NAVIGATION' | 'WAITING_FOR_FORM' | 'FORM_READY' = 'NAVIGATION';
+      try {
+        await creator.goto('/merchant/' + organization + '/create');
+        stage = 'WAITING_FOR_FORM';
+        await expect(creator.locator('#sender-name')).toBeEditable();
+        stage = 'FORM_READY';
+      } finally {
+        creator.off('request', requested);
+        creator.off('response', responded);
+        creator.off('requestfailed', failed);
+        // Diagnostic only. Never include credentials, IDs, URLs or response contents.
+        try {
+          writeFileSync(directory + '/business-create-session-' + source.toLowerCase() + '-safe.json',
+            JSON.stringify({ source, stage, elapsedMs: Math.round(performance.now() - started), events }));
+        } catch {
+          console.warn('BUSINESS_CREATE_SESSION_TRACE_UNAVAILABLE');
+        }
+      }
       await creator.getByRole('button', { name: '+ Thêm kiện (tối đa 5)', exact: true }).click();
       for (let i = 0; i < 2; i++) {
         await creator.locator('#weightGrams' + i).fill(i === 0 ? '501' : '500');
@@ -100,7 +131,7 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     await expect(creator.getByRole('heading', { name: organization ? 'Chi tiết vận đơn doanh nghiệp' : 'Chi tiết vận đơn', exact: true })).toBeVisible();
       await creator.getByRole('tab', { name: 'Kiện hàng', exact: true }).click();const parcelCodes = creator.getByRole('tabpanel').locator(organization ? 'code.om-parcel-code' : 'code.sl-code');await expect(parcelCodes).toHaveCount(2);const codes = await parcelCodes.allTextContents();return { id: new URL(creator.url()).pathname.split('/').at(-1)!, codes };
     }
-    const booked = await createBooking(sender), codes = booked.codes;
+    const booked = await createBooking(sender, 'PRIMARY'), codes = booked.codes;
     trace.shipmentId = new URL(sender.url()).pathname.split('/').at(-1)!;trace.parcelIds = codes.map(code => { const id = code.slice(5);return [id.slice(0, 8), id.slice(8, 12), id.slice(12, 16), id.slice(16, 20), id.slice(20)].join('-'); });
     if (organization) {
       await sender.getByRole('tab', { name: 'Chứng từ', exact: true }).click();
@@ -115,7 +146,7 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     const downloaded = sender.waitForEvent('download');await sender.getByRole('link', { name: 'Lưu PDF', exact: true }).click();const label = await downloaded;expect(label.suggestedFilename()).toBe('argopost-simulation-' + trace.shipmentId + '.pdf');await label.saveAs(directory + '/personal-operations-labels.pdf');const bytes = readFileSync(directory + '/personal-operations-labels.pdf');expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');trace.labelSha256 = createHash('sha256').update(bytes).digest('hex');
     }
     saveTrace('BOOKED');await capturedDatabase('before');
-    const shadow = await customer.newPage();let other: { id: string; codes: string[] };try { other = await createBooking(shadow); } finally { await shadow.close(); }trace.otherShipmentId = other.id;trace.otherParcelIds = other.codes.map(code => { const id = code.slice(5);return [id.slice(0, 8), id.slice(8, 12), id.slice(12, 16), id.slice(16, 20), id.slice(20)].join('-'); });
+    const shadow = await customer.newPage();let other: { id: string; codes: string[] };try { other = await createBooking(shadow, 'SHADOW'); } finally { await shadow.close(); }trace.otherShipmentId = other.id;trace.otherParcelIds = other.codes.map(code => { const id = code.slice(5);return [id.slice(0, 8), id.slice(8, 12), id.slice(12, 16), id.slice(16, 20), id.slice(20)].join('-'); });
     let scanPosts = 0, acceptancePosts = 0;page.on('request', r => { if (r.method() === 'POST') { const path = new URL(r.url()).pathname;if (path.endsWith('/scans')) scanPosts++;if (path.endsWith('/acceptance')) acceptancePosts++; } });
     await page.locator('#intake-barcode').fill('AP-SIM-' + trace.shipmentId.replaceAll('-', ''));await page.getByRole('button', { name: 'Tra cứu vận đơn', exact: true }).click();await expect(page.locator('.so-intake')).toContainText('0/2 kiện đã scan');expect(scanPosts).toBe(0);
     for (let i = 0; i < codes.length; i++) {
