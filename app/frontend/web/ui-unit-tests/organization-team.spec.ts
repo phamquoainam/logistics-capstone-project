@@ -80,6 +80,27 @@ test('directory lists actual server members and filters without placing names in
   await directory.getByRole('button', { name: 'Mẫu vai trò', exact: true }).click(); await expect(page.getByRole('region', { name: 'Mẫu vai trò', exact: true })).toContainText('không tự cấp');
   expect(api.calls.filter(c => c.method !== 'GET' && !c.path.endsWith('/team/members/search'))).toHaveLength(0);
 });
+test('keyboard focus moves into member permissions and returns to the opening row', async ({ page, context }) => {
+  await directoryFixture(context);
+  await page.goto(base + '/team');
+
+  const directory = page.getByRole('region', { name: 'Danh sách thành viên', exact: true });
+  const action = directory.getByRole('button', { name: 'Xem quyền của Synthetic Team Member' });
+  await action.focus();
+  await page.keyboard.press('Enter');
+
+  const detail = directory.getByRole('region', { name: 'Quyền thành viên', exact: true });
+  await expect(detail).toContainText('Xem tổng quan doanh nghiệp');
+  await expect(detail.getByRole('heading', { name: 'Quyền thành viên', exact: true })).toBeFocused();
+  const close = detail.getByRole('button', { name: 'Đóng chi tiết', exact: true });
+  await page.keyboard.press('Tab');
+  await expect(close).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  await expect(detail).toHaveCount(0);
+  await expect(action).toBeFocused();
+});
+
 test('directory hides previously loaded members after permission denial', async ({ page, context }) => {
   const fixture = await directoryFixture(context); await page.goto(base + '/team'); const directory = page.getByRole('region', { name: 'Danh sách thành viên', exact: true }); await expect(directory).toContainText('Synthetic Team Member');
   fixture.deny(); await directory.getByRole('button', { name: 'Áp dụng', exact: true }).click(); await expect(directory.getByRole('alert')).toContainText('Dữ liệu cũ đã được ẩn'); await expect(directory).not.toContainText('Synthetic Team Member');

@@ -539,7 +539,17 @@ test('organization team self permissions and invitation lifecycle use real HTTPS
     expect((await resetFilter).status()).toBe(200);
     await expect(facility).toHaveValue('');
 
-    await directory.locator('tbody tr').filter({hasText:'Nhân viên vận hành'}).getByRole('button',{name:/Xem quyền/}).click();
+    const memberAction = directory.locator('tbody tr').filter({ hasText: 'Nhân viên vận hành' }).getByRole('button', { name: /Xem quyền/ });
+    await memberAction.focus();
+    await target.keyboard.press('Enter');
+    const memberDetail = directory.getByRole('region', { name: 'Quyền thành viên', exact: true });
+    await expect(memberDetail.getByRole('heading', { name: 'Quyền thành viên', exact: true })).toBeFocused();
+    await target.keyboard.press('Tab');
+    await expect(memberDetail.getByRole('button', { name: 'Đóng chi tiết', exact: true })).toBeFocused();
+    await target.keyboard.press('Enter');
+    await expect(memberDetail).toHaveCount(0);
+    await expect(memberAction).toBeFocused();
+    await target.keyboard.press('Enter');
     for(const operation of ['Tạm khóa Membership','Mở lại Membership','Thu hồi Membership']){
       await target.getByRole('button',{name:operation,exact:true}).click();await target.getByLabel('Lý do thay đổi',{exact:true}).fill('Synthetic end-to-end membership lifecycle');
       await target.getByLabel('Mật khẩu hiện tại',{exact:true}).fill('synthetic-session-password');await target.getByRole('button',{name:'Xác nhận thay đổi',exact:true}).click();
