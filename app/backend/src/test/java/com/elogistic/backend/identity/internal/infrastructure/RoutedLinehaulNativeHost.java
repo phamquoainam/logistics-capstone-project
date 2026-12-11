@@ -6,6 +6,7 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
@@ -14,6 +15,11 @@ final class RoutedLinehaulNativeHost implements AutoCloseable {
     interface Consumer {
         UUID beforeHandover(RoutedLinehaulNativeHost host, LinehaulHandover.RoutedWorkspace current) throws Exception;
         TransportKeys afterHandover(RoutedLinehaulNativeHost host, LinehaulTransport.RoutedWorkspace current) throws Exception;
+    }
+
+    @FunctionalInterface
+    interface TransportKeyReader {
+        Optional<UUID> read(LinehaulTransport.Operation operation) throws Exception;
     }
 
     record TransportKeys(UUID departure, UUID arrival) {
@@ -30,6 +36,7 @@ final class RoutedLinehaulNativeHost implements AutoCloseable {
     private final Instant originalUntil;
     private String login;
     private String password;
+    private TransportKeyReader transportKeyReader;
 
     RoutedLinehaulNativeHost(CourierNativeHttpsPreparation prepared, BooleanSupplier alive, Instant originalUntil,
             String login, String password) {
@@ -64,6 +71,28 @@ final class RoutedLinehaulNativeHost implements AutoCloseable {
         if (Thread.currentThread() != owner || login == null || !alive.getAsBoolean() || !Instant.now().isBefore(originalUntil)) {
             throw new IllegalStateException("ROUTED_NATIVE_HOST_CLOSED");
         }
+    }
+
+    TransportKeys collectTransport(Consumer consumer, LinehaulTransport.RoutedWorkspace start,
+            TransportKeyReader reader) throws Exception {
+        requireCurrent();
+        transportKeyReader = Objects.requireNonNull(reader);
+        try {
+            var keys = Objects.requireNonNull(consumer.afterHandover(this, start));
+            requireCurrent();
+            return keys;
+        } finally {
+            transportKeyReader = null;
+        }
+    }
+
+    /** Recover only original committed keys from this callback's TEST fixture. */
+    Optional<UUID> recoverTransportKey(LinehaulTransport.Operation operation) throws Exception {
+        requireCurrent();
+        if (transportKeyReader == null) throw new IllegalStateException("TRANSPORT_CALLBACK_REQUIRED");
+        var key = transportKeyReader.read(Objects.requireNonNull(operation));
+        requireCurrent();
+        return key;
     }
 
     URI origin() { requireCurrent(); return prepared.origin; }

@@ -182,25 +182,98 @@ final class LinehaulRoutedHandoverMainHttpsPostgresCases {
         var stale=new LinkedHashMap<String,Object>();stale.put("routeVersion",0);stale.put("routeRevisionId",null);var proof=Map.of("routing",proof(start.effectiveRoute()));long version=start.trip().version();UUID departureKey=UUID.randomUUID();
         status(412,request(client,origin,"POST",path+"/departures"+view,Map.of("routing",stale),session.access(),null,version,UUID.randomUUID(),false),"TRANSPORT_STALE_ROUTE_NO_EVENT");assertEquals("0",own(fixture,"SELECT count(*)FROM dispatch.linehaul_transport_event"));
         if(nativeConsumer!=null){
-            nativeHost.requireCurrent();
-            var recorded=Objects.requireNonNull(nativeConsumer.afterHandover(nativeHost,start));
-            nativeHost.requireCurrent();
+            var recorded=nativeHost.collectTransport(nativeConsumer,start,
+                    operation->readCommittedTransportKey(fixture,start,operation));
             verifyRecordedTransport(client,origin,path,view,session,start,recorded);
             assertTransportFacts(fixture,custody,trip);
             System.out.println("ROUTED_NATIVE_CALLBACKS_OWNING_READBACK_PASS");
             return;
         }
+        assertTrue(readCommittedTransportKey(fixture,start,LinehaulTransport.Operation.DEPART).isEmpty(),
+                "DEPART_KEY_MUST_NOT_EXIST_BEFORE_COMMIT");
+        assertTrue(readCommittedTransportKey(fixture,start,LinehaulTransport.Operation.ARRIVE).isEmpty(),
+                "ARRIVE_KEY_MUST_NOT_EXIST_BEFORE_COMMIT");
         var departed=request(client,origin,"POST",path+"/departures"+view,proof,session.access(),null,version,departureKey,false);status(201,departed,"MAIN_NATIVE_DEPART_COMMIT");var departure=JSON.readValue(departed.body(),LinehaulTransport.RoutedResult.class);assertFalse(departure.receipt().replayed());assertEquals("IN_TRANSIT",departure.workspace().trip().state());assertEquals(version+1,departure.workspace().trip().version());assertTrue(departure.workspace().canArrive());assertEquals(departure.workspace().effectiveRoute(),departure.workspace().departureRoute());assertEquals("\"i"+(version+1)+"\"",departed.headers().firstValue("ETag").orElse(""));assertEquals(custody,own(fixture,"SELECT md5(jsonb_agg(to_jsonb(c)ORDER BY c.parcel_id)::text)FROM dispatch.pilot_custody c"));
+        assertTrue(readCommittedTransportKey(fixture,start,LinehaulTransport.Operation.DEPART)
+                .filter(departureKey::equals).isPresent(),"COMMITTED_DEPART_KEY_RESOLVES_WITHOUT_JOURNAL");
+        assertTrue(readCommittedTransportKey(fixture,start,LinehaulTransport.Operation.ARRIVE).isEmpty(),
+                "ARRIVE_KEY_MUST_NOT_EXIST_AFTER_DEPART_ONLY");
         var repeat=request(client,origin,"POST",path+"/departures"+view,proof,session.access(),null,version,departureKey,false);status(200,repeat,"MAIN_DEPART_ORIGINAL_KEY_REPLAY");assertTrue(JSON.readValue(repeat.body(),LinehaulTransport.RoutedResult.class).receipt().replayed());assertEquals(departure.workspace(),JSON.readValue(repeat.body(),LinehaulTransport.RoutedResult.class).workspace());
         status(409,request(client,origin,"POST",path+"/departures"+view,Map.of("routing",stale),session.access(),null,version,departureKey,false),"TRANSPORT_CHANGED_INTENT_CONFLICT");status(412,request(client,origin,"POST",path+"/departures"+view,proof,session.access(),null,version,UUID.randomUUID(),false),"TRANSPORT_NEW_KEY_STALE_TRIP");
         UUID arrivalKey=UUID.randomUUID();var arrivalProof=Map.of("routing",proof(departure.workspace().effectiveRoute()));var arrived=request(client,origin,"POST",path+"/arrivals"+view,arrivalProof,session.access(),null,version+1,arrivalKey,false);status(201,arrived,"MAIN_NATIVE_ARRIVE_COMMIT");var arrival=JSON.readValue(arrived.body(),LinehaulTransport.RoutedResult.class);assertEquals("ARRIVED",arrival.workspace().trip().state());assertEquals(version+2,arrival.workspace().trip().version());assertFalse(arrival.workspace().canDepart());assertFalse(arrival.workspace().canArrive());assertEquals(departure.workspace().departure(),arrival.workspace().departure());assertEquals(departure.workspace().departureRoute(),arrival.workspace().departureRoute());assertEquals(arrival.workspace().effectiveRoute(),arrival.workspace().arrivalRoute());assertEquals(start.trip().route(),arrival.workspace().trip().route());assertEquals(start.trip().items(),arrival.workspace().trip().items());assertEquals(start.trip().seal(),arrival.workspace().trip().seal());assertEquals(start.trip().assignment(),arrival.workspace().trip().assignment());assertEquals(start.courierHeldParcelIds(),arrival.workspace().courierHeldParcelIds());
+        assertTrue(readCommittedTransportKey(fixture,start,LinehaulTransport.Operation.DEPART)
+                .filter(departureKey::equals).isPresent(),"ORIGINAL_DEPART_KEY_REMAINS_AFTER_ARRIVE");
+        assertTrue(readCommittedTransportKey(fixture,start,LinehaulTransport.Operation.ARRIVE)
+                .filter(arrivalKey::equals).isPresent(),"COMMITTED_ARRIVE_KEY_RESOLVES_WITHOUT_JOURNAL");
         var recovery=nativeRead(client,origin,"/api/v1/courier/transport-commands/"+departureKey+view,session);status(200,recovery,"MAIN_ORIGINAL_DEPART_RECOVERY_AFTER_ARRIVAL");var recovered=JSON.readValue(recovery.body(),LinehaulTransport.RoutedResult.class);assertTrue(recovered.receipt().replayed());assertEquals(departure.workspace(),recovered.workspace());assertEquals("IN_TRANSIT",recovered.workspace().trip().state());
         var current=nativeRead(client,origin,path+"/transport"+view,session);status(200,current,"MAIN_CURRENT_ARRIVAL_SEPARATE_FROM_RECEIPT");assertEquals(arrival.workspace(),JSON.readValue(current.body(),LinehaulTransport.RoutedWorkspace.class));
         var arrivalReplay=request(client,origin,"POST",path+"/arrivals"+view,arrivalProof,session.access(),null,version+1,arrivalKey,false);status(200,arrivalReplay,"MAIN_ARRIVE_ORIGINAL_KEY_REPLAY");assertEquals(arrival.workspace(),JSON.readValue(arrivalReplay.body(),LinehaulTransport.RoutedResult.class).workspace());
         verifyRecordedTransport(client,origin,path,view,session,start,new RoutedLinehaulNativeHost.TransportKeys(departureKey,arrivalKey));
         assertTransportFacts(fixture,custody,trip);
-        prepared.requireCurrent();assertTrue(Instant.now().isBefore(originalUntil));var facts=new TreeMap<String,Object>();facts.put("classification","REAL_MAIN_NATIVE_JWT_HTTPS_ROUTED_TRANSPORT_SCOPED_PASS_NOT_INSTALLED_ANDROID");facts.put("cohortFlywayVersion",fixture.database().flyway("83",fixture.realm()).info().current().getVersion().toString());for(String key:List.of("sourceSha","jarSha256","helperSha256"))facts.put(key,prepared.metadata.get(key));facts.put("leafSha256",prepared.metadata.get("certificateDerSha256"));facts.put("originalAuthorityUntil",originalUntil.toString());facts.put("exactTwoEventsTwoReceiptAuditPairsOneHandoverTwoCourierHeldNoReceiving",true);facts.put("originalDepartureRecoverySeparateFromCurrentArrival",true);facts.put("originalRouteSealAssignmentLabelsAndCustodyUnchanged",true);facts.put("stale412Unknown404Legacy503Duplicate400Purpose401",true);facts.put("originalReplayChangedIntent409StaleNewKey412",true);facts.put("receivingNotYetExecutedAtTransportCheckpoint",true);facts.put("notInstalledNativeWebUiOrFullReroute",true);facts.put("sharedTargetActions",0);Files.writeString(Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY"),"routed-transport-main-consumer-safe.json"),JSON.writeValueAsString(facts),StandardOpenOption.CREATE_NEW);
+        prepared.requireCurrent();assertTrue(Instant.now().isBefore(originalUntil));var facts=new TreeMap<String,Object>();facts.put("classification","REAL_MAIN_NATIVE_JWT_HTTPS_ROUTED_TRANSPORT_SCOPED_PASS_NOT_INSTALLED_ANDROID");facts.put("cohortFlywayVersion",fixture.database().flyway("83",fixture.realm()).info().current().getVersion().toString());for(String key:List.of("sourceSha","jarSha256","helperSha256"))facts.put(key,prepared.metadata.get(key));facts.put("leafSha256",prepared.metadata.get("certificateDerSha256"));facts.put("originalAuthorityUntil",originalUntil.toString());facts.put("exactTwoEventsTwoReceiptAuditPairsOneHandoverTwoCourierHeldNoReceiving",true);facts.put("originalDepartureRecoverySeparateFromCurrentArrival",true);facts.put("readOnlyCommittedTransportKeysBeforeAndAfterArrival",true);facts.put("originalRouteSealAssignmentLabelsAndCustodyUnchanged",true);facts.put("stale412Unknown404Legacy503Duplicate400Purpose401",true);facts.put("originalReplayChangedIntent409StaleNewKey412",true);facts.put("receivingNotYetExecutedAtTransportCheckpoint",true);facts.put("notInstalledNativeWebUiOrFullReroute",true);facts.put("sharedTargetActions",0);Files.writeString(Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY"),"routed-transport-main-consumer-safe.json"),JSON.writeValueAsString(facts),StandardOpenOption.CREATE_NEW);
     }
+    private static Optional<UUID> readCommittedTransportKey(AdminOnboardingPostgresFixture fixture,
+            LinehaulTransport.RoutedWorkspace start,LinehaulTransport.Operation operation)throws java.sql.SQLException{
+        var trip=start.trip();
+        var assignment=trip.assignment();
+        var route=start.effectiveRoute();
+        long committedVersion=trip.version()+switch(operation){
+            case DEPART -> 1;
+            case ARRIVE -> 2;
+        };
+        try (var connection=fixture.database().migrationConnection()){
+            connection.setReadOnly(true);
+            connection.setAutoCommit(false);
+            try (var statement=connection.createStatement()){
+                try (var mode=statement.executeQuery("SHOW transaction_read_only")){
+                    if(!mode.next()||!"on".equals(mode.getString(1))){
+                        throw new IllegalStateException("READ_ONLY_TRANSPORT_KEY_TRANSACTION_REQUIRED");
+                    }
+                }
+                statement.execute("SET LOCAL ROLE "+fixture.database().owner());
+                try (var query=connection.prepareStatement("""
+                        SELECT r.operation_key
+                        FROM dispatch.linehaul_transport_event e
+                        JOIN dispatch.station_command_receipt r
+                          ON r.actor_id=e.actor_id AND r.site_id=e.receipt_site_id AND r.operation_key=e.operation_key
+                        JOIN dispatch.station_command_audit a ON a.id=r.audit_id
+                        WHERE e.trip_id=? AND e.actor_id=? AND e.receipt_site_id=? AND e.destination_site_id=?
+                          AND e.assignment_id=? AND e.assignment_version=? AND e.seal_id=? AND e.handover_id=?
+                          AND e.reroute_revision_id IS NOT DISTINCT FROM CAST(? AS UUID)
+                          AND e.kind=? AND e.trip_version=? AND e.environment='TEST' AND r.environment=e.environment
+                          AND r.operation='TRANSPORT_' || e.kind AND r.target_id=e.trip_id AND r.result_version=e.trip_version
+                          AND r.session_id=e.session_id AND r.request_id=e.request_id AND r.security_version=e.security_version
+                          AND r.facts->>'eventId'=e.id::text
+                          AND a.actor_id=r.actor_id AND a.site_id=r.site_id AND a.operation_key=r.operation_key
+                          AND a.request_id=r.request_id AND a.session_id=r.session_id AND a.security_version=r.security_version
+                          AND a.operation=r.operation AND a.target_id=r.target_id AND a.result_version=r.result_version
+                          AND a.input_digest=r.input_digest
+                        """)){
+                    query.setQueryTimeout(5);
+                    query.setObject(1,trip.id());
+                    query.setObject(2,assignment.driverId());
+                    query.setObject(3,trip.route().originSiteId());
+                    query.setObject(4,route.effectiveLeg().destinationSiteId());
+                    query.setObject(5,assignment.id());
+                    query.setLong(6,assignment.version());
+                    query.setObject(7,trip.seal().id());
+                    query.setObject(8,start.handoverId());
+                    query.setObject(9,route.routeRevisionId());
+                    query.setString(10,operation.name());
+                    query.setLong(11,committedVersion);
+                    try (var keys=query.executeQuery()){
+                        if(!keys.next())return Optional.empty();
+                        var key=keys.getObject(1,UUID.class);
+                        if(keys.next())throw new IllegalStateException("AMBIGUOUS_COMMITTED_TRANSPORT_RECEIPT");
+                        return Optional.of(key);
+                    }
+                }
+            } finally {
+                connection.rollback();
+            }
+        }
+    }
+
     private static void verifyRecordedTransport(HttpClient client,String origin,String path,String view,NativeSession session,
             LinehaulTransport.RoutedWorkspace before,RoutedLinehaulNativeHost.TransportKeys keys)throws Exception{
         var departReceipt=nativeRead(client,origin,"/api/v1/courier/transport-commands/"+keys.departure()+view,session);

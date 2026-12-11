@@ -28,6 +28,7 @@ public final class CourierNativeHttpsPreparation implements AutoCloseable {
         for(Class<?> type:List.of(CourierCompletionCustomerNativeHttpsRuntime.class,CourierCompletionFullBackendProcess.class,CourierNativeHttpsHost.class,CourierNativeHttpsPreparation.class,LinehaulIncidentNativeHttpsRuntime.class,LinehaulIncidentNativeHttpsHost.class,CourierNativeIdentityControl.class,LinehaulIncidentReportPostgresCases.class,NetworkRegistryPostgresCases.class,S003CustomerBrowserRuntime.class,CourierNativeOpsWebHost.class,IdentityGrantApplicationTests.class,CourierNativeAuthOnlyFixture.class,CourierNativeAuthOnlyHttpsHost.class,CourierNativeAuthOnlyHttpsRuntime.class,LinehaulPlanningCommandPostgresCases.class,LinehaulIncidentHandlingNativeHttpsRuntime.class,
                 LinehaulRerouteContextPostgresCases.class,LinehaulRoutedHandoverMainHttpsPostgresCases.class,
                 RoutedLinehaulNativeHost.class,RoutedLinehaulNativeHost.Consumer.class,RoutedLinehaulNativeHost.TransportKeys.class,
+                RoutedLinehaulNativeHost.TransportKeyReader.class,
                 CourierNativeHttpsHost.LoadConsumer.class,CourierNativeHttpsHost.LoadReceipts.class,
                 ReleasedCompletionCohortConsumer.NativeLoad.class,ReleasedCompletionCohortConsumer.ReleaseStep.class)){
             byte[] name=type.getName().getBytes(java.nio.charset.StandardCharsets.UTF_8);digest.update(java.nio.ByteBuffer.allocate(4).putInt(name.length).array());digest.update(name);
