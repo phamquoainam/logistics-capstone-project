@@ -74,6 +74,33 @@ test('mobile Charges remains usable inside existing Internal shell without page 
   await page.getByRole('button', { name: 'Mở menu nội bộ', exact: true }).click(); await expect(page.getByRole('link', { name: 'Nghĩa vụ cước', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Đóng menu nội bộ', exact: true }).click(); await expect(page.getByRole('button', { name: 'Lọc danh sách', exact: true })).toBeVisible();
 });
+test('keyboard can scroll charge rows before opening the read-only parcel breakdown', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fixture(page);
+  await page.goto('/finance/charges');
+
+  const list = page.getByRole('region', { name: 'Cước trong phạm vi được cấp' });
+  await expect(list.getByRole('row')).toHaveCount(21);
+  await page.getByRole('button', { name: 'Tải lại', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  await expect(list).toBeFocused();
+  await expect(list).toHaveCSS('outline-style', 'solid');
+  await expect(list.getByRole('columnheader', { name: 'Shipment' })).toHaveCSS('font-size', '12px');
+  expect(await list.evaluate(node => node.scrollLeft)).toBe(0);
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => list.evaluate(node => node.scrollLeft)).toBeGreaterThan(0);
+
+  const firstDetail = list.getByRole('button', { name: 'Xem chi tiết' }).first();
+  await page.keyboard.press('Tab');
+  await expect(firstDetail).toBeFocused();
+  await page.keyboard.press('Enter');
+  const breakdown = page.getByRole('region', { name: 'Phí theo từng kiện tại thời điểm Booking' });
+  await expect(breakdown.getByRole('row')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Tải lại chi tiết', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  await expect(breakdown).toBeFocused();
+  await expect(breakdown).toHaveCSS('outline-style', 'solid');
+});
 test('Finance email proof is scrubbed before rendering and unknown activation retries the original request', async ({ page }) => {
   const state = await fixture(page, { guest: true, invitationLoss: true }), token = 'p'.repeat(43), proofId = uuid('5', 1);
   await page.goto('/finance/charges/activate#proofId=' + proofId + '&token=' + token);
