@@ -1,6 +1,7 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { courierTheme } from '../../components/courierTheme';
 import { CourierApiError } from '../../platform/api/courierNativeApi';
 import { createExpoPodPhotoCapture } from '../../platform/evidence/expoPodPhotoCapture';
 import type { PendingCourierCompletion } from '../../platform/secure-storage/courierCompletionStorage';
@@ -78,25 +79,38 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
   const barcode=load.labels.find(label=>label.parcelId===binding.parcelId&&label.shipmentId===binding.shipmentId)?.barcode;
   return <View style={styles.section} testID="courier-delivery-completion">
     <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={onClose}><Text style={styles.action}>Quay lại danh sách kiện</Text></Pressable>
-    <Text style={styles.heading}>Giao kiện và ảnh POD</Text><Text selectable style={styles.text}>{barcode}</Text>
-    {busy&&<ActivityIndicator testID="delivery-completion-loading"/>}
+    <Text accessibilityRole="header" style={styles.heading}>Giao kiện và ảnh POD</Text><Text selectable style={styles.text}>{barcode}</Text>
+    {busy&&<ActivityIndicator accessibilityLabel="Đang kiểm tra giao kiện" color={courierTheme.colors.action} testID="delivery-completion-loading"/>}
     {error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}
-    <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void run(()=>service.detail(load,binding))}><Text style={styles.action}>Làm mới trạng thái giao kiện</Text></Pressable>
     {detail?<Text accessibilityLiveRegion="polite" style={styles.text}>{fact(detail)}</Text>:null}
     <CourierDeliveryCompletionRecovery service={service} refreshSequence={sequence} onResolved={value=>{if(value.assignmentId===load.assignment.id&&value.assignmentVersion===load.assignment.version&&value.parcelId===binding.parcelId&&value.shipmentId===binding.shipmentId){setDetail(value);setChecked(false);}void service.pending().then(original=>{if(live.current)setPending(original);}).catch(failure=>{if(live.current)setError(message(failure));});}}/>
     {detail?.state==='NONE'&&!detail.acceptedPodId&&(!pending||canReplace)&&<>
       {canReplace&&<Text style={styles.text}>Ảnh cũ chưa được máy chủ chấp nhận. Bạn có thể chụp ảnh thay thế; yêu cầu cũ được giữ đến khi máy chủ xác nhận.</Text>}
       <Text style={styles.text}>Chụp một ảnh JPEG hoặc PNG tối đa 5 MiB. Ảnh được giữ riêng trong 7 ngày sau khi máy chủ chấp nhận.</Text>
-      {!camera&&<Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void openCamera()}><Text style={styles.action}>{photo?'Chụp lại ảnh POD':'Mở camera chụp ảnh POD'}</Text></Pressable>}
+      {!camera&&!photo&&<Pressable accessibilityRole="button" disabled={busy} style={[styles.button,styles.primary,busy&&styles.disabled]} onPress={()=>void openCamera()}><Text style={styles.primaryText}>Mở camera chụp ảnh POD</Text></Pressable>}
       {camera&&<><CameraView ref={cameraRef} facing="back" style={styles.camera} testID="delivery-pod-camera" onCameraReady={()=>{readyRef.current=true;setReady(true);}} onMountError={()=>{readyRef.current=false;setReady(false);setCamera(false);setError('Không mở được camera. Hãy thử lại.');}}/>
-        <Pressable accessibilityRole="button" disabled={busy||!ready} style={styles.button} onPress={()=>void takePhoto()}><Text style={styles.action}>Chụp ảnh POD</Text></Pressable></>}
+        <Pressable accessibilityRole="button" disabled={busy||!ready} style={[styles.button,styles.primary,(busy||!ready)&&styles.disabled]} onPress={()=>void takePhoto()}><Text style={styles.primaryText}>Chụp ảnh POD</Text></Pressable></>}
       {photo&&<><Image testID="delivery-pod-preview" source={{uri:photo.previewUri()}} style={styles.photo} accessibilityLabel="Ảnh POD vừa chụp"/>
-        <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void run(async()=>{const value=await (canReplace?service.replacePhoto(load,binding,photo):service.sendPhoto(load,binding,photo));capture.current?.clear();if(live.current)setPhoto(null);return value;})}><Text style={styles.action}>{canReplace?'Gửi ảnh thay thế':'Gửi ảnh POD này'}</Text></Pressable></>}
+        <Pressable accessibilityRole="button" disabled={busy} style={[styles.button,styles.primary,busy&&styles.disabled]} onPress={()=>void run(async()=>{const value=await (canReplace?service.replacePhoto(load,binding,photo):service.sendPhoto(load,binding,photo));capture.current?.clear();if(live.current)setPhoto(null);return value;})}><Text style={styles.primaryText}>{canReplace?'Gửi ảnh thay thế':'Gửi ảnh POD này'}</Text></Pressable>
+        <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void openCamera()}><Text style={styles.action}>Chụp lại ảnh POD</Text></Pressable></>}
     </>}
     {detail?.state==='NONE'&&detail.acceptedPodId&&!pending&&<>
       <Pressable accessibilityRole="checkbox" accessibilityState={{checked,disabled:busy}} disabled={busy} style={styles.button} onPress={()=>setChecked(value=>!value)}><Text style={styles.text}>{checked?'☑':'☐'} Tôi đã trao kiện này cho người nhận</Text></Pressable>
-      <Pressable accessibilityRole="button" accessibilityState={{disabled:busy||!checked}} disabled={busy||!checked} style={[styles.button,(!checked||busy)&&styles.disabled]} onPress={()=>void run(()=>service.complete(load,binding,detail,true))}><Text style={styles.action}>Xác nhận đã giao kiện</Text></Pressable>
+      <Pressable accessibilityRole="button" accessibilityState={{disabled:busy||!checked}} disabled={busy||!checked} style={[styles.button,styles.primary,(!checked||busy)&&styles.disabled]} onPress={()=>void run(()=>service.complete(load,binding,detail,true))}><Text style={styles.primaryText}>Xác nhận đã giao kiện</Text></Pressable>
     </>}
+    <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void run(()=>service.detail(load,binding))}><Text style={styles.action}>Làm mới trạng thái giao kiện</Text></Pressable>
   </View>;
 }
-const styles=StyleSheet.create({section:{borderTopWidth:1,borderTopColor:'#d9e0e6',paddingTop:10,gap:8},button:{minHeight:44,justifyContent:'center',paddingVertical:10},action:{fontSize:14,fontWeight:'600',color:'#0f52ba'},text:{fontSize:13,color:'#344a60',lineHeight:20},heading:{fontSize:15,fontWeight:'600',color:'#12263a'},error:{fontSize:13,color:'#8a1c17',lineHeight:20},camera:{height:240},photo:{height:240,resizeMode:'contain'},disabled:{opacity:0.5}});
+const styles = StyleSheet.create({
+  section: { borderTopWidth: 1, borderTopColor: courierTheme.colors.border, paddingTop: 10, gap: 8 },
+  button: { minHeight: courierTheme.minimumTouchSize, justifyContent: 'center', paddingVertical: 10 },
+  primary: { backgroundColor: courierTheme.colors.action, paddingHorizontal: 12, borderRadius: 8 },
+  primaryText: { color: courierTheme.colors.surface, fontSize: 14, fontWeight: '700', textAlign: 'center' },
+  action: { fontSize: 14, fontWeight: '600', color: courierTheme.colors.action },
+  text: { fontSize: 13, color: courierTheme.colors.ink, lineHeight: 20 },
+  heading: { fontSize: 15, fontWeight: '600', color: courierTheme.colors.ink },
+  error: { fontSize: 13, color: '#8a1c17', lineHeight: 20 },
+  camera: { height: 240 },
+  photo: { height: 240, resizeMode: 'contain' },
+  disabled: { opacity: 0.55 },
+});
