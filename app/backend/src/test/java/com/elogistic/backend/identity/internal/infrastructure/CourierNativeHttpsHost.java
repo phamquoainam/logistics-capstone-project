@@ -12,6 +12,18 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Synchronous Source/Test Host handle, never a production issuer. */
 final class CourierNativeHttpsHost implements AutoCloseable {
     @FunctionalInterface interface Consumer {void accept(CourierNativeHttpsHost host)throws Exception;}
+    interface LoadConsumer extends Consumer {
+        LoadReceipts scanAndConfirmLoad(CourierNativeHttpsHost host) throws Exception;
+    }
+    record LoadReceipts(List<UUID> scans, UUID confirmation) {
+        LoadReceipts {
+            scans = List.copyOf(scans);
+            Objects.requireNonNull(confirmation);
+            if (scans.size() != 2 || scans.getFirst().equals(scans.getLast()) || scans.contains(confirmation)) {
+                throw new IllegalArgumentException("Exact independent device load keys required");
+            }
+        }
+    }
     record Credentials(String login,String password){@Override public String toString(){return "NativeTestCredentials[redacted]";}}
     private final Thread owner=Thread.currentThread();private final CourierNativeHttpsPreparation prepared;
     private final StationDeliveryRelease.Reference reference;private final List<StationParcelReads.Label> labels;

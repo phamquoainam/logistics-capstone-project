@@ -14,7 +14,50 @@ import static org.junit.jupiter.api.Assertions.*;
 final class StationReleaseWorkflowPostgresCases {
     interface Call {StationDeliveryRelease.Result run(UUID key,StationDeliveryRelease.Command command,Runnable afterWrite);}
     interface Read {StationDeliveryRelease.Workspace run(Function<StationDeliveryRelease.View,StationDeliveryRelease.Workspace> projection);}
+    interface Recover {StationDeliveryRelease.Workspace run(UUID key, StationDeliveryRelease.Command command);}
     private static StationDeliveryRelease.Command scan(StationDeliveryRelease.Reference reference,StationParcelReads.Label label){return new StationDeliveryRelease.Command(reference,StationDeliveryRelease.Operation.SCAN,new StationDeliveryRelease.Scan(new StationParcelReads.Binding(label.parcelId(),label.shipmentId()),label.barcode()),null);}
+
+    static void completeDeviceLoad(AdminOnboardingPostgresFixture fixture, List<StationParcelReads.Label> labels,
+            StationDeliveryRelease.Reference reference, CourierNativeHttpsHost.LoadReceipts receipts,
+            Recover courierReplay, Call ops, Read opsRead, Read courierRead) throws Exception {
+        assertEquals(2, labels.size());
+        var expected = new HashSet<>(labels.stream().map(StationParcelReads.Label::parcelId).toList());
+        var scanned = new HashSet<UUID>();
+        for (int i = 0; i < labels.size(); i++) {
+            var label = labels.get(i);
+            scanned.add(label.parcelId());
+            var recorded = courierReplay.run(receipts.scans().get(i), scan(reference, label));
+            assertEquals(reference, recorded.load().reference());
+            assertEquals(scanned, new HashSet<>(recorded.scans().parcelIds()));
+            assertFalse(recorded.courierConfirmed());
+            assertNull(recorded.completed());
+        }
+        var confirm = new StationDeliveryRelease.Command(reference, StationDeliveryRelease.Operation.CONFIRM, null, true);
+        var recorded = courierReplay.run(receipts.confirmation(), confirm);
+        assertEquals(reference, recorded.load().reference());
+        assertEquals(expected, new HashSet<>(recorded.scans().parcelIds()));
+        assertTrue(recorded.courierConfirmed());
+        assertFalse(recorded.opsConfirmed());
+        assertNull(recorded.completed());
+
+        var before = opsRead.run(StationDeliveryRelease.View::workspace);
+        assertEquals(recorded.load(), before.load());
+        assertTrue(before.courierConfirmed());
+        assertFalse(before.opsConfirmed());
+        assertNull(before.completed());
+        for (var label : labels) ops.run(UUID.randomUUID(), scan(reference, label), null);
+        var key = UUID.randomUUID();
+        var released = ops.run(key, confirm, null);
+        assertFalse(released.receipt().replayed());
+        assertEquals(reference, released.workspace().load().reference());
+        assertTrue(released.workspace().opsConfirmed());
+        assertNotNull(released.workspace().completed());
+        var movementId = released.workspace().completed().movementId();
+        assertEquals("2", StationReleaseNativePostgresCases.scalar(fixture,
+            "SELECT count(*) FROM dispatch.pilot_custody WHERE current_holder_kind='COURIER' AND custody_version=6 AND current_movement_id='" + movementId + "'"));
+        assertEquals(released.workspace().completed(), courierRead.run(StationDeliveryRelease.View::workspace).completed());
+        assertTrue(ops.run(key, confirm, null).receipt().replayed());
+    }
     static void verify(AdminOnboardingPostgresFixture fixture,List<StationParcelReads.Label> labels,AtomicBoolean enabled,AtomicBoolean terminalEnabled,Call ops,Call courier,Read opsRead,Read courierRead)throws Exception {
         var initial=opsRead.run(StationDeliveryRelease.View::workspace);var reference=initial.load().reference();
         assertEquals(2,initial.load().items().size());assertNull(initial.completed());assertFalse(initial.canConfirm());

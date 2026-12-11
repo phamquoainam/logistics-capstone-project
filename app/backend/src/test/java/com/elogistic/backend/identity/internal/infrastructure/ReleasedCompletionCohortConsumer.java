@@ -38,6 +38,24 @@ interface ReleasedCompletionCohortConsumer {
                 String login,String password,java.time.Instant originalAuthorityUntil)throws Exception;
     }
 
+    @FunctionalInterface interface ReleaseStep {
+        void complete(CourierNativeHttpsHost.LoadReceipts receipts) throws Exception;
+    }
+
+    @FunctionalInterface interface NativeLoad extends DeadlineAware {
+        @Override default void accept(AdminOnboardingPostgresFixture fixture, DataSource source,
+                JdbcCourierAdmission issuer, JdbcStationDeliveryRelease release,
+                StationDeliveryRelease.Reference reference, List<StationParcelReads.Label> labels,
+                String login, String password, java.time.Instant until) {
+            throw new IllegalStateException("Dispatcher assignment and native load boundary required");
+        }
+
+        void acceptWithLoad(AdminOnboardingPostgresFixture fixture, DataSource source,
+                JdbcCourierAdmission issuer, JdbcStationDeliveryRelease release,
+                StationDeliveryRelease.Reference reference, List<StationParcelReads.Label> labels,
+                String login, String password, java.time.Instant until, ReleaseStep releaseStep) throws Exception;
+    }
+
     ReleasedCompletionCohortConsumer DEFAULT=(fixture,source,issuer,release,reference,labels,login,password)->
         CourierCompletionWriterPostgresCases.verify(fixture,source,issuer,release,reference,labels);
 }

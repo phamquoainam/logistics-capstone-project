@@ -27,7 +27,9 @@ public final class CourierNativeHttpsPreparation implements AutoCloseable {
         var digest=MessageDigest.getInstance("SHA-256");
         for(Class<?> type:List.of(CourierCompletionCustomerNativeHttpsRuntime.class,CourierCompletionFullBackendProcess.class,CourierNativeHttpsHost.class,CourierNativeHttpsPreparation.class,LinehaulIncidentNativeHttpsRuntime.class,LinehaulIncidentNativeHttpsHost.class,CourierNativeIdentityControl.class,LinehaulIncidentReportPostgresCases.class,NetworkRegistryPostgresCases.class,S003CustomerBrowserRuntime.class,CourierNativeOpsWebHost.class,IdentityGrantApplicationTests.class,CourierNativeAuthOnlyFixture.class,CourierNativeAuthOnlyHttpsHost.class,CourierNativeAuthOnlyHttpsRuntime.class,LinehaulPlanningCommandPostgresCases.class,LinehaulIncidentHandlingNativeHttpsRuntime.class,
                 LinehaulRerouteContextPostgresCases.class,LinehaulRoutedHandoverMainHttpsPostgresCases.class,
-                RoutedLinehaulNativeHost.class,RoutedLinehaulNativeHost.Consumer.class,RoutedLinehaulNativeHost.TransportKeys.class)){
+                RoutedLinehaulNativeHost.class,RoutedLinehaulNativeHost.Consumer.class,RoutedLinehaulNativeHost.TransportKeys.class,
+                CourierNativeHttpsHost.LoadConsumer.class,CourierNativeHttpsHost.LoadReceipts.class,
+                ReleasedCompletionCohortConsumer.NativeLoad.class,ReleasedCompletionCohortConsumer.ReleaseStep.class)){
             byte[] name=type.getName().getBytes(java.nio.charset.StandardCharsets.UTF_8);digest.update(java.nio.ByteBuffer.allocate(4).putInt(name.length).array());digest.update(name);
             try(var in=type.getResourceAsStream(type.getName().substring(type.getPackageName().length()+1)+".class")){assertNotNull(in);byte[] bytes=in.readAllBytes();digest.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.length).array());digest.update(bytes);}
         }

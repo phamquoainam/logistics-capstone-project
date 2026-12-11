@@ -245,6 +245,22 @@ final class DeliveryAssignmentNativePostgresCases {
                     }
                 };
                 assertEquals(StationDeliveryRelease.Code.STATE_CONFLICT,assertThrows(StationDeliveryRelease.Failure.class,()->released.run(ReleasedDeliveryAssignments.View::snapshot)).code(),"Assignment and one-sided confirmation never prove release");
+                if (releaseVariant == 3 && completionConsumer instanceof ReleasedCompletionCohortConsumer.NativeLoad nativeLoad) {
+                    assertNotNull(browser, "Native load must consume the original Dispatcher Browser assignment");
+                    assertEquals(browser.assignmentId(), releaseReference.assignmentId());
+                    String custodyBeforeDevice = custody(fixture);
+                    nativeLoad.acceptWithLoad(fixture, source, first, releasePort, releaseReference, List.copyOf(labels),
+                        driverName, password, scope.until(), receipts -> {
+                            assertEquals(custodyBeforeDevice, custody(fixture), "Native load confirmation cannot move custody");
+                            StationReleaseWorkflowPostgresCases.completeDeviceLoad(fixture, labels, releaseReference, receipts,
+                                (operationKey, command) -> first.execute("assignment-courier", UUID.randomUUID(),
+                                    c -> releasePort.courierRecover(releaseCourier(first,c),operationKey,command,StationDeliveryRelease.View::workspace)),
+                                opsCall, opsRead, courierRead);
+                            afterRelease.verify();
+                        });
+                    assertDeliveryFacts(jdbc, labels);
+                    return;
+                }
                 StationReleaseWorkflowPostgresCases.verify(fixture,labels,enabled,terminalEnabled,opsCall,courierCall,opsRead,courierRead);
                 // A read of the completed workspace still needs the Courier's current load-confirm scope.
                 if (afterRelease != null) afterRelease.verify();
@@ -253,7 +269,7 @@ final class DeliveryAssignmentNativePostgresCases {
                     Objects.requireNonNull(completionConsumer).accept(fixture,source,first,releasePort,releaseReference,List.copyOf(labels),driverName,password,scope.until());
                     // A completion consumer must leave canonical persisted terminal
                     // facts for every original Parcel, never a successful no-op.
-                    for(var label:labels)assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM orders.terminal_delivery_revision WHERE parcel_id=? AND revision=2",Integer.class,label.parcelId()));
+                    assertDeliveryFacts(jdbc, labels);
                     return;
                 }
                 ReleasedDeliveryProofPostgresCases.Read foreign=projection->second.execute("assignment-courier",UUID.randomUUID(),c->releasePort.withCurrent(releasedCourier(second,c),releaseReference,selectedBinding,projection));
@@ -377,5 +393,12 @@ final class DeliveryAssignmentNativePostgresCases {
         }
         assertEquals(before,custody(fixture));
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM orders.terminal_delivery_revision WHERE observation<>'NONE'",Integer.class));
+    }
+
+    private static void assertDeliveryFacts(JdbcTemplate jdbc, List<StationParcelReads.Label> labels) {
+        for (var label : labels) {
+            assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM orders.terminal_delivery_revision WHERE parcel_id=? AND revision=2",
+                Integer.class, label.parcelId()));
+        }
     }
 }

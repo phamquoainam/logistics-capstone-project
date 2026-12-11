@@ -58,15 +58,21 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
         if(Files.getFileStore(path).supportsFileAttributeView("posix"))Files.setPosixFilePermissions(path,java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
     }
     static ReleasedCompletionCohortConsumer.DeadlineAware consumer(CourierNativeHttpsPreparation prepared,CourierNativeHttpsHost.Consumer consumer){
+        if (consumer instanceof CourierNativeHttpsHost.LoadConsumer load) {
+            return (ReleasedCompletionCohortConsumer.NativeLoad)
+                (fixture, source, issuer, release, reference, labels, login, password, until, releaseStep) ->
+                    withHost(fixture, source, issuer, release, reference, labels, login, password, until, prepared, load, releaseStep);
+        }
         return (fixture,source,issuer,released,reference,labels,login,password,until)->
-            withHost(fixture,source,issuer,released,reference,labels,login,password,until,prepared,consumer);
+            withHost(fixture,source,issuer,released,reference,labels,login,password,until,prepared,consumer,null);
     }
     /** Device consumers reuse the original genuine fixture and this one synchronous Host. */
     static void withHost(AdminOnboardingPostgresFixture fixture,DataSource source,JdbcCourierAdmission originalIssuer,
                          JdbcStationDeliveryRelease released,StationDeliveryRelease.Reference reference,
                          List<StationParcelReads.Label> labels,String login,String password,
                          Instant originalAuthorityUntil,CourierNativeHttpsPreparation prepared,
-                         CourierNativeHttpsHost.Consumer consumer)throws Exception {
+                         CourierNativeHttpsHost.Consumer consumer,
+                         ReleasedCompletionCohortConsumer.ReleaseStep releaseStep)throws Exception {
         assertEquals(2,labels.size());assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
         assertTrue(Instant.now().isBefore(Objects.requireNonNull(originalAuthorityUntil)),"ORIGINAL_COHORT_AUTHORITY_EXPIRED");
         var baseline=CourierCompletionWriterPostgresCases.unrelated(fixture);
@@ -124,6 +130,13 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                 if(fullApplication)System.out.println("NATIVE_FULL_BACKEND_JAR_MAIN_CLASSES_MATCH_NO_TEST_CLASSPATH_OR_INJECTED_RELEASE_PROVIDER");
                 if(fullApplication)verifyNativeReadiness(client,origin,reference,labels,login,password,originalAuthorityUntil);
                 issued.activate(fullApplication?full::isAlive:host::isActive,originalAuthorityUntil);
+                if (releaseStep != null) {
+                    var receipts = ((CourierNativeHttpsHost.LoadConsumer) consumer).scanAndConfirmLoad(issued);
+                    issued.requireCurrent();
+                    releaseStep.complete(receipts);
+                    issued.requireCurrent();
+                    baseline = CourierCompletionWriterPostgresCases.unrelated(fixture);
+                }
                 if(consumer==null)verifyHttp(issued,client);else consumer.accept(issued);
 
             }
