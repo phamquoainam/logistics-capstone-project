@@ -608,7 +608,7 @@ describe('Courier handover API wire', () => {
       );
 
       expect(await screen.findByTestId('transport-state')).toHaveTextContent(
-        'Trạng thái: HANDOVER_CONFIRMED',
+        'Trạng thái: Đã bàn giao',
       );
       expect(screen.getByTestId('transport-depart')).toBeOnTheScreen();
       expect(screen.queryByTestId('transport-arrive')).toBeNull();

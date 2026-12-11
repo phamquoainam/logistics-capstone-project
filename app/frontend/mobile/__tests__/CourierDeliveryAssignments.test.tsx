@@ -4,6 +4,7 @@ import { CourierApiError, createCourierNativeApiClient, type CourierNativeApiCli
 import { CourierAuthSessionManager } from '../src/features/auth/courierAuthSession';
 import { CourierDeliveryAssignmentsPanel } from '../src/features/delivery/CourierDeliveryAssignmentsPanel';
 import { CourierDeliveryAssignmentService } from '../src/features/delivery/courierDeliveryAssignmentService';
+import { HomeScreen } from '../src/features/tasks/HomeScreen';
 import { parseCourierDeliveryLoad, parseCourierDeliveryPage } from '../src/features/delivery/courierDeliveryAssignments';
 import type { CourierAuthSnapshot } from '../src/features/auth/courierAuthSession';
 
@@ -72,6 +73,24 @@ describe('own Courier assignment source', () => {
     await fireEvent.press(screen.getByText('Thử lại'));
     expect(await screen.findByTestId('home-tasks-empty')).toBeOnTheScreen();
     expect(api.getCourierDeliveryAssignments).toHaveBeenCalledTimes(2); service.dispose();
+  });
+  it('shows assigned work before expanding the current sites', async () => {
+    const api = { getCourierDeliveryAssignments: jest.fn(async () => ({ items: [summary()], nextAfter: null })) } as unknown as CourierNativeApiClient;
+    const current = session();
+    const snapshot = current.getSnapshot();
+    const service = new CourierDeliveryAssignmentService(api, current);
+    const manager = new CourierAuthSessionManager({ api, tokenStore: {
+      getRefreshToken: async () => null, setRefreshToken: async () => {}, clearRefreshToken: async () => {},
+    } });
+    const screen = await render(<HomeScreen sessionManager={manager} subject={snapshot.subject} sites={snapshot.sites} deliveryAssignments={service} />);
+    expect(await screen.findByTestId(`delivery-assignment-${ID}`)).toBeOnTheScreen();
+    expect(screen.queryByText('DEST-A2 · STATION')).toBeNull();
+    const sites = screen.getByRole('button', { name: 'Địa điểm được cấp quyền (1) Xem', expanded: false });
+    await fireEvent.press(sites);
+    expect(screen.getByRole('button', { name: 'Địa điểm được cấp quyền (1) Thu gọn', expanded: true })).toBeOnTheScreen();
+    expect(screen.getByText('DEST-A2 · STATION')).toBeOnTheScreen();
+    expect(api.getCourierDeliveryAssignments).toHaveBeenCalledTimes(1);
+    service.dispose();
   });
   it('opens the complete load and progressively renders all 201 immutable labels', async () => {
     const full = load(201);

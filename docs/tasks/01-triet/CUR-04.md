@@ -216,6 +216,8 @@ Các dòng N là điểm kiểm tra hành vi, cần triển khai test riêng the
 
 Ghi revision, URL/menu/role (không credential), Compose readiness, screenshot/recording nếu có UI, case ID + actual result, API status/request ID, PostgreSQL SELECT/result đã che PII, automated test/CI link và integrated smoke. Mặc định **chưa thực hiện**. Không thêm status register riêng.
 
+Rà soát UX dựa trên lượt Android Personal và Business đã bàn giao ở PR144. Màn Home dành vùng đầu cho nhiệm vụ, chuyển địa điểm được cấp quyền vào phần có thể mở khi cần. Màn giao kiện đặt trạng thái máy chủ trước thao tác, dùng CTA chính theo từng bước camera, gửi ảnh và xác nhận đã giao. Các nút giữ kích thước tối thiểu của theme Courier. Component suite kiểm nhiệm vụ vẫn hiển thị khi địa điểm thu gọn, mở lại thấy đúng địa điểm hiện hành và không gọi lại danh sách chỉ vì mở phần này. Cần kiểm lại bố cục mới trên Native với dữ liệu thật, cỡ chữ lớn và các bước POD trên candidate tích hợp. [Personal](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7594423528) · [Business](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7595046027)
+
 ## 12. Common gotchas
 
 > [!TIP]

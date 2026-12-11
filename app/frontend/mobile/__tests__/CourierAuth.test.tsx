@@ -115,8 +115,9 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
     await fireEvent.press(screen.getByTestId('courier-primary-submit'));
 
     expect(await screen.findByText('Nguyễn Văn Courier')).toBeOnTheScreen();
-    expect(screen.getByText('Trạm Quận 1')).toBeOnTheScreen();
     expect(await screen.findByTestId('home-tasks-empty')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: /Địa điểm được cấp quyền/, expanded: false }));
+    expect(screen.getByText('Trạm Quận 1')).toBeOnTheScreen();
 
     // Password must never be trimmed.
     expect(api.login).toHaveBeenCalledWith({

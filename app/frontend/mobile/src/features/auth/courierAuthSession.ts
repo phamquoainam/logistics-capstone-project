@@ -95,6 +95,18 @@ export class CourierAuthSessionManager {
     return this.accessToken;
   }
 
+  captureCurrentSession(accountId: string): () => void {
+    const epoch = this.epoch;
+    const requireCurrent = () => {
+      this.assertCurrent(epoch);
+      if (this.status !== 'AUTHENTICATED' || this.accountId !== accountId) {
+        throw new CourierApiError({ status: 401, code: 'SESSION_CHANGED' });
+      }
+    };
+    requireCurrent();
+    return requireCurrent;
+  }
+
   subscribe(listener: (snapshot: CourierAuthSnapshot) => void): () => void {
     this.listeners.add(listener);
     return () => {
