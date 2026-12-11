@@ -103,7 +103,7 @@ function CourierLinehaulHandoverState({
   const [manualCode, setManualCode] = useState('');
   const [canRetryOriginal, setCanRetryOriginal] = useState(false);
   const recoveryRunning = useRef(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | { scan: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const processingScan = useRef(false);
   const selectedTripIdRef = useRef<string | null>(null);
@@ -302,18 +302,18 @@ function CourierLinehaulHandoverState({
     let body;
     if (!workspace.scans.sealVerified) {
       if (rawValue !== workspace.trip.seal.id) {
-        setErrorMessage('Quét đúng mã Seal của Manifest đang niêm phong chuyến này.');
+        setErrorMessage({ scan: 'Quét đúng mã Seal của Manifest đang niêm phong chuyến này.' });
         return;
       }
       body = { kind: 'SEAL' as const, value: rawValue };
     } else {
       const parcel = workspace.trip.items.find((item) => item.barcode === rawValue);
       if (!parcel) {
-        setErrorMessage('Mã quét không thuộc đúng danh sách kiện đã niêm phong.');
+        setErrorMessage({ scan: 'Mã quét không thuộc đúng danh sách kiện đã niêm phong.' });
         return;
       }
       if (workspace.scans.parcelIds.includes(parcel.parcelId)) {
-        setErrorMessage('Kiện này đã được máy chủ ghi nhận cho lần giao hiện tại.');
+        setErrorMessage({ scan: 'Kiện này đã được máy chủ ghi nhận cho lần giao hiện tại.' });
         return;
       }
       body = { kind: 'PARCEL' as const, value: rawValue };
@@ -418,6 +418,13 @@ function CourierLinehaulHandoverState({
     !busy &&
     !pendingRecovery;
 
+  const isScanError = errorMessage !== null && typeof errorMessage !== 'string';
+  const errorAlert = errorMessage && (
+    <View testID="handover-error" style={styles.errorBox} accessible accessibilityRole="alert" accessibilityLiveRegion="polite">
+      <Text style={styles.errorText}>{isScanError ? errorMessage.scan : errorMessage}</Text>
+    </View>
+  );
+
   const content = (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.container}>
       <View style={styles.section}>
@@ -441,11 +448,7 @@ function CourierLinehaulHandoverState({
           </Pressable>
         </View>
 
-        {errorMessage ? (
-          <View testID="handover-error" style={styles.errorBox} accessibilityRole="alert">
-            <Text style={styles.errorText}>{errorMessage}</Text>
-          </View>
-        ) : null}
+        {!isScanError && errorAlert}
         {canRetryOriginal && (
           <Pressable accessibilityRole="button" style={styles.secondaryButton} disabled={loading || busy}
             onPress={() => void retryOriginal()} testID="handover-retry-original">
@@ -546,12 +549,13 @@ function CourierLinehaulHandoverState({
           ) : (
             <>
               {canScan && !allParcelsScanned ? (
-                <View style={styles.cameraSection}>
+                <View testID="handover-scan-panel" style={styles.cameraSection}>
                   <Text style={styles.subheading}>
                     {workspace.scans.sealVerified
                       ? 'Quét lần lượt từng kiện còn thiếu'
                       : 'Quét Seal của Manifest trước'}
                   </Text>
+                  {permission?.granted && isScanError && errorAlert}
                   {permission?.granted ? (
                     <CameraView
                       testID="handover-camera"
@@ -583,7 +587,10 @@ function CourierLinehaulHandoverState({
                         accessibilityLabel="Mã Seal hoặc kiện"
                         style={styles.manualInput}
                         value={manualCode}
-                        onChangeText={setManualCode}
+                        onChangeText={(value) => {
+                          setManualCode(value);
+                          if (isScanError) setErrorMessage(null);
+                        }}
                         editable={!busy && !pendingRecovery}
                         autoCapitalize="none"
                         autoCorrect={false}
@@ -593,6 +600,7 @@ function CourierLinehaulHandoverState({
                         maxLength={37}
                         placeholder="Nhập đúng mã trên nhãn"
                       />
+                      {isScanError && errorAlert}
                       <Pressable
                         testID="handover-manual-submit"
                         style={[styles.primaryButton, (!manualCode.trim() || busy || pendingRecovery) && styles.buttonDisabled]}
