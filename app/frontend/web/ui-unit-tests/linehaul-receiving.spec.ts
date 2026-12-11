@@ -93,6 +93,29 @@ test('recorded damaged Parcel stays unreceived and cannot be included in confirm
   await expect(page.getByRole('cell', { name: 'Hư hỏng · chưa nhận', exact: true })).toBeVisible();await expect(page.getByRole('button', { name: 'Xác nhận nhận 0 kiện hợp lệ', exact: true })).toBeDisabled();
   expect(s.writes.at(-1)?.body).toEqual({ scanIds: s.w.scans.map(s => s.id), damagedParcelIds: [parcel], routing: { routeVersion: 0, routeRevisionId: null } });
 });
+test('pending damage survives a later parcel scan and prevents confirmation until reconciled', async ({ page }) => {
+  const s = state();
+  const [first, other] = s.w.trip.items;
+  await fixture(page, s);
+  await open(page);
+  await scanFirst(page);
+  const damaged = page.getByRole('checkbox', { name: 'Hư hỏng ' + first.barcode, exact: true });
+  await damaged.check();
+  await scan(page, 'PARCEL', other.barcode);
+  await expect(damaged).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Xác nhận nhận 2 kiện hợp lệ', exact: true })).toBeDisabled();
+  expect(s.writes).toHaveLength(3);
+
+  await page.getByRole('button', { name: 'Ghi nhận đối chiếu và sai lệch', exact: true }).click();
+  await expect(page.getByRole('row').filter({ hasText: first.barcode })).toContainText('Hư hỏng · chưa nhận');
+  await expect(page.getByRole('button', { name: 'Xác nhận nhận 1 kiện hợp lệ', exact: true })).toBeEnabled();
+  expect(s.writes.at(-1)?.body).toEqual({
+    scanIds: s.w.scans.map(result => result.id),
+    damagedParcelIds: [first.parcelId],
+    routing: { routeVersion: 0, routeRevisionId: null }
+  });
+});
+
 test('revoked destination clears private workspace and shows denial instead of successful empty list', async ({ page }) => {
   const s = state();await fixture(page, s);await open(page);s.denied = true;await page.getByRole('button', { name: 'Tải lại danh sách', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('không còn hiệu lực');await expect(page.getByRole('heading', { name: s.w.trip.code, exact: true })).toHaveCount(0);await expect(page.getByText('Không có chuyến đến trong phạm vi hiện hành.', { exact: true })).toHaveCount(0);

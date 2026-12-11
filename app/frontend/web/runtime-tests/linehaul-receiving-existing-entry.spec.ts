@@ -8,7 +8,7 @@ test('genuine rerouted Receiving uses current endpoint and persists the exact co
   const directory = process.env.S003_BROWSER_PRIVATE_DIRECTORY!, origin = new URL(process.env.S003_BROWSER_ORIGIN ?? '').origin;
   const input = JSON.parse(readFileSync(resolve(directory, 'receiving-existing-private.json'), 'utf8')) as { email: string; password: string; originalReceiver: string; receiver: string; receiverCode: string; tripId: string; complete?: boolean };
   const complete = input.complete === true;
-  const trace = { phase: 'STARTED', tripId: input.tripId, receiver: input.receiver, writes: [] as { path: string; key: string; version: string; routing: unknown }[], captures: [] as string[], navigationFocus: null as null | { focusVisible: boolean; outlineWidth: string; contrastRatio: number } };
+  const trace = { phase: 'STARTED', tripId: input.tripId, receiver: input.receiver, writes: [] as { path: string; key: string; version: string; routing: unknown }[], captures: [] as string[], pendingDamageRetainedAcrossScans: false, navigationFocus: null as null | { focusVisible: boolean; outlineWidth: string; contrastRatio: number } };
   const save = (phase: string) => { trace.phase = phase;writeFileSync(resolve(directory, 'receiving-existing-browser-safe.json'), JSON.stringify(trace)); };
   const base = '/api/v1/ops/sites/' + input.receiver, path = base + '/transfers/' + input.tripId + '/receiving';
   const table = page.getByRole('table', { name: 'Chuyến đến điểm tiếp nhận', exact: true }), detail = page.locator('section[aria-labelledby="receiving-detail"]');
@@ -66,7 +66,19 @@ test('genuine rerouted Receiving uses current endpoint and persists the exact co
     const missingParcelIds = initial.trip.items.slice(expectedItems.length).map(item => item.parcelId);
     const expectedWrites = expectedItems.length + 3;
     save('SEAL');await scan('SEAL', initial.trip.seal.id);save('PARCEL');
-    for (const item of expectedItems) await scan('PARCEL', item.barcode);
+    const stagedDamage = page.getByRole('checkbox', { name: 'Hư hỏng ' + expectedItems[0].barcode, exact: true });
+    for (const [index, item] of expectedItems.entries()) {
+      await scan('PARCEL', item.barcode);
+      if (complete && index === 0) await stagedDamage.check();
+    }
+    if (complete) {
+      await expect(stagedDamage).toBeChecked();
+      await expect(page.getByText('Đã chọn 1 kiện hư hỏng.', { exact: false })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Xác nhận nhận 2 kiện hợp lệ', exact: true })).toBeDisabled();
+      expect(trace.writes).toHaveLength(expectedItems.length + 1);
+      trace.pendingDamageRetainedAcrossScans = true;
+      await stagedDamage.uncheck();
+    }
     save('RECONCILE');const reconcile = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === path + '/reconciliations');await page.getByRole('button', { name: 'Ghi nhận đối chiếu và sai lệch', exact: true }).click();expect((await reconcile).status()).toBe(201);await expect(reload).toBeEnabled();
     let lost: RoutedReceivingResult | undefined;
     await page.route('**/receiving/confirmations?view=ROUTING_2', async route => {const actual = await route.fetch();expect(actual.status()).toBe(201);lost = await actual.json() as RoutedReceivingResult;originalKey = route.request().headers()['idempotency-key'];await route.abort('connectionreset');}, { times: 1 });
