@@ -416,6 +416,7 @@ final class S003CustomerBrowserRuntime {
     enum ExistingOpsPage {
         RECEIVING("receiving-existing-private.json", "playwright-linehaul-receiving-existing-runtime.config.ts"),
         FINAL_ELIGIBILITY("onward-final-private.json", "playwright-onward-final-existing-runtime.config.ts"),
+        ASSIGNMENT_CREATE("onward-assignment-create-private.json", "playwright-onward-assignment-create-runtime.config.ts"),
         FINAL_RELEASE("onward-release-private.json", "playwright-onward-release-existing-runtime.config.ts"),
         MANIFEST_CUSTODY("manifest-custody-private.json", "playwright-manifest-custody-existing-runtime.config.ts");
         final String inputName, config;

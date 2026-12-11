@@ -160,9 +160,18 @@ final class DeliveryAssignmentNativePostgresCases {
                 ()->issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->candidateReader.list(ops(issuer,c),UUID.randomUUID(),null,25))).code());
             var items=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->physical.list(ops(issuer,c),site,null,null,50,v->v.page().items().stream()
                 .map(i->new DeliveryAssignments.Item(new StationParcelReads.Binding(i.parcelId(),i.shipmentId()),i.custodyVersion())).toList()));
-            assertEquals(2,items.size());UUID key=UUID.randomUUID();var create=new DeliveryAssignments.Create(driver,items);
-            var created=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->commands.execute(ops(issuer,c),site,key,create));
-            assertFalse(created.receipt().replayed());assertEquals(1,created.assignment().version());assertEquals(DeliveryAssignments.State.ASSIGNED,created.assignment().state());
+            assertEquals(2,items.size());
+            var browser = Boolean.getBoolean("test.onward.assignment-create-browser")
+                ? LinehaulOnwardFinalPostgresCases.createBrowserAssignment(fixture, site, staffName, password,
+                    driver, items, labels, scope.until()) : null;
+            UUID key = browser == null ? UUID.randomUUID() : browser.operationKey();
+            var create = new DeliveryAssignments.Create(driver, items);
+            var created = issuer.execute("scoped-issued-ops", UUID.randomUUID(),
+                c -> commands.execute(ops(issuer, c), site, key, create));
+            assertEquals(browser != null, created.receipt().replayed());
+            if (browser != null) assertEquals(browser.assignmentId(), created.assignment().id());
+            assertEquals(1, created.assignment().version());
+            assertEquals(DeliveryAssignments.State.ASSIGNED, created.assignment().state());
             var replay=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->commands.execute(ops(issuer,c),site,key,create));
             assertTrue(replay.receipt().replayed());assertEquals(created.assignment(),replay.assignment());
             assertEquals(DeliveryAssignments.Code.IDEMPOTENCY_CONFLICT,assertThrows(DeliveryAssignments.Failure.class,

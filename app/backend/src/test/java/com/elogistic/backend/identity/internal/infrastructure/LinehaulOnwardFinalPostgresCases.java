@@ -106,7 +106,7 @@ final class LinehaulOnwardFinalPostgresCases {
                 }
             }
             if (Boolean.getBoolean("test.onward.final-web-main")) {
-                verifyOpsPage(fixture, journey, staffName, password, scope.until(), null);
+                verifyOpsPage(fixture, journey.destination(), journey.parcels(), staffName, password, scope.until(), null, null);
             }
             // Close onward authority before the existing assignment fixture issues its finite grants.
             for (var iterator = added.reversed().iterator(); iterator.hasNext();) {
@@ -120,7 +120,7 @@ final class LinehaulOnwardFinalPostgresCases {
                 driverName, journey.destination(), scope, labels, completion, () -> {
                     var released = currentRelease(fixture, journey, driver);
                     if (Boolean.getBoolean("test.onward.release-web-main")) {
-                        verifyOpsPage(fixture, journey, staffName, password, scope.until(), released);
+                        verifyOpsPage(fixture, journey.destination(), journey.parcels(), staffName, password, scope.until(), released, null);
                     }
                     ReleasedRerouteTrackingChecks.verify(source, labels);
                     if (Boolean.getBoolean("test.onward.released-customer-browser")) {
@@ -163,16 +163,39 @@ final class LinehaulOnwardFinalPostgresCases {
         return java.util.Objects.requireNonNull(reference);
     }
 
-    private static void verifyOpsPage(AdminOnboardingPostgresFixture fixture, Journey journey,
-            String email, String password, java.time.Instant until, Released released) throws Exception {
+    record BrowserAssignment(UUID assignmentId, UUID operationKey) {}
+
+    private record AssignmentParcel(String barcode, UUID parcelId, UUID shipmentId, long custodyVersion) {}
+
+    private record AssignmentDraft(UUID courier, List<AssignmentParcel> parcels) {}
+
+    static BrowserAssignment createBrowserAssignment(AdminOnboardingPostgresFixture fixture, UUID site,
+            String email, String password, UUID courier, List<com.elogistic.backend.dispatch.api.DeliveryAssignments.Item> items,
+            List<StationParcelReads.Label> labels, java.time.Instant until) throws Exception {
+        assertEquals(2, labels.size());
+        assertEquals(Set.copyOf(labels.stream().map(StationParcelReads.Label::parcelId).toList()),
+            Set.copyOf(items.stream().map(item -> item.binding().parcelId()).toList()));
+        var parcels = items.stream().map(item -> {
+            var label = labels.stream().filter(value -> value.parcelId().equals(item.binding().parcelId()))
+                .findFirst().orElseThrow();
+            assertEquals(label.shipmentId(), item.binding().shipmentId());
+            return new AssignmentParcel(label.barcode(), label.parcelId(), label.shipmentId(), item.custodyVersion());
+        }).toList();
+        return java.util.Objects.requireNonNull(verifyOpsPage(fixture, site,
+            labels.stream().map(StationParcelReads.Label::parcelId).toList(), email, password, until, null,
+            new AssignmentDraft(courier, parcels)));
+    }
+
+    private static BrowserAssignment verifyOpsPage(AdminOnboardingPostgresFixture fixture, UUID site, List<UUID> parcels,
+            String email, String password, java.time.Instant until, Released released, AssignmentDraft draft) throws Exception {
         assertTrue(Boolean.getBoolean("test.pod.full-application"));
         assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
         var web = java.nio.file.Path.of("../../app/frontend/web").toAbsolutePath().normalize();
         var code = CourierNativeAuthOnlyFixture.read(fixture,
-            "SELECT code FROM dispatch.carrier_site WHERE id='" + journey.destination() + "'::uuid");
+            "SELECT code FROM dispatch.carrier_site WHERE id='" + site + "'::uuid");
         try (var prepared = CourierNativeHttpsPreparation.forRun("");
              var smtp = new CustomerSmtpTestInbox(0, false, false, 250, null, 120000);
-             var frontend = new CourierNativeOpsWebHost(prepared, web, until)) {
+             var frontend = new CourierNativeOpsWebHost(prepared, web, until, false, false, draft == null ? null : site)) {
             assertNotNull(prepared.jar);
             var settings = LinehaulRoutedReceivingMainBrowserPostgresCases.properties(fixture, web, prepared, frontend, smtp);
             settings.put("shipping.pilot.destination-delivery-read-enabled", true);
@@ -184,15 +207,22 @@ final class LinehaulOnwardFinalPostgresCases {
             settings.put("shipping.pilot.current-delivery-facts-policy-version", "1");
             var page = S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_ELIGIBILITY;
             var input = new java.util.HashMap<String,Object>(java.util.Map.of("email", email, "password", password,
-                "siteId", journey.destination(), "siteCode", code, "parcels", journey.parcels()));
+                "siteId", site, "siteCode", code, "parcels", parcels));
+            if (released != null || draft != null) {
+                settings.put("shipping.pilot.delivery-assignments-enabled", true);
+                settings.put("shipping.pilot.delivery-assignments-policy-reference", "M4-DELIVERY-ASSIGNMENT-LOCAL-20261206");
+                settings.put("shipping.pilot.delivery-assignments-policy-version", "1");
+            }
+            if (draft != null) {
+                page = S003CustomerBrowserRuntime.ExistingOpsPage.ASSIGNMENT_CREATE;
+                input.put("courierId", draft.courier());
+                input.put("parcels", draft.parcels());
+            }
             if (released != null) {
                 page = S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_RELEASE;
                 input.put("assignment", released.assignment());
                 input.put("movement", released.movement());
                 input.put("courier", released.courier());
-                settings.put("shipping.pilot.delivery-assignments-enabled", true);
-                settings.put("shipping.pilot.delivery-assignments-policy-reference", "M4-DELIVERY-ASSIGNMENT-LOCAL-20261206");
-                settings.put("shipping.pilot.delivery-assignments-policy-version", "1");
                 settings.put("shipping.pilot.station-delivery-release-enabled", true);
                 settings.put("shipping.pilot.station-delivery-release-policy-reference", "M4-STATION-DELIVERY-RELEASE-LOCAL-20261206");
                 settings.put("shipping.pilot.station-delivery-release-policy-version", "1");
@@ -200,9 +230,23 @@ final class LinehaulOnwardFinalPostgresCases {
             try (var process = CourierCompletionFullBackendProcess.start(settings, prepared.directory, prepared.tls(), prepared.origin.toString())) {
                 prepared.ready(until);
                 frontend.start(process::isAlive);
-                S003CustomerBrowserRuntime.verifyExistingOpsPage(prepared, frontend.origin(), smtp, page, input);
-                prepared.requireCurrent();
-                assertTrue(process.isAlive());
+                var outcome = prepared.directory.resolve("onward-assignment-created-private.json");
+                try {
+                    S003CustomerBrowserRuntime.verifyExistingOpsPage(prepared, frontend.origin(), smtp, page, input);
+                    prepared.requireCurrent();
+                    assertTrue(process.isAlive());
+                    if (draft == null) return null;
+                    assertTrue(java.nio.file.Files.isRegularFile(outcome));
+                    assertFalse(java.nio.file.Files.isSymbolicLink(outcome));
+                    assertTrue(java.nio.file.Files.size(outcome) <= 256);
+                    var result = tools.jackson.databind.json.JsonMapper.builder().build()
+                        .readTree(java.nio.file.Files.readAllBytes(outcome));
+                    assertEquals(Set.of("assignmentId", "operationKey"), result.propertyNames());
+                    return new BrowserAssignment(UUID.fromString(result.get("assignmentId").asString()),
+                        UUID.fromString(result.get("operationKey").asString()));
+                } finally {
+                    if (draft != null) java.nio.file.Files.deleteIfExists(outcome);
+                }
             }
         }
     }
