@@ -86,30 +86,50 @@ final class LinehaulRoutedHandoverMainHttpsPostgresCases {
                     var stale=new LinkedHashMap<String,Object>();stale.put("routeVersion",0);stale.put("routeRevisionId",null);
                     status(412,request(client,origin,"POST",driverPath+"/scans"+view,Map.of("kind","SEAL","value",before.trip().seal().id().toString(),"routing",stale),session.access(),null,version,UUID.randomUUID(),false),"STALE_ROUTE_PROOF_NO_WRITE");
                     var scans=new ArrayList<Map<String,Object>>();scans.add(seal);for(var item:before.trip().items())scans.add(Map.of("kind","PARCEL","value",item.barcode(),"routing",route));
+                    // When the device is absent, use a separate command session to exercise the same receipt boundary.
+                    var commandSession=nativeConsumer==null?login(client,origin,courierLogin,password):null;
                     for(var scan:scans){
-                        if(nativeConsumer==null)status(201,request(client,origin,"POST",driverPath+"/scans"+view,scan,session.access(),null,version,UUID.randomUUID(),false),"MAIN_NATIVE_EXACT_SCAN");
+                        if(commandSession!=null)status(201,request(client,origin,"POST",driverPath+"/scans"+view,scan,commandSession.access(),null,version,UUID.randomUUID(),false),"MAIN_NATIVE_EXACT_SCAN");
                         status(201,ops(browser,origin,"POST",opsPath+"/scans"+view,scan,version,UUID.randomUUID(),true),"MAIN_OPS_EXACT_SCAN");
                     }
                     var confirm=Map.of("routing",route);status(403,ops(browser,origin,"POST",opsPath+"/confirmations"+view,confirm,version,UUID.randomUUID(),false),"OPS_MUTATION_REQUIRES_CSRF");status(409,ops(browser,origin,"POST",opsPath+"/confirmations"+view,confirm,version,UUID.randomUUID(),true),"OPS_BEFORE_DRIVER_DENIED");assertEquals("0",own(fixture,"SELECT count(*)FROM dispatch.custody_movement"));
                     UUID driverKey;
-                    if(nativeConsumer==null){
+                    if(commandSession!=null){
                         driverKey=UUID.randomUUID();
-                        status(201,request(client,origin,"POST",driverPath+"/confirmations"+view,Map.of("routing",route,"vehicleChecked",true,"loadChecked",true),session.access(),null,version,driverKey,false),"MAIN_SYNTHETIC_CHECKLIST_DRIVER_CONFIRM");
+                        status(201,request(client,origin,"POST",driverPath+"/confirmations"+view,Map.of("routing",route,"vehicleChecked",true,"loadChecked",true),commandSession.access(),null,version,driverKey,false),"MAIN_SYNTHETIC_CHECKLIST_DRIVER_CONFIRM");
                     }else{
                         nativeHost.requireCurrent();
                         driverKey=Objects.requireNonNull(nativeConsumer.beforeHandover(nativeHost,before));
                         nativeHost.requireCurrent();
-                        var driverReport=nativeRead(client,origin,driverPath+view,session);
-                        status(200,driverReport,"MAIN_CURRENT_DEVICE_HANDOVER_PROOF");
-                        var verified=workspace(driverReport);
-                        assertTrue(verified.driverConfirmed()&&verified.scans().sealVerified());
-                        assertEquals(new HashSet<>(before.trip().items().stream().map(LinehaulPlanning.Item::parcelId).toList()),new HashSet<>(verified.scans().parcelIds()));
-                        assertEquals(before.trip().id(),verified.trip().id());
-                        assertEquals(version,verified.trip().version());
-                        assertEquals(before.trip().assignment(),verified.trip().assignment());
-                        assertEquals(before.trip().items(),verified.trip().items());
-                        assertEquals(before.effectiveRoute(),verified.effectiveRoute());
                     }
+                    var driverReport=nativeRead(client,origin,driverPath+view,session);
+                    status(200,driverReport,"MAIN_CURRENT_HANDOVER_PROOF");
+                    var currentConfirmation=workspace(driverReport);
+                    assertTrue(currentConfirmation.driverConfirmed());
+                    assertEquals(before.trip(),currentConfirmation.trip());
+                    assertEquals(before.effectiveRoute(),currentConfirmation.effectiveRoute());
+                    assertFalse(currentConfirmation.scans().sealVerified());
+                    assertTrue(currentConfirmation.scans().parcelIds().isEmpty());
+
+                    // The current workspace isolates scans by session. The actor-owned receipt keeps the committed scan snapshot.
+                    var recordedConfirmation=nativeRead(client,origin,"/api/v1/courier/linehaul-commands/"+driverKey+view,session);
+                    status(200,recordedConfirmation,"MAIN_RECORDED_COURIER_CONFIRMATION");
+                    var recorded=JSON.readValue(recordedConfirmation.body(),LinehaulHandover.RoutedResult.class);
+                    var receipt=recorded.receipt();
+                    assertTrue(receipt.replayed());
+                    assertEquals(driverKey,receipt.operationId());
+                    assertEquals(trip,receipt.targetId());
+                    assertEquals("HANDOVER_COURIER_CONFIRM",receipt.operation());
+                    assertEquals(version,receipt.committedVersion());
+                    assertEquals("COMMITTED",receipt.outcome());
+                    var confirmed=recorded.workspace();
+                    assertTrue(confirmed.driverConfirmed());
+                    assertEquals(before.trip(),confirmed.trip());
+                    assertEquals(before.effectiveRoute(),confirmed.effectiveRoute());
+                    assertTrue(confirmed.scans().sealVerified());
+                    var expectedParcels=before.trip().items().stream().map(LinehaulPlanning.Item::parcelId).toList();
+                    assertEquals(expectedParcels.size(),confirmed.scans().parcelIds().size());
+                    assertEquals(new HashSet<>(expectedParcels),new HashSet<>(confirmed.scans().parcelIds()));
                     assertEquals("0",own(fixture,"SELECT count(*)FROM dispatch.custody_movement"));
                     UUID key=UUID.randomUUID();var result=ops(browser,origin,"POST",opsPath+"/confirmations"+view,confirm,version,key,true);status(201,result,"MAIN_OPS_FINAL_COMMIT");var committed=JSON.readValue(result.body(),LinehaulHandover.RoutedResult.class);assertFalse(committed.receipt().replayed());assertEquals("HANDOVER_CONFIRMED",committed.workspace().trip().state());assertEquals(version+1,committed.workspace().trip().version());assertEquals(before.effectiveRoute().routeRevisionId(),committed.workspace().effectiveRoute().routeRevisionId());assertEquals(original.trip().route(),committed.workspace().trip().route());assertEquals("\"i"+(version+1)+"\"",result.headers().firstValue("ETag").orElse(""));
                     assertEquals("1",own(fixture,"SELECT count(*)FROM dispatch.custody_movement WHERE trip_id='"+trip+"'::uuid AND movement_kind='OUTBOUND_HANDOVER'"));assertEquals("2",own(fixture,"SELECT count(*)FROM dispatch.pilot_custody c JOIN dispatch.custody_movement m ON m.id=c.current_movement_id WHERE m.trip_id='"+trip+"'::uuid AND c.current_holder_kind='COURIER'AND c.current_courier_id=m.driver_id AND c.custody_version=2"));
@@ -117,12 +137,15 @@ final class LinehaulRoutedHandoverMainHttpsPostgresCases {
                     var recovery=ops(browser,origin,"GET","/api/v1/ops/sites/"+originSite+"/handover-commands/"+key+view,null,null,null,false);status(200,recovery,"MAIN_OPS_OWN_KEY_RECOVERY");assertEquals(repeated,JSON.readValue(recovery.body(),LinehaulHandover.RoutedResult.class));
                     status(409,ops(browser,origin,"POST",opsPath+"/confirmations"+view,Map.of("routing",stale),version,key,true),"CHANGED_ORIGINAL_INTENT_CONFLICTS");status(412,ops(browser,origin,"POST",opsPath+"/confirmations"+view,confirm,version,UUID.randomUUID(),true),"FRESH_KEY_STALE_TRIP_DENIED");assertEquals("1",own(fixture,"SELECT count(*)FROM dispatch.custody_movement"));
                     var current=nativeRead(client,origin,driverPath+view,session);status(200,current,"MAIN_CURRENT_POST_HANDOVER_DETAIL");assertFalse(workspace(current).canHandover());assertEquals(committed.workspace().trip(),workspace(current).trip());
-                    status(200,nativeRead(client,origin,"/api/v1/courier/linehaul-commands/"+driverKey+view,session),"MAIN_DRIVER_OWN_KEY_RECOVERY");
+                    var driverRecovery=nativeRead(client,origin,"/api/v1/courier/linehaul-commands/"+driverKey+view,session);
+                    status(200,driverRecovery,"MAIN_DRIVER_OWN_KEY_RECOVERY");
+                    assertEquals(recorded,JSON.readValue(driverRecovery.body(),LinehaulHandover.RoutedResult.class));
                     assertEquals("8",own(fixture,"SELECT count(*)FROM dispatch.station_command_receipt r JOIN dispatch.station_command_audit a ON a.id=r.audit_id WHERE r.target_id='"+trip+"'::uuid AND r.operation LIKE'HANDOVER_%'AND a.operation_key=r.operation_key"));
                     if(transportMain)verifyTransport(fixture,prepared,client,session,browser,original,destination,originalUntil,nativeHost,nativeConsumer);
+                    if(commandSession!=null)status(204,request(client,origin,"POST","/api/v1/courier-auth/logout",Map.of("refreshToken",commandSession.refresh()),null,null,null,null,false),"NATIVE_COMMAND_SESSION_LOGOUT");
                     revoke.revoke();status(401,nativeRead(client,origin,driverPath+view,session),"REAL_IAM_REVOKE_INVALIDATES_OLD_NATIVE_TOKEN");var fresh=login(client,origin,courierLogin,password);
                     try{status(403,nativeRead(client,origin,driverPath+view,fresh),"FRESH_NATIVE_MISSING_ENDPOINT_DENIED");if(transportMain){status(403,nativeRead(client,origin,"/api/v1/courier/trips/"+trip+"/transport"+view,fresh),"TRANSPORT_FRESH_CURRENT_ENDPOINT_DENIED");status(403,nativeRead(client,origin,"/api/v1/courier/trips?view=TRANSPORT_ROUTING_2&after="+trip+"&limit=1",fresh),"TRANSPORT_CURSOR_CANNOT_HIDE_ENDPOINT_DENIAL");}status(403,nativeRead(client,origin,"/api/v1/courier/handovers"+view+"&after="+trip+"&limit=1",fresh),"CURSOR_CANNOT_HIDE_ENDPOINT_DENIAL");}finally{status(204,request(client,origin,"POST","/api/v1/courier-auth/logout",Map.of("refreshToken",fresh.refresh()),null,null,null,null,false),"NATIVE_LOGOUT");status(401,nativeRead(client,origin,"/api/v1/courier-auth/me",fresh),"LOGOUT_REVOKED");}
-                    prepared.requireCurrent();assertTrue(process.isAlive());var facts=new TreeMap<String,Object>();facts.put("classification","REAL_MAIN_NATIVE_JWT_OPS_COOKIE_CSRF_HTTPS_ROUTED_HANDOVER_SCOPED_PASS");facts.put("sourceSha",prepared.metadata.get("sourceSha"));facts.put("jarSha256",prepared.metadata.get("jarSha256"));facts.put("helperSha256",prepared.metadata.get("helperSha256"));facts.put("leafSha256",prepared.metadata.get("certificateDerSha256"));facts.put("originalAuthorityUntil",originalUntil.toString());facts.put("exactTwoCourierHeldOneMovementAndEightReceiptAuditPairs",true);facts.put("ownReplayRecoveryNoSecondMovement",true);facts.put("originalRouteAndRecordedRouteProofPreserved",true);facts.put("actualRevoke401FreshLogin403",true);facts.put("transportAndRerouteApprovalFlagsOff",!transportMain);facts.put("transportEnabledForExplicitBoundedTest",transportMain);facts.put("receivingAndRerouteApprovalFlagsOff",true);facts.put("syntheticChecklistNotRealVehicleInspection",nativeConsumer==null);facts.put("notInstalledNativeOrWebUiOrFullReroute",nativeConsumer==null);facts.put("externalNativePhaseCallbacksVerified",nativeConsumer!=null);facts.put("webUiAndDownstreamReceivingNotCovered",true);facts.put("sharedTargetActions",0);Files.writeString(Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY"),"routed-handover-main-consumer-safe.json"),JSON.writeValueAsString(facts),StandardOpenOption.CREATE_NEW);
+                    prepared.requireCurrent();assertTrue(process.isAlive());var facts=new TreeMap<String,Object>();facts.put("classification","REAL_MAIN_NATIVE_JWT_OPS_COOKIE_CSRF_HTTPS_ROUTED_HANDOVER_SCOPED_PASS");facts.put("sourceSha",prepared.metadata.get("sourceSha"));facts.put("jarSha256",prepared.metadata.get("jarSha256"));facts.put("helperSha256",prepared.metadata.get("helperSha256"));facts.put("leafSha256",prepared.metadata.get("certificateDerSha256"));facts.put("originalAuthorityUntil",originalUntil.toString());facts.put("exactTwoCourierHeldOneMovementAndEightReceiptAuditPairs",true);facts.put("ownReplayRecoveryNoSecondMovement",true);facts.put("originalRouteAndRecordedRouteProofPreserved",true);facts.put("currentScansSessionIsolatedAndConfirmationReceiptExact",true);facts.put("actualRevoke401FreshLogin403",true);facts.put("transportAndRerouteApprovalFlagsOff",!transportMain);facts.put("transportEnabledForExplicitBoundedTest",transportMain);facts.put("receivingAndRerouteApprovalFlagsOff",true);facts.put("syntheticChecklistNotRealVehicleInspection",nativeConsumer==null);facts.put("notInstalledNativeOrWebUiOrFullReroute",nativeConsumer==null);facts.put("externalNativePhaseCallbacksVerified",nativeConsumer!=null);facts.put("webUiAndDownstreamReceivingNotCovered",true);facts.put("sharedTargetActions",0);Files.writeString(Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY"),"routed-handover-main-consumer-safe.json"),JSON.writeValueAsString(facts),StandardOpenOption.CREATE_NEW);
                 }finally{try{status(204,ops(browser,origin,"POST","/api/v1/ops-auth/logout",null,null,null,true),"OPS_LOGOUT");}finally{browser.cookies.getCookieStore().removeAll();browser.access=null;browser.csrf=null;browser.client.close();}}
             }finally{p.clear();}
         }
