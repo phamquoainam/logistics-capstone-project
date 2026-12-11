@@ -2801,6 +2801,32 @@ class IdentityGrantApplicationTests {
         assertEquals(1,scalar("SELECT count(*) FROM identity.customer_delivery WHERE status='DELIVERED' AND delivery_evidence IS NOT NULL AND purpose='MERCHANT_MEMBERSHIP'"));
         assertEquals(1,scalar("SELECT count(*) FROM merchant.team_invitation WHERE state='ACCEPTED'"));
         assertEquals(1,scalar("SELECT count(*) FROM merchant.membership WHERE organization_id='"+id(901)+"' AND role='OPERATOR' AND state='REVOKED'"));
+        assertEquals(1, bulkJdbc.queryForObject("""
+            SELECT count(*) FROM merchant.team_invitation i
+            JOIN merchant.membership m ON m.id = i.accepted_membership_id AND m.organization_id = i.organization_id
+            JOIN merchant.team_invitation_grant g ON g.invitation_id = i.id AND g.organization_id = i.organization_id
+            JOIN merchant.facility f ON f.id = g.facility_id AND f.organization_id = g.organization_id
+            WHERE i.organization_id = ? AND i.state = 'ACCEPTED' AND i.role = 'OPERATOR'
+              AND m.state = 'REVOKED' AND g.permission = 'facility.read' AND g.scope = 'FACILITY'
+              AND f.code = 'BROWSER-WH-1'
+            """, Integer.class, id(901)));
+        assertEquals(1, bulkJdbc.queryForObject("""
+            SELECT count(*) FROM merchant.team_command_receipt r
+            JOIN merchant.team_invitation i ON r.invitation_id = i.id AND r.organization_id = i.organization_id
+            WHERE i.organization_id = ? AND i.state = 'ACCEPTED' AND r.operation = 'ACCEPT' AND r.outcome = 'ACCEPTED'
+            """, Integer.class, id(901)));
+        assertEquals(1, bulkJdbc.queryForObject("""
+            SELECT count(*) FROM merchant.team_audit a
+            JOIN merchant.team_invitation i ON a.target_membership_id = i.accepted_membership_id
+              AND a.organization_id = i.organization_id
+            WHERE i.organization_id = ? AND i.state = 'ACCEPTED' AND a.operation = 'REVOKE_MEMBER'
+            """, Integer.class, id(901)));
+        assertEquals(0, bulkJdbc.queryForObject("""
+            SELECT count(*) FROM merchant.member_grant g
+            JOIN merchant.team_invitation i ON g.membership_id = i.accepted_membership_id
+              AND g.organization_id = i.organization_id
+            WHERE i.organization_id = ? AND i.state = 'ACCEPTED'
+            """, Integer.class, id(901)));
         assertEquals(0,scalar("SELECT count(*) FROM identity.customer_auth_session WHERE revoked_at IS NULL"));
         var after=snapshot();after.putAll(systemSessionSnapshot());for(String table:List.of("auth_session","refresh_token","account_grant"))assertEquals(before.get(table),after.get(table));assertTrue(after.get("user_account").containsAll(before.get("user_account")));assertEquals(0,scalar("SELECT count(*) FROM identity.auth_session WHERE audience='STAFF' AND revoked_at IS NULL"));
     }
