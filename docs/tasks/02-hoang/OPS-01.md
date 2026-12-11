@@ -213,8 +213,12 @@ and unchanged Backend/permission/schema evidence remain retained.
   removal uses the existing impact confirmation and current server enforcement.
 - [x] Reproduced source RED1; related unit11/UI13, typecheck/lint/customer build and
   strict OpenAPI lint0problems PASS. UI cases are intercepted component fixtures.
-- [ ] Genuine compatible-target Network UI/API/PG acceptance of the patch.
-- [ ] Exact-head required CI, legal integration and postmerge verification.
+- [x] Chrome, API và PostgreSQL xác nhận lần chỉnh tên Station giữ đủ ba capability,
+  cùng operation key trả lại biên nhận gốc và dữ liệu vẫn đúng khi đăng nhập lại.
+- [x] HEAD `4faafe88` đạt 6/6 required checks. PR126 merge vào `13852969`.
+  Chrome xác minh danh sách, chi tiết, lịch sử, màn hình chỉnh sửa, xác nhận bỏ
+  Receiving và đăng nhập lại. Đối chiếu PostgreSQL sau merge giữ nguyên 168 bảng.
+  [Bằng chứng hậu kiểm trên Web 4faafe88 và Backend 93eedbb4](https://github.com/phamquoainam/logistics-capstone-project/pull/126#issuecomment-7443288945).
 
 [Current finding](../../quality/traceability.md#ops01-receiving-capability-consumer-20261206)
 and the Task Directory retain the current status; this checklist adds no authority
