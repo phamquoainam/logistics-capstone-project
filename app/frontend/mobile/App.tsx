@@ -128,7 +128,7 @@ function CourierApplication({
 
   return (
     <View style={styles.container}>
-      <StatusBar style="auto" />
+      <StatusBar style={snapshot.status === 'AUTHENTICATED' ? 'light' : 'dark'} />
       {snapshot.status === 'RESTORING' ? (
         <View style={styles.restoringContainer}>
           <ActivityIndicator size="large" color={courierTheme.colors.action} />
