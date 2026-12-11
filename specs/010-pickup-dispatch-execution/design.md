@@ -10,6 +10,82 @@ FE: Operations assignment; Courier check-in/scan/failure; Sender request; source
 
 Data: Dispatch assignment/custody; orders state; workflow cùng DB khi cần. Một artifact/chín domain; domain api/internal, workflow chỉ public API. Identity không phụ thuộc compile-time vòng sang Merchant; authority bridge phải được review trước code; không sửa ArchUnit để cho import nội bộ.
 
+<a id="m51-pickup-local-test-policy"></a>
+## Chính sách Pickup M5.1 — LOCAL/TEST
+
+Owner Nam chấp thuận phạm vi nghiệp vụ này theo quyết định
+`M5.1 PICKUP BUSINESS POLICY LOCAL/TEST` ngày 12/12/2026 ICT.
+[Trao đổi chính thức và xác nhận Owner](https://github.com/phamquoainam/logistics-capstone-project/pull/146#issuecomment-7617661285).
+Quyết định cho phép chuẩn bị thiết kế và SOURCE/TEST trong quyền hiện có. Exact
+API/DTO, schema, migration, IAM, DB/runtime ACL, cài policy và kích hoạt target
+vẫn cần phạm vi kỹ thuật riêng. Không cấp principal, lease/window bổ sung,
+tăng cap43, COD Pickup hoặc Production. Chưa có runtime acceptance M5.1.
+
+### Booking, Coverage và giá
+
+- Chỉ Booking mới của Personal/Business non-COD. Người gửi chọn rõ Pickup
+  trước khi xác nhận Quote/Booking. Drop-off đã ghi giữ nguyên phương thức,
+  hành trình, giá, nghĩa vụ tài chính và lịch sử.
+- Slot là quyết định có version theo area/service, mang timezone rõ ràng và
+  nằm trong giờ phục vụ hợp lệ. Coverage xác định đúng một Station nhận đang
+  active và có thẩm quyền. dropOffCode và Merchant Facility không xác định
+  Station nhận Pickup. Thiếu nguồn, hết hiệu lực, unavailable hoặc mơ hồ
+  đều fail closed.
+- Quote gắn rõ Pickup, biểu phí vận chuyển hiện hành đã được duyệt và phụ phí
+  Pickup bằng 0 của **phiên bản LOCAL/TEST được duyệt**. Phụ phí là dữ liệu policy
+  versioned. Quote/Booking giữ immutable snapshot và exact Parcel set.
+- Booking lưu các tham chiếu về phương thức, slot và quyết định Coverage/Site
+  đúng version. CUS-06 quản lý Pickup Request có version riêng. Transaction
+  liên quan xác minh lại current request, Coverage, Site và Slot từ nguồn sở hữu.
+
+### Hủy, đổi lịch và custody
+
+- Người gửi có current authorized scope chỉ được hủy hoặc đổi lịch trước khi
+  phân công. Đổi lịch ghi version mới và kiểm lại Coverage/Slot. Cả hai thao tác
+  làm mất hiệu lực version cũ đối với pool và assignment.
+- Assignment và hủy/đổi lịch phải kiểm lại current version trong transaction,
+  bảo đảm tối đa một kết quả hợp lệ. Phân công xong thì chặn hủy/đổi lịch.
+- Sau khi Courier đã thực nhận, giữ immutable proof/history và current
+  custody đến khi có policy handback/Return riêng và chuyển giao vật lý thật.
+  Request, Booking hay Merchant READY chỉ xác nhận đặt lịch hoặc chuẩn bị.
+  Chúng không cấp quyền tự giải phóng assignment, chuyển holder hay tạo Return.
+
+### Hợp đồng bàn giao logic
+
+Các binding dưới đây là yêu cầu ngữ nghĩa cho typed ports theo owner. Tên kiểu,
+ABI/HTTP, quyền, schema và encoding cụ thể vẫn thuộc thiết kế kỹ thuật.
+
+| Nguồn sở hữu | Consumer | Binding và kiểm tra bắt buộc |
+|---|---|---|
+| Nam · CUS-06 | DSP-02, CUR-05, OPS-10 | Request/version và trạng thái hiện hành, Booking/Shipment, exact expected Parcel set, điểm lấy, slot có timezone, versioned Coverage/Station decision references. Đọc theo scope và phân biệt unavailable với trạng thái đã hủy. |
+| Triết · DSP-02/CUR-05 | OPS-10 | Assignment/version hiện hành, Courier giữ kiện, committed pickup proof, Station nhận, tập kiện thực nhận theo contract được duyệt. Recheck request tại assignment/nhận kiện. |
+| Hoàng · OPS-10 | Inventory và Tracking | Current request, committed proof, đúng Station và current Courier custody; genuine receipt và holder transition theo [Design 011](../011-station-intake-walkin-custody/design.md#m51-pickup-station-receipt-boundary). |
+
+Dùng lại scope và source hiện có. Giữ địa chỉ chi tiết, nội dung mã vạch và bằng
+chứng riêng tại owner, chỉ đưa dữ liệu tối thiểu cần cho thao tác hợp lệ. Binding
+thông tin không phải quyền thực hiện mutation và không thay kiểm tra currentness.
+
+### Phần kỹ thuật cần chốt trước khi kích hoạt
+
+1. Pricing/Orders hiện trả Route có dropOffCode và V20/V21 buộc pilot cũ chỉ
+   Drop-off. Thiết kế phiên bản bổ sung cho Pickup, giữ nguyên migration cũ,
+   snapshot, dữ liệu và API semantics tương thích của cohort hiện tại. Không
+   thêm builder/tariff/booking engine song song.
+2. Coverage/Network cần nguồn versioned cho phương thức, slot và đúng một Site.
+   OperationsCoverageReads xác minh publication/effective bounds của service
+   trong OPS, còn CarrierNetworkReads cung cấp Site/giờ mở cửa. Hai nguồn này
+   chưa cấp một quyết định slot hoặc quyền đọc từ Customer. Chốt owning port,
+   thời điểm đọc/recheck và least-privilege của từng consumer.
+3. Xác định exact persisted request/version, assignment/proof và giữ một holder
+   cho mỗi Parcel. Chốt DDL/ABI/ACL, audit, lock order, idempotency, rollback và
+   hiện trạng runtime binding trước khi viết phần vượt existing authority.
+   Phần nhận tại Station đọc proof đã commit, không khởi tạo custody từ READY.
+
+Nghiệm thu M5.1 cần Browser Personal/Business, Dispatcher, Native Courier và
+Station trên cùng target/cohort. Kiểm ít nhất slot/coverage không đủ điều kiện,
+Site mơ hồ, scope sai, race assign–cancel/reschedule, stale/replay, exact set và
+receipt/holder có thật. Giữ nguyên các case M5.1-01/02/03 và required CI.
+
 ## Quy tắc chung và evidence
 
 Canonical target documentation; NOT_STARTED/BLOCKED_FOR_IMPLEMENTATION. Không acceptance do promotion. Exact route/DTO/error/permission/schema: DECISION_REQUIRED trong contracts sau review; các khái niệm dưới đây không phải DDL hay wire field được tự duyệt.
