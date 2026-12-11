@@ -172,13 +172,26 @@ final class LinehaulRoutedHandoverMainHttpsPostgresCases {
         assertEquals("IN_TRANSIT",d.trip().state());assertEquals("ARRIVED",a.trip().state());
         assertEquals(before.trip().version()+1,d.trip().version());assertEquals(before.trip().version()+2,a.trip().version());
         assertTrue(d.canArrive());assertFalse(a.canDepart());assertFalse(a.canArrive());
-        assertEquals(before.effectiveRoute(),d.departureRoute());assertEquals(d.departure(),a.departure());
-        assertEquals(d.departureRoute(),a.departureRoute());assertEquals(before.effectiveRoute(),a.arrivalRoute());
+        assertRouteAtEvent(before.effectiveRoute(),d.departureRoute(),d.departure(),d.trip().version());
+        assertEquals(d.departure(),a.departure());
+        assertEquals(d.departureRoute(),a.departureRoute());
+        assertRouteAtEvent(before.effectiveRoute(),a.arrivalRoute(),a.arrival(),a.trip().version());
         assertEquals(before.trip().route(),a.trip().route());assertEquals(before.trip().items(),a.trip().items());
         assertEquals(before.trip().seal(),a.trip().seal());assertEquals(before.trip().assignment(),a.trip().assignment());
         assertEquals(before.courierHeldParcelIds(),d.courierHeldParcelIds());assertEquals(before.courierHeldParcelIds(),a.courierHeldParcelIds());
         var current=nativeRead(client,origin,path+"/transport"+view,session);status(200,current,"DEVICE_CURRENT_TRANSPORT_READBACK");
         assertEquals(a,JSON.readValue(current.body(),LinehaulTransport.RoutedWorkspace.class));
+    }
+
+    static void assertRouteAtEvent(LinehaulEffectiveRoute before,LinehaulEffectiveRoute captured,
+            LinehaulTransport.Event event,long committedVersion){
+        assertEquals(committedVersion,event.tripVersion(),"Event is bound to its committed Trip version");
+        // A milestone commits a new Trip version while retaining the selected route proof.
+        var expected=new LinehaulEffectiveRoute(before.schemaVersion(),before.tripId(),committedVersion,
+                before.assignmentId(),before.assignmentVersion(),before.manifestId(),before.manifestVersion(),
+                before.sealId(),before.routeKind(),before.routeVersion(),before.routeRevisionId(),
+                before.originalDestinationSiteId(),before.effectiveLeg(),before.continuationStatus(),before.continuations());
+        assertEquals(expected,captured,"Historical route projection is bound to the event and exact route proof");
     }
 
     private static void assertTransportFacts(AdminOnboardingPostgresFixture fixture,String custody,UUID trip)throws Exception{
