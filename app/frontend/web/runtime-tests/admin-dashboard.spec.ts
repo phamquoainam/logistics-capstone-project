@@ -86,6 +86,21 @@ test('real refresh cookies restore the Admin session and mobile dashboard fits t
   await login(page); await page.reload(); await expect(page.getByRole('button', { name: 'Vận đơn đã đặt: 2 vận đơn' })).toBeVisible(); await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByText('Đang phản hồi', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+  const chart = page.locator('.ap-volume .ap-chart');
+  const labels = chart.locator('svg text');
+  await expect(labels).toHaveCount(8);
+  const axes = await labels.evaluateAll(nodes => nodes.map(node => {
+    const label = node as SVGTextElement;
+    const bounds = label.getBoundingClientRect();
+    const plot = label.ownerSVGElement!.getBoundingClientRect();
+    const scale = label.getScreenCTM()!;
+    return {
+      fontSize: parseFloat(getComputedStyle(label).fontSize) * Math.hypot(scale.c, scale.d),
+      contained: bounds.left >= plot.left && bounds.right <= plot.right
+    };
+  }));
+  expect(Math.min(...axes.map(axis => axis.fontSize)), 'Axis text must remain readable at 390px').toBeGreaterThanOrEqual(12);
+  expect(axes.every(axis => axis.contained), 'Axis labels must fit inside the chart').toBe(true);
   await page.screenshot({ path: resolve(directory!, 'admin-real-mobile.png'), fullPage: true, animations: 'disabled' });
   await page.getByRole('button', { name: 'Mở menu nội bộ', exact: true }).click();
   await expect(page.getByRole('navigation', { name: 'Menu phân hệ' })).toBeVisible();

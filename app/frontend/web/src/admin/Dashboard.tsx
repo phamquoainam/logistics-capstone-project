@@ -1,5 +1,5 @@
 import CarrierSites from './CarrierSites';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { adminSession, AdminSessionError } from './session';
 import ShipmentOversight from './ShipmentOversight';
@@ -25,11 +25,40 @@ function problem(code: string) {
   return code === 'SNAPSHOT_EXPIRED' ? 'Số liệu đã thay đổi hoặc phiên phân tích đã hết hạn. Làm mới để xem danh sách khớp với KPI.' : code === 'ACCESS_DENIED' ? 'Bạn chưa có quyền xem dữ liệu này.' : code === 'VALIDATION_FAILED' ? 'Bộ lọc chưa hợp lệ. Kiểm tra khoảng thời gian và trạng thái.' : 'Chưa tải được dữ liệu. Vui lòng thử lại.';
 }
 function Trend({ points, metric, title, color = '#0B2D5B' }: { points: Point[]; metric: MetricKey; title: string; color?: string }) {
-  const series = points.filter(p => p.metric === metric), values = series.map(p => p.value), axis = chartAxis(values);
-  return <div className="ap-chart"><svg viewBox="0 0 640 210" role="img" aria-label={title}>
-    {axis.ticks.map((tick, index) => <g key={index}><line x1="55" x2="625" y1={15 + index * 39} y2={15 + index * 39} stroke="#e4eaf1" strokeDasharray="3 5" /><text x="45" y={19 + index * 39} textAnchor="end">{axisLabel(tick)}</text></g>)}
-    {series.map((p, index) => { const width = 570 / series.length, height = chartPercent(p.value, axis.maximum) * 1.56; return <rect key={p.from} x={55 + index * width + width * .18} y={171 - height} width={Math.max(1, width * .64)} height={height} rx="3" fill={color}><title>{displayDate(p.from)}: {displayNumber(p.value)} {metric.endsWith('FEES') ? 'VND' : metric === 'PARCELS' ? 'kiện' : 'vận đơn'}</title></rect>; })}
-    {[0, Math.floor((series.length - 1) / 2), series.length - 1].filter((n, index, all) => n >= 0 && all.indexOf(n) === index).map(index => <text key={index} x={55 + (index + .5) * 570 / series.length} y="198" textAnchor="middle">{displayDate(series[index].from).slice(0, 5)}</text>)}
+  const container = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const chart = container.current;
+    if (!chart) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(chart);
+    return () => observer.disconnect();
+  }, []);
+
+  const series = points.filter(point => point.metric === metric);
+  const axis = chartAxis(series.map(point => point.value));
+  const labels = axis.ticks.map(axisLabel);
+  const left = Math.max(36, 12 + Math.max(...labels.map(label => label.length)) * 8);
+  const plotWidth = Math.max(0, width - left - 20);
+  const bucketWidth = series.length ? plotWidth / series.length : 0;
+  const dates = [...new Set([0, Math.floor((series.length - 1) / 2), series.length - 1])];
+  return <div className="ap-chart" ref={container}><svg role="img" aria-label={title}>
+    {plotWidth > 0 && <>
+      {labels.map((label, index) => <g key={index}>
+        <line x1={left} x2={left + plotWidth} y1={15 + index * 39} y2={15 + index * 39} stroke="#e4eaf1" strokeDasharray="3 5" />
+        <text x={left - 8} y={19 + index * 39} textAnchor="end">{label}</text>
+      </g>)}
+      {series.map((point, index) => {
+        const height = chartPercent(point.value, axis.maximum) * 1.56;
+        return <rect key={point.from} x={left + (index + .18) * bucketWidth} y={171 - height}
+          width={Math.max(1, bucketWidth * .64)} height={height} rx="3" fill={color}>
+          <title>{displayDate(point.from)}: {displayNumber(point.value)} {metric.endsWith('FEES') ? 'VND' : metric === 'PARCELS' ? 'kiện' : 'vận đơn'}</title>
+        </rect>;
+      })}
+      {series.length > 0 && dates.map(index => <text key={index} x={left + (index + .5) * bucketWidth} y="198" textAnchor="middle">
+        {displayDate(series[index].from).slice(0, 5)}
+      </text>)}
+    </>}
   </svg></div>;
 }
 function Spark({ points, metric, color, grain }: { points: Point[]; metric: MetricKey; color: string; grain: Query['grain'] }) {
