@@ -489,8 +489,67 @@ test('address book creates edits archives and refreshes server-confirmed contact
   await page.getByRole('button', { name: 'Chỉnh sửa', exact: true }).click(); await page.getByLabel('Tên gợi nhớ', { exact: false }).fill('Địa chỉ đã sửa'); await page.getByRole('button', { name: 'Lưu địa chỉ', exact: true }).click(); await expect(page.locator('.ab-card')).toContainText('Địa chỉ đã sửa');
   await page.screenshot({ path: '../../../.demo/argopost-personal/address-desktop.png', fullPage: true, animations: 'disabled' });
   await page.setViewportSize({ width: 390, height: 950 }); await expect(page.locator('.pw-sidebar')).toBeHidden(); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); await page.screenshot({ path: '../../../.demo/argopost-personal/address-mobile.png', fullPage: true, animations: 'disabled' });
-  await page.getByRole('button', { name: 'Lưu trữ', exact: true }).click(); await expect(page.getByRole('alertdialog')).toContainText('Lịch sử vẫn được bảo toàn'); await page.getByRole('button', { name: 'Xác nhận lưu trữ', exact: true }).click(); await expect(page.getByRole('status').filter({ hasText: 'Đã lưu trữ địa chỉ' })).toBeVisible(); await expect(page.locator('.ab-card')).toHaveCount(0); expect(writes).toBe(3);
+  const archive = page.getByRole('button', { name: 'Lưu trữ', exact: true });
+  await archive.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('alertdialog', { name: 'Lưu trữ địa chỉ này?' });
+  const keep = dialog.getByRole('button', { name: 'Giữ địa chỉ', exact: true });
+  const confirm = dialog.getByRole('button', { name: 'Xác nhận lưu trữ', exact: true });
+  await expect(dialog).toContainText('Lịch sử vẫn được bảo toàn');
+  await expect(keep).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(confirm).toBeFocused();
+  for (let i = 0; i < 2; i++) await page.keyboard.press('Tab');
+  await expect.poll(() => page.evaluate(() => document.activeElement?.closest('dialog')?.open)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(archive).toBeFocused();
+  expect(writes).toBe(2);
+  await page.keyboard.press('Enter');
+  await confirm.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Đã lưu trữ địa chỉ' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sổ địa chỉ', exact: true })).toBeFocused();
+  await expect(page.locator('.ab-card')).toHaveCount(0);
+  expect(writes).toBe(3);
   expect(calls.filter(call => call.path.includes('/customer/addresses') && call.method !== 'GET').every(call => !!call.key)).toBe(true);
+});
+
+test('archive keeps receipt recovery accessible when the response is lost', async ({ page, context }) => {
+  const address = addressValue({ kind: 'SENDER', label: 'Own address', contactName: 'Synthetic name', address: { country: 'VN', administrativeArea: 'Area', locality: 'Locality', addressLine: 'Street' }, isDefault: false });
+  let archived = false;
+  const writes: (string | null | undefined)[] = [], receiptPaths: string[] = [];
+  await fixture(context, true, async (route, call) => {
+    if (call.path.includes('/address-receipts/')) {
+      receiptPaths.push(call.path);
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ operationId: 'archivePersonalAddress', targetId: proofId, outcome: 'COMMITTED', version: 2 }) });
+      return true;
+    }
+    if (call.path.endsWith('/archive')) {
+      writes.push(call.key);
+      archived = true;
+      await route.abort('failed');
+      return true;
+    }
+    if (!call.path.includes('/customer/addresses')) return false;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: archived ? [] : [address], page: 0, size: 20, hasNext: false }) });
+    return true;
+  });
+  await page.goto('/personal/addresses');
+  await page.getByRole('button', { name: 'Lưu trữ', exact: true }).click();
+  const dialog = page.getByRole('alertdialog');
+  await dialog.getByRole('button', { name: 'Xác nhận lưu trữ', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Chưa xác định');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  const receipt = dialog.getByRole('button', { name: 'Kiểm tra kết quả thao tác' });
+  await expect(receipt).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('Đã lưu trữ địa chỉ.', { exact: true })).toBeVisible();
+  await expect(page.locator('.ab-card')).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toBeTruthy();
+  expect(receiptPaths).toEqual(['/api/v1/customer/address-receipts/archivePersonalAddress/' + writes[0]]);
 });
 
 test('address unknown outcome locks the original form and resolves by receipt without a second POST', async ({ page, context }) => {
