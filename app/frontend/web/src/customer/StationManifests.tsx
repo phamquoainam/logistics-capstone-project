@@ -52,11 +52,28 @@ export default function StationManifests() {
   const locked = reading || writing || uncertain;
   const canEdit = creating ? !!page?.canWrite : detail?.manifest.state === 'DRAFT' && detail.canWrite;
   const dirty = !!detail && !sameManifestSet(edited, detail.manifest.items);
+  async function showCurrentManifest(code: string, current: ManifestDetail, turn: number, owner: { active: boolean }) {
+    if (!owner.active || turn !== generation.current) return;
+
+    const savedLabels = Object.fromEntries(current.parcels.map(row => [row.parcelId, row.barcode]));
+    setDetail(current);
+    setRoute(current.manifest.route);
+    setEdited(current.manifest.items);
+    setLabels(savedLabels);
+
+    if (current.manifest.state !== 'DRAFT' || !current.canWrite) return;
+
+    const options = await operationsClient.manifestEligible(code, current.manifest.route, current.manifest.id);
+    if (!owner.active || turn !== generation.current) return;
+
+    setEligible(options);
+    setLabels({ ...savedLabels, ...Object.fromEntries(options.items.map(row => [row.reference.parcelId, row.barcode])) });
+  }
   async function open(id: string) {
     const turn = ++generation.current, owner = lifetime.current; setReading(true); setError(''); setReceipt(undefined); setDetail(undefined); setCreating(false); setEdited([]); setEligible(undefined); setLabels({}); setBarcode('');
     try {
-      const current = await operationsClient.readManifest(site, id), options = current.manifest.state === 'DRAFT' ? await operationsClient.manifestEligible(site, current.manifest.route, id) : undefined;
-      if (owner.active && turn === generation.current) { setDetail(current); setRoute(current.manifest.route); setEdited(current.manifest.items); setEligible(options); setLabels(Object.fromEntries([...current.parcels.map(row => [row.parcelId, row.barcode]), ...(options?.items.map(row => [row.reference.parcelId, row.barcode]) ?? [])])); }
+      const current = await operationsClient.readManifest(site, id);
+      await showCurrentManifest(site, current, turn, owner);
     } catch (failure) { if (owner.active && turn === generation.current) report(failure); }
     finally { if (owner.active && turn === generation.current) setReading(false); }
   }
@@ -89,8 +106,8 @@ export default function StationManifests() {
     pending.current = undefined; setUncertain(false); setReceipt(result); setDetail(undefined); setCreating(false); setEdited([]); setEligible(undefined); setLabels({}); setBarcode('');
     try {
       const [current, list] = await Promise.all([operationsClient.readManifest(original.code, result.manifest.id), operationsClient.listManifests(original.code, applied, cursors[index])]);
-      const options = current.manifest.state === 'DRAFT' ? await operationsClient.manifestEligible(original.code, current.manifest.route, current.manifest.id) : undefined;
-      if (owner.active && turn === generation.current) { setDetail(current); setRoute(current.manifest.route); setEdited(current.manifest.items); setPage(list); setEligible(options); setLabels(Object.fromEntries([...current.parcels.map(row => [row.parcelId, row.barcode]), ...(options?.items.map(row => [row.reference.parcelId, row.barcode]) ?? [])])); }
+      if (owner.active && turn === generation.current) setPage(list);
+      await showCurrentManifest(original.code, current, turn, owner);
     } catch (failure) { if (owner.active && turn === generation.current) report(failure); }
   }
   async function submit(operation: ManifestOperation) {

@@ -1,0 +1,91 @@
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+
+const id = (n: number) => '30000000-0000-4000-8000-' + String(n).padStart(12, '0');
+const site = id(1), manifest = id(2), actor = id(3), time = '2026-12-04T00:00:00Z';
+const code = 'AP-M-' + manifest.replaceAll('-', '');
+const barcode = (parcel: string) => 'AP-P-' + parcel.replaceAll('-', '');
+const saved = { parcelId: id(4), shipmentId: id(5), decisionId: id(6), decisionVersion: 1, handlingVersion: 1 };
+const candidate = { parcelId: id(7), shipmentId: id(8), decisionId: id(9), decisionVersion: 2, handlingVersion: 1 };
+const route = {
+  originSiteId: site, originSiteVersion: 1, destinationSiteId: id(10), destinationCode: 'DEST-01',
+  destinationSiteVersion: 1, linkId: id(11), linkVersion: 1, datasetVersion: 'TEST-DATASET',
+  serviceCode: 'ROAD_STANDARD', originAreaCode: 'ORIGIN-AREA', destinationAreaCode: 'DEST-AREA',
+  effectiveFrom: time, effectiveTo: null,
+};
+
+async function openFixture(page: Page, canWrite: boolean, eligibilityStatus: number) {
+  let status = eligibilityStatus;
+  const eligibility: (string | null)[] = [];
+  const writes: string[] = [];
+  const base = '/api/v1/ops/sites/' + site + '/manifests';
+  const summary = { id: manifest, code, version: 3, state: 'DRAFT', route, createdAt: time, updatedAt: time };
+  await page.route('**/api/v1/**', async request => {
+    const url = new URL(request.request().url()), path = url.pathname;
+    const reply = (json: object, status = 200) => request.fulfill({ status, json });
+    if (path.endsWith('/csrf')) return reply({ csrfToken: 'synthetic-manifest-csrf' });
+    if (path.endsWith('/refresh')) return reply({ accessToken: 'm'.repeat(128), accountId: actor, expiresAt: new Date(Date.now() + 900000).toISOString() });
+    if (path.endsWith('/me')) return reply({ accountId: actor, displayName: 'Synthetic Ops', principalType: 'STAFF', purpose: 'OPERATIONS', environment: 'TEST' });
+    if (request.request().method() !== 'GET') {
+      writes.push(path);
+      return reply({ code: 'UNEXPECTED_MUTATION' }, 500);
+    }
+    if (path === '/api/v1/ops/sites') return reply({ sites: [{ id: site, code: 'STATION-01', name: 'Synthetic Station', type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ', 'STATION_INTAKE'], effectiveFrom: time, effectiveTo: null }] });
+    if (path === base) return reply({ siteId: site, items: [{ ...summary, itemCount: 1 }], total: 1, nextAfter: null, canWrite, canSeal: false });
+    if (path === base + '/routes') return reply({ items: [route], nextAfter: null });
+    if (path === base + '/eligible') {
+      expect(url.searchParams.get('view')).toBe('LEG_2');
+      eligibility.push(url.searchParams.get('manifestId'));
+      if (status === 403) return reply({ code: 'AUTHORITY_REQUIRED' }, status);
+      if (status !== 200) return reply({ code: 'MANIFEST_UNAVAILABLE' }, status);
+      return reply({ items: [{ reference: candidate, barcode: barcode(candidate.parcelId) }], total: 1, nextAfter: null });
+    }
+    if (path === base + '/' + manifest) {
+      return reply({
+        manifest: { ...summary, siteId: site, items: [saved], createdBy: actor, updatedBy: actor, seal: null, provenance: 'LOCAL_TEST' },
+        canWrite, canSeal: false,
+        parcels: [{ parcelId: saved.parcelId, shipmentId: saved.shipmentId, barcode: barcode(saved.parcelId) }],
+      });
+    }
+    return reply({ code: 'ISOLATED_UI_ROUTE_UNSUPPORTED' }, 404);
+  });
+  await page.goto('/ops/manifests');
+  await page.getByRole('button', { name: 'Xem Manifest', exact: true }).click();
+  return { eligibility, writes, recover: () => { status = 200; } };
+}
+
+test('keeps the verified Draft visible while initial eligibility is unavailable and reloads the same Manifest', async ({ page }) => {
+  const { eligibility, writes, recover } = await openFixture(page, true, 503);
+  const savedItems = page.getByRole('table', { name: 'Danh sách kiện của Manifest', exact: true });
+  await expect(page.getByRole('alert')).toContainText('Chưa đọc được nguồn Manifest hiện hành');
+  await expect(page.getByRole('heading', { name: code, exact: true })).toBeVisible();
+  await expect(savedItems.getByText(barcode(saved.parcelId), { exact: true })).toBeVisible();
+  await expect(page.getByText('Không có kiện đủ điều kiện trong kết quả này.')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Thêm kiện', exact: true })).toHaveCount(0);
+  recover();
+  await page.getByRole('button', { name: 'Tải lại tập đủ điều kiện', exact: true }).click();
+  const eligible = page.getByRole('region', { name: 'Kiện đủ điều kiện · 1', exact: true });
+  await expect(eligible.getByText(barcode(candidate.parcelId), { exact: true })).toBeVisible();
+  await expect(savedItems.getByText(barcode(saved.parcelId), { exact: true })).toBeVisible();
+  expect(eligibility).toEqual([manifest, manifest]);
+  expect(writes).toEqual([]);
+});
+
+test('opens a read-only Draft without requesting editor eligibility', async ({ page }) => {
+  const { eligibility, writes } = await openFixture(page, false, 200);
+  await expect(page.getByRole('heading', { name: code, exact: true })).toBeVisible();
+  await expect(page.getByText('Draft đang được xem theo quyền hiện hành.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Thêm kiện', exact: true })).toHaveCount(0);
+  expect(eligibility).toEqual([]);
+  expect(writes).toEqual([]);
+});
+
+test('clears private Draft and list when current eligibility authorization is denied', async ({ page }) => {
+  const { eligibility, writes } = await openFixture(page, true, 403);
+  await expect(page.getByRole('alert')).toContainText('Quyền Manifest tại Station/Hub này không còn hiệu lực');
+  await expect(page.getByText(code, { exact: true })).toHaveCount(0);
+  await expect(page.getByText(barcode(saved.parcelId), { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Tải lại tập đủ điều kiện' })).toHaveCount(0);
+  expect(eligibility).toEqual([manifest]);
+  expect(writes).toEqual([]);
+});
