@@ -1,10 +1,13 @@
-import { CameraView, useCameraPermissions } from 'expo-camera';
+import { CameraView, scanFromURLAsync, useCameraPermissions, type BarcodeType } from 'expo-camera';
 import React, { useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CourierApiError } from '../../platform/api/courierNativeApi';
+import { adoptExpoCameraCachePhoto } from '../../platform/evidence/expoPodPhotoCapture';
 import type { CourierDeliveryLoad } from './courierDeliveryAssignments';
 import type { CourierReleaseInput, CourierReleaseWorkspace } from './courierDeliveryRelease';
 import type { CourierDeliveryReleaseService } from './courierDeliveryReleaseService';
+
+const releaseBarcodeTypes: BarcodeType[] = ['code128', 'qr'];
 
 function message(failure: unknown): string {
   if (failure instanceof CourierApiError) {
@@ -52,10 +55,16 @@ export function CourierDeliveryReleasePanel({ assignmentId, service }: { assignm
   const [opened, setOpened] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [uncertain, setUncertain] = useState(false), [checked, setChecked] = useState(false), [barcode, setBarcode] = useState('');
   const [camera, setCamera] = useState(false), [permission, requestPermission] = useCameraPermissions();
+  const [cameraReady, setCameraReady] = useState(false), [readingLabel, setReadingLabel] = useState(false);
+  const cameraRef = useRef<CameraView>(null);
   const running = useRef(false), live = useRef(true);
   React.useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  function closeCamera() {
+    setCameraReady(false);
+    setCamera(false);
+  }
   async function refresh() {
-    if (running.current) return; running.current = true; setBusy(true); setOpened(true); setError(''); setNotice(''); setWorkspace(undefined); setLabels(undefined); setChecked(false); setCamera(false);
+    if (running.current) return; running.current = true; setBusy(true); setOpened(true); setError(''); setNotice(''); setWorkspace(undefined); setLabels(undefined); setChecked(false); closeCamera();
     try {
       const pending = await service.pending();
       if (!live.current) return;
@@ -68,7 +77,7 @@ export function CourierDeliveryReleasePanel({ assignmentId, service }: { assignm
   }
   async function execute(input?: CourierReleaseInput) {
     if (running.current || !input && !uncertain || input && !workspace) return;
-    running.current = true; setBusy(true); setError(''); setCamera(false); setChecked(false);
+    running.current = true; setBusy(true); setError(''); closeCamera(); setChecked(false);
     try {
       const result = input ? await service.command(workspace!, input) : await service.retry();
       if (!live.current) return;
@@ -92,9 +101,38 @@ export function CourierDeliveryReleasePanel({ assignmentId, service }: { assignm
   function scan(value: string) {
     if (!workspace || !labels || running.current) return;
     const label = labels.labels.find(item => item.barcode === value);
-    if (!label) { setCamera(false); setError('Mã này không thuộc toàn bộ tải được giao. Chưa gửi quét.'); return; }
-    if (workspace.scans.parcelIds.includes(label.parcelId)) { setCamera(false); setError('Kiện này đã được đối chiếu.'); return; }
+    if (!label) { closeCamera(); setError('Mã này không thuộc toàn bộ tải được giao. Chưa gửi quét.'); return; }
+    if (workspace.scans.parcelIds.includes(label.parcelId)) { closeCamera(); setError('Kiện này đã được đối chiếu.'); return; }
     void execute({ operation: 'SCAN', body: { ...label } });
+  }
+  async function readLabelPhoto() {
+    const view = cameraRef.current;
+    if (!view || !cameraReady || running.current) return;
+    running.current = true;
+    setReadingLabel(true);
+    setError('');
+    let detected: string | undefined;
+    try {
+      const picture = await view.takePictureAsync({ quality: 1, base64: false, exif: false });
+      const photo = adoptExpoCameraCachePhoto(picture.uri);
+      try {
+        const results = await scanFromURLAsync(photo.uri, releaseBarcodeTypes);
+        const codes = [...new Set(results.map(result => result.data))];
+        if (codes.length === 1) detected = codes[0];
+        else if (live.current) setError(codes.length > 1
+          ? 'Trong ảnh có nhiều mã. Hãy đưa một nhãn vào khung.'
+          : 'Chưa đọc được mã. Hãy đưa trọn mã in vào khung và thử lại.');
+      } finally {
+        photo.remove();
+      }
+    } catch {
+      detected = undefined;
+      if (live.current) setError('Không đọc được ảnh từ camera. Hãy thử lại hoặc nhập mã trên kiện.');
+    } finally {
+      running.current = false;
+      if (live.current) setReadingLabel(false);
+    }
+    if (detected !== undefined && live.current && cameraRef.current === view) scan(detected);
   }
   async function enableCamera() {
     try {
@@ -105,8 +143,9 @@ export function CourierDeliveryReleasePanel({ assignmentId, service }: { assignm
     } catch { if (live.current) setError('Camera chưa khả dụng. Bạn có thể nhập mã in trên kiện.'); }
   }
   const editable = workspace && labels && !workspace.completed && !workspace.courierConfirmed && !uncertain;
+  const unavailable = busy || readingLabel;
   return <View style={styles.section}>
-    <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={() => void refresh()}><Text style={styles.action}>{opened ? 'Làm mới nhận tải' : 'Nhận tải từ Station'}</Text></Pressable>
+    <Pressable accessibilityRole="button" disabled={unavailable} style={styles.button} onPress={() => void refresh()}><Text style={styles.action}>{opened ? 'Làm mới nhận tải' : 'Nhận tải từ Station'}</Text></Pressable>
     {busy && <ActivityIndicator testID="delivery-release-loading" />}
     {opened && error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     {opened && notice ? <Text accessibilityRole="summary" style={styles.text}>{notice}</Text> : null}
@@ -116,14 +155,20 @@ export function CourierDeliveryReleasePanel({ assignmentId, service }: { assignm
       {workspace.completed ? <><Text style={styles.text}>Đã hoàn tất bàn giao tại Station.</Text><Text selectable style={styles.text}>Mã bàn giao: {workspace.completed.movementId}</Text></>
         : workspace.courierConfirmed ? <Text style={styles.text}>Bạn đã xác nhận kiểm đủ tải. Chờ Station hoàn tất; người giữ kiện chưa được suy ra từ xác nhận này.</Text> : null}
       {editable && <>
-        <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={() => void enableCamera()}><Text style={styles.action}>Quét kiện bằng camera</Text></Pressable>
-        {camera && !busy ? <CameraView testID="delivery-release-camera" style={styles.camera} facing="back" barcodeScannerSettings={{ barcodeTypes: ['code128', 'qr'] }}
-          onBarcodeScanned={event => scan(event.data)} onMountError={() => { setCamera(false); setError('Không mở được camera. Hãy nhập mã trên kiện.'); }} /> : null}
-        <TextInput accessibilityLabel="Mã kiện nhận tải" value={barcode} editable={!busy} onChangeText={setBarcode} autoCapitalize="none" autoCorrect={false} maxLength={37} style={styles.input} placeholder="AP-P-…" />
-        <Pressable accessibilityRole="button" disabled={busy || !barcode} style={styles.button} onPress={() => scan(barcode.trim())}><Text style={styles.action}>Đối chiếu mã đã nhập</Text></Pressable>
-        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked, disabled: busy || !workspace.canConfirm }} disabled={busy || !workspace.canConfirm}
+        <Pressable accessibilityRole="button" disabled={unavailable} style={styles.button} onPress={() => void enableCamera()}><Text style={styles.action}>Quét kiện bằng camera</Text></Pressable>
+        {camera && !busy ? <>
+          <CameraView ref={cameraRef} testID="delivery-release-camera" style={styles.camera} facing="back"
+            barcodeScannerSettings={{ barcodeTypes: releaseBarcodeTypes }} onCameraReady={() => setCameraReady(true)}
+            onBarcodeScanned={event => scan(event.data)} onMountError={() => { closeCamera(); setError('Không mở được camera. Hãy nhập mã trên kiện.'); }} />
+          {Platform.OS === 'android' ? <Pressable accessibilityRole="button" accessibilityState={{ busy: readingLabel }}
+            disabled={!cameraReady || readingLabel} style={[styles.button, (!cameraReady || readingLabel) && styles.disabled]}
+            onPress={() => void readLabelPhoto()}><Text style={styles.action}>{readingLabel ? 'Đang đọc mã…' : 'Chụp để đọc mã'}</Text></Pressable> : null}
+        </> : null}
+        <TextInput accessibilityLabel="Mã kiện nhận tải" value={barcode} editable={!unavailable} onChangeText={setBarcode} autoCapitalize="none" autoCorrect={false} maxLength={37} style={styles.input} placeholder="AP-P-…" />
+        <Pressable accessibilityRole="button" disabled={unavailable || !barcode} style={styles.button} onPress={() => scan(barcode.trim())}><Text style={styles.action}>Đối chiếu mã đã nhập</Text></Pressable>
+        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked, disabled: unavailable || !workspace.canConfirm }} disabled={unavailable || !workspace.canConfirm}
           style={styles.button} onPress={() => setChecked(value => !value)}><Text style={styles.text}>{checked ? '☑' : '☐'} Tôi đã kiểm tra đủ toàn bộ tải</Text></Pressable>
-        <Pressable accessibilityRole="button" disabled={busy || !workspace.canConfirm || !checked} style={[styles.button, (!workspace.canConfirm || !checked) && styles.disabled]}
+        <Pressable accessibilityRole="button" disabled={unavailable || !workspace.canConfirm || !checked} style={[styles.button, (!workspace.canConfirm || !checked) && styles.disabled]}
           onPress={() => void execute({ operation: 'CONFIRM', body: { loadChecked: true } })}><Text style={styles.action}>Xác nhận đã kiểm đủ tải</Text></Pressable>
       </>}
     </View>}
