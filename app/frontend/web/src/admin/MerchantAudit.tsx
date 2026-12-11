@@ -62,7 +62,33 @@ function AuditResults({ query, navigate, canReadSource }: { query: AuditLocation
     <p>Bộ lọc đang áp dụng: {query.domain === 'MERCHANT_APPLICATION' ? 'Hồ sơ Merchant' : 'Tổ chức Merchant'} · {query.from} – {query.to}{query.target ? ' · ' + query.target : ''}.</p>
     {formError && <p role="alert">{formError}</p>}{error && <p role="alert" className="ap-error">{error}</p>}{loading && <p role="status">Đang tải lịch sử…</p>}
     {rows && <>{query.target && canReadSource && <p><Link to={auditSourceLink(query.domain, query.target)}>Mở bản ghi nguồn</Link></p>}
-      <div className="ap-table-scroll" role="region" tabIndex={0} aria-label="Sự kiện kiểm toán Merchant"><table><thead><tr><th>Thời gian</th><th>Thao tác</th><th>Đối tượng</th><th>Phiên bản</th><th>Mã lý do</th><th>Mã tương quan</th>{canReadSource && <th>Nguồn</th>}</tr></thead><tbody>{rows.items.map(row => <tr key={row.id}><td>{stamp(row.occurredAt)}</td><td>{row.operation}</td><td><code>{row.targetId}</code></td><td>{row.priorVersion} / {row.newVersion}</td><td>{row.reasonCode}</td><td><code>{row.requestId}</code></td>{canReadSource && <td><Link to={auditSourceLink(query.domain, row.targetId)} aria-label={'Mở nguồn sự kiện ' + row.id}>Mở nguồn</Link></td>}</tr>)}</tbody></table></div>{rows.items.length === 0 && <p>Không có sự kiện trong bộ lọc này.</p>}
+      <div className="ap-table-scroll" role="region" tabIndex={0} aria-label="Sự kiện kiểm toán Merchant">
+        <table>
+          <thead>
+            <tr><th>Thời gian</th><th>Thao tác</th><th>Đối tượng</th><th>Phiên bản</th><th>Mã lý do</th><th>Mã tương quan</th>{canReadSource && <th>Nguồn</th>}</tr>
+          </thead>
+          <tbody>
+            {rows.items.map(row => (
+              <tr key={row.id}>
+                <td>{stamp(row.occurredAt)}</td>
+                <td>
+                  {row.operation}
+                  <details className="ap-audit-actor">
+                    <summary>Mã người thực hiện</summary>
+                    <code>{row.actorId}</code>
+                  </details>
+                </td>
+                <td><code>{row.targetId}</code></td>
+                <td>{row.priorVersion} / {row.newVersion}</td>
+                <td>{row.reasonCode}</td>
+                <td><code>{row.requestId}</code></td>
+                {canReadSource && <td><Link to={auditSourceLink(query.domain, row.targetId)} aria-label={'Mở nguồn sự kiện ' + row.id}>Mở nguồn</Link></td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {rows.items.length === 0 && <p>Không có sự kiện trong bộ lọc này.</p>}
       <nav aria-label="Phân trang lịch sử"><button className="ap-secondary" disabled={loading || query.page === 0} onClick={() => navigate({ ...query, page: query.page - 1 })}>Trước</button><span>Trang {query.page + 1}</span><button className="ap-secondary" disabled={loading || !rows.hasNext || query.page >= 10000} onClick={() => navigate({ ...query, page: query.page + 1 })}>Tiếp</button></nav></>}
   </>;
 }

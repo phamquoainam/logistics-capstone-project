@@ -173,7 +173,19 @@ test('Customer submission through independent review activates real Organization
     await decider.locator('.ap-v2-kpi').filter({ hasText: 'Đã duyệt' }).click();await expect(decider.locator('.ap-v2 > section.ap-panel tbody tr')).toHaveCount(1);await expect(decider.locator('.ap-v2 > section.ap-panel tbody')).not.toContainText('business-contact@example.invalid');
     await navigateAdmin(decider, '/admin/account');await expect(decider.getByText('Không có công việc có thể thực hiện trong phạm vi hiện tại.', { exact: true })).toBeVisible();
     await mark('AUDIT_AND_NOTICES');
-    await navigateAdmin(decider, '/admin/audit');await expect(decider.locator('tbody')).toContainText('APPROVE');await expect(decider.locator('tbody')).not.toContainText('business-contact@example.invalid');await expect.poll(async () => { const r = await page.request.get(fixture.inboxOrigin + '/contact', { headers: { 'X-Test-Nonce': fixture.inboxNonce } });return r.status() === 200 ? (await r.json() as { count: number }).count : 0; }).toBe(2);
+    const auditRead = decider.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/v1/admin/audit');
+    await navigateAdmin(decider, '/admin/audit');
+    const auditResponse = await auditRead;
+    expect(auditResponse.status()).toBe(200);
+    const { items } = await auditResponse.json() as { items: { targetId: string; operation: string; actorId: string }[] };
+    const event = items.find(item => item.targetId === application && item.operation === 'APPROVE');
+    if (!event) throw new Error('Expected approved application in scoped audit');
+    await expect(decider.locator('tbody')).toContainText('APPROVE');
+    const auditRow = decider.getByRole('region', { name: 'Sự kiện kiểm toán Merchant' }).getByRole('row').filter({ hasText: 'APPROVE' }).filter({ hasText: application });
+    await auditRow.getByText('Mã người thực hiện', { exact: true }).click();
+    await expect(auditRow.getByText(event.actorId, { exact: true })).toBeVisible();
+    await expect(decider.locator('tbody')).not.toContainText('business-contact@example.invalid');
+    await expect.poll(async () => { const r = await page.request.get(fixture.inboxOrigin + '/contact', { headers: { 'X-Test-Nonce': fixture.inboxNonce } });return r.status() === 200 ? (await r.json() as { count: number }).count : 0; }).toBe(2);
     await decider.setViewportSize({ width: 390, height: 844 });expect(await decider.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);await decider.screenshot({ path: resolve(directory!, 'admin-core-real-mobile.png'), fullPage: true, animations: 'disabled' });
     }
     expect(await decider.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);await decider.getByRole('button', { name: 'Đăng xuất', exact: true }).click();await expect(decider).toHaveURL(new RegExp('/admin/login$'));
