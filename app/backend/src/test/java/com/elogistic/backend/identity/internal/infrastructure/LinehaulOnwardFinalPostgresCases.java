@@ -170,7 +170,7 @@ final class LinehaulOnwardFinalPostgresCases {
         var web = java.nio.file.Path.of("../../app/frontend/web").toAbsolutePath().normalize();
         var code = CourierNativeAuthOnlyFixture.read(fixture,
             "SELECT code FROM dispatch.carrier_site WHERE id='" + journey.destination() + "'::uuid");
-        try (var prepared = CourierNativeHttpsPreparation.forRun();
+        try (var prepared = CourierNativeHttpsPreparation.forRun("");
              var smtp = new CustomerSmtpTestInbox(0, false, false, 250, null, 120000);
              var frontend = new CourierNativeOpsWebHost(prepared, web, until)) {
             assertNotNull(prepared.jar);

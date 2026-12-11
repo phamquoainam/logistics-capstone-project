@@ -61,7 +61,11 @@ public final class CourierNativeHttpsPreparation implements AutoCloseable {
         prepared.write("PREPARED",null);return prepared;
     }
     static CourierNativeHttpsPreparation forRun()throws Exception{
-        String configured=System.getProperty("test.pod.native-host-prepared","");CourierNativeHttpsPreparation value;
+        return forRun(System.getProperty("test.pod.native-host-prepared",""));
+    }
+
+    static CourierNativeHttpsPreparation forRun(String configured)throws Exception{
+        CourierNativeHttpsPreparation value;
         if(configured.isEmpty()){
             Path root=Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY"))).toRealPath();
             value=prepare(root.resolve("native-host-prepared-"+UUID.randomUUID()),Boolean.getBoolean("test.pod.full-application")?Path.of(Objects.requireNonNull(System.getProperty("test.pod.full-application-jar"))):null);

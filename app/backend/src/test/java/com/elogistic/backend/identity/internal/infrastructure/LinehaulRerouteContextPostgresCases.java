@@ -31,15 +31,52 @@ final class LinehaulRerouteContextPostgresCases {
     static void verifyApproval(PostgreSQLContainer pg)throws Exception{
         RoutedLinehaulNativeHost.validateConfiguration();
         LinehaulRerouteApprovalPostgresCases.candidateCurrent();
-        boolean main=Boolean.getBoolean("test.reroute.routing-full-main")||Boolean.getBoolean("test.reroute.handover-full-main");
-        for(Phase phase:main?List.of(Phase.ASSIGNED):List.of(Phase.values())){
-        try(var prepared=main?CourierNativeHttpsPreparation.forRun():null){
-            try{new NetworkRegistryPostgresCases(pg).genuineLinehaulRerouteApproval((fixture,trip,driver,login,password,until,staff,origin,opsLogin,siteCode,identity)->{
-                LinehaulRerouteApprovalPostgresCases.installCandidate(fixture);
-                run(fixture,trip,driver,login,password,until,staff,origin,opsLogin,true,prepared,phase);
-            });}finally{LinehaulRerouteApprovalPostgresCases.candidateCurrent();}
+        boolean handoverMain = Boolean.getBoolean("test.reroute.handover-full-main");
+        boolean routingMain = Boolean.getBoolean("test.reroute.routing-full-main");
+        boolean throughFinal = Boolean.getBoolean("test.reroute.acceptance-through-final");
+        if (throughFinal && (!handoverMain || routingMain || !Boolean.getBoolean("test.reroute.transport-full-main")
+                || !Boolean.getBoolean("test.pod.full-application"))) {
+            throw new IllegalArgumentException("ROUTED_HUB_RECEIVING_REQUIRES_HANDOVER_AND_TRANSPORT_MAIN");
         }
-        System.out.println("GENUINE_REROUTE_TRANSPORT_PHASE_"+phase.name()+"_PASS");
+        String deliveryType = System.getProperty("test.reroute.delivery-consumer", "");
+        String deliveryHandle = System.getProperty("test.reroute.delivery-host-prepared", "");
+        boolean externalDelivery = !deliveryType.isBlank();
+        boolean preparedDelivery = !deliveryHandle.isBlank();
+        if (externalDelivery != preparedDelivery
+                || externalDelivery && (!throughFinal
+                    || !deliveryType.startsWith(CourierNativeHttpsHost.class.getPackageName() + ".")
+                    || System.getProperty("test.reroute.native-consumer", "").isBlank()
+                    || System.getProperty("test.pod.real-av-port", "").isBlank())) {
+            throw new IllegalArgumentException("ROUTED_DELIVERY_REQUIRES_OWNED_NATIVE_CONSUMERS_PREPARED_DELIVERY_AND_REAL_SCANNER");
+        }
+        var deviceDelivery = externalDelivery
+            ? Class.forName(deliveryType).asSubclass(CourierNativeHttpsHost.Consumer.class).getDeclaredConstructor().newInstance()
+            : null;
+        boolean deliveryHttps = throughFinal && (externalDelivery || Boolean.getBoolean("test.onward.completion-https"));
+        boolean main = handoverMain || routingMain;
+        for (Phase phase : main ? List.of(Phase.ASSIGNED) : List.of(Phase.values())) {
+            try (var prepared = main ? CourierNativeHttpsPreparation.forRun() : null;
+                 var delivery = deliveryHttps ? CourierNativeHttpsPreparation.forRun(deliveryHandle) : null) {
+                if (delivery != null) {
+                    assertNotEquals(prepared.origin, delivery.origin, "Each single-use descriptor needs its own listener");
+                    assertEquals(prepared.metadata.get("jarSha256"), delivery.metadata.get("jarSha256"));
+                }
+                var completion = delivery == null ? null : CourierCompletionCustomerNativeHttpsRuntime.consumer(delivery, deviceDelivery);
+                var cohort = new NetworkRegistryPostgresCases(pg);
+                LinehaulIncidentReportPostgresCases.NativeConsumer consumer =
+                    (fixture,trip,driver,login,password,until,staff,origin,opsLogin,siteCode,identity) -> {
+                        LinehaulRerouteApprovalPostgresCases.installCandidate(fixture);
+                        run(fixture,trip,driver,login,password,until,staff,origin,opsLogin,true,prepared,phase,
+                            throughFinal,throughFinal,throughFinal);
+                    };
+                try {
+                    if (throughFinal) cohort.genuineLinehaulRerouteThroughFinal(completion, consumer);
+                    else cohort.genuineLinehaulRerouteApproval(consumer);
+                } finally {
+                    LinehaulRerouteApprovalPostgresCases.candidateCurrent();
+                }
+            }
+            System.out.println("GENUINE_REROUTE_TRANSPORT_PHASE_"+phase.name()+"_PASS");
         }
     }
     static void verifyRoutedReceiving(PostgreSQLContainer pg)throws Exception{
@@ -231,7 +268,11 @@ final class LinehaulRerouteContextPostgresCases {
                             added.remove(missing);
                         };
                         if(prepared==null)revoke.revoke();
-                        else if(Boolean.getBoolean("test.reroute.handover-full-main"))LinehaulRoutedHandoverMainHttpsPostgresCases.verify(f,prepared,login,opsLogin,password,until,originalNative,origin,alternate,revoke);
+                        else if(Boolean.getBoolean("test.reroute.handover-full-main")){
+                            LinehaulRoutedHandoverMainHttpsPostgresCases.verify(f,prepared,login,opsLogin,password,until,
+                                originalNative,origin,alternate,revoke,completeReceiving);
+                            if(physicalFacts)LinehaulRoutedPhysicalFactsPostgresCases.verify(f,source,ops,trip,alternate);
+                        }
                         else LinehaulRoutedReadMainHttpsPostgresCases.verify(f,prepared,login,password,until,originalNative,alternate,revoke);
                         try(var current=sessions(source,IdentitySessionStorage.COURIER).loginIdentity(new IdentitySessionCommands.Login(login,password,UUID.randomUUID()))){
                             var nativeClaim=current.access();var nativeAdmission=new JdbcCourierAdmission(source,token->new CustomerAccessVerifier.Claim(nativeClaim.sessionId(),nativeClaim.accountId(),nativeClaim.authVersion(),nativeClaim.issuedAt(),nativeClaim.expiresAt()),(id,session)->assertEquals(nativeClaim.sessionId(),session),Clock.systemUTC());

@@ -4,9 +4,10 @@ import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { RoutedReceivingWorkspace, RoutedReceivingResult } from '../src/customer/linehaul-receiving';
 
-test('genuine rerouted Receiving uses current endpoint and persists exact partial custody with original receipt recovery', async ({ page, context }) => {
+test('genuine rerouted Receiving uses current endpoint and persists the exact confirmed custody with original receipt recovery', async ({ page, context }) => {
   const directory = process.env.S003_BROWSER_PRIVATE_DIRECTORY!, origin = new URL(process.env.S003_BROWSER_ORIGIN ?? '').origin;
-  const input = JSON.parse(readFileSync(resolve(directory, 'receiving-existing-private.json'), 'utf8')) as { email: string; password: string; originalReceiver: string; receiver: string; receiverCode: string; tripId: string };
+  const input = JSON.parse(readFileSync(resolve(directory, 'receiving-existing-private.json'), 'utf8')) as { email: string; password: string; originalReceiver: string; receiver: string; receiverCode: string; tripId: string; complete?: boolean };
+  const complete = input.complete === true;
   const trace = { phase: 'STARTED', tripId: input.tripId, receiver: input.receiver, writes: [] as { path: string; key: string; version: string; routing: unknown }[], captures: [] as string[], navigationFocus: null as null | { focusVisible: boolean; outlineWidth: string; contrastRatio: number } };
   const save = (phase: string) => { trace.phase = phase;writeFileSync(resolve(directory, 'receiving-existing-browser-safe.json'), JSON.stringify(trace)); };
   const base = '/api/v1/ops/sites/' + input.receiver, path = base + '/transfers/' + input.tripId + '/receiving';
@@ -60,19 +61,31 @@ test('genuine rerouted Receiving uses current endpoint and persists exact partia
     expect(trace.navigationFocus.contrastRatio).toBeGreaterThanOrEqual(3);
     const region = page.getByRole('region', { name: 'Bảng kiện dự kiến và trạng thái hiện hành', exact: true });await region.focus();await page.keyboard.press('ArrowRight');await expect(region).toBeFocused();
     await expect(page.getByRole('button', { name: 'Xác nhận nhận 0 kiện hợp lệ', exact: true })).toBeDisabled();
-    save('SEAL');await scan('SEAL', initial.trip.seal.id);save('PARCEL');await scan('PARCEL', initial.trip.items[0].barcode);
+    const expectedItems = complete ? initial.trip.items : initial.trip.items.slice(0, 1);
+    const expectedParcelIds = expectedItems.map(item => item.parcelId).sort();
+    const missingParcelIds = initial.trip.items.slice(expectedItems.length).map(item => item.parcelId);
+    const expectedWrites = expectedItems.length + 3;
+    save('SEAL');await scan('SEAL', initial.trip.seal.id);save('PARCEL');
+    for (const item of expectedItems) await scan('PARCEL', item.barcode);
     save('RECONCILE');const reconcile = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === path + '/reconciliations');await page.getByRole('button', { name: 'Ghi nhận đối chiếu và sai lệch', exact: true }).click();expect((await reconcile).status()).toBe(201);await expect(reload).toBeEnabled();
     let lost: RoutedReceivingResult | undefined;
     await page.route('**/receiving/confirmations?view=ROUTING_2', async route => {const actual = await route.fetch();expect(actual.status()).toBe(201);lost = await actual.json() as RoutedReceivingResult;originalKey = route.request().headers()['idempotency-key'];await route.abort('connectionreset');}, { times: 1 });
-    save('CONFIRM_RESPONSE_LOSS');await page.getByRole('button', { name: 'Xác nhận nhận 1 kiện hợp lệ', exact: true }).click();await expect(page.getByRole('status').filter({ hasText: 'Yêu cầu đang chờ xác định kết quả.' })).toBeVisible();
+    save('CONFIRM_RESPONSE_LOSS');await page.getByRole('button', { name: 'Xác nhận nhận ' + expectedItems.length + ' kiện hợp lệ', exact: true }).click();await expect(page.getByRole('status').filter({ hasText: 'Yêu cầu đang chờ xác định kết quả.' })).toBeVisible();
     await expect(reload).toBeDisabled();expect(lost).toBeDefined();
     const recovery = page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname === base + '/receiving-commands/' + originalKey);
     await page.getByRole('button', { name: 'Tra cứu yêu cầu gốc', exact: true }).click();const recovered = await recovery;expect(recovered.status()).toBe(200);const result = await recovered.json() as RoutedReceivingResult;expect(result.receipt.replayed).toBe(true);expect(result.workspace).toEqual(lost!.workspace);await expect(reload).toBeEnabled();
-    await expect(page.getByRole('cell', { name: 'Hiện giữ tại điểm đích', exact: true })).toHaveCount(1);await expect(page.getByRole('cell', { name: 'Chưa nhận', exact: true })).toHaveCount(1);
-    await expect(page.locator('section[aria-labelledby="receiving-receipt"]')).toContainText('Biên nhận yêu cầu trước');expect(trace.writes).toHaveLength(4);
+    await expect(page.getByRole('cell', { name: 'Hiện giữ tại điểm đích', exact: true })).toHaveCount(expectedItems.length);
+    await expect(page.getByRole('cell', { name: 'Chưa nhận', exact: true })).toHaveCount(missingParcelIds.length);
+    await expect(page.locator('section[aria-labelledby="receiving-receipt"]')).toContainText('Biên nhận yêu cầu trước');
+    expect(trace.writes).toHaveLength(expectedWrites);
     for (const write of trace.writes) { expect(write.version).toBe('"i' + initial.trip.version + '"');expect(write.routing).toEqual({ routeVersion: 1, routeRevisionId: initial.effectiveRoute.routeRevisionId }); }
     save('RELOAD');await page.reload();await expect(reload).toBeEnabled();await page.getByRole('combobox', { name: /^Điểm tiếp nhận/ }).selectOption(input.receiverCode);await expect(reload).toBeEnabled();const after = await open();
-    expect(after.trip.state).toBe('RECEIVING');expect(after.trip.version).toBe(initial.trip.version + 1);expect(after.destinationHeldParcelIds).toEqual([initial.trip.items[0].parcelId]);expect(after.reconciliation.remainingParcelIds).toEqual([initial.trip.items[1].parcelId]);expect(after.trip.route).toEqual(initial.trip.route);expect(after.arrivalRoute).toEqual(initial.arrivalRoute);expect(after.receivingReceipts).toHaveLength(1);expect(after.reconciliation.discrepancies.some(d => d.kind === 'MISSING' && d.parcelId === initial.trip.items[1].parcelId)).toBe(true);
+    expect(after.trip.state).toBe(complete ? 'RECEIVED' : 'RECEIVING');expect(after.trip.version).toBe(initial.trip.version + 1);
+    expect([...after.destinationHeldParcelIds].sort()).toEqual(expectedParcelIds);
+    expect(after.reconciliation.remainingParcelIds).toEqual(missingParcelIds);
+    expect(after.trip.route).toEqual(initial.trip.route);expect(after.arrivalRoute).toEqual(initial.arrivalRoute);
+    expect(after.receivingReceipts).toHaveLength(1);
+    expect(after.reconciliation.discrepancies.filter(d => d.kind === 'MISSING').map(d => d.parcelId)).toEqual(missingParcelIds);
     save('NEGATIVES');await expect.poll(() => ops.length > 100).toBe(true);
     expect((await page.request.get(base + '/receiving-commands/' + randomUUID() + '?view=ROUTING_2', { headers: { Authorization: 'Bearer ' + ops, Origin: origin } })).status()).toBe(404);
     expect((await page.request.get('/api/v1/ops/sites/' + input.originalReceiver + '/incoming-trips?view=ROUTING_2&limit=1', { headers: { Authorization: 'Bearer ' + ops, Origin: origin } })).status()).toBe(200);
@@ -86,8 +99,8 @@ test('genuine rerouted Receiving uses current endpoint and persists exact partia
     expect((await page.request.post(path + '/scans?view=ROUTING_2', { headers: headers(randomUUID(), initial.trip.version), data: { kind: 'SEAL', value: initial.trip.seal.id, routing: { routeVersion: 1, routeRevisionId: initial.effectiveRoute.routeRevisionId } } })).status()).toBe(412);
     expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
     for (const [name, width, height] of [['desktop', 1440, 900], ['tablet', 1024, 768], ['narrow', 390, 844]] as const) {
-      await page.setViewportSize({ width, height });expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);await expect(detail).toContainText('Đã nhận một phần');await expect(region).toBeVisible();const rowAction = table.getByRole('button', { name: 'Mở ' + code, exact: true });await rowAction.scrollIntoViewIfNeeded();await expect(rowAction).toBeInViewport({ ratio: 1 });const file = 'receiving-existing-' + name + '.png';await page.screenshot({ path: resolve(directory, file), fullPage: true });trace.captures.push(file);
+      await page.setViewportSize({ width, height });expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);await expect(detail).toContainText(complete ? 'Đã nhận đủ' : 'Đã nhận một phần');await expect(region).toBeVisible();const rowAction = table.getByRole('button', { name: 'Mở ' + code, exact: true });await rowAction.scrollIntoViewIfNeeded();await expect(rowAction).toBeInViewport({ ratio: 1 });const file = 'receiving-existing-' + name + '.png';await page.screenshot({ path: resolve(directory, file), fullPage: true });trace.captures.push(file);
     }
-    save('LOGOUT');await page.getByRole('button', { name: /Đăng xuất/ }).click();await expect(page.getByRole('heading', { name: 'Đăng nhập Operations', exact: true })).toBeVisible();await expect(detail).toHaveCount(0);expect((await context.cookies()).some(c => c.name === '__Host-argopost.ops.refresh')).toBe(false);expect(trace.writes).toHaveLength(4);save('ACTUAL_BROWSER_MAIN_PG_CURRENT_RECEIVER_PARTIAL_RECOVERY_RELOAD_PRIVACY_PASS');
+    save('LOGOUT');await page.getByRole('button', { name: /Đăng xuất/ }).click();await expect(page.getByRole('heading', { name: 'Đăng nhập Operations', exact: true })).toBeVisible();await expect(detail).toHaveCount(0);expect((await context.cookies()).some(c => c.name === '__Host-argopost.ops.refresh')).toBe(false);expect(trace.writes).toHaveLength(expectedWrites);save(complete ? 'ACTUAL_BROWSER_MAIN_PG_CURRENT_RECEIVER_COMPLETE_RECOVERY_RELOAD_PRIVACY_PASS' : 'ACTUAL_BROWSER_MAIN_PG_CURRENT_RECEIVER_PARTIAL_RECOVERY_RELOAD_PRIVACY_PASS');
   } finally { input.password = '';ops = '';csrf = ''; }
 });

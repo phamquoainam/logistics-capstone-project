@@ -17,19 +17,23 @@ final class LinehaulRoutedHandoverMainHttpsPostgresCases {
     private record NativeSession(String access,String refresh){public String toString(){return "NativeSession[redacted]";}}
     private static final class Browser {
         final CookieManager cookies=new CookieManager(null,CookiePolicy.ACCEPT_ALL);
-        final HttpClient client;String access,csrf;
-        Browser(CourierNativeHttpsPreparation prepared)throws Exception{client=HttpClient.newBuilder().sslContext(prepared.tls()).cookieHandler(cookies).connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER).build();}
+        final HttpClient client;final String requestOrigin;String access,csrf;
+        Browser(CourierNativeHttpsPreparation prepared,String requestOrigin)throws Exception{this.requestOrigin=requestOrigin;client=HttpClient.newBuilder().sslContext(prepared.tls()).cookieHandler(cookies).connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER).build();}
         public String toString(){return "OpsBrowserProtocol[redacted]";}
     }
     private static void protect(String value)throws Exception{
         assertNotNull(value);if(value.length()>=24)Files.writeString(Path.of(Objects.requireNonNull(System.getenv("TASK_C_PRIVATE_DIRECTORY")),"native-http-secrets.txt"),value+"\n",StandardOpenOption.CREATE,StandardOpenOption.APPEND,LinkOption.NOFOLLOW_LINKS);
     }
     private static HttpResponse<String> request(HttpClient client,String origin,String method,String path,Object body,String access,String csrf,Long version,UUID key,boolean browser)throws Exception{
+        return request(client,origin,method,path,body,access,csrf,version,key,browser?origin:null);
+    }
+    private static HttpResponse<String> request(HttpClient client,String origin,String method,String path,Object body,
+            String access,String csrf,Long version,UUID key,String requestOrigin)throws Exception{
         var r=HttpRequest.newBuilder(URI.create(origin+path)).timeout(Duration.ofSeconds(10));
-        if(browser)r.header("Origin",origin);if(access!=null)r.header("Authorization","Bearer "+access);if(csrf!=null)r.header("X-CSRF-Token",csrf);
+        if(requestOrigin!=null)r.header("Origin",requestOrigin);if(access!=null)r.header("Authorization","Bearer "+access);if(csrf!=null)r.header("X-CSRF-Token",csrf);
         if(version!=null)r.header("If-Match","\"i"+version+"\"");if(key!=null)r.header("Idempotency-Key",key.toString());if(body!=null)r.header("Content-Type","application/json");
         var reply=client.send(r.method(method,body==null?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(body))).build(),HttpResponse.BodyHandlers.ofString());
-        assertEquals("no-store",reply.headers().firstValue("Cache-Control").orElse(""));if(!browser)assertTrue(reply.headers().allValues("Set-Cookie").isEmpty());return reply;
+        assertEquals("no-store",reply.headers().firstValue("Cache-Control").orElse(""));if(requestOrigin==null)assertTrue(reply.headers().allValues("Set-Cookie").isEmpty());return reply;
     }
     private static void status(int expected,HttpResponse<String> reply,String stage){
         String code="";try{var node=JSON.readTree(reply.body());if(node!=null&&node.get("code")!=null){String value=node.get("code").asString();if(value.matches("[A-Z_]{1,64}"))code=value;}}catch(RuntimeException ignored){}
@@ -40,40 +44,47 @@ final class LinehaulRoutedHandoverMainHttpsPostgresCases {
     }
     private static HttpResponse<String> nativeRead(HttpClient client,String origin,String path,NativeSession session)throws Exception{return request(client,origin,"GET",path,null,session.access(),null,null,null,false);}
     private static HttpResponse<String> ops(Browser browser,String origin,String method,String path,Object body,Long version,UUID key,boolean csrf)throws Exception{
-        var result=request(browser.client,origin,method,path,body,browser.access,csrf?browser.csrf:null,version,key,true);for(var cookie:browser.cookies.getCookieStore().getCookies()){
+        var result=request(browser.client,origin,method,path,body,browser.access,csrf?browser.csrf:null,version,key,browser.requestOrigin);for(var cookie:browser.cookies.getCookieStore().getCookies()){
             protect(cookie.getValue());
             // CookieManager parses Max-Age as RFC 2965 version 1. Real browsers
             // send RFC 6265 name=value, without quotes/$Version/$Path/$Domain.
             cookie.setVersion(0);
         }return result;
     }
-    private static Browser loginOps(CourierNativeHttpsPreparation prepared,String email,String password)throws Exception{
-        var b=new Browser(prepared);String origin=prepared.origin.toString();var challenge=ops(b,origin,"GET","/api/v1/ops-auth/csrf",null,null,null,false);status(200,challenge,"OPS_CSRF_CHALLENGE");b.csrf=JSON.readTree(challenge.body()).get("csrfToken").asString();protect(b.csrf);
+    private static Browser loginOps(CourierNativeHttpsPreparation prepared,String email,String password,String requestOrigin)throws Exception{
+        var b=new Browser(prepared,requestOrigin);String origin=prepared.origin.toString();var challenge=ops(b,origin,"GET","/api/v1/ops-auth/csrf",null,null,null,false);status(200,challenge,"OPS_CSRF_CHALLENGE");b.csrf=JSON.readTree(challenge.body()).get("csrfToken").asString();protect(b.csrf);
         var login=ops(b,origin,"POST","/api/v1/ops-auth/login",Map.of("email",email,"password",password),null,null,true);status(200,login,"MAIN_HANDOVER_OPS_LOGIN");b.access=JSON.readTree(login.body()).get("accessToken").asString();protect(b.access);
         var rebound=ops(b,origin,"GET","/api/v1/ops-auth/csrf",null,null,null,false);status(200,rebound,"OPS_SESSION_BOUND_CSRF");b.csrf=JSON.readTree(rebound.body()).get("csrfToken").asString();protect(b.csrf);return b;
     }
     private static LinehaulHandover.RoutedWorkspace workspace(HttpResponse<String> response){return JSON.readValue(response.body(),LinehaulHandover.RoutedWorkspace.class);}
     private static String own(AdminOnboardingPostgresFixture fixture,String sql)throws Exception{return CourierNativeAuthOnlyFixture.read(fixture,sql);}
     private static Map<String,Object> proof(LinehaulEffectiveRoute effective){var value=new LinkedHashMap<String,Object>();value.put("routeVersion",effective.routeVersion());value.put("routeRevisionId",effective.routeRevisionId());return value;}
-    static void verify(AdminOnboardingPostgresFixture fixture,CourierNativeHttpsPreparation prepared,String courierLogin,String opsLogin,String password,Instant originalUntil,LinehaulPlanning.RoutedTrip original,UUID originSite,UUID destination,LinehaulRoutedReadMainHttpsPostgresCases.Revoker revoke)throws Exception{
+    static void verify(AdminOnboardingPostgresFixture fixture,CourierNativeHttpsPreparation prepared,String courierLogin,String opsLogin,String password,Instant originalUntil,LinehaulPlanning.RoutedTrip original,UUID originSite,UUID destination,LinehaulRoutedReadMainHttpsPostgresCases.Revoker revoke,boolean receiveAtHub)throws Exception{
         assertTrue(Boolean.getBoolean("test.pod.full-application"));assertNotNull(prepared.jar);assertTrue(Instant.now().isBefore(originalUntil));assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
         var nativeConsumer=RoutedLinehaulNativeHost.configured();
         Path web=Path.of("../../app/frontend/web").toAbsolutePath().normalize();String origin=prepared.origin.toString();UUID trip=original.trip().id();
-        try(var smtp=new CustomerSmtpTestInbox(0,false,false,250,null,120000)){
-            var p=S003CustomerBrowserRuntime.properties(web,prepared.directory,prepared.password,origin,prepared.origin.getPort(),smtp.port());p.putAll(fixture.runtimeSettings());
+        try(var smtp=new CustomerSmtpTestInbox(0,false,false,250,null,120000);
+            var frontend=receiveAtHub?new CourierNativeOpsWebHost(prepared,web,originalUntil,false,true):null){
+            String opsOrigin=frontend==null?origin:frontend.origin().toString();
+            var p=S003CustomerBrowserRuntime.properties(web,prepared.directory,prepared.password,opsOrigin,prepared.origin.getPort(),smtp.port());p.putAll(fixture.runtimeSettings());
             for(String flag:List.of("support.tickets.enabled","support.tickets.organization-enabled","business.team.enabled","business.workspace.enabled"))p.put(flag,false);
             for(String flag:List.of("identity.admin-dashboard.enabled","dispatch.network-write.enabled","identity.operations.enabled","identity.courier-native.enabled","merchant.network-coverage-write.enabled","shipping.pilot.station-inventory-enabled","shipping.pilot.station-sorting-enabled","shipping.pilot.station-manifest-enabled","shipping.pilot.linehaul-planning-enabled","shipping.pilot.linehaul-courier-labels-enabled","shipping.pilot.linehaul-handover-enabled"))p.put(flag,true);
             for(String key:List.of("identity.operations.environment","identity.admin-dashboard.environment","identity.courier-native.environment"))p.put(key,"TEST");
             for(String flag:List.of("shipping.pilot.linehaul-transport-enabled","shipping.pilot.linehaul-incident-reports-enabled","shipping.pilot.linehaul-incident-handling-enabled","shipping.pilot.linehaul-reroute-enabled"))p.put(flag,false);
-            boolean transportMain=Boolean.getBoolean("test.reroute.transport-full-main");p.put("shipping.pilot.linehaul-transport-enabled",transportMain);p.put("shipping.pilot.linehaul-receiving-enabled",false);
+            boolean transportMain=Boolean.getBoolean("test.reroute.transport-full-main");p.put("shipping.pilot.linehaul-transport-enabled",transportMain);p.put("shipping.pilot.linehaul-receiving-enabled",receiveAtHub);
             // The owned Host deliberately disables Flyway. Upgrade THIS genuine
             // populated cohort before Main, not only an independent schema probe.
             if(transportMain){LinehaulRoutedTransportPostgresCases.upgrade(fixture);assertEquals("83",fixture.database().flyway("83",fixture.realm()).info().current().getVersion().toString());}
+            if(receiveAtHub){
+                assertTrue(transportMain);
+                LinehaulRoutedReceivingMainBrowserPostgresCases.upgrade(fixture);
+            }
             p.put("PG_DB_URL",fixture.database().url());p.put("PG_RUNTIME_USER",fixture.database().runtime());p.put("PG_RUNTIME_PASSWORD",fixture.database().runtimePassword());
             try(var process=CourierCompletionFullBackendProcess.start(p,prepared.directory,prepared.tls(),origin);var client=HttpClient.newBuilder().sslContext(prepared.tls()).connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER).build()){
                 prepared.ready(originalUntil);prepared.requireCurrent();assertTrue(process.isAlive());
+                if(frontend!=null)frontend.start(process::isAlive);
                 String driverPath="/api/v1/courier/trips/"+trip+"/handover",opsPath="/api/v1/ops/sites/"+originSite+"/transfers/"+trip+"/handover",view="?view=ROUTING_2";
-                status(401,request(client,origin,"GET",driverPath+view,null,null,null,null,null,false),"NATIVE_ADMISSION_REQUIRED");var session=login(client,origin,courierLogin,password);var browser=loginOps(prepared,opsLogin,password);
+                status(401,request(client,origin,"GET",driverPath+view,null,null,null,null,null,false),"NATIVE_ADMISSION_REQUIRED");var session=login(client,origin,courierLogin,password);var browser=loginOps(prepared,opsLogin,password,opsOrigin);
                 try(var nativeHost=nativeConsumer==null?null:new RoutedLinehaulNativeHost(prepared,process::isAlive,originalUntil,courierLogin,password)){
                     var reply=nativeRead(client,origin,driverPath+view,session);status(200,reply,"MAIN_HANDOVER_NATIVE_DETAIL");var before=workspace(reply);long version=before.trip().version();
                     assertEquals("LINEHAUL_HANDOVER_ROUTING_2",before.schemaVersion());assertEquals(original.trip().version()+1,version);assertEquals("\"i"+version+"\"",reply.headers().firstValue("ETag").orElse(""));assertTrue(before.canHandover());assertEquals(destination,before.effectiveRoute().effectiveLeg().destinationSiteId());assertEquals(original.trip().route(),before.trip().route());assertEquals(original.trip().seal(),before.trip().seal());assertEquals(original.trip().assignment(),before.trip().assignment());
@@ -142,10 +153,16 @@ final class LinehaulRoutedHandoverMainHttpsPostgresCases {
                     assertEquals(recorded,JSON.readValue(driverRecovery.body(),LinehaulHandover.RoutedResult.class));
                     assertEquals("8",own(fixture,"SELECT count(*)FROM dispatch.station_command_receipt r JOIN dispatch.station_command_audit a ON a.id=r.audit_id WHERE r.target_id='"+trip+"'::uuid AND r.operation LIKE'HANDOVER_%'AND a.operation_key=r.operation_key"));
                     if(transportMain)verifyTransport(fixture,prepared,client,session,browser,original,destination,originalUntil,nativeHost,nativeConsumer);
+                    if(frontend!=null){
+                        LinehaulRoutedReceivingMainBrowserPostgresCases.verifyOnExistingHost(fixture,prepared,frontend,smtp,
+                            opsLogin,password,originalUntil,trip,original.trip().route().destinationSiteId(),destination,
+                            original.trip().assignment().driverId(),true);
+                        assertTrue(process.isAlive());
+                    }
                     if(commandSession!=null)status(204,request(client,origin,"POST","/api/v1/courier-auth/logout",Map.of("refreshToken",commandSession.refresh()),null,null,null,null,false),"NATIVE_COMMAND_SESSION_LOGOUT");
                     revoke.revoke();status(401,nativeRead(client,origin,driverPath+view,session),"REAL_IAM_REVOKE_INVALIDATES_OLD_NATIVE_TOKEN");var fresh=login(client,origin,courierLogin,password);
                     try{status(403,nativeRead(client,origin,driverPath+view,fresh),"FRESH_NATIVE_MISSING_ENDPOINT_DENIED");if(transportMain){status(403,nativeRead(client,origin,"/api/v1/courier/trips/"+trip+"/transport"+view,fresh),"TRANSPORT_FRESH_CURRENT_ENDPOINT_DENIED");status(403,nativeRead(client,origin,"/api/v1/courier/trips?view=TRANSPORT_ROUTING_2&after="+trip+"&limit=1",fresh),"TRANSPORT_CURSOR_CANNOT_HIDE_ENDPOINT_DENIAL");}status(403,nativeRead(client,origin,"/api/v1/courier/handovers"+view+"&after="+trip+"&limit=1",fresh),"CURSOR_CANNOT_HIDE_ENDPOINT_DENIAL");}finally{status(204,request(client,origin,"POST","/api/v1/courier-auth/logout",Map.of("refreshToken",fresh.refresh()),null,null,null,null,false),"NATIVE_LOGOUT");status(401,nativeRead(client,origin,"/api/v1/courier-auth/me",fresh),"LOGOUT_REVOKED");}
-                    prepared.requireCurrent();assertTrue(process.isAlive());var facts=new TreeMap<String,Object>();facts.put("classification","REAL_MAIN_NATIVE_JWT_OPS_COOKIE_CSRF_HTTPS_ROUTED_HANDOVER_SCOPED_PASS");facts.put("sourceSha",prepared.metadata.get("sourceSha"));facts.put("jarSha256",prepared.metadata.get("jarSha256"));facts.put("helperSha256",prepared.metadata.get("helperSha256"));facts.put("leafSha256",prepared.metadata.get("certificateDerSha256"));facts.put("originalAuthorityUntil",originalUntil.toString());facts.put("exactTwoCourierHeldOneMovementAndEightReceiptAuditPairs",true);facts.put("ownReplayRecoveryNoSecondMovement",true);facts.put("originalRouteAndRecordedRouteProofPreserved",true);facts.put("currentScansSessionIsolatedAndConfirmationReceiptExact",true);facts.put("actualRevoke401FreshLogin403",true);facts.put("transportAndRerouteApprovalFlagsOff",!transportMain);facts.put("transportEnabledForExplicitBoundedTest",transportMain);facts.put("receivingAndRerouteApprovalFlagsOff",true);facts.put("syntheticChecklistNotRealVehicleInspection",nativeConsumer==null);facts.put("notInstalledNativeOrWebUiOrFullReroute",nativeConsumer==null);facts.put("externalNativePhaseCallbacksVerified",nativeConsumer!=null);facts.put("webUiAndDownstreamReceivingNotCovered",true);facts.put("sharedTargetActions",0);Files.writeString(Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY"),"routed-handover-main-consumer-safe.json"),JSON.writeValueAsString(facts),StandardOpenOption.CREATE_NEW);
+                    prepared.requireCurrent();assertTrue(process.isAlive());var facts=new TreeMap<String,Object>();facts.put("classification","REAL_MAIN_NATIVE_JWT_OPS_COOKIE_CSRF_HTTPS_ROUTED_HANDOVER_SCOPED_PASS");facts.put("sourceSha",prepared.metadata.get("sourceSha"));facts.put("jarSha256",prepared.metadata.get("jarSha256"));facts.put("helperSha256",prepared.metadata.get("helperSha256"));facts.put("leafSha256",prepared.metadata.get("certificateDerSha256"));facts.put("originalAuthorityUntil",originalUntil.toString());facts.put("exactTwoCourierHeldOneMovementAndEightReceiptAuditPairs",true);facts.put("ownReplayRecoveryNoSecondMovement",true);facts.put("originalRouteAndRecordedRouteProofPreserved",true);facts.put("currentScansSessionIsolatedAndConfirmationReceiptExact",true);facts.put("actualRevoke401FreshLogin403",true);facts.put("transportAndRerouteApprovalFlagsOff",!transportMain);facts.put("transportEnabledForExplicitBoundedTest",transportMain);facts.put("receivingAndRerouteApprovalFlagsOff",!receiveAtHub);facts.put("syntheticChecklistNotRealVehicleInspection",nativeConsumer==null);facts.put("notInstalledNativeOrWebUiOrFullReroute",nativeConsumer==null);facts.put("externalNativePhaseCallbacksVerified",nativeConsumer!=null);facts.put("webUiAndDownstreamReceivingNotCovered",!receiveAtHub);facts.put("sameHostHubReceiving",receiveAtHub);facts.put("sharedTargetActions",0);Files.writeString(Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY"),"routed-handover-main-consumer-safe.json"),JSON.writeValueAsString(facts),StandardOpenOption.CREATE_NEW);
                 }finally{try{status(204,ops(browser,origin,"POST","/api/v1/ops-auth/logout",null,null,null,true),"OPS_LOGOUT");}finally{browser.cookies.getCookieStore().removeAll();browser.access=null;browser.csrf=null;browser.client.close();}}
             }finally{p.clear();}
         }
@@ -182,7 +199,7 @@ final class LinehaulRoutedHandoverMainHttpsPostgresCases {
         var arrivalReplay=request(client,origin,"POST",path+"/arrivals"+view,arrivalProof,session.access(),null,version+1,arrivalKey,false);status(200,arrivalReplay,"MAIN_ARRIVE_ORIGINAL_KEY_REPLAY");assertEquals(arrival.workspace(),JSON.readValue(arrivalReplay.body(),LinehaulTransport.RoutedResult.class).workspace());
         verifyRecordedTransport(client,origin,path,view,session,start,new RoutedLinehaulNativeHost.TransportKeys(departureKey,arrivalKey));
         assertTransportFacts(fixture,custody,trip);
-        prepared.requireCurrent();assertTrue(Instant.now().isBefore(originalUntil));var facts=new TreeMap<String,Object>();facts.put("classification","REAL_MAIN_NATIVE_JWT_HTTPS_ROUTED_TRANSPORT_SCOPED_PASS_NOT_INSTALLED_ANDROID");facts.put("cohortFlywayVersion",fixture.database().flyway("83",fixture.realm()).info().current().getVersion().toString());for(String key:List.of("sourceSha","jarSha256","helperSha256"))facts.put(key,prepared.metadata.get(key));facts.put("leafSha256",prepared.metadata.get("certificateDerSha256"));facts.put("originalAuthorityUntil",originalUntil.toString());facts.put("exactTwoEventsTwoReceiptAuditPairsOneHandoverTwoCourierHeldNoReceiving",true);facts.put("originalDepartureRecoverySeparateFromCurrentArrival",true);facts.put("originalRouteSealAssignmentLabelsAndCustodyUnchanged",true);facts.put("stale412Unknown404Legacy503Duplicate400Purpose401",true);facts.put("originalReplayChangedIntent409StaleNewKey412",true);facts.put("receivingAndRerouteApprovalFlagsOff",true);facts.put("notInstalledNativeWebUiOrFullReroute",true);facts.put("sharedTargetActions",0);Files.writeString(Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY"),"routed-transport-main-consumer-safe.json"),JSON.writeValueAsString(facts),StandardOpenOption.CREATE_NEW);
+        prepared.requireCurrent();assertTrue(Instant.now().isBefore(originalUntil));var facts=new TreeMap<String,Object>();facts.put("classification","REAL_MAIN_NATIVE_JWT_HTTPS_ROUTED_TRANSPORT_SCOPED_PASS_NOT_INSTALLED_ANDROID");facts.put("cohortFlywayVersion",fixture.database().flyway("83",fixture.realm()).info().current().getVersion().toString());for(String key:List.of("sourceSha","jarSha256","helperSha256"))facts.put(key,prepared.metadata.get(key));facts.put("leafSha256",prepared.metadata.get("certificateDerSha256"));facts.put("originalAuthorityUntil",originalUntil.toString());facts.put("exactTwoEventsTwoReceiptAuditPairsOneHandoverTwoCourierHeldNoReceiving",true);facts.put("originalDepartureRecoverySeparateFromCurrentArrival",true);facts.put("originalRouteSealAssignmentLabelsAndCustodyUnchanged",true);facts.put("stale412Unknown404Legacy503Duplicate400Purpose401",true);facts.put("originalReplayChangedIntent409StaleNewKey412",true);facts.put("receivingNotYetExecutedAtTransportCheckpoint",true);facts.put("notInstalledNativeWebUiOrFullReroute",true);facts.put("sharedTargetActions",0);Files.writeString(Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY"),"routed-transport-main-consumer-safe.json"),JSON.writeValueAsString(facts),StandardOpenOption.CREATE_NEW);
     }
     private static void verifyRecordedTransport(HttpClient client,String origin,String path,String view,NativeSession session,
             LinehaulTransport.RoutedWorkspace before,RoutedLinehaulNativeHost.TransportKeys keys)throws Exception{

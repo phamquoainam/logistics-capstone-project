@@ -408,9 +408,10 @@ final class S003CustomerBrowserRuntime {
 
     /** Actual Receiving UI, same genuine arrived/rerouted Trip, same packaged Main/PG. */
     static void verifyExistingRoutedReceiving(CourierNativeHttpsPreparation prepared,java.net.URI webOrigin,CustomerSmtpTestInbox smtp,
-        String email,String password,UUID originalReceiver,UUID receiver,String receiverCode,UUID trip)throws Exception{
+        String email,String password,UUID originalReceiver,UUID receiver,String receiverCode,UUID trip,boolean complete)throws Exception{
         verifyExistingOpsPage(prepared,webOrigin,smtp,ExistingOpsPage.RECEIVING,
-            Map.of("email",email,"password",password,"originalReceiver",originalReceiver,"receiver",receiver,"receiverCode",receiverCode,"tripId",trip));
+            Map.of("email",email,"password",password,"originalReceiver",originalReceiver,"receiver",receiver,"receiverCode",receiverCode,
+                "tripId",trip,"complete",complete));
     }
     enum ExistingOpsPage {
         RECEIVING("receiving-existing-private.json", "playwright-linehaul-receiving-existing-runtime.config.ts"),
