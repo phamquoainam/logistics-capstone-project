@@ -98,6 +98,8 @@
 .fw-history { padding: 20px; border-top: 1px solid #e6ebf2; }
 .fw-history li { padding: 10px 0; display: grid; gap: 6px; font-size: 13px; }
 .fw-history time { color: #596b83; }
+.fw-history code { overflow-wrap: anywhere; }
+.fw-batch-created { display: block; margin-top: 4px; color: #596b83; font-size: 12px; }
 @media (max-width: 800px) {
  .fw-parcel, .fw-parcel fieldset { grid-template-columns: 1fr; }
  .fw-workspace { padding: 12px; }

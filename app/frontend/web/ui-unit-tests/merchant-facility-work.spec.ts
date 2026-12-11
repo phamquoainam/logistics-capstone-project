@@ -57,7 +57,17 @@ test('preparation checks every actual parcel before packing and readiness stays 
 });
 test('handover treats missing as unresolved and a printable list never becomes Carrier acceptance', async ({ page, context }, info) => {
   const api = await merchantWorkFixture(context); api.work.preparation.state = 'READY_TO_HANDOVER'; api.work.preparation.checks = api.work.preparation.parcels.map(p => ({ parcelId: p.id, result: 'OK', note: null })); api.work.preparation.allowedActions = ['REOPEN'];
-  await page.goto(path); await page.getByRole('button', { name: 'Chuẩn bị & Bàn giao', exact: true }).click(); await page.getByRole('button', { name: 'Danh sách bàn giao nội bộ', exact: true }).click(); await page.getByRole('button', { name: 'Mở đối chiếu kiện', exact: true }).click();
+  await page.goto(path); await page.getByRole('button', { name: 'Chuẩn bị & Bàn giao', exact: true }).click(); await page.getByRole('button', { name: 'Danh sách bàn giao nội bộ', exact: true }).click();
+  const batchRow = page.getByRole('row').filter({ hasText: api.work.batch.shipments[0].shipmentCode });
+  await expect(batchRow.locator('time')).toHaveAttribute('datetime', api.work.batch.createdAt);
+  await expect(batchRow).not.toContainText(api.work.batch.id);
+  await batchRow.getByRole('button', { name: 'Mở đối chiếu kiện', exact: true }).click();
+  const batchId = page.getByText(api.work.batch.id, { exact: true });
+  await expect(batchId).toBeHidden();
+  await page.getByText('Lịch sử thao tác nội bộ', { exact: true }).press('Enter');
+  await expect(batchId).toBeVisible();
+  await page.getByText('Lịch sử thao tác nội bộ', { exact: true }).press('Enter');
+  await expect(batchId).toBeHidden();
   await page.getByLabel('Kết quả kiện 1', { exact: true }).selectOption('MISSING'); await page.getByRole('button', { name: 'Lưu kiểm tra kiện 1', exact: true }).click(); await expect.poll(() => api.work.batch.checks.length).toBe(1); await expect(page.getByRole('button', { name: 'Xác nhận sẵn sàng bàn giao', exact: true })).toBeDisabled();
   for (const n of [1, 2]) { await page.getByLabel('Kết quả kiện ' + n, { exact: true }).selectOption('PRESENT'); await page.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true }).click(); await expect(page.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true })).toBeEnabled(); }
   await page.getByRole('button', { name: 'Xác nhận sẵn sàng bàn giao', exact: true }).click(); await expect(page.locator('.fw-detail header')).toContainText('Sẵn sàng bàn giao'); await expect(page.locator('.fw-boundary')).toContainText('không phải biên nhận Carrier');
