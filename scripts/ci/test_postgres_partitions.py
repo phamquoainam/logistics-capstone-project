@@ -2,6 +2,7 @@ from contextlib import redirect_stdout
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -125,6 +126,60 @@ class PostgresPartitionTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, error):
                     PARTITIONS.join(self.primary, self.identity, self.output)
         self.assertFalse(self.output.exists())
+
+    def test_workflow_binding_requires_two_distinct_lanes_from_exact_checkout_and_attempt(self):
+        self.assertTrue(self.write_reports('primary'))
+        self.assertTrue(self.write_reports('identity'))
+        commit = 'a' * 40
+        source = 'b' * 40
+        tree = 'c' * 40
+        base = 'd' * 40
+        env = {'GITHUB_SHA': commit, 'SOURCE_REVISION': source, 'GITHUB_EVENT_NAME': 'pull_request',
+               'GITHUB_RUN_ID': '327', 'GITHUB_RUN_ATTEMPT': '2'}
+        parents = f'tree {tree}\nparent {base}\nparent {source}\n\nMerge message'
+        with patch.dict(os.environ, env), patch.object(PARTITIONS, 'git_output') as git:
+            git.side_effect = lambda command, *args: f'{commit}\n{tree}' if command == 'rev-parse' else parents
+            PARTITIONS.bind_lane('primary', self.primary)
+            PARTITIONS.bind_lane('identity', self.identity)
+            self.assertEqual(commit, PARTITIONS.ci_revision(self.primary, self.identity))
+            with self.assertRaisesRegex(ValueError, 'source, lane or workflow attempt'):
+                PARTITIONS.ci_revision(self.identity, self.primary)
+            binding_file = self.identity / PARTITIONS.BINDING_REPORT
+            binding = json.loads(binding_file.read_text(encoding='utf-8'))
+            for key, value in (('runAttempt', '1'), ('runId', '326'), ('source', base), ('checkout', base),
+                               ('tree', base), ('cleanup', 'FAIL'), ('partition', 'primary')):
+                with self.subTest(key=key):
+                    binding_file.write_text(json.dumps(dict(binding, **{key: value})), encoding='utf-8')
+                    with self.assertRaisesRegex(ValueError, 'source, lane or workflow attempt'):
+                        PARTITIONS.ci_revision(self.primary, self.identity)
+            binding_file.unlink()
+            with self.assertRaises(FileNotFoundError):
+                PARTITIONS.ci_revision(self.primary, self.identity)
+            with patch.dict(os.environ, {'SOURCE_REVISION': base}):
+                with self.assertRaisesRegex(ValueError, 'requested PR merge commit'):
+                    PARTITIONS.runner_binding()
+
+    def test_required_temporary_postgres_cleanup_checks_independent_absence(self):
+        path = Path(__file__).with_name('prepare-postgres.py')
+        spec = importlib.util.spec_from_file_location('prepare_postgres', path)
+        prepare = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(prepare)
+        with self.assertRaisesRegex(RuntimeError, 'Missing owned'):
+            prepare.cleanup(self.root, require_owned=True)
+        run = 'a' * 12
+        name = 'elogistics-ci-postgres-' + run
+        state = {'name': name, 'run': run}
+        (self.root / 'postgres-state.json').write_text(json.dumps(state), encoding='utf-8')
+        inspect = json.dumps([{'Config': {'Labels': {prepare.LABEL: run}}}])
+        for observed in ('', 'still-present\n'):
+            with self.subTest(observed=observed), patch.object(prepare, 'docker') as docker:
+                docker.side_effect = [inspect, name, observed]
+                if observed:
+                    with self.assertRaisesRegex(RuntimeError, 'still present'):
+                        prepare.cleanup(self.root, require_owned=True)
+                else:
+                    prepare.cleanup(self.root, require_owned=True)
+                docker.assert_called_with('ps', '-aq', '--filter', f'label={prepare.LABEL}={run}')
 
     def test_browser_export_requires_exact_revision_inventory_and_primary_lane(self):
         self.assertTrue(self.write_reports('primary'))

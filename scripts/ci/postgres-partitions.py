@@ -4,8 +4,10 @@ from collections import defaultdict
 from hashlib import sha256
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
+import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 
@@ -23,6 +25,7 @@ LANES = ('primary', 'identity')
 BROWSER_METHOD = 'customerEntryBrowserUsesActualHttpsPostgresAndSmtp'
 TEST_PATTERNS = 'Test*,*Test,*Tests,*TestCase'
 CUSTOMER_BROWSER_REPORT = 'customer-browser-results.json'
+BINDING_REPORT = 'partition-binding.json'
 BROWSER_RUNTIME = (Path(__file__).resolve().parents[2] / 'app/backend/src/test/java/com/elogistic/backend'
                    / 'identity/internal/infrastructure/S003CustomerBrowserRuntime.java')
 
@@ -122,6 +125,48 @@ def read_timings(source, expected):
     return suites, cases
 
 
+def git_output(*args):
+    return subprocess.check_output(['git', *args], text=True, stderr=subprocess.DEVNULL).strip()
+
+
+def runner_binding():
+    checkout, tree = git_output('rev-parse', 'HEAD', 'HEAD^{tree}').splitlines()
+    source = os.environ['SOURCE_REVISION']
+    if any(not re.fullmatch('[a-f0-9]{40}', sha) for sha in (source, checkout, tree)):
+        raise ValueError('Invalid PostgreSQL revision')
+    if checkout != os.environ['GITHUB_SHA']:
+        raise ValueError('PostgreSQL checkout differs from the workflow revision')
+    event = os.environ['GITHUB_EVENT_NAME']
+    if event == 'pull_request':
+        headers = git_output('cat-file', 'commit', checkout).split('\n\n', 1)[0]
+        parents = re.findall(r'^parent ([a-f0-9]{40})$', headers, re.MULTILINE)
+        if len(parents) != 2 or source != parents[1]:
+            raise ValueError('PostgreSQL checkout is not the requested PR merge commit')
+    elif event not in ('push', 'workflow_dispatch') or source != checkout:
+        raise ValueError('PostgreSQL source differs from the workflow revision')
+    run_id, attempt = (os.environ[key] for key in ('GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT'))
+    if any(not re.fullmatch('[1-9][0-9]*', number) for number in (run_id, attempt)):
+        raise ValueError('Invalid PostgreSQL workflow attempt')
+    return {'source': source, 'checkout': checkout, 'tree': tree,
+            'runId': run_id, 'runAttempt': attempt, 'cleanup': 'PASS'}
+
+
+def bind_lane(lane, output):
+    read_lane(output, lane)
+    binding = dict(runner_binding(), partition=lane)
+    with (output / BINDING_REPORT).open('x', encoding='utf-8') as report:
+        report.write(json.dumps(binding, indent=2) + '\n')
+
+
+def ci_revision(primary, identity):
+    binding = runner_binding()
+    for lane, path in (('primary', primary), ('identity', identity)):
+        actual = json.loads((path / BINDING_REPORT).read_text(encoding='utf-8'))
+        if actual != dict(binding, partition=lane):
+            raise ValueError('PostgreSQL partition differs from the checked source, lane or workflow attempt')
+    return binding['checkout']
+
+
 def browser_evidence(primary, identity, revision):
     if not re.fullmatch('[a-f0-9]{40}', revision):
         raise ValueError('Invalid expected Browser revision')
@@ -191,6 +236,9 @@ def main():
     commands = parser.add_subparsers(dest='command', required=True)
     select = commands.add_parser('selector')
     select.add_argument('lane', choices=LANES)
+    bind = commands.add_parser('bind')
+    bind.add_argument('lane', choices=LANES)
+    bind.add_argument('--output', required=True, type=Path)
     verify = commands.add_parser('verify-lane')
     verify.add_argument('lane', choices=LANES)
     verify.add_argument('--source', required=True, type=Path)
@@ -200,17 +248,23 @@ def main():
     combine.add_argument('--primary', required=True, type=Path)
     combine.add_argument('--identity', required=True, type=Path)
     combine.add_argument('--output', required=True, type=Path)
-    combine.add_argument('--revision', help='Require canonical Browser evidence from this exact revision')
+    source = combine.add_mutually_exclusive_group()
+    source.add_argument('--revision', help='Require canonical Browser evidence from this exact revision')
+    source.add_argument('--ci', action='store_true', help='Require both lanes from this workflow attempt and checkout')
     args = parser.parse_args()
     try:
         if args.command == 'selector':
             print(selector(args.lane))
             return 0
+        if args.command == 'bind':
+            bind_lane(args.lane, args.output)
+            return 0
         if args.command == 'verify-lane':
             return 0 if REPORTS.verify(args.source, args.output, 'postgres', args.maven_exit,
                                        inventory=partition(args.lane)) else 1
-        return 0 if join(args.primary, args.identity, args.output, args.revision) else 1
-    except (ValueError, OSError, ET.ParseError, TypeError, KeyError):
+        revision = ci_revision(args.primary, args.identity) if args.ci else args.revision
+        return 0 if join(args.primary, args.identity, args.output, revision) else 1
+    except (ValueError, OSError, ET.ParseError, TypeError, KeyError, subprocess.CalledProcessError):
         print('PostgreSQL partition evidence is invalid or incomplete')
         return 1
 

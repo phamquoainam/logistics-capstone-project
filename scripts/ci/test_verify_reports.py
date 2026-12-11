@@ -1225,7 +1225,8 @@ class LifecycleAuditTests(unittest.TestCase):
         workflow=(root/'.github/workflows/backend-verification.yml').read_text(encoding='utf-8')
         self.assertIn("cleanup = reports.audit_task_c_cleanup(private / 'task-c-runtime.txt')",launcher)
         self.assertIn('export TASK_C_PRIVATE_DIRECTORY="$private"',launcher)
-        self.assertIn('bash scripts/ci/run-backend.sh "$VERIFICATION_MODE"',workflow)
+        partition=(root/'.github/workflows/backend-postgres-partition.yml').read_text(encoding='utf-8')
+        self.assertIn('bash scripts/ci/run-backend.sh postgres "$POSTGRES_LANE"',partition)
         self.assertIn('name: Backend PostgreSQL 18',workflow)
         self.assertIn('runs-on: ubuntu-24.04',workflow)
 
