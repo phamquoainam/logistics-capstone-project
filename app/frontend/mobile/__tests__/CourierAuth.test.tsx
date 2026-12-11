@@ -336,6 +336,57 @@ describe('CUR-01 Courier Native Authentication & Mobile Shell', () => {
     expect(failingManager.getSnapshot().status).toBe('UNAUTHENTICATED');
   });
 
+  test('overlapping refreshes share the read even when a second store read would arrive late', async () => {
+    const api = createMockApi();
+    const { store, peek } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+    let finishLateRead!: (token: string | null) => void;
+    const lateRead = new Promise<string | null>(resolve => { finishLateRead = resolve; });
+    const read = jest.spyOn(store, 'getRefreshToken')
+      .mockResolvedValueOnce(VALID_SESSION.refreshToken)
+      .mockReturnValueOnce(lateRead);
+    const manager = new CourierAuthSessionManager({ api, tokenStore: store });
+
+    const first = manager.refresh();
+    const second = manager.refresh();
+    const renewed = await first;
+    finishLateRead(peek());
+
+    await expect(second).resolves.toEqual(renewed);
+    expect({ reads: read.mock.calls.length, rotations: jest.mocked(api.refresh).mock.calls.length })
+      .toEqual({ reads: 1, rotations: 1 });
+  });
+
+  test('logout during a shared refresh rejects both waiters and keeps credentials cleared', async () => {
+    const api = createMockApi();
+    const { store, peek } = createMemoryTokenStore(VALID_SESSION.refreshToken);
+    const manager = new CourierAuthSessionManager({ api, tokenStore: store });
+    let markRefreshStarted!: () => void;
+    const started = new Promise<void>(resolve => { markRefreshStarted = resolve; });
+    let finishRefresh!: (session: typeof VALID_SESSION) => void;
+    const delayed = new Promise<typeof VALID_SESSION>(resolve => { finishRefresh = resolve; });
+    jest.mocked(api.refresh).mockImplementationOnce(() => {
+      markRefreshStarted();
+      return delayed;
+    });
+
+    const first = manager.refresh();
+    const second = manager.refresh();
+    const outcomes = Promise.allSettled([first, second]);
+    await started;
+    await manager.logout();
+    finishRefresh(VALID_SESSION);
+
+    for (const outcome of await outcomes) {
+      expect(outcome.status).toBe('rejected');
+      if (outcome.status === 'rejected') expect(outcome.reason).toMatchObject({ code: 'SESSION_CHANGED' });
+    }
+    expect(api.refresh).toHaveBeenCalledTimes(1);
+    expect(api.logout).toHaveBeenCalledTimes(1);
+    expect(manager.getAccessToken()).toBeNull();
+    expect(manager.getSnapshot().status).toBe('UNAUTHENTICATED');
+    expect(peek()).toBeNull();
+  });
+
   test('API client sends native JSON without Cookie/Origin and attaches Bearer only on protected GETs', async () => {
     const fetchMock = jest.fn(async () =>
       new Response(JSON.stringify(VALID_SESSION), {
