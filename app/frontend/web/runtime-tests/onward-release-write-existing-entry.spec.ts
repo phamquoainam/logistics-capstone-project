@@ -51,10 +51,12 @@ test('Station scans the exact load and commits release after Courier confirmatio
   await scan.click();
   await expect(page.getByRole('alert')).toContainText('Mã kiện không thuộc tải này');
   expect(writes).toEqual([]);
+  await expect(barcode).toHaveValue('WRONG-LABEL');
+  await barcode.clear();
+  await barcode.focus();
 
   for (const [index, label] of labels.entries()) {
     const recorded = page.waitForResponse(r => new URL(r.url()).pathname === release + '/scans' && r.request().method() === 'POST');
-    if (index === 0) await barcode.focus();
     await page.keyboard.type(label.barcode);
     await page.keyboard.press('Enter');
     const response = await recorded;
