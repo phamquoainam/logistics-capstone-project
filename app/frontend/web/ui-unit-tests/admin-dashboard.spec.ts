@@ -489,17 +489,42 @@ test('masked shipment detail keeps the cohort and returns to the existing list w
 test('scoped audit shows metadata, preserves domain filters and clears rows on denial', async ({ page, context }) => {
   await fixture(context);const app = '30000000-0000-4000-8000-000000000001', policy = '40000000-0000-4000-8000-000000000001', realm = '20000000-0000-4000-8000-000000000001';
   await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ accountId: adminUser.id, realmId: realm, authorityVersion: 'a'.repeat(64), assignments: [{ id: app, scopeType: 'POLICY', policyId: policy, organizationId: null, permissions: ['audit.read'], version: 1, expiresAt: new Date(Date.now() + 3600000).toISOString() }] }) }));
+  const actor = '70000000-0000-4000-8000-000000000002';
   const calls: string[] = [];let denied = false;
   await context.route(origin + '/api/v1/admin/audit?**', route => {
-    calls.push(route.request().url());return route.fulfill({ status: denied ? 403 : 200, contentType: 'application/json', body: JSON.stringify(denied ? { code: 'ACCESS_DENIED' } : { items: [{ id: app, actorId: adminUser.id, operation: 'REJECT', targetType: 'APPLICATION', targetId: app, priorVersion: 6, newVersion: 7, revision: 1, policyVersion: '1', reasonCode: 'INDEPENDENT_REJECTION', occurredAt: new Date().toISOString(), requestId: policy }], page: 0, size: 20, hasNext: false }) });
+    calls.push(route.request().url());const pageNumber = Number(new URL(route.request().url()).searchParams.get('page') ?? 0);return route.fulfill({ status: denied ? 403 : 200, contentType: 'application/json', body: JSON.stringify(denied ? { code: 'ACCESS_DENIED' } : { items: Array.from({ length: pageNumber === 0 ? 20 : 1 }, (_, index) => ({ id: app.slice(0, -2) + String(index + 1).padStart(2, '0'), actorId: actor, operation: 'REJECT', targetType: 'APPLICATION', targetId: app, priorVersion: 6, newVersion: 7, revision: 1, policyVersion: '1', reasonCode: index === 0 ? 'INDEPENDENT_REJECTION' : 'ADDITIONAL_REJECTION', occurredAt: new Date().toISOString(), requestId: policy })), page: pageNumber, size: 20, hasNext: pageNumber === 0 }) });
   });
   await page.goto(origin + '/admin/audit');await expect(page.getByRole('heading', { name: 'Lịch sử kiểm toán Merchant', exact: true })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'INDEPENDENT_REJECTION', exact: true })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
+  const audit = page.getByRole('region', { name: 'Sự kiện kiểm toán Merchant' });
+  const row = audit.getByRole('row').filter({ hasText: 'INDEPENDENT_REJECTION' });
+  const actorDetails = row.getByText('Mã người thực hiện', { exact: true });
+  await expect(row.getByText(actor, { exact: true })).toBeHidden();
+  await expect(actorDetails).toBeVisible();
+  await actorDetails.focus();
+  await actorDetails.press('Enter');
+  await expect(actorDetails).toBeFocused();
+  await expect(actorDetails).toHaveCSS('outline-color', 'rgb(11, 45, 91)');
+  await expect(row.getByText(actor, { exact: true })).toBeVisible();
+  await expect(row.getByText(adminUser.id, { exact: true })).toHaveCount(0);
+  await expect(audit.getByRole('link', { name: /Mở nguồn/ })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: '../../../.demo/spec003-implementation/admin-audit-responsive.png', fullPage: true, animations: 'disabled' });
   expect(new URL(calls[0]).searchParams.get('domain')).toBe('MERCHANT_APPLICATION');expect(calls[0]).not.toContain('actorId=');
-  denied = true;await page.getByRole('button', { name: 'Làm mới', exact: true }).click();await expect(page.getByRole('alert')).toBeVisible();await expect(page.getByRole('cell', { name: 'INDEPENDENT_REJECTION', exact: true })).toHaveCount(0);
+  const next = page.getByRole('button', { name: 'Tiếp', exact: true });
+  await next.focus();
+  await next.press('Enter');
+  await expect(page.getByText('Trang 2', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Lịch sử kiểm toán Merchant', exact: true })).toBeFocused();
+  expect(new URL(calls.at(-1)!).searchParams.get('page')).toBe('1');
+  const refresh = page.getByRole('button', { name: 'Làm mới', exact: true });
+  denied = true;
+  await refresh.focus();
+  await refresh.press('Enter');
+  await expect(refresh).toBeFocused();
+  await expect(page.getByRole('alert')).toBeVisible();await expect(page.getByRole('cell', { name: 'INDEPENDENT_REJECTION', exact: true })).toHaveCount(0);
+  await expect(audit.getByText(actor, { exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
 });
 
