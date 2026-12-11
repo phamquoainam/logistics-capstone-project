@@ -23,6 +23,7 @@ import {
   validCourierRouteReference,
   type CourierRouteReference,
 } from '../transport/courierTransportRouting';
+import { parseCourierRoutedHandoverWorkspace } from './courierHandoverRouting';
 
 const COURIER_HANDOVER_OPERATIONS = {
   SCAN: 'HANDOVER_COURIER_SCAN',
@@ -60,6 +61,25 @@ function assertOperationResult(
       code: 'INVALID_RESPONSE',
       message: 'Handover response does not match the pending Courier operation.',
     });
+  }
+  const routing = operation.body.routing;
+  if (routing) {
+    try {
+      const workspace = parseCourierRoutedHandoverWorkspace(result.workspace, operation.tripId);
+      const scanned = operation.kind === 'SCAN' && (operation.body.kind === 'SEAL'
+        ? workspace.scans.sealVerified && operation.body.value === workspace.trip.seal.id
+        : workspace.trip.items.some(item => item.barcode === operation.body.value
+          && workspace.scans.parcelIds.includes(item.parcelId)));
+      if (!(operation.kind === 'CONFIRM' ? workspace.driverConfirmed : scanned)
+          || result.receipt.operationId !== operation.idempotencyKey || result.receipt.outcome !== 'COMMITTED'
+          || typeof result.receipt.replayed !== 'boolean'
+          || result.receipt.committedVersion !== Number(operation.etag.slice(2, -1))
+          || result.receipt.committedVersion !== workspace.trip.version
+          || workspace.effectiveRoute.routeVersion !== routing.routeVersion
+          || workspace.effectiveRoute.routeRevisionId !== routing.routeRevisionId) throw new Error('ROUTE_RECEIPT_MISMATCH');
+    } catch {
+      throw new CourierApiError({ status: 502, code: 'INVALID_RESPONSE' });
+    }
   }
 }
 
@@ -164,6 +184,7 @@ export class CourierLinehaulHandoverService {
       tripId,
       etag,
       idempotencyKey: this.createOperationKey().toLowerCase(),
+      ...this.routeOrigin(body.routing),
       body,
     };
     return this.withOperationLock(() => this.submit(operation));
@@ -181,6 +202,7 @@ export class CourierLinehaulHandoverService {
       tripId,
       etag,
       idempotencyKey: this.createOperationKey().toLowerCase(),
+      ...this.routeOrigin(body.routing),
       body,
     };
     return this.withOperationLock(() => this.submit(operation));
@@ -219,11 +241,15 @@ export class CourierLinehaulHandoverService {
   }
 
   private routeIntent(routing?: CourierRouteReference): { origin?: string; body: CourierLinehaulTransportRequest } {
-    if (!routing) return { body: {} };
+    return routing ? { ...this.routeOrigin(routing), body: { routing: { ...routing } } } : { body: {} };
+  }
+
+  private routeOrigin(routing?: CourierRouteReference): { origin?: string } {
+    if (!routing) return {};
     if (!this.api.origin || !validCourierRouteReference(routing)) {
       throw new CourierApiError({ status: 400, code: 'VALIDATION_FAILED' });
     }
-    return { origin: this.api.origin, body: { routing: { ...routing } } };
+    return { origin: this.api.origin };
   }
 
   private async withOperationLock<T>(work: () => Promise<T>): Promise<T> {
@@ -247,22 +273,21 @@ export class CourierLinehaulHandoverService {
       throw new Error('LINEHAUL_PENDING_OPERATION_OTHER_ACCOUNT');
     }
 
-    let requireCurrent: (() => void) | undefined;
+    const routing = pending.body.routing;
+    if (routing && (!pending.origin || pending.origin !== this.api.origin)) {
+      throw new Error('LINEHAUL_PENDING_OPERATION_OTHER_ORIGIN');
+    }
+    const requireCurrent = routing ? this.sessionManager.captureCurrentSession(accountId) : undefined;
     if (pending.kind === 'DEPART' || pending.kind === 'ARRIVE') {
-      const routed = validCourierRouteReference(pending.body.routing);
-      if (routed && (!pending.origin || pending.origin !== this.api.origin)) {
-        throw new Error('LINEHAUL_PENDING_OPERATION_OTHER_ORIGIN');
-      }
-      if (routed) requireCurrent = this.sessionManager.captureCurrentSession(accountId);
       const result = await this.sessionManager.runAuthenticated(async (accessToken) => {
         requireCurrent?.();
         try {
-          return await (routed
+          return await (routing
             ? this.api.getCourierTransportCommand(accessToken, pending.idempotencyKey, 'ROUTING_2')
             : this.api.getCourierTransportCommand(accessToken, pending.idempotencyKey));
         } catch (error) {
           if (!(error instanceof CourierApiError) || error.status !== 404) throw error;
-          if (routed) {
+          if (routing) {
             requireCurrent?.();
             const current = await this.api.getCourierTransportWorkspace(accessToken, pending.tripId);
             requireCurrent?.();
@@ -270,11 +295,10 @@ export class CourierLinehaulHandoverService {
               ? current.workspace.effectiveRoute : null;
             const allowed = pending.kind === 'DEPART' ? current.workspace.canDepart : current.workspace.canArrive;
             if (!route || current.etag !== pending.etag || !allowed
-                || route.routeVersion !== pending.body.routing.routeVersion
-                || route.routeRevisionId !== pending.body.routing.routeRevisionId) {
+                || route.routeVersion !== routing.routeVersion || route.routeRevisionId !== routing.routeRevisionId) {
               throw new CourierApiError({ status: 412, code: 'PRECONDITION_STALE' });
             }
-            if (!retryRoutedUnknown) throw new Error('LINEHAUL_ORIGINAL_TRANSPORT_UNKNOWN');
+            if (!retryRoutedUnknown) throw new Error('LINEHAUL_ORIGINAL_OPERATION_UNKNOWN');
           }
           return this.submitTransportStored(accessToken, pending);
         }
@@ -283,13 +307,25 @@ export class CourierLinehaulHandoverService {
     } else {
       const handoverOperation = pending;
       const result = await this.sessionManager.runAuthenticated(async (accessToken) => {
+        requireCurrent?.();
         try {
-          return await this.api.getCourierLinehaulCommand(
-            accessToken,
-            handoverOperation.idempotencyKey,
-          );
+          return await (routing
+            ? this.api.getCourierLinehaulCommand(accessToken, pending.idempotencyKey, 'ROUTING_2')
+            : this.api.getCourierLinehaulCommand(accessToken, pending.idempotencyKey));
         } catch (error) {
           if (!(error instanceof CourierApiError) || error.status !== 404) throw error;
+          if (routing) {
+            requireCurrent?.();
+            const { workspace, etag } = await this.api.getCourierHandover(accessToken, pending.tripId);
+            requireCurrent?.();
+            const route = workspace.effectiveRoute;
+            if (workspace.schemaVersion !== 'LINEHAUL_HANDOVER_ROUTING_2' || !route || etag !== pending.etag
+                || !workspace.canHandover || workspace.driverConfirmed || workspace.trip.state !== 'ASSIGNED'
+                || route.routeVersion !== routing.routeVersion || route.routeRevisionId !== routing.routeRevisionId) {
+              throw new CourierApiError({ status: 412, code: 'PRECONDITION_STALE' });
+            }
+            if (!retryRoutedUnknown) throw new Error('LINEHAUL_ORIGINAL_OPERATION_UNKNOWN');
+          }
           return this.submitStored(accessToken, handoverOperation);
         }
       });
@@ -303,16 +339,21 @@ export class CourierLinehaulHandoverService {
   private async submit(
     operation: Extract<PendingCourierLinehaulOperation, { kind: 'SCAN' | 'CONFIRM' }>,
   ): Promise<CourierLinehaulResult> {
+    const requireCurrent = operation.origin === undefined ? undefined
+      : this.sessionManager.captureCurrentSession(operation.accountId);
     const pending = await this.operationStore.getPending();
     if (pending) {
       throw new Error('LINEHAUL_PENDING_OPERATION_MUST_BE_RECOVERED');
     }
 
+    requireCurrent?.();
     await this.operationStore.setPending(operation);
-    const result = await this.sessionManager.runAuthenticated((accessToken) =>
-      this.submitStored(accessToken, operation),
-    );
+    const result = await this.sessionManager.runAuthenticated((accessToken) => {
+      requireCurrent?.();
+      return this.submitStored(accessToken, operation);
+    });
     assertOperationResult(result, operation);
+    requireCurrent?.();
     await this.operationStore.clearPending();
     return result;
   }

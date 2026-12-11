@@ -67,6 +67,7 @@ function CourierApplication({
   const resolvedApi = useMemo(
     () => api ?? createCourierNativeApiClient({
       baseUrl: baseUrl ?? DEFAULT_BASE_URL,
+      handoverRoutingV2: process.env.EXPO_PUBLIC_COURIER_HANDOVER_ROUTING_V2 === '1',
       transportRoutingV2: process.env.EXPO_PUBLIC_COURIER_TRANSPORT_ROUTING_V2 === '1',
     }),
     [api, baseUrl],

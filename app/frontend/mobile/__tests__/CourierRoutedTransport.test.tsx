@@ -1,11 +1,18 @@
-import { render } from '@testing-library/react-native';
+import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { CourierAuthSessionManager } from '../src/features/auth/courierAuthSession';
+import { CourierLinehaulHandoverScreen } from '../src/features/handover/CourierLinehaulHandoverScreen';
 import { CourierLinehaulHandoverService } from '../src/features/handover/courierLinehaulHandoverService';
+import type { CourierRoutedHandoverWorkspace } from '../src/features/handover/courierHandoverRouting';
 import { CourierLinehaulTransportScreen } from '../src/features/transport/CourierLinehaulTransportScreen';
 import { parseCourierRoutedTransportWorkspace, type CourierRoutedTransportWorkspace } from '../src/features/transport/courierTransportRouting';
 import { createCourierNativeApiClient, type NativeSession } from '../src/platform/api/courierNativeApi';
 import type { PendingCourierLinehaulOperation } from '../src/platform/secure-storage/courierLinehaulOperationStorage';
+
+jest.mock('expo-camera', () => ({
+  CameraView: () => null,
+  useCameraPermissions: () => [{ granted: false }, jest.fn(async () => ({ granted: false }))],
+}));
 
 const id = (n: number) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const [account, tripId, assignmentId, manifestId, sealId, originSite, oldDestination, newDestination,
@@ -65,6 +72,13 @@ async function setup(initialPending: PendingCourierLinehaulOperation | null = nu
   let refreshToken: string | null = null;
   let detail = current;
   let dropArrival = false;
+  let nextOperation = 0;
+  let handover: CourierRoutedHandoverWorkspace = {
+    schemaVersion: 'LINEHAUL_HANDOVER_ROUTING_2',
+    trip: { ...current.trip, state: 'ASSIGNED', version: 2 },
+    scans: { sealVerified: false, parcelIds: [] }, driverConfirmed: false, handover: null, canHandover: true,
+    effectiveRoute: { ...currentRoute, tripVersion: 2 },
+  };
   const login: NativeSession = {
     accountId: account, accessToken: 'synthetic-access', refreshToken: 'synthetic-refresh',
     expiresAt: date, absoluteExpiresAt: date,
@@ -77,6 +91,26 @@ async function setup(initialPending: PendingCourierLinehaulOperation | null = nu
     if (path.endsWith('/sites')) return response({ items: [] });
     if (path.endsWith('/logout')) return response(null, 204);
     if (path.endsWith('/transport')) return response(detail, 200, { ETag: `"i${detail.trip.version}"` });
+    if (path.endsWith('/handover')) return response(handover, 200, { ETag: '"i2"' });
+    if (path.endsWith('/handovers')) {
+      const { seal, items, provenance, ...summary } = handover.trip;
+      expect(provenance).toBe('LOCAL_TEST');
+      return response({ schemaVersion: 'LINEHAUL_HANDOVER_PAGE_ROUTING_2', siteId: null, canHandover: false,
+        items: [{ trip: { ...summary, sealId: seal.id, itemCount: items.length }, effectiveRoute: handover.effectiveRoute }],
+        total: 1, nextAfter: null });
+    }
+    if (path.endsWith('/handover/scans') || path.endsWith('/handover/confirmations')) {
+      const body = JSON.parse(String(options?.body));
+      const confirm = path.endsWith('/confirmations');
+      if (confirm) handover = { ...handover, driverConfirmed: true };
+      else handover = { ...handover, scans: { sealVerified: true, parcelIds: body.kind === 'SEAL' ? [] : [parcelId] } };
+      return response({
+        workspace: handover,
+        receipt: { operationId: new Headers(options?.headers).get('Idempotency-Key'), targetId: tripId,
+          operation: confirm ? 'HANDOVER_COURIER_CONFIRM' : 'HANDOVER_COURIER_SCAN', committedVersion: 2,
+          outcome: 'COMMITTED', replayed: false },
+      }, 201);
+    }
     if (path.endsWith('/trips')) {
       const { seal, items, ...trip } = detail.trip;
       const { provenance, ...summary } = trip;
@@ -100,14 +134,16 @@ async function setup(initialPending: PendingCourierLinehaulOperation | null = nu
     }
     throw new Error(`Unexpected test request: ${url.pathname}`);
   });
-  const api = createCourierNativeApiClient({ baseUrl: origin, transportRoutingV2: true, fetchImpl: fetcher as typeof fetch });
+  const api = createCourierNativeApiClient({
+    baseUrl: origin, transportRoutingV2: true, handoverRoutingV2: true, fetchImpl: fetcher as typeof fetch,
+  });
   const manager = new CourierAuthSessionManager({ api, tokenStore: {
     origin, getRefreshToken: async () => refreshToken,
     setRefreshToken: async (token) => { refreshToken = token; },
     clearRefreshToken: async () => { refreshToken = null; },
   } });
   const service = new CourierLinehaulHandoverService({
-    api, sessionManager: manager, createOperationKey: () => operationKey,
+    api, sessionManager: manager, createOperationKey: () => nextOperation++ === 0 ? operationKey : id(40 + nextOperation),
     operationStore: {
       getPending: async () => pending,
       setPending: async (value) => { pending = value; },
@@ -125,6 +161,39 @@ async function setup(initialPending: PendingCourierLinehaulOperation | null = nu
 }
 
 describe('Courier route-aware transport contract', () => {
+  test('uses manual Seal and Parcel inputs with routed Handover and sends the exact proof for each step', async () => {
+    const fixture = await setup();
+    const screen = await render(<CourierLinehaulHandoverScreen accountId={account} service={fixture.service} />);
+    expect(await screen.findByText('Điểm đến hiện hành: NEW-HUB')).toBeOnTheScreen();
+    expect(screen.queryByTestId('handover-camera')).toBeNull();
+    const input = await screen.findByTestId('handover-manual-code');
+    await fireEvent.changeText(input, id(77));
+    await fireEvent(input, 'submitEditing');
+    expect(await screen.findByText(/Quét đúng mã Seal/)).toBeOnTheScreen();
+    const scans = () => fixture.fetcher.mock.calls.filter(([url]) => String(url).includes('/handover/scans'));
+    expect(scans()).toHaveLength(0);
+    await fireEvent.changeText(input, sealId);
+    await fireEvent.press(screen.getByTestId('handover-manual-submit'));
+    await screen.findByText('Quét lần lượt từng kiện còn thiếu');
+    const barcode = current.trip.items[0].barcode;
+    await fireEvent.changeText(screen.getByTestId('handover-manual-code'), barcode);
+    await fireEvent.press(screen.getByTestId('handover-manual-submit'));
+    await screen.findByTestId('handover-courier-confirm');
+    await fireEvent.press(screen.getByTestId('handover-vehicle-check'));
+    await fireEvent.press(screen.getByTestId('handover-load-check'));
+    await fireEvent.press(screen.getByTestId('handover-courier-confirm'));
+    await waitFor(() => expect(fixture.pending()).toBeNull());
+    const mutations = fixture.fetcher.mock.calls.filter(([url]) => /\/handover\/(scans|confirmations)/.test(String(url)));
+    expect(mutations.map(([, options]) => JSON.parse(String(options?.body)))).toEqual([
+      { kind: 'SEAL', value: sealId, routing: routeReference },
+      { kind: 'PARCEL', value: barcode, routing: routeReference },
+      { vehicleChecked: true, loadChecked: true, routing: routeReference },
+    ]);
+    expect(mutations.every(([url, options]) => String(url).endsWith('?view=ROUTING_2')
+      && new Headers(options?.headers).get('If-Match') === '"i2"')).toBe(true);
+    expect(new Set(mutations.map(([, options]) => new Headers(options?.headers).get('Idempotency-Key'))).size).toBe(3);
+  });
+
   test('shows the current destination and keeps the original departure destination', async () => {
     const fixture = await setup();
     const screen = await render(<CourierLinehaulTransportScreen service={fixture.service} accountId={account} />);
@@ -142,7 +211,7 @@ describe('Courier route-aware transport contract', () => {
     await expect(fixture.service.arrive(account, tripId, '"i4"', routeReference)).rejects.toThrow('disconnect');
     expect(fixture.pending()).toMatchObject({ origin, kind: 'ARRIVE', tripId, accountId: account,
       etag: '"i4"', idempotencyKey: operationKey, body: { routing: routeReference } });
-    await expect(fixture.service.reconcilePending(account)).rejects.toThrow('LINEHAUL_ORIGINAL_TRANSPORT_UNKNOWN');
+    await expect(fixture.service.reconcilePending(account)).rejects.toThrow('LINEHAUL_ORIGINAL_OPERATION_UNKNOWN');
     expect(fixture.arrivals()).toHaveLength(1);
     await expect(fixture.service.reconcilePending(account, true)).resolves.toBe(true);
     const [original, retry] = fixture.arrivals();

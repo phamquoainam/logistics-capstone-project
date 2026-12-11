@@ -89,9 +89,9 @@ function parseLeg(value: unknown, origin?: string): CourierLinehaulRoute {
 type Trip = CourierLinehaulTransportTrip | CourierLinehaulTransportTripSummary;
 const tripKeys = ['id', 'code', 'version', 'state', 'manifestId', 'manifestVersion', 'route', 'assignment', 'createdAt', 'updatedAt'];
 
-function parseTrip(value: unknown, withItems: true): CourierLinehaulTransportTrip;
-function parseTrip(value: unknown, withItems: false): CourierLinehaulTransportTripSummary;
-function parseTrip(value: unknown, withItems: boolean): Trip {
+export function parseCourierRoutedTrip(value: unknown, withItems: true): CourierLinehaulTransportTrip;
+export function parseCourierRoutedTrip(value: unknown, withItems: false): CourierLinehaulTransportTripSummary;
+export function parseCourierRoutedTrip(value: unknown, withItems: boolean): Trip {
   const trip = exact(value, [...tripKeys, ...(withItems ? ['seal', 'items', 'provenance'] : ['sealId', 'itemCount'])]);
   const assignment = exact(trip.assignment, ['id', 'version', 'driverId', 'driverDisplayName']);
   if (!deliveryUuid(trip.id) || typeof trip.code !== 'string' || !trip.code.trim() || trip.code.length > 80
@@ -165,15 +165,14 @@ export function parseCourierEffectiveRoute(value: unknown, trip: Trip): CourierE
   return route as unknown as CourierEffectiveRoute;
 }
 
-export function parseCourierRoutedTransportPage(value: unknown, limit: number, after?: string) {
-  const page = exact(value, ['schemaVersion', 'items', 'total', 'nextAfter']);
-  if (page.schemaVersion !== 'LINEHAUL_TRANSPORT_PAGE_ROUTING_2' || !Array.isArray(page.items)
-      || page.items.length > limit || typeof page.total !== 'number' || !Number.isSafeInteger(page.total)
+export function parseCourierRoutedTripPage(page: Record<string, unknown>, limit: number, after?: string) {
+  if (!Array.isArray(page.items) || page.items.length > limit
+      || typeof page.total !== 'number' || !Number.isSafeInteger(page.total)
       || page.total < page.items.length) invalid();
   let previous = after;
   const items = page.items.map(value => {
     const item = exact(value, ['trip', 'effectiveRoute']);
-    const trip = parseTrip(item.trip, false);
+    const trip = parseCourierRoutedTrip(item.trip, false);
     if (previous !== undefined && trip.id <= previous) invalid();
     previous = trip.id;
     return { ...trip, effectiveRoute: parseCourierEffectiveRoute(item.effectiveRoute, trip) };
@@ -181,6 +180,12 @@ export function parseCourierRoutedTransportPage(value: unknown, limit: number, a
   if (page.nextAfter !== null && (!deliveryUuid(page.nextAfter)
       || items.length !== limit || page.nextAfter !== previous)) invalid();
   return { items, total: page.total, nextAfter: page.nextAfter };
+}
+
+export function parseCourierRoutedTransportPage(value: unknown, limit: number, after?: string) {
+  const page = exact(value, ['schemaVersion', 'items', 'total', 'nextAfter']);
+  if (page.schemaVersion !== 'LINEHAUL_TRANSPORT_PAGE_ROUTING_2') invalid();
+  return parseCourierRoutedTripPage(page, limit, after);
 }
 
 function parseEvent(value: unknown, operation: 'DEPART' | 'ARRIVE', trip: Trip, handoverId: string | null) {
@@ -196,7 +201,7 @@ function parseEvent(value: unknown, operation: 'DEPART' | 'ARRIVE', trip: Trip, 
 export function parseCourierRoutedTransportWorkspace(value: unknown, tripId: string): CourierRoutedTransportWorkspace {
   const workspace = exact(value, ['schemaVersion', 'trip', 'handoverId', 'departure', 'arrival', 'courierHeldParcelIds',
     'canDepart', 'canArrive', 'effectiveRoute', 'departureRoute', 'arrivalRoute']);
-  const trip = parseTrip(workspace.trip, true);
+  const trip = parseCourierRoutedTrip(workspace.trip, true);
   const phase = states.indexOf(trip.state);
   if (workspace.schemaVersion !== 'LINEHAUL_TRANSPORT_ROUTING_2' || trip.id !== tripId
       || (phase === 0 ? workspace.handoverId !== null : !deliveryUuid(workspace.handoverId))

@@ -55,7 +55,7 @@ function formatTransportError(error: unknown, pendingOperation = false): string 
     if (error.message === 'LINEHAUL_PENDING_OPERATION_OTHER_ORIGIN') {
       return 'Yêu cầu đang chờ thuộc máy chủ khác. Hãy trở về máy chủ đã gửi yêu cầu.';
     }
-    if (error.message === 'LINEHAUL_ORIGINAL_TRANSPORT_UNKNOWN') {
+    if (error.message === 'LINEHAUL_ORIGINAL_OPERATION_UNKNOWN') {
       return 'Chưa tìm thấy biên nhận gốc. Tuyến và quyền hiện hành đã được kiểm tra. Bạn có thể gửi lại đúng yêu cầu đã lưu.';
     }
     if (error.message === 'LINEHAUL_SECURE_STORAGE_UNAVAILABLE') {
@@ -177,7 +177,7 @@ function CourierLinehaulTransportState({
       } catch (error) {
         if (!live.current || requestId.current !== request) return;
         setPendingRecovery(true);
-        setCanRetryOriginal(error instanceof Error && error.message === 'LINEHAUL_ORIGINAL_TRANSPORT_UNKNOWN');
+        setCanRetryOriginal(error instanceof Error && error.message === 'LINEHAUL_ORIGINAL_OPERATION_UNKNOWN');
         clearDeniedResource(error);
         setErrorMessage(formatTransportError(error, true));
       }

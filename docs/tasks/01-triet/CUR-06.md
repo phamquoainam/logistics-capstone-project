@@ -368,9 +368,15 @@ physical movement, POD or task DONE.
   của yêu cầu V2. Sau 404, app đối chiếu lại Trip và tuyến hiện hành trước
   khi mời Courier gửi lại đúng yêu cầu đã lưu. Biên nhận lịch sử không thay
   workspace hiện hành. Logout hoặc đổi máy chủ ngăn gửi lại.
-- Mobile có 187/187 Jest và typecheck/lint tại thời điểm bàn giao source.
-  Runtime Handover theo tuyến mới, Transport/Release trên APK cài, M0-07,
-  required CI và hậu kiểm develop còn mở.
+- Handover sử dụng `ROUTING_2` khi bật
+  `EXPO_PUBLIC_COURIER_HANDOVER_ROUTING_V2=1` cho bản Native LOCAL/TEST.
+  Courier thấy đích hiện hành và đích trên chứng từ, có thể nhập Seal/Parcel
+  khi camera bị từ chối, rồi đối chiếu và xác nhận kiểm tải với cùng route
+  reference và ETag. Mỗi yêu cầu giữ key riêng. Xác nhận Courier vẫn chờ
+  Operations hoàn tất chuyển giao. Flag Handover mặc định tắt.
+- [Bàn giao Transport](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7609160989)
+  có 187/187 Jest và typecheck/lint. Runtime Handover theo tuyến mới,
+  Transport/Release trên APK cài, M0-07, required CI và hậu kiểm develop còn mở.
 
 ## 8. Implementation plan & Docker Compose
 
