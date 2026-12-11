@@ -50,7 +50,11 @@ Do not replace it with a runner-installed Maven or use the Windows cmd script.
 Every job creates an empty `$RUNNER_TEMP/d1-05-maven`. Both wrapper distribution
 and Maven dependencies start uncached; a nonempty Maven home makes the job fail.
 Explicit [settings](../../scripts/ci/maven-settings.xml) avoid developer/global user
-mirrors, profiles or credentials. No Maven cache restore, SSL bypass or cache purge.
+mirrors, profiles or credentials. No Maven cache restore, SSL bypass or cache purge. A single
+in-job retry may reuse artifacts downloaded by the first command if a complete
+log confirms HTTP 429 while resolving the project model, before Maven starts
+the build. Both commands use the same checkout, repository, arguments and job
+deadline. The first log stays private and both logs remain in credential audits.
 The script verifies Java 21 and Maven 3.10.0, then from `app/backend` invokes:
 
 ```bash
@@ -108,8 +112,9 @@ via stdin with captured output, never password-bearing command-line arguments.
 GitHub masks are registered before test execution and values passed via GITHUB_ENV.
 State files contain only container identity. Cleanup always runs, validates the
 recorded name and ownership label and removes only that ephemeral container;
-no `-v`, prune, development Compose down or database reset. Every retry requires
-fresh databases; the complete suite is not a fixture reset mechanism.
+no `-v`, prune, development Compose down or database reset. A new workflow
+attempt provisions fresh databases. The one permitted project-model retry
+occurs before any build or database test starts in the same job.
 
 ## Evidence privacy and failures
 
