@@ -78,9 +78,23 @@ export default function StationDeliveryAssignments() {
   async function open(id: string) {
     const turn = ++generation.current, owner = lifetime.current; setShowRelease(false);setReleaseBusy(false);setReading(true); setError(''); setLoad(undefined); setEligible(undefined); setCandidates(undefined); setCreating(false); setSelection([]); setCourier(''); setConfirmed(false); setReceipt(undefined);
     try {
-      const result = await operationsClient.readDeliveryAssignment(site, id);
-      const options = result.assignment.state === 'ASSIGNED' ? await operationsClient.deliveryAssignmentCandidates(site) : undefined;
-      if (owner.active && turn === generation.current) { setLoad(result); setCandidates(options); }
+      let current = await operationsClient.readDeliveryAssignment(site, id);
+      if (!owner.active || turn !== generation.current) return;
+      let options: AssignmentCandidates | undefined;
+      if (current.assignment.state === 'ASSIGNED') {
+        try {
+          options = await operationsClient.deliveryAssignmentCandidates(site);
+        } catch (failure) {
+          if (!owner.active || turn !== generation.current) return;
+          if (failure instanceof CustomerApiError && failure.status === 401) throw failure;
+          // The picker is only needed to change Courier. Verify the current load
+          // again before displaying labels or offering the independent release read.
+          current = await operationsClient.readDeliveryAssignment(site, id);
+        }
+      }
+      if (owner.active && turn === generation.current) {
+        setLoad(current); setCandidates(options);
+      }
     } catch (failure) { if (owner.active && turn === generation.current) report(failure); }
     finally { if (owner.active) setReading(false); }
   }
@@ -155,6 +169,7 @@ export default function StationDeliveryAssignments() {
       {selection.length > 0 && <details><summary>Xem toàn bộ {selection.length} kiện đã chọn</summary><ul>{selection.map(item => <li key={item.parcelId}>{item.barcode} <button disabled={locked} onClick={() => { setSelection(previous => previous.filter(selected => selected.parcelId !== item.parcelId)); setConfirmed(false); }}>Bỏ {item.barcode}</button></li>)}</ul></details>}
     </section>}
     {load && <section aria-labelledby="assignment-load-title"><h2 id="assignment-load-title">Toàn bộ {load.labels.length} kiện · phiên bản {load.assignment.version}</h2><p>{load.assignment.state === 'ASSIGNED' ? 'Đã phân công' : 'Đã thu hồi'}</p><ul className="da-labels" tabIndex={0} aria-label="Toàn bộ mã kiện trong phân công">{load.labels.map(label => <li key={label.parcelId}><code>{label.barcode}</code></li>)}</ul></section>}
+    {load?.assignment.state === 'ASSIGNED' && !showRelease && !candidates && <p role="status">Chưa thể tải danh sách Courier để đổi phân công.</p>}
     {load?.assignment.state === 'ASSIGNED' && !showRelease && <button disabled={locked} onClick={() => {setConfirmed(false);setShowRelease(true);}}>Bàn giao cho Courier</button>}
     {load?.assignment.state === 'ASSIGNED' && showRelease && <>
       <button disabled={releaseBusy} onClick={() => setShowRelease(false)}>Trở về phân công</button>

@@ -3,9 +3,9 @@ import type { Page } from '@playwright/test';
 import { assignmentFixture, assignmentId as id, assignmentSite as site, assignmentCourier as courier, assignmentTime as time } from '../unit-tests/fixtures/delivery-assignments';
 
 // Intercepted presentation/recovery/privacy fixtures, NOT Backend/PG/UAT evidence.
-async function fixture(page: Page, count = 2) {
+async function fixture(page: Page, count = 2, candidateStatus = 200) {
   const full = assignmentFixture(count), movement = '99999999-9999-4999-8999-999999999999';
-  const state = { actor: '77777777-7777-4777-8777-777777777777', sites: true, releaseStatus: 200, assignmentReadStatus: 200,
+  const state = { actor: '77777777-7777-4777-8777-777777777777', sites: true, releaseStatus: 200, assignmentReadStatus: 200, assignmentReads: 0, releaseReads: 0,
     expiry: new Date(Date.now() + 900000).toISOString(), courierConfirmed: false, complete: false, scanned: [] as string[], mutations: 0, loseNext: false,
     writes: [] as { path: string; body: unknown; key: string; match: string }[], receipts: new Map<string, { workspace: unknown; receipt: Record<string, unknown> }>() };
   const workspace = () => ({ load: { reference: { assignmentId: id, assignmentVersion: 1 }, siteId: site, courierId: courier, items: full.assignment.items }, side: 'OPS', scans: { parcelIds: [...state.scanned].sort() },
@@ -21,7 +21,7 @@ async function fixture(page: Page, count = 2) {
     if (path === '/api/v1/ops/sites') return reply({ sites: state.sites ? [{ id: site, code: 'TEST-DEST', name: 'Synthetic Destination', type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ', 'LINEHAUL_RECEIVING'], effectiveFrom: '2026-01-01T00:00:00Z', effectiveTo: null }] : [] });
     if (path.includes(`/delivery-assignments/${id}/release`)) {
       if (state.releaseStatus !== 200) return reply({ code: state.releaseStatus === 403 ? 'AUTHORITY_REQUIRED' : 'RELEASE_UNAVAILABLE' }, state.releaseStatus);
-      if (request.method() === 'GET') return reply(workspace());
+      if (request.method() === 'GET') { state.releaseReads++; return reply(workspace()); }
       const body = request.postDataJSON(), key = request.headers()['idempotency-key'], match = request.headers()['if-match'];state.writes.push({ path, body, key, match });
       const original = state.receipts.get(key);
       if (original) return reply({ ...original, receipt: { ...original.receipt, replayed: true } });
@@ -30,19 +30,57 @@ async function fixture(page: Page, count = 2) {
       state.mutations++;const result = { workspace: workspace(), receipt: { operationId: key, assignmentId: id, operation, assignmentVersion: 1, replayed: false } };state.receipts.set(key, structuredClone(result));
       if (state.loseNext) {state.loseNext = false;return route.abort('failed');}return reply(result);
     }
-    if (path.endsWith('/delivery-assignment-candidates')) return reply({ items: [{ id: courier, displayName: 'Synthetic Courier' }], nextAfter: null });
+    if (path.endsWith('/delivery-assignment-candidates')) {
+      if (candidateStatus === 403) state.assignmentReadStatus = 403;
+      return candidateStatus === 200 ? reply({ items: [{ id: courier, displayName: 'Synthetic Courier' }], nextAfter: null })
+        : reply({ code: candidateStatus === 403 ? 'AUTHORITY_REQUIRED' : 'ASSIGNMENT_UNAVAILABLE' }, candidateStatus);
+    }
     if (path.endsWith('/delivery-assignments')) return reply({ items: [{ id, siteId: site, courierId: courier, version: 1, state: 'ASSIGNED', parcelCount: count, updatedAt: time }], nextAfter: null });
-    if (path.endsWith('/delivery-assignments/' + id)) return state.assignmentReadStatus === 200 ? reply(full) : reply({ code: 'AUTHORITY_REQUIRED' }, state.assignmentReadStatus);
+    if (path.endsWith('/delivery-assignments/' + id)) {
+      state.assignmentReads++;
+      return state.assignmentReadStatus === 200 ? reply(full) : reply({ code: 'AUTHORITY_REQUIRED' }, state.assignmentReadStatus);
+    }
     return reply({ code: 'ISOLATED_UI_SOURCE_UNAVAILABLE' }, 503);
   });
   await page.goto('/ops/delivery-assignments');
   await expect(page.getByRole('heading', { name: 'Phân công giao hàng', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Xem ' + id.slice(-8), exact: true }).click();
-  await page.getByRole('button', { name: 'Bàn giao cho Courier', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Bàn giao cho Courier', exact: true })).toBeVisible();
+  if (candidateStatus === 200) {
+    await page.getByRole('button', { name: 'Bàn giao cho Courier', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Bàn giao cho Courier', exact: true })).toBeVisible();
+  }
   return { state, full };
 }
 async function scan(page: Page, barcode: string) {await page.getByLabel('Quét hoặc nhập mã kiện', { exact: true }).fill(barcode);await page.getByRole('button', { name: 'Ghi nhận kiện', exact: true }).click();}
+
+test('existing Station Release remains reachable when Courier candidates are unavailable', async ({ page }) => {
+  const { state, full } = await fixture(page, 2, 503);
+
+  const notice = page.getByText('Chưa thể tải danh sách Courier để đổi phân công.', { exact: true });
+  await expect(notice).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Toàn bộ 2 kiện · phiên bản 1', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Courier đủ quyền', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Bàn giao cho Courier', exact: true }).click();
+
+  const release = page.getByRole('region', { name: 'Bàn giao cho Courier', exact: true });
+  await expect(release.getByText(full.labels[0].barcode, { exact: true })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  await expect(release.getByRole('button', { name: 'Xác nhận bàn giao toàn bộ tải', exact: true })).toBeDisabled();
+  expect(state.assignmentReads).toBe(2);
+  expect(state.releaseReads).toBe(1);
+  expect(state.writes).toEqual([]);
+});
+
+test('candidate denial followed by lost assignment read exposes no parcel or Release action', async ({ page }) => {
+  const { state, full } = await fixture(page, 2, 403);
+
+  await expect(page.getByRole('alert')).toContainText('chưa có đủ quyền');
+  await expect(page.getByText(full.labels[0].barcode, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Bàn giao cho Courier', exact: true })).toHaveCount(0);
+  expect(state.assignmentReads).toBe(2);
+  expect(state.releaseReads).toBe(0);
+  expect(state.writes).toEqual([]);
+});
 
 test('Ops waits for whole scans and Courier confirmation then reloads actual completed movement', async ({ page }) => {
   const { state, full } = await fixture(page);const confirm = page.getByRole('button', { name: 'Xác nhận bàn giao toàn bộ tải', exact: true });
