@@ -41,7 +41,12 @@ test('real SYSTEM HTTPS login reads confirmed PostgreSQL counts and exact unpaid
   await expect(page.locator('[data-state="UNAVAILABLE"]')).toContainText('Chưa có nguồn hồ sơ');
   await expect(page.locator('.ap-kpi')).toHaveCount(0);
   await page.getByRole('tab', { name: 'Network & SLA', exact: true }).click();
-  await expect(page.locator('[data-state="UNAVAILABLE"]')).toContainText('SIM-DROP');
+  const registryLink = page.getByRole('link', { name: 'Mở danh mục Station & Hub', exact: true });
+  await expect(registryLink).toHaveAttribute('href', '/admin/network');
+  await expect(page.getByText(/liên kết trong dữ liệu mô phỏng Local\/Test/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Mạng lưới thương mại & SLA' })).toBeVisible();
+  await expect(page.locator('[data-state="UNAVAILABLE"]')).toContainText('chính sách SLA');
+  await expect(page.getByRole('form', { name: 'Bộ lọc điều hành' })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Decisions', exact: true }).click();
   await expect(page.locator('[data-state="UNAVAILABLE"]')).toContainText('ApprovalTask');
   await page.getByRole('tab', { name: 'Platform Health', exact: true }).click();
