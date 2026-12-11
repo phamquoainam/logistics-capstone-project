@@ -86,8 +86,8 @@
 .ap-panel-heading { display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px; }
 .ap-panel-heading p { font-size:11px;color:#647991;margin-top:4px; }
 .ap-chart-grid { display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:18px; }
-.ap-chart svg { width:100%;height:auto;max-height:260px;display:block; }
-.ap-chart text { fill:#63768e;font-size:10px;font-family:inherit; }
+.ap-chart svg { width:100%;height:210px;display:block; }
+.ap-chart text { fill:#63768e;font-size:12px;font-family:inherit; }
 .ap-chart-action { border:0;background:transparent;color:#0b2d5b;font-size:12px;font-weight:600;padding:9px 0 0; }
 .ap-chart-action:hover { color:#b85400; }
 .ap-donut { width:148px;height:148px;border-radius:50%;display:grid;place-items:center;margin:12px auto 18px; }
