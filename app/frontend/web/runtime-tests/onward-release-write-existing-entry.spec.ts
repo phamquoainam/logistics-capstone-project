@@ -11,8 +11,19 @@ test('Station scans the exact load and commits release after Courier confirmatio
   const { assignment, version, siteId, courier, labels } = input;
   expect(labels).toHaveLength(2);
   const expected = labels.map(label => label.parcelId).sort();
-  const release = `/api/v1/ops/sites/${siteId}/delivery-assignments/${assignment}/release`;
-  const writes: string[] = [];
+  const assignmentPath = `/api/v1/ops/sites/${siteId}/delivery-assignments/${assignment}`;
+  const candidatePath = `/api/v1/ops/sites/${siteId}/delivery-assignment-candidates`;
+  const release = assignmentPath + '/release';
+  const writes: string[] = [], assignmentReads: number[] = [], pickerReads: number[] = [];
+  // Inject only the first picker outage. The second open reads the real picker,
+  // and all assignment, scan, confirmation and receipt requests use the real Backend.
+  await page.route(url => url.pathname === candidatePath, route => route.fulfill({ status: 503, json: { code: 'ASSIGNMENT_UNAVAILABLE' } }), { times: 1 });
+  page.on('response', response => {
+    const path = new URL(response.url()).pathname;
+    if (response.request().method() !== 'GET') return;
+    if (path === assignmentPath) assignmentReads.push(response.status());
+    if (path === candidatePath) pickerReads.push(response.status());
+  });
   page.on('request', request => {
     const path = new URL(request.url()).pathname;
     if (path.startsWith('/api/v1/ops/sites/') && request.method() !== 'GET') writes.push(path);
@@ -27,17 +38,23 @@ test('Station scans the exact load and commits release after Courier confirmatio
   if (await site.inputValue() !== input.siteCode) await site.selectOption(input.siteCode);
   else await page.getByRole('button', { name: 'Tải lại', exact: true }).click();
 
-  async function openRelease(): Promise<ReleaseWorkspace> {
+  async function openRelease(pickerUnavailable = false): Promise<ReleaseWorkspace> {
+    const originalReads = assignmentReads.length, originalPickerReads = pickerReads.length;
     await page.getByRole('button', { name: 'Xem ' + assignment.slice(-8), exact: true }).click();
+    const notice = page.getByText('Chưa thể tải danh sách Courier để đổi phân công.', { exact: true });
+    if (pickerUnavailable) await expect(notice).toBeVisible();
     const state = page.waitForResponse(r => new URL(r.url()).pathname === release && r.request().method() === 'GET');
     await page.getByRole('button', { name: 'Bàn giao cho Courier', exact: true }).click();
     const response = await state;
     expect(response.status()).toBe(200);
     expect(await response.headerValue('etag')).toBe(`"${version}"`);
+    expect(pickerReads.slice(originalPickerReads)).toEqual([pickerUnavailable ? 503 : 200]);
+    expect(assignmentReads.slice(originalReads)).toEqual(pickerUnavailable ? [200, 200] : [200]);
+    await expect(notice).toHaveCount(0);
     return await response.json() as ReleaseWorkspace;
   }
 
-  const pending = await openRelease();
+  const pending = await openRelease(true);
   expect(pending).toMatchObject({ load: { reference: { assignmentId: assignment, assignmentVersion: version }, siteId, courierId: courier },
     scans: { parcelIds: [] }, courierConfirmed: true, opsConfirmed: false, completed: null, canConfirm: false });
   expect(pending.load.items.map(item => item.binding.parcelId).sort()).toEqual(expected);
