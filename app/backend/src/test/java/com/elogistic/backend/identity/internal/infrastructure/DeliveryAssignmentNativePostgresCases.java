@@ -138,6 +138,9 @@ final class DeliveryAssignmentNativePostgresCases {
         var courierSessions=IdentitySessions.staff(new JdbcIdentitySessionStore(source,IdentitySessionStorage.COURIER),new ProtectedSessionCredentials(),(o,r,s,p)->{},Clock.systemUTC());
         var jdbc=new JdbcTemplate(source);String before=custody(fixture);
         var deliveryConfirmGrant=releaseVariant>=2?LinehaulPlanningCommandPostgresCases.grant(source,scope.request(),driver,site,"DELIVERY_CONFIRM",scope.until(),scope.administration(),scope.workforce(),scope.assignments()):null;
+        var browser = afterRelease != null && Boolean.getBoolean("test.onward.assignment-web-main")
+            ? LinehaulOnwardFinalPostgresCases.createAssignmentInBrowser(fixture, site, staffName, password, scope.until(), driver, labels)
+            : null;
         try(var login=opsSessions.loginIdentity(new IdentitySessionCommands.Login(staffName,password,UUID.randomUUID()));
             var firstLogin=courierSessions.loginIdentity(new IdentitySessionCommands.Login(driverName,password,UUID.randomUUID()));
             var otherLogin=courierSessions.loginIdentity(new IdentitySessionCommands.Login(otherName,password,UUID.randomUUID()))){
@@ -160,11 +163,17 @@ final class DeliveryAssignmentNativePostgresCases {
                 ()->issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->candidateReader.list(ops(issuer,c),UUID.randomUUID(),null,25))).code());
             var items=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->physical.list(ops(issuer,c),site,null,null,50,v->v.page().items().stream()
                 .map(i->new DeliveryAssignments.Item(new StationParcelReads.Binding(i.parcelId(),i.shipmentId()),i.custodyVersion())).toList()));
-            assertEquals(2,items.size());UUID key=UUID.randomUUID();var create=new DeliveryAssignments.Create(driver,items);
+            assertEquals(2,items.size());UUID key=browser == null ? UUID.randomUUID() : browser.operationKey();var create=new DeliveryAssignments.Create(driver,items);
             var created=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->commands.execute(ops(issuer,c),site,key,create));
-            assertFalse(created.receipt().replayed());assertEquals(1,created.assignment().version());assertEquals(DeliveryAssignments.State.ASSIGNED,created.assignment().state());
-            var replay=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->commands.execute(ops(issuer,c),site,key,create));
-            assertTrue(replay.receipt().replayed());assertEquals(created.assignment(),replay.assignment());
+            assertEquals(browser != null, created.receipt().replayed());
+            assertEquals(1,created.assignment().version());assertEquals(DeliveryAssignments.State.ASSIGNED,created.assignment().state());
+            if (browser == null) {
+                var replay=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->commands.execute(ops(issuer,c),site,key,create));
+                assertTrue(replay.receipt().replayed());assertEquals(created.assignment(),replay.assignment());
+            } else {
+                assertEquals(browser.assignmentId(), created.assignment().id());
+                assertEquals(before, custody(fixture), "Dispatcher assignment must leave physical custody unchanged");
+            }
             assertEquals(DeliveryAssignments.Code.IDEMPOTENCY_CONFLICT,assertThrows(DeliveryAssignments.Failure.class,
                 ()->issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->commands.execute(ops(issuer,c),site,key,new DeliveryAssignments.Create(other,items)))).code());
             UUID id=created.assignment().id();

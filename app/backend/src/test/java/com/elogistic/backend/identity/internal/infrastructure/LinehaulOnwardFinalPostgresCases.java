@@ -165,14 +165,40 @@ final class LinehaulOnwardFinalPostgresCases {
 
     private static void verifyOpsPage(AdminOnboardingPostgresFixture fixture, Journey journey,
             String email, String password, java.time.Instant until, Released released) throws Exception {
+        var page = S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_ELIGIBILITY;
+        var input = new java.util.HashMap<String,Object>(java.util.Map.of("parcels", journey.parcels()));
+        if (released != null) {
+            page = S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_RELEASE;
+            input.put("assignment", released.assignment());
+            input.put("movement", released.movement());
+            input.put("courier", released.courier());
+        }
+        runOpsPage(fixture, journey.destination(), email, password, until, page, input);
+    }
+
+    record BrowserAssignmentReceipt(UUID assignmentId, UUID operationKey) {}
+
+    static BrowserAssignmentReceipt createAssignmentInBrowser(AdminOnboardingPostgresFixture fixture, UUID site,
+            String email, String password, java.time.Instant until, UUID courier,
+            List<StationParcelReads.Label> labels) throws Exception {
+        return java.util.Objects.requireNonNull(runOpsPage(fixture, site, email, password, until,
+            S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_ASSIGNMENT,
+            new java.util.HashMap<>(java.util.Map.of("courier", courier, "labels", List.copyOf(labels)))));
+    }
+
+    private static BrowserAssignmentReceipt runOpsPage(AdminOnboardingPostgresFixture fixture, UUID site,
+            String email, String password, java.time.Instant until, S003CustomerBrowserRuntime.ExistingOpsPage page,
+            java.util.Map<String,Object> input) throws Exception {
         assertTrue(Boolean.getBoolean("test.pod.full-application"));
         assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
         var web = java.nio.file.Path.of("../../app/frontend/web").toAbsolutePath().normalize();
         var code = CourierNativeAuthOnlyFixture.read(fixture,
-            "SELECT code FROM dispatch.carrier_site WHERE id='" + journey.destination() + "'::uuid");
+            "SELECT code FROM dispatch.carrier_site WHERE id='" + site + "'::uuid");
+        input.putAll(java.util.Map.of("email", email, "password", password, "siteId", site, "siteCode", code));
         try (var prepared = CourierNativeHttpsPreparation.forRun("");
              var smtp = new CustomerSmtpTestInbox(0, false, false, 250, null, 120000);
-             var frontend = new CourierNativeOpsWebHost(prepared, web, until)) {
+             var frontend = new CourierNativeOpsWebHost(prepared, web, until, false, false,
+                 page == S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_ASSIGNMENT ? site : null)) {
             assertNotNull(prepared.jar);
             var settings = LinehaulRoutedReceivingMainBrowserPostgresCases.properties(fixture, web, prepared, frontend, smtp);
             settings.put("shipping.pilot.destination-delivery-read-enabled", true);
@@ -182,17 +208,12 @@ final class LinehaulOnwardFinalPostgresCases {
             settings.put("shipping.pilot.current-delivery-facts-enabled", true);
             settings.put("shipping.pilot.current-delivery-facts-policy-reference", "M4-CURRENT-DELIVERY-FACTS-20261206");
             settings.put("shipping.pilot.current-delivery-facts-policy-version", "1");
-            var page = S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_ELIGIBILITY;
-            var input = new java.util.HashMap<String,Object>(java.util.Map.of("email", email, "password", password,
-                "siteId", journey.destination(), "siteCode", code, "parcels", journey.parcels()));
-            if (released != null) {
-                page = S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_RELEASE;
-                input.put("assignment", released.assignment());
-                input.put("movement", released.movement());
-                input.put("courier", released.courier());
+            if (page != S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_ELIGIBILITY) {
                 settings.put("shipping.pilot.delivery-assignments-enabled", true);
                 settings.put("shipping.pilot.delivery-assignments-policy-reference", "M4-DELIVERY-ASSIGNMENT-LOCAL-20261206");
                 settings.put("shipping.pilot.delivery-assignments-policy-version", "1");
+            }
+            if (page == S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_RELEASE) {
                 settings.put("shipping.pilot.station-delivery-release-enabled", true);
                 settings.put("shipping.pilot.station-delivery-release-policy-reference", "M4-STATION-DELIVERY-RELEASE-LOCAL-20261206");
                 settings.put("shipping.pilot.station-delivery-release-policy-version", "1");
@@ -203,6 +224,18 @@ final class LinehaulOnwardFinalPostgresCases {
                 S003CustomerBrowserRuntime.verifyExistingOpsPage(prepared, frontend.origin(), smtp, page, input);
                 prepared.requireCurrent();
                 assertTrue(process.isAlive());
+                if (page != S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_ASSIGNMENT) return null;
+                var file = prepared.directory.resolve("onward-assignment-result.json");
+                try {
+                    assertTrue(java.nio.file.Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS));
+                    assertTrue(java.nio.file.Files.size(file) <= 256);
+                    var result = tools.jackson.databind.json.JsonMapper.builder().build().readTree(java.nio.file.Files.readAllBytes(file));
+                    assertEquals(Set.of("assignmentId", "operationKey"), result.propertyNames());
+                    return new BrowserAssignmentReceipt(UUID.fromString(result.get("assignmentId").asString()),
+                        UUID.fromString(result.get("operationKey").asString()));
+                } finally {
+                    java.nio.file.Files.deleteIfExists(file);
+                }
             }
         }
     }

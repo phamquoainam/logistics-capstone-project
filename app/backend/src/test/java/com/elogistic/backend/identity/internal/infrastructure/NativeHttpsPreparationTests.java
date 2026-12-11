@@ -99,6 +99,9 @@ class NativeHttpsPreparationTests {
                 assertEquals(404,call.apply("GET","/media/private.txt").statusCode());assertEquals(404,call.apply("GET","/media/missing.png").statusCode());assertEquals(404,call.apply("GET","/media/%2e%2e/private.txt").statusCode());assertEquals(404,call.apply("POST","/media/argopost-logo-primary.png").statusCode());
                 var api=call.apply("GET","/api/v1/ops/sites");assertEquals(200,api.statusCode());assertEquals("actual upstream bytes",api.body());assertEquals("no-store",api.headers().firstValue("Cache-Control").orElseThrow());assertEquals(1,api.headers().allValues("Set-Cookie").size());assertEquals(1,hits.get());
                 assertEquals(404,call.apply("POST","/api/v1/ops/sites/confirm").statusCode());assertEquals(404,call.apply("GET","/api/v1/system/iam").statusCode());assertEquals(404,call.apply("GET","/api/v1/ops/%2e%2e/system/iam").statusCode());assertEquals(1,hits.get());
+                UUID assignmentSite=UUID.randomUUID();
+                String assignmentPath="/api/v1/ops/sites/"+assignmentSite+"/delivery-assignments";
+                assertEquals(404,call.apply("POST",assignmentPath).statusCode());assertEquals(1,hits.get());
                 host.close();assertThrows(IllegalStateException.class,()->call.apply("GET","/api/v1/ops/sites"));
                 // Explicit handling mode adds exactly its owning closed command route.
                 try(var writer=new CourierNativeOpsWebHost(p,web,Instant.now().plusSeconds(30),true)){
@@ -108,6 +111,18 @@ class NativeHttpsPreparationTests {
                     for(String forbidden:List.of("/api/v1/ops/sites/confirm",command+"/extra","/api/v1/system/iam")){
                         post=java.net.http.HttpRequest.newBuilder(writer.origin().resolve(forbidden)).timeout(java.time.Duration.ofSeconds(5)).header("Authorization","Bearer component-opaque").POST(java.net.http.HttpRequest.BodyPublishers.noBody()).build();
                         assertEquals(404,client.send(post,java.net.http.HttpResponse.BodyHandlers.ofString()).statusCode());assertEquals(2,hits.get());
+                    }
+                }
+                try(var writer=new CourierNativeOpsWebHost(p,web,Instant.now().plusSeconds(30),false,false,assignmentSite)){
+                    writer.start(()->true);
+                    var paths=List.of(assignmentPath,"/api/v1/ops/sites/"+UUID.randomUUID()+"/delivery-assignments",
+                        assignmentPath+"/"+UUID.randomUUID()+"/reassign",assignmentPath+"/"+UUID.randomUUID()+"/release/confirm");
+                    for(int i=0;i<paths.size();i++){
+                        var post=java.net.http.HttpRequest.newBuilder(writer.origin().resolve(paths.get(i)))
+                            .timeout(java.time.Duration.ofSeconds(5)).header("Authorization","Bearer component-opaque")
+                            .POST(java.net.http.HttpRequest.BodyPublishers.noBody()).build();
+                        assertEquals(i==0?200:404,client.send(post,java.net.http.HttpResponse.BodyHandlers.ofString()).statusCode());
+                        assertEquals(3,hits.get());
                     }
                 }
             }finally{backend.stop(0);}
