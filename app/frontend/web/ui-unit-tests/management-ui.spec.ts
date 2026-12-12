@@ -183,6 +183,35 @@ test('all eight tabs share one exact handling projection and refresh never retai
   await expect(page.getByRole('button', { name: /Hủy vận đơn|Giao lại|Sửa Tracking|Thu tiền/ })).toHaveCount(0);
 });
 
+test('malformed Station state hides shipment actions until a valid detail is reloaded', async ({ page, context }) => {
+  await fixture(context, 1);
+  const record = managementFixture(new URLSearchParams(), 1).items[0].record;
+  const pending = handling(record);
+  await context.route('**/handling', route => route.fulfill({ json: { ...pending, state: ['AT_STATION'] } }), { times: 1 });
+  await page.goto('/personal/shipments/' + record.shipment.id + '?tab=parcels');
+  await expect(page.getByRole('alert')).toContainText('Không suy đoán trạng thái');
+  await expect(page.locator('.sl-status')).not.toContainText('Nhãn kiện sẵn sàng');
+  await expect(page.locator('code.sl-code')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Tải lại trạng thái tiếp nhận', exact: true }).click();
+  await expect(page.locator('.sl-status')).toContainText('Chờ bàn giao mô phỏng');
+  await expect(page.locator('code.sl-code')).toContainText(pending.parcels[0].barcode);
+});
+
+test('a malformed status suppresses the Personal list until a valid page is read', async ({ page, context }) => {
+  const reads = await fixture(context, 1);
+  const data = managementFixture(new URLSearchParams(), 1);
+  await context.route('**/api/v1/customer/shipments?*', route => route.fulfill({
+    json: { ...data, items: [{ ...data.items[0], status: ['AT_STATION'] }] },
+  }), { times: 1 });
+  await page.goto('/personal/shipments');
+  await expect(page.locator('.pm-error').getByRole('alert')).toBeVisible();
+  await expect(page.locator('.pm-table')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Tải lại vận đơn', exact: true }).click();
+  await expect(page.locator('.pm-table tbody tr')).toHaveCount(1);
+  await expect(page.locator('.pm-table')).toContainText('Chờ bàn giao');
+  expect(reads).toHaveLength(1);
+});
+
 test('handling with another Parcel set fails closed before rendering foreign barcode or enabling labels', async ({ page, context }) => {
   await fixture(context); const record = managementFixture(new URLSearchParams(), 1).items[0].record, mismatch = handling(record);
   mismatch.parcels[0].parcelId = '40000000-0000-4000-8000-999999999999'; mismatch.parcels[0].barcode = 'AP-P-' + mismatch.parcels[0].parcelId.replaceAll('-', '');

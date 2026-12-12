@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { createCustomerClient } from '../src/customer/client';
 import type { PilotHandling } from '../src/customer/client';
+import { managementFixture } from '../ui-unit-tests/support/management-fixture';
 import { businessContextsFixture } from '../ui-unit-tests/support/business-fixture';
 
 // Contract preparation against the CURRENT public Customer client, with explicit
@@ -34,6 +35,42 @@ for (const audience of ['PERSONAL', 'BUSINESS'] as const) {
       expect(f.calls).toEqual([{ path: audience === 'PERSONAL' ? '/api/v1/customer/shipments/' + shipment + '/handling' : '/api/v1/merchant-organizations/' + context.organizationId + '/shipments/' + shipment + '/handling', method: 'GET' }]);
     } finally { f.client.dispose(); }
   });
+
+  test(audience + ' handling requires a scalar state consistent with the receipt version', async () => {
+    const pending = {
+      ...accepted(), state: 'WAITING_FOR_HANDOVER', version: 0, events: [],
+      parcels: accepted().parcels.map(p => ({ ...p, state: 'NOT_ACCEPTED' })),
+    };
+    let payload: unknown = pending;
+    const f = fixture(() => Response.json(payload, { headers: { 'Cache-Control': 'no-store' } }));
+    try {
+      await f.client.initialize();
+      expect(await f.read()).toEqual(pending);
+      for (const state of [['AT_STATION'], ['WAITING_FOR_HANDOVER'], 'AT_STATION', null]) {
+        payload = { ...pending, state };
+        await expect(f.read()).rejects.toMatchObject({ code: 'RESPONSE_INVALID' });
+      }
+      expect(f.calls).toHaveLength(5);
+    } finally { f.client.dispose(); }
+  });
+
+  if (audience === 'PERSONAL') {
+    test('Personal list rejects a malformed status even without a status filter', async () => {
+      const query = new URLSearchParams();
+      const page = managementFixture(query, 2);
+      let payload: unknown = page;
+      const f = fixture(() => Response.json(payload, { headers: { 'Cache-Control': 'no-store' } }));
+      try {
+        await f.client.initialize();
+        expect(await f.client.listPersonalManagement(query)).toEqual(page);
+        for (const item of page.items) {
+          payload = { ...page, items: page.items.map(row => row === item ? { ...row, status: [row.status] } : row) };
+          await expect(f.client.listPersonalManagement(query)).rejects.toMatchObject({ code: 'RESPONSE_INVALID' });
+        }
+        expect(f.calls).toHaveLength(3);
+      } finally { f.client.dispose(); }
+    });
+  }
 
   test(audience + ' reader cannot derive Hub arrival from an unapproved state or event type', async () => {
     for (const value of [{ ...accepted(), state: 'AT_HUB' }, ...['SORT_DECISION_RECORDED', 'MANIFEST_SEALED', 'TRANSFER_HANDED_OVER', 'HUB_PARCELS_RECEIVED', 'TRANSFER_RECONCILED', 'DELIVERED'].map(type => ({ ...accepted(), events: [{ ...accepted().events[0], type }] }))]) {
