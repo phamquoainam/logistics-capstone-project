@@ -178,3 +178,59 @@ test('denied second scan removes the previous release receipt without clearing a
   await expect(release.getByText('1/2 kiện đã quét bởi phiên Operations hiện tại.', { exact: true })).toBeVisible();
   expect(state.mutations).toBe(1);
 });
+
+for (const mode of ['reread', 'scan'] as const) {
+  test('open Release discards the old receipt and assignment on reallocation during ' + mode, async ({ page }) => {
+    const { state, full } = await fixture(page);
+    const release = page.getByRole('region', { name: 'Bàn giao cho Courier', exact: true });
+    const labels = page.getByLabel('Toàn bộ mã kiện trong phân công');
+    await scan(page, full.labels[0].barcode);
+    await expect(release.getByText('1/2 kiện đã quét bởi phiên Operations hiện tại.', { exact: true })).toBeVisible();
+    await expect(release.getByText(/Đã ghi nhận yêu cầu/)).toBeVisible();
+    const firstKey = state.writes[0].key;
+    // The same Courier has the load again after two intervening assignment changes.
+    full.assignment.version = 3;
+    state.scanned = [];
+    if (mode === 'reread') {
+      await release.getByRole('button', { name: 'Đọc lại bàn giao', exact: true }).click();
+    } else {
+      state.releaseStatus = 412;
+      await scan(page, full.labels[1].barcode);
+    }
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.getByText(firstKey, { exact: false })).toHaveCount(0);
+    await expect(labels).toHaveCount(0);
+    await expect(release).toHaveCount(0);
+    await expect(page.getByRole('alert')).toContainText('phân công đã thay đổi');
+    state.releaseStatus = 200;
+    await page.getByRole('button', { name: 'Tải lại', exact: true }).click();
+    await page.getByRole('button', { name: 'Xem ' + id.slice(-8), exact: true }).click();
+    await page.getByRole('button', { name: 'Bàn giao cho Courier', exact: true }).click();
+    await expect(release.getByText('0/2 kiện đã quét bởi phiên Operations hiện tại.', { exact: true })).toBeVisible();
+    await expect(release.getByLabel('Quét hoặc nhập mã kiện')).toHaveValue('');
+    expect(state.mutations).toBe(1);
+    expect(state.complete).toBe(false);
+  });
+}
+
+test('a transient missing release on remount does not replace the unresolved scan key', async ({ page }) => {
+  const { state, full } = await fixture(page);
+  state.loseNext = true;
+  await scan(page, full.labels[0].barcode);
+  const retry = page.getByRole('button', { name: 'Thử lại yêu cầu bàn giao', exact: true });
+  await expect(retry).toBeVisible();
+  await page.getByRole('link', { name: 'Tồn kho tại điểm', exact: true }).click();
+  state.releaseStatus = 404;
+  await page.getByRole('link', { name: 'Phân công giao hàng', exact: true }).click();
+  await page.getByRole('button', { name: 'Xem ' + id.slice(-8), exact: true }).click();
+  await page.getByRole('button', { name: 'Bàn giao cho Courier', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('hiện trạng kiện đã thay đổi');
+  await expect(page.getByLabel('Quét hoặc nhập mã kiện')).toHaveCount(0);
+  await expect(retry).toBeEnabled();
+  state.releaseStatus = 200;
+  await retry.click();
+  await expect(page.getByText(/đã khôi phục kết quả cũ/)).toBeVisible();
+  expect(state.writes).toHaveLength(2);
+  expect(state.writes[1]).toEqual(state.writes[0]);
+  expect(state.mutations).toBe(1);
+});

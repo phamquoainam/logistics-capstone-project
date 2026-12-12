@@ -43,10 +43,16 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
   const requestKey = JSON.stringify([actor, site, siteId, id, version, courierId]);
   const currentPending = pendingRequests.get(requestKey);
   const locked = disabled || reading || writing || uncertain;
-  const clearDeniedRelease = useCallback((failure: CustomerApiError) => {
-    // Release and Assignment READ are independent. The parent rechecks the latter.
-    pendingRequests.delete(requestKey);
-    setUncertain(false);
+  const invalidateRelease = useCallback((failure: unknown) => {
+    if (!(failure instanceof CustomerApiError)) return;
+    if (failure.status === 401 || failure.status === 403) {
+      pendingRequests.delete(requestKey);
+      setUncertain(false);
+    } else if (![404, 409, 412].includes(failure.status) && failure.code !== 'RESPONSE_INVALID') {
+      return;
+    }
+    // A GET may return a newer load for the same assignment ID. Recheck Assignment
+    // independently. A failed read must not discard an unresolved write's key.
     setReceiptRecord(undefined);
     setBarcode('');
     setChecked(false);
@@ -63,9 +69,9 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
         setProjection({ binding, value: result });
       }
     }
-    catch (failure) { if (alive.current && turn === generation.current) {setError(message(failure));if (failure instanceof CustomerApiError && (failure.status === 401 || failure.status === 403)) clearDeniedRelease(failure);} }
+    catch (failure) { if (alive.current && turn === generation.current) {setError(message(failure));invalidateRelease(failure);} }
     finally { if (alive.current && turn === generation.current) setReading(false); }
-  }, [site, assignment, binding, clearDeniedRelease]);
+  }, [site, assignment, binding, invalidateRelease]);
   useEffect(() => {
     alive.current = true;generation.current++;setReceiptRecord(undefined);setBarcode('');setChecked(false);
     for (const [key, request] of pendingRequests) {
@@ -113,7 +119,7 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
         const definite = failure instanceof CustomerApiError && [400, 401, 403, 404, 409, 412, 428].includes(failure.status ?? 0);
         if (definite && pendingRequests.get(requestKey) === current) pendingRequests.delete(requestKey);
         setUncertain(!definite);
-        if (failure instanceof CustomerApiError && (failure.status === 401 || failure.status === 403)) clearDeniedRelease(failure);
+        invalidateRelease(failure);
       }
     } finally {running.current = false;if (alive.current) setWriting(false);}
   }
