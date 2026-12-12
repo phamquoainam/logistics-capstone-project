@@ -50,7 +50,25 @@ export default function StationReceiving() {
   const [reading, setReading] = useState(true), [writing, setWriting] = useState(false), [uncertain, setUncertain] = useState(false), [error, setError] = useState('');
   const scanField = useRef<HTMLInputElement>(null), restoreScanFocus = useRef(false);
   const generation = useRef(0), lifetime = useRef({ active: true }), pending = useRef<Pending | undefined>(undefined), running = useRef(false);
-  const clear = useCallback(() => {restoreScanFocus.current = false;++generation.current;pending.current = undefined;setPage(undefined);setWorkspace(undefined);setReceipt(undefined);setValue('');setDrafts(new Map());setUncertain(false);setReading(false);setWriting(false);}, []);
+  const [directoryAttempt, setDirectoryAttempt] = useState(0);
+  const clear = useCallback(() => {
+    restoreScanFocus.current = false;
+    ++generation.current;
+    pending.current = undefined;
+    setSites([]);
+    setSite('');
+    setCursors([undefined]);
+    setPosition(0);
+    setPage(undefined);
+    setWorkspace(undefined);
+    setReceipt(undefined);
+    setKind('SEAL');
+    setValue('');
+    setDrafts(new Map());
+    setUncertain(false);
+    setReading(false);
+    setWriting(false);
+  }, []);
   const report = useCallback((failure: unknown) => {if (failure instanceof CustomerApiError && [401, 403].includes(failure.status)) clear();setError(message(failure));}, [clear]);
   const load = useCallback(async (code: string, pages: (string | undefined)[], index: number) => {
     restoreScanFocus.current = false;
@@ -61,7 +79,16 @@ export default function StationReceiving() {
   useEffect(() => {const owner = { active: true };lifetime.current = owner;
     void operationsClient.listReceivingSites().then(rows => {if (owner.active) {setSites(rows);const code = rows[0]?.code ?? '';setSite(code);if (code) void load(code, [undefined], 0);else setReading(false);}}).catch(failure => {if (owner.active) {report(failure);setReading(false);}});
     return () => {owner.active = false;pending.current = undefined;};
-  }, [load, report]);
+  }, [directoryAttempt, load, report]);
+  function reload() {
+    if (site) {
+      void load(site, cursors, position);
+      return;
+    }
+    setReading(true);
+    setError('');
+    setDirectoryAttempt(attempt => attempt + 1);
+  }
   async function open(id: string) {
     restoreScanFocus.current = false;
     const turn = ++generation.current, owner = lifetime.current;setReading(true);setError('');setWorkspace(undefined);setReceipt(undefined);setValue('');
@@ -111,7 +138,7 @@ export default function StationReceiving() {
   const validScan = kind === 'SEAL' ? /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value) && value !== '00000000-0000-0000-0000-000000000000' : !!value && value.trim() === value && value.length <= 160;
   return <section className="si-page sm-page st-page st-receiving" aria-labelledby="receiving-title">
     <header><h1 id="receiving-title">Tiếp nhận điểm đích</h1><p>Đối chiếu niêm phong và kiện thực tế sau khi tài xế ghi nhận đến nơi.</p></header>
-    <div className="si-filters"><label>Điểm tiếp nhận<select disabled={locked} value={site} onChange={e => {setDrafts(new Map());setSite(e.target.value);void load(e.target.value, [undefined], 0);}}><option value="" disabled>Chọn Hub/Station</option>{sites.map(s => <option key={s.code}>{s.code}</option>)}</select></label><button disabled={locked || !site} onClick={() => void load(site, cursors, position)}>Tải lại danh sách</button></div>
+    <div className="si-filters"><label>Điểm tiếp nhận<select disabled={locked || !sites.length} value={site} onChange={e => {setDrafts(new Map());setSite(e.target.value);void load(e.target.value, [undefined], 0);}}><option value="" disabled>Chọn Hub/Station</option>{sites.map(s => <option key={s.code}>{s.code}</option>)}</select></label><button disabled={locked} onClick={reload}>Tải lại danh sách</button></div>
     {error && <p role="alert">{error}</p>}{reading && <p role="status">Đang tải dữ liệu hiện hành…</p>}
     {!reading && !sites.length && !error && <p>Chưa có điểm tiếp nhận trong phạm vi được cấp.</p>}
     {uncertain && <div role="status"><p>Yêu cầu đang chờ xác định kết quả.</p><button disabled={writing} onClick={() => void send('SCAN', false, true)}>Tra cứu yêu cầu gốc</button><button disabled={writing} onClick={() => void send('SCAN', true)}>Thử lại đúng yêu cầu</button></div>}

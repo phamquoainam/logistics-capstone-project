@@ -6,7 +6,7 @@ import { routedPartialFixture } from '../unit-tests/fixtures/linehaul-routed-rec
 import { id, site, parcel, second, stamp, receivingFixture } from '../unit-tests/fixtures/linehaul-receiving';
 
 // Intercepted API presentation tests only, not integrated Mobile/API/PG acceptance.
-type State = { w: ReceivingWorkspace; denied: boolean; loseConfirm: boolean; currentUnavailable: boolean; beforeArrival: boolean; recoveryMissing: boolean; writes: { key: string; body: Record<string, unknown>; version: string }[]; results: Map<string, ReceivingResult> };
+type State = { directory?: 'offline' | 'empty' | 'ready'; w: ReceivingWorkspace; denied: boolean; loseConfirm: boolean; currentUnavailable: boolean; beforeArrival: boolean; recoveryMissing: boolean; writes: { key: string; body: Record<string, unknown>; version: string }[]; results: Map<string, ReceivingResult> };
 function originalFixture(): ReceivingWorkspace {
   const w = receivingFixture();const e: EffectiveRoute = { schemaVersion: 'LINEHAUL_EFFECTIVE_ROUTE_2', tripId: w.trip.id, tripVersion: w.trip.version, assignmentId: w.trip.assignment.id, assignmentVersion: w.trip.assignment.version, manifestId: w.trip.manifestId, manifestVersion: w.trip.manifestVersion, sealId: w.trip.seal.id, routeKind: 'ORIGINAL', routeVersion: 0, routeRevisionId: null, originalDestinationSiteId: w.trip.route.destinationSiteId, effectiveLeg: structuredClone(w.trip.route), continuationStatus: 'NOT_CAPTURED', continuations: [] };
   return { ...w, schemaVersion: 'LINEHAUL_RECEIVING_ROUTING_2', effectiveRoute: e, arrivalRoute: { ...structuredClone(e), tripVersion: w.arrival.tripVersion } };
@@ -21,6 +21,8 @@ async function fixture(page: Page, s: State) {
     if (path.endsWith('/csrf')) return reply({ csrfToken: 'synthetic-receiving-csrf-token' });
     if (path.endsWith('/refresh')) return reply({ accessToken: 'o'.repeat(128), accountId: id(50), expiresAt: new Date(Date.now() + 900000).toISOString() });
     if (path.endsWith('/me')) return reply({ accountId: id(50), displayName: 'Synthetic Destination Ops', principalType: 'STAFF', purpose: 'OPERATIONS', environment: 'TEST' });
+    if (path === '/api/v1/ops/sites' && s.directory === 'offline') return reply({ code: 'TRANSFER_UNAVAILABLE' }, 503);
+    if (path === '/api/v1/ops/sites' && s.directory === 'empty') return reply({ sites: [] });
     if (path === '/api/v1/ops/sites') return reply({ sites: [{ id: currentSite, code: currentCode, name: 'Synthetic Hub', type: 'HUB', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ', 'LINEHAUL_RECEIVING'], effectiveFrom: stamp, effectiveTo: null }] });
     if (s.denied) return reply({ code: 'AUTHORITY_REQUIRED' }, 403);
     if (path.includes('/inventory')) {
@@ -116,9 +118,35 @@ test('pending damage survives a later parcel scan and prevents confirmation unti
   });
 });
 
+test('receiving directory can be retried after an outage and an empty scope without reloading the app', async ({ page }) => {
+  const s = state();
+  s.directory = 'offline';
+  await fixture(page, s);
+  const retry = page.getByRole('button', { name: 'Tải lại danh sách', exact: true });
+  const empty = page.getByText('Chưa có điểm tiếp nhận trong phạm vi được cấp.', { exact: true });
+  await expect(page.getByRole('alert')).toContainText('chưa khả dụng');
+  await expect(empty).toHaveCount(0);
+  await expect(retry).toBeEnabled();
+  s.directory = 'empty';
+  await retry.click();
+  await expect(empty).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  s.directory = 'ready';
+  await retry.click();
+  await open(page);
+  expect(s.writes).toHaveLength(0);
+});
+
 test('revoked destination clears private workspace and shows denial instead of successful empty list', async ({ page }) => {
   const s = state();await fixture(page, s);await open(page);s.denied = true;await page.getByRole('button', { name: 'Tải lại danh sách', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('không còn hiệu lực');await expect(page.getByRole('heading', { name: s.w.trip.code, exact: true })).toHaveCount(0);await expect(page.getByText('Không có chuyến đến trong phạm vi hiện hành.', { exact: true })).toHaveCount(0);
+  const site = page.getByRole('combobox', { name: 'Điểm tiếp nhận', exact: true });
+  await expect(site).toHaveValue('');
+  await expect(site.locator('option')).toHaveCount(1);
+  s.directory = 'empty';
+  await page.getByRole('button', { name: 'Tải lại danh sách', exact: true }).click();
+  await expect(page.getByText('Chưa có điểm tiếp nhận trong phạm vi được cấp.', { exact: true })).toBeVisible();
+  expect(s.writes).toHaveLength(0);
 });
 test('in-transit incoming row never offers receiving before genuine Driver arrival', async ({ page }) => {
   const s = state();s.beforeArrival = true;await fixture(page, s);await expect(page.getByRole('row').filter({ hasText: s.w.trip.code }).getByText('Đang vận chuyển', { exact: true })).toBeVisible();await expect(page.getByRole('button', { name: 'Mở ' + s.w.trip.code, exact: true })).toHaveCount(0);expect(s.writes).toHaveLength(0);
