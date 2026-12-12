@@ -134,6 +134,14 @@ final class LinehaulOnwardFinalPostgresCases {
                             Set.copyOf(journey.parcels()));
                     }
                 });
+            if (completion != null) {
+                // Use the still-current finite grants. Do not reuse a pre-assignment session.
+                try (var login = sessions.loginIdentity(new IdentitySessionCommands.Login(staffName, password, UUID.randomUUID()))) {
+                    var ops = StationSortingCommandPostgresCases.admission(source, login.access());
+                    DestinationDeliveryPhysicalPostgresCases.verifyAfterDelivery(
+                        fixture, source, ops, journey.destination(), journey.parcels());
+                }
+            }
         } finally {
             for (var g : added.reversed()) revoke(scope, g);
         }

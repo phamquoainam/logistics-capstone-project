@@ -125,6 +125,31 @@ final class DestinationDeliveryPhysicalPostgresCases {
             new JdbcDeliveryRestrictionReads(source,true,()->Optional.of(policy)),policy,current);
         return reads.list(access(ops,context),site,null,null,25);
     }
+    static void verifyAfterDelivery(AdminOnboardingPostgresFixture fixture, DataSource source,
+            JdbcOperationalStaffAdmission ops, UUID site, List<UUID> delivered) throws Exception {
+        var before = physical(fixture);
+        var reader = new JdbcDestinationDeliveryFacts(source, true, "TEST");
+        var pool = ops.execute("scoped-issued-ops", UUID.randomUUID(),
+            c -> currentEligibility(source, reader, ops, c, site, true));
+        assertEquals(site, pool.site().id());
+        assertEquals(0, pool.totalHeld());
+        assertTrue(pool.items().isEmpty());
+        assertNull(pool.nextAfter());
+
+        // The original Final receipt is still present. It cannot authorize an old
+        // detail link once those parcels have left the Station's custody.
+        for (var parcel : delivered) {
+            assertEquals(DestinationDeliveryFacts.Code.RESOURCE_NOT_FOUND,
+                assertThrows(DestinationDeliveryFacts.Failure.class, () ->
+                    ops.execute("scoped-issued-ops", UUID.randomUUID(), c ->
+                        reader.detail(access(ops, c), site, parcel, DestinationDeliveryFacts.View::page))).code());
+        }
+        assertEquals(DestinationDeliveryFacts.Code.ELIGIBILITY_UNAVAILABLE,
+            assertThrows(DestinationDeliveryFacts.Failure.class, () ->
+                ops.execute("scoped-issued-ops", UUID.randomUUID(),
+                    c -> currentEligibility(source, reader, ops, c, site, false))).code());
+        assertEquals(before, physical(fixture), "Eligibility reads must preserve the original movement and receipt");
+    }
     private static void verifiedCurrentEligibility(DestinationDeliveryEligibility.Page result,DestinationDeliveryFacts.Page physical){
         assertEquals(physical.site(),result.site());assertEquals(physical.total(),result.totalHeld());
         assertEquals(physical.items().stream().map(DestinationDeliveryFacts.Held::parcelId).toList(),result.items().stream().map(DestinationDeliveryEligibility.Item::parcelId).toList());
