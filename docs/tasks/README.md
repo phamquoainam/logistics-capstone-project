@@ -1696,6 +1696,15 @@ Bản sạch đạt hai ca Personal và Business, 4/4 Browser HTTPS cùng 35 ca 
 gồm lưu trữ, quyền, xử lý đồng thời và replay. Cần kiểm lại trên Android với
 [bản quan sát của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/commit/67f4b991861cca3898882c1c984603a6eb03bf09).
 
+[Kiểm lại hành trình sau tiếp nhận 70c15abc](https://github.com/phamquoainam/logistics-capstone-project/commit/70c15abc1cc6f50ac1487e1e0e6c3cdbfdb6db91)
+trên nền `e778e506`. Host kiểm thử thiếu endpoint nên trả 404 dù Station đã
+nhận đủ hai kiện. Sau khi dùng controller thật, khách vẫn xem được lần tiếp
+nhận khi nguồn vận chuyển chưa bật. Khi giao đủ, cả Personal và Business
+đọc lại hành trình và xác nhận giao hàng với HTTP 200.
+[Lượt kiểm cô lập](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7654753120)
+đạt 3/3 JUnit PostgreSQL 18 và 26/26 ca HTTPS trên trình duyệt, gồm 22 ca S003,
+hai ca tiếp nhận và hai ca giao đủ. Vẫn cần kiểm thử Android R19.
+
 Còn kiểm phần thay đổi trên ứng viên chung, CI bắt buộc, merge hợp lệ và nghiệm thu
 M3-06, M4-05, M4-06 trên develop. Không ghép các lô thành một kết quả E2E.
 
