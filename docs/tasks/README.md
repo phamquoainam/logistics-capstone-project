@@ -1173,6 +1173,10 @@ is reused by exact source-tree equivalence.
 <a id="m3-m4-hoang-20261212"></a>
 #### Hoàng · Đối chiếu M3–M4 ngày 12/12 · SYNC_PENDING
 
+**OPS-08 · Nhận một phần tại Hub chuyển hướng** · [b33143ba](https://github.com/phamquoainam/logistics-capstone-project/commit/b33143ba4fb4fa8bb0ec9e50a3215039e8be5262) · TEST cô lập, Web `459b67d0`, JAR `fc2be99e`, 2/2 Edge HTTPS và 1/1 JUnit PostgreSQL 18 trong 313,77 giây. Station nhận hai kiện UNPAID. Hub cảnh báo sai niêm phong và kiện ngoài danh sách, quét trùng trả 409. Sau khi mất phản hồi xác nhận, mở lại đúng một biên nhận với hai mã khớp. Một kiện tại Hub, một kiện vẫn do Courier giữ. Ba hồ sơ sai lệch còn mở, sáu cặp biên nhận lệnh và audit. Đã kiểm tra 390, 1024 và 1440 px. Ô quét theo bằng chứng niêm phong của phiên hiện tại. Số đã nhận tách khỏi số đang giữ. Host đã đóng, cleanup đạt. SHA-256 báo cáo `da9ac31aafba7ba66ef10a40a51b19e9b73b3c018609af956b5b157ce9288a98`.
+
+[Đã ghép bản sửa quyền đọc Tracking của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7622057180) từ `9736c809` vào `740a645a`. 514/514 ca logic và 61/61 ca Edge với dữ liệu kiểm thử, gồm mất quyền và phản hồi muộn. [CI bản trước b7bad2fa](https://github.com/phamquoainam/logistics-capstone-project/actions/runs/48980681521) đạt 2.173 ca PostgreSQL, 5 ca bỏ qua theo danh mục và 22/22 ca trình duyệt. CI bản ghép, Android, DEV-01.b trên ba máy và M4-06 sau merge được xác minh riêng.
+
 [Web Ops và PostgreSQL 18](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7622057180) · Cùng Web `41556632`, JAR `fc2be99e` và ClamAV thật. Mỗi lô có hai kiện riêng, qua Hub thay thế, Station cuối, phân công, xuất kho và kiểm tra Tracking cùng thông báo trước, sau giao hàng. Mỗi lượt đóng sáu host. Checklist và ảnh POD tổng hợp. Còn đối chiếu với Android và nghiệm thu sau merge.
 
 | Lô độc lập | Kết quả LOCAL/TEST | SHA-256 báo cáo |
