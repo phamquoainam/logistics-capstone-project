@@ -472,9 +472,33 @@ test('merchant facilities persist real site-bound parcel preparation and interna
     stage('PREPARATION'); await timing.action(370, 27, async () => (target.goto(sitePath))); await timing.action(370, 56, async () => (target.getByRole('button', { name: 'Chuẩn bị & Bàn giao', exact: true }).click())); await timing.action(370, 144, async () => (target.getByRole('row').filter({ hasText: shipmentCode }).getByRole('button', { name: 'Bắt đầu chuẩn bị', exact: true }).click()));
     for (const n of [1, 2]) { await timing.action(371, 31, async () => (target.getByLabel('Kết quả kiện ' + n, { exact: true }).selectOption('OK'))); await timing.action(371, 113, async () => (target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true }).click())); await timing.action(371, 204, async () => (expect(target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true })).toBeEnabled())); }
     await timing.action(372, 5, async () => (target.getByRole('button', { name: 'Xác nhận đã đóng gói', exact: true }).click())); await timing.action(372, 94, async () => (target.getByRole('button', { name: 'Sẵn sàng bàn giao nội bộ', exact: true }).click())); await timing.action(372, 187, async () => (expect(target.locator('.fw-detail header')).toContainText('Sẵn sàng bàn giao')));
-    stage('HANDOVER'); await timing.action(373, 24, async () => (target.getByRole('button', { name: 'Danh sách bàn giao nội bộ', exact: true }).click())); await timing.action(373, 118, async () => (target.getByRole('button', { name: 'Tạo danh sách bàn giao', exact: true }).click())); await timing.action(373, 209, async () => (target.getByRole('checkbox', { name: 'Chọn ' + shipmentCode, exact: true }).check())); await timing.action(373, 300, async () => (target.getByRole('button', { name: 'Tạo danh sách đối chiếu', exact: true }).click())); await timing.action(373, 392, async () => (target.getByRole('button', { name: 'Mở đối chiếu kiện', exact: true }).click()));
+    const preparedRow = target.getByRole('row').filter({ hasText: shipmentCode }).getByRole('button', { name: 'Xem chuẩn bị kiện', exact: true });
+    await target.getByRole('button', { name: 'Về danh sách công việc', exact: true }).press('Enter');
+    await expect(preparedRow).toBeFocused();
+    await preparedRow.press('Enter');
+    await expect(target.getByRole('heading', { name: 'Chuẩn bị kiện hàng', exact: true })).toBeFocused();
+
+    stage('HANDOVER'); await timing.action(373, 24, async () => (target.getByRole('button', { name: 'Danh sách bàn giao nội bộ', exact: true }).click())); await timing.action(373, 118, async () => (target.getByRole('button', { name: 'Tạo danh sách bàn giao', exact: true }).click())); await timing.action(373, 209, async () => (target.getByRole('checkbox', { name: 'Chọn ' + shipmentCode, exact: true }).check())); await timing.action(373, 300, async () => (target.getByRole('button', { name: 'Tạo danh sách đối chiếu', exact: true }).click())); const handoverRow = target.getByRole('row').filter({ hasText: shipmentCode });
+    await expect(handoverRow.locator('time')).toBeVisible();
+    await timing.action(373, 392, async () => (handoverRow.getByRole('button', { name: 'Mở đối chiếu kiện', exact: true }).press('Enter')));
+    await expect(target.getByRole('heading', { name: 'Đối chiếu danh sách bàn giao', exact: true })).toBeFocused();
     for (const n of [1, 2]) { await timing.action(374, 31, async () => (target.getByLabel('Kết quả kiện ' + n, { exact: true }).selectOption('PRESENT'))); await timing.action(374, 118, async () => (target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true }).click())); await timing.action(374, 209, async () => (expect(target.getByRole('button', { name: 'Lưu kiểm tra kiện ' + n, exact: true })).toBeEnabled())); }
     await timing.action(375, 5, async () => (target.getByRole('button', { name: 'Xác nhận sẵn sàng bàn giao', exact: true }).click())); await timing.action(375, 100, async () => (expect(target.locator('.fw-detail header')).toContainText('Sẵn sàng bàn giao'))); const download = target.waitForEvent('download'); await timing.action(375, 236, async () => (target.getByRole('button', { name: 'Tải danh sách PDF', exact: true }).click())); await timing.action(375, 322, async () => ((await timing.action(375, 329, async () => (download))).saveAs(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/merchant-handover-real.pdf'))); await timing.action(375, 430, async () => (target.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/merchant-handover-real.png', fullPage: true, animations: 'disabled' })));
+    const warehouseViewport = target.viewportSize();
+    try {
+      await target.setViewportSize({ width: 390, height: 844 });
+      const history = target.locator('.fw-history');
+      const metadata = history.locator('code');
+      await expect(metadata).toBeHidden();
+      await history.getByText('Lịch sử thao tác nội bộ', { exact: true }).press('Enter');
+      await expect(metadata).toBeVisible();
+      expect(await target.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      await history.getByText('Lịch sử thao tác nội bộ', { exact: true }).press('Enter');
+      await expect(metadata).toBeHidden();
+      await target.screenshot({ path: process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/merchant-handover-mobile-real.png', fullPage: true, animations: 'disabled' });
+    } finally {
+      if (warehouseViewport) await target.setViewportSize(warehouseViewport);
+    }
     await timing.action(376, 5, async () => (target.reload())); await timing.action(376, 28, async () => (target.getByRole('button', { name: 'Chuẩn bị & Bàn giao', exact: true }).click())); await timing.action(376, 116, async () => (target.getByRole('button', { name: 'Danh sách bàn giao nội bộ', exact: true }).click())); await timing.action(376, 210, async () => (expect(target.locator('.fw-workspace')).toContainText('Sẵn sàng bàn giao'))); await timing.action(376, 292, async () => (target.getByRole('button', { name: 'Đăng xuất', exact: true }).click())); await timing.action(376, 370, async () => (expect(target.getByLabel('Email đã xác minh')).toBeVisible())); stage('DONE');
   } catch (error) { writeFileSync(process.env.S003_BROWSER_PRIVATE_DIRECTORY! + '/facility-page-private.json', JSON.stringify({ path: new URL(target.url()).pathname, headings: await timing.action(377, 177, async () => (target.locator('h1,h2').allTextContents())), alerts: await timing.action(377, 234, async () => (target.getByRole('alert').allTextContents())) })); throw error; } finally { timing.mark('CLEANUP'); await timing.action(377, 314, async () => (business.close())); }
 });
