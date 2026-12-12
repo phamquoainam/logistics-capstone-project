@@ -7,6 +7,13 @@ export function isSiteCapabilities(value: unknown): value is SiteCapability[] {
     && value.every(capability => typeof capability === 'string' && (siteCapabilityCodes as readonly string[]).includes(capability));
 }
 
+export function validSiteClassification(type: unknown, state: unknown, capabilities: unknown): boolean {
+  return (type === 'STATION' || type === 'HUB')
+    && (state === 'ACTIVE' || state === 'INACTIVE')
+    && isSiteCapabilities(capabilities)
+    && (type === 'STATION' || !capabilities.includes('STATION_INTAKE'));
+}
+
 export type SiteConfiguration = { name: string; locationText: string; areaCode: string; latitude: number | null; longitude: number | null; timezone: string; operatingHours: Record<string, string[]>; capabilities: SiteCapability[]; state: 'ACTIVE' | 'INACTIVE'; effectiveFrom: string; effectiveTo: string | null };
 export type LinkConfiguration = { fromSiteId: string; toSiteId: string; serviceCode: string; datasetVersion: string; areaCode: string; dropOffCode: string; effectiveFrom: string; effectiveTo: string | null };
 export type SiteVersion = { id: string; code: string; type: 'STATION' | 'HUB'; version: number; configuration: SiteConfiguration; provenance: 'SIMULATION' };
@@ -28,9 +35,9 @@ export function parseNetworkHistory(value: unknown, kind: 'site' | 'link', id: s
     const config = object(row.configuration, kind === 'site' ? ['name', 'locationText', 'areaCode', 'latitude', 'longitude', 'timezone', 'operatingHours', 'capabilities', 'state', 'effectiveFrom', 'effectiveTo'] : ['fromSiteId', 'toSiteId', 'serviceCode', 'datasetVersion', 'areaCode', 'dropOffCode', 'effectiveFrom', 'effectiveTo']);
     time(config.effectiveFrom);if (config.effectiveTo !== null && Date.parse(time(config.effectiveTo)) <= Date.parse(String(config.effectiveFrom))) return invalid();
     if (kind === 'site') {
-      text(row.code, 32);if (!['STATION', 'HUB'].includes(String(row.type)) || row.provenance !== 'SIMULATION') return invalid();
+      text(row.code, 32);if (row.provenance !== 'SIMULATION') return invalid();
       text(config.name, 120);text(config.locationText, 500);text(config.areaCode, 32);text(config.timezone, 64);
-      if (!['ACTIVE', 'INACTIVE'].includes(String(config.state)) || (config.latitude === null) !== (config.longitude === null) || config.latitude !== null && (typeof config.latitude !== 'number' || !Number.isFinite(config.latitude) || Math.abs(config.latitude) > 90 || typeof config.longitude !== 'number' || !Number.isFinite(config.longitude) || Math.abs(config.longitude) > 180) || !isSiteCapabilities(config.capabilities) || !config.operatingHours || typeof config.operatingHours !== 'object' || Array.isArray(config.operatingHours)) return invalid();
+      if (!validSiteClassification(row.type, config.state, config.capabilities) || (config.latitude === null) !== (config.longitude === null) || config.latitude !== null && (typeof config.latitude !== 'number' || !Number.isFinite(config.latitude) || Math.abs(config.latitude) > 90 || typeof config.longitude !== 'number' || !Number.isFinite(config.longitude) || Math.abs(config.longitude) > 180) || !config.operatingHours || typeof config.operatingHours !== 'object' || Array.isArray(config.operatingHours)) return invalid();
       for (const [day, hours] of Object.entries(config.operatingHours)) if (!['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].includes(day) || !Array.isArray(hours) || hours.length > 2 || hours.some(hour => typeof hour !== 'string' || !/^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$/.test(hour))) return invalid();
       return row as SiteVersion;
     }

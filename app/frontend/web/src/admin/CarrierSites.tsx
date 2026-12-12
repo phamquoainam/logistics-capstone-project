@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { adminSession, AdminSessionError } from './session';
 import NetworkEditor from './NetworkEditor';
-import { isSiteCapabilities } from './network-data';
+import { validSiteClassification } from './network-data';
 import type { SiteCapability } from './network-data';
 
 type Site = { id: string; code: string; name: string; type: 'STATION' | 'HUB'; state: 'ACTIVE' | 'INACTIVE'; version: number; locationText: string; areaCode: string; timezone: string; capabilities: SiteCapability[]; provenance: 'SIMULATION'; outgoing: { id: string; toSiteId: string; serviceCode: string; datasetVersion: string; dropOffCode: string }[] };
 type Page = { items: Site[]; total: number; page: number; size: number };
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 function site(v: unknown): Site {
-  if (!object(v) || typeof v.id !== 'string' || !/^[a-f0-9-]{36}$/.test(v.id) || !['STATION', 'HUB'].includes(String(v.type)) || !['ACTIVE', 'INACTIVE'].includes(String(v.state)) || !Number.isSafeInteger(v.version) || Number(v.version) < 1 || !['code', 'name', 'locationText', 'areaCode', 'timezone'].every(k => typeof v[k] === 'string') || v.provenance !== 'SIMULATION' || !isSiteCapabilities(v.capabilities) || !Array.isArray(v.outgoing) || !v.outgoing.every(l => object(l) && ['id', 'toSiteId', 'serviceCode', 'datasetVersion', 'dropOffCode'].every(k => typeof l[k] === 'string'))) throw new Error('RESPONSE_INVALID');
+  if (!object(v) || typeof v.id !== 'string' || !/^[a-f0-9-]{36}$/.test(v.id) || !validSiteClassification(v.type, v.state, v.capabilities) || !Number.isSafeInteger(v.version) || Number(v.version) < 1 || !['code', 'name', 'locationText', 'areaCode', 'timezone'].every(k => typeof v[k] === 'string') || v.provenance !== 'SIMULATION' || !Array.isArray(v.outgoing) || !v.outgoing.every(l => object(l) && ['id', 'toSiteId', 'serviceCode', 'datasetVersion', 'dropOffCode'].every(k => typeof l[k] === 'string'))) throw new Error('RESPONSE_INVALID');
   return v as Site;
 }
 function errorCode(failure: unknown) { return failure instanceof AdminSessionError ? failure.code : 'SERVICE_UNAVAILABLE'; }
