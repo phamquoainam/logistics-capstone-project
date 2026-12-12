@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { CourierApiError, createCourierNativeApiClient, type CourierNativeApiClient } from '../src/platform/api/courierNativeApi';
@@ -182,6 +182,41 @@ describe('CUR03 native release consumer — explicit component fixtures', () => 
       expect(mockRemoveLabelPhoto).toHaveBeenCalledTimes(2);
       expect(h.api.commandCourierDeliveryRelease).toHaveBeenCalledTimes(1);
       expect(h.api.commandCourierDeliveryRelease.mock.calls[0][3]).toEqual({ operation: 'SCAN', body: first });
+    } finally {
+      h.service.dispose();
+      platform.restore();
+    }
+  });
+  it.each(['unmount', 'decoder failure'] as const)('removes the camera photo without sending a scan after %s', async (outcome) => {
+    const platform = jest.replaceProperty(Platform, 'OS', 'android');
+    const h = harness();
+    try {
+      const barcode = 'AP-P-' + workspace().load.items[0].binding.parcelId.replace(/-/g, '');
+      let finishDecode!: () => void;
+      mockRequestCameraPermission.mockResolvedValueOnce({ granted: true });
+      mockScanLabelPhoto.mockClear();
+      mockRemoveLabelPhoto.mockClear();
+      mockScanLabelPhoto.mockImplementationOnce(() => new Promise((resolve, reject) => {
+        finishDecode = () => {
+          if (outcome === 'unmount') resolve([{ data: barcode }]);
+          else reject(new Error('Synthetic native decoder error'));
+        };
+      }));
+      const screen = await render(<CourierDeliveryReleasePanel assignmentId={ID} service={h.service} />);
+      await fireEvent.press(screen.getByText('Nhận tải từ Station'));
+      await fireEvent.press(await screen.findByText('Quét kiện bằng camera'));
+      await fireEvent(screen.getByTestId('delivery-release-camera'), 'cameraReady');
+      await fireEvent.press(screen.getByRole('button', { name: 'Chụp để đọc mã' }));
+      await waitFor(() => expect(mockScanLabelPhoto).toHaveBeenCalledTimes(1));
+
+      if (outcome === 'unmount') await screen.unmount();
+      await act(async () => { finishDecode(); });
+
+      if (outcome === 'decoder failure')
+        expect(await screen.findByText('Không đọc được ảnh từ camera. Hãy thử lại hoặc nhập mã trên kiện.')).toBeOnTheScreen();
+      expect(mockRemoveLabelPhoto).toHaveBeenCalledTimes(1);
+      expect(h.store.setPending).not.toHaveBeenCalled();
+      expect(h.api.commandCourierDeliveryRelease).not.toHaveBeenCalled();
     } finally {
       h.service.dispose();
       platform.restore();
