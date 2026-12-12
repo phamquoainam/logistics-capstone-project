@@ -211,7 +211,7 @@ public final class RetainedShipmentNotices {
                         requireCurrent();return allowed?ShipmentNotices.Verification.CURRENT:ShipmentNotices.Verification.INVALID;
                     }
                 };
-                if(kind==ShipmentNotices.SourceKind.DELIVERY && notices.alreadyPublished(admission,event)){
+                if(notices.alreadyPublished(admission,event)){
                     admission.requireCurrent();
                     return ShipmentNotices.Outcome.NO_WORK;
                 }

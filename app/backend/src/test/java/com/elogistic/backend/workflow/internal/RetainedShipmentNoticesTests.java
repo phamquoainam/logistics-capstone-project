@@ -111,9 +111,35 @@ class RetainedShipmentNoticesTests {
         }).when(notices).enqueue(any(),any());
         assertEquals(ShipmentNotices.Outcome.PUBLISHED,process());
     }
+    private void verifyPublishedTransferReplay(){
+        var published=last();
+        assertEquals(ShipmentNotices.SourceKind.TRANSFER,published.kind());
+        clearInvocations(notices,recipients);
+        order.clear();
+        doAnswer(i->{
+            var access=(ShipmentNotices.SourceAdmission)i.getArgument(0);
+            assertEquals(ShipmentNotices.Verification.CURRENT,access.source(published));
+            return access.recipient(published)==ShipmentNotices.Verification.CURRENT;
+        }).when(notices).alreadyPublished(any(),eq(published));
+        assertEquals(ShipmentNotices.Outcome.NO_WORK,process());
+        verify(notices).alreadyPublished(any(),eq(published));
+        verify(notices,never()).enqueue(any(),any());
+        verify(notices,never()).publish(any(),any());
+        assertEquals("IDENTITY_LOCKED",order.getFirst());
+        if(published.ownerKind()==ShipmentNotices.OwnerKind.BUSINESS){
+            verify(recipients).current(any(),eq(org),eq(owner),eq(facility));
+            member=false;
+            try{
+                assertEquals(ShipmentNotices.Outcome.BLOCKED,process());
+                verify(notices,never()).enqueue(any(),any());
+                verify(notices).publish(any(),eq(published));
+            }finally{member=true;}
+        }else verifyNoInteractions(recipients);
+    }
     @Test void personalAndBusinessUseOwningSourceReferencesAndLiveIdentityBeforeAnyNoticeEffect(){
         assertEquals(ShipmentNotices.Outcome.PUBLISHED,process());assertEquals(owner,last.get().recipientId());assertEquals(ShipmentNotices.OwnerKind.PERSONAL,last.get().ownerKind());
         assertEquals(List.of("IDENTITY_LOCKED","NOTICE_ENQUEUE","NOTICE_PUBLISH"),order);
+        verifyPublishedTransferReplay();
         order.clear();business();assertEquals(ShipmentNotices.Outcome.PUBLISHED,process());assertEquals(ShipmentNotices.OwnerKind.BUSINESS,last.get().ownerKind());assertEquals(org,last.get().organizationId());assertEquals(facility,last.get().facilityId());
         assertTrue(order.indexOf("IDENTITY_LOCKED")<order.indexOf("MERCHANT_CURRENT"));assertTrue(order.indexOf("MERCHANT_CURRENT")<order.indexOf("NOTICE_ENQUEUE"));
         verify(occurrences,never()).read(anyLong(),anyInt());
@@ -123,6 +149,7 @@ class RetainedShipmentNoticesTests {
         assertEquals(owner,last.get().recipientId());assertEquals(org,last.get().organizationId());
         assertTrue(order.indexOf("IDENTITY_LOCKED")<order.indexOf("MERCHANT_CURRENT"));
         tx.executeWithoutResult(s->composition.requireSourceCurrent(last.get()));
+        verifyPublishedTransferReplay();
         for(var type:List.of(LinehaulOccurrences.LifecycleType.DEPARTED,LinehaulOccurrences.LifecycleType.ARRIVED)){
             lifecycle(type,LinehaulOccurrences.CauseKind.TRANSPORT_EVENT);clearInvocations(notices);
             assertEquals(ShipmentNotices.Outcome.NO_WORK,process());verifyNoInteractions(notices);
