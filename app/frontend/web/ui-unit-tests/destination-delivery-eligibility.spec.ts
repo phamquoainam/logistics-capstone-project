@@ -51,6 +51,33 @@ test('eligibility UI reads all decisions and reasons with physical total and rea
   await page.screenshot({ path: testInfo.outputPath('eligibility-mobile-fixture.png'), fullPage: true });
   await page.getByRole('button', { name: 'Xem kiện ' + row.barcode, exact: true }).click(); await expect(page.getByRole('region', { name: 'Chi tiết điều kiện phát' })).toBeVisible(); expect(s.requests.at(-1)).toContain('/delivery-eligibility/' + parcel); expect(s.writes).toEqual([]);
 });
+test('eligibility keeps reasons, route and keyboard detail together without horizontal scrolling', async ({ page }, info) => {
+  const s = await fixture(page);
+  const first = s.value.items[0];
+  s.value.items = [{ ...first, status: 'INELIGIBLE', reasons: ['ACTIVE_ASSIGNMENT', 'TERMINAL_DELIVERY'] }];
+  await load(page);
+  const results = page.getByRole('region', { name: 'Kết quả kiểm tra điều kiện phát' });
+  const row = results.getByRole('row').filter({ hasText: first.barcode });
+  const open = row.getByRole('button', { name: 'Xem kiện ' + first.barcode, exact: true });
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(results.getByRole('columnheader')).toHaveCount(6);
+    await expect(row.getByRole('cell')).toHaveCount(6);
+    await expect(row.getByRole('cell', { name: 'ROAD_STANDARD · A2 · D1', exact: true })).toBeVisible();
+    expect(await results.evaluate(el => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth), 'width ' + width).toBe(true);
+    await expect(row.getByText('Đã có phân công hiện tại', { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(row.getByText('Đã giao kết thúc', { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(open).toBeInViewport({ ratio: 1 });
+    expect(await open.evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    await page.screenshot({ path: info.outputPath('eligibility-reasons-' + width + '.png'), fullPage: true });
+  }
+  await results.focus();
+  await page.keyboard.press('Tab');
+  await expect(open).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('region', { name: 'Chi tiết điều kiện phát' })).toContainText(first.barcode);
+  expect(s.writes).toEqual([]);
+});
 test('eligibility source unavailable clears earlier decisions and is never a successful empty pool', async ({ page }) => {
   const s = await fixture(page); await load(page); await expect(page.getByRole('cell', { name: 'Đủ điều kiện phát', exact: true })).toBeVisible();
   s.status = 503; await page.getByRole('button', { name: 'Tải lại', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('Chưa xác minh được'); await expect(page.getByRole('table')).toHaveCount(0); await expect(page.getByText('Không có kiện đang được điểm giữ trong phạm vi tìm kiếm đã xác minh.')).toHaveCount(0);

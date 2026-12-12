@@ -16,6 +16,9 @@ function errorText(error: unknown) {
   }
   return 'Chưa xác minh được điều kiện phát từ các nguồn hiện tại. Vui lòng thử lại trước khi phân công hoặc bàn giao.';
 }
+function routeText(route: EligibilityItem['route']) {
+  return route ? [route.serviceCode, route.destinationAreaCode, route.datasetVersion].join(' · ') : 'Chưa xác minh được';
+}
 function Reasons({ item }: { item: EligibilityItem }) {
   return item.reasons.length ? <ul>{item.reasons.map(reason => <li key={reason}>{eligibilityReasons[reason]}</li>)}</ul> : <span>Đã kiểm tra đủ các điều kiện đọc hiện tại</span>;
 }
@@ -140,8 +143,8 @@ export default function StationDeliveryEligibility() {
                 <td><code>{item.barcode}</code></td>
                 <td><strong>{statusText[item.status]}</strong></td>
                 <td><Reasons item={item} /></td>
-                <td>{page.site.code}</td>
-                <td>{item.route ? <>{item.route.serviceCode} · {item.route.destinationAreaCode}<br />{item.route.datasetVersion}</> : 'Chưa xác minh được'}</td>
+                <td><span className="si-mobile-label" aria-hidden="true">Điểm giữ · </span>{page.site.code}</td>
+                <td><span className="si-mobile-label" aria-hidden="true">Tuyến · </span>{routeText(item.route)}</td>
                 <td><button className="cp-secondary" disabled={busy} aria-label={'Xem kiện ' + item.barcode} onClick={() => { void open(item.parcelId); }}>Xem kiện</button></td>
               </tr>
             ))}</tbody>
@@ -149,6 +152,6 @@ export default function StationDeliveryEligibility() {
         </div>
       )}
       <nav className="si-pager" aria-label="Phân trang điều kiện phát"><button className="cp-secondary" disabled={busy || index === 0} onClick={() => { void load(site, search, cursors, index - 1); }}>Trang trước</button><span>Trang {index + 1}</span><button className="cp-secondary" disabled={busy || !page.nextAfter} onClick={() => { if (page.nextAfter) void load(site, search, [...cursors.slice(0, index + 1), page.nextAfter], index + 1); }}>Trang sau</button></nav></>}
-    {detail && <section className="si-detail" aria-label="Chi tiết điều kiện phát"><h2>Chi tiết điều kiện phát</h2><dl><dt>Mã kiện</dt><dd><code>{detail.item.barcode}</code></dd><dt>Mã vận đơn</dt><dd><code>{detail.item.shipmentId}</code></dd><dt>Điểm hiện giữ</dt><dd>{detail.site.code}</dd><dt>Điều kiện phát</dt><dd>{statusText[detail.item.status]}</dd><dt>Lý do</dt><dd><Reasons item={detail.item} /></dd><dt>Tuyến đã đặt</dt><dd>{detail.item.route ? detail.item.route.serviceCode + ' · ' + detail.item.route.destinationAreaCode + ' · ' + detail.item.route.datasetVersion : 'Chưa xác minh được'}</dd></dl><button className="cp-secondary" onClick={() => { void load(site, search, cursors, index); }}>Về danh sách</button></section>}
+    {detail && <section className="si-detail" aria-label="Chi tiết điều kiện phát"><h2>Chi tiết điều kiện phát</h2><dl><dt>Mã kiện</dt><dd><code>{detail.item.barcode}</code></dd><dt>Mã vận đơn</dt><dd><code>{detail.item.shipmentId}</code></dd><dt>Điểm hiện giữ</dt><dd>{detail.site.code}</dd><dt>Điều kiện phát</dt><dd>{statusText[detail.item.status]}</dd><dt>Lý do</dt><dd><Reasons item={detail.item} /></dd><dt>Tuyến đã đặt</dt><dd>{routeText(detail.item.route)}</dd></dl><button className="cp-secondary" onClick={() => { void load(site, search, cursors, index); }}>Về danh sách</button></section>}
   </section>;
 }
