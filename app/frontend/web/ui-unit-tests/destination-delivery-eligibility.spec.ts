@@ -76,6 +76,47 @@ test('eligibility keeps reasons, route and keyboard detail together without hori
   await expect(open).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('region', { name: 'Chi tiết điều kiện phát' })).toContainText(first.barcode);
+  await expect(page.getByRole('heading', { name: 'Chi tiết điều kiện phát' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Về danh sách' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(open).toBeFocused();
+  expect(s.requests.at(-1)).toBe(s.requests[0]);
+  expect(s.writes).toEqual([]);
+});
+
+test('a departed parcel cannot transfer keyboard focus to a different parcel on return', async ({ page }) => {
+  const s = await fixture(page);
+  const first = s.value.items[0];
+  await load(page);
+  const open = page.getByRole('button', { name: 'Xem kiện ' + first.barcode });
+  await open.press('Enter');
+  const back = page.getByRole('button', { name: 'Về danh sách' });
+  await expect(back).toBeVisible();
+  s.value.items = [{ ...first, parcelId: second, barcode: 'AP-P-' + second.replaceAll('-', '') }];
+  await back.press('Enter');
+  await expect(page.getByRole('button', { name: 'Tải lại', exact: true })).toBeFocused();
+  await expect(open).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Xem kiện ' + s.value.items[0].barcode })).toBeVisible();
+  expect(s.writes).toEqual([]);
+});
+
+test('a slow detail response keeps focus on the control the operator moved to', async ({ page }) => {
+  const s = await fixture(page);
+  await load(page);
+  let resume!: () => void;
+  const waiting = new Promise<void>(resolve => { resume = resolve; });
+  await page.route('**/delivery-eligibility/' + parcel, async route => {
+    await waiting;
+    await route.fallback();
+  });
+  const requested = page.waitForRequest(r => new URL(r.url()).pathname.endsWith('/delivery-eligibility/' + parcel));
+  await page.getByRole('button', { name: 'Xem kiện ' + s.value.items[0].barcode }).press('Enter');
+  await requested;
+  const logout = page.getByRole('button', { name: 'Đăng xuất', exact: true });
+  try { await logout.focus(); } finally { resume(); }
+  await expect(page.getByRole('region', { name: 'Chi tiết điều kiện phát' })).toBeVisible();
+  await expect(logout).toBeFocused();
   expect(s.writes).toEqual([]);
 });
 test('eligibility source unavailable clears earlier decisions and is never a successful empty pool', async ({ page }) => {

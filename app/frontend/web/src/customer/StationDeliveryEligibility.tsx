@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useLinehaulSites } from './useLinehaulSites';
 import { operationsClient } from './operations-client';
 import { CustomerApiError } from './client';
@@ -28,6 +28,22 @@ export default function StationDeliveryEligibility() {
   const [busy, setBusy] = useState(true), [cursors, setCursors] = useState<(string | undefined)[]>([undefined]), [index, setIndex] = useState(0), [search, setSearch] = useState('');
   const [canReloadAfterMissingDetail, setCanReloadAfterMissingDetail] = useState(false);
   const generation = useRef(0);
+  const rowPrefix = useId();
+  const detailHeading = useRef<HTMLHeadingElement>(null);
+  const reloadButton = useRef<HTMLButtonElement>(null);
+  const returnTo = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (busy) return;
+    const parcel = returnTo.current;
+    returnTo.current = null;
+    // A deliberate move to another control during the read takes precedence.
+    if (document.activeElement !== document.body) return;
+    if (detail) detailHeading.current?.focus();
+    if (page && parcel) {
+      // Recheck membership on the refreshed page. The old row index may now be another parcel.
+      (document.getElementById(rowPrefix + parcel) ?? reloadButton.current)?.focus();
+    }
+  }, [busy, detail, page, rowPrefix]);
   useEffect(() => () => { generation.current++; }, []);
   const { sites, site, setSite, clearSites, retrySites } = useLinehaulSites(
     operationsClient.listEligibilitySites,
@@ -36,6 +52,7 @@ export default function StationDeliveryEligibility() {
   );
 
   function resetScope() {
+    returnTo.current = null;
     generation.current++;
     setPage(undefined);
     setDetail(undefined);
@@ -63,7 +80,8 @@ export default function StationDeliveryEligibility() {
     }
     setError(errorText(failure));
   }
-  async function load(code: string, query: string, history: (string | undefined)[], position: number) {
+  async function load(code: string, query: string, history: (string | undefined)[], position: number, restoreParcel: string | null = null) {
+    returnTo.current = restoreParcel;
     const turn = ++generation.current;
     setPage(undefined); setDetail(undefined); setError(''); setCanReloadAfterMissingDetail(false); setBusy(true);
     try {
@@ -121,7 +139,7 @@ export default function StationDeliveryEligibility() {
         {error ? 'Thử lại danh sách điểm' : 'Tải lại danh sách điểm'}
       </button>
     )}
-    {page && <><div className="si-results"><p role="status">{page.totalHeld} kiện đang được {page.site.code} giữ trong phạm vi tìm kiếm.</p><button className="cp-secondary" disabled={busy} onClick={() => { void load(site, search, cursors, index); }}>Tải lại</button></div>
+    {page && <><div className="si-results"><p role="status">{page.totalHeld} kiện đang được {page.site.code} giữ trong phạm vi tìm kiếm.</p><button ref={reloadButton} className="cp-secondary" disabled={busy} onClick={() => { void load(site, search, cursors, index); }}>Tải lại</button></div>
       {!page.items.length ? (
         <div>
           <p>{page.totalHeld > 0 ? 'Không còn kiện ở trang này.' : 'Không có kiện đang được điểm giữ trong phạm vi tìm kiếm đã xác minh.'}</p>
@@ -145,13 +163,13 @@ export default function StationDeliveryEligibility() {
                 <td><Reasons item={item} /></td>
                 <td><span className="si-mobile-label" aria-hidden="true">Điểm giữ · </span>{page.site.code}</td>
                 <td><span className="si-mobile-label" aria-hidden="true">Tuyến · </span>{routeText(item.route)}</td>
-                <td><button className="cp-secondary" disabled={busy} aria-label={'Xem kiện ' + item.barcode} onClick={() => { void open(item.parcelId); }}>Xem kiện</button></td>
+                <td><button id={rowPrefix + item.parcelId} className="cp-secondary" disabled={busy} aria-label={'Xem kiện ' + item.barcode} onClick={() => { void open(item.parcelId); }}>Xem kiện</button></td>
               </tr>
             ))}</tbody>
           </table>
         </div>
       )}
       <nav className="si-pager" aria-label="Phân trang điều kiện phát"><button className="cp-secondary" disabled={busy || index === 0} onClick={() => { void load(site, search, cursors, index - 1); }}>Trang trước</button><span>Trang {index + 1}</span><button className="cp-secondary" disabled={busy || !page.nextAfter} onClick={() => { if (page.nextAfter) void load(site, search, [...cursors.slice(0, index + 1), page.nextAfter], index + 1); }}>Trang sau</button></nav></>}
-    {detail && <section className="si-detail" aria-label="Chi tiết điều kiện phát"><h2>Chi tiết điều kiện phát</h2><dl><dt>Mã kiện</dt><dd><code>{detail.item.barcode}</code></dd><dt>Mã vận đơn</dt><dd><code>{detail.item.shipmentId}</code></dd><dt>Điểm hiện giữ</dt><dd>{detail.site.code}</dd><dt>Điều kiện phát</dt><dd>{statusText[detail.item.status]}</dd><dt>Lý do</dt><dd><Reasons item={detail.item} /></dd><dt>Tuyến đã đặt</dt><dd>{routeText(detail.item.route)}</dd></dl><button className="cp-secondary" onClick={() => { void load(site, search, cursors, index); }}>Về danh sách</button></section>}
+    {detail && <section className="si-detail" aria-label="Chi tiết điều kiện phát"><h2 ref={detailHeading} tabIndex={-1}>Chi tiết điều kiện phát</h2><dl><dt>Mã kiện</dt><dd><code>{detail.item.barcode}</code></dd><dt>Mã vận đơn</dt><dd><code>{detail.item.shipmentId}</code></dd><dt>Điểm hiện giữ</dt><dd>{detail.site.code}</dd><dt>Điều kiện phát</dt><dd>{statusText[detail.item.status]}</dd><dt>Lý do</dt><dd><Reasons item={detail.item} /></dd><dt>Tuyến đã đặt</dt><dd>{routeText(detail.item.route)}</dd></dl><button className="cp-secondary" onClick={() => { void load(site, search, cursors, index, detail.item.parcelId); }}>Về danh sách</button></section>}
   </section>;
 }
