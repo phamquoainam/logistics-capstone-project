@@ -142,3 +142,67 @@ test('recovers a failed Station directory without a full reload or Manifest writ
   expect(directoryReads()).toBe(2);
   expect(writes).toEqual([]);
 });
+
+
+test('keeps a changed Draft when the operator cancels a site change or reload', async ({ page }) => {
+  const { secondReads, writes } = await openFixture(page, true, 200, { secondSite: 'online' });
+  await page.getByRole('button', { name: 'Thêm kiện', exact: true }).click();
+  const changes = page.getByRole('heading', { name: 'Danh sách đang chỉnh sửa · 2 kiện' });
+  await expect(changes).toBeVisible();
+  const dialogs: string[] = [];
+  page.on('dialog', async dialog => {
+    dialogs.push(dialog.message());
+    if (dialogs.length < 3) await dialog.dismiss();
+    else await dialog.accept();
+  });
+  const station = page.getByLabel('Station/Hub được phân công');
+  await station.selectOption('STATION-02');
+  await expect(station).toHaveValue('STATION-01');
+  await page.getByRole('button', { name: 'Tải lại chi tiết' }).click();
+  await expect(changes).toBeVisible();
+  expect(secondReads).toEqual([]);
+  await station.selectOption('STATION-02');
+  await expect(changes).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Tạo Manifest' })).toBeEnabled();
+  expect(dialogs).toHaveLength(3);
+  expect(secondReads).toEqual([null, null]);
+  expect(writes).toEqual([]);
+});
+
+test('keeps keyboard focus for successive parcel scans and does not append a duplicate', async ({ page }) => {
+  const { writes } = await openFixture(page, true, 200);
+  const scan = page.getByLabel('Quét hoặc nhập mã kiện đủ điều kiện');
+  await scan.fill(barcode(candidate.parcelId));
+  await scan.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Danh sách đang chỉnh sửa · 2 kiện' })).toBeVisible();
+  await expect(scan).toBeFocused();
+  await expect(scan).toHaveValue('');
+  await page.keyboard.type(barcode(candidate.parcelId));
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('Kiện đã có');
+  await expect(scan).toBeFocused();
+  await expect(page.getByRole('table', { name: 'Danh sách kiện của Manifest' }).getByRole('row')).toHaveCount(3);
+  expect(writes).toEqual([]);
+});
+
+test('opens detail in view, shows a single verified Site and keeps actions accessible on narrow screens', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { writes } = await openFixture(page, true, 200);
+  const heading = page.getByRole('heading', { name: code, exact: true });
+  await expect(heading).toBeInViewport();
+  await expect(heading).toBeFocused();
+  await expect(page.getByLabel('Station/Hub được phân công')).toHaveText('STATION-01');
+  await expect(page.locator('select#manifest-site')).toHaveCount(0);
+  for (const width of [390, 320, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    const parcels = page.getByRole('table', { name: 'Danh sách kiện của Manifest' });
+    expect(await parcels.evaluate(table => table.scrollWidth <= table.parentElement!.clientWidth + 1)).toBe(true);
+    const open = page.getByRole('button', { name: 'Xem Manifest', exact: true });
+    expect(await open.evaluate(button => {
+      const area = button.closest('.si-table')!;
+      return button.getBoundingClientRect().right - area.getBoundingClientRect().left + area.scrollLeft <= area.clientWidth + 1;
+    })).toBe(true);
+  }
+  expect(writes).toEqual([]);
+});

@@ -35,7 +35,14 @@ test('Manifest Draft lists only the parcel still held at its Hub after a second 
   await page.getByLabel('Mật khẩu', { exact: true }).fill(data.password);
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   await page.getByRole('link', { name: 'Manifest Station', exact: true }).click();
-  await page.getByLabel('Station/Hub được phân công').selectOption(data.siteCode);
+  const assigned = page.getByLabel('Station/Hub được phân công', { exact: true });
+  await expect(page.locator('output#manifest-site, select#manifest-site:enabled')).toBeVisible();
+  if (await assigned.evaluate(node => node.tagName === 'OUTPUT')) {
+    await expect(assigned).toHaveText(data.siteCode);
+  } else {
+    await assigned.selectOption(data.siteCode);
+    await expect(assigned).toHaveValue(data.siteCode);
+  }
 
   await page.route(
     url => url.pathname === eligiblePath && url.searchParams.get('manifestId') === data.manifestId,
