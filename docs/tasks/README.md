@@ -1306,6 +1306,17 @@ M1–M4 gần đúng S1–S4 cũ; M5 liên quan S5–S7; M6 hỗ trợ S8. [TASK
 
 ### Hoàng — Network, Operations & Platform
 
+**12/12 · OPS-07.b, OPS-08 và OPS-09.** [Bằng chứng tích hợp](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7622057180) cho hai lô độc lập, mỗi lô hai kiện.
+
+| Lô LOCAL/TEST | Source | Phạm vi đã kiểm |
+|---|---|---|
+| Personal | [32d26c22](https://github.com/phamquoainam/logistics-capstone-project/commit/32d26c2278865464a19296edfb38e982c6524bdf) | 1/1 PostgreSQL và 6/6 Browser. Giữ dấu hư hỏng khi mở lại chuyến, khóa xác nhận trước đối chiếu và khôi phục đúng biên nhận khi mất phản hồi. |
+| Business | [ee2644d1](https://github.com/phamquoainam/logistics-capstone-project/commit/ee2644d1687b59921ba3362e36614f4b5ea22d8d) | 1/1 PostgreSQL và 6/6 Browser. Kiểm lại luồng nhận hàng, điều kiện phát, phân công và bàn giao. Ba ca mất quyền bàn giao được kiểm riêng bằng Edge với API mô phỏng. |
+
+Cả hai lô dùng Courier kiểm thử qua HTTPS. Sau khi nhận ở Hub chuyển hướng, hai kiện vẫn chưa đủ điều kiện phát. Tại Station cuối, Ops đối chiếu cả hai kiện và xác nhận sau Courier, rồi đọc lại lần chuyển quyền giữ hàng.
+
+**Còn thiếu để nghiệm thu chung** — Triết kiểm quét mã, nhận tải và Delivery/POD trên Android. Hoàng đối chiếu biên nhận, đúng tập kiện và người giữ hàng. Nam kiểm Tracking và thông báo trên chính lô thiết bị. Còn CI trên bản tích hợp, merge và hậu kiểm. Các ghi chú cũ của OPS-07–09 trong bảng dưới đây được giữ để đối chiếu từng phiên bản.
+
 | Mã Task | Tên công việc | Mốc chính | Ưu tiên | Mức độ / điểm | Dependency | Trạng thái | File đặc tả | Evidence |
 |---|---|---|---|---|---|---|---|---|
 | <a id="dev-01"></a> **DEV-01** | Môi trường chạy chung, dữ liệu demo và CI nền tảng | M0 | P0 | TB / 3 | — | `[ ] TESTING` | [DEV-01.md](02-hoang/DEV-01.md) | Historical 0d98278 logout FAIL và PR72 follow-up giữ tại [checkpoint](#m0-hoang-dev01-20261201). Current d09ed73 có full CI PG1477/H2845/Architecture23 và Compose cold/restart healthy, [evidence](#m0-hoang-workforce-20261202); DEV-01.a giữ DONE theo increment hiện có. Full ba máy/consumer/Mobile của parent chưa đủ DoD. [Source/legacy mapping](TASK-MAPPING.md).  **09/12 SDK collector remediation:** normally consumed Nam b962 V76 fixtures; actual paired-cohort RED then13Java/287Linux guards PASS0skip, retained all private Customer credentials and existing strict leak checks. [Source/test evidence and remaining DoD](../../contracts/linehaul-transfer/incident-report.md#sdk-customer-multicohort-20261209); revised-head CI/fresh helper binding/Native/fullscope/legalmerge/postmerge remain, SYNC_PENDING. **10/12 Nam scoped assistance (PR162 merged develop0e51):** `feature/dev-01-maven-bootstrap` reuses verified official3.10.0 ZIP+SHA256 candidate; [two-platform cold-bootstrap evidence](../quality/traceability.md#dev01-official-maven-bootstrap-20261210). Build-stage unzip prerequisite added after exact-PR162 source binding correction; reuse existing9ba cancellability fix,5POSIX fail-closed guards PASS; version/cold-home/required names/suites/timeouts unchanged; PR162 merge0e51 verified; composed-headCI/postmerge/fullDEV01 remain, SYNC_PENDING; no fullDEV01 claim. |
