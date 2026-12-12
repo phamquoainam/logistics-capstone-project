@@ -4,6 +4,7 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, Vi
 import { CourierApiError } from '../../platform/api/courierNativeApi';
 import { adoptExpoCameraCachePhoto, captureExpoCameraPicture } from '../../platform/evidence/expoPodPhotoCapture';
 import type { CourierDeliveryLoad } from './courierDeliveryAssignments';
+import { PodPhotoFailure } from './courierPodPhoto';
 import type { CourierReleaseInput, CourierReleaseWorkspace } from './courierDeliveryRelease';
 import type { CourierDeliveryReleaseService } from './courierDeliveryReleaseService';
 
@@ -132,9 +133,11 @@ export function CourierDeliveryReleasePanel({ assignmentId, service }: { assignm
         clearTimeout(decodeTimer);
         photo.remove();
       }
-    } catch {
+    } catch (failure) {
       detected = undefined;
-      if (live.current) setError('Không đọc được ảnh từ camera. Hãy thử lại hoặc nhập mã trên kiện.');
+      if (live.current) setError(failure instanceof PodPhotoFailure && failure.code === 'PHOTO_CLEANUP_UNAVAILABLE'
+        ? 'Chưa thể dọn ảnh tạm. Hãy thử lại hoặc nhập mã trên kiện.'
+        : 'Không đọc được ảnh từ camera. Hãy thử lại hoặc nhập mã trên kiện.');
     } finally {
       running.current = false;
       if (live.current) setReadingLabel(false);

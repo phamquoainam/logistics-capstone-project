@@ -1,6 +1,6 @@
 import type { CameraView } from 'expo-camera';
 import { digest } from 'expo-crypto';
-import { createExpoPodPhotoCapture } from '../src/platform/evidence/expoPodPhotoCapture';
+import { adoptExpoCameraCachePhoto, captureExpoCameraPicture, createExpoPodPhotoCapture } from '../src/platform/evidence/expoPodPhotoCapture';
 import { MAX_POD_PHOTO_BYTES, PodPhotoFailure } from '../src/features/delivery/courierPodPhoto';
 
 type MockCrypto = { createHash(algorithm: string): { update(bytes: Uint8Array): { digest(): Uint8Array } } };
@@ -115,4 +115,67 @@ it('retains failed exact-file cleanup for retry and does not take another photo 
   expect(() => f.capture.clear()).toThrow('PHOTO_CLEANUP_UNAVAILABLE'); expect(() => first.metadata()).toThrow();
   await expect(f.capture.capture(f.scope)).rejects.toMatchObject({ code: 'PHOTO_CLEANUP_UNAVAILABLE' }); expect(f.camera.takePictureAsync).toHaveBeenCalledTimes(1);
   mockFiles.get(URI)!.failDelete = false; const second = await f.capture.capture(f.scope); first.dispose(); expect(second.previewUri()).toBe(URI); expect(mockFiles.size).toBe(1); expect(f.camera.takePictureAsync).toHaveBeenCalledTimes(2); f.capture.clear(); expect(mockFiles.size).toBe(0);
+});
+
+it('retries the exact label photo before allowing a new camera view to take a picture', async () => {
+  const first = fixture();
+  const picture = await captureExpoCameraPicture(first.camera as unknown as CameraView, 1);
+  const photo = adoptExpoCameraCachePhoto(picture.uri);
+  mockFiles.get(URI)!.failDelete = true;
+  expect(() => photo.remove()).toThrow();
+
+  const nextUri = 'file:///private/app/cache/new-label.jpg';
+  const unrelated = 'file:///private/app/cache/unrelated.jpg';
+  mockFiles.set(unrelated, { bytes: JPEG });
+  const next = fixture();
+  next.uri(nextUri);
+  await expect(captureExpoCameraPicture(next.camera as unknown as CameraView, 1))
+    .rejects.toMatchObject({ code: 'PHOTO_CLEANUP_UNAVAILABLE' });
+  expect(next.camera.takePictureAsync).not.toHaveBeenCalled();
+  expect(mockRemoved).toEqual([]);
+
+  mockFiles.get(URI)!.failDelete = false;
+  next.camera.takePictureAsync.mockImplementationOnce(async () => {
+    expect(mockRemoved).toEqual([URI]);
+    mockFiles.set(nextUri, { bytes: JPEG });
+    return { uri: nextUri, width: 1, height: 1 };
+  });
+  const replacement = await captureExpoCameraPicture(next.camera as unknown as CameraView, 1);
+  expect(replacement.uri).toBe(nextUri);
+  expect(mockFiles.has(unrelated)).toBe(true);
+  adoptExpoCameraCachePhoto(replacement.uri).remove();
+});
+
+it('retains a timed-out camera file when the late cleanup fails', async () => {
+  const first = fixture();
+  let finish!: () => void;
+  first.camera.takePictureAsync.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => {
+      mockFiles.set(URI, { bytes: JPEG, failDelete: true });
+      resolve({ uri: URI, width: 1, height: 1 });
+    };
+  }));
+  jest.useFakeTimers();
+  try {
+    const timeout = expect(captureExpoCameraPicture(first.camera as unknown as CameraView, 1))
+      .rejects.toMatchObject({ code: 'PHOTO_UNAVAILABLE' });
+    await jest.advanceTimersByTimeAsync(15_000);
+    await timeout;
+    finish();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(mockFiles.has(URI)).toBe(true);
+
+    const next = fixture();
+    await expect(captureExpoCameraPicture(next.camera as unknown as CameraView, 1))
+      .rejects.toMatchObject({ code: 'PHOTO_CLEANUP_UNAVAILABLE' });
+    expect(next.camera.takePictureAsync).not.toHaveBeenCalled();
+
+    mockFiles.get(URI)!.failDelete = false;
+    await expect(captureExpoCameraPicture(next.camera as unknown as CameraView, 1))
+      .resolves.toMatchObject({ uri: URI });
+    expect(mockRemoved).toEqual([URI]);
+    adoptExpoCameraCachePhoto(URI).remove();
+  } finally {
+    jest.useRealTimers();
+  }
 });

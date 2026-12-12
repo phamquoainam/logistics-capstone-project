@@ -5,6 +5,9 @@ import { CryptoDigestAlgorithm, digest } from 'expo-crypto';
 import { findNodeHandle, Platform } from 'react-native';
 import { CourierPodPhotoCapture, PodPhotoFailure, type CapturedPhotoFile } from '../../features/delivery/courierPodPhoto';
 
+// Retain exact native outputs across camera view changes when deletion cannot finish.
+const pendingCameraCleanup = new Set<() => void>();
+
 /** Only a URI returned by this actual native camera call may enter this adapter. */
 export function adoptExpoCameraCachePhoto(uri: string): CapturedPhotoFile {
   const root = new URL(Paths.cache.uri.endsWith('/') ? Paths.cache.uri : Paths.cache.uri + '/');
@@ -16,11 +19,24 @@ export function adoptExpoCameraCachePhoto(uri: string): CapturedPhotoFile {
     throw new PodPhotoFailure('PHOTO_REJECTED');
   const file = new File(parsed.href), expected = file.uri;
   const current = () => { if (file.uri !== expected) throw new PodPhotoFailure('PHOTO_UNAVAILABLE'); };
+  let removed = false;
+  const remove = () => {
+    if (removed) return;
+    try {
+      current();
+      if (file.exists) file.delete();
+    } catch {
+      pendingCameraCleanup.add(remove);
+      throw new PodPhotoFailure('PHOTO_CLEANUP_UNAVAILABLE');
+    }
+    removed = true;
+    pendingCameraCleanup.delete(remove);
+  };
   return {
     get uri() { current(); return expected; },
     size: () => { current(); if (!file.exists) throw new PodPhotoFailure('PHOTO_UNAVAILABLE'); return file.size; },
     read: async () => { current(); return file.bytes(); },
-    remove: () => { current(); if (file.exists) file.delete(); },
+    remove,
   };
 }
 
@@ -29,6 +45,7 @@ type AndroidCamera = { capture(viewTag: number, quality: number): Promise<Captur
 const captureTimeoutMs = 15_000;
 
 export async function captureExpoCameraPicture(camera: CameraView, quality: number): Promise<CapturedPicture> {
+  for (const remove of pendingCameraCleanup) remove();
   let pending: Promise<CapturedPicture>;
   if (Platform.OS === 'android') {
     const nativeCamera = requireOptionalNativeModule<AndroidCamera>('ArgoPostCamera');
