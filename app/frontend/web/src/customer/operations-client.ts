@@ -33,14 +33,27 @@ const invalid = () => new CustomerApiError('RESPONSE_INVALID');
 function path(code: string, suffix: string) { const id = sites.get(code); if (!id) throw new CustomerApiError('AUTHORITY_REQUIRED'); return 'ops/sites/' + id + suffix; }
 function view(value: unknown, code: string, id?: string): CarrierStationView { return customerClient.parseCarrierStationView(value, code, id); }
 const siteDirectory = () => session.operationsRequest('ops/sites', value => {
-    if (!object(value) || Object.keys(value).length !== 1 || !Array.isArray(value.sites) || value.sites.length > 1000) throw invalid();
-    const next = new Map<string, string>(), result: { code: string; type: string; capabilities: string[] }[] = [];
-    for (const site of value.sites) {
-      if (!object(site) || Object.keys(site).length !== 9 || !uuid(site.id) || typeof site.code !== 'string' || !/^[A-Z0-9-]{1,32}$/.test(site.code) || typeof site.name !== 'string' || !site.name || !['STATION', 'HUB'].includes(String(site.type)) || site.state !== 'ACTIVE' || !Number.isSafeInteger(site.version) || Number(site.version) < 1 || !Array.isArray(site.capabilities) || !site.capabilities.every(v => ['SITE_READ', 'STATION_INTAKE', 'LINEHAUL_RECEIVING'].includes(String(v))) || new Set(site.capabilities).size !== site.capabilities.length || typeof site.effectiveFrom !== 'string' || !Number.isFinite(Date.parse(site.effectiveFrom)) || site.effectiveTo !== null && (typeof site.effectiveTo !== 'string' || !Number.isFinite(Date.parse(site.effectiveTo))) || next.has(site.code)) throw invalid();
-      next.set(site.code, site.id);result.push({ code: site.code, type: String(site.type), capabilities: site.capabilities as string[] });
-    }
-    sites.clear(); next.forEach((id, code) => sites.set(code, id)); return result;
-  });
+  if (!object(value) || Object.keys(value).length !== 1 || !Array.isArray(value.sites) || value.sites.length > 1000) throw invalid();
+  const next = new Map<string, string>();
+  const ids = new Set<string>();
+  const result: { code: string; type: string; capabilities: string[] }[] = [];
+  for (const site of value.sites) {
+    if (!object(site) || Object.keys(site).length !== 9 || !uuid(site.id) || ids.has(site.id)
+      || typeof site.code !== 'string' || !/^[A-Z0-9-]{1,32}$/.test(site.code) || next.has(site.code)
+      || typeof site.name !== 'string' || !site.name || (site.type !== 'STATION' && site.type !== 'HUB')
+      || site.state !== 'ACTIVE' || !Number.isSafeInteger(site.version) || Number(site.version) < 1
+      || !Array.isArray(site.capabilities) || !site.capabilities.every(v => v === 'SITE_READ' || v === 'STATION_INTAKE' || v === 'LINEHAUL_RECEIVING')
+      || new Set(site.capabilities).size !== site.capabilities.length
+      || typeof site.effectiveFrom !== 'string' || !Number.isFinite(Date.parse(site.effectiveFrom))
+      || site.effectiveTo !== null && (typeof site.effectiveTo !== 'string' || !Number.isFinite(Date.parse(site.effectiveTo)))) throw invalid();
+    ids.add(site.id);
+    next.set(site.code, site.id);
+    result.push({ code: site.code, type: site.type, capabilities: site.capabilities });
+  }
+  sites.clear();
+  next.forEach((id, code) => sites.set(code, id));
+  return result;
+});
 const station: StationOperationsClient = {
   listStations: async () => (await siteDirectory()).filter(s => s.type === 'STATION').map(s => ({ code: s.code })),
   lookupStationParcel: (code, barcode) => { if (!/^AP-P-[a-f0-9]{32}$/.test(barcode)) return Promise.reject(new CustomerApiError('VALIDATION_FAILED')); return session.operationsRequest(path(code, '/parcels/' + barcode), v => view(v, code)); },

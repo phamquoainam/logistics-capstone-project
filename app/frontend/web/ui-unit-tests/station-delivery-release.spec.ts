@@ -238,6 +238,9 @@ test('a transient missing release on remount does not replace the unresolved sca
 
 test('a refreshed Ops account never submits a scan from the previous Station operator', async ({ page }) => {
   const { state, full } = await fixture(page);
+  // The heading renders before the initial Release read completes.
+  await expect(page.getByLabel('Quét hoặc nhập mã kiện', { exact: true })).toBeEditable();
+  expect(state.releaseReads).toBe(1);
   await page.clock.install({ time: new Date() });
   state.actor = '88888888-8888-4888-8888-888888888888';
   state.expiry = new Date(Date.now() + 21 * 60000).toISOString();
@@ -260,11 +263,16 @@ test('changing the Ops environment discards the unresolved Station request befor
   await page.getByRole('link', { name: 'Tồn kho tại điểm', exact: true }).click();
   await page.getByRole('link', { name: 'Phân công giao hàng', exact: true }).click();
   await page.getByRole('button', { name: 'Xem ' + id.slice(-8), exact: true }).click();
+  // Complete the remounted assignment read in TEST before advancing time.
+  // Otherwise the simulated expiry can interrupt opening the assignment itself.
+  const handover = page.getByRole('button', { name: 'Bàn giao cho Courier', exact: true });
+  await expect(handover).toBeEnabled();
+  expect(state.releaseReads).toBe(1);
   await page.clock.install({ time: new Date() });
   state.environment = 'LOCAL';
   state.expiry = new Date(Date.now() + 21 * 60000).toISOString();
   await page.clock.fastForward(16 * 60000);
-  await page.getByRole('button', { name: 'Bàn giao cho Courier', exact: true }).click();
+  await handover.click();
   await expect(page.getByLabel('Email nhân viên', { exact: true })).toBeVisible();
   await expect(retry).toHaveCount(0);
   await expect(page.getByText(state.writes[0].key, { exact: false })).toHaveCount(0);

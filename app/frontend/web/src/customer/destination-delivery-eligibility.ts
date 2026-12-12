@@ -25,7 +25,7 @@ const integer = (v: unknown, min: number): v is number => Number.isSafeInteger(v
 const invalid = () => new CustomerApiError('RESPONSE_INVALID');
 const unknowns = new Set<EligibilityReason>(['PHYSICAL_SOURCE_INCOMPLETE', 'BOOKED_ROUTE_UNAVAILABLE', 'BOOKED_ROUTE_INCOMPLETE', 'RESTRICTION_SOURCE_INCOMPLETE', 'RESTRICTION_POLICY_INCOMPATIBLE', 'RESTRICTION_SOURCE_STALE', 'RESTRICTION_OUTSIDE_POLICY_SCOPE']);
 function site(v: unknown, requested: string, code: string): EligibilitySite {
-  if (!keys(v, ['id', 'code', 'type', 'areaCode', 'version']) || !id(v.id) || v.id !== requested || v.code !== code || !text(v.code) || !text(v.areaCode) || !['STATION', 'HUB'].includes(String(v.type)) || !integer(v.version, 1)) throw invalid();
+  if (!keys(v, ['id', 'code', 'type', 'areaCode', 'version']) || !id(v.id) || v.id !== requested || v.code !== code || !text(v.code) || !text(v.areaCode) || (v.type !== 'STATION' && v.type !== 'HUB') || !integer(v.version, 1)) throw invalid();
   return v as EligibilitySite;
 }
 function item(v: unknown, location: EligibilitySite, exact?: string): EligibilityItem {

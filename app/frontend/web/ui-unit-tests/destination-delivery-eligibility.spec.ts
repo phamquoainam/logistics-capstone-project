@@ -227,3 +227,32 @@ test('Final desktop rows expose their detail action without sideways scrolling',
     clipped: [...el.querySelectorAll('tbody button')].filter(b => b.getBoundingClientRect().right > el.getBoundingClientRect().right + 1).length }));
   expect(layout.clipped, JSON.stringify(layout)).toBe(0);
 });
+
+test('malformed or ambiguous site metadata is unavailable and never becomes an empty directory or a usable site', async ({ page }) => {
+  const s = await fixture(page, 503);
+  const row = {
+    id: site, code: 'TEST-DEST', name: 'Synthetic Destination', type: 'STATION', state: 'ACTIVE', version: 1,
+    capabilities: ['SITE_READ', 'LINEHAUL_RECEIVING'], effectiveFrom: '2026-01-01T00:00:00Z', effectiveTo: null,
+  };
+  for (const sites of [
+    [{ ...row, capabilities: ['SITE_READ', ['LINEHAUL_RECEIVING']] }],
+    [{ ...row, type: ['STATION'] }],
+    [row, { ...row, code: 'OTHER-SITE' }],
+  ]) {
+    await page.route('**/api/v1/ops/sites', route => route.fulfill({ json: { sites } }), { times: 1 });
+    const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/ops/sites');
+    await page.getByRole('button', { name: 'Thử lại danh sách điểm' }).click();
+    expect((await response).status()).toBe(200);
+    await expect(page.getByRole('alert')).toContainText('Chưa xác minh được');
+    await expect(page.getByLabel('Điểm giữ', { exact: true })).toBeDisabled();
+    await expect(page.getByText('Bạn chưa có điểm tiếp nhận được phép xem.')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Kiểm tra điều kiện phát' })).toBeDisabled();
+  }
+  expect(s.requests).toEqual([]);
+  s.directoryStatus = 200;
+  await page.getByRole('button', { name: 'Thử lại danh sách điểm' }).click();
+  await expect(page.getByLabel('Điểm giữ', { exact: true })).toHaveValue('TEST-DEST');
+  await load(page);
+  await expect(page.getByRole('table')).toBeVisible();
+  expect(s.writes).toEqual([]);
+});

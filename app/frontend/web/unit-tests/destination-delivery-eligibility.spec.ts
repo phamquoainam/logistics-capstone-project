@@ -30,3 +30,11 @@ test('eligibility detail cannot import a foreign or extended decision', () => {
   const v = eligibilityFixture(), detail = { schemaVersion: v.schemaVersion, site: v.site, item: v.items[0] };
   for (const bad of [{ ...detail, ownerId: shipment }, { ...detail, schemaVersion: 'OTHER' }, { ...detail, item: { ...detail.item, parcelId: second } }, { ...detail, site: { ...detail.site, permission: 'WRITE' } }]) expect(() => parseEligibilityDetail(bad, site, 'TEST-DEST', parcel)).toThrow('RESPONSE_INVALID');
 });
+
+test('eligibility site type must be a scalar even for a blocked parcel', () => {
+  const v = eligibilityFixture();
+  const item = { ...v.items[0], status: 'INELIGIBLE', reasons: ['ACTIVE_HOLD'] };
+  const malformed = { ...v.site, type: ['STATION'] };
+  expect(() => parseEligibilityPage({ ...v, site: malformed, items: [item] }, site, 'TEST-DEST', 25)).toThrow('RESPONSE_INVALID');
+  expect(() => parseEligibilityDetail({ schemaVersion: v.schemaVersion, site: malformed, item }, site, 'TEST-DEST', parcel)).toThrow('RESPONSE_INVALID');
+});
