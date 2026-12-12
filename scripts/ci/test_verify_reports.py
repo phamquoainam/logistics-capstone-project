@@ -367,8 +367,9 @@ class ReportGuardTests(unittest.TestCase):
         # The Operations Web entry binding adds one required Host test in each database mode.
         # Three post-browser notice tests and two browser session diagnostics are required in both database modes.
         # Three terminal-delivery source cases cover blockers, mixed pages and unavailable facts.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1482, 17),
-                                      ('postgres', 2181, 5), ('foundation', 5, 0)]:
+        # Two page-integrity checks cover the physical source and the eligibility consumer.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1484, 17),
+                                      ('postgres', 2183, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2841,9 +2842,15 @@ class CurrentDeliveryPoolEligibilityInventoryTests(unittest.TestCase):
 
 
 class DestinationEligibilityConsumerInventoryTests(unittest.TestCase):
+    suites = {
+        'dispatch.internal.infrastructure.DestinationDeliveryFactsTests': 11,
+        'workflow.internal.DestinationDeliveryEligibilityWorkflowTests': 17,
+        'workflow.internal.web.DestinationDeliveryEligibilityHttpTests': 6,
+    }
+
     def test_exact_consumer_sources_match_both_required_database_catalogs(self):
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
-        for suffix, count in [('workflow.internal.DestinationDeliveryEligibilityWorkflowTests', 16), ('workflow.internal.web.DestinationDeliveryEligibilityHttpTests', 6)]:
+        for suffix, count in self.suites.items():
             name = reports.BASE + suffix
             source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
             methods = re.findall(r'@Test\s+void\s+(\w+)\s*\(', source)
@@ -2853,7 +2860,7 @@ class DestinationEligibilityConsumerInventoryTests(unittest.TestCase):
             for mode in ('architecture', 'foundation'): self.assertNotIn(name, reports.expected_suites(mode))
 
     def test_each_consumer_case_must_execute_and_pass(self):
-        for suffix in ('workflow.internal.DestinationDeliveryEligibilityWorkflowTests', 'workflow.internal.web.DestinationDeliveryEligibilityHttpTests'):
+        for suffix in self.suites:
             name = reports.BASE + suffix; methods = reports.REQUIRED[name]
             for mode in ('h2', 'postgres'):
                 for method in methods:
