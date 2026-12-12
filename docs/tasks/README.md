@@ -1721,6 +1721,19 @@ kiện nào và không thể mở lại hai chi tiết cũ. Khách xem đúng h�
 và thông báo. Dùng ảnh và xác nhận tổng hợp, chưa nghiệm thu Android.
 So với `e59cc49d` của Hoàng, chỉ khác tệp kiểm thử giao diện Business.
 
+**13/12 · CUS-05.d/f · SYNC_PENDING**. Khi xử lý lại thông báo bàn giao
+hoặc tiếp nhận đã phát hành, [462c746d](https://github.com/phamquoainam/logistics-capstone-project/commit/462c746d39562b24972449b278ed45031989407d)
+kiểm tra nguồn, quyền hiện tại của người nhận và bản ghi đã lưu trước khi
+bỏ qua bước ghi. [Kiểm thử PostgreSQL](https://github.com/phamquoainam/logistics-capstone-project/commit/89c35d09a6c94d8bae81b4bf5bcbfb142c9f4a8e)
+đo khóa trong giao dịch của Personal và Business trên bảng thông báo.
+Trước sửa có thêm `RowExclusiveLock` và `RowShareLock`, sau sửa chỉ còn
+`AccessShareLock`. [Lượt ghép với f4b03dae](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7654753120)
+đạt 37/37 JUnit và 4/4 Edge HTTPS, dùng ảnh thử và bộ quét kiểm soát.
+[7a65d92a](https://github.com/phamquoainam/logistics-capstone-project/commit/7a65d92a45b09bfae47b5edf0588bfb3c44737ee)
+ngăn yêu cầu đọc dự phòng khi khách đã rời tab Hành trình trước lúc nhận
+lỗi 503. Đạt 68/68 ca Edge với API giả lập, typecheck và lint. Chưa xác định
+nguyên nhân của lỗi 403 khi giao hàng hoặc hai lỗi 503 trước đó.
+
 Còn kiểm phần thay đổi trên ứng viên chung, CI bắt buộc, merge hợp lệ và nghiệm thu
 M3-06, M4-05, M4-06 trên develop. Không ghép các lô thành một kết quả E2E.
 

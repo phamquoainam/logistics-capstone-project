@@ -510,12 +510,13 @@ publication retries without another table, queue or exactly-once transport claim
 The source-bound inbox rechecks its configured real sources even when empty and
 revalidates genuine final-event/whole-set binding on list, unread and mark-read.
 
-During retained Delivery replay, a terminal PUBLISHED row can avoid another
-enqueue and publication lock only after the immutable source binding matches
-and the current source and recipient checks succeed in the owning transaction.
-A missing or pending publication takes the existing reconciliation path.
-A conflicting binding fails closed. This check grants no inbox access and
-does not set read_at. The same current ownership checks still apply to reads.
+During retained Transfer or Delivery replay, a terminal PUBLISHED row can
+avoid a redundant insert and publication lock only when the stored source
+binding matches and the owning transaction verifies the source and current
+recipient. This covers handover, receiving and whole-Shipment delivery.
+It neither publishes transport milestones nor sets read_at. A missing or
+pending publication follows normal reconciliation. A conflicting binding
+fails closed. Inbox reads still require their own current authorization.
 
 ARGOPOST_DELIVERY_SHIPMENT_NOTICES_ENABLED defaults false independently of the
 existing M3 inbox. Opt-in requires the existing retained Delivery source and
