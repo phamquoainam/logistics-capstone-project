@@ -182,7 +182,12 @@ test('Customer submission through independent review activates real Organization
     if (!event) throw new Error('Expected approved application in scoped audit');
     await expect(decider.locator('tbody')).toContainText('APPROVE');
     const auditRow = decider.getByRole('region', { name: 'Sự kiện kiểm toán Merchant' }).getByRole('row').filter({ hasText: 'APPROVE' }).filter({ hasText: application });
-    await auditRow.getByText('Mã người thực hiện', { exact: true }).click();
+    const actorSummary = auditRow.getByText('Mã người thực hiện', { exact: true });
+    await actorSummary.focus();
+    await actorSummary.press('Enter');
+    await expect(actorSummary).toBeFocused();
+    await expect(actorSummary).toHaveCSS('outline-style', 'solid');
+    await expect(actorSummary).toHaveCSS('outline-color', 'rgb(11, 45, 91)');
     await expect(auditRow.getByText(event.actorId, { exact: true })).toBeVisible();
     await expect(decider.locator('tbody')).not.toContainText('business-contact@example.invalid');
     await expect.poll(async () => { const r = await page.request.get(fixture.inboxOrigin + '/contact', { headers: { 'X-Test-Nonce': fixture.inboxNonce } });return r.status() === 200 ? (await r.json() as { count: number }).count : 0; }).toBe(2);

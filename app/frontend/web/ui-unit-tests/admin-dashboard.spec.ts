@@ -491,8 +491,12 @@ test('scoped audit shows metadata, preserves domain filters and clears rows on d
   await context.route(origin + '/api/v1/admin/merchant-governance/context', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ accountId: adminUser.id, realmId: realm, authorityVersion: 'a'.repeat(64), assignments: [{ id: app, scopeType: 'POLICY', policyId: policy, organizationId: null, permissions: ['audit.read'], version: 1, expiresAt: new Date(Date.now() + 3600000).toISOString() }] }) }));
   const actor = '70000000-0000-4000-8000-000000000002';
   const calls: string[] = [];let denied = false;
-  await context.route(origin + '/api/v1/admin/audit?**', route => {
-    calls.push(route.request().url());const pageNumber = Number(new URL(route.request().url()).searchParams.get('page') ?? 0);return route.fulfill({ status: denied ? 403 : 200, contentType: 'application/json', body: JSON.stringify(denied ? { code: 'ACCESS_DENIED' } : { items: Array.from({ length: pageNumber === 0 ? 20 : 1 }, (_, index) => ({ id: app.slice(0, -2) + String(index + 1).padStart(2, '0'), actorId: actor, operation: 'REJECT', targetType: 'APPLICATION', targetId: app, priorVersion: 6, newVersion: 7, revision: 1, policyVersion: '1', reasonCode: index === 0 ? 'INDEPENDENT_REJECTION' : 'ADDITIONAL_REJECTION', occurredAt: new Date().toISOString(), requestId: policy })), page: pageNumber, size: 20, hasNext: pageNumber === 0 }) });
+  let finishRead!: () => void;
+  const pending = new Promise<void>(resolve => { finishRead = resolve; });
+  await context.route(origin + '/api/v1/admin/audit?**', async route => {
+    calls.push(route.request().url());
+    if (denied) await pending;
+    const pageNumber = Number(new URL(route.request().url()).searchParams.get('page') ?? 0);return route.fulfill({ status: denied ? 403 : 200, contentType: 'application/json', body: JSON.stringify(denied ? { code: 'ACCESS_DENIED' } : { items: Array.from({ length: pageNumber === 0 ? 20 : 1 }, (_, index) => ({ id: app.slice(0, -2) + String(index + 1).padStart(2, '0'), actorId: actor, operation: 'REJECT', targetType: 'APPLICATION', targetId: app, priorVersion: 6, newVersion: 7, revision: 1, policyVersion: '1', reasonCode: index === 0 ? 'INDEPENDENT_REJECTION' : 'ADDITIONAL_REJECTION', occurredAt: new Date().toISOString(), requestId: policy })), page: pageNumber, size: 20, hasNext: pageNumber === 0 }) });
   });
   await page.goto(origin + '/admin/audit');await expect(page.getByRole('heading', { name: 'Lịch sử kiểm toán Merchant', exact: true })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'INDEPENDENT_REJECTION', exact: true })).toBeVisible();
@@ -520,7 +524,21 @@ test('scoped audit shows metadata, preserves domain filters and clears rows on d
   const refresh = page.getByRole('button', { name: 'Làm mới', exact: true });
   denied = true;
   await refresh.focus();
-  await refresh.press('Enter');
+  const beforeRefresh = calls.length;
+  try {
+    await refresh.press('Enter');
+    await expect(refresh).toHaveAttribute('aria-disabled', 'true');
+    await expect(refresh).toBeFocused();
+    await expect(refresh).toHaveCSS('cursor', 'default');
+    await expect(refresh).toHaveCSS('outline-style', 'solid');
+    await expect(refresh).toHaveCSS('outline-width', '3px');
+    await expect(refresh).toHaveCSS('outline-color', 'rgb(11, 45, 91)');
+    await page.keyboard.press('Enter');
+  } finally {
+    finishRead();
+  }
+  await expect(refresh).toHaveAttribute('aria-disabled', 'false');
+  expect(calls).toHaveLength(beforeRefresh + 1);
   await expect(refresh).toBeFocused();
   await expect(page.getByRole('alert')).toBeVisible();await expect(page.getByRole('cell', { name: 'INDEPENDENT_REJECTION', exact: true })).toHaveCount(0);
   await expect(audit.getByText(actor, { exact: true })).toHaveCount(0);

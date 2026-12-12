@@ -4,7 +4,7 @@
 .ap-root a { text-decoration:none;color:inherit; }
 .ap-root button,.ap-root input { font:inherit; }
 .ap-root button { cursor:pointer; }
-.ap-root button:disabled, .ap-audit .ap-filters button[aria-disabled="true"] { cursor:default;opacity:.6; }
+.ap-root button:disabled { cursor:default;opacity:.6; }
 .ap-root :focus-visible { outline:3px solid #ff7a00;outline-offset:4px; }
 .ap-root>header { display:flex;align-items:center;justify-content:space-between;gap:24px;padding:24px clamp(20px,5vw,80px); }
 .ap-brand { display:inline-flex;align-items:center;gap:18px; }
@@ -105,6 +105,7 @@
 .ap-error button { margin-top:12px; }
 .ap-access-boundary p { margin-top:14px;color:#62758e; }
 .ap-table-scroll { overflow-x:auto; }
+.ap-audit .ap-filters button[aria-disabled="true"] { cursor:default;opacity:.6; }
 .ap-audit-actor { margin-block-start:.25rem;font-size:.85rem; }
 .ap-audit-actor summary { cursor:pointer; }
 .ap-audit-actor code { display:block;max-inline-size:15rem;overflow-wrap:anywhere;white-space:normal; }
