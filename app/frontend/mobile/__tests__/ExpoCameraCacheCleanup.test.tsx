@@ -1,8 +1,10 @@
 import type { CameraView } from 'expo-camera';
-import { adoptExpoCameraCachePhoto, captureExpoCameraPicture } from '../src/platform/evidence/expoPodPhotoCapture';
+import { adoptExpoCameraCachePhoto, captureExpoCameraPicture, decodeExpoCameraBookingLabel } from '../src/platform/evidence/expoPodPhotoCapture';
 
 type Picture = { uri: string; width: number; height: number };
 const mockNativeCapture = jest.fn<Promise<Picture>, [number, number]>();
+const mockNativeDecode = jest.fn<Promise<string[]>, [string]>();
+const mockExpoDecode = jest.fn();
 const mockDeleteFile = jest.fn<void, [string]>();
 const mockExistingFiles = new Set<string>();
 
@@ -13,7 +15,10 @@ jest.mock('react-native', () => new Proxy(jest.requireActual('react-native'), {
     return Reflect.get(target, property, receiver);
   },
 }));
-jest.mock('expo', () => ({ requireOptionalNativeModule: () => ({ capture: mockNativeCapture }) }));
+jest.mock('expo', () => ({
+  requireOptionalNativeModule: () => ({ capture: mockNativeCapture, decodeBookingLabel: mockNativeDecode }),
+}));
+jest.mock('expo-camera', () => ({ scanFromURLAsync: () => mockExpoDecode() }));
 jest.mock('expo-crypto', () => ({}));
 jest.mock('expo-file-system', () => ({
   Paths: { cache: { uri: 'file:///cache/' } },
@@ -33,9 +38,19 @@ const picture = (uri: string) => ({ uri, width: 640, height: 480 });
 
 beforeEach(() => {
   mockNativeCapture.mockReset();
+  mockNativeDecode.mockReset();
+  mockExpoDecode.mockReset();
   mockDeleteFile.mockReset().mockImplementation(uri => { mockExistingFiles.delete(uri); });
   mockExistingFiles.clear();
   mockExistingFiles.add(firstUri).add(nextUri).add(unrelatedUri);
+});
+
+it('reads the owned Android camera file with the local label decoder', async () => {
+  mockNativeDecode.mockResolvedValue(['first Booking code', 'second Booking code']);
+  await expect(decodeExpoCameraBookingLabel(firstUri)).resolves.toEqual(['first Booking code', 'second Booking code']);
+  expect(mockNativeDecode).toHaveBeenCalledWith(firstUri);
+  expect(mockExpoDecode).not.toHaveBeenCalled();
+  expect(mockDeleteFile).not.toHaveBeenCalled();
 });
 
 it('retries the exact late image before opening another capture after the timeout', async () => {

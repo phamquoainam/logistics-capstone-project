@@ -1,13 +1,11 @@
-import { CameraView, scanFromURLAsync, useCameraPermissions, type BarcodeType } from 'expo-camera';
+import { CameraView, useCameraPermissions } from 'expo-camera';
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CourierApiError } from '../../platform/api/courierNativeApi';
-import { adoptExpoCameraCachePhoto, captureExpoCameraPicture } from '../../platform/evidence/expoPodPhotoCapture';
+import { adoptExpoCameraCachePhoto, bookingLabelBarcodeTypes, captureExpoCameraPicture, decodeExpoCameraBookingLabel } from '../../platform/evidence/expoPodPhotoCapture';
 import type { CourierDeliveryLoad } from './courierDeliveryAssignments';
 import type { CourierReleaseInput, CourierReleaseWorkspace } from './courierDeliveryRelease';
 import type { CourierDeliveryReleaseService } from './courierDeliveryReleaseService';
-
-const releaseBarcodeTypes: BarcodeType[] = ['code128', 'qr'];
 
 function message(failure: unknown): string {
   if (failure instanceof CourierApiError) {
@@ -118,12 +116,12 @@ export function CourierDeliveryReleasePanel({ assignmentId, service }: { assignm
       let decodeTimer: ReturnType<typeof setTimeout> | undefined;
       try {
         const results = await Promise.race([
-          scanFromURLAsync(photo.uri, releaseBarcodeTypes),
+          decodeExpoCameraBookingLabel(photo.uri),
           new Promise<never>((_, reject) => {
             decodeTimer = setTimeout(() => reject(new Error('Camera label decoding timed out')), 12_000);
           }),
         ]);
-        const codes = [...new Set(results.map(result => result.data))];
+        const codes = [...new Set(results)];
         if (codes.length === 1) detected = codes[0];
         else if (live.current) setError(codes.length > 1
           ? 'Trong ảnh có nhiều mã. Hãy đưa một nhãn vào khung.'
@@ -165,8 +163,9 @@ export function CourierDeliveryReleasePanel({ assignmentId, service }: { assignm
         <Pressable accessibilityRole="button" disabled={unavailable} style={styles.button} onPress={() => void enableCamera()}><Text style={styles.action}>Quét kiện bằng camera</Text></Pressable>
         {camera && !busy ? <>
           <CameraView ref={cameraRef} testID="delivery-release-camera" style={styles.camera} facing="back"
-            barcodeScannerSettings={{ barcodeTypes: releaseBarcodeTypes }} onCameraReady={() => setCameraReady(true)}
-            onBarcodeScanned={event => scan(event.data)} onMountError={() => { closeCamera(); setError('Không mở được camera. Hãy nhập mã trên kiện.'); }} />
+            barcodeScannerSettings={{ barcodeTypes: bookingLabelBarcodeTypes }} onCameraReady={() => setCameraReady(true)}
+            onBarcodeScanned={Platform.OS === 'android' ? undefined : event => scan(event.data)}
+            onMountError={() => { closeCamera(); setError('Không mở được camera. Hãy nhập mã trên kiện.'); }} />
           {Platform.OS === 'android' ? <Pressable accessibilityRole="button" accessibilityState={{ busy: readingLabel }}
             disabled={!cameraReady || readingLabel} style={[styles.button, (!cameraReady || readingLabel) && styles.disabled]}
             onPress={() => void readLabelPhoto()}><Text style={styles.action}>{readingLabel ? 'Đang đọc mã…' : 'Chụp để đọc mã'}</Text></Pressable> : null}

@@ -1,5 +1,5 @@
 import { requireOptionalNativeModule } from 'expo';
-import { type CameraCapturedPicture, type CameraView } from 'expo-camera';
+import { scanFromURLAsync, type BarcodeType, type CameraCapturedPicture, type CameraView } from 'expo-camera';
 import { File, Paths } from 'expo-file-system';
 import { CryptoDigestAlgorithm, digest } from 'expo-crypto';
 import { findNodeHandle, Platform } from 'react-native';
@@ -38,8 +38,22 @@ export function adoptExpoCameraCachePhoto(uri: string): CapturedPhotoFile {
 }
 
 type CapturedPicture = Pick<CameraCapturedPicture, 'uri' | 'width' | 'height'>;
-type AndroidCamera = { capture(viewTag: number, quality: number): Promise<CapturedPicture> };
+type AndroidCamera = {
+  capture(viewTag: number, quality: number): Promise<CapturedPicture>;
+  decodeBookingLabel(uri: string): Promise<string[]>;
+};
 const captureTimeoutMs = 15_000;
+export const bookingLabelBarcodeTypes: BarcodeType[] = ['code128', 'qr'];
+
+export async function decodeExpoCameraBookingLabel(uri: string): Promise<string[]> {
+  if (Platform.OS === 'android') {
+    const camera = requireOptionalNativeModule<AndroidCamera>('ArgoPostCamera');
+    if (!camera) throw new PodPhotoFailure('PHOTO_UNAVAILABLE');
+    return camera.decodeBookingLabel(uri);
+  }
+  const matches = await scanFromURLAsync(uri, bookingLabelBarcodeTypes);
+  return matches.map(match => match.data);
+}
 
 export async function captureExpoCameraPicture(camera: CameraView, quality: number): Promise<CapturedPicture> {
   for (const remove of pendingPhotoCleanup) remove();
