@@ -11,7 +11,7 @@ type State = { done: boolean; denied: boolean; lose: boolean; writes: { key: str
 const state = (): State => ({ done: false, denied: false, lose: false, writes: [], recoveryKeys: [] });
 function item(s: State) { return { item: { parcelId: parcel, shipmentId: id(5), barcode, siteId: site, stationCode: 'CURRENT-HUB', handlingVersion: 1, proposedRoute: route, currentDecision: s.done ? decision : null, readiness: s.done ? 'READY' : 'UNSORTED', canWrite: true }, expectedDecisionVersion: s.done ? 4 : 3 }; }
 function result(s: State, replayed = false) { return { decision, receipt: { operationId: s.key, targetId: decision.id, committedVersion: 4, outcome: 'COMMITTED', replayed } }; }
-async function fixture(page: Page, s: State) {
+async function fixture(page: Page, s: State, useKeyboard = false) {
   await page.route('**/api/v1/**', async r => {
     const u = new URL(r.request().url()), path = u.pathname;
     const reply = (value: unknown, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify(value) });
@@ -35,7 +35,13 @@ async function fixture(page: Page, s: State) {
     }
     return reply({ code: 'ISOLATED_UI_ROUTE_UNSUPPORTED' }, 404);
   });
-  await page.goto('/ops/sorting');await page.getByRole('button', { name: 'Xem kiện', exact: true }).click();
+  await page.goto('/ops/sorting');
+  const open = page.getByRole('button', { name: 'Xem kiện', exact: true });
+  if (useKeyboard) {
+    await open.press('Enter');
+  } else {
+    await open.click();
+  }
   await expect(page.getByRole('button', { name: 'Xác nhận tuyến', exact: true })).toBeEnabled();
 }
 test('receiving Hub confirms next physical route using opaque baseline and original booking remains separate', async ({ page }) => {
@@ -65,8 +71,21 @@ test('revocation clears Hub decision and parcel details instead of rendering an 
   await expect(page.getByRole('button', { name: 'Xác nhận tuyến', exact: true })).toHaveCount(0);
   await expect(page.getByText('Station/Hub chưa có kiện trong tồn kho.', { exact: true })).toHaveCount(0);
 });
+test('keyboard opens the selected parcel detail and tabs into the decision form', async ({ page }) => {
+  const s = state();
+  await fixture(page, s, true);
+  const detail = page.getByRole('region', { name: barcode, exact: true });
+  await expect(detail.getByRole('heading', { name: barcode, exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(detail.getByLabel('Lý do (bắt buộc)', { exact: true })).toBeFocused();
+  expect(s.writes).toHaveLength(0);
+});
 test('current-leg controls fit narrow Operations viewport', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });await fixture(page, state());
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fixture(page, state(), true);
+  const detail = page.getByRole('heading', { name: barcode, exact: true });
+  await expect(detail).toBeFocused();
+  await expect(detail).toBeInViewport();
   await expect(page.getByLabel('Lý do (bắt buộc)', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
