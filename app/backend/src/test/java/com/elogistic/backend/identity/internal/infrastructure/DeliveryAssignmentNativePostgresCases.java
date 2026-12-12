@@ -350,8 +350,25 @@ final class DeliveryAssignmentNativePostgresCases {
             }));
             assertEquals(revisions,jdbc.queryForObject("SELECT count(*) FROM dispatch.delivery_assignment_revision",Long.class));
             assertEquals(1,first.execute("assignment-courier",UUID.randomUUID(),c->loads.courier(courier(first,c),id)).assignment().version());
-            var reassigned=issuer.execute("scoped-issued-ops",UUID.randomUUID(),c->commands.execute(ops(issuer,c),site,UUID.randomUUID(),new DeliveryAssignments.Reassign(id,1,other)));
-            assertEquals(2,reassigned.assignment().version());
+            Runnable reassign = () -> {
+                var reassigned = issuer.execute("scoped-issued-ops", UUID.randomUUID(), c -> commands.execute(
+                    ops(issuer,c), site, UUID.randomUUID(), new DeliveryAssignments.Reassign(id,1,other)));
+                assertEquals(2, reassigned.assignment().version());
+                assertEquals(other, reassigned.assignment().courierId());
+            };
+            if (Boolean.getBoolean("test.onward.reassignment-web-main")) {
+                LinehaulOnwardFinalPostgresCases.verifyReassignment(fixture, site, staffName, password, scope.until(),
+                    id, driver, other, labels, reassign);
+                assertEquals(before, custody(fixture));
+                assertEquals("1", StationReleaseNativePostgresCases.scalar(fixture,
+                    "SELECT count(*) FROM dispatch.delivery_release_scan WHERE assignment_id='" + id + "'"));
+                assertEquals("1", StationReleaseNativePostgresCases.scalar(fixture,
+                    "SELECT count(*) FROM dispatch.delivery_release_scan WHERE assignment_id='" + id
+                    + "' AND assignment_version=1 AND side='OPS' AND actor_id='" + staff
+                    + "' AND parcel_id='" + labels.getFirst().parcelId() + "'"));
+            } else {
+                reassign.run();
+            }
             assertEquals(DeliveryAssignments.Code.RESOURCE_NOT_FOUND,assertThrows(DeliveryAssignments.Failure.class,
                 ()->first.execute("assignment-courier",UUID.randomUUID(),c->loads.courier(courier(first,c),id))).code());
             assertEquals(other,second.execute("assignment-courier",UUID.randomUUID(),c->loads.courier(courier(second,c),id)).assignment().courierId());

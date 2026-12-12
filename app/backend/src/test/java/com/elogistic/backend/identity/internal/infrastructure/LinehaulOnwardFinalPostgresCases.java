@@ -214,9 +214,23 @@ final class LinehaulOnwardFinalPostgresCases {
         assertEquals(originalReceipts, CourierNativeAuthOnlyFixture.read(fixture, receiptSql));
     }
 
+    static void verifyReassignment(AdminOnboardingPostgresFixture fixture, UUID site, String email, String password,
+            java.time.Instant until, UUID assignment, UUID courier, UUID replacement, List<StationParcelReads.Label> labels,
+            Runnable reassign) throws Exception {
+        runOpsPage(fixture, site, email, password, until, S003CustomerBrowserRuntime.ExistingOpsPage.RELEASE_REASSIGNMENT,
+            new java.util.HashMap<>(java.util.Map.of("assignment", assignment, "courier", courier,
+                "replacement", replacement, "labels", List.copyOf(labels))), java.util.Objects.requireNonNull(reassign));
+    }
+
     private static BrowserReceipt runOpsPage(AdminOnboardingPostgresFixture fixture, UUID site,
             String email, String password, java.time.Instant until, S003CustomerBrowserRuntime.ExistingOpsPage page,
             java.util.Map<String,Object> input) throws Exception {
+        return runOpsPage(fixture, site, email, password, until, page, input, null);
+    }
+
+    private static BrowserReceipt runOpsPage(AdminOnboardingPostgresFixture fixture, UUID site,
+            String email, String password, java.time.Instant until, S003CustomerBrowserRuntime.ExistingOpsPage page,
+            java.util.Map<String,Object> input, Runnable reassign) throws Exception {
         assertTrue(Boolean.getBoolean("test.pod.full-application"));
         assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
         var web = java.nio.file.Path.of("../../app/frontend/web").toAbsolutePath().normalize();
@@ -224,9 +238,10 @@ final class LinehaulOnwardFinalPostgresCases {
             "SELECT code FROM dispatch.carrier_site WHERE id='" + site + "'::uuid");
         input.putAll(java.util.Map.of("email", email, "password", password, "siteId", site, "siteCode", code));
         boolean releaseWrite = page == S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_RELEASE_WRITE;
+        assertEquals(page == S003CustomerBrowserRuntime.ExistingOpsPage.RELEASE_REASSIGNMENT, reassign != null);
         try (var prepared = CourierNativeHttpsPreparation.forRun("");
              var smtp = new CustomerSmtpTestInbox(0, false, false, 250, null, 120000);
-             var frontend = releaseWrite
+             var frontend = releaseWrite || reassign != null
                  ? CourierNativeOpsWebHost.stationRelease(prepared, web, until, site, (UUID)input.get("assignment"))
                  : new CourierNativeOpsWebHost(prepared, web, until, false, false,
                      page == S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_ASSIGNMENT ? site : null)) {
@@ -244,7 +259,7 @@ final class LinehaulOnwardFinalPostgresCases {
                 settings.put("shipping.pilot.delivery-assignments-policy-reference", "M4-DELIVERY-ASSIGNMENT-LOCAL-20261206");
                 settings.put("shipping.pilot.delivery-assignments-policy-version", "1");
             }
-            if (releaseWrite || page == S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_RELEASE) {
+            if (releaseWrite || reassign != null || page == S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_RELEASE) {
                 settings.put("shipping.pilot.station-delivery-release-enabled", true);
                 settings.put("shipping.pilot.station-delivery-release-policy-reference", "M4-STATION-DELIVERY-RELEASE-LOCAL-20261206");
                 settings.put("shipping.pilot.station-delivery-release-policy-version", "1");
@@ -252,7 +267,37 @@ final class LinehaulOnwardFinalPostgresCases {
             try (var process = CourierCompletionFullBackendProcess.start(settings, prepared.directory, prepared.tls(), prepared.origin.toString())) {
                 prepared.ready(until);
                 frontend.start(process::isAlive);
-                S003CustomerBrowserRuntime.verifyExistingOpsPage(prepared, frontend.origin(), smtp, page, input);
+                if (reassign != null) {
+                    // The two empty run-private markers carry no command input. Only the fixture
+                    // can issue the original assignment command, with its own fixed actor and load.
+                    var scanned = prepared.directory.resolve("release-scan-observed");
+                    var changed = prepared.directory.resolve("release-reassigned");
+                    try (var workers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+                        var browser = workers.submit(() -> {
+                            S003CustomerBrowserRuntime.verifyExistingOpsPage(prepared, frontend.origin(), smtp, page, input);
+                            return null;
+                        });
+                        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(75);
+                        while (!java.nio.file.Files.isRegularFile(scanned, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                            if (browser.isDone()) {
+                                browser.get();
+                                fail("Browser returned before first scan");
+                            }
+                            prepared.requireCurrent();
+                            assertTrue(process.isAlive() && System.nanoTime() < deadline, "First scan not observed");
+                            Thread.sleep(100);
+                        }
+                        prepared.requireCurrent();
+                        reassign.run();
+                        java.nio.file.Files.createFile(changed);
+                        browser.get(45, java.util.concurrent.TimeUnit.SECONDS);
+                    } finally {
+                        java.nio.file.Files.deleteIfExists(scanned);
+                        java.nio.file.Files.deleteIfExists(changed);
+                    }
+                } else {
+                    S003CustomerBrowserRuntime.verifyExistingOpsPage(prepared, frontend.origin(), smtp, page, input);
+                }
                 prepared.requireCurrent();
                 assertTrue(process.isAlive());
                 if (!releaseWrite && page != S003CustomerBrowserRuntime.ExistingOpsPage.FINAL_ASSIGNMENT) return null;

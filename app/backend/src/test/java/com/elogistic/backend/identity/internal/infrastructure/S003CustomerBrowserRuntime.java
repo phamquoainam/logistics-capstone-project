@@ -418,6 +418,7 @@ final class S003CustomerBrowserRuntime {
         FINAL_ELIGIBILITY("onward-final-private.json", "playwright-onward-final-existing-runtime.config.ts"),
         FINAL_ASSIGNMENT("onward-assignment-private.json", "playwright-onward-assignment-existing-runtime.config.ts"),
         FINAL_RELEASE("onward-release-private.json", "playwright-onward-release-existing-runtime.config.ts"),
+        RELEASE_REASSIGNMENT("release-reassignment-private.json", "playwright-release-reassignment-existing-runtime.config.ts"),
         FINAL_RELEASE_WRITE("onward-release-write-private.json", "playwright-onward-release-write-existing-runtime.config.ts"),
         MANIFEST_CUSTODY("manifest-custody-private.json", "playwright-manifest-custody-existing-runtime.config.ts"),
         TRANSFER_DRIVER_OUTAGE("transfer-driver-outage-private.json", "playwright-transfer-driver-outage-runtime.config.ts");
