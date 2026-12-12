@@ -68,6 +68,29 @@ test('assigned Hub trip stays visible after candidate outage only after a fresh 
   expect(listResponse.status()).toBe(200);
   expect(list.canPrepare).toBe(true);
   expect(current).toMatchObject({ state: 'ASSIGNED', version: input.version, itemCount: input.barcodes.length });
+  const filter = page.getByLabel('Mã chuyến', { exact: true });
+  const driverFilter = page.getByLabel('ID tài xế', { exact: true });
+  const applyFilter = page.getByRole('button', { name: 'Lọc', exact: true });
+  await driverFilter.fill('khong-dung-id');
+  await applyFilter.click();
+  await expect(driverFilter).toBeFocused();
+  await expect(driverFilter).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByRole('alert')).toContainText('ID tài xế');
+  await expect(page.getByRole('table', { name: 'Danh sách chuyến' })).toBeVisible();
+  await driverFilter.clear();
+  await filter.fill(input.code);
+  const filtered = () => page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return response.request().method() === 'GET' && url.pathname === base
+      && url.searchParams.get('code') === input.code && !url.searchParams.has('driverId')
+      && url.searchParams.get('view') === 'LIFECYCLE_2';
+  });
+  const applied = filtered();
+  await applyFilter.click();
+  const response = await applied;
+  expect(response.status()).toBe(200);
+  const rows = await response.json() as { items: { id: string }[] };
+  expect(rows.items.map(row => row.id)).toEqual([input.tripId]);
   const prepare = page.getByRole('button', { name: 'Lập chuyến', exact: true });
   await expect(prepare).toBeVisible();
   const eligible = page.waitForResponse(response => response.request().method() === 'GET'
@@ -96,8 +119,22 @@ test('assigned Hub trip stays visible after candidate outage only after a fresh 
   expect(requests).toEqual(['trip', 'drivers', 'trip', 'drivers', 'trip']);
   expect(tripReads).toEqual([200, 200, 200]);
   expect(faults).toBe(1);
+  simulateOutage = false;
+  const refreshed = filtered();
+  await reload.click();
+  expect((await refreshed).status()).toBe(200);
+  await expect(filter).toHaveValue(input.code);
+  const restored = page.waitForResponse(response => response.request().method() === 'GET'
+    && new URL(response.url()).pathname === base + '/drivers');
+  await open.click();
+  expect((await restored).status()).toBe(200);
+  await expect(workspace.getByRole('status')).toHaveCount(0);
+  await expect(cargo.locator('tbody tr')).toHaveCount(input.barcodes.length);
+  for (const barcode of input.barcodes) await expect(cargo.getByText(barcode, { exact: true })).toBeVisible();
+  expect(tripReads).toEqual([200, 200, 200, 200]);
+  expect(faults).toBe(1);
   expect(writes).toBe(0);
   writeFileSync(resolve(directory, 'transfer-driver-outage-browser-safe.json'), JSON.stringify({
-    genuineTripReads: tripReads, genuineDriverRead: 200, genuineEligibleRead: 200, assignedManifestExcluded: true, faults, writes, sameExpectedCargo: true, assignmentDisabledDuringOutage: true,
+    filteredReload: true, invalidDriverCorrectable: true, driverReadRestored: true, genuineTripReads: tripReads, genuineDriverRead: 200, genuineEligibleRead: 200, assignedManifestExcluded: true, faults, writes, sameExpectedCargo: true, assignmentDisabledDuringOutage: true,
   }), { flag: 'wx' });
 });

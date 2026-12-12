@@ -98,6 +98,113 @@ test('unknown outcome recovers and retries with the exact original key body and 
   await expect(page.getByRole('status')).toContainText('Đã lưu chuyến');await expect(page.getByRole('cell', { name: trip.items[0].barcode, exact: true })).toBeVisible();
   expect(state.writes).toHaveLength(2);expect(state.writes[0]).toEqual(state.writes[1]);expect(state.writes[0].match).toBe('"i0"');expect(state.writes[0].body).toEqual({ manifestId: trip.manifestId, manifestVersion: 3, sealId: trip.seal.id, driverId: driver });
 });
+test('Trip refresh honors a delayed denial even when the other read failed first', async ({ page }) => {
+  const state: State = { available: true, committed: false, canPrepare: true, writes: [], loseFirst: false };
+  await fixture(page, state);
+  await page.goto('/ops/transfers');
+  await expect(page.getByRole('button', { name: 'Lập chuyến', exact: true })).toBeVisible();
+  const unavailable = page.waitForResponse(r => r.status() === 503 && r.url().endsWith('/transfers/' + trip.id));
+  await page.route('**/transfers/' + trip.id, r => r.fulfill({ status: 503, json: { code: 'TRANSFER_UNAVAILABLE' } }));
+  await page.route('**/transfers?*', async r => {
+    await unavailable;
+    await r.fulfill({ status: 403, json: { code: 'AUTHORITY_REQUIRED' } });
+  });
+  await submitNewTrip(page);
+  await expect(page.getByRole('alert')).toContainText('không còn hiệu lực');
+  await expect(page.getByText(/Đã lưu chuyến/)).toHaveCount(0);
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Lập chuyến', exact: true })).toHaveCount(0);
+  expect(state.writes).toHaveLength(1);
+});
+
+test('Trip receipt recovery never offers another write when the subsequent detail is missing', async ({ page }) => {
+  const state: State = { available: true, committed: false, canPrepare: true, writes: [], loseFirst: true };
+  await fixture(page, state);
+  await page.route('**/transfer-commands/*', async r => {
+    const key = state.writes[0].key;
+    expect(r.request().url()).toContain('/transfer-commands/' + key);
+    await r.fulfill({ json: { trip, receipt: { operationId: key, targetId: trip.id, operation: 'TRIP_CREATE',
+      committedVersion: 1, outcome: 'COMMITTED', replayed: true } } });
+  });
+  await page.route('**/transfers/' + trip.id, r => r.fulfill({ status: 404, json: { code: 'RESOURCE_NOT_FOUND' } }));
+  await page.goto('/ops/transfers');
+  await submitNewTrip(page);
+  await page.getByRole('button', { name: 'Tra cứu yêu cầu gốc' }).click();
+  await expect(page.getByRole('alert')).toContainText('Đã lưu chuyến');
+  await expect(page.getByRole('alert')).not.toContainText('Chưa thấy biên nhận');
+  await expect(page.getByRole('button', { name: 'Thử lại đúng yêu cầu' })).toHaveCount(0);
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Tải lại', exact: true })).toBeEnabled();
+  expect(state.writes).toHaveLength(1);
+});
+
+test('Trip list preserves the applied search when a new assignment is acknowledged', async ({ page }) => {
+  const state: State = { available: true, committed: false, canPrepare: true, writes: [], loseFirst: false };
+  await fixture(page, state);
+  const queries: (string | null)[] = [];
+  page.on('request', r => {
+    const url = new URL(r.url());
+    if (r.method() === 'GET' && url.pathname.endsWith('/transfers')) queries.push(url.searchParams.get('code'));
+  });
+  await page.goto('/ops/transfers');
+  await page.getByLabel('Mã chuyến').fill(trip.code);
+  await page.getByRole('button', { name: 'Lọc', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Lập chuyến', exact: true })).toBeEnabled();
+  await submitNewTrip(page);
+  await expect(page.getByRole('cell', { name: trip.items[0].barcode, exact: true })).toBeVisible();
+  await expect(page.getByLabel('Mã chuyến')).toHaveValue(trip.code);
+  expect(queries.slice(-2)).toEqual([trip.code, trip.code]);
+  expect(state.writes).toHaveLength(1);
+});
+
+test('Trip reassignment hides the former driver after a committed write and failed list refresh', async ({ page }) => {
+  const state: State = { available: true, committed: true, canPrepare: true, writes: [], loseFirst: false };
+  const replacement = { accountId: id(12), displayName: 'Second Driver', eligibilityRevision: 'b'.repeat(64) };
+  const updated = { ...trip, version: 2, assignment: { ...trip.assignment, id: id(13), version: 2,
+    driverId: replacement.accountId, driverDisplayName: replacement.displayName } };
+  await fixture(page, state);
+  await page.route('**/drivers?*', r => r.fulfill({ json: { items: [replacement], total: 1, nextAfter: null } }));
+  await page.goto('/ops/transfers');
+  await page.getByRole('button', { name: 'Mở ' + trip.code }).click();
+  await page.getByLabel('Đổi tài xế').selectOption(replacement.accountId);
+  let writes = 0;
+  await page.route('**/transfers/' + trip.id + '/assignment', async r => {
+    writes++;
+    const request = r.request();
+    expect(request.method()).toBe('POST');
+    expect(request.postDataJSON()).toEqual({ driverId: replacement.accountId });
+    await r.fulfill({ json: { trip: updated, receipt: { operationId: request.headers()['idempotency-key'],
+      targetId: trip.id, operation: 'TRIP_REASSIGN', committedVersion: 2, outcome: 'COMMITTED', replayed: false } } });
+  });
+  await page.route('**/transfers/' + trip.id, r => r.fulfill({ json: updated }));
+  await page.route('**/transfers?*', r => r.fulfill({ status: 503, json: { code: 'TRANSFER_UNAVAILABLE' } }));
+  await page.getByRole('button', { name: 'Lưu phân công mới' }).click();
+  await expect(page.getByRole('alert')).toContainText('Đã lưu phân công');
+  await expect(page.getByRole('cell', { name: 'Synthetic Driver', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Lưu phân công mới' })).toHaveCount(0);
+  expect(writes).toBe(1);
+});
+
+test('Trip driver filter validation keeps the list and supports keyboard correction', async ({ page }) => {
+  const state: State = { available: true, committed: true, canPrepare: true, writes: [], loseFirst: false };
+  await fixture(page, state);
+  await page.goto('/ops/transfers');
+  const field = page.getByLabel('ID tài xế', { exact: true });
+  await field.fill('khong-dung-id');
+  await page.getByRole('button', { name: 'Lọc', exact: true }).click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByRole('alert')).toContainText('ID tài xế');
+  await expect(page.getByRole('button', { name: 'Mở ' + trip.code })).toBeVisible();
+  await field.fill(driver);
+  const filtered = page.waitForResponse(r => new URL(r.url()).searchParams.get('driverId') === driver);
+  await field.press('Enter');
+  expect((await filtered).status()).toBe(200);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(field).toHaveValue(driver);
+  expect(state.writes).toHaveLength(0);
+});
+
 test('revoked authority clears Trip and labels without turning unavailability into an empty success', async ({ page }) => {
   const state: State = { available: true, committed: true, canPrepare: false, writes: [], loseFirst: false };await fixture(page, state);await page.goto('/ops/transfers');
   await page.getByRole('button', { name: 'Mở ' + trip.code, exact: true }).click();await expect(page.getByRole('cell', { name: trip.items[0].barcode, exact: true })).toBeVisible();state.available = false;
