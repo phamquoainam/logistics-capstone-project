@@ -45,6 +45,7 @@ async function setup(context: BrowserContext, business = false, multi = false) {
       const after = url.searchParams.get('afterEvent'), events = state.chain ? chain : state.lifecycle ? ['HANDOVER_CONFIRMED', 'DEPARTED', 'ARRIVED', 'RECEIVING_CONFIRMED'].map((type, n) => event(n, type)) : state.paged ? after ? [event(21)] : Array.from({ length: 20 }, (_, i) => event(i)) : [event(0)];
       return reply({ schemaVersion: state.legacy ? 'PRIVATE_LINEHAUL_TRACKING_1' : schema, shipmentId: shipment.id, events, nextEventId: state.paged && !after ? events.at(-1)!.id : null });
     }
+    if (!business && path === base + '/shipments') return reply({ items: [record], page: 0, size: 20, hasNext: false });
     if (path === base + '/shipments/' + shipment.id) return reply(record, 200, '"v1"');
     if (path === base + '/shipments/' + shipment.id + '/handling') return reply(handling);
     if (business && path === base + '/shipments') {
@@ -54,7 +55,7 @@ async function setup(context: BrowserContext, business = false, multi = false) {
     if (business && path === base + '/shipment-preparations/' + toolsItem().record.shipment.preparationId) return reply({ ...toolsDraft(), input: shipment.input, state: 'BOOKED', version: 2, allowedActions: [] }, 200, '"v2"');
     return route.fallback();
   });
-  return { state, calls, path: (business ? '/merchant/' + toolsContext.organizationId : '/personal') + '/shipments/' + shipment.id + '?tab=tracking' };
+  return { state, calls, code: shipment.code, detail: base + '/shipments/' + shipment.id, path: (business ? '/merchant/' + toolsContext.organizationId : '/personal') + '/shipments/' + shipment.id + '?tab=tracking' };
 }
 for (const business of [false, true]) for (const width of [1280, 390]) test((business ? 'Business' : 'Personal') + ' genuine-source-shaped timeline preserves Station history and responsive Parcel mapping at ' + width, async ({ page, context }) => {
   await page.setViewportSize({ width, height: 900 }); const api = await setup(context, business); await page.goto(api.path);
@@ -267,4 +268,88 @@ for (const business of [false, true]) test((business ? 'Business' : 'Personal') 
   await reload.press('Enter');
   await expect(result.getByRole('status')).toContainText('giao đủ tất cả 2 kiện');
   await expect(result.locator('ol > li')).toHaveCount(2);
+});
+
+for (const business of [false, true]) for (const deliveryDenied of [false, true]) {
+  test(`${business ? 'Business' : 'Personal'} clears both projections on ${deliveryDenied ? 'Delivery' : 'Linehaul'} access loss`, async ({ page, context }) => {
+    const api = await setup(context, business, true);
+    api.state.delivery = 'COMPLETE';
+    await page.goto(api.path);
+    const journey = page.getByRole('region', { name: 'Hành trình vận chuyển đã ghi nhận' });
+    const delivery = page.getByRole('region', { name: 'Xác nhận giao hàng đã ghi nhận' });
+    await expect(journey).toContainText('CURRENT-ORIGIN');
+    await expect(delivery).toContainText('giao đủ tất cả 2 kiện');
+    const target = deliveryDenied ? delivery : journey;
+    const refresh = target.getByRole('button', { name: deliveryDenied ? 'Tải lại kết quả giao hàng' : 'Tải lại hành trình', exact: true });
+    if (deliveryDenied) api.state.deliveryStatus = 403;
+    else api.state.status = 404;
+    await refresh.click();
+    await expect(target.getByRole('alert')).toBeVisible();
+    await expect(page.locator('body')).not.toContainText(/CURRENT-ORIGIN|giao đủ tất cả 2 kiện/);
+    await expect(page.getByRole('button', { name: 'Lấy mã tra cứu công khai' })).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'Tổng quan', exact: true })).toHaveCount(0);
+    api.state.deliveryStatus = api.state.status = 200;
+    const detail = page.waitForResponse(response => new URL(response.url()).pathname === api.detail);
+    await refresh.click();
+    expect((await detail).status()).toBe(200);
+    await expect(journey).toContainText('CURRENT-ORIGIN');
+    await expect(delivery).toContainText('giao đủ tất cả 2 kiện');
+    api.state.delivery = 'UNAVAILABLE';
+    await delivery.getByRole('button', { name: 'Tải lại kết quả giao hàng' }).click();
+    await expect(delivery.getByRole('alert')).toContainText('Chưa đọc được nguồn');
+    await expect(journey).toContainText('CURRENT-ORIGIN');
+  });
+}
+
+test('Personal lookup drops the denied shipment until a new authorized search', async ({ page, context }) => {
+  const api = await setup(context);
+  api.state.delivery = 'COMPLETE';
+  await page.goto('/personal/lookup?view=tracking');
+  await page.locator('#tracking-codes').fill(api.code);
+  const search = page.locator('form').getByRole('button', { name: 'Tra cứu vận đơn', exact: true });
+  await search.click();
+  const results = page.getByRole('region', { name: 'Kết quả tra cứu' });
+  const expand = results.getByRole('button', { name: 'Xem trạng thái & hành trình' });
+  await expand.click();
+  await expect(results).toContainText('CURRENT-ORIGIN');
+  await expect(results).toContainText('giao đủ tất cả');
+  api.state.status = 404;
+  await results.getByRole('button', { name: 'Tải lại hành trình', exact: true }).click();
+  await expect(results.getByRole('alert')).toBeVisible();
+  await expect(results).not.toContainText(/CURRENT-ORIGIN|giao đủ tất cả|SIM-A1/);
+  await expect(results.getByRole('link', { name: 'Chi tiết vận đơn' })).toHaveCount(0);
+  api.state.status = 200;
+  await search.click();
+  await expand.click();
+  await expect(results).toContainText('giao đủ tất cả');
+});
+
+test('a queued successful Delivery read cannot restore a denied Business shipment', async ({ page, context }) => {
+  const api = await setup(context, true, true);
+  api.state.delivery = 'COMPLETE';
+  await page.goto(api.path);
+  const delivery = page.getByRole('region', { name: 'Xác nhận giao hàng đã ghi nhận' });
+  const journey = page.getByRole('region', { name: 'Hành trình vận chuyển đã ghi nhận' });
+  await expect(delivery).toContainText('giao đủ tất cả 2 kiện');
+  await expect(journey).toContainText('CURRENT-ORIGIN');
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/tracking?*', async route => {
+    if (new URL(route.request().url()).searchParams.get('schemaVersion') !== 'PRIVATE_DELIVERY_TRACKING_1') await gate;
+    await route.fallback();
+  });
+  api.state.status = 404;
+  const later = page.waitForResponse(response => new URL(response.url()).searchParams.get('schemaVersion') === 'PRIVATE_DELIVERY_TRACKING_1');
+  try {
+    await journey.getByRole('button', { name: 'Tải lại hành trình', exact: true }).click();
+    await expect(journey.getByRole('status')).toContainText('Đang đọc');
+    await delivery.getByRole('button', { name: 'Tải lại kết quả giao hàng' }).click();
+    await expect(delivery.getByRole('status')).toContainText('Đang đọc');
+  } finally {
+    release();
+  }
+  expect((await later).status()).toBe(200);
+  await expect(journey.getByRole('alert')).toContainText('quyền truy cập');
+  await expect(delivery).toHaveCount(0);
+  await expect(page.getByRole('tabpanel')).toHaveCount(0);
 });

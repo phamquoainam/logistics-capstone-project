@@ -1,6 +1,7 @@
 import { quoteMatchesDraft } from './business-shipping-tools';
 import { parcelServiceIssues, quotedFeeBreakdown } from './shipping-entry';
 import { ShipmentManagement } from './ShipmentManagement';
+import { ShipmentTrackingBoundary } from './PrivateShipmentTimeline';
 import { HandlingBadge, HandlingDetail, useShipmentHandling } from './ShipmentHandling';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -50,7 +51,7 @@ export function PersonalShipmentManagement({ lookup = false, draftView }: { look
 }
 export function PilotShipmentDetail() {
   const { id = '' } = useParams();
-  return <ShipmentDetail key={id} id={id} />;
+  return <ShipmentTrackingBoundary key={id}><ShipmentDetail id={id} /></ShipmentTrackingBoundary>;
 }
 function ShipmentDetail({ id }: { id: string }) {
   const [detailParameters, setDetailParameters] = useSearchParams(), location = useLocation();
