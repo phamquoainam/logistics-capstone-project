@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { decodeLinehaulTimeline, trackingQuery, decodeDeliveryTimeline, deliveryTrackingQuery } from '../src/customer/shipment-tracking';
+import { appendDeliveryPage, decodeLinehaulTimeline, trackingQuery, decodeDeliveryTimeline, deliveryTrackingQuery } from '../src/customer/shipment-tracking';
 import { createCustomerClient } from '../src/customer/client';
 import { businessContextsFixture } from '../ui-unit-tests/support/business-fixture';
 const id = (n: number) => '10000000-0000-4000-8000-' + String(n).padStart(12, '0');
@@ -97,4 +97,48 @@ test('Delivery paging has its own event UUID space, validates all-Parcel summari
   expect(decodeDeliveryTimeline({ ...deliveryPage(), events: events.slice(20), completion }, shipment, parcels, id(319)).events).toHaveLength(1);
   expect(() => decodeDeliveryTimeline(first, shipment, parcels, id(300))).toThrow();
   expect(() => decodeDeliveryTimeline({ ...first, nextEventId: id(300) }, shipment, parcels)).toThrow();
+});
+
+test('private tracking rejects normalized calendar dates but preserves valid UTC precision', () => {
+  for (const occurredAt of ['2026-02-29T18:21:30Z', '2026-04-31T00:00:00Z', '2026-06-02T24:00:00Z']) {
+    const bad = { ...page(), events: [{ ...event(), occurredAt }] };
+    expect(() => decodeLinehaulTimeline(bad, shipment, [parcel])).toThrow('TRACKING_RESPONSE_INVALID');
+    const delivery = { ...deliveryPage(), events: [{ ...deliveryEvent(80), occurredAt }] };
+    expect(() => decodeDeliveryTimeline(delivery, shipment, [parcel, id(30)])).toThrow('TRACKING_RESPONSE_INVALID');
+  }
+  const occurredAt = '2024-02-29T23:59:59.123456789Z';
+  const valid = { ...page(), events: [{ ...event(), occurredAt }] };
+  expect(decodeLinehaulTimeline(valid, shipment, [parcel]).events[0].occurredAt).toBe(occurredAt);
+});
+
+test('a nonempty final Delivery page requires the last original event as completion anchor', () => {
+  const parcels = Array.from({ length: 21 }, (_, n) => id(200 + n));
+  const last = deliveryEvent(320, parcels[20]);
+  const completion = { complete: true, anchorEventId: id(999), occurredAt: last.occurredAt };
+  const response = { ...deliveryPage(), events: [last], completion };
+  expect(() => decodeDeliveryTimeline(response, shipment, parcels, id(319))).toThrow('TRACKING_RESPONSE_INVALID');
+  const more = { ...response, events: parcels.slice(0, 20).map((p, i) => deliveryEvent(300 + i, p)), nextEventId: id(319) };
+  expect(() => decodeDeliveryTimeline(more, shipment, parcels.slice(0, 20))).toThrow('TRACKING_RESPONSE_INVALID');
+  expect(() => decodeDeliveryTimeline({ ...more, completion: { ...completion, occurredAt: '2026-02-30T00:00:00Z' } }, shipment, parcels)).toThrow();
+});
+
+test('Delivery pages reconcile the full Parcel set with the latest authoritative summary', () => {
+  const parcels = Array.from({ length: 22 }, (_, n) => id(200 + n));
+  const events = parcels.map((p, n) => deliveryEvent(300 + n, p));
+  const last = events[21];
+  const completion = { complete: true, anchorEventId: last.id, occurredAt: last.occurredAt };
+  const start = { ...deliveryPage(), events: events.slice(0, 20), nextEventId: events[19].id };
+  const first = decodeDeliveryTimeline(start, shipment, parcels);
+  const final = (tail: typeof events, summary: unknown = deliveryPage().completion) =>
+    decodeDeliveryTimeline({ ...deliveryPage(), events: tail, completion: summary }, shipment, parcels, start.nextEventId);
+  const complete = final(events.slice(20), completion);
+  expect(appendDeliveryPage(first, complete, parcels.length).events).toEqual(events);
+  expect(appendDeliveryPage(first, final([events[20]]), parcels.length).completion.complete).toBe(false);
+  expect(() => appendDeliveryPage(first, final([last], completion), parcels.length)).toThrow();
+  expect(() => appendDeliveryPage(first, final(events.slice(20)), parcels.length)).toThrow();
+  expect(() => appendDeliveryPage(first, final([events[0], last], completion), parcels.length)).toThrow();
+  const full = decodeDeliveryTimeline({ ...start, completion }, shipment, parcels);
+  expect(appendDeliveryPage(full, complete, parcels.length).events).toEqual(events);
+  expect(() => appendDeliveryPage(full, final([events[20]]), parcels.length)).toThrow();
+  expect(() => appendDeliveryPage(full, final([]), parcels.length)).toThrow();
 });

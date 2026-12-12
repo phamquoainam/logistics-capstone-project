@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { customerClient, CustomerApiError } from './client';
 import type { BusinessContext } from './business-data';
 import type { DeliveryTimeline as DeliveryPage, LinehaulTimeline } from './shipment-tracking';
-import { summarizeParcelActivities } from './shipment-tracking';
+import { appendDeliveryPage, summarizeParcelActivities } from './shipment-tracking';
 import { shipmentDate } from './shipment-management';
 
 type Shipment = { id: string; parcels: readonly { id: string; parcelNumber: number }[] };
@@ -107,10 +107,7 @@ function DeliveryTimeline({ shipment, context }: { shipment: Shipment; context?:
       const parcels = shipment.parcels.map(p => p.id), after = previous?.nextEventId ?? undefined;
       const next = context ? await customerClient.readBusinessDeliveryTracking(context, shipment.id, parcels, after) : await customerClient.readPersonalDeliveryTracking(shipment.id, parcels, after);
       if (generation !== epoch.current.generation) return;
-      const events = [...(previous?.events ?? []), ...next.events];
-      if (events.length > parcels.length || new Set(events.map(e => e.id)).size !== events.length || new Set(events.map(e => e.parcelIds[0])).size !== events.length
-        || previous?.completion.complete && (!next.completion.complete || previous.completion.anchorEventId !== next.completion.anchorEventId || previous.completion.occurredAt !== next.completion.occurredAt)) throw new CustomerApiError('RESPONSE_INVALID');
-      setPage({ ...next, events });
+      setPage(previous ? appendDeliveryPage(previous, next, parcels.length) : next);
     } catch (failure) {
       if (generation !== epoch.current.generation) return;
       setPage(undefined);

@@ -19,7 +19,7 @@ async function setup(context: BrowserContext, business = false, multi = false) {
   }
   const handling: PilotHandling = { shipmentId: shipment.id, state: 'AT_STATION', version: 1, parcels: shipment.parcels.map(p => ({ parcelId: p.id, parcelNumber: p.parcelNumber, barcode: 'AP-P-' + p.id.replaceAll('-', ''), state: 'AT_STATION' })), events: [{ id: toolsId(890), type: 'CARRIER_ACCEPTED_AT_STATION', stationCode: shipment.quote.route.dropOffCode, occurredAt: shipment.createdAt, provenance: 'SIMULATION' }], labelAvailable: true, simulation: true };
   const base = business ? '/api/v1/merchant-organizations/' + toolsContext.organizationId : '/api/v1/customer';
-  const state = { delivery: 'UNAVAILABLE' as 'UNAVAILABLE' | 'EMPTY' | 'PARTIAL' | 'COMPLETE', deliveryStatus: 200, deliveryForeign: false, status: 200, foreign: false, paged: false, lifecycle: false, legacy: false, lifecycleUnavailable: false, chain: null as 'PARTIAL' | 'NEXT_LEG' | null, afterEventGate: undefined as Promise<void> | undefined }, calls: URL[] = [];
+  const state = { delivery: 'UNAVAILABLE' as 'UNAVAILABLE' | 'EMPTY' | 'PARTIAL' | 'COMPLETE', deliveryStatus: 200, invalidDeliveryDate: false, deliveryForeign: false, status: 200, foreign: false, paged: false, lifecycle: false, legacy: false, lifecycleUnavailable: false, chain: null as 'PARTIAL' | 'NEXT_LEG' | null, afterEventGate: undefined as Promise<void> | undefined }, calls: URL[] = [];
   const event = (n: number, type = 'HANDOVER_CONFIRMED') => ({ id: toolsId(900 + n), type, occurredAt: '2026-12-04T01:00:00Z', siteCode: ['ARRIVED', 'RECEIVING_CONFIRMED'].includes(type) ? 'DEST-HUB' : 'CURRENT-ORIGIN', parcelIds: [state.foreign ? toolsId(9999) : shipment.parcels[0].id] });
   await context.route('**/api/v1/**', async route => {
     const url = new URL(route.request().url()), path = url.pathname;
@@ -30,7 +30,7 @@ async function setup(context: BrowserContext, business = false, multi = false) {
         if (state.delivery === 'UNAVAILABLE') return reply({ code: 'TRACKING_SOURCE_UNAVAILABLE' }, 503);
         if (state.deliveryStatus !== 200) return reply({ code: 'RESOURCE_NOT_FOUND' }, state.deliveryStatus);
         const selected = state.delivery === 'EMPTY' ? [] : state.delivery === 'PARTIAL' ? shipment.parcels.slice(0, 1) : shipment.parcels;
-        const events = selected.map((p, n) => ({ id: toolsId(9800 + n), type: 'DELIVERED', occurredAt: n === 0 ? '2026-12-06T02:00:00Z' : '2026-12-06T01:59:00Z', parcelIds: [state.deliveryForeign ? toolsId(9999) : p.id] }));
+        const events = selected.map((p, n) => ({ id: toolsId(9800 + n), type: 'DELIVERED', occurredAt: state.invalidDeliveryDate ? '2026-02-29T01:00:00Z' : n === 0 ? '2026-12-06T02:00:00Z' : '2026-12-06T01:59:00Z', parcelIds: [state.deliveryForeign ? toolsId(9999) : p.id] }));
         const complete = state.delivery === 'COMPLETE';
         return reply({ schemaVersion: 'PRIVATE_DELIVERY_TRACKING_1', shipmentId: shipment.id, events, nextEventId: null, completion: { complete, anchorEventId: complete ? events.at(-1)!.id : null, occurredAt: complete ? events.at(-1)!.occurredAt : null } });
       }
@@ -250,3 +250,21 @@ for (const business of [false, true]) for (const width of [390, 1280]) {
     }
   });
 }
+
+for (const business of [false, true]) test((business ? 'Business' : 'Personal') + ' clears invalid Delivery dates and recovers on reload', async ({ page, context }) => {
+  const api = await setup(context, business, true);
+  api.state.delivery = 'COMPLETE';
+  await page.goto(api.path);
+  const result = page.getByRole('region', { name: 'Xác nhận giao hàng đã ghi nhận' });
+  const reload = result.getByRole('button', { name: 'Tải lại kết quả giao hàng' });
+  await expect(result.locator('ol > li')).toHaveCount(2);
+  api.state.invalidDeliveryDate = true;
+  await reload.click();
+  await expect(result.getByRole('alert')).toContainText('Chưa đọc được nguồn');
+  await expect(result.locator('time')).toHaveCount(0);
+  await expect(result).not.toContainText('giao đủ tất cả');
+  api.state.invalidDeliveryDate = false;
+  await reload.press('Enter');
+  await expect(result.getByRole('status')).toContainText('giao đủ tất cả 2 kiện');
+  await expect(result.locator('ol > li')).toHaveCount(2);
+});
