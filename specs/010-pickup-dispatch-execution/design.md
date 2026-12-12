@@ -81,6 +81,26 @@ thông tin không phải quyền thực hiện mutation và không thay kiểm t
    hiện trạng runtime binding trước khi viết phần vượt existing authority.
    Phần nhận tại Station đọc proof đã commit, không khởi tạo custody từ READY.
 
+4. Đề xuất L010/L011 cần chốt thêm chính sách có phiên bản cho nguồn hạn chế
+   giao hàng V69 và hai nguồn V71 khi tạo Booking Pickup non-COD. Với từng
+   kiện, kiểm tra đúng vận đơn và thao tác gốc. Orders chuyển bằng chứng
+   Booking mới cho Dispatch trong cùng giao dịch. Khi một nguồn bắt buộc
+   không ghi được, phải hoàn tác cả Booking, biên nhận và nghĩa vụ cước.
+   Giữ nguyên dữ liệu cũ thiếu nguồn. Không bổ sung mặc định CLEAR hoặc NONE.
+5. Khi xác định tuyến, cả `Routing` và `BookedRouting` cần phân biệt phương thức
+   đã chốt trên Quote. Giữ nguyên năm trường tuyến Drop-off. Với Pickup, kiểm
+   tra tham chiếu Station nhận do Coverage xác định và đối chiếu biên nhận
+   OPS-10 khi đã tiếp nhận. Khi đổi tuyến, hai tham chiếu cùng rỗng không
+   chứng minh cùng điểm gửi.
+
+Sau khi được cấp phạm vi kỹ thuật, kiểm cả Personal và Business với lỗi
+riêng từng nguồn. Gửi lại Booking cùng khóa sau DSP-02 phải giữ nguyên phân
+công lấy hàng và mọi phiên bản nguồn giao chặng cuối. Phân công lấy hàng và
+bằng chứng lấy hàng không tạo ACTIVE hay DELIVERED cho chặng cuối. OPS-10
+xác nhận nhận hàng chưa đủ đưa kiện vào danh sách có thể phân công giao.
+Cần kiểm riêng trường hợp đủ nguồn đầu tuyến nhưng chưa tiếp nhận tại đích
+và trường hợp thiếu nguồn tuyến. Cả hai đều phải bị loại khỏi danh sách.
+
 Nghiệm thu M5.1 cần Browser Personal/Business, Dispatcher, Native Courier và
 Station trên cùng target/cohort. Kiểm ít nhất slot/coverage không đủ điều kiện,
 Site mơ hồ, scope sai, race assign–cancel/reschedule, stale/replay, exact set và
