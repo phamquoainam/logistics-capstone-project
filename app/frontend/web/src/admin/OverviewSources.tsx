@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { adminSession } from './session';
+import { AdminSessionError, adminSession } from './session';
 import { parsePlatform } from './data';
 import type { PlatformStatus } from './data';
 import { SourceState } from '../internal/InternalShell';
@@ -11,6 +11,19 @@ export function OperationalRisk({ merchant = false, work = false }: { merchant?:
 
 export function ServiceHealth() {
   const [value, setValue] = useState<PlatformStatus | null>(null), [error, setError] = useState(''), [refresh, setRefresh] = useState(0);
-  useEffect(() => { let active = true;setValue(null);setError('');void adminSession.read('platform', new URLSearchParams(), parsePlatform).then(v => { if (active) setValue(v); }).catch(() => { if (active) setError('Không đọc được health qua quyền kỹ thuật hiện hành.'); });return () => { active = false; }; }, [refresh]);
+  useEffect(() => {
+    let active = true;
+    setValue(null);
+    setError('');
+    void adminSession.read('platform', new URLSearchParams(), parsePlatform).then(result => {
+      if (active) setValue(result);
+    }).catch((failure: unknown) => {
+      if (!active) return;
+      setError(failure instanceof AdminSessionError && failure.code === 'ACCESS_DENIED'
+        ? 'Bạn chưa có quyền kỹ thuật để kiểm tra API quản trị.'
+        : 'Chưa kiểm tra được API quản trị. Hãy thử lại.');
+    });
+    return () => { active = false; };
+  }, [refresh]);
   return <section className="ap-service-health" aria-label="Service Health"><div className="ap-v2-title"><div><h2>Tình trạng dịch vụ</h2><p>Kiểm tra endpoint Administration; không đại diện cho sức khỏe toàn nền tảng.</p></div><button className="ap-secondary" onClick={() => setRefresh(n => n + 1)}>Kiểm tra lại dịch vụ</button></div>{!value && !error && <p role="status">Đang kiểm tra API…</p>}{error && <p role="alert">{error}</p>}{value && <><section className="ap-panel"><h3>Administration API</h3><strong className={value.apiAvailability === 'UP' ? 'ap-health-up' : ''}>{value.apiAvailability === 'UP' ? 'Đang phản hồi' : 'Chưa khả dụng'}</strong><p>Backend kiểm tra lúc {new Date(value.checkedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}.</p></section><div className="ap-health-grid">{[{ title: 'Queues', source: value.queues }, { title: 'Scheduled jobs', source: value.scheduledJobs }, { title: 'Integration failures', source: value.integrationFailures }].map(item => <SourceState key={item.title} state="UNAVAILABLE" title={item.title}>{item.source.availability === 'SOURCE_NOT_IMPLEMENTED' ? 'Chưa có telemetry canonical được kết nối.' : 'Nguồn chưa có dữ liệu được phép hiển thị.'}</SourceState>)}</div></>}</section>;
 }
