@@ -85,9 +85,24 @@ test('assigned Hub trip stays visible after candidate outage only after a fresh 
       && url.searchParams.get('code') === input.code && !url.searchParams.has('driverId')
       && url.searchParams.get('view') === 'LIFECYCLE_2';
   });
-  const applied = filtered();
+  // Fail only the first filtered read. Reload must ask the real server for
+  // this exact code instead of silently reverting to the previous query.
+  const failFirstFilter = (url: URL) => url.pathname === base && url.searchParams.get('code') === input.code;
+  await page.route(failFirstFilter, route => route.fulfill({
+    status: 503, json: { code: 'TRANSFER_UNAVAILABLE' }, headers: { 'Cache-Control': 'no-store' },
+  }), { times: 1 });
+  const interrupted = filtered();
   await applyFilter.click();
-  const response = await applied;
+  expect((await interrupted).status()).toBe(503);
+  await expect(page.getByRole('alert')).toContainText('Tải lại');
+  const retried = page.waitForResponse(response => response.request().method() === 'GET'
+    && new URL(response.url()).pathname === base);
+  await reload.click();
+  const response = await retried;
+  const query = new URL(response.url()).searchParams;
+  expect(query.get('code')).toBe(input.code);
+  expect(query.has('driverId') || query.has('after')).toBe(false);
+  await expect(filter).toHaveValue(input.code);
   expect(response.status()).toBe(200);
   const rows = await response.json() as { items: { id: string }[] };
   expect(rows.items.map(row => row.id)).toEqual([input.tripId]);
@@ -135,6 +150,6 @@ test('assigned Hub trip stays visible after candidate outage only after a fresh 
   expect(faults).toBe(1);
   expect(writes).toBe(0);
   writeFileSync(resolve(directory, 'transfer-driver-outage-browser-safe.json'), JSON.stringify({
-    filteredReload: true, invalidDriverCorrectable: true, driverReadRestored: true, genuineTripReads: tripReads, genuineDriverRead: 200, genuineEligibleRead: 200, assignedManifestExcluded: true, faults, writes, sameExpectedCargo: true, assignmentDisabledDuringOutage: true,
+    filteredRetryAfter503: true, filteredReload: true, invalidDriverCorrectable: true, driverReadRestored: true, genuineTripReads: tripReads, genuineDriverRead: 200, genuineEligibleRead: 200, assignedManifestExcluded: true, faults, writes, sameExpectedCargo: true, assignmentDisabledDuringOutage: true,
   }), { flag: 'wx' });
 });

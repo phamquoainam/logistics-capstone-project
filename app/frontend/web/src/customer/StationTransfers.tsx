@@ -54,7 +54,16 @@ export default function StationTransfers() {
   const load = useCallback(async (code: string, applied: TripFilters, pages: (string | undefined)[], index: number) => {
     const turn = ++generation.current, owner = lifetime.current;setReading(true);setError('');setPage(undefined);setEligible(undefined);setDrivers(undefined);setDetail(undefined);setCreating(false);setReceipt(undefined);
     setInvalidDriver(false);
-    try {const result = await operationsClient.listTransfers(code, applied, pages[index]);if (owner.active && turn === generation.current) {setPage(result);setFilters(applied);setCursors(pages);setPosition(index);}}
+    // Reload must repeat this site's query even if its first request fails.
+    setCursors(pages);
+    setPosition(index);
+    setFilters(applied);
+    setCodeFilter(applied.code ?? '');
+    setDriverFilter(applied.driverId ?? '');
+    try {
+      const result = await operationsClient.listTransfers(code, applied, pages[index]);
+      if (owner.active && turn === generation.current) setPage(result);
+    }
     catch (failure) {
       if (!owner.active || turn !== generation.current) return;
       report(failure);
@@ -174,7 +183,7 @@ export default function StationTransfers() {
   const source = eligible?.items.find(i => i.id === manifest), activeRoute = detail?.route ?? source?.route;
   return <section className="si-page sm-page st-page" aria-labelledby="transfers-title">
     <header><h1 id="transfers-title">Chuyến trung chuyển</h1><p>Lập chuyến từ Manifest đã niêm phong và phân công tài xế đủ quyền tại hai đầu tuyến.</p></header>
-    <div className="si-filters"><label>Station<select value={site} disabled={locked || !sites.length} onChange={e => {setSite(e.target.value);setCodeFilter('');setDriverFilter('');void load(e.target.value, {}, [undefined], 0);}}><option value="" disabled>Chọn Station</option>{sites.map(s => <option key={s.code} value={s.code}>{s.code}</option>)}</select></label><button disabled={locked} onClick={reload}>Tải lại</button>{page?.canPrepare && <button className="cp-primary" disabled={locked} onClick={() => void prepare()}>Lập chuyến</button>}</div>
+    <div className="si-filters"><label>Station<select value={site} disabled={locked || !sites.length} onChange={e => {setSite(e.target.value);void load(e.target.value, {}, [undefined], 0);}}><option value="" disabled>Chọn Station</option>{sites.map(s => <option key={s.code} value={s.code}>{s.code}</option>)}</select></label><button disabled={locked} onClick={reload}>Tải lại</button>{page?.canPrepare && <button className="cp-primary" disabled={locked} onClick={() => void prepare()}>Lập chuyến</button>}</div>
     {error && <p role="alert">{error}</p>}{reading && <p role="status">Đang tải dữ liệu hiện hành…</p>}{!reading && !sites.length && !error && <p>Chưa có Station trong phạm vi được cấp.</p>}
     {uncertain && <div role="status"><p>Yêu cầu đang chờ xác định kết quả.</p><button disabled={writing} onClick={() => void recover()}>Tra cứu yêu cầu gốc</button><button disabled={writing} onClick={() => void submit(true)}>Thử lại đúng yêu cầu</button></div>}
     {receipt && <p role="status">Đã lưu {receipt.receipt.operation === 'TRIP_CREATE' ? 'chuyến' : 'phân công'}, phiên bản {receipt.receipt.committedVersion}{receipt.receipt.replayed ? ' · Biên nhận yêu cầu trước' : ''}.</p>}

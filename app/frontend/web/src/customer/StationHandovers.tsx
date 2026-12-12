@@ -40,7 +40,13 @@ export default function StationHandovers() {
   const report = useCallback((failure: unknown) => {if (failure instanceof CustomerApiError && [401, 403].includes(failure.status)) clear();setError(message(failure));}, [clear]);
   const load = useCallback(async (code: string, pages: (string | undefined)[], index: number) => {
     const turn = ++generation.current, owner = lifetime.current;setReading(true);setError('');setPage(undefined);setWorkspace(undefined);setReceipt(undefined);setValue('');
-    try {const result = await operationsClient.listHandovers(code, pages[index]);if (owner.active && turn === generation.current) {setPage(result);setCursors(pages);setPosition(index);}}
+    // Reload must repeat this site's query even if its first request fails.
+    setCursors(pages);
+    setPosition(index);
+    try {
+      const result = await operationsClient.listHandovers(code, pages[index]);
+      if (owner.active && turn === generation.current) setPage(result);
+    }
     catch (failure) {
       if (!owner.active || turn !== generation.current) return;
       report(failure);
