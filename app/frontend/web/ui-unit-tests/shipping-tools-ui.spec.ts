@@ -53,8 +53,16 @@ test('indicative quote handoff retains measured facts, no contacts money or acti
   expect(calls.filter(c => !['GET'].includes(c.method) && !c.url.pathname.endsWith('/refresh'))).toHaveLength(0); await expect(page.locator('.pb-total')).toHaveCount(0);
 });
 test('unsupported route stays NOT_SUPPORTED and point filtering never supplies real locations or ETA', async ({ page, context }) => {
-  await fixture(context); await page.goto('/personal/lookup?view=coverage'); await page.getByLabel('Khu vực gửi', { exact: true }).selectOption('SIM-A2'); await page.getByLabel('Khu vực nhận', { exact: true }).selectOption('SIM-B1'); await expect(page.getByRole('status')).toContainText('NOT_SUPPORTED');
-  await page.getByLabel('Lọc khu vực điểm gửi').selectOption('SIM-A1'); await expect(page.locator('.st-drop-point')).toHaveCount(1); await expect(page.locator('.st-drop-point')).toContainText('SIM-DROP-A1'); await expect(page.locator('.st-catalog-grid')).toContainText('Chưa có địa chỉ, tọa độ');
+  await fixture(context);
+  await page.goto('/personal/lookup?view=coverage');
+  const catalog = page.locator('.st-catalog-grid');
+  await catalog.getByLabel('Khu vực gửi', { exact: true }).selectOption('SIM-A2');
+  await catalog.getByLabel('Khu vực nhận', { exact: true }).selectOption('SIM-B1');
+  await expect(catalog.getByRole('status')).toContainText('NOT_SUPPORTED');
+  await catalog.getByLabel('Lọc khu vực điểm gửi').selectOption('SIM-A1');
+  await expect(catalog.locator('.st-drop-point')).toHaveCount(1);
+  await expect(catalog.locator('.st-drop-point')).toContainText('SIM-DROP-A1');
+  await expect(catalog).toContainText('Chưa có địa chỉ, tọa độ');
 });
 test('estimate facts are saved only on explicit Draft submission and the chosen route reaches fresh Quote review', async ({ page, context }) => {
   await fixture(context); let writes = 0;
