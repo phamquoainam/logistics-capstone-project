@@ -7,7 +7,7 @@ const origin = 'https://network-receiving.example.invalid', base = '/api/v1/admi
 const station = { id: '30000000-0000-4000-8000-000000000001', code: 'SYNTHETIC-FINAL', name: 'Station nhận hàng', type: 'STATION', state: 'ACTIVE', version: 1, locationText: 'Địa điểm thử nghiệm', areaCode: 'SIM-A2', timezone: 'Asia/Ho_Chi_Minh', capabilities: ['SITE_READ', 'STATION_INTAKE', 'LINEHAUL_RECEIVING'], provenance: 'SIMULATION', outgoing: [] };
 const hub = { ...station, id: '30000000-0000-4000-8000-000000000002', code: 'SYNTHETIC-HUB', name: 'Hub nhận hàng', type: 'HUB', capabilities: ['SITE_READ', 'LINEHAUL_RECEIVING'] };
 
-async function fixture(context: BrowserContext, options: { writer?: boolean; invalidCapabilities?: unknown } = {}) {
+async function fixture(context: BrowserContext, options: { writer?: boolean; invalidCapabilities?: unknown; invalidDetail?: Record<string, unknown> } = {}) {
   const calls: { method: string; path: string }[] = [], writes: { body: Record<string, unknown>; ifMatch: string }[] = [];
   const user = options.writer ? { ...adminUser, grants: [...adminUser.grants, { role: 'ADMIN_NETWORK_WRITE', scopeType: 'IDENTITY', scopeId: adminUser.grants[0].scopeId }] } : adminUser;
   await context.route(origin + '/**', async route => {
@@ -21,7 +21,7 @@ async function fixture(context: BrowserContext, options: { writer?: boolean; inv
     if (url.pathname === '/api/v1/admin/dashboard/context') return reply(adminContext());
     if (url.pathname === base) return reply({ items: options.invalidCapabilities === undefined ? [station, hub] : [{ ...station, capabilities: options.invalidCapabilities }], total: options.invalidCapabilities === undefined ? 2 : 1, page: Number(url.searchParams.get('page')), size: 20 });
     for (const site of [station, hub]) {
-      if (url.pathname === base + '/' + site.id) return reply(site);
+      if (url.pathname === base + '/' + site.id) return reply(site === station ? { ...site, ...options.invalidDetail } : site);
       if (url.pathname === base + '/' + site.id + '/versions') {
         if (request.method() === 'GET') return reply({ items: [{ id: site.id, code: site.code, type: site.type, version: site.version, provenance: site.provenance, configuration: { name: site.name, locationText: site.locationText, areaCode: site.areaCode, latitude: null, longitude: null, timezone: site.timezone, operatingHours: {}, capabilities: site.capabilities, state: site.state, effectiveFrom: new Date(Date.now() - 60000).toISOString(), effectiveTo: null } }], nextBeforeVersion: null });
         if (!options.writer) return reply({ code: 'ACCESS_DENIED' }, 403);
@@ -123,3 +123,17 @@ test('changing the impact after confirmation blocks Station edits until the curr
   expect(f.writes[0].body.capabilities).toEqual(['SITE_READ']);
   expect(f.writes[0].body.state).toBe('ACTIVE');
 });
+
+for (const [field, invalid] of [['type', ['STATION']], ['state', ['ACTIVE']]] as const) {
+  test('Carrier detail rejects an array in ' + field + ' and clears the preceding selection', async ({ page, context }) => {
+    const f = await fixture(context, { invalidDetail: { [field]: invalid } });
+    await page.goto(origin + '/admin/network');
+    const detail = page.getByRole('region', { name: 'Chi tiết điểm Carrier', exact: true });
+    await page.getByRole('button', { name: 'Xem ' + hub.code, exact: true }).click();
+    await expect(detail).toContainText(hub.code);
+    await page.getByRole('button', { name: 'Xem ' + station.code, exact: true }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(detail).toHaveCount(0);
+    expect(f.calls.filter(c => c.path.startsWith(base)).every(c => c.method === 'GET')).toBe(true);
+  });
+}
