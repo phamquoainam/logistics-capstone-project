@@ -48,3 +48,37 @@ it('selects one exact Parcel from the genuine full201 load without truncating th
  const ui=await render(<CourierDeliveryAssignmentsPanel service={assignments as unknown as CourierDeliveryAssignmentService} completionService={f.typed} accountId={ACCOUNT} securityVersion={1} sites={[{id:SITE,name:'Destination',code:'DEST',type:'STATION',version:1}]} refreshSequence={0}/>);
  await fireEvent.press(await ui.findByTestId('delivery-assignment-'+ASSIGNMENT));await fireEvent.press(await ui.findByText('Giao kiện 1'));await ui.findByTestId('courier-delivery-completion');expect(f.service.detail).toHaveBeenCalledWith(expect.objectContaining({assignment:expect.objectContaining({items:expect.arrayContaining([f.load.assignment.items[200]])})}),f.binding);expect(ui.queryByText('Hiển thị thêm kiện (25/201)')).toBeNull();
 });
+
+it('shows recorded delivery without a contradictory pickup status in the assignment panel', async () => {
+  const f = fixture();
+  const { id, siteId, courierId, version, state, updatedAt, items } = f.load.assignment;
+  const assignments = {
+    list: async () => ({
+      items: [{ id, siteId, courierId, version, state, updatedAt, parcelCount: items.length }],
+      nextAfter: null,
+    }),
+    detail: async () => f.load,
+  };
+  f.service.detail.mockResolvedValue({
+    assignmentId: ASSIGNMENT,
+    assignmentVersion: f.load.assignment.version,
+    ...f.binding,
+    completionVersion: 2,
+    state: 'DELIVERED',
+    acceptedPodId: POD,
+    deliveredAt: '2026-12-06T12:00:00Z',
+  });
+  const ui = await render(<CourierDeliveryAssignmentsPanel
+    service={assignments as unknown as CourierDeliveryAssignmentService}
+    completionService={f.typed}
+    accountId={ACCOUNT}
+    securityVersion={1}
+    sites={[{ id: SITE, name: 'Destination', code: 'DEST', type: 'STATION', version: 1 }]}
+    refreshSequence={0}
+  />);
+  await fireEvent.press(await ui.findByTestId(`delivery-assignment-${ASSIGNMENT}`));
+  await fireEvent.press(await ui.findByText('Giao kiện 1'));
+
+  expect(await ui.findByText(/Máy chủ đã ghi nhận giao kiện lúc/)).toBeOnTheScreen();
+  expect(ui.queryByText('Phân công chưa xác nhận việc nhận hàng.')).toBeNull();
+});
