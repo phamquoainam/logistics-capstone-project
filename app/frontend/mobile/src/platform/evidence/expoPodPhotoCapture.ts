@@ -4,7 +4,7 @@ import { CryptoDigestAlgorithm, digest } from 'expo-crypto';
 import { CourierPodPhotoCapture, PodPhotoFailure, type CapturedPhotoFile } from '../../features/delivery/courierPodPhoto';
 
 /** Only a URI returned by this actual native camera call may enter this adapter. */
-function cachePhoto(uri: string): CapturedPhotoFile {
+export function adoptExpoCameraCachePhoto(uri: string): CapturedPhotoFile {
   const root = new URL(Paths.cache.uri.endsWith('/') ? Paths.cache.uri : Paths.cache.uri + '/');
   let parsed: URL;
   try { parsed = new URL(uri); } catch { throw new PodPhotoFailure('PHOTO_REJECTED'); }
@@ -32,7 +32,7 @@ export function createExpoPodPhotoCapture(camera: () => CameraView | null, ready
         throw new PodPhotoFailure('PHOTO_REJECTED');
       return picture.uri;
     },
-    adoptCaptured: cachePhoto,
+    adoptCaptured: adoptExpoCameraCachePhoto,
     sha256: async bytes => {
       const input = new Uint8Array(bytes);
       try {

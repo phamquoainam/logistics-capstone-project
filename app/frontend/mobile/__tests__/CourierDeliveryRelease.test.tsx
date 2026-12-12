@@ -1,6 +1,7 @@
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 import { CourierApiError, createCourierNativeApiClient, type CourierNativeApiClient } from '../src/platform/api/courierNativeApi';
 import type { CourierAuthSnapshot } from '../src/features/auth/courierAuthSession';
 import { parseCourierReleaseWorkspace, parseCourierReleaseResult, type CourierReleaseWorkspace, type CourierReleaseInput } from '../src/features/delivery/courierDeliveryRelease';
@@ -8,14 +9,28 @@ import { CourierDeliveryReleaseService } from '../src/features/delivery/courierD
 import { CourierDeliveryReleasePanel, CourierDeliveryReleaseRecovery } from '../src/features/delivery/CourierDeliveryReleasePanel';
 import { ExpoCourierDeliveryReleaseStore, type PendingCourierDeliveryRelease } from '../src/platform/secure-storage/courierDeliveryReleaseStorage';
 
+const mockRequestCameraPermission = jest.fn(async () => ({ granted: false }));
+const mockTakeLabelPhoto = jest.fn(async () => ({ uri: 'file:///cache/Camera/label.jpg' }));
+const mockScanLabelPhoto = jest.fn<Promise<{ data: string }[]>, [string, string[]]>();
+const mockRemoveLabelPhoto = jest.fn();
+
 jest.mock('expo-secure-store', () => {
   let stored: string | null = null;
   return { isAvailableAsync: jest.fn(async () => true), getItemAsync: jest.fn(async () => stored), setItemAsync: jest.fn(async (_key: string, value: string) => { stored = value; }), deleteItemAsync: jest.fn(async () => { stored = null; }), WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'THIS_DEVICE' };
 });
 jest.mock('expo-camera', () => {
   const native = jest.requireActual('react-native') as typeof import('react-native');
-  return { CameraView: native.View, useCameraPermissions: () => [{ granted: false }, async () => ({ granted: false })] };
+  const ReactModule = jest.requireActual('react') as typeof import('react');
+  const CameraView = ReactModule.forwardRef((props: import('react-native').ViewProps, ref) => {
+    ReactModule.useImperativeHandle(ref, () => ({ takePictureAsync: mockTakeLabelPhoto }));
+    return ReactModule.createElement(native.View, props);
+  });
+  return { CameraView, useCameraPermissions: () => [{ granted: false }, mockRequestCameraPermission],
+    scanFromURLAsync: (uri: string, types: string[]) => mockScanLabelPhoto(uri, types) };
 });
+jest.mock('../src/platform/evidence/expoPodPhotoCapture', () => ({
+  adoptExpoCameraCachePhoto: (uri: string) => ({ uri, remove: mockRemoveLabelPhoto }),
+}));
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111', SITE = '22222222-2222-4222-8222-222222222222', ID = '33333333-3333-4333-8333-333333333333';
 const SHIPMENT = '44444444-4444-4444-8444-444444444444', KEY = '55555555-5555-4555-8555-555555555555';
@@ -139,6 +154,73 @@ describe('CUR03 native release consumer — explicit component fixtures', () => 
     await fireEvent.press(screen.getByRole('checkbox')); await fireEvent.press(screen.getByRole('button',{name:'Xác nhận đã kiểm đủ tải'}));
     expect(await screen.findByText('Đã xác nhận kiểm đủ tải. Đang chờ Station hoàn tất bàn giao.')).toBeOnTheScreen();
     expect(screen.queryByText('Đã hoàn tất bàn giao tại Station.')).toBeNull(); h.service.dispose();
+  });
+  it('reads one exact parcel from an Android camera photo and removes ambiguous photos without sending a scan', async () => {
+    const platform = jest.replaceProperty(Platform, 'OS', 'android');
+    const h = harness();
+    try {
+      const [first, second] = workspace().load.items.map(item => ({
+        ...item.binding, barcode: 'AP-P-' + item.binding.parcelId.replace(/-/g, ''),
+      }));
+      mockRequestCameraPermission.mockResolvedValueOnce({ granted: true });
+      mockScanLabelPhoto.mockResolvedValueOnce([{ data: first.barcode }, { data: second.barcode }]);
+      mockScanLabelPhoto.mockResolvedValueOnce([{ data: first.barcode }]);
+      const screen = await render(<CourierDeliveryReleasePanel assignmentId={ID} service={h.service} />);
+      await fireEvent.press(screen.getByText('Nhận tải từ Station'));
+      await fireEvent.press(await screen.findByText('Quét kiện bằng camera'));
+      const capture = () => screen.getByRole('button', { name: 'Chụp để đọc mã' });
+      expect(capture()).toBeDisabled();
+      await fireEvent(screen.getByTestId('delivery-release-camera'), 'cameraReady');
+      await fireEvent.press(capture());
+      expect(await screen.findByText('Trong ảnh có nhiều mã. Hãy đưa một nhãn vào khung.')).toBeOnTheScreen();
+      expect(h.api.commandCourierDeliveryRelease).not.toHaveBeenCalled();
+      expect(mockRemoveLabelPhoto).toHaveBeenCalledTimes(1);
+
+      await fireEvent.press(capture());
+      expect(await screen.findByText('Đã đối chiếu 1/2 kiện')).toBeOnTheScreen();
+      expect(mockScanLabelPhoto).toHaveBeenLastCalledWith('file:///cache/Camera/label.jpg', ['code128', 'qr']);
+      expect(mockRemoveLabelPhoto).toHaveBeenCalledTimes(2);
+      expect(h.api.commandCourierDeliveryRelease).toHaveBeenCalledTimes(1);
+      expect(h.api.commandCourierDeliveryRelease.mock.calls[0][3]).toEqual({ operation: 'SCAN', body: first });
+    } finally {
+      h.service.dispose();
+      platform.restore();
+    }
+  });
+  it.each(['unmount', 'decoder failure'] as const)('removes the camera photo without sending a scan after %s', async (outcome) => {
+    const platform = jest.replaceProperty(Platform, 'OS', 'android');
+    const h = harness();
+    try {
+      const barcode = 'AP-P-' + workspace().load.items[0].binding.parcelId.replace(/-/g, '');
+      let finishDecode!: () => void;
+      mockRequestCameraPermission.mockResolvedValueOnce({ granted: true });
+      mockScanLabelPhoto.mockClear();
+      mockRemoveLabelPhoto.mockClear();
+      mockScanLabelPhoto.mockImplementationOnce(() => new Promise((resolve, reject) => {
+        finishDecode = () => {
+          if (outcome === 'unmount') resolve([{ data: barcode }]);
+          else reject(new Error('Synthetic native decoder error'));
+        };
+      }));
+      const screen = await render(<CourierDeliveryReleasePanel assignmentId={ID} service={h.service} />);
+      await fireEvent.press(screen.getByText('Nhận tải từ Station'));
+      await fireEvent.press(await screen.findByText('Quét kiện bằng camera'));
+      await fireEvent(screen.getByTestId('delivery-release-camera'), 'cameraReady');
+      await fireEvent.press(screen.getByRole('button', { name: 'Chụp để đọc mã' }));
+      await waitFor(() => expect(mockScanLabelPhoto).toHaveBeenCalledTimes(1));
+
+      if (outcome === 'unmount') await screen.unmount();
+      await act(async () => { finishDecode(); });
+
+      if (outcome === 'decoder failure')
+        expect(await screen.findByText('Không đọc được ảnh từ camera. Hãy thử lại hoặc nhập mã trên kiện.')).toBeOnTheScreen();
+      expect(mockRemoveLabelPhoto).toHaveBeenCalledTimes(1);
+      expect(h.store.setPending).not.toHaveBeenCalled();
+      expect(h.api.commandCourierDeliveryRelease).not.toHaveBeenCalled();
+    } finally {
+      h.service.dispose();
+      platform.restore();
+    }
   });
   it('Home recovery remains reachable when the original assignment no longer appears', async () => {
     const h = harness(), value=workspace();value.scans.parcelIds=value.load.items.map(item=>item.binding.parcelId);value.canConfirm=true;h.set(value);
