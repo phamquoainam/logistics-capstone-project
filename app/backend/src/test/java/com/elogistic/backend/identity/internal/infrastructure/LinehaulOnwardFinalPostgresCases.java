@@ -195,6 +195,21 @@ final class LinehaulOnwardFinalPostgresCases {
                 "assignment", reference.assignmentId(), "version", reference.assignmentVersion()))));
     }
 
+    static void verifyDriverOutage(AdminOnboardingPostgresFixture fixture, UUID hub, String email,
+            String password, java.time.Instant until, com.elogistic.backend.dispatch.api.LinehaulPlanning.Trip trip)
+            throws Exception {
+        var tripSql = "SELECT md5(to_jsonb(t)::text) FROM dispatch.linehaul_trip t WHERE id='" + trip.id() + "'::uuid";
+        var receiptSql = "SELECT count(*) FROM dispatch.station_command_receipt WHERE target_id='" + trip.id() + "'::uuid";
+        var originalTrip = CourierNativeAuthOnlyFixture.read(fixture, tripSql);
+        var originalReceipts = CourierNativeAuthOnlyFixture.read(fixture, receiptSql);
+        runOpsPage(fixture, hub, email, password, until, S003CustomerBrowserRuntime.ExistingOpsPage.TRANSFER_DRIVER_OUTAGE,
+            new java.util.HashMap<>(java.util.Map.of("tripId", trip.id(), "code", trip.code(),
+                "manifestId", trip.manifestId(), "version", trip.version(),
+                "barcodes", trip.items().stream().map(com.elogistic.backend.dispatch.api.LinehaulPlanning.Item::barcode).toList())));
+        assertEquals(originalTrip, CourierNativeAuthOnlyFixture.read(fixture, tripSql));
+        assertEquals(originalReceipts, CourierNativeAuthOnlyFixture.read(fixture, receiptSql));
+    }
+
     private static BrowserReceipt runOpsPage(AdminOnboardingPostgresFixture fixture, UUID site,
             String email, String password, java.time.Instant until, S003CustomerBrowserRuntime.ExistingOpsPage page,
             java.util.Map<String,Object> input) throws Exception {
