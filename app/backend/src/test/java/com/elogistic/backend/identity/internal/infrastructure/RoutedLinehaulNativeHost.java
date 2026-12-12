@@ -48,7 +48,7 @@ final class RoutedLinehaulNativeHost implements AutoCloseable {
         requireCurrent();
     }
 
-    static void validateConfiguration() {
+    static void validateConfiguration() throws Exception {
         String type = System.getProperty("test.reroute.native-consumer", "");
         if (type.isBlank()) return;
         if (!type.startsWith(RoutedLinehaulNativeHost.class.getPackageName() + ".")
@@ -58,9 +58,10 @@ final class RoutedLinehaulNativeHost implements AutoCloseable {
                 || System.getProperty("test.pod.native-host-prepared", "").isBlank()) {
             throw new IllegalArgumentException("OWNED_ROUTED_NATIVE_CONSUMER_AND_PREPARED_MAIN_REQUIRED");
         }
+        CourierNativeOpsWebHost.verifyExpectedEntry(Path.of("../../app/frontend/web"));
     }
 
-    static Consumer configured() throws ReflectiveOperationException {
+    static Consumer configured() throws Exception {
         validateConfiguration();
         String type = System.getProperty("test.reroute.native-consumer", "");
         return type.isBlank() ? null : Class.forName(type).asSubclass(Consumer.class).getDeclaredConstructor().newInstance();

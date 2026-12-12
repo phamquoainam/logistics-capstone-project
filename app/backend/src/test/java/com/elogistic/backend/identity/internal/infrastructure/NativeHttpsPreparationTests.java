@@ -9,6 +9,8 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -146,4 +148,48 @@ class NativeHttpsPreparationTests {
         }
     }
 
+    @Test
+    @ResourceLock(Resources.SYSTEM_PROPERTIES)
+    void owningOpsFrontendRejectsStaleEntryBeforeStartupAndLaterBundleChanges() throws Exception {
+        Path web = root.resolve("web");
+        Path assets = Files.createDirectories(web.resolve("dist-customer/assets"));
+        Path entry = assets.resolve("index-current.js");
+        byte[] current = "export const receivingRetainsPendingDamage = true;".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        Path index = assets.getParent().resolve("index.html");
+        String html = "<script type=\"module\" crossorigin src=\"/assets/index-current.js\"></script>";
+        Files.writeString(index, html);
+        Files.writeString(entry, "export const receivingRetainsPendingDamage = false;");
+        String key = CourierNativeOpsWebHost.EXPECTED_ENTRY_SHA256;
+        String original = System.setProperty(key, CourierNativeHttpsPreparation.sha(current));
+        try (var prepared = prepare()) {
+            var stale = assertThrows(IllegalStateException.class, () -> CourierNativeOpsWebHost.verifyExpectedEntry(web));
+            assertEquals("OWNED_WEB_ENTRY_SHA256_MISMATCH", stale.getMessage());
+            assertThrows(IllegalStateException.class,
+                () -> new CourierNativeOpsWebHost(prepared, web, Instant.now().plusSeconds(30)));
+            Files.write(entry, current);
+            Files.writeString(index, html + html);
+            var ambiguous = assertThrows(IllegalStateException.class, () -> CourierNativeOpsWebHost.verifyExpectedEntry(web));
+            assertEquals("OWNED_WEB_MODULE_ENTRY_AMBIGUOUS", ambiguous.getMessage());
+            Files.writeString(index, html);
+            assertEquals(2, CourierNativeOpsWebHost.verifyExpectedEntry(web).size());
+            try (var host = new CourierNativeOpsWebHost(prepared, web, Instant.now().plusSeconds(30));
+                 var client = java.net.http.HttpClient.newBuilder().sslContext(prepared.tls()).build()) {
+                host.start(() -> true);
+                var login = java.net.http.HttpRequest.newBuilder(host.origin().resolve("/ops/login")).GET().build();
+                var script = java.net.http.HttpRequest.newBuilder(host.origin().resolve("/assets/index-current.js")).GET().build();
+                var bytes = java.net.http.HttpResponse.BodyHandlers.ofByteArray();
+                assertEquals(200, client.send(login, bytes).statusCode());
+                var serving = client.send(script, bytes);
+                assertEquals(200, serving.statusCode());
+                assertArrayEquals(current, serving.body());
+                Files.writeString(entry, "export const receivingRetainsPendingDamage = false;");
+                assertEquals(503, client.send(script, bytes).statusCode());
+                Files.writeString(index, html + "<!-- modified after binding -->");
+                assertEquals(503, client.send(login, bytes).statusCode());
+            }
+        } finally {
+            if (original == null) System.clearProperty(key);
+            else System.setProperty(key, original);
+        }
+    }
 }
