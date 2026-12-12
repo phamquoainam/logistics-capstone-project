@@ -24,24 +24,38 @@ const object = (value: unknown, fields: readonly string[]): Record<string, unkno
 };
 const positive = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
 const count = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
-const stamp = (v: unknown): v is string => typeof v === 'string' && v.endsWith('Z') && Number.isFinite(Date.parse(v));
+function stamp(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(value)) return false;
+  const millis = Date.parse(value);
+  return Number.isFinite(millis) && new Date(millis).toISOString().slice(0, 19) === value.slice(0, 19);
+}
+
+// Java Instant and PostgreSQL retain fractions below a millisecond. Only use
+// Date for whole UTC seconds so the server's strict deadline comparison survives.
+const nanosPerSecond = 1_000_000_000n;
+function instantNanos(stamped: string): bigint {
+  const seconds = Date.parse(stamped.slice(0, 19) + 'Z') / 1000;
+  const fraction = stamped.slice(20, -1).padEnd(9, '0');
+  return BigInt(seconds) * nanosPerSecond + BigInt(fraction);
+}
 const reason = (v: unknown): v is string => typeof v === 'string' && !!v && v.trim() === v && [...v].length <= 1000 && !/[\u0000-\u001f\u007f-\u009f]/.test(v);
 const state = (v: unknown): v is CaseState => typeof v === 'string' && Object.hasOwn(caseStateLabel, v);
 const action = (v: unknown): v is CaseAction => typeof v === 'string' && Object.hasOwn(caseActionLabel, v);
 function deadlines(profile: unknown, created: unknown, ack: unknown, resolution: unknown): boolean {
-  if (!stamp(created) || !stamp(ack) || !stamp(resolution) || !['CUR06_LOCAL_V1', 'CUR06_COMPONENT_V1'].includes(String(profile))) return false;
-  return Date.parse(ack) - Date.parse(created) === (profile === 'CUR06_LOCAL_V1' ? 900000 : 2000)
-    && Date.parse(resolution) - Date.parse(created) === (profile === 'CUR06_LOCAL_V1' ? 7200000 : 5000);
+  if (!stamp(created) || !stamp(ack) || !stamp(resolution) || (profile !== 'CUR06_LOCAL_V1' && profile !== 'CUR06_COMPONENT_V1')) return false;
+  const start = instantNanos(created);
+  return instantNanos(ack) - start === (profile === 'CUR06_LOCAL_V1' ? 900n : 2n) * nanosPerSecond
+    && instantNanos(resolution) - start === (profile === 'CUR06_LOCAL_V1' ? 7200n : 5n) * nanosPerSecond;
 }
 const caseFields = ['schemaVersion', 'caseId', 'reportId', 'policyVersion', 'policyProfile', 'ackDueAt', 'resolutionDueAt', 'queueSiteId', 'state', 'version', 'firstAcknowledgedAt', 'queueAcknowledgedAt', 'createdAt', 'updatedAt'] as const;
 export function parseIncidentCase(value: unknown): IncidentCase {
   const c = object(value, caseFields);
   if (c.schemaVersion !== 'LINEHAUL_INCIDENT_CASE_2' || !tripUuid(c.caseId) || !tripUuid(c.reportId) || !tripUuid(c.queueSiteId) || !positive(c.version) || !positive(c.policyVersion) || !state(c.state)
-    || !stamp(c.createdAt) || !stamp(c.updatedAt) || Date.parse(c.updatedAt) < Date.parse(c.createdAt) || !deadlines(c.policyProfile, c.createdAt, c.ackDueAt, c.resolutionDueAt)) return invalid();
-  for (const t of [c.firstAcknowledgedAt, c.queueAcknowledgedAt]) if (t !== null && (!stamp(t) || Date.parse(t) < Date.parse(c.createdAt) || Date.parse(t) > Date.parse(c.updatedAt))) return invalid();
+    || !stamp(c.createdAt) || !stamp(c.updatedAt) || instantNanos(c.updatedAt) < instantNanos(c.createdAt) || !deadlines(c.policyProfile, c.createdAt, c.ackDueAt, c.resolutionDueAt)) return invalid();
+  for (const t of [c.firstAcknowledgedAt, c.queueAcknowledgedAt]) if (t !== null && (!stamp(t) || instantNanos(t) < instantNanos(c.createdAt) || instantNanos(t) > instantNanos(c.updatedAt))) return invalid();
   if (c.state === 'NEW' && (c.firstAcknowledgedAt !== null || c.queueAcknowledgedAt !== null) || c.state === 'ESCALATED' && c.queueAcknowledgedAt !== null
     || ['ACKNOWLEDGED', 'RESOLVED'].includes(c.state) && (c.firstAcknowledgedAt === null || c.queueAcknowledgedAt === null)
-    || c.queueAcknowledgedAt !== null && (c.firstAcknowledgedAt === null || Date.parse(String(c.queueAcknowledgedAt)) < Date.parse(String(c.firstAcknowledgedAt)))) return invalid();
+    || c.queueAcknowledgedAt !== null && (c.firstAcknowledgedAt === null || instantNanos(String(c.queueAcknowledgedAt)) < instantNanos(String(c.firstAcknowledgedAt)))) return invalid();
   return { ...c } as IncidentCase;
 }
 export function parseHandlingReport(value: unknown, id: string): HandlingReport {
@@ -57,7 +71,11 @@ export function parseHandlingReport(value: unknown, id: string): HandlingReport 
   return { ...base, schemaVersion: 'LINEHAUL_INCIDENT_REPORT_2', handlingPolicyStatus: r.handlingPolicyStatus, handlingAtReport } as HandlingReport;
 }
 function overdue(c: IncidentCase, observed: unknown, ack: unknown, resolution: unknown) {
-  if (!stamp(observed) || typeof ack !== 'boolean' || typeof resolution !== 'boolean' || ack !== (c.firstAcknowledgedAt === null && Date.parse(c.ackDueAt) < Date.parse(observed)) || resolution !== (c.state !== 'RESOLVED' && Date.parse(c.resolutionDueAt) < Date.parse(observed))) return invalid();
+  if (!stamp(observed)) return invalid();
+  const now = instantNanos(observed);
+  const ackLate = c.firstAcknowledgedAt === null && instantNanos(c.ackDueAt) < now;
+  const resolutionLate = c.state !== 'RESOLVED' && instantNanos(c.resolutionDueAt) < now;
+  if (ack !== ackLate || resolution !== resolutionLate) return invalid();
 }
 export function parseCaseInbox(value: unknown, site: string, limit: number, after?: string): CaseInbox {
   const r = object(value, ['schemaVersion', 'siteId', 'items', 'total', 'nextAfter', 'observedAt']);

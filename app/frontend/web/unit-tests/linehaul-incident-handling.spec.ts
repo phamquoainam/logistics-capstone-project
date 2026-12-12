@@ -38,3 +38,40 @@ test('handling intent keeps explicit Unicode reason and rejects unsafe versions 
   for (const r of ['', ' padded ', 'a\u0000b', '🚚'.repeat(1001)]) expect(validCaseCommand({ ...command, reason: r })).toBe(false);
   expect(validCaseCommand({ ...command, expectedVersion: Number.MAX_SAFE_INTEGER })).toBe(false);
 });
+
+test('the queue and detail preserve the server sub-millisecond overdue decision at both cutoffs', () => {
+  for (const [observedAt, ackOverdue, resolutionOverdue] of [
+    ['2026-12-09T00:15:00.000000Z', false, false],
+    ['2026-12-09T00:15:00.000001Z', true, false],
+    ['2026-12-09T02:00:00Z', true, false],
+    ['2026-12-09T02:00:00.000001Z', true, true],
+  ] as const) {
+    const row = { case: incidentCase(), ackOverdue, resolutionOverdue };
+    expect(parseCaseInbox({ ...inbox(), observedAt, items: [row] }, site, 25).items[0]).toEqual(row);
+    expect(parseCaseDetail({ ...detail(), ...row, observedAt }, site, reportId).observedAt).toBe(observedAt);
+    expect(() => parseCaseDetail({ ...detail(), ...row, observedAt, ackOverdue: !ackOverdue }, site, reportId)).toThrow('RESPONSE_INVALID');
+    expect(() => parseCaseDetail({ ...detail(), ...row, observedAt, resolutionOverdue: !resolutionOverdue }, site, reportId)).toThrow('RESPONSE_INVALID');
+  }
+});
+
+test('incident deadlines preserve fractional seconds and reject invalid calendar dates', () => {
+  const snapshot = { ...incidentCase(), createdAt: '2028-02-29T00:00:00.123456Z', updatedAt: '2028-02-29T00:00:00.123456Z',
+    ackDueAt: '2028-02-29T00:15:00.123456Z', resolutionDueAt: '2028-02-29T02:00:00.123456Z' };
+  expect(parseIncidentCase(snapshot)).toEqual(snapshot);
+  for (const invalid of [
+    { ...snapshot, ackDueAt: '2028-02-29T00:15:00.123457Z' },
+    { ...snapshot, resolutionDueAt: '2028-02-29T02:00:00.123455Z' },
+    { ...snapshot, updatedAt: '2028-02-29T00:00:00.123455Z' },
+    { ...incidentCase(), updatedAt: '2027-02-29T00:00:00Z' },
+  ]) expect(() => parseIncidentCase(invalid)).toThrow('RESPONSE_INVALID');
+});
+
+test('component deadlines cross UTC midnight without changing the original instant or policy', () => {
+  const createdAt = '2028-02-29T23:59:59.999999999Z';
+  const snapshot = { ...incidentCase(), policyProfile: 'CUR06_COMPONENT_V1', createdAt, updatedAt: createdAt,
+    ackDueAt: '2028-03-01T00:00:01.999999999Z', resolutionDueAt: '2028-03-01T00:00:04.999999999Z' };
+  expect(parseIncidentCase(snapshot)).toEqual(snapshot);
+  expect(() => parseIncidentCase({ ...snapshot, policyProfile: ['CUR06_COMPONENT_V1'] })).toThrow('RESPONSE_INVALID');
+  expect(() => parseIncidentCase({ ...snapshot, ackDueAt: '2028-03-01T00:00:01.999999998Z' })).toThrow('RESPONSE_INVALID');
+  expect(() => parseIncidentCase({ ...snapshot, ackDueAt: '2028-03-01T00:00:01.9999999990Z' })).toThrow('RESPONSE_INVALID');
+});
