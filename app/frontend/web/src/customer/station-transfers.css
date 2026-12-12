@@ -8,13 +8,13 @@
 .st-page section form { display:grid; gap:.8rem; margin:1rem 0; }
 @media (max-width:35rem) { .st-page .si-filters label { width:100%; } }
 
-/* Reuse shared Operations controls/table treatment; keep the incoming-row
+/* Reuse shared Operations controls/table treatment; keep the trip row
  * action reachable while its scoped table scrolls on a narrow viewport. */
-.st-receiving .si-table caption { text-align:left;padding:.5rem 0;font-weight:600; }
-.st-receiving .st-incoming th:last-child,.st-receiving .st-incoming td:last-child { position:sticky;inset-inline-end:0;min-width:7rem;background:#fff;border-inline-start:1px solid #dce2e9; }
-.st-receiving .st-incoming th:last-child { background:#f5f7fb; }
+:is(.st-receiving, .st-handovers) .si-table caption { text-align:left;padding:.5rem 0;font-weight:600; }
+:is(.st-receiving, .st-handovers) .st-incoming th:last-child,:is(.st-receiving, .st-handovers) .st-incoming td:last-child { position:sticky;inset-inline-end:0;min-width:7rem;background:#fff;border-inline-start:1px solid #dce2e9; }
+:is(.st-receiving, .st-handovers) .st-incoming th:last-child { background:#f5f7fb; }
 
-.st-receiving .st-trip-summary {
+:is(.st-receiving, .st-handovers) .st-trip-summary {
   display: grid;
   gap: .25rem;
   max-inline-size: 20rem;
@@ -23,16 +23,29 @@
 }
 
 @media (max-width: 35rem) {
-  .st-receiving .st-trip-summary { max-inline-size: min(14rem, calc(100vw - 11rem)); }
-  .st-receiving .st-incoming button { min-block-size: 44px; }
+  :is(.st-receiving, .st-handovers) .st-trip-summary { max-inline-size: min(14rem, calc(100vw - 11rem)); }
+  :is(.st-receiving, .st-handovers) .st-incoming button { min-block-size: 44px; }
 
-  .st-receiving .st-parcels table { table-layout: fixed; }
-  .st-receiving .st-parcels :is(th, td) {
+  :is(.st-receiving, .st-handovers) .st-parcels table { table-layout: fixed; }
+  :is(.st-receiving, .st-handovers) .st-parcels :is(th, td) {
     min-width: 0;
     padding-inline: .35rem;
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  .st-receiving .st-parcels th:first-child { width: 40%; }
-  .st-receiving .st-parcels th:last-child { width: 27%; }
+  :is(.st-receiving, .st-handovers) .st-parcels th:first-child { width: 40%; }
+  :is(.st-receiving, .st-handovers) .st-parcels th:last-child { width: 27%; }
+}
+
+/* Keep the complete trip and status ahead of the pinned action on small screens. */
+@media (max-width: 35rem) {
+  .st-handovers .st-incoming { container-type: inline-size; }
+  .st-handovers .st-incoming :is(th, td):first-child {
+    min-inline-size: calc(100cqi - 15.5rem);
+  }
+  .st-handovers .st-incoming :is(th, td):last-child {
+    min-inline-size: 7.5rem;
+    padding-inline: .5rem;
+  }
+  .st-handovers .st-incoming button { width: 100%; padding-inline: .25rem; }
 }

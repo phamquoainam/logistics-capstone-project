@@ -4,11 +4,72 @@ import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { RoutedReceivingWorkspace, RoutedReceivingResult } from '../src/customer/linehaul-receiving';
 
+import type { Page, Request } from '@playwright/test';
+import type { RoutedHandoverWorkspace } from '../src/customer/linehaul-handover';
+
+async function verifyOriginHistory(page: Page, current: RoutedReceivingWorkspace, directory: string) {
+  const trip = current.trip;
+  const origin = trip.route.originSiteId;
+  const detailPath = '/api/v1/ops/sites/' + origin + '/transfers/' + trip.id + '/handover';
+  const writes: string[] = [];
+  const onRequest = (request: Request) => {
+    if (request.method() !== 'GET' && new URL(request.url()).pathname.startsWith('/api/v1/ops/')) writes.push(request.method());
+  };
+  page.on('request', onRequest);
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const directoryResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/ops/sites');
+    await page.getByRole('link', { name: 'Bàn giao điểm đi', exact: true }).click();
+    const response = await directoryResponse;
+    expect(response.status()).toBe(200);
+    const sites = (await response.json() as { sites: { id: string; code: string }[] }).sites;
+    const matches = sites.filter(site => site.id === origin);
+    expect(matches).toHaveLength(1);
+    const station = page.getByRole('combobox', { name: 'Station', exact: true });
+    await expect(station).toBeEnabled();
+    if (await station.inputValue() !== matches[0].code) await station.selectOption(matches[0].code);
+    const list = page.getByRole('table', { name: 'Chuyến và bàn giao điểm đi' });
+    const action = list.getByRole('button', { name: 'Mở ' + trip.code, exact: true });
+    await expect(action).toBeEnabled();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(action).toBeInViewport({ ratio: 1 });
+    await expect(list.getByRole('cell', { name: 'Đã tiếp nhận đủ', exact: true })).toBeVisible();
+    const read = page.waitForResponse(r => new URL(r.url()).pathname === detailPath && r.request().method() === 'GET');
+    await action.click();
+    const detail = await read;
+    expect(detail.status()).toBe(200);
+    expect(new URL(detail.url()).searchParams.get('view')).toBe('ROUTING_2');
+    const data = await detail.json() as RoutedHandoverWorkspace;
+    expect(data.schemaVersion).toBe('LINEHAUL_HANDOVER_ROUTING_2');
+    expect(data.trip.id).toBe(trip.id);
+    expect(data.trip.state).toBe('RECEIVED');
+    expect(data.trip.version).toBe(trip.version);
+    expect(data.effectiveRoute.routeRevisionId).toBe(current.effectiveRoute.routeRevisionId);
+    expect(data.trip.items.map(i => i.parcelId).sort()).toEqual(trip.items.map(i => i.parcelId).sort());
+    expect(data.handover?.tripVersion).toBeLessThan(trip.version);
+    expect(data.canHandover).toBe(false);
+    await expect(page.getByRole('status').filter({ hasText: data.handover!.movementId })).toContainText('không xác nhận người đang giữ kiện');
+    await expect(page.getByLabel('Mã quét', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Xác nhận bàn giao cho tài xế' })).toHaveCount(0);
+    const cargo = page.getByRole('table', { name: 'Tập kiện dự kiến và kết quả quét của tôi' });
+    for (const item of trip.items) await expect(cargo.getByRole('cell', { name: item.barcode, exact: true })).toBeVisible();
+    for (const width of [390, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(await cargo.evaluate(node => node.scrollWidth <= node.parentElement!.clientWidth)).toBe(true);
+      await page.screenshot({ path: resolve(directory, 'handover-history-' + width + '.png'), fullPage: true });
+    }
+    expect(writes).toEqual([]);
+  } finally {
+    page.off('request', onRequest);
+  }
+}
+
 test('genuine rerouted Receiving uses current endpoint and persists the exact confirmed custody with original receipt recovery', async ({ page, context }) => {
   const directory = process.env.S003_BROWSER_PRIVATE_DIRECTORY!, origin = new URL(process.env.S003_BROWSER_ORIGIN ?? '').origin;
   const input = JSON.parse(readFileSync(resolve(directory, 'receiving-existing-private.json'), 'utf8')) as { email: string; password: string; originalReceiver: string; receiver: string; receiverCode: string; tripId: string; complete?: boolean };
   const complete = input.complete === true;
-  const trace = { phase: 'STARTED', tripId: input.tripId, receiver: input.receiver, writes: [] as { path: string; key: string; version: string; routing: unknown }[], captures: [] as string[], pendingDamageRetainedAcrossScans: false, pendingDamageRetainedAfterReopen: false, navigationFocus: null as null | { focusVisible: boolean; outlineWidth: string; contrastRatio: number } };
+  const trace = { phase: 'STARTED', tripId: input.tripId, receiver: input.receiver, writes: [] as { path: string; key: string; version: string; routing: unknown }[], captures: [] as string[], pendingDamageRetainedAcrossScans: false, pendingDamageRetainedAfterReopen: false, originHistoryReadOnly: false, navigationFocus: null as null | { focusVisible: boolean; outlineWidth: string; contrastRatio: number } };
   const save = (phase: string) => { trace.phase = phase;writeFileSync(resolve(directory, 'receiving-existing-browser-safe.json'), JSON.stringify(trace)); };
   const base = '/api/v1/ops/sites/' + input.receiver, path = base + '/transfers/' + input.tripId + '/receiving';
   const table = page.getByRole('table', { name: 'Chuyến đến điểm tiếp nhận', exact: true }), detail = page.locator('section[aria-labelledby="receiving-detail"]');
@@ -121,6 +182,18 @@ test('genuine rerouted Receiving uses current endpoint and persists the exact co
     expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
     for (const [name, width, height] of [['desktop', 1440, 900], ['tablet', 1024, 768], ['narrow', 390, 844]] as const) {
       await page.setViewportSize({ width, height });expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);await expect(detail).toContainText(complete ? 'Đã nhận đủ' : 'Đã nhận một phần');await expect(region).toBeVisible();const rowAction = table.getByRole('button', { name: 'Mở ' + code, exact: true });await rowAction.scrollIntoViewIfNeeded();await expect(rowAction).toBeInViewport({ ratio: 1 });const file = 'receiving-existing-' + name + '.png';await page.screenshot({ path: resolve(directory, file), fullPage: true });trace.captures.push(file);
+    }
+    if (complete) {
+      save('ORIGIN_HANDOVER_HISTORY');
+      await verifyOriginHistory(page, after, directory);
+      trace.originHistoryReadOnly = true;
+      await page.getByRole('link', { name: 'Tiếp nhận điểm đích', exact: true }).click();
+      await expect(reload).toBeEnabled();
+      await page.getByRole('combobox', { name: /^Điểm tiếp nhận/ }).selectOption(input.receiverCode);
+      await expect(reload).toBeEnabled();
+      const receiver = await open();
+      expect(receiver.receivingReceipts).toEqual(after.receivingReceipts);
+      expect([...receiver.destinationHeldParcelIds].sort()).toEqual(expectedParcelIds);
     }
     save('LOGOUT');await page.getByRole('button', { name: /Đăng xuất/ }).click();await expect(page.getByRole('heading', { name: 'Đăng nhập Operations', exact: true })).toBeVisible();await expect(detail).toHaveCount(0);expect((await context.cookies()).some(c => c.name === '__Host-argopost.ops.refresh')).toBe(false);expect(trace.writes).toHaveLength(expectedWrites);save(complete ? 'ACTUAL_BROWSER_MAIN_PG_CURRENT_RECEIVER_COMPLETE_RECOVERY_RELOAD_PRIVACY_PASS' : 'ACTUAL_BROWSER_MAIN_PG_CURRENT_RECEIVER_PARTIAL_RECOVERY_RELOAD_PRIVACY_PASS');
   } finally { input.password = '';ops = '';csrf = ''; }

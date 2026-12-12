@@ -7,12 +7,13 @@ const site = id(1), stamp = '2026-12-04T00:00:00Z', parcel = id(9), barcode = 'A
 const trip = { id: id(3), code: 'AP-T-' + id(3).replaceAll('-', ''), version: 2, state: 'ASSIGNED', manifestId: id(4), manifestVersion: 3,
   route: { originSiteId: site, originSiteVersion: 1, destinationSiteId: id(2), destinationCode: 'SYNTHETIC-HUB', destinationSiteVersion: 1, linkId: id(5), linkVersion: 1, datasetVersion: 'SYNTHETIC-TEST', serviceCode: 'ROAD_STANDARD', originAreaCode: 'TEST-A1', destinationAreaCode: 'TEST-A2', effectiveFrom: stamp, effectiveTo: null },
   assignment: { id: id(6), version: 2, driverId: id(7), driverDisplayName: 'Synthetic Driver' }, seal: { id: id(8), manifestVersion: 3, sealedAt: stamp }, items: [{ parcelId: parcel, shipmentId: id(10), barcode }], createdAt: stamp, updatedAt: stamp, provenance: 'LOCAL_TEST' };
-type State = { rerouted?: boolean; received?: boolean; available: boolean; driver: boolean; seal: boolean; parcel: boolean; done: boolean; loseFinal: boolean; unavailableCompletedDetail: boolean; key?: string; writes: { key: string; body: unknown; match: string }[] };
+const secondItem = { parcelId: id(12), shipmentId: id(10), barcode: 'AP-P-' + id(12).replaceAll('-', '') };
+type State = { twoParcels?: boolean; secondScanned?: boolean; rerouted?: boolean; received?: boolean; available: boolean; driver: boolean; seal: boolean; parcel: boolean; done: boolean; loseFinal: boolean; unavailableCompletedDetail: boolean; key?: string; writes: { key: string; body: unknown; match: string }[] };
 const state = (): State => ({ available: true, driver: false, seal: false, parcel: false, done: false, loseFinal: false, unavailableCompletedDetail: false, writes: [] });
 function routeReference(s: State) { return { routeVersion: s.rerouted ? 1 : 0, routeRevisionId: s.rerouted ? id(30) : null }; }
 function workspace(s: State) {
-  const current = { ...trip, version: (s.received ? 7 : s.done ? 3 : 2) + (s.rerouted ? 1 : 0), state: s.received ? 'RECEIVED' : s.done ? 'HANDOVER_CONFIRMED' : 'ASSIGNED', updatedAt: s.received ? '2026-12-04T01:00:00Z' : stamp };
-  return { schemaVersion: 'LINEHAUL_HANDOVER_ROUTING_2', trip: current, scans: { sealVerified: s.seal, parcelIds: s.parcel ? [parcel] : [] }, driverConfirmed: s.driver,
+  const current = { ...trip, items: s.twoParcels ? [...trip.items, secondItem] : trip.items, version: (s.received ? 7 : s.done ? 3 : 2) + (s.rerouted ? 1 : 0), state: s.received ? 'RECEIVED' : s.done ? 'HANDOVER_CONFIRMED' : 'ASSIGNED', updatedAt: s.received ? '2026-12-04T01:00:00Z' : stamp };
+  return { schemaVersion: 'LINEHAUL_HANDOVER_ROUTING_2', trip: current, scans: { sealVerified: s.seal, parcelIds: [...(s.parcel ? [parcel] : []), ...(s.secondScanned ? [secondItem.parcelId] : [])] }, driverConfirmed: s.driver,
     handover: s.done ? { movementId: id(11), tripVersion: s.rerouted ? 4 : 3, confirmedAt: stamp } : null, canHandover: !s.done,
     effectiveRoute: { schemaVersion: 'LINEHAUL_EFFECTIVE_ROUTE_2', tripId: current.id, tripVersion: current.version, assignmentId: current.assignment.id, assignmentVersion: current.assignment.version,
       manifestId: current.manifestId, manifestVersion: current.manifestVersion, sealId: current.seal.id, ...routeReference(s), routeKind: s.rerouted ? 'REROUTED' : 'ORIGINAL', originalDestinationSiteId: trip.route.destinationSiteId,
@@ -38,7 +39,9 @@ async function fixture(page: Page, s: State) {
     if (path.endsWith('/handover')) {expect(new URL(r.request().url()).searchParams.get('view')).toBe('ROUTING_2');return s.done && s.unavailableCompletedDetail ? reply({ code: 'TRANSFER_UNAVAILABLE' }, 503) : reply(workspace(s));}
     if (method === 'POST' && path.endsWith('/handover/scans')) {
       const body = r.request().postDataJSON();s.writes.push({ key: r.request().headers()['idempotency-key'], body, match: r.request().headers()['if-match'] });
-      if (body.kind === 'SEAL') s.seal = true;else s.parcel = true;
+      if (body.kind === 'SEAL') s.seal = true;
+      else if (s.twoParcels && body.value === secondItem.barcode) s.secondScanned = true;
+      else s.parcel = true;
       return reply(result(s, s.writes.at(-1)!.key, 'SCAN'), 201);
     }
     if (method === 'POST' && path.endsWith('/handover/confirmations')) {
@@ -97,4 +100,81 @@ test('approved alternate destination is shown separately and exact route proof a
   await scanAll(page);await page.getByRole('button', { name: 'Xác nhận bàn giao cho tài xế', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Biên nhận yêu cầu', exact: true })).toBeVisible();
   expect(s.writes).toHaveLength(3);expect(s.writes.every(w => w.match === '\"i3\"' && (w.body as { routing: unknown }).routing && JSON.stringify((w.body as { routing: unknown }).routing) === JSON.stringify(routeReference(s)))).toBe(true);
+});
+
+test('the second parcel can be scanned by keyboard without refocusing the field or confirming custody', async ({ page }) => {
+  const s = state();
+  s.twoParcels = true;
+  await fixture(page, s);
+  const field = page.getByLabel('Mã quét', { exact: true });
+  await field.fill(trip.seal.id);
+  await field.press('Enter');
+  await expect(page.getByText(/Quét niêm phong của tôi: Đã đối chiếu/)).toBeVisible();
+  await page.getByRole('combobox', { name: 'Loại mã', exact: true }).selectOption('PARCEL');
+  await field.focus();
+  for (const [index, value] of [barcode, secondItem.barcode].entries()) {
+    await page.keyboard.type(value);
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('cell', { name: 'Đã quét', exact: true })).toHaveCount(index + 1);
+    await expect(field).toHaveValue('');
+    await expect(field).toBeFocused();
+  }
+  expect(s.writes.map(w => w.body)).toEqual([
+    { kind: 'SEAL', value: trip.seal.id, routing: routeReference(s) },
+    { kind: 'PARCEL', value: barcode, routing: routeReference(s) },
+    { kind: 'PARCEL', value: secondItem.barcode, routing: routeReference(s) },
+  ]);
+  await expect(page.getByRole('button', { name: 'Xác nhận bàn giao cho tài xế' })).toBeDisabled();
+  expect(s.done).toBe(false);
+});
+
+test('handover trip and scan status remain readable alongside the row action on narrow screens', async ({ page }, testInfo) => {
+  await fixture(page, state());
+  const table = page.getByRole('table', { name: 'Chuyến và bàn giao điểm đi' });
+  await expect(page.getByLabel('Mã quét', { exact: true })).toBeVisible();
+  for (const width of [390, 320, 480]) {
+    await page.setViewportSize({ width, height: 844 });
+    await table.evaluate(node => { node.parentElement!.scrollLeft = 0; });
+    const action = table.getByRole('button', { name: 'Mở ' + trip.code, exact: true });
+    await page.screenshot({ path: testInfo.outputPath('handover-' + width + '.png'), fullPage: true });
+    await expect(action).toBeInViewport({ ratio: 1 });
+    const bounds = await action.boundingBox();
+    expect(bounds!.height).toBeGreaterThanOrEqual(44);
+    const status = table.getByRole('cell', { name: 'Chờ bàn giao', exact: true });
+    await expect(status).toBeInViewport({ ratio: 1 });
+    const code = table.getByText(trip.code, { exact: true });
+    await expect(code).toBeInViewport({ ratio: 1 });
+    const codeBounds = await code.boundingBox();
+    expect(codeBounds!.x + codeBounds!.width).toBeLessThanOrEqual(bounds!.x);
+    const cargo = page.getByRole('table', { name: 'Tập kiện dự kiến và kết quả quét của tôi' });
+    expect(await cargo.evaluate(node => node.scrollWidth <= node.parentElement!.clientWidth)).toBe(true);
+    const edge = await table.evaluate(node => {
+      const cells = node.querySelectorAll('thead th');
+      return cells[2].getBoundingClientRect().left - cells[5].getBoundingClientRect().left;
+    });
+    expect(edge).toBeGreaterThanOrEqual(-1);
+    const region = page.getByRole('region', { name: 'Danh sách chuyến bàn giao' });
+    await region.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => region.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+    await expect(action).toBeInViewport({ ratio: 1 });
+    await expect(region).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+});
+
+test('refresh after scanning leaves focus on navigation when the operator has moved on', async ({ page }) => {
+  const s = state();
+  await fixture(page, s);
+  const nav = page.getByRole('link', { name: 'Tồn kho tại điểm', exact: true });
+  await page.route('**/handover/scans*', async route => {
+    await nav.focus();
+    await route.fallback();
+  }, { times: 1 });
+  const field = page.getByLabel('Mã quét', { exact: true });
+  await field.fill(trip.seal.id);
+  await field.press('Enter');
+  await expect(page.getByText(/Quét niêm phong của tôi: Đã đối chiếu/)).toBeVisible();
+  await expect(nav).toBeFocused();
+  expect(s.writes).toHaveLength(1);
 });
