@@ -82,6 +82,10 @@ final class LinehaulOnwardFinalPostgresCases {
             }
             CurrentLegCommandPostgresCases.receiveNextLeg(fixture, source, password, staff, staffName, driver,
                 driverName, journey.hub(), journey.destination(), scope, labels, 0);
+            // Only the driver-outage variant already upgrades the populated fixture after Trip creation.
+            if (!Boolean.getBoolean("test.onward.transfer-driver-outage-web-main")) {
+                CurrentLegCommandPostgresCases.upgradeTripPlanningFromV86(fixture);
+            }
             try (var login = sessions.loginIdentity(new IdentitySessionCommands.Login(staffName, password, UUID.randomUUID()))) {
                 var ops = StationSortingCommandPostgresCases.admission(source, login.access());
                 var reader = new JdbcDestinationDeliveryFacts(source, true, "TEST");

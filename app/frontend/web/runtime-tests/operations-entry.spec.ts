@@ -36,8 +36,11 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
   if (inbox.protocol !== 'http:' || inbox.hostname !== '127.0.0.1' || inbox.pathname !== '/') throw new Error('OWNED_INBOX_REQUIRED');
   let invitation = '', access = '';
   await expect.poll(async () => {
-    const response = await fetch(new URL('/mail/0', inbox), { headers: { 'X-Owned-Inbox-Nonce': process.env.S003_BROWSER_INBOX_NONCE ?? '' }, signal: AbortSignal.timeout(3000) });
-    if (response.status === 202) return false;
+    const response = await fetch(new URL('/mail/0', inbox), { headers: { 'X-Owned-Inbox-Nonce': process.env.S003_BROWSER_INBOX_NONCE ?? '' }, signal: AbortSignal.timeout(3000) }).catch((failure: unknown) => {
+      if (failure instanceof DOMException && failure.name === 'TimeoutError') return undefined;
+      throw failure;
+    });
+    if (!response || response.status === 202) return false;
     if (response.status !== 200) throw new Error('OPS_INBOX_FAILED');
     const v: unknown = await response.json();
     if (!v || typeof v !== 'object' || !('invitation' in v) || typeof v.invitation !== 'string' || !v.invitation.startsWith(origin + '/ops/activate#proofId=')) throw new Error('OPS_INBOX_INVALID');

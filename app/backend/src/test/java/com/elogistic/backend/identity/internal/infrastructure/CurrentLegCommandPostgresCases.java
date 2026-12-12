@@ -101,20 +101,7 @@ final class CurrentLegCommandPostgresCases {
             assertEquals(hub,trip.trip().route().originSiteId());assertEquals(destination,trip.trip().route().destinationSiteId());
             assertEquals(labels.stream().map(StationParcelReads.Label::parcelId).toList(),trip.trip().items().stream().map(LinehaulPlanning.Item::parcelId).toList());
             if (Boolean.getBoolean("test.onward.transfer-driver-outage-web-main")) {
-                var next = fixture.database().flyway("87", fixture.realm());
-                assertEquals("86", next.info().current().getVersion().toString());
-                assertEquals(List.of("87"), java.util.Arrays.stream(next.info().pending())
-                    .map(migration -> migration.getVersion().toString()).toList());
-                String functionBoundary = """
-                    SELECT concat(p.prosecdef, '|', p.proowner, '|', p.proacl::text)
-                    FROM pg_proc p
-                    WHERE p.oid='dispatch.linehaul_trip_read(uuid,uuid,bigint,text,uuid,text,jsonb)'::regprocedure
-                    """;
-                String boundary = CourierNativeAuthOnlyFixture.read(fixture, functionBoundary);
-                assertEquals(1, next.migrate().migrationsExecuted);
-                next.validate();
-                assertEquals(0, next.migrate().migrationsExecuted);
-                assertEquals(boundary, CourierNativeAuthOnlyFixture.read(fixture, functionBoundary));
+                upgradeTripPlanningFromV86(fixture);
                 var readback = ops.execute("scoped-issued-ops", UUID.randomUUID(),
                     context -> planning.list(context, hub, null, null, null, 25));
                 assertTrue(readback.canPrepare());
@@ -153,5 +140,22 @@ final class CurrentLegCommandPostgresCases {
             assertEquals("RECEIVED",original.trip().state());assertEquals(assigned+1,original.handover().tripVersion());
         }
 
+    }
+
+    static void upgradeTripPlanningFromV86(AdminOnboardingPostgresFixture fixture) throws Exception {
+        var next = fixture.database().flyway("87", fixture.realm());
+        assertEquals("86", next.info().current().getVersion().toString());
+        assertEquals(List.of("87"), java.util.Arrays.stream(next.info().pending())
+            .map(migration -> migration.getVersion().toString()).toList());
+        String functionBoundary = """
+            SELECT concat(p.prosecdef, '|', p.proowner, '|', p.proacl::text)
+            FROM pg_proc p
+            WHERE p.oid='dispatch.linehaul_trip_read(uuid,uuid,bigint,text,uuid,text,jsonb)'::regprocedure
+            """;
+        String boundary = CourierNativeAuthOnlyFixture.read(fixture, functionBoundary);
+        assertEquals(1, next.migrate().migrationsExecuted);
+        next.validate();
+        assertEquals(0, next.migrate().migrationsExecuted);
+        assertEquals(boundary, CourierNativeAuthOnlyFixture.read(fixture, functionBoundary));
     }
 }

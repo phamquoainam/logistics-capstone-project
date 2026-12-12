@@ -124,10 +124,10 @@ final class CourierCompletionStoragePostgresCases {
     }
     static void verify(PostgreSQLContainer container,PostgresTestcontainersSupport.Database canonical,UUID realm) throws Exception {
         var originalHistory=history(canonical);requireInstalled(canonical,"latest");assertEquals(originalHistory,history(canonical));
-        assertTrue(originalHistory.getLast().startsWith("86:"));
-        // V74 historical fresh/upgrade equality stays exact; V74.1/V75/V76/V77/V78/V79 are additive.
+        assertTrue(originalHistory.getLast().startsWith("87:"));
+        // Keep the V74 historical fresh/upgrade equality and the exact additive migration sequence.
         var v74History=originalHistory.stream().takeWhile(x->!x.startsWith("74.1:")&&!x.startsWith("75:")).toList();
-        assertEquals(List.of("74.1","75","76","77","78","79","80","81","82","83","84","85","86"),originalHistory.subList(v74History.size(),originalHistory.size()).stream().map(x->x.split(":",2)[0]).toList());
+        assertEquals(List.of("74.1","75","76","77","78","79","80","81","82","83","84","85","86","87"),originalHistory.subList(v74History.size(),originalHistory.size()).stream().map(x->x.split(":",2)[0]).toList());
         assertTrue(v74History.getLast().startsWith("74:"));
         var upgraded=PostgresTestcontainersSupport.database(container);
         org.flywaydb.core.Flyway.configure().configuration(upgraded.flyway("73",realm).getConfiguration()).group(true).load().migrate();
