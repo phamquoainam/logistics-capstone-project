@@ -144,6 +144,7 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
             assertThrows(IllegalStateException.class,issued::requireCurrent,"A closed Host is never reusable Native authority");
             assertEquals(baseline,CourierCompletionWriterPostgresCases.unrelated(fixture));
             var jdbc=new JdbcTemplate(source);assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_attempt",Integer.class));assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM orders.delivery_pod_evidence WHERE retain_until=accepted_at+INTERVAL '7 days'",Integer.class));
+            verifyDeliveredOutsideStation(fixture,reference,labels);
             verifyCustomer(source,labels);
             assertEquals(baseline,CourierCompletionWriterPostgresCases.unrelated(fixture));
         }
@@ -209,6 +210,52 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
         var load=JSON.readTree(released.body()).get("load");assertEquals(id,load.get("reference").get("assignmentId").asString());assertEquals(reference.assignmentVersion(),load.get("reference").get("assignmentVersion").asLong());assertEquals(labels.size(),load.get("items").size());
         System.out.println("NATIVE_FULL_BACKEND_NORMAL_ASSIGNMENT_LIST_DETAIL_RELEASE_SAME_COHORT_PASS");
     }
+    // Independent observation after the HTTPS host has closed. Never create a
+    // Station holder or manufacture an issued eligibility view after Release.
+    private static void verifyDeliveredOutsideStation(AdminOnboardingPostgresFixture fixture,
+            StationDeliveryRelease.Reference reference, List<StationParcelReads.Label> labels) throws Exception {
+        assertEquals(2, labels.stream().map(StationParcelReads.Label::parcelId).distinct().count());
+        try (var connection = fixture.database().migrationConnection()) {
+            connection.setReadOnly(true);
+            connection.setAutoCommit(false);
+            try (var statement = connection.createStatement()) {
+                statement.execute("SET LOCAL ROLE " + fixture.database().owner());
+            }
+            try (var check = connection.prepareStatement("""
+                    SELECT count(*)
+                    FROM orders.delivery_attempt a
+                    JOIN orders.terminal_delivery_revision t
+                      ON t.parcel_id = a.parcel_id AND t.shipment_id = a.shipment_id
+                     AND t.revision = a.result_version AND t.attempt_id = a.id
+                     AND t.event_id = a.event_id AND t.occurred_at = a.occurred_at
+                    JOIN dispatch.custody_movement m ON m.id = a.release_movement_id
+                     AND m.delivery_assignment_id = a.assignment_id
+                     AND m.movement_kind = 'STATION_DELIVERY_RELEASE'
+                    JOIN dispatch.custody_movement_item i ON i.movement_id = m.id
+                     AND i.parcel_id = a.parcel_id AND i.shipment_id = a.shipment_id
+                     AND i.current_version = a.custody_version
+                    JOIN dispatch.pilot_custody c ON c.parcel_id = a.parcel_id AND c.shipment_id = a.shipment_id
+                    WHERE a.assignment_id = ? AND a.assignment_version = ?
+                      AND a.parcel_id = ? AND a.shipment_id = ?
+                      AND a.outcome = 'DELIVERED' AND t.observation = 'DELIVERED' AND t.revision = 2
+                      AND c.current_holder_kind <> 'SITE' AND c.current_site_code IS NULL
+                    """)) {
+                check.setObject(1, reference.assignmentId());
+                check.setLong(2, reference.assignmentVersion());
+                for (var label : labels) {
+                    check.setObject(3, label.parcelId());
+                    check.setObject(4, label.shipmentId());
+                    try (var rows = check.executeQuery()) {
+                        assertTrue(rows.next());
+                        assertEquals(1, rows.getInt(1), "Delivery must match its terminal fact and leave the Station pool");
+                    }
+                }
+            } finally {
+                connection.rollback();
+            }
+        }
+    }
+
     private static void verifyCustomer(DataSource source,List<StationParcelReads.Label> labels)throws Exception {
         var occurrences=new JdbcCompletedDeliveryOccurrences(source,"TEST",()->true);
         var transport=new com.elogistic.backend.dispatch.internal.infrastructure.JdbcLinehaulOccurrences(source,true,"TEST",true);
