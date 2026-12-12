@@ -8,7 +8,7 @@ test('genuine rerouted Receiving uses current endpoint and persists the exact co
   const directory = process.env.S003_BROWSER_PRIVATE_DIRECTORY!, origin = new URL(process.env.S003_BROWSER_ORIGIN ?? '').origin;
   const input = JSON.parse(readFileSync(resolve(directory, 'receiving-existing-private.json'), 'utf8')) as { email: string; password: string; originalReceiver: string; receiver: string; receiverCode: string; tripId: string; complete?: boolean };
   const complete = input.complete === true;
-  const trace = { phase: 'STARTED', tripId: input.tripId, receiver: input.receiver, writes: [] as { path: string; key: string; version: string; routing: unknown }[], captures: [] as string[], pendingDamageRetainedAcrossScans: false, navigationFocus: null as null | { focusVisible: boolean; outlineWidth: string; contrastRatio: number } };
+  const trace = { phase: 'STARTED', tripId: input.tripId, receiver: input.receiver, writes: [] as { path: string; key: string; version: string; routing: unknown }[], captures: [] as string[], pendingDamageRetainedAcrossScans: false, pendingDamageRetainedAfterReopen: false, navigationFocus: null as null | { focusVisible: boolean; outlineWidth: string; contrastRatio: number } };
   const save = (phase: string) => { trace.phase = phase;writeFileSync(resolve(directory, 'receiving-existing-browser-safe.json'), JSON.stringify(trace)); };
   const base = '/api/v1/ops/sites/' + input.receiver, path = base + '/transfers/' + input.tripId + '/receiving';
   const table = page.getByRole('table', { name: 'Chuyến đến điểm tiếp nhận', exact: true }), detail = page.locator('section[aria-labelledby="receiving-detail"]');
@@ -77,6 +77,15 @@ test('genuine rerouted Receiving uses current endpoint and persists the exact co
       await expect(page.getByRole('button', { name: 'Xác nhận nhận 2 kiện hợp lệ', exact: true })).toBeDisabled();
       expect(trace.writes).toHaveLength(expectedItems.length + 1);
       trace.pendingDamageRetainedAcrossScans = true;
+      await reload.click();
+      await expect(reload).toBeEnabled();
+      const reopened = await open();
+      expect(reopened.trip.version).toBe(initial.trip.version);
+      expect(reopened.effectiveRoute.routeRevisionId).toBe(initial.effectiveRoute.routeRevisionId);
+      await expect(stagedDamage).toBeChecked();
+      await expect(page.getByRole('button', { name: 'Xác nhận nhận 2 kiện hợp lệ', exact: true })).toBeDisabled();
+      expect(trace.writes).toHaveLength(expectedItems.length + 1);
+      trace.pendingDamageRetainedAfterReopen = true;
       await stagedDamage.uncheck();
     }
     save('RECONCILE');const reconcile = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === path + '/reconciliations');await page.getByRole('button', { name: 'Ghi nhận đối chiếu và sai lệch', exact: true }).click();expect((await reconcile).status()).toBe(201);await expect(reload).toBeEnabled();

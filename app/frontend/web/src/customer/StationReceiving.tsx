@@ -7,6 +7,11 @@ import './station-manifest.css';
 import './station-transfers.css';
 
 type Incoming = RoutedReceivingPage;
+type DamageDraft = { binding: string; parcelIds: string[] };
+function damageBinding(current: ReceivingWorkspace) {
+  const { destinationSiteId, trip, arrival, effectiveRoute } = current;
+  return JSON.stringify([destinationSiteId, trip.id, trip.version, arrival.id, effectiveRoute.routeVersion, effectiveRoute.routeRevisionId]);
+}
 type Pending = { site: string; key: string; operation: ReceivingOperation; command: ReceivingCommand };
 const stateName = { ASSIGNED: 'Đã phân công', HANDOVER_CONFIRMED: 'Đã bàn giao', IN_TRANSIT: 'Đang vận chuyển', ARRIVED: 'Đã đến điểm đích', RECEIVING: 'Đã nhận một phần', RECEIVED: 'Đã nhận đủ' };
 const discrepancyName = { MISSING: 'Thiếu kiện', EXTRA: 'Kiện ngoài tập dự kiến', SEAL_MISMATCH: 'Sai niêm phong', DAMAGED: 'Kiện hư hỏng' };
@@ -28,15 +33,28 @@ export default function StationReceiving() {
   const [sites, setSites] = useState<{ code: string }[]>([]), [site, setSite] = useState('');
   const [page, setPage] = useState<Incoming>(), [workspace, setWorkspace] = useState<ReceivingWorkspace>(), [receipt, setReceipt] = useState<ReceivingResult>();
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]), [position, setPosition] = useState(0);
-  const [kind, setKind] = useState<'SEAL' | 'PARCEL'>('SEAL'), [value, setValue] = useState(''), [damaged, setDamaged] = useState<string[]>([]);
+  const [kind, setKind] = useState<'SEAL' | 'PARCEL'>('SEAL'), [value, setValue] = useState('');
+  // Keep unsaved checks only for this screen and Site. Never infer a current scan from a receipt.
+  const [drafts, setDrafts] = useState<ReadonlyMap<string, DamageDraft>>(() => new Map());
+  const draft = workspace && drafts.get(workspace.trip.id);
+  const damaged = workspace && draft?.binding === damageBinding(workspace)
+    ? draft.parcelIds.filter(id => workspace.reconciliation.validScannedParcelIds.includes(id)) : [];
+  function updateDamage(tripId: string, selection?: DamageDraft) {
+    setDrafts(previous => {
+      const next = new Map(previous);
+      if (selection?.parcelIds.length) next.set(tripId, selection);
+      else next.delete(tripId);
+      return next;
+    });
+  }
   const [reading, setReading] = useState(true), [writing, setWriting] = useState(false), [uncertain, setUncertain] = useState(false), [error, setError] = useState('');
   const scanField = useRef<HTMLInputElement>(null), restoreScanFocus = useRef(false);
   const generation = useRef(0), lifetime = useRef({ active: true }), pending = useRef<Pending | undefined>(undefined), running = useRef(false);
-  const clear = useCallback(() => {restoreScanFocus.current = false;++generation.current;pending.current = undefined;setPage(undefined);setWorkspace(undefined);setReceipt(undefined);setValue('');setDamaged([]);setUncertain(false);setReading(false);setWriting(false);}, []);
+  const clear = useCallback(() => {restoreScanFocus.current = false;++generation.current;pending.current = undefined;setPage(undefined);setWorkspace(undefined);setReceipt(undefined);setValue('');setDrafts(new Map());setUncertain(false);setReading(false);setWriting(false);}, []);
   const report = useCallback((failure: unknown) => {if (failure instanceof CustomerApiError && [401, 403].includes(failure.status)) clear();setError(message(failure));}, [clear]);
   const load = useCallback(async (code: string, pages: (string | undefined)[], index: number) => {
     restoreScanFocus.current = false;
-    const turn = ++generation.current, owner = lifetime.current;setReading(true);setError('');setPage(undefined);setWorkspace(undefined);setReceipt(undefined);setValue('');setDamaged([]);
+    const turn = ++generation.current, owner = lifetime.current;setReading(true);setError('');setPage(undefined);setWorkspace(undefined);setReceipt(undefined);setValue('');
     try {const result = await operationsClient.listIncoming(code, pages[index]);if (owner.active && turn === generation.current) {setPage(result);setCursors(pages);setPosition(index);}}
     catch (failure) {if (owner.active && turn === generation.current) report(failure);}finally {if (owner.active && turn === generation.current) setReading(false);}
   }, [report]);
@@ -46,14 +64,14 @@ export default function StationReceiving() {
   }, [load, report]);
   async function open(id: string) {
     restoreScanFocus.current = false;
-    const turn = ++generation.current, owner = lifetime.current;setReading(true);setError('');setWorkspace(undefined);setReceipt(undefined);setValue('');setDamaged([]);
+    const turn = ++generation.current, owner = lifetime.current;setReading(true);setError('');setWorkspace(undefined);setReceipt(undefined);setValue('');
     try {const result = await operationsClient.readReceiving(site, id);if (owner.active && turn === generation.current) setWorkspace(result);}
     catch (failure) {if (owner.active && turn === generation.current) report(failure);}finally {if (owner.active && turn === generation.current) setReading(false);}
   }
   async function send(operation: ReceivingOperation, retry = false, recover = false) {
     if (running.current) return;
     if (!retry && !recover) {
-      if (!workspace || workspace.trip.state === 'RECEIVED') return;
+      if (!workspace || workspace.trip.state === 'RECEIVED' || (operation === 'CONFIRM' && damaged.length > 0)) return;
       const r = workspace.reconciliation;
       const scanIds = workspace.scans.filter(s => s.classification === 'MATCHED' && (s.kind === 'SEAL' || s.parcelId !== null && r.remainingParcelIds.includes(s.parcelId))).map(s => s.id);
       pending.current = { site, key: crypto.randomUUID(), operation, command: { tripId: workspace.trip.id, expectedVersion: workspace.trip.version,
@@ -66,18 +84,13 @@ export default function StationReceiving() {
       if (owner.active && turn === generation.current) {
         const scanning = original.operation === 'SCAN';
         restoreScanFocus.current = scanning;pending.current = undefined;setUncertain(false);setReceipt(result);setValue('');
-        if (!scanning) setDamaged([]);
+        if (!scanning) updateDamage(original.command.tripId);
         const [current, list] = await Promise.allSettled([operationsClient.readReceiving(original.site, original.command.tripId), operationsClient.listIncoming(original.site)]);
         if (!owner.active || turn !== generation.current) return;
         const denied = [current, list].find(r => r.status === 'rejected' && r.reason instanceof CustomerApiError && [401, 403].includes(r.reason.status));
         if (denied?.status === 'rejected') {report(denied.reason);return;}
-        if (current.status === 'fulfilled') {
-          setWorkspace(current.value);
-          if (scanning) {
-            const eligible = current.value.reconciliation.validScannedParcelIds;
-            setDamaged(selected => selected.filter(parcelId => eligible.includes(parcelId)));
-          }
-        } else setError(message(current.reason));
+        if (current.status === 'fulfilled') setWorkspace(current.value);
+        else setError(message(current.reason));
         if (list.status === 'fulfilled') {setPage(list.value);setCursors([undefined]);setPosition(0);}else setError(message(list.reason));
       }
     } catch (failure) {
@@ -98,7 +111,7 @@ export default function StationReceiving() {
   const validScan = kind === 'SEAL' ? /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value) && value !== '00000000-0000-0000-0000-000000000000' : !!value && value.trim() === value && value.length <= 160;
   return <section className="si-page sm-page st-page st-receiving" aria-labelledby="receiving-title">
     <header><h1 id="receiving-title">Tiếp nhận điểm đích</h1><p>Đối chiếu niêm phong và kiện thực tế sau khi tài xế ghi nhận đến nơi.</p></header>
-    <div className="si-filters"><label>Điểm tiếp nhận<select disabled={locked} value={site} onChange={e => {setSite(e.target.value);void load(e.target.value, [undefined], 0);}}><option value="" disabled>Chọn Hub/Station</option>{sites.map(s => <option key={s.code}>{s.code}</option>)}</select></label><button disabled={locked || !site} onClick={() => void load(site, cursors, position)}>Tải lại danh sách</button></div>
+    <div className="si-filters"><label>Điểm tiếp nhận<select disabled={locked} value={site} onChange={e => {setDrafts(new Map());setSite(e.target.value);void load(e.target.value, [undefined], 0);}}><option value="" disabled>Chọn Hub/Station</option>{sites.map(s => <option key={s.code}>{s.code}</option>)}</select></label><button disabled={locked || !site} onClick={() => void load(site, cursors, position)}>Tải lại danh sách</button></div>
     {error && <p role="alert">{error}</p>}{reading && <p role="status">Đang tải dữ liệu hiện hành…</p>}
     {!reading && !sites.length && !error && <p>Chưa có điểm tiếp nhận trong phạm vi được cấp.</p>}
     {uncertain && <div role="status"><p>Yêu cầu đang chờ xác định kết quả.</p><button disabled={writing} onClick={() => void send('SCAN', false, true)}>Tra cứu yêu cầu gốc</button><button disabled={writing} onClick={() => void send('SCAN', true)}>Thử lại đúng yêu cầu</button></div>}
@@ -145,7 +158,10 @@ export default function StationReceiving() {
       </nav>
     </>}
     {workspace && trip && r && <section aria-labelledby="receiving-detail"><h2 id="receiving-detail">{trip.code}</h2><p>Điểm nhận hiện hành: <strong>{workspace.effectiveRoute.effectiveLeg.destinationCode}</strong>{workspace.effectiveRoute.routeKind === 'REROUTED' && <> · Điểm nhận ban đầu của chặng: {trip.route.destinationCode} · Sửa đổi tuyến {workspace.effectiveRoute.routeVersion}</>}</p><p>{stateName[trip.state]} · Phiên bản {trip.version} · Manifest {trip.manifestVersion}</p><p>Niêm phong: {trip.seal.id} · Tài xế đến nơi lúc {time(workspace.arrival.occurredAt)}</p><p>Niêm phong đã đối chiếu: {r.sealVerified ? 'Có' : 'Chưa'} · Kiện quét hợp lệ còn nhận được: {r.validScannedParcelIds.length} · Thiếu: {r.missingParcelIds.length} · Hư hỏng: {r.damagedParcelIds.length}</p>
-      <div className="si-table st-parcels" role="region" aria-label="Bảng kiện dự kiến và trạng thái hiện hành" tabIndex={0}><table><caption>Kiện dự kiến và trạng thái hiện hành</caption><thead><tr><th>Mã kiện</th><th>Trạng thái</th><th>Ghi nhận hư hỏng</th></tr></thead><tbody>{trip.items.map(i => <tr key={i.parcelId}><td>{i.barcode}</td><td>{workspace.destinationHeldParcelIds.includes(i.parcelId) ? 'Hiện giữ tại điểm đích' : r.damagedParcelIds.includes(i.parcelId) ? 'Hư hỏng · chưa nhận' : r.validScannedParcelIds.includes(i.parcelId) ? 'Đã quét · chưa nhận' : r.remainingParcelIds.includes(i.parcelId) ? 'Chưa nhận' : 'Có biên nhận cũ · cần đối chiếu tồn kho hiện hành'}</td><td>{r.validScannedParcelIds.includes(i.parcelId) && <label><input type="checkbox" disabled={locked} checked={damaged.includes(i.parcelId)} onChange={e => setDamaged(rows => e.target.checked ? [...rows, i.parcelId] : rows.filter(p => p !== i.parcelId))} />Hư hỏng {i.barcode}</label>}</td></tr>)}</tbody></table></div>
+      <div className="si-table st-parcels" role="region" aria-label="Bảng kiện dự kiến và trạng thái hiện hành" tabIndex={0}><table><caption>Kiện dự kiến và trạng thái hiện hành</caption><thead><tr><th>Mã kiện</th><th>Trạng thái</th><th>Ghi nhận hư hỏng</th></tr></thead><tbody>{trip.items.map(i => <tr key={i.parcelId}><td>{i.barcode}</td><td>{workspace.destinationHeldParcelIds.includes(i.parcelId) ? 'Hiện giữ tại điểm đích' : r.damagedParcelIds.includes(i.parcelId) ? 'Hư hỏng · chưa nhận' : r.validScannedParcelIds.includes(i.parcelId) ? 'Đã quét · chưa nhận' : r.remainingParcelIds.includes(i.parcelId) ? 'Chưa nhận' : 'Có biên nhận cũ · cần đối chiếu tồn kho hiện hành'}</td><td>{r.validScannedParcelIds.includes(i.parcelId) && <label><input type="checkbox" disabled={locked} checked={damaged.includes(i.parcelId)} onChange={e => updateDamage(trip.id, {
+          binding: damageBinding(workspace),
+          parcelIds: e.target.checked ? [...damaged, i.parcelId] : damaged.filter(id => id !== i.parcelId)
+        })} />Hư hỏng {i.barcode}</label>}</td></tr>)}</tbody></table></div>
       {trip.state !== 'RECEIVED' && <><form className="si-filters" onSubmit={e => {e.preventDefault();if (validScan) void send('SCAN');}}><label>Loại mã<select disabled={locked} value={kind} onChange={e => {setKind(e.target.value as 'SEAL' | 'PARCEL');setValue('');}}><option value="SEAL">Niêm phong</option><option value="PARCEL">Kiện hàng</option></select></label><label>Mã quét<input ref={scanField} disabled={locked} value={value} onChange={e => setValue(e.target.value)} maxLength={160} autoComplete="off" spellCheck={false} required /></label><button disabled={locked || !validScan}>Đối chiếu mã đã quét</button></form>{damaged.length > 0 && <p role="status">Đã chọn {damaged.length} kiện hư hỏng. Bấm Ghi nhận đối chiếu và sai lệch để lưu.</p>}<p>Ghi nhận hư hỏng tạo hồ sơ sai lệch còn mở và chặn tiếp nhận kiện đó. Các sai lệch cũ được giữ lại.</p><button disabled={locked} onClick={() => void send('RECONCILE')}>Ghi nhận đối chiếu và sai lệch</button><p>Chỉ các kiện đã quét hợp lệ được tiếp nhận. Kiện thiếu hoặc hư hỏng chưa được xác nhận tiếp nhận.</p><button className="cp-primary" disabled={locked || !workspace.canConfirm || damaged.length > 0} onClick={() => void send('CONFIRM')}>Xác nhận nhận {r.validScannedParcelIds.length} kiện hợp lệ</button></>}
       <details><summary>Lịch sử quét và hồ sơ sai lệch</summary><ul>{workspace.scans.map(s => <li key={s.id}>{s.kind === 'SEAL' ? 'Niêm phong' : 'Kiện'} {s.value} · {scanName[s.classification]} · {time(s.observedAt)}</li>)}</ul>{!r.discrepancies.length && <p>Chưa có hồ sơ sai lệch.</p>}<ul>{r.discrepancies.map(d => <li key={d.id}>{discrepancyName[d.kind]} · {d.parcelId ? trip.items.find(i => i.parcelId === d.parcelId)?.barcode : d.extraLocator ?? trip.seal.id} · Còn mở · {time(d.recordedAt)}</li>)}</ul></details>
       <details><summary>Biên nhận tiếp nhận đã lưu</summary>{workspace.receivingReceipts.map(h => <p key={h.id}>{h.id} · {h.items.length} kiện · {time(h.confirmedAt)} · Phiên bản chuyến {h.tripVersion}</p>)}</details>

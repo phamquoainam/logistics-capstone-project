@@ -34,7 +34,7 @@ async function fixture(page: Page, s: State) {
       return reply({ schemaVersion: 'LINEHAUL_RECEIVING_PAGE_ROUTING_2', siteId: currentSite, items: [{ trip, effectiveRoute: { ...s.w.effectiveRoute, tripVersion: trip.version } }], total: 1, nextAfter: null });
     }
     if (path.includes('/receiving-commands/')) {const result = s.recoveryMissing ? undefined : s.results.get(path.split('/').at(-1)!);return result ? reply({ ...result, receipt: { ...result.receipt, replayed: true } }) : reply({ code: 'RESOURCE_NOT_FOUND' }, 404);}
-    if (path.endsWith('/receiving') && method === 'GET') return s.currentUnavailable && s.w.trip.version > 5 ? reply({ code: 'TRANSFER_UNAVAILABLE' }, 503) : reply(s.w);
+    if (path.endsWith('/receiving') && method === 'GET') return s.currentUnavailable ? reply({ code: 'TRANSFER_UNAVAILABLE' }, 503) : reply(s.w);
     if (method !== 'POST') return reply({ code: 'ISOLATED_UI_ROUTE_UNSUPPORTED' }, 404);
     const body = r.request().postDataJSON() as Record<string, unknown>, key = r.request().headers()['idempotency-key'];
     const operation = path.endsWith('/scans') ? 'SCAN' : path.endsWith('/reconciliations') ? 'RECONCILE' : path.endsWith('/confirmations') ? 'CONFIRM' : null;
@@ -81,7 +81,7 @@ test('Hub destination requires own scans and shows partial receipt with missing 
   expect(s.writes.map(w => w.body)).toEqual([{ kind: 'SEAL', value: s.w.trip.seal.id, routing: { routeVersion: 0, routeRevisionId: null } }, { kind: 'PARCEL', value: s.w.trip.items[0].barcode, routing: { routeVersion: 0, routeRevisionId: null } }, { scanIds: s.w.scans.map(s => s.id), routing: { routeVersion: 0, routeRevisionId: null } }]);expect(s.writes.every(w => w.version === '"i5"')).toBe(true);
 });
 test('lost confirmation recovers original receipt while failed current read never claims current holdings', async ({ page }) => {
-  const s = state();s.loseConfirm = true;s.currentUnavailable = true;await fixture(page, s);await open(page);await scanFirst(page);
+  const s = state();s.loseConfirm = true;await fixture(page, s);await open(page);await scanFirst(page);s.currentUnavailable = true;
   await page.getByRole('button', { name: 'Xác nhận nhận 1 kiện hợp lệ', exact: true }).click();await page.getByRole('button', { name: 'Tra cứu yêu cầu gốc', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Biên nhận yêu cầu', exact: true })).toBeVisible();await expect(page.getByRole('alert')).toContainText('chưa khả dụng');
   await expect(page.getByRole('cell', { name: 'Hiện giữ tại điểm đích', exact: true })).toHaveCount(0);await expect(page.getByRole('button', { name: 'Thử lại đúng yêu cầu', exact: true })).toHaveCount(0);
@@ -217,4 +217,51 @@ test('rerouted receiver shows original and current point and retains captured ro
   const confirm = s.writes.filter(x => 'scanIds' in x.body);expect(confirm).toHaveLength(2);expect(confirm[1]).toEqual(confirm[0]);
   expect(confirm[0].body.routing).toEqual({ routeVersion: 1, routeRevisionId: id(74) });expect(confirm[0].version).toBe('"i6"');
   expect(s.w.trip.route.destinationSiteId).toBe(site);expect(s.w.destinationSiteId).not.toBe(site);expect(s.w.receivingReceipts).toHaveLength(1);
+});
+
+test('pending damage survives a failed refresh after scanning and reopening the same incoming trip', async ({ page }) => {
+  const s = state();
+  const [first, other] = s.w.trip.items;
+  await fixture(page, s);
+  await open(page);
+  await scanFirst(page);
+  const damaged = page.getByRole('checkbox', { name: 'Hư hỏng ' + first.barcode, exact: true });
+  await damaged.check();
+  s.currentUnavailable = true;
+  await page.getByLabel('Mã quét', { exact: true }).fill(other.barcode);
+  await page.getByRole('button', { name: 'Đối chiếu mã đã quét', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('chưa khả dụng');
+  await expect(page.getByRole('button', { name: /^Xác nhận nhận/ })).toHaveCount(0);
+  expect(s.writes).toHaveLength(3);
+
+  s.currentUnavailable = false;
+  await page.getByRole('button', { name: 'Tải lại danh sách', exact: true }).click();
+  await open(page);
+  const confirm = page.getByRole('button', { name: 'Xác nhận nhận 2 kiện hợp lệ', exact: true });
+  await expect(confirm).toBeVisible();
+  expect(await confirm.isEnabled()).toBe(false);
+  await expect(damaged).toBeChecked();
+  expect(s.writes).toHaveLength(3);
+  await page.getByRole('button', { name: 'Ghi nhận đối chiếu và sai lệch', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Xác nhận nhận 1 kiện hợp lệ', exact: true })).toBeEnabled();
+  expect(s.writes).toHaveLength(4);
+  expect(s.writes[3].body.damagedParcelIds).toEqual([first.parcelId]);
+});
+
+test('pending damage is discarded on denial even if the trip becomes readable again', async ({ page }) => {
+  const s = state();
+  await fixture(page, s);
+  await open(page);
+  await scanFirst(page);
+  const damaged = page.getByRole('checkbox', { name: 'Hư hỏng ' + s.w.trip.items[0].barcode, exact: true });
+  await damaged.check();
+  s.denied = true;
+  await page.getByRole('button', { name: 'Tải lại danh sách', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('không còn hiệu lực');
+  await expect(damaged).toHaveCount(0);
+  s.denied = false;
+  await page.getByRole('button', { name: 'Tải lại danh sách', exact: true }).click();
+  await open(page);
+  await expect(damaged).not.toBeChecked();
+  expect(s.writes).toHaveLength(2);
 });
