@@ -11,7 +11,7 @@ import { ExpoCourierDeliveryReleaseStore, type PendingCourierDeliveryRelease } f
 
 const mockRequestCameraPermission = jest.fn(async () => ({ granted: false }));
 const mockTakeLabelPhoto = jest.fn(async () => ({ uri: 'file:///cache/Camera/label.jpg' }));
-const mockScanLabelPhoto = jest.fn<Promise<{ data: string }[]>, [string, string[]]>();
+const mockScanLabelPhoto = jest.fn<Promise<string[]>, [string]>();
 const mockRemoveLabelPhoto = jest.fn();
 
 jest.mock('expo-secure-store', () => {
@@ -25,12 +25,13 @@ jest.mock('expo-camera', () => {
     ReactModule.useImperativeHandle(ref, () => ({}), []);
     return ReactModule.createElement(native.View, props);
   });
-  return { CameraView, useCameraPermissions: () => [{ granted: false }, mockRequestCameraPermission],
-    scanFromURLAsync: (uri: string, types: string[]) => mockScanLabelPhoto(uri, types) };
+  return { CameraView, useCameraPermissions: () => [{ granted: false }, mockRequestCameraPermission] };
 });
 jest.mock('../src/platform/evidence/expoPodPhotoCapture', () => ({
+  bookingLabelBarcodeTypes: ['code128', 'qr'],
   adoptExpoCameraCachePhoto: (uri: string) => ({ uri, remove: mockRemoveLabelPhoto }),
   captureExpoCameraPicture: () => mockTakeLabelPhoto(),
+  decodeExpoCameraBookingLabel: (uri: string) => mockScanLabelPhoto(uri),
 }));
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111', SITE = '22222222-2222-4222-8222-222222222222', ID = '33333333-3333-4333-8333-333333333333';
@@ -164,8 +165,8 @@ describe('CUR03 native release consumer — explicit component fixtures', () => 
         ...item.binding, barcode: 'AP-P-' + item.binding.parcelId.replace(/-/g, ''),
       }));
       mockRequestCameraPermission.mockResolvedValueOnce({ granted: true });
-      mockScanLabelPhoto.mockResolvedValueOnce([{ data: first.barcode }, { data: second.barcode }]);
-      mockScanLabelPhoto.mockResolvedValueOnce([{ data: first.barcode }]);
+      mockScanLabelPhoto.mockResolvedValueOnce([first.barcode, second.barcode]);
+      mockScanLabelPhoto.mockResolvedValueOnce([first.barcode]);
       const screen = await render(<CourierDeliveryReleasePanel assignmentId={ID} service={h.service} />);
       await fireEvent.press(screen.getByText('Nhận tải từ Station'));
       await fireEvent.press(await screen.findByText('Quét kiện bằng camera'));
@@ -179,7 +180,7 @@ describe('CUR03 native release consumer — explicit component fixtures', () => 
 
       await fireEvent.press(capture());
       expect(await screen.findByText('Đã đối chiếu 1/2 kiện')).toBeOnTheScreen();
-      expect(mockScanLabelPhoto).toHaveBeenLastCalledWith('file:///cache/Camera/label.jpg', ['code128', 'qr']);
+      expect(mockScanLabelPhoto).toHaveBeenLastCalledWith('file:///cache/Camera/label.jpg');
       expect(mockRemoveLabelPhoto).toHaveBeenCalledTimes(2);
       expect(h.api.commandCourierDeliveryRelease).toHaveBeenCalledTimes(1);
       expect(h.api.commandCourierDeliveryRelease.mock.calls[0][3]).toEqual({ operation: 'SCAN', body: first });
@@ -200,7 +201,7 @@ describe('CUR03 native release consumer — explicit component fixtures', () => 
       mockScanLabelPhoto.mockImplementationOnce(() => new Promise((resolve, reject) => {
         finishDecode = () => {
           if (outcome === 'decoder failure') reject(new Error('Synthetic native decoder error'));
-          else resolve([{ data: barcode }]);
+          else resolve([barcode]);
         };
       }));
       if (outcome === 'decoder timeout') jest.useFakeTimers();

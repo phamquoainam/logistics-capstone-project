@@ -18,4 +18,5 @@ dependencies {
   def cameraProject = rootProject.findProject(':expo-camera')
   def cameraPackage = new groovy.json.JsonSlurper().parse(file('../../../node_modules/expo-camera/package.json'))
   implementation(cameraProject != null ? cameraProject : "host.exp.exponent:expo.modules.camera:${cameraPackage.version}")
+  implementation('com.google.zxing:core:3.5.4')
 }

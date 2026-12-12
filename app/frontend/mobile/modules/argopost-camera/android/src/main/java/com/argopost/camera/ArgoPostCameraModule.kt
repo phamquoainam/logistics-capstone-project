@@ -30,5 +30,9 @@ class ArgoPostCameraModule : Module() {
       // Use the mounted view's CameraX capture. Expo's module wrapper can return a simulated still.
       view.takePicture(PictureOptions(quality = quality), promise, appContext.cacheDirectory, runtime)
     }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("decodeBookingLabel") { uri: String ->
+      decodeBookingLabel(appContext.cacheDirectory, uri)
+    }
   }
 }
