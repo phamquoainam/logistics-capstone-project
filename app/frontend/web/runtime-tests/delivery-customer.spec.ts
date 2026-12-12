@@ -1,4 +1,5 @@
-import { test, expect, type Request } from '@playwright/test';
+import { test, expect, type Request, type Response } from '@playwright/test';
+import { observeDeliveryEntry } from './support/delivery-entry';
 import { mkdir, writeFile } from 'node:fs/promises';
 
 /** No API fulfilment or seeded business outcomes: the owning Java fixture supplies
@@ -15,19 +16,37 @@ test('completed Customer shipment and notice persist through the real browser wi
   const tracking = api + '/shipments/' + shipment + '/tracking';
   const detail = workspace + '/shipments/' + shipment + '?tab=tracking';
 
-  await page.goto('/login');
-  await page.getByLabel('Email đã xác minh').fill('customer@example.invalid');
-  await page.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-session-password');
-  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
-  await expect(page).toHaveURL(/\/personal/);
-  const cookies = await context.cookies();
-  expect(cookies.some(c => c.name.includes('customer.refresh') && c.secure && c.httpOnly && c.sameSite === 'Strict')).toBe(true);
-  expect(cookies.some(c => c.name.includes('ops.refresh') || c.name.includes('system.refresh'))).toBe(false);
+  const entry = observeDeliveryEntry(page, origin, api + '/shipments/' + shipment, detail);
+  let delivery: Response;
+  try {
+    await page.goto('/login');
+    await page.getByLabel('Email đã xác minh').fill('customer@example.invalid');
+    await page.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-session-password');
+    entry.signingIn();
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+    await expect(page).toHaveURL(/\/personal/);
+    const cookies = await context.cookies();
+    expect(cookies.some(c => c.name.includes('customer.refresh') && c.secure && c.httpOnly && c.sameSite === 'Strict')).toBe(true);
+    expect(cookies.some(c => c.name.includes('ops.refresh') || c.name.includes('system.refresh'))).toBe(false);
 
-  const response = page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).origin === origin && new URL(r.url()).pathname === tracking && new URL(r.url()).searchParams.get('schemaVersion') === 'PRIVATE_DELIVERY_TRACKING_1');
-  await page.goto(detail);
-  await expect(page.getByRole('heading', { name: organization ? 'Chi tiết vận đơn doanh nghiệp' : 'Chi tiết vận đơn', exact: true })).toBeVisible();
-  const delivery = await response; expect(delivery.status()).toBe(200);
+    entry.openingDetail();
+    [delivery] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).origin === origin && new URL(r.url()).pathname === tracking && new URL(r.url()).searchParams.get('schemaVersion') === 'PRIVATE_DELIVERY_TRACKING_1'),
+      (async () => {
+        await page.goto(detail);
+        await expect(page.getByRole('heading', { name: organization ? 'Chi tiết vận đơn doanh nghiệp' : 'Chi tiết vận đơn', exact: true })).toBeVisible();
+      })(),
+    ]);
+    expect(delivery.status()).toBe(200);
+  } finally {
+    try {
+      const observation = entry.finish();
+      await mkdir(testInfo.outputDir, { recursive: true });
+      await writeFile(testInfo.outputPath('delivery-entry-safe.json'), JSON.stringify(observation), { flag: 'wx' });
+    } catch {
+      console.warn('DELIVERY_ENTRY_SAFE_DIAGNOSTIC_UNAVAILABLE');
+    }
+  }
   const projection = await delivery.json() as { events: { parcelIds: string[] }[]; completion: { complete: boolean } };
   expect(projection.completion.complete).toBe(true);
   expect(projection.events.flatMap(e => e.parcelIds).sort()).toEqual(parcels);
