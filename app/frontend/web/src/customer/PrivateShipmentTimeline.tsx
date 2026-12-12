@@ -1,9 +1,40 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { customerClient, CustomerApiError } from './client';
 import type { BusinessContext } from './business-data';
 import type { DeliveryTimeline as DeliveryPage, LinehaulTimeline } from './shipment-tracking';
 import { appendDeliveryPage, summarizeParcelActivities } from './shipment-tracking';
 import { shipmentDate } from './shipment-management';
+
+type Denial = { delivery: boolean; message: string };
+const TrackingDenial = createContext<((denial: Denial) => void) | null>(null);
+
+// Both projections require the same current Shipment read. Remove its whole
+// detail (including pending responses and any open share link) on access loss.
+// A retry remounts the owning reader before it can request either projection.
+export function ShipmentTrackingBoundary({ children, lookup = false }: { children: ReactNode; lookup?: boolean }) {
+  const [denial, setDenial] = useState<Denial>();
+  const retry = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (denial && document.activeElement === document.body) retry.current?.focus();
+  }, [denial]);
+  if (!denial) return <TrackingDenial.Provider value={setDenial}>{children}</TrackingDenial.Provider>;
+  return <section className="pw-panel cp-notice cp-error" aria-label={denial.delivery ? 'Xác nhận giao hàng đã ghi nhận' : 'Hành trình vận chuyển đã ghi nhận'}>
+    <p role="alert">{denial.message}</p>
+    {lookup ? <p>Tra cứu lại để kiểm tra quyền xem vận đơn.</p> :
+      <button className="pw-secondary" type="button" ref={retry} onClick={() => setDenial(undefined)}>
+        {denial.delivery ? 'Tải lại kết quả giao hàng' : 'Tải lại hành trình'}
+      </button>}
+  </section>;
+}
+
+function denialMessage(failure: unknown, delivery: boolean) {
+  if (!(failure instanceof CustomerApiError)) return;
+  if (failure.status === 401) return 'Phiên đã hết hiệu lực. Hãy đăng nhập lại.';
+  if (failure.status === 403 || failure.status === 404) return delivery
+    ? 'Quyền xem kết quả giao hàng không còn hiệu lực.'
+    : 'Không có quyền xem hành trình này hoặc quyền truy cập đã thay đổi.';
+}
 
 type Shipment = { id: string; parcels: readonly { id: string; parcelNumber: number }[] };
 export function PrivateShipmentTimeline({ shipment, context }: { shipment: Shipment; context?: BusinessContext }) {
@@ -40,6 +71,7 @@ function TrackingActions({ busy, reloadLabel, nextLabel, onReload, onNext }: {
 
 function Timeline({ shipment, context }: { shipment: Shipment; context?: BusinessContext }) {
   const [page, setPage] = useState<LinehaulTimeline>(), [busy, setBusy] = useState(true), [error, setError] = useState('');
+  const deny = useContext(TrackingDenial);
   const epoch = useRef({ generation: 0 });
   const load = useCallback(async (previous?: LinehaulTimeline) => {
     const generation = ++epoch.current.generation, after = previous?.nextEventId ?? undefined;
@@ -65,9 +97,11 @@ function Timeline({ shipment, context }: { shipment: Shipment; context?: Busines
     } catch (failure) {
       if (generation !== epoch.current.generation) return;
       setPage(undefined);
-      setError(failure instanceof CustomerApiError && failure.status === 401 ? 'Phiên đã hết hiệu lực. Hãy đăng nhập lại.' : failure instanceof CustomerApiError && (failure.status === 403 || failure.status === 404) ? 'Không có quyền xem hành trình này hoặc quyền truy cập đã thay đổi.' : 'Chưa tải được nguồn hành trình vận chuyển. Không suy đoán trạng thái; hãy thử lại.');
+      const message = denialMessage(failure, false);
+      if (message && deny) deny({ delivery: false, message });
+      else setError(message ?? 'Chưa tải được nguồn hành trình vận chuyển. Không suy đoán trạng thái; hãy thử lại.');
     } finally { if (generation === epoch.current.generation) setBusy(false); }
-  }, [shipment, context]);
+  }, [shipment, context, deny]);
   useEffect(() => { const state = epoch.current; void load(); return () => { state.generation++; }; }, [load]);
   const summary = page && summarizeParcelActivities(page, shipment.parcels);
   return <section aria-label="Hành trình vận chuyển đã ghi nhận" aria-busy={busy}>
@@ -99,6 +133,7 @@ function Timeline({ shipment, context }: { shipment: Shipment; context?: Busines
 
 function DeliveryTimeline({ shipment, context }: { shipment: Shipment; context?: BusinessContext }) {
   const [page, setPage] = useState<DeliveryPage>(), [busy, setBusy] = useState(true), [error, setError] = useState('');
+  const deny = useContext(TrackingDenial);
   const epoch = useRef({ generation: 0 });
   const load = useCallback(async (previous?: DeliveryPage) => {
     const generation = ++epoch.current.generation;
@@ -111,9 +146,11 @@ function DeliveryTimeline({ shipment, context }: { shipment: Shipment; context?:
     } catch (failure) {
       if (generation !== epoch.current.generation) return;
       setPage(undefined);
-      setError(failure instanceof CustomerApiError && failure.status === 401 ? 'Phiên đã hết hiệu lực. Hãy đăng nhập lại.' : failure instanceof CustomerApiError && (failure.status === 403 || failure.status === 404) ? 'Quyền xem kết quả giao hàng không còn hiệu lực.' : 'Chưa đọc được nguồn xác nhận giao hàng. Hãy thử lại; chưa thể xác nhận giao thành công.');
+      const message = denialMessage(failure, true);
+      if (message && deny) deny({ delivery: true, message });
+      else setError(message ?? 'Chưa đọc được nguồn xác nhận giao hàng. Hãy thử lại; chưa thể xác nhận giao thành công.');
     } finally { if (generation === epoch.current.generation) setBusy(false); }
-  }, [shipment, context]);
+  }, [shipment, context, deny]);
   useEffect(() => { const state = epoch.current; void load(); return () => { state.generation++; }; }, [load]);
   return <section aria-label="Xác nhận giao hàng đã ghi nhận" aria-busy={busy}>
     <h3>Kết quả giao hàng</h3>

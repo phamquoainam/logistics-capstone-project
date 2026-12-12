@@ -8,7 +8,7 @@ import { SavedShippingSnapshot } from './ShipmentEntryFields';
 import { pilotMoney } from './PilotShipping';
 import { BusinessShipmentTabs } from './BusinessShipmentTabs';
 import { PublicTrackingShare } from './PublicTrackingShare';
-import { PrivateShipmentTimeline } from './PrivateShipmentTimeline';
+import { PrivateShipmentTimeline, ShipmentTrackingBoundary } from './PrivateShipmentTimeline';
 import { OrganizationAssignment, OrganizationInternalHistory } from './OrganizationAssignment';
 import { detailTabs, shipmentDate } from './shipment-management';
 import { organizationReturn } from './organization-management';
@@ -27,7 +27,13 @@ function SourceFacts({ data, item }: { data: BusinessPreparation; item: Organiza
     <p className="se-hint">Dữ liệu nguồn được gắn tại Booking. Kho Merchant và đợt nhập không phải Station hoặc đợt Carrier nhận hàng.</p>
   </section>;
 }
-export function BusinessShipmentDetail({ context, id }: { context: BusinessContext; id: string }) {
+type DetailProps = { context: BusinessContext; id: string };
+export function BusinessShipmentDetail({ context, id }: DetailProps) {
+  return <ShipmentTrackingBoundary key={[context.organizationId, context.membershipId, context.authorityVersion, id].join(':')}>
+    <BusinessDetail context={context} id={id} />
+  </ShipmentTrackingBoundary>;
+}
+function BusinessDetail({ context, id }: DetailProps) {
   const [params, setParams] = useSearchParams(), tabValue = params.get('tab') ?? 'overview', tab = (detailTabs as readonly string[]).includes(tabValue) ? tabValue : 'overview';
   const [result, setResult] = useState<{ key: string; data?: BusinessShipmentView; preparation?: BusinessPreparation; item?: OrganizationManagementItem; error?: string }>();
   const [revision, setRevision] = useState(0), [historyRevision, setHistoryRevision] = useState(0), [busy, setBusy] = useState(false), [downloadError, setDownloadError] = useState('');
