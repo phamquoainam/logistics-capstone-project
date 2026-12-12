@@ -131,9 +131,14 @@ public final class JdbcShipmentNotices implements ShipmentNotices {
         if(visible.size()!=1)throw new Failure("NOTICE_NOT_FOUND");
         // Acquire/recheck owning Shipment authorization before the notice lock;
         // never reverse the Identity/Merchant/Orders -> Notification lock order.
-        access.requireShipment(visible.getFirst().source);access.requireCurrent();
+        var published=visible.getFirst();
+        access.requireShipment(published.source);
+        access.requireCurrent();
+        // Published content and a committed read_at are immutable. Only a first
+        // read can race another writer and needs the locked recheck below.
+        if(published.read!=null)return published.notice();
         var rows=jdbc.query(select+" FOR UPDATE",JdbcShipmentNotices::row,args.toArray());
-        if(rows.size()!=1||!rows.getFirst().source.equals(visible.getFirst().source))throw new Failure("NOTICE_NOT_FOUND");var row=rows.getFirst();
+        if(rows.size()!=1||!rows.getFirst().source.equals(published.source))throw new Failure("NOTICE_NOT_FOUND");var row=rows.getFirst();
         Instant read=row.read;
         if(read==null){read=now();jdbc.update("UPDATE notification.shipment_notice SET read_at=? WHERE id=? AND read_at IS NULL",Timestamp.from(read),row.id);}
         access.requireCurrent();return new Notice(row.id,row.source.shipmentId(),row.source.type(),row.published,read);

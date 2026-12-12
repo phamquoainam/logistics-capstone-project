@@ -233,7 +233,7 @@ public final class ShipmentNoticePersistencePostgresCases {
         assertEquals(1,f.jdbc.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE source_event_id=?",Integer.class,rollbackEvent));
     }
 
-    private static void scopedCommands(AdminDashboardPostgresCases f,UUID shipment,UUID owner,UUID foreign){
+    private static void scopedCommands(AdminDashboardPostgresCases f,UUID shipment,UUID owner,UUID foreign) throws SQLException{
         // Explicit component admission fixtures. There is no production binding,
         // issuer, worker or real Transfer/Delivery producer behind these objects.
         var tx=new TransactionTemplate(new DataSourceTransactionManager(f.source));
@@ -248,7 +248,13 @@ public final class ShipmentNoticePersistencePostgresCases {
             public void requireCurrent(){if(revoked)throw new ShipmentNotices.Failure("NOTICE_NOT_AUTHORIZED");}
             public UUID accountId(){return account;}public OwnerKind ownerKind(){return OwnerKind.PERSONAL;}
             public UUID organizationId(){return null;}public boolean organizationWide(){return false;}public Set<UUID> readableFacilities(){return Set.of();}
-            public void requireShipment(Source event){requireCurrent();assertEquals(account,event.recipientId());assertEquals(shipment,event.shipmentId());}
+            boolean sourceUnavailable;
+            public void requireShipment(Source event){
+                requireCurrent();
+                assertEquals(account,event.recipientId());
+                assertEquals(shipment,event.shipmentId());
+                if(sourceUnavailable)throw new ShipmentNotices.Failure("NOTICE_SOURCE_UNAVAILABLE");
+            }
         }
         var store=new JdbcShipmentNotices(f.source,Clock.systemUTC());var gate=new Gate();var inbox=new Inbox(owner);
         var event=new Source(UUID.randomUUID(),SourceKind.TRANSFER,shipment,OwnerKind.PERSONAL,owner,null,null,owner,Type.RECEIVING);
@@ -270,6 +276,23 @@ public final class ShipmentNoticePersistencePostgresCases {
         assertEquals(before+1,tx.execute(s->store.unread(inbox)).longValue());
         var read=tx.execute(s->store.markRead(inbox,id));assertNotNull(read.readAt());assertNotNull(read.publishedAt());
         assertEquals(read,tx.execute(s->store.markRead(inbox,id)));assertEquals(before,tx.execute(s->store.unread(inbox)).longValue());
+        // A committed read timestamp is immutable. An independent transaction
+        // holding this row must not block a replay or suppress source validation.
+        try(var holder=f.db.runtimeConnection()){
+            holder.setAutoCommit(false);
+            try(var lock=holder.prepareStatement("SELECT id FROM notification.shipment_notice WHERE id=? FOR UPDATE")){
+                lock.setObject(1,id);
+                try(var result=lock.executeQuery()){assertTrue(result.next());}
+                tx.executeWithoutResult(s->{
+                    f.jdbc.execute("SET LOCAL lock_timeout='500ms'");
+                    assertEquals(read,store.markRead(inbox,id));
+                });
+            }finally{holder.rollback();}
+        }
+        inbox.sourceUnavailable=true;
+        assertEquals("NOTICE_SOURCE_UNAVAILABLE",assertThrows(ShipmentNotices.Failure.class,
+            ()->tx.execute(s->store.markRead(inbox,id))).getMessage());
+        inbox.sourceUnavailable=false;
         var other=new Inbox(foreign);assertEquals(0L,tx.execute(s->store.unread(other)).longValue());assertTrue(tx.execute(s->store.list(other,0)).items().isEmpty());
         assertEquals("NOTICE_NOT_FOUND",assertThrows(ShipmentNotices.Failure.class,()->tx.execute(s->store.markRead(other,id))).getMessage());
         inbox.revoked=true;assertThrows(ShipmentNotices.Failure.class,()->tx.execute(s->store.list(inbox,0)));assertThrows(ShipmentNotices.Failure.class,()->tx.execute(s->store.unread(inbox)));assertThrows(ShipmentNotices.Failure.class,()->tx.execute(s->store.markRead(inbox,id)));inbox.revoked=false;
