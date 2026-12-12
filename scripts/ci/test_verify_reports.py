@@ -364,8 +364,9 @@ class ReportGuardTests(unittest.TestCase):
         # Add the exact current-context wire and Trip-host lifetime cases; inherited identities/skips stay intact.
         # Three explicit routed Transport wire/selector cases are additive; all old cases/skips remain.
         # Six route-aware Receiving native/wire cases are additive; old identities/skips remain.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1473, 17),
-                                      ('postgres', 2172, 5), ('foundation', 5, 0)]:
+        # The Operations Web entry binding adds one required Host test in each database mode.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1474, 17),
+                                      ('postgres', 2173, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
