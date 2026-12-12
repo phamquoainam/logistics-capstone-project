@@ -1,6 +1,8 @@
-import { type CameraView } from 'expo-camera';
+import { requireOptionalNativeModule } from 'expo';
+import { type CameraCapturedPicture, type CameraView } from 'expo-camera';
 import { File, Paths } from 'expo-file-system';
 import { CryptoDigestAlgorithm, digest } from 'expo-crypto';
+import { findNodeHandle, Platform } from 'react-native';
 import { CourierPodPhotoCapture, PodPhotoFailure, type CapturedPhotoFile } from '../../features/delivery/courierPodPhoto';
 
 /** Only a URI returned by this actual native camera call may enter this adapter. */
@@ -21,16 +23,50 @@ export function adoptExpoCameraCachePhoto(uri: string): CapturedPhotoFile {
     remove: () => { current(); if (file.exists) file.delete(); },
   };
 }
+
+type CapturedPicture = Pick<CameraCapturedPicture, 'uri' | 'width' | 'height'>;
+type AndroidCamera = { capture(viewTag: number, quality: number): Promise<CapturedPicture> };
+const captureTimeoutMs = 15_000;
+
+export async function captureExpoCameraPicture(camera: CameraView, quality: number): Promise<CapturedPicture> {
+  let pending: Promise<CapturedPicture>;
+  if (Platform.OS === 'android') {
+    const nativeCamera = requireOptionalNativeModule<AndroidCamera>('ArgoPostCamera');
+    const viewTag = findNodeHandle(camera);
+    if (!nativeCamera || viewTag == null) throw new PodPhotoFailure('PHOTO_UNAVAILABLE');
+    pending = nativeCamera.capture(viewTag, quality);
+  } else {
+    pending = camera.takePictureAsync({ quality, imageType: 'jpg', base64: false, exif: false, skipProcessing: false });
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let expired = false;
+  try {
+    return await Promise.race([
+      pending.then(picture => {
+        if (!picture?.uri) throw new PodPhotoFailure('PHOTO_REJECTED');
+        if (expired) adoptExpoCameraCachePhoto(picture.uri).remove();
+        return picture;
+      }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          expired = true;
+          reject(new PodPhotoFailure('PHOTO_UNAVAILABLE'));
+        }, captureTimeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** SDK57 Camera/FileSystem/Crypto; no gallery/public path, EXIF result export or server CLEAN claim. */
 export function createExpoPodPhotoCapture(camera: () => CameraView | null, ready: () => boolean): CourierPodPhotoCapture {
   return new CourierPodPhotoCapture({
     capture: async () => {
       const current = camera();
       if (!current || !ready()) throw new PodPhotoFailure('PHOTO_UNAVAILABLE');
-      const picture = await current.takePictureAsync({ quality: 0.8, imageType: 'jpg', base64: false, exif: false, skipProcessing: false });
-      if (!picture?.uri)
-        throw new PodPhotoFailure('PHOTO_REJECTED');
-      return picture.uri;
+      return (await captureExpoCameraPicture(current, 0.8)).uri;
     },
     adoptCaptured: adoptExpoCameraCachePhoto,
     sha256: async bytes => {

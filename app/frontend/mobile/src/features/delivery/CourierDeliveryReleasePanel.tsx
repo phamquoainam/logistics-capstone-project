@@ -2,7 +2,7 @@ import { CameraView, scanFromURLAsync, useCameraPermissions, type BarcodeType } 
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CourierApiError } from '../../platform/api/courierNativeApi';
-import { adoptExpoCameraCachePhoto } from '../../platform/evidence/expoPodPhotoCapture';
+import { adoptExpoCameraCachePhoto, captureExpoCameraPicture } from '../../platform/evidence/expoPodPhotoCapture';
 import type { CourierDeliveryLoad } from './courierDeliveryAssignments';
 import type { CourierReleaseInput, CourierReleaseWorkspace } from './courierDeliveryRelease';
 import type { CourierDeliveryReleaseService } from './courierDeliveryReleaseService';
@@ -113,16 +113,23 @@ export function CourierDeliveryReleasePanel({ assignmentId, service }: { assignm
     setError('');
     let detected: string | undefined;
     try {
-      const picture = await view.takePictureAsync({ quality: 1, base64: false, exif: false });
+      const picture = await captureExpoCameraPicture(view, 1);
       const photo = adoptExpoCameraCachePhoto(picture.uri);
+      let decodeTimer: ReturnType<typeof setTimeout> | undefined;
       try {
-        const results = await scanFromURLAsync(photo.uri, releaseBarcodeTypes);
+        const results = await Promise.race([
+          scanFromURLAsync(photo.uri, releaseBarcodeTypes),
+          new Promise<never>((_, reject) => {
+            decodeTimer = setTimeout(() => reject(new Error('Camera label decoding timed out')), 12_000);
+          }),
+        ]);
         const codes = [...new Set(results.map(result => result.data))];
         if (codes.length === 1) detected = codes[0];
         else if (live.current) setError(codes.length > 1
           ? 'Trong ảnh có nhiều mã. Hãy đưa một nhãn vào khung.'
           : 'Chưa đọc được mã. Hãy đưa trọn mã in vào khung và thử lại.');
       } finally {
+        clearTimeout(decodeTimer);
         photo.remove();
       }
     } catch {
