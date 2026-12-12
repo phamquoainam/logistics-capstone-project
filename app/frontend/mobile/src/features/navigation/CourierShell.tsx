@@ -1,6 +1,7 @@
 import type { CourierDeliveryCompletionService } from '../delivery/courierDeliveryCompletionService';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { CourierAuthSessionManager, CourierAuthSnapshot } from '../auth/courierAuthSession';
 import { ProfileScreen } from '../auth/ProfileScreen';
@@ -104,7 +105,7 @@ export function CourierShell({
         )}
       </View>
 
-      <View style={styles.tabBar}>
+      <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.tabBar}>
         <Pressable
           testID="tab-home"
           style={[styles.tabItem, activeTab === 'HOME' && styles.tabItemActive]}
@@ -185,7 +186,7 @@ export function CourierShell({
             Tài khoản
           </Text>
         </Pressable>
-      </View>
+      </SafeAreaView>
     </View>
   );
 }
