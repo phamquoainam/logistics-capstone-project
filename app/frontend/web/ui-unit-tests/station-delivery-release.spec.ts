@@ -234,3 +234,18 @@ test('a transient missing release on remount does not replace the unresolved sca
   expect(state.writes[1]).toEqual(state.writes[0]);
   expect(state.mutations).toBe(1);
 });
+
+test('a refreshed Ops account never submits a scan from the previous Station operator', async ({ page }) => {
+  const { state, full } = await fixture(page);
+  await page.clock.install({ time: new Date() });
+  state.actor = '88888888-8888-4888-8888-888888888888';
+  state.expiry = new Date(Date.now() + 21 * 60000).toISOString();
+  await page.clock.fastForward(16 * 60000);
+  const directory = page.waitForResponse(response => response.url().endsWith('/ops/sites'));
+  await scan(page, full.labels[0].barcode);
+  await directory;
+  await expect(page.getByRole('button', { name: 'Xem ' + id.slice(-8), exact: true })).toBeEnabled();
+  await expect(page.getByText(full.labels[0].barcode, { exact: true })).toHaveCount(0);
+  expect(state.writes).toHaveLength(0);
+  expect(state.mutations).toBe(0);
+});

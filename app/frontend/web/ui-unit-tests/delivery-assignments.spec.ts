@@ -6,14 +6,14 @@ import type { DeliveryAssignment } from '../src/customer/delivery-assignments';
 // Intercepted presentation fixtures, never genuine producer/runtime acceptance.
 async function fixture(page: Page) {
   const initial = assignmentFixture();
-  const state = { assignment: undefined as DeliveryAssignment | undefined, count: 2, candidateStatus: 200, writeStatus: 200, listStatus: 200,
+  const state = { actor: shipment, expiry: new Date(Date.now()+900000).toISOString(), assignment: undefined as DeliveryAssignment | undefined, count: 2, candidateStatus: 200, writeStatus: 200, listStatus: 200,
     writes: [] as { path: string; body: Record<string, unknown>; headers: Record<string,string> }[], poolRequests: 0 };
   await page.route('**/api/v1/**', async route => {
     const request = route.request(), path = new URL(request.url()).pathname;
     const reply = (value: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(value) });
     if (path.endsWith('/csrf')) return reply({ csrfToken: 'synthetic-assignment-csrf-token' });
-    if (path.endsWith('/refresh')) return reply({ accessToken: 'o'.repeat(128), accountId: shipment, expiresAt: new Date(Date.now()+900000).toISOString() });
-    if (path.endsWith('/me')) return reply({ accountId: shipment, displayName: 'Synthetic Ops', principalType: 'STAFF', purpose: 'OPERATIONS', environment: 'TEST' });
+    if (path.endsWith('/refresh')) return reply({ accessToken: 'o'.repeat(128), accountId: state.actor, expiresAt: state.expiry });
+    if (path.endsWith('/me')) return reply({ accountId: state.actor, displayName: 'Synthetic Ops', principalType: 'STAFF', purpose: 'OPERATIONS', environment: 'TEST' });
     if (path.endsWith('/logout')) return route.fulfill({ status: 204 });
     if (path === '/api/v1/ops/sites') return reply({ sites: [{ id: site, code: 'TEST-DEST', name: 'Synthetic Destination', type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ','LINEHAUL_RECEIVING'], effectiveFrom: '2026-01-01T00:00:00Z', effectiveTo: null }] });
     if (path.endsWith('/delivery-assignment-candidates')) return state.candidateStatus === 200 ? reply({ items: [{ id: courier, displayName: 'Synthetic Courier A' }, { id: shipment, displayName: 'Synthetic Courier B' }], nextAfter: null }) : reply({ code: 'ASSIGNMENT_UNAVAILABLE' }, state.candidateStatus);
@@ -29,7 +29,7 @@ async function fixture(page: Page) {
       const operation = path.endsWith('/revoke') ? 'REVOKE' : path.endsWith('/reassign') ? 'REASSIGN' : 'CREATE';
       state.assignment = { ...assignmentFixture(state.count).assignment, courierId: String(body.courierId ?? state.assignment?.courierId ?? courier),
         version: operation === 'CREATE' ? 1 : (state.assignment?.version ?? 1)+1, state: operation === 'REVOKE' ? 'REVOKED' : 'ASSIGNED' };
-      const receipt = { id: shipment, assignmentId: id, operationKey: request.headers()['idempotency-key'], operation, committedVersion: state.assignment.version, committedAt: time, replayed: state.writes.length > 1 && operation === 'CREATE' };
+      const receipt = { id: shipment, assignmentId: id, operationKey: request.headers()['idempotency-key'], operation, committedVersion: state.assignment.version, committedAt: time, replayed: state.writes.length > 1 && state.writes[0].headers['idempotency-key'] === request.headers()['idempotency-key'] && operation === 'CREATE' };
       return reply({ assignment: state.assignment, receipt }, operation === 'CREATE' ? 201 : 200);
     }
     if (path.endsWith('/delivery-assignments')) {
@@ -99,4 +99,31 @@ test('complete assignment detail renders all201 labels at desktop and narrow vie
   await page.screenshot({ path: testInfo.outputPath('assignment-desktop-fixture.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('assignment-narrow-fixture.png'), fullPage: true }); expect(state.writes).toEqual([]);
+});
+
+test('a refreshed Ops account cannot retry the previous dispatcher command and is free to start its own', async ({ page }) => {
+  const state = await fixture(page);
+  await selectTwo(page);
+  state.writeStatus = 503;
+  await page.getByRole('button', { name: 'Xác nhận phân công', exact: true }).click();
+  const retry = page.getByRole('button', { name: 'Thử lại đúng yêu cầu', exact: true });
+  await expect(retry).toBeVisible();
+  expect(state.writes).toHaveLength(1);
+
+  await page.clock.install({ time: new Date() });
+  state.actor = '88888888-8888-4888-8888-888888888888';
+  state.writeStatus = 200;
+  state.expiry = new Date(Date.now() + 21 * 60000).toISOString();
+  await page.clock.fastForward(16 * 60000);
+  const directory = page.waitForResponse(response => response.url().endsWith('/ops/sites'));
+  await retry.click();
+  await directory;
+  await expect(retry).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Phân công mới', exact: true })).toBeEnabled();
+  expect(state.writes).toHaveLength(1);
+  await selectTwo(page);
+  await page.getByRole('button', { name: 'Xác nhận phân công', exact: true }).click();
+  await expect(page.getByText(/Đã lưu phân công phiên bản 1/)).toBeVisible();
+  expect(state.writes).toHaveLength(2);
+  expect(state.writes[1].headers['idempotency-key']).not.toBe(state.writes[0].headers['idempotency-key']);
 });
