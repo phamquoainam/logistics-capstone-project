@@ -368,3 +368,39 @@ test('a scan result is cleared on receiver denial even when a mismatch is still 
   await expect(page.getByText(extra, { exact: false })).toHaveCount(0);
   expect(s.writes).toHaveLength(1);
 });
+
+test('the scanner follows current seal proof on arrival, partial receiving and a new session', async ({ page }) => {
+  const s = state();
+  await fixture(page, s);
+  await open(page);
+  const mode = page.getByRole('combobox', { name: 'Loại mã', exact: true });
+  const summary = page.getByRole('group', { name: 'Tiến độ tiếp nhận' });
+  const barcode = s.w.trip.items[0].barcode;
+  await expect(mode).toHaveValue('SEAL');
+  await expect(summary).toContainText('Đã nhận 0/2 kiện');
+  await scan(page, 'SEAL', s.w.trip.seal.id);
+  await expect(mode).toHaveValue('PARCEL');
+  await page.getByLabel('Mã quét', { exact: true }).fill(barcode);
+  await page.getByRole('button', { name: 'Đối chiếu mã đã quét', exact: true }).click();
+  await expect(summary).toContainText('Đã nhận 0/2 kiện');
+  await expect(summary).toContainText('Đã quét hợp lệ và chờ nhận 1');
+  await page.getByRole('button', { name: 'Xác nhận nhận 1 kiện hợp lệ', exact: true }).click();
+  await expect(summary).toContainText('Đã nhận 1/2 kiện');
+  await expect(summary).toContainText('Hiện giữ tại điểm 1');
+  await page.reload();
+  await open(page);
+  await expect(mode).toHaveValue('PARCEL');
+
+  // A fresh actor sees the historical parcel proof, never the previous session's seal.
+  s.w.scans = s.w.scans.filter(scan => scan.kind === 'PARCEL');
+  s.w.reconciliation.sealVerified = false;
+  s.w.destinationHeldParcelIds = [];
+  await page.getByRole('button', { name: 'Tải lại danh sách' }).click();
+  await open(page);
+  await expect(mode).toHaveValue('SEAL');
+  await expect(summary).toContainText('Đã nhận 1/2 kiện');
+  await expect(summary).toContainText('Hiện giữ tại điểm 0');
+  await expect(page.getByText('Có biên nhận cũ · cần đối chiếu tồn kho hiện hành')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Xác nhận nhận/ })).toBeDisabled();
+  expect(s.writes).toHaveLength(3);
+});

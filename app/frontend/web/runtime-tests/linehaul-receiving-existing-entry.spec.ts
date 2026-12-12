@@ -130,6 +130,7 @@ test('genuine rerouted Receiving uses current endpoint and persists the exact co
     const extra = complete ? '' : 'AP-P-' + randomUUID().replaceAll('-', '');
     if (!complete) {
       save('DISCREPANCIES');
+      await expect(page.getByRole('combobox', { name: 'Loại mã', exact: true })).toHaveValue('SEAL');
       const wrongSeal = randomUUID();
       expect(wrongSeal).not.toBe(initial.trip.seal.id);
       expect(initial.trip.items.some(item => item.barcode === extra)).toBe(false);
@@ -158,7 +159,15 @@ test('genuine rerouted Receiving uses current endpoint and persists the exact co
       expect(duplicate.status()).toBe(409);
       trace.invalidScansAndDuplicateRejectedFromCustody = true;
     }
-    save('SEAL');await scan('SEAL', initial.trip.seal.id);await expect(detail.getByRole('alert')).toHaveCount(0);save('PARCEL');
+    save('SEAL');
+    const mode = page.getByRole('combobox', { name: 'Loại mã', exact: true });
+    const progress = detail.getByRole('group', { name: 'Tiến độ tiếp nhận' });
+    if (complete) await expect(mode).toHaveValue('SEAL');
+    await expect(progress).toContainText('Đã nhận 0/2 kiện');
+    await scan('SEAL', initial.trip.seal.id);
+    await expect(detail.getByRole('alert')).toHaveCount(0);
+    await expect(mode).toHaveValue('PARCEL');
+    save('PARCEL');
     const stagedDamage = page.getByRole('checkbox', { name: 'Hư hỏng ' + expectedItems[0].barcode, exact: true });
     for (const [index, item] of expectedItems.entries()) {
       await scan('PARCEL', item.barcode);
@@ -199,6 +208,10 @@ test('genuine rerouted Receiving uses current endpoint and persists the exact co
     expect(after.reconciliation.remainingParcelIds).toEqual(missingParcelIds);
     expect(after.trip.route).toEqual(initial.trip.route);expect(after.arrivalRoute).toEqual(initial.arrivalRoute);
     expect(after.receivingReceipts).toHaveLength(1);
+    await expect(progress).toContainText('Đã nhận ' + expectedItems.length + '/2 kiện');
+    await expect(progress).toContainText('Hiện giữ tại điểm ' + expectedItems.length);
+    await expect(progress).toContainText('Đã quét hợp lệ và chờ nhận 0');
+    if (!complete) await expect(mode).toHaveValue(after.reconciliation.sealVerified ? 'PARCEL' : 'SEAL');
     expect(after.reconciliation.discrepancies.filter(d => d.kind === 'MISSING').map(d => d.parcelId)).toEqual(missingParcelIds);
     if (!complete) {
       const openCases = after.reconciliation.discrepancies.filter(d => d.state === 'OPEN');

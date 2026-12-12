@@ -57,3 +57,20 @@
   overflow-wrap: anywhere;
 }
 .st-receiving details li { overflow-wrap: anywhere; }
+.st-receiving .st-receiving-progress {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .35rem 1.25rem;
+  margin-block: .75rem;
+  font-variant-numeric: tabular-nums;
+}
+.st-receiving .si-filters > label { margin: 0; }
+.st-receiving .si-filters :is(button, input, select) {
+  min-block-size: 44px;
+  margin-block: 0;
+}
+.st-receiving .si-filters .st-scan-value { flex: 1 1 16rem; max-inline-size: 28rem; }
+@media (max-width: 35rem) {
+  .st-receiving .si-filters > button { width: 100%; }
+}
