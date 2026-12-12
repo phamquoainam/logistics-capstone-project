@@ -120,6 +120,7 @@ final class S003CustomerBrowserRuntime {
         com.elogistic.backend.merchant.internal.ShipmentNoticeRecipientsConfiguration.class,
         com.elogistic.backend.workflow.internal.ShipmentNoticeConsumerConfiguration.class,ShipmentNoticesHttp.class})
     static class DeliveryReadHost {
+        @Bean DeliveryNoticeReadProbe deliveryNoticeReadProbe() { return new DeliveryNoticeReadProbe(); }
         /** Passive test-only observation before the unchanged real resolver.
          * Always returns null; never changes workers, admission, response or deadlines. */
         @Bean WebMvcConfigurer deliveryFailureObservation(org.springframework.core.env.Environment environment){
@@ -251,7 +252,12 @@ final class S003CustomerBrowserRuntime {
                         }
                         return;
                     }
+                    var noticeProbe = context.getBean(DeliveryNoticeReadProbe.class);
                     if(shipment==null){
+                        String deniedPath = "/api/v1/customer/shipment-notices/" + UUID.randomUUID() + "/read";
+                        var denied = noticeProbe.observe(deniedPath, () -> client.call("POST", deniedPath, null, null, true, Map.of()));
+                        assertEquals(401, denied.response().statusCode());
+                        assertEquals("NO_MVC_HANDLER_OBSERVED", denied.report().get("dispatch"));
                         assertTrue(parcels.isEmpty());assertEquals(401,client.call("GET","/api/v1/customer/shipments/"+UUID.randomUUID()+"/tracking?schemaVersion=PRIVATE_DELIVERY_TRACKING_1",null,null,false,Map.of()).statusCode());
                         try(var anonymous=new WorkforceHttpsRuntime.Client(origin,tls,false)){assertEquals(404,anonymous.call("POST","/api/v1/public/tracking/lookup",Map.of("reference","AP-SIM-"+"a".repeat(32)),null,true,Map.of()).statusCode());}return;
                     }
@@ -326,12 +332,13 @@ final class S003CustomerBrowserRuntime {
                     var browserReadAt = completedNoticeReadAt(source, shipment, noticeId, completionEvent);
                     phase="DELIVERY_NOTICE";
                     var noticeCsrf=client.call("GET","/api/v1/customer-auth/csrf",null,null,false,Map.of());String noticeChallenge=JSON.readTree(noticeCsrf.body()).get("challenge").asString();
-                    long noticeStarted=System.nanoTime();
-                    var marked=client.call("POST",inboxPath+"/"+deliveredNotice.get("id").asString()+"/read",null,access,true,Map.of("X-CSRF-Token",noticeChallenge));
-                    if(marked.statusCode()!=200)Files.writeString(directory.resolve("post-browser-notice-failure-private.json"),JSON.writeValueAsString(Map.of("status",marked.statusCode(),"elapsedMillis",(System.nanoTime()-noticeStarted)/1_000_000,"body",marked.body().substring(0,Math.min(marked.body().length(),16384)))),StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
-                    assertEquals(200,marked.statusCode());
+                    String readPath = inboxPath + "/" + noticeId + "/read";
+                    DeliveryNoticeReadProbe.Post markRead = () -> client.call("POST", readPath, null, access, true,
+                        Map.of("X-CSRF-Token", noticeChallenge));
+                    var marked = noticeProbe.observe(readPath, markRead).requireSuccess(directory, 1);
                     var markedNotice=JSON.readTree(marked.body()).get("notice");assertFalse(markedNotice.get("readAt").isNull());
-                    assertEquals(markedNotice,JSON.readTree(client.call("POST",inboxPath+"/"+deliveredNotice.get("id").asString()+"/read",null,access,true,Map.of("X-CSRF-Token",noticeChallenge)).body()).get("notice"));
+                    var replayed = noticeProbe.observe(readPath, markRead).requireSuccess(directory, 2);
+                    assertEquals(markedNotice, JSON.readTree(replayed.body()).get("notice"));
                     assertEquals(browserReadAt, java.time.Instant.parse(markedNotice.get("readAt").asString()));
                     assertEquals(browserReadAt, completedNoticeReadAt(source, shipment, noticeId, completionEvent));
                     assertEquals(200,client.call("GET",inboxPath+"/unread-count",null,access,false,Map.of()).statusCode());

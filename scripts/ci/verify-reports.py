@@ -952,6 +952,11 @@ REQUIRED[BASE + 'workflow.internal.CustomerLinehaulTrackingTests'] = [
     'invalidForeignDuplicateAndUnavailablePagesFailClosedWithoutInventingWholeShipmentState',
     'requiresSameActualReadCommittedTransactionAndNeverActivatesByConstructor',
 ]
+REQUIRED[BASE + 'identity.internal.infrastructure.DeliveryNoticeReadProbeTests'] = [
+    'failedReplayReportsOnlyTheMatchingAttemptWithoutBodyOrRetry',
+    'wrongRequestOrTransportFailureCannotCarryAnEarlierObservationForward',
+    'sampleDistinguishesPopulationFromBusinessAndNoticeWorkWithoutInferringCause',
+]
 REQUIRED[BASE + 'identity.internal.infrastructure.NativeHttpsPreparationTests'] = [
     'preparedMaterialHasPublicBindingsButNoAuthorityOrBusinessCredentials',
     'readyKeepsOriginalDeadlineAndCannotRenewOrSurviveClose',

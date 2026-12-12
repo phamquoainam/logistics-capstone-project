@@ -1,0 +1,103 @@
+package com.elogistic.backend.identity.internal.infrastructure;
+
+import java.io.IOException;
+import java.net.http.HttpHeaders;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.servlet.HandlerMapping;
+import tools.jackson.databind.json.JsonMapper;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class DeliveryNoticeReadProbeTests {
+    private static final String PATH = "/api/v1/customer/shipment-notices/private-id/read";
+    private final DeliveryNoticeReadProbe probe = new DeliveryNoticeReadProbe();
+
+    @SuppressWarnings("unchecked")
+    private static HttpResponse<String> reply(int status, String requestId) {
+        HttpResponse<String> response = mock(HttpResponse.class);
+        when(response.statusCode()).thenReturn(status);
+        when(response.headers()).thenReturn(HttpHeaders.of(Map.of("X-Request-Id", List.of(requestId)), (k,v) -> true));
+        return response;
+    }
+
+    @Test void failedReplayReportsOnlyTheMatchingAttemptWithoutBodyOrRetry(@TempDir Path directory) throws Exception {
+        var calls = new AtomicInteger();
+        var outcome = directory.resolve("post-browser-notice-failure-private.json");
+        var success = reply(200, "first");
+        var failed = reply(503, "second");
+        DeliveryNoticeReadProbe.Post post = () -> {
+            boolean first = calls.incrementAndGet() == 1;
+            var request = new MockHttpServletRequest("POST", PATH);
+            var response = new MockHttpServletResponse();
+            probe.doFilter(request, response, (req, res) -> {
+                response.setHeader("X-Request-Id", first ? "first" : "second");
+                if (first) req.setAttribute(HandlerMapping.BEST_MATCHING_HANDLER_ATTRIBUTE, "private-handler");
+            });
+            return first ? success : failed;
+        };
+        var first = probe.observe(PATH, post);
+        assertEquals("MVC_HANDLER_MAPPED", first.report().get("dispatch"));
+        assertSame(success, first.requireSuccess(directory, 1));
+        assertFalse(Files.exists(outcome));
+        var second = probe.observe(PATH, post);
+        assertThrows(AssertionError.class, () -> second.requireSuccess(directory, 2));
+        assertEquals(2, calls.get());
+        verify(failed, never()).body();
+        var report = JsonMapper.builder().build().readTree(Files.readAllBytes(outcome));
+        assertEquals(java.util.Set.of("status", "attempt", "elapsedMillis", "dispatch", "sampleAfterOneSecond"), report.propertyNames());
+        assertEquals(503, report.get("status").asInt());
+        assertEquals(2, report.get("attempt").asInt());
+        assertEquals("NO_MVC_HANDLER_OBSERVED", report.get("dispatch").asString());
+        assertFalse(report.toString().contains("private"));
+    }
+
+    @Test void wrongRequestOrTransportFailureCannotCarryAnEarlierObservationForward() throws Exception {
+        var dropped = new IOException("private failure");
+        assertSame(dropped, assertThrows(IOException.class, () -> probe.observe(PATH, () -> {throw dropped;})));
+        var mismatch = probe.observe(PATH, () -> {
+            probe.doFilter(new MockHttpServletRequest("POST", PATH), new MockHttpServletResponse(),
+                (req, res) -> ((MockHttpServletResponse) res).setHeader("X-Request-Id", "other"));
+            return reply(503, "original");
+        });
+        assertEquals(Map.of("dispatch", "UNVERIFIED", "sample", "NO_SAMPLE"), mismatch.report());
+        DeliveryNoticeReadProbe.Watch watch = new DeliveryNoticeReadProbe.Watch(PATH);
+        assertFalse(watch.begin(new MockHttpServletRequest("GET", PATH)));
+        assertFalse(watch.begin(new MockHttpServletRequest("POST", PATH + "/other")));
+        var matched = new MockHttpServletRequest("POST", PATH);
+        assertTrue(watch.begin(matched));
+        assertFalse(watch.begin(matched));
+        var response = new MockHttpServletResponse();
+        response.setHeader("X-Request-Id", "actual");
+        watch.finish(matched, response);
+        watch.sampleSlowRequest();
+        assertEquals("NO_SAMPLE", watch.report("actual").get("sample"));
+    }
+
+    @Test void sampleDistinguishesPopulationFromBusinessAndNoticeWorkWithoutInferringCause() {
+        String prefix = "com.elogistic.backend.";
+        var population = new StackTraceElement(prefix + "identity.internal.infrastructure.JdbcIdentityGrantStore", "lockPopulation", null, 0);
+        var guard = new StackTraceElement(prefix + "identity.internal.web.ProductionCustomerGuard", "doFilterInternal", null, 0);
+        var scope = new StackTraceElement(prefix + "merchant.internal.infrastructure.JdbcBusinessWorkspaces", "lock", null, 0);
+        var read = new StackTraceElement(prefix + "notifications.internal.infrastructure.JdbcShipmentNotices", "markRead", null, 0);
+        var unknown = new StackTraceElement("external.JdbcShipmentNotices", "markRead", null, 0);
+        assertEquals("POPULATION_LOCK", phase(population, guard));
+        assertEquals("MERCHANT_SCOPE", phase(scope, guard));
+        assertEquals("NOTICE_READ", phase(read, scope, guard));
+        assertEquals("CUSTOMER_GUARD", phase(guard));
+        assertEquals("OTHER", phase(unknown));
+    }
+
+    private static String phase(StackTraceElement... frames) {
+        return DeliveryNoticeReadProbe.Phase.classify(frames).name();
+    }
+}
