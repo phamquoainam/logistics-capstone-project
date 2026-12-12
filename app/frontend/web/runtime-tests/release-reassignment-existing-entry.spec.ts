@@ -22,8 +22,29 @@ test('an old Station scan cannot carry over to a reassigned load', async ({ page
   await page.goto('/ops/login');
   await page.getByLabel('Email nhân viên').fill(input.email);
   await page.getByLabel('Mật khẩu', { exact: true }).fill(input.password);
+  const profile = async () => {
+    const response = await page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/ops-auth/me' && r.request().method() === 'GET');
+    expect(response.status()).toBe(200);
+    const subject = await response.json() as { accountId: string; purpose: string; environment: string };
+    expect(subject.purpose).toBe('OPERATIONS');
+    expect(['LOCAL', 'TEST']).toContain(subject.environment);
+    expect(subject.accountId).toMatch(/^[0-9a-f-]{36}$/);
+    return { accountId: subject.accountId, environment: subject.environment };
+  };
+  const signedIn = profile();
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
-  await page.getByRole('link', { name: 'Phân công giao hàng', exact: true }).click();
+  const operator = await signedIn;
+  const assignments = page.getByRole('link', { name: 'Phân công giao hàng', exact: true });
+  await expect(assignments).toBeVisible();
+  // Exercise the actual rotating refresh cookie and profile before the first
+  // assignment read. No injected access token or replacement Station command.
+  const renewal = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/ops-auth/refresh' && r.request().method() === 'POST');
+  const restored = profile();
+  await page.reload();
+  expect((await renewal).status()).toBe(200);
+  expect(await restored).toEqual(operator);
+  expect(writes).toHaveLength(0);
+  await assignments.click();
   const site = page.getByLabel('Station', { exact: true });
   await expect(site.locator('option', { hasText: input.siteCode })).toHaveCount(1);
   if (await site.inputValue() !== input.siteCode) await site.selectOption(input.siteCode);
@@ -77,5 +98,10 @@ test('an old Station scan cannot carry over to a reassigned load', async ({ page
   await page.getByRole('button', { name: 'Tải lại', exact: true }).click();
   await open(2, replacement);
   await expect(receipt).toHaveCount(0);
+  await page.getByRole('button', { name: /Đăng xuất/ }).click();
+  await expect(page.getByLabel('Email nhân viên', { exact: true })).toBeVisible();
+  await expect(barcode).toHaveCount(0);
+  await expect(receipt).toHaveCount(0);
+  expect((await page.context().cookies()).some(cookie => cookie.name === '__Host-argopost.ops.refresh')).toBe(false);
   expect(writes).toEqual([release + '/scans', release + '/scans']);
 });

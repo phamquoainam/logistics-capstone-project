@@ -5,7 +5,7 @@ import { assignmentFixture, assignmentId as id, assignmentSite as site, assignme
 // Intercepted presentation/recovery/privacy fixtures, NOT Backend/PG/UAT evidence.
 async function fixture(page: Page, count = 2) {
   const full = assignmentFixture(count), movement = '99999999-9999-4999-8999-999999999999';
-  const state = { actor: '77777777-7777-4777-8777-777777777777', sites: true, releaseStatus: 200, assignmentReadStatus: 200,
+  const state = { actor: '77777777-7777-4777-8777-777777777777', sites: true, environment: 'TEST', releaseReads: 0, releaseStatus: 200, assignmentReadStatus: 200,
     expiry: new Date(Date.now() + 900000).toISOString(), courierConfirmed: false, complete: false, scanned: [] as string[], mutations: 0, loseNext: false,
     writes: [] as { path: string; body: unknown; key: string; match: string }[], receipts: new Map<string, { workspace: unknown; receipt: Record<string, unknown> }>() };
   const workspace = () => ({ load: { reference: { assignmentId: id, assignmentVersion: full.assignment.version }, siteId: site, courierId: full.assignment.courierId, items: full.assignment.items }, side: 'OPS', scans: { parcelIds: [...state.scanned].sort() },
@@ -16,10 +16,11 @@ async function fixture(page: Page, count = 2) {
     const reply = (value: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify(value) });
     if (path.endsWith('/csrf')) return reply({ csrfToken: 'synthetic-release-csrf-token' });
     if (path.endsWith('/refresh')) return reply({ accessToken: 'o'.repeat(128), accountId: state.actor, expiresAt: state.expiry });
-    if (path.endsWith('/me')) return reply({ accountId: state.actor, displayName: 'Synthetic Ops', principalType: 'STAFF', purpose: 'OPERATIONS', environment: 'TEST' });
+    if (path.endsWith('/me')) return reply({ accountId: state.actor, displayName: 'Synthetic Ops', principalType: 'STAFF', purpose: 'OPERATIONS', environment: state.environment });
     if (path.endsWith('/logout')) return route.fulfill({ status: 204 });
     if (path === '/api/v1/ops/sites') return reply({ sites: state.sites ? [{ id: site, code: 'TEST-DEST', name: 'Synthetic Destination', type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ', 'LINEHAUL_RECEIVING'], effectiveFrom: '2026-01-01T00:00:00Z', effectiveTo: null }] : [] });
     if (path.includes(`/delivery-assignments/${id}/release`)) {
+      if (request.method() === 'GET') state.releaseReads++;
       if (state.releaseStatus !== 200) return reply({ code: state.releaseStatus === 403 ? 'AUTHORITY_REQUIRED' : 'RELEASE_UNAVAILABLE' }, state.releaseStatus);
       if (request.method() === 'GET') return reply(workspace());
       const body = request.postDataJSON(), key = request.headers()['idempotency-key'], match = request.headers()['if-match'];state.writes.push({ path, body, key, match });
@@ -248,4 +249,26 @@ test('a refreshed Ops account never submits a scan from the previous Station ope
   await expect(page.getByText(full.labels[0].barcode, { exact: true })).toHaveCount(0);
   expect(state.writes).toHaveLength(0);
   expect(state.mutations).toBe(0);
+});
+
+test('changing the Ops environment discards the unresolved Station request before another read', async ({ page }) => {
+  const { state, full } = await fixture(page);
+  state.loseNext = true;
+  await scan(page, full.labels[0].barcode);
+  const retry = page.getByRole('button', { name: 'Thử lại yêu cầu bàn giao', exact: true });
+  await expect(retry).toBeVisible();
+  await page.getByRole('link', { name: 'Tồn kho tại điểm', exact: true }).click();
+  await page.getByRole('link', { name: 'Phân công giao hàng', exact: true }).click();
+  await page.getByRole('button', { name: 'Xem ' + id.slice(-8), exact: true }).click();
+  await page.clock.install({ time: new Date() });
+  state.environment = 'LOCAL';
+  state.expiry = new Date(Date.now() + 21 * 60000).toISOString();
+  await page.clock.fastForward(16 * 60000);
+  await page.getByRole('button', { name: 'Bàn giao cho Courier', exact: true }).click();
+  await expect(page.getByLabel('Email nhân viên', { exact: true })).toBeVisible();
+  await expect(retry).toHaveCount(0);
+  await expect(page.getByText(state.writes[0].key, { exact: false })).toHaveCount(0);
+  await expect(page.getByText(full.labels[0].barcode, { exact: true })).toHaveCount(0);
+  expect(state.releaseReads).toBe(1);
+  expect(state.writes).toHaveLength(1);
 });

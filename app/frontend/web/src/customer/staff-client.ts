@@ -65,6 +65,12 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
         if (seen.has(key)) { forget('RESPONSE_INVALID'); throw invalid(); } seen.add(key);
       }
     } else if (Object.keys(v).length !== 5 || typeof v.displayName !== 'string' || !v.displayName.trim() || [...v.displayName].length > 160) { forget('RESPONSE_INVALID'); throw invalid(); }
+    // A refresh must never carry pending work into another environment, even
+    // when both directories use the same account and site identifiers.
+    if (purpose === 'OPERATIONS' && state.subject && state.subject.environment !== v.environment) {
+      forget('SESSION_INVALID');
+      throw new CustomerApiError('SESSION_INVALID', 401);
+    }
     publish({ status: 'authenticated', subject: v as PurposeSubject<P>, error: null });
   }
   async function verifySession(value: unknown) {
@@ -78,7 +84,7 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
   }
   async function refresh() { await verifySession(await request(prefix + '/refresh', 'POST', undefined, { 'X-CSRF-Token': await csrf() })); }
   // Capture the operator before waiting for a browser lock. Another tab can
-  // change the account used by refresh while this command is waiting.
+  // change the account used by refresh while this request is waiting.
   function operationsLock<T>(work: (operator: State<P>['subject']) => Promise<T>) {
     const operator = state.subject;
     return ports.lock(() => work(operator));
@@ -87,15 +93,18 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
     if (!operator || operator.accountId !== state.subject?.accountId || operator.environment !== state.subject.environment
         || (access && operator.accountId !== access.accountId)) throw new CustomerApiError('SESSION_INVALID', 401);
   }
+  async function currentAccess(operator?: State<P>['subject']) {
+    if (purpose === 'OPERATIONS') requireOperator(operator);
+    if (!access || access.expires <= ports.now() + 30000) await refresh();
+    if (purpose === 'OPERATIONS') requireOperator(operator);
+    if (!access) throw new CustomerApiError('SESSION_INVALID');
+    return access;
+  }
   async function authorized<T>(path: string, parse: (v: unknown) => T, method = 'GET', body?: unknown, key?: string, version?: number, intake = false, assignment = false, operator?: State<P>['subject']) {
     if (purpose === 'PRICING' && !path.startsWith('pricing-operations/')) throw new CustomerApiError('AUTHORITY_REQUIRED');
     if (purpose === 'FINANCE' && (!path.startsWith('finance-operations/charges') || method !== 'GET')) throw new CustomerApiError('AUTHORITY_REQUIRED');
-    const opsWrite = purpose === 'OPERATIONS' && method !== 'GET';
-    if (opsWrite) requireOperator(operator);
-    if (!access || access.expires <= ports.now() + 30000) await refresh();
-    if (opsWrite) requireOperator(operator);
-    if (!access) throw new CustomerApiError('SESSION_INVALID');
-    const headers: Record<string, string> = { Authorization: 'Bearer ' + access.token };
+    const current = await currentAccess(operator);
+    const headers: Record<string, string> = { Authorization: 'Bearer ' + current.token };
     if (purpose === 'OPERATIONS' && intake) headers.Accept = 'application/vnd.argopost.station-cargo.v2+json';
     if (method !== 'GET') {
       headers['X-CSRF-Token'] = await csrf(); headers['Idempotency-Key'] = requireId(key ?? '');
@@ -148,10 +157,10 @@ export function createStaffClient<P extends 'SUPPORT' | 'OPERATIONS' | 'PRICING'
       if (method === 'POST' && (!Number.isSafeInteger(version) || Number(version) < 1)) throw new CustomerApiError('VALIDATION_FAILED');
       return authorized(path, parse, method, body, key, version, false, true, operator);
     }),
-    operationsLabel: (site: string, shipment: string) => ports.lock(async () => {
+    operationsLabel: (site: string, shipment: string) => operationsLock(async operator => {
       if (purpose !== 'OPERATIONS') throw new CustomerApiError('AUTHORITY_REQUIRED');requireId(site);requireId(shipment);
-      if (!access || access.expires <= ports.now() + 30000) await refresh();if (!access) throw new CustomerApiError('SESSION_INVALID');
-      const response = await ports.fetch('/api/v1/ops/sites/' + site + '/shipments/' + shipment + '/labels.pdf', { headers: { Authorization: 'Bearer ' + access.token }, credentials: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) });
+      const current = await currentAccess(operator);
+      const response = await ports.fetch('/api/v1/ops/sites/' + site + '/shipments/' + shipment + '/labels.pdf', { headers: { Authorization: 'Bearer ' + current.token }, credentials: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) });
       if (response.status === 401) forget('SESSION_INVALID');if (!response.ok || !response.headers.get('Content-Type')?.startsWith('application/pdf') || !response.headers.get('Cache-Control')?.includes('no-store')) throw invalid();
       const bytes = new Uint8Array(await response.arrayBuffer());if (bytes.length < 5 || bytes.length > 16777216 || new TextDecoder().decode(bytes.slice(0,5)) !== '%PDF-') throw invalid();return new Blob([bytes], { type: 'application/pdf' });
     }),

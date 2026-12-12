@@ -5,6 +5,7 @@ import { assignmentId, assignmentSite, assignmentCourier, assignmentTime } from 
 const prefix = 'ops/sites/' + assignmentSite;
 function fixture() {
   const writes: string[] = [];
+  const reads: string[] = [];
   let now = Date.parse(assignmentTime);
   let profileAvailable = true;
   let wait: Promise<void> | undefined;
@@ -14,6 +15,8 @@ function fixture() {
     lock: async work => { const pause = wait; wait = undefined; await pause; return work(); },
     fetch: async (url, init) => {
       const path = String(url);
+      if (path.startsWith('/api/v1/ops/') && init?.method !== 'POST') reads.push(path);
+      if (path.endsWith('/labels.pdf')) return new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store' } });
       if (path.endsWith('/me') && !profileAvailable) return Response.json({ code: 'PROFILE_UNAVAILABLE' }, { status: 503 });
       if (path.startsWith('/api/v1/ops/') && init?.method === 'POST') writes.push(path);
       const data = path.endsWith('/csrf') ? { csrfToken: 'synthetic-operations-csrf' }
@@ -24,7 +27,7 @@ function fixture() {
       return Response.json(data);
     },
   }, 'OPERATIONS');
-  return { client, writes, identity, setProfileAvailable: (value: boolean) => { profileAvailable = value; }, expire: () => { now += 900000; }, pauseNext: (gate: Promise<void>) => { wait = gate; } };
+  return { client, writes, reads, identity, setProfileAvailable: (value: boolean) => { profileAvailable = value; }, expire: () => { now += 900000; }, pauseNext: (gate: Promise<void>) => { wait = gate; } };
 }
 
 test('Ops writes remain bound to the account selected before the browser lock', async () => {
@@ -66,4 +69,33 @@ test('Ops does not reuse a refreshed token until the current staff profile is ve
   f.setProfileAvailable(true);
   await write();
   expect(f.writes).toHaveLength(1);
+});
+
+for (const [name, read] of [
+  ['assignment', (c: ReturnType<typeof fixture>['client']) => c.deliveryAssignmentRequest(prefix + '/delivery-assignments/' + assignmentId, v => v)],
+  ['release', (c: ReturnType<typeof fixture>['client']) => c.deliveryReleaseRequest(prefix + '/delivery-assignments/' + assignmentId + '/release', v => v)],
+  ['inbound', (c: ReturnType<typeof fixture>['client']) => c.operationsRequest(prefix + '/transfers/' + assignmentId + '/receiving?view=ROUTING_2', v => v)],
+  ['labels', (c: ReturnType<typeof fixture>['client']) => c.operationsLabel(assignmentSite, assignmentId)],
+] as const) {
+  test('a pending ' + name + ' read cannot cross operators on refresh', async () => {
+    const f = fixture();
+    await f.client.initialize();
+    f.expire();
+    f.identity.accountId = assignmentSite;
+    await expect(read(f.client)).rejects.toMatchObject({ code: 'SESSION_INVALID' });
+    expect(f.reads).toEqual([]);
+    expect(f.client.getSnapshot().subject?.accountId).toBe(assignmentSite);
+    await read(f.client);
+    expect(f.reads).toHaveLength(1);
+  });
+}
+
+test('a changed Ops environment clears the previous account even for an identical staff ID', async () => {
+  const f = fixture();
+  await f.client.initialize();
+  f.expire();
+  f.identity.environment = 'LOCAL';
+  await expect(f.client.operationsRequest('ops/sites', v => v)).rejects.toMatchObject({ code: 'SESSION_INVALID' });
+  expect(f.client.getSnapshot()).toMatchObject({ status: 'guest', subject: null });
+  expect(f.reads).toEqual([]);
 });
