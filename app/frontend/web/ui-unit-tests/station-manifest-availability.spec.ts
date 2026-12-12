@@ -14,7 +14,9 @@ const route = {
   effectiveFrom: time, effectiveTo: null,
 };
 
-async function openFixture(page: Page, canWrite: boolean, eligibilityStatus: number) {
+async function openFixture(page: Page, canWrite: boolean, eligibilityStatus: number, options: { secondSite?: 'offline' | 'online'; directoryDown?: boolean } = {}) {
+  let directoryReads = 0;
+  const secondReads: (string | null)[] = [];
   let status = eligibilityStatus;
   const eligibility: (string | null)[] = [];
   const writes: string[] = [];
@@ -30,7 +32,19 @@ async function openFixture(page: Page, canWrite: boolean, eligibilityStatus: num
       writes.push(path);
       return reply({ code: 'UNEXPECTED_MUTATION' }, 500);
     }
-    if (path === '/api/v1/ops/sites') return reply({ sites: [{ id: site, code: 'STATION-01', name: 'Synthetic Station', type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ', 'STATION_INTAKE'], effectiveFrom: time, effectiveTo: null }] });
+    if (path === '/api/v1/ops/sites') {
+      directoryReads++;
+      if (options.directoryDown && directoryReads === 1) return reply({ code: 'UNAVAILABLE' }, 503);
+      const station = { id: site, code: 'STATION-01', name: 'Synthetic Station', type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ', 'STATION_INTAKE'], effectiveFrom: time, effectiveTo: null };
+      const otherStation = { ...station, id: id(12), code: 'STATION-02', name: 'Second Station' };
+      return reply({ sites: options.secondSite ? [station, otherStation] : [station] });
+    }
+    if (path.startsWith('/api/v1/ops/sites/' + id(12) + '/manifests')) {
+      secondReads.push(url.searchParams.get('linkId'));
+      if (options.secondSite === 'offline') return reply({ code: 'UNAVAILABLE' }, 503);
+      if (path.endsWith('/routes')) return reply({ items: [], nextAfter: null });
+      return reply({ siteId: id(12), items: [], total: 0, nextAfter: null, canWrite, canSeal: false });
+    }
     if (path === base) return reply({ siteId: site, items: [{ ...summary, itemCount: 1 }], total: 1, nextAfter: null, canWrite, canSeal: false });
     if (path === base + '/routes') return reply({ items: [route], nextAfter: null });
     if (path === base + '/eligible') {
@@ -50,8 +64,8 @@ async function openFixture(page: Page, canWrite: boolean, eligibilityStatus: num
     return reply({ code: 'ISOLATED_UI_ROUTE_UNSUPPORTED' }, 404);
   });
   await page.goto('/ops/manifests');
-  await page.getByRole('button', { name: 'Xem Manifest', exact: true }).click();
-  return { eligibility, writes, recover: () => { status = 200; } };
+  if (!options.directoryDown) await page.getByRole('button', { name: 'Xem Manifest', exact: true }).click();
+  return { eligibility, writes, secondReads, directoryReads: () => directoryReads, recover: () => { status = 200; } };
 }
 
 test('keeps the verified Draft visible while initial eligibility is unavailable and reloads the same Manifest', async ({ page }) => {
@@ -87,5 +101,44 @@ test('clears private Draft and list when current eligibility authorization is de
   await expect(page.getByText(barcode(saved.parcelId), { exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Tải lại tập đủ điều kiện' })).toHaveCount(0);
   expect(eligibility).toEqual([manifest]);
+  expect(writes).toEqual([]);
+});
+
+test('never offers a previous Station route when the new Station cannot load', async ({ page }) => {
+  const { secondReads, writes } = await openFixture(page, true, 200, { secondSite: 'offline' });
+  const filter = page.getByLabel('Tuyến', { exact: true });
+  await filter.selectOption(route.linkId);
+  await page.getByLabel('Station/Hub được phân công').selectOption('STATION-02');
+  await expect(page.getByRole('alert')).toContainText('Chưa đọc được nguồn Manifest');
+  await expect(filter.locator('option')).toHaveCount(1);
+  await expect(filter).toHaveValue('');
+  await expect(page.getByText(code, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Tạo Manifest' })).toBeDisabled();
+  expect(secondReads).toEqual([null, null]);
+  expect(writes).toEqual([]);
+});
+
+test('rechecks the directory after losing Draft access and awaits explicit selection of a different Station', async ({ page }) => {
+  const { secondReads, directoryReads, writes } = await openFixture(page, true, 403, { secondSite: 'online' });
+  const select = page.getByLabel('Station/Hub được phân công');
+  await expect(page.getByRole('alert')).toContainText('Quyền Manifest');
+  await expect(select.locator('option[value="STATION-01"]')).toHaveCount(0);
+  await expect(select.locator('option[value="STATION-02"]')).toHaveCount(1);
+  await expect(select).toHaveValue('');
+  expect(secondReads).toEqual([]);
+  expect(directoryReads()).toBe(2);
+  await select.selectOption('STATION-02');
+  await expect(page.getByRole('button', { name: 'Tạo Manifest' })).toBeEnabled();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(secondReads).toEqual([null, null]);
+  expect(writes).toEqual([]);
+});
+
+test('recovers a failed Station directory without a full reload or Manifest write', async ({ page }) => {
+  const { directoryReads, writes } = await openFixture(page, true, 200, { directoryDown: true });
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.getByRole('button', { name: 'Tải lại danh sách điểm' }).click({ timeout: 3500 });
+  await expect(page.getByRole('button', { name: 'Xem Manifest', exact: true })).toBeVisible();
+  expect(directoryReads()).toBe(2);
   expect(writes).toEqual([]);
 });

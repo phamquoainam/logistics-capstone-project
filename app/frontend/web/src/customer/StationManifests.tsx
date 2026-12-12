@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLinehaulSites } from './useLinehaulSites';
 import { operationsClient } from './operations-client';
 import { CustomerApiError } from './client';
 import { sameManifestSet } from './station-manifest';
@@ -22,7 +23,11 @@ function message(error: unknown) {
   return 'Chưa đọc được nguồn Manifest hiện hành. Dữ liệu chưa khả dụng không phải danh sách trống.';
 }
 export default function StationManifests() {
-  const [sites, setSites] = useState<{ code: string }[]>([]), [site, setSite] = useState('');
+  const { sites, site, setSite, clearSites, retrySites } = useLinehaulSites(
+    operationsClient.listInventorySites,
+    code => { if (code) void loadSite(code, {}, [undefined], 0); else setReading(false); },
+    failure => { report(failure); setReading(false); },
+  );
   const [page, setPage] = useState<ManifestPage>(), [routes, setRoutes] = useState<ManifestRoutes>(), [detail, setDetail] = useState<ManifestDetail>();
   const [creating, setCreating] = useState(false), [route, setRoute] = useState<SortingRoute>(), [edited, setEdited] = useState<ManifestItem[]>([]);
   const [eligible, setEligible] = useState<ManifestEligible>(), [labels, setLabels] = useState<Record<string, string>>({}), [barcode, setBarcode] = useState('');
@@ -33,21 +38,30 @@ export default function StationManifests() {
   const lifetime = useRef({ active: true }), generation = useRef(0), running = useRef(false), pending = useRef<Pending | undefined>(undefined), dialog = useRef<HTMLDialogElement>(null);
   const clearPrivate = useCallback(() => {
     ++generation.current; pending.current = undefined; running.current = false; setPage(undefined); setRoutes(undefined); setDetail(undefined); setRoute(undefined); setEdited([]); setEligible(undefined); setLabels({}); setReceipt(undefined); setBarcode(''); setCodeFilter(''); setStateFilter(''); setRouteFilter(''); setApplied({}); setCursors([undefined]); setIndex(0); setCreating(false); setUncertain(false); setReading(false); setWriting(false); setSealConfirm(false);
-  }, []);
-  const report = useCallback((failure: unknown) => { if (failure instanceof CustomerApiError && [401, 403].includes(failure.status)) clearPrivate(); setError(message(failure)); }, [clearPrivate]);
+    clearSites();
+  }, [clearSites]);
+  const report = useCallback((failure: unknown, deniedSite?: string) => {
+    if (failure instanceof CustomerApiError && [401, 403].includes(failure.status)) {
+      clearPrivate();
+      if (failure.status === 403 && deniedSite) {
+        setReading(true);
+        retrySites(deniedSite);
+      }
+    }
+    setError(message(failure));
+  }, [clearPrivate, retrySites]);
   const loadSite = useCallback(async (code: string, filters: ManifestFilters, pages: (string | undefined)[], position: number) => {
     const turn = ++generation.current, owner = lifetime.current; setReading(true); setError(''); setPage(undefined); setDetail(undefined); setCreating(false); setRoute(undefined); setEdited([]); setEligible(undefined); setLabels({}); setReceipt(undefined); setBarcode('');
     try {
       const [list, options] = await Promise.all([operationsClient.listManifests(code, filters, pages[position]), operationsClient.manifestRoutes(code)]);
       if (owner.active && turn === generation.current) { setPage(list); setRoutes(options); setApplied(filters); setCursors(pages); setIndex(position); }
-    } catch (failure) { if (owner.active && turn === generation.current) report(failure); }
+    } catch (failure) { if (owner.active && turn === generation.current) report(failure, code); }
     finally { if (owner.active && turn === generation.current) setReading(false); }
   }, [report]);
   useEffect(() => {
     const owner = { active: true }; lifetime.current = owner;
-    void operationsClient.listInventorySites().then(items => { if (owner.active) { setSites(items); const code = items[0]?.code ?? ''; setSite(code); if (code) void loadSite(code, {}, [undefined], 0); else setReading(false); } }).catch(failure => { if (owner.active) { report(failure); setReading(false); } });
     return () => { owner.active = false; pending.current = undefined; running.current = false; };
-  }, [loadSite, report]);
+  }, []);
   useEffect(() => { if (sealConfirm && !dialog.current?.open) dialog.current?.showModal(); else if (!sealConfirm && dialog.current?.open) dialog.current.close(); }, [sealConfirm]);
   const locked = reading || writing || uncertain;
   const canEdit = creating ? !!page?.canWrite : detail?.manifest.state === 'DRAFT' && detail.canWrite;
@@ -74,7 +88,7 @@ export default function StationManifests() {
     try {
       const current = await operationsClient.readManifest(site, id);
       await showCurrentManifest(site, current, turn, owner);
-    } catch (failure) { if (owner.active && turn === generation.current) report(failure); }
+    } catch (failure) { if (owner.active && turn === generation.current) report(failure, site); }
     finally { if (owner.active && turn === generation.current) setReading(false); }
   }
   async function loadEligible(selected: SortingRoute, after?: string, scan?: string) {
@@ -92,13 +106,13 @@ export default function StationManifests() {
           else { setEdited(previous => [...previous, found.reference].sort((a, b) => a.parcelId.localeCompare(b.parcelId))); setBarcode(''); }
         }
       }
-    } catch (failure) { if (owner.active && turn === generation.current) report(failure); }
+    } catch (failure) { if (owner.active && turn === generation.current) report(failure, site); }
     finally { if (owner.active && turn === generation.current) setReading(false); }
   }
   async function moreRoutes() {
     if (!routes?.nextAfter) return; const after = routes.nextAfter, turn = ++generation.current, owner = lifetime.current; setReading(true); setError('');
     try { const next = await operationsClient.manifestRoutes(site, after); if (owner.active && turn === generation.current) setRoutes(previous => ({ ...next, items: [...(previous?.items ?? []), ...next.items] })); }
-    catch (failure) { if (owner.active && turn === generation.current) report(failure); }
+    catch (failure) { if (owner.active && turn === generation.current) report(failure, site); }
     finally { if (owner.active && turn === generation.current) setReading(false); }
   }
   async function complete(result: ManifestResult, original: Pending, turn: number, owner: { active: boolean }) {
@@ -108,7 +122,7 @@ export default function StationManifests() {
       const [current, list] = await Promise.all([operationsClient.readManifest(original.code, result.manifest.id), operationsClient.listManifests(original.code, applied, cursors[index])]);
       if (owner.active && turn === generation.current) setPage(list);
       await showCurrentManifest(original.code, current, turn, owner);
-    } catch (failure) { if (owner.active && turn === generation.current) report(failure); }
+    } catch (failure) { if (owner.active && turn === generation.current) report(failure, site); }
   }
   async function submit(operation: ManifestOperation) {
     if (running.current || reading) return;
@@ -122,7 +136,7 @@ export default function StationManifests() {
     catch (failure) {
       if (owner.active && turn === generation.current) {
         if (!(failure instanceof CustomerApiError) || failure.status === 0 || failure.status >= 500) { setUncertain(true); setError('Chưa xác định được kết quả. Giữ nguyên khóa gốc và nội dung yêu cầu để kiểm tra hoặc thử lại.'); }
-        else { pending.current = undefined; setUncertain(false); report(failure); }
+        else { pending.current = undefined; setUncertain(false); report(failure, site); }
       }
     } finally { if (owner.active && turn === generation.current) { running.current = false; setWriting(false); } }
   }
@@ -130,14 +144,33 @@ export default function StationManifests() {
     const original = pending.current; if (!original || running.current) return;
     const turn = ++generation.current, owner = lifetime.current; running.current = true; setWriting(true); setError('');
     try { await complete(await operationsClient.manifestCommand(original.code, original.key, original.operation, original.command), original, turn, owner); }
-    catch (failure) { if (owner.active && turn === generation.current) { if (failure instanceof CustomerApiError && failure.status === 404) setError('Chưa có kết quả committed cho khóa gốc. Tiếp tục kiểm tra hoặc thử lại đúng yêu cầu đang giữ.'); else report(failure); } }
+    catch (failure) { if (owner.active && turn === generation.current) { if (failure instanceof CustomerApiError && failure.status === 404) setError('Chưa có kết quả committed cho khóa gốc. Tiếp tục kiểm tra hoặc thử lại đúng yêu cầu đang giữ.'); else report(failure, site); } }
     finally { if (owner.active && turn === generation.current) { running.current = false; setWriting(false); } }
   }
   const filterRoutes = [...new Map([...(routes?.items ?? []), ...(page?.items.map(row => row.route) ?? [])].map(row => [row.linkId, row])).values()];
   return <section className="si-page sm-page" aria-labelledby="manifest-title">
     <header className="sm-header"><div><h1 id="manifest-title">Manifest Station/Hub</h1><p>Lập danh sách kiện theo tuyến, lưu Draft và Seal danh sách đã đối chiếu.</p></div><button className="cp-primary" disabled={locked || !page?.canWrite} onClick={() => { setCreating(true); setDetail(undefined); setRoute(undefined); setEdited([]); setEligible(undefined); setLabels({}); setBarcode(''); setError(''); setReceipt(undefined); }}>Tạo Manifest</button></header>
-    <form onSubmit={event => { event.preventDefault(); void loadSite(site, { code: codeFilter || undefined, state: stateFilter ? stateFilter as 'DRAFT' | 'SEALED' : undefined, linkId: routeFilter || undefined }, [undefined], 0); }}><fieldset disabled={locked} className="sm-filter-fields">
-      <div className="sm-filter-field"><label htmlFor="manifest-site">Station/Hub được phân công</label><select id="manifest-site" value={site} onChange={event => { setSite(event.target.value); setCodeFilter(''); setStateFilter(''); setRouteFilter(''); void loadSite(event.target.value, {}, [undefined], 0); }}>{sites.map(row => <option key={row.code} value={row.code}>{row.code}</option>)}</select></div>
+    <form onSubmit={event => { event.preventDefault(); if (!site || locked) return; void loadSite(site, { code: codeFilter || undefined, state: stateFilter ? stateFilter as 'DRAFT' | 'SEALED' : undefined, linkId: routeFilter || undefined }, [undefined], 0); }}><fieldset disabled={locked} className="sm-filter-fields">
+      <div className="sm-filter-field">
+        <label htmlFor="manifest-site">Station/Hub được phân công</label>
+        <select id="manifest-site" value={site} disabled={!sites.length} onChange={event => {
+          const code = event.target.value;
+          setSite(code);
+          setRoutes(undefined);
+          setCodeFilter('');
+          setStateFilter('');
+          setRouteFilter('');
+          void loadSite(code, {}, [undefined], 0);
+        }}>
+          <option value="" disabled>Chọn Station/Hub</option>
+          {sites.map(row => <option key={row.code} value={row.code}>{row.code}</option>)}
+        </select>
+      </div>
+      {!site && !sites.length && !reading && <button type="button" onClick={() => {
+        setError('');
+        setReading(true);
+        retrySites();
+      }}>Tải lại danh sách điểm</button>}
       <div className="sm-filter-field"><label htmlFor="manifest-search">Mã Manifest</label><input id="manifest-search" value={codeFilter} maxLength={37} placeholder="AP-M-…" onChange={event => setCodeFilter(event.target.value)} /></div>
       <div className="sm-filter-field"><label htmlFor="manifest-state">Trạng thái</label><select id="manifest-state" value={stateFilter} onChange={event => setStateFilter(event.target.value)}><option value="">Tất cả trạng thái</option><option value="DRAFT">Draft</option><option value="SEALED">Sealed</option></select></div>
       <div className="sm-filter-field"><label htmlFor="manifest-route-filter">Tuyến</label><select id="manifest-route-filter" value={routeFilter} onChange={event => setRouteFilter(event.target.value)}><option value="">Tất cả tuyến</option>{filterRoutes.map(row => <option key={row.linkId} value={row.linkId}>{row.destinationCode} · {row.serviceCode}</option>)}</select></div><button disabled={!site} type="submit">Lọc danh sách</button>
