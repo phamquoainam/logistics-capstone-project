@@ -3,6 +3,7 @@ import { courierTheme } from './src/components/courierTheme';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import {
   CourierAuthSessionManager,
@@ -127,8 +128,8 @@ function CourierApplication({
   }, [sessionManager]);
 
   return (
-    <View style={styles.container}>
-      <StatusBar style="auto" />
+    <SafeAreaProvider style={styles.container}>
+      <StatusBar style={snapshot.status === 'AUTHENTICATED' ? 'light' : 'dark'} />
       {snapshot.status === 'RESTORING' ? (
         <View style={styles.restoringContainer}>
           <ActivityIndicator size="large" color={courierTheme.colors.action} />
@@ -152,7 +153,7 @@ function CourierApplication({
           notice={snapshot.notice}
         />
       )}
-    </View>
+    </SafeAreaProvider>
   );
 }
 

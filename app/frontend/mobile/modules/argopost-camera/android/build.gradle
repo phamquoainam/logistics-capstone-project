@@ -1,0 +1,21 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.argopost.camera'
+version = '1.0.0'
+
+android {
+  namespace 'com.argopost.camera'
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  def cameraProject = rootProject.findProject(':expo-camera')
+  def cameraPackage = new groovy.json.JsonSlurper().parse(file('../../../node_modules/expo-camera/package.json'))
+  implementation(cameraProject != null ? cameraProject : "host.exp.exponent:expo.modules.camera:${cameraPackage.version}")
+}

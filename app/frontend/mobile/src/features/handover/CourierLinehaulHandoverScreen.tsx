@@ -105,7 +105,7 @@ function CourierLinehaulHandoverState({
   const recoveryRunning = useRef(false);
   const [errorMessage, setErrorMessage] = useState<string | { scan: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const processingScan = useRef(false);
+  const processingCommand = useRef<number | null>(null);
   const selectedTripIdRef = useRef<string | null>(null);
 
   const live = useRef(false);
@@ -349,12 +349,13 @@ function CourierLinehaulHandoverState({
   }
 
   async function dispatchScan(value: string) {
-    if (processingScan.current || busy || pendingRecovery) return;
-    processingScan.current = true;
+    const context = contextVersion.current;
+    if (processingCommand.current === context || busy || pendingRecovery) return;
+    processingCommand.current = context;
     try {
       await submitScan(value);
     } finally {
-      processingScan.current = false;
+      if (processingCommand.current === context) processingCommand.current = null;
     }
   }
 
@@ -368,7 +369,9 @@ function CourierLinehaulHandoverState({
   }
 
   async function submitDriverConfirmation() {
-    if (!workspace || !etag || workspace.trip.id !== selectedTripIdRef.current || busy || pendingRecovery) return;
+    const context = contextVersion.current;
+    if (processingCommand.current === context || !workspace || !etag ||
+        workspace.trip.id !== selectedTripIdRef.current || busy || pendingRecovery) return;
     if (workspace.schemaVersion === 'LINEHAUL_HANDOVER_ROUTING_2' && !workspace.canHandover) return;
     if (!vehicleChecked || !loadChecked) return;
     const allParcelsScanned = workspace.trip.items.every((item) =>
@@ -377,8 +380,8 @@ function CourierLinehaulHandoverState({
     if (!workspace.scans.sealVerified || !allParcelsScanned || isTripCompleted(workspace)) return;
 
     const version = readVersion.current;
-    const context = contextVersion.current;
     const tripId = workspace.trip.id;
+    processingCommand.current = context;
     setBusyService(service);
     setErrorMessage(null);
     setNotice(null);
@@ -401,6 +404,7 @@ function CourierLinehaulHandoverState({
       setNotice('Xác nhận Courier đã được ghi nhận. Chỉ Operations mới hoàn tất chuyển giao và đổi bên giữ.');
       await reloadWorkspace(version, tripId, 'Máy chủ đã ghi nhận xác nhận Courier nhưng không tải lại được trạng thái.');
     } finally {
+      if (processingCommand.current === context) processingCommand.current = null;
       if (currentContext(context)) setBusyService(null);
     }
   }
