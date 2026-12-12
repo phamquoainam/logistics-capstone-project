@@ -21,6 +21,7 @@ import static org.mockito.Mockito.*;
 class DeliveryNoticeReadProbeTests {
     private static final String PATH = "/api/v1/customer/shipment-notices/private-id/read";
     private final DeliveryNoticeReadProbe probe = new DeliveryNoticeReadProbe();
+    @TempDir Path directory;
 
     @SuppressWarnings("unchecked")
     private static HttpResponse<String> reply(int status, String requestId) {
@@ -30,7 +31,7 @@ class DeliveryNoticeReadProbeTests {
         return response;
     }
 
-    @Test void failedReplayReportsOnlyTheMatchingAttemptWithoutBodyOrRetry(@TempDir Path directory) throws Exception {
+    @Test void failedReplayReportsOnlyTheMatchingAttemptWithoutBodyOrRetry() throws Exception {
         var calls = new AtomicInteger();
         var outcome = directory.resolve("post-browser-notice-failure-private.json");
         var success = reply(200, "first");
