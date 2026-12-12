@@ -115,6 +115,43 @@ test('completed Customer shipment and notice persist through the real browser wi
     } catch { console.warn('DELIVERY_RETURN_SAFE_DIAGNOSTIC_UNAVAILABLE'); }
   }
 
+  // Revoke the browser session through the real server without dispatching a
+  // local logout action. The already-open tab must handle the rejected read.
+  await expect(journey.locator('ol>li')).not.toHaveCount(0);
+  const logout = await page.evaluate(async () => {
+    const options = { credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer' } as const;
+    const csrf = await fetch('/api/v1/customer-auth/csrf', options);
+    if (csrf.status !== 200) throw new Error('CUSTOMER_LOGOUT_CSRF_REQUIRED');
+    const { challenge } = await csrf.json();
+    if (typeof challenge !== 'string' || !challenge) throw new Error('CUSTOMER_LOGOUT_CHALLENGE_REQUIRED');
+    const response = await fetch('/api/v1/customer-auth/logout', {
+      ...options, method: 'POST', headers: { 'X-CSRF-Token': challenge },
+    });
+    return response.status;
+  });
+  expect(logout).toBe(204);
+  expect((await context.cookies()).some(c => c.name.includes('customer.refresh'))).toBe(false);
+  const schema = organization ? 'PRIVATE_LINEHAUL_TRACKING_2' : 'PRIVATE_DELIVERY_TRACKING_1';
+  const retry = organization
+    ? journey.getByRole('button', { name: 'Tải lại hành trình', exact: true })
+    : result.getByRole('button', { name: 'Tải lại kết quả giao hàng', exact: true });
+  const [denied] = await Promise.all([
+    page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return response.request().method() === 'GET' && url.origin === origin && url.pathname === tracking && url.searchParams.get('schemaVersion') === schema;
+    }),
+    retry.click(),
+  ]);
+  expect(denied.status()).toBe(401);
+  await expect(page).toHaveURL(origin + '/login');
+  await expect(page.getByLabel('Email đã xác minh')).toBeVisible();
+  await expect(journey).toHaveCount(0);
+  await expect(result).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /^Thông báo vận đơn,/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Lấy mã tra cứu công khai', exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Mã tra cứu', { exact: true })).toHaveCount(0);
+  expect(await page.locator('body').evaluate((body, value) => body.textContent?.includes(value), reference)).toBe(false);
+
   const anonymous = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: false });
   try {
     const publicPage = await anonymous.newPage();
