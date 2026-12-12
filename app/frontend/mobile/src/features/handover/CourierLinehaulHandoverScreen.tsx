@@ -424,7 +424,13 @@ function CourierLinehaulHandoverState({
 
   const isScanError = errorMessage !== null && typeof errorMessage !== 'string';
   const errorAlert = errorMessage && (
-    <View testID="handover-error" style={styles.errorBox} accessible accessibilityRole="alert" accessibilityLiveRegion="polite">
+    <View
+      testID="handover-error"
+      style={isScanError && !permission?.granted ? undefined : styles.errorBox}
+      accessible
+      accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
+    >
       <Text style={styles.errorText}>{isScanError ? errorMessage.scan : errorMessage}</Text>
     </View>
   );
@@ -570,9 +576,6 @@ function CourierLinehaulHandoverState({
                     />
                   ) : (
                     <View style={styles.cameraUnavailable}>
-                      <Text style={styles.metaText}>
-                        Camera chưa được cấp quyền. Bạn có thể nhập đúng mã in trên Seal hoặc kiện.
-                      </Text>
                       {permission?.canAskAgain !== false && (
                         <Pressable
                           testID="handover-request-camera"
@@ -585,6 +588,11 @@ function CourierLinehaulHandoverState({
                             {permission ? 'Cấp quyền camera' : 'Đang kiểm tra camera...'}
                           </Text>
                         </Pressable>
+                      )}
+                      {isScanError ? errorAlert : (
+                        <Text style={styles.metaText}>
+                          Camera chưa được cấp quyền. Bạn có thể nhập đúng mã in trên Seal hoặc kiện.
+                        </Text>
                       )}
                       <TextInput
                         testID="handover-manual-code"
@@ -604,7 +612,6 @@ function CourierLinehaulHandoverState({
                         maxLength={37}
                         placeholder="Nhập đúng mã trên nhãn"
                       />
-                      {isScanError && errorAlert}
                       <Pressable
                         testID="handover-manual-submit"
                         style={[styles.primaryButton, (!manualCode.trim() || busy || pendingRecovery) && styles.buttonDisabled]}
