@@ -72,6 +72,19 @@ test('Station scans the exact load and commits release after Courier confirmatio
   }
 
   await checked.check();
+  await expect(commit).toBeEnabled();
+  await barcode.fill('WRONG-AFTER-CHECK');
+  await expect(checked).not.toBeChecked();
+  await expect(commit).toBeDisabled();
+  await barcode.press('Enter');
+  await expect(barcode).toHaveAccessibleDescription(/Mã kiện không thuộc tải này/);
+  await expect(checked).toBeDisabled();
+  await expect(commit).toBeDisabled();
+  expect(writes).toEqual([release + '/scans', release + '/scans']);
+  await barcode.clear();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(commit).toBeDisabled();
+  await checked.check();
   const committed = page.waitForResponse(r => new URL(r.url()).pathname === release + '/confirm' && r.request().method() === 'POST');
   await commit.click();
   const response = await committed;

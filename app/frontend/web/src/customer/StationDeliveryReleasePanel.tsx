@@ -43,6 +43,9 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
   const requestKey = JSON.stringify([actor, site, siteId, id, version, courierId]);
   const currentPending = pendingRequests.get(requestKey);
   const locked = disabled || reading || writing || uncertain;
+  const [scanError, setScanError] = useState('');
+  const hasBarcode = barcode.trim().length > 0;
+  const readyToCheck = !!workspace?.canConfirm && !hasBarcode;
   const invalidateRelease = useCallback((failure: unknown) => {
     if (!(failure instanceof CustomerApiError)) return;
     if (failure.status === 401 || failure.status === 403) {
@@ -61,7 +64,7 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
   const load = useCallback(async (focusAfterScan = false) => {
     const turn = ++generation.current;
     scanFocusBinding.current = undefined;
-    setReading(true);setProjection(undefined);setError('');setChecked(false);
+    setReading(true);setProjection(undefined);setError('');setScanError('');setChecked(false);
     try {
       const result = await operationsClient.readDeliveryRelease(site, assignment);
       if (alive.current && turn === generation.current) {
@@ -97,10 +100,15 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
       const reference = workspace.load.reference;
       if (operation === 'SCAN') {
         const label = assignment.labels.find(item => item.barcode === barcode.trim());
-        if (!label || workspace.scans.parcelIds.includes(label.parcelId)) {setError('Mã kiện không thuộc tải này hoặc đã được quét.');return;}
+        if (!label || workspace.scans.parcelIds.includes(label.parcelId)) {
+          setScanError(label ? 'Kiện này đã được quét. Kiểm tra mã kiện tiếp theo hoặc xóa mã.' : 'Mã kiện không thuộc tải này. Kiểm tra lại kiện và danh sách bàn giao.');
+          barcodeInput.current?.focus();
+          barcodeInput.current?.select();
+          return;
+        }
         command = { reference, operation, scan: { ...label } };
       } else {
-        if (!checked || !workspace.canConfirm) return;
+        if (!checked || !readyToCheck) return;
         command = { reference, operation, loadChecked: true };
       }
       pendingRequests.set(requestKey, { actor, site, assignment, key: crypto.randomUUID(), command });
@@ -144,9 +152,21 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
         </table>
       </div>
       {!workspace.completed && <>
-        <form onSubmit={event => {event.preventDefault();void submit('SCAN');}}><label htmlFor="delivery-release-barcode">Quét hoặc nhập mã kiện</label><input ref={barcodeInput} id="delivery-release-barcode" value={barcode} autoComplete="off" disabled={locked} onChange={event => setBarcode(event.target.value)} /><button disabled={locked || !barcode.trim()}>Ghi nhận kiện</button></form>
-        <label className="da-check"><input type="checkbox" checked={checked} disabled={locked || !workspace.canConfirm} onChange={event => setChecked(event.target.checked)} />Tôi đã đối chiếu toàn bộ tải hàng với Courier và danh sách kiện.</label>
-        <button className="cp-primary" disabled={locked || !checked || !workspace.canConfirm} onClick={() => void submit('CONFIRM')}>Xác nhận bàn giao toàn bộ tải</button>
+        <form onSubmit={event => {event.preventDefault();void submit('SCAN');}}>
+          <label htmlFor="delivery-release-barcode">Quét hoặc nhập mã kiện</label>
+          <input ref={barcodeInput} id="delivery-release-barcode" value={barcode} autoComplete="off" disabled={locked}
+            aria-invalid={!!scanError} aria-describedby={scanError || (hasBarcode && workspace.canConfirm) ? 'delivery-release-feedback' : undefined}
+            onChange={event => {
+              setBarcode(event.target.value);
+              setScanError('');
+              setChecked(false);
+            }} />
+          <button disabled={locked || !hasBarcode}>Ghi nhận kiện</button>
+          {scanError ? <p id="delivery-release-feedback" role="alert">{scanError}</p>
+            : hasBarcode && workspace.canConfirm && <p id="delivery-release-feedback" role="status">Đã quét đủ kiện. Kiểm tra mã vừa nhập và xóa mã trước khi xác nhận bàn giao.</p>}
+        </form>
+        <label className="da-check"><input type="checkbox" checked={checked} disabled={locked || !readyToCheck} onChange={event => setChecked(event.target.checked)} />Tôi đã đối chiếu toàn bộ tải hàng với Courier và danh sách kiện.</label>
+        <button className="cp-primary" disabled={locked || !checked || !readyToCheck} onClick={() => void submit('CONFIRM')}>Xác nhận bàn giao toàn bộ tải</button>
       </>}
     </>}
     {receipt && <p role="status">Đã ghi nhận yêu cầu {receipt.operationId}{receipt.replayed ? ' · đã khôi phục kết quả cũ' : ''}.</p>}

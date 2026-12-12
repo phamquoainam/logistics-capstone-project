@@ -68,6 +68,42 @@ test('Ops waits for whole scans and Courier confirmation then reloads actual com
   await expect(page.getByText('Chưa quét', { exact: true })).toHaveCount(0);
   await expect(page.getByText(/kiện đã quét bởi phiên Operations hiện tại/)).toHaveCount(0);
 });
+test('a new barcode invalidates the load check until the operator resolves it and checks again', async ({ page }) => {
+  const { state, full } = await fixture(page);
+  state.courierConfirmed = true;
+  for (const [i, label] of full.labels.entries()) {
+    await scan(page, label.barcode);
+    await expect(page.getByText(`${i + 1}/2 kiện đã quét bởi phiên Operations hiện tại.`, { exact: true })).toBeVisible();
+  }
+  const confirm = page.getByRole('button', { name: 'Xác nhận bàn giao toàn bộ tải', exact: true });
+  const checked = page.getByRole('checkbox', { name: /^Tôi đã đối chiếu toàn bộ tải/ });
+  const input = page.getByLabel('Quét hoặc nhập mã kiện', { exact: true });
+  for (const [code, reason] of [['OTHER-LOAD', 'Mã kiện không thuộc tải này'], [full.labels[0].barcode, 'Kiện này đã được quét']]) {
+    await checked.check();
+    await expect(confirm).toBeEnabled();
+    await input.fill(code);
+    await expect(confirm).toBeDisabled();
+    await expect(checked).not.toBeChecked();
+    await expect(checked).toBeDisabled();
+    await page.getByRole('button', { name: 'Ghi nhận kiện', exact: true }).click();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveAttribute('aria-invalid', 'true');
+    await expect(input).toHaveAccessibleDescription(new RegExp(reason));
+    await expect(page.getByRole('alert')).toContainText(reason);
+    await expect(confirm).toBeDisabled();
+    expect(state.writes).toHaveLength(2);
+    await input.clear();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(input).not.toHaveAttribute('aria-invalid', 'true');
+    await expect(checked).toBeEnabled();
+    await expect(confirm).toBeDisabled();
+  }
+  await checked.check();
+  await confirm.click();
+  await expect(page.getByRole('table', { name: 'Kiện đã bàn giao (2)' })).toBeVisible();
+  expect(state.mutations).toBe(3);
+});
+
 test('an impossible handover date clears the receipt until a valid reread without another write', async ({ page }) => {
   const { state } = await fixture(page);
   state.complete = state.courierConfirmed = true;
