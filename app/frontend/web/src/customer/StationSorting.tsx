@@ -26,6 +26,20 @@ export default function StationSorting() {
   const [reading, setReading] = useState(true), [writing, setWriting] = useState(false), [uncertain, setUncertain] = useState(false);
   const [search, setSearch] = useState(''), [cursors, setCursors] = useState<(string | undefined)[]>([undefined]), [index, setIndex] = useState(0);
   const lifetime = useRef({ active: true }), generation = useRef(0), pending = useRef<Pending | undefined>(undefined);
+  const detailHeading = useRef<HTMLHeadingElement>(null);
+  const detailTrigger = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    const trigger = detailTrigger.current;
+    if (!selected || !trigger) return;
+
+    detailTrigger.current = null;
+    const active = document.activeElement;
+    if (active === trigger || active === document.body) {
+      detailHeading.current?.focus();
+    }
+  }, [selected]);
+
   const clearPrivate = useCallback(() => {
     ++generation.current; pending.current = undefined; setPage(undefined); setSelected(undefined); setHistory(undefined); setReceipt(undefined);
     setReason(''); setBarcode(''); setSearch(''); setCursors([undefined]); setIndex(0); setUncertain(false); setReading(false); setWriting(false);
@@ -46,9 +60,19 @@ export default function StationSorting() {
     void operationsClient.listInventorySites().then(items => { if (owner.active) { setSites(items); const code = items[0]?.code ?? ''; setSite(code); if (code) void load(code, '', [undefined], 0); else setReading(false); } }).catch(e => { if (owner.active) { report(e); setReading(false); } });
     return () => { owner.active = false; pending.current = undefined; };
   }, [load, report]);
-  async function open(parcel: string) {
+  async function open(parcel: string, trigger: HTMLButtonElement) {
     const turn = ++generation.current, owner = lifetime.current; setReading(true); setError(''); setReceipt(undefined); setSelected(undefined); setHistory(undefined); setReason('');
-    try { const [item, events] = await Promise.all([operationsClient.readSorting(site, parcel), operationsClient.sortingHistory(site, parcel)]); if (owner.active && turn === generation.current) { setSelected(item); setHistory(events); } }
+    try {
+      const [item, events] = await Promise.all([
+        operationsClient.readSorting(site, parcel),
+        operationsClient.sortingHistory(site, parcel),
+      ]);
+      if (owner.active && turn === generation.current) {
+        detailTrigger.current = trigger;
+        setSelected(item);
+        setHistory(events);
+      }
+    }
     catch (e) { if (owner.active && turn === generation.current) report(e); }
     finally { if (owner.active && turn === generation.current) setReading(false); }
   }
@@ -102,8 +126,8 @@ export default function StationSorting() {
     {receipt && <p className="ss-success" role="status">Đã ghi nhận quyết định phiên bản {receipt.decision.version} lúc {time(receipt.decision.decidedAt)}. Khóa yêu cầu: <code>{receipt.receipt.operationId}</code>.</p>}
     {uncertain && pending.current && <section className="ss-unknown" aria-label="Yêu cầu chưa xác định kết quả"><p>Khóa gốc: <code>{pending.current.key}</code></p><button disabled={writing} onClick={() => void recover()}>Kiểm tra kết quả gốc</button><button disabled={writing} onClick={() => void submit()}>Thử lại đúng yêu cầu</button></section>}
     {!site && !busy && !error && <p>Chưa có Station/Hub được phân công để đọc tồn kho.</p>}
-    {page && <><div className="si-results"><span>{page.total} kiện đang do Station/Hub giữ</span><button disabled={locked} onClick={() => void load(site, search, cursors, index)}>Tải lại danh sách</button></div>{page.items.length ? <div className="si-table"><table><caption className="ss-caption">Tuyến và quyết định theo nguồn hiện hành</caption><thead><tr><th>Mã kiện</th><th>Điểm đến đề xuất</th><th>Quyết định hiện tại</th><th>Khả năng phân bổ</th><th>Chi tiết</th></tr></thead><tbody>{page.items.map(item => <tr key={item.parcelId}><td><code>{item.barcode}</code></td><td>{item.proposedRoute.destinationCode} · tuyến v{item.proposedRoute.linkVersion}</td><td>{item.currentDecision ? 'Phiên bản ' + item.currentDecision.version : 'Chưa có quyết định'}</td><td><span className={'ss-readiness ss-' + item.readiness.toLowerCase()}>{labels[item.readiness]}</span></td><td><button disabled={locked} onClick={() => void open(item.parcelId)}>Xem kiện</button></td></tr>)}</tbody></table></div> : <p>{search ? 'Không tìm thấy kiện trong tồn kho được phép xem.' : page.total ? 'Không còn kiện ở trang này.' : 'Station/Hub chưa có kiện trong tồn kho.'}</p>}<nav className="si-pager" aria-label="Trang kiện phân loại"><button disabled={locked || index === 0} onClick={() => void load(site, search, cursors, index - 1)}>Trang trước</button><span>Trang {index + 1}</span><button disabled={locked || !page.nextAfter} onClick={() => void load(site, search, [...cursors.slice(0, index + 1), page.nextAfter ?? undefined], index + 1)}>Trang sau</button></nav></>}
-    {selected && <section className="si-detail ss-detail" aria-labelledby="sorting-detail"><h2 id="sorting-detail"><code>{selected.barcode}</code></h2><dl><dt>Station/Hub đang giữ</dt><dd>{selected.stationCode}</dd><dt>Tuyến hiện hành</dt><dd>{selected.stationCode} → {selected.proposedRoute.destinationCode} · {selected.proposedRoute.serviceCode} · phiên bản tuyến {selected.proposedRoute.linkVersion}</dd><dt>Quyết định</dt><dd>{labels[selected.readiness]}{selected.currentDecision && <> · v{selected.currentDecision.version} · {time(selected.currentDecision.decidedAt)}</>}</dd></dl>
+    {page && <><div className="si-results"><span>{page.total} kiện đang do Station/Hub giữ</span><button disabled={locked} onClick={() => void load(site, search, cursors, index)}>Tải lại danh sách</button></div>{page.items.length ? <div className="si-table"><table><caption className="ss-caption">Tuyến và quyết định theo nguồn hiện hành</caption><thead><tr><th>Mã kiện</th><th>Điểm đến đề xuất</th><th>Quyết định hiện tại</th><th>Khả năng phân bổ</th><th>Chi tiết</th></tr></thead><tbody>{page.items.map(item => <tr key={item.parcelId}><td><code>{item.barcode}</code></td><td>{item.proposedRoute.destinationCode} · tuyến v{item.proposedRoute.linkVersion}</td><td>{item.currentDecision ? 'Phiên bản ' + item.currentDecision.version : 'Chưa có quyết định'}</td><td><span className={'ss-readiness ss-' + item.readiness.toLowerCase()}>{labels[item.readiness]}</span></td><td><button disabled={locked} onClick={e => void open(item.parcelId, e.currentTarget)}>Xem kiện</button></td></tr>)}</tbody></table></div> : <p>{search ? 'Không tìm thấy kiện trong tồn kho được phép xem.' : page.total ? 'Không còn kiện ở trang này.' : 'Station/Hub chưa có kiện trong tồn kho.'}</p>}<nav className="si-pager" aria-label="Trang kiện phân loại"><button disabled={locked || index === 0} onClick={() => void load(site, search, cursors, index - 1)}>Trang trước</button><span>Trang {index + 1}</span><button disabled={locked || !page.nextAfter} onClick={() => void load(site, search, [...cursors.slice(0, index + 1), page.nextAfter ?? undefined], index + 1)}>Trang sau</button></nav></>}
+    {selected && <section className="si-detail ss-detail" aria-labelledby="sorting-detail"><h2 id="sorting-detail" ref={detailHeading} tabIndex={-1}><code>{selected.barcode}</code></h2><dl><dt>Station/Hub đang giữ</dt><dd>{selected.stationCode}</dd><dt>Tuyến hiện hành</dt><dd>{selected.stationCode} → {selected.proposedRoute.destinationCode} · {selected.proposedRoute.serviceCode} · phiên bản tuyến {selected.proposedRoute.linkVersion}</dd><dt>Quyết định</dt><dd>{labels[selected.readiness]}{selected.currentDecision && <> · v{selected.currentDecision.version} · {time(selected.currentDecision.decidedAt)}</>}</dd></dl>
       {selected.readiness === 'STALE' && <p role="alert">Quyết định cũ không còn khớp tuyến hiện hành. Cần phân loại lại trước khi đưa vào Manifest.</p>}
       {selected.readiness === 'ALLOCATED' ? <p>Kiện đang thuộc một Manifest. Phải bỏ khỏi Draft có thể chỉnh sửa trước khi phân loại lại; Manifest đã Seal giữ nguyên.</p> : !selected.canWrite ? <p>Bạn đang có quyền xem. Cần quyền phân loại hiện hành tại Station/Hub để xác nhận.</p> : <form onSubmit={e => { e.preventDefault(); void submit(); }}><fieldset disabled={locked}><label htmlFor="sorting-reason">Lý do{(selected.expectedDecisionVersion ?? selected.currentDecision?.version ?? 0) > 0 ? ' (bắt buộc)' : ' (nếu có)'}</label><textarea id="sorting-reason" maxLength={500} required={(selected.expectedDecisionVersion ?? selected.currentDecision?.version ?? 0) > 0} value={reason} onChange={e => setReason(e.target.value)} /><button className="cp-primary" type="submit">{selected.currentDecision ? 'Phân loại lại theo tuyến hiện hành' : 'Xác nhận tuyến'}</button></fieldset></form>}
       {history && <section aria-labelledby="sorting-history"><h3 id="sorting-history">Lịch sử quyết định</h3>{history.items.length ? <ol className="ss-history">{history.items.map(d => <li key={d.id}><strong>v{d.version} · {d.route.destinationCode} · tuyến v{d.route.linkVersion}</strong><span>{time(d.decidedAt)}</span><p>{d.reason ?? 'Không có lý do bổ sung.'}</p></li>)}</ol> : <p>Chưa có quyết định phân loại.</p>}{history.nextBeforeVersion !== null && <button disabled={locked} onClick={() => void older()}>Xem quyết định trước</button>}</section>}
