@@ -154,17 +154,62 @@ final class LinehaulRoutedHandoverMainHttpsPostgresCases {
                     assertEquals("8",own(fixture,"SELECT count(*)FROM dispatch.station_command_receipt r JOIN dispatch.station_command_audit a ON a.id=r.audit_id WHERE r.target_id='"+trip+"'::uuid AND r.operation LIKE'HANDOVER_%'AND a.operation_key=r.operation_key"));
                     if(transportMain)verifyTransport(fixture,prepared,client,session,browser,original,destination,originalUntil,nativeHost,nativeConsumer);
                     if(frontend!=null){
+                        if (nativeConsumer == null) verifyDriverCannotReceive(fixture, client, origin, session, destination, before, false);
                         LinehaulRoutedReceivingMainBrowserPostgresCases.verifyOnExistingHost(fixture,prepared,frontend,smtp,
                             opsLogin,password,originalUntil,trip,original.trip().route().destinationSiteId(),destination,
                             original.trip().assignment().driverId(),true);
+                        if (nativeConsumer == null) verifyDriverCannotReceive(fixture, client, origin, session, destination, before, true);
                         assertTrue(process.isAlive());
                     }
                     if(commandSession!=null)status(204,request(client,origin,"POST","/api/v1/courier-auth/logout",Map.of("refreshToken",commandSession.refresh()),null,null,null,null,false),"NATIVE_COMMAND_SESSION_LOGOUT");
                     revoke.revoke();status(401,nativeRead(client,origin,driverPath+view,session),"REAL_IAM_REVOKE_INVALIDATES_OLD_NATIVE_TOKEN");var fresh=login(client,origin,courierLogin,password);
                     try{status(403,nativeRead(client,origin,driverPath+view,fresh),"FRESH_NATIVE_MISSING_ENDPOINT_DENIED");if(transportMain){status(403,nativeRead(client,origin,"/api/v1/courier/trips/"+trip+"/transport"+view,fresh),"TRANSPORT_FRESH_CURRENT_ENDPOINT_DENIED");status(403,nativeRead(client,origin,"/api/v1/courier/trips?view=TRANSPORT_ROUTING_2&after="+trip+"&limit=1",fresh),"TRANSPORT_CURSOR_CANNOT_HIDE_ENDPOINT_DENIAL");}status(403,nativeRead(client,origin,"/api/v1/courier/handovers"+view+"&after="+trip+"&limit=1",fresh),"CURSOR_CANNOT_HIDE_ENDPOINT_DENIAL");}finally{status(204,request(client,origin,"POST","/api/v1/courier-auth/logout",Map.of("refreshToken",fresh.refresh()),null,null,null,null,false),"NATIVE_LOGOUT");status(401,nativeRead(client,origin,"/api/v1/courier-auth/me",fresh),"LOGOUT_REVOKED");}
-                    prepared.requireCurrent();assertTrue(process.isAlive());var facts=new TreeMap<String,Object>();facts.put("classification","REAL_MAIN_NATIVE_JWT_OPS_COOKIE_CSRF_HTTPS_ROUTED_HANDOVER_SCOPED_PASS");facts.put("sourceSha",prepared.metadata.get("sourceSha"));facts.put("jarSha256",prepared.metadata.get("jarSha256"));facts.put("helperSha256",prepared.metadata.get("helperSha256"));facts.put("leafSha256",prepared.metadata.get("certificateDerSha256"));facts.put("originalAuthorityUntil",originalUntil.toString());facts.put("exactTwoCourierHeldOneMovementAndEightReceiptAuditPairs",true);facts.put("ownReplayRecoveryNoSecondMovement",true);facts.put("originalRouteAndRecordedRouteProofPreserved",true);facts.put("currentScansSessionIsolatedAndConfirmationReceiptExact",true);facts.put("actualRevoke401FreshLogin403",true);facts.put("transportAndRerouteApprovalFlagsOff",!transportMain);facts.put("transportEnabledForExplicitBoundedTest",transportMain);facts.put("receivingAndRerouteApprovalFlagsOff",!receiveAtHub);facts.put("syntheticChecklistNotRealVehicleInspection",nativeConsumer==null);facts.put("notInstalledNativeOrWebUiOrFullReroute",nativeConsumer==null);facts.put("externalNativePhaseCallbacksVerified",nativeConsumer!=null);facts.put("webUiAndDownstreamReceivingNotCovered",!receiveAtHub);facts.put("sameHostHubReceiving",receiveAtHub);facts.put("sharedTargetActions",0);Files.writeString(Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY"),"routed-handover-main-consumer-safe.json"),JSON.writeValueAsString(facts),StandardOpenOption.CREATE_NEW);
+                    prepared.requireCurrent();assertTrue(process.isAlive());var facts=new TreeMap<String,Object>();facts.put("classification","REAL_MAIN_NATIVE_JWT_OPS_COOKIE_CSRF_HTTPS_ROUTED_HANDOVER_SCOPED_PASS");facts.put("sourceSha",prepared.metadata.get("sourceSha"));facts.put("jarSha256",prepared.metadata.get("jarSha256"));facts.put("helperSha256",prepared.metadata.get("helperSha256"));facts.put("leafSha256",prepared.metadata.get("certificateDerSha256"));facts.put("originalAuthorityUntil",originalUntil.toString());facts.put("exactTwoCourierHeldOneMovementAndEightReceiptAuditPairs",true);facts.put("ownReplayRecoveryNoSecondMovement",true);facts.put("originalRouteAndRecordedRouteProofPreserved",true);facts.put("currentScansSessionIsolatedAndConfirmationReceiptExact",true);facts.put("actualRevoke401FreshLogin403",true);facts.put("transportAndRerouteApprovalFlagsOff",!transportMain);facts.put("transportEnabledForExplicitBoundedTest",transportMain);facts.put("receivingAndRerouteApprovalFlagsOff",!receiveAtHub);facts.put("syntheticChecklistNotRealVehicleInspection",nativeConsumer==null);facts.put("notInstalledNativeOrWebUiOrFullReroute",nativeConsumer==null);facts.put("externalNativePhaseCallbacksVerified",nativeConsumer!=null);facts.put("webUiAndDownstreamReceivingNotCovered",!receiveAtHub);facts.put("sameHostHubReceiving",receiveAtHub);facts.put("activeDriverDeniedHubReadSealAndConfirmation",receiveAtHub && nativeConsumer==null);facts.put("sharedTargetActions",0);Files.writeString(Path.of(System.getenv("TASK_C_PRIVATE_DIRECTORY"),"routed-handover-main-consumer-safe.json"),JSON.writeValueAsString(facts),StandardOpenOption.CREATE_NEW);
                 }finally{try{status(204,ops(browser,origin,"POST","/api/v1/ops-auth/logout",null,null,null,true),"OPS_LOGOUT");}finally{browser.cookies.getCookieStore().removeAll();browser.access=null;browser.csrf=null;browser.client.close();}}
             }finally{p.clear();}
+        }
+    }
+
+    // OPS-08-N05. A valid assigned Driver session cannot take the role of the receiving Hub.
+    // Use the actual seal at ARRIVED and only committed Hub scan IDs for the later replay.
+    private static void verifyDriverCannotReceive(AdminOnboardingPostgresFixture fixture, HttpClient client,
+            String origin, NativeSession session, UUID destination, LinehaulHandover.RoutedWorkspace outbound,
+            boolean afterReceiving) throws Exception {
+        var trip = outbound.trip();
+        String path = "/api/v1/ops/sites/" + destination + "/transfers/" + trip.id() + "/receiving";
+        String view = "?view=ROUTING_2";
+        var me = nativeRead(client, origin, "/api/v1/courier-auth/me", session);
+        status(200, me, "DRIVER_ACTIVE_AT_RECEIVER");
+        assertEquals(trip.assignment().driverId().toString(), JSON.readTree(me.body()).get("accountId").asString());
+
+        String whereTrip = " WHERE trip_id='" + trip.id() + "'::uuid";
+        String custody = "SELECT md5(jsonb_agg(to_jsonb(c) ORDER BY c.parcel_id)::text) FROM dispatch.pilot_custody c";
+        String before = own(fixture, custody);
+        long arrivedVersion = Long.parseLong(own(fixture, "SELECT trip_version FROM dispatch.linehaul_transport_event"
+                + whereTrip + " AND kind='ARRIVE'"));
+        UUID key = UUID.randomUUID();
+        Map<String, Object> body;
+        String suffix;
+        if (!afterReceiving) {
+            status(401, nativeRead(client, origin, path + view, session), "DRIVER_CANNOT_OPEN_HUB_RECEIVING");
+            body = Map.of("kind", "SEAL", "value", trip.seal().id(), "routing", proof(outbound.effectiveRoute()));
+            suffix = "/scans";
+        } else {
+            String ids = own(fixture, "SELECT to_json(scan_ids)::text FROM dispatch.linehaul_receiving_receipt"
+                    + whereTrip + " AND site_id='" + destination + "'::uuid");
+            var scans = JSON.readValue(ids, UUID[].class);
+            assertEquals(trip.items().size() + 1, Set.of(scans).size());
+            body = Map.of("scanIds", scans, "routing", proof(outbound.effectiveRoute()));
+            suffix = "/confirmations";
+        }
+        status(401, request(client, origin, "POST", path + suffix + view, body, session.access(), null,
+                arrivedVersion, key, false), afterReceiving ? "DRIVER_CANNOT_CONFIRM_HUB_RECEIPT" : "DRIVER_CANNOT_SCAN_AT_HUB");
+        status(200, nativeRead(client, origin, "/api/v1/courier-auth/me", session), "DRIVER_STILL_ACTIVE_AFTER_DENIAL");
+        assertEquals(before, own(fixture, custody));
+        assertEquals(afterReceiving ? "1" : "0", own(fixture, "SELECT count(*) FROM dispatch.linehaul_receiving_receipt" + whereTrip));
+        assertEquals(afterReceiving ? "2" : "1", own(fixture, "SELECT count(*) FROM dispatch.custody_movement" + whereTrip));
+        for (String table : List.of("linehaul_receiving_scan", "station_command_receipt", "station_command_audit")) {
+            assertEquals("0", own(fixture, "SELECT count(*) FROM dispatch." + table + " WHERE operation_key='" + key + "'::uuid"));
         }
     }
 
