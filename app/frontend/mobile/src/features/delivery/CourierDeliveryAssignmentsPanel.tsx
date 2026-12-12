@@ -2,6 +2,7 @@ import type { CourierDeliveryCompletionService } from './courierDeliveryCompleti
 import { CourierDeliveryCompletionPanel, CourierDeliveryCompletionRecovery } from './CourierDeliveryCompletionPanel';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { courierTheme } from '../../components/courierTheme';
 import { CourierApiError, type CourierSite } from '../../platform/api/courierNativeApi';
 import type { CourierDeliveryAssignmentService } from './courierDeliveryAssignmentService';
 import type { CourierDeliveryLoad, CourierDeliverySummary } from './courierDeliveryAssignments';
@@ -101,8 +102,7 @@ function AssignmentPanel({ service, releaseService, completionService, sites }: 
     {releaseService && <CourierDeliveryReleaseRecovery service={releaseService} />}
     {/* The selected Parcel owns recovery and its pending state until it closes. */}
     {completionService && !selectedParcel && <CourierDeliveryCompletionRecovery service={completionService} />}
-    <Text style={styles.caption}>Phân công chưa xác nhận việc nhận hàng.</Text>
-    {busy ? <ActivityIndicator testID="delivery-list-loading" size="small" color="#0f52ba" /> : null}
+    {busy ? <ActivityIndicator accessibilityLabel="Đang tải nhiệm vụ giao hàng" testID="delivery-list-loading" size="small" color={courierTheme.colors.action} /> : null}
     {error ? <View accessibilityRole="alert"><Text style={styles.error}>{error}</Text>
       <Pressable accessibilityRole="button" style={styles.button} disabled={busy} onPress={() => startRead()}><Text style={styles.buttonText}>Thử lại</Text></Pressable>
     </View> : null}
@@ -115,7 +115,7 @@ function AssignmentPanel({ service, releaseService, completionService, sites }: 
         <Text style={styles.caption}>{row.parcelCount} kiện · Mã phân công {row.id.slice(-8)}</Text>
         <Text style={styles.buttonText}>{expanded === row.id ? 'Thu gọn' : 'Xem danh sách kiện'}</Text>
       </Pressable>
-      {expanded === row.id && detailBusy ? <ActivityIndicator testID="delivery-detail-loading" size="small" color="#0f52ba" /> : null}
+      {expanded === row.id && detailBusy ? <ActivityIndicator accessibilityLabel="Đang tải danh sách kiện" testID="delivery-detail-loading" size="small" color={courierTheme.colors.action} /> : null}
       {expanded === row.id && detailError ? <Text accessibilityRole="alert" style={styles.error}>{detailError}</Text> : null}
       {expanded === row.id && detail ? <View testID="delivery-full-load">
         <Text style={styles.rowTitle}>{detail.labels.length} kiện trong phân công</Text>
@@ -124,7 +124,10 @@ function AssignmentPanel({ service, releaseService, completionService, sites }: 
         {completionService && selectedParcel && detail.assignment.items.find(item => item.binding.parcelId === selectedParcel) && <CourierDeliveryCompletionPanel key={selectedParcel} service={completionService} load={detail} binding={detail.assignment.items.find(item => item.binding.parcelId === selectedParcel)!.binding} onClose={() => setSelectedParcel(null)} />}
         {!selectedParcel && detail.labels.slice(0, visible).map((label, index) => <View key={label.parcelId} style={styles.parcel}>
           <Text style={styles.caption}>Kiện {index + 1}</Text><Text selectable style={styles.barcode}>{label.barcode}</Text>
-          {completionService && <Pressable accessibilityRole="button" style={styles.button} onPress={() => setSelectedParcel(label.parcelId)}><Text style={styles.buttonText}>Giao kiện {index + 1}</Text></Pressable>}
+          {completionService && <Pressable accessibilityRole="button" style={styles.button}
+            onPress={() => setSelectedParcel(label.parcelId)}>
+            <Text style={styles.buttonText}>Xem chi tiết kiện {index + 1}</Text>
+          </Pressable>}
         </View>)}
         {!selectedParcel && visible < detail.labels.length ? <Pressable accessibilityRole="button" style={styles.button}
           onPress={() => setVisible(value => Math.min(value + 25, detail.labels.length))}>
@@ -139,15 +142,15 @@ function AssignmentPanel({ service, releaseService, completionService, sites }: 
 }
 
 const styles = StyleSheet.create({
-  section: { backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#d9e0e6', borderRadius: 8, padding: 14, gap: 8 },
-  title: { fontSize: 15, fontWeight: '700', color: '#12263a' },
-  caption: { fontSize: 13, color: '#5c6f82' },
-  row: { borderTopWidth: 1, borderColor: '#edf1f5', paddingTop: 8 },
+  section: { backgroundColor: courierTheme.colors.surface, borderWidth: 1, borderColor: courierTheme.colors.border, borderRadius: 8, padding: 14, gap: 8 },
+  title: { fontSize: 17, fontWeight: '700', color: courierTheme.colors.ink },
+  caption: { fontSize: 13, color: courierTheme.colors.muted },
+  row: { borderTopWidth: 1, borderColor: courierTheme.colors.border, paddingTop: 8 },
   assignment: { minHeight: 60, paddingVertical: 8, gap: 5 },
-  rowTitle: { fontSize: 14, fontWeight: '600', color: '#12263a' },
-  button: { minHeight: 44, justifyContent: 'center', paddingVertical: 8 },
-  buttonText: { fontSize: 14, fontWeight: '600', color: '#0f52ba' },
+  rowTitle: { fontSize: 14, fontWeight: '600', color: courierTheme.colors.ink },
+  button: { minHeight: courierTheme.minimumTouchSize, justifyContent: 'center', paddingVertical: 8 },
+  buttonText: { fontSize: 14, fontWeight: '600', color: courierTheme.colors.action },
   error: { fontSize: 13, color: '#8a1c17' },
-  parcel: { paddingVertical: 8, borderBottomWidth: 1, borderColor: '#edf1f5' },
-  barcode: { fontSize: 13, color: '#12263a', flexShrink: 1 },
+  parcel: { paddingVertical: 8, borderBottomWidth: 1, borderColor: courierTheme.colors.border },
+  barcode: { fontSize: 13, color: courierTheme.colors.ink, flexShrink: 1 },
 });

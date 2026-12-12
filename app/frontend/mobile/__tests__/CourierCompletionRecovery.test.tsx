@@ -116,7 +116,7 @@ async function interruptedUploadPanel() {
  const props={service:assignments,completionService:f.service,accountId:ACCOUNT,securityVersion:1,sites:f.snapshot().sites,refreshSequence:0};
  const screen=await render(<CourierDeliveryAssignmentsPanel {...props}/>);
  await fireEvent.press(await screen.findByTestId(`delivery-assignment-${ASSIGNMENT}`));
- await fireEvent.press(await screen.findByText('Giao kiện 1'));
+ await fireEvent.press(await screen.findByText('Xem chi tiết kiện 1'));
  await screen.findByText('Máy chủ đã chấp nhận ảnh POD. Kiện chưa được xác nhận đã giao.');
  await waitFor(()=>expect(screen.queryByTestId('delivery-completion-loading')).toBeNull());
  return{...f,screen,props,assignments,assignmentApi,original};
@@ -140,7 +140,7 @@ it('reconciles the accepted original upload once and unlocks only explicit Deliv
  await fireEvent.press(f.screen.getByText('Quay lại danh sách kiện'));
  expect(f.screen.queryByTestId('courier-delivery-completion')).toBeNull();
  expect(f.screen.queryByText('Kiểm tra kết quả giao hàng trên máy chủ')).toBeNull();
- await fireEvent.press(f.screen.getByText('Giao kiện 1'));
+ await fireEvent.press(f.screen.getByText('Xem chi tiết kiện 1'));
  expect(await f.screen.findByRole('button',{name:'Xác nhận đã giao kiện'})).toBeDisabled();
  await fireEvent.press(f.screen.getByRole('checkbox'));
  await fireEvent.press(f.screen.getByRole('button',{name:'Xác nhận đã giao kiện'}));

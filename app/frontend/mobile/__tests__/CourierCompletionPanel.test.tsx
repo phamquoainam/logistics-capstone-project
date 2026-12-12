@@ -5,7 +5,7 @@ import { CourierDeliveryAssignmentsPanel } from '../src/features/delivery/Courie
 import type { CourierDeliveryAssignmentService } from '../src/features/delivery/courierDeliveryAssignmentService';
 import type { CourierDeliveryCompletionService } from '../src/features/delivery/courierDeliveryCompletionService';
 import type { CourierDeliveryLoad } from '../src/features/delivery/courierDeliveryAssignments';
-import { CapturedPodPhoto, type CourierPodPhotoCapture } from '../src/features/delivery/courierPodPhoto';
+import { CapturedPodPhoto, CourierPodPhotoCapture } from '../src/features/delivery/courierPodPhoto';
 import { CourierApiError } from '../src/platform/api/courierNativeApi';
 
 jest.mock('expo-camera',()=>{const native=jest.requireActual('react-native') as typeof import('react-native');return{CameraView:native.View,useCameraPermissions:()=>[{granted:true},async()=>({granted:true})]};});
@@ -20,6 +20,59 @@ function fixture(count=1){
  const typed=service as unknown as CourierDeliveryCompletionService;
  return{load,binding,service,typed,capture,captureFactory:()=>capture as unknown as CourierPodPhotoCapture};
 }
+
+async function captureWithRemovalFailure() {
+  const f = fixture();
+  const remove = jest.fn().mockImplementationOnce(() => { throw new Error('private local failure'); });
+  const capture = new CourierPodPhotoCapture({
+    capture: async () => 'file:///private/cache/fixture.jpg',
+    adoptCaptured: uri => ({ uri, size: () => 4, read: async () => new Uint8Array([255, 216, 255, 217]), remove }),
+    sha256: async () => 'a'.repeat(64),
+  });
+  const ui = await render(<CourierDeliveryCompletionPanel service={f.typed} load={f.load} binding={f.binding}
+    onClose={() => undefined} captureFactory={() => capture} />);
+  await fireEvent.press(await ui.findByText('Mở camera chụp ảnh POD'));
+  await fireEvent(await ui.findByTestId('delivery-pod-camera'), 'cameraReady');
+  await fireEvent.press(ui.getByText('Chụp ảnh POD'));
+  await ui.findByTestId('delivery-pod-preview');
+  return { ui, remove, service: f.service };
+}
+
+it('retires a closed preview on retake and retries only the failed local cleanup', async () => {
+  const { ui, remove, service } = await captureWithRemovalFailure();
+  await fireEvent.press(ui.getByText('Chụp lại ảnh POD'));
+  expect(await ui.findByText(/Chưa thể xóa ảnh tạm/)).toBeOnTheScreen();
+  expect(ui.queryByText(/private local failure/)).toBeNull();
+  expect(ui.queryByTestId('delivery-pod-preview')).toBeNull();
+  expect(ui.queryByTestId('delivery-pod-camera')).toBeNull();
+  expect(ui.queryByText('Gửi ảnh POD này')).toBeNull();
+  expect(ui.queryByText('Mở camera chụp ảnh POD')).toBeNull();
+  expect(remove).toHaveBeenCalledTimes(1);
+  await fireEvent.press(ui.getByText('Thử xóa lại ảnh tạm'));
+  expect(remove).toHaveBeenCalledTimes(2);
+  expect(ui.queryByText(/Chưa thể xóa ảnh tạm/)).toBeNull();
+  await fireEvent.press(ui.getByText('Mở camera chụp ảnh POD'));
+  expect(await ui.findByTestId('delivery-pod-camera')).toBeOnTheScreen();
+  expect(service.sendPhoto).not.toHaveBeenCalled();
+  expect(service.complete).not.toHaveBeenCalled();
+});
+
+it('keeps server acceptance separate from a failed local cleanup and never resends on cleanup retry', async () => {
+  const { ui, remove, service } = await captureWithRemovalFailure();
+  await fireEvent.press(ui.getByText('Gửi ảnh POD này'));
+  expect(await ui.findByText(/Máy chủ đã chấp nhận ảnh POD/)).toBeOnTheScreen();
+  expect(ui.queryByTestId('delivery-pod-preview')).toBeNull();
+  expect(ui.queryByText('Gửi ảnh POD này')).toBeNull();
+  expect(ui.getByText('Xác nhận đã giao kiện')).toBeDisabled();
+  expect(remove).toHaveBeenCalledTimes(1);
+  await fireEvent.press(ui.getByText('Thử xóa lại ảnh tạm'));
+  expect(remove).toHaveBeenCalledTimes(2);
+  expect(ui.queryByText(/Chưa thể xóa ảnh tạm/)).toBeNull();
+  expect(ui.getByRole('checkbox')).not.toBeChecked();
+  expect(service.sendPhoto).toHaveBeenCalledTimes(1);
+  expect(service.complete).not.toHaveBeenCalled();
+});
+
 it('captures and previews a photo, waits for actual accepted POD and requires separate explicit delivered attestation',async()=>{
  const f=fixture(),ui=await render(<CourierDeliveryCompletionPanel service={f.typed} load={f.load} binding={f.binding} onClose={()=>undefined} captureFactory={f.captureFactory}/>);
  await fireEvent.press(await ui.findByText('Mở camera chụp ảnh POD'));const camera=await ui.findByTestId('delivery-pod-camera');await fireEvent(camera,'cameraReady');await fireEvent.press(ui.getByText('Chụp ảnh POD'));await ui.findByTestId('delivery-pod-preview');expect(f.capture.capture).toHaveBeenCalledTimes(1);expect(f.service.sendPhoto).not.toHaveBeenCalled();
@@ -43,8 +96,77 @@ it('keeps unavailable source distinct from NONE and never exposes capture or del
   const ui=await render(<CourierDeliveryCompletionPanel service={f.typed} load={f.load} binding={f.binding} onClose={()=>undefined} captureFactory={f.captureFactory}/>);await ui.findByRole('alert');expect(ui.queryByText('Mở camera chụp ảnh POD')).toBeNull();expect(ui.queryByText('Xác nhận đã giao kiện')).toBeNull();expect(f.service.complete).not.toHaveBeenCalled();await ui.unmount();
  }
 });
+it('opens a read-only parcel check and offers no delivery action when Station release is unverified', async () => {
+  const f = fixture(2);
+  const { id, siteId, courierId, version, state, updatedAt, items } = f.load.assignment;
+  const assignments = {
+    list: async () => ({
+      items: [{ id, siteId, courierId, version, state, updatedAt, parcelCount: items.length }],
+      nextAfter: null,
+    }),
+    detail: async () => f.load,
+  };
+  f.service.detail.mockRejectedValueOnce(new CourierApiError({ status: 409, code: 'CONFLICT' }));
+  const ui = await render(<CourierDeliveryAssignmentsPanel
+    service={assignments as unknown as CourierDeliveryAssignmentService}
+    completionService={f.typed}
+    accountId={ACCOUNT}
+    securityVersion={1}
+    sites={[{ id: SITE, name: 'Destination', code: 'DEST', type: 'STATION', version: 1 }]}
+    refreshSequence={0}
+  />);
+  await fireEvent.press(await ui.findByTestId(`delivery-assignment-${id}`));
+  const second = await ui.findByRole('button', { name: 'Xem chi tiết kiện 2' });
+  expect(ui.queryByText(/^Giao kiện \d+$/)).toBeNull();
+  expect(f.service.detail).not.toHaveBeenCalled();
+  await fireEvent.press(second);
+  expect(await ui.findByText(/Phân công hoặc trạng thái kiện đã thay đổi/)).toBeOnTheScreen();
+  expect(f.service.detail).toHaveBeenCalledWith(f.load, items[1].binding);
+  expect(ui.queryByText('Giao kiện và ảnh POD')).toBeNull();
+  expect(ui.queryByText('Mở camera chụp ảnh POD')).toBeNull();
+  expect(ui.queryByText('Xác nhận đã giao kiện')).toBeNull();
+  expect(f.service.sendPhoto).not.toHaveBeenCalled();
+  expect(f.service.complete).not.toHaveBeenCalled();
+  await fireEvent.press(ui.getByText('Quay lại danh sách kiện'));
+  expect(ui.getByRole('button', { name: 'Xem chi tiết kiện 1' })).toBeOnTheScreen();
+});
+
 it('selects one exact Parcel from the genuine full201 load without truncating the completion service binding',async()=>{
  const f=fixture(201),assignments={list:async()=>({items:[{id:ASSIGNMENT,siteId:SITE,courierId:ACCOUNT,version:3,parcelCount:201,updatedAt:f.load.assignment.updatedAt}],nextAfter:null}),detail:async()=>f.load};
  const ui=await render(<CourierDeliveryAssignmentsPanel service={assignments as unknown as CourierDeliveryAssignmentService} completionService={f.typed} accountId={ACCOUNT} securityVersion={1} sites={[{id:SITE,name:'Destination',code:'DEST',type:'STATION',version:1}]} refreshSequence={0}/>);
- await fireEvent.press(await ui.findByTestId('delivery-assignment-'+ASSIGNMENT));await fireEvent.press(await ui.findByText('Giao kiện 1'));await ui.findByTestId('courier-delivery-completion');expect(f.service.detail).toHaveBeenCalledWith(expect.objectContaining({assignment:expect.objectContaining({items:expect.arrayContaining([f.load.assignment.items[200]])})}),f.binding);expect(ui.queryByText('Hiển thị thêm kiện (25/201)')).toBeNull();
+ await fireEvent.press(await ui.findByTestId('delivery-assignment-'+ASSIGNMENT));await fireEvent.press(await ui.findByText('Xem chi tiết kiện 1'));await ui.findByTestId('courier-delivery-completion');expect(f.service.detail).toHaveBeenCalledWith(expect.objectContaining({assignment:expect.objectContaining({items:expect.arrayContaining([f.load.assignment.items[200]])})}),f.binding);expect(ui.queryByText('Hiển thị thêm kiện (25/201)')).toBeNull();
+});
+
+it('shows recorded delivery without a contradictory pickup status in the assignment panel', async () => {
+  const f = fixture();
+  const { id, siteId, courierId, version, state, updatedAt, items } = f.load.assignment;
+  const assignments = {
+    list: async () => ({
+      items: [{ id, siteId, courierId, version, state, updatedAt, parcelCount: items.length }],
+      nextAfter: null,
+    }),
+    detail: async () => f.load,
+  };
+  f.service.detail.mockResolvedValue({
+    assignmentId: ASSIGNMENT,
+    assignmentVersion: f.load.assignment.version,
+    ...f.binding,
+    completionVersion: 2,
+    state: 'DELIVERED',
+    acceptedPodId: POD,
+    deliveredAt: '2026-12-06T12:00:00Z',
+  });
+  const ui = await render(<CourierDeliveryAssignmentsPanel
+    service={assignments as unknown as CourierDeliveryAssignmentService}
+    completionService={f.typed}
+    accountId={ACCOUNT}
+    securityVersion={1}
+    sites={[{ id: SITE, name: 'Destination', code: 'DEST', type: 'STATION', version: 1 }]}
+    refreshSequence={0}
+  />);
+  await fireEvent.press(await ui.findByTestId(`delivery-assignment-${ASSIGNMENT}`));
+  await fireEvent.press(await ui.findByText('Xem chi tiết kiện 1'));
+
+  expect(await ui.findByText(/Máy chủ đã ghi nhận giao kiện lúc/)).toBeOnTheScreen();
+  expect(ui.queryByText('Phân công chưa xác nhận việc nhận hàng.')).toBeNull();
 });

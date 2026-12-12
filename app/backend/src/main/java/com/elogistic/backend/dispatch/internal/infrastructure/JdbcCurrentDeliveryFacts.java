@@ -219,15 +219,22 @@ public final class JdbcCurrentDeliveryFacts implements CurrentDeliveryFacts, Del
         if (assignment.isEmpty()) return new Unavailable(UnavailableReason.SOURCE_INCOMPLETE);
         if (!(terminalResult instanceof TerminalDeliveryFacts.Available available)) return new Unavailable(UnavailableReason.SOURCE_UNAVAILABLE);
         var snapshot = available.snapshot();
-        if (!bindings.equals(snapshot.items().stream().map(TerminalDeliveryFacts.Fact::binding).toList())
-            || snapshot.items().stream().anyMatch(fact -> fact.state() != TerminalDeliveryFacts.State.NONE)) {
+        if (!bindings.equals(snapshot.items().stream().map(TerminalDeliveryFacts.Fact::binding).toList())) {
             return new Unavailable(UnavailableReason.UNSUPPORTED_FACT);
         }
         if (assignment.get().items().stream().anyMatch(item -> item.observation() instanceof Present<ActiveAssignment> present
             && !site.equals(present.value().siteId()))) return new Unavailable(UnavailableReason.OUTSIDE_POLICY_SCOPE);
+        var facts = new ArrayList<ParcelFact>(bindings.size());
+        for (int i = 0; i < bindings.size(); i++) {
+            var terminal = snapshot.items().get(i);
+            Observation<Delivered> delivery = switch (terminal.state()) {
+                case NONE -> new None<>();
+                case DELIVERED -> new Present<>(new Delivered(terminal.attemptId(), terminal.eventId(), terminal.occurredAt()));
+            };
+            facts.add(new ParcelFact(bindings.get(i), assignment.get().items().get(i).observation(), delivery));
+        }
         return new Available(new Snapshot(SCHEMA, site, assignment.get().source(),
-            new Source(snapshot.source().reference(), snapshot.source().revision()),
-            assignment.get().items().stream().map(item -> new ParcelFact(item.binding(), item.observation(), new None<Delivered>())).toList()));
+            new Source(snapshot.source().reference(), snapshot.source().revision()), facts));
     }
 
     @Override

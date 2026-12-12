@@ -1,7 +1,9 @@
 import { courierOrigin } from './src/platform/api/courierOrigin';
+import { courierTheme } from './src/components/courierTheme';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import {
   CourierAuthSessionManager,
@@ -38,6 +40,7 @@ export interface AppProps {
   deliveryReleaseStore?: CourierDeliveryReleaseStore;
   deliveryCompletionStore?: CourierCompletionStore;
   incidentStore?: CourierIncidentStore;
+  incidentHandlingV2?: boolean;
   podUploadFiles?: CourierPodUploadFiles;
   baseUrl?: string;
 }
@@ -58,11 +61,16 @@ function CourierApplication({
   deliveryReleaseStore,
   deliveryCompletionStore,
   incidentStore,
+  incidentHandlingV2,
   podUploadFiles,
   baseUrl,
 }: AppProps) {
   const resolvedApi = useMemo(
-    () => api ?? createCourierNativeApiClient({ baseUrl: baseUrl ?? DEFAULT_BASE_URL }),
+    () => api ?? createCourierNativeApiClient({
+      baseUrl: baseUrl ?? DEFAULT_BASE_URL,
+      handoverRoutingV2: process.env.EXPO_PUBLIC_COURIER_HANDOVER_ROUTING_V2 === '1',
+      transportRoutingV2: process.env.EXPO_PUBLIC_COURIER_TRANSPORT_ROUTING_V2 === '1',
+    }),
     [api, baseUrl],
   );
   const resolvedTokenStore = useMemo(
@@ -103,7 +111,9 @@ function CourierApplication({
   const deliveryCompletion = useMemo(() => new CourierDeliveryCompletionService(resolvedApi, sessionManager, { store: completionStore, files: uploadFiles, origin: baseUrl ?? DEFAULT_BASE_URL }), [resolvedApi, sessionManager, completionStore, uploadFiles, baseUrl]);
   useEffect(() => () => deliveryCompletion.dispose(), [deliveryCompletion]);
   const resolvedIncidentStore = useMemo(() => incidentStore ?? new ExpoCourierIncidentStore(), [incidentStore]);
-  const incidents = useMemo(() => new CourierIncidentService(resolvedApi, sessionManager, resolvedIncidentStore, baseUrl ?? DEFAULT_BASE_URL), [resolvedApi, sessionManager, resolvedIncidentStore, baseUrl]);
+  // Explicit opt-in only; this client flag conveys no policy or server authority.
+  const handlingV2 = incidentHandlingV2 ?? process.env.EXPO_PUBLIC_COURIER_INCIDENT_HANDLING_V2 === '1';
+  const incidents = useMemo(() => new CourierIncidentService(resolvedApi, sessionManager, resolvedIncidentStore, baseUrl ?? DEFAULT_BASE_URL, undefined, handlingV2), [resolvedApi, sessionManager, resolvedIncidentStore, baseUrl, handlingV2]);
   useEffect(() => () => incidents.dispose(), [incidents]);
 
 
@@ -118,11 +128,11 @@ function CourierApplication({
   }, [sessionManager]);
 
   return (
-    <View style={styles.container}>
-      <StatusBar style="auto" />
+    <SafeAreaProvider style={styles.container}>
+      <StatusBar style={snapshot.status === 'AUTHENTICATED' ? 'light' : 'dark'} />
       {snapshot.status === 'RESTORING' ? (
         <View style={styles.restoringContainer}>
-          <ActivityIndicator size="large" color="#0f52ba" />
+          <ActivityIndicator size="large" color={courierTheme.colors.action} />
           <Text style={styles.restoringText}>Đang khôi phục phiên Courier...</Text>
         </View>
       ) : snapshot.status === 'AUTHENTICATED' ? (
@@ -143,14 +153,14 @@ function CourierApplication({
           notice={snapshot.notice}
         />
       )}
-    </View>
+    </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f4f6f8',
+    backgroundColor: courierTheme.colors.canvas,
   },
   restoringContainer: {
     flex: 1,
@@ -160,6 +170,6 @@ const styles = StyleSheet.create({
   },
   restoringText: {
     fontSize: 14,
-    color: '#4a5d70',
+    color: courierTheme.colors.ink,
   },
 });

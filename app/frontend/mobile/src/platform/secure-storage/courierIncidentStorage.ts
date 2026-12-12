@@ -3,8 +3,7 @@ import { courierOrigin } from '../api/courierOrigin';
 import { deliveryUuid } from '../../features/delivery/courierDeliveryAssignments';
 import { incidentVersion, validIncidentInput, type CourierIncidentInput } from '../../features/incidents/courierLinehaulIncidents';
 
-export interface PendingCourierIncident {
-  schemaVersion: 'LINEHAUL_INCIDENT_PENDING_1';
+interface PendingCourierIncidentFields {
   origin: string;
   accountId: string;
   securityVersion: number;
@@ -14,6 +13,9 @@ export interface PendingCourierIncident {
   originalKey: string;
   input: CourierIncidentInput;
 }
+export type PendingCourierIncident = PendingCourierIncidentFields & (
+  { schemaVersion: 'LINEHAUL_INCIDENT_PENDING_1' }
+  | { schemaVersion: 'LINEHAUL_INCIDENT_PENDING_2'; view: 'INCIDENT_HANDLING_2' });
 export interface CourierIncidentStore {
   getPending(): Promise<PendingCourierIncident | null>;
   setPending(value: PendingCourierIncident): Promise<void>;
@@ -23,14 +25,19 @@ export function validPendingCourierIncident(value: unknown): value is PendingCou
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const row = value as Record<string, unknown>;
   const keys = ['schemaVersion', 'origin', 'accountId', 'securityVersion', 'siteIds', 'tripId', 'tripVersion', 'originalKey', 'input'];
+  if (row.schemaVersion === 'LINEHAUL_INCIDENT_PENDING_2') keys.push('view');
   if (Object.keys(row).length !== keys.length || !keys.every(key => Object.hasOwn(row, key))
-    || row.schemaVersion !== 'LINEHAUL_INCIDENT_PENDING_1' || !deliveryUuid(row.accountId) || !incidentVersion(row.securityVersion)
+    || !(row.schemaVersion === 'LINEHAUL_INCIDENT_PENDING_1'
+      || row.schemaVersion === 'LINEHAUL_INCIDENT_PENDING_2' && row.view === 'INCIDENT_HANDLING_2')
+    || !deliveryUuid(row.accountId) || !incidentVersion(row.securityVersion)
     || !deliveryUuid(row.tripId) || !incidentVersion(row.tripVersion) || !deliveryUuid(row.originalKey) || !validIncidentInput(row.input)
     || !Array.isArray(row.siteIds) || row.siteIds.length !== 2 || !row.siteIds.every(deliveryUuid) || row.siteIds[0] === row.siteIds[1]) return false;
   try { return typeof row.origin === 'string' && row.origin.length <= 200 && courierOrigin(row.origin) === row.origin; }
   catch { return false; }
 }
-// Separate key preserves every existing SCAN/CONFIRM/DEPART/ARRIVE pending operation.
+// One slot retains unresolved v1 intent during an explicit v2 upgrade. Never
+// migrate its key/input/version or hide it behind a second protocol-specific key.
+// Separate key preserves every existing SCAN/CONFIRM/DEPART/ARRIVE operation.
 const KEY = 'argopost.courier.linehaul.incident.pending.v1';
 async function available() {
   if (!await SecureStore.isAvailableAsync()) throw new Error('INCIDENT_SECURE_STORAGE_UNAVAILABLE');

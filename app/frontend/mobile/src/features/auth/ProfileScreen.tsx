@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 
 import type { CourierSubject } from '../../platform/api/courierNativeApi';
 import type { CourierAuthSessionManager } from './courierAuthSession';
+import { formatCourierAuthError } from './courierErrorMessages';
 
 interface ProfileScreenProps {
   sessionManager: CourierAuthSessionManager;
@@ -10,15 +11,29 @@ interface ProfileScreenProps {
 }
 
 export function ProfileScreen({ sessionManager, subject }: ProfileScreenProps) {
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<'refresh' | 'logout' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleRefresh() {
+    if (pending) return;
+    setPending('refresh');
+    setError(null);
+    try {
+      await sessionManager.reloadContext();
+    } catch (cause) {
+      setError(formatCourierAuthError(cause));
+    } finally {
+      setPending(null);
+    }
+  }
 
   async function handleLogout() {
     if (pending) return;
-    setPending(true);
+    setPending('logout');
     try {
       await sessionManager.logout();
     } finally {
-      setPending(false);
+      setPending(null);
     }
   }
 
@@ -42,14 +57,31 @@ export function ProfileScreen({ sessionManager, subject }: ProfileScreenProps) {
         </View>
       </View>
 
+      {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+      <Pressable
+        testID="profile-refresh-button"
+        style={[styles.refreshButton, pending !== null && styles.buttonDisabled]}
+        disabled={pending !== null}
+        onPress={() => void handleRefresh()}
+        accessibilityRole="button"
+        accessibilityLabel="Làm mới thông tin tài khoản"
+        accessibilityState={{ disabled: pending !== null, busy: pending === 'refresh' }}
+      >
+        {pending === 'refresh' ? (
+          <ActivityIndicator color="#12263a" />
+        ) : (
+          <Text style={styles.refreshText}>Làm mới thông tin tài khoản</Text>
+        )}
+      </Pressable>
+
       <Pressable
         testID="profile-logout-button"
-        style={[styles.logoutButton, pending && styles.buttonDisabled]}
-        disabled={pending}
+        style={[styles.logoutButton, pending !== null && styles.buttonDisabled]}
+        disabled={pending !== null}
         onPress={() => void handleLogout()}
         accessibilityRole="button"
       >
-        {pending ? (
+        {pending === 'logout' ? (
           <ActivityIndicator color="#ffffff" />
         ) : (
           <Text style={styles.logoutText}>Đăng xuất</Text>
@@ -97,6 +129,22 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     paddingVertical: 13,
     alignItems: 'center',
+  },
+  refreshButton: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#5c6f82',
+    borderRadius: 6,
+    paddingVertical: 13,
+    alignItems: 'center',
+  },
+  refreshText: {
+    color: '#12263a',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  error: {
+    color: '#b71c1c',
   },
   buttonDisabled: {
     opacity: 0.65,

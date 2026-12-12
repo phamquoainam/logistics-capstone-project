@@ -5,11 +5,14 @@ import type {
   CourierLinehaulScanRequest,
   CourierLinehaulTransportRequest,
 } from '../api/courierNativeApi';
+import { validCourierRouteReference } from '../../features/transport/courierTransportRouting';
+import { courierOrigin } from '../api/courierOrigin';
 
 export type PendingCourierLinehaulOperation =
   | {
       kind: 'SCAN';
       accountId: string;
+      origin?: string;
       tripId: string;
       idempotencyKey: string;
       etag: string;
@@ -18,6 +21,7 @@ export type PendingCourierLinehaulOperation =
   | {
       kind: 'CONFIRM';
       accountId: string;
+      origin?: string;
       tripId: string;
       idempotencyKey: string;
       etag: string;
@@ -26,6 +30,7 @@ export type PendingCourierLinehaulOperation =
   | {
       kind: 'DEPART';
       accountId: string;
+      origin?: string;
       tripId: string;
       idempotencyKey: string;
       etag: string;
@@ -34,6 +39,7 @@ export type PendingCourierLinehaulOperation =
   | {
       kind: 'ARRIVE';
       accountId: string;
+      origin?: string;
       tripId: string;
       idempotencyKey: string;
       etag: string;
@@ -62,7 +68,6 @@ function isPendingOperation(value: unknown): value is PendingCourierLinehaulOper
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;
   if (
-    Object.keys(record).length !== 6 ||
     !isNonzeroUuid(record.accountId) ||
     !isNonzeroUuid(record.tripId) ||
     !isNonzeroUuid(record.idempotencyKey) ||
@@ -76,8 +81,17 @@ function isPendingOperation(value: unknown): value is PendingCourierLinehaulOper
   }
 
   const body = record.body as Record<string, unknown>;
+  const routed = Object.hasOwn(body, 'routing');
+  if (Object.keys(record).length !== (routed ? 7 : 6)) return false;
+  if (routed) {
+    if (typeof record.origin !== 'string' || !validCourierRouteReference(body.routing)) return false;
+    try { if (courierOrigin(record.origin) !== record.origin) return false; }
+    catch { return false; }
+  } else if (Object.hasOwn(record, 'origin')) {
+    return false;
+  }
   if (record.kind === 'SCAN') {
-    if (Object.keys(body).length !== 2) return false;
+    if (Object.keys(body).length !== (routed ? 3 : 2)) return false;
     return (
       (body.kind === 'SEAL' && isNonzeroUuid(body.value)) ||
       (body.kind === 'PARCEL' &&
@@ -87,14 +101,14 @@ function isPendingOperation(value: unknown): value is PendingCourierLinehaulOper
   }
 
   if (record.kind === 'DEPART' || record.kind === 'ARRIVE') {
-    return Object.keys(body).length === 0;
+    return Object.keys(body).length === (routed ? 1 : 0);
   }
 
   return (
     record.kind === 'CONFIRM' &&
     body.vehicleChecked === true &&
     body.loadChecked === true &&
-    Object.keys(body).length === 2
+    Object.keys(body).length === (routed ? 3 : 2)
   );
 }
 

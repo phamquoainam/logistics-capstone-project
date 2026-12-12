@@ -302,6 +302,82 @@ Ops same-record evidence, full BC240 policies, legal merge/postmerge remain.
 The V75 increment stays separate from Nam's frozen03a/APK8ea physical window;
 parent remains IN_PROGRESS/SYNC_PENDING. [Owning handoff and source pins](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7498264659).
 
+<a id="native-handling-v2-consumer-20261209"></a>
+### Native handling-v2 consumer — 9 December, SOURCE/TEST
+
+Consumed owning [8b0d5c1a](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7528142957)
+by normal fast-forward, including docs141 and a98 M0 hooks. The explicit Native
+opt-in `EXPO_PUBLIC_COURIER_INCIDENT_HANDLING_V2=1` defaults OFF and grants no
+server authority. New typed client methods send `view=INCIDENT_HANDLING_2` on the
+existing report/history/original-key paths, preserving exactly four body fields,
+original key and Trip If-Match. No Transport workspace/ETag or physical fact changes.
+
+The strict v2 decoder retains immutable report/receipt/handling-at-report fields,
+including explicit null/NOT_CONFIGURED legacy projections. A fresh non-replayed
+v2 success requires its configured case. Current handling uses the separate
+minimal own-Driver endpoint and an explicit read button; it exposes no Ops
+notes/actors/queue data or client-invented overdue state. First ACK, policy,
+deadlines, current version and terminal-state regression checks remain distinct
+from the original report. Source failure clears the displayed current status;
+the last verified snapshot remains a validation fence until context unmounts.
+
+Protected pending schema2 records its original wire view in the existing single
+incident slot. Schema1 remains readable and is never rewritten or hidden behind
+a new key. Original-result lookup uses the saved view; an unknown-result retry
+cannot switch protocol after a feature-mode change. No new key/input/version is
+copied from fresh context. Lookup404 is classified as unknown only after fresh
+own context and history pass; denial/unavailable scope hides private UI while
+retaining the protected intent. Explicit retry repeats its own admission checks.
+
+Actual component verification: **172/15 Mobile PASS, 0 skip**, all14 previous test
+files/150 identities unchanged plus22 new cases; typecheck/lint,29 native trust
+cases and Hermes Android export650modules PASS. A causal unknown404 UI RED was
+fixed without relaxing authentication/resource guards. The first UI fixture used
+the wrong synchronous render call for RNTL14; corrected to its existing async API.
+These tests are component/transport fixtures, not installed v2 or authenticated
+M0 acceptance. The owning v2 SDK/policy/flag/tuple preparation, genuine Native/Ops/PG,
+current required CI, legal merge and postmerge remain pending. Named targets and
+shared cap43 remain CLOSED/unchanged. Actual reroute has a separate accepted Owner planned-Final decision; its genuine issuer/producer and integrated Native remain separate dependencies.
+
+
+**Current dependency reconciliation — 09/12:** normal integration includes owning
+handling-r2 SDK ba95686c/17ordered helper classes and its optional same-owner-thread
+`afterHandling(host)` callback, after actual Ops UI and before original Host/JAR
+closure. Native source already selects explicit v2/default-OFF and retains original
+receipt/journal semantics. The next installed v2/pending/original-key/unknown404 and
+post-Ops current RESOLVEDv5 proof requires a **fresh** source/JAR/helper/leaf/APK tuple;
+auth-only16 and SDK6b/a98 preparations are CLOSED and never retagged. [N01](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7546266400) plus
+[781 recovery/logout/denial](https://github.com/phamquoainam/logistics-capstone-project/pull/138#issuecomment-7544693077) supplies only compatible M0 auth criteria.
+Genuine actual reroute remains with the owning producer; accepted policy is not
+physical movement, POD or task DONE.
+
+### Native recovery và Transport theo tuyến hiện hành — 11/12/2026
+
+- Lượt Android cài thật `34eea9c7` trên `dbf9b970` đã PASS pending qua restart,
+  original-key 404 sau khi kiểm lại scope, retry đúng intent tạo một report,
+  Ops xử lý đến RESOLVED v5, Android đọc lại và logout xóa private context.
+  Bằng chứng PostgreSQL giữ nguyên nghiệp vụ vật lý. [Evidence và tuple](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7608829254)
+  · [Hoàng ACK](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7608928875).
+- Courier Transport đọc danh sách `TRANSPORT_ROUTING_2` và dùng `ROUTING_2` cho
+  chi tiết, DEPART, ARRIVE và tra biên nhận. Giao diện phân biệt đích hiện hành,
+  đích trên chứng từ và đích tại thời điểm mỗi sự kiện. Hãy bật
+  `EXPO_PUBLIC_COURIER_TRANSPORT_ROUTING_V2=1` khi build/bundle Native cho
+  acceptance LOCAL/TEST với producer đã provision. Cấu hình hiện có vẫn mặc định
+  tắt. Khi bật, lỗi nguồn được hiển thị và app giữ chế độ đọc V2.
+- Journal giữ origin, account, Trip, ETag, route reference và idempotency key
+  của yêu cầu V2. Sau 404, app đối chiếu lại Trip và tuyến hiện hành trước
+  khi mời Courier gửi lại đúng yêu cầu đã lưu. Biên nhận lịch sử không thay
+  workspace hiện hành. Logout hoặc đổi máy chủ ngăn gửi lại.
+- Handover sử dụng `ROUTING_2` khi bật
+  `EXPO_PUBLIC_COURIER_HANDOVER_ROUTING_V2=1` cho bản Native LOCAL/TEST.
+  Courier thấy đích hiện hành và đích trên chứng từ, có thể nhập Seal/Parcel
+  khi camera bị từ chối, rồi đối chiếu và xác nhận kiểm tải với cùng route
+  reference và ETag. Mỗi yêu cầu giữ key riêng. Xác nhận Courier vẫn chờ
+  Operations hoàn tất chuyển giao. Flag Handover mặc định tắt.
+- [Bàn giao Transport](https://github.com/phamquoainam/logistics-capstone-project/pull/144#issuecomment-7609160989)
+  có 187/187 Jest và typecheck/lint. Runtime Handover theo tuyến mới,
+  Transport/Release trên APK cài, M0-07, required CI và hậu kiểm develop còn mở.
+
 ## 8. Implementation plan & Docker Compose
 
 1. Đối chiếu code/evidence hiện có và thực hiện mục 7; không viết lại phần đã đạt.
