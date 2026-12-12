@@ -10,6 +10,24 @@ FE: Station intake/counter/variance; Manager tồn/ca; receipt cho khách; sourc
 
 Data: Dispatch custody, orders shipment, finance receipt; không SKU balance thay custody. Một artifact/chín domain; domain api/internal, workflow chỉ public API. Identity không phụ thuộc compile-time vòng sang Merchant; authority bridge phải được review trước code; không sửa ArchUnit để cho import nội bộ.
 
+<a id="m51-pickup-station-receipt-boundary"></a>
+## Ranh giới tiếp nhận Pickup M5.1
+
+Áp dụng [chính sách Pickup LOCAL/TEST đã được duyệt](../010-pickup-dispatch-execution/design.md#m51-pickup-local-test-policy).
+OPS-10 đọc request/version hiện hành từ CUS-06, committed Pickup proof và
+assignment/version từ DSP-02/CUR-05, đúng receiving Station và authoritative
+current Courier custody. Staff có current site scope đối chiếu tập kiện thực quét
+với exact bound set trước khi workflow nhận ghi receipt và chuyển holder. Thiếu
+nguồn, stale version, sai Site hoặc sai tập kiện phải giữ nguyên custody; replay
+đúng binding chỉ đọc receipt đã ghi theo contract. Inventory và Tracking dùng
+genuine receipt/occurrence. Booking và Merchant READY không xác nhận Courier
+đã thực nhận kiện.
+
+V64 khởi tạo holder theo Station Intake và V73 có các movement đã được duyệt
+cho M4. Việc bổ sung nguồn khởi tạo Courier holder và movement tiếp nhận Pickup
+cần exact L010/L011 authority riêng. Không sửa historical movement, trực tiếp
+seed holder hoặc bổ sung runtime privilege từ phê duyệt nghiệp vụ này.
+
 ## Quy tắc chung và evidence
 
 Canonical target documentation; NOT_STARTED/BLOCKED_FOR_IMPLEMENTATION. Không acceptance do promotion. Exact route/DTO/error/permission/schema: DECISION_REQUIRED trong contracts sau review; các khái niệm dưới đây không phải DDL hay wire field được tự duyệt.
