@@ -1676,6 +1676,16 @@ Thời điểm đọc không đổi sau hai lần gọi lại. PostgreSQL 18 đ�
 HTTPS đạt 4/4 với ảnh thử và bộ quét có kiểm soát. Lỗi 503 của Business R19
 vẫn cần xác minh trên luồng Android.
 
+[Đối soát thông báo giao đủ 85271986](https://github.com/phamquoainam/logistics-capstone-project/commit/8527198635051ea4e5729379e922d70e67d864aa)
+giữ kiểm tra nguồn và quyền người nhận, bỏ thao tác ghi lặp khi đúng thông báo
+đã phát hành. Trong [hai lượt Business cô lập](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7654753120)
+cùng kịch bản, PostgreSQL còn ghi nhận khóa Identity lần cuối ở 4.288 ms trước
+sửa và 2.072 ms sau sửa, tính từ lúc gọi POST. Cả hai trả 200, lần lượt sau
+4.566 ms và 2.433 ms. Chưa xác định nguyên nhân duy nhất của 503 trên R19.
+Bản sạch đạt hai ca Personal và Business, 4/4 Browser HTTPS cùng 35 ca hồi quy
+gồm lưu trữ, quyền, xử lý đồng thời và replay. Cần kiểm lại trên Android với
+[bản quan sát của Hoàng](https://github.com/phamquoainam/logistics-capstone-project/commit/67f4b991861cca3898882c1c984603a6eb03bf09).
+
 Còn kiểm phần thay đổi trên ứng viên chung, CI bắt buộc, merge hợp lệ và nghiệm thu
 M3-06, M4-05, M4-06 trên develop. Không ghép các lô thành một kết quả E2E.
 
