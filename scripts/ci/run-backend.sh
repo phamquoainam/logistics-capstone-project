@@ -96,8 +96,11 @@ grep -q 'Apache Maven 3.10.0' "$bootstrap_log" || { echo 'FAIL: Maven 3.10.0 req
 rm -f -- "$bootstrap_log"
 trap - EXIT HUP INT TERM
 echo 'Java 21 / Maven Wrapper 3.10.0 verified with a fresh Maven home'
+# Tolerate one additional transient artifact fetch failure with a bounded wait.
 args=(-B -ntp -Dstyle.color=never --settings "$root/scripts/ci/maven-settings.xml"
-      "-Dmaven.repo.local=$MAVEN_USER_HOME/repository" -Ddebug=false -Dtrace=false)
+      "-Dmaven.repo.local=$MAVEN_USER_HOME/repository" -Ddebug=false -Dtrace=false
+      -Daether.transport.http.retryHandler.count=4
+      -Daether.transport.http.retryHandler.intervalMax=30000)
 case "$mode" in
   architecture) args+=('-Dtest=ArchitectureTests,ArchitectureNegativeFixtureTests') ;;
   postgres)
