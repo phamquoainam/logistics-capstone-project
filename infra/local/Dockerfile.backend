@@ -7,7 +7,8 @@ ENV MAVEN_ARGS="-Daether.transport.http.retryHandler.count=4 -Daether.transport.
 COPY app/backend/.mvn .mvn
 COPY app/backend/mvnw app/backend/pom.xml ./
 COPY scripts/ci/maven-settings.xml /build/settings.xml
-RUN chmod +x mvnw && ./mvnw -B -ntp --settings settings.xml dependency:go-offline -DskipTests
+COPY infra/local/retry-maven-project-model.sh /build/retry-maven-project-model.sh
+RUN chmod +x mvnw && /bin/sh /build/retry-maven-project-model.sh ./mvnw -B -ntp --settings settings.xml dependency:go-offline -DskipTests
 COPY app/backend/src src
 RUN ./mvnw -B -ntp --settings settings.xml -DskipTests package
 
