@@ -285,8 +285,11 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
     if (!record(v) || !exact(v, ['reference']) || typeof v.reference !== 'string' || !/^APT-[0-9a-f]{64}$/.test(v.reference)) malformed();
     return v.reference;
   }
+  function isHandlingState(value: unknown): value is PilotHandling['state'] {
+    return value === 'WAITING_FOR_HANDOVER' || value === 'AT_STATION';
+  }
   function handlingValue(v: unknown, shipment: string): PilotHandling {
-    if (!record(v) || !exact(v, ['shipmentId', 'state', 'version', 'parcels', 'events', 'labelAvailable', 'simulation']) || v.shipmentId !== shipment || v.simulation !== true || v.labelAvailable !== true || !['WAITING_FOR_HANDOVER', 'AT_STATION'].includes(String(v.state)) || v.version !== (v.state === 'AT_STATION' ? 1 : 0) || !Array.isArray(v.parcels) || !v.parcels.length || v.parcels.length > 5 || !Array.isArray(v.events) || v.events.length !== v.version) malformed();
+    if (!record(v) || !exact(v, ['shipmentId', 'state', 'version', 'parcels', 'events', 'labelAvailable', 'simulation']) || v.shipmentId !== shipment || v.simulation !== true || v.labelAvailable !== true || !isHandlingState(v.state) || v.version !== (v.state === 'AT_STATION' ? 1 : 0) || !Array.isArray(v.parcels) || !v.parcels.length || v.parcels.length > 5 || !Array.isArray(v.events) || v.events.length !== v.version) malformed();
     if (!v.parcels.every((p, i) => record(p) && exact(p, ['parcelId', 'parcelNumber', 'barcode', 'state']) && typeof p.parcelId === 'string' && uuid.test(p.parcelId) && p.parcelNumber === i + 1 && p.barcode === 'AP-P-' + p.parcelId.replaceAll('-', '') && p.state === (v.version === 1 ? 'AT_STATION' : 'NOT_ACCEPTED')) || new Set(v.parcels.map(p => (p as { parcelId: string }).parcelId)).size !== v.parcels.length || !v.events.every(e => record(e) && exact(e, ['id', 'type', 'stationCode', 'occurredAt', 'provenance']) && typeof e.id === 'string' && uuid.test(e.id) && e.type === 'CARRIER_ACCEPTED_AT_STATION' && stationCode(e.stationCode) && date(e.occurredAt) && e.provenance === 'SIMULATION')) malformed();
     return v as PilotHandling;
   }
@@ -808,7 +811,7 @@ export function createCustomerClient(ports: Ports = { fetch: (...args) => fetch(
       if (BigInt(summary.waitingForHandover) + BigInt(summary.atStation) !== BigInt(summary.totalShipments) || BigInt(v.total as string) > BigInt(summary.totalShipments)) malformed();
       const selectedStatus = parameters.get('status');
       if (selectedStatus === 'AT_STATION' && v.total !== summary.atStation || selectedStatus === 'WAITING_FOR_HANDOVER' && v.total !== summary.waitingForHandover) malformed();
-      const items = (v.items as unknown[]).map(item => { if (!record(item) || !exact(item, ['record', 'status']) || !['WAITING_FOR_HANDOVER', 'AT_STATION'].includes(String(item.status))) malformed(); return { record: shipmentView(item.record), status: item.status as ManagementPage['items'][number]['status'] }; });
+      const items = (v.items as unknown[]).map(item => { if (!record(item) || !exact(item, ['record', 'status']) || !isHandlingState(item.status)) malformed(); return { record: shipmentView(item.record), status: item.status }; });
       if (new Set(items.map(i => i.record.shipment.id)).size !== items.length || BigInt(items.length) > BigInt(v.total as string) || v.hasNext && items.length !== 20 || items.some(i => parameters.has('status') && i.status !== parameters.get('status'))) malformed();
       const offset = BigInt(v.page as number) * 20n, total = BigInt(v.total as string);
       if (BigInt(items.length) !== (total <= offset ? 0n : total - offset > 20n ? 20n : total - offset) || v.hasNext !== (offset + BigInt(items.length) < total)) malformed();
