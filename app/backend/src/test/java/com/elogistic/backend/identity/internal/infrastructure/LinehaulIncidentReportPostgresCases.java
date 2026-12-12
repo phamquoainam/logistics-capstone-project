@@ -366,8 +366,15 @@ final class LinehaulIncidentReportPostgresCases {
                             assertEquals(1,owned.count("custody_movement","WHERE trip_id='"+trip+"'::uuid AND movement_kind='DESTINATION_RECEIVING'"));
                             assertEquals(receivedItems,owned.count("pilot_custody","WHERE current_holder_kind='SITE'AND custody_version=3 AND current_courier_id IS NULL AND current_movement_id IN(SELECT id FROM dispatch.custody_movement WHERE trip_id='"+trip+"'::uuid AND movement_kind='DESTINATION_RECEIVING') AND current_site_code=(SELECT site.code FROM dispatch.carrier_site site JOIN dispatch.linehaul_reroute_revision rr ON rr.destination_site_id=site.id WHERE rr.trip_id='"+trip+"'::uuid)"));
                             assertEquals(receivingProof==ReceivingProof.PARTIAL?1:0,owned.count("linehaul_receiving_discrepancy","WHERE trip_id='"+trip+"'::uuid AND kind='MISSING'AND state='OPEN'"));
-                            assertEquals(receivingProof==ReceivingProof.PARTIAL?4:5,owned.count("station_command_receipt","WHERE target_id='"+trip+"'::uuid AND operation IN('RECEIVING_SCAN','RECEIVING_RECONCILE','RECEIVING_CONFIRM')"));
-                            assertEquals(receivingProof==ReceivingProof.PARTIAL?4:5,owned.count("station_command_audit","WHERE target_id='"+trip+"'::uuid AND operation IN('RECEIVING_SCAN','RECEIVING_RECONCILE','RECEIVING_CONFIRM')"));
+                            // Only the partial Web path also records a mismatched seal and an unexpected parcel.
+                            boolean partialWeb = receivingProof == ReceivingProof.PARTIAL && Boolean.getBoolean("test.reroute.receiving-web-main");
+                            int expectedScans = 1 + receivedItems + (partialWeb ? 2 : 0);
+                            String target = "WHERE target_id='" + trip + "'::uuid AND operation=";
+                            for (var table : List.of("station_command_receipt", "station_command_audit")) {
+                                assertEquals(expectedScans, owned.count(table, target + "'RECEIVING_SCAN'"));
+                                assertEquals(1, owned.count(table, target + "'RECEIVING_RECONCILE'"));
+                                assertEquals(1, owned.count(table, target + "'RECEIVING_CONFIRM'"));
+                            }
                         }
                     }else{
                     assertEquals(immutableTrip,owned.scalar("SELECT md5((to_jsonb(t)-ARRAY['version','revision_id','current_reroute_revision_id','updated_by','updated_at'])::text) FROM dispatch.linehaul_trip t WHERE id='"+trip+"'::uuid"));
