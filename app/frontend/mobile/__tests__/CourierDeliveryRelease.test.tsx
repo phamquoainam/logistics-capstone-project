@@ -22,7 +22,7 @@ jest.mock('expo-camera', () => {
   const native = jest.requireActual('react-native') as typeof import('react-native');
   const ReactModule = jest.requireActual('react') as typeof import('react');
   const CameraView = ReactModule.forwardRef((props: import('react-native').ViewProps, ref) => {
-    ReactModule.useImperativeHandle(ref, () => ({ takePictureAsync: mockTakeLabelPhoto }));
+    ReactModule.useImperativeHandle(ref, () => ({}), []);
     return ReactModule.createElement(native.View, props);
   });
   return { CameraView, useCameraPermissions: () => [{ granted: false }, mockRequestCameraPermission],
@@ -30,6 +30,7 @@ jest.mock('expo-camera', () => {
 });
 jest.mock('../src/platform/evidence/expoPodPhotoCapture', () => ({
   adoptExpoCameraCachePhoto: (uri: string) => ({ uri, remove: mockRemoveLabelPhoto }),
+  captureExpoCameraPicture: () => mockTakeLabelPhoto(),
 }));
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111', SITE = '22222222-2222-4222-8222-222222222222', ID = '33333333-3333-4333-8333-333333333333';
@@ -187,7 +188,7 @@ describe('CUR03 native release consumer — explicit component fixtures', () => 
       platform.restore();
     }
   });
-  it.each(['unmount', 'decoder failure'] as const)('removes the camera photo without sending a scan after %s', async (outcome) => {
+  it.each(['unmount', 'decoder failure', 'decoder timeout'] as const)('removes the camera photo without sending a scan after %s', async (outcome) => {
     const platform = jest.replaceProperty(Platform, 'OS', 'android');
     const h = harness();
     try {
@@ -198,10 +199,11 @@ describe('CUR03 native release consumer — explicit component fixtures', () => 
       mockRemoveLabelPhoto.mockClear();
       mockScanLabelPhoto.mockImplementationOnce(() => new Promise((resolve, reject) => {
         finishDecode = () => {
-          if (outcome === 'unmount') resolve([{ data: barcode }]);
-          else reject(new Error('Synthetic native decoder error'));
+          if (outcome === 'decoder failure') reject(new Error('Synthetic native decoder error'));
+          else resolve([{ data: barcode }]);
         };
       }));
+      if (outcome === 'decoder timeout') jest.useFakeTimers();
       const screen = await render(<CourierDeliveryReleasePanel assignmentId={ID} service={h.service} />);
       await fireEvent.press(screen.getByText('Nhận tải từ Station'));
       await fireEvent.press(await screen.findByText('Quét kiện bằng camera'));
@@ -210,14 +212,20 @@ describe('CUR03 native release consumer — explicit component fixtures', () => 
       await waitFor(() => expect(mockScanLabelPhoto).toHaveBeenCalledTimes(1));
 
       if (outcome === 'unmount') await screen.unmount();
+      if (outcome === 'decoder timeout') {
+        await act(async () => { await jest.advanceTimersByTimeAsync(12_000); });
+        expect(screen.getByRole('button', { name: 'Chụp để đọc mã' })).toBeEnabled();
+        expect(mockRemoveLabelPhoto).toHaveBeenCalledTimes(1);
+      }
       await act(async () => { finishDecode(); });
 
-      if (outcome === 'decoder failure')
+      if (outcome !== 'unmount')
         expect(await screen.findByText('Không đọc được ảnh từ camera. Hãy thử lại hoặc nhập mã trên kiện.')).toBeOnTheScreen();
       expect(mockRemoveLabelPhoto).toHaveBeenCalledTimes(1);
       expect(h.store.setPending).not.toHaveBeenCalled();
       expect(h.api.commandCourierDeliveryRelease).not.toHaveBeenCalled();
     } finally {
+      if (outcome === 'decoder timeout') jest.useRealTimers();
       h.service.dispose();
       platform.restore();
     }
