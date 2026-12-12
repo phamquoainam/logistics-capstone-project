@@ -105,6 +105,10 @@
 .ap-error button { margin-top:12px; }
 .ap-access-boundary p { margin-top:14px;color:#62758e; }
 .ap-table-scroll { overflow-x:auto; }
+.ap-audit .ap-filters button[aria-disabled="true"] { cursor:default;opacity:.6; }
+.ap-audit-actor { margin-block-start:.25rem;font-size:.85rem; }
+.ap-audit-actor summary { cursor:pointer; }
+.ap-audit-actor code { display:block;max-inline-size:15rem;overflow-wrap:anywhere;white-space:normal; }
 .ap-configuration{min-width:0}.ap-configuration table{width:100%;border-collapse:collapse;font-size:.85rem}.ap-configuration td,.ap-configuration th{padding:12px;text-align:left;border-bottom:1px solid #e3eaf2}.ap-configuration caption{text-align:left;padding:12px 0}.ap-configuration-summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:10px}.ap-configuration-summary dd{margin:0;overflow-wrap:anywhere}.ap-configuration-filters{display:flex;flex-wrap:wrap;gap:16px}.ap-configuration-filters label{display:grid;gap:6px;min-width:0}.ap-configuration-filters input,.ap-configuration-filters select{max-width:100%;box-sizing:border-box;padding:10px;border:1px solid #c9d8e9;border-radius:6px}.ap-configuration code{white-space:nowrap}
 .ap-drill table { border-collapse:collapse;width:100%;font-size:12px;text-align:left;white-space:nowrap; }
 .ap-drill th { padding:12px 14px;background:#f5f7fb;font-size:11px;color:#5b718c;font-weight:600;border-bottom:1px solid #dfe6f0; }
