@@ -52,7 +52,9 @@ test('completed Customer shipment and notice persist through the real browser wi
 
   await page.getByRole('link', { name: /^Thông báo vận đơn,/ }).click();
   await expect(page.getByRole('heading', { name: 'Thông báo vận đơn', exact: true })).toBeVisible();
-  const notice = page.locator('.sn-list>li').filter({ has: page.getByRole('heading', { name: 'Đã xác nhận giao hàng thành công', exact: true }) });
+  const notice = page.locator('.sn-list>li')
+    .filter({ has: page.locator('a[href="' + detail + '"]') })
+    .filter({ has: page.getByRole('heading', { name: 'Đã xác nhận giao hàng thành công', exact: true }) });
   await expect(notice).toHaveCount(1); await expect(notice.getByText('Chưa đọc', { exact: true })).toBeVisible();
   const unread = Number((await page.locator('.sn-unread strong').innerText()).replaceAll('.', ''));
   expect(unread).toBeGreaterThan(0);
