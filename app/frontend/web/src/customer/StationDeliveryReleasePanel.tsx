@@ -43,6 +43,15 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
   const requestKey = JSON.stringify([actor, site, siteId, id, version, courierId]);
   const currentPending = pendingRequests.get(requestKey);
   const locked = disabled || reading || writing || uncertain;
+  const clearDeniedRelease = useCallback((failure: CustomerApiError) => {
+    // Release and Assignment READ are independent. The parent rechecks the latter.
+    pendingRequests.delete(requestKey);
+    setUncertain(false);
+    setReceiptRecord(undefined);
+    setBarcode('');
+    setChecked(false);
+    onDenied(failure);
+  }, [onDenied, requestKey]);
   const load = useCallback(async (focusAfterScan = false) => {
     const turn = ++generation.current;
     scanFocusBinding.current = undefined;
@@ -54,9 +63,9 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
         setProjection({ binding, value: result });
       }
     }
-    catch (failure) { if (alive.current && turn === generation.current) {setError(message(failure));if (failure instanceof CustomerApiError && (failure.status === 401 || failure.status === 403)) onDenied(failure);} }
+    catch (failure) { if (alive.current && turn === generation.current) {setError(message(failure));if (failure instanceof CustomerApiError && (failure.status === 401 || failure.status === 403)) clearDeniedRelease(failure);} }
     finally { if (alive.current && turn === generation.current) setReading(false); }
-  }, [site, assignment, binding, onDenied]);
+  }, [site, assignment, binding, clearDeniedRelease]);
   useEffect(() => {
     alive.current = true;generation.current++;setReceiptRecord(undefined);setBarcode('');setChecked(false);
     for (const [key, request] of pendingRequests) {
@@ -104,7 +113,7 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
         const definite = failure instanceof CustomerApiError && [400, 401, 403, 404, 409, 412, 428].includes(failure.status ?? 0);
         if (definite && pendingRequests.get(requestKey) === current) pendingRequests.delete(requestKey);
         setUncertain(!definite);
-        if (failure instanceof CustomerApiError && (failure.status === 401 || failure.status === 403)) onDenied(failure);
+        if (failure instanceof CustomerApiError && (failure.status === 401 || failure.status === 403)) clearDeniedRelease(failure);
       }
     } finally {running.current = false;if (alive.current) setWriting(false);}
   }

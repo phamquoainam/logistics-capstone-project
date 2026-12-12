@@ -125,3 +125,56 @@ for (const [version, courierId] of [[2, '55555555-5555-4555-8555-555555555555'],
     expect(state.complete).toBe(false);
   });
 }
+
+for (const unknown of [false, true]) {
+  test('Release denial removes the ' + (unknown ? 'retry' : 'receipt') + ' while Assignment READ remains valid', async ({ page }) => {
+    const { state, full } = await fixture(page);
+    const release = page.getByRole('region', { name: 'Bàn giao cho Courier', exact: true });
+    const retry = release.getByRole('button', { name: 'Thử lại yêu cầu bàn giao', exact: true });
+    const read = release.getByRole('button', { name: 'Đọc lại bàn giao', exact: true });
+    state.loseNext = unknown;
+    await scan(page, full.labels[0].barcode);
+    await expect(release.getByText(unknown ? /Chưa xác định kết quả yêu cầu/ : /Đã ghi nhận yêu cầu/)).toBeVisible();
+    const key = state.writes[0].key;
+    state.releaseStatus = 403;
+    if (unknown) {
+      await page.getByRole('link', { name: 'Tồn kho tại điểm', exact: true }).click();
+      await page.getByRole('link', { name: 'Phân công giao hàng', exact: true }).click();
+      await page.getByRole('button', { name: 'Xem ' + id.slice(-8), exact: true }).click();
+      await page.getByRole('button', { name: 'Bàn giao cho Courier', exact: true }).click();
+    } else {
+      await read.click();
+    }
+    await expect(release.getByRole('alert')).toContainText('chưa có đủ quyền');
+    await expect(page.getByLabel('Toàn bộ mã kiện trong phân công')).toContainText(full.labels[0].barcode);
+    await expect(release.getByText(key, { exact: false })).toHaveCount(0);
+    await expect(retry).toHaveCount(0);
+    await expect(read).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Trở về phân công' })).toBeEnabled();
+    state.releaseStatus = 200;
+    await read.click();
+    await expect(release.getByText('1/2 kiện đã quét bởi phiên Operations hiện tại.', { exact: true })).toBeVisible();
+    await expect(retry).toHaveCount(0);
+    expect(state.writes).toHaveLength(1);
+    expect(state.mutations).toBe(1);
+  });
+}
+
+test('denied second scan removes the previous release receipt without clearing authorized assignment data', async ({ page }) => {
+  const { state, full } = await fixture(page);
+  const release = page.getByRole('region', { name: 'Bàn giao cho Courier', exact: true });
+  await scan(page, full.labels[0].barcode);
+  await expect(release.getByText(/Đã ghi nhận yêu cầu/)).toBeVisible();
+  await expect(release.getByText('1/2 kiện đã quét bởi phiên Operations hiện tại.', { exact: true })).toBeVisible();
+  state.releaseStatus = 403;
+  await scan(page, full.labels[1].barcode);
+  await expect(release.getByRole('alert')).toContainText('chưa có đủ quyền');
+  await expect(page.getByLabel('Toàn bộ mã kiện trong phân công')).toContainText(full.labels[1].barcode);
+  await expect(release.getByText(/Đã ghi nhận yêu cầu/)).toHaveCount(0);
+  await expect(release.getByLabel('Quét hoặc nhập mã kiện')).toHaveCount(0);
+  state.releaseStatus = 200;
+  await release.getByRole('button', { name: 'Đọc lại bàn giao', exact: true }).click();
+  await expect(release.getByLabel('Quét hoặc nhập mã kiện')).toHaveValue('');
+  await expect(release.getByText('1/2 kiện đã quét bởi phiên Operations hiện tại.', { exact: true })).toBeVisible();
+  expect(state.mutations).toBe(1);
+});
