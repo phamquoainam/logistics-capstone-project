@@ -67,7 +67,7 @@ final class LinehaulRoutedReceivingMainBrowserPostgresCases {
         assertEquals(received,read(f,"SELECT count(*) FROM dispatch.linehaul_receiving_item WHERE trip_id='"+trip+"'::uuid"));
         assertEquals("2",read(f,"SELECT count(*) FROM dispatch.custody_movement WHERE trip_id='"+trip+"'::uuid"));
         assertEquals(missing,read(f,"SELECT count(*) FROM dispatch.linehaul_receiving_discrepancy WHERE trip_id='"+trip+"'::uuid AND kind='MISSING'AND state='OPEN'"));
-        assertEquals(complete?"5":"4",read(f,"SELECT count(*) FROM dispatch.station_command_receipt r JOIN dispatch.station_command_audit a ON a.id=r.audit_id WHERE r.target_id='"+trip+"'::uuid AND r.operation LIKE'RECEIVING_%'AND a.operation_key=r.operation_key"));
+        assertEquals(complete?"5":"6",read(f,"SELECT count(*) FROM dispatch.station_command_receipt r JOIN dispatch.station_command_audit a ON a.id=r.audit_id WHERE r.target_id='"+trip+"'::uuid AND r.operation LIKE'RECEIVING_%'AND a.operation_key=r.operation_key"));
         var proof=new TreeMap<String,Object>();
         proof.put("scope",complete?"ACTUAL_BROWSER_MAIN_PG_ROUTED_COMPLETE_HUB_RECEIVING":"ACTUAL_BROWSER_MAIN_PG_ROUTED_PARTIAL_RECEIVING_NOT_INSTALLED_NATIVE");
         proof.put("sourceSha",prepared.metadata.get("sourceSha"));
@@ -80,7 +80,22 @@ final class LinehaulRoutedReceivingMainBrowserPostgresCases {
             proof.put("bothParcelsAtAlternateHubOneReceiptOneMovementNoMissingFiveCommandAuditPairs",true);
         }else{
             proof.put("oneCurrentReceiverHeldOneOriginalCourierHeld",true);
-            proof.put("oneReceiptItemOneMovementOneOpenMissingFourCommandAuditPairs",true);
+            String tripKey = "'" + trip + "'::uuid";
+            assertEquals("4", read(f, "SELECT count(*) FROM dispatch.linehaul_receiving_scan WHERE trip_id=" + tripKey));
+            assertEquals("EXTRA,MATCHED,MATCHED,SEAL_MISMATCH", read(f,
+                "SELECT string_agg(classification,',' ORDER BY classification) FROM dispatch.linehaul_receiving_scan WHERE trip_id=" + tripKey));
+            assertEquals("EXTRA,MISSING,SEAL_MISMATCH", read(f,
+                "SELECT string_agg(kind,',' ORDER BY kind) FROM dispatch.linehaul_receiving_discrepancy WHERE state='OPEN' AND trip_id=" + tripKey));
+            assertEquals("PARCEL,SEAL", read(f,
+                "SELECT string_agg(s.kind,',' ORDER BY s.kind) FROM dispatch.linehaul_receiving_receipt r " +
+                "JOIN dispatch.linehaul_receiving_scan s ON s.trip_id=r.trip_id AND s.id=ANY(r.scan_ids) " +
+                "WHERE cardinality(r.scan_ids)=2 AND s.classification='MATCHED' AND r.trip_id=" + tripKey));
+            assertEquals("1", read(f,
+                "SELECT count(*) FROM dispatch.linehaul_receiving_item i " +
+                "JOIN dispatch.linehaul_receiving_scan s ON s.id=i.scan_id AND s.trip_id=i.trip_id AND s.parcel_id=i.parcel_id " +
+                "WHERE s.classification='MATCHED' AND s.kind='PARCEL' AND i.trip_id=" + tripKey));
+            proof.put("oneReceiptItemOneMovementOneOpenMissingSixCommandAuditPairs",true);
+            proof.put("sealMismatchAndExtraRemainOpenOnlyMatchedScansInReceipt",true);
         }
         Files.writeString(prepared.directory.resolve("routed-receiving-main-browser-safe.json"),JSON.writeValueAsString(proof),StandardOpenOption.CREATE_NEW);
         System.out.println(complete?"GENUINE_ROUTED_COMPLETE_HUB_RECEIVING_BROWSER_MAIN_PG_PASS":"GENUINE_ROUTED_RECEIVING_BROWSER_MAIN_PG_PASS");
