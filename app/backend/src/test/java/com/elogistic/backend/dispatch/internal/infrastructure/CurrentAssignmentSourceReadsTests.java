@@ -1,10 +1,12 @@
 package com.elogistic.backend.dispatch.internal.infrastructure;
 
 import com.elogistic.backend.dispatch.api.CurrentDeliveryFacts;
+import com.elogistic.backend.dispatch.api.CurrentDeliveryPoolEligibility;
 import com.elogistic.backend.dispatch.api.DestinationDeliveryFacts;
 import com.elogistic.backend.orders.api.StationParcelReads;
 import com.elogistic.backend.orders.api.TerminalDeliveryFacts;
 import java.sql.*;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -33,6 +35,7 @@ class CurrentAssignmentSourceReadsTests {
         UUID rowShipment=SHIPMENT, rowSource=SOURCE, ownerSite=SITE, courier=COURIER, assignment;
         Long assignmentVersion;
         String state="NONE", ownerState="ASSIGNED";
+        List<StationParcelReads.Binding> admitted = List.of(BINDING);
         Scope() throws Exception {
             configure(connection);configure(replacement);
             TransactionSynchronizationManager.setActualTransactionActive(true);
@@ -77,15 +80,18 @@ class CurrentAssignmentSourceReadsTests {
             private <T>T project(Function<View,T> work){return work.apply(new View(){
                 public Page page(){throw new AssertionError("No inferred physical state");}
                 public void requireCurrent(Object r){assertSame(holder,r);}
-                public void requireHeld(UUID p,UUID s){assertEquals(BINDING,new StationParcelReads.Binding(p,s));}
+                public void requireHeld(UUID p,UUID s){assertTrue(admitted.contains(new StationParcelReads.Binding(p,s)));}
             });}
             public <T>T list(Access a,UUID s,UUID p,UUID after,int limit,Function<View,T>w){return project(w);}
             public <T>T detail(Access a,UUID s,UUID p,Function<View,T>w){return project(w);}
         };
+        Function<List<StationParcelReads.Binding>, TerminalDeliveryFacts.Result> terminalResult = bindings ->
+            new TerminalDeliveryFacts.Available(new TerminalDeliveryFacts.Snapshot(new TerminalDeliveryFacts.Source(KEY,1),
+                bindings.stream().map(x -> new TerminalDeliveryFacts.Fact(x,TerminalDeliveryFacts.State.NONE,null,null,null)).toList()));
         final TerminalDeliveryFacts terminal=new TerminalDeliveryFacts(){
             public <T>T read(StationParcelReads.Access a,List<StationParcelReads.Binding>b,Function<View,T>w){
                 a.requireCurrent(holder);b.forEach(a::requireHeld);
-                return w.apply(new View(){public Result result(){return new Available(new Snapshot(new Source(KEY,1),b.stream().map(x->new Fact(x,State.NONE,null,null,null)).toList()));}
+                return w.apply(new View(){public Result result(){return terminalResult.apply(b);}
                     public void requireCurrent(Object r){a.requireCurrent(r);}});
             }
             public void initializeFresh(UUID s,UUID k,java.util.function.Consumer<BookingView>w){throw new AssertionError("Reads cannot initialize");}
@@ -104,6 +110,72 @@ class CurrentAssignmentSourceReadsTests {
             s.rowSource=UUID.randomUUID();assertInstanceOf(CurrentDeliveryFacts.Unavailable.class,s.read());s.rowSource=SOURCE;
             s.state=null;assertInstanceOf(CurrentDeliveryFacts.Unavailable.class,s.read());s.state="NONE";
             s.revision=2;assertInstanceOf(CurrentDeliveryFacts.Unavailable.class,s.read());
+        }
+    }
+    @Test void deliveredFactPreservesOwningProofAndBlocksPoolIndependentlyOfAssignment() throws Exception {
+        try (var s = new Scope()) {
+            var event = UUID.randomUUID();
+            var attempt = UUID.randomUUID();
+            var at = Instant.parse("2026-12-12T06:12:14.123456Z");
+            var source = new TerminalDeliveryFacts.Source(UUID.randomUUID(), 7);
+            var delivery = new TerminalDeliveryFacts.Fact(BINDING, TerminalDeliveryFacts.State.DELIVERED, attempt, event, at);
+            s.terminalResult = ignored -> new TerminalDeliveryFacts.Available(
+                new TerminalDeliveryFacts.Snapshot(source, List.of(delivery)));
+            var bindings = List.of(BINDING);
+            var snapshot = assertInstanceOf(CurrentDeliveryFacts.Available.class, s.read()).snapshot();
+            snapshot.requireExactRequest(SITE, bindings);
+            assertEquals(new CurrentDeliveryFacts.Source(source.reference(), 7), snapshot.terminalDeliverySource());
+            assertEquals(new CurrentDeliveryFacts.Present<>(new CurrentDeliveryFacts.Delivered(attempt, event, at)),
+                snapshot.items().getFirst().terminalDelivery());
+            assertEquals(CurrentDeliveryPoolEligibility.Outcome.TERMINAL_DELIVERY_PRESENT,
+                s.port().read(s.access, SITE, bindings, view ->
+                    CurrentDeliveryPoolEligibility.evaluate(view, s.holder, SITE, bindings, BINDING)).outcome());
+            s.active();
+            assertEquals(CurrentDeliveryPoolEligibility.Outcome.BOTH_BLOCKERS_PRESENT,
+                s.port().read(s.access, SITE, bindings, view ->
+                    CurrentDeliveryPoolEligibility.evaluate(view, s.holder, SITE, bindings, BINDING)).outcome());
+            s.ownerSite = UUID.randomUUID();
+            assertEquals(CurrentDeliveryFacts.UnavailableReason.OUTSIDE_POLICY_SCOPE,
+                assertInstanceOf(CurrentDeliveryFacts.Unavailable.class, s.read()).reason());
+        }
+    }
+    @Test void mixedPagePreservesPerParcelFactsAndRejectsReorderedProof() throws Exception {
+        try (var s = new Scope()) {
+            var other = new StationParcelReads.Binding(UUID.randomUUID(), SHIPMENT);
+            s.admitted = List.of(BINDING, other);
+            var none = new TerminalDeliveryFacts.Fact(BINDING, TerminalDeliveryFacts.State.NONE, null, null, null);
+            var delivered = new TerminalDeliveryFacts.Fact(other, TerminalDeliveryFacts.State.DELIVERED,
+                UUID.randomUUID(), UUID.randomUUID(), Instant.EPOCH);
+            var source = new TerminalDeliveryFacts.Source(KEY, 1);
+            s.terminalResult = ignored -> new TerminalDeliveryFacts.Available(
+                new TerminalDeliveryFacts.Snapshot(source, List.of(none, delivered)));
+            var result = s.port().read(s.access, SITE, s.admitted, CurrentDeliveryFacts.View::result);
+            var snapshot = assertInstanceOf(CurrentDeliveryFacts.Available.class, result).snapshot();
+            snapshot.requireExactRequest(SITE, s.admitted);
+            assertInstanceOf(CurrentDeliveryFacts.None.class, snapshot.items().getFirst().terminalDelivery());
+            assertEquals(new CurrentDeliveryFacts.Present<>(new CurrentDeliveryFacts.Delivered(
+                delivered.attemptId(), delivered.eventId(), delivered.occurredAt())), snapshot.items().getLast().terminalDelivery());
+            s.terminalResult = ignored -> new TerminalDeliveryFacts.Available(
+                new TerminalDeliveryFacts.Snapshot(source, List.of(delivered, none)));
+            assertInstanceOf(CurrentDeliveryFacts.Unavailable.class,
+                s.port().read(s.access, SITE, s.admitted, CurrentDeliveryFacts.View::result));
+        }
+    }
+    @Test void unavailableMissingOrMismatchedTerminalFactsCannotBecomeAbsence() throws Exception {
+        try (var s = new Scope()) {
+            s.terminalResult = ignored -> new TerminalDeliveryFacts.Unavailable(
+                TerminalDeliveryFacts.UnavailableReason.SOURCE_UNAVAILABLE);
+            assertInstanceOf(CurrentDeliveryFacts.Unavailable.class, s.read());
+            var source = new TerminalDeliveryFacts.Source(KEY, 1);
+            s.terminalResult = ignored -> new TerminalDeliveryFacts.Available(
+                new TerminalDeliveryFacts.Snapshot(source, List.of()));
+            assertInstanceOf(CurrentDeliveryFacts.Unavailable.class, s.read());
+            var other = new StationParcelReads.Binding(PARCEL, UUID.randomUUID());
+            var wrong = new TerminalDeliveryFacts.Fact(other, TerminalDeliveryFacts.State.DELIVERED,
+                UUID.randomUUID(), UUID.randomUUID(), Instant.EPOCH);
+            s.terminalResult = ignored -> new TerminalDeliveryFacts.Available(
+                new TerminalDeliveryFacts.Snapshot(source, List.of(wrong)));
+            assertInstanceOf(CurrentDeliveryFacts.Unavailable.class, s.read());
         }
     }
     @Test void activeAndReassignedFactsComeFromLatestOwningAssignment() throws Exception {
