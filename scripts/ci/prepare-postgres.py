@@ -112,14 +112,18 @@ CREATE SCHEMA platform AUTHORIZATION {owner};
     print('Disposable PostgreSQL 18 ready; two isolated test databases and separate owner/migrator/runtime roles')
 
 
-def cleanup(directory):
+def cleanup(directory, *, require_owned=False):
     path = directory / 'postgres-state.json'
     if not path.exists():
+        if require_owned:
+            raise RuntimeError('Missing owned CI PostgreSQL state')
         print('No owned CI PostgreSQL container recorded; nothing to clean up')
         return
     state = json.loads(path.read_text(encoding='utf-8'))
     assert_owned(state)
     docker('rm', '-f', state['name'])  # Only this temporary labeled container; never -v/prune/down.
+    if require_owned and docker('ps', '-aq', '--filter', f'label={LABEL}={state["run"]}').strip():
+        raise RuntimeError('Owned CI PostgreSQL container still present')
     print('Removed only the recorded disposable CI PostgreSQL container')
 
 
@@ -128,12 +132,13 @@ if __name__ == '__main__':
     parser.add_argument('action', choices=['start', 'cleanup'])
     parser.add_argument('--directory', type=Path, required=True)
     parser.add_argument('--network-container')
+    parser.add_argument('--require-owned', action='store_true')
     args = parser.parse_args()
     try:
         if args.action == 'start':
             start(args.directory, args.network_container)
         else:
-            cleanup(args.directory)
+            cleanup(args.directory, require_owned=args.require_owned)
     except (RuntimeError, OSError, KeyError, ValueError) as error:
         # Never print exception bodies originating from processes or credential files.
         print('FAIL: isolated PostgreSQL provisioning/cleanup. Existing developer resources were not targeted.')

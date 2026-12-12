@@ -21,6 +21,19 @@ function message(e: unknown) {
     if (e.status === 429) return 'Có nhiều yêu cầu. Chờ rồi thử lại.';
   }return 'Nguồn Trip hiện chưa khả dụng. Tải lại để kiểm tra.';
 }
+async function readTripDriverOptions(code: string, trip: Trip, canPrepare: boolean, stillCurrent: () => boolean) {
+  if (!canPrepare || !stillCurrent()) return { trip, options: undefined };
+  try {
+    const options = await operationsClient.transferDrivers(code, trip.manifestId);
+    return { trip, options };
+  } catch (failure) {
+    if (!stillCurrent() || failure instanceof CustomerApiError && failure.status === 401) throw failure;
+    // Driver discovery is optional for viewing the trip. Recheck the separate
+    // trip read before showing any cargo or retaining a committed receipt.
+    return { trip: await operationsClient.readTransfer(code, trip.id), options: undefined };
+  }
+}
+
 export default function StationTransfers() {
   const [sites, setSites] = useState<{ code: string }[]>([]), [site, setSite] = useState('');
   const [page, setPage] = useState<LifecycleTripPage>(), [eligible, setEligible] = useState<TripEligiblePage>(), [drivers, setDrivers] = useState<TripDrivers>(), [detail, setDetail] = useState<Trip>();
@@ -57,15 +70,18 @@ export default function StationTransfers() {
   }
   async function open(id: string) {
     const turn = ++generation.current, owner = lifetime.current;setReading(true);setError('');setDetail(undefined);setDrivers(undefined);setEligible(undefined);setReceipt(undefined);setCreating(false);setDriver('');
-    try {const result = await operationsClient.readTransfer(site, id);const options = page?.canPrepare ? await operationsClient.transferDrivers(site, result.manifestId) : undefined;
-      if (owner.active && turn === generation.current) {setDetail(result);setDrivers(options);}}
+    try {
+      const result = await operationsClient.readTransfer(site, id);
+      const current = await readTripDriverOptions(site, result, page?.canPrepare === true, () => owner.active && turn === generation.current);
+      if (owner.active && turn === generation.current) {setDetail(current.trip);setDrivers(current.options);}
+    }
     catch (e) {if (owner.active && turn === generation.current) report(e);}finally {if (owner.active && turn === generation.current) setReading(false);}
   }
   async function finish(result: TripResult, original: Pending, turn: number, owner: { active: boolean }) {
     if (!owner.active || turn !== generation.current) return;pending.current = undefined;setUncertain(false);setReceipt(result);setCreating(false);setEligible(undefined);setDrivers(undefined);setDriver('');setDetail(undefined);
     const [current, list] = await Promise.all([operationsClient.readTransfer(original.site, result.trip.id), operationsClient.listTransfers(original.site, {}, undefined)]);
-    const options = list.canPrepare ? await operationsClient.transferDrivers(original.site, current.manifestId) : undefined;
-    if (owner.active && turn === generation.current) {setDetail(current);setPage(list);setDrivers(options);setFilters({});setCursors([undefined]);setPosition(0);}
+    const verified = await readTripDriverOptions(original.site, current, list.canPrepare, () => owner.active && turn === generation.current);
+    if (owner.active && turn === generation.current) {setDetail(verified.trip);setPage(list);setDrivers(verified.options);setFilters({});setCursors([undefined]);setPosition(0);}
   }
   async function submit(retry = false) {
     if (running.current) return;
@@ -111,6 +127,7 @@ export default function StationTransfers() {
       {creating && <><label>Manifest đã niêm phong<select disabled={locked} value={manifest} onChange={e => {setManifest(e.target.value);void driverOptions(e.target.value);}}><option value="">Chọn Manifest</option>{eligible?.items.map(m => <option key={m.id} value={m.id}>{m.code} · {m.route.destinationCode} · {m.itemCount} kiện</option>)}</select></label>{eligible?.nextAfter && <button disabled={locked} onClick={() => void moreManifests()}>Tải thêm Manifest</button>}{eligible && !eligible.items.length && <p>Không có Manifest đã niêm phong còn đủ điều kiện và chưa được phân bổ.</p>}</>}
       {activeRoute && <p>{site} → {activeRoute.destinationCode} · {activeRoute.serviceCode}</p>}
       {detail && <><p>Đã phân công · Phiên bản {detail.version} · Tài xế {detail.assignment.driverDisplayName}</p><p>Mã niêm phong: {detail.seal.id} · Manifest phiên bản {detail.manifestVersion} · {time(detail.seal.sealedAt)}</p><p>Cập nhật: {time(detail.updatedAt)}</p><div className="si-table"><table><caption>{detail.items.length} kiện dự kiến</caption><thead><tr><th>Mã kiện</th><th>ID vận đơn</th></tr></thead><tbody>{detail.items.map(i => <tr key={i.parcelId}><td>{i.barcode}</td><td>{i.shipmentId}</td></tr>)}</tbody></table></div></>}
+      {detail && page?.canPrepare && !drivers && <p role="status">Chưa thể tải danh sách tài xế để đổi phân công.</p>}
       {page?.canPrepare && (source || detail) && <form onSubmit={e => {e.preventDefault();void submit();}}><label>{creating ? 'Tài xế' : 'Đổi tài xế'}<select required disabled={locked} value={driver} onChange={e => setDriver(e.target.value)}><option value="">Chọn tài xế đủ quyền</option>{drivers?.items.filter(d => d.accountId !== detail?.assignment.driverId).map(d => <option key={d.accountId} value={d.accountId}>{d.displayName} · {d.accountId}</option>)}</select></label>{drivers?.nextAfter && <button type="button" disabled={locked} onClick={() => void driverOptions(detail?.manifestId ?? manifest, drivers.nextAfter ?? undefined)}>Tải thêm tài xế</button>}{drivers && !drivers.items.some(d => d.accountId !== detail?.assignment.driverId) && <p>Chưa có tài xế khác đủ quyền tại cả hai đầu tuyến.</p>}<button className="cp-primary" disabled={locked || !driver}>{writing ? 'Đang lưu…' : creating ? 'Tạo và phân công chuyến' : 'Lưu phân công mới'}</button></form>}
       <p>Lập chuyến không thay đổi người đang giữ kiện. Bàn giao thực tế cần xác nhận qua quy trình bàn giao.</p>
     </section>}

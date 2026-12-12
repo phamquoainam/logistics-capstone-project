@@ -18,7 +18,7 @@ _spec.loader.exec_module(compose)
 class PortableMigrationInventoryTests(unittest.TestCase):
     def setUp(self):
         self.scripts = sorted(p.name for p in (compose.ROOT / 'app/backend/src/main/resources/db/migration').glob('V*.sql'))
-        self.assertEqual(84, len(self.scripts))
+        self.assertEqual(85, len(self.scripts))
         self.assertEqual(1, self.scripts.count('V76__linehaul_incident_handling.sql'))
         self.assertEqual(1, self.scripts.count('V77__linehaul_actual_network_reroute.sql'))
         self.assertEqual(1, self.scripts.count('V78__linehaul_reroute_producer.sql'))
@@ -30,7 +30,8 @@ class PortableMigrationInventoryTests(unittest.TestCase):
         self.assertEqual(1, self.scripts.count('V84__version_bound_linehaul_receiving.sql'))
         self.assertEqual(1, self.scripts.count('V85__preserve_unfinished_carrier_final_network_guard.sql'))
         self.assertEqual(1, self.scripts.count('V86__routed_destination_physical_read.sql'))
-        self.facts = {'postgresVersion': '180006', 'migrationCount': 84, 'migrationFailureCount': 0,
+        self.assertEqual(1, self.scripts.count('V87__scope_linehaul_planning_legacy_reroute_guard.sql'))
+        self.facts = {'postgresVersion': '180006', 'migrationCount': 85, 'migrationFailureCount': 0,
                       'migrations': [{'script': name} for name in self.scripts], 'loginOwnedDomainTables': 0,
                       'operatorFlags': {'super': False, 'createRole': False, 'createDb': False, 'bypassRls': False, 'replication': False},
                       'operatorMemberships': [{'role': 'elogistics_local_admin_operator', 'inherit': True, 'set': False, 'admin': False}],
@@ -70,16 +71,16 @@ class PortableMigrationInventoryTests(unittest.TestCase):
         versions = [re.fullmatch(r'V([0-9]+(?:[._][0-9]+)?)__.+\.sql', name).group(1).replace('_', '.') for name in self.scripts]
         self.assertEqual(len(actual), len(set(actual)))
         self.assertEqual(sorted(versions, key=lambda v: tuple(map(int, v.split('.')))), actual)
-        self.assertEqual(84, len(actual))
+        self.assertEqual(85, len(actual))
 
-    def test_current_exact_v76_inventory_passes_without_weakening_other_gates(self):
+    def test_current_reviewed_inventory_passes_without_weakening_other_gates(self):
         code, result = self.verify(self.facts)
         self.assertEqual(0, code)
         self.assertEqual('PASS', result['verification'])
         self.assertTrue(result['scriptsMatchSource'] and result['operatorBoundary'] and result['healthPass'] and result['responseHeadersPass'] and result['noAutomaticAccounts'])
 
     def test_old_missing_or_unknown_future_migration_count_fails_closed(self):
-        for count in (73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 85):
+        for count in (73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 86):
             with self.subTest(count=count):
                 facts = copy.deepcopy(self.facts)
                 facts['migrationCount'] = count

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 type Input = {
@@ -37,9 +37,21 @@ test('Manifest Draft lists only the parcel still held at its Hub after a second 
   await page.getByRole('link', { name: 'Manifest Station', exact: true }).click();
   await page.getByLabel('Station/Hub được phân công').selectOption(data.siteCode);
 
-  const initial = eligibleResponse();
+  await page.route(
+    url => url.pathname === eligiblePath && url.searchParams.get('manifestId') === data.manifestId,
+    fault => fault.fulfill({ status: 503, json: { code: 'MANIFEST_UNAVAILABLE' } }),
+    { times: 1 },
+  );
+  const unavailable = eligibleResponse();
   const draft = page.getByRole('row').filter({ hasText: data.manifestCode });
   await draft.getByRole('button', { name: 'Xem Manifest', exact: true }).click();
+  expect((await unavailable).status()).toBe(503);
+  await expect(page.getByRole('heading', { name: data.manifestCode, exact: true })).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Chưa đọc được nguồn Manifest hiện hành');
+  await expect(page.getByText('Không có kiện đủ điều kiện trong kết quả này.')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Thêm kiện', exact: true })).toHaveCount(0);
+  const initial = eligibleResponse();
+  await page.getByRole('button', { name: 'Tải lại tập đủ điều kiện', exact: true }).click();
   const first = await initial;
   expect(first.status()).toBe(200);
   expect(await first.json()).toMatchObject({
@@ -67,4 +79,8 @@ test('Manifest Draft lists only the parcel still held at its Hub after a second 
   await expect(eligible.getByText(data.heldBarcode, { exact: true })).toBeVisible();
   await expect(eligible.getByText(data.movedBarcode, { exact: true })).toHaveCount(0);
   expect(mutations).toEqual([]);
+  writeFileSync(resolve(dir, 'manifest-draft-availability-proof-safe.json'), JSON.stringify({
+    initialEligibilityFault: 503, verifiedDraftRemainedVisible: true, recoveredEligibilityStatus: 200,
+    heldParcelCount: 1, movedParcelExcluded: true, manifestMutations: 0,
+  }), { flag: 'wx' });
 });

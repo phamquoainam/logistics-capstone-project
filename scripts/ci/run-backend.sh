@@ -2,6 +2,11 @@
 set -euo pipefail
 mode="${1:?Expected architecture, h2 or postgres}"
 case "$mode" in architecture|h2|postgres) ;; *) exit 2 ;; esac
+partition="${2:-}"
+if [[ "$#" -gt 2 || ( -n "$partition" && "$mode" != postgres ) ]]; then
+  echo 'FAIL: PostgreSQL partition requires PostgreSQL verification'; exit 2
+fi
+case "$partition" in ''|primary|identity) ;; *) echo 'FAIL: unknown PostgreSQL partition'; exit 2 ;; esac
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 : "${RUNNER_TEMP:?Provide an isolated temporary directory}"
 export MAVEN_USER_HOME="$RUNNER_TEMP/d1-05-maven"
@@ -96,12 +101,19 @@ grep -q 'Apache Maven 3.10.0' "$bootstrap_log" || { echo 'FAIL: Maven 3.10.0 req
 rm -f -- "$bootstrap_log"
 trap - EXIT HUP INT TERM
 echo 'Java 21 / Maven Wrapper 3.10.0 verified with a fresh Maven home'
+# Tolerate one additional transient artifact fetch failure with a bounded wait.
 args=(-B -ntp -Dstyle.color=never --settings "$root/scripts/ci/maven-settings.xml"
-      "-Dmaven.repo.local=$MAVEN_USER_HOME/repository" -Ddebug=false -Dtrace=false)
+      "-Dmaven.repo.local=$MAVEN_USER_HOME/repository" -Ddebug=false -Dtrace=false
+      -Daether.transport.http.retryHandler.count=4
+      -Daether.transport.http.retryHandler.intervalMax=30000)
 case "$mode" in
   architecture) args+=('-Dtest=ArchitectureTests,ArchitectureNegativeFixtureTests') ;;
   postgres)
     args+=(-Ddemo.test.database=postgres -Ptestcontainers-postgres)
+    if [[ -n "$partition" ]]; then
+      selector="$(python3 -B "$root/scripts/ci/postgres-partitions.py" selector "$partition")"
+      args+=("-Dtest=$selector")
+    fi
     export TASK_C_PRIVATE_DIRECTORY="$private"
     export TESTCONTAINERS_RYUK_DISABLED=false
     export TESTCONTAINERS_RYUK_CONTAINER_PRIVILEGED=false
@@ -116,7 +128,10 @@ if bash ./mvnw "${args[@]}" clean verify > "$private/maven.log" 2>&1; then code=
 printf 'CI_PHASE_TIMING phase=MAVEN_CLEAN_VERIFY elapsed_seconds=%d exit_code=%d\n' "$((SECONDS - phase_started))" "$code"
 phase_started=$SECONDS
 # MockMvc failure diagnostics can contain bearer tokens. Never stream or upload raw logs/XML.
-if ! python3 "$root/scripts/ci/verify-reports.py" --source target/surefire-reports \
+if [[ -n "$partition" ]]; then
+  if ! python3 -B "$root/scripts/ci/postgres-partitions.py" verify-lane "$partition" \
+    --source target/surefire-reports --output "$public" --maven-exit "$code"; then code=1; fi
+elif ! python3 "$root/scripts/ci/verify-reports.py" --source target/surefire-reports \
   --output "$public" --mode "$mode" --maven-exit "$code"; then code=1; fi
 if ! python3 - "$private/maven.log" <<'PY'
 import os, sys
@@ -129,7 +144,7 @@ raise SystemExit(1 if leak else 0)
 PY
 then code=1; fi
 if [[ "$mode" == postgres ]]; then
-  if ! python3 - "$root/scripts/ci/verify-reports.py" "$private" "$public" <<'PY'
+  if ! python3 - "$root/scripts/ci/verify-reports.py" "$private" "$public" "$partition" <<'PY'
 import importlib.util, sys
 from pathlib import Path
 spec = importlib.util.spec_from_file_location('reports', sys.argv[1])
@@ -139,7 +154,10 @@ private, public = Path(sys.argv[2]), Path(sys.argv[3])
 paths = [private / 'maven.log', *Path('target/surefire-reports').glob('*'), *public.glob('*')]
 ok = reports.audit_task_c_credentials(private / 'task-c-secrets.txt', paths)
 print('Generated Testcontainers credential privacy audit: ' + ('PASS' if ok else 'FAIL'))
-cleanup = reports.audit_task_c_cleanup(private / 'task-c-runtime.txt')
+if sys.argv[4] == 'identity':
+    cleanup = reports.audit_task_c_cleanup(private / 'task-c-runtime.txt', identity_only=True)
+else:
+    cleanup = reports.audit_task_c_cleanup(private / 'task-c-runtime.txt')
 print('Testcontainers owned resource cleanup audit: ' + ('PASS' if cleanup else 'FAIL'))
 raise SystemExit(0 if ok and cleanup else 1)
 PY

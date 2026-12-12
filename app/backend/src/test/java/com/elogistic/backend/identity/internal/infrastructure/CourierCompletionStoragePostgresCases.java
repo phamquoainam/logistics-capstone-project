@@ -61,7 +61,7 @@ final class CourierCompletionStoragePostgresCases {
     static void requireInstalled(PostgresTestcontainersSupport.Database db)throws Exception {requireInstalled(db,"latest");}
     private static void requireInstalled(PostgresTestcontainersSupport.Database db,String version)throws Exception {
         String currentVersion=db.flyway(version).info().current().getVersion().toString();
-        if("latest".equals(version))assertTrue(Set.of("74","74.1","75","76","77","78","79","80","81","82","83","84","85","86").contains(currentVersion),"Reviewed V74/V74.1/V75/V76/V77/V78/V79/V80/V81/V82/V83/V84/V85/V86 storage only");
+        if("latest".equals(version))assertTrue(Set.of("74","74.1","75","76","77","78","79","80","81","82","83","84","85","86","87").contains(currentVersion),"Reviewed V74/V74.1/V75/V76/V77/V78/V79/V80/V81/V82/V83/V84/V85/V86/V87 storage only");
         else assertEquals(version,currentVersion);
         try(var c=db.runtimeConnection();var s=c.createStatement()) {
             try(var r=s.executeQuery("SELECT count(*) FROM pg_proc WHERE pronamespace='orders'::regnamespace AND proname='guard_courier_delivery_metadata' AND NOT prosecdef AND proconfig @> ARRAY['search_path=pg_catalog']::TEXT[]")){assertTrue(r.next());assertEquals(1,r.getInt(1));}

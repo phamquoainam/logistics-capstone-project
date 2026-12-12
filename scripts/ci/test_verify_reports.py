@@ -1163,6 +1163,24 @@ class LifecycleAuditTests(unittest.TestCase):
         with self.path.open('a',encoding='ascii') as stream:stream.write('cleaned=true\n')
         self.rejected('Invalid evidence field')
 
+    def test_identity_partition_requires_its_own_full_lifecycle_and_cannot_satisfy_default(self):
+        with self.assertRaisesRegex(ValueError, 'unexpected lifecycle record'):
+            reports.task_c_resource_inventory(self.path, identity_only=True)
+        unused = self.source / 'unselected'
+        unused.mkdir()
+        for recorded in self.child.iterdir():
+            if not recorded.name.startswith('identity-grants.'):
+                recorded.rename(unused / recorded.name)
+        self.rejected('Missing, failed, duplicate or unexpected lifecycle record')
+        all_ids, volumes, _ = reports.task_c_resource_inventory(self.path, identity_only=True)
+        self.assertEqual(2, len(all_ids))
+        self.assertEqual(1, len(volumes))
+        with patch.object(reports.subprocess, 'run') as run:
+            run.return_value = reports.subprocess.CompletedProcess([],0,stdout='')
+            self.assertTrue(reports.audit_task_c_cleanup(self.path, timeout=0, identity_only=True))
+        (self.child / 'identity-grants.stopped').rename(unused / 'identity-grants.stopped')
+        self.assertFalse(reports.audit_task_c_cleanup(self.path, timeout=0, identity_only=True))
+
     def test_suite_and_stage_file_order_does_not_change_accounting(self):
         other=self.source/'reverse';other.mkdir();path=lifecycle_fixture(other,reverse=True)
         self.assertEqual(reports.task_c_resource_inventory(self.path),reports.task_c_resource_inventory(path))
@@ -1207,7 +1225,8 @@ class LifecycleAuditTests(unittest.TestCase):
         workflow=(root/'.github/workflows/backend-verification.yml').read_text(encoding='utf-8')
         self.assertIn("cleanup = reports.audit_task_c_cleanup(private / 'task-c-runtime.txt')",launcher)
         self.assertIn('export TASK_C_PRIVATE_DIRECTORY="$private"',launcher)
-        self.assertIn('bash scripts/ci/run-backend.sh "$VERIFICATION_MODE"',workflow)
+        partition=(root/'.github/workflows/backend-postgres-partition.yml').read_text(encoding='utf-8')
+        self.assertIn('bash scripts/ci/run-backend.sh postgres "$POSTGRES_LANE"',partition)
         self.assertIn('name: Backend PostgreSQL 18',workflow)
         self.assertIn('runs-on: ubuntu-24.04',workflow)
 

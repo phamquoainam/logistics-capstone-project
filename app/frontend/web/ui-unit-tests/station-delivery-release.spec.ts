@@ -47,7 +47,14 @@ async function scan(page: Page, barcode: string) {await page.getByLabel('Quét h
 test('Ops waits for whole scans and Courier confirmation then reloads actual completed movement', async ({ page }) => {
   const { state, full } = await fixture(page);const confirm = page.getByRole('button', { name: 'Xác nhận bàn giao toàn bộ tải', exact: true });
   await expect(confirm).toBeDisabled();
-  for (let i = 0; i < full.labels.length; i++) {await scan(page, full.labels[i].barcode);await expect(page.getByText(`${i+1}/2 kiện đã quét bởi phiên Operations hiện tại.`, { exact: true })).toBeVisible();}
+  const barcode = page.getByLabel('Quét hoặc nhập mã kiện', { exact: true });
+  await barcode.focus();
+  for (const [index, label] of full.labels.entries()) {
+    await page.keyboard.type(label.barcode);
+    await page.keyboard.press('Enter');
+    await expect(page.getByText((index + 1) + '/2 kiện đã quét bởi phiên Operations hiện tại.', { exact: true })).toBeVisible();
+    await expect(barcode).toBeFocused();
+  }
   await expect(confirm).toBeDisabled();expect(state.complete).toBe(false);
   state.courierConfirmed = true;await page.getByRole('button', { name: 'Đọc lại bàn giao', exact: true }).click();
   await page.getByLabel('Tôi đã đối chiếu toàn bộ tải hàng với Courier và danh sách kiện.', { exact: true }).check();await confirm.click();
