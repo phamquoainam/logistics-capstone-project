@@ -1705,6 +1705,22 @@ nhận khi nguồn vận chuyển chưa bật. Khi giao đủ, cả Personal và
 đạt 3/3 JUnit PostgreSQL 18 và 26/26 ca HTTPS trên trình duyệt, gồm 22 ca S003,
 hai ca tiếp nhận và hai ca giao đủ. Vẫn cần kiểm thử Android R19.
 
+**13/12 · CUS-05.d–f · SYNC_PENDING**. [Bộ đọc Station](https://github.com/phamquoainam/logistics-capstone-project/commit/180c0b46d286397272926d4c17d41fe40b84c6a6)
+từ chối trạng thái sai kiểu. [Kiểm thử Business](https://github.com/phamquoainam/logistics-capstone-project/commit/065268616674b0bf30d78fbb9856386c246a9e12)
+phân biệt nguồn hành trình tạm ngừng với mất quyền xem đơn. Đạt 517 ca logic
+và hai nhóm Edge gồm 58 và 98 ca. [Bằng chứng PR182](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7654753120)
+ghi riêng từng lượt. Trên `b7ed12c5`, S003 và Business đạt, Personal hết thời
+gian chờ trước Booking rồi đạt khi chạy riêng. Trên `db8ca763`, Business
+tuyến trực tiếp nhận 503 ở `/customer-auth/me` sau đăng nhập, trước khi đọc
+thông báo. Chưa xác định lỗi này có liên quan đến R19.
+
+Trên cùng bản `db8ca763`, lượt Business qua Hub thay thế đạt 8/8 ca
+Edge HTTPS và 1/1 JUnit PostgreSQL 18 với ClamAV. Hai kiện cùng biên nhận
+ở Hub, cùng phân công ở Station cuối. Sau giao đủ, Station không còn giữ
+kiện nào và không thể mở lại hai chi tiết cũ. Khách xem đúng hành trình
+và thông báo. Dùng ảnh và xác nhận tổng hợp, chưa nghiệm thu Android.
+So với `e59cc49d` của Hoàng, chỉ khác tệp kiểm thử giao diện Business.
+
 Còn kiểm phần thay đổi trên ứng viên chung, CI bắt buộc, merge hợp lệ và nghiệm thu
 M3-06, M4-05, M4-06 trên develop. Không ghép các lô thành một kết quả E2E.
 
