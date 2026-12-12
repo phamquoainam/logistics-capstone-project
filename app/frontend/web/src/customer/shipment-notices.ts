@@ -22,7 +22,7 @@ function envelope(value: unknown, scope: NoticeScope, field: string): asserts va
 }
 function notice(value: unknown): ShipmentNotice {
   object(value, ['id', 'shipmentId', 'type', 'publishedAt', 'readAt']); noticeId(value.id); noticeId(value.shipmentId);
-  check(['HANDOVER', 'RECEIVING', 'DELIVERY_COMPLETED'].includes(String(value.type)));
+  check(value.type === 'HANDOVER' || value.type === 'RECEIVING' || value.type === 'DELIVERY_COMPLETED');
   const published = instant(value.publishedAt); if (value.readAt !== null) check(instant(value.readAt) >= published);
   return Object.freeze({ ...value }) as ShipmentNotice;
 }
