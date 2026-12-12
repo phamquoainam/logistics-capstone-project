@@ -163,7 +163,21 @@ test('handover trip and scan status remain readable alongside the row action on 
     expect(edge).toBeGreaterThanOrEqual(-1);
     const region = page.getByRole('region', { name: 'Danh sách chuyến bàn giao' });
     await region.focus();
+    // A positive offset can be the first frame of a keyboard scroll. Wait for
+    // the gesture to finish before the next viewport resets the table.
+    const gesture = await region.evaluateHandle(element => {
+      const progress = { finished: false };
+      function settled() {
+        if (element.scrollLeft <= 0) return;
+        element.removeEventListener('scrollend', settled);
+        progress.finished = true;
+      }
+      element.addEventListener('scrollend', settled);
+      return progress;
+    });
     await page.keyboard.press('ArrowRight');
+    await expect.poll(() => gesture.evaluate(progress => progress.finished)).toBe(true);
+    await gesture.dispose();
     await expect.poll(() => region.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
     await expect(action).toBeInViewport({ ratio: 1 });
     await expect(region).toBeFocused();
@@ -205,5 +219,36 @@ test('origin site directory can be refreshed after an outage or an empty scope',
   await reload.click();
   await expect(page.getByRole('button', { name: 'Mở ' + trip.code, exact: true })).toBeVisible();
   expect(read).toBe(3);
+  expect(s.writes).toHaveLength(0);
+});
+
+test('denied default origin allows only a freshly listed alternate site without automatic trip reads', async ({ page }) => {
+  const s = state();
+  await fixture(page, s, false);
+  const point = (key: string, code: string) => ({ id: key, code, name: code, type: 'STATION', state: 'ACTIVE',
+    version: 1, capabilities: ['SITE_READ', 'STATION_INTAKE'], effectiveFrom: stamp, effectiveTo: null });
+  const denied = point(id(80), 'DENIED-ORIGIN');
+  const allowed = point(site, 'TEST-ORIGIN');
+  let directories = 0;
+  const reads: string[] = [];
+  await page.route('**/api/v1/ops/sites', route => route.fulfill({ json: {
+    sites: ++directories === 1 ? [denied, point(id(81), 'OLD-ORIGIN'), allowed] : [denied, allowed],
+  } }));
+  await page.route('**/api/v1/ops/sites/*/handovers?*', route => {
+    const current = new URL(route.request().url()).pathname.split('/').at(-2)!;
+    reads.push(current);
+    return current === denied.id ? route.fulfill({ status: 403, json: { code: 'AUTHORITY_REQUIRED' } }) : route.fallback();
+  });
+  await page.goto('/ops/handovers');
+  const picker = page.getByRole('combobox', { name: 'Station', exact: true });
+  await expect(page.getByRole('alert')).toContainText('không còn hiệu lực');
+  await expect(picker).toBeEnabled();
+  await expect(picker.locator('option')).toHaveText(['Chọn Station', allowed.code]);
+  expect(directories).toBe(2);
+  expect(reads).toEqual([denied.id]);
+  await picker.selectOption(allowed.code);
+  await page.getByRole('button', { name: 'Mở ' + trip.code, exact: true }).click();
+  await expect(page.getByRole('cell', { name: barcode, exact: true })).toBeVisible();
+  expect(reads).toEqual([denied.id, site]);
   expect(s.writes).toHaveLength(0);
 });

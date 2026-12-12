@@ -52,8 +52,17 @@ export default function StationTransfers() {
   const load = useCallback(async (code: string, applied: TripFilters, pages: (string | undefined)[], index: number) => {
     const turn = ++generation.current, owner = lifetime.current;setReading(true);setError('');setPage(undefined);setEligible(undefined);setDrivers(undefined);setDetail(undefined);setCreating(false);setReceipt(undefined);
     try {const result = await operationsClient.listTransfers(code, applied, pages[index]);if (owner.active && turn === generation.current) {setPage(result);setFilters(applied);setCursors(pages);setPosition(index);}}
-    catch (e) {if (owner.active && turn === generation.current) report(e);}finally {if (owner.active && turn === generation.current) setReading(false);}
-  }, [report]);
+    catch (failure) {
+      if (!owner.active || turn !== generation.current) return;
+      report(failure);
+      if (failure instanceof CustomerApiError && failure.status === 403) {
+        setReading(true);
+        retrySites(code);
+      }
+    } finally {
+      if (owner.active && turn === generation.current) setReading(false);
+    }
+  }, [report, retrySites]);
   useEffect(() => {
     const owner = { active: true };
     lifetime.current = owner;

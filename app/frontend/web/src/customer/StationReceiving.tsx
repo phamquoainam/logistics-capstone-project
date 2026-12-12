@@ -77,8 +77,17 @@ export default function StationReceiving() {
     restoreScanFocus.current = false;
     const turn = ++generation.current, owner = lifetime.current;setReading(true);setError('');setPage(undefined);setWorkspace(undefined);setReceipt(undefined);setValue('');
     try {const result = await operationsClient.listIncoming(code, pages[index]);if (owner.active && turn === generation.current) {setPage(result);setCursors(pages);setPosition(index);}}
-    catch (failure) {if (owner.active && turn === generation.current) report(failure);}finally {if (owner.active && turn === generation.current) setReading(false);}
-  }, [report]);
+    catch (failure) {
+      if (!owner.active || turn !== generation.current) return;
+      report(failure);
+      if (failure instanceof CustomerApiError && failure.status === 403) {
+        setReading(true);
+        retrySites(code);
+      }
+    } finally {
+      if (owner.active && turn === generation.current) setReading(false);
+    }
+  }, [report, retrySites]);
   useEffect(() => {
     const owner = { active: true };
     lifetime.current = owner;
