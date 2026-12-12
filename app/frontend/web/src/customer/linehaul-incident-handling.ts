@@ -1,3 +1,4 @@
+import { isLinehaulInstant as stamp, instantNanos, nanosPerSecond } from './linehaul-time';
 import { CustomerApiError } from './client';
 import { parseIncidentReport } from './linehaul-incidents';
 import type { IncidentReport } from './linehaul-incidents';
@@ -24,20 +25,6 @@ const object = (value: unknown, fields: readonly string[]): Record<string, unkno
 };
 const positive = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
 const count = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
-function stamp(value: unknown): value is string {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(value)) return false;
-  const millis = Date.parse(value);
-  return Number.isFinite(millis) && new Date(millis).toISOString().slice(0, 19) === value.slice(0, 19);
-}
-
-// Java Instant and PostgreSQL retain fractions below a millisecond. Only use
-// Date for whole UTC seconds so the server's strict deadline comparison survives.
-const nanosPerSecond = 1_000_000_000n;
-function instantNanos(stamped: string): bigint {
-  const seconds = Date.parse(stamped.slice(0, 19) + 'Z') / 1000;
-  const fraction = stamped.slice(20, -1).padEnd(9, '0');
-  return BigInt(seconds) * nanosPerSecond + BigInt(fraction);
-}
 const reason = (v: unknown): v is string => typeof v === 'string' && !!v && v.trim() === v && [...v].length <= 1000 && !/[\u0000-\u001f\u007f-\u009f]/.test(v);
 const state = (v: unknown): v is CaseState => typeof v === 'string' && Object.hasOwn(caseStateLabel, v);
 const action = (v: unknown): v is CaseAction => typeof v === 'string' && Object.hasOwn(caseActionLabel, v);

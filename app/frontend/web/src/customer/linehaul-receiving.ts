@@ -1,3 +1,4 @@
+import { isLinehaulInstant as date, instantNanos } from './linehaul-time';
 import { CustomerApiError } from './client';
 import { parseIncomingTrip, parseRoutedOriginTrip, parseRoutedOriginSummary, tripUuid } from './linehaul-planning';
 import { parseEffectiveRoute, validRouteReference } from './linehaul-route';
@@ -18,7 +19,6 @@ export type ReceivingWorkspace = {
 export type ReceivingResult = { workspace: ReceivingWorkspace; receipt: { operationId: string; targetId: string; operation: 'RECEIVING_SCAN' | 'RECEIVING_RECONCILE' | 'RECEIVING_CONFIRM'; committedVersion: number; outcome: 'COMMITTED'; replayed: boolean } };
 const invalid = (): never => { throw new CustomerApiError('RESPONSE_INVALID'); };
 const positive = (v: unknown): v is number => Number.isSafeInteger(v) && Number(v) > 0;
-const date = (v: unknown): v is string => typeof v === 'string' && v.length <= 64 && Number.isFinite(Date.parse(v));
 const locator = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 160 && v.trim() === v;
 function object(value: unknown, keys: string[]): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== keys.length || !keys.every(k => Object.hasOwn(value, k))) return invalid();
@@ -41,11 +41,13 @@ function physicalWorkspace(value: unknown, site: string, id?: string, routedTrip
   const trip = routedTrip ?? parseIncomingTrip(w.trip, site, id);
   if (w.schemaVersion !== 'LINEHAUL_RECEIVING_1' || w.destinationSiteId !== site || !['ARRIVED', 'RECEIVING', 'RECEIVED'].includes(trip.state) || typeof w.canConfirm !== 'boolean') return invalid();
   const arrival = object(w.arrival, ['id', 'operation', 'tripVersion', 'occurredAt', 'handoverId', 'departureEventId']);
-  if (!tripUuid(arrival.id) || arrival.operation !== 'ARRIVE' || (routedTrip ? !positive(arrival.tripVersion) || arrival.tripVersion < trip.assignment.version + 3 : arrival.tripVersion !== trip.assignment.version + 3) || Number(arrival.tripVersion) > trip.version || !tripUuid(arrival.handoverId) || !tripUuid(arrival.departureEventId) || !date(arrival.occurredAt) || Date.parse(arrival.occurredAt) > Date.parse(trip.updatedAt)) return invalid();
+  if (!tripUuid(arrival.id) || arrival.operation !== 'ARRIVE' || (routedTrip ? !positive(arrival.tripVersion) || arrival.tripVersion < trip.assignment.version + 3 : arrival.tripVersion !== trip.assignment.version + 3) || Number(arrival.tripVersion) > trip.version || !tripUuid(arrival.handoverId) || !tripUuid(arrival.departureEventId) || !date(arrival.occurredAt)) return invalid();
+  const arrived = instantNanos(arrival.occurredAt), updated = instantNanos(trip.updatedAt);
+  if (arrived < instantNanos(trip.createdAt) || arrived > updated || (trip.state === 'ARRIVED' && arrived !== updated)) return invalid();
   const expected = new Map(trip.items.map(i => [i.parcelId, i]));
   const scans = unique(list(w.scans, 1000).map(value => {
     const s = object(value, ['id', 'kind', 'value', 'classification', 'parcelId', 'observedAt']);
-    if (!tripUuid(s.id) || !locator(s.value) || !date(s.observedAt) || (s.kind !== 'SEAL' && s.kind !== 'PARCEL')) return invalid();
+    if (!tripUuid(s.id) || !locator(s.value) || !date(s.observedAt) || instantNanos(s.observedAt) < arrived || (s.kind !== 'SEAL' && s.kind !== 'PARCEL')) return invalid();
     if (s.kind === 'SEAL') {
       if (!tripUuid(s.value) || s.parcelId !== null || (s.classification !== 'MATCHED' && s.classification !== 'SEAL_MISMATCH') || (s.classification === 'MATCHED') !== (s.value === trip.seal.id)) return invalid();
     } else if (s.classification === 'MATCHED' || s.classification === 'ALREADY_RECEIVED') {
@@ -63,7 +65,7 @@ function physicalWorkspace(value: unknown, site: string, id?: string, routedTrip
   const extraLocators = list(r.extraLocators, 200);if (!extraLocators.every(locator) || new Set(extraLocators).size !== extraLocators.length) return invalid();
   const discrepancies = unique(list(r.discrepancies, 1000).map(value => {
     const d = object(value, ['id', 'kind', 'parcelId', 'extraLocator', 'state', 'recordedAt']);
-    if (!tripUuid(d.id) || typeof d.kind !== 'string' || !['MISSING', 'EXTRA', 'SEAL_MISMATCH', 'DAMAGED'].includes(d.kind) || d.state !== 'OPEN' || !date(d.recordedAt)) return invalid();
+    if (!tripUuid(d.id) || typeof d.kind !== 'string' || !['MISSING', 'EXTRA', 'SEAL_MISMATCH', 'DAMAGED'].includes(d.kind) || d.state !== 'OPEN' || !date(d.recordedAt) || instantNanos(d.recordedAt) < arrived) return invalid();
     if (d.kind === 'EXTRA') { if (d.parcelId !== null || !locator(d.extraLocator)) return invalid(); }
     else if (d.extraLocator !== null || (d.kind === 'SEAL_MISMATCH' ? d.parcelId !== null : !tripUuid(d.parcelId) || !expected.has(d.parcelId))) return invalid();
     return d as ReceivingDiscrepancy;
@@ -72,10 +74,12 @@ function physicalWorkspace(value: unknown, site: string, id?: string, routedTrip
   const receivingReceipts = unique(list(w.receivingReceipts, 200).map(value => {
     const receipt = object(value, ['id', 'movementId', 'arrivalId', 'tripVersion', 'items', 'confirmedAt']);
     if (!tripUuid(receipt.id) || !tripUuid(receipt.movementId) || receipt.arrivalId !== arrival.id || !positive(receipt.tripVersion) || receipt.tripVersion <= Number(arrival.tripVersion) || receipt.tripVersion > trip.version || !date(receipt.confirmedAt)) return invalid();
+    const confirmed = instantNanos(receipt.confirmedAt);
+    if (confirmed < arrived || confirmed > updated || (receipt.tripVersion === trip.version && confirmed !== updated)) return invalid();
     const items = list(receipt.items, 200).map(value => {
       const i = object(value, ['parcelId', 'shipmentId', 'scanId', 'previousCustodyVersion', 'currentCustodyVersion']);
       const scan = tripUuid(i.scanId) ? scanMap.get(i.scanId) : undefined;
-      if (!tripUuid(i.parcelId) || expected.get(i.parcelId)?.shipmentId !== i.shipmentId || !scan || scan.parcelId !== i.parcelId || scan.classification !== 'MATCHED' || !positive(i.previousCustodyVersion) || i.currentCustodyVersion !== i.previousCustodyVersion + 1 || accepted.has(i.parcelId)) return invalid();
+      if (!tripUuid(i.parcelId) || expected.get(i.parcelId)?.shipmentId !== i.shipmentId || !scan || instantNanos(scan.observedAt) > confirmed || scan.parcelId !== i.parcelId || scan.classification !== 'MATCHED' || !positive(i.previousCustodyVersion) || i.currentCustodyVersion !== i.previousCustodyVersion + 1 || accepted.has(i.parcelId)) return invalid();
       accepted.add(i.parcelId);return i as ReceivingReceipt['items'][number];
     });
     if (!items.length) return invalid();return { ...receipt, items } as ReceivingReceipt;

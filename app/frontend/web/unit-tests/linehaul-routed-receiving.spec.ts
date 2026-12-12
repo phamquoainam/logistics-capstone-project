@@ -53,3 +53,29 @@ test('captured continuation equality is semantic and accepts object key order wh
   w.arrivalRoute.continuations[0].hops[0].linkVersion++;
   expect(() => parseRoutedReceivingWorkspace(w, receiver)).toThrow('RESPONSE_INVALID');
 });
+
+test('Receiving does not display partial custody for impossible or reversed scan and receipt clocks', () => {
+  const w = routedPartialFixture();
+  const receipt = w.receivingReceipts[0];
+  const early = '2026-12-03T23:59:59.999999Z', late = '2026-12-04T00:00:00.000001Z';
+  for (const change of [
+    { arrival: { ...w.arrival, occurredAt: early } },
+    { arrival: { ...w.arrival, occurredAt: late } },
+    { scans: w.scans.map(s => ({ ...s, observedAt: '2026-02-29T00:00:00Z' })) },
+    { scans: w.scans.map(s => ({ ...s, observedAt: late })) },
+    { receivingReceipts: [{ ...receipt, confirmedAt: early }] },
+    { receivingReceipts: [{ ...receipt, confirmedAt: late }] },
+    { receivingReceipts: [{ ...receipt, confirmedAt: '2026-02-29T00:00:00Z' }] },
+  ]) expect(() => parseRoutedReceivingWorkspace({ ...w, ...change }, receiver)).toThrow('RESPONSE_INVALID');
+});
+
+test('later reconciliation and uncommitted scans do not advance the last custody movement', () => {
+  const w = routedPartialFixture();
+  const later = '2026-12-04T00:00:00.000001Z';
+  w.scans[0].observedAt = later;
+  w.reconciliation.discrepancies[0].recordedAt = later;
+  const read = parseRoutedReceivingWorkspace(w, receiver);
+  expect(read.destinationHeldParcelIds).toEqual([parcel]);
+  expect(read.reconciliation.remainingParcelIds).toEqual([second]);
+  expect(read.canConfirm).toBe(false);
+});

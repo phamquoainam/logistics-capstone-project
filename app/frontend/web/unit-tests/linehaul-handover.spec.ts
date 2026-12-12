@@ -110,3 +110,39 @@ test('later reroute does not rewrite original handover evidence or assert curren
   expect(parseRoutedHandoverWorkspace(later, site).handover?.tripVersion).toBe(4);
   for (const bad of [{ ...later, canHandover: true }, { ...later, driverConfirmed: false }, { ...later, handover: null }]) expect(() => parseRoutedHandoverWorkspace(bad, site)).toThrow();
 });
+
+test('a completed movement can only use an outbound version, even on a later route', () => {
+  const w = routed(true);
+  const inTransit = { ...w, trip: { ...w.trip, version: 5, state: 'IN_TRANSIT' }, effectiveRoute: { ...w.effectiveRoute, tripVersion: 5 } };
+  for (const tripVersion of [3, 4]) {
+    const handover = { ...w.handover, tripVersion };
+    expect(parseRoutedHandoverWorkspace({ ...inTransit, handover }, site).handover?.tripVersion).toBe(tripVersion);
+  }
+  const departure = { ...w.handover, tripVersion: 5 };
+  expect(() => parseRoutedHandoverWorkspace({ ...inTransit, handover: departure }, site)).toThrow('RESPONSE_INVALID');
+});
+
+test('handover uses the movement clock down to the original instant on fresh and replayed reads', () => {
+  const w = routed(true);
+  const at = '2026-12-04T00:00:00.123456Z';
+  const same = { ...w, trip: { ...w.trip, updatedAt: at }, handover: { ...w.handover, confirmedAt: at.replace('Z', '000Z') } };
+  expect(parseRoutedHandoverWorkspace(same, site).handover?.tripVersion).toBe(4);
+  const command = { tripId: w.trip.id, expectedVersion: 3, scan: null, routing: { routeVersion: 1, routeRevisionId: id(30) } };
+  for (const replayed of [false, true]) {
+    const receipt = { operationId: key, targetId: w.trip.id, operation: 'HANDOVER_OPS_CONFIRM', committedVersion: 4, outcome: 'COMMITTED', replayed };
+    for (const confirmedAt of [stamp, at.replace('456', '455'), at.replace('456', '457')]) {
+      const workspace = { ...same, handover: { ...same.handover, confirmedAt } };
+      expect(() => parseRoutedHandoverResult({ workspace, receipt }, site, key, 'CONFIRM', command)).toThrow('RESPONSE_INVALID');
+    }
+  }
+});
+
+test('trip lifecycle never normalizes an impossible date or reorders original seal and assignment', () => {
+  const w = routed(true);
+  const next = '2026-12-04T00:00:00.000001Z';
+  for (const change of [
+    { createdAt: next }, { seal: { ...w.trip.seal, sealedAt: next } },
+    { createdAt: '2026-02-29T00:00:00Z', seal: { ...w.trip.seal, sealedAt: '2026-02-01T00:00:00Z' } },
+    { updatedAt: '2026-12-04' }, { state: ['HANDOVER_CONFIRMED'] },
+  ]) expect(() => parseRoutedHandoverWorkspace({ ...w, trip: { ...w.trip, ...change } }, site)).toThrow('RESPONSE_INVALID');
+});

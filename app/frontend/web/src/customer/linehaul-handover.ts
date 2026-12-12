@@ -1,3 +1,4 @@
+import { isLinehaulInstant, instantNanos } from './linehaul-time';
 import { CustomerApiError } from './client';
 import { parseHandoverTrip, parseOriginLifecycleTrip, tripUuid } from './linehaul-planning';
 import { parseRoutedOriginTrip, parseRoutedOriginSummary } from './linehaul-planning';
@@ -22,6 +23,12 @@ export function parseHandoverWorkspace(value: unknown, site: string, id?: string
 export function parseLifecycleHandoverWorkspace(value: unknown, site: string, id?: string): LifecycleHandoverWorkspace {
   return parseWorkspace(value, site, id, true);
 }
+function validMovementTime(value: unknown, version: unknown, trip: LifecycleTrip): boolean {
+  if (!isLinehaulInstant(value)) return false;
+  const movement = instantNanos(value), updated = instantNanos(trip.updatedAt);
+  // A later reroute may advance the trip without changing the handover.
+  return movement >= instantNanos(trip.createdAt) && (version === trip.version ? movement === updated : movement <= updated);
+}
 function parseWorkspace(value: unknown, site: string, id: string | undefined, lifecycle: boolean): LifecycleHandoverWorkspace {
   const w = object(value, ['trip', 'scans', 'driverConfirmed', 'handover', 'canHandover']);
   const trip = lifecycle ? parseOriginLifecycleTrip(w.trip, site, id) : parseHandoverTrip(w.trip, site, id), scans = object(w.scans, ['sealVerified', 'parcelIds']);
@@ -32,9 +39,7 @@ function parseWorkspace(value: unknown, site: string, id: string | undefined, li
   else {
     const h = object(w.handover, ['movementId', 'tripVersion', 'confirmedAt']);
     if (!tripUuid(h.movementId) || h.tripVersion !== trip.assignment.version + 1 || Number(h.tripVersion) > trip.version || !w.driverConfirmed || w.canHandover
-      || typeof h.confirmedAt !== 'string' || h.confirmedAt.length > 64 || !Number.isFinite(Date.parse(h.confirmedAt))
-      || Date.parse(h.confirmedAt) < Date.parse(trip.createdAt) || Date.parse(h.confirmedAt) > Date.parse(trip.updatedAt)
-      || (trip.state === 'HANDOVER_CONFIRMED' && (h.tripVersion !== trip.version || Date.parse(h.confirmedAt) !== Date.parse(trip.updatedAt)))) return invalid();
+      || !validMovementTime(h.confirmedAt, h.tripVersion, trip)) return invalid();
   }
   return { ...w, trip, scans } as LifecycleHandoverWorkspace;
 }
@@ -73,7 +78,9 @@ function parseRoutedWorkspace(w: Record<string, unknown>, site: string, id?: str
   else {
     const h = object(w.handover, ['movementId', 'tripVersion', 'confirmedAt']);
     if (!tripUuid(h.movementId) || !Number.isSafeInteger(h.tripVersion) || Number(h.tripVersion) <= trip.assignment.version || Number(h.tripVersion) > trip.version || !w.driverConfirmed || w.canHandover
-      || typeof h.confirmedAt !== 'string' || h.confirmedAt.length > 64 || !Number.isFinite(Date.parse(h.confirmedAt)) || Date.parse(h.confirmedAt) < Date.parse(trip.createdAt) || Date.parse(h.confirmedAt) > Date.parse(trip.updatedAt)) return invalid();
+      // Only assignment and prior route changes can precede this movement.
+      || Number(h.tripVersion) > trip.assignment.version + effectiveRoute.routeVersion + 1
+      || !validMovementTime(h.confirmedAt, h.tripVersion, trip)) return invalid();
   }
   return { ...w, trip, effectiveRoute, scans } as RoutedHandoverWorkspace;
 }

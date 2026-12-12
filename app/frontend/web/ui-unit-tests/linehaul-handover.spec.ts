@@ -252,3 +252,28 @@ test('denied default origin allows only a freshly listed alternate site without 
   expect(reads).toEqual([denied.id, site]);
   expect(s.writes).toHaveLength(0);
 });
+
+test('a mismatched confirmation clock requires a read of the original receipt without a second write', async ({ page }) => {
+  const s = state();
+  s.driver = true;
+  s.rerouted = true;
+  await fixture(page, s);
+  await scanAll(page);
+  await page.route('**/handover/confirmations?*', async route => {
+    s.key = route.request().headers()['idempotency-key'];
+    s.writes.push({ key: s.key, body: route.request().postDataJSON(), match: route.request().headers()['if-match'] });
+    s.done = true;
+    const wire = result(s, s.key, 'CONFIRM');
+    wire.workspace.handover!.confirmedAt = '2026-12-04T00:00:00.000001Z';
+    await route.fulfill({ status: 201, json: wire });
+  });
+  await page.getByRole('button', { name: 'Xác nhận bàn giao cho tài xế', exact: true }).click();
+  const lookup = page.getByRole('button', { name: 'Tra cứu yêu cầu gốc', exact: true });
+  await expect(lookup).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Biên nhận yêu cầu', exact: true })).toHaveCount(0);
+  await expect(page.getByText('Đã bàn giao cho tài xế lúc', { exact: false })).toHaveCount(0);
+  await lookup.click();
+  await expect(page.getByText('Biên nhận yêu cầu trước', { exact: false })).toContainText(s.key!);
+  await expect(page.getByText('Đã bàn giao cho tài xế lúc', { exact: false })).toBeVisible();
+  expect(s.writes).toHaveLength(3);
+});
