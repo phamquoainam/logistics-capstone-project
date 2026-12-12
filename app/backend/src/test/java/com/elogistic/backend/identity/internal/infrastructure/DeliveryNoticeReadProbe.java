@@ -19,9 +19,11 @@ import org.springframework.web.servlet.HandlerMapping;
 import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** Only the isolated delivery read host. Observe one Java POST at a time, after
- * Browser closes. No new headers, authentication, database reads or retries. */
+/** Isolated delivery read host only. Observe Browser session reads and subsequent
+ * Java notice POSTs without adding headers, authentication, database reads or retries. */
 final class DeliveryNoticeReadProbe extends OncePerRequestFilter implements Ordered {
+    private static final String ME = "/api/v1/customer-auth/me";
+    private final AtomicReference<Path> browser = new AtomicReference<>();
     private final AtomicReference<Watch> armed = new AtomicReference<>();
     @Override public int getOrder() { return Ordered.HIGHEST_PRECEDENCE; }
 
@@ -45,16 +47,18 @@ final class DeliveryNoticeReadProbe extends OncePerRequestFilter implements Orde
     }
 
     static final class Watch {
+        private final String method;
         private final String path;
         private Thread worker;
         private boolean started;
         private String requestId;
         private boolean mapped;
         private Phase sample = Phase.NO_SAMPLE;
-        Watch(String path) { this.path = path; }
+        Watch(String path) { this("POST", path); }
+        private Watch(String method, String path) { this.method = method; this.path = path; }
 
         synchronized boolean begin(HttpServletRequest request) {
-            if (started || !"POST".equals(request.getMethod()) || !path.equals(request.getRequestURI())) return false;
+            if (started || !method.equals(request.getMethod()) || !path.equals(request.getRequestURI())) return false;
             started = true;
             worker = Thread.currentThread();
             return true;
@@ -81,20 +85,49 @@ final class DeliveryNoticeReadProbe extends OncePerRequestFilter implements Orde
 
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
             FilterChain chain) throws ServletException, IOException {
-        Watch watch = armed.get();
+        Path directory = browser.get();
+        boolean sessionRead = directory != null && "GET".equals(request.getMethod()) && ME.equals(request.getRequestURI());
+        // Browser requests can overlap. Each read owns its worker until that same request returns.
+        Watch watch = sessionRead ? new Watch("GET", ME) : armed.get();
         if (watch == null || !watch.begin(request)) {
             chain.doFilter(request, response);
             return;
         }
+        long start = System.nanoTime();
         try {
             try {
                 CompletableFuture.delayedExecutor(1, TimeUnit.SECONDS).execute(watch::sampleSlowRequest);
             } catch (java.util.concurrent.RejectedExecutionException ignored) {
-                // The observation must never replace or suppress an actual POST.
+                // The observation must never replace or suppress the actual request.
             }
             chain.doFilter(request, response);
         } finally {
             watch.finish(request, response);
+            if (sessionRead && response.getStatus() == 503) {
+                writeSessionFailure(directory, start, watch.report(response.getHeader("X-Request-Id")));
+            }
+        }
+    }
+
+    private static void writeSessionFailure(Path directory, long start, Map<String, String> report) {
+        var result = Map.of("status", 503, "elapsedMillis", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start),
+            "dispatch", report.get("dispatch"), "sampleAfterOneSecond", report.get("sample"));
+        try {
+            Files.write(directory.resolve("browser-me-failure-private.json"),
+                JsonMapper.builder().build().writeValueAsBytes(result), StandardOpenOption.CREATE_NEW);
+        } catch (IOException | RuntimeException ignored) {
+            // Preserve the first observation and the original failure if the directory is unavailable.
+        }
+    }
+
+    @FunctionalInterface interface Browser { void run() throws Exception; }
+
+    void observeBrowser(Path directory, Browser run) throws Exception {
+        if (!browser.compareAndSet(null, directory)) throw new IllegalStateException("Browser observation already active");
+        try {
+            run.run();
+        } finally {
+            browser.compareAndSet(directory, null);
         }
     }
 

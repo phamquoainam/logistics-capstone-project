@@ -956,6 +956,8 @@ REQUIRED[BASE + 'identity.internal.infrastructure.DeliveryNoticeReadProbeTests']
     'failedReplayReportsOnlyTheMatchingAttemptWithoutBodyOrRetry',
     'wrongRequestOrTransportFailureCannotCarryAnEarlierObservationForward',
     'sampleDistinguishesPopulationFromBusinessAndNoticeWorkWithoutInferringCause',
+    'onlyBrowserMeServiceFailureIsObservedWithoutIdentifiersAndNeverReplayed',
+    'browserFailureSurvivesMissingDiagnosticDirectoryAndDisarmsObservation',
 ]
 REQUIRED[BASE + 'identity.internal.infrastructure.NativeHttpsPreparationTests'] = [
     'preparedMaterialHasPublicBindingsButNoAuthorityOrBusinessCredentials',

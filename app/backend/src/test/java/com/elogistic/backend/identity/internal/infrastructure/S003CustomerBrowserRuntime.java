@@ -324,7 +324,8 @@ final class S003CustomerBrowserRuntime {
                     // then the original HTTP assertion verifies idempotent read persistence.
                     phase="CUSTOMER_BROWSER";
                     try(var control=new InboxControl(smtp,origin,"customer@example.invalid",false)){
-                        node(web,directory,origin,control,pin,"playwright-delivery-runtime.config.ts",organization,shipment,parcels);
+                        noticeProbe.observeBrowser(directory, () ->
+                            node(web,directory,origin,control,pin,"playwright-delivery-runtime.config.ts",organization,shipment,parcels));
                         var browser=JSON.readTree(Files.readAllBytes(directory.resolve("safe-browser-results.json")));
                         assertEquals("passed",browser.get("status").asString());assertEquals(1,browser.get("passed").asInt());assertEquals(0,browser.get("failed").asInt());
                     }

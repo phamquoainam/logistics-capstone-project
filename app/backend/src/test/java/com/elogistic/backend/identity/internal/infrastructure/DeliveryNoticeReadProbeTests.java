@@ -98,6 +98,51 @@ class DeliveryNoticeReadProbeTests {
         assertEquals("OTHER", phase(unknown));
     }
 
+    @Test void onlyBrowserMeServiceFailureIsObservedWithoutIdentifiersAndNeverReplayed() throws Exception {
+        String me = "/api/v1/customer-auth/me";
+        Path outcome = directory.resolve("browser-me-failure-private.json");
+        AtomicInteger calls = new AtomicInteger();
+        respond("GET", me, 503, calls);
+        probe.observeBrowser(directory, () -> {
+            respond("POST", me, 503, calls);
+            respond("GET", me + "/other", 503, calls);
+            respond("GET", me, 401, calls);
+            respond("GET", me, 200, calls);
+            assertFalse(Files.exists(outcome));
+            respond("GET", me, 503, calls);
+        });
+        var report = JsonMapper.builder().build().readTree(Files.readAllBytes(outcome));
+        assertEquals(java.util.Set.of("status", "elapsedMillis", "dispatch", "sampleAfterOneSecond"), report.propertyNames());
+        assertEquals(503, report.get("status").asInt());
+        assertEquals("NO_MVC_HANDLER_OBSERVED", report.get("dispatch").asString());
+        assertFalse(report.toString().contains("private"));
+        assertEquals(6, calls.get());
+    }
+
+    @Test void browserFailureSurvivesMissingDiagnosticDirectoryAndDisarmsObservation() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        var failure = new IOException("private failure");
+        assertSame(failure, assertThrows(IOException.class, () ->
+            probe.observeBrowser(directory.resolve("absent"), () -> {
+                respond("GET", "/api/v1/customer-auth/me", 503, calls);
+                throw failure;
+            })));
+        probe.observeBrowser(directory, () -> {});
+        assertEquals(1, calls.get());
+        assertFalse(Files.exists(directory.resolve("browser-me-failure-private.json")));
+    }
+
+    private void respond(String method, String path, int status, AtomicInteger calls) throws Exception {
+        var request = new MockHttpServletRequest(method, path);
+        var response = new MockHttpServletResponse();
+        probe.doFilter(request, response, (req, res) -> {
+            calls.incrementAndGet();
+            response.setHeader("X-Request-Id", "private-request");
+            response.setStatus(status);
+        });
+        assertEquals(status, response.getStatus());
+    }
+
     private static String phase(StackTraceElement... frames) {
         return DeliveryNoticeReadProbe.Phase.classify(frames).name();
     }
