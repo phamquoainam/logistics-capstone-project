@@ -41,7 +41,7 @@ test('routed command receipts bind captured proof original key version and refer
   const receipt = { operationId: id(40), targetId: w.trip.id, operation: 'RECEIVING_CONFIRM', committedVersion: 7, outcome: 'COMMITTED', replayed: false };
   const r = { workspace: w, receipt };expect(parseRoutedReceivingResult(r, receiver, id(40), 'CONFIRM', command).receipt.replayed).toBe(false);
   expect(parseRoutedReceivingResult({ ...r, receipt: { ...receipt, replayed: true } }, receiver, id(40), 'CONFIRM', command).workspace).toEqual(w);
-  for (const bad of [{ ...command, routing: { routeVersion: 0, routeRevisionId: null } }, { ...command, routing: { routeVersion: 1, routeRevisionId: id(99) } }, { ...command, expectedVersion: 5 }, { ...command, scanIds: [id(21)] }]) expect(() => parseRoutedReceivingResult(r, receiver, id(40), 'CONFIRM', bad)).toThrow('RESPONSE_INVALID');
+  for (const bad of [{ ...command, routing: { routeVersion: 0, routeRevisionId: null } }, { ...command, routing: { routeVersion: 1, routeRevisionId: id(99) } }, { ...command, expectedVersion: 5 }, { ...command, scanIds: [id(21)] }, { ...command, scanIds: [id(22)] }]) expect(() => parseRoutedReceivingResult(r, receiver, id(40), 'CONFIRM', bad)).toThrow('RESPONSE_INVALID');
   expect(validRoutedReceivingCommand('CONFIRM', { ...command, routing: { routeVersion: 1, routeRevisionId: null } })).toBe(false);
   expect(validRoutedReceivingCommand('CONFIRM', { ...command, scanIds: [] })).toBe(false);
   expect(() => parseRoutedReceivingResult({ ...r, receipt: { ...receipt, operationId: id(99) } }, receiver, id(40), 'CONFIRM', command)).toThrow('RESPONSE_INVALID');

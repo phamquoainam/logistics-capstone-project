@@ -45,9 +45,9 @@ function physicalWorkspace(value: unknown, site: string, id?: string, routedTrip
   const expected = new Map(trip.items.map(i => [i.parcelId, i]));
   const scans = unique(list(w.scans, 1000).map(value => {
     const s = object(value, ['id', 'kind', 'value', 'classification', 'parcelId', 'observedAt']);
-    if (!tripUuid(s.id) || !locator(s.value) || !date(s.observedAt) || !['SEAL', 'PARCEL'].includes(String(s.kind)) || !['MATCHED', 'SEAL_MISMATCH', 'EXTRA', 'ALREADY_RECEIVED'].includes(String(s.classification))) return invalid();
+    if (!tripUuid(s.id) || !locator(s.value) || !date(s.observedAt) || (s.kind !== 'SEAL' && s.kind !== 'PARCEL')) return invalid();
     if (s.kind === 'SEAL') {
-      if (!tripUuid(s.value) || s.parcelId !== null || !['MATCHED', 'SEAL_MISMATCH'].includes(String(s.classification)) || (s.classification === 'MATCHED') !== (s.value === trip.seal.id)) return invalid();
+      if (!tripUuid(s.value) || s.parcelId !== null || (s.classification !== 'MATCHED' && s.classification !== 'SEAL_MISMATCH') || (s.classification === 'MATCHED') !== (s.value === trip.seal.id)) return invalid();
     } else if (s.classification === 'MATCHED' || s.classification === 'ALREADY_RECEIVED') {
       if (!tripUuid(s.parcelId) || expected.get(s.parcelId)?.barcode !== s.value) return invalid();
     } else if (s.classification !== 'EXTRA' || s.parcelId !== null) return invalid();
@@ -56,11 +56,14 @@ function physicalWorkspace(value: unknown, site: string, id?: string, routedTrip
   const scanMap = new Map(scans.map(s => [s.id, s]));
   const r = object(w.reconciliation, ['sealVerified', 'remainingParcelIds', 'validScannedParcelIds', 'missingParcelIds', 'damagedParcelIds', 'extraLocators', 'discrepancies']);
   const remaining = ids(r.remainingParcelIds), valid = ids(r.validScannedParcelIds), missing = ids(r.missingParcelIds), damaged = ids(r.damagedParcelIds), held = ids(w.destinationHeldParcelIds);
-  if (typeof r.sealVerified !== 'boolean' || [...remaining, ...held].some(p => !expected.has(p)) || held.some(p => remaining.includes(p)) || [...valid, ...missing, ...damaged].some(p => !remaining.includes(p)) || new Set([...valid, ...missing, ...damaged]).size !== remaining.length || valid.length + missing.length + damaged.length !== remaining.length || valid.some(p => !scans.some(s => s.kind === 'PARCEL' && s.classification === 'MATCHED' && s.parcelId === p))) return invalid();
+  // Only the current receiving session contributes Seal scans. Prior parcel
+  // receipts can remain visible without a Seal check in this session.
+  const sealMatched = scans.some(scan => scan.kind === 'SEAL' && scan.classification === 'MATCHED');
+  if (r.sealVerified !== sealMatched || [...remaining, ...held].some(p => !expected.has(p)) || held.some(p => remaining.includes(p)) || [...valid, ...missing, ...damaged].some(p => !remaining.includes(p)) || new Set([...valid, ...missing, ...damaged]).size !== remaining.length || valid.length + missing.length + damaged.length !== remaining.length || valid.some(p => !scans.some(s => s.kind === 'PARCEL' && s.classification === 'MATCHED' && s.parcelId === p))) return invalid();
   const extraLocators = list(r.extraLocators, 200);if (!extraLocators.every(locator) || new Set(extraLocators).size !== extraLocators.length) return invalid();
   const discrepancies = unique(list(r.discrepancies, 1000).map(value => {
     const d = object(value, ['id', 'kind', 'parcelId', 'extraLocator', 'state', 'recordedAt']);
-    if (!tripUuid(d.id) || !['MISSING', 'EXTRA', 'SEAL_MISMATCH', 'DAMAGED'].includes(String(d.kind)) || d.state !== 'OPEN' || !date(d.recordedAt)) return invalid();
+    if (!tripUuid(d.id) || typeof d.kind !== 'string' || !['MISSING', 'EXTRA', 'SEAL_MISMATCH', 'DAMAGED'].includes(d.kind) || d.state !== 'OPEN' || !date(d.recordedAt)) return invalid();
     if (d.kind === 'EXTRA') { if (d.parcelId !== null || !locator(d.extraLocator)) return invalid(); }
     else if (d.extraLocator !== null || (d.kind === 'SEAL_MISMATCH' ? d.parcelId !== null : !tripUuid(d.parcelId) || !expected.has(d.parcelId))) return invalid();
     return d as ReceivingDiscrepancy;
@@ -89,7 +92,13 @@ function physicalReceipt(value: unknown, workspace: ReceivingWorkspace, key: str
   const receipt = object(value, ['operationId', 'targetId', 'operation', 'committedVersion', 'outcome', 'replayed']);
   if (receipt.operationId !== key || receipt.targetId !== command.tripId || receipt.operation !== 'RECEIVING_' + operation || receipt.committedVersion !== workspace.trip.version || workspace.trip.version !== command.expectedVersion + (operation === 'CONFIRM' ? 1 : 0) || receipt.outcome !== 'COMMITTED' || typeof receipt.replayed !== 'boolean') return invalid();
   if (operation === 'SCAN' && !workspace.scans.some(s => s.kind === command.scan?.kind && s.value === command.scan.value)) return invalid();
-  if (operation === 'CONFIRM' && !workspace.receivingReceipts.some(r => r.tripVersion === workspace.trip.version && r.items.every(i => command.scanIds?.includes(i.scanId)))) return invalid();
+  if (operation === 'CONFIRM') {
+    const ids = new Set(command.scanIds);
+    const submitted = workspace.scans.filter(scan => ids.has(scan.id));
+    const accepted = workspace.receivingReceipts.filter(r => r.tripVersion === workspace.trip.version);
+    if (submitted.length !== ids.size || !submitted.some(scan => scan.kind === 'SEAL' && scan.classification === 'MATCHED')
+      || accepted.length !== 1 || !accepted[0].items.every(item => ids.has(item.scanId))) return invalid();
+  }
   return receipt as ReceivingResult['receipt'];
 }
 

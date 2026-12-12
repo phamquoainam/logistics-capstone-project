@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import type { RoutedReceivingResult as ReceivingResult, RoutedReceivingWorkspace as ReceivingWorkspace } from '../src/customer/linehaul-receiving';
 import type { EffectiveRoute } from '../src/customer/linehaul-route';
 import { routedPartialFixture } from '../unit-tests/fixtures/linehaul-routed-receiving';
-import { id, site, parcel, second, stamp, receivingFixture } from '../unit-tests/fixtures/linehaul-receiving';
+import { id, site, parcel, second, stamp, receivingFixture, scannedFixture } from '../unit-tests/fixtures/linehaul-receiving';
 
 // Intercepted API presentation tests only, not integrated Mobile/API/PG acceptance.
 type State = { directory?: 'offline' | 'empty' | 'ready'; w: ReceivingWorkspace; denied: boolean; loseConfirm: boolean; currentUnavailable: boolean; beforeArrival: boolean; recoveryMissing: boolean; writes: { key: string; body: Record<string, unknown>; version: string }[]; results: Map<string, ReceivingResult> };
@@ -292,4 +292,22 @@ test('pending damage is discarded on denial even if the trip becomes readable ag
   await open(page);
   await expect(damaged).not.toBeChecked();
   expect(s.writes).toHaveLength(2);
+});
+
+test('a claimed Seal match without its scan never offers receiving confirmation and recovers on fresh read', async ({ page }) => {
+  const s = state();
+  const scanned = scannedFixture();
+  s.w.scans = scanned.scans.filter(scan => scan.kind === 'PARCEL');
+  s.w.reconciliation = scanned.reconciliation;
+  s.w.canConfirm = true;
+  await fixture(page, s);
+  await open(page);
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Xác nhận nhận 1 kiện hợp lệ' })).toHaveCount(0);
+  await expect(page.getByText(/Niêm phong đã đối chiếu: Có/)).toHaveCount(0);
+  s.w.scans = scanned.scans;
+  await page.getByRole('button', { name: 'Tải lại danh sách' }).click();
+  await open(page);
+  await expect(page.getByRole('button', { name: 'Xác nhận nhận 1 kiện hợp lệ' })).toBeEnabled();
+  expect(s.writes).toEqual([]);
 });
