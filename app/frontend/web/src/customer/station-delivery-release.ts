@@ -17,6 +17,13 @@ function exact(value: unknown, keys: string[]): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 const positive = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) > 0;
+// Validate the local calendar day before applying an offset. Date.parse rolls
+// impossible dates such as 2026-02-29 forward and would show a false receipt.
+function validConfirmationTime(value: unknown): boolean {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i.test(value)) return false;
+  const day = value.slice(0, 10);
+  return Number.isFinite(Date.parse(value)) && new Date(day).toISOString().slice(0, 10) === day;
+}
 export function parseReleaseWorkspace(value: unknown, assignment: AssignmentLoad): ReleaseWorkspace {
   const row = exact(value, ['load', 'side', 'scans', 'courierConfirmed', 'opsConfirmed', 'completed', 'canConfirm']);
   const load = exact(row.load, ['reference', 'siteId', 'courierId', 'items']), reference = exact(load.reference, ['assignmentId', 'assignmentVersion']);
@@ -37,7 +44,7 @@ export function parseReleaseWorkspace(value: unknown, assignment: AssignmentLoad
   if (row.opsConfirmed && !row.courierConfirmed || (row.completed !== null) !== row.opsConfirmed) return invalid();
   if (row.completed !== null) {
     const completed = exact(row.completed, ['movementId', 'confirmedAt']);
-    if (!assignmentUuid(completed.movementId) || typeof completed.confirmedAt !== 'string' || !Number.isFinite(Date.parse(completed.confirmedAt)) || row.canConfirm) return invalid();
+    if (!assignmentUuid(completed.movementId) || !validConfirmationTime(completed.confirmedAt) || row.canConfirm) return invalid();
   }
   if (row.canConfirm && (!row.courierConfirmed || progress.parcelIds.length !== expected.items.length || row.completed !== null)) return invalid();
   return row as ReleaseWorkspace;

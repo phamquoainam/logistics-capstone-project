@@ -19,6 +19,24 @@ test('one party or partial scans cannot represent final Ops authority or complet
   expect(parseReleaseWorkspace({ ...source, courierConfirmed: false, canConfirm: false }, full).completed).toBeNull();
   expect(parseReleaseWorkspace({ ...source, opsConfirmed: true, completed: { movementId: site, confirmedAt: time }, canConfirm: false }, full).opsConfirmed).toBe(true);
 });
+test('a release receipt needs a real calendar instant on both read and confirmation replay', () => {
+  const full = assignmentFixture(), source = workspace(), key = '55555555-5555-4555-8555-555555555555';
+  const command = { reference: source.load.reference, operation: 'CONFIRM' as const, loadChecked: true as const };
+  const receipt = { operationId: key, ...command.reference, operation: command.operation, replayed: true };
+  const released = (confirmedAt: string) => ({
+    ...source, opsConfirmed: true, completed: { movementId: site, confirmedAt }, canConfirm: false,
+  });
+  for (const invalid of ['2026-02-29T08:00:00Z', '2026-04-31T23:45:00-05:00', '2026-12-06', '2026-12-06T24:00:00Z', '2026-12-06T08:00:00']) {
+    const response = released(invalid);
+    expect(() => parseReleaseWorkspace(response, full), invalid).toThrow('RESPONSE_INVALID');
+    expect(() => parseReleaseResult({ workspace: response, receipt }, full, key, command), invalid).toThrow('RESPONSE_INVALID');
+  }
+  for (const valid of [time, '2028-02-29T00:01:02.123456+07:00', '2028-02-29T23:59:59.123456789Z']) {
+    const response = released(valid);
+    expect(parseReleaseWorkspace(response, full).completed?.confirmedAt).toBe(valid);
+    expect(parseReleaseResult({ workspace: response, receipt }, full, key, command).receipt.replayed).toBe(true);
+  }
+});
 test('release original result binds operation key reference whole assignment and actual final movement', () => {
   const full = assignmentFixture(), key = '55555555-5555-4555-8555-555555555555';
   const command = { reference: { assignmentId: id, assignmentVersion: 1 }, operation: 'CONFIRM' as const, loadChecked: true as const };

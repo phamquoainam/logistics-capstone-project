@@ -6,10 +6,10 @@ import { assignmentFixture, assignmentId as id, assignmentSite as site, assignme
 async function fixture(page: Page, count = 2) {
   const full = assignmentFixture(count), movement = '99999999-9999-4999-8999-999999999999';
   const state = { actor: '77777777-7777-4777-8777-777777777777', sites: true, environment: 'TEST', releaseReads: 0, releaseStatus: 200, assignmentReadStatus: 200,
-    expiry: new Date(Date.now() + 900000).toISOString(), courierConfirmed: false, complete: false, scanned: [] as string[], mutations: 0, loseNext: false,
+    expiry: new Date(Date.now() + 900000).toISOString(), courierConfirmed: false, complete: false, confirmedAt: time, scanned: [] as string[], mutations: 0, loseNext: false,
     writes: [] as { path: string; body: unknown; key: string; match: string }[], receipts: new Map<string, { workspace: unknown; receipt: Record<string, unknown> }>() };
   const workspace = () => ({ load: { reference: { assignmentId: id, assignmentVersion: full.assignment.version }, siteId: site, courierId: full.assignment.courierId, items: full.assignment.items }, side: 'OPS', scans: { parcelIds: [...state.scanned].sort() },
-    courierConfirmed: state.courierConfirmed, opsConfirmed: state.complete, completed: state.complete ? { movementId: movement, confirmedAt: time } : null,
+    courierConfirmed: state.courierConfirmed, opsConfirmed: state.complete, completed: state.complete ? { movementId: movement, confirmedAt: state.confirmedAt } : null,
     canConfirm: !state.complete && state.courierConfirmed && state.scanned.length === count });
   await page.route('**/api/v1/**', async route => {
     const request = route.request(), path = new URL(request.url()).pathname;
@@ -67,6 +67,24 @@ test('Ops waits for whole scans and Courier confirmation then reloads actual com
   await expect(receipt.getByRole('cell', { name: 'Đã bàn giao', exact: true })).toHaveCount(2);
   await expect(page.getByText('Chưa quét', { exact: true })).toHaveCount(0);
   await expect(page.getByText(/kiện đã quét bởi phiên Operations hiện tại/)).toHaveCount(0);
+});
+test('an impossible handover date clears the receipt until a valid reread without another write', async ({ page }) => {
+  const { state } = await fixture(page);
+  state.complete = state.courierConfirmed = true;
+  const reload = page.getByRole('button', { name: 'Đọc lại bàn giao', exact: true });
+  const status = page.getByText(/Đã bàn giao toàn bộ tải cho Courier lúc/);
+  await reload.click();
+  await expect(status).toBeVisible();
+  state.confirmedAt = '2026-02-29T08:00:00Z';
+  await reload.click();
+  await expect(page.getByRole('alert')).toContainText('Chưa thể xác minh');
+  await expect(status).toHaveCount(0);
+  await expect(page.getByRole('table', { name: 'Kiện đã bàn giao (2)' })).toHaveCount(0);
+  await expect(page.getByLabel('Quét hoặc nhập mã kiện', { exact: true })).toHaveCount(0);
+  state.confirmedAt = time;
+  await reload.click();
+  await expect(status).toBeVisible();
+  expect(state.writes).toEqual([]);
 });
 test('unknown outcome survives same-tab remount and retries the exact original request without another mutation', async ({ page }) => {
   const { state, full } = await fixture(page);state.loseNext = true;await scan(page, full.labels[0].barcode);
