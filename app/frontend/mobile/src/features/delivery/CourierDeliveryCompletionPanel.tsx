@@ -79,8 +79,8 @@ export function CourierDeliveryCompletionPanel({service,load,binding,onClose,cap
   const barcode=load.labels.find(label=>label.parcelId===binding.parcelId&&label.shipmentId===binding.shipmentId)?.barcode;
   return <View style={styles.section} testID="courier-delivery-completion">
     <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={onClose}><Text style={styles.action}>Quay lại danh sách kiện</Text></Pressable>
-    <Text accessibilityRole="header" style={styles.heading}>Giao kiện và ảnh POD</Text><Text selectable style={styles.text}>{barcode}</Text>
-    {busy&&<ActivityIndicator accessibilityLabel="Đang kiểm tra giao kiện" color={courierTheme.colors.action} testID="delivery-completion-loading"/>}
+    <Text accessibilityRole="header" style={styles.heading}>Chi tiết kiện</Text><Text selectable style={styles.text}>{barcode}</Text>
+    {busy&&<ActivityIndicator accessibilityLabel="Đang kiểm tra trạng thái kiện" color={courierTheme.colors.action} testID="delivery-completion-loading"/>}
     {error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}
     {detail?<Text accessibilityLiveRegion="polite" style={styles.text}>{fact(detail)}</Text>:null}
     <CourierDeliveryCompletionRecovery service={service} refreshSequence={sequence} onResolved={value=>{if(value.assignmentId===load.assignment.id&&value.assignmentVersion===load.assignment.version&&value.parcelId===binding.parcelId&&value.shipmentId===binding.shipmentId){setDetail(value);setChecked(false);}void service.pending().then(original=>{if(live.current)setPending(original);}).catch(failure=>{if(live.current)setError(message(failure));});}}/>

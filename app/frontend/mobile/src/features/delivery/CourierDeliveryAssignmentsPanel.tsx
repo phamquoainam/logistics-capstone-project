@@ -124,7 +124,10 @@ function AssignmentPanel({ service, releaseService, completionService, sites }: 
         {completionService && selectedParcel && detail.assignment.items.find(item => item.binding.parcelId === selectedParcel) && <CourierDeliveryCompletionPanel key={selectedParcel} service={completionService} load={detail} binding={detail.assignment.items.find(item => item.binding.parcelId === selectedParcel)!.binding} onClose={() => setSelectedParcel(null)} />}
         {!selectedParcel && detail.labels.slice(0, visible).map((label, index) => <View key={label.parcelId} style={styles.parcel}>
           <Text style={styles.caption}>Kiện {index + 1}</Text><Text selectable style={styles.barcode}>{label.barcode}</Text>
-          {completionService && <Pressable accessibilityRole="button" style={styles.button} onPress={() => setSelectedParcel(label.parcelId)}><Text style={styles.buttonText}>Giao kiện {index + 1}</Text></Pressable>}
+          {completionService && <Pressable accessibilityRole="button" style={styles.button}
+            onPress={() => setSelectedParcel(label.parcelId)}>
+            <Text style={styles.buttonText}>Xem chi tiết kiện {index + 1}</Text>
+          </Pressable>}
         </View>)}
         {!selectedParcel && visible < detail.labels.length ? <Pressable accessibilityRole="button" style={styles.button}
           onPress={() => setVisible(value => Math.min(value + 25, detail.labels.length))}>

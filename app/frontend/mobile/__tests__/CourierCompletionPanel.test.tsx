@@ -43,10 +43,45 @@ it('keeps unavailable source distinct from NONE and never exposes capture or del
   const ui=await render(<CourierDeliveryCompletionPanel service={f.typed} load={f.load} binding={f.binding} onClose={()=>undefined} captureFactory={f.captureFactory}/>);await ui.findByRole('alert');expect(ui.queryByText('Mở camera chụp ảnh POD')).toBeNull();expect(ui.queryByText('Xác nhận đã giao kiện')).toBeNull();expect(f.service.complete).not.toHaveBeenCalled();await ui.unmount();
  }
 });
+it('opens a read-only parcel check and offers no delivery action when Station release is unverified', async () => {
+  const f = fixture(2);
+  const { id, siteId, courierId, version, state, updatedAt, items } = f.load.assignment;
+  const assignments = {
+    list: async () => ({
+      items: [{ id, siteId, courierId, version, state, updatedAt, parcelCount: items.length }],
+      nextAfter: null,
+    }),
+    detail: async () => f.load,
+  };
+  f.service.detail.mockRejectedValueOnce(new CourierApiError({ status: 409, code: 'CONFLICT' }));
+  const ui = await render(<CourierDeliveryAssignmentsPanel
+    service={assignments as unknown as CourierDeliveryAssignmentService}
+    completionService={f.typed}
+    accountId={ACCOUNT}
+    securityVersion={1}
+    sites={[{ id: SITE, name: 'Destination', code: 'DEST', type: 'STATION', version: 1 }]}
+    refreshSequence={0}
+  />);
+  await fireEvent.press(await ui.findByTestId(`delivery-assignment-${id}`));
+  const second = await ui.findByRole('button', { name: 'Xem chi tiết kiện 2' });
+  expect(ui.queryByText(/^Giao kiện \d+$/)).toBeNull();
+  expect(f.service.detail).not.toHaveBeenCalled();
+  await fireEvent.press(second);
+  expect(await ui.findByText(/Phân công hoặc trạng thái kiện đã thay đổi/)).toBeOnTheScreen();
+  expect(f.service.detail).toHaveBeenCalledWith(f.load, items[1].binding);
+  expect(ui.queryByText('Giao kiện và ảnh POD')).toBeNull();
+  expect(ui.queryByText('Mở camera chụp ảnh POD')).toBeNull();
+  expect(ui.queryByText('Xác nhận đã giao kiện')).toBeNull();
+  expect(f.service.sendPhoto).not.toHaveBeenCalled();
+  expect(f.service.complete).not.toHaveBeenCalled();
+  await fireEvent.press(ui.getByText('Quay lại danh sách kiện'));
+  expect(ui.getByRole('button', { name: 'Xem chi tiết kiện 1' })).toBeOnTheScreen();
+});
+
 it('selects one exact Parcel from the genuine full201 load without truncating the completion service binding',async()=>{
  const f=fixture(201),assignments={list:async()=>({items:[{id:ASSIGNMENT,siteId:SITE,courierId:ACCOUNT,version:3,parcelCount:201,updatedAt:f.load.assignment.updatedAt}],nextAfter:null}),detail:async()=>f.load};
  const ui=await render(<CourierDeliveryAssignmentsPanel service={assignments as unknown as CourierDeliveryAssignmentService} completionService={f.typed} accountId={ACCOUNT} securityVersion={1} sites={[{id:SITE,name:'Destination',code:'DEST',type:'STATION',version:1}]} refreshSequence={0}/>);
- await fireEvent.press(await ui.findByTestId('delivery-assignment-'+ASSIGNMENT));await fireEvent.press(await ui.findByText('Giao kiện 1'));await ui.findByTestId('courier-delivery-completion');expect(f.service.detail).toHaveBeenCalledWith(expect.objectContaining({assignment:expect.objectContaining({items:expect.arrayContaining([f.load.assignment.items[200]])})}),f.binding);expect(ui.queryByText('Hiển thị thêm kiện (25/201)')).toBeNull();
+ await fireEvent.press(await ui.findByTestId('delivery-assignment-'+ASSIGNMENT));await fireEvent.press(await ui.findByText('Xem chi tiết kiện 1'));await ui.findByTestId('courier-delivery-completion');expect(f.service.detail).toHaveBeenCalledWith(expect.objectContaining({assignment:expect.objectContaining({items:expect.arrayContaining([f.load.assignment.items[200]])})}),f.binding);expect(ui.queryByText('Hiển thị thêm kiện (25/201)')).toBeNull();
 });
 
 it('shows recorded delivery without a contradictory pickup status in the assignment panel', async () => {
@@ -77,7 +112,7 @@ it('shows recorded delivery without a contradictory pickup status in the assignm
     refreshSequence={0}
   />);
   await fireEvent.press(await ui.findByTestId(`delivery-assignment-${ASSIGNMENT}`));
-  await fireEvent.press(await ui.findByText('Giao kiện 1'));
+  await fireEvent.press(await ui.findByText('Xem chi tiết kiện 1'));
 
   expect(await ui.findByText(/Máy chủ đã ghi nhận giao kiện lúc/)).toBeOnTheScreen();
   expect(ui.queryByText('Phân công chưa xác nhận việc nhận hàng.')).toBeNull();
