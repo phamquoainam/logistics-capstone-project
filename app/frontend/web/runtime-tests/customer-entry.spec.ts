@@ -705,9 +705,39 @@ test('approved simulation quote booking persists shipment parcels and UNPAID obl
   await expect(sourceContact).toContainText('Source street changed after Booking');
   expect(await readBookedSnapshot()).toEqual(beforeAddressChange);
   await openPersonalNavigation('/personal/addresses');
-  await sourceContact.getByRole('button', { name: 'Lưu trữ', exact: true }).click();
-  await page.getByRole('button', { name: 'Xác nhận lưu trữ', exact: true }).click();
+  const archiveAddress = sourceContact.getByRole('button', { name: 'Lưu trữ', exact: true });
+  await archiveAddress.press('Enter');
+  const archiveDialog = page.getByRole('alertdialog', { name: 'Lưu trữ địa chỉ này?' });
+  await expect(archiveDialog.getByRole('button', { name: 'Giữ địa chỉ', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(archiveDialog).toBeHidden();
+  await expect(archiveAddress).toBeFocused();
+
+  // The original archive really commits; only its response is lost.
+  const archiveRoute = '**/api/v1/customer/addresses/*/archive';
+  let archiveWrites = 0;
+  let archiveKey: string | undefined;
+  await page.route(archiveRoute, async route => {
+    archiveWrites++;
+    archiveKey = route.request().headers()['idempotency-key'];
+    const actual = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout: 15000 });
+    expect(actual.status()).toBe(204);
+    await route.abort('failed');
+  });
+  await page.keyboard.press('Enter');
+  await archiveDialog.getByRole('button', { name: 'Xác nhận lưu trữ', exact: true }).press('Enter');
+  await expect(archiveDialog.getByRole('alert')).toContainText('Chưa xác định');
+  await page.keyboard.press('Escape');
+  await expect(archiveDialog).toBeVisible();
+  await expect(archiveDialog.getByRole('button', { name: 'Kiểm tra kết quả thao tác', exact: true })).toBeFocused();
+  expect(archiveKey).toBeTruthy();
+  const receipt = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/customer/address-receipts/archivePersonalAddress/' + archiveKey && response.request().method() === 'GET');
+  await page.keyboard.press('Enter');
+  expect((await receipt).status()).toBe(200);
   await expect(page.getByText('Đã lưu trữ địa chỉ.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sổ địa chỉ', exact: true })).toBeFocused();
+  expect(archiveWrites).toBe(1);
+  await page.unroute(archiveRoute);
   await expect(page.getByRole('heading', { name: 'Sổ địa chỉ của bạn đang trống' })).toBeVisible();
   expect(await readBookedSnapshot()).toEqual(beforeAddressChange);
   await snapshotStage('BEFORE_RETURN_TO_LIST');

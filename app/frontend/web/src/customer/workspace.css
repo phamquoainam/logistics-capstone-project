@@ -248,6 +248,9 @@
 .pw-shell .ab-card-heading {padding-bottom:14px;border-bottom:1px solid #edf0f5}
 .pw-shell .ab-card .ab-actions {padding-top:16px;border-top:1px solid #edf0f5}
 .pw-shell .ab-list,.pw-shell .sd-draft-list {gap:20px}
+.ab-page .ab-archive {box-sizing:border-box;width:min(32rem,calc(100% - 2rem));max-height:calc(100% - 2rem);margin:auto;color:var(--pw-navy);overflow-wrap:anywhere}
+.ab-archive::backdrop {background:#081b3c66}
+.pw-shell .ab-archive button:focus-visible {outline-color:var(--pw-navy)}
 .ab-tools {display:flex;gap:20px;flex-wrap:wrap;margin-top:18px}
 .ab-check-result {padding:12px 16px;border-left:3px solid #ff7a00;background:#fff7ef;font-size:13px;line-height:1.8;color:#0b2d5b}
 .ab-filters>.sd-link {justify-self:start;grid-column:1/-1}
