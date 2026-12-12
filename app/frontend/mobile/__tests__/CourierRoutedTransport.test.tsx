@@ -1,4 +1,4 @@
-import { fireEvent, render, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import React from 'react';
 import { CourierAuthSessionManager } from '../src/features/auth/courierAuthSession';
 import { CourierLinehaulHandoverScreen } from '../src/features/handover/CourierLinehaulHandoverScreen';
@@ -67,7 +67,10 @@ function response(value: unknown, status = 200, headers: Record<string, string> 
   });
 }
 
-async function setup(initialPending: PendingCourierLinehaulOperation | null = null) {
+async function setup(
+  initialPending: PendingCourierLinehaulOperation | null = null,
+  beforeCourierConfirm?: () => Promise<void>,
+) {
   let pending = initialPending;
   let refreshToken: string | null = null;
   let detail = current;
@@ -102,8 +105,10 @@ async function setup(initialPending: PendingCourierLinehaulOperation | null = nu
     if (path.endsWith('/handover/scans') || path.endsWith('/handover/confirmations')) {
       const body = JSON.parse(String(options?.body));
       const confirm = path.endsWith('/confirmations');
-      if (confirm) handover = { ...handover, driverConfirmed: true };
-      else handover = { ...handover, scans: { sealVerified: true, parcelIds: body.kind === 'SEAL' ? [] : [parcelId] } };
+      if (confirm) {
+        if (beforeCourierConfirm) await beforeCourierConfirm();
+        handover = { ...handover, driverConfirmed: true };
+      } else handover = { ...handover, scans: { sealVerified: true, parcelIds: body.kind === 'SEAL' ? [] : [parcelId] } };
       return response({
         workspace: handover,
         receipt: { operationId: new Headers(options?.headers).get('Idempotency-Key'), targetId: tripId,
@@ -194,6 +199,47 @@ describe('Courier route-aware transport contract', () => {
     expect(mutations.every(([url, options]) => String(url).endsWith('?view=ROUTING_2')
       && new Headers(options?.headers).get('If-Match') === '"i2"')).toBe(true);
     expect(new Set(mutations.map(([, options]) => new Headers(options?.headers).get('Idempotency-Key'))).size).toBe(3);
+  });
+
+  test('keeps one routed Courier confirmation pending when two presses use the same render', async () => {
+    let releaseConfirmation!: () => void;
+    const responseGate = new Promise<void>(resolve => { releaseConfirmation = resolve; });
+    const fixture = await setup(null, () => responseGate);
+    const screen = await render(<CourierLinehaulHandoverScreen accountId={account} service={fixture.service} />);
+    const submit = async (value: string) => {
+      await fireEvent.changeText(await screen.findByTestId('handover-manual-code'), value);
+      await fireEvent.press(screen.getByTestId('handover-manual-submit'));
+    };
+    await submit(sealId);
+    await screen.findByText('Quét lần lượt từng kiện còn thiếu');
+    await submit(current.trip.items[0].barcode);
+    await screen.findByTestId('handover-courier-confirm');
+    await fireEvent.press(screen.getByTestId('handover-vehicle-check'));
+    await fireEvent.press(screen.getByTestId('handover-load-check'));
+    const button = screen.getByTestId('handover-courier-confirm');
+    const confirmations = () => fixture.fetcher.mock.calls.filter(([url]) => String(url).includes('/handover/confirmations'));
+
+    try {
+      await act(async () => {
+        await fireEvent.press(button);
+        await fireEvent.press(button);
+      });
+      await waitFor(() => expect(confirmations()).toHaveLength(1));
+      const [[url, options]] = confirmations();
+      const key = new Headers(options?.headers).get('Idempotency-Key');
+      expect(String(url)).toBe(`${origin}/api/v1/courier/trips/${tripId}/handover/confirmations?view=ROUTING_2`);
+      expect(JSON.parse(String(options?.body))).toEqual({ vehicleChecked: true, loadChecked: true, routing: routeReference });
+      expect(fixture.pending()).toMatchObject({ kind: 'CONFIRM', idempotencyKey: key, etag: '"i2"' });
+      expect(screen.queryByText(/Thao tác gốc đã được lưu an toàn/)).toBeNull();
+      expect(screen.getByTestId('handover-refresh')).toBeDisabled();
+    } finally {
+      await act(async () => releaseConfirmation());
+    }
+
+    await screen.findByText('Xác nhận Courier đã được ghi nhận. Chỉ Operations mới hoàn tất chuyển giao và đổi bên giữ.', { exact: true });
+    expect(confirmations()).toHaveLength(1);
+    expect(fixture.pending()).toBeNull();
+    expect(screen.queryByText(/Thao tác gốc đã được lưu an toàn/)).toBeNull();
   });
 
   test('shows the current destination and keeps the original departure destination', async () => {

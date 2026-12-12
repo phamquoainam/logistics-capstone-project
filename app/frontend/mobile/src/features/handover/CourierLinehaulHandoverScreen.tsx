@@ -106,6 +106,7 @@ function CourierLinehaulHandoverState({
   const [errorMessage, setErrorMessage] = useState<string | { scan: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const processingScan = useRef(false);
+  const confirmingServices = useRef(new Set<CourierLinehaulHandoverService>());
   const selectedTripIdRef = useRef<string | null>(null);
 
   const live = useRef(false);
@@ -368,7 +369,8 @@ function CourierLinehaulHandoverState({
   }
 
   async function submitDriverConfirmation() {
-    if (!workspace || !etag || workspace.trip.id !== selectedTripIdRef.current || busy || pendingRecovery) return;
+    if (!workspace || !etag || workspace.trip.id !== selectedTripIdRef.current || busy || pendingRecovery
+      || confirmingServices.current.has(service)) return;
     if (workspace.schemaVersion === 'LINEHAUL_HANDOVER_ROUTING_2' && !workspace.canHandover) return;
     if (!vehicleChecked || !loadChecked) return;
     const allParcelsScanned = workspace.trip.items.every((item) =>
@@ -379,6 +381,7 @@ function CourierLinehaulHandoverState({
     const version = readVersion.current;
     const context = contextVersion.current;
     const tripId = workspace.trip.id;
+    confirmingServices.current.add(service);
     setBusyService(service);
     setErrorMessage(null);
     setNotice(null);
@@ -401,6 +404,7 @@ function CourierLinehaulHandoverState({
       setNotice('Xác nhận Courier đã được ghi nhận. Chỉ Operations mới hoàn tất chuyển giao và đổi bên giữ.');
       await reloadWorkspace(version, tripId, 'Máy chủ đã ghi nhận xác nhận Courier nhưng không tải lại được trạng thái.');
     } finally {
+      confirmingServices.current.delete(service);
       if (currentContext(context)) setBusyService(null);
     }
   }
