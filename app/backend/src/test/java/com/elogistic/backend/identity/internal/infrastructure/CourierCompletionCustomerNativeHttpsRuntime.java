@@ -137,7 +137,7 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                     issued.requireCurrent();
                     baseline = CourierCompletionWriterPostgresCases.unrelated(fixture);
                 }
-                if(consumer==null)verifyHttp(issued,client);else consumer.accept(issued);
+                if(consumer==null)verifyHttp(issued,client,source,directory);else consumer.accept(issued);
 
             }
             }
@@ -149,7 +149,49 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
             assertEquals(baseline,CourierCompletionWriterPostgresCases.unrelated(fixture));
         }
     }
-    private static void verifyHttp(CourierNativeHttpsHost issued,HttpClient client)throws Exception {
+    // Read only the original request's outcome. A non-200 response must never trigger a replay.
+    private static void observeCompletionFailure(DataSource source, Path directory, int parcelNumber,
+            UUID pod, UUID operationKey, HttpResponse<String> response) {
+        String code = "UNCLASSIFIED";
+        try {
+            var body = JSON.readTree(response.body());
+            if (body != null && body.path("code").isString()) {
+                code = switch (body.path("code").asString()) {
+                    case "AUTHORITY_REQUIRED" -> "AUTHORITY_REQUIRED";
+                    case "NATIVE_TRANSPORT_REQUIRED" -> "NATIVE_TRANSPORT_REQUIRED";
+                    default -> "UNCLASSIFIED";
+                };
+            }
+        } catch (RuntimeException ignored) { /* Never expose raw response content. */ }
+        String persisted = "UNVERIFIED";
+        try (var connection = source.getConnection()) {
+            connection.setReadOnly(true);
+            connection.setAutoCommit(false);
+            try (var check = connection.prepareStatement("""
+                    SELECT EXISTS (SELECT 1 FROM orders.delivery_pod_evidence WHERE id = ?),
+                           EXISTS (SELECT 1 FROM orders.delivery_attempt WHERE accepted_pod_id = ?),
+                           EXISTS (SELECT 1 FROM orders.delivery_attempt WHERE accepted_pod_id = ? AND original_key = ?)
+                    """)) {
+                check.setObject(1, pod);
+                check.setObject(2, pod);
+                check.setObject(3, pod);
+                check.setObject(4, operationKey);
+                try (var row = check.executeQuery()) {
+                    if (row.next() && row.getBoolean(1)) {
+                        persisted = row.getBoolean(3) ? "MATCHING_ATTEMPT"
+                            : row.getBoolean(2) ? "OTHER_ATTEMPT" : "POD_ONLY";
+                    }
+                }
+            } finally { connection.rollback(); }
+        } catch (java.sql.SQLException | RuntimeException ignored) { /* Unknown is never proof of rollback. */ }
+        try {
+            Files.write(directory.resolve("delivery-completion-failure-private.json"),
+                JSON.writeValueAsBytes(Map.of("status", response.statusCode(), "parcelNumber", parcelNumber,
+                    "code", code, "persisted", persisted)), StandardOpenOption.CREATE_NEW);
+        } catch (java.io.IOException | RuntimeException ignored) { /* Preserve the original HTTP failure. */ }
+    }
+
+    private static void verifyHttp(CourierNativeHttpsHost issued,HttpClient client,DataSource source,Path directory)throws Exception {
         issued.requireCurrent();String origin=issued.origin().toString();var labels=issued.labels();var credentials=issued.credentials();
         String login=credentials.login(),password=credentials.password();
         var reference=issued.reference();
@@ -161,7 +203,9 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                     var output=new java.io.ByteArrayOutputStream();assertTrue(javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(2,2,java.awt.image.BufferedImage.TYPE_INT_RGB),"png",output));byte[] image=output.toByteArray();
                     try {
                         String hash=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(image));
+                        int parcelNumber = 0;
                         for(var label:labels) {
+                            parcelNumber++;
                             String route="/api/v1/courier/delivery-assignments/"+reference.assignmentId()+"/parcels/"+label.parcelId();
                             String detail=route+"/delivery?shipmentId="+label.shipmentId()+"&assignmentVersion="+reference.assignmentVersion();
                             assertEquals(401,call(client,origin,"GET",detail,null,null,null,null,null).statusCode());
@@ -174,7 +218,12 @@ final class CourierCompletionCustomerNativeHttpsRuntime {
                             var uploaded=call(client,origin,"PUT",route+"/pod/"+pod,image,"image/png",token,1L,UUID.randomUUID());assertEquals(200,uploaded.statusCode(),"REGISTERED_NATIVE_RAW_PUT");var accepted=JSON.readTree(uploaded.body());assertEquals(pod.toString(),accepted.get("podId").asString());assertEquals(1,accepted.get("completionVersion").asLong());assertFalse(uploaded.body().contains("serverObjectId"));
                             assertEquals("NONE",JSON.readTree(call(client,origin,"GET",detail,null,null,token,null,null).body()).get("state").asString(),"Accepted POD alone is not Delivered");
                             UUID completeKey=UUID.randomUUID();byte[] completion=json(Map.of("shipmentId",label.shipmentId(),"assignmentVersion",reference.assignmentVersion(),"podId",pod,"delivered",true));
-                            var completed=call(client,origin,"POST",route+"/delivered",completion,"application/json",token,1L,completeKey);assertEquals(200,completed.statusCode(),"REGISTERED_NATIVE_COMPLETE");var result=JSON.readTree(completed.body());assertEquals("DELIVERED",result.get("detail").get("state").asString());assertEquals(2,result.get("detail").get("completionVersion").asLong());assertFalse(result.get("receipt").get("replayed").asBoolean());assertNotEquals(completeKey.toString(),result.get("receipt").get("operationId").asString());
+                            var completed=call(client,origin,"POST",route+"/delivered",completion,"application/json",token,1L,completeKey);
+                            if (completed.statusCode() != 200) {
+                                observeCompletionFailure(source, directory, parcelNumber, pod, completeKey, completed);
+                            }
+                            assertEquals(200, completed.statusCode(), "REGISTERED_NATIVE_COMPLETE");
+                            var result=JSON.readTree(completed.body());assertEquals("DELIVERED",result.get("detail").get("state").asString());assertEquals(2,result.get("detail").get("completionVersion").asLong());assertFalse(result.get("receipt").get("replayed").asBoolean());assertNotEquals(completeKey.toString(),result.get("receipt").get("operationId").asString());
                             var replay=call(client,origin,"POST",route+"/delivered",completion,"application/json",token,1L,completeKey);assertEquals(200,replay.statusCode());var duplicate=JSON.readTree(replay.body());assertTrue(duplicate.get("receipt").get("replayed").asBoolean());assertEquals(result.get("receipt").get("operationId"),duplicate.get("receipt").get("operationId"));
                         }
                     } finally {Arrays.fill(image,(byte)0);}
