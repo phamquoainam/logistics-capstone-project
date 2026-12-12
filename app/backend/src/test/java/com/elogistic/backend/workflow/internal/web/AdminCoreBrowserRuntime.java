@@ -232,11 +232,12 @@ final class AdminCoreBrowserRuntime {
             var match=java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(origin)+"/personal/profile#applicationId=[a-f0-9-]{36}&proofId=[a-f0-9-]{36}&proof=[A-Za-z0-9_-]{43}").matcher(content);if(!match.find())throw new IllegalStateException();
             byte[] result=JsonMapper.builder().build().writeValueAsBytes(Map.of("link",match.group(),"count",received.size()));exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(200,result.length);exchange.getResponseBody().write(result);Arrays.fill(result,(byte)0);
         }catch(Exception failure){exchange.sendResponseHeaders(503,-1);}finally{exchange.close();}});inbox.start();fixture.put("inboxOrigin","http://127.0.0.1:"+inbox.getAddress().getPort());
-        Files.writeString(dir.resolve("fixture-login.json"),JsonMapper.builder().build().writeValueAsString(fixture),StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
+        Path loginFixture=dir.resolve("fixture-login.json");
         var sqlFaults=new java.util.concurrent.CopyOnWriteArrayList<String>();var observed=observe(source,DataSource.class,sqlFaults);
         var env=new StandardServletEnvironment();env.getPropertySources().remove("systemEnvironment");env.getPropertySources().addFirst(new MapPropertySource("owned-admin-core",p));env.setActiveProfiles("identity","customer","postgres");
         try(var host=new SpringApplicationBuilder(db==null?Host.class:ShippingHost.class).environment(env).logStartupInfo(false).initializers(c->c.getBeanFactory().registerSingleton("dataSource",observed)).run()){
             deliveries.set(host.getBean(OwnedDeliveryScheduler.class));deliveries.get().provePopulationContention(source,dir);
+            Files.writeString(loginFixture, JsonMapper.builder().build().writeValueAsString(fixture), StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
             var command=new ProcessBuilder("node",web.resolve("node_modules/@playwright/test/cli.js").toString(),"test","--config",web.resolve("playwright-admin-core-runtime.config.ts").toString()).directory(web.toFile()).redirectErrorStream(true).redirectOutput(dir.resolve("browser-private.log").toFile());
             if(System.getenv("NODE_OPTIONS")!=null&&!System.getenv("NODE_OPTIONS").isBlank())throw new IllegalStateException("UNTRUSTED_NODE_OPTIONS");
             var child=command.environment();child.keySet().removeIf(k->k.startsWith("PG_")||k.startsWith("IDENTITY_")||k.startsWith("CUSTOMER_")||k.startsWith("AWS_")||k.startsWith("SMTP_")||k.startsWith("GMAIL_")||Set.of("GITHUB_TOKEN","ACTIONS_RUNTIME_TOKEN","ACTIONS_ID_TOKEN_REQUEST_TOKEN").contains(k));
@@ -250,7 +251,17 @@ final class AdminCoreBrowserRuntime {
                 for(int i=0;i<2;i++){var bitmap=new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(new com.google.zxing.client.j2se.BufferedImageLuminanceSource(renderer.renderImageWithDPI(i,300))));decoded.add(new com.google.zxing.MultiFormatReader().decode(bitmap,Map.of(com.google.zxing.DecodeHintType.POSSIBLE_FORMATS,List.of(com.google.zxing.BarcodeFormat.CODE_128),com.google.zxing.DecodeHintType.TRY_HARDER,true)).getText());}assertEquals(expected,decoded,"BIA_SAFE_CHECK_LABEL_BARCODES");
             }
             assertEquals(db==null?2:3,smtp.messages().size(),"BIA_SAFE_CHECK_SMTP_MESSAGES");assertTrue(scanner.requests.get()>=2,"BIA_SAFE_CHECK_SCANNER_REQUESTS");
-        }finally{var held=heldAdmission.getAndSet(null);if(held!=null)held.close();Files.writeString(dir.resolve("safe-sql-faults.json"),JsonMapper.builder().build().writeValueAsString(sqlFaults),StandardCharsets.UTF_8);inbox.stop(0);executor.shutdownNow();}
+        }finally{
+            try {
+                Files.deleteIfExists(loginFixture);
+            } finally {
+                var held=heldAdmission.getAndSet(null);
+                if(held!=null)held.close();
+                Files.writeString(dir.resolve("safe-sql-faults.json"),JsonMapper.builder().build().writeValueAsString(sqlFaults),StandardCharsets.UTF_8);
+                inbox.stop(0);
+                executor.shutdownNow();
+            }
+        }
         }
     }
     /** Fixed metadata only; diagnostic I/O must never replace the original test outcome. */
