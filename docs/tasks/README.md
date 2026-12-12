@@ -1171,7 +1171,13 @@ is reused by exact source-tree equivalence.
 **Điểm kết thúc:** custody chain Station → transport actor → Hub/Station đích được truy vết, đúng một holder hiện hành cho mỗi kiện, dispatch-ready thật. Nếu cần chặng Hub → Station khác theo route, lặp transfer/receive đúng policy trước dispatch; không dịch chuyển giả.
 
 <a id="m3-m4-hoang-20261212"></a>
-#### Hoàng · Đối chiếu M3–M4 ngày 12/12 · SYNC_PENDING
+#### Hoàng · Đối chiếu M3–M4 ngày 12–13/12 · SYNC_PENDING
+
+**13/12 · [Kết quả trên máy Hoàng](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7622057180)**
+
+- **OPS-09.a/b** · [f76ef8e7](https://github.com/phamquoainam/logistics-capstone-project/commit/f76ef8e71b2619985bfc16ca85131d4824d044ac) qua Hub thay thế. Personal và Business đều đạt 8/8 Edge HTTPS và 1/1 JUnit PostgreSQL 18, lần lượt 512,729 và 574,229 giây. Hai kiện mỗi lô khớp biên nhận xuất và sự kiện giao. Sau giao, Station giữ 0 kiện, từng chi tiết cũ trả `RESOURCE_NOT_FOUND`. Khi nguồn bị tắt, truy vấn trả `ELIGIBILITY_UNAVAILABLE`. Đọc lại không làm đổi custody hay biên nhận. Dùng ClamAV thật, ảnh và xác nhận Courier mô phỏng.
+- **Tích hợp CUS-05** · [e59cc49d](https://github.com/phamquoainam/logistics-capstone-project/commit/e59cc49d627b15f63d470d0f10e88f99bb60ae90) ghép thay đổi của Nam với hậu kiểm sau giao. Đạt 48 ca logic và 105 ca Edge với API giả lập. [Nam đối chiếu riêng luồng Business](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7654753120). Giữ riêng lỗi 503 khi đọc phiên sau đăng nhập và lỗi đọc lại thông báo của R19.
+- **DEV-01.b** · [d372a154](https://github.com/phamquoainam/logistics-capstone-project/commit/d372a154137ab0d136efb8c17b36c57c2ff250a5) trên máy Hoàng. Compose cách ly, 85 checksum migration khớp Git và CI, 23 ca trình duyệt. Sau khi tạo dữ liệu qua giao diện và khởi động lại, truy vấn chỉ đọc trên cùng PostgreSQL xác nhận cả 10 chỉ số tài khoản không đổi. Còn đối chiếu trên máy Nam và Triết, nghiệm thu Android, CI bắt buộc và M4-06 trên develop sau merge.
 
 **Bàn giao và tiếp nhận khi còn mã chưa đối chiếu** · [Bản ghép 16ec18d5](https://github.com/phamquoainam/logistics-capstone-project/commit/16ec18d521e9bdf5ecad8848fbcbd437488f37a2) · [Đối chiếu với Nam và Triết](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7622057180). Đã tái hiện ba trường hợp nút xác nhận vẫn khả dụng khi nhập thêm mã. Sau sửa, 49/49 ca Edge dùng dữ liệu kiểm thử đạt. Điểm đi và điểm nhận yêu cầu đối chiếu hoặc xóa mã. Khi xuất cho Courier, nhập thêm mã hủy dấu tích kiểm tra tải. Mã lạ và mã trùng có hướng dẫn riêng tại ô quét.
 
@@ -1719,7 +1725,7 @@ Edge HTTPS và 1/1 JUnit PostgreSQL 18 với ClamAV. Hai kiện cùng biên nh�
 ở Hub, cùng phân công ở Station cuối. Sau giao đủ, Station không còn giữ
 kiện nào và không thể mở lại hai chi tiết cũ. Khách xem đúng hành trình
 và thông báo. Dùng ảnh và xác nhận tổng hợp, chưa nghiệm thu Android.
-So với `e59cc49d` của Hoàng, chỉ khác tệp kiểm thử giao diện Business.
+Theo đối chiếu của Nam, so với `e59cc49d` của Hoàng chỉ khác tệp kiểm thử giao diện Business.
 
 Còn kiểm phần thay đổi trên ứng viên chung, CI bắt buộc, merge hợp lệ và nghiệm thu
 M3-06, M4-05, M4-06 trên develop. Không ghép các lô thành một kết quả E2E.
