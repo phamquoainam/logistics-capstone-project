@@ -47,6 +47,12 @@ async function fixture(page: Page, s: State) {
     if (operation === 'SCAN') {
       const item = w.trip.items.find(i => i.barcode === body.value), seal = body.kind === 'SEAL';
       w.scans.push({ id: id(60 + s.writes.length), kind: body.kind as 'SEAL' | 'PARCEL', value: String(body.value), classification: seal ? body.value === w.trip.seal.id ? 'MATCHED' : 'SEAL_MISMATCH' : item ? 'MATCHED' : 'EXTRA', parcelId: seal ? null : item?.parcelId ?? null, observedAt: stamp });
+      const observed = w.scans.at(-1)!;
+      if (observed.classification === 'SEAL_MISMATCH' || observed.classification === 'EXTRA') {
+        const extraLocator = observed.classification === 'EXTRA' ? observed.value : null;
+        if (extraLocator) rec.extraLocators.push(extraLocator);
+        rec.discrepancies.push({ id: id(140 + s.writes.length), kind: observed.classification, parcelId: null, extraLocator, state: 'OPEN', recordedAt: stamp });
+      }
     }
     if (operation === 'RECONCILE') {
       rec.damagedParcelIds = body.damagedParcelIds as string[];
@@ -310,4 +316,55 @@ test('a claimed Seal match without its scan never offers receiving confirmation 
   await open(page);
   await expect(page.getByRole('button', { name: 'Xác nhận nhận 1 kiện hợp lệ' })).toBeEnabled();
   expect(s.writes).toEqual([]);
+});
+
+test('wrong seal and unexpected parcel show the actual lookup result beside the scanner', async ({ page }) => {
+  const s = state();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fixture(page, s);
+  await open(page);
+  const wrongSeal = id(998);
+  const extra = 'AP-P-' + id(999).replaceAll('-', '');
+  const field = page.getByLabel('Mã quét', { exact: true });
+  const alert = page.getByRole('alert');
+  await scan(page, 'SEAL', wrongSeal);
+  await expect(alert).toContainText('Sai niêm phong');
+  await expect(alert).toContainText(wrongSeal);
+  await expect(field).toHaveAccessibleDescription(/Sai niêm phong/);
+  await expect(page.getByRole('button', { name: 'Xác nhận nhận 0 kiện hợp lệ' })).toBeDisabled();
+  await scan(page, 'PARCEL', extra);
+  await expect(alert).toContainText('Kiện ngoài tập dự kiến');
+  await expect(alert).toContainText(extra);
+  await expect(alert).not.toContainText(wrongSeal);
+  await expect(field).toHaveAccessibleDescription(/Kiện ngoài tập dự kiến/);
+  await expect(page.getByRole('cell', { name: 'Chưa nhận', exact: true })).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Xác nhận nhận 0 kiện hợp lệ' })).toBeDisabled();
+  await scanFirst(page);
+  await expect(alert).toHaveCount(0);
+  await expect(field).not.toHaveAttribute('aria-describedby');
+  const history = page.locator('details').filter({ hasText: 'Lịch sử quét và hồ sơ sai lệch' });
+  await expect(history.locator('summary')).toContainText('2 hồ sơ còn mở');
+  await history.locator('summary').click();
+  await expect(history.getByText(/Sai niêm phong.*Còn mở/)).not.toContainText(s.w.trip.seal.id);
+  await expect(history.getByText(/Sai niêm phong.*Còn mở/)).toBeVisible();
+  await expect(history.getByText(/Kiện ngoài tập dự kiến.*Còn mở/)).toContainText(extra);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole('button', { name: 'Xác nhận nhận 1 kiện hợp lệ', exact: true }).click();
+  await expect(page.getByText('Đã tiếp nhận 1 kiện', { exact: false })).toBeVisible();
+  expect(s.writes).toHaveLength(5);
+  expect(s.writes.at(-1)?.body.scanIds).toEqual([id(63), id(64)]);
+});
+
+test('a scan result is cleared on receiver denial even when a mismatch is still open', async ({ page }) => {
+  const s = state();
+  await fixture(page, s);
+  await open(page);
+  const extra = 'X'.repeat(160);
+  await scan(page, 'PARCEL', extra);
+  await expect(page.getByRole('alert')).toContainText(extra);
+  s.denied = true;
+  await page.getByRole('button', { name: 'Tải lại danh sách' }).click();
+  await expect(page.getByRole('alert')).toContainText('không còn hiệu lực');
+  await expect(page.getByText(extra, { exact: false })).toHaveCount(0);
+  expect(s.writes).toHaveLength(1);
 });

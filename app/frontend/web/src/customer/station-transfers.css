@@ -49,3 +49,11 @@
   }
   .st-handovers .st-incoming button { width: 100%; padding-inline: .25rem; }
 }
+
+.st-receiving .st-scan-warning {
+  flex: 1 0 100%;
+  min-inline-size: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.st-receiving details li { overflow-wrap: anywhere; }
