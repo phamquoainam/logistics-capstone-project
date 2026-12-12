@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLinehaulSites } from './useLinehaulSites';
 import { operationsClient } from './operations-client';
 import { CustomerApiError } from './client';
 import type { RoutedReceivingCommand as ReceivingCommand, ReceivingOperation, RoutedReceivingResult as ReceivingResult, RoutedReceivingWorkspace as ReceivingWorkspace, RoutedReceivingPage } from './linehaul-receiving';
@@ -30,7 +31,11 @@ function message(error: unknown) {
   return 'Nguồn tiếp nhận hiện chưa khả dụng. Tải lại để kiểm tra.';
 }
 export default function StationReceiving() {
-  const [sites, setSites] = useState<{ code: string }[]>([]), [site, setSite] = useState('');
+  const { sites, site, setSite, clearSites, retrySites } = useLinehaulSites(
+    operationsClient.listReceivingSites,
+    code => { if (code) void load(code, [undefined], 0); else setReading(false); },
+    failure => { report(failure); setReading(false); },
+  );
   const [page, setPage] = useState<Incoming>(), [workspace, setWorkspace] = useState<ReceivingWorkspace>(), [receipt, setReceipt] = useState<ReceivingResult>();
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]), [position, setPosition] = useState(0);
   const [kind, setKind] = useState<'SEAL' | 'PARCEL'>('SEAL'), [value, setValue] = useState('');
@@ -50,13 +55,11 @@ export default function StationReceiving() {
   const [reading, setReading] = useState(true), [writing, setWriting] = useState(false), [uncertain, setUncertain] = useState(false), [error, setError] = useState('');
   const scanField = useRef<HTMLInputElement>(null), restoreScanFocus = useRef(false);
   const generation = useRef(0), lifetime = useRef({ active: true }), pending = useRef<Pending | undefined>(undefined), running = useRef(false);
-  const [directoryAttempt, setDirectoryAttempt] = useState(0);
   const clear = useCallback(() => {
     restoreScanFocus.current = false;
     ++generation.current;
     pending.current = undefined;
-    setSites([]);
-    setSite('');
+    clearSites();
     setCursors([undefined]);
     setPosition(0);
     setPage(undefined);
@@ -68,7 +71,7 @@ export default function StationReceiving() {
     setUncertain(false);
     setReading(false);
     setWriting(false);
-  }, []);
+  }, [clearSites]);
   const report = useCallback((failure: unknown) => {if (failure instanceof CustomerApiError && [401, 403].includes(failure.status)) clear();setError(message(failure));}, [clear]);
   const load = useCallback(async (code: string, pages: (string | undefined)[], index: number) => {
     restoreScanFocus.current = false;
@@ -76,10 +79,11 @@ export default function StationReceiving() {
     try {const result = await operationsClient.listIncoming(code, pages[index]);if (owner.active && turn === generation.current) {setPage(result);setCursors(pages);setPosition(index);}}
     catch (failure) {if (owner.active && turn === generation.current) report(failure);}finally {if (owner.active && turn === generation.current) setReading(false);}
   }, [report]);
-  useEffect(() => {const owner = { active: true };lifetime.current = owner;
-    void operationsClient.listReceivingSites().then(rows => {if (owner.active) {setSites(rows);const code = rows[0]?.code ?? '';setSite(code);if (code) void load(code, [undefined], 0);else setReading(false);}}).catch(failure => {if (owner.active) {report(failure);setReading(false);}});
-    return () => {owner.active = false;pending.current = undefined;};
-  }, [directoryAttempt, load, report]);
+  useEffect(() => {
+    const owner = { active: true };
+    lifetime.current = owner;
+    return () => { owner.active = false; pending.current = undefined; running.current = false; };
+  }, []);
   function reload() {
     if (site) {
       void load(site, cursors, position);
@@ -87,7 +91,7 @@ export default function StationReceiving() {
     }
     setReading(true);
     setError('');
-    setDirectoryAttempt(attempt => attempt + 1);
+    retrySites();
   }
   async function open(id: string) {
     restoreScanFocus.current = false;

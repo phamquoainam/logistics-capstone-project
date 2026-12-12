@@ -102,6 +102,13 @@ test('revoked authority clears Trip and labels without turning unavailability in
   const state: State = { available: true, committed: true, canPrepare: false, writes: [], loseFirst: false };await fixture(page, state);await page.goto('/ops/transfers');
   await page.getByRole('button', { name: 'Mở ' + trip.code, exact: true }).click();await expect(page.getByRole('cell', { name: trip.items[0].barcode, exact: true })).toBeVisible();state.available = false;
   await page.getByRole('button', { name: 'Tải lại', exact: true }).click();await expect(page.getByRole('alert')).toContainText('không còn hiệu lực');await expect(page.getByText(trip.items[0].barcode, { exact: true })).toHaveCount(0);await expect(page.getByText('Không có chuyến phù hợp.', { exact: true })).toHaveCount(0);
+  const origin = page.getByRole('combobox', { name: 'Station', exact: true });
+  await expect(origin).toHaveValue('');
+  await expect(origin.locator('option')).toHaveCount(1);
+  await page.route('**/api/v1/ops/sites', r => r.fulfill({ json: { sites: [] } }));
+  await page.getByRole('button', { name: 'Tải lại', exact: true }).click();
+  await expect(page.getByText('Chưa có Station trong phạm vi được cấp.', { exact: true })).toBeVisible();
+  expect(state.writes).toHaveLength(0);
 });
 
 test('mobile Trip detail keeps controls and cargo within the viewport', async ({ page }) => {
@@ -137,4 +144,25 @@ test('completed trip list retains current receiving state and links to outbound 
  await expect(page.getByRole('button',{name:'Mở '+trip.code,exact:true})).toHaveCount(0);
  await expect(page.getByRole('link',{name:'Xem bàn giao '+trip.code,exact:true})).toHaveAttribute('href','/ops/handovers');
  expect(s.writes).toHaveLength(0);
+});
+
+test('origin site directory can be refreshed after an outage or an empty scope', async ({ page }) => {
+  const s: State = { available: true, committed: true, canPrepare: false, writes: [], loseFirst: false };await fixture(page, s);
+  let read = 0;
+  await page.route('**/api/v1/ops/sites', route => {
+    if (++read === 1) return route.fulfill({ status: 503, json: { code: 'TRANSFER_UNAVAILABLE' } });
+    if (read === 2) return route.fulfill({ json: { sites: [] } });
+    return route.fallback();
+  });
+  await page.goto('/ops/transfers');
+  const reload = page.getByRole('button', { name: 'Tải lại', exact: true });
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(reload).toBeEnabled();
+  await reload.click();
+  await expect(page.getByText('Chưa có Station trong phạm vi được cấp.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await reload.click();
+  await expect(page.getByRole('button', { name: 'Mở ' + trip.code, exact: true })).toBeVisible();
+  expect(read).toBe(3);
+  expect(s.writes).toHaveLength(0);
 });

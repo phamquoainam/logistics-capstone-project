@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLinehaulSites } from './useLinehaulSites';
 import { operationsClient } from './operations-client';
 import { CustomerApiError } from './client';
 import { lifecycleStateLabel } from './linehaul-planning';
@@ -22,7 +23,11 @@ function message(error: unknown) {
   return 'Nguồn bàn giao hiện chưa khả dụng. Tải lại để kiểm tra.';
 }
 export default function StationHandovers() {
-  const [sites, setSites] = useState<{ code: string }[]>([]), [site, setSite] = useState('');
+  const { sites, site, setSite, clearSites, retrySites } = useLinehaulSites(
+    operationsClient.listInventorySites,
+    code => { if (code) void load(code, [undefined], 0); else setReading(false); },
+    failure => { report(failure); setReading(false); },
+  );
   const [page, setPage] = useState<RoutedHandoverPage>(), [workspace, setWorkspace] = useState<RoutedHandoverWorkspace>(), [receipt, setReceipt] = useState<RoutedHandoverResult>();
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]), [position, setPosition] = useState(0);
   const [kind, setKind] = useState<'SEAL' | 'PARCEL'>('SEAL'), [value, setValue] = useState('');
@@ -30,17 +35,27 @@ export default function StationHandovers() {
   const scanField = useRef<HTMLInputElement>(null);
   const restoreScanFocus = useRef(false);
   const generation = useRef(0), lifetime = useRef({ active: true }), pending = useRef<Pending | undefined>(undefined), running = useRef(false);
-  const clear = useCallback(() => {++generation.current;pending.current = undefined;setPage(undefined);setWorkspace(undefined);setReceipt(undefined);setValue('');setUncertain(false);setReading(false);setWriting(false);}, []);
+  const clear = useCallback(() => {clearSites();setCursors([undefined]);setPosition(0);setKind('SEAL');restoreScanFocus.current = false;++generation.current;pending.current = undefined;setPage(undefined);setWorkspace(undefined);setReceipt(undefined);setValue('');setUncertain(false);setReading(false);setWriting(false);}, [clearSites]);
   const report = useCallback((failure: unknown) => {if (failure instanceof CustomerApiError && [401, 403].includes(failure.status)) clear();setError(message(failure));}, [clear]);
   const load = useCallback(async (code: string, pages: (string | undefined)[], index: number) => {
     const turn = ++generation.current, owner = lifetime.current;setReading(true);setError('');setPage(undefined);setWorkspace(undefined);setReceipt(undefined);setValue('');
     try {const result = await operationsClient.listHandovers(code, pages[index]);if (owner.active && turn === generation.current) {setPage(result);setCursors(pages);setPosition(index);}}
     catch (failure) {if (owner.active && turn === generation.current) report(failure);}finally {if (owner.active && turn === generation.current) setReading(false);}
   }, [report]);
-  useEffect(() => {const owner = { active: true };lifetime.current = owner;
-    void operationsClient.listInventorySites().then(rows => {if (owner.active) {setSites(rows);const code = rows[0]?.code ?? '';setSite(code);if (code) void load(code, [undefined], 0);else setReading(false);}}).catch(failure => {if (owner.active) {report(failure);setReading(false);}});
-    return () => {owner.active = false;pending.current = undefined;};
-  }, [load, report]);
+  useEffect(() => {
+    const owner = { active: true };
+    lifetime.current = owner;
+    return () => { owner.active = false; pending.current = undefined; running.current = false; };
+  }, []);
+  function reload() {
+    if (site) {
+      void load(site, cursors, position);
+      return;
+    }
+    setReading(true);
+    setError('');
+    retrySites();
+  }
   async function open(id: string) {
     const turn = ++generation.current, owner = lifetime.current;setReading(true);setError('');setWorkspace(undefined);setReceipt(undefined);setValue('');
     try {const result = await operationsClient.readHandover(site, id);if (owner.active && turn === generation.current) setWorkspace(result);}
@@ -98,7 +113,7 @@ export default function StationHandovers() {
   const validScan = kind === 'SEAL' ? /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value) && value !== '00000000-0000-0000-0000-000000000000' : /^AP-P-[0-9a-f]{32}$/.test(value);
   return <section className="si-page sm-page st-page st-handovers" aria-labelledby="handovers-title">
     <header><h1 id="handovers-title">Bàn giao điểm đi</h1><p>Đối chiếu niêm phong và từng kiện thực tế. Tài xế xác nhận riêng trên ứng dụng Courier.</p></header>
-    <div className="si-filters"><label>Station<select disabled={locked} value={site} onChange={e => {setSite(e.target.value);void load(e.target.value, [undefined], 0);}}><option value="" disabled>Chọn Station</option>{sites.map(s => <option key={s.code}>{s.code}</option>)}</select></label><button disabled={locked || !site} onClick={() => void load(site, cursors, position)}>Tải lại danh sách</button></div>
+    <div className="si-filters"><label>Station<select disabled={locked || !sites.length} value={site} onChange={e => {setSite(e.target.value);void load(e.target.value, [undefined], 0);}}><option value="" disabled>Chọn Station</option>{sites.map(s => <option key={s.code}>{s.code}</option>)}</select></label><button disabled={locked} onClick={reload}>Tải lại danh sách</button></div>
     {error && <p role="alert">{error}</p>}{reading && <p role="status">Đang tải dữ liệu hiện hành…</p>}
     {!reading && !sites.length && !error && <p>Chưa có Station trong phạm vi được cấp.</p>}
     {uncertain && <div role="status"><p>Yêu cầu đang chờ xác định kết quả.</p><button disabled={writing} onClick={() => void send('SCAN', false, true)}>Tra cứu yêu cầu gốc</button><button disabled={writing} onClick={() => void send('SCAN', true)}>Thử lại đúng yêu cầu</button></div>}

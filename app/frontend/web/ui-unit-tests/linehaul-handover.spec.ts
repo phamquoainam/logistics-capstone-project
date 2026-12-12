@@ -21,7 +21,7 @@ function workspace(s: State) {
       continuations: s.rerouted ? [{ finalSiteId: trip.route.destinationSiteId, hops: [{ ...trip.route, originSiteId: id(31), linkId: id(33) }] }] : [] } };
 }
 function result(s: State, key: string, operation: string, replayed = false) {return { workspace: workspace(s), receipt: { operationId: key, targetId: trip.id, operation: 'HANDOVER_OPS_' + operation, committedVersion: workspace(s).trip.version, outcome: 'COMMITTED', replayed } };}
-async function fixture(page: Page, s: State) {
+async function fixture(page: Page, s: State, openTrip = true) {
   await page.route('**/api/v1/**', async r => {
     const path = new URL(r.request().url()).pathname, method = r.request().method();
     const reply = (value: unknown, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify(value) });
@@ -50,6 +50,7 @@ async function fixture(page: Page, s: State) {
     }
     return reply({ code: 'ISOLATED_UI_ROUTE_UNSUPPORTED' }, 404);
   });
+  if (!openTrip) return;
   await page.goto('/ops/handovers');await page.getByRole('button', { name: 'Mở ' + trip.code, exact: true }).click();
 }
 async function scanAll(page: Page) {
@@ -77,6 +78,13 @@ test('revoked site clears current workspace without showing a successful empty l
   const s = state();await fixture(page, s);await expect(page.getByRole('cell', { name: barcode, exact: true })).toBeVisible();s.available = false;
   await page.getByRole('button', { name: 'Tải lại danh sách', exact: true }).click();await expect(page.getByRole('alert')).toContainText('không còn hiệu lực');
   await expect(page.getByText(barcode, { exact: true })).toHaveCount(0);await expect(page.getByText('Không có chuyến trong phạm vi hiện hành.', { exact: true })).toHaveCount(0);await expect(page.getByText('Đang tải dữ liệu hiện hành…', { exact: true })).toHaveCount(0);
+  const origin = page.getByRole('combobox', { name: 'Station', exact: true });
+  await expect(origin).toHaveValue('');
+  await expect(origin.locator('option')).toHaveCount(1);
+  await page.route('**/api/v1/ops/sites', r => r.fulfill({ json: { sites: [] } }));
+  await page.getByRole('button', { name: 'Tải lại danh sách', exact: true }).click();
+  await expect(page.getByText('Chưa có Station trong phạm vi được cấp.', { exact: true })).toBeVisible();
+  expect(s.writes).toHaveLength(0);
 });
 test('handover controls and exact cargo stay inside a 390px viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });await fixture(page, state());await expect(page.getByLabel('Mã quét', { exact: true })).toBeVisible();
@@ -177,4 +185,25 @@ test('refresh after scanning leaves focus on navigation when the operator has mo
   await expect(page.getByText(/Quét niêm phong của tôi: Đã đối chiếu/)).toBeVisible();
   await expect(nav).toBeFocused();
   expect(s.writes).toHaveLength(1);
+});
+
+test('origin site directory can be refreshed after an outage or an empty scope', async ({ page }) => {
+  const s = state();await fixture(page, s, false);
+  let read = 0;
+  await page.route('**/api/v1/ops/sites', route => {
+    if (++read === 1) return route.fulfill({ status: 503, json: { code: 'TRANSFER_UNAVAILABLE' } });
+    if (read === 2) return route.fulfill({ json: { sites: [] } });
+    return route.fallback();
+  });
+  await page.goto('/ops/handovers');
+  const reload = page.getByRole('button', { name: 'Tải lại danh sách', exact: true });
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(reload).toBeEnabled();
+  await reload.click();
+  await expect(page.getByText('Chưa có Station trong phạm vi được cấp.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await reload.click();
+  await expect(page.getByRole('button', { name: 'Mở ' + trip.code, exact: true })).toBeVisible();
+  expect(read).toBe(3);
+  expect(s.writes).toHaveLength(0);
 });
