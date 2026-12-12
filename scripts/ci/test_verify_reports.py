@@ -16,6 +16,25 @@ spec.loader.exec_module(reports)
 
 
 class ReportGuardTests(unittest.TestCase):
+    def test_ops_web_entry_binding_is_mandatory_in_both_backend_modes(self):
+        suite_name = reports.BASE + 'identity.internal.infrastructure.NativeHttpsPreparationTests'
+        method = 'owningOpsFrontendRejectsStaleEntryBeforeStartupAndLaterBundleChanges'
+        for mode in ('h2', 'postgres'):
+            self.assertIn(method, reports.expected_suites(mode)[suite_name])
+            for change in ('missing', 'skipped'):
+                with self.subTest(mode=mode, change=change):
+                    self.fixture(mode)
+                    suite = ET.parse(self.source / ('TEST-' + suite_name + '.xml')).getroot()
+                    case = next(c for c in suite.findall('testcase') if c.get('name') == method)
+                    if change == 'missing':
+                        suite.remove(case)
+                        suite.set('tests', str(len(suite.findall('testcase'))))
+                    else:
+                        ET.SubElement(case, 'skipped')
+                        suite.set('skipped', '1')
+                    self.save(suite)
+                    self.assertFalse(self.check(mode))
+
     def test_m0_identity_sdk_cases_cannot_be_missing_or_skipped(self):
         cases = {reports.CUR01_IDENTITY_HOOK_UNIT: reports.REQUIRED[reports.CUR01_IDENTITY_HOOK_UNIT],
                  reports.IDENTITY_GRANTS: reports.CUR01_IDENTITY_HOOK_PG_REQUIRED}

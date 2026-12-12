@@ -962,6 +962,7 @@ REQUIRED[BASE + 'identity.internal.infrastructure.NativeHttpsPreparationTests'] 
     'tripSpecificHostKeepsOriginalDeadlineAndCannotExposeCredentialsAfterProcessOrCallbackEnds',
     'authOnlyHostKeepsOriginalDeadlineOwnerProcessAndClosureWithoutTripContext',
     'owningOpsFrontendKeepsBoundAssetsActualTlsRelayAndClosedWriteBoundary',
+    'owningOpsFrontendRejectsStaleEntryBeforeStartupAndLaterBundleChanges',
 ]
 SHIPMENT_NOTICE_CONSUMER_UNIT_REQUIRED = {
     BASE + 'workflow.internal.RetainedShipmentNoticesTests': [
