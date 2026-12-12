@@ -1020,6 +1020,59 @@ describe('Courier handover API wire', () => {
     } finally { permissionSpy.mockRestore(); }
   });
 
+
+  test('ignores a second Courier confirmation press while the original request is pending', async () => {
+    const scanned = {
+      ...RESULT.workspace,
+      scans: { sealVerified: true, parcelIds: RESULT.workspace.trip.items.map(item => item.parcelId) },
+    };
+    const confirmed = { ...scanned, driverConfirmed: true };
+    let current = scanned;
+    let finish!: (result: CourierLinehaulResult) => void;
+    const response = new Promise<CourierLinehaulResult>(resolve => { finish = resolve; });
+    const confirmation = jest.fn(async () => response);
+    const api = createApi({
+      getCourierHandovers: async () => handoverPage([current]),
+      getCourierHandover: async () => ({ workspace: current, etag: ETAG }),
+      confirmCourierHandover: confirmation,
+    });
+    const stored = createOperationStore();
+    const createOperationKey = jest.fn()
+      .mockReturnValueOnce(OPERATION_KEY)
+      .mockReturnValueOnce('ffffffff-ffff-4fff-8fff-ffffffffffff');
+    const service = new CourierLinehaulHandoverService({
+      api, sessionManager: await createSessionManager(api),
+      operationStore: stored.store, createOperationKey,
+    });
+    const screen = await render(<CourierLinehaulHandoverScreen accountId={ACCOUNT_ID} service={service} />);
+    await fireEvent.press(await screen.findByTestId('handover-vehicle-check'));
+    await fireEvent.press(screen.getByTestId('handover-load-check'));
+    const click = screen.getByTestId('handover-courier-confirm').props.onClick;
+    if (typeof click !== 'function') throw new Error('Courier confirmation click unavailable');
+    const event = { nativeEvent: {}, target: 1, currentTarget: 1 };
+    await act(async () => {
+      click(event);
+      click(event);
+    });
+    await waitFor(() => expect(confirmation).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      current = confirmed;
+      finish({
+        workspace: confirmed,
+        receipt: {
+          ...RESULT.receipt, operationId: OPERATION_KEY,
+          operation: 'HANDOVER_COURIER_CONFIRM', outcome: 'DRIVER_CONFIRMED',
+        },
+      });
+      await response;
+    });
+
+    expect(await screen.findByText(/chờ xác nhận cuối cùng của Operations/i)).toBeOnTheScreen();
+    expect(screen.queryByTestId('handover-error')).toBeNull();
+    expect(createOperationKey).toHaveBeenCalledTimes(1);
+    expect(stored.getPending()).toBeNull();
+  });
+
   test('manual handover and a queued camera callback share one synchronous scan guard across the pending original request', async () => {
     const { permissionSpy, requestPermission } = denyCamera();
     permissionSpy.mockReturnValue([{ granted: true }, requestPermission]);
