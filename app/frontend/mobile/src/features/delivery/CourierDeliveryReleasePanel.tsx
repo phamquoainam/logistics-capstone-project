@@ -1,6 +1,7 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { courierTheme } from '../../components/courierTheme';
 import { CourierApiError } from '../../platform/api/courierNativeApi';
 import { adoptExpoCameraCachePhoto, bookingLabelBarcodeTypes, captureExpoCameraPicture, decodeExpoCameraBookingLabel } from '../../platform/evidence/expoPodPhotoCapture';
 import type { CourierDeliveryLoad } from './courierDeliveryAssignments';
@@ -44,6 +45,31 @@ export function CourierDeliveryReleaseRecovery({ service }: { service: CourierDe
     {pending && <><Text style={styles.text}>Có thao tác nhận tải đã lưu cần xác minh kết quả.</Text><Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={() => void recover()}><Text style={styles.action}>Khôi phục nhận tải đã lưu</Text></Pressable></>}
     {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     {notice ? <Text style={styles.text}>{notice}</Text> : null}
+  </View>;
+}
+
+/** Keep the scanner in view until the Courier asks for the remaining codes. */
+function OutstandingLabels({ load, scans }: { load: CourierDeliveryLoad; scans: CourierReleaseWorkspace['scans'] }) {
+  const [visible, setVisible] = useState(0);
+  const remaining = React.useMemo(() => {
+    const checked = new Set(scans.parcelIds);
+    return load.labels.filter(label => !checked.has(label.parcelId));
+  }, [load, scans]);
+  if (!remaining.length) return null;
+  const single = remaining.length === 1;
+  const pageSize = 5;
+  return <View style={styles.outstanding}>
+    {single ? <Text style={styles.heading}>Mã kiện chưa quét</Text> :
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: visible > 0 }} style={styles.button}
+        onPress={() => setVisible(visible ? 0 : pageSize)}>
+        <Text style={styles.action}>{visible ? 'Thu gọn mã chưa quét' : `Xem ${remaining.length} mã chưa quét`}</Text>
+      </Pressable>}
+    {remaining.slice(0, single ? 1 : visible).map(label =>
+      <Text key={label.parcelId} selectable style={styles.text}>{label.barcode}</Text>)}
+    {visible > 0 && visible < remaining.length && <Pressable accessibilityRole="button" style={styles.button}
+      onPress={() => setVisible(count => count + pageSize)}>
+      <Text style={styles.action}>Xem thêm mã chưa quét</Text>
+    </Pressable>}
   </View>;
 }
 
@@ -156,10 +182,12 @@ export function CourierDeliveryReleasePanel({ assignmentId, service }: { assignm
     {opened && notice ? <Text accessibilityRole="summary" style={styles.text}>{notice}</Text> : null}
     {opened && uncertain && <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={() => void execute()}><Text style={styles.action}>Khôi phục đúng yêu cầu đã lưu</Text></Pressable>}
     {workspace && labels && <View testID="delivery-release-workspace">
-      <Text style={styles.heading}>Đã đối chiếu {workspace.scans.parcelIds.length}/{workspace.load.items.length} kiện</Text>
+      <Text accessibilityLiveRegion="polite" style={styles.heading}>Đã đối chiếu {workspace.scans.parcelIds.length}/{workspace.load.items.length} kiện</Text>
       {workspace.completed ? <><Text style={styles.text}>Đã hoàn tất bàn giao tại Station.</Text><Text selectable style={styles.text}>Mã bàn giao: {workspace.completed.movementId}</Text></>
         : workspace.courierConfirmed ? <Text style={styles.text}>Bạn đã xác nhận kiểm đủ tải. Chờ Station hoàn tất; người giữ kiện chưa được suy ra từ xác nhận này.</Text> : null}
       {editable && <>
+        {!busy && !camera && workspace.scans.parcelIds.length > 0 &&
+          <OutstandingLabels load={labels} scans={workspace.scans} />}
         <Pressable accessibilityRole="button" disabled={unavailable} style={styles.button} onPress={() => void enableCamera()}><Text style={styles.action}>Quét kiện bằng camera</Text></Pressable>
         {camera && !busy ? <>
           <CameraView ref={cameraRef} testID="delivery-release-camera" style={styles.camera} facing="back"
@@ -181,10 +209,11 @@ export function CourierDeliveryReleasePanel({ assignmentId, service }: { assignm
   </View>;
 }
 const styles = StyleSheet.create({
-  section: { borderTopWidth: 1, borderTopColor: '#d9e0e6', marginTop: 12, paddingTop: 8, gap: 8 },
-  button: { minHeight: 44, paddingVertical: 10, justifyContent: 'center' },
-  action: { fontSize: 14, fontWeight: '600', color: '#0f52ba' },
-  text: { fontSize: 13, color: '#344a60', lineHeight: 20 }, heading: { fontSize: 14, fontWeight: '600', color: '#12263a' },
-  error: { fontSize: 13, color: '#8a1c17', lineHeight: 20 }, input: { minHeight: 44, borderWidth: 1, borderColor: '#bcc9d6', borderRadius: 6, padding: 10 },
+  section: { borderTopWidth: 1, borderTopColor: courierTheme.colors.border, marginTop: 12, paddingTop: 8, gap: 8 },
+  outstanding: { borderStartColor: courierTheme.colors.brandOrange, borderStartWidth: 3, paddingStart: 10, gap: 4 },
+  button: { minHeight: courierTheme.minimumTouchSize, paddingVertical: 10, justifyContent: 'center' },
+  action: { fontSize: 14, fontWeight: '600', color: courierTheme.colors.action },
+  text: { fontSize: 13, color: courierTheme.colors.ink, lineHeight: 20 }, heading: { fontSize: 14, fontWeight: '600', color: courierTheme.colors.ink },
+  error: { fontSize: 13, color: '#8a1c17', lineHeight: 20 }, input: { minHeight: courierTheme.minimumTouchSize, borderWidth: 1, borderColor: courierTheme.colors.fieldBorder, borderRadius: 6, padding: 10 },
   camera: { height: 220, marginVertical: 8 }, disabled: { opacity: 0.5 },
 });
