@@ -102,7 +102,6 @@ function AssignmentPanel({ service, releaseService, completionService, sites }: 
     {releaseService && <CourierDeliveryReleaseRecovery service={releaseService} />}
     {/* The selected Parcel owns recovery and its pending state until it closes. */}
     {completionService && !selectedParcel && <CourierDeliveryCompletionRecovery service={completionService} />}
-    <Text style={styles.caption}>Phân công chưa xác nhận việc nhận hàng.</Text>
     {busy ? <ActivityIndicator accessibilityLabel="Đang tải nhiệm vụ giao hàng" testID="delivery-list-loading" size="small" color={courierTheme.colors.action} /> : null}
     {error ? <View accessibilityRole="alert"><Text style={styles.error}>{error}</Text>
       <Pressable accessibilityRole="button" style={styles.button} disabled={busy} onPress={() => startRead()}><Text style={styles.buttonText}>Thử lại</Text></Pressable>
