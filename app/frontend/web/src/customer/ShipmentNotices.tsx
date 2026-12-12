@@ -89,10 +89,15 @@ function Center({ scope, context }: { scope: string; context?: BusinessContext }
     setBusy(notice.id);
     try {
       await customerClient.markShipmentNoticeRead(notice, context);
-      if (generation.current === current) { refresh(v => v + 1); syncUnread(scope); }
+      if (generation.current === current) refresh(v => v + 1);
     } catch (error) {
-      if (generation.current === current) { setResult({ revision, error: message(error) }); syncUnread(scope); }
-    } finally { if (generation.current === current) setBusy(undefined); }
+      if (generation.current === current) setResult({ revision, error: message(error) });
+    } finally {
+      if (generation.current === current) setBusy(undefined);
+      // The header may outlive this page. Recheck only the matching workspace,
+      // including when the server may have committed before a lost response.
+      syncUnread(scope);
+    }
   }
   const current = result?.revision === revision && (!result.data || result.data.page === page) ? result : undefined;
   function changePage(direction: PaginationDirection, button: HTMLButtonElement) {

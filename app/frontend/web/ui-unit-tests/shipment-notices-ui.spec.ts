@@ -179,3 +179,33 @@ for (const business of [false, true]) {
     expect(reads()).toBe(before + 1);
   });
 }
+
+for (const business of [false, true]) {
+  test(`${business ? 'Business' : 'Personal'} updates the badge after leaving the inbox during acknowledgement`, async ({ page, context }) => {
+    const api = await setup(context, business);
+    await page.setViewportSize({ width: business ? 390 : 1280, height: 844 });
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    await context.route('**/shipment-notices/*/read', async route => {
+      await pending;
+      await route.fallback();
+    });
+    await page.goto(api.path);
+    const entry = page.locator('.sn-entry');
+    await expect(entry).toHaveAccessibleName('Thông báo vận đơn, 1 chưa đọc');
+    const started = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/read'));
+    await page.getByRole('button', { name: 'Đánh dấu đã đọc', exact: true }).click();
+    await started;
+    try {
+      await page.getByRole('link', { name: 'Xem hành trình', exact: true }).click();
+      await expect(page.locator('.sn-center')).toHaveCount(0);
+      await expect(entry).toHaveAccessibleName('Thông báo vận đơn, 1 chưa đọc');
+    } finally {
+      release();
+    }
+    await expect(entry).toHaveAccessibleName('Thông báo vận đơn, 0 chưa đọc');
+    await expect(entry.locator('.sn-count')).toHaveCount(0);
+    expect(api.calls.filter(call => call.method === 'POST')).toHaveLength(1);
+    expect(new URL(page.url()).pathname).toBe(api.shipmentPath.split('?')[0]);
+  });
+}
