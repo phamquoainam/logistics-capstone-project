@@ -205,7 +205,16 @@ public final class ShipmentNoticePersistencePostgresCases {
         var tx=new TransactionTemplate(new DataSourceTransactionManager(f.source));tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
         for(var event:List.copyOf(events.values())){
             assertEquals(Outcome.PUBLISHED,tx.execute(s->composition.process(event.id())));
-            assertEquals(Outcome.NO_WORK,tx.execute(s->composition.process(event.id())));
+            tx.executeWithoutResult(s->{
+                assertEquals(Outcome.NO_WORK,composition.process(event.id()));
+                // Inspect this transaction before commit releases its locks. NO_WORK alone
+                // also passes after a redundant INSERT and SELECT FOR UPDATE.
+                assertEquals(List.of("AccessShareLock"),f.jdbc.queryForList("""
+                    SELECT DISTINCT mode FROM pg_catalog.pg_locks
+                    WHERE pid=pg_catalog.pg_backend_pid() AND granted AND locktype='relation'
+                      AND relation='notification.shipment_notice'::regclass
+                    """,String.class));
+            });
             assertEquals(1,f.jdbc.queryForObject("SELECT count(*) FROM notification.shipment_notice WHERE source_event_id=? AND state='PUBLISHED' AND attempts=1",Integer.class,event.id()));
             var notice=new Source(event.id(),SourceKind.TRANSFER,event.shipmentId(),event.shipmentId().equals(personal)?OwnerKind.PERSONAL:OwnerKind.BUSINESS,event.shipmentId().equals(personal)?owner:null,event.shipmentId().equals(personal)?null:(UUID)business.get("organization_id"),event.shipmentId().equals(personal)?null:(UUID)business.get("facility_id"),event.shipmentId().equals(personal)?owner:(UUID)business.get("creator_account_id"),Type.HANDOVER);
             tx.executeWithoutResult(s->composition.requireSourceCurrent(notice));
