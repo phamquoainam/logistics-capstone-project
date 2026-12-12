@@ -18,6 +18,25 @@ for (const width of [360, 1440]) test(`Business CSV outcomes are readable and bo
   await expect(page.getByRole('heading', { name: 'Nhập đơn hàng từ file', exact: true })).toBeVisible();
   await expect(page.locator('.bp-import-totals dd')).toHaveText(['2', '0', '1', '1', '0']); await page.getByRole('button', { name: 'Cần sửa', exact: true }).click(); await expect(page.getByRole('dialog')).toContainText('Không được dùng công thức.'); await page.getByRole('button', { name: 'Đóng cửa sổ' }).click();
   await expect(page.getByRole('button', { name: 'Lưu 0 dòng thành nháp', exact: true })).toBeDisabled();
+  const facilityScope = page.locator('.ig-facility-scope');
+  await expect(facilityScope).toContainText('không thể đổi kho / địa điểm');
+  await expect(facilityScope).toContainText('các nháp đã lưu được giữ nguyên');
+  await expect(facilityScope.getByRole('button', { name: 'Chọn kho / địa điểm', exact: true })).toBeDisabled();
+  await expect(facilityScope.getByRole('button', { name: 'Dùng địa điểm mặc định', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Mở file', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Lịch sử nhập file', exact: true })).toBeEnabled();
+  const headerMetrics = await page.locator('.ig-grid thead th').evaluateAll(nodes => nodes.filter(node => node.textContent?.trim()).map(node => {
+    const style = getComputedStyle(node), luminance = (text: string) => {
+      if (!/^rgb\(\d+, \d+, \d+\)$/.test(text)) throw new Error('IMPORT_HEADER_OPAQUE_RGB_REQUIRED');
+      const rgb = text.match(/\d+/g)!.map(Number).map(n => { const value = n / 255; return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4; });
+      return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722;
+    };
+    const a = luminance(style.color), b = luminance(style.backgroundColor);
+    return { fontPx: parseFloat(style.fontSize), contrast: (Math.max(a, b) + .05) / (Math.min(a, b) + .05) };
+  }));
+  expect(headerMetrics.length).toBeGreaterThan(0);
+  expect(Math.min(...headerMetrics.map(value => value.fontPx))).toBeGreaterThanOrEqual(12);
+  expect(Math.min(...headerMetrics.map(value => value.contrast))).toBeGreaterThanOrEqual(4.5);
   await expect(page.getByRole('link', { name: 'Mở nháp', exact: true })).toHaveAttribute('href', '/merchant/' + organizationA + '/create?draft=' + draftId);
   await page.screenshot({ path: '../../../.demo/business-import-grid/debug-' + width + '.png', fullPage: true, animations: 'disabled' });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -27,4 +46,18 @@ for (const width of [360, 1440]) test(`Business CSV outcomes are readable and bo
   if (width === 360) expect(after!.width).toBeLessThanOrEqual(112);
   await page.locator('.ig-grid-scroll').evaluate(element => { element.scrollLeft = 0; });
   await page.screenshot({ path: '../../../.demo/business-import-grid/import-ui-' + width + '.png', fullPage: true, animations: 'disabled' });
+  const sortSource = page.getByRole('button', { name: 'Sắp xếp Mã đơn nguồn', exact: true });
+  const sourceHeader = page.getByRole('columnheader').filter({ has: sortSource });
+  const firstSource = page.locator('.ig-grid tbody input[data-ig-field="sourceOrderReference"]').first();
+  await expect(firstSource).toHaveValue('SOURCE-1');
+  await expect(page.locator('.ig-grid th[aria-sort]')).toHaveCount(0);
+  await sortSource.press('Enter');
+  await expect(firstSource).toHaveValue('');
+  await expect(sourceHeader).toHaveAttribute('aria-sort', 'ascending');
+  await sortSource.press('Space');
+  await expect(firstSource).toHaveValue('SOURCE-1');
+  await expect(sourceHeader).toHaveAttribute('aria-sort', 'descending');
+  await sortSource.press('Enter');
+  await expect(page.locator('.ig-grid th[aria-sort]')).toHaveCount(0);
+
 });
