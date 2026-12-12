@@ -1173,6 +1173,10 @@ is reused by exact source-tree equivalence.
 <a id="m3-m4-hoang-20261212"></a>
 #### Hoàng · Đối chiếu M3–M4 ngày 12/12 · SYNC_PENDING
 
+[Hai lô Web trên eefb160c](https://github.com/phamquoainam/logistics-capstone-project/pull/182) đều đạt 8/8 ca trình duyệt và 1/1 PostgreSQL 18. Personal mất 486,993 giây, Business mất 548,198 giây. Mỗi lô có hai kiện riêng, dùng JAR `fc2be99e`, Web `93b58bbc`, HTTPS và ClamAV 1.5.5. Xác nhận của Courier và ảnh POD dùng dữ liệu thử. Đã đóng sáu host mỗi lô, giữ nguyên 32 container và 27 volume.
+
+[027f672e](https://github.com/phamquoainam/logistics-capstone-project/commit/027f672e5d7e790671508a5cdcbdc328d8cf002a) tích hợp [Tracking riêng tư của Nam](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7651519748) và sửa biên nhận OPS-09.b. Khi nhận ngày 29/02/2026, Web ẩn kết quả bàn giao và cho đọc lại mà không ghi thêm. Đạt 37/37 ca logic và 64/64 ca Edge với dữ liệu mô phỏng. Bằng chứng Android, CI và M4-06 trên develop được đối chiếu riêng.
+
 Trên [PR182, bản 0b80b3d2](https://github.com/phamquoainam/logistics-capstone-project/pull/182), Hoàng đã kiểm tra hai lô độc lập bằng Web, Backend JAR `fc2be99e` và PostgreSQL 18 trong TEST. Mỗi lô có hai kiện, một phân công tại Station cuối và một lần xuất kho sau xác nhận của Courier. Trình duyệt mở lại đúng lần chuyển giao và kiểm tra thông báo trước, sau khi giao hàng. Ảnh POD tổng hợp đi qua HTTPS và ClamAV 1.5.5. Lượt này chưa xác minh camera trên thiết bị.
 
 | Phạm vi | Bằng chứng đã đối chiếu |
@@ -1420,7 +1424,7 @@ Các mã dưới đây lấy từ CONTRACTS.md; mỗi dòng là một output đ�
 | ADM-01.a | Hoàng | M6 | Dashboard theo genuine scoped source | `[-] IN_PROGRESS` | Reuse current Dashboard source; kiểm full metric/visibility DoD. Dashboard Booking trên source [55eb9bdf](https://github.com/phamquoainam/logistics-capstone-project/commit/55eb9bdf03556c316589e34c791c5d514eb5c8a1) đã qua 6/6 ca Browser HTTPS với PG18 cô lập, gồm KPI, drill-through, phân quyền và màn hình 390 px. Nhãn trục từ 5,06 px lên 12 px. Toàn bộ metric và visibility của ADM-01.a còn cần nghiệm thu. |
 | ADM-01.b | Hoàng | M6 | Audit Explorer | `[ ] TODO` | — |
 | ADM-01.c | Hoàng | M6 | SLA/Risk theo business policy thật | `[ ] TODO` | — |
-| ADM-01.d | Hoàng | M6 | Platform Health theo nguồn hiện hữu | `[ ] TODO` | — |
+| ADM-01.d | Hoàng | M6 | Platform Health theo nguồn hiện hữu | `[-] IN_PROGRESS` | [PR175 đã merge, hậu kiểm 81adb9df](https://github.com/phamquoainam/logistics-capstone-project/pull/175#issuecomment-7624050764). Dashboard đạt 3/3 JUnit và 6/6 ca trình duyệt với HTTPS và PostgreSQL 18. Màn hình Health đọc API quản trị, hiển thị ba nguồn chưa có dữ liệu và kiểm tra lại được ở 390 px. Còn đối chiếu nguồn log, trạng thái tác vụ và quyền xem theo vai trò. |
 | CUR-08.a | Triết | M6 | Team Leader workload/overdue theo scope | `[ ] TODO` | — |
 | CUR-08.b | Triết | M6 | Offline sync/replay/conflict | `[ ] TODO` | — |
 | SUP-02.a | Nam | M5 | Claim intake/evidence | `[ ] TESTING` | Reuse V35/V38 source/tests; chưa full Compose/claim acceptance |
