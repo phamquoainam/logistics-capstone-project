@@ -366,8 +366,9 @@ class ReportGuardTests(unittest.TestCase):
         # Six route-aware Receiving native/wire cases are additive; old identities/skips remain.
         # The Operations Web entry binding adds one required Host test in each database mode.
         # Three post-browser notice probe tests are required in both database modes.
-        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1477, 17),
-                                      ('postgres', 2176, 5), ('foundation', 5, 0)]:
+        # Three terminal-delivery source cases cover blockers, mixed pages and unavailable facts.
+        for mode, passed, skipped in [('architecture', 24, 0), ('h2', 1480, 17),
+                                      ('postgres', 2179, 5), ('foundation', 5, 0)]:
             with self.subTest(mode=mode):
                 self.fixture(mode)
                 self.assertTrue(self.check(mode))
@@ -2901,7 +2902,7 @@ class DeliveryAssignmentLabelInventoryTests(unittest.TestCase):
 
 class DeliveryAssignmentInventoryTests(unittest.TestCase):
     def test_every_assignment_case_is_frozen_and_mandatory_in_both_modes(self):
-        self.assertEqual(25, sum(map(len, reports.DELIVERY_ASSIGNMENT_UNIT_REQUIRED.values())))
+        self.assertEqual(28, sum(map(len, reports.DELIVERY_ASSIGNMENT_UNIT_REQUIRED.values())))
         root = Path(__file__).resolve().parents[2] / 'app/backend/src/test/java'
         for name, methods in reports.DELIVERY_ASSIGNMENT_UNIT_REQUIRED.items():
             source = (root / (name.replace('.', '/') + '.java')).read_text(encoding='utf-8')
