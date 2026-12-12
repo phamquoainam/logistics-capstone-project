@@ -10,12 +10,17 @@ import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.BooleanSupplier;
+import java.util.regex.Pattern;
 
 /** Owned Source/Test Web tier, like infra/local/nginx.conf: real static UI and
  * pass-through Ops requests to ONE actual packaged JAR. Never a business engine. */
 final class CourierNativeOpsWebHost implements AutoCloseable {
     private static final Set<String> HOP=Set.of("host","connection","content-length","transfer-encoding","upgrade","expect","http2-settings","keep-alive","te","trailer");
+    static final String EXPECTED_ENTRY_SHA256 = "test.reroute.ops-web-entry-sha256";
+    private static final Pattern MODULE_ENTRY = Pattern.compile(
+        "<script type=\"module\" crossorigin src=\"(/assets/index-[A-Za-z0-9_-]+\\.js)\"></script>");
     private final Instant deadline;private final Path assets;private final boolean handling,receiving;
+    private final Map<Path, String> boundBundle;
     private final Set<String> stationWritePaths;
     private final URI backend;private final HttpsServer server;private final ExecutorService executor=Executors.newFixedThreadPool(2);
     private final HttpClient client;private BooleanSupplier alive=()->false;private volatile boolean started,closed;
@@ -45,8 +50,31 @@ final class CourierNativeOpsWebHost implements AutoCloseable {
         if(!Instant.now().isBefore(deadline))throw new IllegalArgumentException("ORIGINAL_WEB_DEADLINE_REQUIRED");assets=web.resolve("dist-customer").toRealPath();backend=prepared.origin;
         if(!"https".equals(backend.getScheme())||!"127.0.0.1".equals(backend.getHost())||backend.getPort()<1||backend.getUserInfo()!=null||backend.getQuery()!=null||backend.getFragment()!=null)throw new IllegalArgumentException("OWNED_MAIN_JAR_ORIGIN_REQUIRED");
         if(!Files.isRegularFile(assets.resolve("index.html")))throw new IllegalStateException("BUILT_OWNED_WEB_REQUIRED");
+        boundBundle = verifyExpectedEntry(web);
         client=HttpClient.newBuilder().sslContext(prepared.tls()).connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER).build();
         server=HttpsServer.create(new InetSocketAddress("127.0.0.1",0),0);server.setHttpsConfigurator(new HttpsConfigurator(prepared.serverTls()));server.setExecutor(executor);server.createContext("/",this::serve);
+    }
+    static Map<Path, String> verifyExpectedEntry(Path web) throws Exception {
+        String expected = System.getProperty(EXPECTED_ENTRY_SHA256);
+        if (expected == null) return Map.of();
+        if (!expected.matches("[a-f0-9]{64}")) {
+            throw new IllegalArgumentException("OWNED_WEB_ENTRY_SHA256_REQUIRED");
+        }
+        Path assets = web.resolve("dist-customer").toRealPath();
+        Path index = assets.resolve("index.html");
+        if (!Files.isRegularFile(index) || !index.toRealPath().startsWith(assets)) {
+            throw new IllegalStateException("OWNED_WEB_INDEX_REQUIRED");
+        }
+        byte[] html = Files.readAllBytes(index);
+        var module = MODULE_ENTRY.matcher(new String(html, StandardCharsets.UTF_8));
+        if (!module.find()) throw new IllegalStateException("OWNED_WEB_MODULE_ENTRY_REQUIRED");
+        Path entry = assets.resolve(module.group(1).substring(1));
+        if (module.find()) throw new IllegalStateException("OWNED_WEB_MODULE_ENTRY_AMBIGUOUS");
+        if (!Files.isRegularFile(entry) || !entry.toRealPath().startsWith(assets)
+                || !expected.equals(CourierNativeHttpsPreparation.sha(Files.readAllBytes(entry)))) {
+            throw new IllegalStateException("OWNED_WEB_ENTRY_SHA256_MISMATCH");
+        }
+        return Map.of(index, CourierNativeHttpsPreparation.sha(html), entry, expected);
     }
     URI origin(){return URI.create("https://127.0.0.1:"+server.getAddress().getPort());}
     void start(BooleanSupplier alive){if(started||closed||!Instant.now().isBefore(deadline))throw new IllegalStateException("OWNED_WEB_SINGLE_START_REQUIRED");this.alive=Objects.requireNonNull(alive);started=true;server.start();}
@@ -84,7 +112,12 @@ final class CourierNativeOpsWebHost implements AutoCloseable {
                 else{reply(x,404,new byte[0]);return;}
                 if(!file.startsWith(assets)||!Files.isRegularFile(file)||!file.toRealPath().startsWith(assets)){reply(x,404,new byte[0]);return;}
                 String type=Files.probeContentType(file);if(file.toString().endsWith(".css"))type="text/css";else if(file.toString().endsWith(".js"))type="text/javascript";else if(file.toString().endsWith(".html"))type="text/html; charset=utf-8";else if(file.toString().endsWith(".png"))type="image/png";
-                x.getResponseHeaders().set("Content-Type",type==null?"application/octet-stream":type);reply(x,200,Files.readAllBytes(file));
+                byte[] bytes = Files.readAllBytes(file);
+                String expected = boundBundle.get(file);
+                if (expected != null && !expected.equals(CourierNativeHttpsPreparation.sha(bytes))) {
+                    throw new IllegalStateException("OWNED_WEB_BUNDLE_CHANGED");
+                }
+                x.getResponseHeaders().set("Content-Type",type==null?"application/octet-stream":type);reply(x,200,bytes);
             }catch(InterruptedException e){Thread.currentThread().interrupt();reply(x,503,new byte[0]);}
             catch(Exception e){reply(x,503,"OWNED_WEB_UNAVAILABLE".getBytes(StandardCharsets.US_ASCII));}
         }
