@@ -2921,7 +2921,18 @@ class IdentityGrantApplicationTests {
         businessCommand(UUID.randomUUID(),"GRANT",id(901),B,"OWNER","'dashboard.read','team.read','team.invite','team.access.manage','team.membership.manage','team.audit.read'");
         businessCommand(UUID.randomUUID(),"GRANT",id(901),B,"OWNER",ORGANIZATION_SUPPORT_RIGHTS);
         for(String permission:List.of("SUPPORT_TRIAGE","SUPPORT_HANDLE"))db.ownerExecute("BEGIN;SET LOCAL argopost.operator_environment='TEST';SELECT * FROM orders.configure_local_organization_support_staff('"+UUID.randomUUID()+"','BIND','"+id(901)+"','"+staffFixtureId()+"','"+permission+"','Synthetic browser support binding');COMMIT;");
-        long accounts=scalar("SELECT count(*) FROM identity.user_account");var before=snapshot();before.putAll(systemSessionSnapshot());S003CustomerBrowserRuntime.run(outboxDataSource());
+        long accounts=scalar("SELECT count(*) FROM identity.user_account");var before=snapshot();before.putAll(systemSessionSnapshot());
+        // The serial browser exercises many short, independent transactions.
+        // Reuse runtime connections only within this test, then verify committed
+        // facts below through fresh connections after the host and pool close.
+        var browserPool = new com.zaxxer.hikari.HikariConfig();
+        browserPool.setDataSource(outboxDataSource());
+        browserPool.setMaximumPoolSize(4);
+        browserPool.setMinimumIdle(0);
+        browserPool.setPoolName("owned-s003-customer-browser");
+        try (var pool = new com.zaxxer.hikari.HikariDataSource(browserPool)) {
+            S003CustomerBrowserRuntime.run(pool);
+        }
         // Second valid import adds CREATE + BOOK audits and one CREATE receipt;
         // preview/commit stay one batch and quote/booking receipts retain their owners.
         assertEquals(1,scalar("SELECT count(*) FROM orders.organization_preparation WHERE state='ARCHIVED' AND version=3"));assertEquals(11,scalar("SELECT count(*) FROM orders.organization_preparation_audit"));assertEquals(8,scalar("SELECT count(*) FROM orders.organization_preparation_receipt"));assertEquals(1,scalar("SELECT count(*) FROM orders.organization_import_job WHERE state='COMPLETED' AND total_rows=3 AND created_rows=2 AND invalid_rows=1"));
