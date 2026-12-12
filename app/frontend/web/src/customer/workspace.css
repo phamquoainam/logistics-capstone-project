@@ -15,6 +15,7 @@
 .pw-shell svg {width:21px;height:21px;flex-shrink:0}
 .pw-shell .cp-skip {z-index:300}
 .pw-header {position:relative;margin:16px 28px 22px calc(var(--pw-sidebar) + 28px);height:68px;z-index:100;display:flex;align-items:center;gap:22px;padding:0 20px;background:#fff;color:var(--pw-navy);border:1px solid var(--pw-border);border-radius:12px;box-shadow:var(--pw-shadow)}
+.pw-shell .pw-header :is(a, button, summary):focus-visible {outline-color:var(--pw-navy)}
 .pw-icon-button {display:grid;place-items:center;width:36px;height:36px;color:inherit;border:1px solid var(--pw-border);border-radius:8px;background:#fff;cursor:pointer}
 .pw-menu-toggle {display:none}
 .pw-switcher {position:relative;flex-shrink:0;margin-right:auto}
