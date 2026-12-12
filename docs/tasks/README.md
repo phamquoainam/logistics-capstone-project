@@ -1659,13 +1659,27 @@ Nam đối chiếu hợp đồng Tracking và Notice với báo cáo của từn
 |---|---|---|
 | [Business R16](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7649364078) | `a29a97e0`, nền `39b1f229`, Mobile tree `1e4c9d98` | [Customer trước và sau giao](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7650269626) trên lô `6a09d9a5`. |
 | [Personal R18](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7650801250) | `8c7b39a9`, nền `39b1f229`, Mobile tree `76257b35` | [Đối chiếu lô `8c91be61`](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7650821892). Quét đủ hai kiện, xác nhận giao từng kiện sau POD, một thông báo giao đủ, trạng thái đã đọc giữ sau tải lại và Public trả `DELIVERED`. |
+| [Personal R19](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7654081852) | `7aab4561`, [027f672e](https://github.com/phamquoainam/logistics-capstone-project/commit/027f672e5d7e790671508a5cdcbdc328d8cf002a) | [Lô `608e3792`](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7654312981) đạt 8/8 Browser. Hai kiện có POD và xác nhận giao riêng. Sau hai lần đồng bộ chỉ có một thông báo giao đủ. Đã đọc giữ sau tải lại. Public kết thúc ở `DELIVERY_CONFIRMED`. Ba ảnh màn hình camera bị trắng, còn kiểm giao diện. |
+| [Business R19](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7654676464) | `ac1c5535`, `027f672e` | Hai xác nhận giao và 8/8 Browser đạt. Lô `7a8ac907` giữ trạng thái đã đọc sau tải lại. **JUnit thất bại** khi Java gọi lại cùng thông báo, HTTP 503 sau 5.038 ms. [Đang đối chiếu](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7654753120). Còn các kiểm tra sau lỗi và nghiệm thu thị giác camera. |
 
-Hai lượt dùng hai bản Mobile khác nhau. Giữ [lỗi R17](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7650385395)
+R16 và R18 dùng hai bản Mobile khác nhau. Giữ [lỗi R17](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7650385395)
 trong lịch sử. Nam đã kiểm riêng [Personal](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7650442218)
 và [Business](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7650588632)
 trên `0b80b3d2` qua HTTPS, ClamAV và PG18. Mỗi lượt đạt 8/8 ca Browser.
 [Bản sửa số chưa đọc](https://github.com/phamquoainam/logistics-capstone-project/pull/198)
 trên `fix/cus-05f-inbox-count` tại `0625415b` có [kiểm thử riêng](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7650756795).
+
+Trên `fix/cus-05-tracking-integrity`, [Nam kiểm mất phiên](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7653628721)
+tại `28ac120a` bằng HTTPS và PostgreSQL 18. Sau logout 204, tab chi tiết của cả
+Personal và Business đọc lại Tracking nhận 401, về đăng nhập và xóa thông tin
+vận đơn. [Hoàng đã ghép và kiểm Personal](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7622057180).
+Ở lượt riêng [7ea57e2f](https://github.com/phamquoainam/logistics-capstone-project/commit/7ea57e2fe54c793a519a49b2cad71ff8383ab688),
+Nam kiểm PostgreSQL ngay sau thao tác trên trình duyệt. Cả hai workspace lưu
+`read_at` cho đúng người nhận và sự kiện giao đủ trước khi Java gọi lại.
+Thời điểm đọc không đổi sau hai lần gọi lại. PostgreSQL 18 đạt 2/2, Browser
+HTTPS đạt 4/4 với ảnh thử và bộ quét có kiểm soát. Lỗi 503 của Business R19
+vẫn cần xác minh trên luồng Android.
+
 Còn kiểm phần thay đổi trên ứng viên chung, CI bắt buộc, merge hợp lệ và nghiệm thu
 M3-06, M4-05, M4-06 trên develop. Không ghép các lô thành một kết quả E2E.
 

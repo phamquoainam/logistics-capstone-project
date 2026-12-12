@@ -167,6 +167,27 @@ final class S003CustomerBrowserRuntime {
         verifyCustomerTracking(source, shipment, organization, parcels, CustomerCheckpoint.RELEASED);
     }
 
+    private static java.time.Instant completedNoticeReadAt(DataSource source, UUID shipment, UUID notice,
+                                                         UUID completionEvent) {
+        var jdbc = new org.springframework.jdbc.core.JdbcTemplate(source);
+        var readAt = jdbc.queryForObject("""
+                SELECT n.read_at FROM notification.shipment_notice n
+                JOIN orders.pilot_shipment s ON s.id = n.shipment_id
+                LEFT JOIN merchant.organization o ON o.id = s.organization_id
+                LEFT JOIN merchant.membership m ON m.id = o.initial_owner_membership_id
+                  AND m.organization_id = o.id AND m.role = 'OWNER'
+                WHERE s.id = ? AND n.id = ? AND n.source_event_id = ?
+                  AND n.source_kind = 'DELIVERY' AND n.notice_type = 'DELIVERY_COMPLETED'
+                  AND n.owner_kind = s.owner_type
+                  AND n.organization_id IS NOT DISTINCT FROM s.organization_id
+                  AND n.facility_id IS NOT DISTINCT FROM s.facility_id
+                  AND n.recipient_account_id = CASE WHEN s.owner_type = 'PERSONAL' THEN s.owner_id ELSE m.account_id END
+                  AND n.state = 'PUBLISHED' AND n.read_at >= n.published_at
+                """, java.sql.Timestamp.class, shipment, notice, completionEvent);
+        assertNotNull(readAt);
+        return readAt.toInstant();
+    }
+
     private enum CustomerCheckpoint { RELEASED, COMPLETED }
 
     private static void verifyCustomerTracking(DataSource source, UUID shipment, UUID organization,
@@ -298,6 +319,11 @@ final class S003CustomerBrowserRuntime {
                         var browser=JSON.readTree(Files.readAllBytes(directory.resolve("safe-browser-results.json")));
                         assertEquals("passed",browser.get("status").asString());assertEquals(1,browser.get("passed").asInt());assertEquals(0,browser.get("failed").asInt());
                     }
+                    // Observe the UI write before any API replay can mark the notice itself.
+                    phase="CUSTOMER_BROWSER_NOTICE_READBACK";
+                    UUID noticeId = UUID.fromString(deliveredNotice.get("id").asString());
+                    UUID completionEvent = UUID.fromString(two.get("completion").get("anchorEventId").asString());
+                    var browserReadAt = completedNoticeReadAt(source, shipment, noticeId, completionEvent);
                     phase="DELIVERY_NOTICE";
                     var noticeCsrf=client.call("GET","/api/v1/customer-auth/csrf",null,null,false,Map.of());String noticeChallenge=JSON.readTree(noticeCsrf.body()).get("challenge").asString();
                     long noticeStarted=System.nanoTime();
@@ -306,6 +332,8 @@ final class S003CustomerBrowserRuntime {
                     assertEquals(200,marked.statusCode());
                     var markedNotice=JSON.readTree(marked.body()).get("notice");assertFalse(markedNotice.get("readAt").isNull());
                     assertEquals(markedNotice,JSON.readTree(client.call("POST",inboxPath+"/"+deliveredNotice.get("id").asString()+"/read",null,access,true,Map.of("X-CSRF-Token",noticeChallenge)).body()).get("notice"));
+                    assertEquals(browserReadAt, java.time.Instant.parse(markedNotice.get("readAt").asString()));
+                    assertEquals(browserReadAt, completedNoticeReadAt(source, shipment, noticeId, completionEvent));
                     assertEquals(200,client.call("GET",inboxPath+"/unread-count",null,access,false,Map.of()).statusCode());
                     try(var unauthorized=new WorkforceHttpsRuntime.Client(origin,tls,true)){assertEquals(401,unauthorized.call("GET",inboxPath,null,null,false,Map.of()).statusCode());}
                     settings.put("shipping.pilot.delivery-completed-source-enabled",false);assertEquals(503,client.call("GET",inboxPath,null,access,false,Map.of()).statusCode());settings.put("shipping.pilot.delivery-completed-source-enabled",true);
