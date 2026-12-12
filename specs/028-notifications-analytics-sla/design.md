@@ -169,6 +169,16 @@ OFFSET, and DTOs echo only current actor/Organization scope for strict client
 binding. Notice payload is id/Shipment/type/publication/read times, no source
 event ID, PII, private evidence, operational details or financial snapshot.
 
+A repeat POST still verifies the current recipient, Shipment and source. If
+the scoped published row already has a committed read_at, V63 protects both
+timestamps and the binding from change. Return that receipt without locking
+the notice again. A first read still locks and rechecks the row after owning
+authorization so concurrent readers keep the same persisted timestamp.
+
+If the customer leaves the inbox during acknowledgement, the header for
+that same workspace refreshes its count from the API when the request settles.
+This includes an uncertain outcome. Never infer a decrement or repeat the POST.
+
 Storage presence/enable flag alone cannot assert source readiness. Both owning
 API source checks default to NOTICE_SOURCE_UNAVAILABLE. No bean is registered
 without the genuine source implementation. A current admitted capability probe

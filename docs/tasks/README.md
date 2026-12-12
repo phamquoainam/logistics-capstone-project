@@ -1746,6 +1746,20 @@ ngăn yêu cầu đọc dự phòng khi khách đã rời tab Hành trình trư�
 lỗi 503. Đạt 68/68 ca Edge với API giả lập, typecheck và lint. Chưa xác định
 nguyên nhân của lỗi 403 khi giao hàng hoặc hai lỗi 503 trước đó.
 
+**CUS-05.f · Đọc lại thông báo**. Trong ca PostgreSQL cô lập, một giao dịch
+giữ khóa dòng đã đọc khiến giao dịch đọc lại gặp `55P03`. [dc84113e](https://github.com/phamquoainam/logistics-capstone-project/commit/dc84113ecefe6cc5cbbbae2931cb09960e9c8b35)
+giữ nguyên thời điểm đọc, kiểm lại quyền và nguồn, chỉ lấy khóa khi cần
+ghi lần đầu. Đạt 34/34 ca. Phép thử này chưa xác định nguyên nhân lỗi R19.
+[f97e8e7e](https://github.com/phamquoainam/logistics-capstone-project/commit/f97e8e7e3df1e7ada02bbc462fd999d25bbc23ec)
+đồng bộ số chưa đọc khi khách mở Hành trình trước lúc nhận kết quả.
+Personal và Business từng hiển thị 1 thay vì 0. Sau sửa đạt 70/70 ca Edge
+với API mô phỏng, gồm kiểm tra mỗi thao tác chỉ gửi một POST.
+[Business 8ebbabf6](https://github.com/phamquoainam/logistics-capstone-project/pull/182#issuecomment-7654753120)
+đạt 1/1 JUnit và 2/2 Edge HTTPS trên bản ghép Backend b9f22daf trước sửa
+chuông. Hai lần POST giữ đúng thời điểm đọc từ Browser trong PostgreSQL.
+JAR và ClamAV chạy thật với ảnh thử qua Java HTTPS. Chưa tính Android,
+CI của bản ghép mới hoặc hậu kiểm sau merge.
+
 Còn kiểm phần thay đổi trên ứng viên chung, CI bắt buộc, merge hợp lệ và nghiệm thu
 M3-06, M4-05, M4-06 trên develop. Không ghép các lô thành một kết quả E2E.
 
