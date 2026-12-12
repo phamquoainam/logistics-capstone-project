@@ -211,6 +211,10 @@ public final class RetainedShipmentNotices {
                         requireCurrent();return allowed?ShipmentNotices.Verification.CURRENT:ShipmentNotices.Verification.INVALID;
                     }
                 };
+                if(kind==ShipmentNotices.SourceKind.DELIVERY && notices.alreadyPublished(admission,event)){
+                    admission.requireCurrent();
+                    return ShipmentNotices.Outcome.NO_WORK;
+                }
                 // Existing queued records can fail closed as BLOCKED. Do not
                 // create a new row or choose another recipient after revocation.
                 if(admission.recipient(event)==ShipmentNotices.Verification.CURRENT)notices.enqueue(admission,event);

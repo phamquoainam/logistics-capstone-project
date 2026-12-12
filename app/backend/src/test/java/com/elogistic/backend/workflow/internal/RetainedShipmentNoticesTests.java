@@ -221,6 +221,20 @@ class RetainedShipmentNoticesTests {
         delivery();business();member=false;assertEquals(ShipmentNotices.Outcome.BLOCKED,deliver(finalEvent));verify(notices,never()).enqueue(any(),any());
         member=true;eligible=false;assertEquals(ShipmentNotices.Outcome.BLOCKED,deliver(finalEvent));verify(notices,never()).enqueue(any(),any());
         eligible=true;assertEquals(ShipmentNotices.Outcome.PUBLISHED,deliver(finalEvent));assertEquals(org,last().organizationId());assertEquals(owner,last().recipientId());
+        clearInvocations(notices,recipients);
+        doAnswer(i->{
+            var access=(ShipmentNotices.SourceAdmission)i.getArgument(0);
+            var event=(ShipmentNotices.Source)i.getArgument(1);
+            assertEquals(last(),event);
+            assertEquals(ShipmentNotices.Verification.CURRENT,access.source(event));
+            return access.recipient(event)==ShipmentNotices.Verification.CURRENT;
+        }).when(notices).alreadyPublished(any(),any());
+        assertEquals(ShipmentNotices.Outcome.NO_WORK,deliver(finalEvent));
+        verify(recipients).current(any(),eq(org),eq(owner),eq(facility));
+        verify(notices,never()).enqueue(any(),any());verify(notices,never()).publish(any(),any());
+        member=false;
+        assertEquals(ShipmentNotices.Outcome.BLOCKED,deliver(finalEvent));
+        verify(notices,never()).enqueue(any(),any());verify(notices).publish(any(),any());
         assertTrue(order.indexOf("IDENTITY_LOCKED")<order.indexOf("MERCHANT_CURRENT"));
     }
     @Test void deliveryMissingForeignOrChangingWholeBindingCannotBecomeNoticeAuthority(){
