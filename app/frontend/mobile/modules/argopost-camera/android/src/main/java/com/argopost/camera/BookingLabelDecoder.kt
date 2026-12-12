@@ -22,10 +22,14 @@ private val labelHints = mapOf(
 
 internal fun decodeBookingLabel(cacheDirectory: File, uri: String): List<String> {
   val cameraDirectory = File(cacheDirectory.canonicalFile, "Camera")
-  val photo = File(URI(uri))
+  val suppliedUri = URI(uri)
+  val suppliedFile = File(suppliedUri)
+  val photo = suppliedFile.canonicalFile
   require(
+    suppliedUri == suppliedUri.normalize() &&
     cameraDirectory.canonicalFile == cameraDirectory &&
-      photo.parentFile == cameraDirectory && photo.canonicalFile == photo &&
+      suppliedFile.parentFile?.canonicalFile == cameraDirectory &&
+      photo == File(cameraDirectory, suppliedFile.name) &&
       photo.isFile && photo.length() in 1L..MAX_CAPTURE_BYTES && photo.extension.equals("jpg", ignoreCase = true),
   ) { "An owned camera JPEG is required." }
 
