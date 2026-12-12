@@ -353,3 +353,35 @@ test('a queued successful Delivery read cannot restore a denied Business shipmen
   await expect(delivery).toHaveCount(0);
   await expect(page.getByRole('tabpanel')).toHaveCount(0);
 });
+
+test('leaving the Business timeline cancels the legacy fallback after a late 503', async ({ page, context }) => {
+  const api = await setup(context, true, true);
+  api.state.delivery = 'COMPLETE';
+  await page.goto(api.path);
+  const journey = page.getByRole('region', { name: 'Hành trình vận chuyển đã ghi nhận' });
+  await expect(journey).toContainText('CURRENT-ORIGIN');
+  await expect(page.getByRole('region', { name: 'Xác nhận giao hàng đã ghi nhận' })).toContainText('giao đủ tất cả');
+  api.calls.length = 0;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const isLifecycle = (url: URL) => url.searchParams.get('schemaVersion') === 'PRIVATE_LINEHAUL_TRACKING_2';
+  await page.route(isLifecycle, async route => {
+    await gate;
+    await route.fulfill({ status: 503, json: { code: 'TRACKING_SOURCE_UNAVAILABLE' } });
+  }, { times: 1 });
+  const requested = page.waitForRequest(item => isLifecycle(new URL(item.url())));
+  const response = page.waitForResponse(item => isLifecycle(new URL(item.url())));
+  try {
+    await journey.getByRole('button', { name: 'Tải lại hành trình', exact: true }).click();
+    await requested;
+    await page.getByRole('tab', { name: 'Tổng quan', exact: true }).click();
+    await expect(journey).toHaveCount(0);
+  } finally {
+    release();
+  }
+  expect((await response).status()).toBe(503);
+  // Reopen and await a fresh authorized read on the same serialized Customer session.
+  await page.getByRole('tab', { name: 'Hành trình', exact: true }).click();
+  await expect(journey).toContainText('CURRENT-ORIGIN');
+  expect(api.calls.map(url => url.searchParams.get('schemaVersion'))).toEqual(['PRIVATE_LINEHAUL_TRACKING_2']);
+});

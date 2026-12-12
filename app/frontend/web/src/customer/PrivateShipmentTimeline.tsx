@@ -83,6 +83,7 @@ function Timeline({ shipment, context }: { shipment: Shipment; context?: Busines
       let next: LinehaulTimeline;
       try { next = await read(schema); }
       catch (failure) {
+        if (generation !== epoch.current.generation) return;
         if (previous || schema !== 'PRIVATE_LINEHAUL_TRACKING_2' || !(failure instanceof CustomerApiError) || failure.status !== 503 || failure.code !== 'TRACKING_SOURCE_UNAVAILABLE') throw failure;
         // Preserve the existing handover view with an explicit limited-coverage
         // notice. Permission failures and malformed responses never fall back.
