@@ -112,8 +112,12 @@ final class DeliveryNoticeReadProbe extends OncePerRequestFilter implements Orde
     private static void writeSessionFailure(Path directory, long start, Map<String, String> report) {
         var result = Map.of("status", 503, "elapsedMillis", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start),
             "dispatch", report.get("dispatch"), "sampleAfterOneSecond", report.get("sample"));
+        writeDiagnostic(directory, "browser-me-failure-private.json", result);
+    }
+
+    private static void writeDiagnostic(Path directory, String name, Map<String, ?> result) {
         try {
-            Files.write(directory.resolve("browser-me-failure-private.json"),
+            Files.write(directory.resolve(name),
                 JsonMapper.builder().build().writeValueAsBytes(result), StandardOpenOption.CREATE_NEW);
         } catch (IOException | RuntimeException ignored) {
             // Preserve the first observation and the original failure if the directory is unavailable.
@@ -135,12 +139,11 @@ final class DeliveryNoticeReadProbe extends OncePerRequestFilter implements Orde
     record Observation(HttpResponse<String> response, long elapsedMillis, Map<String, String> report) {
         @Override public String toString() { return "NoticeObservation[" + response.statusCode() + "]"; }
 
-        HttpResponse<String> requireSuccess(Path directory, int attempt) throws IOException {
+        HttpResponse<String> requireSuccess(Path directory, int attempt) {
             if (response.statusCode() != 200) {
                 var result = Map.of("attempt", attempt, "status", response.statusCode(), "elapsedMillis", elapsedMillis,
                     "dispatch", report.get("dispatch"), "sampleAfterOneSecond", report.get("sample"));
-                Files.write(directory.resolve("post-browser-notice-failure-private.json"),
-                    JsonMapper.builder().build().writeValueAsBytes(result), StandardOpenOption.CREATE_NEW);
+                writeDiagnostic(directory, "post-browser-notice-failure-private.json", result);
             }
             assertEquals(200, response.statusCode(), "Post-browser shipment notice read " + attempt);
             return response;

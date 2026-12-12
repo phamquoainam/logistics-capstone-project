@@ -58,6 +58,15 @@ class DeliveryNoticeReadProbeTests {
         assertEquals(java.util.Set.of("status", "attempt", "elapsedMillis", "dispatch", "sampleAfterOneSecond"), report.propertyNames());
         assertEquals(503, report.get("status").asInt());
         assertEquals(2, report.get("attempt").asInt());
+        var existing = Files.readAllBytes(outcome);
+        var later = new DeliveryNoticeReadProbe.Observation(reply(409, "next"), 7, second.report());
+        for (var output : List.of(directory, directory.resolve("missing"))) {
+            var failure = assertThrows(org.opentest4j.AssertionFailedError.class, () -> later.requireSuccess(output, 3));
+            assertEquals(409, failure.getActual().getValue());
+            assertFalse(failure.getMessage().contains("private"));
+        }
+        assertArrayEquals(existing, Files.readAllBytes(outcome));
+        assertEquals(2, calls.get());
         assertEquals("NO_MVC_HANDLER_OBSERVED", report.get("dispatch").asString());
         assertFalse(report.toString().contains("private"));
     }

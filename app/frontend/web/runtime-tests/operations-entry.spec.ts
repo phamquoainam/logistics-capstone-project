@@ -76,14 +76,14 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
     const sender = await customer.newPage();
     await sender.goto('/login'); await sender.getByLabel('Email đã xác minh').fill('customer@example.invalid'); await sender.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-session-password'); await sender.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
     await expect(sender).toHaveURL(/\/personal/);
-    async function createBooking(creator: Page, source: 'PRIMARY' | 'SHADOW') {
-    if (organization) {
+    async function openBookingForm(creator: Page, source: 'PRIMARY' | 'SHADOW') {
       const started = performance.now();
       const events: { endpoint: string; event: 'REQUEST' | 'RESPONSE' | 'FAILED'; elapsedMs: number; status?: number }[] = [];
       const record = (request: Request, event: 'REQUEST' | 'RESPONSE' | 'FAILED', status?: number) => {
         const url = new URL(request.url());
         if (url.origin !== origin || events.length >= 18) return;
-        const endpoint = /^\/api\/v1\/customer-auth\/(csrf|refresh|me)$/.exec(url.pathname)?.[1];
+        const endpoint = !organization && url.pathname === '/api/v1/customer/shipping-catalog'
+          ? 'shipping-catalog' : /^\/api\/v1\/customer-auth\/(csrf|refresh|me)$/.exec(url.pathname)?.[1];
         if (!endpoint || request.method() !== (endpoint === 'refresh' ? 'POST' : 'GET')) return;
         events.push({ endpoint, event, elapsedMs: Math.round(performance.now() - started), status });
       };
@@ -95,9 +95,14 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
       creator.on('requestfailed', failed);
       let stage: 'NAVIGATION' | 'WAITING_FOR_FORM' | 'FORM_READY' = 'NAVIGATION';
       try {
-        await creator.goto('/merchant/' + organization + '/create');
+        await creator.goto(organization ? '/merchant/' + organization + '/create' : '/personal/lookup?view=estimate');
         stage = 'WAITING_FOR_FORM';
-        await expect(creator.locator('#sender-name')).toBeEditable();
+        if (organization) {
+          await expect(creator.locator('#sender-name')).toBeEditable();
+        } else {
+          await creator.getByLabel('Nơi gửi', { exact: true }).selectOption('SIM-A1');
+          await creator.getByLabel('Nơi nhận', { exact: true }).selectOption('SIM-A2');
+        }
         stage = 'FORM_READY';
       } finally {
         creator.off('request', requested);
@@ -105,19 +110,23 @@ test('verified Operations Staff accepts both real Customer parcels at its assign
         creator.off('requestfailed', failed);
         // Diagnostic only. Never include credentials, IDs, URLs or response contents.
         try {
-          writeFileSync(directory + '/business-create-session-' + source.toLowerCase() + '-safe.json',
+          const prefix = organization ? '/business-create-session-' : '/personal-estimate-session-';
+          writeFileSync(directory + prefix + source.toLowerCase() + '-safe.json',
             JSON.stringify({ source, stage, elapsedMs: Math.round(performance.now() - started), events }));
         } catch {
-          console.warn('BUSINESS_CREATE_SESSION_TRACE_UNAVAILABLE');
+          console.warn(organization ? 'BUSINESS_CREATE_SESSION_TRACE_UNAVAILABLE' : 'PERSONAL_ESTIMATE_SESSION_TRACE_UNAVAILABLE');
         }
       }
+    }
+    async function createBooking(creator: Page, source: 'PRIMARY' | 'SHADOW') {
+    await openBookingForm(creator, source);
+    if (organization) {
       await creator.getByRole('button', { name: '+ Thêm kiện (tối đa 5)', exact: true }).click();
       for (let i = 0; i < 2; i++) {
         await creator.locator('#weightGrams' + i).fill(i === 0 ? '501' : '500');
         for (const dimension of ['lengthMm', 'widthMm', 'heightMm']) await creator.locator('#' + dimension + i).fill('10');
       }
     } else {
-    await creator.goto('/personal/lookup?view=estimate'); await creator.getByLabel('Nơi gửi', { exact: true }).selectOption('SIM-A1'); await creator.getByLabel('Nơi nhận', { exact: true }).selectOption('SIM-A2');
     await creator.getByLabel('Khối lượng kiện 1', { exact: true }).fill('501'); for (const field of ['Dài', 'Rộng', 'Cao']) await creator.getByLabel(field + ' kiện 1', { exact: true }).fill('10');
     await creator.getByRole('button', { name: 'Thêm kiện', exact: true }).click(); await creator.getByLabel('Khối lượng kiện 2', { exact: true }).fill('500'); for (const field of ['Dài', 'Rộng', 'Cao']) await creator.getByLabel(field + ' kiện 2', { exact: true }).fill('10');
     await creator.getByRole('button', { name: 'Tính cước tham khảo', exact: true }).click(); await expect(creator.locator('.st-estimate-total')).toContainText('53.000'); await creator.getByRole('button', { name: 'Dùng thông tin này tạo vận đơn' }).click();
