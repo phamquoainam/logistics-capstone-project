@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useLinehaulSites } from './useLinehaulSites';
 import { operationsClient } from './operations-client';
 import { CustomerApiError } from './client';
 import { eligibilityReasons } from './destination-delivery-eligibility';
@@ -13,51 +14,90 @@ function errorText(error: unknown) {
     if (error.status === 404) return 'Không tìm thấy kiện đang được điểm này giữ. Tải lại để kiểm tra.';
     if (error.status === 400 || error.code === 'VALIDATION_FAILED') return 'Nhập đúng mã kiện AP-P- và 32 ký tự số hoặc chữ a–f.';
   }
-  return 'Chưa xác minh được điều kiện phát từ các nguồn hiện tại. Vui lòng thử lại; chưa có dữ liệu không có nghĩa là không có phân công hoặc đã đủ điều kiện.';
+  return 'Chưa xác minh được điều kiện phát từ các nguồn hiện tại. Vui lòng thử lại trước khi phân công hoặc bàn giao.';
 }
 function Reasons({ item }: { item: EligibilityItem }) {
   return item.reasons.length ? <ul>{item.reasons.map(reason => <li key={reason}>{eligibilityReasons[reason]}</li>)}</ul> : <span>Đã kiểm tra đủ các điều kiện đọc hiện tại</span>;
 }
 export default function StationDeliveryEligibility() {
-  const [sites, setSites] = useState<{ code: string }[]>([]), [site, setSite] = useState(''), [barcode, setBarcode] = useState('');
+  const [barcode, setBarcode] = useState('');
   const [page, setPage] = useState<EligibilityPage>(), [detail, setDetail] = useState<EligibilityDetail>(), [error, setError] = useState('');
   const [busy, setBusy] = useState(true), [cursors, setCursors] = useState<(string | undefined)[]>([undefined]), [index, setIndex] = useState(0), [search, setSearch] = useState('');
-  const [directoryAttempt, setDirectoryAttempt] = useState(0);
   const [canReloadAfterMissingDetail, setCanReloadAfterMissingDetail] = useState(false);
-  const generation = useRef(0), lifetime = useRef({ active: true });
-  useEffect(() => {
-    const owner = { active: true }; lifetime.current = owner;
-    void operationsClient.listEligibilitySites().then(items => { if (owner.active) { setSites(items); setSite(items[0]?.code ?? ''); } }).catch(e => { if (owner.active) setError(errorText(e)); }).finally(() => { if (owner.active) setBusy(false); });
-    return () => { owner.active = false; };
-  }, [directoryAttempt]);
+  const generation = useRef(0);
+  useEffect(() => () => { generation.current++; }, []);
+  const { sites, site, setSite, clearSites, retrySites } = useLinehaulSites(
+    operationsClient.listEligibilitySites,
+    () => setBusy(false),
+    failure => { setError(errorText(failure)); setBusy(false); },
+  );
+
+  function resetScope() {
+    generation.current++;
+    setPage(undefined);
+    setDetail(undefined);
+    setBarcode('');
+    setSearch('');
+    setCursors([undefined]);
+    setIndex(0);
+    setCanReloadAfterMissingDetail(false);
+    setError('');
+  }
+  function refreshSites(denied?: string) {
+    resetScope();
+    clearSites();
+    setBusy(true);
+    retrySites(denied);
+  }
+  function report(failure: unknown) {
+    if (failure instanceof CustomerApiError) {
+      if (failure.status === 403) refreshSites(site);
+      if (failure.status === 401) {
+        resetScope();
+        clearSites();
+        setBusy(false);
+      }
+    }
+    setError(errorText(failure));
+  }
   async function load(code: string, query: string, history: (string | undefined)[], position: number) {
-    const turn = ++generation.current, owner = lifetime.current;
+    const turn = ++generation.current;
     setPage(undefined); setDetail(undefined); setError(''); setCanReloadAfterMissingDetail(false); setBusy(true);
     try {
       if (query && !/^AP-P-[0-9a-f]{32}$/.test(query)) throw new CustomerApiError('VALIDATION_FAILED');
       // A barcode is only a locator. All labels, custody and decisions come from the server.
       const raw = query.slice(5), parcel = query ? [raw.slice(0, 8), raw.slice(8, 12), raw.slice(12, 16), raw.slice(16, 20), raw.slice(20)].join('-') : undefined;
       const result = await operationsClient.listEligibility(code, parcel, history[position], 25);
-      if (owner.active && turn === generation.current) { setPage(result); setCursors(history); setIndex(position); setSearch(query); }
-    } catch (e) { if (owner.active && turn === generation.current) setError(errorText(e)); }
-    finally { if (owner.active && turn === generation.current) setBusy(false); }
+      if (turn === generation.current) { setPage(result); setCursors(history); setIndex(position); setSearch(query); }
+    } catch (e) { if (turn === generation.current) report(e); }
+    finally { if (turn === generation.current) setBusy(false); }
   }
   async function open(parcel: string) {
-    const turn = ++generation.current, owner = lifetime.current;
+    const turn = ++generation.current;
     setPage(undefined); setDetail(undefined); setError(''); setCanReloadAfterMissingDetail(false); setBusy(true);
-    try { const result = await operationsClient.readEligibility(site, parcel); if (owner.active && turn === generation.current) setDetail(result); }
+    try { const result = await operationsClient.readEligibility(site, parcel); if (turn === generation.current) setDetail(result); }
     catch (e) {
-      if (owner.active && turn === generation.current) {
-        setError(errorText(e));
+      if (turn === generation.current) {
+        report(e);
         setCanReloadAfterMissingDetail(e instanceof CustomerApiError && e.status === 404);
       }
     }
-    finally { if (owner.active && turn === generation.current) setBusy(false); }
+    finally { if (turn === generation.current) setBusy(false); }
   }
   return <section className="cp-card si-page eligibility-page" aria-busy={busy}><header><h1>Điều kiện phát tại điểm đích</h1><p>Kiểm tra hàng đã nhận, tuyến đích, hạn chế và phân công hiện tại. Kiểm tra lại trước khi phân công hoặc bàn giao.</p></header>
-    <form onSubmit={event => { event.preventDefault(); void load(site, barcode.trim(), [undefined], 0); }}><fieldset disabled={busy || !sites.length}>
-      <label htmlFor="eligibility-site">Điểm giữ</label><select id="eligibility-site" value={site} onChange={event => { generation.current++; setSite(event.target.value); setPage(undefined); setDetail(undefined); setError(''); setCanReloadAfterMissingDetail(false); setCursors([undefined]); setIndex(0); setSearch(''); }}>{sites.map(item => <option key={item.code} value={item.code}>{item.code}</option>)}</select>
-      <label htmlFor="eligibility-barcode">Mã kiện</label><input id="eligibility-barcode" value={barcode} maxLength={37} pattern="AP-P-[0-9a-f]{32}" autoComplete="off" placeholder="Để trống để xem tất cả" onChange={event => setBarcode(event.target.value)} />
+    <form onSubmit={event => {
+      event.preventDefault();
+      if (site && !busy) void load(site, barcode.trim(), [undefined], 0);
+    }}><fieldset disabled={busy || !sites.length}>
+      <label htmlFor="eligibility-site">Điểm giữ</label>
+      <select id="eligibility-site" value={site} onChange={event => {
+        resetScope();
+        setSite(event.target.value);
+      }}>
+        <option value="" disabled>Chọn điểm giữ</option>
+        {sites.map(item => <option key={item.code} value={item.code}>{item.code}</option>)}
+      </select>
+      <label htmlFor="eligibility-barcode">Mã kiện</label><input id="eligibility-barcode" disabled={!site} value={barcode} maxLength={37} pattern="AP-P-[0-9a-f]{32}" autoComplete="off" placeholder="Để trống để xem tất cả" onChange={event => setBarcode(event.target.value)} />
       <button className="cp-primary" disabled={!site} type="submit">Kiểm tra điều kiện phát</button>
     </fieldset></form>
     {busy && <p role="status">Đang xác minh điều kiện phát…</p>}{error && <p role="alert">{error}</p>}
@@ -67,7 +107,11 @@ export default function StationDeliveryEligibility() {
       </button>
     )}
     {!busy && !sites.length && !error && <p>Bạn chưa có điểm tiếp nhận được phép xem.</p>}
-    {!busy && !sites.length && error && <button className="cp-secondary" onClick={() => { generation.current++; setBusy(true); setError(''); setDirectoryAttempt(value => value + 1); }}>Thử lại danh sách điểm</button>}
+    {!busy && !sites.length && (
+      <button type="button" className="cp-secondary" onClick={() => refreshSites()}>
+        {error ? 'Thử lại danh sách điểm' : 'Tải lại danh sách điểm'}
+      </button>
+    )}
     {page && <><div className="si-results"><p role="status">{page.totalHeld} kiện đang được {page.site.code} giữ trong phạm vi tìm kiếm.</p><button className="cp-secondary" disabled={busy} onClick={() => { void load(site, search, cursors, index); }}>Tải lại</button></div>
       {!page.items.length ? (
         <div>

@@ -2,8 +2,9 @@ import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { eligibilityFixture, site, parcel, second, shipment } from '../unit-tests/fixtures/destination-delivery-eligibility';
 // Explicit intercepted presentation fixtures; not owning producer or genuine runtime acceptance.
-async function fixture(page: Page, directoryStatus = 200, siteCode = 'TEST-DEST') {
-  const s = { value: eligibilityFixture(), status: 200, directoryStatus, requests: [] as string[], writes: [] as string[] };
+const otherSite = '10000000-0000-4000-8000-000000000002';
+async function fixture(page: Page, directoryStatus = 200, siteCode = 'TEST-DEST', directory = [siteCode]) {
+  const s = { value: eligibilityFixture(), status: 200, directoryStatus, directory, requests: [] as string[], writes: [] as string[] };
   s.value.site.code = siteCode;
   await page.route('**/api/v1/**', async r => {
     const path = new URL(r.request().url()).pathname;
@@ -13,7 +14,7 @@ async function fixture(page: Page, directoryStatus = 200, siteCode = 'TEST-DEST'
     if (path.endsWith('/me')) return reply({ accountId: shipment, displayName: 'Synthetic Ops', principalType: 'STAFF', purpose: 'OPERATIONS', environment: 'TEST' });
     if (path.endsWith('/logout')) return r.fulfill({ status: 204 });
     if (path === '/api/v1/ops/sites' && s.directoryStatus !== 200) return reply({ code: 'ELIGIBILITY_UNAVAILABLE' }, s.directoryStatus);
-    if (path === '/api/v1/ops/sites') return reply({ sites: [{ id: site, code: siteCode, name: 'Synthetic Destination', type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ', 'LINEHAUL_RECEIVING'], effectiveFrom: '2026-01-01T00:00:00Z', effectiveTo: null }] });
+    if (path === '/api/v1/ops/sites') return reply({ sites: s.directory.map(code => ({ id: code === siteCode ? site : otherSite, code, name: 'Synthetic Destination', type: 'STATION', state: 'ACTIVE', version: 1, capabilities: ['SITE_READ', 'LINEHAUL_RECEIVING'], effectiveFrom: '2026-01-01T00:00:00Z', effectiveTo: null })) });
     if (path.includes('/delivery-eligibility')) {
       s.requests.push(r.request().url()); if (r.request().method() !== 'GET') s.writes.push(path);
       if (s.status !== 200) return reply({ code: s.status === 401 ? 'SESSION_INVALID' : s.status === 403 ? 'AUTHORITY_REQUIRED' : 'ELIGIBILITY_UNAVAILABLE' }, s.status);
@@ -113,9 +114,19 @@ test('missing parcel detail reloads the applied search without restoring stale e
 });
 
 test('eligibility permission and session loss remove private decisions and return to login', async ({ page }) => {
-  const s = await fixture(page); await load(page); await expect(page.getByRole('table')).toBeVisible();
+  const s = await fixture(page);
+  const field = page.getByLabel('Mã kiện', { exact: true });
+  await field.fill(s.value.items[0].barcode);
+  await load(page);
+  await expect(page.getByRole('table')).toBeVisible();
   s.status = 403; await page.getByRole('button', { name: 'Tải lại', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('chưa có đủ quyền'); await expect(page.getByRole('table')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Tải lại kết quả đã kiểm tra', exact: true })).toHaveCount(0);
+  await expect(field).toHaveValue('');
+  await expect(page.getByLabel('Điểm giữ', { exact: true })).toHaveValue('');
+  await expect(page.getByRole('button', { name: 'Kiểm tra điều kiện phát' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Thử lại danh sách điểm' }).click();
+  await expect(page.getByLabel('Điểm giữ', { exact: true })).toHaveValue('TEST-DEST');
+  expect(s.requests).toHaveLength(2);
   s.status = 401; await load(page); await expect(page.getByRole('heading', { name: 'Đăng nhập Operations', exact: true })).toBeVisible(); await expect(page.getByText(s.value.items[0].barcode, { exact: true })).toHaveCount(0);
 });
 test('eligibility exact barcode lookup is a locator and malformed source cannot become an eligible row', async ({ page }) => {
@@ -138,6 +149,68 @@ test('eligibility failed Site directory can be retried without a fake empty resu
   s.directoryStatus = 200; await page.getByRole('button', { name: 'Thử lại danh sách điểm', exact: true }).click();
   await expect(page.getByLabel('Điểm giữ', { exact: true })).toHaveValue('TEST-DEST'); await load(page);
   await expect(page.getByRole('table')).toBeVisible(); expect(s.writes).toEqual([]);
+});
+
+test('empty eligibility directory can be refreshed without issuing a parcel query', async ({ page }) => {
+  const s = await fixture(page, 503);
+  s.directoryStatus = 200;
+  s.directory = [];
+  await page.getByRole('button', { name: 'Thử lại danh sách điểm' }).click();
+  await expect(page.getByText('Bạn chưa có điểm tiếp nhận được phép xem.')).toBeVisible();
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Kiểm tra điều kiện phát' })).toBeDisabled();
+  s.directory = ['TEST-DEST'];
+  await page.getByRole('button', { name: 'Tải lại danh sách điểm' }).click();
+  await expect(page.getByLabel('Điểm giữ', { exact: true })).toHaveValue('TEST-DEST');
+  expect(s.requests).toEqual([]);
+  await load(page);
+  await expect(page.getByRole('table')).toBeVisible();
+  expect(s.writes).toEqual([]);
+});
+
+test('denied eligibility detail clears the barcode and requires selection from fresh alternatives', async ({ page }) => {
+  const s = await fixture(page);
+  const field = page.getByLabel('Mã kiện', { exact: true });
+  const directory = page.getByLabel('Điểm giữ', { exact: true });
+  const barcode = s.value.items[0].barcode;
+  await field.fill(barcode);
+  await load(page);
+  await expect(page.getByRole('table')).toBeVisible();
+  s.directory = ['TEST-DEST', 'SECOND-SITE'];
+  s.status = 403;
+  await page.getByRole('button', { name: 'Xem kiện ' + barcode, exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('chưa có đủ quyền');
+  await expect(field).toHaveValue('');
+  await expect(directory).toHaveValue('');
+  await expect(directory.getByRole('option', { name: 'TEST-DEST' })).toHaveCount(0);
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Kiểm tra điều kiện phát' })).toBeDisabled();
+  await directory.selectOption('SECOND-SITE');
+  expect(s.requests).toHaveLength(2);
+  s.status = 200;
+  s.value.site.code = 'SECOND-SITE';
+  s.value.site.id = otherSite;
+  s.value.items = [];
+  s.value.totalHeld = 0;
+  await load(page);
+  await expect(page.getByRole('status')).toContainText('0 kiện đang được SECOND-SITE giữ');
+  expect(new URL(s.requests[2]).searchParams.has('parcelId')).toBe(false);
+  expect(s.requests[2]).toContain('/sites/' + otherSite + '/delivery-eligibility');
+  expect(s.writes).toEqual([]);
+});
+
+test('changing the holding site clears the previous parcel filter and decisions', async ({ page }) => {
+  const s = await fixture(page, 200, 'TEST-DEST', ['TEST-DEST', 'SECOND-SITE']);
+  const field = page.getByLabel('Mã kiện', { exact: true });
+  await field.fill(s.value.items[0].barcode);
+  await load(page);
+  await expect(page.getByRole('table')).toBeVisible();
+  await page.getByLabel('Điểm giữ', { exact: true }).selectOption('SECOND-SITE');
+  await expect(field).toHaveValue('');
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(s.requests).toHaveLength(1);
+  expect(s.writes).toEqual([]);
 });
 
 test('Final desktop rows expose their detail action without sideways scrolling', async ({ page }) => {
