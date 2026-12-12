@@ -84,6 +84,7 @@ export default function StationDeliveryEligibility() {
     }
     finally { if (turn === generation.current) setBusy(false); }
   }
+  const edited = Boolean(page || detail || canReloadAfterMissingDetail) && barcode.trim() !== search;
   return <section className="cp-card si-page eligibility-page" aria-busy={busy}><header><h1>Điều kiện phát tại điểm đích</h1><p>Kiểm tra hàng đã nhận, tuyến đích, hạn chế và phân công hiện tại. Kiểm tra lại trước khi phân công hoặc bàn giao.</p></header>
     <form onSubmit={event => {
       event.preventDefault();
@@ -97,8 +98,13 @@ export default function StationDeliveryEligibility() {
         <option value="" disabled>Chọn điểm giữ</option>
         {sites.map(item => <option key={item.code} value={item.code}>{item.code}</option>)}
       </select>
-      <label htmlFor="eligibility-barcode">Mã kiện</label><input id="eligibility-barcode" disabled={!site} value={barcode} maxLength={37} pattern="AP-P-[0-9a-f]{32}" autoComplete="off" placeholder="Để trống để xem tất cả" onChange={event => setBarcode(event.target.value)} />
+      <label htmlFor="eligibility-barcode">Mã kiện</label><input id="eligibility-barcode"
+        aria-describedby={edited ? 'eligibility-search-hint' : undefined} disabled={!site} value={barcode} maxLength={37} pattern="AP-P-[0-9a-f]{32}" autoComplete="off" placeholder="Để trống để xem tất cả" onChange={event => setBarcode(event.target.value)} />
       <button className="cp-primary" disabled={!site} type="submit">Kiểm tra điều kiện phát</button>
+      {edited && <p id="eligibility-search-hint" aria-live="polite">
+        {barcode.trim() ? 'Mã vừa nhập chưa được kiểm tra.' : 'Bạn đã xóa mã nhưng chưa kiểm tra lại.'}{' '}
+        {search ? 'Lần kiểm tra trước chỉ áp dụng cho mã đã gửi.' : 'Lần kiểm tra trước áp dụng cho tất cả kiện tại điểm này.'}
+      </p>}
     </fieldset></form>
     {busy && <p role="status">Đang xác minh điều kiện phát…</p>}{error && <p role="alert">{error}</p>}
     {!busy && canReloadAfterMissingDetail && (

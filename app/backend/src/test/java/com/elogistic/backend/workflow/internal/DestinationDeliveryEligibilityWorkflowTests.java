@@ -37,6 +37,7 @@ class DestinationDeliveryEligibilityWorkflowTests {
         return new DeliveryRestrictionReads.Check(DeliveryRestrictionReads.Disposition.BLOCKING, reason);
     }
     private StationParcelReads.Binding binding() { return new StationParcelReads.Binding(parcel, shipment); }
+    private Long reportedTotal;
     private DestinationDeliveryFacts.Page page() {
         var location = new DestinationDeliveryFacts.Site(site, "DEST", hub ? "HUB" : "STATION", "A2", changePage ? 2 : 1);
         var route = new StationNetworkRoutes.Route(id(5), 1, site, "DEST", 1, id(6), 1,
@@ -46,7 +47,7 @@ class DestinationDeliveryEligibilityWorkflowTests {
                 : List.<DestinationDeliveryFacts.Discrepancy>of();
         var held = new DestinationDeliveryFacts.Held(parcel, shipment, received ? 5 : 1,
                 received ? id(8) : null, received ? receipt : null, received ? 2 : 0, "a".repeat(64), issues);
-        return new DestinationDeliveryFacts.Page(DestinationDeliveryFacts.SCHEMA, location, empty ? List.of() : List.of(held), empty ? 0 : 1, null);
+        return new DestinationDeliveryFacts.Page(DestinationDeliveryFacts.SCHEMA, location, empty ? List.of() : List.of(held), reportedTotal != null ? reportedTotal : empty ? 0 : 1, null);
     }
     private final DestinationDeliveryFacts physical = new DestinationDeliveryFacts() {
         public <T> T list(Access caller, UUID requested, UUID exact, UUID after, int limit, Function<View,T> projection) {
@@ -165,6 +166,19 @@ class DestinationDeliveryEligibilityWorkflowTests {
         assertEquals(1, availabilityReads); assertEquals(0, heldChecks); assertEquals(0, labelReads); assertEquals(0, routeReads); assertEquals(0, rowReads);
         unavailable(() -> flow(null).list(access, site, null, null, 25));
         globalUnavailable = DeliveryRestrictionReads.UnavailableReason.POLICY_UNAVAILABLE; unavailable(this::read);
+    }
+    @Test void inconsistentPhysicalPageFailsBeforeReadingAssignmentOrLabelSources() {
+        reportedTotal = 2L;
+        unavailable(this::read);
+        unavailable(() -> flow(current).list(access, site, parcel, null, 25));
+        empty = true;
+        unavailable(this::read);
+        assertEquals(0, labelReads);
+        assertEquals(0, availabilityReads);
+        var exhausted = flow(current).list(access, site, null, parcel, 25);
+        assertTrue(exhausted.items().isEmpty());
+        assertEquals(2, exhausted.totalHeld());
+        assertEquals(1, availabilityReads);
     }
     @Test void missingCurrentProviderIsNeverAnEmptySuccessfulPool() { unavailable(() -> flow(null).list(access, site, null, null, 25)); }
     @Test void globalSourceOrPolicyLossFailsTheWholePageRatherThanInventingRows() {

@@ -39,10 +39,13 @@ function item(v: unknown, location: EligibilitySite, exact?: string): Eligibilit
 }
 export function parseEligibilityPage(v: unknown, requested: string, code: string, limit: number, after?: string, exact?: string): EligibilityPage {
   if (!integer(limit, 1) || limit > 50 || !id(requested) || after !== undefined && !id(after) || exact !== undefined && (!id(exact) || after !== undefined) || !keys(v, ['schemaVersion', 'site', 'items', 'totalHeld', 'nextAfter']) || v.schemaVersion !== 'DESTINATION_DELIVERY_ELIGIBILITY_1' || !Array.isArray(v.items) || v.items.length > limit || !integer(v.totalHeld, v.items.length) || exact !== undefined && v.totalHeld > 1 || v.nextAfter !== null && !id(v.nextAfter)) throw invalid();
+  // The count covers all matching held parcels, including those before the cursor.
+  if (after === undefined && (v.items.length !== Math.min(v.totalHeld, limit)
+    || (v.nextAfter !== null) !== (v.totalHeld > limit))) throw invalid();
   const location = site(v.site, requested, code), items = v.items.map(row => item(row, location, exact));
   let previous = after;
   for (const row of items) { if (previous !== undefined && row.parcelId <= previous) throw invalid(); previous = row.parcelId; }
-  if (v.nextAfter !== null && (items.length !== limit || v.nextAfter !== previous || exact !== undefined)) throw invalid();
+  if (v.nextAfter !== null && (items.length !== limit || v.totalHeld <= items.length || v.nextAfter !== previous || exact !== undefined)) throw invalid();
   return { schemaVersion: v.schemaVersion, site: location, items, totalHeld: v.totalHeld, nextAfter: v.nextAfter };
 }
 export function parseEligibilityDetail(v: unknown, requested: string, code: string, exact: string): EligibilityDetail {

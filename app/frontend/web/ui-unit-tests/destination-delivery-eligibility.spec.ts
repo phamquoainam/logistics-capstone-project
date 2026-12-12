@@ -84,6 +84,18 @@ test('empty cursor page retains the verified total and can reload the first page
   expect(s.writes).toEqual([]);
 });
 
+test('a contradictory first page clears the decision and never reports a successful empty page', async ({ page }) => {
+  const s = await fixture(page);
+  await load(page);
+  await expect(page.getByRole('table')).toBeVisible();
+  s.value.items = [];
+  await page.getByRole('button', { name: 'Tải lại', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Chưa xác minh được');
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await expect(page.getByText('Không còn kiện ở trang này.')).toHaveCount(0);
+  expect(s.writes).toEqual([]);
+});
+
 test('missing parcel detail reloads the applied search without restoring stale eligibility', async ({ page }) => {
   const s = await fixture(page);
   const field = page.getByLabel('Mã kiện', { exact: true });
@@ -96,6 +108,7 @@ test('missing parcel detail reloads the applied search without restoring stale e
   expect(new URL(appliedRequest).searchParams.get('parcelId')).toBe(parcel);
 
   await field.fill(editedBarcode);
+  await expect(field).toHaveAccessibleDescription(/Mã vừa nhập chưa được kiểm tra/);
   s.status = 404;
   await page.getByRole('button', { name: 'Xem kiện ' + appliedBarcode, exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Không tìm thấy kiện');
@@ -109,6 +122,9 @@ test('missing parcel detail reloads the applied search without restoring stale e
   await expect(page.getByText('Không có kiện đang được điểm giữ trong phạm vi tìm kiếm đã xác minh.')).toBeVisible();
   expect(s.requests.at(-1)).toBe(appliedRequest);
   await expect(field).toHaveValue(editedBarcode);
+  await expect(field).toHaveAccessibleDescription(/Mã vừa nhập chưa được kiểm tra/);
+  await field.fill(appliedBarcode);
+  await expect(field).not.toHaveAccessibleDescription(/Mã vừa nhập chưa được kiểm tra/);
   await expect(page.getByText(appliedBarcode, { exact: true })).toHaveCount(0);
   expect(s.writes).toEqual([]);
 });

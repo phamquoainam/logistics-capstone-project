@@ -43,6 +43,30 @@ test('Final operator reads both rerouted parcels and their decisions on desktop 
     }
     await page.screenshot({ path: info.outputPath('onward-final-' + width + '.png'), fullPage: true });
   }
+  // Editing the next scan must not silently relabel the last verified decision.
+  const field = page.getByLabel('Mã kiện', { exact: true });
+  const check = page.getByRole('button', { name: 'Kiểm tra điều kiện phát', exact: true });
+  const results = page.getByRole('table', { name: 'Điều kiện phát của kiện đang giữ' });
+  for (const item of [...snapshot.items].reverse()) {
+    await field.fill(item.barcode);
+    await expect(field).toHaveAccessibleDescription(/Mã vừa nhập chưa được kiểm tra/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const exactRead = page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname === api);
+    await check.click();
+    const exactResponse = await exactRead;
+    expect(exactResponse.status()).toBe(200);
+    const query = new URL(exactResponse.url()).searchParams;
+    expect(query.get('parcelId')).toBe(item.parcelId);
+    expect(query.has('after')).toBe(false);
+    const exact = await exactResponse.json() as EligibilityPage;
+    expect(exact.site).toEqual(snapshot.site);
+    expect(exact.totalHeld).toBe(1);
+    expect(exact.nextAfter).toBeNull();
+    expect(exact.items).toEqual([item]);
+    await expect(results.getByRole('row')).toHaveCount(2);
+    await expect(results.getByText(item.barcode, { exact: true })).toBeVisible();
+    await expect(field).not.toHaveAccessibleDescription(/Mã vừa nhập chưa được kiểm tra/);
+  }
   const selected = snapshot.items[0];
   const detail = page.waitForResponse(r => new URL(r.url()).pathname === api + '/' + selected.parcelId);
   await page.getByRole('button', { name: 'Xem kiện ' + selected.barcode, exact: true }).click();

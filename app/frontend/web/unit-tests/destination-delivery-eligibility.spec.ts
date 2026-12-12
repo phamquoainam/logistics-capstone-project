@@ -26,6 +26,16 @@ test('eligibility physical totals and ordered cursors never become eligible coun
   expect(() => parseEligibilityPage(v, site, 'TEST-DEST', 25, parcel)).toThrow('RESPONSE_INVALID');
   expect(() => parseEligibilityPage(v, site, 'TEST-DEST', 25, undefined, second)).toThrow('RESPONSE_INVALID');
 });
+test('a first page accounts for every held parcel up to its limit and exact search never implies a second row', () => {
+  const data = eligibilityFixture();
+  const missing = { ...data, items: [], totalHeld: 1 };
+  expect(() => parseEligibilityPage(missing, site, 'TEST-DEST', 25)).toThrow('RESPONSE_INVALID');
+  expect(() => parseEligibilityPage(missing, site, 'TEST-DEST', 25, undefined, parcel)).toThrow('RESPONSE_INVALID');
+  expect(() => parseEligibilityPage({ ...data, totalHeld: 2 }, site, 'TEST-DEST', 1)).toThrow('RESPONSE_INVALID');
+  expect(() => parseEligibilityPage({ ...data, nextAfter: parcel }, site, 'TEST-DEST', 1)).toThrow('RESPONSE_INVALID');
+  expect(parseEligibilityPage(missing, site, 'TEST-DEST', 25, parcel).items).toEqual([]);
+});
+
 test('eligibility detail cannot import a foreign or extended decision', () => {
   const v = eligibilityFixture(), detail = { schemaVersion: v.schemaVersion, site: v.site, item: v.items[0] };
   for (const bad of [{ ...detail, ownerId: shipment }, { ...detail, schemaVersion: 'OTHER' }, { ...detail, item: { ...detail.item, parcelId: second } }, { ...detail, site: { ...detail.site, permission: 'WRITE' } }]) expect(() => parseEligibilityDetail(bad, site, 'TEST-DEST', parcel)).toThrow('RESPONSE_INVALID');

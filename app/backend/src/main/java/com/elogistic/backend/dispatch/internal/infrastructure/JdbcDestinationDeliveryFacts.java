@@ -75,7 +75,7 @@ public final class JdbcDestinationDeliveryFacts implements DestinationDeliveryFa
     private static void validate(Page page,UUID site,UUID exact,UUID after,int limit,boolean detail){
         if(!SCHEMA.equals(page.schemaVersion())||page.site()==null||!site.equals(page.site().id())||!text(page.site().code())
             ||!Set.of("STATION","HUB").contains(Objects.toString(page.site().type(),""))||!text(page.site().areaCode())||!version(page.site().version())
-            ||page.total()<page.items().size()||page.total()>MAX||page.items().size()>limit
+            ||page.total()>MAX||!page.matchesWindow(exact,after,limit)
             ||page.nextAfter()!=null&&!id(page.nextAfter())||detail&&(page.items().size()!=1||page.total()!=1||page.nextAfter()!=null))throw fail(ELIGIBILITY_UNAVAILABLE);
         var seen=new HashSet<UUID>();UUID previous=after;
         for(var item:page.items()){
@@ -99,11 +99,11 @@ public final class JdbcDestinationDeliveryFacts implements DestinationDeliveryFa
             for(var discrepancy:item.discrepancies())if(discrepancy==null||!id(discrepancy.id())||!cases.add(discrepancy.id())
                 ||discrepancy.kind()==null||discrepancy.recordedAt()==null)throw fail(ELIGIBILITY_UNAVAILABLE);
         }
-        if(page.nextAfter()!=null&&(page.items().size()!=limit||!page.nextAfter().equals(previous)))throw fail(ELIGIBILITY_UNAVAILABLE);
+        if(page.nextAfter()!=null&&!page.nextAfter().equals(previous))throw fail(ELIGIBILITY_UNAVAILABLE);
     }
     private <T>T project(Access access,UUID site,UUID exact,UUID after,int limit,boolean detail,Function<View,T> projection){
         var resource=physical();var actor=admit(access,resource);
-        if(!id(site)||exact!=null&&!id(exact)||after!=null&&!id(after)||limit<1||limit>50||projection==null||detail&&exact==null)throw fail(VALIDATION_FAILED);
+        if(!id(site)||exact!=null&&!id(exact)||after!=null&&(!id(after)||exact!=null)||limit<1||limit>50||projection==null||detail&&exact==null)throw fail(VALIDATION_FAILED);
         String mode=detail?"DETAIL":"LIST";Object input=detail?new Detail(exact):new Query(exact,after,limit);
         String raw=read(access,actor,resource,site,mode,input);Page page=parse(raw);validate(page,site,exact,after,limit,detail);
         var thread=Thread.currentThread();

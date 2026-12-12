@@ -67,8 +67,8 @@ public final class DestinationDeliveryEligibilityWorkflow implements Destination
                 || page.site() == null || !site.equals(page.site().id()) || !text(page.site().code())
                 || !text(page.site().areaCode()) || !java.util.Set.of("STATION", "HUB").contains(Objects.toString(page.site().type(), ""))
                 || page.site().version() < 1 || page.site().version() > 9007199254740991L
-                || page.items().size() > limit || page.items().stream().anyMatch(Objects::isNull)
-                || page.total() < page.items().size() || page.total() > 9007199254740991L
+                || !page.matchesWindow(exact, after, limit) || page.items().stream().anyMatch(Objects::isNull)
+                || page.total() > 9007199254740991L
                 || detail && (page.items().size() != 1 || page.total() != 1 || page.nextAfter() != null)) throw unavailable();
         UUID previous = after;
         for (var row : page.items()) {
@@ -77,8 +77,7 @@ public final class DestinationDeliveryEligibilityWorkflow implements Destination
                     || previous != null && row.parcelId().toString().compareTo(previous.toString()) <= 0) throw unavailable();
             previous = row.parcelId();
         }
-        if (page.nextAfter() != null && (!id(page.nextAfter()) || page.items().size() != limit
-                || !page.nextAfter().equals(previous))) throw unavailable();
+        if (page.nextAfter() != null && (!id(page.nextAfter()) || !page.nextAfter().equals(previous))) throw unavailable();
         var bindings = page.items().stream()
                 .map(row -> new StationParcelReads.Binding(row.parcelId(), row.shipmentId())).toList();
         if (bindings.stream().anyMatch(b -> !id(b.parcelId()) || !id(b.shipmentId()))

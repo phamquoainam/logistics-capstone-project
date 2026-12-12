@@ -30,6 +30,7 @@
   color: var(--iw-navy);
   font-size: 0.875rem;
 }
+.eligibility-page #eligibility-search-hint { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }
 .eligibility-page .si-results button { flex-shrink: 0; }
 .eligibility-page .si-table ul { margin: 0; padding-inline-start: 1.1em; }
 @media (max-width: 35rem) {
