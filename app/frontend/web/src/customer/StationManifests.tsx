@@ -174,7 +174,7 @@ export default function StationManifests() {
     finally { if (owner.active && turn === generation.current) { running.current = false; setWriting(false); } }
   }
   const filterRoutes = [...new Map([...(routes?.items ?? []), ...(page?.items.map(row => row.route) ?? [])].map(row => [row.linkId, row])).values()];
-  return <section className="si-page sm-page" aria-labelledby="manifest-title">
+  return <section className="si-page sm-page sm-manifest-page" aria-labelledby="manifest-title">
     <header className="sm-header"><div><h1 id="manifest-title">Manifest Station/Hub</h1><p>Lập danh sách kiện theo tuyến, lưu Draft và Seal danh sách đã đối chiếu.</p></div><button ref={createButton} className="cp-primary" disabled={locked || !page?.canWrite} onClick={() => { if (!mayDiscard()) return; nextFocus.current = 'detail'; setCreating(true); setDetail(undefined); setRoute(undefined); setEdited([]); setEligible(undefined); setLabels({}); setBarcode(''); setError(''); setReceipt(undefined); }}>Tạo Manifest</button></header>
     <form onSubmit={event => { event.preventDefault(); if (!site || locked || !mayDiscard()) return; void loadSite(site, { code: codeFilter || undefined, state: stateFilter ? stateFilter as 'DRAFT' | 'SEALED' : undefined, linkId: routeFilter || undefined }, [undefined], 0); }}><fieldset disabled={locked} className="sm-filter-fields">
       <div className="sm-filter-field">
