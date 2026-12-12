@@ -38,7 +38,9 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
   const generation = useRef(0), alive = useRef(false), running = useRef(false);
   const barcodeInput = useRef<HTMLInputElement>(null);
   const scanFocusBinding = useRef<string | undefined>(undefined);
-  const requestKey = [actor, site, assignment.assignment.id].join(':');
+  // Reassignment retains the assignment ID, even when a later version returns to the same Courier.
+  const { id, siteId, version, courierId } = assignment.assignment;
+  const requestKey = JSON.stringify([actor, site, siteId, id, version, courierId]);
   const currentPending = pendingRequests.get(requestKey);
   const locked = disabled || reading || writing || uncertain;
   const load = useCallback(async (focusAfterScan = false) => {
@@ -57,10 +59,15 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
   }, [site, assignment, binding, onDenied]);
   useEffect(() => {
     alive.current = true;generation.current++;setReceiptRecord(undefined);setBarcode('');setChecked(false);
-    for (const [key, request] of pendingRequests) if (request.actor !== actor) pendingRequests.delete(key);
+    for (const [key, request] of pendingRequests) {
+      const prior = request.assignment.assignment;
+      if (request.actor !== actor || (prior.id === id && prior.siteId === siteId && prior.version < version)) {
+        pendingRequests.delete(key);
+      }
+    }
     setUncertain(pendingRequests.has(requestKey));if (actor) void load();else {setProjection(undefined);setReading(false);}
     return () => {alive.current = false;};
-  }, [actor, authority, site, assignment, requestKey, load]);
+  }, [actor, authority, site, assignment, id, siteId, version, requestKey, load]);
   useEffect(() => {onBusy(reading || writing || uncertain);return () => onBusy(false);}, [reading, writing, uncertain, onBusy]);
   useEffect(() => {
     if (locked || scanFocusBinding.current !== binding) return;
@@ -68,7 +75,7 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
     if (workspace && !workspace.completed && document.activeElement === document.body) barcodeInput.current?.focus();
   }, [binding, locked, workspace]);
   async function submit(operation: 'SCAN' | 'CONFIRM', retry = false) {
-    if (running.current || !actor || disabled) return;
+    if (running.current || !actor || disabled || reading) return;
     if (!retry) {
       if (pendingRequests.has(requestKey) || !workspace || workspace.completed) return;
       let command: ReleaseCommand;
@@ -105,7 +112,7 @@ export default function StationDeliveryReleasePanel({ site, assignment, disabled
     <h2 id="delivery-release-title">Bàn giao cho Courier</h2>
     {reading && <p role="status">Đang xác minh tải hàng hiện hành…</p>}
     {error && <p role="alert">{error}</p>}
-    {uncertain && currentPending && <div role="status"><p>Chưa xác định kết quả yêu cầu {currentPending.key}. Thử lại đúng yêu cầu đang giữ.</p><button disabled={writing || disabled} onClick={() => void submit(currentPending.command.operation, true)}>Thử lại yêu cầu bàn giao</button></div>}
+    {uncertain && currentPending && <div role="status"><p>Chưa xác định kết quả yêu cầu {currentPending.key}. Thử lại đúng yêu cầu đang giữ.</p><button disabled={reading || writing || disabled} onClick={() => void submit(currentPending.command.operation, true)}>Thử lại yêu cầu bàn giao</button></div>}
     {!uncertain && <button disabled={writing || reading} onClick={() => void load()}>Đọc lại bàn giao</button>}
     {workspace && <>
       {!workspace.completed && <p>{workspace.scans.parcelIds.length}/{workspace.load.items.length} kiện đã quét bởi phiên Operations hiện tại.</p>}

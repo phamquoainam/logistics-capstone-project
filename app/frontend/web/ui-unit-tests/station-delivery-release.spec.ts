@@ -8,7 +8,7 @@ async function fixture(page: Page, count = 2) {
   const state = { actor: '77777777-7777-4777-8777-777777777777', sites: true, releaseStatus: 200, assignmentReadStatus: 200,
     expiry: new Date(Date.now() + 900000).toISOString(), courierConfirmed: false, complete: false, scanned: [] as string[], mutations: 0, loseNext: false,
     writes: [] as { path: string; body: unknown; key: string; match: string }[], receipts: new Map<string, { workspace: unknown; receipt: Record<string, unknown> }>() };
-  const workspace = () => ({ load: { reference: { assignmentId: id, assignmentVersion: 1 }, siteId: site, courierId: courier, items: full.assignment.items }, side: 'OPS', scans: { parcelIds: [...state.scanned].sort() },
+  const workspace = () => ({ load: { reference: { assignmentId: id, assignmentVersion: full.assignment.version }, siteId: site, courierId: full.assignment.courierId, items: full.assignment.items }, side: 'OPS', scans: { parcelIds: [...state.scanned].sort() },
     courierConfirmed: state.courierConfirmed, opsConfirmed: state.complete, completed: state.complete ? { movementId: movement, confirmedAt: time } : null,
     canConfirm: !state.complete && state.courierConfirmed && state.scanned.length === count });
   await page.route('**/api/v1/**', async route => {
@@ -27,11 +27,11 @@ async function fixture(page: Page, count = 2) {
       if (original) return reply({ ...original, receipt: { ...original.receipt, replayed: true } });
       const operation = path.endsWith('/scans') ? 'SCAN' : 'CONFIRM';
       if (operation === 'SCAN') state.scanned.push(String(body.parcelId));else state.complete = true;
-      state.mutations++;const result = { workspace: workspace(), receipt: { operationId: key, assignmentId: id, operation, assignmentVersion: 1, replayed: false } };state.receipts.set(key, structuredClone(result));
+      state.mutations++;const result = { workspace: workspace(), receipt: { operationId: key, assignmentId: id, operation, assignmentVersion: full.assignment.version, replayed: false } };state.receipts.set(key, structuredClone(result));
       if (state.loseNext) {state.loseNext = false;return route.abort('failed');}return reply(result);
     }
-    if (path.endsWith('/delivery-assignment-candidates')) return reply({ items: [{ id: courier, displayName: 'Synthetic Courier' }], nextAfter: null });
-    if (path.endsWith('/delivery-assignments')) return reply({ items: [{ id, siteId: site, courierId: courier, version: 1, state: 'ASSIGNED', parcelCount: count, updatedAt: time }], nextAfter: null });
+    if (path.endsWith('/delivery-assignment-candidates')) return reply({ items: [{ id: full.assignment.courierId, displayName: 'Synthetic Courier' }], nextAfter: null });
+    if (path.endsWith('/delivery-assignments')) return reply({ items: [{ id, siteId: site, courierId: full.assignment.courierId, version: full.assignment.version, state: 'ASSIGNED', parcelCount: count, updatedAt: time }], nextAfter: null });
     if (path.endsWith('/delivery-assignments/' + id)) return state.assignmentReadStatus === 200 ? reply(full) : reply({ code: 'AUTHORITY_REQUIRED' }, state.assignmentReadStatus);
     return reply({ code: 'ISOLATED_UI_SOURCE_UNAVAILABLE' }, 503);
   });
@@ -94,3 +94,34 @@ test('principal replacement on refresh cannot retain the previous assignment or 
   state.expiry = new Date(Date.now()+21*60000).toISOString();await page.clock.fastForward(16*60000);await page.getByRole('button', { name: 'Đọc lại bàn giao', exact: true }).click();
   await expect(page.getByText(full.labels[0].barcode, { exact: true })).toHaveCount(0);await expect(page.getByRole('table')).toHaveCount(0);expect(state.writes).toEqual([]);
 });
+
+for (const [version, courierId] of [[2, '55555555-5555-4555-8555-555555555555'], [3, courier]] as const) {
+  test('reassignment v' + version + ' never replays the previous load scan after a lost response', async ({ page }) => {
+    const { state, full } = await fixture(page);
+    state.loseNext = true;
+    await scan(page, full.labels[0].barcode);
+    const retry = page.getByRole('button', { name: 'Thử lại yêu cầu bàn giao', exact: true });
+    await expect(retry).toBeVisible();
+    const original = state.writes[0];
+    expect(original.match).toBe('"1"');
+    await page.getByRole('link', { name: 'Tồn kho tại điểm', exact: true }).click();
+
+    // Same assignment and parcels, new load. Version 3 returns to the original Courier.
+    full.assignment.version = version;
+    full.assignment.courierId = courierId;
+    state.scanned = [];
+    await page.getByRole('link', { name: 'Phân công giao hàng', exact: true }).click();
+    await page.getByRole('button', { name: 'Xem ' + id.slice(-8), exact: true }).click();
+    await page.getByRole('button', { name: 'Bàn giao cho Courier', exact: true }).click();
+    await expect(page.getByText('0/2 kiện đã quét bởi phiên Operations hiện tại.', { exact: true })).toBeVisible();
+    await expect(retry).toHaveCount(0);
+    await expect(page.getByText(original.key, { exact: false })).toHaveCount(0);
+    expect(state.writes).toHaveLength(1);
+    await scan(page, full.labels[0].barcode);
+    await expect(page.getByText('1/2 kiện đã quét bởi phiên Operations hiện tại.', { exact: true })).toBeVisible();
+    expect(state.writes).toHaveLength(2);
+    expect(state.writes[1].match).toBe('"' + version + '"');
+    expect(state.writes[1].key).not.toBe(original.key);
+    expect(state.complete).toBe(false);
+  });
+}
